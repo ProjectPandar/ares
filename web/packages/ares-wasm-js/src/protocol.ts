@@ -28,6 +28,7 @@ export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
 export type {
   CutConnector,
+  CutConnectorValidation,
   CutConnectorShape,
   CutConnectorStyle,
   CutConnectorType,

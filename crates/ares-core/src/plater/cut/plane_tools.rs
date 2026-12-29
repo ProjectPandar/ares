@@ -135,21 +135,7 @@ impl PlaterSession {
         let center = edit.center;
         let normal = edit.normal();
         let object = edit.object;
-        let instance = edit.instance;
-        let offset = self
-            .project
-            .objects()
-            .get(object)
-            .and_then(|item| item.instances().get(instance))
-            .map(|selected| {
-                selected
-                    .transform()
-                    .transform_point(Point3d::new(0.0, 0.0, 0.0))
-            })
-            .map(|point| [point.x, point.y, point.z]);
-        let Some(offset) = offset else {
-            return;
-        };
+        let offset = edit.instance_offset;
         let plane_offset = dot(normal, center);
         if let Some(item) = self.project.objects_mut().get_mut(object) {
             for connector in item.cut_connectors_mut() {

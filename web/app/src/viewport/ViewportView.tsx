@@ -8,7 +8,6 @@ import { objectInstanceKeys, selectedInstanceKeys } from "../state/clipboard";
 import { autoOrient, layOnFaceInstance } from "../state/plates";
 import { togglePrintableSelection } from "../state/printable";
 import { slicer } from "../state/slicer";
-import { useCutPlane } from "../state/cutPlane";
 import { useApp } from "../state/store";
 import { CloneDialog } from "../sidebar/CloneDialog";
 import { CopiesDialog } from "../sidebar/CopiesDialog";
@@ -18,42 +17,18 @@ import { bedFromSettings } from "./bedShape";
 import type { ViewPreset, ZoomTarget } from "./camera";
 import type { GizmoMode } from "./gizmos";
 import { instanceEditHandlers } from "./objectEditHandlers";
+import { VIEW_KEYS, currentPlateScene } from "./plateScene";
 import { PlaterToolbar } from "./PlaterToolbar";
 import { ViewCube } from "./ViewCube";
 import type { Viewport } from "./Viewport";
 import { useColorPainting } from "./useColorPainting";
+import { useCutPlaneOverlay } from "./useCutPlaneOverlay";
 import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
 
 // Three.js lives in this chunk; requesting it with the entry lets the shell render while it downloads.
 const viewportModule = import("./Viewport");
-
-/** GLCanvas3D::on_char with Ctrl/Cmd: 0 plate + zoom_to_bed, 1-6 axis views. */
-const VIEW_KEYS: Record<string, ViewPreset> = {
-  "0": "plate",
-  "1": "top",
-  "2": "bottom",
-  "3": "front",
-  "4": "rear",
-  "5": "left",
-  "6": "right",
-};
-
-/** Plate thumbnail pixels: the plate toolbar's 96 CSS px at 2x. */
-const THUMBNAIL_SIZE = 192;
-
-/** `scene` with the instances of plate `index` only. */
-function currentPlateScene(scene: Scene, index: number): Scene {
-  const on = new Set(scene.plates[index]?.instances.map(([object, instance]) => `${object}:${instance}`));
-  return {
-    ...scene,
-    objects: scene.objects.map((object) => ({
-      ...object,
-      instances: object.instances.filter(({ id: [objectId, instanceId] }) => on.has(`${objectId}:${instanceId}`)),
-    })),
-  };
-}
 
 /** GLGizmosManager's gizmo keys (GLGizmoMove3D, Rotate3D, Scale3D::on_init). */
 const GIZMO_KEYS: Record<string, GizmoMode> = { m: "move", r: "rotate", s: "scale", f: "flatten", c: "cut" };
@@ -89,11 +64,7 @@ export function ViewportView({
   const brushWidth = useRef(2);
   const layerHeightControls = useState({ quality: 0.5, radius: 5, keepMin: false });
   const [viewport, setViewport] = useState<Viewport | null>(null);
-  const cutPlane = useCutPlane(({ state }) => state);
-  const cutConnectors = useCutPlane(({ connectors }) => connectors);
-  useEffect(() => {
-    viewport?.cutPlane.set(cutPlane, cutConnectors);
-  }, [viewport, cutPlane, cutConnectors]);
+  useCutPlaneOverlay(viewport);
   const [active, setActive] = useState<ViewPreset | null>("plate");
   // The open gizmo (GLGizmosManager::m_current), none at first.
   const [gizmo, setGizmo] = useState<GizmoMode | null>(null);

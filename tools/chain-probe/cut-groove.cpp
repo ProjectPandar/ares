@@ -31,7 +31,29 @@
 using namespace Slic3r;
 using Json = nlohmann::json;
 
+#ifndef _u8L
+#define _u8L(s) std::string(s)
+#endif
+
 namespace Slic3r { namespace GUI {
+using Geometry::rotation_transform;
+using Geometry::scale_transform;
+using Geometry::translation_transform;
+class GLGizmoCut3D {
+public:
+    enum class CutMode { cutPlanar, cutTongueAndGroove };
+    enum class CutConnectorMode { Auto, Manual };
+    size_t m_mode{0};
+    CutConnectorMode m_connector_mode{CutConnectorMode::Manual};
+    Vec3d m_cut_normal;
+    Transform3d m_rotation_m{Transform3d::Identity()};
+    float m_snap_space_proportion{0.3f};
+    float m_snap_bulge_proportion{0.15f};
+    void clear_selection() {}
+    indexed_triangle_set get_connector_mesh(CutConnectorAttributes connector_attributes);
+    void apply_cut_connectors(ModelObject* mo, const std::string& connector_name);
+    void apply_connectors_in_model(ModelObject* mo, int &dowels_count);
+};
 #include "cut-keep-extracted.inc"
 } }
 using namespace Slic3r::GUI;
@@ -263,8 +285,36 @@ int main(int argc, char **argv)
         ModelObjectPtrs cut_objects;
         std::unique_ptr<Cut> cut;
         if (operation == "plane") {
-            const bool has_connectors = request.value("has_connectors", false);
-            const int dowels_count = request.value("dowels_count", 0);
+            const bool stored = request.contains("connectors");
+            GLGizmoCut3D gizmo;
+            gizmo.m_rotation_m = rotation;
+            gizmo.m_cut_normal = normal;
+            gizmo.m_snap_space_proportion = request.value("snap_space_proportion", 0.3f);
+            gizmo.m_snap_bulge_proportion = request.value("snap_bulge_proportion", 0.15f);
+            int dowels_count = request.value("dowels_count", 0);
+            if (stored) {
+                for (const auto &item : request.at("connectors")) {
+                    const auto pos = item.at("position").get<std::array<double, 3>>();
+                    const auto attr = item.at("attributes");
+                    CutConnector connector;
+                    connector.pos = Vec3d(pos[0], pos[1], pos[2]);
+                    connector.rotation_m = rotation;
+                    connector.radius = item.at("radius").get<float>();
+                    connector.height = item.at("height").get<float>();
+                    connector.radius_tolerance = item.at("radius_tolerance").get<float>();
+                    connector.height_tolerance = item.at("height_tolerance").get<float>();
+                    connector.z_angle = item.value("z_angle", 0.f);
+                    connector.attribs = CutConnectorAttributes(
+                        CutConnectorType(attr.at("type").get<int>()),
+                        CutConnectorStyle(attr.at("style").get<int>()),
+                        CutConnectorShape(attr.at("shape").get<int>()));
+                    source->cut_connectors.push_back(connector);
+                }
+                gizmo.apply_connectors_in_model(source, dowels_count);
+                result["stored_connectors"] = request.at("connectors").size();
+                result["dowels_count"] = dowels_count;
+            }
+            const bool has_connectors = stored || request.value("has_connectors", false);
             const bool keep_upper = has_connectors ? true : request.value("keep_upper", true);
             const bool keep_lower = has_connectors ? true : request.value("keep_lower", true);
             const bool keep_as_parts = has_connectors ? false : request.value("keep_as_parts", false);

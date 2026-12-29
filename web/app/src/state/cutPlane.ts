@@ -1,5 +1,9 @@
 import type {
   CutConnector,
+  CutConnectorShape,
+  CutConnectorStyle,
+  CutConnectorType,
+  CutConnectorValidation,
   CutFrame,
   CutPlaneCutLine,
   CutPlaneDragMove,
@@ -18,9 +22,54 @@ export function cutFrame(state: CutPlaneState): CutFrame {
 const same = (a: readonly number[], b: readonly number[]) =>
   a.length === b.length && a.every((value, index) => value === b[index]);
 
+export interface ConnectorSettings {
+  type: CutConnectorType;
+  style: CutConnectorStyle;
+  shape: CutConnectorShape;
+  size: number;
+  depth: number;
+  depthTolerance: number;
+  sizeTolerance: number;
+  angle: number;
+  space: number;
+  bulge: number;
+}
+
+export const DEFAULT_CONNECTOR_SETTINGS: ConnectorSettings = {
+  type: "plug",
+  style: "prism",
+  shape: "circle",
+  size: 2.5,
+  depth: 3,
+  depthTolerance: 0.1,
+  sizeTolerance: 0,
+  angle: 0,
+  space: 0.3,
+  bulge: 0.15,
+};
+
+export function connectorTemplate(settings: ConnectorSettings): CutConnector {
+  return {
+    position: [0, 0, 0],
+    rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+    radius: settings.size / 2,
+    height: settings.depth,
+    radiusTolerance: settings.sizeTolerance / 2,
+    heightTolerance: settings.depthTolerance,
+    zAngle: (settings.angle * Math.PI) / 180,
+    attributes: { type: settings.type, style: settings.style, shape: settings.shape },
+    spaceProportion: settings.space,
+    bulgeProportion: settings.bulge,
+  };
+}
+
 interface CutPlaneStore {
   state: CutPlaneState | null;
   connectors: CutConnector[];
+  validation: CutConnectorValidation | null;
+  editing: boolean;
+  selected: boolean[];
+  settings: ConnectorSettings;
   open(object: number, instance: number): Promise<void>;
   close(): Promise<void>;
   setCenter(center: [number, number, number]): Promise<void>;
@@ -33,25 +82,41 @@ interface CutPlaneStore {
   cutLine(request: CutPlaneCutLine): Promise<void>;
   startGesture(name: string): void;
   complete(): void;
-  connectorAdd(position: [number, number, number]): Promise<void>;
+  setEditing(editing: boolean): Promise<void>;
+  setSettings(settings: ConnectorSettings): void;
+  selectConnector(index: number, mode: "replace" | "add" | "remove"): void;
+  selectAll(): void;
+  clearSelection(): void;
+  setSelection(selected: boolean[]): void;
+  connectorAdd(position: [number, number, number], template: CutConnector): Promise<void>;
   connectorMove(index: number, position: [number, number, number]): Promise<void>;
   connectorRemove(index: number): Promise<void>;
+  removeSelectedConnectors(): Promise<void>;
   connectorClear(): Promise<void>;
+  cancelConnectors(): Promise<void>;
+  replaceConnectors(connectors: CutConnector[], snapshotName?: string): Promise<void>;
+  updateSelected(edit: (connector: CutConnector) => CutConnector, snapshotName?: string): Promise<void>;
 }
 
-const apply = (response: CutPlaneResponse) => ({
-  state: response.state,
-  connectors: response.connectors,
-});
+const reconcile = (selected: boolean[], count: number) =>
+  selected.length === count ? selected : Array.from({ length: count }, () => false);
 
 /** The open cut-plane frame (`GLGizmoCut3D::m_plane_center`, `m_rotation_m`) and connectors. */
 export const useCutPlane = create<CutPlaneStore>((set, get) => {
   let gesture = false;
+  const apply = (response: CutPlaneResponse) => {
+    set({
+      state: response.state,
+      connectors: response.connectors,
+      validation: response.validation,
+      selected: reconcile(get().selected, response.connectors.length),
+    });
+  };
   const run = async (name: string, call: () => Promise<CutPlaneResponse>) => {
     if (!useApp.getState().plater) return;
     takeSnapshot(name, true);
     try {
-      set(apply(await call()));
+      apply(await call());
     } catch (error) {
       await discardSnapshot();
       throw error;
@@ -60,24 +125,34 @@ export const useCutPlane = create<CutPlaneStore>((set, get) => {
   const preview = async (call: () => Promise<CutPlaneResponse>) => {
     const plater = useApp.getState().plater;
     if (!plater) return;
-    set(apply(await call()));
+    apply(await call());
   };
   return {
     state: null,
     connectors: [],
+    validation: null,
+    editing: false,
+    selected: [],
+    settings: DEFAULT_CONNECTOR_SETTINGS,
     open: async (object, instance) => {
       const plater = useApp.getState().plater;
       if (!plater) return;
       const existing = await plater.cutPlane();
-      if (existing.state && existing.state.object === object && existing.state.instance === instance) {
-        set(apply(existing));
-        return;
-      }
-      set(apply(await plater.cutPlaneOpen(object, instance)));
+      const response =
+        existing.state && existing.state.object === object && existing.state.instance === instance
+          ? existing
+          : await plater.cutPlaneOpen(object, instance);
+      set({
+        state: response.state,
+        connectors: response.connectors,
+        validation: response.validation,
+        editing: false,
+        selected: [],
+      });
     },
     close: async () => {
       await useApp.getState().plater?.cutPlaneClose();
-      set({ state: null, connectors: [] });
+      set({ state: null, connectors: [], validation: null, editing: false, selected: [] });
     },
     setCenter: async (center) => {
       const current = get().state;
@@ -97,7 +172,7 @@ export const useCutPlane = create<CutPlaneStore>((set, get) => {
       if (!get().state) return;
       takeSnapshot("Flip cut plane", true);
       try {
-        set(apply(await useApp.getState().plater!.cutPlaneFlip()));
+        apply(await useApp.getState().plater!.cutPlaneFlip());
       } catch (error) {
         await discardSnapshot();
         throw error;
@@ -116,7 +191,7 @@ export const useCutPlane = create<CutPlaneStore>((set, get) => {
       try {
         const response = await plater.cutPlaneCutLine(request);
         if (!response.accepted) await discardSnapshot();
-        set(apply(response));
+        apply(response);
       } catch (error) {
         await discardSnapshot();
         throw error;
@@ -130,15 +205,106 @@ export const useCutPlane = create<CutPlaneStore>((set, get) => {
     complete: () => {
       gesture = false;
     },
-    connectorAdd: async (position) => {
-      await run("Add connector", () => useApp.getState().plater!.cutConnectorAdd(position));
+    setEditing: async (editing) => {
+      set({ editing, selected: editing ? get().connectors.map(() => false) : [] });
+    },
+    setSettings: (settings) => set({ settings }),
+    selectConnector: (index, mode) => {
+      const selected = [...get().selected];
+      if (index < 0 || index >= selected.length) return;
+      if (mode === "replace") selected.fill(false);
+      selected[index] = mode !== "remove";
+      set({ selected });
+    },
+    selectAll: () => set({ selected: get().connectors.map(() => true) }),
+    clearSelection: () => set({ selected: get().selected.map(() => false) }),
+    setSelection: (selected) => set({ selected: reconcile(selected, get().connectors.length) }),
+    connectorAdd: async (position, template) => {
+      const plater = useApp.getState().plater;
+      if (!plater) return;
+      takeSnapshot("Add connector", true);
+      try {
+        const response = await plater.cutConnectorAddWith(position, template);
+        set({
+          state: response.state,
+          connectors: response.connectors,
+          validation: response.validation,
+          selected: response.connectors.map((_, index) => index === response.connectors.length - 1),
+        });
+      } catch (error) {
+        await discardSnapshot();
+        throw error;
+      }
     },
     connectorMove: (index, position) => preview(() => useApp.getState().plater!.cutConnectorMove(index, position)),
     connectorRemove: async (index) => {
-      await run("Delete connector", () => useApp.getState().plater!.cutConnectorRemove(index));
+      const plater = useApp.getState().plater;
+      if (!plater) return;
+      takeSnapshot("Delete connector", true);
+      try {
+        const response = await plater.cutConnectorRemove(index);
+        const selected = get().selected.filter((_, at) => at !== index);
+        apply(response);
+        set({ selected: reconcile(selected, response.connectors.length) });
+      } catch (error) {
+        await discardSnapshot();
+        throw error;
+      }
+    },
+    removeSelectedConnectors: async () => {
+      const plater = useApp.getState().plater;
+      const selected = get().selected;
+      if (!plater || !get().state || !selected.some(Boolean)) return;
+      takeSnapshot("Delete connector", true);
+      try {
+        let response: CutPlaneResponse | null = null;
+        for (let index = selected.length - 1; index >= 0; index--) {
+          if (selected[index]) response = await plater.cutConnectorRemove(index);
+        }
+        if (response) {
+          apply(response);
+          set({ selected: reconcile([], response.connectors.length) });
+        }
+      } catch (error) {
+        await discardSnapshot();
+        throw error;
+      }
     },
     connectorClear: async () => {
-      await run("Delete connector", () => useApp.getState().plater!.cutConnectorClear());
+      await run("Remove connectors", () => useApp.getState().plater!.cutConnectorClear());
+      set({ selected: [] });
+    },
+    cancelConnectors: async () => {
+      const plater = useApp.getState().plater;
+      if (!plater || !get().state) return;
+      apply(await plater.cutConnectorClear());
+      set({ selected: [] });
+    },
+    replaceConnectors: async (connectors, snapshotName) => {
+      const plater = useApp.getState().plater;
+      if (!plater || !get().state) return;
+      if (snapshotName) takeSnapshot(snapshotName, true);
+      try {
+        const response = await plater.cutConnectorsReplace(connectors);
+        set({
+          state: response.state,
+          connectors: response.connectors,
+          validation: response.validation,
+          selected: reconcile(get().selected, response.connectors.length),
+        });
+      } catch (error) {
+        if (snapshotName) await discardSnapshot();
+        throw error;
+      }
+    },
+    updateSelected: async (edit, snapshotName) => {
+      const connectors = get().connectors;
+      const selected = get().selected;
+      if (!selected.some(Boolean)) return;
+      await get().replaceConnectors(
+        connectors.map((connector, index) => (selected[index] ? edit(connector) : connector)),
+        snapshotName,
+      );
     },
   };
 });
@@ -149,7 +315,14 @@ export async function refreshCutPlane() {
   if (!plater) return;
   try {
     const response = await plater.cutPlane();
-    if (useApp.getState().plater === plater) useCutPlane.setState(apply(response));
+    if (useApp.getState().plater !== plater) return;
+    useCutPlane.setState({
+      state: response.state,
+      connectors: response.connectors,
+      validation: response.validation,
+      selected: reconcile(useCutPlane.getState().selected, response.connectors.length),
+      ...(response.state ? {} : { editing: false, selected: [] }),
+    });
   } catch {
     // Undo/redo of a closed cut plane has no frame to show.
   }

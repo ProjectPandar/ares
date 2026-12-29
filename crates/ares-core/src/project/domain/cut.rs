@@ -175,9 +175,13 @@ impl ProjectObject {
         instance: usize,
         plane: &CutPlane,
         output: CutOutput<'_>,
-        ids: (u32, u32, u32),
+        (ids, keep_paint): ((u32, u32, u32), bool),
     ) -> Result<Vec<Self>, SliceError> {
-        let saved = self.saved_paintings(instance)?;
+        let saved = if keep_paint {
+            self.saved_paintings(instance)?
+        } else {
+            Vec::new()
+        };
         let mut replacements = self.cut_inner(instance, plane, output, ids)?;
         Self::restore_paintings(&mut replacements, &saved)?;
         Ok(replacements)
@@ -254,7 +258,10 @@ impl ProjectObject {
             CutOutput::Connectors(connectors) => {
                 let (count, name) = match connectors {
                     CutConnectors::Horizontal(entries, name) => (entries.len() as u32, name),
-                    CutConnectors::Oriented(entries) => (entries.len() as u32, "connector"),
+                    CutConnectors::Oriented(entries)
+                    | CutConnectors::OrientedPlaced(entries, _) => {
+                        (entries.len() as u32, "connector")
+                    }
                 };
                 if parts.iter().any(|part| part.triangles.is_empty()) {
                     return Err(SliceError::InvalidInput(format!(
@@ -278,8 +285,15 @@ impl ProjectObject {
                         selected,
                         halves,
                         (entries, plane, offset, from_cut, instance_to_cut),
-                        ids,
+                        (ids, crate::CutPlacement::default()),
                     ),
+                    CutConnectors::OrientedPlaced(entries, placement) => self
+                        .cut_oriented_connectors(
+                            selected,
+                            halves,
+                            (entries, plane, offset, from_cut, instance_to_cut),
+                            (ids, placement),
+                        ),
                 };
             }
             CutOutput::Parts => {

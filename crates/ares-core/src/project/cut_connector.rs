@@ -49,8 +49,21 @@ pub struct CutConnector {
     pub height: f32,
     pub radius_tolerance: f32,
     pub height_tolerance: f32,
+    /// Rotation around the connector axis in radians (`GLGizmoCut3D::render_angle_input`).
     pub z_angle: f32,
     pub attributes: CutConnectorAttributes,
+    #[serde(default = "default_snap_space")]
+    pub space_proportion: f32,
+    #[serde(default = "default_snap_bulge")]
+    pub bulge_proportion: f32,
+}
+
+fn default_snap_space() -> f32 {
+    0.3
+}
+
+fn default_snap_bulge() -> f32 {
+    0.15
 }
 
 pub(crate) fn column_major(transform: Transform3d) -> [f64; 9] {

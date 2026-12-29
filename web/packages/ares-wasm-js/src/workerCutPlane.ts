@@ -3,15 +3,17 @@ import { sessionFor } from "./platerEdit.js";
 import type { PlaterSession } from "./wasm/ares_wasm.js";
 
 function response(active: PlaterSession, accepted?: boolean, closed = false): [CutPlaneResponse, Transferable[]] {
-  if (closed) return [{ state: null, connectors: [], ...(accepted === undefined ? {} : { accepted }) }, []];
+  if (closed)
+    return [{ state: null, connectors: [], validation: null, ...(accepted === undefined ? {} : { accepted }) }, []];
   const raw = active.cutPlaneState();
   if (raw === undefined) {
-    return [{ state: null, connectors: [], ...(accepted === undefined ? {} : { accepted }) }, []];
+    return [{ state: null, connectors: [], validation: null, ...(accepted === undefined ? {} : { accepted }) }, []];
   }
   return [
     {
       state: JSON.parse(raw),
       connectors: JSON.parse(active.cutPlaneConnectors()),
+      validation: JSON.parse(active.cutPlaneValidation()),
       ...(accepted === undefined ? {} : { accepted }),
     },
     [],
@@ -60,6 +62,12 @@ export function handleCutPlane(
       return response(active, active.cutPlaneCutLine(JSON.stringify(operation.request)));
     case "connectorAdd":
       active.cutConnectorAdd(JSON.stringify(operation.position));
+      return response(active);
+    case "connectorAddWith":
+      active.cutConnectorAddWith(JSON.stringify(operation.position), JSON.stringify(operation.template));
+      return response(active);
+    case "connectorsReplace":
+      active.cutConnectorsReplace(JSON.stringify(operation.connectors));
       return response(active);
     case "connectorMove":
       active.cutConnectorMove(operation.index, JSON.stringify(operation.position));

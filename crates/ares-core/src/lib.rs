@@ -112,18 +112,19 @@ pub use options::{
     scalar_float_prefix, scalar_int_prefix,
 };
 pub use plater::{
-    ArrangeScope, ArrangeSettings, Clipboard, CoordinateType, CutConnectorEntry, CutDowel,
-    CutDowelShape, CutFrame, CutGroove, CutOneSidedConnector, CutOrientedConnector, CutPlacement,
-    CutPlacementChoice, CutPlaneCutLine, CutPlaneDragMove, CutPlaneDragRotate, CutPlaneState,
-    CutPlug, CutPlugShape, CutPlugStyle, CutSnap, ExtruderSwitchTag, FilamentSlot,
-    FilamentSlotEdit, FilamentSlots, FilamentTarget, FlushData, FlushNozzle, FlushingVolumes,
-    InstanceFrame, LayOnFacePlane, LayerHeightProfileEdit, LayerSequence, LayerSliderMode,
-    NozzleCountDialog, NozzleCountPrinter, NozzleCountRow, NozzleCountState, PaintTool,
-    PaintedFacets, PlateFilamentGrouping, PlateGrouping, PlateSequences, PlateSpiralMode,
-    PlateSpiralModeChoice, PlaterEdits, PlaterPlate, PlaterSession, PlaterSlice, PlaterSnapshot,
-    PositionEdit, ProcessExtruderSwitch, PurgeModePrinter, PurgeModeState, ScaleEdit, SlotPalette,
-    SpiralVaseNotice, StlFile, StlImportOptions, lay_on_face_planes, lay_on_face_rotation,
-    recalculate_flushing_volumes, slice_plater_plate, slice_plater_with_profiles,
+    ArrangeScope, ArrangeSettings, Clipboard, CoordinateType, CutConnectorEntry,
+    CutConnectorValidation, CutDowel, CutDowelShape, CutFrame, CutGroove, CutOneSidedConnector,
+    CutOrientedConnector, CutPlacement, CutPlacementChoice, CutPlaneCutLine, CutPlaneDragMove,
+    CutPlaneDragRotate, CutPlaneState, CutPlug, CutPlugShape, CutPlugStyle, CutSeparate, CutSnap,
+    ExtruderSwitchTag, FilamentSlot, FilamentSlotEdit, FilamentSlots, FilamentTarget, FlushData,
+    FlushNozzle, FlushingVolumes, InstanceFrame, LayOnFacePlane, LayerHeightProfileEdit,
+    LayerSequence, LayerSliderMode, NozzleCountDialog, NozzleCountPrinter, NozzleCountRow,
+    NozzleCountState, PaintTool, PaintedFacets, PlateFilamentGrouping, PlateGrouping,
+    PlateSequences, PlateSpiralMode, PlateSpiralModeChoice, PlaterEdits, PlaterPlate,
+    PlaterSession, PlaterSlice, PlaterSnapshot, PositionEdit, ProcessExtruderSwitch,
+    PurgeModePrinter, PurgeModeState, ScaleEdit, SlotPalette, SpiralVaseNotice, StlFile,
+    StlImportOptions, lay_on_face_planes, lay_on_face_rotation, recalculate_flushing_volumes,
+    slice_plater_plate, slice_plater_with_profiles,
 };
 pub use print::validate::{validate_print, validate_project_plate, validate_stl};
 pub use print::warnings::{

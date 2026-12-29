@@ -1,52 +1,55 @@
-import type { CutConnector, CutPlaneState } from "@ares-slicer/wasm";
+import type { CutConnector, CutConnectorValidation, CutPlaneState } from "@ares-slicer/wasm";
 import * as THREE from "three";
-import { useCutPlane } from "../state/cutPlane";
+import { ConnectorLayer } from "./cutConnectorMeshes";
+import { CutPlaneTool } from "./cutPlaneTool";
 import { disposeTree } from "./dispose";
 
-type Grabber = "x" | "y" | "z" | "plane";
-type Vec3 = [number, number, number];
-
-interface Drag {
-  kind: "move" | "rotate" | "line";
-  grabber?: Grabber;
-  startRotation?: [number, number, number, number, number, number, number, number, number];
-  startPoint?: Vec3;
-  initialCenter?: Vec3;
-  begin?: Vec3;
-  end?: Vec3;
-  rayDirection?: Vec3;
-  lastRay?: { origin: Vec3; direction: Vec3 };
-  snapshot?: boolean;
-  moved: boolean;
+export type Grabber = "x" | "y" | "z" | "plane";
+export type Vec3 = [number, number, number];
+export interface Ray {
+  origin: Vec3;
+  direction: Vec3;
 }
 
-const AXIS_COLORS = [0xff3c5b, 0x64c818, 0x2f88e9];
+export const ORCA_NEAR_PLANE = 100;
 
-function add(a: Vec3, b: Vec3): Vec3 {
+export function addVec(a: Vec3, b: Vec3): Vec3 {
   return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 }
 
-function dot(a: Vec3, b: Vec3): number {
+export function dotVec(a: Vec3, b: Vec3): number {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-function normalOf(state: CutPlaneState): Vec3 {
+export function planeNormal(state: CutPlaneState): Vec3 {
   return [state.rotation[6], state.rotation[7], state.rotation[8]];
 }
 
-/** `GLGizmoCut3D`: the cut quad, X/Y rotation cones, Z sphere, and Shift cut line. */
+export function intersectPlane(state: CutPlaneState, ray: Ray): Vec3 | null {
+  const normal = planeNormal(state);
+  const denominator = dotVec(normal, ray.direction);
+  if (Math.abs(denominator) < 1e-12) return null;
+  const delta: Vec3 = [
+    state.center[0] - ray.origin[0],
+    state.center[1] - ray.origin[1],
+    state.center[2] - ray.origin[2],
+  ];
+  const t = dotVec(normal, delta) / denominator;
+  return addVec(ray.origin, ray.direction.map((value) => value * t) as Vec3);
+}
+
+/** `GLGizmoCut3D`: cut quad, grabbers, connectors, cut line and selection rectangle. */
 export class CutPlaneOverlay {
   #group: THREE.Group | null = null;
   #line: THREE.Line | null = null;
-  #drag: Drag | null = null;
-  #queue: Promise<void> = Promise.resolve();
-  #disposeGeometry: THREE.BufferGeometry | null = null;
+  #rectangle: HTMLDivElement;
+  #connectors: ConnectorLayer;
+  #tool: CutPlaneTool;
+  readonly #raycaster = new THREE.Raycaster();
   readonly #material: THREE.MeshBasicMaterial;
   readonly #outline: THREE.LineBasicMaterial;
   readonly #handleMaterials: THREE.MeshBasicMaterial[];
-  readonly #raycaster = new THREE.Raycaster();
   readonly #listeners = new AbortController();
-  #gesture = new AbortController();
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -62,22 +65,43 @@ export class CutPlaneOverlay {
       depthWrite: false,
     });
     this.#outline = new THREE.LineBasicMaterial({ color: 0x4da3ff, transparent: true, opacity: 0.9 });
-    this.#handleMaterials = AXIS_COLORS.map((color) => new THREE.MeshBasicMaterial({ color }));
-    const { signal } = this.#listeners;
-    container.addEventListener("pointerdown", (event) => this.#down(event), { capture: true, signal });
+    this.#handleMaterials = [0xff3c5b, 0x64c818, 0x2f88e9].map((color) => new THREE.MeshBasicMaterial({ color }));
+    this.#rectangle = document.createElement("div");
+    this.#rectangle.className = "cut-selection-rectangle";
+    this.#rectangle.style.cssText =
+      "position:fixed;pointer-events:none;border:1px solid #4da3ff;background:rgba(77,163,255,0.12);display:none;z-index:30";
+    document.body.appendChild(this.#rectangle);
+    this.#connectors = new ConnectorLayer(scene, camera, container);
+    this.#tool = new CutPlaneTool(this, camera, container, this.#listeners.signal);
+    container.addEventListener("pointerdown", (event) => this.#tool.pointerDown(event), {
+      capture: true,
+      signal: this.#listeners.signal,
+    });
+    container.addEventListener("contextmenu", (event) => this.#tool.contextMenu(event), {
+      capture: true,
+      signal: this.#listeners.signal,
+    });
+    window.addEventListener("keydown", (event) => this.#tool.keyDown(event), {
+      signal: this.#listeners.signal,
+    });
   }
 
-  set(state: CutPlaneState | null, connectors: readonly CutConnector[] = []) {
+  set(
+    state: CutPlaneState | null,
+    connectors: readonly CutConnector[] = [],
+    selected: readonly boolean[] = [],
+    editing = false,
+    validation: CutConnectorValidation | null = null,
+  ) {
     if (this.#group) {
       this.scene.remove(this.#group);
       disposeTree(this.#group);
       this.#group = null;
     }
-    this.#disposeGeometry?.dispose();
-    this.#disposeGeometry = null;
     if (!state) {
       delete this.container.dataset.cutPlane;
       delete this.container.dataset.cutGrabbers;
+      this.#connectors.set(null, [], [], false, null);
       this.render();
       return;
     }
@@ -100,36 +124,30 @@ export class CutPlaneOverlay {
       (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * distance) / Math.max(rect.height, 1);
     const half = Math.max(32 * worldPerPixel * 0.35, 0.05);
     const connection = state.connectionLength;
-    const connectionLine = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, connection)]),
-      new THREE.LineBasicMaterial({ color: 0xaaaaaa }),
-    );
-    group.add(connectionLine);
-    const addHandle = (target: Grabber, color: number, position: Vec3, shape: "sphere" | "cone", rotate?: Vec3) => {
-      const handleGeometry =
-        shape === "sphere"
-          ? new THREE.SphereGeometry(half, 16, 12)
-          : new THREE.ConeGeometry(0.75 * half, 1.8 * half, 16);
-      const handle = new THREE.Mesh(handleGeometry, this.#handleMaterials[color]);
-      handle.position.set(...position);
-      if (rotate) handle.rotation.set(...rotate);
-      handle.userData.grabber = target;
-      group.add(handle);
-    };
-    addHandle("z", 2, [0, 0, connection], "sphere");
-    const xOffsets: Vec3[] = [
-      [0, 1.25 * half, connection],
-      [0, -1.25 * half, connection],
-    ];
-    for (const offset of xOffsets) addHandle("x", 0, offset, "cone");
-    const yOffsets: Vec3[] = [
-      [1.25 * half, 0, connection],
-      [-1.25 * half, 0, connection],
-    ];
-    for (const offset of yOffsets) addHandle("y", 1, offset, "cone", [0, 0, 0]);
+    if (!editing) {
+      const connectionLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, connection)]),
+        new THREE.LineBasicMaterial({ color: 0xaaaaaa }),
+      );
+      group.add(connectionLine);
+      const addHandle = (target: Grabber, color: number, position: Vec3, shape: "sphere" | "cone") => {
+        const handleGeometry =
+          shape === "sphere"
+            ? new THREE.SphereGeometry(half, 16, 12)
+            : new THREE.ConeGeometry(0.75 * half, 1.8 * half, 16);
+        const handle = new THREE.Mesh(handleGeometry, this.#handleMaterials[color]);
+        handle.position.set(...position);
+        handle.userData.grabber = target;
+        group.add(handle);
+      };
+      addHandle("z", 2, [0, 0, connection], "sphere");
+      addHandle("x", 0, [0, 1.25 * half, connection], "cone");
+      addHandle("x", 0, [0, -1.25 * half, connection], "cone");
+      addHandle("y", 1, [1.25 * half, 0, connection], "cone");
+      addHandle("y", 1, [-1.25 * half, 0, connection], "cone");
+    }
     group.updateMatrixWorld(true);
     this.#group = group;
-    this.#disposeGeometry = geometry;
     this.scene.add(group);
     const screen = (local: Vec3) => {
       const point = new THREE.Vector3(...local).applyMatrix4(group.matrix).project(this.camera);
@@ -142,6 +160,7 @@ export class CutPlaneOverlay {
       rotationDegrees: state.rotationDegrees,
       planeRadius: state.planeRadius,
       connectorCount: connectors.length,
+      editing,
     });
     this.container.dataset.cutGrabbers = JSON.stringify({
       center: screen([0, 0, 0]),
@@ -149,13 +168,14 @@ export class CutPlaneOverlay {
       z: screen([0, 0, connection]),
       x: screen([0, 1.25 * half, connection]),
       y: screen([1.25 * half, 0, connection]),
-      normal: normalOf(state),
+      normal: planeNormal(state),
       connectionLength: connection,
     });
+    this.#connectors.set(state, connectors, selected, editing, validation);
     this.render();
   }
 
-  #ray(event: PointerEvent) {
+  ray(event: { clientX: number; clientY: number }): Ray {
     const rect = this.container.getBoundingClientRect();
     const ndc = new THREE.Vector2(
       ((event.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1,
@@ -167,10 +187,18 @@ export class CutPlaneOverlay {
     return { origin, direction };
   }
 
-  #hit(origin: Vec3, direction: Vec3): Grabber | null {
+  linePoint(ray: Ray): Vec3 {
+    const forward = new THREE.Vector3();
+    this.camera.getWorldDirection(forward);
+    const along = forward.x * ray.direction[0] + forward.y * ray.direction[1] + forward.z * ray.direction[2];
+    const distance = ORCA_NEAR_PLANE / Math.max(along, 1e-6);
+    return addVec(ray.origin, ray.direction.map((value) => value * distance) as Vec3);
+  }
+
+  hitGrabber(ray: Ray): Grabber | null {
     if (!this.#group) return null;
     this.#group.updateMatrixWorld(true);
-    this.#raycaster.set(new THREE.Vector3(...origin), new THREE.Vector3(...direction));
+    this.#raycaster.set(new THREE.Vector3(...ray.origin), new THREE.Vector3(...ray.direction));
     for (const hit of this.#raycaster.intersectObject(this.#group, true)) {
       const grabber = hit.object.userData.grabber as Grabber | undefined;
       if (grabber) return grabber;
@@ -178,168 +206,16 @@ export class CutPlaneOverlay {
     return null;
   }
 
-  #linePoint(ray: { origin: Vec3; direction: Vec3 }): Vec3 {
-    const forward = new THREE.Vector3();
-    this.camera.getWorldDirection(forward);
-    const along = forward.x * ray.direction[0] + forward.y * ray.direction[1] + forward.z * ray.direction[2];
-    const distance = 100 / Math.max(along, 1e-6);
-    return add(ray.origin, ray.direction.map((value) => value * distance) as Vec3);
+  hitConnector(ray: Ray): number | null {
+    this.#raycaster.set(new THREE.Vector3(...ray.origin), new THREE.Vector3(...ray.direction));
+    return this.#connectors.hit(this.#raycaster);
   }
 
-  #intersect(state: CutPlaneState, ray: { origin: Vec3; direction: Vec3 }): Vec3 | null {
-    const normal = normalOf(state);
-    const denominator = dot(normal, ray.direction);
-    if (Math.abs(denominator) < 1e-12) return null;
-    const t =
-      dot(normal, [state.center[0] - ray.origin[0], state.center[1] - ray.origin[1], state.center[2] - ray.origin[2]]) /
-      denominator;
-    return add(ray.origin, ray.direction.map((value) => value * t) as Vec3);
+  connectorScreen(index: number): [number, number] | null {
+    return this.#connectors.screen(index);
   }
 
-  #intercept(event: PointerEvent) {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  }
-
-  #down(event: PointerEvent) {
-    const state = useCutPlane.getState().state;
-    if (!state || event.button !== 0 || this.#drag) return;
-    const ray = this.#ray(event);
-    if (event.shiftKey) {
-      const point = add(this.#linePoint(ray), ray.direction);
-      this.#drag = { kind: "line", begin: point, end: point, rayDirection: ray.direction, lastRay: ray, moved: false };
-      this.#showCutLine(point, point);
-      this.#intercept(event);
-      this.#follow();
-      return;
-    }
-    const grabber = this.#hit(ray.origin, ray.direction);
-    if (!grabber) return;
-    this.#intercept(event);
-    if (grabber === "plane") {
-      const point = this.#intersect(state, ray);
-      if (!point) return;
-      this.#drag = {
-        kind: "move",
-        grabber,
-        startPoint: point,
-        initialCenter: state.center,
-        lastRay: ray,
-        moved: false,
-      };
-    } else if (grabber === "z") {
-      this.#drag = { kind: "move", grabber, initialCenter: state.center, lastRay: ray, moved: false };
-    } else {
-      this.#drag = {
-        kind: "rotate",
-        grabber,
-        startRotation: [...state.rotation] as Drag["startRotation"],
-        lastRay: ray,
-        moved: false,
-      };
-    }
-    this.#follow();
-  }
-
-  #follow() {
-    this.#gesture = new AbortController();
-    const { signal } = this.#gesture;
-    const move = (event: PointerEvent) => {
-      if (!this.#drag) return;
-      this.#intercept(event);
-      this.#move(event);
-    };
-    const up = (event: PointerEvent) => {
-      this.#intercept(event);
-      this.#up();
-    };
-    window.addEventListener("pointermove", move, { capture: true, signal });
-    window.addEventListener("pointerup", up, { capture: true, signal });
-    window.addEventListener("pointercancel", up, { capture: true, signal });
-  }
-
-  #queueWork(work: () => Promise<void>) {
-    this.#queue = this.#queue.then(work).catch(() => undefined);
-  }
-
-  #move(event: PointerEvent) {
-    const drag = this.#drag;
-    if (!drag) return;
-    const ray = this.#ray(event);
-    drag.lastRay = ray;
-    if (drag.kind === "line") {
-      drag.end = add(this.#linePoint(ray), ray.direction);
-      this.#showCutLine(drag.begin!, drag.end);
-      return;
-    }
-    if (drag.kind === "rotate") {
-      const request = {
-        axis: drag.grabber === "x" ? 0 : 1,
-        startRotation: drag.startRotation!,
-        rayOrigin: ray.origin,
-        rayDirection: ray.direction,
-      };
-      drag.moved = true;
-      if (!drag.snapshot) {
-        drag.snapshot = true;
-        useCutPlane.getState().startGesture("Rotate cut plane");
-      }
-      this.#queueWork(() => useCutPlane.getState().dragRotate(request));
-      return;
-    }
-    const state = useCutPlane.getState().state;
-    if (!state) return;
-    if (drag.grabber === "z") {
-      const normal = normalOf(state);
-      const start = add(state.center, normal.map((value) => value * state.connectionLength) as Vec3);
-      const request = { axis: 2, start, rayOrigin: ray.origin, rayDirection: ray.direction, snap: event.shiftKey };
-      drag.moved = true;
-      if (!drag.snapshot) {
-        drag.snapshot = true;
-        useCutPlane.getState().startGesture("Move cut plane");
-      }
-      this.#queueWork(() => useCutPlane.getState().dragMove(request));
-      return;
-    }
-    const start = drag.startPoint!;
-    const request = { axis: 2, start, rayOrigin: ray.origin, rayDirection: ray.direction, snap: event.shiftKey };
-    drag.moved = true;
-    if (!drag.snapshot) {
-      drag.snapshot = true;
-      useCutPlane.getState().startGesture("Move cut plane");
-    }
-    this.#queueWork(async () => {
-      await useCutPlane.getState().dragMove(request);
-      const next = useCutPlane.getState().state;
-      if (!next) return;
-      if (!samePosition(next.center, drag.initialCenter!)) drag.moved = true;
-      drag.startPoint = this.#intersect(next, drag.lastRay!) ?? drag.startPoint;
-    });
-  }
-
-  #up() {
-    const drag = this.#drag;
-    this.#drag = null;
-    this.#gesture.abort();
-    if (!drag) return;
-    if (drag.kind === "line") {
-      this.#showCutLine(null, null);
-      const request = { begin: drag.begin!, end: drag.end!, rayDirection: drag.rayDirection! };
-      this.#queueWork(() => useCutPlane.getState().cutLine(request));
-      return;
-    }
-    if (drag.kind === "rotate") {
-      if (drag.moved) useCutPlane.getState().complete();
-      return;
-    }
-    if (drag.grabber === "plane" && !drag.moved) {
-      this.#queueWork(() => useCutPlane.getState().flip());
-      return;
-    }
-    if (drag.moved) useCutPlane.getState().complete();
-  }
-
-  #showCutLine(begin: Vec3 | null, end: Vec3 | null) {
+  showCutLine(begin: Vec3 | null, end: Vec3 | null) {
     if (this.#line) {
       this.scene.remove(this.#line);
       disposeTree(this.#line);
@@ -359,24 +235,42 @@ export class CutPlaneOverlay {
     this.render();
   }
 
+  showRectangle(rect: { x0: number; y0: number; x1: number; y1: number } | null) {
+    if (!rect) {
+      this.#rectangle.style.display = "none";
+      return;
+    }
+    const bounds = this.container.getBoundingClientRect();
+    const left = Math.min(rect.x0, rect.x1) + bounds.left;
+    const top = Math.min(rect.y0, rect.y1) + bounds.top;
+    this.#rectangle.style.display = "block";
+    this.#rectangle.style.left = `${left}px`;
+    this.#rectangle.style.top = `${top}px`;
+    this.#rectangle.style.width = `${Math.abs(rect.x1 - rect.x0)}px`;
+    this.#rectangle.style.height = `${Math.abs(rect.y1 - rect.y0)}px`;
+  }
+
+  draw() {
+    this.render();
+  }
+
   dispose() {
     this.#listeners.abort();
-    this.#gesture.abort();
-    this.#showCutLine(null, null);
+    this.#tool.dispose();
+    this.showCutLine(null, null);
+    this.showRectangle(null);
+    this.#rectangle.remove();
+    this.#connectors.dispose();
     if (this.#group) {
       this.scene.remove(this.#group);
       disposeTree(this.#group);
       this.#group = null;
     }
-    this.#disposeGeometry?.dispose();
     this.#material.dispose();
     this.#outline.dispose();
     for (const material of this.#handleMaterials) material.dispose();
     delete this.container.dataset.cutPlane;
     delete this.container.dataset.cutGrabbers;
+    delete this.container.dataset.cutConnectors;
   }
-}
-
-function samePosition(a: Vec3, b: Vec3) {
-  return a.every((value, index) => Math.abs(value - b[index]) < 1e-9);
 }

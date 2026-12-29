@@ -28,6 +28,7 @@ export type * from "./layerTicks.js";
 export type * from "./types.js";
 export type {
   CutConnector,
+  CutConnectorValidation,
   CutConnectorShape,
   CutConnectorStyle,
   CutConnectorType,

@@ -4,18 +4,24 @@ use super::PlaterSession;
 use crate::SliceError;
 use crate::project::CutIdentityUpdate;
 
+mod connector_validation;
 mod connectors;
+mod cut_plane_frame;
 mod dowel;
 mod groove;
 mod one_sided;
 mod plane;
 mod plane_tools;
+mod stored_cut;
+pub use connector_validation::CutConnectorValidation;
+pub(crate) use cut_plane_frame::CutPlane;
+pub use cut_plane_frame::{CutPlacement, CutPlacementChoice};
 pub use dowel::{CutDowel, CutDowelShape};
 pub use groove::CutGroove;
 pub use one_sided::CutConnectorEntry as CutOneSidedConnector;
 pub use one_sided::{CutConnectorEntry, CutPlug, CutPlugShape, CutPlugStyle, CutSnap};
-pub use plane::{CutFrame, CutPlacement, CutPlacementChoice, CutPlaneState};
-pub(crate) use plane::{CutPlane, CutPlaneEdit};
+pub(crate) use plane::CutPlaneEdit;
+pub use plane::{CutFrame, CutPlaneState};
 pub use plane_tools::{CutPlaneCutLine, CutPlaneDragMove, CutPlaneDragRotate};
 
 #[derive(Clone, Copy, Debug)]
@@ -41,6 +47,14 @@ impl CutOrientedConnector {
     }
 }
 
+/// Options for a separate-parts cut (`Cut::perform_with_plane`).
+#[derive(Clone, Copy, Debug)]
+pub struct CutSeparate {
+    pub keep: [bool; 2],
+    pub placement: CutPlacement,
+    pub keep_paint: bool,
+}
+
 pub(crate) enum CutOutput<'a> {
     Separate([Option<CutPlacementChoice>; 2]),
     Parts,
@@ -51,6 +65,7 @@ pub(crate) enum CutOutput<'a> {
 pub(crate) enum CutConnectors<'a> {
     Horizontal(&'a [CutConnectorEntry], &'static str),
     Oriented(&'a [CutOrientedConnector]),
+    OrientedPlaced(&'a [CutOrientedConnector], CutPlacement),
 }
 
 impl CutOutput<'_> {
@@ -70,8 +85,17 @@ impl PlaterSession {
         target: (usize, usize),
         z: f64,
         keep: [bool; 2],
+        keep_paint: bool,
     ) -> Result<(), SliceError> {
-        self.cut_with_placement(target, z, keep, CutPlacement::default())
+        self.cut_with_placement(
+            target,
+            z,
+            CutSeparate {
+                keep,
+                placement: CutPlacement::default(),
+                keep_paint,
+            },
+        )
     }
 
     /// Cuts with the After Cut placement choice for each retained half.
@@ -79,13 +103,13 @@ impl PlaterSession {
         &mut self,
         target: (usize, usize),
         z: f64,
-        keep: [bool; 2],
-        placement: CutPlacement,
+        options: CutSeparate,
     ) -> Result<(), SliceError> {
         self.cut_plane(
             target,
             &CutPlane::horizontal(z),
-            CutOutput::separate(keep, placement),
+            CutOutput::separate(options.keep, options.placement),
+            options.keep_paint,
         )
     }
 
@@ -94,19 +118,29 @@ impl PlaterSession {
         &mut self,
         target: (usize, usize),
         frame: CutFrame,
-        keep: [bool; 2],
-        placement: CutPlacement,
+        options: CutSeparate,
     ) -> Result<(), SliceError> {
         self.cut_plane(
             target,
             &CutPlane::from_frame(frame)?,
-            CutOutput::separate(keep, placement),
+            CutOutput::separate(options.keep, options.placement),
+            options.keep_paint,
         )
     }
 
     /// Cuts at a bed height and keeps both halves as volumes in one object.
-    pub fn cut_to_parts(&mut self, target: (usize, usize), z: f64) -> Result<(), SliceError> {
-        self.cut_plane(target, &CutPlane::horizontal(z), CutOutput::Parts)
+    pub fn cut_to_parts(
+        &mut self,
+        target: (usize, usize),
+        z: f64,
+        keep_paint: bool,
+    ) -> Result<(), SliceError> {
+        self.cut_plane(
+            target,
+            &CutPlane::horizontal(z),
+            CutOutput::Parts,
+            keep_paint,
+        )
     }
 
     /// Cuts in the given bed-space frame without placing the parts independently.
@@ -114,8 +148,14 @@ impl PlaterSession {
         &mut self,
         target: (usize, usize),
         frame: CutFrame,
+        keep_paint: bool,
     ) -> Result<(), SliceError> {
-        self.cut_plane(target, &CutPlane::from_frame(frame)?, CutOutput::Parts)
+        self.cut_plane(
+            target,
+            &CutPlane::from_frame(frame)?,
+            CutOutput::Parts,
+            keep_paint,
+        )
     }
 
     /// Keeps both halves, placing the plug hole on the upper half and the peg on the lower.
@@ -124,8 +164,9 @@ impl PlaterSession {
         target: (usize, usize),
         z: f64,
         plug: CutPlug,
+        keep_paint: bool,
     ) -> Result<(), SliceError> {
-        self.cut_with_plugs(target, z, &[plug])
+        self.cut_with_plugs(target, z, &[plug], keep_paint)
     }
 
     /// Keeps both halves, with the holes and pegs appended in the order of the supplied plugs.
@@ -135,6 +176,7 @@ impl PlaterSession {
         target: (usize, usize),
         z: f64,
         plugs: &[CutPlug],
+        keep_paint: bool,
     ) -> Result<(), SliceError> {
         let Some(first) = plugs.first() else {
             return Err(SliceError::InvalidInput(
@@ -150,7 +192,7 @@ impl PlaterSession {
             ));
         }
         let entries: Vec<_> = plugs.iter().copied().map(CutConnectorEntry::Plug).collect();
-        self.cut_connector_list(target, z, &entries, "plug")
+        self.cut_connector_list(target, z, (&entries, "plug"), keep_paint)
     }
 
     fn cut_plane(
@@ -158,6 +200,7 @@ impl PlaterSession {
         (object, instance): (usize, usize),
         plane: &CutPlane,
         output: CutOutput<'_>,
+        keep_paint: bool,
     ) -> Result<(), SliceError> {
         let [x, y] = plane.center.unwrap_or_default();
         if ![x, y, plane.z]
@@ -190,7 +233,8 @@ impl PlaterSession {
                     .filter(|entry| matches!(entry, CutConnectorEntry::Dowel(_)))
                     .count(),
             ),
-            CutOutput::Connectors(CutConnectors::Oriented(entries)) => (
+            CutOutput::Connectors(CutConnectors::Oriented(entries))
+            | CutOutput::Connectors(CutConnectors::OrientedPlaced(entries, _)) => (
                 entries.len(),
                 entries
                     .iter()
@@ -232,7 +276,7 @@ impl PlaterSession {
             instance,
             plane,
             output,
-            (object_id, volume_id, self.next_identify_id()),
+            ((object_id, volume_id, self.next_identify_id()), keep_paint),
         )?;
         self.project.reserve_ids_above(&replacements);
 

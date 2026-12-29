@@ -1,36 +1,12 @@
 //! Editable connectors on a `ModelObject` (`GLGizmoCut.cpp:3908-3960`).
 
 use super::PlaterSession;
+use super::connector_validation::inside_contour;
 use crate::SliceError;
 use crate::project::{
     CutConnector, CutConnectorAttributes, CutConnectorShape, CutConnectorStyle, CutConnectorType,
-    Point3d, column_major,
+    column_major,
 };
-
-fn point(point: Point3d) -> [f64; 3] {
-    [point.x, point.y, point.z]
-}
-
-fn instance_offset(
-    session: &PlaterSession,
-    object: usize,
-    instance: usize,
-) -> Result<[f64; 3], SliceError> {
-    let item = session
-        .project
-        .objects()
-        .get(object)
-        .ok_or_else(|| SliceError::InvalidInput(format!("there is no object {object}")))?;
-    let selected = item
-        .instances()
-        .get(instance)
-        .ok_or_else(|| SliceError::InvalidInput(format!("no instance {instance}")))?;
-    Ok(point(
-        selected
-            .transform()
-            .transform_point(Point3d::new(0.0, 0.0, 0.0)),
-    ))
-}
 
 fn plane_point(
     session: &PlaterSession,
@@ -55,8 +31,66 @@ fn plane_point(
         world[1] - normal[1] * distance,
         world[2] - normal[2] * distance,
     ];
-    let offset = instance_offset(session, edit.object, edit.instance)?;
-    Ok((edit.object, projected, offset))
+    Ok((edit.object, projected, edit.instance_offset))
+}
+
+fn validate_connector(connector: &CutConnector) -> Result<(), SliceError> {
+    let values = [
+        connector.position[0],
+        connector.position[1],
+        connector.position[2],
+        f64::from(connector.radius),
+        f64::from(connector.height),
+        f64::from(connector.radius_tolerance),
+        f64::from(connector.height_tolerance),
+        f64::from(connector.z_angle),
+        f64::from(connector.space_proportion),
+        f64::from(connector.bulge_proportion),
+    ];
+    if !values.iter().all(|value| value.is_finite())
+        || connector.radius <= 0.0
+        || connector.height <= 0.0
+        || connector.radius_tolerance < 0.0
+        || connector.height_tolerance < 0.0
+        || !(0.0..=std::f32::consts::PI + 1e-6).contains(&connector.z_angle)
+    {
+        return Err(SliceError::InvalidInput(
+            "the connector needs a finite position, positive size and depth, nonnegative tolerances, and rotation in [0, 180] degrees"
+                .into(),
+        ));
+    }
+    if connector.attributes.kind == CutConnectorType::Snap
+        && (!(0.10..=0.50).contains(&connector.space_proportion)
+            || !(0.05..=connector.space_proportion).contains(&connector.bulge_proportion))
+    {
+        return Err(SliceError::InvalidInput(
+            "the snap proportions must be in [10, 50] and [5, space] percent".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn require_inside_contour(session: &PlaterSession, point: [f64; 3]) -> Result<(), SliceError> {
+    let edit = session
+        .cut_plane
+        .as_ref()
+        .ok_or_else(|| SliceError::InvalidInput("cut plane is not open".into()))?;
+    let inverse = edit
+        .rotation
+        .try_inverse_affine()
+        .ok_or_else(|| SliceError::InvalidInput("cut plane rotation is singular".into()))?;
+    let local = inverse.transform_point(crate::project::Point3d::new(
+        point[0] - edit.center[0],
+        point[1] - edit.center[1],
+        point[2] - edit.center[2],
+    ));
+    let segments = session.cut_contour_segments()?;
+    if !inside_contour(&segments, [local.x, local.y]) {
+        return Err(SliceError::InvalidInput(
+            "the connector must be inside the cut contour".into(),
+        ));
+    }
+    Ok(())
 }
 
 impl PlaterSession {
@@ -77,6 +111,7 @@ impl PlaterSession {
     /// `GLGizmoCut3D::add_connector`: a default Plug centered at the projected plane point.
     pub fn cut_connector_add(&mut self, world: [f64; 3]) -> Result<CutConnector, SliceError> {
         let (object, projected, offset) = plane_point(self, world)?;
+        require_inside_contour(self, projected)?;
         let edit = self
             .cut_plane
             .as_ref()
@@ -98,11 +133,55 @@ impl PlaterSession {
                 style: CutConnectorStyle::Prism,
                 shape: CutConnectorShape::Circle,
             },
+            space_proportion: 0.3,
+            bulge_proportion: 0.15,
         };
         self.project.objects_mut()[object]
             .cut_connectors_mut()
             .push(connector.clone());
         Ok(connector)
+    }
+
+    /// `GLGizmoCut3D::add_connector` with the current panel settings.
+    pub fn cut_connector_add_with(
+        &mut self,
+        world: [f64; 3],
+        mut template: CutConnector,
+    ) -> Result<CutConnector, SliceError> {
+        let (object, projected, offset) = plane_point(self, world)?;
+        require_inside_contour(self, projected)?;
+        let edit = self
+            .cut_plane
+            .as_ref()
+            .expect("plane point found the frame");
+        template.position = [
+            projected[0] - offset[0],
+            projected[1] - offset[1],
+            projected[2] - offset[2],
+        ];
+        template.rotation = column_major(edit.rotation);
+        validate_connector(&template)?;
+        self.project.objects_mut()[object]
+            .cut_connectors_mut()
+            .push(template.clone());
+        Ok(template)
+    }
+
+    /// Replaces the active object's connector list (panel multi-selection edits).
+    pub fn cut_connectors_replace(
+        &mut self,
+        connectors: Vec<CutConnector>,
+    ) -> Result<Vec<CutConnector>, SliceError> {
+        let object = self
+            .cut_plane
+            .as_ref()
+            .ok_or_else(|| SliceError::InvalidInput("cut plane is not open".into()))?
+            .object;
+        for connector in &connectors {
+            validate_connector(connector)?;
+        }
+        *self.project.objects_mut()[object].cut_connectors_mut() = connectors;
+        self.cut_plane_connectors()
     }
 
     /// `dragging_connector`: moves one connector on the cut plane.
@@ -112,6 +191,7 @@ impl PlaterSession {
         world: [f64; 3],
     ) -> Result<CutConnector, SliceError> {
         let (object, projected, offset) = plane_point(self, world)?;
+        require_inside_contour(self, projected)?;
         let connectors = self.project.objects_mut()[object].cut_connectors_mut();
         let connector = connectors
             .get_mut(index)

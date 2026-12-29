@@ -2,6 +2,7 @@
 export interface CutPlaneState {
   object: number;
   instance: number;
+  instanceOffset: [number, number, number];
   center: [number, number, number];
   rotation: [number, number, number, number, number, number, number, number, number];
   rotationDegrees: [number, number, number];
@@ -31,6 +32,16 @@ export interface CutConnector {
   heightTolerance: number;
   zAngle: number;
   attributes: { type: CutConnectorType; style: CutConnectorStyle; shape: CutConnectorShape };
+  spaceProportion: number;
+  bulgeProportion: number;
+}
+
+export interface CutConnectorValidation {
+  invalid: number[];
+  outsideContour: number;
+  outsideObject: number;
+  overlap: boolean;
+  validContour: boolean;
 }
 
 export interface CutPlaneDragMove {
@@ -71,6 +82,8 @@ export interface CutPlaneRequest {
     | { op: "dragRotate"; request: CutPlaneDragRotate }
     | { op: "cutLine"; request: CutPlaneCutLine }
     | { op: "connectorAdd"; position: [number, number, number] }
+    | { op: "connectorAddWith"; position: [number, number, number]; template: CutConnector }
+    | { op: "connectorsReplace"; connectors: CutConnector[] }
     | { op: "connectorMove"; index: number; position: [number, number, number] }
     | { op: "connectorRemove"; index: number }
     | { op: "connectorClear" };
@@ -80,5 +93,6 @@ export interface CutPlaneRequest {
 export type CutPlaneResponse = {
   state: CutPlaneState | null;
   connectors: CutConnector[];
+  validation: CutConnectorValidation | null;
   accepted?: boolean;
 };

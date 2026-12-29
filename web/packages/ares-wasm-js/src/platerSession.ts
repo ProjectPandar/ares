@@ -7,6 +7,7 @@ import type {
   CutPlaneDragRotate,
   CutPlaneRequest,
   CutPlaneResponse,
+  CutConnector,
 } from "./protocol.js";
 import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
@@ -80,8 +81,8 @@ export class PlaterSession extends PlaterNozzleCountMethods {
    * A horizontal `plug` or `snap` cut keeps an upper hole and a lower peg, with no separate pin.
    * A `groove` cut takes a proper orthonormal rotation frame with local-X positioning and keeps both halves of one Dovetail groove.
    */
-  cut(...[object, instance, plane, keepUpper, keepLower, placement]: CutArgs): Promise<PlaterLayout> {
-    const result = typeof keepUpper === "boolean" ? { keepUpper, keepLower, placement } : keepUpper;
+  cut(...[object, instance, plane, keepUpper, keepLower, placement, keepPaint]: CutArgs): Promise<PlaterLayout> {
+    const result = typeof keepUpper === "boolean" ? { keepUpper, keepLower, placement, keepPaint } : keepUpper;
     // CutArgs already pairs each cut result with its plane form.
     return this.edit({ op: "cut", object, instance, plane, result } as CutEdit);
   }
@@ -132,6 +133,14 @@ export class PlaterSession extends PlaterNozzleCountMethods {
 
   cutConnectorAdd(position: [number, number, number]): Promise<CutPlaneResponse> {
     return this.#cutPlane({ op: "connectorAdd", position });
+  }
+
+  cutConnectorAddWith(position: [number, number, number], template: CutConnector): Promise<CutPlaneResponse> {
+    return this.#cutPlane({ op: "connectorAddWith", position, template });
+  }
+
+  cutConnectorsReplace(connectors: CutConnector[]): Promise<CutPlaneResponse> {
+    return this.#cutPlane({ op: "connectorsReplace", connectors });
   }
 
   cutConnectorMove(index: number, position: [number, number, number]): Promise<CutPlaneResponse> {

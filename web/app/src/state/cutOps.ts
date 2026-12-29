@@ -1,5 +1,6 @@
 import type { CutFrame, CutPlacement, PlaterLayout, PlaterSession, Scene } from "@ares-slicer/wasm";
 import type { FilamentSelection } from "./filamentAssignment";
+import { keepPaintingAfterMeshChange } from "./persistence";
 import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
@@ -69,10 +70,25 @@ export function cutObject(
   keepLower: boolean,
   placement: CutPlacement,
 ) {
-  return performCut((plater) => plater.cut(object, instance, plane, keepUpper, keepLower, placement));
+  return performCut((plater) =>
+    plater.cut(object, instance, plane, keepUpper, keepLower, placement, keepPaintingAfterMeshChange()),
+  );
 }
 
 /** `GLGizmoCut3D::perform_cut` with "Cut to parts" (`GLGizmoCut.cpp:3020, 3581-3598`). */
 export function cutObjectToParts(object: number, instance: number, plane: CutFrame) {
-  return performCut((plater) => plater.cut(object, instance, plane, { keepAsParts: true }));
+  return performCut((plater) =>
+    plater.cut(object, instance, plane, { keepAsParts: true, keepPaint: keepPaintingAfterMeshChange() }),
+  );
+}
+
+/** `GLGizmoCut3D::perform_cut` with the edited connectors (`apply_connectors_in_model`). */
+export function cutObjectWithConnectors(object: number, instance: number, plane: CutFrame, placement: CutPlacement) {
+  return performCut((plater) =>
+    plater.cut(object, instance, plane, {
+      storedConnectors: true,
+      placement,
+      keepPaint: keepPaintingAfterMeshChange(),
+    }),
+  );
 }

@@ -7,6 +7,9 @@ import sys
 FUNCTIONS = [
     "update_object_cut_id",
     "synchronize_model_after_cut",
+    "get_connector_mesh",
+    "apply_cut_connectors",
+    "apply_connectors_in_model",
 ]
 
 

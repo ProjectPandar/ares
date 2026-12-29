@@ -1,8 +1,10 @@
 import type { CutPlacement } from "@ares-slicer/wasm";
 import { useId, useLayoutEffect, useState } from "react";
 import { cutFrame, useCutPlane } from "../state/cutPlane";
-import { cutObject, cutObjectToParts } from "../state/cutOps";
+import { cutObject, cutObjectToParts, cutObjectWithConnectors } from "../state/cutOps";
 import { enterGizmo, leaveGizmo } from "../state/undoRedo";
+import { ConnectorPanel } from "./ConnectorPanel";
+import { CutWarnings } from "./CutWarnings";
 import "./cutPanel.css";
 
 function SideControls({
@@ -11,6 +13,7 @@ function SideControls({
   place,
   flip,
   disabled,
+  lockKeep,
   busy,
   onKeep,
   onPlace,
@@ -21,6 +24,7 @@ function SideControls({
   place: boolean;
   flip: boolean;
   disabled: boolean;
+  lockKeep?: boolean;
   busy: boolean;
   onKeep: (value: boolean) => void;
   onPlace: (value: boolean) => void;
@@ -28,6 +32,7 @@ function SideControls({
 }) {
   const label = side === "upper" ? "Upper part" : "Lower part";
   const controlsDisabled = busy || disabled;
+  const keepDisabled = controlsDisabled || lockKeep;
   return (
     <div className="cut-part-row">
       <span className="cut-part-label">{label}</span>
@@ -36,7 +41,7 @@ function SideControls({
           type="checkbox"
           aria-label={`Keep ${side} part`}
           checked={keep}
-          disabled={controlsDisabled}
+          disabled={keepDisabled}
           onChange={(event) => onKeep(event.target.checked)}
         />
         Keep
@@ -79,6 +84,10 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
   const setPlaneCenter = useCutPlane(({ setCenter }) => setCenter);
   const setPlaneRotation = useCutPlane(({ setRotation }) => setRotation);
   const resetPlane = useCutPlane(({ reset }) => reset);
+  const cutConnectors = useCutPlane(({ connectors: list }) => list);
+  const cutValidation = useCutPlane(({ validation: state }) => state);
+  const editingConnectors = useCutPlane(({ editing }) => editing);
+  const setEditingConnectors = useCutPlane(({ setEditing }) => setEditing);
   const [keepUpper, setKeepUpper] = useState(true);
   const [keepLower, setKeepLower] = useState(true);
   const [placeUpper, setPlaceUpper] = useState(true);
@@ -122,8 +131,17 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
     !plane ||
     (plane.center.every((value, axis) => value === plane.initialCenter[axis]) &&
       plane.rotationDegrees.every((value) => value === 0));
+  const hasConnectors = cutConnectors.length > 0;
+  const effectiveKeepUpper = hasConnectors || keepUpper;
+  const effectiveKeepLower = hasConnectors || keepLower;
   const partsDisabled = busy || keepAsParts;
-  const canPerform = !busy && plane !== null && (keepAsParts || keepUpper || keepLower);
+  const invalidConnectors = (cutValidation?.invalid.length ?? 0) > 0;
+  const canPerform =
+    !busy &&
+    plane !== null &&
+    cutValidation !== null &&
+    !invalidConnectors &&
+    (keepAsParts || effectiveKeepUpper || effectiveKeepLower);
   const toggleParts = (checked: boolean) => {
     setKeepAsParts(checked);
     if (checked) {
@@ -144,8 +162,9 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
     };
     try {
       const frame = cutFrame(plane);
-      if (keepAsParts) await cutObjectToParts(object, instance, frame);
-      else await cutObject(object, instance, frame, keepUpper, keepLower, placement);
+      if (hasConnectors) await cutObjectWithConnectors(object, instance, frame, placement);
+      else if (keepAsParts) await cutObjectToParts(object, instance, frame);
+      else await cutObject(object, instance, frame, effectiveKeepUpper, effectiveKeepLower, placement);
       onClose();
     } catch (failure) {
       setError((failure as Error).message);
@@ -160,89 +179,106 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
         </div>
       </header>
       <div className="dialog-body">
-        {plane && (
+        {editingConnectors ? (
+          <ConnectorPanel />
+        ) : (
           <>
-            {number("Cut position X", plane.center[0], (value) =>
-              setPlaneCenter([value, plane.center[1], plane.center[2]]),
+            {plane && (
+              <>
+                {number("Cut position X", plane.center[0], (value) =>
+                  setPlaneCenter([value, plane.center[1], plane.center[2]]),
+                )}
+                {number("Cut position Y", plane.center[1], (value) =>
+                  setPlaneCenter([plane.center[0], value, plane.center[2]]),
+                )}
+                {number("Cut position", plane.center[2], (value) =>
+                  setPlaneCenter([plane.center[0], plane.center[1], value]),
+                )}
+                {number("Cut rotation X", plane.rotationDegrees[0], (value) =>
+                  setPlaneRotation([value, plane.rotationDegrees[1], plane.rotationDegrees[2]]),
+                )}
+                {number("Cut rotation Y", plane.rotationDegrees[1], (value) =>
+                  setPlaneRotation([plane.rotationDegrees[0], value, plane.rotationDegrees[2]]),
+                )}
+                {number("Cut rotation Z", plane.rotationDegrees[2], (value) =>
+                  setPlaneRotation([plane.rotationDegrees[0], plane.rotationDegrees[1], value]),
+                )}
+              </>
             )}
-            {number("Cut position Y", plane.center[1], (value) =>
-              setPlaneCenter([plane.center[0], value, plane.center[2]]),
-            )}
-            {number("Cut position", plane.center[2], (value) =>
-              setPlaneCenter([plane.center[0], plane.center[1], value]),
-            )}
-            {number("Cut rotation X", plane.rotationDegrees[0], (value) =>
-              setPlaneRotation([value, plane.rotationDegrees[1], plane.rotationDegrees[2]]),
-            )}
-            {number("Cut rotation Y", plane.rotationDegrees[1], (value) =>
-              setPlaneRotation([plane.rotationDegrees[0], value, plane.rotationDegrees[2]]),
-            )}
-            {number("Cut rotation Z", plane.rotationDegrees[2], (value) =>
-              setPlaneRotation([plane.rotationDegrees[0], plane.rotationDegrees[1], value]),
-            )}
+            <button type="button" className="button" disabled={busy || atInitial} onClick={() => edit(resetPlane)}>
+              Reset cutting plane
+            </button>
+            <div className="cut-section-title">After cut</div>
+            <button
+              type="button"
+              className="button"
+              disabled={busy || !keepUpper || !keepLower || keepAsParts}
+              onClick={() => void setEditingConnectors(true)}
+            >
+              {hasConnectors ? "Edit connectors" : "Add connectors"}
+            </button>
+            <SideControls
+              side="upper"
+              keep={effectiveKeepUpper}
+              place={placeUpper}
+              flip={flipUpper}
+              disabled={partsDisabled}
+              lockKeep={hasConnectors}
+              busy={busy}
+              onKeep={setKeepUpper}
+              onPlace={(value) => {
+                setPlaceUpper(value);
+                if (value) setFlipUpper(false);
+              }}
+              onFlip={(value) => {
+                setFlipUpper(value);
+                if (value) setPlaceUpper(false);
+              }}
+            />
+            <SideControls
+              side="lower"
+              keep={effectiveKeepLower}
+              place={placeLower}
+              flip={flipLower}
+              disabled={partsDisabled}
+              lockKeep={hasConnectors}
+              busy={busy}
+              onKeep={setKeepLower}
+              onPlace={(value) => {
+                setPlaceLower(value);
+                if (value) setFlipLower(false);
+              }}
+              onFlip={(value) => {
+                setFlipLower(value);
+                if (value) setPlaceLower(false);
+              }}
+            />
+            <label className="cut-parts-toggle">
+              <input
+                type="checkbox"
+                aria-label="Cut to parts"
+                checked={keepAsParts}
+                disabled={busy || hasConnectors}
+                onChange={(event) => toggleParts(event.target.checked)}
+              />
+              Cut to parts
+            </label>
+            <div className="cut-actions">
+              <button type="button" className="button" disabled={!canPerform} onClick={() => void perform()}>
+                Perform cut
+              </button>
+              <button type="button" className="button" disabled={busy} onClick={onClose}>
+                Cancel
+              </button>
+            </div>
           </>
         )}
-        <button type="button" className="button" disabled={busy || atInitial} onClick={() => edit(resetPlane)}>
-          Reset cutting plane
-        </button>
-        <div className="cut-section-title">After cut</div>
-        <SideControls
-          side="upper"
-          keep={keepUpper}
-          place={placeUpper}
-          flip={flipUpper}
-          disabled={partsDisabled}
-          busy={busy}
-          onKeep={setKeepUpper}
-          onPlace={(value) => {
-            setPlaceUpper(value);
-            if (value) setFlipUpper(false);
-          }}
-          onFlip={(value) => {
-            setFlipUpper(value);
-            if (value) setPlaceUpper(false);
-          }}
-        />
-        <SideControls
-          side="lower"
-          keep={keepLower}
-          place={placeLower}
-          flip={flipLower}
-          disabled={partsDisabled}
-          busy={busy}
-          onKeep={setKeepLower}
-          onPlace={(value) => {
-            setPlaceLower(value);
-            if (value) setFlipLower(false);
-          }}
-          onFlip={(value) => {
-            setFlipLower(value);
-            if (value) setPlaceLower(false);
-          }}
-        />
-        <label className="cut-parts-toggle">
-          <input
-            type="checkbox"
-            aria-label="Cut to parts"
-            checked={keepAsParts}
-            disabled={busy}
-            onChange={(event) => toggleParts(event.target.checked)}
-          />
-          Cut to parts
-        </label>
-        {error && (
+        <CutWarnings validation={cutValidation} keepAny={effectiveKeepUpper || effectiveKeepLower} />
+        {!editingConnectors && error && (
           <p className="cut-error" role="alert">
             {error}
           </p>
         )}
-        <div className="cut-actions">
-          <button type="button" className="button" disabled={!canPerform} onClick={() => void perform()}>
-            Perform cut
-          </button>
-          <button type="button" className="button" disabled={busy} onClick={onClose}>
-            Cancel
-          </button>
-        </div>
       </div>
     </section>
   );

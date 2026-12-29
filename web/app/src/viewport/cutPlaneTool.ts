@@ -1,0 +1,311 @@
+import type * as THREE from "three";
+import { connectorTemplate, useCutPlane } from "../state/cutPlane";
+import {
+  type CutPlaneOverlay,
+  type Grabber,
+  type Ray,
+  type Vec3,
+  addVec,
+  intersectPlane,
+  planeNormal,
+} from "./cutPlane";
+
+type DragKind = "move" | "rotate" | "line" | "connector" | "rectangle";
+
+interface Drag {
+  kind: DragKind;
+  grabber?: Grabber;
+  connector?: number;
+  startRotation?: [number, number, number, number, number, number, number, number, number];
+  startPoint?: Vec3;
+  initialCenter?: Vec3;
+  begin?: Vec3;
+  end?: Vec3;
+  rayDirection?: Vec3;
+  lastRay?: Ray;
+  snapshot?: boolean;
+  moved: boolean;
+  startScreen?: [number, number];
+  endScreen?: [number, number];
+  select?: boolean;
+  shift?: boolean;
+  alt?: boolean;
+}
+
+/** Pointer/keyboard gestures of the Cut gizmo (plane grabbers, cut line, connectors). */
+export class CutPlaneTool {
+  #drag: Drag | null = null;
+  #gesture = new AbortController();
+  #queue: Promise<void> = Promise.resolve();
+
+  constructor(
+    private readonly overlay: CutPlaneOverlay,
+    private readonly camera: THREE.PerspectiveCamera,
+    private readonly container: HTMLElement,
+    private readonly signal: AbortSignal,
+  ) {
+    void camera;
+    void signal;
+  }
+
+  #relative(event: { clientX: number; clientY: number }): [number, number] {
+    const rect = this.container.getBoundingClientRect();
+    return [event.clientX - rect.left, event.clientY - rect.top];
+  }
+
+  #intercept(event: Event) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+
+  #queueWork(work: () => Promise<void>) {
+    this.#queue = this.#queue.then(work).catch(() => undefined);
+  }
+
+  pointerDown(event: PointerEvent) {
+    const store = useCutPlane.getState();
+    const state = store.state;
+    if (!state || event.button !== 0 || this.#drag) return;
+    const ray = this.overlay.ray(event);
+    if (store.editing) {
+      const connector = this.overlay.hitConnector(ray);
+      if (connector !== null) {
+        this.#intercept(event);
+        this.#drag = {
+          kind: "connector",
+          connector,
+          lastRay: ray,
+          moved: false,
+          startScreen: this.#relative(event),
+          shift: event.shiftKey,
+          alt: event.altKey,
+        };
+        this.#follow();
+        return;
+      }
+      if (event.shiftKey || event.altKey) {
+        this.#intercept(event);
+        const at = this.#relative(event);
+        this.#drag = { kind: "rectangle", startScreen: at, endScreen: at, select: event.shiftKey, moved: false };
+        this.#follow();
+        return;
+      }
+      const point = intersectPlane(state, ray);
+      if (!point) return;
+      this.#intercept(event);
+      this.#queueWork(() => store.connectorAdd(point, connectorTemplate(store.settings)));
+      return;
+    }
+    if (event.shiftKey) {
+      const point = addVec(this.overlay.linePoint(ray), ray.direction);
+      this.#drag = { kind: "line", begin: point, end: point, rayDirection: ray.direction, lastRay: ray, moved: false };
+      this.overlay.showCutLine(point, point);
+      this.#intercept(event);
+      this.#follow();
+      return;
+    }
+    const grabber = this.overlay.hitGrabber(ray);
+    if (!grabber) return;
+    this.#intercept(event);
+    if (grabber === "plane") {
+      const point = intersectPlane(state, ray);
+      if (!point) return;
+      this.#drag = {
+        kind: "move",
+        grabber,
+        startPoint: point,
+        initialCenter: state.center,
+        lastRay: ray,
+        moved: false,
+      };
+    } else if (grabber === "z") {
+      this.#drag = { kind: "move", grabber, initialCenter: state.center, lastRay: ray, moved: false };
+    } else {
+      this.#drag = {
+        kind: "rotate",
+        grabber,
+        startRotation: [...state.rotation] as Drag["startRotation"],
+        lastRay: ray,
+        moved: false,
+      };
+    }
+    this.#follow();
+  }
+
+  #follow() {
+    this.#gesture = new AbortController();
+    const { signal } = this.#gesture;
+    window.addEventListener(
+      "pointermove",
+      (event) => {
+        if (!this.#drag) return;
+        this.#intercept(event);
+        this.#move(event);
+      },
+      { capture: true, signal },
+    );
+    const up = (event: PointerEvent) => {
+      this.#intercept(event);
+      this.#up();
+    };
+    window.addEventListener("pointerup", up, { capture: true, signal });
+    window.addEventListener("pointercancel", up, { capture: true, signal });
+  }
+
+  #move(event: PointerEvent) {
+    const drag = this.#drag;
+    if (!drag) return;
+    const ray = this.overlay.ray(event);
+    drag.lastRay = ray;
+    if (drag.kind === "line") {
+      drag.end = addVec(this.overlay.linePoint(ray), ray.direction);
+      this.overlay.showCutLine(drag.begin!, drag.end);
+      return;
+    }
+    if (drag.kind === "rectangle") {
+      drag.endScreen = this.#relative(event);
+      drag.moved = true;
+      this.overlay.showRectangle({
+        x0: drag.startScreen![0],
+        y0: drag.startScreen![1],
+        x1: drag.endScreen[0],
+        y1: drag.endScreen[1],
+      });
+      return;
+    }
+    const state = useCutPlane.getState().state;
+    if (!state) return;
+    if (drag.kind === "rotate") {
+      const request = {
+        axis: drag.grabber === "x" ? 0 : 1,
+        startRotation: drag.startRotation!,
+        rayOrigin: ray.origin,
+        rayDirection: ray.direction,
+      };
+      drag.moved = true;
+      if (!drag.snapshot) {
+        drag.snapshot = true;
+        useCutPlane.getState().startGesture("Rotate cut plane");
+      }
+      this.#queueWork(() => useCutPlane.getState().dragRotate(request));
+      return;
+    }
+    if (drag.kind === "connector") {
+      const at = this.#relative(event);
+      const moved = drag.moved || Math.hypot(at[0] - drag.startScreen![0], at[1] - drag.startScreen![1]) > 3;
+      if (!moved) return;
+      const point = intersectPlane(state, ray);
+      if (!point) return;
+      drag.moved = true;
+      if (!drag.snapshot) {
+        drag.snapshot = true;
+        useCutPlane.getState().startGesture("Move connector");
+      }
+      const index = drag.connector!;
+      this.#queueWork(() => useCutPlane.getState().connectorMove(index, point));
+      return;
+    }
+    if (drag.grabber === "z") {
+      const normal = planeNormal(state);
+      const start = addVec(state.center, normal.map((value) => value * state.connectionLength) as Vec3);
+      const request = { axis: 2, start, rayOrigin: ray.origin, rayDirection: ray.direction, snap: event.shiftKey };
+      drag.moved = true;
+      if (!drag.snapshot) {
+        drag.snapshot = true;
+        useCutPlane.getState().startGesture("Move cut plane");
+      }
+      this.#queueWork(() => useCutPlane.getState().dragMove(request));
+      return;
+    }
+    const start = drag.startPoint!;
+    const request = { axis: 2, start, rayOrigin: ray.origin, rayDirection: ray.direction, snap: event.shiftKey };
+    drag.moved = true;
+    if (!drag.snapshot) {
+      drag.snapshot = true;
+      useCutPlane.getState().startGesture("Move cut plane");
+    }
+    this.#queueWork(async () => {
+      await useCutPlane.getState().dragMove(request);
+      const next = useCutPlane.getState().state;
+      if (!next) return;
+      drag.startPoint = intersectPlane(next, drag.lastRay!) ?? drag.startPoint;
+    });
+  }
+
+  #up() {
+    const drag = this.#drag;
+    this.#drag = null;
+    this.#gesture.abort();
+    if (!drag) return;
+    const store = useCutPlane.getState();
+    if (drag.kind === "line") {
+      this.overlay.showCutLine(null, null);
+      const request = { begin: drag.begin!, end: drag.end!, rayDirection: drag.rayDirection! };
+      this.#queueWork(() => useCutPlane.getState().cutLine(request));
+      return;
+    }
+    if (drag.kind === "rectangle") {
+      this.overlay.showRectangle(null);
+      const start = drag.startScreen!;
+      const end = drag.endScreen ?? start;
+      const left = Math.min(start[0], end[0]);
+      const right = Math.max(start[0], end[0]);
+      const top = Math.min(start[1], end[1]);
+      const bottom = Math.max(start[1], end[1]);
+      const selected = [...store.selected];
+      for (let index = 0; index < store.connectors.length; index++) {
+        const point = this.overlay.connectorScreen(index);
+        if (!point) continue;
+        if (point[0] >= left && point[0] <= right && point[1] >= top && point[1] <= bottom) {
+          selected[index] = Boolean(drag.select);
+        }
+      }
+      store.setSelection(selected);
+      return;
+    }
+    if (drag.kind === "connector") {
+      if (drag.moved) store.complete();
+      const mode = drag.alt ? "remove" : drag.shift ? "add" : "replace";
+      store.selectConnector(drag.connector!, mode);
+      return;
+    }
+    if (drag.kind === "rotate") {
+      if (drag.moved) store.complete();
+      return;
+    }
+    if (drag.grabber === "plane" && !drag.moved) {
+      this.#queueWork(() => useCutPlane.getState().flip());
+      return;
+    }
+    if (drag.moved) store.complete();
+  }
+
+  contextMenu(event: MouseEvent) {
+    const store = useCutPlane.getState();
+    if (!store.state || !store.editing) return;
+    const ray = this.overlay.ray(event);
+    const connector = this.overlay.hitConnector(ray);
+    if (connector === null) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    this.#queueWork(() => useCutPlane.getState().connectorRemove(connector));
+  }
+
+  keyDown(event: KeyboardEvent) {
+    const store = useCutPlane.getState();
+    if (!store.state || !store.editing) return;
+    if (event.key === "Delete" || event.key === "Backspace") {
+      if (!store.selected.some(Boolean)) return;
+      event.preventDefault();
+      this.#queueWork(() => useCutPlane.getState().removeSelectedConnectors());
+    } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+      event.preventDefault();
+      store.selectAll();
+    }
+  }
+
+  dispose() {
+    this.#drag = null;
+    this.#gesture.abort();
+  }
+}
