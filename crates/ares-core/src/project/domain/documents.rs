@@ -70,6 +70,19 @@ impl super::Project {
     }
 }
 
+#[derive(Clone, Debug, Default)]
+pub(crate) struct SliceInfoPlate {
+    pub(crate) index: Option<i32>,
+    pub(crate) has_nozzle: bool,
+    pub(crate) has_valid_filament_info: bool,
+}
+
+impl SliceInfoPlate {
+    pub(crate) fn requires_fallback(&self) -> bool {
+        !self.has_nozzle && !self.has_valid_filament_info
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct ProjectDocuments {
     pub model_settings: ModelSettings,
@@ -106,6 +119,7 @@ pub(crate) struct ProjectDocuments {
     /// Project-embedded presets loaded from `Metadata/{process,filament,machine}_settings_*.config`
     /// and the unloaded process preset appended by a machine switch (`OrcaSlicer.cpp:3009-3054`).
     pub project_presets: Vec<ProjectPreset>,
+    pub(crate) slice_plates: Vec<SliceInfoPlate>,
 }
 
 /// What composed `project_settings_raw`: the CLI run, whose resize creates the absent dirty and
@@ -134,6 +148,7 @@ impl ProjectDocuments {
             preset_selection: self.preset_selection.clone(),
             config_composer: self.config_composer,
             project_presets: self.project_presets.clone(),
+            slice_plates: self.slice_plates.clone(),
         }
     }
 }

@@ -58,7 +58,7 @@ pub(super) fn run(
         if let Some(warning) = admitted.flush_colors_warning(overrides) {
             log.warning(format_args!("{warning}"));
         }
-        if admitted.legacy_nozzle_info_warning() {
+        for _ in 0..admitted.legacy_nozzle_info_warning_count() {
             log.warning(format_args!(
                 "load_nozzle_infos_with_compatibility: building nozzle list from filament map and volume types"
             ));

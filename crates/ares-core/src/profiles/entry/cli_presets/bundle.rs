@@ -2,51 +2,32 @@ use super::CliPresetProject;
 use crate::ConfigOverrides;
 
 impl CliPresetProject {
-    /// `PartPlate::reload_all_objects` / `load_nozzle_infos_with_compatibility`
-    /// (`MultiNozzleUtils.cpp:900-916`): older 3MF plates without `<nozzle>`
-    /// tags and without a single nozzle group per filament take the fallback.
-    pub fn legacy_nozzle_info_warning(&self) -> bool {
-        use std::io::Read;
-        if !self.is_bbl_family_3mf() {
-            return false;
-        }
-        let Ok(mut archive) = zip::ZipArchive::new(std::io::Cursor::new(self.input.as_slice()))
-        else {
-            return false;
+    /// `PartPlate.cpp:8732` / `MultiNozzleUtils.cpp:900-916`: each plate without
+    /// `<nozzle>` tags and without a single nozzle group per filament takes the fallback.
+    pub fn legacy_nozzle_info_warning_count(&self) -> usize {
+        let Some(loaded) = self.loaded.as_deref() else {
+            return 0;
         };
-        let Ok(mut file) = archive.by_name("Metadata/slice_info.config") else {
-            return false;
-        };
-        let mut bytes = Vec::new();
-        if file.read_to_end(&mut bytes).is_err() {
-            return false;
+        if !loaded.is_bbl_family_3mf() {
+            return 0;
         }
-        let text = String::from_utf8_lossy(&bytes);
-        if text.contains("<nozzle ") {
-            return false;
-        }
-        let mut count = 0usize;
-        let mut valid = true;
-        for tag in text.split("<filament ").skip(1) {
-            count += 1;
-            let tag = tag.split('>').next().unwrap_or_default();
-            let Some(start) = tag.find("group_id=\"") else {
-                valid = false;
-                break;
-            };
-            let rest = &tag[start + 10..];
-            let value = &rest[..rest.find('"').unwrap_or(0)];
-            if value
-                .split(',')
-                .filter(|token| !token.trim().is_empty())
-                .count()
-                != 1
-            {
-                valid = false;
-                break;
-            }
-        }
-        count == 0 || !valid
+        let project = loaded.project();
+        let plates = project.plates();
+        let infos = &project.documents().slice_plates;
+        let indexed = infos.iter().any(|plate| plate.index.is_some());
+        (0..plates.len().max(1))
+            .filter(|index| {
+                let id = plates
+                    .get(*index)
+                    .map(|plate| plate.id() as i32)
+                    .unwrap_or(*index as i32 + 1);
+                let info = infos
+                    .iter()
+                    .find(|plate| plate.index == Some(id))
+                    .or_else(|| (!indexed).then(|| infos.get(*index)).flatten());
+                info.is_none_or(|plate| plate.requires_fallback())
+            })
+            .count()
     }
 
     /// `OrcaSlicer.cpp:4069-4083`: the flush palette warning selected by the

@@ -225,6 +225,8 @@ impl CliPresetProject {
             load_names: Some(&names),
             retained_refresh,
             full_fff_config: None,
+            default_bed_type: names.machine_default_bed_type,
+            process_sets_bed_type: composed.profile.process_sets_bed_type(),
         };
         let (project, preparation) = Project::from_3mf_with_profiles(
             (input.as_slice(), "", loaded),

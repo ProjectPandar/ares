@@ -30,6 +30,7 @@ pub(super) fn load_settings_preset_names(
     let mut machine_different = None;
     let mut machine_listed = None;
     let mut machine_default_bed_type = None;
+    let mut process_sets_bed_type = false;
     let mut process_different = None;
     let mut process_listed = None;
     for file in request.settings {
@@ -100,14 +101,9 @@ pub(super) fn load_settings_preset_names(
                             sources.model_id_for_printer_model(&bed_model)
                         })
                     } else {
-                        let builtin = request.loaded_sources.map_or_else(String::new, |sources| {
+                        request.loaded_sources.map_or_else(String::new, |sources| {
                             sources.builtin_model_id_for_printer_model(&bed_model)
-                        });
-                        if builtin.is_empty() {
-                            catalog.model_id_for_printer_model(&bed_model)
-                        } else {
-                            builtin
-                        }
+                        })
                     };
                     machine_default_bed_type = Some(crate::DefaultBedType(hint).resolve(&model_id));
                 }
@@ -139,6 +135,8 @@ pub(super) fn load_settings_preset_names(
                 }
                 process = Some(preset);
                 process_listed = listed_different_settings(&document.fields)?;
+                process_sets_bed_type = document.fields.contains_key("curr_bed_type")
+                    || parent.is_some_and(|parent| parent.contains_key("curr_bed_type"));
                 process_different = parent
                     .map(|parent| cli_different_settings(&document.fields, parent))
                     .transpose()?;
@@ -157,6 +155,7 @@ pub(super) fn load_settings_preset_names(
         embedded: None,
         direct_stl_machine,
         machine_default_bed_type,
+        process_sets_bed_type,
         filament_indices: Vec::new(),
         filament_different: Vec::new(),
     })

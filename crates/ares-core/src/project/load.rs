@@ -15,6 +15,7 @@ mod model_settings;
 mod previews;
 mod profile_project;
 mod settings;
+mod slice_info;
 mod volume_metadata;
 pub(crate) use embedded_presets::is_member;
 pub(crate) use profile_project::LoadedProfileProject;
@@ -323,6 +324,7 @@ fn load_project_from_archive(
             preset_selection: None,
             config_composer: crate::project::domain::ConfigComposer::CliRun,
             project_presets,
+            slice_plates: super::load::slice_info::parse(&mut *archive),
         },
     );
     project.embedded_config_nonempty = embedded_config_nonempty;

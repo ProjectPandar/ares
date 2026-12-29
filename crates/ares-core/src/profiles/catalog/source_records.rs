@@ -109,7 +109,9 @@ impl LoadedPresetSources {
     /// Data-folder vendor model ids without loading every preset file.
     pub fn set_bundle_model_ids(&mut self, model_ids: impl IntoIterator<Item = (String, String)>) {
         let mut bundle = LoadedPresetSources::new();
-        bundle.model_ids.extend(model_ids);
+        for (name, model_id) in model_ids {
+            bundle.model_ids.entry(name).or_insert(model_id);
+        }
         self.data_bundle = Some(Box::new(bundle));
     }
 

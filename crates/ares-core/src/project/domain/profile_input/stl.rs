@@ -172,6 +172,7 @@ impl Project {
                 preset_selection: None,
                 config_composer: crate::project::domain::ConfigComposer::CliRun,
                 project_presets: Vec::new(),
+                slice_plates: Vec::new(),
             },
         );
         if let Some(slot) = placement.filament_slot.filter(|slot| slot.0 > 0) {
