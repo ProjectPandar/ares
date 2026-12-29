@@ -3,6 +3,8 @@
 
 #[path = "belt_printable_area/fixture.rs"]
 mod fixture;
+#[path = "belt_printable_area/infinite_y.rs"]
+mod infinite_y;
 
 use crate::{OrcaRunner, golden, runner::stages};
 use fixture::{ALONG_REVERSE, PlateSpec, TWO_PART_RENAMED};
@@ -201,7 +203,7 @@ fn grid_plate(axis: &str, plates: usize) -> u32 {
 
 fn grid_edits(
     axis: &str,
-    angle: u32,
+    angle: i32,
     sequence: &str,
     tower: bool,
     failure: bool,
@@ -227,7 +229,7 @@ fn grid_edits(
 struct GridCase<'a> {
     plates: usize,
     axis: &'a str,
-    angle: u32,
+    angle: i32,
     sequence: &'a str,
     tower: bool,
     edge: &'a str,
