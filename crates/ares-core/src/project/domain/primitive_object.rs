@@ -29,7 +29,6 @@ impl Project {
     ) -> usize {
         let object_id = self.allocate_object_id();
         let volume_id = self.allocate_volume_ids(1);
-        let center = mesh_center(&vertices);
         let mut volume = ProjectVolume::indexed_volume_named(
             vertices,
             triangles,
@@ -37,6 +36,9 @@ impl Project {
             (name, ProjectVolumeType::ModelPart),
             volume_id,
         );
+        let (min, max) =
+            super::assemble::merge::assembly_full_bounds(std::slice::from_ref(&volume));
+        let center = super::assemble::merge::assembly_center(min, max);
         volume.translate(Point3d::new(-center[0], -center[1], -center[2]));
         volume.reset_live_mesh_preparation();
         let mut object = ProjectObject::new(
@@ -86,18 +88,6 @@ impl Project {
     }
 }
 
-fn mesh_center(vertices: &[[f32; 3]]) -> [f64; 3] {
-    let mut min = [f64::INFINITY; 3];
-    let mut max = [f64::NEG_INFINITY; 3];
-    for vertex in vertices {
-        for (axis, value) in vertex.iter().enumerate() {
-            min[axis] = min[axis].min(f64::from(*value));
-            max[axis] = max[axis].max(f64::from(*value));
-        }
-    }
-    std::array::from_fn(|axis| (min[axis] + max[axis]) * 0.5)
-}
-
 impl Project {
     /// `ObjectList::load_generic_subobject` (`GUI_ObjectList.cpp:2645-2753`)
     /// on the model: center the volume, place it from the selected instance's
@@ -119,14 +109,25 @@ impl Project {
             )));
         }
         let selected = object_item.instances[instance].transform();
-        let instance_bb = model_part_box(self, object, selected);
-        let instance0 = self.objects[object].instances[0].transform();
-        let original_center = translation(instance0);
-        let instance_offset = translation(selected);
-        let linear_inverse = selected
+        let instance_bb = self.instance_bounding_box(object, instance);
+        let selected_inverse = selected
             .without_translation()
             .try_inverse_affine()
-            .unwrap_or(Transform3d::IDENTITY);
+            .ok_or_else(|| {
+                crate::SliceError::InvalidInput(
+                    "the selected instance transformation is singular".to_owned(),
+                )
+            })?;
+        let instance0_inverse = self.objects[object].instances[0]
+            .transform
+            .without_translation()
+            .try_inverse_affine()
+            .ok_or_else(|| {
+                crate::SliceError::InvalidInput(
+                    "the first instance transformation is singular".to_owned(),
+                )
+            })?;
+        let instance_offset = selected.translation();
         let volume_id = self.allocate_volume_ids(1);
         let mut volume = ProjectVolume::indexed_volume_named(
             vertices,
@@ -136,18 +137,20 @@ impl Project {
             volume_id,
         );
         volume.set_precise_seam(precise_seam);
-        let mesh_size = mesh_bounds(&volume);
+        let (min, max) =
+            super::assemble::merge::assembly_full_bounds(std::slice::from_ref(&volume));
+        let mesh_size = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
         let world_offset = [
             instance_bb.1[0] + 0.5 * mesh_size[0] - instance_offset[0],
             instance_bb.0[1] + 0.5 * mesh_size[1] - instance_offset[1],
             instance_bb.0[2] + 0.5 * mesh_size[2] - instance_offset[2],
         ];
-        let local_offset = linear_inverse.transform_point(Point3d::new(
+        let local_offset = selected_inverse.transform_point(Point3d::new(
             world_offset[0],
             world_offset[1],
             world_offset[2],
         ));
-        volume.transform = linear_inverse.pretranslated(local_offset);
+        volume.transform = selected_inverse.pretranslated(local_offset);
         let extruder = if volume_type == ProjectVolumeType::ModelPart {
             self.objects[object].filament().unwrap_or(0)
         } else {
@@ -160,6 +163,7 @@ impl Project {
             self.objects[object]
                 .volumes
                 .sort_by_key(super::assemble::merge::volume_sort_key);
+            self.objects[object].ensure_on_bed_allow_negative_z();
         }
         let volume_index = self.objects[object]
             .volumes
@@ -167,13 +171,15 @@ impl Project {
             .position(|item| item.id == volume_id)
             .expect("the added volume is present");
         // apply_object_instance_transfrom_to_all_volumes(model_object, true)
+        let instance0 = self.objects[object].instances[0].transform();
+        let original_center = instance0.translation();
         let assemble_matrix = self.objects[object].instances[0]
             .assemble()
             .map_or(Transform3d::IDENTITY, |(matrix, _)| matrix);
         let assemble_offset = self.objects[object].instances[0]
             .assemble()
             .map_or([0.0; 3], |(_, offset)| offset);
-        let assemble = assemble_matrix.then(linear_inverse);
+        let assemble = assemble_matrix.then(instance0_inverse);
         self.objects[object].instances[0].set_assemble((assemble, assemble_offset));
         for volume in &mut self.objects[object].volumes {
             volume.transform = instance0.then(volume.transform);
@@ -200,45 +206,4 @@ impl Project {
         }
         Ok(volume_index)
     }
-}
-
-fn translation(transform: Transform3d) -> [f64; 3] {
-    let m = transform.as_matrix();
-    [m[0][3], m[1][3], m[2][3]]
-}
-
-fn model_part_box(project: &Project, object: usize, instance: Transform3d) -> ([f64; 3], [f64; 3]) {
-    let mut min = [f64::INFINITY; 3];
-    let mut max = [f64::NEG_INFINITY; 3];
-    for volume in project.objects[object]
-        .volumes
-        .iter()
-        .filter(|volume| volume.volume_type == ProjectVolumeType::ModelPart)
-    {
-        let matrix = instance.then(volume.transform);
-        for vertex in volume.mesh.vertices() {
-            let point = matrix.transform_point(*vertex);
-            for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
-                min[axis] = min[axis].min(value);
-                max[axis] = max[axis].max(value);
-            }
-        }
-    }
-    if min[0].is_finite() {
-        (min, max)
-    } else {
-        ([0.0; 3], [0.0; 3])
-    }
-}
-
-fn mesh_bounds(volume: &ProjectVolume) -> [f64; 3] {
-    let mut min = [f64::INFINITY; 3];
-    let mut max = [f64::NEG_INFINITY; 3];
-    for vertex in volume.mesh.vertices() {
-        for (axis, value) in [vertex.x, vertex.y, vertex.z].into_iter().enumerate() {
-            min[axis] = min[axis].min(value);
-            max[axis] = max[axis].max(value);
-        }
-    }
-    std::array::from_fn(|axis| max[axis] - min[axis])
 }

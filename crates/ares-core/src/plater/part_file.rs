@@ -3,7 +3,7 @@
 //! one mesh added to the selected object.
 
 use crate::project::model_file::{leaf_name, read_model_file};
-use crate::{Point3d, ProjectObject, ProjectVolumeType, SliceError, Transform3d};
+use crate::{PartType, Point3d, ProjectObject, ProjectVolumeType, SliceError, Transform3d};
 
 use super::PlaterSession;
 
@@ -71,7 +71,7 @@ impl PlaterSession {
         (object, instance): (usize, usize),
         filename: &str,
         bytes: &[u8],
-        volume_type: ProjectVolumeType,
+        part_type: PartType,
     ) -> Result<usize, SliceError> {
         self.check(object, instance)?;
         let loaded = read_model_file(filename, bytes)?;
@@ -85,13 +85,15 @@ impl PlaterSession {
         let (vertices, triangles) = combined_mesh(loaded.project.objects());
         let volume_id = self.project.allocate_volume_ids(1);
         let leaf = leaf_name(filename);
-        let volume = crate::ProjectVolume::indexed_volume_named(
+        let (volume_type, precise_seam, _) = part_type.project_target();
+        let mut volume = crate::ProjectVolume::indexed_volume_named(
             vertices,
             triangles,
             filename,
             (leaf, volume_type),
             volume_id,
         );
+        volume.set_precise_seam(precise_seam);
         let source_shift = if single {
             loaded_shift
         } else {
