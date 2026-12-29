@@ -41,7 +41,7 @@ impl Document {
     /// `AMFParserContext::endDocument` (`Format/AMF.cpp:861-889`) and
     /// `Model::add_default_instances` (`Model.cpp:805-812`), mirroring the
     /// exact `ObjectBase::s_last_id` progression.
-    pub(super) fn into_objects(self, filename: &str) -> AmfRead {
+    pub(super) fn into_objects(self, filename: &str, add_default_instances: bool) -> AmfRead {
         let mut ids = ObjectIdCounter::model_read();
         ids.add_materials(self.materials);
         let mut objects: Vec<ProjectObject> = self
@@ -68,17 +68,9 @@ impl Document {
         for (_, entry) in self.instances {
             clone_extra_ids += apply_entry(&mut objects, entry, &mut ids);
         }
-        for object in &mut objects {
-            if object.instances().is_empty() {
-                let id = object.id();
-                let label = ids.add_instance();
-                object.add_instance(ProjectInstance::unassigned(
-                    [id, 0, label],
-                    true,
-                    true,
-                    Transform3d::IDENTITY,
-                    None,
-                ));
+        if add_default_instances {
+            for object in &mut objects {
+                add_default_instance(object, &mut ids);
             }
         }
         AmfRead {
@@ -87,6 +79,21 @@ impl Document {
             import_extra_ids: self.materials as u32 * 2 + clone_extra_ids,
         }
     }
+}
+
+fn add_default_instance(object: &mut ProjectObject, ids: &mut ObjectIdCounter) {
+    if !object.instances().is_empty() {
+        return;
+    }
+    let id = object.id();
+    let label = ids.add_instance();
+    object.add_instance(ProjectInstance::unassigned(
+        [id, 0, label],
+        true,
+        true,
+        Transform3d::IDENTITY,
+        None,
+    ));
 }
 
 fn apply_entry(
@@ -110,7 +117,10 @@ fn apply_entry(
             // `cli_merge` already counts the pushed clone's object/volume IDs; only the
             // immediately-cleared copied instances and layer-height profile remain uncounted.
             extra_ids += source_instances as u32 + 1;
-            let clone = objects[source].clone_without_instances();
+            let mut clone = objects[source].clone_without_instances();
+            if clone.filament().is_none_or(|slot| slot == 0) {
+                clone.set_filament(Some(1));
+            }
             objects.push(clone);
             target = objects.len() - 1;
         }

@@ -229,13 +229,17 @@ impl PlaterSession {
 impl PlaterSession {
     /// Native-testable counterpart of `PlaterSession::new`, preserving `filename` for STEP.
     pub fn from_bytes(input: Vec<u8>, filename: String) -> Result<Self, ares_core::SliceError> {
-        let session = match ares_core::InputFormat::detect(&input) {
-            ares_core::InputFormat::Step => ares_core::PlaterSession::load_step(
-                &input,
-                &filename,
-                ares_core::CadImportOptions::default(),
-            )?,
-            _ => ares_core::PlaterSession::load(input)?,
+        let session = if ares_core::uses_model_file(&filename) {
+            ares_core::PlaterSession::load_model_file(&input, &filename)?
+        } else {
+            match ares_core::InputFormat::detect(&input) {
+                ares_core::InputFormat::Step => ares_core::PlaterSession::load_step(
+                    &input,
+                    &filename,
+                    ares_core::CadImportOptions::default(),
+                )?,
+                _ => ares_core::PlaterSession::load(input)?,
+            }
         };
         Ok(Self { session, filename })
     }
