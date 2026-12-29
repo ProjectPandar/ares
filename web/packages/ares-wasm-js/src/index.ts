@@ -66,6 +66,24 @@ export class AresSlicer extends ConfigMethods {
     });
   }
 
+  /** Cap triangles of a closed mesh cut by the plane `normal · x = offset`, in mesh coordinates. */
+  sectionCaps(
+    positions: Float32Array,
+    indices: Uint32Array,
+    normal: [number, number, number],
+    offset: number,
+  ): Promise<Float32Array> {
+    return this.#client.call({
+      kind: "sectionCaps",
+      positions: positions.slice(),
+      indices: indices.slice(),
+      nx: normal[0],
+      ny: normal[1],
+      nz: normal[2],
+      offset,
+    });
+  }
+
   /** Loads a 3MF project or STL model into plater scene data. */
   loadScene(input: Uint8Array): Promise<Scene> {
     return this.#client.call({ kind: "loadScene", input: input.slice() });

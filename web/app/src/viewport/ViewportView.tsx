@@ -19,10 +19,19 @@ import type { GizmoMode } from "./gizmos";
 import { instanceEditHandlers } from "./objectEditHandlers";
 import { PlaterToolbar } from "./PlaterToolbar";
 import { ViewCube } from "./ViewCube";
+import { CanvasToolbar } from "./CanvasToolbar";
 import type { Viewport } from "./Viewport";
 import { useColorPainting } from "./useColorPainting";
 import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";
 import { measureTargets } from "./measure/selection";
+import {
+  localPlaneNormal,
+  multiplyMatrix,
+  sectionPlaneFor,
+  setSectionNormal,
+  setSectionRatio,
+  useSectionView,
+} from "./sectionViewState";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
 import { GIZMO_KEYS, THUMBNAIL_SIZE, VIEW_KEYS, currentPlateScene } from "./viewportViewSupport";
@@ -234,7 +243,7 @@ export function ViewportView({
       !instance ||
       scene!.objects[index].instances.length !== 1
     ) {
-      viewport?.setFlattenPlanes([], [], undefined);
+      viewport?.flatten.set([], [], undefined);
       return;
     }
     let cancelled = false;
@@ -242,7 +251,7 @@ export function ViewportView({
       .layOnFacePlanes(index, 0)
       .then((planes) => {
         if (cancelled) return;
-        viewport.setFlattenPlanes(
+        viewport.flatten.set(
           planes,
           instance.matrix,
           (plane) => void layOnFaceInstance({ object: index, instance: 0 }, plane.normal),
@@ -251,7 +260,7 @@ export function ViewportView({
       .catch(() => undefined);
     return () => {
       cancelled = true;
-      viewport.setFlattenPlanes([], [], undefined);
+      viewport.flatten.set([], [], undefined);
     };
   }, [viewport, scene, selected, editable, plater, gizmo]);
   // Plater::priv::update_plate_thumbnails: the View3D canvas renders every plate for the Preview's
@@ -332,6 +341,72 @@ export function ViewportView({
     return () => viewport.detach();
   }, [viewport, shown]);
 
+  const sectionRatio = useSectionView((state) => state.ratio);
+  const sectionNormal = useSectionView((state) => state.normal);
+  useEffect(() => {
+    if (!viewport) return;
+    viewport.section.setWheelHandler((delta) => setSectionRatio(useSectionView.getState().ratio + delta));
+    return () => {
+      viewport.section.setWheelHandler(undefined);
+    };
+  }, [viewport]);
+  useEffect(() => {
+    if (!viewport || !editable) return;
+    if (sectionRatio === 0) {
+      viewport.section.setPlane(null);
+      viewport.section.setCaps([]);
+      viewport.render();
+      return;
+    }
+    let normal = sectionNormal;
+    if (!normal) {
+      const forward = viewport.section.cameraForward();
+      normal = [-forward[0], -forward[1], -forward[2]];
+      setSectionNormal(normal);
+      return;
+    }
+    const bounds = viewport.section.bounds();
+    if (!bounds) {
+      viewport.section.setPlane(null);
+      return;
+    }
+    const plane = sectionPlaneFor(normal, sectionRatio, bounds);
+    viewport.section.setPlane(plane);
+    viewport.render();
+    let cancelled = false;
+    void (async () => {
+      if (!drawn) {
+        if (!cancelled) viewport.section.setCaps([]);
+        return;
+      }
+      const colours = filamentPalette(selection, loaded?.settings ?? null, loaded?.filamentSlots);
+      const caps: { positions: Float32Array; matrix: number[]; color: string }[] = [];
+      for (const object of drawn.objects) {
+        for (const instance of object.instances) {
+          for (const volume of object.volumes) {
+            const start = volume.vertexOffset * 3;
+            const positions = drawn.positions.slice(start, start + volume.vertexCount * 3);
+            const indices = drawn.indices.slice(volume.indexOffset, volume.indexOffset + volume.indexCount);
+            const world = multiplyMatrix(instance.matrix, volume.matrix);
+            const local = localPlaneNormal(normal, world);
+            const output = await slicer.sectionCaps(positions, indices, local, plane.offset);
+            if (cancelled) return;
+            if (output.length < 9) continue;
+            const slot = colours[Math.max(0, volume.effectiveFilament - 1)] ?? colours[0] ?? "#29b2a3";
+            caps.push({ positions: output, matrix: world, color: slot });
+          }
+        }
+      }
+      if (!cancelled) {
+        viewport.section.setCaps(caps);
+        viewport.render();
+      }
+    })().catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [viewport, editable, drawn, sectionRatio, sectionNormal, selection, loaded]);
+
   const instances = useMemo(() => instancesProbe(scene), [scene]);
 
   return (
@@ -353,6 +428,7 @@ export function ViewportView({
         }}
         canFitObjects={scene !== null}
       />
+      {editable && scene && <CanvasToolbar viewport={viewport} />}
       {editable && plater && (
         <PlaterToolbar
           gizmo={gizmo}

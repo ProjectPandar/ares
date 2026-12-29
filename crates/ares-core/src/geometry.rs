@@ -11,7 +11,7 @@ mod quickhull;
 pub(crate) mod ray_triangle;
 pub use quickhull::{ConvexHull3d, convex_hull_3d};
 mod coord;
-pub(crate) mod cut_mesh;
+pub mod cut_mesh;
 mod edge_grid;
 pub(crate) mod enclosing_circle;
 mod expolygon;

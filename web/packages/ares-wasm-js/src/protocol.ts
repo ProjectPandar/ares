@@ -83,6 +83,16 @@ export type WorkerRequest =
   | { id: number; kind: "resolveDefaultBedType"; hint: string; modelId: string }
   | { id: number; kind: "orcaSlicerVersion" }
   | { id: number; kind: "cadTriangleCount"; input: Uint8Array; linearDeflection?: number; angleDeflection?: number }
+  | {
+      id: number;
+      kind: "sectionCaps";
+      positions: Float32Array;
+      indices: Uint32Array;
+      nx: number;
+      ny: number;
+      nz: number;
+      offset: number;
+    }
   | { id: number; kind: "loadScene"; input: Uint8Array }
   | {
       id: number;

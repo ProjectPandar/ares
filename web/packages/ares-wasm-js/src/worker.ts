@@ -24,6 +24,7 @@ import init, {
   sliceProjectPlateProcessedWithCatalogHandle,
   sliceProjectPlateProcessedWithPlugin,
   sliceWithProfilesProcessed,
+  sectionCaps,
   slice_stl,
 } from "./wasm/ares_wasm.js";
 import { currentProfiles, importArchive } from "./archiveImport.js";
@@ -88,6 +89,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [orcaSlicerVersion(), []];
     case "cadTriangleCount":
       return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
+    case "sectionCaps":
+      return [sectionCaps(request.positions, request.indices, request.nx, request.ny, request.nz, request.offset), []];
     case "loadScene":
       return sceneResult(loadScene(request.input));
     case "placementScene": {

@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
 import type { BedShape } from "./bedShape";
-import { rotateOnSphere, selectView, type ViewPreset, zoomToBox, type ZoomTarget } from "./camera";
+import { rotateOnSphere, selectView, type ViewPreset, type ZoomTarget } from "./camera";
 import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
@@ -18,6 +18,8 @@ import { plateThumbnails } from "./plateThumbnails";
 import { type SharedGl, sharedGl } from "./sharedGl";
 import type { ToolpathFilter } from "./toolpathMesh";
 import type { ViewportColors } from "./viewportColors";
+import { cameraTurn, zoomViewport } from "./viewportZoom";
+import { ViewportSection } from "./viewportSection";
 import { ViewportToolpaths } from "./viewportToolpaths";
 export type { ViewportColors } from "./viewportColors";
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
@@ -30,6 +32,7 @@ export class Viewport {
   readonly #controls: OrbitControls;
   readonly #resize: ResizeObserver;
   readonly #models = new THREE.Group();
+  readonly section: ViewportSection;
   #bed = new THREE.Group();
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
@@ -56,9 +59,8 @@ export class Viewport {
   #size: [number, number] = [0, 0];
   readonly #selection = new SelectionState(this.#models);
   readonly #layerHeight = new LayerHeightMaterial();
-  readonly #flatten: FlattenPlanes;
+  readonly flatten: FlattenPlanes;
   onPick?: (objectId: number | null) => void;
-  /** A right click without a drag where instances can be edited. */
   onContextPick?: (target: { object: number; volume: number } | null, at: [number, number]) => void;
   /** Where one instance can be edited. */
   #edit?: EditHandlers;
@@ -97,9 +99,10 @@ export class Viewport {
     const fill = new THREE.DirectionalLight(0xffffff, 0.5);
     fill.position.set(1, 0.8, 0.6);
     this.#scene.add(hemisphere, key, fill, this.#models, this.#bed);
+    this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials, this.#models);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
-    this.#flatten = new FlattenPlanes(this.#scene, this.#camera, () => this.render());
+    this.flatten = new FlattenPlanes(this.#scene, this.#camera, () => this.render());
     this.#resize = new ResizeObserver(() => this.#fitCanvas());
     this.#resize.observe(container);
     this.#measure = new ViewportMeasure(this.#renderer, this.#camera, this.#models, this.#scene, container, () =>
@@ -133,10 +136,21 @@ export class Viewport {
       {
         onPick: (objectId) => this.onPick?.(objectId),
         onContextPick: (target, at) => this.#edit && this.onContextPick?.(target, at),
+        visible: (point) => this.section.visible(point),
       },
       signal,
     );
-    this.#flatten.attach(canvas, signal);
+    this.container.addEventListener(
+      "wheel",
+      (event) => {
+        if (!event.altKey) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.section.wheel(event.deltaY < 0 ? 0.01 : -0.01);
+      },
+      { capture: true, signal },
+    );
+    this.flatten.attach(canvas, signal);
     attachInstanceDrag(
       canvas,
       this.#controls,
@@ -214,18 +228,12 @@ export class Viewport {
   #dragHit(raycaster: THREE.Raycaster): DragHit | null {
     if (!this.#edit || !this.#models.visible) return null;
     const gizmo = this.#gizmos.hit(raycaster);
-    const hit = gizmo ? null : raycaster.intersectObject(this.#models, true)[0];
+    const hits = raycaster.intersectObject(this.#models, true);
+    const hit = gizmo ? null : hits.find((candidate) => this.section.visible(candidate.point));
     const group = gizmo ? this.#selection.group()! : hit?.object.parent;
     return group
       ? { target: group.userData.ref as InstanceRef, group, point: gizmo?.point ?? hit!.point, gizmo }
       : null;
-  }
-  setFlattenPlanes(
-    planes: readonly import("@ares-slicer/wasm").LayOnFacePlane[],
-    instanceMatrix: readonly number[],
-    pick?: (plane: import("@ares-slicer/wasm").LayOnFacePlane) => void,
-  ) {
-    this.#flatten.set(planes, instanceMatrix, pick);
   }
   setEditHandlers(edit: EditHandlers | undefined, mode: GizmoMode | null) {
     this.#edit = edit;
@@ -302,12 +310,7 @@ export class Viewport {
     return () => void this.#drawListeners.delete(listener);
   }
   get turn(): readonly number[] {
-    return (this.#turn ??= this.#cameraTurn());
-  }
-  #cameraTurn() {
-    this.#camera.updateMatrixWorld();
-    const e = this.#camera.matrixWorldInverse.elements;
-    return [e[0], e[1], e[2], e[4], e[5], e[6], e[8], e[9], e[10]];
+    return (this.#turn ??= cameraTurn(this.#camera));
   }
   /** Camera::update_zoom: each step scales the zoom by 1 / (1 - 0.1 * delta), delta clamped to ±4. */
   zoomBy(delta: number) {
@@ -327,21 +330,16 @@ export class Viewport {
     this.render();
   }
   #zoom(target: ZoomTarget) {
-    const box = new THREE.Box3();
-    if (target === "objects") {
-      box.setFromObject(this.#models);
-      const toolpathBox = this.#toolpaths.boundingBox();
-      if (toolpathBox) box.union(toolpathBox);
-    } else {
-      const origins = target === "plates" ? this.#plateOrigins : [this.#origin];
-      for (const [ox, oy] of origins) {
-        for (const [x, y] of this.#bedShape.polygon) box.expandByPoint(new THREE.Vector3(x + ox, y + oy, 0));
-      }
-    }
-    const center = zoomToBox(this.#camera, box, target);
-    if (!center) return;
-    this.#controls.target.copy(center);
-    this.#controls.update();
+    zoomViewport(
+      this.#camera,
+      this.#controls.target,
+      target,
+      this.#models,
+      this.#toolpaths,
+      this.#bedShape.polygon,
+      this.#plateOrigins,
+      this.#origin,
+    );
   }
   /** The plate toolbar thumbnails of every plate (`plateThumbnails`). */
   plateThumbnails(size: number): string[] {
@@ -362,7 +360,7 @@ export class Viewport {
     this.#dirty = false;
     this.#renderer.render(this.#scene, this.#camera);
     delete this.container.dataset.drawing;
-    const turn = this.#cameraTurn();
+    const turn = cameraTurn(this.#camera);
     if (turn.some((value, index) => value !== this.#turn?.[index])) {
       this.#turn = turn;
       for (const listener of this.#turnListeners) listener();
@@ -376,10 +374,11 @@ export class Viewport {
     this.#controls.dispose();
     disposeGeometries(this.#models);
     disposeGeometries(this.#bed);
-    this.#flatten.dispose();
+    this.flatten.dispose();
     this.#gizmos.dispose();
     this.#layerHeight.dispose();
     this.#toolpaths.dispose();
+    this.section.dispose();
   }
   #fitCanvas() {
     const { clientWidth: width, clientHeight: height } = this.container;

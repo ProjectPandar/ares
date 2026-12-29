@@ -39,6 +39,8 @@ mod step;
 mod stl;
 mod stod;
 
+pub use geometry::cut_mesh::{cut_closed_mesh_with_plane, section_plane_distance};
+
 pub use cad::CadImportOptions;
 pub use step::{StepImportOptions, load_step_model, load_step_project, step_triangle_count};
 

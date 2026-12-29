@@ -257,3 +257,6 @@ fn edge_vertex(existing: &mut Option<u32>, vertices: &mut Vec<[f32; 3]>, point: 
         id
     })
 }
+
+mod plane;
+pub use plane::{cut_closed_mesh_with_plane, section_plane_distance};
