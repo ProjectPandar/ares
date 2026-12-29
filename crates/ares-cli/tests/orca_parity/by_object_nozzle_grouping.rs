@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::{
-    OrcaRunner,
+    OrcaRunner, golden,
     runner::{application::cli_command, native_api_cli::NativeCase},
 };
 
@@ -66,31 +66,9 @@ fn check_case(runner: &OrcaRunner, copies: usize, tool_change: bool, sequence: &
         "{label}: Ares CLI failed: {:?}",
         output
     );
-    let ares = fs::read_to_string(&ares_path).unwrap();
-    for prefix in [
-        "; enable_prime_tower = ",
-        "; filament_map = ",
-        "; filament_nozzle_map = ",
-    ] {
-        assert_eq!(
-            setting_line(&case.native, prefix),
-            setting_line(&ares, prefix),
-            "{label}: {prefix}"
-        );
-    }
-    assert_eq!(g29_area(&case.native), g29_area(&ares), "{label}: G29 area");
-}
-
-fn setting_line<'a>(gcode: &'a str, prefix: &str) -> Option<&'a str> {
-    gcode.lines().find(|line| line.starts_with(prefix))
-}
-
-fn g29_area(gcode: &str) -> Vec<&str> {
-    gcode
-        .lines()
-        .map(str::trim)
-        .filter(|line| line.starts_with("G29 A"))
-        .collect()
+    let ares = fs::read(&ares_path).unwrap();
+    golden::compare_ordered_bytes_generator_only(case.native.as_bytes(), &ares)
+        .unwrap_or_else(|error| panic!("{label}: full plate G-code differs: {error}"));
 }
 
 fn project(copies: usize, tool_change: bool, sequence: &str) -> Vec<u8> {
