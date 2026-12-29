@@ -99,6 +99,7 @@ export const checks = [
         render_thumbnails?: boolean;
         overrides?: Record<string, string | string[]>;
         placement?: "none" | "center";
+        allow_mix_temp?: boolean;
       }
     >
   >(),
@@ -111,7 +112,7 @@ export const checks = [
   assert<
     Equal<
       Parameters<PlaterSession["slice"]>,
-      [number?, Record<string, string | string[]>?, ((status: SlicingStatus) => void)?]
+      [number?, Record<string, string | string[]>?, ((status: SlicingStatus) => void)?, { allowMixTemp?: boolean }?]
     >
   >(),
   assert<Equal<SlicingStatus, { percent: number; text: string }>>(),
