@@ -106,14 +106,7 @@ fn single_integer_options_use_the_scalar_reader_like_native() {
             false,
         );
     }
-    for option in [
-        "orient",
-        "repetitions",
-        "debug",
-        "mtcpp",
-        "mstpp",
-        "arrange",
-    ] {
+    for option in ["orient", "repetitions", "debug", "mtcpp", "arrange"] {
         for value in ["1 2", "0x10", "1abc", "1,", "abc"] {
             compare(
                 &format!("{option}-{value}"),
@@ -121,6 +114,14 @@ fn single_integer_options_use_the_scalar_reader_like_native() {
                 false,
             );
         }
+    }
+    // A limit of one second would depend on the speed of the machine.
+    for value in ["100000 2", "0x10", "100000abc", "100000,", "abc"] {
+        compare(
+            &format!("mstpp-{value}"),
+            &[&format!("--mstpp={value}")],
+            false,
+        );
     }
 }
 
