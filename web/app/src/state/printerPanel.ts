@@ -5,6 +5,8 @@ import { firstString, stringList } from "../sidebar/options";
 export interface PrinterPanel {
   printerModel: string;
   printerVariant: string;
+  /** `PresetBundle::printer_preset_variant`: a user preset's changed nozzle diameter. */
+  ownVariant: string;
   nozzleDiameters: string[];
   supportMultiBedTypes: boolean;
   /** The sidebar Purge mode button and its Fast dialog (Tab.cpp:6491–6510). */
@@ -45,6 +47,7 @@ export function printerPanel(
   return {
     printerModel: firstString(values, "printer_model") ?? "",
     printerVariant: firstString(values, "printer_variant") ?? "",
+    ownVariant: firstString(values, "printer_variant") ?? "",
     nozzleDiameters: stringList(values, "nozzle_diameter"),
     supportMultiBedTypes: ["1", "true"].includes(firstString(values, "support_multi_bed_types") ?? ""),
     defaultBedType,
@@ -94,9 +97,9 @@ export function diameterString(diameter: string): string {
 export function nozzleOptions(panel: PrinterPanel, extruder: number): { options: string[]; selected: string } {
   const options = [...panel.info.nozzle_diameters];
   const diameter = panel.nozzleDiameters[extruder] === undefined ? "" : diameterString(panel.nozzleDiameters[extruder]);
-  const prefix = panel.printerVariant.match(/^[0-9.]*/)![0];
-  const keepVariant = prefix === diameter && options.includes(panel.printerVariant);
-  const selected = keepVariant ? panel.printerVariant : diameter;
+  const prefix = panel.ownVariant.match(/^[0-9.]*/)![0];
+  const keepVariant = prefix === diameter && options.includes(panel.ownVariant);
+  const selected = keepVariant ? panel.ownVariant : diameter;
   if ((options[0] ?? "") === "" && diameter !== "") options[0] = diameter;
   if (diameter !== "" && !options.includes(diameter)) options.push(diameter);
   return { options: options.filter((option) => option !== ""), selected };
