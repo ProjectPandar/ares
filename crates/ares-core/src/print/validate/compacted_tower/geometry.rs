@@ -12,6 +12,8 @@ use crate::{
 const NOZZLE_DIAMETER: f64 = 4.0; // Print.hpp: MAX_OUTER_NOZZLE_DIAMETER
 
 pub(super) struct Zone {
+    pub(super) hull: Polygon,
+    pub(super) body_radius: f64,
     tower_y: (i64, i64),
     rod_margin: i64,
     nozzle_half: f64,
@@ -84,6 +86,8 @@ pub(super) fn zone(
     let grown_nozzle = round_offset(&hull, nozzle_half, scale)?;
     let grown_body = round_offset(&hull, body_half, scale)?;
     Ok(Some(Zone {
+        hull,
+        body_radius: printer.extruder_clearance_radius.0,
         tower_y,
         rod_margin,
         nozzle_half,

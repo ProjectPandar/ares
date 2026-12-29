@@ -34,8 +34,7 @@ use crate::SliceError;
 use crate::arrangement::imex::ImexArranger;
 use crate::arrangement::{
     ArrangeParams, ArrangePolygon, Bed, SCALING_FACTOR, arrange, get_shrink_bedpts,
-    update_arrange_params, update_selected_items_axis_align, update_selected_items_inflation,
-    update_unselected_items_inflation,
+    update_arrange_items,
 };
 use crate::geometry::fixed_gcc_sort_by;
 use crate::options::{ProcessTimelapseType, ProjectSettings};
@@ -206,6 +205,10 @@ impl PlaterSession {
             params::arrange_params(project_settings, settings, skirt_offset, plate_sequence);
         if matches!(origin, ArrangeOrigin::Gui) {
             params::init_belt_params(project_settings, &mut params);
+            params.compacted_tower = !params.is_seq_print
+                && crate::project_slice::gcode_emit::wipe_tower_sparse_layers_skipped(
+                    project_settings,
+                );
         }
         let config = params::arrange_config(project_settings)?;
         let full = match prepared_full {
@@ -242,13 +245,17 @@ impl PlaterSession {
         } else {
             let shown = self.shown_towers((&full, &zones), &mut positions, None)?;
             let unselected = match current {
-                None => {
-                    self.prepare_wipe_tower((&full, &zones), (&positions, &shown), &params, &aps)?
-                }
+                None => self.prepare_wipe_tower(
+                    (&full, &zones),
+                    (&positions, &shown),
+                    &mut params,
+                    &aps,
+                )?,
                 Some(plate) => shown[plate]
                     .iter()
                     .map(|tower| tower.arrange_polygon())
-                    .collect(),
+                    .map(|ap| self.grow_tower_polygon(ap, &mut params, &aps))
+                    .collect::<Result<Vec<_>, _>>()?,
             };
             (unselected, false)
         };
@@ -294,10 +301,7 @@ impl PlaterSession {
         {
             unselected.extend(PlateList::nonprefered_areas(MAX_NUM_PLATES));
         }
-        update_arrange_params(&mut params, &config, &items);
-        update_selected_items_inflation(&mut items, &config, &mut params);
-        update_unselected_items_inflation(&mut unselected, &config, &params);
-        update_selected_items_axis_align(&mut items, &config, &params);
+        update_arrange_items(&mut items, &mut unselected, &config, &mut params);
         // Keep the parts on IDEX/IQEX plates in their primary zones (`ArrangeJob.cpp:743-746`).
         // Only the GUI arrange builds IMEX zones; the CLI global arrange has no IMEX arranger
         // (`OrcaSlicer.cpp:5619-6093`).
