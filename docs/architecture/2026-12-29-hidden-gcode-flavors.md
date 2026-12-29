@@ -54,8 +54,11 @@ flavour-specific G-code that the Ares writer/processor did not yet match:
 ## Tests
 
 The reference G-code is exported by the official 2.5.5 window with
-`gui-probe` (`--orca 2.5.5`) from a copied two-filament Ender-3 project with
-each hidden flavour and `gcode_skip_config_block=1`. The fixture test loads
-the same project through `PlaterSession::load`, checks the warning map, slices
-with `slice_plater_plate`, and compares the whole exported G-code (only the
-generated-by banner normalised) against the saved window G-code.
+`gui-probe` (`--orca 2.5.5`) with `gcode_skip_config_block=1`: all eight
+hidden flavours on the single-filament `merged-jerk-tolerance/equal-control`
+project for the writer commands, and Sailfish/MakerWare on the two-filament
+Ender-3 `bbl-layer-object-labels/non-bbl` project for `M108`/`M135` tool
+changes. The fixture test loads the same project through `PlaterSession::load`,
+checks the warning map, slices with `slice_plater_plate`, and compares the
+whole exported G-code (only the generated-by banner normalised) against the
+saved window G-code.
