@@ -34,6 +34,8 @@ pub(crate) struct SelectedProfile<'a> {
     pub(crate) load_names: Option<&'a crate::project_slice::compatibility::LoadedPresetNames>,
     pub(crate) retained_refresh: Option<crate::profiles::ProjectPresetRefresh<'a>>,
     pub(crate) full_fff_config: Option<&'a crate::profiles::FullFffGroups>,
+    pub(crate) default_bed_type: Option<crate::ProjectBedType>,
+    pub(crate) process_sets_bed_type: bool,
 }
 
 /// The counts and machine-switch state the overlay needs beyond the

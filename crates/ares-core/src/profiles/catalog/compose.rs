@@ -60,6 +60,14 @@ impl Catalog {
         )
     }
 
+    fn process_sets_bed_type(&self, name: &str) -> bool {
+        let mut raw = ProjectSettingsRaw::default();
+        let mut runtime = ProjectRuntimeOptionsBuilder::default();
+        self.merge(ProfileKind::Process, name, (&mut raw, &mut runtime), None)
+            .is_ok()
+            && raw.contains_key("curr_bed_type")
+    }
+
     fn compose_with_slots(
         &self,
         selection: &ProfileSelection,
@@ -152,12 +160,16 @@ impl Catalog {
         } else {
             Cow::Borrowed(selection)
         };
+        let process_sets_bed_type = selection
+            .process()
+            .is_some_and(|name| self.process_sets_bed_type(name));
         let mut composed = compose_resolved_profiles(
             &source_selection,
             machine,
             process,
             filaments,
             runtime.resolve(),
+            process_sets_bed_type,
         );
         if let Some(overlay) = cli_overlay {
             let settings = &mut composed.settings;

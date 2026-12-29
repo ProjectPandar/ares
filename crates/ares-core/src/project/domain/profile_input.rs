@@ -1,9 +1,12 @@
 //! STL Model import (`Format/STL.cpp:17-40`, `Model.cpp:485-500,1254-1264,2600-2615`).
 
+mod bed_default;
 mod cli_machine_limits;
 mod mapped_prime_tower;
 mod recenter;
+mod refresh_base;
 pub(crate) use recenter::SavedCliBed;
+pub(super) use refresh_base::refresh_base;
 mod stl;
 mod stl_settings;
 pub(super) use stl_settings::compose as compose_stl_settings;
