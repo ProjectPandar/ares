@@ -43,7 +43,9 @@ test("filament combos group compatible installed presets like PlaterPresetComboB
   page.on("pageerror", (error) => errors.push(error.message));
 
   await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({
+    timeout: 30_000,
+  });
   await combo(page, "Printer preset").click();
   await page.getByRole("option", { name: "Select/Remove printers (system presets)" }).click();
   const wizard = page.getByRole("dialog", { name: "Printer Selection" });
@@ -57,8 +59,12 @@ test("filament combos group compatible installed presets like PlaterPresetComboB
   // parent (Preset.cpp:799-806).
   await combo(page, "Printer preset").click();
   await page.getByRole("option", { name: PRINTER, exact: true }).click();
-  await expect(combo(page, "Printer preset")).toHaveText(PRINTER);
-  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await expect(combo(page, "Printer preset")).toHaveText(PRINTER, {
+    timeout: 60_000,
+  });
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
+    timeout: 60_000,
+  });
   const printer = "Bambu Lab X1 Carbon 0.4 nozzle";
 
   // Oracle from the raw vendor files: installed (seeded) system filaments that list the printer
@@ -101,7 +107,9 @@ test("filament combos group compatible installed presets like PlaterPresetComboB
   await page.getByRole("option", { name: "Add/Remove filaments" }).click();
   const dialog = page.getByRole("dialog", { name: "Filament selection" });
   const types = dialog.getByRole("group", { name: "Filament type" });
-  await expect(types.getByRole("checkbox").nth(1)).toBeVisible({ timeout: 60_000 });
+  await expect(types.getByRole("checkbox").nth(1)).toBeVisible({
+    timeout: 60_000,
+  });
   const typeNames = await types.locator("label").allTextContents();
   expect(typeNames.slice(0, 3)).toEqual(["all", "PLA", "ABS"]);
   await dialog.getByRole("searchbox", { name: "Search Vendor" }).fill("gener");
@@ -132,9 +140,15 @@ test("filament combos group compatible installed presets like PlaterPresetComboB
 
   // The installed set is stored: the added filament is still listed after a reload.
   await page.reload();
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
-  await expect(combo(page, "Printer preset")).toHaveText(PRINTER, { timeout: 60_000 });
-  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(combo(page, "Printer preset")).toHaveText(PRINTER, {
+    timeout: 60_000,
+  });
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
+    timeout: 60_000,
+  });
   const reloaded = await comboGroups(page);
   expect(reloaded[1].submenus).toEqual(after[1].submenus);
   await page.screenshot({ path: `${artifacts}after-reload.png` });
