@@ -18,6 +18,12 @@ use crate::{
 
 #[path = "cli_orca_255_command_line/bed_bundle.rs"]
 mod bed_bundle;
+#[path = "cli_orca_255_command_line/bed_order.rs"]
+mod bed_order;
+#[path = "cli_orca_255_command_line/bed_vendor_order.rs"]
+mod bed_vendor_order;
+#[path = "cli_orca_255_command_line/nozzle_plate.rs"]
+mod nozzle_plate;
 #[path = "cli_orca_255_command_line/plates.rs"]
 mod plates;
 #[path = "cli_orca_255_command_line/standalone.rs"]
