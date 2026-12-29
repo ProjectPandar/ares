@@ -93,6 +93,7 @@ pub(super) struct MoveRecorder<'a> {
     pressure_advance: f32,
     bbl_printer: bool,
     is_imex: bool,
+    manual_filament_change: bool,
     /// `m_selected_tool`: last T command's tool number, even without a filament; -1 before any.
     selected_tool: i32,
     /// `GCodeProcessorResult::belt_tilt_angle` (`GCodeProcessor.hpp:369-371`).
