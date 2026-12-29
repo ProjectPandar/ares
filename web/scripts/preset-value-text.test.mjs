@@ -47,7 +47,13 @@ const defs = new Map([
   ["floats_or_percents", def("floats_or_percents", "floats_or_percents")],
   ["enum_scalar", def("enum_scalar", "enum", { enum_values: ["a", "b"], enum_labels: ["Alpha", "Beta"] })],
   ["enums", def("enums", "enums", { enum_values: ["a", "b"], enum_labels: ["Alpha", "Beta"] })],
-  ["top_surface_pattern", def("top_surface_pattern", "enum", { enum_values: ["monotonic", "alignedrectilinear"], enum_labels: ["Monotonic", "Aligned Rectilinear"] })],
+  [
+    "top_surface_pattern",
+    def("top_surface_pattern", "enum", {
+      enum_values: ["monotonic", "alignedrectilinear"],
+      enum_labels: ["Monotonic", "Aligned Rectilinear"],
+    }),
+  ],
   ["strings", def("strings", "strings")],
   ["compatible_printers", def("compatible_printers", "strings")],
   ["compatible_prints", def("compatible_prints", "strings")],
