@@ -1,8 +1,8 @@
 use serde::{Deserialize, de::value::MapDeserializer};
 
 use super::{
-    LoadedPresetSources, Scope, SourceRecord, invalid, keeps_default_thumbnails, resolved_fields,
-    user,
+    Catalog, LoadedPresetSources, Scope, SourceRecord, invalid, keeps_default_thumbnails,
+    resolved_fields, user,
 };
 use crate::{
     ProfileKind, SliceError, SourceIdentity,
