@@ -20,7 +20,7 @@ fn assert_parallel_export(case: &str, routing_line: &str) {
             .unwrap();
         matrices.push(matrix.to_owned());
     }
-    assert_ne!(matrices[0], matrices[1], "{case} flush matrix");
+    assert_eq!(matrices[0], matrices[1], "{case} flush matrix");
 }
 
 #[test]
