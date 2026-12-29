@@ -23,6 +23,7 @@ pub(super) struct ToolChangeResult {
     pub(super) wipe_path: Vec<[f32; 2]>,
     pub(super) contact: bool,
     pub(super) force_travel: bool,
+    pub(super) unretract_on_arrival: bool,
 }
 
 impl ToolChangeResult {
