@@ -4,6 +4,7 @@
 
 mod archive;
 mod chunked_moves;
+mod object_mass;
 pub(crate) mod post_export;
 pub(crate) mod printable_area;
 mod statistics;
@@ -13,8 +14,8 @@ pub(crate) use archive::{
 };
 pub use archive::{SlicedArchive, SlicedArchiveObject, WindowSliceSnapshot};
 pub use chunked_moves::ChunkedMoves;
-pub(crate) use statistics::density;
-pub use statistics::{GCodeStatistics, ObjectMass};
+pub use object_mass::{MassBox, MassLocation, ObjectMass, ObjectMassSum};
+pub use statistics::GCodeStatistics;
 
 use std::collections::BTreeMap;
 
@@ -259,10 +260,20 @@ pub struct GCodeProcessorResult {
     /// `GCodeProcessorResult::filament_densities` (`GCodeProcessor.hpp:254`).
     pub filament_densities: Vec<f32>,
     pub filament_costs: Vec<f32>,
+    /// `GCodeProcessorResult::plate_mass` (`GCodeProcessor.hpp:335`).
+    pub plate_mass: ObjectMass,
+    /// One per object instance (`GCodeProcessor.hpp:337`).
     pub object_masses: Vec<ObjectMass>,
+    /// One per connected body of an instance of several (`GCodeProcessor.hpp:338`).
+    pub body_masses: Vec<ObjectMass>,
+    /// One per object instance, of its supports and raft (`GCodeProcessor.hpp:340`).
+    pub support_masses: Vec<ObjectMass>,
     /// `GCodeProcessorResult::limit_filament_maps`: physical and geometric
     /// restrictions per filament slot (`GCodeProcessor.cpp:2938-3121`).
     pub limit_filament_maps: Vec<u64>,
+    /// Belt back-transform used by `GCodeViewer::load_as_gcode` for the
+    /// viewer's mass copies (`GCodeViewer.cpp:1531-1535`).
+    pub belt_view_transform: Option<crate::Transform3d>,
     /// `GCodeProcessorResult::belt_tilt_angle` (`GCodeProcessor.hpp:369-371`):
     /// absolute `belt_slice_rotation_angle` header value, or zero without one.
     pub belt_tilt_angle: f32,
