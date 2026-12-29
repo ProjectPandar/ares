@@ -17,6 +17,8 @@ use std::{fs, io::Read, path::Path};
 const TICKS: &str = "Metadata/custom_gcode_per_layer.xml";
 /// The file this run writes Native's G-code to, for the spec's byte comparison.
 const REFERENCE: &str = "ARES_NATIVE_GCODE_OUT";
+/// Optional file for the Ares core result of the same saved project.
+const CORE: &str = "ARES_CORE_GCODE_OUT";
 
 fn entry(project: &[u8], name: &str) -> Option<Vec<u8>> {
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(project)).unwrap();
@@ -66,6 +68,15 @@ fn browser_layer_ticks_match_native_on_the_saved_project() {
     let reference = without_cli_groups(&case.native, &project_config(&project));
     fs::write(case.root.join("native.plater.gcode"), &reference).unwrap();
     fs::write(out, &reference).unwrap();
+    let (core, _) = case.compare(ares_core::GenerationMetadata::default());
+    let core = without_cli_groups(
+        std::str::from_utf8(&core).unwrap(),
+        &project_config(&project),
+    );
+    fs::write(case.root.join("core.plater.gcode"), &core).unwrap();
+    if let Some(out) = std::env::var_os(CORE) {
+        fs::write(out, &core).unwrap();
+    }
     fs::write(case.root.join("browser.gcode"), fs::read(capture).unwrap()).unwrap();
     let ticks = entry(&project, TICKS).expect("the saved project holds the plate's ticks");
     let resaved = entry(&native_resave(&runner, &case.root), TICKS)

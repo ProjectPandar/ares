@@ -51,3 +51,17 @@ export function layerTicksProject(path: string) {
   writeFileSync(path, zipSync(entries));
   return path;
 }
+
+/**
+ * The J1 source project with distinctive machine pause and template scripts, for the
+ * PausePrint and Template G-code block tests.
+ */
+export function layerTickGcodesProject(path: string) {
+  const entries = unzipSync(readFileSync(SOURCE));
+  const config = JSON.parse(strFromU8(entries["Metadata/project_settings.config"])) as Record<string, unknown>;
+  config.machine_pause_gcode = "M117 PAUSE_TICK";
+  config.template_custom_gcode = "M117 TEMPLATE_TICK";
+  entries["Metadata/project_settings.config"] = strToU8(JSON.stringify(config));
+  writeFileSync(path, zipSync(entries));
+  return path;
+}
