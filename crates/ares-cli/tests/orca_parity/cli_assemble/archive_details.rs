@@ -270,3 +270,37 @@ fn assemble_saved_single_object_keeps_plate_pictures_like_native() {
         assert_eq!(has_picture, !arrange, "{label}: plate picture presence");
     }
 }
+
+#[test]
+fn assemble_saved_invalid_settings_exits_238_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    for fixture_name in [
+        "cli-upward-invalid-values/firmware-wipe.3mf",
+        "h2c-stock-nozzles/04-06-dual.3mf",
+    ] {
+        let fixture = fs::read(parity_fixture(fixture_name)).unwrap();
+        for arrange in [false, true] {
+            let label =
+                format!("assemble-invalid-settings-{fixture_name}-{arrange}").replace('/', "-");
+            let (_tmp, n, a) = pair_dirs(&label);
+            write_pair(&n, &a, &fixture);
+            let mut args = vec!["--assemble"];
+            if arrange {
+                args.extend(["--arrange", "1"]);
+            }
+            args.extend(["--export-3mf", "o.3mf", "in/p.3mf"]);
+            let native = run_native(&runner, &n, &args);
+            let ares = run_ares(&a, None, &args);
+            assert_eq!(
+                native.code,
+                Some(238),
+                "{label}: native stderr {}",
+                native.stderr
+            );
+            assert_eq!(ares.code, Some(238), "{label}: ares stderr {}", ares.stderr);
+            assert_eq!(ares.stderr, native.stderr, "{label}: stderr");
+        }
+    }
+}
