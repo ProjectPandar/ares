@@ -158,34 +158,35 @@ impl PlaterSession {
                 .objects()
                 .iter()
                 .enumerate()
-                .map(|(index, object)| LayoutObject {
-                    id: object.id(),
-                    instances: scene::scene_instances(object),
-                    filament: object.filament(),
-                    enable_support: object
-                        .object_overrides()
-                        .enable_support
-                        .map(|enabled| enabled.0),
-                    options: project.object_options(index),
-                    layer_config_ranges: object
-                        .layer_config_ranges()
-                        .iter()
-                        .map(super::layer_ranges::LayerRangeJson::from_range)
-                        .collect(),
-                    volumes: object
-                        .volumes()
-                        .iter()
-                        .enumerate()
-                        .map(|(volume_index, volume)| LayoutVolume {
-                            id: volume.id(),
-                            filaments: scene::volume_filaments(object, volume),
-                            options: project.volume_options(index, volume_index),
-                        })
-                        .collect(),
-                    used_filaments: scene::used_filaments(self.session.project(), object),
-                    mm_painted: object.volumes().iter().any(|volume| volume.is_mm_painted()),
+                .map(|(index, object)| -> Result<LayoutObject, JsValue> {
+                    let layer_config_ranges =
+                        super::layer_ranges::ranges_json(object.layer_config_ranges())
+                            .map_err(super::js_error)?;
+                    Ok(LayoutObject {
+                        id: object.id(),
+                        instances: scene::scene_instances(object),
+                        filament: object.filament(),
+                        enable_support: object
+                            .object_overrides()
+                            .enable_support
+                            .map(|enabled| enabled.0),
+                        options: project.object_options(index),
+                        layer_config_ranges,
+                        volumes: object
+                            .volumes()
+                            .iter()
+                            .enumerate()
+                            .map(|(volume_index, volume)| LayoutVolume {
+                                id: volume.id(),
+                                filaments: scene::volume_filaments(object, volume),
+                                options: project.volume_options(index, volume_index),
+                            })
+                            .collect(),
+                        used_filaments: scene::used_filaments(self.session.project(), object),
+                        mm_painted: object.volumes().iter().any(|volume| volume.is_mm_painted()),
+                    })
                 })
-                .collect(),
+                .collect::<Result<Vec<_>, JsValue>>()?,
             plates: self.plates(),
             wipe_tower: self.session.tower_positions(),
             filament_settings: filament_slots

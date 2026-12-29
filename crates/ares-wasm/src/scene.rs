@@ -158,11 +158,11 @@ pub fn load_scene(input: Vec<u8>) -> Result<SceneData, JsValue> {
 pub fn scene_from_bytes(input: &[u8]) -> Result<SceneData, SliceError> {
     match ares_core::InputFormat::detect(input) {
         ares_core::InputFormat::ThreeMf => {
-            ares_core::load_project(input).map(|project| project_scene(&project))
+            ares_core::load_project(input).and_then(|project| project_scene(&project))
         }
         ares_core::InputFormat::Step => {
             ares_core::load_step_project(input, "model", ares_core::CadImportOptions::default())
-                .map(|project| cad_scene(&project, "step"))
+                .and_then(|project| cad_scene(&project, "step"))
         }
         ares_core::InputFormat::Stl | ares_core::InputFormat::Unknown => {
             ares_core::load_model(input).map(|model| model_scene(&model))
@@ -170,15 +170,15 @@ pub fn scene_from_bytes(input: &[u8]) -> Result<SceneData, SliceError> {
     }
 }
 
-pub(crate) fn project_scene_data(project: &Project) -> SceneData {
+pub(crate) fn project_scene_data(project: &Project) -> Result<SceneData, SliceError> {
     project_scene(project)
 }
 
-fn cad_scene(project: &Project, format: &'static str) -> SceneData {
+fn cad_scene(project: &Project, format: &'static str) -> Result<SceneData, SliceError> {
     pack_project_scene(project, format, Vec::new(), None, false)
 }
 
-fn project_scene(project: &Project) -> SceneData {
+fn project_scene(project: &Project) -> Result<SceneData, SliceError> {
     let plates = project
         .plates()
         .iter()
@@ -197,7 +197,7 @@ pub(crate) fn project_scene_with_plates(
     project: &Project,
     plates: Vec<ScenePlate>,
     filament_slots: Option<ares_core::FilamentSlots>,
-) -> SceneData {
+) -> Result<SceneData, SliceError> {
     pack_project_scene(project, "3mf", plates, filament_slots, true)
 }
 
@@ -207,7 +207,7 @@ fn pack_project_scene(
     plates: Vec<ScenePlate>,
     filament_slots: Option<ares_core::FilamentSlots>,
     include_settings: bool,
-) -> SceneData {
+) -> Result<SceneData, SliceError> {
     let (total_vertices, total_triangles) = project
         .objects()
         .iter()
@@ -225,7 +225,7 @@ fn pack_project_scene(
         .objects()
         .iter()
         .enumerate()
-        .map(|(index, object)| {
+        .map(|(index, object)| -> Result<SceneObject, SliceError> {
             let volumes =
                 object
                     .volumes()
@@ -253,7 +253,7 @@ fn pack_project_scene(
                         }
                     })
                     .collect();
-            SceneObject {
+            Ok(SceneObject {
                 id: object.id(),
                 name: object.name(),
                 volumes,
@@ -263,19 +263,17 @@ fn pack_project_scene(
                     .enable_support
                     .map(|enabled| enabled.0),
                 options: project.object_options(index),
-                layer_config_ranges: object
-                    .layer_config_ranges()
-                    .iter()
-                    .map(crate::plater::layer_ranges::LayerRangeJson::from_range)
-                    .collect(),
+                layer_config_ranges: crate::plater::layer_ranges::ranges_json(
+                    object.layer_config_ranges(),
+                )?,
                 instances: scene_instances(object),
                 used_filaments: used_filaments(project, object),
                 mm_painted: object.volumes().iter().any(|volume| volume.is_mm_painted()),
                 is_cut: object.is_cut(),
                 has_variable_layer: object.has_variable_layer_height(),
-            }
+            })
         })
-        .collect();
+        .collect::<Result<Vec<_>, SliceError>>()?;
     let settings = project.settings();
     let metadata = SceneMetadata {
         format,
@@ -295,11 +293,11 @@ fn pack_project_scene(
         }),
     }
     .to_json();
-    SceneData {
+    Ok(SceneData {
         metadata,
         positions,
         indices,
-    }
+    })
 }
 
 pub(crate) fn scene_instances(object: &ProjectObject) -> Vec<SceneInstance> {

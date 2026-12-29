@@ -61,9 +61,6 @@ macro_rules! declare_region_option_overrides {
                             | "filament_ironing_spacing"
                             | "filament_ironing_inset"
                             | "filament_ironing_speed"
-                            | "small_support_perimeter_speed"
-                            | "small_support_perimeter_threshold"
-                            | "extruder"
                     )
             }
 

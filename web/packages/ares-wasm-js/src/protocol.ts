@@ -22,7 +22,7 @@ import type { ExtruderSwitchRequest } from "./extruderSwitch.js";
 import type { NozzleCountRequest } from "./nozzleCount.js";
 import type { PlaterProjectOptionRequest } from "./purgeMode.js";
 import type { PlaterAlignEdit } from "./alignProtocol.js";
-import type { LayerRangesEdit } from "./layerRangesProtocol.js";
+import type { LayerRangesEdit, LayerRangeWorkerRequest } from "./layerRangesProtocol.js";
 type Vec3 = [number, number, number];
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
@@ -155,14 +155,8 @@ export type WorkerRequest =
   | { id: number; kind: "optionScopes" }
   | { id: number; kind: "resolveDefaultBedType"; hint: string; modelId: string }
   | { id: number; kind: "orcaSlicerVersion" }
-  | { id: number; kind: "parseLayerRangeBound"; text: string }
-  | {
-      id: number;
-      kind: "cadTriangleCount";
-      input: Uint8Array;
-      linearDeflection?: number;
-      angleDeflection?: number;
-    }
+  | LayerRangeWorkerRequest
+  | { id: number; kind: "cadTriangleCount"; input: Uint8Array; linearDeflection?: number; angleDeflection?: number }
   | { id: number; kind: "loadScene"; input: Uint8Array }
   | {
       id: number;

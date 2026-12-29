@@ -34,6 +34,7 @@ import init, {
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
 import { freeSnapshots, handlePlaterEdit, handlePlaterSnapshots, sessionFor } from "./platerEdit.js";
+import { handleLayerRangePlan } from "./layerRangesWorker.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
@@ -71,7 +72,6 @@ function reportStatus(id: number) {
       status: { percent, text },
     } satisfies WorkerResponse);
 }
-
 async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]> {
   switch (request.kind) {
     case "init":
@@ -92,6 +92,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [orcaSlicerVersion(), []];
     case "parseLayerRangeBound":
       return [parseLayerRangeBound(request.text), []];
+    case "platerLayerRangePlan":
+      return [handleLayerRangePlan(request, sessions), []];
     case "cadTriangleCount":
       return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
     case "loadScene":

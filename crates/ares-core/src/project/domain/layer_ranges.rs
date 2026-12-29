@@ -5,12 +5,30 @@
 use crate::SliceError;
 use crate::options::layer_range_accepts;
 use crate::project::layer_config_ranges::LayerConfigRange;
+use crate::project::layer_config_ranges::edit::EPSILON;
 
 use super::Project;
 
-const EPSILON: f64 = 1e-4;
-
 pub(super) type Range = (f64, f64);
+
+enum AddRangePlan {
+    Append {
+        min_z: f64,
+        max_z: f64,
+        layer_height: f64,
+    },
+    Split {
+        index: usize,
+        right: LayerConfigRange,
+        middle: f64,
+        layer_height: f64,
+    },
+    Gap {
+        min_z: f64,
+        max_z: f64,
+        layer_height: f64,
+    },
+}
 
 pub(super) fn find_range(ranges: &[LayerConfigRange], range: Range) -> Option<usize> {
     ranges
@@ -60,25 +78,6 @@ impl Project {
             .0
             .get(index)
             .map_or(0.0, |value| value.0)
-    }
-
-    fn printer_max_layer_height(&self, extruder: i32) -> f64 {
-        let index = usize::try_from((extruder - 1).max(0)).unwrap_or(0);
-        let print = &self.settings().project.print;
-        let max = print
-            .max_layer_height
-            .0
-            .get(index)
-            .map_or(0.0, |value| value.0);
-        if max >= EPSILON {
-            max
-        } else {
-            0.75 * print
-                .nozzle_diameter
-                .0
-                .get(index)
-                .map_or(0.0, |value| value.0)
-        }
     }
 
     fn default_range(&self, object: usize, min_z: f64, max_z: f64) -> LayerConfigRange {
@@ -132,102 +131,31 @@ impl Project {
         Ok(true)
     }
 
-    /// `ObjectLayers::create_layer` Min Z callback (GUI_ObjectLayers.cpp:110-128).
-    pub(crate) fn edit_layer_range_min(
-        &mut self,
-        object: usize,
-        range: Range,
-        min_z: f64,
-    ) -> Result<bool, SliceError> {
-        if (min_z - range.0).abs() < EPSILON {
-            return Ok(false);
-        }
-        let max_z = if min_z < range.1 {
-            range.1
-        } else {
-            min_z + 0.5
-        };
-        self.edit_layer_range_bounds(object, range, (min_z, max_z))
-    }
-
-    /// `ObjectLayers::create_layer` Max Z callback (GUI_ObjectLayers.cpp:141-158).
-    pub(crate) fn edit_layer_range_max(
-        &mut self,
-        object: usize,
-        range: Range,
-        max_z: f64,
-    ) -> Result<bool, SliceError> {
-        if (max_z - range.1).abs() < EPSILON || range.0 > max_z {
-            return Ok(false);
-        }
-        self.edit_layer_range_bounds(object, range, (range.0, max_z))
-    }
-
-    /// `ObjectList::edit_layer_range(range, layer_height)` (GUI_ObjectList.cpp:4945-4969):
-    /// per-extruder printer limits, silent refusal.
-    pub(crate) fn edit_layer_range_height(
-        &mut self,
-        object: usize,
-        range: Range,
-        layer_height: f64,
-    ) -> Result<bool, SliceError> {
-        let Some(object_item) = self.objects.get(object) else {
-            return Err(SliceError::InvalidInput(format!("no object {object}")));
-        };
-        let index = match find_range(&object_item.layer_config_ranges, range) {
-            Some(index) => index,
-            None => {
-                // `ranges[range]` default-constructs an empty ModelConfig before the checks.
-                self.objects[object]
-                    .layer_config_ranges
-                    .push(LayerConfigRange::empty(range.0, range.1));
-                sort_ranges(&mut self.objects[object].layer_config_ranges);
-                find_range(&self.objects[object].layer_config_ranges, range)
-                    .expect("inserted range is present")
-            }
-        };
-        let old = self.objects[object].layer_config_ranges[index]
-            .layer_height_value()
-            .unwrap_or(0.0);
-        if (layer_height - old).abs() < EPSILON {
-            return Ok(false);
-        }
-        let extruder = self.objects[object].layer_config_ranges[index].extruder();
-        if layer_height < self.printer_min_layer_height(extruder)
-            || layer_height > self.printer_max_layer_height(extruder)
-        {
-            return Ok(false);
-        }
-        self.objects[object].layer_config_ranges[index].set_layer_height_value(Some(layer_height));
-        Ok(true)
-    }
-
-    /// `ObjectList::add_layer_range_after_current` (GUI_ObjectList.cpp:4806-4896): append after
-    /// the last range, split the next range, or fill the gap, with the same minimum-height limits.
-    pub(crate) fn add_layer_range_after_current(
-        &mut self,
+    /// The plan for `ObjectList::add_layer_range_after_current` (GUI_ObjectList.cpp:4806-4896):
+    /// append after the last range, split the next range, or fill the gap.
+    fn plan_add_layer_range(
+        &self,
         object: usize,
         current: Range,
-    ) -> Result<bool, SliceError> {
-        let layer_height = self.object_layer_height(object);
+    ) -> Result<Option<AddRangePlan>, SliceError> {
         let Some(object_item) = self.objects.get(object) else {
             return Err(SliceError::InvalidInput(format!("no object {object}")));
         };
         let ranges = &object_item.layer_config_ranges;
         let Some(index) = find_range(ranges, current) else {
-            return Ok(false);
+            return Ok(None);
         };
+        let layer_height = self.object_layer_height(object);
         if index + 1 == ranges.len() {
-            let new_range = (current.1, current.1 + 2.0);
-            assign_range(
-                &mut self.objects[object].layer_config_ranges,
-                LayerConfigRange::default_with_bounds(new_range.0, new_range.1, layer_height),
-            );
-            return Ok(true);
+            return Ok(Some(AddRangePlan::Append {
+                min_z: current.1,
+                max_z: current.1 + 2.0,
+                layer_height,
+            }));
         }
         let next = (ranges[index + 1].min_z(), ranges[index + 1].max_z());
         if current.1 > next.0 {
-            return Ok(false);
+            return Ok(None);
         }
         if current.1 == next.0 {
             let delta = next.1 - next.0;
@@ -235,30 +163,81 @@ impl Project {
             let old_min = self.printer_min_layer_height(old_config.extruder());
             let new_min = self.printer_min_layer_height(0);
             if delta < old_min + new_min - EPSILON {
-                return Ok(false);
+                return Ok(None);
             }
             let middle = if new_min > 0.5 * delta {
                 next.1 - new_min
             } else {
                 next.0 + old_min.max(0.5 * delta)
             };
-            let mut right = old_config;
-            right.set_bounds(middle, next.1);
-            let left = LayerConfigRange::default_with_bounds(current.1, middle, layer_height);
-            let ranges = &mut self.objects[object].layer_config_ranges;
-            ranges.remove(index + 1);
-            assign_range(ranges, right);
-            assign_range(ranges, left);
-            return Ok(true);
+            return Ok(Some(AddRangePlan::Split {
+                index,
+                right: old_config,
+                middle,
+                layer_height,
+            }));
         }
         if next.0 - current.1 >= self.printer_min_layer_height(0) - EPSILON {
-            assign_range(
-                &mut self.objects[object].layer_config_ranges,
-                LayerConfigRange::default_with_bounds(current.1, next.0, layer_height),
-            );
-            return Ok(true);
+            return Ok(Some(AddRangePlan::Gap {
+                min_z: current.1,
+                max_z: next.0,
+                layer_height,
+            }));
         }
-        Ok(false)
+        Ok(None)
+    }
+
+    /// Whether `add_layer_range_after_current` would add a range (same planning code).
+    pub(crate) fn can_add_layer_range_after_current(
+        &self,
+        object: usize,
+        current: Range,
+    ) -> Result<bool, SliceError> {
+        Ok(self.plan_add_layer_range(object, current)?.is_some())
+    }
+
+    /// `ObjectList::add_layer_range_after_current` (GUI_ObjectList.cpp:4806-4896).
+    pub(crate) fn add_layer_range_after_current(
+        &mut self,
+        object: usize,
+        current: Range,
+    ) -> Result<bool, SliceError> {
+        let Some(plan) = self.plan_add_layer_range(object, current)? else {
+            return Ok(false);
+        };
+        match plan {
+            AddRangePlan::Append {
+                min_z,
+                max_z,
+                layer_height,
+            } => assign_range(
+                &mut self.objects[object].layer_config_ranges,
+                LayerConfigRange::default_with_bounds(min_z, max_z, layer_height),
+            ),
+            AddRangePlan::Split {
+                index,
+                mut right,
+                middle,
+                layer_height,
+            } => {
+                let next_max = right.max_z();
+                right.set_bounds(middle, next_max);
+                let left = LayerConfigRange::default_with_bounds(current.1, middle, layer_height);
+                let ranges = &mut self.objects[object].layer_config_ranges;
+                ranges.remove(index + 1);
+                assign_range(ranges, right);
+                assign_range(ranges, left);
+            }
+            AddRangePlan::Gap {
+                min_z,
+                max_z,
+                layer_height,
+            } => assign_range(
+                &mut self.objects[object].layer_config_ranges,
+                LayerConfigRange::default_with_bounds(min_z, max_z, layer_height),
+            ),
+        }
+        Ok(true)
     }
 
     /// `ObjectList::del_layer_range` / `del_layer_from_object` (GUI_ObjectList.cpp:4768-4784,
@@ -305,11 +284,11 @@ impl Project {
                 "{key} is not a height range option"
             )));
         }
+        if self.objects.get(object).is_none() {
+            return Err(SliceError::InvalidInput(format!("no object {object}")));
+        }
         let inherited = self.object_layer_height(object);
-        let object_item = self
-            .objects
-            .get_mut(object)
-            .ok_or_else(|| SliceError::InvalidInput(format!("no object {object}")))?;
+        let object_item = &mut self.objects[object];
         let Some(index) = find_range(&object_item.layer_config_ranges, range) else {
             return Err(SliceError::InvalidInput("no height range".into()));
         };
@@ -335,11 +314,11 @@ impl Project {
         object: usize,
         range: Range,
     ) -> Result<(), SliceError> {
+        if self.objects.get(object).is_none() {
+            return Err(SliceError::InvalidInput(format!("no object {object}")));
+        }
         let inherited = self.object_layer_height(object);
-        let object_item = self
-            .objects
-            .get_mut(object)
-            .ok_or_else(|| SliceError::InvalidInput(format!("no object {object}")))?;
+        let object_item = &mut self.objects[object];
         let Some(index) = find_range(&object_item.layer_config_ranges, range) else {
             return Err(SliceError::InvalidInput("no height range".into()));
         };

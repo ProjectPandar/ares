@@ -1,4 +1,3 @@
-import type { PlaterLayout } from "@ares-slicer/wasm";
 import { mixedSublayerWarningSuppressed } from "../shell/MixedSublayerDialog";
 import { applyLayout } from "./plates";
 import { useApp } from "./store";
@@ -15,12 +14,9 @@ export type LayerRangeHint = {
   type: "min" | "max" | "none";
 };
 
-const EPSILON = 1e-4;
-
 export const resetLayerRangeState = {
   layerRangeSelection: null,
   layerRangeHint: null,
-  layerRangeClipboardFilled: false,
 } as const;
 
 export const clearedLayerRangeSelection = { layerRangeSelection: null, layerRangeHint: null } as const;
@@ -39,11 +35,6 @@ function objectIndex(id: number) {
   return useApp.getState().scene?.objects.findIndex((object) => object.id === id) ?? -1;
 }
 
-function sameRanges(layout: PlaterLayout, objectId: number, before: string) {
-  const object = layout.objects.find((item) => item.id === objectId);
-  return JSON.stringify(object?.layerConfigRanges ?? []) === before;
-}
-
 export function selectLayerRangeRoot(objectId: number) {
   useApp.setState({
     layerRangeSelection: { object: objectId, kind: "root" },
@@ -56,22 +47,24 @@ export function selectLayerRangeRoot(objectId: number) {
 }
 
 export function selectLayerRange(objectId: number, min: number, max: number) {
-  useApp.setState({
+  useApp.setState((state) => ({
     layerRangeSelection: { object: objectId, kind: "range", min, max },
     layerRangeHint: { object: objectId, min, max, type: "none" },
     selectedObject: objectId,
     selectedInstance: null,
     filamentSelection: [],
     optionJump: null,
-  });
+    gizmoReset: state.gizmoReset + 1,
+  }));
 }
 
 export function focusLayerRangeEditor(type: "min" | "max") {
   const selection = useApp.getState().layerRangeSelection;
   if (selection?.kind !== "range") return;
-  useApp.setState({
+  useApp.setState((state) => ({
     layerRangeHint: { object: selection.object, min: selection.min, max: selection.max, type },
-  });
+    gizmoReset: state.gizmoReset + 1,
+  }));
 }
 
 /** `GLCanvas3D::handle_sidebar_focus_event("", false)` (GUI_ObjectList.cpp:1329,3510,4063). */
@@ -112,32 +105,24 @@ export async function addHeightRangeModifier(objectId: number) {
   }
 }
 
-/** Range panel Min/Max field edit (`edit_layer_range`; snapshot `""` only on a change). */
+/** Range panel Min/Max field edit: core's bounds rule, then `edit_layer_range` with snapshot `""`. */
 export async function editLayerRangeBound(
   objectId: number,
   range: { min: number; max: number },
   side: "min" | "max",
   value: number,
   dontUpdateUi = false,
-) {
+): Promise<{ min: number; max: number } | null> {
   const { plater, currentPlate, slice } = useApp.getState();
   const index = objectIndex(objectId);
-  if (!plater || index < 0 || slice.status === "slicing") return;
-  let next: { min: number; max: number };
-  if (side === "min") {
-    if (Math.abs(value - range.min) < EPSILON) return;
-    next = { min: value, max: value < range.max ? range.max : value + 0.5 };
-  } else {
-    if (Math.abs(value - range.max) < EPSILON || range.min > value) return;
-    next = { min: range.min, max: value };
-  }
+  if (!plater || index < 0 || slice.status === "slicing") return null;
+  const next = await plater.planLayerRangeBoundEdit(range, side, value);
+  if (useApp.getState().plater !== plater || !next) return null;
+  const result = { min: next[0], max: next[1] };
   takeSnapshot("");
   try {
-    const layout =
-      side === "min"
-        ? await plater.editLayerRangeMin(index, range.min, range.max, value)
-        : await plater.editLayerRangeMax(index, range.min, range.max, value);
-    if (useApp.getState().plater !== plater) return;
+    const layout = await plater.editLayerRangeBounds(index, range.min, range.max, result.min, result.max);
+    if (useApp.getState().plater !== plater) return result;
     applyLayout(layout, currentPlate);
     const selection = useApp.getState().layerRangeSelection;
     if (
@@ -149,34 +134,31 @@ export async function editLayerRangeBound(
     ) {
       const hint = useApp.getState().layerRangeHint;
       useApp.setState({
-        layerRangeSelection: { object: objectId, kind: "range", min: next.min, max: next.max },
+        layerRangeSelection: { object: objectId, kind: "range", ...result },
         layerRangeHint:
           hint && hint.object === objectId && hint.min === range.min && hint.max === range.max
-            ? { ...hint, min: next.min, max: next.max }
+            ? { ...hint, ...result }
             : null,
       });
     }
+    return result;
   } catch (error) {
     if (useApp.getState().plater === plater) await discardSnapshot();
     throw error;
   }
 }
 
-/** Range panel + button (`add_layer_range_after_current`; one `""` snapshot on a change). */
+/** Range panel + button (`add_layer_range_after_current`; snapshot `""` only when it will add). */
 export async function addLayerRangeAfterCurrent(objectId: number, range: { min: number; max: number }) {
   const { plater, currentPlate, slice } = useApp.getState();
   const index = objectIndex(objectId);
   if (!plater || index < 0 || slice.status === "slicing") return;
-  const object = useApp.getState().scene!.objects[index];
-  const before = JSON.stringify(object.layerConfigRanges ?? []);
+  const canAdd = await plater.canAddLayerRangeAfterCurrent(index, range.min, range.max);
+  if (useApp.getState().plater !== plater || !canAdd) return;
   takeSnapshot("");
   try {
     const layout = await plater.addLayerRangeAfterCurrent(index, range.min, range.max);
     if (useApp.getState().plater !== plater) return;
-    if (sameRanges(layout, objectId, before)) {
-      await discardSnapshot();
-      return;
-    }
     applyLayout(layout, currentPlate);
   } catch (error) {
     if (useApp.getState().plater === plater) await discardSnapshot();
@@ -248,21 +230,38 @@ export async function copyLayerRanges() {
     layerRangeSelection.kind === "range"
       ? ([[layerRangeSelection.min, layerRangeSelection.max]] as [number, number][])
       : undefined;
-  await plater.copyLayerRanges(index, ranges);
-  useApp.setState({ layerRangeClipboardFilled: true });
+  const previous = useApp.getState().clipboardKind;
+  useApp.setState({ clipboardKind: "ranges" });
+  try {
+    await plater.copyLayerRanges(index, ranges);
+  } catch (error) {
+    if (useApp.getState().plater === plater && useApp.getState().clipboardKind === "ranges")
+      useApp.setState({ clipboardKind: previous });
+    throw error;
+  }
 }
 
-/** Paste ranges onto the selected object/layer (`paste_layers_into_list`; no snapshot). */
+/** `Plater::cut_selection_to_clipboard`: snapshot, then only copy the selected ranges. */
+export async function cutLayerRanges() {
+  const state = useApp.getState();
+  if (!state.plater || !state.layerRangeSelection || state.slice.status === "slicing") return;
+  takeSnapshot("Cut Selected Objects");
+  await copyLayerRanges();
+}
+
+/** Paste ranges onto the selected object/layer (`Plater::paste_from_clipboard`; one snapshot). */
 export async function pasteLayerRanges() {
-  const { plater, currentPlate, slice, layerRangeSelection, selectedObject, layerRangeClipboardFilled } =
-    useApp.getState();
+  const { plater, slice, clipboardKind } = useApp.getState();
+  if (!plater || clipboardKind !== "ranges" || slice.status === "slicing") return;
+  takeSnapshot("Paste From Clipboard");
+  const { layerRangeSelection, selectedObject } = useApp.getState();
   const objectId = layerRangeSelection?.object ?? selectedObject;
-  if (!plater || objectId === null || !layerRangeClipboardFilled || slice.status === "slicing") return;
+  if (objectId === null) return;
   const index = objectIndex(objectId);
   if (index < 0) return;
   const layout = await plater.pasteLayerRanges(index);
   if (useApp.getState().plater !== plater) return;
-  applyLayout(layout, currentPlate);
+  applyLayout(layout, useApp.getState().currentPlate);
   selectLayerRangeRoot(objectId);
 }
 
@@ -273,10 +272,5 @@ export function canCopyLayerRanges() {
 
 export function canPasteLayerRanges() {
   const state = useApp.getState();
-  return (
-    state.plater !== null &&
-    state.layerRangeClipboardFilled &&
-    (state.layerRangeSelection !== null || state.selectedObject !== null) &&
-    state.slice.status !== "slicing"
-  );
+  return state.plater !== null && state.clipboardKind === "ranges" && state.slice.status !== "slicing";
 }

@@ -82,25 +82,42 @@ export class LayerRangeHints {
     this.refresh();
   }
 
-  /** Camera-dependent colour and draw order (`is_looking_downward`, `type`). */
+  /**
+   * `Selection::render_sidebar_layers_hints` (Selection.cpp:2931-2999): the Min plane and the
+   * Max plane keep their colours from either side; only the draw order depends on the camera
+   * (above: Min first, below: Max first).
+   */
   refresh() {
     if (!this.#hint || !this.#meshes) return;
     // Camera::get_dir_forward().dot(Vec3d::UnitZ()) < 0.0.
     const cameraOnTop = this.#camera.z < 0;
-    const [first, second] = this.#meshes;
-    const solidFirst = (cameraOnTop && this.#hint.type === "min") || (!cameraOnTop && this.#hint.type === "max");
-    const solidSecond = (cameraOnTop && this.#hint.type === "max") || (!cameraOnTop && this.#hint.type === "min");
-    first.material.color.copy(solidFirst ? SOLID : TRANSPARENT);
-    first.material.opacity = solidFirst ? 1 : 0.5;
-    first.material.transparent = !solidFirst;
-    first.material.depthWrite = solidFirst;
-    second.material.color.copy(solidSecond ? SOLID : TRANSPARENT);
-    second.material.opacity = solidSecond ? 1 : 0.5;
-    second.material.transparent = !solidSecond;
-    second.material.depthWrite = solidSecond;
-    // z1 is the far plane and z2 the near plane (min/max swapped when the camera is below).
-    first.renderOrder = 0;
-    second.renderOrder = 1;
+    const [min, max] = this.#meshes;
+    const paint = (mesh: PlaneMesh, solid: boolean) => {
+      mesh.material.color.copy(solid ? SOLID : TRANSPARENT);
+      mesh.material.opacity = solid ? 1 : 0.5;
+      mesh.material.transparent = !solid;
+      mesh.material.depthWrite = solid;
+    };
+    paint(min, this.#hint.type === "min");
+    paint(max, this.#hint.type === "max");
+    min.renderOrder = cameraOnTop ? 0 : 1;
+    max.renderOrder = cameraOnTop ? 1 : 0;
+  }
+
+  /** The two hint planes by height and draw order, for the GL-free unit test. */
+  planes() {
+    if (!this.#hint || !this.#meshes) return [];
+    return [this.#hint.min, this.#hint.max].map((z, index) => {
+      const mesh = this.#meshes![index];
+      return {
+        z,
+        color: mesh.material.color.toArray(),
+        opacity: mesh.material.opacity,
+        transparent: mesh.material.transparent,
+        depthWrite: mesh.material.depthWrite,
+        renderOrder: mesh.renderOrder,
+      };
+    });
   }
 
   /** Reads the camera forward direction before refreshing the camera-dependent state. */

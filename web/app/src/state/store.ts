@@ -41,6 +41,9 @@ export type Theme = "dark" | "light";
 /** Settings visibility of ModeSwitchButton (`comSimple`..`comExpert`). */
 export type ViewMode = "simple" | "advanced" | "expert";
 
+/** What the last Copy/Cut put in the clipboard (`ObjectList::m_clipboard` vs Selection clipboard). */
+export type ClipboardKind = "none" | "objects" | "ranges";
+
 export type SliceState =
   | { status: "idle" }
   // `progress`: the latest status of the running slice (`Plater::priv::on_slicing_update`).
@@ -181,10 +184,10 @@ export interface AppState {
   layerRangeSelection: LayerRangeSelection | null;
   /** The two sidebar layer hint planes (`Selection::render_sidebar_layers_hints`). */
   layerRangeHint: LayerRangeHint | null;
-  /** The worker range clipboard holds copied ranges (`ObjectList::m_clipboard`). */
-  layerRangeClipboardFilled: boolean;
-  /** The worker clipboard holds a copied object selection (`Plater::can_paste_from_clipboard`). */
-  clipboardFilled: boolean;
+  /** What was copied last; Paste and its enabled state follow it, not the current selection. */
+  clipboardKind: ClipboardKind;
+  /** Incremented when a Layers/range focus closes the open gizmo (`GLCanvas3D.cpp:6250-6256`). */
+  gizmoReset: number;
   /** Open Clone dialog: the selected instances, or null. */
   cloneDialog: InstanceKey[] | null;
   importMessage?: string;
@@ -294,9 +297,9 @@ export const useApp = create<AppState>(() => ({
   filamentSelection: [],
   layerRangeSelection: null,
   layerRangeHint: null,
-  layerRangeClipboardFilled: false,
   coordinates: "world",
-  clipboardFilled: false,
+  clipboardKind: "none",
+  gizmoReset: 0,
   cloneDialog: null,
   overrides: {},
   processDraft: {},
@@ -325,6 +328,28 @@ export const useApp = create<AppState>(() => ({
       ? { hubUrl: storedCloud.hubUrl, ...storedCloud.session }
       : null,
 }));
+
+// A Layers/range selection is only valid while the other selection fields have not changed since:
+// any other selection change clears it here, in one place (`GLCanvas3D.cpp:6250-6256`).
+useApp.subscribe((state, previous) => {
+  const selectionChanged =
+    state.selectedObject !== previous.selectedObject ||
+    state.selectedInstance !== previous.selectedInstance ||
+    state.filamentSelection !== previous.filamentSelection;
+  if (
+    selectionChanged &&
+    state.layerRangeSelection !== null &&
+    state.layerRangeSelection === previous.layerRangeSelection
+  )
+    useApp.setState({ layerRangeSelection: null, layerRangeHint: null });
+});
+
+let previousPlater: PlaterSession | null = null;
+useApp.subscribe((state) => {
+  if (state.plater === previousPlater) return;
+  previousPlater = state.plater;
+  if (state.clipboardKind === "ranges") useApp.setState({ clipboardKind: "none" });
+});
 
 /** Sets the shared World/Object field choice (`GizmoObjectManipulation::set_coordinates_type`). */
 export function setCoordinateType(coordinates: CoordinateType) {

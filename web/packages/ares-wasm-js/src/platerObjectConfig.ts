@@ -43,32 +43,35 @@ export class PlaterObjectConfigMethods extends PlaterSpiralVaseMethods {
     newMin: number,
     newMax: number,
   ): Promise<PlaterLayout> {
-    return this.edit({
-      op: "editLayerRangeBounds",
-      object,
-      oldMin,
-      oldMax,
-      newMin,
-      newMax,
-    });
+    return this.edit({ op: "editLayerRangeBounds", object, oldMin, oldMax, newMin, newMax });
   }
 
-  editLayerRangeMin(object: number, oldMin: number, oldMax: number, minZ: number): Promise<PlaterLayout> {
-    return this.edit({ op: "editLayerRangeMin", object, oldMin, oldMax, minZ });
+  /** Core bounds rule: returns the new range, or null when the edit is refused. */
+  async planLayerRangeBoundEdit(
+    range: { min: number; max: number },
+    side: "min" | "max",
+    value: number,
+  ): Promise<[number, number] | null> {
+    return (await this.request({
+      kind: "platerLayerRangePlan",
+      op: "editLayerRangeBound",
+      min: range.min,
+      max: range.max,
+      side,
+      value,
+    })) as [number, number] | null;
   }
 
-  editLayerRangeMax(object: number, oldMin: number, oldMax: number, maxZ: number): Promise<PlaterLayout> {
-    return this.edit({ op: "editLayerRangeMax", object, oldMin, oldMax, maxZ });
-  }
-
-  editLayerRangeHeight(object: number, minZ: number, maxZ: number, layerHeight: number): Promise<PlaterLayout> {
-    return this.edit({
-      op: "editLayerRangeHeight",
+  /** Whether "+" can add a range after `range` (same plan as the edit). */
+  async canAddLayerRangeAfterCurrent(object: number, minZ: number, maxZ: number): Promise<boolean> {
+    return (await this.request({
+      kind: "platerLayerRangePlan",
+      sessionId: this.sessionId,
+      op: "canAddLayerRangeAfterCurrent",
       object,
       minZ,
       maxZ,
-      layerHeight,
-    });
+    })) as boolean;
   }
 
   addLayerRangeAfterCurrent(object: number, minZ: number, maxZ: number): Promise<PlaterLayout> {
@@ -90,14 +93,7 @@ export class PlaterObjectConfigMethods extends PlaterSpiralVaseMethods {
     key: string,
     value: string | undefined,
   ): Promise<PlaterLayout> {
-    return this.edit({
-      op: "setLayerRangeOption",
-      object,
-      minZ,
-      maxZ,
-      key,
-      value,
-    });
+    return this.edit({ op: "setLayerRangeOption", object, minZ, maxZ, key, value });
   }
 
   resetLayerRangeOptions(object: number, minZ: number, maxZ: number): Promise<PlaterLayout> {
@@ -117,10 +113,6 @@ export class PlaterObjectConfigMethods extends PlaterSpiralVaseMethods {
    * object and uses more than one filament (`append_menu_items_flush_options`, GUI_Factories.cpp:1203-1216).
    */
   async showsFlushOptions(object: number): Promise<boolean> {
-    return (await this.request({
-      kind: "platerShowsFlushOptions",
-      sessionId: this.sessionId,
-      object,
-    })) as boolean;
+    return (await this.request({ kind: "platerShowsFlushOptions", sessionId: this.sessionId, object })) as boolean;
   }
 }

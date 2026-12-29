@@ -18,40 +18,21 @@ impl PlaterSession {
             .edit_layer_range_bounds(object, range, new_range)
     }
 
-    pub fn edit_layer_range_min(
-        &mut self,
-        object: usize,
-        range: (f64, f64),
-        min_z: f64,
-    ) -> Result<bool, SliceError> {
-        self.project.edit_layer_range_min(object, range, min_z)
-    }
-
-    pub fn edit_layer_range_max(
-        &mut self,
-        object: usize,
-        range: (f64, f64),
-        max_z: f64,
-    ) -> Result<bool, SliceError> {
-        self.project.edit_layer_range_max(object, range, max_z)
-    }
-
-    pub fn edit_layer_range_height(
-        &mut self,
-        object: usize,
-        range: (f64, f64),
-        layer_height: f64,
-    ) -> Result<bool, SliceError> {
-        self.project
-            .edit_layer_range_height(object, range, layer_height)
-    }
-
     pub fn add_layer_range_after_current(
         &mut self,
         object: usize,
         current: (f64, f64),
     ) -> Result<bool, SliceError> {
         self.project.add_layer_range_after_current(object, current)
+    }
+
+    pub fn can_add_layer_range_after_current(
+        &self,
+        object: usize,
+        current: (f64, f64),
+    ) -> Result<bool, SliceError> {
+        self.project
+            .can_add_layer_range_after_current(object, current)
     }
 
     pub fn delete_layer_range(
@@ -101,5 +82,10 @@ impl PlaterSession {
 
     pub fn layer_range_clipboard_filled(&self) -> bool {
         !self.layer_range_clipboard.is_empty()
+    }
+
+    /// `ObjectList::copy_to_clipboard` when the selection is not a layer/settings item.
+    pub fn clear_layer_range_clipboard(&mut self) {
+        self.layer_range_clipboard.clear();
     }
 }

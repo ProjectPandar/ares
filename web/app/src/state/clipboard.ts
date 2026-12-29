@@ -45,7 +45,7 @@ export const canCopyObjects = (state: AppState = useApp.getState()) =>
 
 export const canPasteClipboard = (state: AppState = useApp.getState()) =>
   state.plater !== null &&
-  state.clipboardFilled &&
+  state.clipboardKind === "objects" &&
   state.slice.status !== "slicing" &&
   instanceSelection(state.filamentSelection);
 
@@ -85,8 +85,15 @@ export function copyObjects(selection?: readonly InstanceKey[]) {
     const state = useApp.getState();
     const keys = selection ?? selectedInstanceKeys(state);
     if (!state.plater || state.slice.status === "slicing" || keys.length === 0) return;
-    await state.plater.copySelection(keys);
-    useApp.setState({ clipboardFilled: true });
+    const previous = state.clipboardKind;
+    useApp.setState({ clipboardKind: "objects" });
+    try {
+      await state.plater.copySelection(keys);
+    } catch (error) {
+      if (useApp.getState().plater === state.plater && useApp.getState().clipboardKind === "objects")
+        useApp.setState({ clipboardKind: previous });
+      throw error;
+    }
   });
 }
 
@@ -97,19 +104,23 @@ export function cutObjects(selection?: readonly InstanceKey[]) {
     const { plater, currentPlate } = state;
     const keys = selection ?? selectedInstanceKeys(state);
     if (!plater || state.slice.status === "slicing" || keys.length === 0) return;
+    const previous = state.clipboardKind;
+    useApp.setState({ clipboardKind: "objects" });
     takeSnapshot("Cut Selected Objects");
     try {
       const layout = await plater.cutSelection(keys);
       if (useApp.getState().plater !== plater) return;
       useApp.setState({
-        clipboardFilled: true,
         selectedObject: null,
         selectedInstance: null,
         filamentSelection: [],
       });
       applyLayout(layout, currentPlate);
     } catch (error) {
-      if (useApp.getState().plater === plater) await discardSnapshot();
+      if (useApp.getState().plater === plater) {
+        if (useApp.getState().clipboardKind === "objects") useApp.setState({ clipboardKind: previous });
+        await discardSnapshot();
+      }
       throw error;
     }
   });
@@ -152,7 +163,7 @@ export function cloneObjects(selection?: readonly InstanceKey[], count = 1, arra
       const refreshed = await plater.scene();
       if (useApp.getState().plater !== plater) return;
       applyLayout(layout, currentPlate, refreshed.objects, refreshed);
-      useApp.setState({ clipboardFilled: true });
+      useApp.setState({ clipboardKind: "objects" });
       selectObjects(refreshed.objects.filter(({ id }) => !before.has(id)).map(({ id }) => id));
     } catch (error) {
       if (useApp.getState().plater === plater) await discardSnapshot();

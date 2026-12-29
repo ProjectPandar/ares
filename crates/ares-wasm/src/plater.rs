@@ -96,12 +96,13 @@ impl PlaterSession {
     }
 
     /// The `loadScene` scene of the edited project, with the session's plates and origins.
-    pub fn scene(&self) -> SceneData {
+    pub fn scene(&self) -> Result<SceneData, JsValue> {
         scene::project_scene_with_plates(
             self.session.project(),
             self.plates(),
             Some(self.session.filament_slots()),
         )
+        .map_err(js_error)
     }
 
     /// The installed system vendors (`PresetBundle::vendors`) the arrange job's vendor test reads.

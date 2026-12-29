@@ -9,6 +9,46 @@ use crate::{
 
 use super::LayerConfigRange;
 
+pub(crate) const EPSILON: f64 = 1e-4;
+
+/// Which end of a height range the user edits (`EditorType::etMinZ`/`etMaxZ`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LayerRangeBoundSide {
+    Min,
+    Max,
+}
+
+/// `GUI_ObjectLayers.cpp:110-158` / `ObjectList::edit_layer_range`: the bounds rule shared by
+/// the web editor and core. Returns the new bounds, or `None` when the value is refused.
+pub fn edit_layer_range_bound(
+    range: (f64, f64),
+    side: LayerRangeBoundSide,
+    value: f64,
+) -> Option<(f64, f64)> {
+    if !value.is_finite() {
+        return None;
+    }
+    match side {
+        LayerRangeBoundSide::Min => {
+            if (value - range.0).abs() < EPSILON {
+                return None;
+            }
+            let max = if value < range.1 {
+                range.1
+            } else {
+                value + 0.5
+            };
+            Some((value, max))
+        }
+        LayerRangeBoundSide::Max => {
+            if (value - range.1).abs() < EPSILON || range.0 > value {
+                return None;
+            }
+            Some((range.0, value))
+        }
+    }
+}
+
 /// `LayerRangeEditor::get_value` (GUI_ObjectLayers.cpp:454-475): decimal comma is
 /// replaced, `.` is zero, non-numeric or negative input is invalid.
 pub fn parse_layer_range_bound(text: &str) -> Result<f64, &'static str> {
