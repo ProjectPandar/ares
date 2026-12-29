@@ -226,7 +226,7 @@ pub fn export_assembled_project_3mf(
                 loaded_metadata,
                 saved_plates,
                 assets.previews,
-                assets.auxiliary,
+                &assets.auxiliary,
                 stored_members,
                 MeshResources::for_project(project, true),
                 None,

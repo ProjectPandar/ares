@@ -181,6 +181,7 @@ struct MeshStats {
     max: [f64; 3],
     size: [f64; 3],
     facets: usize,
+    volume: f32,
     open_edges: usize,
     parts: usize,
 }
@@ -215,6 +216,7 @@ fn mesh_stats(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> MeshStats {
         max,
         size,
         facets: triangles.len(),
+        volume: 0.0,
         open_edges: neighbors
             .iter()
             .flat_map(|slots| slots.iter())
