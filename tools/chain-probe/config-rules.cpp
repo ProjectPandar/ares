@@ -262,8 +262,14 @@ struct TabFilamentRuleContext : Tab {
     }
 };
 
-inline int imex_cfg_int(const DynamicPrintConfig&, const char*) { return 1; }
-template<typename T> T imex_cfg_enum(const DynamicPrintConfig&, const char*) { return T::FrontLeft; }
+inline int imex_cfg_int(const DynamicPrintConfig& cfg, const char* key) {
+    const auto* option = cfg.option<ConfigOptionInt>(key);
+    return option ? (int)option->value : 1;
+}
+template<typename T> T imex_cfg_enum(const DynamicPrintConfig& cfg, const char* key) {
+    const auto* option = cfg.option<ConfigOptionEnum<T>>(key);
+    return option ? option->value : T::FrontLeft;
+}
 inline bool prune_stale_plugin_overrides(DynamicPrintConfig&, const std::string&) { return false; }
 
 std::vector<InputShaperType> input_shaper_types_for_flavor(GCodeFlavor flavor) {
