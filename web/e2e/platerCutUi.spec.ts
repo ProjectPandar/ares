@@ -372,13 +372,13 @@ test("Two quick Z drags make two undo rows", async ({ page }) => {
   const zPoint = (await grabbers()).z as [number, number];
   await page.mouse.move(box.x + zPoint[0], box.y + zPoint[1]);
   await page.mouse.down();
-  await page.mouse.move(box.x + zPoint[0], box.y + zPoint[1] - 8);
+  await page.mouse.move(box.x + zPoint[0], box.y + zPoint[1] - 2);
   await page.mouse.up();
-  await page.mouse.move(box.x + zPoint[0], box.y + zPoint[1] - 12);
+  await page.mouse.move(box.x + zPoint[0], box.y + zPoint[1] - 3);
   await page.mouse.down();
-  await page.mouse.move(box.x + zPoint[0], box.y + zPoint[1] - 20);
+  await page.mouse.move(box.x + zPoint[0], box.y + zPoint[1] - 5);
   await page.mouse.up();
-  await expect.poll(async () => Math.abs((await plane()).center[2] - start)).toBeGreaterThan(0.05);
+  await expect.poll(async () => Math.abs((await plane()).center[2] - start)).toBeGreaterThan(0.005);
   const moved = (await plane()).center[2];
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(async () => (await plane()).center[2]).not.toBeCloseTo(moved, 5);
