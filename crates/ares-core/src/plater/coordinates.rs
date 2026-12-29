@@ -247,10 +247,13 @@ pub(super) fn scale(
     key: InstanceKey,
     factor: ([f64; 3], TransformationType),
     coordinates: CoordinateType,
-) {
+) -> Result<(), crate::SliceError> {
     match coordinates {
         CoordinateType::World => selection::scale(project, key, factor),
-        CoordinateType::Object => scale_object(project, key, factor),
+        CoordinateType::Object => {
+            scale_object(project, key, factor);
+            Ok(())
+        }
     }
 }
 
