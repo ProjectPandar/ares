@@ -76,8 +76,6 @@ fn rows_of(
         .into_iter()
         .map(|key| {
             let base = pure_key(&key);
-            let index = index_of(&key);
-            let _ = (base, index);
             PresetChangeRow {
                 old: original.0.get(base).cloned(),
                 new: edited.0.get(base).cloned(),
@@ -205,7 +203,7 @@ pub fn preset_transfer(
     let selected_row = |row: &PresetChangeRow| {
         destination
             .selected
-            .map_or(true, |keys| keys.iter().any(|key| key == &row.key))
+            .is_none_or(|keys| keys.iter().any(|key| key == &row.key))
     };
     if no_transfer_variant {
         for row in &rows {
