@@ -32,9 +32,31 @@ rejects_unplaced_cube! {
     kobra_04_default_arrange_rejects_the_unplaced_outside_cube: (KOBRA_04, None);
     kobra_06_default_arrange_rejects_the_unplaced_outside_cube: (KOBRA_06, None);
     kobra_08_default_arrange_rejects_the_unplaced_outside_cube: (KOBRA_08, None);
-    construct_default_arrange_rejects_the_unplaced_outside_cube: (CONSTRUCT, None);
     kobra_02_forced_arrange_rejects_the_unplaced_outside_cube: (KOBRA_02, Some("1"));
-    construct_forced_arrange_rejects_the_unplaced_outside_cube: (CONSTRUCT, Some("1"));
+}
+
+// v2.5.5 arranges this cube on Construct 1's 225x260 bed (profile
+// printable_area; OrcaSlicer.cpp:6625 refuses only when no object fits).
+#[test]
+fn construct_default_arrange_accepts_the_unplaced_outside_cube() {
+    accept_unplaced_cube("construct-default-arrange", CONSTRUCT, None);
+}
+
+#[test]
+fn construct_forced_arrange_accepts_the_unplaced_outside_cube() {
+    accept_unplaced_cube("construct-forced-arrange", CONSTRUCT, Some("1"));
+}
+
+fn accept_unplaced_cube(name: &str, presets: Presets, arrange: Option<&str>) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = root(name);
+    let args = presets.stage(&root, "process", ("enable_prime_tower", json!("0")));
+    let cube = root.join("cube20.stl");
+    fs::write(&cube, square_stl([-10.0, -10.0], 20.0, 20.0)).unwrap();
+    let (native, ares) = successful_pair(&runner, &root, &args, &cube, arrange);
+    assert_eq!(native, ares, "{name}: {root:?}");
 }
 
 fn reject(name: &str, presets: Presets, arrange: Option<&str>) {

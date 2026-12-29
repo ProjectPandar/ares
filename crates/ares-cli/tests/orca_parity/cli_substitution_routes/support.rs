@@ -184,21 +184,22 @@ fn project(runner: &OrcaRunner, root: &Path, saved: Saved) -> Vec<u8> {
         {
             let mut xml = String::new();
             member.read_to_string(&mut xml).unwrap();
-            let (old, new) = if matches!(saved, Saved::Newer) {
-                (
-                    r#"<metadata name="OrcaSlicer">2.5.0</metadata>"#,
-                    r#"<metadata name="OrcaSlicer">3.5.0</metadata>"#,
-                )
+            if matches!(saved, Saved::Newer) {
+                // OrcaSlicer.cpp:1821-1825 rejects a file version newer than the CLI.
+                let tag = r#"<metadata name="OrcaSlicer">"#;
+                let start = xml.find(tag).unwrap() + tag.len();
+                let end = start + xml[start..].find("</metadata>").unwrap();
+                xml.replace_range(start..end, "3.5.0");
             } else {
-                (
+                xml = xml.replace(
                     r#" 374 110 5" printable="1""#,
                     r#" 374 110 5" printable="0""#,
-                )
-            };
+                );
+            }
             output
                 .start_file(name, SimpleFileOptions::default())
                 .unwrap();
-            output.write_all(xml.replace(old, new).as_bytes()).unwrap();
+            output.write_all(xml.as_bytes()).unwrap();
         } else {
             output.raw_copy_file(member).unwrap();
         }
