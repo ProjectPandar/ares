@@ -121,16 +121,19 @@ test("a project-stored filament preset can be deleted, saved and stays gone on r
   await save.getByText("Preset Inside Project").click();
   await save.getByRole("button", { name: "OK", exact: true }).click();
   await expect(save).toHaveCount(0, { timeout: 60_000 });
-  await expect(dialog.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
-  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await dialog.locator("button.close").first().click();
+  await openFilamentSettings(page, 1);
+  const deleting = page.getByRole("dialog", { name: "Filament settings", exact: true });
+  await expect(deleting.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
+  await deleting.getByRole("button", { name: "Delete", exact: true }).click();
   const confirmDelete = page.getByRole("dialog", {
     name: "Delete Preset",
     exact: true,
   });
   await expect(confirmDelete).toBeVisible();
   await confirmDelete.getByRole("button", { name: "Yes", exact: true }).click();
-  await expect(dialog.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0);
-  await dialog.locator("button.close").first().click();
+  await expect(deleting.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0);
+  await deleting.locator("button.close").first().click();
 
   const saved = `${work}saved.3mf`;
   await saveProject(page, saved);
