@@ -116,7 +116,15 @@ impl AttemptPlan {
         if export_stl {
             mutable.push(PathBuf::from("stl"));
         }
-        let read_only_inputs = rewrite_input_paths(args, &source_cwd, &mut rewritten);
+        let output_flags: HashSet<&str> =
+            parsed.iter().map(|output| output.flag.as_str()).collect();
+        let output_value_indices: HashSet<usize> = parsed
+            .iter()
+            .filter(|output| !output.inline)
+            .map(|output| output.value_index)
+            .collect();
+        let read_only_inputs =
+            rewrite_input_paths(args, &source_cwd, &output_value_indices, &mut rewritten);
         let mirror = {
             let context = MirrorContext {
                 mutable: &mutable,
@@ -125,13 +133,6 @@ impl AttemptPlan {
             };
             mirror_dir(&source_cwd, &cwd, Path::new(""), &context)?
         };
-        let output_flags: HashSet<&str> =
-            parsed.iter().map(|output| output.flag.as_str()).collect();
-        let output_value_indices: HashSet<usize> = parsed
-            .iter()
-            .filter(|output| !output.inline)
-            .map(|output| output.value_index)
-            .collect();
         let option_pieces = option_value_path_pieces(args, &output_flags, &output_value_indices);
         mirror_escaping_option_inputs(
             &option_pieces,
@@ -329,18 +330,28 @@ fn parse_outputs(args: &[OsString]) -> Result<Vec<ParsedOutput>, String> {
                 | "--dump-move-dynamics"
         );
         if recognized {
-            let (value, value_index) = if inline {
+            let (value, value_index, inline) = if inline {
                 let value = arg
                     .strip_prefix(&format!("{flag}="))
                     .unwrap_or_default()
                     .to_owned();
-                (value, index)
+                if value.is_empty() {
+                    let Some(next) = args.get(index + 1) else {
+                        index += 1;
+                        continue;
+                    };
+                    index += 1;
+                    (next.to_string_lossy().into_owned(), index, false)
+                } else {
+                    (value, index, true)
+                }
             } else {
-                let next = args
-                    .get(index + 1)
-                    .ok_or_else(|| format!("missing value for output flag {flag}"))?;
+                let Some(next) = args.get(index + 1) else {
+                    index += 1;
+                    continue;
+                };
                 index += 1;
-                (next.to_string_lossy().into_owned(), index)
+                (next.to_string_lossy().into_owned(), index, false)
             };
             outputs.push(ParsedOutput {
                 flag,
