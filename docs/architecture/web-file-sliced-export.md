@@ -105,8 +105,12 @@ for both rows. `Export G-code...` keeps its own download, `Ctrl+G` now runs
 
 ## Tests
 
-`web/e2e/fileSlicedExport.spec.ts` loads a saved project, checks both rows are
-disabled before slicing, slices once, and checks the current/all downloads:
+`crates/ares-core/tests/window_sliced_custom_gcode.rs` slices plate 1, adds a
+pause on plate 2 through the current model, slices plate 2 and checks the
+all-plate sliced export carries the plate 2 pause from the current project
+state rather than the first snapshot. `web/e2e/fileSlicedExport.spec.ts` loads
+a saved project, checks both rows are disabled before slicing, slices once,
+and checks the current/all downloads:
 names, member list/order, G-code bytes equal to the preview G-code download,
 project settings bytes equal to `Export Generic 3MF...`, empty root model
 resources/build, and plate-only model settings. `fileMenu.spec.ts` and
