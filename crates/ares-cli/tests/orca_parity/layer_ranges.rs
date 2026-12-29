@@ -342,7 +342,7 @@ fn bounds_rule_and_invalid_object_refusals() {
         Some((0.0, 1.5))
     );
     assert_eq!(
-        edit_layer_range_bound((0.0, 2.0), LayerRangeBoundSide::Max, 1.0),
+        edit_layer_range_bound((0.0, 2.0), LayerRangeBoundSide::Max, -1.0),
         None
     );
     assert_eq!(
