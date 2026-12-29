@@ -12,10 +12,18 @@ use std::{fs, path::Path};
 
 use serde_json::{Map, Value};
 
+#[path = "load_settings_cli/argv_case_support.rs"]
+mod argv_case_support;
+#[path = "load_settings_cli/cli_no_input_option_value.rs"]
+mod cli_no_input_option_value;
 #[path = "load_settings_cli/direct_stl_compatibility.rs"]
 mod direct_stl_compatibility;
 #[path = "load_settings_cli/empty_variant_filament_defaults.rs"]
 mod empty_variant_filament_defaults;
+#[path = "load_settings_cli/export_settings_stdout_routes.rs"]
+mod export_settings_stdout_routes;
+#[path = "load_settings_cli/filament_colour_cli_palette.rs"]
+mod filament_colour_cli_palette;
 #[path = "load_settings_cli/first_layer_center.rs"]
 mod first_layer_center;
 #[path = "load_settings_cli/float_or_percent_vector.rs"]
