@@ -62,10 +62,12 @@ test("move and size fields and the cut tool follow Units", async ({ page }) => {
   await setUnits(page, "Imperial (in, oz)");
   await expect(positionX).toHaveValue((mmPosition * MM_TO_IN).toFixed(2));
   await expect(sizeX).toHaveValue((mmSize * MM_TO_IN).toFixed(2));
-  await expect(page.getByRole("group", { name: "Position" }).getByText("in", { exact: true })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Size" }).getByText("in", { exact: true })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Rotate (relative)" }).getByText("°", { exact: true })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Scale" }).getByText("%", { exact: true })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Position" }).getByText("in", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("group", { name: "Size" }).getByText("in", { exact: true }).first()).toBeVisible();
+  await expect(
+    page.getByRole("group", { name: "Rotate (relative)" }).getByText("°", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(page.getByRole("group", { name: "Scale" }).getByText("%", { exact: true }).first()).toBeVisible();
   await positionX.fill("2");
   await positionX.press("Enter");
   await expect(positionX).toHaveValue("2.00");
