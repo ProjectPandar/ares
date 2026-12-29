@@ -135,9 +135,14 @@ pub(super) fn build_processor_config<'a>(
     nozzle_groups: &'a [tool_ordering::NozzleGroup],
     nozzle_counts: &'a [i64],
     record_moves: bool,
-) -> (processor::ProcessorLimits, processor::ProcessorConfig<'a>) {
+) -> Result<(processor::ProcessorLimits, processor::ProcessorConfig<'a>), SliceError> {
     let settings = &traversal.resolved.views.full;
     let limits = processor::ProcessorLimits::from_traversal(traversal, is_bbl);
+    let mass_locator = if record_moves {
+        Some(super::object_mass::Locator::new(traversal)?)
+    } else {
+        None
+    };
     let config = limits
         .with_settings(settings)
         .retraction(processor::RetractionValues::from_gcode(
@@ -150,7 +155,7 @@ pub(super) fn build_processor_config<'a>(
         })
         .checking_printable_area()
         .recording_moves(record_moves)
-        .mass_locator(record_moves.then(|| super::object_mass::Locator::new(traversal)))
+        .mass_locator(mass_locator)
         .pre_heating(traversal.resolved.views.runtime_gcode.enable_pre_heating.0)
         .nozzle_groups(nozzle_groups)
         .layered_group(layered_group)
@@ -162,7 +167,7 @@ pub(super) fn build_processor_config<'a>(
                 .map(|maps| &maps.nozzles),
         )
         .nozzle_counts(nozzle_counts);
-    (limits, config)
+    Ok((limits, config))
 }
 
 pub(super) fn finish_to_sink<'a>(

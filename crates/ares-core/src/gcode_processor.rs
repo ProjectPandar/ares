@@ -14,6 +14,7 @@ pub(crate) use archive::{
 };
 pub use archive::{SlicedArchive, SlicedArchiveObject};
 pub use chunked_moves::ChunkedMoves;
+pub(crate) use object_mass::mul_vec3;
 pub use object_mass::{MassBox, MassLocation, ObjectMass, ObjectMassSum};
 pub use statistics::GCodeStatistics;
 

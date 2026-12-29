@@ -2,41 +2,29 @@
 
 use super::MoveRecorder;
 use crate::ExtrusionRole;
+use crate::gcode_processor::mul_vec3;
 use crate::gcode_processor::{MassBox, ObjectMass, ObjectMassSum};
 
 const DEFAULT_FILAMENT_DENSITY: f32 = 1.245;
 
-fn support(role: ExtrusionRole) -> bool {
-    matches!(
-        role,
-        ExtrusionRole::SupportMaterial
-            | ExtrusionRole::SupportMaterialInterface
-            | ExtrusionRole::SupportTransition
-    )
-}
-
-fn multiply(linear: [[f64; 3]; 3], vector: [f64; 3]) -> [f64; 3] {
-    std::array::from_fn(|row| {
-        (linear[row][0] * vector[0] + linear[row][1] * vector[1]) + linear[row][2] * vector[2]
-    })
-}
-
-fn merge_add(
-    masses: &mut Vec<ObjectMass>,
-    index: i32,
-    sum: &ObjectMassSum,
-    extent: &MassBox,
-    belt_extent: &MassBox,
+struct MassSample<'a> {
+    sum: &'a ObjectMassSum,
+    extent: &'a MassBox,
+    belt_extent: &'a MassBox,
     layer: usize,
-) {
-    if index < 0 {
-        return;
+}
+
+impl MassSample<'_> {
+    fn add_to(&self, masses: &mut Vec<ObjectMass>, index: i32) {
+        if index < 0 {
+            return;
+        }
+        let index = index as usize;
+        if masses.len() <= index {
+            masses.resize(index + 1, ObjectMass::default());
+        }
+        masses[index].add(self.sum, self.extent, self.belt_extent, self.layer);
     }
-    let index = index as usize;
-    if masses.len() <= index {
-        masses.resize(index + 1, ObjectMass::default());
-    }
-    masses[index].add(sum, extent, belt_extent, layer);
 }
 
 impl MoveRecorder<'_> {
@@ -118,9 +106,9 @@ impl MoveRecorder<'_> {
         extent.merge_point(high);
         let mut belt_extent = MassBox::default();
         if let Some(linear) = self.belt_linear {
-            let belt_start = multiply(linear, start);
-            let belt_end = multiply(linear, end);
-            let belt_half = multiply(linear, [0.0, 0.0, half_height]).map(f64::abs);
+            let belt_start = mul_vec3(linear, start);
+            let belt_end = mul_vec3(linear, end);
+            let belt_half = mul_vec3(linear, [0.0, 0.0, half_height]).map(f64::abs);
             let low =
                 std::array::from_fn(|axis| belt_start[axis].min(belt_end[axis]) - belt_half[axis]);
             let high =
@@ -128,45 +116,32 @@ impl MoveRecorder<'_> {
             belt_extent.merge_point(low);
             belt_extent.merge_point(high);
         }
-        let part = role != ExtrusionRole::Brim && !support(role);
+        let part = role != ExtrusionRole::Brim && !role.is_support();
         let layer = self.layer_id.max(1) - 1;
         self.plate_mass
             .add(&sum, &extent, &belt_extent, layer as usize);
-        if role == ExtrusionRole::Brim || self.mass_locator.is_none() {
+        if role == ExtrusionRole::Brim {
             return;
         }
-        let locator = self.mass_locator.as_ref().expect("checked above");
+        let Some(locator) = self.mass_locator.as_ref() else {
+            return;
+        };
         let location = locator.locate(
             [midpoint[0], midpoint[1], midpoint[2] + half_height],
             !part,
             &mut self.mass_last,
         );
+        let sample = MassSample {
+            sum: &sum,
+            extent: &extent,
+            belt_extent: &belt_extent,
+            layer: layer as usize,
+        };
         if part {
-            merge_add(
-                &mut self.masses,
-                location.object,
-                &sum,
-                &extent,
-                &belt_extent,
-                layer as usize,
-            );
-            merge_add(
-                &mut self.body_masses,
-                location.body,
-                &sum,
-                &extent,
-                &belt_extent,
-                layer as usize,
-            );
+            sample.add_to(&mut self.masses, location.object);
+            sample.add_to(&mut self.body_masses, location.body);
         } else {
-            merge_add(
-                &mut self.support_masses,
-                location.object,
-                &sum,
-                &extent,
-                &belt_extent,
-                layer as usize,
-            );
+            sample.add_to(&mut self.support_masses, location.object);
         }
     }
 }

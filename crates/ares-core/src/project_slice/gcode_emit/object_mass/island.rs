@@ -8,9 +8,26 @@ pub(super) struct IslandLocator<'a> {
     alone: Vec<bool>,
 }
 
-fn extents(island: &ExPolygon) -> BoundingBox {
+pub(super) fn extents(island: &ExPolygon) -> BoundingBox {
     BoundingBox::from_expolygon(island)
         .unwrap_or_else(|| BoundingBox::new(Point::new(0, 0), Point::new(0, 0)))
+}
+
+fn mark_touching(boxes: &[BoundingBox], alone: &mut [bool]) {
+    let mut order: Vec<usize> = (0..boxes.len()).collect();
+    order.sort_by_key(|&index| boxes[index].min().x());
+    for (position, &left) in order.iter().enumerate() {
+        let left_box = boxes[left];
+        for &right in &order[position + 1..] {
+            if boxes[right].min().x() > left_box.max().x() {
+                break;
+            }
+            if left_box.overlap(boxes[right]) {
+                alone[left] = false;
+                alone[right] = false;
+            }
+        }
+    }
 }
 
 impl<'a> IslandLocator<'a> {
@@ -21,19 +38,7 @@ impl<'a> IslandLocator<'a> {
             .collect();
         let mut alone = vec![true; islands.len()];
         if tell_apart {
-            let mut order: Vec<usize> = (0..boxes.len()).collect();
-            order.sort_by_key(|&index| boxes[index].min().x());
-            for (a, &left) in order.iter().enumerate() {
-                for &right in &order[a + 1..] {
-                    if boxes[right].min().x() > boxes[left].max().x() {
-                        break;
-                    }
-                    if boxes[left].overlap(boxes[right]) {
-                        alone[left] = false;
-                        alone[right] = false;
-                    }
-                }
-            }
+            mark_touching(&boxes, &mut alone);
         }
         Self {
             islands,
