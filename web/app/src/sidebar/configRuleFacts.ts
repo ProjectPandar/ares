@@ -1,6 +1,7 @@
 import type {
   OptionMap,
   OptionValue,
+  PresetCatalog,
   RuleFacts,
   RuleFilamentFacts,
   RuleFilamentPage,
@@ -160,6 +161,17 @@ function selectedFactsKey(selection: AppState["presetSelection"], scene: AppStat
   return JSON.stringify([selection?.filaments ?? null, slots.map((slot) => Boolean(slot.isMixed))]);
 }
 
+const FILAMENT_FACT_KEYS = ["filament_type", "filament_soluble", "filament_is_support"];
+
+/**
+ * Reads the selected filaments' rule values. This is the single place for the
+ * edited copy of a filament to replace its catalog preset values.
+ */
+async function selectedFilamentValues(catalog: PresetCatalog, names: readonly string[]): Promise<OptionMap[]> {
+  if (names.length === 0) return [];
+  return catalog.presetValues("filament", [...names], FILAMENT_FACT_KEYS);
+}
+
 async function selectedFilamentFacts(
   selection: AppState["presetSelection"],
   scene: AppState["scene"],
@@ -172,10 +184,7 @@ async function selectedFilamentFacts(
     promise = (async () => {
       const names = selection.filaments;
       const lookup = [...new Set(names.filter(Boolean))];
-      const catalog = await presetCatalog();
-      const values = lookup.length
-        ? await catalog.presetValues("filament", lookup, ["filament_type", "filament_soluble", "filament_is_support"])
-        : [];
+      const values = await selectedFilamentValues(await presetCatalog(), lookup);
       const byName = new Map(lookup.map((name, index) => [name, values[index] ?? {}]));
       const slots = scene?.filamentSlots?.slots ?? [];
       return names.map((name, index) => {
