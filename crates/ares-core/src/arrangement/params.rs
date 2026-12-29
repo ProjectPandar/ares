@@ -5,8 +5,6 @@ use super::{
     Point, Polygon,
 };
 
-use crate::geometry::{JoinType, offset_expolygon};
-
 /// `EPSILON` (`libslic3r.h:52`).
 const EPSILON: f64 = 1e-4;
 
@@ -16,8 +14,8 @@ fn scaled(params: &ArrangeParams, value: f64) -> Coord {
 }
 
 /// `scaled<coord_t>(float)`: the division runs in `float`.
-fn scaled_f32(params: &ArrangeParams, value: f32) -> Coord {
-    (value / params.scaling_factor as f32) as Coord
+pub(super) fn scaled_f32(value: f32, scaling_factor: f64) -> Coord {
+    (value / scaling_factor as f32) as Coord
 }
 
 fn bed_bounds(config: &ArrangeConfig) -> BoundingBox {
@@ -38,14 +36,32 @@ pub fn update_arrange_params(
     params.bed_shrink_y += params.brim_skirt_distance;
 }
 
-/// `update_selected_items_inflation` (`Arrange.cpp:160-226`).
+/// `update_arrange_items` (`Arrange.hpp:214`): the updates in dependency order.
+pub fn update_arrange_items(
+    selected: &mut [ArrangePolygon],
+    unselected: &mut [ArrangePolygon],
+    config: &ArrangeConfig,
+    params: &mut ArrangeParams,
+) {
+    update_arrange_params(params, config, selected);
+    update_selected_items_axis_align(selected, config, params);
+    update_selected_items_inflation(selected, config, params);
+    update_unselected_items_inflation(unselected, config, params);
+}
+
+use super::inflation_size::{ItemSizes, cap_to_room, is_box_bed, packed_size};
+
+/// `update_selected_items_inflation` (`Arrange.cpp:208-313`).
 pub fn update_selected_items_inflation(
     selected: &mut [ArrangePolygon],
     config: &ArrangeConfig,
     params: &mut ArrangeParams,
 ) {
-    // A brim reaching the printable area's edge is fine, so measure against the full bed.
-    let bed = bed_bounds(config);
+    let bed_shape = &config.bed_shape;
+    let bed = BoundingBox::from_points(bed_shape.iter().copied()).unwrap_or_else(|| {
+        let origin = Point::new(0, 0);
+        BoundingBox::new(origin, origin)
+    });
     let bed_size = [bed.max().x() - bed.min().x(), bed.max().y() - bed.min().y()];
     if params.is_seq_print {
         let all_short = selected
@@ -55,7 +71,6 @@ pub fn update_selected_items_inflation(
             f64::from((MAX_OUTER_NOZZLE_DIAMETER as f32).max(params.object_skirt_offset * 2.0))
                 + 0.001
         } else {
-            // +0.001 mm against a clearance check failing on rounding.
             f64::from(params.clearance_radius) + 0.001
         };
         params.min_obj_distance = params.min_obj_distance.max(scaled(params, floor));
@@ -66,8 +81,6 @@ pub fn update_selected_items_inflation(
         .fold(0.0, f64::max);
     let tree_support = selected.iter().any(|item| item.has_tree_support);
     for item in selected.iter_mut() {
-        // An explicit distance first; with tree support the widest branch for all; else the
-        // item's own brim.
         item.inflation = if params.min_obj_distance != 0 {
             params.min_obj_distance / 2
         } else if tree_support {
@@ -75,74 +88,103 @@ pub fn update_selected_items_inflation(
         } else {
             scaled(params, item.brim_width)
         };
-        if params.min_obj_distance != 0 {
-            continue;
-        }
-        // An item cannot be larger than the printable area, inflation included.
-        let size = item_size(item);
-        item.inflation = item
-            .inflation
-            .min((bed_size[0] - size[0]) / 2)
-            .min((bed_size[1] - size[1]) / 2)
-            .max(0);
     }
-    // Give the bed margin back where the largest item needs it; the skirt keeps its room.
+
+    let reach = if params.is_seq_print {
+        params.min_obj_distance / 2
+    } else if is_box_bed(bed_shape) {
+        params.min_obj_distance / 2
+            - if tree_support {
+                scaled(params, brim_max / 2.0)
+            } else {
+                scaled(params, brim_max)
+            }
+    } else {
+        0
+    };
+    let mut reach = reach.max(0);
+    let slack = scaled(params, EPSILON);
+    let room = |grow: Coord| {
+        let edge =
+            2 * (scaled_f32(params.brim_skirt_distance, params.scaling_factor) + slack - grow);
+        Point::new(bed_size[0] - edge, bed_size[1] - edge)
+    };
+    let plain_room = room(0);
+    let plain = [plain_room.x() + 2 * slack, plain_room.y() + 2 * slack];
+    let fits = |bare: [Coord; 2]| bare[0] <= plain[0] && bare[1] <= plain[1];
+    let placeable = |item: &ItemSizes| params.allow_rotations || fits(item.bare);
+
+    let mut sizes = Vec::with_capacity(selected.len());
+    for item in selected.iter() {
+        let mut rotation = item.rotation;
+        let mut bare = packed_size(item, 0, rotation);
+        // An item the nester has to turn is measured at an angle that fits the bed's axes.
+        if params.allow_rotations
+            && !params.is_seq_print
+            && !fits(bare)
+            && let Some(turned) = [
+                0.0,
+                std::f64::consts::FRAC_PI_2,
+                item.rotation + std::f64::consts::FRAC_PI_2,
+            ]
+            .into_iter()
+            .find(|&turned| fits(packed_size(item, 0, turned)))
+        {
+            rotation = turned;
+            bare = packed_size(item, 0, turned);
+        }
+        sizes.push(ItemSizes {
+            inflation: item.inflation,
+            rotation,
+            bare,
+            inflated: packed_size(item, item.inflation, rotation),
+        });
+    }
+    let cap_items = |selected: &mut [ArrangePolygon], grow: Coord| {
+        let fit_point = room(grow);
+        let fit = [fit_point.x(), fit_point.y()];
+        let mut largest = [0_i64; 2];
+        for (item, sizes) in selected.iter_mut().zip(&sizes) {
+            item.inflation = sizes.inflation;
+            let capped = !params.is_seq_print && placeable(sizes);
+            let size = if capped {
+                cap_to_room(item, *sizes, fit)
+            } else {
+                sizes.inflated
+            };
+            if placeable(sizes) {
+                largest[0] = largest[0].max(size[0]);
+                largest[1] = largest[1].max(size[1]);
+            }
+        }
+        largest
+    };
+    let mut largest = cap_items(selected, reach);
+    for i in 0..selected.len() {
+        if reach <= 0 {
+            break;
+        }
+        if placeable(&sizes[i]) && selected[i].inflation + slack < reach {
+            reach = 0;
+            largest = cap_items(selected, reach);
+        }
+    }
+
     if !selected.is_empty() {
-        let [widest, deepest] = selected
-            .iter()
-            .map(|item| margin_size(item, params))
-            .fold([0_i64; 2], |largest, size| {
-                [largest[0].max(size[0]), largest[1].max(size[1])]
-            });
         let margin = |bed: Coord, item: Coord| {
-            (((bed - item) as f64 * params.scaling_factor) / 2.0).max(0.0)
+            (((bed - item + 2 * (reach - slack)) as f64 * params.scaling_factor) / 2.0).max(0.0)
         };
         let brim_skirt = f64::from(params.brim_skirt_distance);
-        params.bed_shrink_x =
-            f64::from(params.bed_shrink_x).min(brim_skirt.max(margin(bed_size[0], widest))) as f32;
-        params.bed_shrink_y =
-            f64::from(params.bed_shrink_y).min(brim_skirt.max(margin(bed_size[1], deepest))) as f32;
+        params.bed_shrink_x = f64::from(params.bed_shrink_x)
+            .min(brim_skirt.max(margin(bed_size[0], largest[0])))
+            as f32;
+        params.bed_shrink_y = f64::from(params.bed_shrink_y)
+            .min(brim_skirt.max(margin(bed_size[1], largest[1])))
+            as f32;
     }
-    if params.is_seq_print {
-        let growth = params.min_obj_distance as f32 * params.scaling_factor as f32 / 2.0;
-        params.bed_shrink_x -= growth;
-        params.bed_shrink_y -= growth;
-    }
-}
-
-// Arrange.cpp:200-218: measure the square-join outline as it is packed, then remove spacing.
-fn margin_size(item: &ArrangePolygon, params: &ArrangeParams) -> [Coord; 2] {
-    if !params.is_seq_print {
-        let [width, height] = item_size(item);
-        return [width + 2 * item.inflation, height + 2 * item.inflation];
-    }
-    let inflated = offset_expolygon(&item.poly, item.inflation as f32, JoinType::Square, 3.0)
-        .expect("offset of an arrangement shape");
-    let mut outline = inflated
-        .first()
-        .map_or(item.poly.contour(), |shape| shape.contour())
-        .clone();
-    let (sin, cos) = item.rotation.sin_cos();
-    outline.rotate(cos, sin);
-    let bounds = BoundingBox::from_polygon(&outline).expect("an item outline");
-    let inflation = scaled(params, EPSILON)
-        - if inflated.is_empty() {
-            0
-        } else {
-            item.inflation
-        };
-    [
-        bounds.max().x() - bounds.min().x() + 2 * inflation,
-        bounds.max().y() - bounds.min().y() + 2 * inflation,
-    ]
-}
-
-fn item_size(item: &ArrangePolygon) -> [Coord; 2] {
-    let bounds = BoundingBox::from_polygon(item.poly.contour()).expect("an item outline");
-    [
-        bounds.max().x() - bounds.min().x(),
-        bounds.max().y() - bounds.min().y(),
-    ]
+    let growth = reach as f32 * params.scaling_factor as f32;
+    params.bed_shrink_x -= growth;
+    params.bed_shrink_y -= growth;
 }
 
 /// `update_unselected_items_inflation` (`Arrange.cpp:228-246`): fixed parts keep their brim or
@@ -158,8 +200,8 @@ pub fn update_unselected_items_inflation(
         let growth = params.min_obj_distance as f32 * params.scaling_factor as f32 / 2.0;
         exclusion_gap = exclusion_gap.max(growth + params.bed_shrink_x + 1.0);
         let shift = Point::new(
-            scaled_f32(params, params.bed_shrink_x.min(0.0)),
-            scaled_f32(params, params.bed_shrink_y.min(0.0)),
+            scaled_f32(params.bed_shrink_x.min(0.0), params.scaling_factor),
+            scaled_f32(params.bed_shrink_y.min(0.0), params.scaling_factor),
         );
         for region in unselected.iter_mut().filter(|region| region.is_virt_object) {
             region.poly = translated(&region.poly, shift);
@@ -271,8 +313,8 @@ fn y_axis_angle(points: &[Point]) -> Option<f64> {
 pub fn get_shrink_bedpts(config: &ArrangeConfig, params: &ArrangeParams) -> Vec<Point> {
     let center = bed_bounds(config).center();
     let distance = [
-        scaled_f32(params, params.bed_shrink_x),
-        scaled_f32(params, params.bed_shrink_y),
+        scaled_f32(params.bed_shrink_x, params.scaling_factor),
+        scaled_f32(params.bed_shrink_y, params.scaling_factor),
     ];
     let toward = |from: Coord, to: Coord| if to - from >= 0 { 1 } else { -1 };
     config

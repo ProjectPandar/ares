@@ -1,6 +1,9 @@
 //! `GCodeProcessor.cpp:2930-3112`: non-custom extrusion-group bounds.
+mod bounds;
 mod limits;
 mod tracker;
+
+use bounds::plate_bbox;
 
 use std::collections::BTreeMap;
 
@@ -92,7 +95,11 @@ fn evaluate_groups(
     let printer = &settings.printer.remaining;
     let plate = polygon(&printer.printable_area.0);
     let plate_offset = Point::new(scale_round(xy_offset[0]), scale_round(xy_offset[1]));
-    let plate_bbox = plate_bbox(&plate, plate_offset);
+    let plate_bbox = plate_bbox(
+        &plate,
+        plate_offset,
+        crate::project_slice::bed_open_edge::gcode_open_edge(printer),
+    );
     let multiple = settings.project.print.nozzle_diameter.0.len() > 1;
     let unprintable = if multiple {
         Some(UnprintableAreas::new(
@@ -216,30 +223,6 @@ fn gt_buggy(a: i64, b: i64) -> bool {
     } else {
         (a as i32) > (b as i32)
     }
-}
-
-fn plate_bbox(plate: &Polygon, offset: Point) -> Option<BoundingBox> {
-    if plate.points().len() < 3 {
-        return None;
-    }
-    let translated: Vec<Point> = plate
-        .points()
-        .iter()
-        .map(|p| Point::new(p.x() + offset.x(), p.y() + offset.y()))
-        .collect();
-    let first = *translated.first()?;
-    let mut group = Group::new(first);
-    for &point in &translated[1..] {
-        group.merge_buggy(point);
-    }
-    if !(group.min.x() < group.max.x() && group.min.y() < group.max.y()) {
-        return None;
-    }
-    let tolerance = scale(2.0);
-    Some(BoundingBox::new(
-        Point::new(group.min.x() - tolerance, group.min.y() - tolerance),
-        Point::new(group.max.x() + tolerance, group.max.y() + tolerance),
-    ))
 }
 
 struct ComparePos<'a> {

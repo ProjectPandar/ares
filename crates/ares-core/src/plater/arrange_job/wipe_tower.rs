@@ -17,6 +17,7 @@ use crate::plater::{PlaterSession, TowerMoveNotice};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::auto_brim_by_height;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::{DynamicPrintConfig, get_at};
 
+mod compacted;
 mod shown;
 use shown::{ShownTower, preview_box};
 
@@ -302,7 +303,7 @@ impl PlaterSession {
         &self,
         (config, zones): (&DynamicPrintConfig, &[ImexZoneLayout]),
         (positions, shown): (&TowerPositions, &[Option<ShownTower>]),
-        params: &ArrangeParams,
+        params: &mut ArrangeParams,
         selected: &[ArrangePolygon],
     ) -> Result<Vec<ArrangePolygon>, SliceError> {
         let mut items = Vec::new();
@@ -334,12 +335,16 @@ impl PlaterSession {
                 continue;
             }
             let item = match shown.get(bed).copied().flatten() {
-                Some(tower) => Some(tower.arrange_polygon()),
-                None if need => Some(
-                    towers
+                Some(tower) => {
+                    let ap = tower.arrange_polygon();
+                    Some(self.grow_tower_polygon(ap, params, selected)?)
+                }
+                None if need => {
+                    let ap = towers
                         .polygon((valid, bed), extruder_ids.len(), false, None)?
-                        .0,
-                ),
+                        .0;
+                    Some(self.grow_tower_polygon(ap, params, selected)?)
+                }
                 None => None,
             };
             if let Some(mut item) = item {

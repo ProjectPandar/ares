@@ -61,9 +61,10 @@ pub(super) fn vectors(traversal: &PreparedPostClassicTraversal) -> SliceInfoVect
             .map(|v| *v as i32)
             .collect(),
         nozzle_diameters: diameters.iter().map(|v| v.0).collect(),
+        // PrintConfig.cpp:851-866: a nil entry stores INT_MAX, which is one nozzle.
         has_multi_nozzle_extruder: super::super::tool_ordering::nozzle_count(traversal)
             .iter()
-            .any(|&n| n > 1),
+            .any(|&n| n > 1 && n != i64::from(i32::MAX)),
         limit_filament_maps: Vec::new(),
     }
 }
