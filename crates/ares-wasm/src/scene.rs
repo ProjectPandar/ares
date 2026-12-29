@@ -4,14 +4,18 @@
 use std::collections::BTreeMap;
 
 use ares_core::{
-    FilamentOptions, Model, ModelFileInfo, PrinterOptions, ProcessOptions, Project,
-    ProjectInstance, ProjectObject, ProjectRuntimeOptions, ProjectVolumeType, SliceError,
-    Transform3d,
+    FilamentOptions, Model, ModelFileInfo, PrinterOptions, ProcessOptions, Project, ProjectObject,
+    ProjectRuntimeOptions, ProjectVolumeType, SliceError, Transform3d,
 };
 mod model_file;
 pub use model_file::scene_from_bytes_named;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
+
+mod fields;
+
+pub(crate) use fields::instance_identity;
+use fields::{column_major, volume_type_name};
 
 #[derive(Serialize)]
 struct SceneMetadata<'a> {
@@ -321,15 +325,6 @@ pub(crate) fn scene_instances(object: &ProjectObject) -> Vec<SceneInstance> {
         .collect()
 }
 
-/// `[object_id, instance_id, identify_id]`, the saved plate identity of an instance.
-pub(crate) fn instance_identity(instance: &ProjectInstance) -> [u32; 3] {
-    [
-        instance.object_id(),
-        instance.instance_id(),
-        instance.saved_identify_id().unwrap_or(0),
-    ]
-}
-
 fn model_scene(model: &Model) -> SceneData {
     model_scene_with_name(model, "model")
 }
@@ -392,20 +387,4 @@ pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
         positions,
         indices: (0..vertex_count as u32).collect(),
     }
-}
-
-fn volume_type_name(volume_type: ProjectVolumeType) -> &'static str {
-    match volume_type {
-        ProjectVolumeType::ModelPart => "ModelPart",
-        ProjectVolumeType::NegativeVolume => "NegativeVolume",
-        ProjectVolumeType::ParameterModifier => "ParameterModifier",
-        ProjectVolumeType::SupportEnforcer => "SupportEnforcer",
-        ProjectVolumeType::SupportBlocker => "SupportBlocker",
-    }
-}
-
-/// Affine matrix in Three.js column-major order (`Geometry::Transformation::get_matrix`,
-/// `Geometry.hpp:477`).
-fn column_major(transform: Transform3d) -> [f64; 16] {
-    transform.to_column_major()
 }
