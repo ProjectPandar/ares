@@ -130,8 +130,13 @@ fn fill_surface(
     } else {
         source_minimum_x
     };
+    let mut preserve_flow_spacing = false;
     let minimum_x = if full_infill && !params.dont_adjust {
+        let original_line_spacing = line_spacing;
         line_spacing = adjust_solid_spacing(source_width, line_spacing);
+        // FillRectilinear.cpp:2796-2801 (v2.5.5): preserve the original flow
+        // spacing at 100% density if no adjustment is needed.
+        preserve_flow_spacing = params.density == 1.0 && line_spacing == original_line_spacing;
         grid_minimum_x
     } else {
         // `bounding_box.merge(align_to_grid(bounding_box.min, spacing, refpt))`
@@ -143,7 +148,7 @@ fn fill_surface(
     // per-surface otherwise) — leading/trailing empty lines are kept so the
     // serpentine parity stays anchored.
     let width = grid_maximum_x - minimum_x;
-    let flow_spacing = if full_infill && !params.dont_adjust {
+    let flow_spacing = if full_infill && !params.dont_adjust && !preserve_flow_spacing {
         grid_spacing
     } else {
         params.spacing as f32
