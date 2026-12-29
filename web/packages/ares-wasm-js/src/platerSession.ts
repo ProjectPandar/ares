@@ -1,18 +1,15 @@
-import { PlaterNozzleCountMethods } from "./platerNozzleCount.js";
+import { PlaterMeasureMethods } from "./platerMeasureMethods.js";
 import type { CutArgs, CutEdit } from "./protocol.js";
 import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { PurgeMode, PurgeModeOperation, PurgeModeState } from "./purgeMode.js";
-import type { SliceResult } from "./toolpaths.js";
 import type {
   ArrangeSettings,
   CoordinateType,
   ArrangeSettingsModel,
   FilamentTarget,
   InstanceKey,
-  FlushingVolumes,
-  FlushingVolumesRoute,
   LayerHeightProfileEdit,
   LayOnFacePlane,
   LayerHeightProfileSettings,
@@ -21,11 +18,7 @@ import type {
   PlaterLayout,
   ProfileSelection,
   ProfileSliceOptions,
-  ProjectPresetSelection,
-  MeasureFeatureView,
-  MeasureState,
   Scene,
-  SlicingStatus,
 } from "./types.js";
 import * as worker from "./workerClient.js";
 
@@ -36,7 +29,7 @@ import * as worker from "./workerClient.js";
  * `instances`; coordinates are world (plater scene) millimetres. Each edit resolves to the
  * new layout. Create with `AresSlicer.createPlaterSession`; `free` it when replaced.
  */
-export class PlaterSession extends PlaterNozzleCountMethods {
+export class PlaterSession extends PlaterMeasureMethods {
   /** @internal */
   public constructor(...args: ConstructorParameters<typeof PlaterSessionHandle>) {
     super(...args);
@@ -290,32 +283,11 @@ export class PlaterSession extends PlaterNozzleCountMethods {
     return (await this.request(request)) as ArrangeSettings;
   }
 
-  /** Slices a 1-based plate like `AresSlicer.sliceProject` and reports status in order. Defaults to plate 1. */
-  async slice(
-    plate?: number,
-    overrides: Record<string, string | string[]> = {},
-    onStatus?: (status: SlicingStatus) => void,
-  ): Promise<SliceResult> {
-    return this.request(worker.sliceRequest(this.sessionId, plate, overrides), onStatus) as Promise<SliceResult>;
-  }
-
-  /** Slices `options.plate` like `AresSlicer.sliceWithProfiles` and reports status in order. */
-  async sliceWithProfiles(
-    catalog: string | PresetCatalog,
-    selection: ProfileSelection | ProjectPresetSelection,
-    options: ProfileSliceOptions,
-    onStatus?: (status: SlicingStatus) => void,
-  ): Promise<SliceResult> {
-    const request = worker.presetRequest("platerSliceWithProfiles", this.sessionId, catalog, selection, options);
-    return this.request({ ...request, plate: options.plate }, onStatus) as Promise<SliceResult>;
-  }
-
   layerHeightBrushTexture(object: number): Promise<Uint8Array<ArrayBuffer>> {
     return this.request({ kind: "platerLayerHeightTexture", sessionId: this.sessionId, object }) as Promise<
       Uint8Array<ArrayBuffer>
     >;
   }
-
   editLayerHeightProfile(
     object: number,
     edit: LayerHeightProfileEdit,
@@ -324,38 +296,6 @@ export class PlaterSession extends PlaterNozzleCountMethods {
     const request = worker.layerHeightProfileRequest(this.sessionId, object, edit, settings);
     return this.request(request) as Promise<Float64Array<ArrayBuffer>>;
   }
-
-  /** Saves the edited scene with the project's own presets. */
-  async saveProject(overrides: Record<string, string | string[]> = {}): Promise<Uint8Array<ArrayBuffer>> {
-    const request = worker.platerOverridesRequest("platerSaveProject", this.sessionId, overrides);
-    return this.request(request) as Promise<Uint8Array<ArrayBuffer>>;
-  }
-
-  /** The Flushing volumes dialog's data, composed as the matching save composes the project. */
-  async flushingVolumes(route: FlushingVolumesRoute<PresetCatalog>): Promise<FlushingVolumes> {
-    return (await this.request(worker.flushingVolumesRequest(this.sessionId, route))) as FlushingVolumes;
-  }
-
-  /** Saves the edited scene with the selected presets and option edits. */
-  async saveProjectWithProfiles(
-    catalog: string | PresetCatalog,
-    selection: ProfileSelection | ProjectPresetSelection,
-    options: ProfileSliceOptions,
-  ): Promise<Uint8Array<ArrayBuffer>> {
-    const request = worker.presetRequest("platerSaveProjectWithProfiles", this.sessionId, catalog, selection, options);
-    return (await this.request(request)) as Uint8Array<ArrayBuffer>;
-  }
-
-  /**
-   * Makes the latest slice of plate `plate` (1-based) the toolpaths `AresSlicer.viewRange` and the
-   * other view calls apply to, as switching plates reloads that plate's G-code preview
-   * (`PartPlateList::get_current_slice_result`). Each plate's latest slice is kept until an edit.
-   * Resolves `false` when the plate has no slice to show.
-   */
-  async preview(plate: number): Promise<boolean> {
-    return (await this.request({ kind: "platerPreview", sessionId: this.sessionId, plate })) as boolean;
-  }
-
   /** Applies a filament choice to the scene ids in selection order. */
   setFilament(targets: readonly FilamentTarget[], slot: number, count: number): Promise<PlaterLayout> {
     return this.edit({ op: "setFilament", targets, slot, count });
@@ -364,103 +304,5 @@ export class PlaterSession extends PlaterNozzleCountMethods {
   /** Changes one filament cell; an object choice clears all of its volume overrides. */
   setFilamentCell(target: FilamentTarget, slot: number, count: number): Promise<PlaterLayout> {
     return this.edit({ op: "setFilamentCell", target, slot, count });
-  }
-  /** Opens the Measure tool: clears selections and previously cached volume partitions. */
-  async measureOpen(
-    selected: number[],
-    useInches: boolean,
-    selectionMode: "instance" | "volume",
-  ): Promise<MeasureState> {
-    return (await this.request({
-      kind: "platerMeasureOpen",
-      sessionId: this.sessionId,
-      selected,
-      useInches,
-      selectionMode,
-    })) as MeasureState;
-  }
-
-  async measureSetSelection(selected: number[], selectionMode: "instance" | "volume"): Promise<MeasureState> {
-    return (await this.request({
-      kind: "platerMeasureSetSelection",
-      sessionId: this.sessionId,
-      selected,
-      selectionMode,
-    })) as MeasureState;
-  }
-
-  async measurePickCenter(slot: 0 | 1): Promise<MeasureState> {
-    return (await this.request({
-      kind: "platerMeasurePickCenter",
-      sessionId: this.sessionId,
-      slot,
-    })) as MeasureState;
-  }
-
-  measureScale(ratio: number): Promise<PlaterLayout> {
-    return this.edit({ op: "measureScale", ratio });
-  }
-
-  /** Closes the Measure tool and frees its cached partitions. */
-  async measureClose(): Promise<void> {
-    await this.request({ kind: "platerMeasureClose", sessionId: this.sessionId });
-  }
-
-  async measureState(): Promise<MeasureState> {
-    return (await this.request({ kind: "platerMeasureState", sessionId: this.sessionId })) as MeasureState;
-  }
-
-  async measureSetInches(useInches: boolean): Promise<MeasureState> {
-    return (await this.request({
-      kind: "platerMeasureSetInches",
-      sessionId: this.sessionId,
-      useInches,
-    })) as MeasureState;
-  }
-
-  /** Picks a mesh face at a world point; `pointSelection` selects the closest point on the feature. */
-  async measurePick(
-    target: [number, number, number],
-    face: number,
-    point: [number, number, number],
-    pointSelection = false,
-  ): Promise<MeasureState> {
-    return (await this.request({
-      kind: "platerMeasurePick",
-      sessionId: this.sessionId,
-      target,
-      face,
-      point,
-      pointSelection,
-    })) as MeasureState;
-  }
-
-  async measureHover(
-    target: [number, number, number],
-    face: number,
-    point: [number, number, number],
-  ): Promise<MeasureFeatureView | null> {
-    return (await this.request({
-      kind: "platerMeasureHover",
-      sessionId: this.sessionId,
-      target,
-      face,
-      point,
-    })) as MeasureFeatureView | null;
-  }
-
-  async measureReset(which: 0 | 1 | 2): Promise<MeasureState> {
-    return (await this.request({
-      kind: "platerMeasureReset",
-      sessionId: this.sessionId,
-      which,
-    })) as MeasureState;
-  }
-
-  async measureEscape(): Promise<{ handled: boolean; state: MeasureState }> {
-    return (await this.request({
-      kind: "platerMeasureEscape",
-      sessionId: this.sessionId,
-    })) as { handled: boolean; state: MeasureState };
   }
 }
