@@ -1,6 +1,7 @@
 //! Tag comments and non-motion state commands of an input line
 //! (`GCodeProcessor.cpp:4280-4334`, `:6534-6908`).
-use super::super::motion_util::{command_word, is_command, word};
+use super::super::motion::rrf_g10_parameters;
+use super::super::motion_util::{command_word, has_word, is_command, strtod_word, word};
 use super::MoveRecorder;
 use super::RecordMode;
 use super::dynamics;
@@ -56,25 +57,23 @@ impl MoveRecorder<'_> {
             self.selected_tool = tool;
         }
         if is_command(command, "M104") || is_command(command, "VM104") {
-            if let Some(temperature) = word(code, 'S') {
+            if let Some(temperature) = strtod_word(code, 'S') {
                 self.set_nozzle_temperature(code, temperature as f32);
             }
         } else if is_command(command, "M109") || is_command(command, "VM109") {
-            if let Some(temperature) = word(code, 'R').or_else(|| word(code, 'S')) {
+            if let Some(temperature) = strtod_word(code, 'R').or_else(|| strtod_word(code, 'S')) {
                 self.set_nozzle_temperature(code, temperature as f32);
             }
         } else if is_command(command, "M106") {
-            if word(code, 'P').is_none_or(|fan| fan as f32 == 1.0) {
-                self.fan_speed =
-                    word(code, 'S').map_or(100.0, |speed| (100.0_f32 / 255.0) * speed as f32);
+            if !has_word(code, 'P') || word(code, 'P').is_some_and(|fan| fan as f32 == 1.0) {
+                self.fan_speed = strtod_word(code, 'S')
+                    .map_or(100.0, |speed| (100.0_f32 / 255.0) * speed as f32);
             }
         } else if is_command(command, "M107") {
             self.fan_speed = 0.0;
         } else if is_command(command, "G10")
             && self.flavor == GCodeFlavor::RepRapFirmware
-            && ['P', 'R', 'S', 'L', 'X', 'Y', 'Z']
-                .iter()
-                .any(|letter| word(code, *letter).is_some())
+            && rrf_g10_parameters(code)
         {
             self.set_rrf_g10_temperature(code);
         } else if let Some(value) = dynamics::pressure_advance(command, code, line.raw, self.flavor)
@@ -84,10 +83,10 @@ impl MoveRecorder<'_> {
     }
 
     fn set_rrf_g10_temperature(&mut self, code: &str) {
-        let Some(temperature) = word(code, 'S') else {
+        let Some(temperature) = strtod_word(code, 'S') else {
             return;
         };
-        let filament_id = word(code, 'P').map_or(self.filament as i32, |tool| tool as i32);
+        let filament_id = strtod_word(code, 'P').map_or(self.filament as i32, |tool| tool as i32);
         let Some(slot) = usize::try_from(filament_id)
             .ok()
             .and_then(|id| self.extruder_temps.get_mut(id))
@@ -104,7 +103,7 @@ impl MoveRecorder<'_> {
         } else {
             filament_id as i32
         };
-        let Some(tool) = word(code, 'T').map(|value| value as f32) else {
+        let Some(tool) = strtod_word(code, 'T').map(|value| value as f32) else {
             self.extruder_temps[filament_id] = temperature;
             return;
         };
