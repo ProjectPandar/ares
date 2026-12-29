@@ -5,7 +5,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { saveProject, sliceAndExport } from "./colourPaintingProject";
-import { normalize } from "./orcaGcode";
+import { comparableGcode, normalize } from "./orcaGcode";
 import { orcaPlate } from "./platerOracle";
 import { withoutCliGroups } from "./platerExport";
 import { shownTab } from "./shownTab";
@@ -182,7 +182,7 @@ test("Add Primitive adds the six shapes, persists dialog defaults and matches Or
   const gcodePath = `${artifacts}browser.gcode`;
   await sliceAndExport(page, gcodePath);
   const gcode = readFileSync(gcodePath, "utf8");
-  const browser = normalize(gcode, "Ares").replaceAll(`(${basename(saved)})`, "");
+  const browser = comparableGcode(normalize(gcode, "Ares").replaceAll(`(${basename(saved)})`, ""));
   const legs = {
     official: orcaPlate(saved, 1, "official"),
     seeded: orcaPlate(saved, 1, "seeded"),
@@ -192,7 +192,7 @@ test("Add Primitive adds the six shapes, persists dialog defaults and matches Or
       leg,
       native === null
         ? "skipped"
-        : withoutCliGroups(native, { full_fff_config: JSON.stringify(savedConfig) }) === browser
+        : comparableGcode(withoutCliGroups(native, { full_fff_config: JSON.stringify(savedConfig) })) === browser
           ? "PASS"
           : "FAIL",
     ]),
