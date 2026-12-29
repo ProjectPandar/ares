@@ -1,4 +1,4 @@
-use ares_core::{ObjectTableColumn, ObjectTableRowType, PlaterSession};
+use ares_core::{ObjectTableColumn, ObjectTablePasteInput, ObjectTableRowType, PlaterSession};
 use serde_json::json;
 
 use crate::common::*;
@@ -128,42 +128,42 @@ fn paste_warnings_and_multi_row_same_column_paste() {
     let object = row_ref(object_row);
     let part = row_ref(part_row);
     let multi = session
-        .object_table_paste(
-            &[object],
-            ObjectTableColumn::WallLoops,
-            "5",
-            2,
-            1,
-            Some(ObjectTableColumn::WallLoops),
-        )
+        .object_table_paste(&ObjectTablePasteInput {
+            rows: &[object],
+            column: ObjectTableColumn::WallLoops,
+            text: "5",
+            source_rows: 2,
+            source_cols: 1,
+            source_column: Some(ObjectTableColumn::WallLoops),
+        })
         .unwrap();
     assert_eq!(
         multi.warning.as_deref(),
         Some("Copying multiple cells is not supported.")
     );
     let wrong = session
-        .object_table_paste(
-            &[object],
-            ObjectTableColumn::WallLoops,
-            "5",
-            1,
-            1,
-            Some(ObjectTableColumn::LayerHeight),
-        )
+        .object_table_paste(&ObjectTablePasteInput {
+            rows: &[object],
+            column: ObjectTableColumn::WallLoops,
+            text: "5",
+            source_rows: 1,
+            source_cols: 1,
+            source_column: Some(ObjectTableColumn::LayerHeight),
+        })
         .unwrap();
     assert_eq!(
         wrong.warning.as_deref(),
         Some("One cell can only be copied to one or more cells in the same column.")
     );
     let applied = session
-        .object_table_paste(
-            &[object, part],
-            ObjectTableColumn::WallLoops,
-            "5",
-            1,
-            1,
-            Some(ObjectTableColumn::WallLoops),
-        )
+        .object_table_paste(&ObjectTablePasteInput {
+            rows: &[object, part],
+            column: ObjectTableColumn::WallLoops,
+            text: "5",
+            source_rows: 1,
+            source_cols: 1,
+            source_column: Some(ObjectTableColumn::WallLoops),
+        })
         .unwrap();
     assert_eq!(applied.warning, None);
     assert!(applied.changed > 0);
@@ -182,14 +182,14 @@ fn paste_warnings_and_multi_row_same_column_paste() {
             .contains_key("wall_loops")
     );
     let wrong_part = session
-        .object_table_paste(
-            &[part],
-            ObjectTableColumn::LayerHeight,
-            "0.15",
-            1,
-            1,
-            Some(ObjectTableColumn::LayerHeight),
-        )
+        .object_table_paste(&ObjectTablePasteInput {
+            rows: &[part],
+            column: ObjectTableColumn::LayerHeight,
+            text: "0.15",
+            source_rows: 1,
+            source_cols: 1,
+            source_column: Some(ObjectTableColumn::LayerHeight),
+        })
         .unwrap();
     assert_eq!(wrong_part.changed, 0);
 }
