@@ -190,11 +190,12 @@ fn plate_sizes(project: &crate::Project, selection: Option<u32>) -> Vec<[f64; 3]
         .iter()
         .map(|plate| project.imported_plate_bbox(plate, selected))
         .collect();
-    let (width, depth) = crate::project::plate_dimensions(project.settings());
+    let shape = crate::project::plate_bounds::shape(project.settings());
+    let (width, depth) = crate::project::plate_bounds::dimensions(shape);
     let height = project.settings().printer.remaining.printable_height.0 as i32;
     let bounds = match crate::plater::cli_shrink_tower_bounds(
         project.copy_for_slice(),
-        [width, depth, height],
+        ([width, depth, height], shape),
         &object_bounds,
         false,
     ) {
