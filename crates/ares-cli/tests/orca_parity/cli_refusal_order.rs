@@ -18,12 +18,16 @@ const X1C: &str = "tests/parity/adaptive-cubic-bodies/x1c-stock.3mf";
 const MIX: &str = "tests/parity/mixed-filament-runtime/fixed-whole.3mf";
 const COMPAT: &str = "tests/parity/validation/cli-exit/compat17";
 const EXPLICIT: &str = "tests/parity/bbl-explicit-settings";
+const MK4: &str = "tests/parity/adaptive-cubic-bodies/mk4-stock.3mf";
+const BASE: &str = "tests/parity/cli-refusal-order/base.3mf";
 
 #[derive(Clone, Copy)]
 enum Project {
     X1c,
     X1cBad,
     MixOrphan,
+    Mk4Bad,
+    Base,
 }
 
 fn patched(source: &Path, mut edit: impl FnMut(&mut Value)) -> Vec<u8> {
@@ -64,6 +68,10 @@ fn write_project(cwd: &Path, project: Project) {
                 config["inherits_group"] = Value::Array(kept);
             }
         }),
+        Project::Mk4Bad => patched(&root.join(MK4), |config| {
+            config["layer_height"] = Value::String("0".into());
+        }),
+        Project::Base => fs::read(root.join(BASE)).unwrap(),
     };
     fs::write(cwd.join("model.3mf"), bytes).unwrap();
 }
@@ -188,6 +196,18 @@ fn compare_case(
             "{case}: 00000.log mismatch"
         );
     }
+    let native_gcode = native_dir.join("out/plate_1.gcode");
+    if native_gcode.exists() {
+        let ares_gcode = ares_dir.join("out/plate_1.gcode");
+        let count = |path: &Path| {
+            String::from_utf8_lossy(&fs::read(path).unwrap())
+                .lines()
+                .filter(|line| *line == "; print_compatible_printers = ")
+                .count()
+        };
+        assert_eq!(count(&native_gcode), 1, "{case}: native config key");
+        assert_eq!(count(&ares_gcode), 1, "{case}: ares config key");
+    }
 }
 
 #[test]
@@ -205,7 +225,7 @@ fn refusal_order_and_logs_match_native() {
         (EXPLICIT, "process.json"),
         (EXPLICIT, "pla.json"),
     ];
-    let cases: [(&str, Project, &[(&str, &str)], &[&str], i32); 18] = [
+    let cases: [(&str, Project, &[(&str, &str)], &[&str], i32); 22] = [
         (
             "info-incompatible-before-repetition",
             Project::X1c,
@@ -398,6 +418,45 @@ fn refusal_order_and_logs_match_native() {
                 "--export-stl",
             ],
             239,
+        ),
+        (
+            "mixed-slot-log-and-upward",
+            Project::MixOrphan,
+            &x1c,
+            &[
+                "--load-settings",
+                "machine.json;process.json",
+                "--load-filaments",
+                "pla.json",
+                "--slice",
+                "0",
+                "--repetitions",
+                "2",
+                "--export-3mf",
+                "out/o.3mf",
+            ],
+            187,
+        ),
+        (
+            "vendor-miss-log-slice9",
+            Project::Mk4Bad,
+            &[],
+            &["--slice", "9"],
+            238,
+        ),
+        (
+            "up-to-date-variant-logs-export-stl",
+            Project::X1c,
+            &[],
+            &["--uptodate", "--export-stl", "--repetitions", "2"],
+            254,
+        ),
+        (
+            "non-bbl-slice-keeps-print-compatible-printers",
+            Project::Base,
+            &[],
+            &["--slice", "0"],
+            0,
         ),
     ];
     for (case, project, files, args, expected) in cases {
