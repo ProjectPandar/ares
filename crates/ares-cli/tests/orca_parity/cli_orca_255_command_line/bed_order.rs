@@ -1,5 +1,6 @@
 #![cfg(unix)]
-//! `OrcaSlicer.cpp:3374-3395`: the default replaces machine and unnamed-project values.
+//! `OrcaSlicer.cpp:3374-3395`: the default replaces machine and unnamed-project values;
+//! `:1865` reads the printer name only from projects of the Bambu family.
 
 use std::{
     ffi::OsString,
@@ -29,11 +30,12 @@ fn default_bed_type_replaces_machine_and_unnamed_project_plate() {
     for (label, machine_json, expected) in [
         ("machine-file", Some(complete), None),
         ("project-no-printer-name", None, Some("Cool Plate")),
+        ("project-of-another-program", None, Some("Cool Plate")),
     ] {
         let case = Case::new("bed-order");
         let input = match label {
             "machine-file" => repo_root().join(CUBE),
-            _ => rewrite_project(&case.root),
+            _ => rewrite_project(&case.root, label == "project-of-another-program"),
         };
         let system = case.root.join("datadir/system");
         fs::create_dir_all(&system).unwrap();
@@ -76,7 +78,7 @@ fn default_bed_type_replaces_machine_and_unnamed_project_plate() {
     }
 }
 
-fn rewrite_project(root: &std::path::Path) -> std::path::PathBuf {
+fn rewrite_project(root: &std::path::Path, another_program: bool) -> std::path::PathBuf {
     let input = fs::read(repo_root().join(PROJECT)).unwrap();
     let mut archive = zip::ZipArchive::new(Cursor::new(input)).unwrap();
     let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -86,9 +88,21 @@ fn rewrite_project(root: &std::path::Path) -> std::path::PathBuf {
         member.read_to_end(&mut data).unwrap();
         if member.name() == "Metadata/project_settings.config" {
             let mut value: serde_json::Value = serde_json::from_slice(&data).unwrap();
-            value.as_object_mut().unwrap().remove("printer_settings_id");
+            if !another_program {
+                value.as_object_mut().unwrap().remove("printer_settings_id");
+            }
             value["curr_bed_type"] = serde_json::json!("Engineering Plate");
             data = serde_json::to_vec(&value).unwrap();
+        } else if another_program && member.name() == "3D/3dmodel.model" {
+            let mut model = String::from_utf8(data).unwrap();
+            for (family, other) in [
+                (">BambuStudio-", ">AnotherProgram-"),
+                ("name=\"OrcaSlicer\"", "name=\"AnotherProgram\""),
+            ] {
+                assert_eq!(model.matches(family).count(), 1);
+                model = model.replace(family, other);
+            }
+            data = model.into_bytes();
         }
         output
             .start_file(member.name(), zip::write::SimpleFileOptions::default())
