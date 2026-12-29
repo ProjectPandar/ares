@@ -43,8 +43,9 @@ test("switching a changed process asks with old and new values; Cancel and Disca
   await expect(prompt).toContainText(`You have changed some settings of preset "${PROCESS}".`);
   await expect(prompt.getByRole("columnheader", { name: "Old Value", exact: true })).toBeVisible();
   await expect(prompt.getByRole("columnheader", { name: "New Value", exact: true })).toBeVisible();
-  await expect(prompt.getByRole("row", { name: /Layer height/ })).toContainText("0.2");
-  await expect(prompt.getByRole("row", { name: /Layer height/ })).toContainText("0.3");
+  const row = prompt.locator('[data-option="layer_height"]');
+  await expect(row).toContainText("0.2");
+  await expect(row).toContainText("0.3");
   await expect(prompt.getByRole("button", { name: "Transfer", exact: true })).toBeVisible();
   await prompt.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(prompt).toHaveCount(0);
@@ -71,7 +72,7 @@ test("Transfer moves only ticked rows and keeps them as the target's edits", asy
     .getByRole("option", { name: OTHER, exact: true })
     .click();
   const prompt = dialog(page);
-  await prompt.getByRole("checkbox", { name: "Layer height", exact: true }).uncheck();
+  await prompt.locator('[data-option="layer_height"]').getByRole("checkbox").uncheck();
   await prompt.getByRole("button", { name: "Transfer", exact: true }).click();
   await expect(prompt).toHaveCount(0);
   await expect(combo(page)).toHaveText(OTHER);
