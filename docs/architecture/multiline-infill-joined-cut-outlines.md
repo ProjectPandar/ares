@@ -19,6 +19,11 @@ which calls `join_close_ends` with the scaled `1e-4` tolerance when multiline
 is enabled. The shared rectilinear multiline path and each pattern clip call
 it before connecting or chaining.
 
+The anchors of internal bridges come from the same fillers
+(`Layer::generate_sparse_infill_polylines_for_anchoring`, `Fill.cpp:1569-1680`),
+so the lines of Lightning infill have one owner, `lightning::surface_lines` in
+`project_slice/fill_entities/lightning.rs`, for printing and for anchoring.
+
 ## Witness
 
 `tests/parity/multiline-infill-joined-outlines/witness.3mf`: honeycomb sparse
