@@ -102,7 +102,7 @@ pub(super) fn parse_import_documents(
                 preserve_default_thumbnails: false,
                 legacy_normalized: false,
                 source_label: String::new(),
-                from_bundle: false,
+                from_bundle,
                 fields,
             }
         })

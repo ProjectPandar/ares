@@ -162,7 +162,7 @@ pub fn preset_save_as_with_options(
         process: options.active_process.clone(),
         installed: options.installed_filaments.clone(),
     };
-    let check = require_valid_name(
+    require_valid_name(
         &loaded,
         &spec,
         name,
