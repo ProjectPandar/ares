@@ -123,6 +123,10 @@ export function ConnectorPanel() {
   const endRotation = () => {
     rotating.current = false;
   };
+  const resetField = (patch: Partial<ConnectorSettings>, label: string) => {
+    setError(null);
+    apply(patch, `Reset: ${label}`);
+  };
   const typeChanged = (type: CutConnectorType) => {
     const patch: Partial<ConnectorSettings> = { type };
     if (type === "dowel") patch.style = "prism";
@@ -275,6 +279,14 @@ export function ConnectorPanel() {
         }}
         onEditEnd={endRotation}
       />
+      <button
+        type="button"
+        className="button"
+        aria-label="Reset Rotation"
+        onClick={() => resetField({ angle: 0 }, "Rotation")}
+      >
+        Reset
+      </button>
       <SliderField
         label="Rotation"
         value={settings.angle}
@@ -297,6 +309,14 @@ export function ConnectorPanel() {
             step={0.05}
             onChange={(value) => apply({ bulge: value / 100 })}
           />
+          <button
+            type="button"
+            className="button"
+            aria-label="Reset Bulge"
+            onClick={() => resetField({ bulge: 0.15 }, "Bulge")}
+          >
+            Reset
+          </button>
           <NumberField
             label="Space"
             value={settings.space * 100}
@@ -305,6 +325,14 @@ export function ConnectorPanel() {
             step={0.05}
             onChange={(value) => apply({ space: value / 100 })}
           />
+          <button
+            type="button"
+            className="button"
+            aria-label="Reset Space"
+            onClick={() => resetField({ space: 0.3 }, "Space")}
+          >
+            Reset
+          </button>
         </>
       )}
       <div className="cut-actions">

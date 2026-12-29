@@ -84,7 +84,6 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
   const openPlane = useCutPlane(({ open }) => open);
   const closePlane = useCutPlane(({ close }) => close);
   const setPlaneCenter = useCutPlane(({ setCenter }) => setCenter);
-  const setPlaneRotation = useCutPlane(({ setRotation }) => setRotation);
   const resetPlane = useCutPlane(({ reset }) => reset);
   const cutConnectors = useCutPlane(({ connectors: list }) => list);
   const cutValidation = useCutPlane(({ validation: state }) => state);
@@ -234,39 +233,86 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
             </label>
             {grooveMode && (
               <>
-                {number("Dovetail depth", groove.depth, async (value) => setGroove({ ...groove, depth: value }))}
-                {number("Dovetail width", groove.width, async (value) => setGroove({ ...groove, width: value }))}
-                {number("Dovetail flap angle", groove.flapAngleDegrees, async (value) =>
-                  setGroove({ ...groove, flapAngleDegrees: value }),
+                <div className="cut-reset-row">
+                  {number("Dovetail depth", groove.depth, async (value) => setGroove({ ...groove, depth: value }))}
+                  <button
+                    type="button"
+                    className="button"
+                    aria-label="Reset Dovetail depth"
+                    onClick={() => setGroove({ ...groove, depth: 1 })}
+                  >
+                    Reset
+                  </button>
+                </div>
+                {number("Dovetail depth tolerance", groove.depthTolerance, async (value) =>
+                  setGroove({ ...groove, depthTolerance: value }),
                 )}
-                {number("Dovetail groove angle", groove.grooveAngleDegrees, async (value) =>
-                  setGroove({ ...groove, grooveAngleDegrees: value }),
+                <div className="cut-reset-row">
+                  {number("Dovetail width", groove.width, async (value) => setGroove({ ...groove, width: value }))}
+                  <button
+                    type="button"
+                    className="button"
+                    aria-label="Reset Dovetail width"
+                    onClick={() => setGroove({ ...groove, width: 4 })}
+                  >
+                    Reset
+                  </button>
+                </div>
+                {number("Dovetail width tolerance", groove.widthTolerance, async (value) =>
+                  setGroove({ ...groove, widthTolerance: value }),
                 )}
-                {number("Dovetail count", grooveCount, async (value) =>
-                  setGroove({ ...groove, count: Math.round(value) }),
-                )}
+                <div className="cut-reset-row">
+                  {number("Dovetail flap angle", groove.flapAngleDegrees, async (value) =>
+                    setGroove({ ...groove, flapAngleDegrees: value }),
+                  )}
+                  <button
+                    type="button"
+                    className="button"
+                    aria-label="Reset Dovetail flap angle"
+                    onClick={() => setGroove({ ...groove, flapAngleDegrees: 60 })}
+                  >
+                    Reset
+                  </button>
+                </div>
+                <div className="cut-reset-row">
+                  {number("Dovetail groove angle", groove.grooveAngleDegrees, async (value) =>
+                    setGroove({ ...groove, grooveAngleDegrees: value }),
+                  )}
+                  <button
+                    type="button"
+                    className="button"
+                    aria-label="Reset Dovetail groove angle"
+                    onClick={() => setGroove({ ...groove, grooveAngleDegrees: 0 })}
+                  >
+                    Reset
+                  </button>
+                </div>
+                <div className="cut-reset-row">
+                  {number("Dovetail count", grooveCount, async (value) =>
+                    setGroove({ ...groove, count: Math.round(value) }),
+                  )}
+                  <button
+                    type="button"
+                    className="button"
+                    aria-label="Reset Dovetail count"
+                    onClick={() => setGroove({ ...groove, count: 1 })}
+                  >
+                    Reset
+                  </button>
+                </div>
                 {number("Dovetail gap", grooveGap, async (value) => setGroove({ ...groove, gap: value }))}
               </>
             )}
             {plane && !grooveMode && (
               <>
-                {number("Cut position X", plane.center[0], (value) =>
-                  setPlaneCenter([value, plane.center[1], plane.center[2]]),
-                )}
-                {number("Cut position Y", plane.center[1], (value) =>
-                  setPlaneCenter([plane.center[0], value, plane.center[2]]),
-                )}
+                <div className="cut-size">
+                  <span>Size</span>
+                  <span>
+                    {[0, 1, 2].map((axis) => (plane.boundsMax[axis] - plane.boundsMin[axis]).toFixed(2)).join(" x ")} mm
+                  </span>
+                </div>
                 {number("Cut position", plane.center[2], (value) =>
                   setPlaneCenter([plane.center[0], plane.center[1], value]),
-                )}
-                {number("Cut rotation X", plane.rotationDegrees[0], (value) =>
-                  setPlaneRotation([value, plane.rotationDegrees[1], plane.rotationDegrees[2]]),
-                )}
-                {number("Cut rotation Y", plane.rotationDegrees[1], (value) =>
-                  setPlaneRotation([plane.rotationDegrees[0], value, plane.rotationDegrees[2]]),
-                )}
-                {number("Cut rotation Z", plane.rotationDegrees[2], (value) =>
-                  setPlaneRotation([plane.rotationDegrees[0], plane.rotationDegrees[1], value]),
                 )}
               </>
             )}
