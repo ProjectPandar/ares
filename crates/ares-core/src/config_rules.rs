@@ -1,12 +1,15 @@
 //! UI-free ports of `OrcaSlicer/src/slic3r/GUI/ConfigManipulation.cpp` rules.
 
 pub(crate) mod facts;
+mod filament;
 mod print_toggle;
 mod value_change;
 
 pub use facts::{
-    ConfigRuleFacts, ConfigRulePage, FilamentRuleFacts, PrinterRuleFacts, config_from_option_map,
+    ConfigRuleFacts, ConfigRulePage, FilamentRuleFacts, FilamentRulePage, PrinterRuleFacts,
+    config_from_option_map,
 };
+pub use filament::{filament_change, filament_toggle_options, filament_update};
 pub use print_toggle::{ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange, ConfigRuleOutcome};
 pub use value_change::{
     AppConfigWrite, ConfigChangeOutcome, DialogAnswer, DialogButtons, DialogChoice, DialogMessage,
