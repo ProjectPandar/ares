@@ -25,18 +25,10 @@ pub(super) fn validate(
         return Err(invalid_option("filament_diameter"));
     }
 
-    let filament_map = &settings.project.gcode.filament_map.0;
-    // OrcaSlicer.cpp:6975-6980 only grows and resets the loaded filaments' slots.
-    if filament_map
-        .get(..logical_filament_count)
-        .is_none_or(|slots| {
-            slots
-                .iter()
-                .any(|entry| entry.0 <= 0 || entry.0 as usize > physical_extruder_count)
-        })
-    {
-        return Err(invalid_option("filament_map"));
-    }
+    // 2.5.5 PrintApply.cpp:1425-1450 maps every filament_map value outside
+    // [1, nozzle_count] to nozzle 1 and truncates the map to the filament
+    // count. materialize_project_variants performs that normalization before
+    // this validation; do not reject the unnormalized value here.
 
     let filament = &settings.filament;
     validate_minimum_len(
