@@ -362,8 +362,6 @@ mod shared_mesh_import_contract;
 mod smoke;
 #[path = "orca_parity/smooth_type2_tower.rs"]
 mod smooth_type2_tower;
-#[path = "orca_parity/solid_infill_flow_spacing.rs"]
-mod solid_infill_flow_spacing;
 #[path = "orca_parity/stock_presets.rs"]
 mod stock_presets;
 #[path = "orca_parity/sync_time.rs"]

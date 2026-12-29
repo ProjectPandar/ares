@@ -176,7 +176,7 @@ describe("message queue recovery and onmessageerror handling", () => {
 
       expect(responses).toEqual([
         { id: 1, ok: false, error: "simulated transfer failure" },
-        { id: 2, ok: true, value: "2.5.0" },
+        { id: 2, ok: true, value: "2.5.5" },
       ]);
     } finally {
       globalThis.self = prevSelf;
