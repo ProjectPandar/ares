@@ -35,7 +35,7 @@ export function allPlatesState({ plates, plateSlices, plateErrors, selected, sli
         ? "sliced"
         : "slicing";
   const validMoves = total > 0 && nonempty.every((index) => (plateSlices[index]?.toolpaths?.vertexCount ?? 0) > 0);
-  const active = selected && !failed;
+  const active = selected && showItem && !failed;
   return {
     showItem,
     nonempty,

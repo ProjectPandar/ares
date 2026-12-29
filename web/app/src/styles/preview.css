@@ -188,8 +188,10 @@
   padding: 8px 10px 4px;
 }
 .legend-title {
-  font-weight: 600;
   margin: 2px 0 4px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
 }
 .legend-scheme {
   display: flex;
