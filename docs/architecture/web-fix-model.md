@@ -74,9 +74,23 @@ must match it; a window-rule probe cut from `FixModelByCgal.cpp` /
 info, undo name, warning/tooltip/info strings and saved `mesh_stat` for
 unchanged/failed/modified cases.
 
-**Slice 2 UI**: Object menu Modify/Fix Model for object/part, direct
-multi-selection Fix Model, plate menu Modify / Fix All / Fix All Plates;
-object-list warning icon with tooltip and click-to-repair; object-info
-notification with `(Repair)` link after load/selection; repair result and
-painting-removed notifications; one browser undo row `Repairing model
-object`; Playwright specs for damaged and clean models.
+**Slice 2 UI**: `ObjectMenu.tsx` uses the flat browser context menu and adds
+`FixModelMenuItem` for an object/instance, a part row and multi-object or
+multi-volume selections (`FixModelMenu.tsx`); `PlateMenu.tsx` adds Fix All
+(current plate, selecting it first like Delete All) and Fix All Plates with
+the native enabled rules. `ObjectList.tsx` shows `.object-warning` on object
+and part rows when the wasm scene health has `warning`, with the exact
+`warningTooltip` (click repairs that row). `ObjectInfoNotice.tsx` queries
+`objectInfo` and shows the info line plus the clickable ` (Repair)` link when
+open edges remain; after load with no explicit selection it picks the first
+warning object (native selects loaded geometry). `fixModelNotices` shows the
+result message blocks and the painting-removed notice. `state/fixModel.ts`
+takes exactly one undo snapshot named `Repairing model object` before all
+three operations, keeps it for unchanged/failed outcomes as native does,
+refreshes the scene for changed meshes, and maps the wasm result to the
+notifications. The browser has no preference row for `keep_painting` yet, so
+menu calls pass the default false; the wasm API accepts the preference value
+for a later settings row. `web/e2e/fixModel.spec.ts` covers the damaged-model
+warning/tooltip, info notice, `(Repair)` click, result message, one undo row,
+object menu Fix Model, plate menu Fix All/Fix All Plates and multi-selection
+Fix Model; fixtures are saved by 2.5.5 under `tests/parity/fix-model/`.
