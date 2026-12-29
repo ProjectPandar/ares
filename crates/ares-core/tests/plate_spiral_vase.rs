@@ -367,3 +367,30 @@ fn one_action_moving_several_objects_returns_one_notice_per_object() {
     assert_eq!(notices[1].object_name, "cut-prism.stl");
     assert_ne!(notices[0].object_id, notices[1].object_id);
 }
+
+#[test]
+fn fill_bed_instances_on_a_spiral_plate_get_config_without_notice() {
+    let mut session = load(
+        &[("spiral_mode", "true")],
+        INCOMPATIBLE,
+        &[(
+            "printable_area",
+            json!(["0x0", "120x0", "120x120", "0x120"]),
+        )],
+    );
+    let added = session
+        .fill_bed_with_instances(
+            (0, 0),
+            ares_core::ArrangeSettings {
+                distance: 0.0,
+                enable_rotation: false,
+                allow_multi_materials_on_same_plate: true,
+                avoid_extrusion_cali_region: false,
+                align_to_y_axis: false,
+            },
+        )
+        .unwrap();
+    assert!(added > 0, "the small bed takes at least one instance");
+    assert_setter_values(&session, 0);
+    assert!(session.take_spiral_vase_notices().is_empty());
+}

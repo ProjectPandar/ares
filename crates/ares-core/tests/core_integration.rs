@@ -113,6 +113,8 @@ mod plater_inline_filament;
 mod plater_nozzle_count_bounds;
 #[path = "plater_physical_filament_slots.rs"]
 mod plater_physical_filament_slots;
+#[path = "plater_plate_custom_gcodes.rs"]
+mod plater_plate_custom_gcodes;
 #[path = "plater_plate_filament_edits.rs"]
 mod plater_plate_filament_edits;
 #[path = "plater_plate_sync_and_lock_save.rs"]

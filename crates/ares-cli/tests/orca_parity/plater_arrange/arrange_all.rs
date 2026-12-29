@@ -212,3 +212,15 @@ fn plater_arrange_moves_an_unprintable_instance_past_the_last_plate_like_native(
     ];
     assert_arranged_like_native("unprintable", CUBES, &edits, settings(false, false));
 }
+
+#[test]
+fn plater_arrange_keeps_a_model_within_the_height_tolerance_like_native() {
+    // 10 mm cube scaled to 250.00005 mm: printable_height is 250, within
+    // BuildVolume::SceneEpsilon (1e-4) of the limit (`ArrangeJob.cpp:751` at v2.5.5).
+    let edits = [(
+        MODEL,
+        "transform=\"1 0 0 0 1 0 0 0 1 110 110 5\"",
+        "transform=\"1 0 0 0 1 0 0 0 25.000005 110 110 5\"",
+    )];
+    assert_arranged_like_native("tall-exact", SINGLE, &edits, settings(false, false));
+}

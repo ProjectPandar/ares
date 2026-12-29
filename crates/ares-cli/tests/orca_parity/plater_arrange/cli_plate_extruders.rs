@@ -25,6 +25,28 @@ const NON_BBL: &str = "tests/parity/bbl-layer-object-labels/non-bbl.3mf";
 const TWO_OBJECT: &str = "tests/parity/bbl-layer-object-labels/two-object.3mf";
 const OBJ2_ORIGINAL: &str = r#"1 0 0 0 1 0 0 0 1 110 104 5" printable="1""#;
 
+fn native_plate_filaments(gcode: &[u8]) -> Vec<i32> {
+    let mut tools = std::collections::BTreeSet::new();
+    for line in std::str::from_utf8(gcode).unwrap().lines() {
+        let line = line.split(';').next().unwrap().trim();
+        let Some(rest) = line.strip_prefix('T') else {
+            continue;
+        };
+        let Some(token) = rest.split_whitespace().next() else {
+            continue;
+        };
+        if let Ok(tool) = token.parse::<u32>()
+            && tool < 16
+        {
+            tools.insert(tool as i32 + 1);
+        }
+    }
+    if tools.is_empty() {
+        tools.insert(1);
+    }
+    tools.into_iter().collect()
+}
+
 fn case_root(prefix: &str) -> PathBuf {
     let root = tempfile::Builder::new()
         .prefix(prefix)
@@ -240,4 +262,81 @@ fn gui_plater_extruders_keep_inside_plate_filter() {
     // GUI PartPlate::get_extruders (PartPlate.cpp:3103) requires contain_any_instance_totally,
     // so the partially off-bed filament-2 object is excluded in GUI mode.
     assert_eq!(grouping.used, vec![1]);
+}
+
+#[test]
+fn gui_plate_extruders_include_a_part_feature_filament_like_native() {
+    // `modifier-feature-filament/outer_wall.3mf` sets the modifier part's
+    // `outer_wall_filament_id` to 2; Native prints T1 for that role and the
+    // plate uses filament 2 (`PartPlate.cpp:3086-3107` at v2.5.5).
+    let fixture = repo_root().join("tests/parity/modifier-feature-filament/outer_wall.3mf");
+    let bytes = fs::read(&fixture).unwrap();
+    let session = PlaterSession::load(bytes.clone()).unwrap();
+    let grouping = session.plate_filament_grouping(0).unwrap();
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let exported = runner
+        .fixture_case("plater/modifier-feature-filament", bytes)
+        .unwrap();
+    let case = runner.slice_selected_plate_case(&exported, 1).unwrap();
+    assert_eq!(grouping.used, native_plate_filaments(&case.reference));
+}
+
+fn zero_part_model_settings(text: &str, zero_part: bool) -> String {
+    if !zero_part {
+        return text.to_owned();
+    }
+    text.replacen(
+        r#"<part id="1" subtype="normal_part">"#,
+        r#"<part id="1" subtype="modifier_part">"#,
+        1,
+    )
+}
+
+#[test]
+fn gui_plate_extruders_resolve_a_stale_object_filament_for_parts() {
+    let input =
+        fs::read(repo_root().join("tests/parity/modifier-feature-filament/control.3mf")).unwrap();
+    for zero_part in [false, true] {
+        let bytes = super::super::plater_archive::rewrite_archive(&input, |name, text| {
+            if name == "Metadata/project_settings.config" {
+                let mut settings: Value = serde_json::from_str(text).unwrap();
+                settings["filament_colour"] = json!(["#111111", "#222222", "#333333", "#444444"]);
+                Some(settings.to_string())
+            } else if name == "Metadata/model_settings.config" {
+                Some(zero_part_model_settings(text, zero_part))
+            } else {
+                None
+            }
+        });
+        let mut session = PlaterSession::load(bytes).unwrap();
+        session
+            .set_filament(
+                &[ares_core::FilamentTarget {
+                    object: 2,
+                    volume: None,
+                }],
+                (5, 5),
+            )
+            .unwrap();
+        assert_eq!(session.project().objects()[0].filament(), Some(5));
+        if zero_part {
+            session
+                .set_filament(
+                    &[ares_core::FilamentTarget {
+                        object: 2,
+                        volume: Some(1),
+                    }],
+                    (0, 4),
+                )
+                .unwrap();
+            assert_eq!(
+                session.project().objects()[0].volumes()[0].filament(),
+                Some(0)
+            );
+        }
+        let grouping = session.plate_filament_grouping(0).unwrap();
+        assert_eq!(grouping.used, vec![1], "zero_part {zero_part}");
+    }
 }
