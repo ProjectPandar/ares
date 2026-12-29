@@ -35,9 +35,10 @@ async function saveProject(page: Parameters<typeof panel>[0], path: string) {
 
 function savedCubeTransform(path: string): number[] {
   const model = strFromU8(unzipSync(readFileSync(path))["3D/3dmodel.model"]);
-  const resource = model.match(/<object\b[^>]*id="(\d+)"[^>]*>[\s\S]*?cube10\.stl[\s\S]*?<\/object>/u);
-  if (!resource) throw new Error(`cube object not found in ${path}`);
-  const item = model.match(new RegExp(`<item\\b[^>]*objectid="${resource[1]}"[^>]*>`, "u"));
+  const resource = model.split("<object").find((part) => part.includes("cube10.stl_2"));
+  const id = resource?.match(/^\s+id="(\d+)"/u)?.[1];
+  if (!id) throw new Error(`cube object not found in ${path}`);
+  const item = model.match(new RegExp(`<item\\b[^>]*objectid="${id}"[^>]*>`, "u"));
   const transform = item?.[0].match(/transform="([^"]+)"/u);
   if (!transform) throw new Error(`cube item transform not found in ${path}`);
   return transform[1].trim().split(/\s+/u).map(Number);
@@ -164,7 +165,13 @@ test("Assemble fields ignore an unchanged blur and X/Y/Z refresh after move and 
   await x.fill("30");
   await x.press("Enter");
   await expect(position(page, "X")).toHaveValue("142.00");
+  await expect(x).toHaveValue("30.00");
   await page.keyboard.press("ControlOrMeta+z");
   await expect(position(page, "X")).toHaveValue("140.00");
-  await expect(x).toHaveValue("28.00");
+  await poll(() => selection(page, 0).textContent()).toBe("None");
+  await shiftPoint(page, D_TOP);
+  await poll(() => selection(page, 0).textContent()).toBe("Point on plane");
+  await shiftPoint(page, CUBE_TOP);
+  await poll(() => selection(page, 1).textContent()).toBe("Point on plane");
+  await expect(panel(page).getByRole("spinbutton", { name: "Distance X", exact: true })).toHaveValue("28.00");
 });
