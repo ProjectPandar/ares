@@ -10,7 +10,7 @@ use crate::{
 
 use super::super::value::{Config, Value};
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(in crate::project_slice::gcode_emit) struct Mode {
     name: String,
     index: usize,

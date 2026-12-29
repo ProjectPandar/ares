@@ -117,3 +117,24 @@ pub use spiral_vase::{PlateSpiralMode, PlateSpiralModeChoice, SpiralVaseNotice};
 
 /// No edits: the loaded model as it is.
 pub(crate) static NO_EDITS: PlaterEdits = PlaterEdits::NONE;
+
+/// Pre-assemble CLI tower-fit containment (`PartPlate::contain_instance_totally`,
+/// `PartPlate.cpp:4496-4506`): the old first instance `(0, 0)` per plate before
+/// `assemble_loaded_archive` replaces the model objects.
+pub(crate) fn pre_assemble_plate_containment(
+    project: &crate::Project,
+) -> Result<Vec<bool>, crate::SliceError> {
+    let session = PlaterSession::with_project(Vec::new(), project.clone());
+    let config =
+        crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig::new(
+            project.settings(),
+        )?;
+    let zones = session.plates.imex_zones(&session.project, &config);
+    (0..session.plates.plates.len())
+        .map(|index| {
+            session
+                .plates
+                .contains_totally(index, (0, 0), (&session.project, &config, &zones))
+        })
+        .collect()
+}

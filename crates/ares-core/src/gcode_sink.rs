@@ -171,6 +171,7 @@ pub struct StreamedGCode {
     /// `Print::print_statistics()` after export.
     pub print_statistics: crate::PrintStatistics,
     pub archive: Option<crate::SlicedArchive>,
+    pub saved_diagnostics: Vec<crate::SavedProjectDiagnostic>,
 }
 
 impl StreamedGCode {

@@ -50,6 +50,7 @@ pub(super) fn finalize_ordering(
         first_extruder,
         tower_type,
         layered_group: None,
+        saved_diagnostics: Vec::new(),
     }
 }
 

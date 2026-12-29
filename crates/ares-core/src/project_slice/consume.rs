@@ -38,6 +38,11 @@ pub(super) fn consume_post_island_print_order(
         warnings,
         capture,
     )?;
+    if let Some(callback) = context.saved_project_diagnostic_callback() {
+        for event in output.saved_diagnostics.drain(..) {
+            callback(event);
+        }
+    }
     output.result.apply_filament_config(prepared.filament());
     Ok(output)
 }

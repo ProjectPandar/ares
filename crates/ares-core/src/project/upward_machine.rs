@@ -9,6 +9,7 @@ use crate::SliceError;
 
 /// Original BBL machine identity and its embedded upward vector. Adapters
 /// supply optional machine_full JSON bytes; core never resolves filesystem paths.
+#[derive(Clone)]
 pub struct UpwardMachineSource {
     pub(crate) printer_id: String,
     pub(crate) printer_variant_counts: (usize, usize),

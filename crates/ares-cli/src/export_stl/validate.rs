@@ -114,8 +114,14 @@ impl ExportPresets {
         else {
             return Ok(Vec::new());
         };
-        let resources = crate::installed_resources::resolve(None)?;
         diagnostics.startup_version();
+        if followed {
+            // OrcaSlicer.cpp:1740,2820: a later input leaves the archive's own list.
+            return Ok(source
+                .select(UpwardMachineInput::Embedded)
+                .map_err(std::io::Error::other)?);
+        }
+        let resources = crate::installed_resources::resolve(None)?;
         diagnostics.project_vendors(
             Some(&source),
             (
@@ -127,12 +133,6 @@ impl ExportPresets {
             (None, None, false),
             Some(&resources),
         );
-        if followed {
-            // OrcaSlicer.cpp:1740,2820: a later input leaves the archive's own list.
-            return Ok(source
-                .select(UpwardMachineInput::Embedded)
-                .map_err(std::io::Error::other)?);
-        }
         let machine = crate::compatible_machine::read_machine_full(Some(&source), &resources)?;
         Ok(source
             .select(UpwardMachineInput::FetchOriginal(machine.as_deref()))

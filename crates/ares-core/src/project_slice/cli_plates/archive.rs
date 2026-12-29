@@ -36,6 +36,7 @@ pub(crate) fn slice_saved_archive_plates<P>(
         .profile
         .map(super::super::source::ProfileInput::printer_name);
     let bed_reduction = context.cli_bed_reduction();
+    let saved_diagnostic = context.saved_project_diagnostic_callback();
     let mut loaded = match source.profile.take() {
         Some(mut profile) => {
             profile.enable_timelapse = context.enable_timelapse;
@@ -47,10 +48,10 @@ pub(crate) fn slice_saved_archive_plates<P>(
                 profile,
                 None,
                 (false, None, false),
-                bed_reduction,
+                (bed_reduction, saved_diagnostic),
             )?
         }
-        None => state::load_project_source(source, bed_reduction)?,
+        None => state::load_project_source(source, bed_reduction, saved_diagnostic)?,
     };
     crate::downward::check_project(&loaded.project, loaded.plate, downward);
     let selected = loaded.plate;

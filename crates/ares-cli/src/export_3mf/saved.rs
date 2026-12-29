@@ -60,8 +60,12 @@ pub(super) fn export(
         })
         .transpose()?;
     let resources = crate::installed_resources::resolve(None)?;
-    let explicit_bbl =
-        replacements && project.is_bbl_family_3mf() && !args.uptodate && source.is_some();
+    let bbl_last = args.inputs.len() == 1;
+    let explicit_bbl = bbl_last
+        && replacements
+        && project.is_bbl_family_3mf()
+        && !args.uptodate
+        && source.is_some();
     let mut refresh_log = std::mem::replace(
         &mut args.diagnostics,
         crate::diagnostics::DiagnosticLog::silent(),
@@ -113,7 +117,7 @@ pub(super) fn export(
         .as_ref()
         .or_else(|| catalog_refresh.as_ref()?.system_catalog.as_ref());
     args.diagnostics.project_vendors(
-        source.as_ref(),
+        source.as_ref().filter(|_| bbl_last),
         (presets.settings, presets.filaments, loaded_sources.as_ref()),
         (refresh.as_ref(), catalog, args.uptodate),
         Some(&resources),
@@ -181,6 +185,16 @@ pub(super) fn export(
     };
     let log_bed = |old, new| diagnostics.borrow_mut().bed_reduction(old, new);
     let log_slicedata = |event| diagnostics.borrow_mut().slicedata_load_fallback(event);
+    let load_slicedata_active = load_slicedata.is_some();
+    let log_saved = |event| {
+        if matches!(event, ares_core::SavedProjectDiagnostic::LoadGroupDone) {
+            diagnostics
+                .borrow_mut()
+                .saved_project_load_done(load_slicedata_active);
+        } else {
+            diagnostics.borrow_mut().saved_project_diagnostic(event);
+        }
+    };
     let mut log_validation_warning = |warning: &ares_core::ValidationWarning| {
         let warning = &warning.message;
         #[cfg(target_os = "linux")]
@@ -214,6 +228,7 @@ pub(super) fn export(
     )
     .with_cli_slicedata_fallback(&log_slicedata)
     .with_cli_bed_reduction(&log_bed)
+    .with_saved_project_diagnostic(&log_saved)
     .with_gcode_diagnostic(&log_gcode)
     .with_validation_warning(&mut log_validation_warning)
     .with_orientation_diagnostic(&crate::orientation::print);

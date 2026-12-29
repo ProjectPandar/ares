@@ -64,6 +64,10 @@ impl PlaterSession {
                 Some(plate) => self.plates.bed_index_for_current_plate(ap, plate),
                 None => self.plates.create_plates_for(ap),
             }
+            if ap.bed_idx == crate::arrangement::UNARRANGED {
+                self.project
+                    .push_saved_project_diagnostic(crate::SavedProjectDiagnostic::ArrangeCannotFit);
+            }
             beds = beds.max(ap.bed_idx);
         }
         for (key, ap) in &mut locked {

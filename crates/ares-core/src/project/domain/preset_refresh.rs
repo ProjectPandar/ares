@@ -98,7 +98,9 @@ impl Project {
         } else {
             crate::project::raw_settings::SelfIndexRule::PresetBundleLoad
         };
-        raw.normalize_preset_filament_config(self_index_rule)?;
+        if let Some(event) = raw.normalize_preset_filament_config(self_index_rule)? {
+            self.push_saved_load_preset(event);
+        }
         // CLI:3193 copies the preset scalar after JSON-load composite conversion.
         let input = materialized_raw.into_object();
         self.settings = if retained_thumbnails {

@@ -1,4 +1,11 @@
-use crate::{Project, SliceError};
+use crate::{Project, SavedProjectDiagnostic, SliceError};
+
+type ValidationLoad<'a> = (
+    &'a crate::CancelToken,
+    bool,
+    super::super::slicedata::load::SliceDataAccess<'a>,
+    Option<&'a dyn Fn(SavedProjectDiagnostic)>,
+);
 
 use super::{Preparation, ProjectSliceState, apply_plate};
 
@@ -10,11 +17,7 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
         Option<(&Preparation, &crate::ConfigOverrides)>,
         Option<&mut crate::SlicedPlate>,
     ),
-    (cancel, reuse_shared, slicedata_load): (
-        &crate::CancelToken,
-        bool,
-        super::super::slicedata::load::SliceDataAccess<'_>,
-    ),
+    (cancel, reuse_shared, slicedata_load, saved_diagnostic): ValidationLoad<'_>,
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
     if validation.cli_selected_import
@@ -23,11 +26,12 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
         project.prepare_import_scope(Some(plate));
     }
     let project = crate::plater::initialize_slice_plates(project);
-    let project = if fit_tower {
+    let mut project = if fit_tower {
         crate::plater::fit_slice_wipe_tower(project, plate, preparation)?
     } else {
         project
     };
+    super::super::saved_diagnostics::flush(&mut project, saved_diagnostic);
     if validation.cli_precheck {
         let _ = project.select_plate(plate)?;
         return Err(SliceError::CliPrecheckComplete);
@@ -38,7 +42,7 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
         Some(id) if project.is_cli_assembled() => project.plate_view(id, false)?,
         _ => project.select_plate(plate)?,
     };
-    apply_plate(
+    let mut applied = apply_plate(
         selected,
         (selected_printer, slicedata_load),
         validation,
@@ -48,8 +52,9 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
                 super::report::fill_report_config(project, report);
             }
         },
-    )?
-    .prepare(cancel, reuse_shared)
+    )?;
+    super::super::saved_diagnostics::flush_pending(&mut applied.project, saved_diagnostic);
+    applied.prepare(cancel, reuse_shared)
 }
 
 #[derive(Default)]

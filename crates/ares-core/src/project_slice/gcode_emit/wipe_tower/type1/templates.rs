@@ -9,7 +9,7 @@ use super::super::super::{
 use crate::SliceError;
 
 pub(super) fn config(
-    state: &motion::EmitState,
+    state: &mut motion::EmitState,
     context: timelapse::Context<'_>,
 ) -> Result<Config, SliceError> {
     let mut config = placeholders::base_config(

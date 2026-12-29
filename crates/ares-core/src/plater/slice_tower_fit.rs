@@ -39,18 +39,25 @@ pub(crate) fn fit_slice_wipe_tower(
         return Ok(project);
     }
     let config = prepared_tower_config(&project, preparation)?;
-    let plate = plate.unwrap_or_else(|| project.first_plate_id());
+    let plate = match plate {
+        None | Some(0) => project.first_plate_id(),
+        Some(plate) => plate,
+    };
     // `select_plate` reports a plate the project does not have.
     let Some(index) = project.plates().iter().position(|p| p.id() == plate) else {
         return Ok(project);
     };
     let mut session = PlaterSession::with_project(Vec::new(), project);
     session.mark_command_line();
-    if let Some((x, y)) = session.fitted_positions(index, &config)? {
+    let (fitted, moved) = session.fitted_positions(index, &config)?;
+    if let Some((x, y)) = fitted {
         session.project.apply_plater_edits(&PlaterEdits {
             wipe_tower: Some((x, y)),
             ..PlaterEdits::NONE
         });
+    }
+    if let Some(event) = moved {
+        session.project.push_saved_project_diagnostic(event);
     }
     Ok(session.project)
 }
@@ -234,12 +241,18 @@ impl PlaterSession {
         &self,
         index: usize,
         config: &DynamicPrintConfig,
-    ) -> Result<Option<TowerPositions>, SliceError> {
+    ) -> Result<
+        (
+            Option<TowerPositions>,
+            Option<crate::SavedProjectDiagnostic>,
+        ),
+        SliceError,
+    > {
         let zones = self.plates.imex_zones(&self.project, config);
         if self.prints_by_object(index, config)
             && self.printable_instance_size(index, (config, &zones))? > 1
         {
-            return Ok(None);
+            return Ok((None, None));
         }
         let (mut x, mut y) = self.tower_positions();
         let towers = Towers {
@@ -253,12 +266,21 @@ impl PlaterSession {
         // detection nor a raft.
         let footprint = towers.footprint(index, 0, false)?;
         if footprint.width < EPSILON || footprint.depth < EPSILON {
-            return Ok(None);
+            return Ok((None, None));
         }
-        let (_, fitted, _) =
-            towers.polygon((index, index), 0, false, Some(&mut Relocation::default()))?;
+        let saved = (get_at(&x, index), get_at(&y, index));
+        let mut relocation = Relocation::default();
+        let (_, fitted, _) = towers.polygon((index, index), 0, false, Some(&mut relocation))?;
         set_at(&mut x, index, fitted[0]);
         set_at(&mut y, index, fitted[1]);
-        Ok(Some((x, y)))
+        let warning = relocation
+            .moved
+            .then_some(crate::SavedProjectDiagnostic::WipeTowerMoved {
+                plate: index + 1,
+                x: saved.0,
+                y: saved.1,
+                overlaps_objects: relocation.overlaps_objects,
+            });
+        Ok((Some((x, y)), warning))
     }
 }

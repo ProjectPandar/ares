@@ -107,7 +107,6 @@ fn build_ordering_fields(
     });
     ordering.grouped_filaments = used;
 }
-
 pub(in crate::project_slice::gcode_emit) fn process_sequential_grouping(
     horizontal: &mut PreparedPostHorizontalShellPropagation,
     objects: &[Vec<OrderedExtrusionLayer>],
@@ -173,6 +172,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     };
     let mut layers = collected.layers;
     let mut pass = group_pass::run(horizontal, &layers, &context, false, mode)?;
+    let mut saved_diagnostics = std::mem::take(&mut pass.diagnostics);
     apply_reorder(
         &mut layers,
         &horizontal.predecessor,
@@ -193,6 +193,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     // inserted into any layer, re-run grouping, map write-back, and reorder.
     if partitions::insert_extruder(&mut layers, &horizontal.predecessor.resolved.views.full) {
         pass = group_pass::run(horizontal, &layers, &context, true, mode)?;
+        saved_diagnostics.append(&mut pass.diagnostics);
         apply_reorder(
             &mut layers,
             &horizontal.predecessor,
@@ -221,6 +222,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         collected.used_mixed_filaments,
         prime_type2,
     );
+    ordering.saved_diagnostics = saved_diagnostics;
     let scoped_orderings = std::mem::take(&mut pass.scoped_orderings);
     build_ordering_fields(horizontal, pass, &mut ordering);
     Ok((ordering, scoped_orderings, needs_sequential_listing))

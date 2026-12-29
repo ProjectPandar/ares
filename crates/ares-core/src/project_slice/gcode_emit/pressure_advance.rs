@@ -34,11 +34,11 @@ pub(super) fn append_selection(
 
 pub(super) fn append_secondary_heads(
     output: &mut Vec<u8>,
-    state: &super::motion::EmitState,
+    state: &mut super::motion::EmitState,
     traversal: &PreparedPostClassicTraversal,
     initial: usize,
 ) {
-    let mode = state.template_context.imex_mode();
+    let mode = state.template_context.imex_mode().clone();
     let settings = &traversal.resolved.views.full;
     let map = &settings.printer.gcode.physical_extruder_map.0;
     let initial_head = mode.physical_head(map, initial);

@@ -351,6 +351,7 @@ fn complete_result(
         result: processor_result,
         print_statistics,
         archive: None,
+        saved_diagnostics: Vec::new(),
     }
 }
 

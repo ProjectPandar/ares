@@ -17,6 +17,7 @@ use crate::project_slice::gcode_emit::wipe_tower_estimate::{
     resolve_wipe_tower_type,
 };
 use crate::{Project, SliceError};
+mod cli_contained;
 
 /// `WIPE_TOWER_MARGIN` and `WIPE_TOWER_AUTO_MARGIN` (`libslic3r.h:100-103`).
 pub(super) const WIPE_TOWER_MARGIN: f64 = 1.0;
@@ -75,7 +76,11 @@ impl Towers<'_> {
     ) -> Result<Footprint, SliceError> {
         let (plates, project, config) = (self.plates, self.project, self.config);
         let inputs = (project, config, self.zones);
-        let mut extruders = plates.plate_extruders(index, inputs, true)?;
+        let mut extruders = if project.cli_assembled_plate_contained(index) {
+            plates.plate_extruders_under_cli(index, (project, config), true)
+        } else {
+            plates.plate_extruders(index, inputs, true)?
+        };
         let mut id = 1;
         while extruders.len() < plate_extruder_size {
             if !extruders.contains(&id) {
@@ -104,8 +109,7 @@ impl Towers<'_> {
         mut extruders: Vec<i32>,
         use_global_objects: bool,
     ) -> Result<Footprint, SliceError> {
-        let (plates, project, config) = (self.plates, self.project, self.config);
-        let inputs = (project, config, self.zones);
+        let (project, config) = (self.project, self.config);
         let tower_filament = config.option("wipe_tower_filament").int() as i32;
         if config.option("enable_prime_tower").bool()
             && extruders.len() > 1
@@ -120,7 +124,7 @@ impl Towers<'_> {
         let global_layer_height = config.option("layer_height").float();
         let (mut max_height, mut layer_height) = (0.0_f64, f64::MAX);
         for (object_index, object) in project.objects().iter().enumerate() {
-            if !use_global_objects && !plates.contains_any_totally(index, object_index, inputs)? {
+            if !use_global_objects && !self.contains_any_totally(index, object_index)? {
                 continue;
             }
             max_height =
@@ -164,13 +168,7 @@ impl Towers<'_> {
         let mut height = 0.0_f64;
         for instance in 0..self.project.objects()[object_index].instances().len() {
             let key = (object_index, instance);
-            if use_global_objects
-                || self.plates.contains_totally(
-                    index,
-                    key,
-                    (self.project, self.config, self.zones),
-                )?
-            {
+            if use_global_objects || self.contains_totally(index, key)? {
                 let (min, max) = instance_bounding_box(self.project, key);
                 height = height.max(max[2] - min[2]);
             }

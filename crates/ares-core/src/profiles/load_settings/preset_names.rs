@@ -69,16 +69,8 @@ pub(super) fn load_settings_preset_names(
                         .get("default_bed_type")
                         .and_then(RawConfigValue::token)
                         .unwrap_or_default();
-                    let model_id = {
-                        let found = catalog.model_id_for_printer_model(&printer_model);
-                        if found.is_empty() {
-                            request.loaded_sources.map_or_else(String::new, |sources| {
-                                sources.model_id_for_printer_model(&printer_model)
-                            })
-                        } else {
-                            found
-                        }
-                    };
+                    let model_id =
+                        machine_model_id(catalog, request.loaded_sources, &printer_model);
                     machine_default_bed_type = Some(crate::DefaultBedType(hint).resolve(&model_id));
                 }
                 if direct_stl {
@@ -134,6 +126,7 @@ pub(super) fn load_settings_preset_names(
         machine_default_bed_type,
         filament_indices: Vec::new(),
         filament_different: Vec::new(),
+        loaded_filament_names: Vec::new(),
     })
 }
 
@@ -193,5 +186,20 @@ pub(super) fn descriptor(
             Some(RawConfigValue::Text(condition)) => condition.clone(),
             _ => String::new(),
         },
+    }
+}
+
+fn machine_model_id(
+    catalog: &Catalog,
+    loaded_sources: Option<&crate::LoadedPresetSources>,
+    printer_model: &str,
+) -> String {
+    let found = catalog.model_id_for_printer_model(printer_model);
+    if found.is_empty() {
+        loaded_sources.map_or_else(String::new, |sources| {
+            sources.model_id_for_printer_model(printer_model)
+        })
+    } else {
+        found
     }
 }

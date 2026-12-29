@@ -4,6 +4,8 @@ use ares_core::{
     CliPresetProject, ConfigOverrides, LoadSettingsRequest, SettingsArrange, SliceError,
 };
 
+mod explicit;
+use explicit::export_explicit;
 mod write;
 pub(super) use write::write;
 
@@ -13,7 +15,6 @@ use crate::{
     args::DirectSliceArgs,
     diagnostics::DiagnosticLog,
     failure::{CliFailure, slice_error_to_failure},
-    preset_sources::{ExportPresets, as_load_settings_files},
 };
 
 mod request;
@@ -242,9 +243,10 @@ fn export_json(
             loaded_sources: None,
             overrides: request.overrides,
         };
+        let bbl = opened.is_cli_bbl_3mf();
         let (refresh, catalog) = crate::native_refresh::load_for_saved_export(
             request,
-            (source, opened.is_cli_bbl_3mf()),
+            (source, bbl),
             &presets,
             diagnostics.as_deref_mut(),
         )?;
@@ -252,15 +254,15 @@ fn export_json(
         if upward {
             upward_report.clone_from(&mixed_upward);
         }
-        if let Some(log) = diagnostics.as_deref_mut() {
+        if let Some(log) = &mut diagnostics {
             log.project_vendors(
-                source,
+                source.filter(|_| bbl),
                 (&[], &[], None),
                 (refresh.as_ref(), catalog.as_ref(), request.uptodate),
                 None,
             );
         }
-        let (json, bed_reduction) = opened
+        let (json, events) = opened
             .export_settings_with_refresh(
                 (&presets, request.overrides),
                 refresh.as_ref(),
@@ -270,10 +272,10 @@ fn export_json(
             .map_err(|error| {
                 settings_export_failure(error, request, diagnostics.as_deref_mut(), mixed_upward)
             })?;
-        if let Some((old, new)) = bed_reduction
-            && let Some(log) = diagnostics
-        {
-            log.bed_reduction(old, new);
+        if let Some(log) = &mut diagnostics {
+            for event in events {
+                log.saved_project_diagnostic(event);
+            }
         }
         json
     };
@@ -336,74 +338,4 @@ fn settings_export_failure(
         }
         other => io::Error::other(other).into(),
     }
-}
-
-fn export_explicit(
-    mut project: CliPresetProject,
-    request: &SavedExport<'_>,
-    mut log: Option<&mut DiagnosticLog>,
-    warnings: &mut crate::PositionalWarnings,
-) -> Result<Vec<u8>, CliFailure> {
-    let mut ctx = crate::preset_sources::PresetReadContext::new(
-        request.datadir,
-        request.report,
-        log.as_deref_mut(),
-        Some(warnings),
-    );
-    let files = ExportPresets::load(
-        request.datadir,
-        request.load_settings.as_deref().unwrap_or_default(),
-        request.load_filaments.as_deref().unwrap_or_default(),
-        &mut ctx,
-    )?;
-    let settings = as_load_settings_files(&files.settings);
-    let filaments = as_load_settings_files(&files.filaments);
-    if let Some(log) = log.as_deref_mut() {
-        log.bed_default_warning(
-            request.overrides,
-            project.bed_default_applies(request.overrides),
-            crate::preset_sources::has_named_machine(&settings, &files.sources),
-        );
-    }
-    let load_request = files.request(&settings, &filaments, request.overrides);
-    // OrcaSlicer.cpp:3197-3199 still refreshes retained machine/process values
-    // when --load-filaments supplies explicit filament files.
-    let source = project.upward_source().map_err(io::Error::other)?;
-    let (refresh, catalog) = crate::native_refresh::load_for_explicit_export(
-        project.is_bbl_family_3mf(),
-        request,
-        (source, project.is_cli_bbl_3mf()),
-        &load_request,
-        log.as_deref_mut(),
-    )?;
-    if let Some(log) = log.as_deref_mut() {
-        let files = (&settings[..], &filaments[..], Some(&files.sources));
-        let refresh = (refresh.as_ref(), catalog.as_ref(), request.uptodate);
-        log.project_vendors(source, files, refresh, None);
-    }
-    if project.is_cli_bbl_3mf() {
-        crate::compatible_machine::prepare_replacement_upward(
-            &mut project,
-            None,
-            refresh.as_ref(),
-        )?;
-    }
-    let upward = crate::compatible_machine::project_upward(&project, refresh.as_ref())?;
-    let (json, bed_reduction) = project
-        .export_settings_with_load_settings(
-            (&load_request, request.overrides),
-            request.enable_timelapse,
-            (refresh.as_ref(), catalog.as_ref()),
-            (request.uptodate, request.actions.skip_modified_gcodes),
-        )
-        .map_err(|error| {
-            crate::preset_sources::log_preset_option_failure(&error, log.as_deref_mut());
-            settings_export_failure(error, request, log.as_deref_mut(), upward)
-        })?;
-    if let Some((old, new)) = bed_reduction
-        && let Some(log) = log
-    {
-        log.bed_reduction(old, new);
-    }
-    Ok(json)
 }

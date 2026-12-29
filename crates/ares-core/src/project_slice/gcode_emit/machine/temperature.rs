@@ -12,11 +12,11 @@ pub(super) use scan::sets_temperature;
 pub(super) fn append_imex_layer_two(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
-    state: &EmitState,
+    state: &mut EmitState,
     printing_filament: Option<usize>,
 ) {
     let settings = &traversal.resolved.views.full;
-    let mode = state.template_context.imex_mode();
+    let mode = state.template_context.imex_mode().clone();
     let printer = &settings.printer.gcode;
     let map = &printer.physical_extruder_map.0;
     let printing_head = printing_filament.and_then(|slot| mode.physical_head(map, slot));
@@ -108,7 +108,7 @@ pub(super) fn append_startup(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
     machine_start_gcode: &str,
-    state: &EmitState,
+    state: &mut EmitState,
 ) -> i32 {
     let flavor = traversal.resolved.views.full.printer.gcode.gcode_flavor;
     if flavor == GCodeFlavor::Klipper {
@@ -254,7 +254,7 @@ pub(super) fn append_nozzle_temperatures(
     traversal: &PreparedPostClassicTraversal,
     temperature_set_by_start: bool,
     wait: bool,
-    state: &EmitState,
+    state: &mut EmitState,
 ) {
     if temperature_set_by_start {
         return;
