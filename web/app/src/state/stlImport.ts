@@ -4,7 +4,6 @@ import { beginSessionImport, handOffPreviousSession } from "./importSession";
 import { filamentPicksCommitted, installVendors, sessionRestored, updateCompatible } from "./presets";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
-import { modelFileFormatFromName } from "./modelFiles";
 import { useApp } from "./store";
 
 /** Replace the loaded project only after every STL has loaded into the core model. */
@@ -27,12 +26,11 @@ export async function importStlFiles(picked: File[], choices: StlImportOptions) 
     await installVendors(candidate);
     const scene = await candidate.scene();
     if (!isCurrent()) return;
-    const format = modelFileFormatFromName(files[0].name);
     const previous = useApp.getState().plater;
     const plater = candidate;
     useApp.setState({
       file: { kind: "stl-batch", name: files[0].name, files, choices },
-      scene: { ...scene, format, settings: null },
+      scene: { ...scene, format: "stl", settings: null },
       plater,
       currentPlate: 0,
       arrange: null,
