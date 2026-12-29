@@ -1,7 +1,6 @@
 import type { ModelFileDecisions, ModelFileInfo, PlaterSession, ProfileSliceOptions, Scene } from "@ares-slicer/wasm";
 import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { beginSessionImport, handOffPreviousSession, invalidValuesWarning } from "./importSession";
-import { modelFileFormatWord } from "./modelFiles";
 import { askModelFilePrompt } from "./modelPrompt";
 import { presetCatalog } from "./presetCatalog";
 import { filamentPicksCommitted, installVendors, sessionRestored, updateCompatible } from "./presets";
@@ -30,11 +29,11 @@ async function askQuestions(file: File, info: ModelFileInfo, decisions: ModelFil
   }
 }
 
-async function modelProfileRequest(selection: PresetSelection, format: string) {
+async function modelProfileRequest(selection: PresetSelection) {
   const options: ProfileSliceOptions = {
     plate: 1,
     seed: 0,
-    placement: format === "3mf" ? "none" : "center",
+    placement: "center",
     overrides: selection.filamentProject ? await overrideTokens(selection.filamentProject) : undefined,
   };
   return {
@@ -77,11 +76,10 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
       nextSelection.filaments.length > 0 &&
       nextSelection.filaments.every(Boolean),
     );
-    const format = modelFileFormatWord(info.format);
     let plater: PlaterSession | null = null;
     let finished: Scene;
     if (complete) {
-      const { selection: profiles, options } = await modelProfileRequest(nextSelection!, format);
+      const { selection: profiles, options } = await modelProfileRequest(nextSelection!);
       const result = await slicer.finishModelFileWithProfiles(
         handleId,
         decisions,
@@ -100,7 +98,7 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
       handleId = null;
     }
     if (!isCurrent()) return;
-    const scene: Scene = { ...finished, format, settings: null };
+    const scene: Scene = { ...finished, settings: null };
     const loadWarning =
       [
         info.colorsDropped ? "The colours were left out of this model." : undefined,
