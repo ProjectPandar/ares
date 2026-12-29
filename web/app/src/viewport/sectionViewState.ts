@@ -101,3 +101,61 @@ export function localPlaneNormal(normal: Vec3, matrix: readonly number[]): Vec3 
   const dot = (a: number[]) => a[0] * normal[0] + a[1] * normal[1] + a[2] * normal[2];
   return [dot(x) / det, dot(y) / det, dot(z) / det];
 }
+
+const boundsCache = new WeakMap<object, Map<number, { center: Vec3; radius: number } | null>>();
+
+/** `volumes_bounding_box(true)` for the current plate (instances on that plate), else all objects. */
+export function sectionSceneBounds(
+  scene: { objects: readonly any[]; plates?: readonly any[]; positions: ArrayLike<number> },
+  plate = 0,
+): { center: Vec3; radius: number } | null {
+  const cached = boundsCache.get(scene);
+  const kept = cached?.get(plate);
+  if (cached?.has(plate)) return kept ?? null;
+  const instances = scene.plates?.[plate]?.instances as [number, number, number][] | undefined;
+  let keys: Set<string> | null = null;
+  if (instances?.length) {
+    const ids = scene.objects.map((object) => object.id as number);
+    keys = new Set(instances.map(([object, instance]) => `${ids[object] ?? object}:${instance}`));
+  }
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  let any = false;
+  for (const object of scene.objects) {
+    for (const instance of object.instances) {
+      if (keys && !keys.has(`${object.id}:${instance.id[1]}`)) continue;
+      for (const volume of object.volumes) {
+        const world = multiplyMatrix(instance.matrix, volume.matrix);
+        const start = volume.vertexOffset * 3;
+        for (let i = start; i < start + volume.vertexCount * 3; i += 3) {
+          const x = scene.positions[i];
+          const y = scene.positions[i + 1];
+          const z = scene.positions[i + 2];
+          const point = [
+            world[0] * x + world[4] * y + world[8] * z + world[12],
+            world[1] * x + world[5] * y + world[9] * z + world[13],
+            world[2] * x + world[6] * y + world[10] * z + world[14],
+          ];
+          for (let axis = 0; axis < 3; axis++) {
+            min[axis] = Math.min(min[axis], point[axis]);
+            max[axis] = Math.max(max[axis], point[axis]);
+          }
+          any = true;
+        }
+      }
+    }
+  }
+  let result: { center: Vec3; radius: number } | null = null;
+  if (any) {
+    const center: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+    const radius = Math.hypot((max[0] - min[0]) / 2, (max[1] - min[1]) / 2, (max[2] - min[2]) / 2);
+    result = { center, radius };
+  }
+  let map = cached;
+  if (!map) {
+    map = new Map();
+    boundsCache.set(scene, map);
+  }
+  map.set(plate, result);
+  return result;
+}

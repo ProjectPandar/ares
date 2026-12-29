@@ -4,8 +4,6 @@ import { type SectionPlaneData, sectionPointVisible } from "./sectionViewState";
 
 export interface SectionCapMesh {
   positions: Float32Array;
-  matrix: number[];
-  color: string;
 }
 
 /** Applies the section plane to model materials, keeps section caps and answers the picking test. */
@@ -49,7 +47,6 @@ export class ViewportSection {
       : null;
     this.#plane = clipped;
     this.#renderer.localClippingEnabled = clipped !== null;
-    this.#renderer.clippingPlanes = clipped ? [clipped] : [];
     this.#materials.setClippingPlane(clipped);
   }
 
@@ -87,7 +84,7 @@ export class ViewportSection {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.BufferAttribute(cap.positions, 3));
       const material = new THREE.MeshBasicMaterial({
-        color: new THREE.Color(cap.color),
+        color: new THREE.Color().setRGB(0.25, 0.25, 0.25),
         side: THREE.DoubleSide,
         polygonOffset: true,
         polygonOffsetFactor: -1,
@@ -95,7 +92,6 @@ export class ViewportSection {
       });
       const mesh = new THREE.Mesh(geometry, material);
       mesh.matrixAutoUpdate = false;
-      mesh.matrix.fromArray(cap.matrix);
       this.#caps.add(mesh);
     }
   }

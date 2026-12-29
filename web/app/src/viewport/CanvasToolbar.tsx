@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import type { Viewport } from "./Viewport";
 import {
   alignSectionView,
@@ -7,14 +8,71 @@ import {
   useSectionView,
 } from "./sectionViewState";
 
+function RatioField() {
+  const ratio = useSectionView((state) => state.ratio);
+  const formatted = ratio.toFixed(2);
+  const [text, setText] = useState(formatted);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focused.current) setText(formatted);
+  }, [formatted]);
+  const commit = (input: HTMLInputElement) => {
+    focused.current = false;
+    if (input.value !== formatted) {
+      const value = Number(input.value);
+      if (Number.isFinite(value) && input.value.trim() !== "") setSectionRatio(value);
+    }
+    setText(useSectionView.getState().ratio.toFixed(2));
+  };
+  return (
+    <input
+      type="number"
+      aria-label="Section view ratio"
+      min={0}
+      max={1}
+      step={0.01}
+      value={text}
+      onFocus={(event) => {
+        focused.current = true;
+        event.currentTarget.select();
+      }}
+      onChange={(event) => setText(event.target.value)}
+      onBlur={(event) => commit(event.currentTarget)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+      }}
+    />
+  );
+}
+
 /** GLCanvas3D canvas toolbar: Section view button and its panel (slice 1). */
 export function CanvasToolbar({ viewport }: { viewport: Viewport | null }) {
   const ratio = useSectionView((state) => state.ratio);
   const panelOpen = useSectionView((state) => state.panelOpen);
+  const wheelButton = useRef<HTMLButtonElement | null>(null);
+  const align = () => alignSectionView(viewport?.section.cameraForward() ?? [0, 1, 0]);
 
-  const align = () => {
-    alignSectionView(viewport?.section.cameraForward() ?? [0, 1, 0]);
-  };
+  useEffect(() => {
+    const button = wheelButton.current;
+    if (!button) return;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      setSectionRatio(useSectionView.getState().ratio + (event.deltaY < 0 ? 0.01 : -0.01));
+    };
+    button.addEventListener("wheel", onWheel, { passive: false });
+    return () => button.removeEventListener("wheel", onWheel);
+  }, []);
+  useEffect(() => {
+    if (!panelOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setSectionPanelOpen(false);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [panelOpen]);
 
   return (
     <div className="canvas-toolbar" role="toolbar" aria-label="Canvas toolbar">
@@ -30,30 +88,7 @@ export function CanvasToolbar({ viewport }: { viewport: Viewport | null }) {
             </ul>
           </details>
           <div className="section-row">
-            <button
-              type="button"
-              className="button section-button"
-              aria-pressed={ratio !== 0}
-              title="Section view"
-              aria-label="Section view"
-              onClick={() => setSectionPanelOpen(!panelOpen)}
-              onWheel={(event) => {
-                event.preventDefault();
-                setSectionRatio(useSectionView.getState().ratio + (event.deltaY < 0 ? 0.01 : -0.01));
-              }}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                toggleSectionView();
-              }}
-              onMouseDown={(event) => {
-                if (event.button === 1) {
-                  event.preventDefault();
-                  align();
-                }
-              }}
-            >
-              Section view
-            </button>
+            <span>Section view</span>
             <input
               type="range"
               aria-label="Section view slider"
@@ -63,18 +98,7 @@ export function CanvasToolbar({ viewport }: { viewport: Viewport | null }) {
               value={ratio}
               onChange={(event) => setSectionRatio(Number(event.target.value))}
             />
-            <input
-              type="number"
-              aria-label="Section view ratio"
-              min={0}
-              max={1}
-              step={0.01}
-              value={ratio.toFixed(2)}
-              onChange={(event) => {
-                const value = Number(event.target.value);
-                if (Number.isFinite(value)) setSectionRatio(value);
-              }}
-            />
+            <RatioField />
             <button type="button" className="button" onClick={align}>
               Set viewing angle
             </button>
@@ -96,11 +120,8 @@ export function CanvasToolbar({ viewport }: { viewport: Viewport | null }) {
         aria-pressed={ratio !== 0}
         title="Section view"
         aria-label="Section view button"
+        ref={wheelButton}
         onClick={() => setSectionPanelOpen(!panelOpen)}
-        onWheel={(event) => {
-          event.preventDefault();
-          setSectionRatio(useSectionView.getState().ratio + (event.deltaY < 0 ? 0.01 : -0.01));
-        }}
         onContextMenu={(event) => {
           event.preventDefault();
           toggleSectionView();

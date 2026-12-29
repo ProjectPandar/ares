@@ -18,7 +18,6 @@ mod raw_moves;
 mod resident_project;
 mod role_times;
 mod scene;
-mod section;
 mod status;
 mod warnings;
 
@@ -49,7 +48,6 @@ pub use profiles::{
     resolve_default_bed_type, slice_with_profiles_bytes, slice_with_profiles_processed,
 };
 pub use scene::{SceneData, load_scene, scene_from_bytes};
-pub use section::section_caps;
 
 /// Preview facet count for a STEP CAD file (`Step::get_triangle_num`).
 #[wasm_bindgen(js_name = cadTriangleCount)]

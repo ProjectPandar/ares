@@ -392,3 +392,16 @@ export interface MeasureState {
   parallelDistance: number;
   assemblyAction: MeasureAssemblyAction | null;
 }
+
+/** One cut island of a volume by the section plane. */
+export interface SectionIsland {
+  outline: [number, number][];
+  holes: [number, number][][];
+  triangles: [[number, number, number], [number, number, number], [number, number, number]][];
+}
+
+/** Worker-side `MeshClipper::recalculate_triangles` result. */
+export interface SectionCut {
+  matrix: number[];
+  islands: SectionIsland[];
+}

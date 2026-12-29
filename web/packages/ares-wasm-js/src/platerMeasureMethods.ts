@@ -1,8 +1,29 @@
-import type { MeasureFeatureView, MeasureState, PlaterLayout } from "./types.js";
+import type { MeasureFeatureView, MeasureState, PlaterLayout, SectionCut } from "./types.js";
 import { PlaterNozzleCountMethods } from "./platerNozzleCount.js";
 
 /** Measure tool session methods. */
 export class PlaterMeasureMethods extends PlaterNozzleCountMethods {
+  /** Cut a volume cap in the worker; `token` lets a newer plane supersede an older drag step. */
+  async sectionCut(
+    object: number,
+    instance: number,
+    volume: number,
+    normal: [number, number, number],
+    offset: number,
+    token: number,
+  ): Promise<SectionCut | null> {
+    return (await this.request({
+      kind: "platerSectionCut",
+      sessionId: this.sessionId,
+      object,
+      instance,
+      volume,
+      normal,
+      offset,
+      token,
+    })) as SectionCut | null;
+  }
+
   async measureOpen(
     selected: number[],
     useInches: boolean,

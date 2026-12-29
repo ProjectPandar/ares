@@ -25,9 +25,8 @@ import { useColorPainting } from "./useColorPainting";
 import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";
 import { measureTargets } from "./measure/selection";
 import {
-  localPlaneNormal,
-  multiplyMatrix,
   sectionPlaneFor,
+  sectionSceneBounds,
   setSectionNormal,
   setSectionRatio,
   useSectionView,
@@ -343,6 +342,7 @@ export function ViewportView({
 
   const sectionRatio = useSectionView((state) => state.ratio);
   const sectionNormal = useSectionView((state) => state.normal);
+  const sectionToken = useRef(0);
   useEffect(() => {
     if (!viewport) return;
     viewport.section.setWheelHandler((delta) => setSectionRatio(useSectionView.getState().ratio + delta));
@@ -365,47 +365,50 @@ export function ViewportView({
       setSectionNormal(normal);
       return;
     }
-    const bounds = viewport.section.bounds();
+    const bounds =
+      (scene ? sectionSceneBounds(scene, currentPlate) : null) ?? (drawn ? sectionSceneBounds(drawn, 0) : null);
     if (!bounds) {
       viewport.section.setPlane(null);
       return;
     }
     const plane = sectionPlaneFor(normal, sectionRatio, bounds);
     viewport.section.setPlane(plane);
-    viewport.render();
+    const token = ++sectionToken.current;
     let cancelled = false;
     void (async () => {
-      if (!drawn) {
-        if (!cancelled) viewport.section.setCaps([]);
-        return;
-      }
-      const colours = filamentPalette(selection, loaded?.settings ?? null, loaded?.filamentSlots);
-      const caps: { positions: Float32Array; matrix: number[]; color: string }[] = [];
-      for (const object of drawn.objects) {
-        for (const instance of object.instances) {
-          for (const volume of object.volumes) {
-            const start = volume.vertexOffset * 3;
-            const positions = drawn.positions.slice(start, start + volume.vertexCount * 3);
-            const indices = drawn.indices.slice(volume.indexOffset, volume.indexOffset + volume.indexCount);
-            const world = multiplyMatrix(instance.matrix, volume.matrix);
-            const local = localPlaneNormal(normal, world);
-            const output = await slicer.sectionCaps(positions, indices, local, plane.offset);
-            if (cancelled) return;
-            if (output.length < 9) continue;
-            const slot = colours[Math.max(0, volume.effectiveFilament - 1)] ?? colours[0] ?? "#29b2a3";
-            caps.push({ positions: output, matrix: world, color: slot });
+      if (!plater) return;
+      const cuts = [];
+      for (const object of drawn?.objects ?? []) {
+        const objectIndex = scene?.objects.findIndex(({ id }) => id === object.id) ?? -1;
+        if (!scene || objectIndex < 0) continue;
+        for (const [instanceIndex] of object.instances.entries()) {
+          for (const [volumeIndex, volume] of object.volumes.entries()) {
+            if (volume.type !== "ModelPart") continue;
+            const cut = await plater.sectionCut(objectIndex, instanceIndex, volumeIndex, normal, plane.offset, token);
+            if (cancelled || token !== sectionToken.current) return;
+            if (!cut) continue;
+            for (const island of cut.islands) {
+              if (island.triangles.length === 0) continue;
+              const positions = new Float32Array(island.triangles.length * 9);
+              island.triangles.forEach((tri, i) => {
+                positions.set(tri[0], i * 9);
+                positions.set(tri[1], i * 9 + 3);
+                positions.set(tri[2], i * 9 + 6);
+              });
+              cuts.push({ positions });
+            }
           }
         }
       }
       if (!cancelled) {
-        viewport.section.setCaps(caps);
+        viewport.section.setCaps(cuts);
         viewport.render();
       }
     })().catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [viewport, editable, drawn, sectionRatio, sectionNormal, selection, loaded]);
+  }, [viewport, editable, drawn, scene, currentPlate, sectionRatio, sectionNormal, plater]);
 
   const instances = useMemo(() => instancesProbe(scene), [scene]);
 

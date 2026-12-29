@@ -24,7 +24,6 @@ import init, {
   sliceProjectPlateProcessedWithCatalogHandle,
   sliceProjectPlateProcessedWithPlugin,
   sliceWithProfilesProcessed,
-  sectionCaps,
   slice_stl,
 } from "./wasm/ares_wasm.js";
 import { currentProfiles, importArchive } from "./archiveImport.js";
@@ -58,6 +57,7 @@ declare const self: DedicatedWorkerGlobalScope;
 
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
+const sectionTokens = new Map<number, number>();
 const session = (id: number) => sessionFor(id, sessions);
 let clipboard: PlaterClipboard | undefined;
 const platerClipboard = () => (clipboard ??= new PlaterClipboard());
@@ -89,8 +89,19 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [orcaSlicerVersion(), []];
     case "cadTriangleCount":
       return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
-    case "sectionCaps":
-      return [sectionCaps(request.positions, request.indices, request.nx, request.ny, request.nz, request.offset), []];
+    case "platerSectionCut": {
+      const latest = sectionTokens.get(request.sessionId) ?? 0;
+      if (request.token < latest) return [null, []];
+      sectionTokens.set(request.sessionId, request.token);
+      const result = session(request.sessionId).sectionCut(
+        request.object,
+        request.instance,
+        request.volume,
+        Float64Array.from(request.normal),
+        request.offset,
+      );
+      return [JSON.parse(result), []];
+    }
     case "loadScene":
       return sceneResult(loadScene(request.input));
     case "placementScene": {

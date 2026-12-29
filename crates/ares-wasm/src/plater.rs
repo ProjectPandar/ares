@@ -24,6 +24,7 @@ mod layer_height;
 mod layout;
 mod measure;
 mod paint;
+mod section;
 pub use extruder_switch::process_extruder_switch;
 mod nozzle_count;
 pub use nozzle_count::{choose_nozzle_count, printer_nozzle_count};

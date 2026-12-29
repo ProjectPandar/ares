@@ -26,16 +26,11 @@ test("Section view toolbar panel cuts away the camera half, shows a cap and filt
   // Align the plane with the top view's camera (normal +Z) and cut at the bounding box centre.
   await view(page, "Top");
   const before = await canvasData(page);
-  await ratio.fill("0.50");
-  await ratio.press("Enter");
+  await ratio.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("0.50");
+  await page.keyboard.press("Enter");
   await expect(toolbar.getByRole("button", { name: "Section view button" })).toHaveAttribute("aria-pressed", "true");
-  console.log(
-    "SECTION_DATASET",
-    await viewport(page).evaluate(
-      (el) =>
-        `${el.parentElement?.getAttribute("data-section")}|${el.parentElement?.getAttribute("data-section-normal")}|${el.parentElement?.querySelector("canvas")?.getAttribute("data-section")}`,
-    ),
-  );
   await poll(() => canvasData(page)).not.toBe(before);
 
   // A normal aligned with the Front view cuts the cube at y=110; after returning to Top the
@@ -46,6 +41,7 @@ test("Section view toolbar panel cuts away the camera half, shows a cap and filt
   await page.keyboard.press("ControlOrMeta+1");
   await view(page, "Top");
   await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
   const cube = page.getByTestId("object-list").locator('[data-object-id="3"]');
   await expect(cube).toHaveCount(1);
   await clickWorld(page, [140, 108, 5]);
@@ -57,6 +53,8 @@ test("Section view toolbar panel cuts away the camera half, shows a cap and filt
   await page.keyboard.press("ControlOrMeta+3");
   const shot = await canvasData(page);
   expect(shot).not.toBe("");
+  await toolbar.getByRole("button", { name: "Section view button" }).click();
+  await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: "Reset section view" }).click();
   await expect(toolbar.getByRole("button", { name: "Section view button" })).toHaveAttribute("aria-pressed", "false");
 });
