@@ -227,12 +227,9 @@ fn connector_mesh_box_uses_real_shape_and_style_extents() {
         };
         [xy[0], xy[1], xy[2], xy[3], z.0, z.1]
     };
-    let (mut session, state) = open();
-    let rotated = session.cut_plane_set_rotation([0.0, 0.0, 45.0]).unwrap();
-    let r = rotated.rotation;
+    let (mut session, _state) = open();
     let radius = 1.25;
     let height = 3.0;
-    let offset = rotated.instance_offset;
     let mut checked = 0;
     let shapes = [
         Shape::Triangle,
@@ -244,60 +241,96 @@ fn connector_mesh_box_uses_real_shape_and_style_extents() {
         for kind in [Kind::Plug, Kind::Dowel, Kind::Snap] {
             for style in [Style::Prism, Style::Frustum] {
                 let e = extents(kind, style, shape);
-                let mut x_min = f64::INFINITY;
-                let mut x_max = f64::NEG_INFINITY;
-                let mut y_min = f64::INFINITY;
-                let mut y_max = f64::NEG_INFINITY;
-                let mut z_min = f64::INFINITY;
-                let mut z_max = f64::NEG_INFINITY;
-                for index in 0..8 {
-                    let lx = if index & 1 == 0 { e[0] } else { e[1] } * radius;
-                    let ly = if index & 2 == 0 { e[2] } else { e[3] } * radius;
-                    let lz = if index & 4 == 0 { e[4] } else { e[5] } * height;
-                    let x = r[0] * lx + r[3] * ly + r[6] * lz;
-                    let y = r[1] * lx + r[4] * ly + r[7] * lz;
-                    let z = r[2] * lx + r[5] * ly + r[8] * lz;
-                    x_min = x_min.min(x);
-                    x_max = x_max.max(x);
-                    y_min = y_min.min(y);
-                    y_max = y_max.max(y);
-                    z_min = z_min.min(z);
-                    z_max = z_max.max(z);
-                }
-                let bounds = [rotated.bounds_min, rotated.bounds_max];
-                let cases = [
-                    (
-                        "+x",
-                        [bounds[1][0] - x_max, rotated.center[1], rotated.center[2]],
-                        0,
-                    ),
-                    (
-                        "-x",
-                        [bounds[0][0] - x_min, rotated.center[1], rotated.center[2]],
-                        0,
-                    ),
-                    (
-                        "+y",
-                        [rotated.center[0], bounds[1][1] - y_max, rotated.center[2]],
-                        1,
-                    ),
-                    (
-                        "-y",
-                        [rotated.center[0], bounds[0][1] - y_min, rotated.center[2]],
-                        1,
-                    ),
-                    (
-                        "bottom",
-                        [rotated.center[0], rotated.center[1], bounds[0][2] - z_min],
-                        2,
-                    ),
-                    (
-                        "top",
-                        [rotated.center[0], rotated.center[1], bounds[1][2] - z_max],
-                        2,
-                    ),
+                let raw_extents = |r: &[f64; 9]| {
+                    let mut x_min = f64::INFINITY;
+                    let mut x_max = f64::NEG_INFINITY;
+                    let mut y_min = f64::INFINITY;
+                    let mut y_max = f64::NEG_INFINITY;
+                    let mut z_min = f64::INFINITY;
+                    let mut z_max = f64::NEG_INFINITY;
+                    for index in 0..8 {
+                        let lx = if index & 1 == 0 { e[0] } else { e[1] } * radius;
+                        let ly = if index & 2 == 0 { e[2] } else { e[3] } * radius;
+                        let lz = if index & 4 == 0 { e[4] } else { e[5] } * height;
+                        let x = r[0] * lx + r[3] * ly + r[6] * lz;
+                        let y = r[1] * lx + r[4] * ly + r[7] * lz;
+                        let z = r[2] * lx + r[5] * ly + r[8] * lz;
+                        x_min = x_min.min(x);
+                        x_max = x_max.max(x);
+                        y_min = y_min.min(y);
+                        y_max = y_max.max(y);
+                        z_min = z_min.min(z);
+                        z_max = z_max.max(z);
+                    }
+                    [x_min, x_max, y_min, y_max, z_min, z_max]
+                };
+                let directions = [
+                    (0usize, true, "+x"),
+                    (0, false, "-x"),
+                    (1, true, "+y"),
+                    (1, false, "-y"),
+                    (2, true, "bottom"),
+                    (2, false, "top"),
                 ];
-                for (name, base, axis) in cases {
+                for (axis, positive, name) in directions {
+                    let mut chosen = session.cut_plane_set_rotation([0.0, 0.0, 0.0]).unwrap();
+                    let mut chosen_offsets = raw_extents(&chosen.rotation);
+                    if axis < 2 {
+                        let mut best = if positive {
+                            chosen_offsets[axis * 2 + 1]
+                        } else {
+                            -chosen_offsets[axis * 2]
+                        };
+                        for deg in (5..360).step_by(5) {
+                            let state = session
+                                .cut_plane_set_rotation([0.0, 0.0, deg as f64])
+                                .unwrap();
+                            let offsets = raw_extents(&state.rotation);
+                            let extent = if positive {
+                                offsets[axis * 2 + 1]
+                            } else {
+                                -offsets[axis * 2]
+                            };
+                            if extent > best {
+                                best = extent;
+                                chosen = state;
+                                chosen_offsets = offsets;
+                            }
+                        }
+                    }
+                    let r = chosen.rotation;
+                    let offset = chosen.instance_offset;
+                    let bounds = [chosen.bounds_min, chosen.bounds_max];
+                    let extent = chosen_offsets[axis * 2 + usize::from(!positive)];
+                    let base = match axis {
+                        0 => [
+                            if positive {
+                                bounds[1][0] - extent
+                            } else {
+                                bounds[0][0] - extent
+                            },
+                            chosen.center[1],
+                            chosen.center[2],
+                        ],
+                        1 => [
+                            chosen.center[0],
+                            if positive {
+                                bounds[1][1] - extent
+                            } else {
+                                bounds[0][1] - extent
+                            },
+                            chosen.center[2],
+                        ],
+                        _ => [
+                            chosen.center[0],
+                            chosen.center[1],
+                            if positive {
+                                bounds[1][2] - extent
+                            } else {
+                                bounds[0][2] - extent
+                            },
+                        ],
+                    };
                     for (sign, expected_outside) in [(-0.01, false), (0.01, true)] {
                         let mut world = base;
                         world[axis] += sign;
