@@ -64,7 +64,14 @@ test("parts add, Change Type, refusal, undo/redo and saved slicing match OrcaSli
   await objectRow.locator(".object-name").click();
   await objectRow.click({ button: "right" });
   await expect(menu(page)).toBeVisible();
-  for (const label of ["Add Part", "Add Negative Part", "Add Modifier", "Add Support Blocker", "Add Support Enforcer"])
+  for (const label of [
+    "Add Part",
+    "Add Negative Part",
+    "Add Modifier",
+    "Add Support Blocker",
+    "Add Support Enforcer",
+    "Add Precise Seam",
+  ])
     await expect(menu(page).getByRole("menuitem", { name: label, exact: true })).toBeVisible();
 
   await addVolume(page, "Add Part", "Cube", ["8", "9", "10"]);
@@ -123,7 +130,21 @@ test("parts add, Change Type, refusal, undo/redo and saved slicing match OrcaSli
     .poll(types)
     .toEqual(["ModelPart", "NegativeVolume", "ParameterModifier", "SupportBlocker", "SupportEnforcer"]);
 
+  // A no-op and a refusal keep the redo entry: undo first, then ask the core before snapshotting.
+  await page.keyboard.press("Control+z");
+  await expect.poll(types).toEqual(["ModelPart", "ModelPart", "NegativeVolume", "ParameterModifier", "SupportBlocker"]);
+  await addedRow.click({ button: "right" });
+  const noopChange = await openSubmenu(page, "Change Type");
+  await noopChange.getByRole("menuitemcheckbox", { name: "Part", exact: true }).click();
+  await expect(noopChange).toHaveCount(0);
+  await page.keyboard.press("Control+Shift+z");
+  await expect
+    .poll(types)
+    .toEqual(["ModelPart", "NegativeVolume", "ParameterModifier", "SupportBlocker", "SupportEnforcer"]);
+
   // Change Type of the base part to Negative Part: last solid part refusal.
+  await page.keyboard.press("Control+z");
+  await expect.poll(types).toEqual(["ModelPart", "ModelPart", "NegativeVolume", "ParameterModifier", "SupportBlocker"]);
   const baseRow = partRows.filter({ hasText: "cube10.stl" }).first();
   await baseRow.click({ button: "right" });
   const refused = await openSubmenu(page, "Change Type");
@@ -132,6 +153,8 @@ test("parts add, Change Type, refusal, undo/redo and saved slicing match OrcaSli
   await expect(alert).toContainText("The type of the last solid object part cannot be changed.");
   await alert.getByRole("button", { name: "OK", exact: true }).click();
   await expect(alert).toHaveCount(0);
+  await expect.poll(types).toEqual(["ModelPart", "ModelPart", "NegativeVolume", "ParameterModifier", "SupportBlocker"]);
+  await page.keyboard.press("Control+Shift+z");
   await expect
     .poll(types)
     .toEqual(["ModelPart", "NegativeVolume", "ParameterModifier", "SupportBlocker", "SupportEnforcer"]);

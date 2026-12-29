@@ -14,15 +14,18 @@ const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/plater-add-primitive/", import.meta.url));
 const FIXTURE = "tests/parity/custom-gcode-overview/two-plates.3mf";
 
-const addButton = (page: Page) =>
-  page.getByRole("toolbar", { name: "Main toolbar" }).getByRole("button", { name: "Add", exact: true });
-const addMenu = (page: Page) => page.getByRole("menu", { name: "Add", exact: true });
 const primitiveMenu = (page: Page) => page.getByRole("menu", { name: "Add Primitive", exact: true });
 const objectList = (page: Page) => page.getByTestId("object-list");
 
+async function openDefaultMenu(page: Page) {
+  const box = (await shownTab(page).getByTestId("viewport").locator("canvas").boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.25, { button: "right" });
+  return page.getByRole("menu", { name: "Default menu", exact: true });
+}
+
 async function openPrimitiveSubmenu(page: Page, name: string) {
-  await addButton(page).click();
-  await addMenu(page).getByRole("menuitem", { name: "Add Primitive", exact: true }).click();
+  const defaultMenu = await openDefaultMenu(page);
+  await defaultMenu.getByRole("menuitem", { name: "Add Primitive", exact: true }).click();
   await primitiveMenu(page).getByRole("menuitem", { name, exact: true }).click();
 }
 
@@ -70,15 +73,24 @@ test("Add Primitive adds the six shapes, persists dialog defaults and matches Or
   await expect(coneDialog).toHaveCount(0);
   await expect(page.getByTestId("object-count")).toHaveText("1");
 
-  // Toolbar Add > Add Primitive > Cube: dialog fields, limits, uniform scale and saved default.
+  // Default menu Add Primitive > Disc: double_to_string defaults keep 0.2.
+  await openPrimitiveSubmenu(page, "Disc");
+  const discDialog = page.getByRole("dialog", { name: "Disc", exact: true });
+  await expect(discDialog).toBeVisible();
+  await expect(field(discDialog, "Diameter")).toHaveValue("22");
+  await expect(field(discDialog, "Height")).toHaveValue("0.2");
+  await discDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(discDialog).toHaveCount(0);
+
+  // Default menu Add Primitive > Cube: dialog fields, limits, uniform scale and saved default.
   await openPrimitiveSubmenu(page, "Cube");
   const cubeDialog = page.getByRole("dialog", { name: "Cube", exact: true });
   await expect(cubeDialog).toBeVisible();
   const field = (dialog: ReturnType<Page["getByRole"]>, name: string) =>
     dialog.getByRole("textbox", { name, exact: true });
-  await expect(field(cubeDialog, "X")).toHaveValue("22.00");
-  await expect(field(cubeDialog, "Y")).toHaveValue("22.00");
-  await expect(field(cubeDialog, "Z")).toHaveValue("22.00");
+  await expect(field(cubeDialog, "X")).toHaveValue("22");
+  await expect(field(cubeDialog, "Y")).toHaveValue("22");
+  await expect(field(cubeDialog, "Z")).toHaveValue("22");
   await field(cubeDialog, "X").fill("0");
   await cubeDialog.getByRole("button", { name: "OK", exact: true }).click();
   await expect(cubeDialog.getByRole("alert")).toHaveText("The size must be greater than zero");
@@ -87,8 +99,8 @@ test("Add Primitive adds the six shapes, persists dialog defaults and matches Or
   await expect(cubeDialog.getByRole("alert")).toHaveText("Invalid numeric input.");
   await cubeDialog.getByRole("checkbox", { name: "Uniform scale", exact: true }).check();
   await field(cubeDialog, "X").fill("11");
-  await expect(field(cubeDialog, "Y")).toHaveValue("11.00");
-  await expect(field(cubeDialog, "Z")).toHaveValue("11.00");
+  await expect(field(cubeDialog, "Y")).toHaveValue("11");
+  await expect(field(cubeDialog, "Z")).toHaveValue("11");
   await cubeDialog.getByRole("checkbox", { name: "Uniform scale", exact: true }).uncheck();
   await field(cubeDialog, "Y").fill("12");
   await field(cubeDialog, "Z").fill("13");
@@ -117,8 +129,8 @@ test("Add Primitive adds the six shapes, persists dialog defaults and matches Or
   await openPrimitiveSubmenu(page, "Cylinder");
   const cylinderDialog = page.getByRole("dialog", { name: "Cylinder", exact: true });
   await expect(cylinderDialog).toBeVisible();
-  await expect(field(cylinderDialog, "Diameter")).toHaveValue("22.00");
-  await expect(field(cylinderDialog, "Height")).toHaveValue("22.00");
+  await expect(field(cylinderDialog, "Diameter")).toHaveValue("22");
+  await expect(field(cylinderDialog, "Height")).toHaveValue("22");
   await field(cylinderDialog, "Diameter").fill("4");
   await field(cylinderDialog, "Height").fill("4");
   await cylinderDialog.getByRole("button", { name: "OK", exact: true }).click();
@@ -130,7 +142,7 @@ test("Add Primitive adds the six shapes, persists dialog defaults and matches Or
   await openPrimitiveSubmenu(page, "Sphere");
   const sphereDialog = page.getByRole("dialog", { name: "Sphere", exact: true });
   await expect(sphereDialog).toBeVisible();
-  await expect(field(sphereDialog, "Diameter")).toHaveValue("22.00");
+  await expect(field(sphereDialog, "Diameter")).toHaveValue("22");
   await field(sphereDialog, "Diameter").fill("6");
   await sphereDialog.getByRole("checkbox", { name: "Save these settings as default", exact: true }).check();
   await sphereDialog.getByRole("checkbox", { name: "Don't show again", exact: true }).check();
@@ -204,7 +216,7 @@ test("Add Primitive adds the six shapes, persists dialog defaults and matches Or
         fixture: FIXTURE,
         edits: [
           "default menu Add Primitive Cone cancel",
-          "toolbar Add Primitive Cube 11 12 13 saved default",
+          "default menu Add Primitive Cube 11 12 13 saved default",
           "Cylinder small size",
           "Sphere saved default and Don't show again",
           "hidden Sphere dialog reuses saved default",
