@@ -54,6 +54,45 @@ pub(crate) fn collect_object_filaments(
         .collect()
 }
 
+/// `Print::append_painted_everywhere_extruders` (`Print.cpp:2068-2084`):
+/// when painting covers every facet and no band cut is active, the object
+/// prints only its painted filaments (zero-based slots).
+pub(crate) fn painted_everywhere_filaments(
+    source: &ProjectObject,
+    object: &crate::ObjectOptions,
+) -> Option<Vec<usize>> {
+    if !(object.interlocking_beam.0
+        || (object.mmu_segmented_region_max_width.0 == 0.0
+            && object.mmu_segmented_region_interlocking_depth.0 == 0.0))
+    {
+        return None;
+    }
+    if !source.volumes().iter().all(|volume| {
+        volume.volume_type() != crate::ProjectVolumeType::ModelPart
+            || volume.is_mm_painted_everywhere()
+    }) {
+        return None;
+    }
+    let mut filaments = Vec::new();
+    for volume in source
+        .volumes()
+        .iter()
+        .filter(|volume| volume.volume_type() == crate::ProjectVolumeType::ModelPart)
+    {
+        let states = volume.mesh().mmu_segmentation_facets.used_states();
+        filaments.extend(
+            states
+                .iter()
+                .enumerate()
+                .skip(1)
+                .filter_map(|(state, &used)| used.then_some(state - 1)),
+        );
+    }
+    filaments.sort_unstable();
+    filaments.dedup();
+    Some(filaments)
+}
+
 /// `PrintObject::printing_extruders` (**C**, `PrintObject.cpp:4586-4602`).
 pub(crate) fn printing_filaments(
     source: &ProjectObject,
