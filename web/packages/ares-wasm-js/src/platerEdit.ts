@@ -1,5 +1,7 @@
 import type { PlaterEdit, RequestBody, WorkerRequest } from "./protocol.js";
+import type { ModelFileRequest } from "./primitiveProtocol.js";
 import type { PlaterClipboard, PlaterSession, PlaterSnapshot } from "./wasm/ares_wasm.js";
+import { handleModelFile } from "./modelFileWorker.js";
 import { dropPlateViewer, dropPlateViewers } from "./workerViewer.js";
 
 /** Applies one `platerEdit` request to its session. */
@@ -339,11 +341,20 @@ type MiscRequest = Extract<
   }
 >;
 
+type MiscRequestWithModel = MiscRequest | ModelFileRequest;
+
 /** Primitive add/change-type, arrange settings and undo snapshot requests. */
 export function handlePlaterMisc(
-  request: MiscRequest,
+  request: MiscRequestWithModel,
   sessions: Map<number, PlaterSession>,
 ): [unknown, Transferable[]] {
+  if (
+    request.kind === "readModelFile" ||
+    request.kind === "dropModelFile" ||
+    request.kind === "platerAddModelFile" ||
+    request.kind === "platerLoadPartFile"
+  )
+    return handleModelFile(request, sessions);
   if (request.kind === "platerPrimitiveSizeFields" || request.kind === "platerSetPartType")
     return handlePlaterPrimitive(request, sessions);
   if (request.kind === "platerArrangeSettings" || request.kind === "platerShownArrangeSettings")

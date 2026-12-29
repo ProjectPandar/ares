@@ -51,22 +51,18 @@ import {
   processedResult,
   replaceViewer,
 } from "./workerViewer.js";
-
 declare const self: DedicatedWorkerGlobalScope;
-
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
 const session = (id: number) => sessionFor(id, sessions);
 let clipboard: PlaterClipboard | undefined;
 const platerClipboard = () => (clipboard ??= new PlaterClipboard());
 let jsRunnerUrl: string | undefined;
-
 /** Posts each slicing status of request `id` to the client before the request's response. */
 function reportStatus(id: number) {
   return (percent: number, text: string) =>
     self.postMessage({ id, status: { percent, text } } satisfies WorkerResponse);
 }
-
 async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]> {
   switch (request.kind) {
     case "init":
@@ -86,7 +82,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "cadTriangleCount":
       return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
     case "loadScene":
-      return sceneResult(loadScene(request.input));
+      return sceneResult(loadScene(request.input, request.filename));
     case "placementScene": {
       const { input, filename, catalog, selection, options } = request;
       return sceneResult(placementScene(input, filename, catalogHandleFor(catalog, catalogs), selection, options));
@@ -221,6 +217,10 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return handlePlaterEdit(request, sessions, platerClipboard);
     case "platerPrimitiveSizeFields":
     case "platerSetPartType":
+    case "readModelFile":
+    case "dropModelFile":
+    case "platerAddModelFile":
+    case "platerLoadPartFile":
     case "platerTakeSnapshot":
     case "platerLoadSnapshot":
     case "platerDropSnapshots":

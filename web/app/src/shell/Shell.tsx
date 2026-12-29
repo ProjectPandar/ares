@@ -28,6 +28,7 @@ import { StepMeshDialog } from "./StepMeshDialog";
 import { PartMessageDialog } from "./PartMessageDialog";
 import { PrimitiveMessageDialog } from "./PrimitiveMessageDialog";
 import { PrimitiveSizeDialog } from "./PrimitiveSizeDialog";
+import { ModelFileQuestionDialog } from "./ModelFileQuestionDialog";
 import { ThreeMfImportDialog } from "./ThreeMfImportDialog";
 import { TabBar, TitleBar } from "./TopBar";
 
@@ -195,6 +196,7 @@ export function Shell() {
       <PrimitiveSizeDialog />
       <PrimitiveMessageDialog />
       <PartMessageDialog />
+      <ModelFileQuestionDialog />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
       {(cloudDialog === "sign-in" || cloudDialog === "sign-in-to-send") && (
         <CloudSignInDialog

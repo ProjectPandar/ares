@@ -9,6 +9,7 @@ import type {
   CompatiblePresets,
   DirectProjectSliceOptions,
   GuideModel,
+  ModelFileInfo,
   OptionMap,
   ParsedPresetBundle,
   ProfileSelection,
@@ -67,8 +68,18 @@ export class AresSlicer extends ConfigMethods {
   }
 
   /** Loads a 3MF project or STL model into plater scene data. */
-  loadScene(input: Uint8Array): Promise<Scene> {
-    return this.#client.call({ kind: "loadScene", input: input.slice() });
+  loadScene(input: Uint8Array, filename = ""): Promise<Scene> {
+    return this.#client.call({ kind: "loadScene", input: input.slice(), filename });
+  }
+
+  /** Parses one named model file once and returns its handle and typed metadata. */
+  readModelFile(input: Uint8Array, filename: string): Promise<{ handleId: number; info: ModelFileInfo }> {
+    return this.#client.call({ kind: "readModelFile", input: input.slice(), filename });
+  }
+
+  /** Releases a model-file handle that was not finished. */
+  dropModelFile(handleId: number): Promise<void> {
+    return this.#client.call({ kind: "dropModelFile", handleId });
   }
 
   /**

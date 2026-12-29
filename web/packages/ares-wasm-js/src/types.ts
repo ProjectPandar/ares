@@ -326,3 +326,21 @@ export interface ProfileSliceOptions {
    */
   placement?: "none" | "center";
 }
+
+/** Named model-file metadata from `read_model_file` (`ModelFileInfo`). */
+export interface ModelFileInfo {
+  format: "stl" | "oltp" | "obj" | "amf" | "drc";
+  objectNames: string[];
+  useInches: boolean;
+  zeroVolumeRemoved: number;
+  unitHint: "meters" | "inches" | null;
+  multipart: boolean;
+  colorsDropped: boolean;
+  mustNotCenter: boolean;
+}
+
+/** Scripted answers for the model-file unit/multipart questions. */
+export interface ModelFileDecisions {
+  unitScale?: "meters" | "inches" | "none";
+  mergeMultipart: boolean;
+}

@@ -1,7 +1,7 @@
 import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { ClipboardEdit } from "./clipboardProtocol.js";
 import type { CutEdit } from "./cutProtocol.js";
-import type { PrimitiveEdit, SetPartTypeRequest } from "./primitiveProtocol.js";
+import type { ModelFileRequest, PrimitiveEdit, SetPartTypeRequest } from "./primitiveProtocol.js";
 import type { DropEdit } from "./dropProtocol.js";
 import type { PlateTicks } from "./layerTicks.js";
 import type { PaintPress } from "./platerPaint.js";
@@ -88,7 +88,7 @@ export type WorkerRequest =
   | { id: number; kind: "resolveDefaultBedType"; hint: string; modelId: string }
   | { id: number; kind: "orcaSlicerVersion" }
   | { id: number; kind: "cadTriangleCount"; input: Uint8Array; linearDeflection?: number; angleDeflection?: number }
-  | { id: number; kind: "loadScene"; input: Uint8Array }
+  | { id: number; kind: "loadScene"; input: Uint8Array; filename: string }
   | {
       id: number;
       kind: "sliceProject";
@@ -268,6 +268,7 @@ export type WorkerRequest =
   | { id: number; kind: "platerScene"; sessionId: number }
   | { id: number; kind: "platerPrimitiveSizeFields"; sessionId: number; shape: PrimitiveShape }
   | SetPartTypeRequest
+  | ModelFileRequest
   | { id: number; kind: "platerLayOnFacePlanes"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
   | { id: number; kind: "platerPlateTicks"; sessionId: number; plate: number }
