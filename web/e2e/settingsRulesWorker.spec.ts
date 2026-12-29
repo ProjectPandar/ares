@@ -77,7 +77,8 @@ async function installFaults(page: Page, initial: Fault["mode"] = null) {
             return;
           }
         }
-        return super.postMessage(message, ...(rest as Transferable[]));
+        const [transfer] = rest as [Transferable[]?];
+        return transfer === undefined ? super.postMessage(message) : super.postMessage(message, transfer);
       }
     };
   }, initial);
