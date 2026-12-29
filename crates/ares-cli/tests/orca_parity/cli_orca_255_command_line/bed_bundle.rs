@@ -95,7 +95,7 @@ fn default_bed_type_uses_only_data_folder_vendors() {
     );
 }
 
-fn flatten_machine(profiles: &std::path::Path, name: &str) -> serde_json::Value {
+pub(super) fn flatten_machine(profiles: &std::path::Path, name: &str) -> serde_json::Value {
     fn find(dir: &std::path::Path, name: &str) -> Option<serde_json::Value> {
         for entry in fs::read_dir(dir).unwrap().flatten() {
             let path = entry.path();
