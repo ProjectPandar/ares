@@ -12,8 +12,9 @@ use std::collections::VecDeque;
 const EPSILON: f64 = 1e-4;
 
 fn overhang_limit(highlight_by_angle_deg: f32) -> Option<f32> {
-    (highlight_by_angle_deg > 0.0)
-        .then(|| -((std::f64::consts::PI * f64::from(highlight_by_angle_deg) / 180.0).cos() as f32))
+    (highlight_by_angle_deg > 0.0).then(|| {
+        -crate::scalar_math::sincosf::cos(std::f32::consts::PI * highlight_by_angle_deg / 180.0)
+    })
 }
 
 impl Selector {
@@ -231,7 +232,7 @@ impl Selector {
     /// state-independent connected faces within `seed_fill_angle`, with optional overhang filter.
     fn seed_fill_select(
         &self,
-        (root, _hit): (usize, [f32; 3]),
+        root: usize,
         (seed_fill_angle, highlight_by_angle_deg, trafo_no_translate, up_direction): (
             f32,
             f32,
@@ -245,8 +246,9 @@ impl Selector {
             overhang_limit(highlight_by_angle_deg),
             up_direction,
         );
-        let facet_angle_limit =
-            (std::f64::consts::PI * f64::from(seed_fill_angle) / 180.0).cos() - EPSILON;
+        let facet_angle_limit = f64::from(crate::scalar_math::sincosf::cos(
+            std::f32::consts::PI * seed_fill_angle / 180.0_f32,
+        )) - EPSILON;
         let mut visited = vec![false; self.triangles.len()];
         let mut queue = VecDeque::from([root]);
         while let Some(current) = queue.pop_front() {
@@ -278,7 +280,7 @@ impl Selector {
     /// Smart-fill press: select the angle-connected faces and apply `state`.
     pub(crate) fn paint_smart_fill(
         &mut self,
-        (root, _hit): (usize, [f32; 3]),
+        root: usize,
         (seed_fill_angle, state, highlight_by_angle_deg, trafo_no_translate, up_direction): (
             f32,
             u8,
@@ -288,7 +290,7 @@ impl Selector {
         ),
     ) {
         let selected = self.seed_fill_select(
-            (root, _hit),
+            root,
             (
                 seed_fill_angle,
                 highlight_by_angle_deg,
@@ -309,7 +311,7 @@ impl Selector {
     /// Brush press with Circle/Sphere/Capsule cursor.
     pub(crate) fn paint_patch_cursor(
         &mut self,
-        (root, _hit): (usize, [f32; 3]),
+        root: usize,
         cursor: &dyn SelectionCursor,
         (state, highlight_by_angle_deg, trafo_no_translate, up_direction): (
             u8,

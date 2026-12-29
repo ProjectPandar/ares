@@ -1,5 +1,6 @@
 import type { SceneObject } from "@ares-slicer/wasm";
 import { useEffect, useId } from "react";
+import { applyGapFill, useGapFill } from "../state/gapFill";
 import { eraseAllSupport, type SupportTool, useSupportBrush } from "../state/supportPainting";
 import { useApp } from "../state/store";
 import { tabValues } from "../state/typedSettings";
@@ -9,7 +10,7 @@ const TOOLS: [name: string, tool?: SupportTool][] = [
   ["Circle", "circle"],
   ["Sphere", "sphere"],
   ["Fill", "fill"],
-  ["Gap Fill"],
+  ["Gap Fill", "gapFill"],
 ];
 
 /** GLGizmoFdmSupports' window (GLGizmoFdmSupports.cpp:205-491): tools, overhang filter, highlight and Erase all. */
@@ -25,21 +26,24 @@ export function SupportPaintingPanel({ object, onClose }: { object: SceneObject;
   const supportType = String(option("support_type") ?? "");
   const autoSupport = supportEnabled && (supportType.endsWith("(auto)") || supportType === "auto");
   const threshold = autoSupport ? Number(option("support_threshold_angle") ?? 0) : 0;
+  useEffect(() => {
+    void useApp
+      .getState()
+      .plater?.beginPaintTool(object.id, "support")
+      .catch(() => undefined);
+    return () => {
+      void useApp
+        .getState()
+        .plater?.closePaintTool(object.id, "support")
+        .catch(() => undefined);
+    };
+  }, [object.id]);
   const titleId = useId();
   const brush = useSupportBrush();
-  useEffect(
-    () =>
-      useSupportBrush.setState({
-        tool: "circle",
-        radius: 1,
-        smartFillAngle: 30,
-        overhangOnly: false,
-        highlightAngle: Number.isFinite(threshold) ? threshold : 0,
-        verticalOnly: false,
-        horizontalOnly: false,
-      }),
-    [threshold],
-  );
+  const gapArea = useGapFill((state) => state.gapArea);
+  // `on_set_state(On)` resets the highlight angle to the support threshold once when the tool opens.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => useSupportBrush.setState({ highlightAngle: Number.isFinite(threshold) ? threshold : 0 }), []);
   return (
     <section className="popup color-painting support-painting" aria-labelledby={titleId}>
       <header className="dialog-header">
@@ -134,14 +138,30 @@ export function SupportPaintingPanel({ object, onClose }: { object: SceneObject;
             <span>{Math.round(brush.smartFillAngle)}°</span>
           </label>
         )}
-        <label className="paint-check">
-          <input
-            type="checkbox"
-            checked={brush.overhangOnly}
-            onChange={(event) => useSupportBrush.setState({ overhangOnly: event.target.checked })}
-          />
-          On highlighted overhangs only
-        </label>
+        {brush.tool === "gapFill" && (
+          <label className="paint-slider">
+            <span>Gap area</span>
+            <input
+              type="range"
+              min="0"
+              max="5"
+              step="0.2"
+              value={gapArea}
+              onChange={(event) => useGapFill.setState({ gapArea: Number(event.target.value) })}
+            />
+            <span>{gapArea.toFixed(2)}</span>
+          </label>
+        )}
+        {brush.tool !== "gapFill" && (
+          <label className="paint-check">
+            <input
+              type="checkbox"
+              checked={brush.overhangOnly}
+              onChange={(event) => useSupportBrush.setState({ overhangOnly: event.target.checked })}
+            />
+            On highlighted overhangs only
+          </label>
+        )}
         <label className="paint-slider">
           <span>Highlight overhangs</span>
           <input
@@ -155,6 +175,16 @@ export function SupportPaintingPanel({ object, onClose }: { object: SceneObject;
           <span>{Math.round(brush.highlightAngle)}°</span>
         </label>
         <div className="paint-actions">
+          {brush.tool === "gapFill" && (
+            <button
+              type="button"
+              className="button"
+              disabled={slicing}
+              onClick={() => void applyGapFill(object.id, "support")}
+            >
+              Apply
+            </button>
+          )}
           <button
             type="button"
             className="button"

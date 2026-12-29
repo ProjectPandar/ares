@@ -2,8 +2,8 @@
 //! Capsule2D/Capsule3D drag cursors, with overhang normal transforms.
 
 use super::brush_geometry::{
-    add, inverse_transpose, is_circle_pointer_inside_triangle, scale_factors,
-    test_line_inside_capsule, test_line_inside_sphere, transform_point,
+    add, float_inverse_transpose, is_circle_pointer_inside_triangle, test_line_inside_capsule,
+    test_line_inside_sphere, transform_point,
 };
 use super::cursor::TriangleCursor;
 use super::{Triangle, Vector, cross, dot, normalized, squared_norm, sub};
@@ -37,13 +37,18 @@ impl BrushCursor {
         radius_world: f32,
         trafo: Transform3d,
     ) -> Self {
-        let factors = scale_factors(trafo);
+        let factors = crate::plater::transformation::scaling_factor(trafo);
         let uniform =
             (factors[0] - factors[1]).abs() < 1e-4 && (factors[1] - factors[2]).abs() < 1e-4;
-        let (source, radius) = if uniform {
-            (camera, radius_world / factors[0] as f32)
+        let (source, radius, radius_sqr) = if uniform {
+            let quotient = f64::from(radius_world) / factors[0];
+            (camera, quotient as f32, (quotient * quotient) as f32)
         } else {
-            (transform_point(trafo, camera), radius_world)
+            (
+                transform_point(trafo, camera),
+                radius_world,
+                radius_world * radius_world,
+            )
         };
         let center = if uniform {
             center
@@ -54,7 +59,7 @@ impl BrushCursor {
         let trafo_normal = if uniform {
             [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
         } else {
-            inverse_transpose(trafo)
+            float_inverse_transpose(trafo)
         };
         Self {
             kind,
@@ -62,7 +67,7 @@ impl BrushCursor {
             second_center: center,
             dir,
             radius,
-            radius_sqr: radius * radius,
+            radius_sqr,
             uniform_scaling: uniform,
             trafo,
             trafo_normal,
@@ -76,13 +81,18 @@ impl BrushCursor {
         radius_world: f32,
         trafo: Transform3d,
     ) -> Self {
-        let factors = scale_factors(trafo);
+        let factors = crate::plater::transformation::scaling_factor(trafo);
         let uniform =
             (factors[0] - factors[1]).abs() < 1e-4 && (factors[1] - factors[2]).abs() < 1e-4;
-        let (source, radius) = if uniform {
-            (camera, radius_world / factors[0] as f32)
+        let (source, radius, radius_sqr) = if uniform {
+            let quotient = f64::from(radius_world) / factors[0];
+            (camera, quotient as f32, (quotient * quotient) as f32)
         } else {
-            (transform_point(trafo, camera), radius_world)
+            (
+                transform_point(trafo, camera),
+                radius_world,
+                radius_world * radius_world,
+            )
         };
         let (first_center, second_center) = if uniform {
             (first_center, second_center)
@@ -96,7 +106,7 @@ impl BrushCursor {
         let trafo_normal = if uniform {
             [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
         } else {
-            inverse_transpose(trafo)
+            float_inverse_transpose(trafo)
         };
         Self {
             kind,
@@ -104,7 +114,7 @@ impl BrushCursor {
             second_center,
             dir,
             radius,
-            radius_sqr: radius * radius,
+            radius_sqr,
             uniform_scaling: uniform,
             trafo,
             trafo_normal,

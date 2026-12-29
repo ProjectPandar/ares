@@ -7,6 +7,7 @@ mod brush_geometry;
 mod cursor;
 mod neighbors;
 mod paint;
+mod patch;
 mod remap;
 mod select;
 mod split;
@@ -310,6 +311,38 @@ impl Selector {
             vertices,
             triangles,
         }
+    }
+}
+
+impl Selector {
+    /// Painted leaves of states 1..=max_state grouped by state, for the viewport overlay; NONE leaves are drawn by
+    /// the part's own mesh, so only painted leaves are emitted. One reachable-tree walk, no state-0 output.
+    pub(crate) fn painted_facets(&self, max_state: u8) -> (Vec<u32>, Vec<f32>) {
+        let mut counts = vec![0u32; usize::from(max_state) + 1];
+        let mut buckets = vec![Vec::new(); usize::from(max_state) + 1];
+        let mut stack: Vec<usize> = (0..self.face_neighbors.len()).collect();
+        while let Some(index) = stack.pop() {
+            let triangle = self.triangles[index];
+            let splits = triangle.splits();
+            if splits != 0 {
+                stack.extend(&triangle.children[..=splits]);
+                continue;
+            }
+            if triangle.state == 0 || triangle.state > max_state {
+                continue;
+            }
+            let state = usize::from(triangle.state);
+            counts[state] += 1;
+            for vertex in triangle.vertices {
+                let point = self.vertices[vertex as usize];
+                buckets[state].extend_from_slice(&point);
+            }
+        }
+        let mut positions = Vec::with_capacity(buckets.iter().map(Vec::len).sum());
+        for bucket in buckets {
+            positions.extend(bucket);
+        }
+        (counts, positions)
     }
 }
 

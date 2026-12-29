@@ -3,7 +3,6 @@ import type { ClipboardEdit } from "./clipboardProtocol.js";
 import type { CutEdit } from "./cutProtocol.js";
 import type { DropEdit } from "./dropProtocol.js";
 import type { PlateTicks } from "./layerTicks.js";
-import type { PaintPress } from "./platerPaint.js";
 import type { ArrangeSettings, CoordinateType, FilamentTarget, InstanceKey, PaintChannel, ScaleEdit } from "./types.js";
 import type { PlaterAlignEdit } from "./alignProtocol.js";
 
@@ -28,7 +27,10 @@ export type PlaterEdit =
   | { op: "resetObjectOptions"; object: number }
   | { op: "setFilamentCell"; target: FilamentTarget; slot: number; count: number }
   | { op: "remapFilaments"; object: number; targets: readonly number[] }
-  | { op: "paintFacets"; object: number; volume: number; channel: PaintChannel; press: PaintPress }
+  | { op: "beginPaintTool"; object: number; channel: PaintChannel }
+  | { op: "releasePaint"; object: number; volume: number; channel: PaintChannel }
+  | { op: "closePaintTool"; object: number; channel: PaintChannel }
+  | { op: "gapFill"; object: number; channel: PaintChannel; gapArea: number }
   | { op: "erasePaint"; object: number; channel: PaintChannel }
   | { op: "editFilamentSlots"; edit: FilamentSlotEdit }
   | { op: "addPlate" }

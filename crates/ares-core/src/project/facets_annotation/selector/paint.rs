@@ -86,7 +86,7 @@ impl Selector {
     }
 
     /// `precompute_all_neighbors` (:442-485), with each triangle's source mesh triangle.
-    fn all_neighbors(&self) -> (Vec<Neighbors>, Vec<Neighbors>, Vec<usize>) {
+    pub(super) fn all_neighbors(&self) -> (Vec<Neighbors>, Vec<Neighbors>, Vec<usize>) {
         let count = self.triangles.len();
         let mut neighbors = vec![[None; 3]; count];
         let mut propagated = vec![[None; 3]; count];
@@ -131,7 +131,12 @@ impl Selector {
     }
 
     /// `append_touching_subtriangles` (:487-508): the leaves of `neighbor` along its whole edge `a`-`b`.
-    fn append_touching(&self, neighbor: Option<usize>, (a, b): (u32, u32), out: &mut Vec<usize>) {
+    pub(super) fn append_touching(
+        &self,
+        neighbor: Option<usize>,
+        (a, b): (u32, u32),
+        out: &mut Vec<usize>,
+    ) {
         let Some(index) = neighbor else {
             return;
         };
@@ -165,7 +170,9 @@ impl Selector {
             selected[start] = true;
             return selected;
         };
-        let limit = f64::from((std::f32::consts::PI * angle / 180.).cos()) - EPSILON;
+        let limit = f64::from(crate::scalar_math::sincosf::cos(
+            std::f32::consts::PI * angle / 180.0_f32,
+        )) - EPSILON;
         let (neighbors, propagated, source) = self.all_neighbors();
         let normals: Vec<_> = (0..self.face_neighbors.len())
             .map(|root| normal(self.corners(self.triangles[root])))
