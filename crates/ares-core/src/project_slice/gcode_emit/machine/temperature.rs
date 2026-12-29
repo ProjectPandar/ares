@@ -181,25 +181,35 @@ fn chamber_settings(
     used_extruders: &[usize],
 ) -> (bool, i32) {
     let filament = &traversal.resolved.views.full.filament.print;
-    used_extruders
-        .iter()
-        .copied()
-        .fold((false, 0), |(active, maximum), index| {
-            let enabled = filament
-                .activate_chamber_temp_control
-                .0
-                .get(index)
-                .or_else(|| filament.activate_chamber_temp_control.0.first())
-                .is_some_and(|value| value.0);
-            (
-                active || enabled,
-                maximum.max(filament_int(
-                    &filament.chamber_temperature,
-                    index,
-                    "chamber_temperature",
-                )),
-            )
-        })
+    let supported = traversal
+        .resolved
+        .views
+        .full
+        .printer
+        .gcode
+        .support_chamber_temp_control
+        .0;
+    let (active, maximum) =
+        used_extruders
+            .iter()
+            .copied()
+            .fold((false, 0), |(active, maximum), index| {
+                let enabled = filament
+                    .activate_chamber_temp_control
+                    .0
+                    .get(index)
+                    .or_else(|| filament.activate_chamber_temp_control.0.first())
+                    .is_some_and(|value| value.0);
+                (
+                    active || enabled,
+                    maximum.max(filament_int(
+                        &filament.chamber_temperature,
+                        index,
+                        "chamber_temperature",
+                    )),
+                )
+            });
+    (active && supported, maximum)
 }
 
 pub(super) fn registered_int_default(key: &str) -> i32 {

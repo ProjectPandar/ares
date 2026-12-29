@@ -14,7 +14,6 @@ use crate::project_slice::perimeters::classic::traversal::types::PreparedPostCla
 #[derive(Clone, Default)]
 struct EstimatorHistory {
     previous: Option<usize>,
-    last_prepared: Option<usize>,
 }
 
 pub(super) struct EntryBuilder<'a> {
@@ -64,7 +63,6 @@ impl<'a> EntryBuilder<'a> {
         &mut self,
         entries: &[LayerToPrint],
         objects: &[Vec<OrderedExtrusionLayer>],
-        nozzle: usize,
     ) {
         let overhang_fan = self
             .traversal
@@ -105,11 +103,13 @@ impl<'a> EntryBuilder<'a> {
                         || usage.top
                         || usage.bottom
                         || usage.infill)
-                        && (overhang_fan || region.options.enable_overhang_speed.get_at(nozzle))
+                        && (overhang_fan || region.options.enable_overhang_speed.any_enabled())
                 });
             if prepares {
-                let history = &mut self.estimator_history[object_index];
-                history.previous = history.last_prepared.replace(layer_index);
+                // `ExtrusionProcessor.hpp:528-536 (v2.5.5)`: measure against
+                // the layer below, not the last layer that happened to be
+                // prepared (process_layer skips overhang-disabled layers).
+                self.estimator_history[object_index].previous = layer_index.checked_sub(1);
             }
         }
     }
