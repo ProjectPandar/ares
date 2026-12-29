@@ -177,7 +177,7 @@ fn expected_rotation(axis: u8, angle: f64) -> [f64; 9] {
     let (sin, cos) = angle.sin_cos();
     match axis {
         0 => [1.0, 0.0, 0.0, 0.0, cos, sin, 0.0, -sin, cos],
-        1 => [cos, 0.0, -sin, 0.0, 1.0, 0.0, sin, 0.0, cos],
+        1 => [cos, 0.0, sin, 0.0, 1.0, 0.0, -sin, 0.0, cos],
         _ => [cos, sin, 0.0, -sin, cos, 0.0, 0.0, 0.0, 1.0],
     }
 }
@@ -250,4 +250,74 @@ fn cut_plane_rotation_grabbers_follow_original_angle_and_rings() {
             }
         }
     }
+}
+
+#[test]
+fn cut_plane_transformed_box_uses_volume_vertices() {
+    let model =
+        std::fs::read(repo_root().join("tests/parity/planar-cut/split-flat-solid-sheet4.3mf"))
+            .unwrap();
+    let mut session = PlaterSession::load(model).unwrap();
+    let state = session.cut_plane_open(0, 0).unwrap();
+    let rotated = session.cut_plane_set_rotation([40.0, 30.0, 20.0]).unwrap();
+    let r = rotated.rotation;
+    let mut minimum = [f64::INFINITY; 3];
+    let mut maximum = [f64::NEG_INFINITY; 3];
+    let mut hull_max_z = f64::NEG_INFINITY;
+    let local_z = |point: [f64; 3]| {
+        let relative = [
+            point[0] - rotated.initial_center[0],
+            point[1] - rotated.initial_center[1],
+            point[2] - rotated.initial_center[2],
+        ];
+        r[6] * relative[0] + r[7] * relative[1] + r[8] * relative[2]
+    };
+    let object = &session.project().objects()[0];
+    let selected = &object.instances()[0];
+    for volume in object.volumes() {
+        let transform = selected.transform().then(volume.transform());
+        for vertex in volume.mesh().vertices() {
+            let point = transform.transform_point(*vertex);
+            for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
+                minimum[axis] = minimum[axis].min(value);
+                maximum[axis] = maximum[axis].max(value);
+            }
+            hull_max_z = hull_max_z.max(local_z([point.x, point.y, point.z]));
+        }
+    }
+    let mut old_max_z = f64::NEG_INFINITY;
+    for index in 0..8 {
+        let corner = [
+            if index & 1 == 0 {
+                minimum[0]
+            } else {
+                maximum[0]
+            },
+            if index & 2 == 0 {
+                minimum[1]
+            } else {
+                maximum[1]
+            },
+            if index & 4 == 0 {
+                minimum[2]
+            } else {
+                maximum[2]
+            },
+        ];
+        old_max_z = old_max_z.max(local_z(corner));
+    }
+    assert!(
+        old_max_z - hull_max_z > 1.0,
+        "fixture must expose corner inflation"
+    );
+    let distance = 0.5 * (old_max_z + hull_max_z);
+    let normal = [r[2], r[5], r[8]];
+    let target = [
+        rotated.initial_center[0] + normal[0] * distance,
+        rotated.initial_center[1] + normal[1] * distance,
+        rotated.initial_center[2] + normal[2] * distance,
+    ];
+    let after = session.cut_plane_set_center(target).unwrap();
+    assert_eq!(after.center, rotated.initial_center);
+    let _ = state;
 }

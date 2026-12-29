@@ -155,3 +155,94 @@ fn stored_connectors_refuse_invalid_connectors() {
     assert_eq!(session.project().objects().len(), 1);
     assert!(session.cut_plane_state().is_some());
 }
+
+fn plug_template() -> ares_core::CutConnector {
+    ares_core::CutConnector {
+        position: [0.0; 3],
+        rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+        radius: 1.25,
+        height: 3.0,
+        radius_tolerance: 0.0,
+        height_tolerance: 0.1,
+        z_angle: 0.0,
+        attributes: ares_core::CutConnectorAttributes {
+            kind: ares_core::CutConnectorType::Plug,
+            style: ares_core::CutConnectorStyle::Prism,
+            shape: ares_core::CutConnectorShape::Circle,
+        },
+        space_proportion: 0.3,
+        bulge_proportion: 0.15,
+    }
+}
+
+#[test]
+fn connector_contour_checks_each_volume() {
+    let input =
+        std::fs::read(repo_root().join("tests/parity/planar-cut/clone-multivolume.3mf")).unwrap();
+    let model = super::rewrite_archive(&input, |name, text| {
+        (name == "3D/3dmodel.model").then(|| {
+            text.replacen(
+                "transform=\"1 0 0 0 1 0 0 0 1 10 0 0\"",
+                "transform=\"1 0 0 0 1 0 0 0 1 5 0 0\"",
+                1,
+            )
+        })
+    });
+    let mut session = PlaterSession::load(model).unwrap();
+    let state = session.cut_plane_open(0, 0).unwrap();
+    session
+        .cut_connector_add_with(state.center, plug_template())
+        .unwrap();
+    let validation = session.cut_connector_validation().unwrap();
+    assert_eq!(validation.outside_contour, 0, "{validation:?}");
+    assert_eq!(validation.outside_object, 0, "{validation:?}");
+}
+
+#[test]
+fn connector_shape_box_matches_mesh_extent() {
+    let (mut session, state) = open();
+    session.cut_plane_set_rotation([45.0, 0.0, 0.0]).unwrap();
+    let rotated = session.cut_plane_state().unwrap();
+    let matrix = rotated.rotation;
+    let center = rotated.center;
+    let normal = [matrix[2], matrix[5], matrix[8]];
+    let mut template = plug_template();
+    template.attributes.shape = ares_core::CutConnectorShape::Triangle;
+    let local_y = 4.3;
+    let world = [
+        center[0] + matrix[1] * local_y,
+        center[1] + matrix[4] * local_y,
+        center[2] + matrix[7] * local_y,
+    ];
+    let _ = (normal, state);
+    session
+        .cut_connectors_replace(vec![template.clone()])
+        .unwrap();
+    let connector = session.cut_plane_connectors().unwrap()[0].clone();
+    let offset = connector.position;
+    let _ = offset;
+    // Place the connector directly through replace, then project on the plane.
+    let mut placed = template;
+    placed.position = [
+        world[0]
+            - session.project().objects()[0].instances()[0]
+                .transform()
+                .transform_point(ares_core::Point3d::new(0.0, 0.0, 0.0))
+                .x,
+        world[1]
+            - session.project().objects()[0].instances()[0]
+                .transform()
+                .transform_point(ares_core::Point3d::new(0.0, 0.0, 0.0))
+                .y,
+        world[2]
+            - session.project().objects()[0].instances()[0]
+                .transform()
+                .transform_point(ares_core::Point3d::new(0.0, 0.0, 0.0))
+                .z,
+    ];
+    placed.rotation = rotated.rotation;
+    session.cut_connectors_replace(vec![placed]).unwrap();
+    let validation = session.cut_connector_validation().unwrap();
+    assert_eq!(validation.outside_contour, 0, "{validation:?}");
+    assert_eq!(validation.outside_object, 0, "{validation:?}");
+}
