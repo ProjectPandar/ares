@@ -94,7 +94,7 @@ test("capture rejects typing global keys and step chords, browser note, unbind p
   await page.reload();
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "Help", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Keyboard Shortcuts", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Keyboard Shortcuts" }).click();
   await expect(views(page).getByRole("tab", { name: "Global", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(row(page, "Preferences").locator("kbd")).toHaveText("Unbound");
   await row(page, "Preferences").getByRole("button", { name: "Reset Preferences" }).click();
