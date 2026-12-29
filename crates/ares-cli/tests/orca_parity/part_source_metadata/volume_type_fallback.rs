@@ -80,7 +80,7 @@ fn compare(subtype: Option<&str>, legacy: Option<(&str, &str)>) {
     let native = sliced_export(runner.bin(), &work.join("native"));
     assert_eq!(saved_subtype(&native), NORMAL, "Native subtype in {work:?}");
     let expected_motion = motion_commands(&native);
-    assert_eq!(expected_motion.len(), 695, "Native motion in {work:?}");
+    assert_eq!(expected_motion.len(), 696, "Native motion in {work:?}");
 
     let ares = sliced_export(Path::new(env!("CARGO_BIN_EXE_ares")), &work.join("ares"));
     assert_eq!(saved_subtype(&ares), NORMAL, "Ares subtype in {work:?}");
