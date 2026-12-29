@@ -192,20 +192,6 @@ impl Project {
 
     pub(crate) fn refresh_calibration_settings(&mut self) -> Result<(), SliceError> {
         self.sync_calibration_filament_colours();
-        let matrix: Vec<String> = [
-            "0", "280", "280", "280", "280", "0", "280", "280", "280", "280", "0", "280", "280",
-            "280", "280", "0",
-        ]
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
-        self.documents
-            .project_settings_raw
-            .insert_strings("flush_volumes_matrix", &matrix);
-        let vector: Vec<String> = std::iter::repeat_n("140".to_owned(), 8).collect();
-        self.documents
-            .project_settings_raw
-            .insert_strings("flush_volumes_vector", &vector);
         let raw = self.documents.project_settings_raw.clone();
         self.apply_project_config(raw, &crate::ConfigOverrides::default(), false)
     }
