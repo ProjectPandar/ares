@@ -1,6 +1,7 @@
 mod actual_speed_profile;
 mod color_print;
 mod colors;
+mod config_rules;
 mod custom_gcode_overview;
 mod direct_project;
 mod estimation;
@@ -22,6 +23,7 @@ mod status;
 mod warnings;
 
 pub use colors::{option_colors, role_colors, view_types};
+pub use config_rules::config_rules_text;
 pub use direct_project::{
     slice_project_plate_processed_with_catalog, slice_project_plate_processed_with_catalog_bytes,
     slice_project_plate_processed_with_catalog_failure_bytes,

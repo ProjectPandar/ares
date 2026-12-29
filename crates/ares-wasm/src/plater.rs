@@ -12,6 +12,7 @@ use crate::scene::{self, ScenePlate};
 
 mod assemble;
 mod clipboard;
+mod config_rules;
 mod custom_gcodes;
 mod filament;
 mod flushing_volumes;

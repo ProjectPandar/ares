@@ -16,6 +16,7 @@ fn ok_dialog(session: &mut Session<'_>, text: impl Into<String>, pairs: Vec<Pair
             yes_label: None,
             no_label: None,
             dsa: false,
+            apply_guard: true,
         },
         vec![(DialogAnswer::Ok, pairs)],
         Some(DialogAnswer::Ok),

@@ -7,7 +7,9 @@
 #include <vector>
 namespace Slic3r { namespace GUI {
 struct AppConfig { std::string get(const std::string&) const; void set(const std::string&, const std::string&); };
-struct Preset { DynamicPrintConfig config; std::string type; std::string get_printer_type(void* b) const; };
+struct Preset { enum Type { TYPE_PRINT = 0, TYPE_FILAMENT, TYPE_PRINTER, TYPE_PLATE, TYPE_MODEL, TYPE_COUNT }; DynamicPrintConfig config; std::string type; std::string get_printer_type(void* b) const; };
+struct SidebarStub { void show_SEMM_buttons() {} };
+struct TabStub { void update() {} };
 struct PresetCollection { Preset edited; Preset selected; Preset& get_edited_preset(){return edited;} const Preset& get_edited_preset() const {return edited;} const Preset& get_selected_preset() const {return selected;} };
 struct FilamentPreset { Preset* p=nullptr; };
 struct FilamentCollection { std::vector<std::string> presets; Preset* find_preset(const std::string&); };
@@ -31,6 +33,10 @@ struct App {
  Plater* plater() const {return plater_ptr;}
  Model& model(){return model_obj;}
  Model model_obj;
+ SidebarStub sidebar_obj;
+ TabStub tab_stub;
+ SidebarStub& sidebar(){return sidebar_obj;}
+ TabStub* get_tab(Preset::Type){return &tab_stub;}
 };
 App& wxGetApp();
 bool is_support_filament(int extruder_id, bool strict_check = true);

@@ -51,6 +51,7 @@ pub(super) fn show_dialog(session: &mut Session<'_>, is_object_config: bool) -> 
             yes_label: None,
             no_label: None,
             dsa: false,
+            apply_guard: false,
         },
         Vec::new(),
         forced,
@@ -78,6 +79,7 @@ pub(super) fn ask_update_dialog(session: &mut Session<'_>, is_object_config: boo
                 (DialogAnswer::Yes, yes_pairs()),
                 (DialogAnswer::No, no_pairs()),
                 (DialogAnswer::Ok, no_pairs()),
+                (DialogAnswer::Cancel, no_pairs()),
             ],
             None,
         )
@@ -91,6 +93,7 @@ pub(super) fn ask_update_dialog(session: &mut Session<'_>, is_object_config: boo
             yes_label: None,
             no_label: None,
             dsa: false,
+            apply_guard: false,
         },
         effects,
         forced,

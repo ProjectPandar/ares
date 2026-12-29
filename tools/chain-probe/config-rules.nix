@@ -54,10 +54,10 @@ pkgs.orca-slicer.overrideAttrs (old: {
     VERSION_H
     ln -s ${source}/src/slic3r/GUI/ConfigManipulation.cpp config-rules-src/gen/ConfigManipulation.cpp
     awk '
-      /\/\/ BBS set support style to default when support type changes/ {on=1}
+      /if \(opt_key == "enable_prime_tower"\) \{/ {on=1}
       on {print}
-      on && /if \(opt_key == "sparse_infill_rotate_template"\) \{/ {exit}
-    ' ${source}/src/slic3r/GUI/Tab.cpp | awk '/if \(opt_key == "sparse_infill_rotate_template"\) \{/{exit} {print}' > config-rules-src/gen/tab_change_span.inc
+      on && /std::string opt_key_without_idx = opt_key\.substr/ {exit}
+    ' ${source}/src/slic3r/GUI/Tab.cpp | awk '/std::string opt_key_without_idx = opt_key\.substr/{exit} {print}' > config-rules-src/gen/tab_change_span.inc
   '';
   configurePhase = ":";
   buildPhase = ''
