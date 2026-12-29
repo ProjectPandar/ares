@@ -22,8 +22,21 @@ fn point(values: &[f64]) -> Result<Vec3, JsValue> {
 #[wasm_bindgen]
 impl PlaterSession {
     #[wasm_bindgen(js_name = measureOpen)]
-    pub fn measure_open(&mut self) -> String {
-        self.session.measure_open()
+    pub fn measure_open(
+        &mut self,
+        selected: Vec<u32>,
+        use_inches: bool,
+    ) -> Result<String, JsValue> {
+        self.session
+            .measure_open(&selected, use_inches)
+            .map_err(js_error)
+    }
+
+    #[wasm_bindgen(js_name = measureSetSelection)]
+    pub fn measure_set_selection(&mut self, selected: Vec<u32>) -> Result<String, JsValue> {
+        self.session
+            .measure_set_selection(&selected)
+            .map_err(js_error)
     }
 
     #[wasm_bindgen(js_name = measureClose)]
@@ -32,7 +45,7 @@ impl PlaterSession {
     }
 
     #[wasm_bindgen(js_name = measureState)]
-    pub fn measure_state(&self) -> String {
+    pub fn measure_state(&mut self) -> String {
         self.session.measure_state()
     }
 
@@ -68,6 +81,19 @@ impl PlaterSession {
     ) -> Result<String, JsValue> {
         self.session
             .measure_hover(target(&target_values)?, face, point(&point_values)?)
+            .map_err(js_error)
+    }
+
+    #[wasm_bindgen(js_name = measurePickCenter)]
+    pub fn measure_pick_center(&mut self, slot: usize) -> String {
+        self.session.measure_pick_center(slot)
+    }
+
+    #[wasm_bindgen(js_name = measureScale)]
+    pub fn measure_scale(&mut self, ratio: f64) -> Result<(), JsValue> {
+        self.session
+            .measure_scale(ratio)
+            .map(|_| ())
             .map_err(js_error)
     }
 

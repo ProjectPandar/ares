@@ -156,7 +156,7 @@ impl<'a> Measuring<'a> {
         Vec3::new(n[0] as f64, n[1] as f64, n[2] as f64)
     }
 
-    pub(super) fn plane_borders(&self, idx: usize) -> Vec<&[Vec3]> {
+    pub(crate) fn plane_borders(&self, idx: usize) -> Vec<&[Vec3]> {
         let start = self.plane_border_offsets[idx] as usize;
         let end = self.plane_border_offsets[idx + 1] as usize;
         (start..end)

@@ -366,8 +366,33 @@ export class PlaterSession extends PlaterNozzleCountMethods {
     return this.edit({ op: "setFilamentCell", target, slot, count });
   }
   /** Opens the Measure tool: clears selections and previously cached volume partitions. */
-  async measureOpen(): Promise<MeasureState> {
-    return (await this.request({ kind: "platerMeasureOpen", sessionId: this.sessionId })) as MeasureState;
+  async measureOpen(selected: number[], useInches: boolean): Promise<MeasureState> {
+    return (await this.request({
+      kind: "platerMeasureOpen",
+      sessionId: this.sessionId,
+      selected,
+      useInches,
+    })) as MeasureState;
+  }
+
+  async measureSetSelection(selected: number[]): Promise<MeasureState> {
+    return (await this.request({
+      kind: "platerMeasureSetSelection",
+      sessionId: this.sessionId,
+      selected,
+    })) as MeasureState;
+  }
+
+  async measurePickCenter(slot: 0 | 1): Promise<MeasureState> {
+    return (await this.request({
+      kind: "platerMeasurePickCenter",
+      sessionId: this.sessionId,
+      slot,
+    })) as MeasureState;
+  }
+
+  measureScale(ratio: number): Promise<PlaterLayout> {
+    return this.edit({ op: "measureScale", ratio });
   }
 
   /** Closes the Measure tool and frees its cached partitions. */

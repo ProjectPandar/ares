@@ -42,6 +42,7 @@ export type PlaterEdit =
   | { op: "setAbsoluteRotation"; object: number; instance: number; axis: 0 | 1 | 2; degrees: number }
   | { op: "setScale" | "setSize"; object: number; instance: number; edit: ScaleEdit; coordinates: CoordinateType }
   | { op: "scale"; object: number; instance: number; factor: Vec3; coordinates: CoordinateType }
+  | { op: "measureScale"; ratio: number }
   | { op: "mirror"; object: number; instance: number; axis: 0 | 1 | 2 }
   | { op: "scaleToFit"; object: number; instance: number }
   | { op: "setFilament"; targets: readonly FilamentTarget[]; slot: number; count: number }
@@ -360,7 +361,10 @@ export type WorkerRequest =
   | { id: number; kind: "platerTakeSnapshot"; sessionId: number; snapshotId: number }
   | { id: number; kind: "platerLoadSnapshot"; sessionId: number; snapshotId: number }
   | { id: number; kind: "platerDropSnapshots"; sessionId: number; snapshotIds: number[] }
-  | { id: number; kind: "platerMeasureOpen" | "platerMeasureClose" | "platerMeasureState"; sessionId: number }
+  | { id: number; kind: "platerMeasureOpen"; sessionId: number; selected: number[]; useInches: boolean }
+  | { id: number; kind: "platerMeasureClose" | "platerMeasureState"; sessionId: number }
+  | { id: number; kind: "platerMeasureSetSelection"; sessionId: number; selected: number[] }
+  | { id: number; kind: "platerMeasurePickCenter"; sessionId: number; slot: number }
   | { id: number; kind: "platerMeasureSetInches"; sessionId: number; useInches: boolean }
   | {
       id: number;

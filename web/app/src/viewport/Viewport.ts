@@ -66,6 +66,7 @@ export class Viewport {
   #edit?: EditHandlers;
   readonly #gizmos: Gizmos;
   #measureOverlay: THREE.Object3D | null = null;
+  #measureAllowed: Set<string> | null = null;
   readonly painted = new PaintedVolumes(() => this.setSelected(this.#selection.object));
   /** Mesh data of the drawn scene. */
   #positions: Float32Array | null = null;
@@ -74,6 +75,7 @@ export class Viewport {
   /** The camera's world-to-view rotation as last drawn. */
   #turn: readonly number[] | null = null;
   readonly #turnListeners = new Set<() => void>();
+  readonly #drawListeners = new Set<() => void>();
 
   constructor(
     readonly container: HTMLElement,
@@ -106,18 +108,40 @@ export class Viewport {
     this.#resize = new ResizeObserver(() => this.#fitCanvas());
     this.#resize.observe(container);
     this.setColors(colors);
-    (
-      this.container as HTMLElement & {
-        measureProject?: (point: readonly [number, number, number]) => [number, number];
-      }
-    ).measureProject = (point) => this.measureProject(point);
   }
 
-  /** Browser test hook: the client-space position of a world point under the current camera. */
-  measureProject(point: readonly [number, number, number]): [number, number] {
+  /** Client-space position of a world point under the current camera (dimension labels). */
+  worldToClient(point: readonly [number, number, number]): [number, number] {
     const projected = new THREE.Vector3(point[0], point[1], point[2]).project(this.#camera);
     const rect = this.#renderer.domElement.getBoundingClientRect();
     return [rect.left + ((projected.x + 1) / 2) * rect.width, rect.top + ((1 - projected.y) / 2) * rect.height];
+  }
+
+  /** The cursor ray for Measure grippers and points (`GLGizmoMeasure.cpp:806-850`). */
+  measureRay(
+    clientX: number,
+    clientY: number,
+  ): { origin: [number, number, number]; direction: [number, number, number] } {
+    const rect = this.#renderer.domElement.getBoundingClientRect();
+    const pointer = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(pointer, this.#camera);
+    return {
+      origin: raycaster.ray.origin.toArray(),
+      direction: raycaster.ray.direction.toArray(),
+    };
+  }
+
+  /** World units of one CSS pixel at `point` (`Camera::get_inv_zoom`). */
+  measurePixelSize(point: readonly [number, number, number]): number {
+    const target = new THREE.Vector3(point[0], point[1], point[2]);
+    const forward = new THREE.Vector3();
+    this.#camera.getWorldDirection(forward);
+    const depth = target.clone().sub(this.#camera.position).dot(forward);
+    return (2 * Math.max(depth, 0.001) * Math.tan((this.#camera.fov * Math.PI) / 360)) / this.container.clientHeight;
   }
 
   /** Its tab is shown: take the shared canvas and its events, fit it, and draw. */
@@ -188,6 +212,7 @@ export class Viewport {
   setScene(scene: Scene | null, colours: readonly string[]) {
     this.#modelMaterials.setFilaments(colours);
     if (scene && scene.positions === this.#positions && updateInstances(this.#models, scene)) {
+      this.#applyMeasureVisibility();
       this.setSelected(this.#selection.object);
       return;
     }
@@ -198,7 +223,34 @@ export class Viewport {
       for (const group of buildInstances(scene, this.#modelMaterials)) this.#models.add(group);
     }
     this.#models.updateMatrixWorld(true);
+    this.#applyMeasureVisibility();
     this.setSelected(this.#selection.object);
+  }
+
+  /** `toggle_selected_volume_visibility` (GLCanvas3D.cpp:2093): only measured volumes draw while open. */
+  setMeasureSelection(selected: number[] | null) {
+    this.#measureAllowed =
+      selected === null
+        ? null
+        : new Set(
+            Array.from({ length: Math.floor(selected.length / 3) }, (_, index) =>
+              selected.slice(index * 3, index * 3 + 3).join("/"),
+            ),
+          );
+    this.#applyMeasureVisibility();
+    this.render();
+  }
+
+  #applyMeasureVisibility() {
+    const allowed = this.#measureAllowed;
+    for (const group of this.#models.children) {
+      const ref = group.userData.ref as InstanceRef | undefined;
+      for (const mesh of group.children) {
+        if (!(mesh instanceof THREE.Mesh) || !ref) continue;
+        const volume = mesh.userData.volumeIndex as number | undefined;
+        mesh.visible = !allowed || (volume !== undefined && allowed.has(`${ref.object}/${ref.instance}/${volume}`));
+      }
+    }
   }
 
   /** A Measure-tool hit: object/instance/volume indices, face index and world point. */
@@ -213,7 +265,7 @@ export class Viewport {
     );
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(pointer, this.#camera);
-    const hit = raycaster.intersectObject(this.#models, true)[0];
+    const hit = raycaster.intersectObject(this.#models, true).find((item) => item.object.visible);
     const ref = hit?.object.parent?.userData.ref as InstanceRef | undefined;
     const volume = hit?.object.userData.volumeIndex as number | undefined;
     if (!hit || hit.faceIndex == null || !ref || volume === undefined) return null;
@@ -344,6 +396,12 @@ export class Viewport {
     return () => void this.#turnListeners.delete(listener);
   };
 
+  /** Calls `listener` after every draw (dimension label screen positions). */
+  subscribeDraw(listener: () => void) {
+    this.#drawListeners.add(listener);
+    return () => void this.#drawListeners.delete(listener);
+  }
+
   get turn(): readonly number[] {
     return (this.#turn ??= this.#cameraTurn());
   }
@@ -417,6 +475,7 @@ export class Viewport {
       this.#turn = turn;
       for (const listener of this.#turnListeners) listener();
     }
+    for (const listener of this.#drawListeners) listener();
   }
 
   /** Frees this viewport's geometry; the context and its materials stay. */

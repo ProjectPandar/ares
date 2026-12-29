@@ -1,13 +1,24 @@
-//! Measure tool display rows and feature view JSON (`GLGizmoMeasure` UI text).
+//! Measure tool display rows, feature view and dimension labels
+//! (`GLGizmoMeasure.cpp` show_selection_ui / show_distance_xyz_ui / render_dimensioning).
+
+use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
 
-use crate::measure::{MeasurementResult, SurfaceFeature, SurfaceFeatureType, Vec3, types::EPSILON};
+use crate::measure::{
+    MeasurementResult, SurfaceFeature, SurfaceFeatureType, Vec3, get_measurement, get_orthogonal,
+    types::EPSILON,
+};
 
+use super::select::{feature_offset, is_feature_with_center};
 use super::{MM_TO_IN, MeasureState, Selection};
 
 pub(super) fn units(state: &MeasureState) -> &'static str {
     if state.use_inches { " in" } else { " mm" }
+}
+
+fn display_scale(state: &MeasureState) -> f64 {
+    if state.use_inches { MM_TO_IN } else { 1.0 }
 }
 
 fn format_units(value_mm: f64, inches: bool) -> String {
@@ -27,7 +38,15 @@ fn feature_label(
     feature: &SurfaceFeature,
     source: &SurfaceFeature,
     state: &MeasureState,
+    is_center: bool,
 ) -> String {
+    if is_center {
+        return match source.get_type() {
+            SurfaceFeatureType::Edge => "Center of edge".to_owned(),
+            SurfaceFeatureType::Circle => "Center of circle".to_owned(),
+            _ => "No feature".to_owned(),
+        };
+    }
     let kind = source.get_type();
     let feature_kind = feature.get_type();
     let mut label = match (kind, feature_kind) {
@@ -41,7 +60,9 @@ fn feature_label(
         _ => "No feature".to_owned(),
     };
     if feature_kind == SurfaceFeatureType::Circle {
-        let (_center, radius, _normal) = feature.get_circle();
+        let (center, radius, normal) = feature.get_circle();
+        let point = center.plus(get_orthogonal(normal, true).scale(radius));
+        let radius = point.minus(center).norm();
         label.push_str(&format!(
             " (Diameter: {}{})",
             format_units(2.0 * radius, state.use_inches),
@@ -63,11 +84,29 @@ pub(super) fn feature_value(
     source: &SurfaceFeature,
     state: &MeasureState,
 ) -> Value {
+    feature_value_with(feature, source, state, false)
+}
+
+fn feature_value_with(
+    feature: &SurfaceFeature,
+    source: &SurfaceFeature,
+    state: &MeasureState,
+    is_center: bool,
+) -> Value {
+    let center = if is_center {
+        Some(feature.get_point())
+    } else if is_feature_with_center(feature) {
+        feature_offset(feature)
+    } else {
+        None
+    };
     let mut out = json!({
         "type": feature.get_type() as i32,
         "sourceType": source.get_type() as i32,
-        "label": feature_label(feature, source, state),
-        "p1": null, "p2": null, "normal": null, "radius": null,
+        "label": feature_label(feature, source, state, is_center),
+        "isCenter": is_center,
+        "p1": null, "p2": null, "p3": null, "normal": null, "radius": null,
+        "center": center.map(vec3_value),
     });
     match feature.get_type() {
         SurfaceFeatureType::Point => out["p1"] = vec3_value(feature.get_point()),
@@ -75,6 +114,9 @@ pub(super) fn feature_value(
             let (a, b) = feature.get_edge();
             out["p1"] = vec3_value(a);
             out["p2"] = vec3_value(b);
+            if let Some(extra) = feature.get_extra_point() {
+                out["p3"] = vec3_value(extra);
+            }
         }
         SurfaceFeatureType::Circle => {
             let (c, r, n) = feature.get_circle();
@@ -93,7 +135,29 @@ pub(super) fn feature_value(
 }
 
 pub(super) fn feature_view(selection: &Selection, state: &MeasureState) -> Value {
-    feature_value(&selection.feature, &selection.source, state)
+    let mut out = feature_value_with(
+        &selection.feature,
+        &selection.source,
+        state,
+        selection.is_center,
+    );
+    if selection.is_center {
+        out["sourceFeature"] =
+            feature_value_with(&selection.source, &selection.source, state, false);
+    } else {
+        out["sourceFeature"] = Value::Null;
+    }
+    if let Some(outline) = &selection.outline {
+        out["outline"] = json!(
+            outline
+                .iter()
+                .map(|border| border.iter().map(|v| vec3_value(*v)).collect::<Vec<_>>())
+                .collect::<Vec<_>>()
+        );
+    } else {
+        out["outline"] = Value::Null;
+    }
+    out
 }
 
 pub(super) fn measurement_rows(measure: &MeasurementResult, state: &MeasureState) -> Vec<Value> {
@@ -127,7 +191,7 @@ pub(super) fn measurement_rows(measure: &MeasurementResult, state: &MeasureState
     if let Some(xyz) = measure.distance_xyz
         && xyz.norm() > EPSILON
     {
-        let scale = if state.use_inches { MM_TO_IN } else { 1.0 };
+        let scale = display_scale(state);
         rows.push(json!({
             "label": "Distance XYZ",
             "value": format!(
@@ -137,4 +201,117 @@ pub(super) fn measurement_rows(measure: &MeasurementResult, state: &MeasureState
         }));
     }
     rows
+}
+
+fn distance_dimension(distance: &crate::measure::DistAndPoints, state: &MeasureState) -> Value {
+    let value = distance.dist * display_scale(state);
+    json!({
+        "from": vec3_value(distance.from),
+        "to": vec3_value(distance.to),
+        "value": value,
+        "label": format!("{}{}", format_units(distance.dist, state.use_inches), units(state)),
+        "isInches": state.use_inches,
+    })
+}
+
+fn dimension_value(
+    state: &MeasureState,
+    single_circle: Option<&Selection>,
+) -> (Value, Option<Value>, f64, Option<MeasurementResult>) {
+    let mut distance = Value::Null;
+    let mut angle = Value::Null;
+    let mut xyz = Value::Null;
+    let mut buffered = [0.0; 3];
+    let mut measurement = None;
+    if let [Some(first), Some(second)] = &state.selected {
+        let m = get_measurement(&first.feature, &second.feature, true);
+        if let Some(d) = m.distance_infinite.or(m.distance_strict) {
+            distance = distance_dimension(&d, state);
+        }
+        if let Some(a) = m.angle {
+            let degrees = a.angle * (180.0 / std::f64::consts::PI);
+            angle = json!({
+                "center": vec3_value(a.center),
+                "e1": [vec3_value(a.e1.0), vec3_value(a.e1.1)],
+                "e2": [vec3_value(a.e2.0), vec3_value(a.e2.1)],
+                "radius": a.radius,
+                "radians": a.angle,
+                "coplanar": a.coplanar,
+                "label": format!("{degrees:.3}°"),
+            });
+        }
+        if let Some(vector) = m.distance_xyz {
+            let scale = display_scale(state);
+            buffered = [
+                vector.0[0] * scale,
+                vector.0[1] * scale,
+                vector.0[2] * scale,
+            ];
+            xyz = vec3_value(vector);
+        }
+        measurement = Some(m);
+    } else if let Some(selection) = single_circle {
+        let (center, _radius, _normal) = selection.feature.get_circle();
+        let point = SurfaceFeature::point(center);
+        let m = get_measurement(&selection.feature, &point, false);
+        if let Some(d) = m.distance_strict.or(m.distance_infinite) {
+            distance = distance_dimension(&d, state);
+        }
+        measurement = Some(m);
+    }
+    (
+        json!({"distance": distance, "angle": angle, "xyz": xyz}),
+        if measurement.is_some() {
+            Some(json!(buffered))
+        } else {
+            None
+        },
+        (buffered[0] * buffered[0] + buffered[1] * buffered[1] + buffered[2] * buffered[2]).sqrt(),
+        measurement,
+    )
+}
+
+pub(super) fn snapshot(state: &MeasureState) -> Value {
+    let selection: Vec<Value> = state
+        .selected
+        .iter()
+        .map(|item| {
+            item.as_ref()
+                .map_or(Value::Null, |s| feature_view(s, state))
+        })
+        .collect();
+    let single_circle = state.selected[0]
+        .as_ref()
+        .filter(|s| !s.is_center && s.feature.get_type() == SurfaceFeatureType::Circle);
+    let (mut dimension, buffered_distance, buffered_norm, measurement) =
+        dimension_value(state, single_circle);
+    let mut rows = Vec::new();
+    if let Some(measure) = &measurement
+        && state.selected[1].is_some()
+    {
+        rows = measurement_rows(measure, state);
+    }
+    let hit_volumes: BTreeSet<super::VolumeKey> = state
+        .selected
+        .iter()
+        .flatten()
+        .filter_map(|s| s.volume)
+        .collect();
+    let has_distance = !dimension["distance"].is_null();
+    let can_edit_scale = has_distance && hit_volumes.len() == 1;
+    if let Some(d) = dimension.get_mut("distance").filter(|d| !d.is_null()) {
+        d["canEditScale"] = json!(can_edit_scale);
+    }
+    json!({
+        "selection": selection,
+        "rows": rows,
+        "canSetXyzDistance": false,
+        "useInches": state.use_inches,
+        "units": units(state),
+        "dimension": dimension,
+        "bufferedDistance": if buffered_norm > 0.01 { json!(buffered_distance) } else { Value::Null },
+        "canEditScale": can_edit_scale,
+        "hitVolumes": hit_volumes.len(),
+        "showResetTip": state.reset_tip && state.selected[0].is_some(),
+    })
 }

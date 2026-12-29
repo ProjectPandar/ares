@@ -21,6 +21,7 @@ import { PlaterToolbar } from "./PlaterToolbar";
 import { ViewCube } from "./ViewCube";
 import type { Viewport } from "./Viewport";
 import { useColorPainting } from "./useColorPainting";
+import { measureTargets } from "./measure/selection";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
 
@@ -98,6 +99,7 @@ export function ViewportView({
   // The open gizmo (GLGizmosManager::m_current), none at first.
   const [gizmo, setGizmo] = useState<GizmoMode | null>(null);
   const gizmoOpen = useRef(false);
+  const measureOpen = useRef(false);
   const [menu, setMenu] = useState<{ objectId: number; volume?: number; at: [number, number] } | null>(null);
   const [copies, setCopies] = useState<number | null>(null);
   const clone = useApp((state) => state.cloneDialog);
@@ -130,11 +132,14 @@ export function ViewportView({
     void viewportModule.then(({ Viewport: ViewportClass }) => {
       if (disposed) return;
       instance = new ViewportClass(host.current!, themeColors());
-      instance.onPick = selectObject;
+      instance.onPick = (objectId) => {
+        if (!measureOpen.current) selectObject(objectId);
+      };
       // A right click on an object selects it and, while no gizmo is open, shows the object menu at the
       // cursor; elsewhere it deselects (GLCanvas3D::on_mouse RightUp, GLCanvas3D.cpp:5411-5471;
       // Plater::priv::on_right_click, Plater.cpp:14201-14263).
       instance.onContextPick = (hit, at) => {
+        if (measureOpen.current) return;
         if (!hit) {
           selectObject(null);
           setMenu(null);
@@ -195,7 +200,7 @@ export function ViewportView({
         const state = useApp.getState();
         const available =
           mode === "measure"
-            ? !!state.scene?.objects.length
+            ? measureTargets(state.scene, state.filamentSelection).length > 0
             : state.selectedObject !== null &&
               (mode !== "cut" || cutAvailability(state.scene, state.selectedObject, state.filamentSelection));
         if (available) setGizmo((open) => (open === mode ? null : mode));
@@ -289,6 +294,7 @@ export function ViewportView({
   }, [viewport, editable, plater, gizmo]);
   useEffect(() => {
     gizmoOpen.current = gizmo !== null;
+    measureOpen.current = gizmo === "measure";
   }, [gizmo]);
   const copiesIndex = loaded?.objects.findIndex(({ id }) => id === copies) ?? -1;
   const cloneIndices = clone ?? [];

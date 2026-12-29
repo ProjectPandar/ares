@@ -345,7 +345,14 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "platerSetPlateSpiralMode":
       return handleSpiralVase(request, sessions, dropPlateViewer);
     case "platerMeasureOpen":
-      return [JSON.parse(session(request.sessionId).measureOpen()), []];
+      return [
+        JSON.parse(session(request.sessionId).measureOpen(Uint32Array.from(request.selected), request.useInches)),
+        [],
+      ];
+    case "platerMeasureSetSelection":
+      return [JSON.parse(session(request.sessionId).measureSetSelection(Uint32Array.from(request.selected))), []];
+    case "platerMeasurePickCenter":
+      return [JSON.parse(session(request.sessionId).measurePickCenter(request.slot)), []];
     case "platerMeasureClose":
       session(request.sessionId).measureClose();
       return [undefined, []];

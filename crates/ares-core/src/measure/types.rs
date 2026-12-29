@@ -334,7 +334,7 @@ impl PartialEq for SurfaceFeature {
             return false;
         }
         match self.kind {
-            SurfaceFeatureType::Undef => true,
+            SurfaceFeatureType::Undef => false,
             SurfaceFeatureType::Point => self.pt1.is_approx(other.pt1),
             SurfaceFeatureType::Edge => {
                 (self.pt1.is_approx(other.pt1) && self.pt2.is_approx(other.pt2))

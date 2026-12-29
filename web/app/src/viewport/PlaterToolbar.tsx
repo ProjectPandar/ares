@@ -13,6 +13,7 @@ import { ArrangeButton, ArrangePopup } from "./ArrangeMenu";
 import { ColorPaintingPanel } from "./ColorPaintingPanel";
 import { CutPanel } from "./CutPanel";
 import { MeasureTool } from "./measure/MeasureTool";
+import { measureTargets } from "./measure/selection";
 import { type LayerHeightControls, LayerHeightPopup } from "./LayerHeightPopup";
 import type { GizmoMode } from "./gizmos";
 import type { Viewport } from "./Viewport";
@@ -109,6 +110,7 @@ export function PlaterToolbar({
   const scene = useApp((state) => state.scene);
   const selected = useApp((state) => state.selectedObject);
   const selection = useApp((state) => state.filamentSelection);
+  const measured = measureTargets(scene, selection);
   const slicing = useApp((state) => state.slice.status === "slicing");
   const splitReady = useApp(
     ({ plater, loadingFile, arranging, orienting, slice }) =>
@@ -234,7 +236,11 @@ export function PlaterToolbar({
             const measure = mode === "measure";
             // GLGizmoMove3D / Rotate3D / Scale3D::on_get_name without a selection.
             const title =
-              transform && index < 0 ? `${name}:\nPlease select at least one object. [${key}]` : `${name} [${key}]`;
+              transform && index < 0
+                ? `${name}:\nPlease select at least one object. [${key}]`
+                : measure && measured.length === 0
+                  ? `${name}:\nPlease select at least one object.`
+                  : `${name} [${key}]`;
             // GLToolbar::render picks the `_dark` icons in the dark theme; Texture displacement has one.
             const themePair = file !== "toolbar_texture_displacement";
             return (
@@ -246,7 +252,9 @@ export function PlaterToolbar({
                 themePair={themePair}
                 enabled={
                   !!mode &&
-                  (measure ? scene !== null : index >= 0 && (transform || (mode === "cut" ? canCut : canFlatten)))
+                  (measure
+                    ? scene !== null && measured.length > 0
+                    : index >= 0 && (transform || (mode === "cut" ? canCut : canFlatten)))
                 }
                 pressed={gizmo === mode && !!mode}
                 onClick={() => onGizmo(gizmo === mode ? null : mode)}
