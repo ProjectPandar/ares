@@ -31,15 +31,12 @@ pub(super) fn metadata(block: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
-pub(super) fn saved_objects(
-    bytes: &[u8],
-) -> BTreeMap<
-    String,
-    (
-        BTreeMap<String, String>,
-        BTreeMap<String, BTreeMap<String, String>>,
-    ),
-> {
+type SavedObject = (
+    BTreeMap<String, String>,
+    BTreeMap<String, BTreeMap<String, String>>,
+);
+
+pub(super) fn saved_objects(bytes: &[u8]) -> BTreeMap<String, SavedObject> {
     let xml = entry(bytes, "Metadata/model_settings.config");
     let object_re = Regex::new(r#"(?s)<object id="([^"]+)"[^>]*>(.*?)</object>"#).unwrap();
     let part_re = Regex::new(r#"(?s)<part id="([^"]+)"[^>]*>(.*?)</part>"#).unwrap();
