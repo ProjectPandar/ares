@@ -8,6 +8,16 @@ import { useApp } from "./store";
 
 /** Imported preset files, in import order, for the engine catalog. */
 const importFiles: { input: Uint8Array; filename: string }[] = [];
+let catalogRevision = 0;
+
+/** Changes whenever the preset catalog contents change (import, save, overwrite, delete). */
+export function presetCatalogRevision(): number {
+  return catalogRevision;
+}
+
+export function markPresetCatalogChanged(): void {
+  catalogRevision += 1;
+}
 type SavedProcess = { name: string; document: string; input: Uint8Array; parsed: ParsedPresetBundle };
 const savedProcesses: SavedProcess[] = [];
 let admittedProcesses: ParsedPresetBundle[] = [];
@@ -39,7 +49,9 @@ let synced: {
 let syncing: Promise<unknown> = Promise.resolve();
 
 export function addImportFiles(files: readonly { input: Uint8Array; filename: string }[]) {
+  if (files.length === 0) return;
   importFiles.push(...files);
+  markPresetCatalogChanged();
 }
 
 /**
@@ -98,6 +110,7 @@ export function publishProcess(
         throw error;
       }
       savedProcesses.push({ name, document, input, parsed });
+      markPresetCatalogChanged();
       publishSavedProcessImports([...admittedProcesses, parsed]);
     } finally {
       savingProcess = undefined;
@@ -137,9 +150,11 @@ async function syncCatalog(warmBundle: boolean): Promise<PresetCatalog> {
     await useApp.getState().plater?.setInstalledVendors(catalog);
   }
   if (!synced) throw new Error("Preset catalog could not be initialized");
+  let revisionChanged = rebuild;
   if (synced.installed !== installedPrinters) {
     await synced.catalog.setInstalledPrinters(installedPrinters);
     synced.installed = installedPrinters;
+    revisionChanged = true;
   }
   for (const { input, filename } of importFiles.slice(synced.imports)) await synced.catalog.addImport(input, filename);
   synced.imports = importFiles.length;
@@ -160,6 +175,7 @@ async function syncCatalog(warmBundle: boolean): Promise<PresetCatalog> {
   // PresetBundle::load_presets at startup (GUI_App.cpp:3723) and after the wizard (ConfigWizard.cpp:2597):
   // the project load that follows selects from these presets instead of loading them again.
   if (changed && warmBundle) await synced.catalog.loadPresetBundle();
+  if (revisionChanged) markPresetCatalogChanged();
   return synced.catalog;
 }
 
