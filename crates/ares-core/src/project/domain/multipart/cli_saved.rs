@@ -4,6 +4,7 @@ use super::{
     PlateMetadata, Project, ProjectInstance,
     cli_stl::{CliModel, cli_used_filaments},
 };
+use crate::project::domain::SliceInfoPlate;
 use crate::project::{domain::object_id::ObjectIdCounter, model_settings::PlateSettings};
 
 /// Plate records from the last `.3mf` in a CLI positional list (`OrcaSlicer.cpp:1758`,
@@ -14,6 +15,7 @@ pub(super) struct LastThreeMfPlates {
     pub(super) has_records: bool,
     pub(super) plate_ids: Vec<u32>,
     pub(super) settings: Vec<PlateSettings>,
+    pub(super) slice_plates: Vec<SliceInfoPlate>,
 }
 
 pub(super) fn last_plain_plates(models: &[CliModel]) -> Option<LastThreeMfPlates> {
@@ -33,6 +35,7 @@ pub(super) fn apply_last_plates(
         0
     };
     project.documents.model_settings.plates = last.settings;
+    project.documents.slice_plates = last.slice_plates;
     if !last.has_records || last.plate_ids.is_empty() {
         project.initialize_plate(instances);
         return;

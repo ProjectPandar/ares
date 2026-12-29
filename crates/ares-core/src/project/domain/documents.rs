@@ -75,6 +75,7 @@ pub(crate) struct SliceInfoPlate {
     pub(crate) index: Option<i32>,
     pub(crate) has_nozzle: bool,
     pub(crate) has_valid_filament_info: bool,
+    pub(crate) filament_count: usize,
 }
 
 impl SliceInfoPlate {

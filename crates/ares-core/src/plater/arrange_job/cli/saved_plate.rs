@@ -21,11 +21,11 @@ impl PlaterSession {
     pub(super) fn arrange_saved_plate(
         &mut self,
         plate: usize,
-        options: (bool, Option<bool>, Option<bool>),
+        options: (bool, Option<bool>, Option<bool>, bool),
         duplicate_count: u32,
         prepared_full: Option<&DynamicPrintConfig>,
     ) -> Result<SavedPlateAttempt, SliceError> {
-        let (allow_rotations, allow_multicolor_oneplate, align_to_y_axis) = options;
+        let (allow_rotations, allow_multicolor_oneplate, align_to_y_axis, need_skip) = options;
         let duplicate_active = duplicate_count > 0;
         self.plates.plates[plate].locked = false;
         // OrcaSlicer.cpp:5817: `partplate_list.select_plate(plate_to_slice - 1)`.
@@ -55,7 +55,7 @@ impl PlaterSession {
         let tower = self.saved_plate_tower(
             plate,
             &full,
-            params.is_seq_print && items.len() > 1,
+            (params.is_seq_print && items.len() > 1, need_skip),
             &mut positions,
         )?;
         let has_tower = tower.is_some();
@@ -123,7 +123,7 @@ impl PlaterSession {
         &self,
         plate: usize,
         config: &DynamicPrintConfig,
-        sequential_multi_object: bool,
+        (sequential_multi_object, need_skip): (bool, bool),
         (xs, ys): &mut super::super::TowerPositions,
     ) -> Result<Option<ArrangePolygon>, SliceError> {
         let printer = self.project.settings();
@@ -136,12 +136,32 @@ impl PlaterSession {
             return Ok(None);
         };
         let zones = self.plates.imex_zones(&self.project, config);
-        let extruders = self
-            .plates
-            .plate_extruders_under_cli(plate, (&self.project, config), true);
+        let saved_filaments = if need_skip {
+            0
+        } else {
+            let infos = &self.project.documents().slice_plates;
+            let id = self
+                .project
+                .plates()
+                .get(plate)
+                .map_or(plate as i32 + 1, |metadata| metadata.id() as i32);
+            let indexed = infos.iter().any(|info| info.index.is_some());
+            infos
+                .iter()
+                .find(|info| info.index == Some(id))
+                .or_else(|| (!indexed).then(|| infos.get(plate)).flatten())
+                .map_or(0, |info| info.filament_count)
+        };
+        let filament_count = if saved_filaments == 0 {
+            self.plates
+                .plate_extruders_under_cli(plate, (&self.project, config), true)
+                .len()
+        } else {
+            saved_filaments
+        };
         let wrapping = config.option("enable_wrapping_detection").bool()
             && !printer.printer.gcode.wrapping_exclude_area.0.is_empty();
-        if extruders.len() <= 1 && !smooth && !wrapping {
+        if filament_count <= 1 && !smooth && !wrapping {
             return Ok(None);
         }
         let towers = Towers {
@@ -151,7 +171,7 @@ impl PlaterSession {
             positions: (xs, ys),
             zones: &zones,
         };
-        let footprint = towers.footprint(plate, extruders.len(), false)?;
+        let footprint = towers.footprint(plate, filament_count, false)?;
         let (width, depth, brim) = (
             footprint.width as f32,
             footprint.depth as f32,

@@ -189,6 +189,7 @@ impl CliModel {
                     .map(super::PlateMetadata::id)
                     .collect(),
                 settings: project.documents.model_settings.plates.clone(),
+                slice_plates: project.documents.slice_plates.clone(),
             }),
             Self::Prepared(prepared) => prepared.plates.clone(),
             _ => None,
