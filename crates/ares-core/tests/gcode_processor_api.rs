@@ -184,3 +184,45 @@ fn nozzle_temperature_t_word_follows_selected_tool() {
         );
     }
 }
+
+#[test]
+fn manual_tool_change_comment_updates_selected_tool() {
+    let mut settings = ProjectSettings::default();
+    settings.printer.gcode.gcode_flavor = GCodeFlavor::MarlinFirmware;
+    settings.filament.gcode.filament_diameter.0 = vec![OrcaFloat(1.75); 2];
+    settings.filament.gcode.filament_density.0 = vec![OrcaFloat(1.24); 2];
+    settings.project.gcode.filament_map.0 = vec![OrcaInt(1); 2];
+    settings.printer.gcode.manual_filament_change.0 = true;
+    let input = "M104 S210 T0\n; MANUAL_TOOL_CHANGE T1\nM104 S205 T0\nG90\nM83\nG1 X10 Y10 Z0.2 F3000\nG1 X20 Y10 E1 F1200\n";
+    let output = gcode_processor::process_gcode(input, &settings, false, false);
+    let last = output
+        .result
+        .moves
+        .iter()
+        .rev()
+        .find(|vertex| vertex.move_type == gcode_processor::EMoveType::Extrude)
+        .expect("extrusion");
+    assert!(
+        (last.temperature - 0.0).abs() < 1e-3,
+        "manual tool change should make T0 another tool: {}",
+        last.temperature
+    );
+}
+
+#[test]
+fn klipper_move_speed_uses_cxx_stof_prefix() {
+    let mut settings = ProjectSettings::default();
+    settings.printer.gcode.gcode_flavor = GCodeFlavor::Klipper;
+    let input = |speed: &str| {
+        format!(
+            "G90\nG1 Z10 F600\nSAVE_GCODE_STATE NAME=park\nG1 X20 Y20 F3000\nRESTORE_GCODE_STATE NAME=park MOVE=1 MOVE_SPEED={speed}\nG1 X30 Y10 E1 F1200\n"
+        )
+    };
+    let prefixed = gcode_processor::process_gcode(&input("50mm"), &settings, false, false);
+    let numeric = gcode_processor::process_gcode(&input("50"), &settings, false, false);
+    assert_eq!(
+        prefixed.result.print_statistics.normal_time,
+        numeric.result.print_statistics.normal_time
+    );
+    assert!(prefixed.result.print_statistics.normal_time.is_finite());
+}
