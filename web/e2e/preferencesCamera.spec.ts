@@ -16,7 +16,7 @@ const viewport = (page: Page) => shownTab(page).getByTestId("viewport");
 const canvas = (page: Page) => viewport(page).locator("canvas");
 
 async function openPreferences(page: Page) {
-  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "Preferences", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Preferences", exact: true });
   await expect(dialog).toBeVisible();

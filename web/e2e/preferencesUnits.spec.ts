@@ -6,7 +6,7 @@ const fixture = (path: string) => fileURLToPath(new URL(`../../tests/parity/${pa
 const MM_TO_IN = 0.0393700787;
 
 async function openPreferences(page: Page) {
-  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "Preferences", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Preferences", exact: true });
   await expect(dialog).toBeVisible();

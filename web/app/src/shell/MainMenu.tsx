@@ -2,8 +2,8 @@ import { useRef, useState } from "react";
 import { ctrlLabel, mac } from "./keys";
 import { useMenuDismiss } from "./useMenuDismiss";
 
-/** The top menu's View drop-down, with the Preferences item MainFrame appends (MainFrame.cpp:3634). */
-export function ViewMenu({ onPreferences }: { onPreferences: () => void }) {
+/** BBLTopbar's top menu (`MainFrame.cpp:3622-3641`): Preferences directly in the menu, beside future submenus. */
+export function MainMenu({ onPreferences }: { onPreferences: () => void }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -19,10 +19,10 @@ export function ViewMenu({ onPreferences }: { onPreferences: () => void }) {
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        View
+        Menu
       </button>
       {open && (
-        <div className="context-menu" role="menu" aria-label="View">
+        <div className="context-menu" role="menu" aria-label="Menu">
           <button
             type="button"
             role="menuitem"

@@ -5,7 +5,7 @@ import { test } from "./failureDiagnostics";
 const repo = (path: string) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 
 async function openGeneral(page: Page) {
-  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "Preferences", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Preferences", exact: true });
   await expect(dialog).toBeVisible();
