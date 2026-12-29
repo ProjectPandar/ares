@@ -229,7 +229,12 @@ fn export_json(
         let json = opened
             .export_settings_with_catalog(&catalog, request.overrides)
             .map_err(|error| {
-                settings_export_failure(error, request, diagnostics, catalog_upward.clone())
+                request::settings_export_failure(
+                    error,
+                    request,
+                    diagnostics,
+                    catalog_upward.clone(),
+                )
             })?;
         if upward {
             upward_report = catalog_upward;
@@ -268,7 +273,12 @@ fn export_json(
                 (request.uptodate, request.actions.skip_modified_gcodes),
             )
             .map_err(|error| {
-                settings_export_failure(error, request, diagnostics.as_deref_mut(), mixed_upward)
+                request::settings_export_failure(
+                    error,
+                    request,
+                    diagnostics.as_deref_mut(),
+                    mixed_upward,
+                )
             })?;
         if let Some((old, new)) = bed_reduction
             && let Some(log) = diagnostics
@@ -278,64 +288,6 @@ fn export_json(
         json
     };
     Ok((json, upward_report, downward))
-}
-
-fn settings_export_failure(
-    error: SliceError,
-    request: &SavedExport<'_>,
-    log: Option<&mut DiagnosticLog>,
-    upward: Vec<String>,
-) -> CliFailure {
-    match error {
-        SliceError::MixedFilamentInvalid { .. } => {
-            crate::failure::mixed_filament_load_failure(error, request.report, upward)
-        }
-        SliceError::NewMachineNotSupported {
-            ref printer_name,
-            ref system_name,
-        } => {
-            if let Some(log) = log {
-                log.new_machine_not_supported(printer_name, system_name);
-            }
-            slice_error_to_failure(
-                error,
-                request.report,
-                #[cfg(target_os = "linux")]
-                0,
-            )
-        }
-        SliceError::PresetAdmission(_)
-        | SliceError::ProcessNotCompatible
-        | SliceError::MachineSwitchDefaultProcess { .. }
-        | SliceError::InvalidValuesInProject(_)
-        | SliceError::InvalidPresetFile(_)
-        | SliceError::FilamentSupportCount { .. }
-        | SliceError::FilamentSupportPaletteMismatch { .. }
-        | SliceError::UnsupportedPresetSource { .. } => {
-            if matches!(error, SliceError::ProcessNotCompatible)
-                && let Some(log) = log
-            {
-                log.process_not_compatible();
-            }
-            let upward = if matches!(
-                error,
-                SliceError::MachineSwitchDefaultProcess { .. }
-                    | SliceError::InvalidValuesInProject(_)
-            ) {
-                upward
-            } else {
-                Vec::new()
-            };
-            slice_error_to_failure(
-                error,
-                request.report,
-                #[cfg(target_os = "linux")]
-                0,
-            )
-            .with_upward_report(upward)
-        }
-        other => io::Error::other(other).into(),
-    }
 }
 
 fn export_explicit(
@@ -358,13 +310,13 @@ fn export_explicit(
     )?;
     let settings = as_load_settings_files(&files.settings);
     let filaments = as_load_settings_files(&files.filaments);
-    if let Some(log) = log.as_deref_mut() {
-        log.bed_default_warning(
-            request.overrides,
-            project.bed_default_applies(request.overrides),
-            crate::preset_sources::has_named_machine(&settings, &files.sources),
-        );
-    }
+    request::warn_bed_default(
+        log.as_deref_mut(),
+        &project,
+        request.overrides,
+        &settings,
+        &files,
+    );
     let load_request = files.request(&settings, &filaments, request.overrides);
     // OrcaSlicer.cpp:3197-3199 still refreshes retained machine/process values
     // when --load-filaments supplies explicit filament files.
@@ -398,7 +350,7 @@ fn export_explicit(
         )
         .map_err(|error| {
             crate::preset_sources::log_preset_option_failure(&error, log.as_deref_mut());
-            settings_export_failure(error, request, log.as_deref_mut(), upward)
+            request::settings_export_failure(error, request, log.as_deref_mut(), upward)
         })?;
     if let Some((old, new)) = bed_reduction
         && let Some(log) = log
