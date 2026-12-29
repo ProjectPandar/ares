@@ -129,6 +129,14 @@ where
         &object.support_remove_small_overhang,
     )?;
     map.serialize_entry("support_speed", &object.support_speed)?;
+    map.serialize_entry(
+        "small_support_perimeter_speed",
+        &object.small_support_perimeter_speed,
+    )?;
+    map.serialize_entry(
+        "small_support_perimeter_threshold",
+        &object.small_support_perimeter_threshold,
+    )?;
     map.serialize_entry("support_style", &object.support_style)?;
     map.serialize_entry("support_threshold_angle", &object.support_threshold_angle)?;
     map.serialize_entry(
@@ -281,14 +289,6 @@ where
     )?;
     map.serialize_entry("adaptive_infill_gradient", &region.adaptive_infill_gradient)?;
     map.serialize_entry("separated_infills", &region.separated_infills)?;
-    map.serialize_entry(
-        "small_support_perimeter_speed",
-        &region.small_support_perimeter_speed,
-    )?;
-    map.serialize_entry(
-        "small_support_perimeter_threshold",
-        &region.small_support_perimeter_threshold,
-    )?;
     map.serialize_entry("wipe_inward", &region.wipe_inward)?;
     map.serialize_entry("wipe_inward_distance", &region.wipe_inward_distance)?;
     map.serialize_entry("unsupported_wall_last", &region.unsupported_wall_last)?;

@@ -7,7 +7,9 @@ mod groups;
 mod loaded;
 mod process_editor;
 mod project_options;
-pub use process_editor::{process_config, process_dirty_options, process_save_as};
+pub use process_editor::{
+    add_process_columns_for_new_tools, process_config, process_dirty_options, process_save_as,
+};
 mod typed;
 pub(super) mod variants;
 
@@ -104,6 +106,13 @@ pub(super) fn refresh(
     let version = file_version
         .or(project.documents().preset_file_version.as_deref())
         .unwrap_or("0.0.0.0");
+    let slot_presets =
+        external::filament_slot_presets(catalog, &combined, inherited.group(), filament_count)?;
+    let splitter = crate::profiles::project_refresh::FilamentDevValueSplitter::new(
+        &mut combined,
+        &slot_presets,
+    )?;
+    drop(slot_presets);
     let mut retained_thumbnails = false;
     let mut load = |kind, slot: usize| {
         for (key, values, index) in [
@@ -123,14 +132,12 @@ pub(super) fn refresh(
         if kind == ProfileKind::Filament {
             external::convert_single_filament_preset_name(raw, &mut combined, inherited.slot(slot));
         }
-        combined.insert_strings(
-            "compatible_printers",
-            if kind == ProfileKind::Process {
-                &print_compatible
-            } else {
-                &[]
-            },
-        );
+        if kind == ProfileKind::Process && !print_compatible.is_empty() {
+            combined.insert_strings("compatible_printers", &print_compatible);
+        } else {
+            combined.remove("compatible_printers");
+            combined.remove("compatible_prints");
+        }
         let mut collection = catalog.collection(kind)?.clone();
         let mut protected = dirty_keys(&differences, slot)?;
         protected.extend(
@@ -142,7 +149,22 @@ pub(super) fn refresh(
             ]
             .map(str::to_owned),
         );
-        let (config, refreshed) = collection.materialize(&combined, &protected)?;
+        let materialized_project = if kind == ProfileKind::Filament {
+            let mut slot_project = combined.clone();
+            crate::profiles::project_refresh::filament_dev::split_project_slot(
+                &mut slot_project,
+                &splitter,
+                &combined,
+                0,
+            )?;
+            Some(slot_project)
+        } else {
+            None
+        };
+        let (config, refreshed) = collection.materialize(
+            materialized_project.as_ref().unwrap_or(&combined),
+            &protected,
+        )?;
         if kind == ProfileKind::Machine {
             retained_thumbnails = refreshed && !protected.contains("thumbnails");
         }
@@ -157,10 +179,21 @@ pub(super) fn refresh(
             project_version: version,
             filament_id,
             select: collection::LoadAndSelect::Always,
+            preserve_compatible: kind == ProfileKind::Filament
+                || (kind == ProfileKind::Process && print_compatible.is_empty()),
         })
     };
-    let process = load(ProfileKind::Process, 0)?;
+    let mut process = load(ProfileKind::Process, 0)?;
     let printer = load(ProfileKind::Machine, filament_count + 1)?;
+    if print_compatible.is_empty()
+        && process.dirty
+        && !process_compatible_with_printer(&process.edited.config, &printer.selected)
+    {
+        process.edited.config.0.insert(
+            "compatible_printers".to_owned(),
+            RawConfigValue::List(Vec::new()),
+        );
+    }
     let filament_states = if filament_count == 1 {
         let state = load(ProfileKind::Filament, 1)?;
         drop(load);
@@ -178,6 +211,7 @@ pub(super) fn refresh(
             filament_count,
             filename,
             version,
+            splitter: &splitter,
         })?
     };
     let selection = PresetSelection {
@@ -274,4 +308,29 @@ pub(super) fn refresh(
         result.insert(key.to_owned(), RawConfigValue::Text("0".to_owned()));
     }
     Ok((result, selection, retained_thumbnails))
+}
+
+fn process_compatible_with_printer(process: &PresetConfig, printer: &PresetRecord) -> bool {
+    let list = strings(&process.0, "compatible_printers");
+    let condition = process.string("compatible_printers_condition");
+    let parent = printer.config.string("inherits");
+    let mut printer_config = crate::profiles::compatible::raw_expression_config(&printer.config.0);
+    use crate::project_slice::gcode_emit::value::Value;
+    printer_config.insert("printer_preset", Value::String(printer.name.clone()));
+    if let Some(Value::List(diameters)) = printer_config.get("nozzle_diameter") {
+        printer_config.insert("num_extruders", Value::Integer(diameters.len() as i64));
+    }
+    let mut diagnostics = Vec::new();
+    crate::profiles::compatible::printer_rule_matches(
+        ("process", &condition),
+        Some(&list),
+        &crate::profiles::compatible::PrinterRule {
+            name: &printer.name,
+            is_system: printer.system,
+            inherits: (!parent.is_empty()).then_some(parent.as_str()),
+            config: &printer_config,
+        },
+        false,
+        &mut diagnostics,
+    )
 }

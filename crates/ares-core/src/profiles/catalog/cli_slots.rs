@@ -98,6 +98,7 @@ pub(super) fn merge_dense_variants(
                 .collect(),
         ),
     );
+    raw.ensure_filament_variant_columns(count);
     raw.normalize_filament_values_to_variants();
     let (printer, process, options, _) = deserialize_config_values(raw.clone().into_object())
         .map_err(SliceError::InvalidInput)?

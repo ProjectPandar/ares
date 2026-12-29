@@ -95,6 +95,25 @@ impl PresetCatalog {
         self.similar_printer_preset_json(&model, &variant, &current_name, &current_variant)
     }
 
+    /// `PresetBundle::printer_preset_variant`: the variant a printer preset stands for,
+    /// as a JSON string or null.
+    #[wasm_bindgen(js_name = printerPresetVariant)]
+    pub fn printer_preset_variant(&self, name: String) -> String {
+        self.printer_preset_variant_json(&name)
+    }
+
+    /// `PresetBundle::get_printer_preset_of_variant`: the preset a nozzle pick switches
+    /// to, as a JSON string or null.
+    #[wasm_bindgen(js_name = printerPresetOfVariant)]
+    pub fn printer_preset_of_variant(
+        &self,
+        variant: String,
+        current_name: String,
+        current_variant: String,
+    ) -> String {
+        self.printer_preset_of_variant_json(&variant, &current_name, &current_variant)
+    }
+
     /// Resolved values (after `inherits`) of the named presets of `kind`
     /// ("machine" | "process" | "filament"), as JSON `[{key: value}]` in
     /// `names` order; `names_json` and `keys_json` are JSON string arrays.

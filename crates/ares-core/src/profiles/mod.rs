@@ -29,7 +29,8 @@ pub(crate) use project_refresh::{
 pub(crate) use project_selection::FullFffGroups;
 pub use project_selection::{
     PresetCollectionState, PresetConfig, PresetOutcome, PresetRecord, PresetSelection,
-    load_preset_bundle, process_config, process_dirty_options, process_save_as,
+    add_process_columns_for_new_tools, load_preset_bundle, process_config, process_dirty_options,
+    process_save_as,
 };
 
 mod filament_slots;
@@ -41,7 +42,7 @@ pub use catalog::LoadedPresetSources;
 pub use catalog::{
     CurrentPrinter, GuideFilament, GuideModel, InstalledPrinters, PresetCatalogHandle,
     PresetInheritanceSource, PresetValues, PrinterModelInfo, SelectablePrinter, VendorManifest,
-    guide_models, preset_inheritance_source,
+    guide_models, preset_inheritance_source, printer_preset_variant_value,
 };
 pub(crate) use catalog::{VendorType, is_print_option};
 pub use compatible::{FilteredPresets, MissingParent, filter_compatible_presets};

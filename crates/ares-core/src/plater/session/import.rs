@@ -68,7 +68,7 @@ impl PlaterSession {
         overrides: &crate::ConfigOverrides,
     ) -> Result<crate::ParsedPresetBundle, crate::SliceError> {
         let (project, _) = self.project.prepare_import_slice(overrides)?;
-        Ok(crate::profiles::project_profile_bundle(&project))
+        crate::profiles::project_profile_bundle(&project)
     }
 
     pub fn import_info(&self) -> Option<&ThreeMfImportInfo> {

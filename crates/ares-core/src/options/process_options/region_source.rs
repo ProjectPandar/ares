@@ -34,12 +34,10 @@ macro_rules! declare_process_region_source_options {
                 adaptive_infill_interior_density => "adaptive_infill_interior_density": Percent = Percent(5.0),
                 adaptive_infill_gradient => "adaptive_infill_gradient": ProcessAdaptiveInfillGradient = ProcessAdaptiveInfillGradient::Linear,
                 separated_infills => "separated_infills": OrcaBool = OrcaBool(false),
-                small_support_perimeter_speed => "small_support_perimeter_speed": OrcaFloatOrPercentsNullable = OrcaFloatOrPercentsNullable(vec![Nullable::Value(FloatOrPercent::Percent(Percent(50.0)))]),
-                small_support_perimeter_threshold => "small_support_perimeter_threshold": OrcaFloatsNullable = OrcaFloatsNullable(vec![Nullable::Value(OrcaFloat(0.0))]),
             }
         }
         impl ProcessRegionSourceOptions {
-            pub const DECLARATION_ORDER: [&'static str; 171] = [
+            pub const DECLARATION_ORDER: [&'static str; 169] = [
                 $($key),*,
                 "top_surface_fill_order",
                 "bottom_surface_fill_order",
@@ -48,8 +46,6 @@ macro_rules! declare_process_region_source_options {
                 "adaptive_infill_interior_density",
                 "adaptive_infill_gradient",
                 "separated_infills",
-                "small_support_perimeter_speed",
-                "small_support_perimeter_threshold",
             ];
         }
     };

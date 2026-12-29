@@ -67,7 +67,7 @@ pub(super) fn material_terms<'a>(names: impl IntoIterator<Item = &'a str>) -> (f
     let mut thermal_length: f64 = 1250.0;
     for name in names {
         let (current_adhesion, current_thermal) = match name {
-            "FLEX" | "TPU" => (0.5, 1000.0),
+            "FLEX" | "TPS" | "TPU" => (0.5, 1000.0),
             "PET" | "PET-CF" | "PET-GF" | "PETG" => (2.0, 100.0),
             "PETG-CF" | "PETG-GF" => (1.0, 100.0),
             "PA" | "PA-CF" | "PA-GF" | "PA6" | "PA6-CF" | "PA6-GF" | "PA11" | "PA11-CF"

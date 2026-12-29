@@ -108,6 +108,25 @@ export class PresetCatalog {
     })) as string | null;
   }
 
+  /** `PresetBundle::printer_preset_variant`: the variant the printer stands for. */
+  async printerPresetVariant(name: string): Promise<string | null> {
+    return (await this.#call({
+      kind: "catalogPrinterPresetVariant",
+      catalogId: this.#catalogId,
+      name,
+    })) as string | null;
+  }
+
+  /** `PresetBundle::get_printer_preset_of_variant`: the preset a nozzle pick switches to. */
+  async printerPresetOfVariant(variant: string, current: CurrentPrinter): Promise<string | null> {
+    return (await this.#call({
+      kind: "catalogPrinterPresetOfVariant",
+      catalogId: this.#catalogId,
+      variant,
+      current,
+    })) as string | null;
+  }
+
   /**
    * The `keys` of each named preset of `kind` as loaded (`inherits` applied,
    * `PresetBundle.cpp:4885-4927`), in `names` order: the stored value of the

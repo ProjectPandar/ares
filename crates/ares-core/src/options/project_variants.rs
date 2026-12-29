@@ -82,12 +82,11 @@ pub(crate) fn materialize_project_variants(
     // config and its variant checkpoint. Size it by logical nozzles, not slots.
     let nozzle_count = source.project.print.nozzle_diameter.0.len();
     let printer = &mut materialized.printer.gcode;
-    if printer.is_imex.0
-        && (nozzle_count == 0 || printer.physical_extruder_map.0.len() != nozzle_count)
-    {
-        printer.physical_extruder_map.0 = (0..nozzle_count.max(1))
-            .map(|tool| OrcaInt(tool as i32))
-            .collect();
+    if printer.is_imex.0 {
+        printer.physical_extruder_map = crate::options::effective_physical_extruder_map(
+            Some(&printer.physical_extruder_map),
+            nozzle_count,
+        );
     }
 
     // PrintApply.cpp:1419–1455 selects the installed volume columns before

@@ -12,7 +12,7 @@ use crate::options::{ObjectOptions, ProcessSupportType, ProjectBedType, ProjectS
 use crate::{OrcaInt, Point3d, Project, ProjectObject, ProjectVolumeType, Transform3d};
 
 /// `MaterialType::all()` (`MaterialType.cpp:18-98`): each type's maximum nozzle temperature.
-const MAX_TEMPERATURES: [(&str, i32); 75] = [
+const MAX_TEMPERATURES: [(&str, i32); 76] = [
     ("ABS", 300),
     ("ABS-CF", 300),
     ("ABS-GF", 280),
@@ -87,6 +87,7 @@ const MAX_TEMPERATURES: [(&str, i32); 75] = [
     ("PVDF", 265),
     ("SBS", 250),
     ("TPI", 445),
+    ("TPS", 290),
     ("TPU", 260),
 ];
 

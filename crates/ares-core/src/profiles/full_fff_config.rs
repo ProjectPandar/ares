@@ -35,7 +35,7 @@ pub(super) fn full_fff_config(
         }
     }
     let presets = filament_presets(filaments);
-    compose_filaments(result, &presets);
+    compose_filaments(result, &presets)?;
     groups(process, printer, filaments, &presets)?.apply(result);
     // PresetBundle.cpp:5799-5818: clamp GUI selector values to the slot count.
     crate::options::clamp_raw_filament_selectors(result, presets.len());
@@ -112,7 +112,10 @@ fn filament_presets(states: &[PresetCollectionState]) -> Vec<&PresetRecord> {
 // the edited copy for the selected preset; scalars come from the first filament, vectors are
 // appended in filament order, filament_self_index numbers each filament's variants, and
 // filament_ids are the presets' filament_id (5636, 5679, 5821).
-fn compose_filaments(result: &mut ProjectSettingsRaw, presets: &[&PresetRecord]) {
+fn compose_filaments(
+    result: &mut ProjectSettingsRaw,
+    presets: &[&PresetRecord],
+) -> Result<(), SliceError> {
     let list = |preset: &PresetRecord, key: &str| match preset.config.0.get(key) {
         Some(RawConfigValue::List(values)) => values.clone(),
         _ => Vec::new(),
@@ -129,10 +132,21 @@ fn compose_filaments(result: &mut ProjectSettingsRaw, presets: &[&PresetRecord])
                 | "filament_settings_id"
                 | "filament_self_index"
                 | "filament_map"
-        ) {
+        ) || key == super::project_refresh::filament_dev::COUNT_KEY
+        {
             continue;
         }
         let value = match value {
+            RawConfigValue::List(_) if super::project_refresh::filament_dev::dev_key(key) => {
+                let mut joined = Vec::new();
+                for preset in presets {
+                    joined.extend(super::project_refresh::filament_dev::filled_list(
+                        key,
+                        preset.config.0.get(key),
+                    )?);
+                }
+                RawConfigValue::List(joined)
+            }
             RawConfigValue::List(_) => RawConfigValue::List(
                 presets
                     .iter()
@@ -160,4 +174,8 @@ fn compose_filaments(result: &mut ProjectSettingsRaw, presets: &[&PresetRecord])
             .map(|preset| preset.filament_id.clone())
             .collect::<Vec<_>>(),
     );
+    let raw_presets: Vec<&ProjectSettingsRaw> =
+        presets.iter().map(|preset| &preset.config.0).collect();
+    super::project_refresh::filament_dev::store_counts(result, &raw_presets)?;
+    Ok(())
 }

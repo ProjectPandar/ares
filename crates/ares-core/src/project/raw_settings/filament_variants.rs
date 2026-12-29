@@ -11,7 +11,6 @@ pub(crate) enum SelfIndexRule {
     /// 3MF config load (`PresetBundle.cpp:6232-6237`): size only.
     PresetBundleLoad,
 }
-
 impl ProjectSettingsRaw {
     /// A per-variant filament option stored once per filament, or once for all of them, is laid
     /// out one value per filament variant of `filament_self_index`.
@@ -56,8 +55,8 @@ impl ProjectSettingsRaw {
                 .collect();
         }
     }
-
-    /// `PrintConfig.cpp:11446-11460`: name each filament's variant column for self-index `1..N`.
+    /// `PrintConfig.cpp:11467-11480` (v2.5.5): name the `filament_extruder_variant` column of every
+    /// filament when `filament_self_index` numbers one column per filament.
     pub(crate) fn ensure_filament_variant_columns(&mut self, filament_count: usize) {
         let Some(RawConfigValue::List(columns)) = self.get("filament_self_index") else {
             return;
@@ -87,7 +86,6 @@ impl ProjectSettingsRaw {
             Some(_) => {}
         }
     }
-
     /// `OrcaSlicer.cpp:4250-4259`: the CLI completes the config with the full print config
     /// defaults, then lays the per-variant filament options out again. A composed
     /// filament preset instead contributes its bundle defaults, whose nullable
@@ -115,7 +113,6 @@ impl ProjectSettingsRaw {
         self.normalize_filament_values_to_variants();
         Ok(())
     }
-
     /// Applied-config completion at the project load boundary. Present
     /// vectors were sized when the defaults-loaded config was composed
     /// (`Preset.cpp:568-592`); absent vectors are materialized only from
@@ -170,10 +167,12 @@ impl ProjectSettingsRaw {
                 RawConfigValue::List(values),
             );
         }
+        if matches!(self_index_rule, SelfIndexRule::Refresh) {
+            self.ensure_filament_variant_columns(count);
+        }
         self.normalize_filament_values_to_variants();
         Ok(())
     }
-
     /// `OrcaSlicer.cpp:3516-3548` regenerates an absent or out-of-range
     /// `filament_self_index` at the composed filament count before the
     /// variant mapping at `:3836-3847` rewrites a present one.
@@ -205,14 +204,12 @@ impl ProjectSettingsRaw {
             self.insert_strings("filament_self_index", &indices);
         }
     }
-
     /// `OrcaSlicer.cpp:3541-3546,3836-3839`: without filaments `--uptodate` empties the
     /// index, then gives every stored variant the first filament.
     pub(crate) fn index_variants_without_filaments(&mut self) {
         let variants = self.decoded_vector_len("filament_extruder_variant");
         self.insert_strings("filament_self_index", &vec!["1".to_owned(); variants]);
     }
-
     /// `PresetBundle::load_config_file_config` (`PresetBundle.cpp:6230-6237`):
     /// regenerate a stored index whose size is below the filament count,
     /// assigning `1..=num_filaments`. An absent index stays absent here so the
@@ -229,7 +226,6 @@ impl ProjectSettingsRaw {
             self.insert_strings("filament_self_index", &indices);
         }
     }
-
     /// `OrcaSlicer.cpp:3855-3862`: grow a missing or short `filament_colour`
     /// palette to the authored filament count (`filament_settings_id` length,
     /// `:1823`, `:1893`). An absent key materializes the definition default

@@ -175,16 +175,17 @@ pub use profiles::{
     VendorManifest, cli_printer_technology, compose_profile_fragments, export_cli_stl_settings,
     export_stl_settings, filter_compatible_presets, guide_models, merge_profile_fragments,
     parse_bundle_metadata, parse_preset_bundle, parse_preset_json, preset_inheritance_source,
-    printer_technology_byte, profile_placed_project, profile_settings, sanitize_preset_document,
-    slice_imported_stl_with_load_settings_processed, slice_with_load_settings,
-    slice_with_load_settings_processed, slice_with_profiles, slice_with_profiles_processed,
-    validate_stl_export_presets, validate_with_profiles,
+    printer_preset_variant_value, printer_technology_byte, profile_placed_project,
+    profile_settings, sanitize_preset_document, slice_imported_stl_with_load_settings_processed,
+    slice_with_load_settings, slice_with_load_settings_processed, slice_with_profiles,
+    slice_with_profiles_processed, validate_stl_export_presets, validate_with_profiles,
 };
 pub use profiles::{LoadedPresetSources, PresetVendorMiss, ProjectPresetLookup};
 pub use profiles::{NativeRefreshFile, NativeRefreshPresets, slice_with_load_settings_and_refresh};
 pub use profiles::{
     PresetCollectionState, PresetConfig, PresetOutcome, PresetRecord, PresetSelection,
-    load_preset_bundle, process_config, process_dirty_options, process_save_as,
+    add_process_columns_for_new_tools, load_preset_bundle, process_config, process_dirty_options,
+    process_save_as,
 };
 pub use profiles::{
     slice_cli_with_profiles_validated, slice_with_profiles_processed_validated,

@@ -29,6 +29,7 @@ use checks::{
     ActivePrint, ActivePrinter, Candidate, active_printer, compatible_with_print,
     compatible_with_printer, expression_config, library_exclusions,
 };
+pub(in crate::profiles) use checks::{PrinterRule, printer_rule_matches, raw_expression_config};
 
 pub(in crate::profiles) const ORCA_FILAMENT_LIBRARY: &str = "OrcaFilamentLibrary";
 

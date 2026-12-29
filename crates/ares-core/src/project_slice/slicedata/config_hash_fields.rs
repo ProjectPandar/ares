@@ -142,10 +142,6 @@ pub(super) fn hash_field(key: &str, o: &crate::RegionOptions) -> u64 {
         "filter_out_gap_fill" => hash_double(o.filter_out_gap_fill.0),
         "small_perimeter_speed" => hash_fps_nullable(&o.small_perimeter_speed.0),
         "small_perimeter_threshold" => hash_floats_nullable(&o.small_perimeter_threshold.0),
-        "small_support_perimeter_speed" => hash_fps_nullable(&o.small_support_perimeter_speed.0),
-        "small_support_perimeter_threshold" => {
-            hash_floats_nullable(&o.small_support_perimeter_threshold.0)
-        }
         "top_solid_infill_flow_ratio" => hash_floats_nullable(&o.top_solid_infill_flow_ratio.0),
         "bottom_solid_infill_flow_ratio" => hash_double(o.bottom_solid_infill_flow_ratio.0),
         "infill_anchor" => hash_fp(o.infill_anchor),
@@ -328,8 +324,6 @@ pub(super) const FIELDS: &[&str] = &[
     "filter_out_gap_fill",
     "small_perimeter_speed",
     "small_perimeter_threshold",
-    "small_support_perimeter_speed",
-    "small_support_perimeter_threshold",
     "top_solid_infill_flow_ratio",
     "bottom_solid_infill_flow_ratio",
     "infill_anchor",

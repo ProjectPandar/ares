@@ -329,4 +329,23 @@ impl PresetCatalog {
         serde_json::to_string(&self.handle.similar_printer_preset(model, variant, current))
             .unwrap_or_else(|_| "null".to_owned())
     }
+
+    pub fn printer_preset_variant_json(&self, name: &str) -> String {
+        serde_json::to_string(&self.handle.printer_preset_variant(name))
+            .unwrap_or_else(|_| "null".to_owned())
+    }
+
+    pub fn printer_preset_of_variant_json(
+        &self,
+        variant: &str,
+        current_name: &str,
+        current_variant: &str,
+    ) -> String {
+        let current = ares_core::CurrentPrinter {
+            name: current_name,
+            printer_variant: current_variant,
+        };
+        serde_json::to_string(&self.handle.printer_preset_of_variant(variant, current))
+            .unwrap_or_else(|_| "null".to_owned())
+    }
 }

@@ -98,10 +98,13 @@ fn remap_plate_metadata(metadata: &mut [Metadata], change: SlotChange, volume: i
 }
 
 /// The flat ranges, `begin end order..` each, split as `get_other_layers_print_sequence` does
-/// (`ParameterUtils.cpp:11-34`): equal widths, without the remainder.
+/// (`ParameterUtils.cpp:17-48` (v2.5.5)): equal widths, without the remainder.
 fn remap_ranges(values: &[i32], ranges: usize, change: SlotChange) -> Option<Vec<i32>> {
-    let width = values.len().checked_div(ranges)?;
-    if width < 2 {
+    if ranges == 0 || values.is_empty() || !values.len().is_multiple_of(ranges) {
+        return None;
+    }
+    let width = values.len() / ranges;
+    if width < 3 {
         return None;
     }
     let mut remapped = Vec::with_capacity(values.len() + ranges);

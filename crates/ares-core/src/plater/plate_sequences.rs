@@ -34,8 +34,8 @@ pub struct PlateSequences {
 
 impl PlateSequences {
     /// The plate's keys as a 3MF load applies them (`bbs_3mf.cpp:4655-4661`), read as the plate's
-    /// getters do: the ranges need both keys and split evenly
-    /// (`ParameterUtils.cpp:11-34`).
+    /// getters do: the ranges need both keys, split evenly, and at least three values per group
+    /// (`ParameterUtils.cpp:17-48`, v2.5.5).
     fn from_metadata(metadata: &[Metadata]) -> Self {
         let value = |key| metadata.iter().find(|item| item.key == key);
         let ints = |item: &Metadata| {
@@ -49,10 +49,14 @@ impl PlateSequences {
         let nums = value(NUMS).and_then(|item| item.value.trim().parse::<usize>().ok());
         let flat = value(OTHERS).and_then(ints);
         let other_layers = match (nums, flat) {
-            (Some(nums), Some(flat)) if nums > 0 && !flat.is_empty() && flat.len() % nums == 0 => {
+            (Some(nums), Some(flat))
+                if nums > 0
+                    && !flat.is_empty()
+                    && flat.len().is_multiple_of(nums)
+                    && flat.len() / nums >= 3 =>
+            {
                 let size = flat.len() / nums;
-                flat.chunks(size)
-                    .filter(|item| item.len() > 2)
+                flat.chunks_exact(size)
                     .map(|item| LayerSequence {
                         begin: item[0],
                         end: item[1],

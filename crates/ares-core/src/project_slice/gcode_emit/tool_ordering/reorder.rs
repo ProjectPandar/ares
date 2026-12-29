@@ -21,7 +21,11 @@ pub(super) fn apply(
         return Ok(());
     }
     let settings = &traversal.resolved.views.full;
-    let ranges = print_sequence::rows(settings, traversal.project.first_plate_id())?;
+    let print = &settings.project.print;
+    let ranges = print_sequence::rows(
+        print.other_layers_print_sequence_nums.0,
+        &print.other_layers_print_sequence.0,
+    );
     let bbl = traversal.resolved.is_bbl;
     let count = settings.filament.gcode.filament_colour.0.len();
     let maps = (0..count)

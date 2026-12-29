@@ -7,7 +7,7 @@ impl Serialize for ProcessObjectSourceOptions {
     where
         S: Serializer,
     {
-        let mut map = serializer.serialize_map(Some(132))?;
+        let mut map = serializer.serialize_map(Some(134))?;
         map.serialize_entry("belt_purge_tower_object", &self.belt_purge_tower_object)?;
         map.serialize_entry("bridge_acceleration", &self.bridge_acceleration)?;
         map.serialize_entry("bridge_no_support", &self.bridge_no_support)?;
@@ -125,6 +125,14 @@ impl Serialize for ProcessObjectSourceOptions {
         map.serialize_entry("skirt_start_angle", &self.skirt_start_angle)?;
         map.serialize_entry("slice_closing_radius", &self.slice_closing_radius)?;
         map.serialize_entry("slicing_mode", &self.slicing_mode)?;
+        map.serialize_entry(
+            "small_support_perimeter_speed",
+            &self.small_support_perimeter_speed,
+        )?;
+        map.serialize_entry(
+            "small_support_perimeter_threshold",
+            &self.small_support_perimeter_threshold,
+        )?;
         map.serialize_entry(
             "sparse_infill_acceleration",
             &self.sparse_infill_acceleration,

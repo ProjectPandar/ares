@@ -61,9 +61,7 @@ pub(super) fn vectors(traversal: &PreparedPostClassicTraversal) -> SliceInfoVect
             .map(|v| *v as i32)
             .collect(),
         nozzle_diameters: diameters.iter().map(|v| v.0).collect(),
-        has_multi_nozzle_extruder: super::super::tool_ordering::nozzle_count(traversal)
-            .iter()
-            .any(|&n| n > 1),
+        has_multi_nozzle_extruder: crate::options::has_multi_nozzle_extruder(settings),
         limit_filament_maps: Vec::new(),
     }
 }

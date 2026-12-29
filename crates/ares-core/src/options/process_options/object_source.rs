@@ -26,7 +26,7 @@ macro_rules! declare_process_object_source_options {
             }
         }
         impl ProcessObjectSourceOptions {
-            pub const DECLARATION_ORDER: [&'static str; 132] = [$($key),*];
+            pub const DECLARATION_ORDER: [&'static str; 134] = [$($key),*];
         }
     };
 }

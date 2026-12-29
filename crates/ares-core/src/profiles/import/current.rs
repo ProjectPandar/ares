@@ -4,17 +4,33 @@ use super::{ParsedPresetBundle, RawConfigValue};
 use crate::{Project, profiles::ProfileKind, project::raw_settings::ProjectSettingsRaw};
 use std::collections::BTreeMap;
 
-pub(crate) fn project_profile_bundle(project: &Project) -> ParsedPresetBundle {
+pub(crate) fn project_profile_bundle(
+    project: &Project,
+) -> Result<ParsedPresetBundle, crate::SliceError> {
     let raw = &project.documents().project_settings_raw;
     let preset = &project.settings().project.preset;
+    let filament_count = preset.filament_settings_id.0.len();
+    let no_presets = vec![None; filament_count];
+    let mut split_source = raw.clone();
+    let splitter = crate::profiles::project_refresh::FilamentDevValueSplitter::new(
+        &mut split_source,
+        &no_presets,
+    )?;
     let mut profiles = vec![
         record(
             raw,
             ProfileKind::Machine,
             &preset.printer_settings_id.0,
             None,
+            None,
         ),
-        record(raw, ProfileKind::Process, &preset.print_settings_id.0, None),
+        record(
+            raw,
+            ProfileKind::Process,
+            &preset.print_settings_id.0,
+            None,
+            None,
+        ),
     ];
     profiles.extend(
         preset
@@ -28,13 +44,14 @@ pub(crate) fn project_profile_bundle(project: &Project) -> ParsedPresetBundle {
                     ProfileKind::Filament,
                     name,
                     (preset.filament_settings_id.0.len() > 1).then_some(slot),
+                    Some(&splitter),
                 )
             }),
     );
-    ParsedPresetBundle {
+    Ok(ParsedPresetBundle {
         profiles,
         bundle: None,
-    }
+    })
 }
 
 fn record(
@@ -42,12 +59,17 @@ fn record(
     kind: ProfileKind,
     name: &str,
     slot: Option<usize>,
+    splitter: Option<&crate::profiles::project_refresh::FilamentDevValueSplitter>,
 ) -> BTreeMap<String, RawConfigValue> {
     let mut fields = raw
         .entries()
         .filter(|(key, _)| crate::profiles::project_refresh::preset_owns_option(kind, key))
         .map(|(key, value)| {
             let value = match (slot, value) {
+                (Some(slot), _) if crate::profiles::is_filament_dev_key(key) => splitter
+                    .and_then(|splitter| splitter.slot_value(raw, key, slot).ok().flatten())
+                    .map(RawConfigValue::List)
+                    .unwrap_or_else(|| value.clone()),
                 (Some(slot), RawConfigValue::List(values))
                     if !values.is_empty()
                         && key != "compatible_printers"

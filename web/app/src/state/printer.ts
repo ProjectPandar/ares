@@ -1,7 +1,7 @@
 /** The plater printer panel: plate type and nozzle (Sidebar::update_presets printer branch). */
 import { firstString } from "../sidebar/options";
 import { setOverride } from "./actions";
-import { saveSelection, presetCatalog, selectPrinterModel } from "./presets";
+import { saveSelection, presetCatalog, selectPrinterVariant } from "./presets";
 import {
   accordBedType,
   bedTypeOptions,
@@ -44,9 +44,15 @@ export async function updatePrinterPanel(stillSelected = () => true) {
     ? await plater.syncPurgeMode(selection ? values : undefined)
     : await slicer.printerPurgeMode(values);
   if (!panelStillSelected()) return;
+  const panel = printerPanel(values, info, bbl, defaultBedType, { show, options });
+  if (selection) {
+    const own = await catalog.printerPresetVariant(selection.printer).catch(() => null);
+    if (own !== null) panel.ownVariant = own;
+  }
+  if (!panelStillSelected()) return;
   useApp.setState({
     printerPanel: {
-      ...printerPanel(values, info, bbl, defaultBedType, { show, options }),
+      ...panel,
       options: selection ? values : undefined,
     },
   });
@@ -91,7 +97,7 @@ export async function selectDiameter(panel: PrinterPanel, diameter: string) {
     panel.bbl &&
     panel.nozzleDiameters.length > 1 &&
     panel.nozzleDiameters.some((value) => diameterString(value) !== diameter);
-  if (panel.printerVariant === diameter && !nozzlesApart) return;
+  if (panel.ownVariant === diameter && !nozzlesApart) return;
   const { presetSelection: selection, scene } = useApp.getState();
   const current = {
     name:
@@ -101,5 +107,5 @@ export async function selectDiameter(panel: PrinterPanel, diameter: string) {
       "",
     printer_variant: panel.printerVariant,
   };
-  await selectPrinterModel(panel.printerModel, current, diameter);
+  await selectPrinterVariant(current, diameter);
 }

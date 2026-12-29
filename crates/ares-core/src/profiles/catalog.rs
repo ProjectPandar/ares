@@ -47,7 +47,7 @@ pub use installed_printers::InstalledPrinters;
 pub use model_info::PrinterModelInfo;
 pub(crate) use model_info::VendorType;
 pub use preset_values::PresetValues;
-pub use printer_models::CurrentPrinter;
+pub use printer_models::{CurrentPrinter, printer_preset_variant_value};
 
 /// `Catalog::compose` result: the fully resolved profile, the merged raw
 /// presence view, and per-filament raw views for the 3MF slot overlay.

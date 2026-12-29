@@ -1,14 +1,10 @@
 mod cache;
+mod directory;
 mod preset_type;
 mod resolved;
 mod user;
 
-use serde::{Deserialize, de::value::MapDeserializer};
-
-use super::{
-    Catalog, ProfileDocument, Record, Scope, VendorInput, fold_inherited_from, invalid,
-    last_wins_object,
-};
+use super::{Catalog, ProfileDocument, Record, Scope, VendorInput, invalid};
 use crate::{ProfileKind, SliceError, SourceIdentity, project::raw_settings::ProjectSettingsRaw};
 
 /// Loaded collection configs and host identities, separate from external file inputs.
@@ -61,157 +57,6 @@ impl LoadedPresetSources {
     /// `--datadir` bundle without merging its vendor catalog into the system resolver.
     pub fn extend_loaded(&mut self, other: Self) {
         self.loaded.extend(other.loaded);
-    }
-
-    /// `Preset.cpp:2032–2115`: resolve one directory against previously loaded collections.
-    pub fn add_user_collection(
-        &mut self,
-        entries: &[(String, String, SourceIdentity)],
-    ) -> Result<(), SliceError> {
-        let mut parsed = Vec::with_capacity(entries.len());
-        for (collection_name, json, identity) in entries {
-            let document: ProfileDocument =
-                serde_json::from_str(json).map_err(|error| invalid(error.to_string()))?;
-            let kind = ProfileKind::parse(&document.kind)?;
-            parsed.push((collection_name.as_str(), kind, document, identity));
-        }
-        self.push_user_documents(parsed)
-    }
-
-    /// `Preset.cpp:2032–2115`: load a user directory for the given preset kind.
-    /// Non-object or malformed files are ignored like upstream's loader.
-    pub fn add_user_directory(
-        &mut self,
-        kind: ProfileKind,
-        entries: &[(String, String, SourceIdentity)],
-    ) -> Result<(), SliceError> {
-        #[derive(Deserialize)]
-        struct RawUserDocument {
-            #[serde(default)]
-            name: Option<String>,
-            #[serde(default)]
-            inherits: Option<String>,
-            #[serde(default)]
-            instantiation: Option<String>,
-            #[serde(
-                rename = "include",
-                default,
-                deserialize_with = "super::document::deserialize_includes"
-            )]
-            includes: Vec<String>,
-            #[serde(rename = "type", default)]
-            _ignored_type: serde::de::IgnoredAny,
-            #[serde(flatten)]
-            fields:
-                std::collections::BTreeMap<String, crate::project::raw_settings::RawConfigValue>,
-        }
-        let kind_str = match kind {
-            ProfileKind::Machine => "machine",
-            ProfileKind::Process => "process",
-            ProfileKind::Filament => "filament",
-        };
-        let mut parsed = Vec::with_capacity(entries.len());
-        for (collection_name, json, identity) in entries {
-            let Ok(sanitized) = super::super::sanitize_preset_document(json) else {
-                continue;
-            };
-            if sanitized.root_non_object {
-                continue;
-            }
-            let Ok(mut fields) = last_wins_object(&sanitized.json) else {
-                continue;
-            };
-            fold_inherited_from(&mut fields);
-            let Ok(raw) = RawUserDocument::deserialize(
-                MapDeserializer::<_, serde_json::Error>::new(fields.into_iter()),
-            ) else {
-                continue;
-            };
-            let name = raw.name.unwrap_or_else(|| collection_name.clone());
-            let fields = raw.fields;
-            if crate::options::json_deserialize::validate_preset_values(&fields).is_err() {
-                continue;
-            }
-            let document = ProfileDocument {
-                kind: kind_str.to_owned(),
-                name,
-                inherits: raw.inherits,
-                instantiation: raw.instantiation,
-                includes: raw.includes,
-                preserve_default_thumbnails: false,
-                legacy_normalized: false,
-                source_label: String::new(),
-                fields,
-            };
-            parsed.push((collection_name.as_str(), kind, document, identity));
-        }
-        self.push_user_documents(parsed)
-    }
-
-    fn push_user_documents(
-        &mut self,
-        entries: Vec<(&str, ProfileKind, ProfileDocument, &SourceIdentity)>,
-    ) -> Result<(), SliceError> {
-        let mut documents = Vec::with_capacity(entries.len());
-        for (collection_name, kind, mut document, identity) in entries {
-            let authored_name = std::mem::replace(&mut document.name, collection_name.to_owned());
-            if !user::valid_version(&document) {
-                continue;
-            }
-            if self
-                .catalog
-                .index
-                .contains_key(&(Scope::User, kind, document.name.clone()))
-                || self
-                    .catalog
-                    .selectable
-                    .contains_key(&(kind, document.name.clone()))
-            {
-                continue;
-            }
-            let mut record = Record {
-                scope: Scope::User,
-                kind,
-                document,
-                source_identity: Some(identity.clone()),
-                direct: false,
-                vendor_parent: None,
-            };
-            let inherits = record
-                .document
-                .inherits
-                .as_deref()
-                .filter(|name| !name.is_empty());
-            let parent =
-                inherits.and_then(|name| user::parent_position(&self.catalog, &record, name));
-            if inherits.is_some() && parent.is_none() {
-                continue;
-            }
-            if let Some(parent_name) = parent.map(|position| &self.catalog.document(position).name)
-                && inherits != Some(parent_name.as_str())
-            {
-                record.document.inherits = Some(parent_name.clone());
-            }
-            documents.push((record, authored_name, parent));
-        }
-        for (record, _, _) in &documents {
-            self.catalog.push_import(record.document.clone())?;
-        }
-        for (mut record, authored_name, inherited_parent) in documents {
-            let position =
-                self.catalog.index[&(Scope::User, record.kind, record.document.name.clone())];
-            let raw = resolved_fields(&self.catalog, position, record.kind)?;
-            record.document.fields = raw.into_entries();
-            record.document.preserve_default_thumbnails =
-                keeps_default_thumbnails(record.kind, &self.catalog.resolved_layers(position)?);
-            record.document.name = authored_name;
-            record.direct = true;
-            let parent = inherited_parent
-                .map(|position| resolved_fields(&self.catalog, position, record.kind))
-                .transpose()?;
-            self.loaded.push(SourceRecord { record, parent });
-        }
-        Ok(())
     }
 
     /// Manifest entries bind by their manifest locator, not external preset names.

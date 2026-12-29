@@ -32,6 +32,8 @@ export type CatalogRequest = Extract<
       | "catalogPrinters"
       | "catalogPrinterModels"
       | "catalogSimilarPrinter"
+      | "catalogPrinterPresetVariant"
+      | "catalogPrinterPresetOfVariant"
       | "catalogPresetValues"
       | "catalogProcessConfig"
       | "catalogProcessNameTaken"
@@ -82,6 +84,12 @@ export function handleCatalog(
     case "catalogSimilarPrinter": {
       const { model, variant, current } = request;
       return [JSON.parse(catalog.similarPrinterPreset(model, variant, current.name, current.printer_variant)), []];
+    }
+    case "catalogPrinterPresetVariant":
+      return [JSON.parse(catalog.printerPresetVariant(request.name)), []];
+    case "catalogPrinterPresetOfVariant": {
+      const { variant, current } = request;
+      return [JSON.parse(catalog.printerPresetOfVariant(variant, current.name, current.printer_variant)), []];
     }
     case "catalogPresetValues": {
       const { presetKind, names, keys } = request;

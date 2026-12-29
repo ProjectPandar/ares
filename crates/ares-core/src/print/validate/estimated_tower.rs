@@ -181,10 +181,15 @@ pub(super) fn validate(
         .map_err(|error| SliceError::InvalidInput(format!("{error:?}")))?
         .is_empty()
     {
+        let message = if printable.is_empty() {
+            "The extruder printable areas share no common area, so the prime tower cannot be printed.\n"
+        } else {
+            "Prime tower is partially outside the printable area, and it cannot be printed.\n"
+        };
         return Err(super::layered_clearance::collision(
             settings,
             plate_number,
-            "Prime tower is partially outside the printable area, and it cannot be printed.\n",
+            message,
             None,
         ));
     }

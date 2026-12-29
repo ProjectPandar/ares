@@ -33,6 +33,8 @@ pub(super) fn materialize(
         travel_jerk,
         support_speed,
         support_interface_speed,
+        small_support_perimeter_speed,
+        small_support_perimeter_threshold,
     );
     fields!(gcode:
         initial_layer_travel_acceleration,

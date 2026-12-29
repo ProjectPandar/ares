@@ -1,4 +1,7 @@
-use super::{keys, preset};
+use super::{
+    filament_dev::{dev_key, set_filament_dev_options},
+    keys, preset,
+};
 use variant::{variant_counts, vector};
 mod slot;
 mod variant;
@@ -210,56 +213,6 @@ fn load_default_filament_gcodes(config: &mut ProjectSettingsRaw) -> Result<(), S
     Ok(())
 }
 
-// PrintConfig.cpp:11430-11443; CLI:3815-3834 preserves original project keys on refresh.
-pub(crate) fn set_filament_dev_options<'a>(
-    result: &mut ProjectSettingsRaw,
-    filaments: impl Iterator<Item = Option<&'a ProjectSettingsRaw>> + Clone,
-    preserved: Option<&ProjectSettingsRaw>,
-) -> Result<(), SliceError> {
-    for key in DEV_KEYS {
-        if preserved.is_some_and(|project| project.contains_key(key))
-            || !filaments
-                .clone()
-                .flatten()
-                .any(|config| config.contains_key(key))
-        {
-            continue;
-        }
-        let mut values = Vec::new();
-        for config in filaments.clone() {
-            let default;
-            let source = if let Some(value) = config.and_then(|raw| raw.get(key)) {
-                value
-            } else {
-                default = keys::default_value(key)?.unwrap();
-                &default
-            };
-            // Config.cpp:985-987 routes scalar strings to the option decoder;
-            // Config.hpp:1225-1229 decodes coStrings wire into a vector.
-            let decoded = match source {
-                RawConfigValue::Text(wire) => Some(crate::options::json_deserialize::decode(
-                    crate::option_definition(key).unwrap().kind,
-                    wire,
-                )),
-                _ => None,
-            }
-            .transpose()
-            .map_err(|error| {
-                SliceError::InvalidInput(format!("invalid Orca option {key}: {error}"))
-            })?;
-            let source = decoded.as_ref().unwrap_or(source);
-            let RawConfigValue::List(source) = source else {
-                return Err(SliceError::InvalidInput(format!(
-                    "invalid Orca option {key}: expected a vector"
-                )));
-            };
-            values.extend_from_slice(source);
-        }
-        result.insert((*key).to_owned(), RawConfigValue::List(values));
-    }
-    Ok(())
-}
-
 pub(crate) fn loaded_filament_ordinary_values(
     filaments: &[ProjectSettingsRaw],
     base: &ProjectSettingsRaw,
@@ -380,18 +333,3 @@ pub(in crate::profiles) fn is_vector(kind: crate::OptionValueKind) -> bool {
             | K::PointsGroups
     )
 }
-
-pub(crate) fn dev_key(key: &str) -> bool {
-    DEV_KEYS.contains(&key)
-}
-
-pub(crate) const DEV_KEYS: &[&str] = &[
-    "filament_dev_ams_drying_ams_limitations",
-    "filament_dev_ams_drying_temperature",
-    "filament_dev_ams_drying_time",
-    "filament_dev_ams_drying_heat_distortion_temperature",
-    "filament_dev_chamber_drying_bed_temperature",
-    "filament_dev_chamber_drying_time",
-    "filament_dev_drying_softening_temperature",
-    "filament_dev_drying_cooling_temperature",
-];

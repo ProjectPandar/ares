@@ -134,14 +134,6 @@ pub(in crate::project_slice::gcode_emit) fn apply(
     options.gap_infill_speed = region.map_or(default.gap_infill_speed.get_at(slot), |value| {
         value.gap_infill_speed.get_at(slot)
     });
-    options.small_support_perimeter_speed = region.map_or(
-        default.small_support_perimeter_speed.get_at(slot),
-        |value| value.small_support_perimeter_speed.get_at(slot),
-    );
-    options.small_support_perimeter_threshold = region.map_or(
-        default.small_support_perimeter_threshold.get_at(slot),
-        |value| value.small_support_perimeter_threshold.get_at(slot),
-    );
     options.enable_overhang_speed = region.map_or_else(
         || default.enable_overhang_speed.get_at(slot),
         |value| value.enable_overhang_speed.get_at(slot),

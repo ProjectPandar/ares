@@ -15,10 +15,19 @@ pub(in super::super) struct SelectionArgs<'a> {
     pub(in super::super) project_version: &'a str,
     pub(in super::super) filament_id: &'a str,
     pub(in super::super) select: LoadAndSelect,
+    pub(in super::super) preserve_compatible: bool,
 }
 
-pub(super) fn apply_non_connection(target: &mut PresetConfig, source: &PresetConfig) {
-    for (key, value) in source.0.entries().filter(|(key, _)| !connection(key)) {
+pub(super) fn apply_non_connection(
+    target: &mut PresetConfig,
+    source: &PresetConfig,
+    preserve_compatible: bool,
+) {
+    for (key, value) in source.0.entries().filter(|(key, _)| {
+        !connection(key)
+            && !(preserve_compatible
+                && matches!(key.as_str(), "compatible_printers" | "compatible_prints"))
+    }) {
         target.0.insert(key.clone(), value.clone());
     }
 }

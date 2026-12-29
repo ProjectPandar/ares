@@ -9,7 +9,6 @@ pub(super) use crate::project::plate_bounds::BoundingBox;
 use crate::project::plate_bounds::{self, SCENE_EPSILON, Shape};
 use crate::project::{compute_colum_count, plate_origin_at};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
-
 #[path = "plate_list/arrange.rs"]
 mod arrange;
 mod exclusion_filaments;
@@ -26,14 +25,11 @@ pub(super) use tower_default::tower_seed_position;
 #[path = "plate_list/wipe_tower.rs"]
 mod wipe_tower;
 pub(super) use wipe_tower::{Relocation, Towers};
-
 /// `(object index, instance index)`, the key of `PartPlate::obj_to_instance_set`.
 pub(super) type InstanceKey = (usize, usize);
-
 /// What `check_outside` reads besides the plates: the model, the full config and every plate's
 /// IMEX zones (`PlateList::imex_zones`), computed once per pass.
 pub(super) type OutsideInputs<'a> = (&'a Project, &'a DynamicPrintConfig, &'a [ImexZoneLayout]);
-
 /// The model the plate list reads and moves (`PartPlate::m_model`).
 pub(super) trait PlateModel {
     /// Every instance in `Model::objects` / `instances` order.
@@ -46,7 +42,6 @@ pub(super) trait PlateModel {
     /// names an instance. A plate keeps a pair whose instance "Delete" removed.
     fn valid_instance(&self, key: InstanceKey) -> bool;
 }
-
 #[derive(Clone, Debug)]
 pub(super) struct PlateList {
     pub(super) plates: Vec<Plate>,
@@ -62,7 +57,6 @@ pub(super) struct PlateList {
     /// config regions and IMEX zones.
     command_line: bool,
 }
-
 impl PlateList {
     pub(super) fn new(
         plates: Vec<BTreeSet<InstanceKey>>,
@@ -97,12 +91,10 @@ impl PlateList {
         list.unprintable.origin = list.origin_for_unprintable();
         list
     }
-
     /// `m_plate_width`, `m_plate_depth`.
     pub(super) fn size(&self) -> (i32, i32) {
         self.size
     }
-
     pub(super) fn plate_origin(&self, index: usize) -> [f64; 2] {
         self.plates[index].origin
     }
@@ -129,19 +121,20 @@ impl PlateList {
         std::array::from_fn(|axis| ((min[axis] + origin[axis]) + (max[axis] + origin[axis])) / 2.0)
     }
 
-    /// `PartPlate::get_build_volume(true)` (`PartPlate.cpp:5263-5282`) of the plate at `index`: the
-    /// box of the nozzle areas' shared polygon (`get_shared_poly` of the areas moved by the plate
-    /// origin, `set_shape` `:5150-5173`) when there are any, else the plate box.
+    /// `PartPlate::get_build_volume(true)` (`PartPlate.cpp:5293-5314`) of the plate at `index`:
+    /// the box of the nozzle areas' shared polygon (`get_shared_poly` of the areas moved by the
+    /// plate origin, `set_shape` `:5150-5173`), else the plate box.
     pub(in crate::plater) fn shared_build_volume(
         &self,
         index: usize,
         extruder_areas: &[Vec<crate::Point2d>],
-    ) -> Result<BoundingBox, crate::SliceError> {
+        bed: &[crate::Point2d],
+    ) -> BoundingBox {
         let origin = self.plates[index].origin;
-        let [first, rest @ ..] = extruder_areas else {
-            return Ok(self.plate_box(origin));
-        };
-        let moved = |area: &Vec<crate::Point2d>| {
+        if extruder_areas.is_empty() {
+            return self.plate_box(origin);
+        }
+        let moved = |area: &[crate::Point2d]| {
             area.iter()
                 .map(|point| crate::Point2d {
                     x: point.x + origin[0],
@@ -149,8 +142,12 @@ impl PlateList {
                 })
                 .collect::<Vec<_>>()
         };
-        let rest: Vec<_> = rest.iter().map(moved).collect();
-        let shared = super::arrange_job::shared_poly(&moved(first), &rest)?;
+        let moved_areas: Vec<_> = extruder_areas.iter().map(|area| moved(area)).collect();
+        let moved_bed = moved(bed);
+        let shared = super::arrange_job::shared_poly(&moved_areas, &moved_bed);
+        if shared.is_empty() {
+            return self.plate_box(origin);
+        }
         let unscale = |value: i64| value as f64 * crate::arrangement::SCALING_FACTOR;
         let (mut min, mut max) = ([f64::MAX; 2], [f64::MIN; 2]);
         for point in &shared {
@@ -159,7 +156,7 @@ impl PlateList {
                 max[axis] = max[axis].max(unscale(value));
             }
         }
-        Ok((
+        (
             [
                 min[0] - SCENE_EPSILON,
                 min[1] - SCENE_EPSILON,
@@ -170,7 +167,7 @@ impl PlateList {
                 max[1] + SCENE_EPSILON,
                 f64::from(self.height) + SCENE_EPSILON,
             ],
-        ))
+        )
     }
 
     pub(in crate::plater) fn plate_box(&self, origin: [f64; 2]) -> BoundingBox {
