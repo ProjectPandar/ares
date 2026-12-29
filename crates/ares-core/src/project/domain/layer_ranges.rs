@@ -19,7 +19,7 @@ enum AddRangePlan {
     },
     Split {
         index: usize,
-        right: LayerConfigRange,
+        right: Box<LayerConfigRange>,
         middle: f64,
         layer_height: f64,
     },
@@ -172,7 +172,7 @@ impl Project {
             };
             return Ok(Some(AddRangePlan::Split {
                 index,
-                right: old_config,
+                right: Box::new(old_config),
                 middle,
                 layer_height,
             }));
@@ -225,7 +225,7 @@ impl Project {
                 let left = LayerConfigRange::default_with_bounds(current.1, middle, layer_height);
                 let ranges = &mut self.objects[object].layer_config_ranges;
                 ranges.remove(index + 1);
-                assign_range(ranges, right);
+                assign_range(ranges, *right);
                 assign_range(ranges, left);
             }
             AddRangePlan::Gap {
