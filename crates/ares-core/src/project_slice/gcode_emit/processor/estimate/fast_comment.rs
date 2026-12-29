@@ -81,6 +81,13 @@ pub(super) fn try_record(index: usize, line: &str, ctx: &mut FastNonMotionContex
             ctx.timing
                 .custom(ctx.g1_line_id, kind, ctx.state.klipper, ctx.recorder);
         }
+        if matches!(
+            parsed.custom,
+            Some(super::super::moves::tags::CustomTag::ColorChange { filament, .. })
+                if filament == ctx.filaments.selection().1
+        ) {
+            ctx.used_filaments.flush_color_change_cache();
+        }
         return true;
     }
 
