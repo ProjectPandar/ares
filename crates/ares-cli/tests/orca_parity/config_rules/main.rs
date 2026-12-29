@@ -4,6 +4,8 @@ mod cases;
 mod compare;
 #[path = "probe.rs"]
 mod probe;
+#[path = "probe_sequences.rs"]
+mod probe_sequences;
 #[path = "tokens.rs"]
 mod tokens;
 #[path = "value_cases.rs"]
@@ -110,6 +112,7 @@ fn empty_nullable_vector_lists_reach_rules_without_panic() {
             printer_structure: ares_core::PrinterStructure::Undefine,
             min_layer_height: vec![0.05],
             max_layer_height: vec![0.3],
+            extruder_max_nozzle_count: vec![Some(1)],
         },
         page: ConfigRulePage::Global,
         mode: OptionMode::Simple,
@@ -137,6 +140,7 @@ fn value_change_rules_match_the_real_probe() {
         .and_then(|value| value.parse().ok())
         .unwrap_or(250);
     let random = value_cases::random_cases(random_count);
+    let sequences = value_cases::sequence_cases(12);
     let mut failures = Vec::new();
     for (name, cases) in [
         ("targeted", targeted.as_slice()),
@@ -145,6 +149,9 @@ fn value_change_rules_match_the_real_probe() {
         if let Err(error) = probe::check_cases(&probe, cases) {
             failures.push(format!("value {name}: {error}"));
         }
+    }
+    if let Err(error) = probe_sequences::check_sequences(&probe, &sequences) {
+        failures.push(format!("value sequences: {error}"));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }

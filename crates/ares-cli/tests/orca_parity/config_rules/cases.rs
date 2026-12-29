@@ -33,6 +33,17 @@ pub enum CaseCall {
         answers: Vec<&'static str>,
         checkboxes: Vec<bool>,
     },
+    Change {
+        opt_key: &'static str,
+        value: &'static str,
+        answers: Vec<&'static str>,
+        checkboxes: Vec<bool>,
+    },
+}
+
+pub struct Sequence {
+    pub label: String,
+    pub steps: Vec<Case>,
 }
 
 #[derive(Clone)]
@@ -58,6 +69,7 @@ fn profile(index: usize) -> PrinterRuleFacts {
         printer_structure: PrinterStructure::Undefine,
         min_layer_height: vec![0.05],
         max_layer_height: vec![0.3],
+        extruder_max_nozzle_count: vec![Some(1)],
     };
     match index % 8 {
         0 => PrinterRuleFacts {
@@ -195,6 +207,7 @@ fn random_printer(rng: &mut Rng) -> PrinterRuleFacts {
         printer_structure: structures[(rng.next() % structures.len() as u64) as usize],
         min_layer_height: vec![min_limits[(rng.next() % 4) as usize]],
         max_layer_height: vec![max_limits[(rng.next() % 4) as usize]],
+        extruder_max_nozzle_count: vec![Some(if rng.next().is_multiple_of(4) { 2 } else { 1 })],
     }
 }
 
