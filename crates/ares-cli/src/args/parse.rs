@@ -83,6 +83,12 @@ pub(crate) fn parse() -> Cli {
             *input = crate::positional_warnings::resolve_input(input);
         }
         args.actions = cli.direct.actions.clone();
+        let datadir = args
+            .datadir
+            .as_deref()
+            .filter(|path| !path.as_os_str().is_empty());
+        args.print_overrides
+            .set_preset_bundle_error(preset_bundle_error(datadir));
     }
     if cli.command.is_none() {
         if let Some(failure) = cli.direct.early_admission_failure() {
