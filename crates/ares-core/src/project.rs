@@ -1,6 +1,7 @@
 mod archive;
 mod brim_ear_points;
 mod cut_information;
+pub(crate) use cut_information::CutIdentityUpdate;
 
 mod domain;
 pub(crate) use domain::assembly;

@@ -9,7 +9,7 @@ mod remap;
 mod split;
 mod strict;
 
-pub(crate) use remap::remap_painting;
+pub(crate) use remap::{remap_painting, remap_painting_onto};
 
 type Vector = [f32; 3];
 

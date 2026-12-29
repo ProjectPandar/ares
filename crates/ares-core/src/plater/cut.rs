@@ -2,7 +2,7 @@
 
 use super::PlaterSession;
 use crate::SliceError;
-use crate::project::{Point3d, Transform3d};
+use crate::project::{CutIdentityUpdate, Point3d, Transform3d};
 
 mod dowel;
 mod groove;
@@ -313,11 +313,51 @@ impl PlaterSession {
         self.check(object, instance)?;
         let object_id = self.project.allocate_object_id();
         let volume_id = self.project.next_volume_id();
+        let (connectors_added, dowels_count) = match &output {
+            CutOutput::Connectors(CutConnectors::Horizontal(entries, _)) => (
+                entries.len(),
+                entries
+                    .iter()
+                    .filter(|entry| matches!(entry, CutConnectorEntry::Dowel(_)))
+                    .count(),
+            ),
+            CutOutput::Connectors(CutConnectors::Oriented(entries)) => (
+                entries.len(),
+                entries
+                    .iter()
+                    .filter(|entry| {
+                        matches!(
+                            entry,
+                            CutOrientedConnector::Dowel(_)
+                                | CutOrientedConnector::RoundDowel(_)
+                                | CutOrientedConnector::HexagonalDowel(_)
+                                | CutOrientedConnector::TriangularDowel(_)
+                        )
+                    })
+                    .count(),
+            ),
+            _ => (0, 0),
+        };
+        let (keep_upper, keep_lower) = match &output {
+            CutOutput::Separate([upper, lower]) => (upper.is_some(), lower.is_some()),
+            CutOutput::Parts | CutOutput::Groove(_) | CutOutput::Connectors(_) => (true, true),
+        };
+        let has_connectors = matches!(output, CutOutput::Connectors(_));
+        let is_groove = matches!(output, CutOutput::Groove(_));
         let objects = self.project.objects();
         let source = objects
             .get(object)
             .ok_or_else(|| SliceError::InvalidInput(format!("there is no object {object}")))?;
-        let is_groove = matches!(output, CutOutput::Groove(_));
+        let source_identity = source.cut_identity();
+        let update = CutIdentityUpdate {
+            keep_upper,
+            keep_lower,
+            create_dowels: dowels_count > 0,
+            dowels_count,
+            invalidate_cut_info: !has_connectors && !is_groove && source_identity.is_none(),
+            connectors_added,
+            fresh_id: u64::from(object_id),
+        };
         let first = objects.len() - 1;
         let replacements = source.cut(
             instance,
@@ -348,7 +388,7 @@ impl PlaterSession {
             }
         }
         self.plates.notify_object_removed(object);
-        self.project.install_cut(object, replacements, is_groove);
+        self.project.install_cut(object, replacements, update);
         self.arrange_orders.retain(|&(id, _), _| id != removed);
         Ok(())
     }
