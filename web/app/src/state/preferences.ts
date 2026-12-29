@@ -72,49 +72,91 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Validates each present key so a record saved before a new preference keeps its other values. */
-export function isPreferencesConfig(value: unknown): boolean {
-  if (!isRecord(value)) return false;
-  if (
-    value.autoCalculateFlush !== undefined &&
-    !["all", "color change", "disabled"].includes(value.autoCalculateFlush as string)
-  )
-    return false;
-  if (value.autoArrange !== undefined && typeof value.autoArrange !== "boolean") return false;
-  if (
-    value.projectLoadBehaviour !== undefined &&
-    !["load_all", "ask_when_relevant", "always_ask", "load_geometry_only"].includes(
+const PREVIEW_VIEW_TYPES = new Set([
+  "auto",
+  "last",
+  "summary",
+  "feature_type",
+  "color_print",
+  "speed",
+  "actual_speed",
+  "acceleration",
+  "jerk",
+  "height",
+  "width",
+  "volumetric_flow_rate",
+  "actual_volumetric_flow_rate",
+  "layer_time_linear",
+  "layer_time_logarithmic",
+  "fan_speed",
+  "temperature",
+  "pressure_advance",
+]);
+
+/**
+ * Returns only the valid preference keys, replacing an invalid value with that key's default. A single bad value
+ * never invalidates the surrounding StoredConfig (unknown load behavior opens like Load All, unknown view type
+ * like Automatic, per `determine_load_type` and `apply_default_view_type`).
+ */
+export function cleanPreferencesConfig(value: unknown): Partial<PreferencesConfig> {
+  if (!isRecord(value)) return {};
+  const clean: Partial<PreferencesConfig> = {};
+  if ("autoCalculateFlush" in value)
+    clean.autoCalculateFlush = ["all", "color change", "disabled"].includes(value.autoCalculateFlush as string)
+      ? (value.autoCalculateFlush as AutoCalculateFlush)
+      : "all";
+  if ("autoArrange" in value && typeof value.autoArrange === "boolean") clean.autoArrange = value.autoArrange;
+  if ("projectLoadBehaviour" in value)
+    clean.projectLoadBehaviour = ["load_all", "ask_when_relevant", "always_ask", "load_geometry_only"].includes(
       value.projectLoadBehaviour as string,
     )
-  )
-    return false;
-  if (value.enableHighLowTempMixedPrinting !== undefined && typeof value.enableHighLowTempMixedPrinting !== "boolean")
-    return false;
-  if (value.enableStepMeshSetting !== undefined && typeof value.enableStepMeshSetting !== "boolean") return false;
-  if (value.rememberPrinterConfig !== undefined && typeof value.rememberPrinterConfig !== "boolean") return false;
-  if (value.groupFilamentPresets !== undefined && !["0", "1", "2", "3"].includes(value.groupFilamentPresets as string))
-    return false;
-  if (value.previewDefaultViewType !== undefined && typeof value.previewDefaultViewType !== "string") return false;
-  if (value.previewLastViewType !== undefined && typeof value.previewLastViewType !== "string") return false;
-  if (value.previewDimPreviousLayers !== undefined && typeof value.previewDimPreviousLayers !== "boolean") return false;
-  if (
-    value.previewDimPreviousLayersBrightness !== undefined &&
-    (!Number.isInteger(value.previewDimPreviousLayersBrightness) ||
-      (value.previewDimPreviousLayersBrightness as number) < 0 ||
-      (value.previewDimPreviousLayersBrightness as number) > 99)
-  )
-    return false;
-  if (value.previewTranslucentFilaments !== undefined && typeof value.previewTranslucentFilaments !== "boolean")
-    return false;
-  if (value.cameraNavigationStyle !== undefined && !["0", "1"].includes(value.cameraNavigationStyle as string))
-    return false;
-  if (value.cameraOrbitMult !== undefined) {
-    if (typeof value.cameraOrbitMult !== "string") return false;
+      ? (value.projectLoadBehaviour as ProjectLoadBehaviour)
+      : "load_all";
+  for (const key of ["enableHighLowTempMixedPrinting", "enableStepMeshSetting", "rememberPrinterConfig"] as const)
+    if (key in value) {
+      if (typeof value[key] === "boolean") clean[key] = value[key] as boolean;
+    }
+  if ("groupFilamentPresets" in value)
+    clean.groupFilamentPresets = ["0", "1", "2", "3"].includes(value.groupFilamentPresets as string)
+      ? (value.groupFilamentPresets as PreferencesConfig["groupFilamentPresets"])
+      : "1";
+  if ("previewDefaultViewType" in value)
+    clean.previewDefaultViewType =
+      typeof value.previewDefaultViewType === "string" && PREVIEW_VIEW_TYPES.has(value.previewDefaultViewType)
+        ? value.previewDefaultViewType
+        : "auto";
+  if ("previewLastViewType" in value && typeof value.previewLastViewType === "string")
+    clean.previewLastViewType = value.previewLastViewType;
+  for (const key of [
+    "previewDimPreviousLayers",
+    "previewTranslucentFilaments",
+    "zoomToMouse",
+    "useFreeCamera",
+    "reverseMouseWheelZoom",
+  ] as const)
+    if (key in value && typeof value[key] === "boolean") clean[key] = value[key] as boolean;
+  if ("previewDimPreviousLayersBrightness" in value)
+    clean.previewDimPreviousLayersBrightness =
+      Number.isInteger(value.previewDimPreviousLayersBrightness) &&
+      (value.previewDimPreviousLayersBrightness as number) >= 0 &&
+      (value.previewDimPreviousLayersBrightness as number) <= 99
+        ? (value.previewDimPreviousLayersBrightness as number)
+        : 40;
+  if ("cameraNavigationStyle" in value)
+    clean.cameraNavigationStyle = ["0", "1"].includes(value.cameraNavigationStyle as string)
+      ? (value.cameraNavigationStyle as "0" | "1")
+      : "0";
+  if ("cameraOrbitMult" in value) {
     const mult = Number(value.cameraOrbitMult);
-    if (!Number.isFinite(mult) || mult < 0.05 || mult > 2) return false;
+    clean.cameraOrbitMult =
+      typeof value.cameraOrbitMult === "string" && Number.isFinite(mult) && mult >= 0.05 && mult <= 2
+        ? value.cameraOrbitMult
+        : "1.0";
   }
-  for (const key of ["zoomToMouse", "useFreeCamera", "reverseMouseWheelZoom"] as const)
-    if (value[key] !== undefined && typeof value[key] !== "boolean") return false;
   for (const key of ["leftMouseDragAction", "middleMouseDragAction", "rightMouseDragAction"] as const)
-    if (value[key] !== undefined && ![0, 1, 2].includes(value[key] as number)) return false;
-  return true;
+    if (key in value)
+      clean[key] = [0, 1, 2].includes(value[key] as number)
+        ? (value[key] as MouseDragAction)
+        : DEFAULT_PREFERENCES[key];
+  return clean;
 }

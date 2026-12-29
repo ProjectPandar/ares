@@ -5,7 +5,7 @@
  * record or import entry that does not match its schema is deleted.
  */
 import type { CadImportOptions, InstalledPrinters } from "@ares-slicer/wasm";
-import { isPreferencesConfig, type PreferencesConfig } from "./preferences";
+import { cleanPreferencesConfig, type PreferencesConfig } from "./preferences";
 import type { ModelFile, Theme, ViewMode } from "./store";
 
 const CONFIG_KEY = "ares.config";
@@ -143,7 +143,6 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
     (value.theme === "dark" || value.theme === "light") &&
     (value.mode === "simple" || value.mode === "advanced" || value.mode === "expert") &&
     typeof value.gcodeWindow === "boolean" &&
-    (value.preferences === undefined || isPreferencesConfig(value.preferences)) &&
     isRecord(value.installedPrinters) &&
     Object.values(value.installedPrinters).every(
       (models) => isRecord(models) && Object.values(models).every(isStrings),
@@ -177,6 +176,7 @@ function loadConfig(): StoredConfig | null {
       // The manual Pandar print host of earlier builds is dropped: the Cloud sign-in replaces it.
       delete config.printHost;
       config.installedPrinters ??= {};
+      if ("preferences" in config) config.preferences = cleanPreferencesConfig(config.preferences);
       if (version === VERSION && isStoredConfig(config)) return config as unknown as StoredConfig;
     } catch {
       // Not JSON: dropped below.
