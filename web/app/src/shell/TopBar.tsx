@@ -3,13 +3,12 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import {
   exportAllGcode,
   exportGcode,
-  importFile,
   importFiles,
+  openThreeMf,
   setTheme,
   sliceAllPlates,
   slicePlate,
 } from "../state/actions";
-import { threeMfLoadAction } from "../state/preferenceActions";
 import { importPresetFiles, presetSliceBlocker } from "../state/presets";
 import { sliceReadyForPrint } from "../state/sliceCheck";
 import { useApp } from "../state/store";
@@ -72,9 +71,7 @@ export function TitleBar({
           onChange={(event) => {
             const picked = event.target.files?.[0];
             if (picked) {
-              const action = threeMfLoadAction(false);
-              if (action === "ask") useApp.setState({ pendingImportFile: picked });
-              else void importFile(picked, action === "geometry" ? 4 : 30);
+              openThreeMf(picked, false);
             }
             event.target.value = "";
           }}

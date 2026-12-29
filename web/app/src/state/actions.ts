@@ -70,6 +70,19 @@ export function showFieldError(fieldError: { key: string; message: string } | nu
   useApp.setState({ fieldError });
 }
 
+const LOAD_GEOMETRY_ONLY = 4;
+const OPEN_AS_PROJECT = 30;
+
+/** Opens a 3MF by Load behavior (Plater.cpp:18977-19040): asks or imports with the decided strategy. */
+export function openThreeMf(file: File, importing: boolean) {
+  const action = threeMfLoadAction(importing);
+  if (action === "ask") {
+    useApp.setState({ loadingFile: false, pendingImportFile: file });
+    return;
+  }
+  void importFile(file, action === "geometry" ? LOAD_GEOMETRY_ONLY : OPEN_AS_PROJECT);
+}
+
 let stlImports = 0;
 
 function dispatchModelFiles(files: File[]) {
@@ -79,9 +92,7 @@ function dispatchModelFiles(files: File[]) {
       useApp.setState({ loadingFile: false });
       void openStepFile(file);
     } else if (isThreeMfFile(file.name)) {
-      const action = threeMfLoadAction();
-      if (action === "ask") useApp.setState({ loadingFile: false, pendingImportFile: file });
-      else void importFile(file, action === "geometry" ? 4 : 30);
+      openThreeMf(file, true);
     } else if (isNamedModelFile(file.name)) void importFile(file);
     else void importModelFile(file);
   } else if (files.every((file) => isNamedModelFile(file.name)))
@@ -106,7 +117,7 @@ export const importFiles = (files: File[]) =>
  * Applies a picked 3MF strategy from `ThreeMfImportDialog`; `importFile` itself is the strategy choice and does
  * not re-read Load behavior.
  */
-export async function importFile(file: File, strategy = 30) {
+export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
   if (!isThreeMfFile(file.name)) {
     await importModelFile(file);
     return;

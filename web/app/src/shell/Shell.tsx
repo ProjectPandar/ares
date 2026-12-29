@@ -1,7 +1,6 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { exportGcode, importFile, importPathFiles, selectObject, slicePlate } from "../state/actions";
-import { threeMfLoadAction } from "../state/preferenceActions";
+import { exportGcode, importFile, importPathFiles, openThreeMf, selectObject, slicePlate } from "../state/actions";
 import { extractDroppedPathFiles } from "./dropEntries";
 import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
@@ -44,7 +43,6 @@ export function Shell() {
   const stepImport = useApp((state) => state.stepImport);
   const pendingImportFile = useApp((state) => state.pendingImportFile);
   const [dragging, setDragging] = useState(false);
-  const [dropFile, setDropFile] = useState<File | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
@@ -133,11 +131,8 @@ export function Shell() {
           event.preventDefault();
           setDragging(false);
           const files = [...event.dataTransfer.files];
-          if (files.length === 1 && /\.3mf$/i.test(files[0].name)) {
-            const action = threeMfLoadAction();
-            if (action === "ask") setDropFile(files[0]);
-            else void importFile(files[0], action === "geometry" ? 4 : 30);
-          } else void extractDroppedPathFiles(event.dataTransfer).then(importPathFiles);
+          if (files.length === 1 && /\.3mf$/i.test(files[0].name)) openThreeMf(files[0], true);
+          else void extractDroppedPathFiles(event.dataTransfer).then(importPathFiles);
         }}
       >
         <div className="page" hidden={pathname === "/devices"}>
@@ -165,19 +160,8 @@ export function Shell() {
           onClose={() => useApp.setState({ pendingImportFile: null })}
           onPick={(strategy) => {
             useApp.setState({ pendingImportFile: null });
-            void importFile(pendingImportFile, strategy);
-          }}
-        />
-      )}
-      {dropFile && (
-        <ThreeMfImportDialog
-          filename={dropFile.name}
-          onClose={() => setDropFile(null)}
-          onPick={(strategy) => {
-            setDropFile(null);
-            // Plater.cpp:18936–18942 selects Prepare after confirmation, before loading.
             void router.navigate({ to: "/prepare" });
-            void importFile(dropFile, strategy);
+            void importFile(pendingImportFile, strategy);
           }}
         />
       )}
