@@ -277,6 +277,16 @@ pub fn change_cases() -> Vec<Case> {
         &[],
     ));
     cases.push(change(
+        "change retract after wipe keeps out of range before",
+        "extruder",
+        "retract_after_wipe#0",
+        "40",
+        &[("retract_before_wipe", "-5"), ("retract_after_wipe", "40")],
+        facts(),
+        false,
+        &[],
+    ));
+    cases.push(change(
         "change retract before wipe clamp",
         "extruder",
         "retract_before_wipe#0",

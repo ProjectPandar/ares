@@ -48,7 +48,6 @@ fn random_entries(rng: &mut Rng) -> BTreeMap<&'static str, String> {
         "emit_machine_limits_to_gcode",
         "input_shaping_emit",
         "enable_long_retraction_when_cut",
-        "support_wrapping_detection",
         "auxiliary_fan",
         "support_air_filtration",
     ];
@@ -72,7 +71,7 @@ fn random_entries(rng: &mut Rng) -> BTreeMap<&'static str, String> {
         ("imex_tools_per_gantry", &["1", "2"][..]),
         (
             "imex_tool_layout",
-            &["front_left", "front_right", "rear_left", "rear_right"][..],
+            &["front-left", "front-right", "rear-left", "rear-right"][..],
         ),
         (
             "z_hop_types",
