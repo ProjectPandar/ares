@@ -6,6 +6,7 @@ import type {
   ProjectRuleFacts,
   RuleDialogAnswer,
   RuleFacts,
+  RuleFilamentPage,
   RuleMessage,
   RuleState,
 } from "@ares-slicer/wasm";
@@ -81,6 +82,15 @@ async function loadPrinterValues(
         "min_layer_height",
         "max_layer_height",
         "extruder_max_nozzle_count",
+        "auxiliary_fan",
+        "support_air_filtration",
+        "support_multi_bed_types",
+        "pellet_modded_printer",
+        "support_chamber_temp_control",
+        "enable_long_retraction_when_cut",
+        "nozzle_diameter",
+        "retract_before_wipe",
+        "retract_after_wipe",
       ],
     )
     .catch(() => []);
@@ -90,6 +100,7 @@ async function loadPrinterValues(
 async function loadFacts(
   effective: OptionMap,
   kind: RuleKind,
+  filamentPage: RuleFilamentPage,
   variantSlot: number | undefined,
   mode: ViewMode,
   selection: ReturnType<typeof useApp.getState>["presetSelection"],
@@ -99,9 +110,12 @@ async function loadFacts(
 ): Promise<RuleFacts> {
   const printer = await loadPrinterValues(printerPanel, selection, scene);
   const project = plater ? await plater.configRuleProjectFacts(effective) : EMPTY_PROJECT_FACTS;
+  const bedType = scene?.settings?.project?.curr_bed_type;
   return {
     printer,
     page: kind === "object" || kind === "part" || kind === "heightRange" ? kind : "global",
+    filamentPage,
+    bedType: typeof bedType === "string" ? bedType : null,
     mode: MODE[mode],
     variantIndex: variantSlot ?? -1,
     isBblPrinter: printerPanel?.bbl ?? false,
@@ -166,6 +180,8 @@ export function useFieldRules(
   values: OptionMap | null,
   overrides: Record<string, OptionValue> | undefined,
   variantSlot?: number,
+  filamentPage?: RuleFilamentPage,
+  writer?: RuleChangeWriter,
 ): FieldRulesState {
   const selection = useApp((state) => state.presetSelection);
   const scene = useApp((state) => state.scene);
@@ -181,6 +197,10 @@ export function useFieldRules(
   const [dialog, setDialog] = useState<PendingDialog | null>(null);
   const requestId = useRef(0);
   const skipNext = useRef(false);
+  const writerRef = useRef(writer);
+  useEffect(() => {
+    writerRef.current = writer;
+  }, [writer]);
   const state = useRef<RuleState>({ ...DEFAULT_RULE_STATE });
 
   useEffect(() => {
@@ -191,12 +211,23 @@ export function useFieldRules(
     }
     const editKey = pendingEditKey;
     pendingEditKey = null;
-    const call: ConfigRulesRequest["call"] = editKey ? "change" : "open";
+    const call: ConfigRulesRequest["call"] =
+      kind === "filament" ? (editKey ? "filament_change" : "filament_update") : editKey ? "change" : "open";
     const optKey = editKey || undefined;
     const id = ++requestId.current;
     let stale = false;
     void (async () => {
-      const facts = await loadFacts(effective, kind, variantSlot, mode, selection, scene, printerPanel, plater);
+      const facts = await loadFacts(
+        effective,
+        kind,
+        filamentPage ?? "filament",
+        variantSlot,
+        mode,
+        selection,
+        scene,
+        printerPanel,
+        plater,
+      );
       if (stale) return;
       const run = async (answers: RuleDialogAnswer[], checkboxes: boolean[]): Promise<void> => {
         const request: ConfigRulesRequest = {
@@ -229,7 +260,7 @@ export function useFieldRules(
         sharedMixedSublayerWarned = outcome.state.mixedSublayerWarned;
         if (outcome.changes.length > 0) {
           skipNext.current = true;
-          await applyRuleChanges(outcome.changes, values ?? {});
+          await applyRuleChanges(outcome.changes, values ?? {}, writerRef.current);
         }
         if (!stale && id === requestId.current) setFields(outcome.fields);
       };
@@ -238,7 +269,19 @@ export function useFieldRules(
     return () => {
       stale = true;
     };
-  }, [effective, values, configDefs.size, kind, variantSlot, selection, scene, printerPanel, plater, mode]);
+  }, [
+    effective,
+    values,
+    configDefs.size,
+    kind,
+    filamentPage,
+    variantSlot,
+    selection,
+    scene,
+    printerPanel,
+    plater,
+    mode,
+  ]);
 
   return { fields, dialog };
 }
