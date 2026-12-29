@@ -1,6 +1,7 @@
 import { type Page, expect } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { importAppFixture, openApp, uiProbe } from "./platerOpsOracle";
+import { openPainted } from "./colourPaintingProject";
 import {
   fixture,
   poll,
@@ -277,4 +278,39 @@ test("Measure resets on undo, position move and list delete; measures selected v
   await dialog.getByRole("spinbutton").fill("10");
   await dialog.getByRole("spinbutton").press("Enter");
   await poll(() => selection(page, 0).textContent()).toBe("Circle (Diameter: 20.000 mm)");
+});
+
+test("Measure closes the painting and Brim Ears tools and they close Measure", async ({ page }) => {
+  test.setTimeout(240_000);
+  await openPainted(page);
+  await page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "two-region-prism" }).first().click();
+  const toolbar = page.getByRole("toolbar", { name: "Gizmos" });
+  const button = (name: string) => toolbar.getByRole("button", { name, exact: true });
+  const color = page.getByRole("region", { name: "Color Painting", exact: true });
+  const measure = page.getByRole("region", { name: "Measure", exact: true });
+  const brim = page.getByRole("region", { name: "Brim Ears", exact: true });
+  await expect(button("Measure")).toBeEnabled();
+  await expect(button("Brim Ears")).toBeEnabled();
+
+  await button("Color Painting").click();
+  await expect(color).toBeVisible();
+  await button("Measure").click();
+  await expect(measure).toBeVisible();
+  await expect(color).toHaveCount(0);
+  await expect(button("Color Painting")).toHaveAttribute("aria-pressed", "false");
+
+  await button("Color Painting").click();
+  await expect(color).toBeVisible();
+  await expect(measure).toHaveCount(0);
+  await expect(button("Measure")).toHaveAttribute("aria-pressed", "false");
+
+  await button("Brim Ears").click();
+  await expect(brim).toBeVisible();
+  await expect(color).toHaveCount(0);
+  await button("Measure").click();
+  await expect(measure).toBeVisible();
+  await expect(brim).toHaveCount(0);
+  await button("Brim Ears").click();
+  await expect(brim).toBeVisible();
+  await expect(measure).toHaveCount(0);
 });
