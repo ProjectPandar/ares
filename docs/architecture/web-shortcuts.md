@@ -43,6 +43,8 @@ Slice B wires Global and canvas rows through one dispatcher; `Redo` keeps the ex
 
 Slice C wires ObjectList keys, Preview sliders and painting tool setters, and selection move/rotate keys (Shift = 1 mm, Ctrl = camera-space direction for move; PageUp/PageDown = 45 degrees). `Height Range` remains a gap until its painting channel exists. `Backspace` on non-macOS remains a Delete Selected compatibility alias like `Ctrl+Shift+Z` for Redo.
 
+Slice D replaces the static shortcut list with the editor: pages Global/Prepare/Painting/Objects list/Preview, admissible rows only, Edit/Reset/Unbind, capture refusals and conflict questions, and the browser note from `shortcuts/browserKeys.ts`. Capture uses `chordFromEvent` (event.key then event.code fallback and numpad folding); the dispatcher is not consulted while a dialog is open. The Preferences dialog accepts the Control tab so fixed mouse-action rows can open it.
+
 ## Gap list
 
 - `NewProject` (`new_project`) — not wired in the browser yet.
