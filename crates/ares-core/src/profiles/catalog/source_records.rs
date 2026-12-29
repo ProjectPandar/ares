@@ -13,6 +13,7 @@ pub struct LoadedPresetSources {
     catalog: Catalog,
     bindings: Vec<(usize, SourceIdentity)>,
     loaded: Vec<SourceRecord>,
+    model_ids: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Clone)]
@@ -23,11 +24,20 @@ pub(super) struct SourceRecord {
 }
 
 impl LoadedPresetSources {
+    /// `Preset::get_current_printer_type` (`Preset.cpp:1030-1043`): the
+    /// `model_id` of a vendor model loaded from the system manifest.
+    pub(crate) fn model_id_for_printer_model(&self, printer_model: &str) -> String {
+        self.model_ids
+            .get(printer_model)
+            .cloned()
+            .unwrap_or_else(|| self.catalog.model_id_for_printer_model(printer_model))
+    }
     pub fn new() -> Self {
         Self {
             catalog: Catalog::empty(),
             bindings: Vec::new(),
             loaded: Vec::new(),
+            model_ids: std::collections::BTreeMap::new(),
         }
     }
 
@@ -57,6 +67,7 @@ impl LoadedPresetSources {
     /// `--datadir` bundle without merging its vendor catalog into the system resolver.
     pub fn extend_loaded(&mut self, other: Self) {
         self.loaded.extend(other.loaded);
+        self.model_ids.extend(other.model_ids);
     }
 
     /// Manifest entries bind by their manifest locator, not external preset names.
@@ -138,7 +149,21 @@ impl LoadedPresetSources {
                 bindings.push((kind, document.name.clone(), identity.clone()));
             }
         }
+        let models: Vec<_> = vendor
+            .index
+            .machine_model_list
+            .iter()
+            .filter_map(|entry| {
+                vendor
+                    .files
+                    .get(&entry.sub_path)
+                    .and_then(|document| super::vendor_models::printer_model(entry, document))
+            })
+            .collect();
         self.catalog.push_vendor(vendor)?;
+        for model in models {
+            self.model_ids.insert(model.name, model.model_id);
+        }
         for (kind, name, identity) in bindings {
             let position = self.catalog.index[&(scope, kind, name)];
             self.bindings.push((position, identity));
