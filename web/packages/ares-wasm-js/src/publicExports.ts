@@ -2,7 +2,7 @@ export * from "./toolpaths.js";
 export { ProjectSliceSession, type ProjectSessionSliceResult } from "./projectSliceSession.js";
 export { PlaterSession } from "./platerSession.js";
 export { PlaterGroupingMethods, type PlateFilamentGrouping } from "./platerGrouping.js";
-export { PlaterPaintMethods, type PaintedFacets, type PaintPress } from "./platerPaint.js";
+export { PlaterPaintMethods, type PaintedFacets, type PaintPress, type PaintStepResult } from "./platerPaint.js";
 export { PlaterSequenceMethods, type LayerSequence, type PlateFilamentSequences } from "./platerSequences.js";
 export { PlaterSpiralVaseMethods } from "./platerSpiralVase.js";
 export { PresetCatalog } from "./presetCatalog.js";

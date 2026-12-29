@@ -62,63 +62,77 @@ impl ProjectVolume {
 }
 
 impl Project {
-    /// One press on mesh triangle `triangle` of model part `volume` at `hit` in the part's mesh coordinates:
-    /// `bucket_fill_select_triangles` (propagating with a `fill` angle), `seed_fill_apply_on_triangles(state)`
-    /// and `FacetsAnnotation::set` on `channel`. A changed painting is recorded in the edits a reload replays.
-    pub(crate) fn paint_facets(
-        &mut self,
-        (object, volume, triangle): (u32, u32, usize),
-        channel: PaintChannel,
-        (hit, fill, state): ([f32; 3], Option<f32>, u8),
-        paint_edits: &mut PaintEdits,
-    ) -> Result<(), SliceError> {
-        let part = self
-            .objects
-            .iter_mut()
+    fn model_part(&self, object: u32, volume: u32) -> Result<&ProjectVolume, SliceError> {
+        self.objects
+            .iter()
             .find(|candidate| candidate.id == object)
             .and_then(|object| {
                 object
                     .volumes
-                    .iter_mut()
+                    .iter()
                     .find(|candidate| candidate.id == volume)
             })
             .filter(|part| part.volume_type == ProjectVolumeType::ModelPart)
-            .ok_or_else(|| SliceError::InvalidInput("No such model part".into()))?;
+            .ok_or_else(|| SliceError::InvalidInput("No such model part".into()))
+    }
+
+    /// Loads the live selector for model part `volume` of `object` on `channel`, with the channel's initial edge
+    /// limit. `PlaterSession` keeps it until the painting tool closes, as `GLGizmoPainterBase` keeps one
+    /// `TriangleSelector` per model part while the gizmo is open.
+    pub(crate) fn paint_selector(
+        &self,
+        (object, volume): (u32, u32),
+        channel: PaintChannel,
+    ) -> Result<FacetSelector, SliceError> {
+        let part = self.model_part(object, volume)?;
+        let edge_limit = if channel == PaintChannel::Color {
+            0.2
+        } else {
+            0.6
+        };
+        FacetSelector::deserialize_limited_with_edge_limit(
+            &part.mesh,
+            part.mesh.paint_annotation(channel),
+            (channel.max_state(), edge_limit),
+        )
+    }
+
+    /// One pointer press on mesh triangle `triangle` of model part `volume`: `bucket_fill_select_triangles`
+    /// (propagating with a `fill` angle) and `seed_fill_apply_on_triangles(state)` into the live selector.
+    pub(crate) fn paint_facets_selector(
+        &self,
+        (object, volume, triangle): (u32, u32, usize),
+        (hit, fill, state): ([f32; 3], Option<f32>, u8),
+        selector: &mut FacetSelector,
+    ) -> Result<(), SliceError> {
+        let part = self.model_part(object, volume)?;
         if triangle >= part.mesh.triangles().len() {
             return Err(SliceError::InvalidInput("No such mesh triangle".into()));
         }
-        let annotation = part.mesh.paint_annotation(channel);
-        let mut selector =
-            FacetSelector::deserialize_limited(&part.mesh, annotation, channel.max_state())?;
         selector.paint((triangle, hit), (fill, state));
-        let paint = part.mesh.paint_annotation_mut(channel);
-        if paint.set(selector.serialize()) {
-            paint_edits.insert((object, volume, channel), paint.clone());
-        }
         Ok(())
     }
 
-    /// A Circle/Sphere/SmartFill press on model part `volume` of `object` in the active `instance`.
-    pub(crate) fn paint_brush_facets(
-        &mut self,
+    /// One Circle/Sphere/SmartFill press (`GLGizmoPainterBase::gizmo_event`) into the live selector.
+    pub(crate) fn paint_brush_selector(
+        &self,
         (object, volume): (u32, u32),
-        channel: PaintChannel,
         press: PaintBrushPress,
-        paint_edits: &mut PaintEdits,
+        selector: &mut FacetSelector,
     ) -> Result<(), SliceError> {
-        let object_index = self
+        let object = self
             .objects
             .iter()
-            .position(|candidate| candidate.id == object)
+            .find(|candidate| candidate.id == object)
             .ok_or_else(|| SliceError::InvalidInput("No such object".into()))?;
-        let instance_transform = self.objects[object_index]
+        let instance_transform = object
             .instances
             .get(press.instance)
             .ok_or_else(|| SliceError::InvalidInput("No such instance".into()))?
             .transform();
-        let part = self.objects[object_index]
+        let part = object
             .volumes
-            .iter_mut()
+            .iter()
             .find(|candidate| candidate.id == volume)
             .filter(|part| part.volume_type == ProjectVolumeType::ModelPart)
             .ok_or_else(|| SliceError::InvalidInput("No such model part".into()))?;
@@ -143,17 +157,6 @@ impl Project {
             }
         });
         let up_direction = press.up_direction.unwrap_or([0.0, 0.0, 1.0]);
-        let edge_limit = if channel == PaintChannel::Color {
-            0.2
-        } else {
-            0.6
-        };
-        let annotation = part.mesh.paint_annotation(channel);
-        let mut selector = FacetSelector::deserialize_limited_with_edge_limit(
-            &part.mesh,
-            annotation,
-            (channel.max_state(), edge_limit),
-        )?;
         match press.tool {
             PaintTool::Circle | PaintTool::Sphere => {
                 let kind = if press.tool == PaintTool::Circle {
@@ -163,7 +166,7 @@ impl Project {
                 };
                 let (root, cursor) = brush_cursor(kind, &press, camera, trafo);
                 selector.paint_patch_cursor(
-                    (root, press.hit),
+                    root,
                     &cursor,
                     (
                         press.state,
@@ -174,7 +177,7 @@ impl Project {
                 );
             }
             PaintTool::SmartFill => selector.paint_smart_fill(
-                (press.triangle, press.hit),
+                press.triangle,
                 (
                     press.smart_fill_angle,
                     press.state,
@@ -189,6 +192,30 @@ impl Project {
                 ));
             }
         }
+        Ok(())
+    }
+
+    /// Stroke end (`GLGizmoPainterBase::update_model_object`): serialises the live selector into the part's
+    /// annotation and records the edit when it changed.
+    pub(crate) fn commit_paint_selector(
+        &mut self,
+        (object, volume): (u32, u32),
+        channel: PaintChannel,
+        selector: &FacetSelector,
+        paint_edits: &mut PaintEdits,
+    ) -> Result<(), SliceError> {
+        let part = self
+            .objects
+            .iter_mut()
+            .find(|candidate| candidate.id == object)
+            .and_then(|object| {
+                object
+                    .volumes
+                    .iter_mut()
+                    .find(|candidate| candidate.id == volume)
+            })
+            .filter(|part| part.volume_type == ProjectVolumeType::ModelPart)
+            .ok_or_else(|| SliceError::InvalidInput("No such model part".into()))?;
         let paint = part.mesh.paint_annotation_mut(channel);
         if paint.set(selector.serialize()) {
             paint_edits.insert((object, volume, channel), paint.clone());

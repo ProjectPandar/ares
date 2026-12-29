@@ -17,6 +17,7 @@ import type { NozzleCountRequest } from "./nozzleCount.js";
 import type { PlaterProjectOptionRequest } from "./purgeMode.js";
 
 import type { PlaterEdit } from "./protocolEdits.js";
+import type { PaintPress } from "./platerPaint.js";
 
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
@@ -234,6 +235,15 @@ export type WorkerRequest =
       object: number;
       volume: number;
       channel: PaintChannel;
+    }
+  | {
+      id: number;
+      kind: "platerPaintStep";
+      sessionId: number;
+      object: number;
+      volume: number;
+      channel: PaintChannel;
+      press: PaintPress;
     }
   | { id: number; kind: "platerBoundingSphere"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerAbsoluteRotation"; sessionId: number; object: number; instance: number }

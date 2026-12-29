@@ -1,5 +1,5 @@
 import type { PaintChannel } from "./types.js";
-import type { PaintedFacets } from "./platerPaint.js";
+import type { PaintedFacets, PaintStepResult } from "./platerPaint.js";
 import type { PlaterSession } from "./wasm/ares_wasm.js";
 
 /** A model part's painted leaves, their arrays transferred. */
@@ -13,4 +13,23 @@ export function paintedFacets(
   const facets = { timestamp: data.timestamp, counts: data.takeCounts(), positions: data.takePositions() };
   data.free();
   return [facets, [facets.counts.buffer, facets.positions.buffer]];
+}
+
+/** A paint step's leaves for the last touched part, their arrays transferred. */
+export function paintStep(
+  session: PlaterSession,
+  object: number,
+  volume: number,
+  channel: PaintChannel,
+  press: string,
+): [PaintStepResult, Transferable[]] {
+  const data = session.paintFacets(object, volume, channel, press);
+  const step = {
+    volume: data.volume,
+    timestamp: data.timestamp,
+    counts: data.takeCounts(),
+    positions: data.takePositions(),
+  };
+  data.free();
+  return [step, [step.counts.buffer, step.positions.buffer]];
 }
