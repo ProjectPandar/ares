@@ -361,9 +361,22 @@ export type WorkerRequest =
   | { id: number; kind: "platerTakeSnapshot"; sessionId: number; snapshotId: number }
   | { id: number; kind: "platerLoadSnapshot"; sessionId: number; snapshotId: number }
   | { id: number; kind: "platerDropSnapshots"; sessionId: number; snapshotIds: number[] }
-  | { id: number; kind: "platerMeasureOpen"; sessionId: number; selected: number[]; useInches: boolean }
+  | {
+      id: number;
+      kind: "platerMeasureOpen";
+      sessionId: number;
+      selected: number[];
+      useInches: boolean;
+      selectionMode: "instance" | "volume";
+    }
   | { id: number; kind: "platerMeasureClose" | "platerMeasureState"; sessionId: number }
-  | { id: number; kind: "platerMeasureSetSelection"; sessionId: number; selected: number[] }
+  | {
+      id: number;
+      kind: "platerMeasureSetSelection";
+      sessionId: number;
+      selected: number[];
+      selectionMode: "instance" | "volume";
+    }
   | { id: number; kind: "platerMeasurePickCenter"; sessionId: number; slot: number }
   | { id: number; kind: "platerMeasureSetInches"; sessionId: number; useInches: boolean }
   | {

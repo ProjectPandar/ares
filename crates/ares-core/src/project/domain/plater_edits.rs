@@ -65,6 +65,24 @@ impl Project {
         Ok(())
     }
 
+    /// Replaces one volume's transformation and refreshes its prepared mesh copy
+    /// (`GLCanvas3D::do_scale` / `do_rotate` Volume mode).
+    pub(crate) fn set_volume_transform(
+        &mut self,
+        object: usize,
+        volume: usize,
+        transform: crate::Transform3d,
+    ) {
+        let object = &mut self.objects[object];
+        let vol = &mut object.volumes[volume];
+        if vol.transform == transform {
+            return;
+        }
+        vol.transform = transform;
+        vol.reset_live_mesh_preparation();
+        object.import_instances = object.instances.clone();
+    }
+
     /// Sets one instance's `printable` flag (`ModelInstance::printable`,
     /// `Model.hpp:1432`); indices are validated by the caller.
     pub(crate) fn set_instance_printable(

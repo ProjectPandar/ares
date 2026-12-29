@@ -7,7 +7,7 @@ import { discardSnapshot, takeSnapshot } from "../../state/undoRedo";
 import type { Viewport } from "../Viewport";
 import { gripperPoint } from "./gripper";
 import { buildMeasureOverlay, measureLabels } from "./overlay";
-import { measureTargets, targetTriples } from "./selection";
+import { measureSelectionMode, measureTargets, targetTriples } from "./selection";
 import "./measure.css";
 
 type Hit = { target: [number, number, number]; face: number; point: [number, number, number] };
@@ -34,13 +34,16 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
   const editingRef = useRef<ScaleEdit | null>(null);
   const targets = useMemo(() => measureTargets(scene, filamentSelection), [scene, filamentSelection]);
   const triples = useMemo(() => targetTriples(targets), [targets]);
+  const selectionMode = useMemo(() => measureSelectionMode(targets), [targets]);
   const triplesRef = useRef(triples);
+  const selectionModeRef = useRef(selectionMode);
   useEffect(() => {
     stateRef.current = state;
     hoverRef.current = hover;
     editingRef.current = editingScale;
     triplesRef.current = triples;
-  }, [state, hover, editingScale, triples]);
+    selectionModeRef.current = selectionMode;
+  }, [state, hover, editingScale, triples, selectionMode]);
 
   const busy = useCallback(<T,>(run: () => Promise<T>): Promise<T> => {
     pendingRef.current += 1;
@@ -56,7 +59,9 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
     let cancelled = false;
     const open = async () => {
       try {
-        const next = await busy(() => plater.measureOpen(triplesRef.current, storedConfig.useInches ?? false));
+        const next = await busy(() =>
+          plater.measureOpen(triplesRef.current, storedConfig.useInches ?? false, selectionModeRef.current),
+        );
         if (!cancelled) setState(next);
       } catch (reason) {
         if (!cancelled) setError(String(reason));
@@ -81,7 +86,7 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
     let cancelled = false;
     void (async () => {
       try {
-        const next = await plater.measureSetSelection(triples);
+        const next = await plater.measureSetSelection(triples, selectionMode);
         if (!cancelled) setState(next);
       } catch {
         // The session may close while the selection request is in flight.
@@ -90,7 +95,7 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
     return () => {
       cancelled = true;
     };
-  }, [plater, triples]);
+  }, [plater, triples, selectionMode]);
 
   useEffect(() => {
     if (!plater || !scene) return;

@@ -1,6 +1,7 @@
 //! Measure tool bindings (`GLGizmoMeasure` / `Measure::Measuring` session state).
 
 use ares_core::measure::Vec3;
+use ares_core::plater::SelectionScaleMode;
 use wasm_bindgen::prelude::*;
 
 use super::{PlaterSession, js_error};
@@ -9,6 +10,14 @@ fn target(values: &[u32]) -> Result<(usize, usize, usize), JsValue> {
     match values {
         &[object, instance, volume] => Ok((object as usize, instance as usize, volume as usize)),
         _ => Err(js_error("expected [object, instance, volume]")),
+    }
+}
+
+fn parse_selection_mode(value: &str) -> Result<SelectionScaleMode, JsValue> {
+    match value {
+        "instance" => Ok(SelectionScaleMode::Instance),
+        "volume" => Ok(SelectionScaleMode::Volume),
+        _ => Err(js_error("expected selection mode instance or volume")),
     }
 }
 
@@ -26,16 +35,21 @@ impl PlaterSession {
         &mut self,
         selected: Vec<u32>,
         use_inches: bool,
+        selection_mode: &str,
     ) -> Result<String, JsValue> {
         self.session
-            .measure_open(&selected, use_inches)
+            .measure_open(&selected, use_inches, parse_selection_mode(selection_mode)?)
             .map_err(js_error)
     }
 
     #[wasm_bindgen(js_name = measureSetSelection)]
-    pub fn measure_set_selection(&mut self, selected: Vec<u32>) -> Result<String, JsValue> {
+    pub fn measure_set_selection(
+        &mut self,
+        selected: Vec<u32>,
+        selection_mode: &str,
+    ) -> Result<String, JsValue> {
         self.session
-            .measure_set_selection(&selected)
+            .measure_set_selection(&selected, parse_selection_mode(selection_mode)?)
             .map_err(js_error)
     }
 

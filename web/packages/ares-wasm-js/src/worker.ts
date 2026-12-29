@@ -350,7 +350,12 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
         [],
       ];
     case "platerMeasureSetSelection":
-      return [JSON.parse(session(request.sessionId).measureSetSelection(Uint32Array.from(request.selected))), []];
+      return [
+        JSON.parse(
+          session(request.sessionId).measureSetSelection(Uint32Array.from(request.selected), request.selectionMode),
+        ),
+        [],
+      ];
     case "platerMeasurePickCenter":
       return [JSON.parse(session(request.sessionId).measurePickCenter(request.slot)), []];
     case "platerMeasureClose":

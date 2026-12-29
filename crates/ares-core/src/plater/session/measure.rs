@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 use crate::measure::{Measuring, SurfaceFeature, SurfaceFeatureType, Vec3};
 use crate::{Point3d, SliceError, Transform3d};
 
+use crate::plater::SelectionScaleMode;
+
 use super::PlaterSession;
 
 mod fingerprint;
@@ -28,6 +30,7 @@ pub(crate) struct MeasureState {
     pub(super) caches: BTreeMap<VolumeKey, VolumeCache>,
     pub(super) selected: [Option<Selection>; 2],
     pub(super) use_inches: bool,
+    pub(super) selection_mode: SelectionScaleMode,
     pub(super) allowed: Option<BTreeSet<VolumeKey>>,
     pub(super) fingerprint: u64,
     pub(super) reset_tip: bool,
@@ -121,19 +124,26 @@ impl PlaterSession {
         &mut self,
         selected: &[u32],
         use_inches: bool,
+        mode: SelectionScaleMode,
     ) -> Result<String, SliceError> {
         let allowed = parse_selection(&self.project, selected)?;
         self.measure.clear_all();
         self.measure.allowed = Some(allowed);
         self.measure.use_inches = use_inches;
+        self.measure.selection_mode = mode;
         self.measure.fingerprint = fingerprint::project_fingerprint(&self.project);
         Ok(self.measure_snapshot().to_string())
     }
 
-    pub fn measure_set_selection(&mut self, selected: &[u32]) -> Result<String, SliceError> {
+    pub fn measure_set_selection(
+        &mut self,
+        selected: &[u32],
+        mode: SelectionScaleMode,
+    ) -> Result<String, SliceError> {
         let allowed = parse_selection(&self.project, selected)?;
         self.measure.caches.retain(|key, _| allowed.contains(key));
         self.measure.allowed = Some(allowed);
+        self.measure.selection_mode = mode;
         Ok(self.measure_snapshot().to_string())
     }
 

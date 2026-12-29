@@ -4,41 +4,11 @@
 use std::collections::BTreeSet;
 
 use crate::measure::{SurfaceFeature, SurfaceFeatureType, Vec3};
-use crate::plater::eigen::{scale_transform, translation_transform};
-use crate::plater::selection::{SyncRotationType, synchronize_unselected_instances};
-use crate::{Point3d, Project, SliceError, Transform3d};
+use crate::{Point3d, SliceError, Transform3d};
 
 use super::super::PlaterSession;
 use super::VolumeKey;
 use super::fingerprint::project_fingerprint;
-
-fn selected_pivot(project: &Project, keys: &BTreeSet<VolumeKey>) -> Option<[f64; 3]> {
-    let mut points = Vec::new();
-    for &key in keys {
-        let volume = project.objects().get(key.0)?.volumes().get(key.2)?;
-        let world = project.objects()[key.0]
-            .instances()
-            .get(key.1)?
-            .transform()
-            .then(volume.transform());
-        for vertex in volume.mesh().vertices() {
-            let p = world.transform_point(*vertex);
-            points.push(Point3d::new(p.x, p.y, p.z));
-        }
-    }
-    if points.is_empty() {
-        return None;
-    }
-    let mut min = [f64::MAX; 3];
-    let mut max = [f64::MIN; 3];
-    for p in points {
-        for (axis, value) in [p.x, p.y, p.z].into_iter().enumerate() {
-            min[axis] = min[axis].min(value);
-            max[axis] = max[axis].max(value);
-        }
-    }
-    Some(std::array::from_fn(|axis| 0.5 * (min[axis] + max[axis])))
-}
 
 fn transform_feature(feature: &mut SurfaceFeature, delta: Transform3d) {
     match feature.get_type() {
@@ -104,8 +74,9 @@ fn transform_selection(selection: &mut super::Selection, delta: Transform3d, rat
 }
 
 impl PlaterSession {
-    /// Scale the selected volumes by `ratio` about their joint bounding-box centre,
-    /// one canvas scale step; `MeasureState` keeps and transforms its selections.
+    /// Measure Edit to scale: `selection.scale(ratio * Ones, world|relative|joint)`
+    /// (`GLGizmoMeasure.cpp:1321-1345`) through the shared selection scale path,
+    /// keeping the picks and transforming their features by the final world delta.
     pub fn measure_scale(&mut self, ratio: f64) -> Result<String, SliceError> {
         if !ratio.is_finite() || ratio <= 0.0 {
             return Err(SliceError::InvalidInput(
@@ -116,9 +87,6 @@ impl PlaterSession {
         if keys.is_empty() {
             return Ok(self.measure_snapshot().to_string());
         }
-        let pivot = selected_pivot(&self.project, &keys)
-            .ok_or_else(|| SliceError::InvalidInput("measured volume no longer exists".into()))?;
-        let instances: BTreeSet<(usize, usize)> = keys.iter().map(|&(o, i, _)| (o, i)).collect();
         let before: Vec<(VolumeKey, Transform3d)> = keys
             .iter()
             .filter_map(|&key| {
@@ -131,23 +99,25 @@ impl PlaterSession {
                 Some((key, world))
             })
             .collect();
-        let min_zs = self.min_zs();
-        let trafo = translation_transform(pivot)
-            .then(scale_transform([ratio, ratio, ratio]))
-            .then(translation_transform(pivot.map(|value| -value)));
-        let mut old_transforms = Vec::new();
-        for &(object, instance) in &instances {
-            let old = self.project.objects()[object].instances()[instance].transform();
-            self.project
-                .set_instance_transform(object, instance, trafo.then(old));
-            old_transforms.push(((object, instance), old));
+        if before.len() != keys.len() {
+            return Err(SliceError::InvalidInput(
+                "measured volume no longer exists".into(),
+            ));
         }
-        synchronize_unselected_instances(
+        let min_zs = self.min_zs();
+        crate::plater::selection::scale_selection(
             &mut self.project,
-            &old_transforms,
-            SyncRotationType::General,
-        );
-        let objects: BTreeSet<usize> = instances.iter().map(|&(o, _)| o).collect();
+            self.measure.selection_mode,
+            &keys,
+            [ratio; 3],
+        )
+        .ok_or_else(|| SliceError::InvalidInput("measured volume transform is singular".into()))?;
+        let objects: BTreeSet<usize> = keys.iter().map(|&(object, _, _)| object).collect();
+        if self.measure.selection_mode == crate::plater::SelectionScaleMode::Volume {
+            for &object in &objects {
+                self.finish_parts_edit(object);
+            }
+        }
         self.finish_transform(&objects, min_zs);
         for selection in self.measure.selected.iter_mut().flatten() {
             let delta = selection.volume.and_then(|key| {

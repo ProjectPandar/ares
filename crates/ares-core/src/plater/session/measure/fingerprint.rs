@@ -30,6 +30,7 @@ fn hash_instance(hash: &mut u64, instance: &crate::project::ProjectInstance) {
 }
 
 fn hash_mesh(hash: &mut u64, mesh: &crate::project::ProjectMesh) {
+    num(hash, mesh.geometry_identity() as u64);
     num(hash, mesh.vertices().len() as u64);
     num(hash, mesh.triangles().len() as u64);
     for vertex in mesh
