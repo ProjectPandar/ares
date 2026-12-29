@@ -56,6 +56,7 @@ test("an imported bundle keeps the overwritten value and the deletion across rel
   await openProject(page, cube);
   await expertMode(page);
   await page.getByTestId("preset-import-input").setInputFiles(bundle);
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
   await page.getByRole("button", { name: "Filament 1 preset", exact: true }).click();
   await expect(
     page
@@ -65,6 +66,7 @@ test("an imported bundle keeps the overwritten value and the deletion across rel
   await page.keyboard.press("Escape");
 
   await chooseFilament(page, "Bundle A");
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
   await page.getByRole("button", { name: "Edit filament 1 settings", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Filament settings", exact: true });
   await dialog.getByRole("tab", { name: "Filament", exact: true }).click();
@@ -102,6 +104,7 @@ test("an imported bundle keeps the overwritten value and the deletion across rel
   await expect(wizard).toHaveCount(0, { timeout: 60_000 });
 
   await chooseFilament(page, "Bundle A");
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
   await page.getByRole("button", { name: "Edit filament 1 settings", exact: true }).click();
   const reopened = page.getByRole("dialog", { name: "Filament settings", exact: true });
   await reopened.getByRole("tab", { name: "Filament", exact: true }).click();
