@@ -14,7 +14,7 @@ mod split;
 mod strict;
 
 pub(crate) use brush::{BrushCursor, BrushKind};
-pub(crate) use remap::remap_painting;
+pub(crate) use remap::{closest_facet, remap_painting};
 
 pub(crate) type Vector = [f32; 3];
 

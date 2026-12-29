@@ -153,6 +153,29 @@ impl Selector {
         self.select_triangle_cursor(facet, cursor, new_state, options)
     }
 
+    /// Height Range press (`TriangleSelector.cpp:1167-1197`): selects the slab's facets from `facet_start`.
+    pub(crate) fn paint_height_range(
+        &mut self,
+        facet_start: usize,
+        (z_world, height): (f32, f32),
+        trafo: Transform3d,
+        state: u8,
+    ) {
+        let cursor = super::brush::HeightRangeCursor::new(z_world, height, trafo);
+        self.select_patch_cursor(
+            facet_start,
+            &cursor,
+            state,
+            (
+                Some(trafo.without_translation()),
+                true,
+                false,
+                0.0,
+                [0.0, 0.0, 1.0],
+            ),
+        );
+    }
+
     /// `select_patch` with the overhang filter (`TriangleSelector.cpp:301-375`).
     pub(crate) fn select_patch_cursor(
         &mut self,

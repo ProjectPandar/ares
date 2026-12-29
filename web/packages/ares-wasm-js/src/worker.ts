@@ -24,18 +24,17 @@ import init, {
   sliceProjectPlateProcessedWithCatalogHandle,
   sliceProjectPlateProcessedWithPlugin,
   sliceWithProfilesProcessed,
-  slice_stl,
 } from "./wasm/ares_wasm.js";
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
 import { freeSnapshots, handlePlaterEdit, handlePlaterSnapshots, sessionFor } from "./platerEdit.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
-import type { SliceResult } from "./toolpaths.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
 import { errorMessage, failureOf, postResponse } from "./workerErrors.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { paintStep, paintedFacets } from "./workerPaint.js";
+import { sliceStlResult } from "./workerSlice.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
 import { sceneResult } from "./workerScene.js";
 import { handleSpiralVase } from "./workerSpiralVase.js";
@@ -140,23 +139,9 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       const { catalogId, selection, options, slot } = request;
       return [JSON.parse(recalculateFlushingVolumes(catalogFor(catalogId, catalogs), selection, options, slot)), []];
     }
-    case "sliceStl": {
+    case "sliceStl":
       replaceViewer();
-      const result: SliceResult = {
-        gcode: owned(await slice_stl(request.input, request.options)),
-        toolpaths: null,
-        gcodeCheckResult: {
-          errorCode: 0,
-          printAreaErrorInfos: {},
-          printHeightErrorInfos: {},
-          toolpathOutside: false,
-          toolHeightOutside: false,
-          filamentPrintableConflict: [],
-        },
-        warnings: [],
-      };
-      return [result, [result.gcode.buffer]];
-    }
+      return sliceStlResult(request.input, request.options);
     case "exportPlateSlicedFile": {
       const archive = owned(await exportPlateSlicedFile(request.input, request.filename, request.gcode));
       return [archive, [archive.buffer]];

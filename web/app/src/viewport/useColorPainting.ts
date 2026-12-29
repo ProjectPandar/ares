@@ -1,6 +1,7 @@
 import type { PaintChannel, Scene } from "@ares-slicer/wasm";
 import { useEffect, useRef } from "react";
 import { useColorBrush, paintPress } from "../state/colorPainting";
+import { slotColours } from "../state/filamentColours";
 import { paintFuzzyPress, useFuzzyBrush } from "../state/fuzzyPainting";
 import { applyLayout } from "../state/plates";
 import { paintSeamPress, useSeamBrush } from "../state/seamPainting";
@@ -25,6 +26,7 @@ export function useColorPainting(
   channel: PaintChannel = "color",
 ) {
   const plater = useApp((state) => state.plater);
+  const colorBrush = useColorBrush();
   const supportBrush = useSupportBrush();
   const seamBrush = useSeamBrush();
   const fuzzyBrush = useFuzzyBrush();
@@ -37,7 +39,14 @@ export function useColorPainting(
     const update = () => {
       let shape: "circle" | "sphere" | null = null;
       let radius = 1;
-      if (channel === "support") {
+      let color: string | undefined;
+      if (channel === "color") {
+        shape = colorBrush.tool === "circle" ? "circle" : colorBrush.tool === "sphere" ? "sphere" : null;
+        radius = colorBrush.radius;
+        const state = useApp.getState();
+        const swatches = slotColours(state.presetSelection, scene?.settings ?? null, scene?.filamentSlots);
+        color = swatches[colorBrush.filament - 1]?.primary;
+      } else if (channel === "support") {
         shape = supportBrush.tool === "circle" ? "circle" : supportBrush.tool === "sphere" ? "sphere" : null;
         radius = supportBrush.radius;
       } else if (channel === "seam") {
@@ -47,7 +56,7 @@ export function useColorPainting(
         shape = fuzzyBrush.tool === "circle" ? "circle" : fuzzyBrush.tool === "sphere" ? "sphere" : null;
         radius = fuzzyBrush.radius;
       }
-      viewport.setPaintCursor(shape, hover.current?.world ?? null, radius);
+      viewport.setPaintCursor(shape, hover.current?.world ?? null, radius, color);
     };
     update();
     const offHover = viewport.painted.handleHover((target) => {
@@ -62,6 +71,10 @@ export function useColorPainting(
     viewport,
     active,
     channel,
+    colorBrush.tool,
+    colorBrush.radius,
+    colorBrush.filament,
+    scene,
     supportBrush.tool,
     supportBrush.radius,
     seamBrush.tool,
@@ -154,30 +167,23 @@ export function useColorPainting(
                 : `Painted using: Filament ${useColorBrush.getState().filament - 1}`;
       takeSnapshot(name, true);
       try {
-        let layout;
-        for (const target of targets) {
-          layout = await state.plater.releasePaint(target.object, target.volume, activeChannel);
-        }
+        const layout = await state.plater.releasePaint(first.object, activeChannel);
         if (layout && useApp.getState().plater === state.plater) applyLayout(layout, state.currentPlate);
       } catch {
         // Keep the snapshot so the failed stroke can be undone.
       }
     };
     const offPress = viewport?.painted.handlePress(async (target) => {
-      try {
-        const activeChannel = viewport.painted.active;
-        const step =
-          activeChannel === "support"
-            ? await paintSupportPress(target)
-            : activeChannel === "seam"
-              ? await paintSeamPress(target)
-              : activeChannel === "fuzzy"
-                ? await paintFuzzyPress(target)
-                : await paintPress(target);
-        if (step) viewport.painted.set(target.object, step.volume, activeChannel, step);
-      } catch {
-        // The stroke error surfaces when the release commits.
-      }
+      const activeChannel = viewport.painted.active;
+      const steps =
+        activeChannel === "support"
+          ? await paintSupportPress(target)
+          : activeChannel === "seam"
+            ? await paintSeamPress(target)
+            : activeChannel === "fuzzy"
+              ? await paintFuzzyPress(target)
+              : await paintPress(target);
+      for (const step of steps ?? []) viewport.painted.set(target.object, step.volume, activeChannel, step);
     });
     const offRelease = viewport?.painted.handleRelease((targets) => release(targets));
     return () => {

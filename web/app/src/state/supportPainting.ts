@@ -43,7 +43,7 @@ export async function paintSupportPress({
   button,
   camera,
   samples,
-}: PaintPressTarget): Promise<PaintStepResult | undefined> {
+}: PaintPressTarget): Promise<PaintStepResult[] | undefined> {
   const { plater } = useApp.getState();
   if (!plater) return undefined;
   const brush = useSupportBrush.getState();

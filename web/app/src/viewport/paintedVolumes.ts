@@ -210,31 +210,34 @@ export class PaintedVolumes {
     const pump = async (active: Stroke) => {
       if (active.pumping) return;
       active.pumping = true;
-      while (active.latest) {
-        const next = active.latest;
-        active.latest = undefined;
-        const group = selected();
-        if (!group) continue;
-        const partPicks = picks(group);
-        const screens = sampleScreens(active.lastProcessedScreen, next.screen);
-        const hits: PaintSample[] = [];
-        for (const screen of screens) {
-          const found = hitAt(partPicks, screen);
-          if (!found) break;
-          hits.push({ volume: found.volume, triangle: found.triangle, hit: found.hit });
-        }
-        if (hits.length === 0) {
-          active.lastProcessedScreen = undefined;
+      try {
+        while (active.latest) {
+          const next = active.latest;
           active.latest = undefined;
-          continue;
+          const group = selected();
+          if (!group) continue;
+          const partPicks = picks(group);
+          const screens = sampleScreens(active.lastProcessedScreen, next.screen);
+          const hits: PaintSample[] = [];
+          for (const screen of screens) {
+            const found = hitAt(partPicks, screen);
+            if (!found) break;
+            hits.push({ volume: found.volume, triangle: found.triangle, hit: found.hit });
+          }
+          if (hits.length === 0) {
+            active.lastProcessedScreen = undefined;
+            active.latest = undefined;
+            continue;
+          }
+          active.lastProcessedScreen = next.screen;
+          const target = targetAt(group, partPicks, next.screen, active.button, next.shift, hits);
+          if (!target) continue;
+          active.touched.set(`${target.object}:${target.volume}`, target);
+          await this.#onPress?.(target);
         }
-        active.lastProcessedScreen = next.screen;
-        const target = targetAt(group, partPicks, next.screen, active.button, next.shift, hits);
-        if (!target) continue;
-        active.touched.set(`${target.object}:${target.volume}`, target);
-        await this.#onPress?.(target);
+      } finally {
+        active.pumping = false;
       }
-      active.pumping = false;
       if (active.release) {
         await finishRelease(active);
         if (stroke === active) stroke = undefined;

@@ -175,3 +175,157 @@ fn traverse_recursive(
         callback(node.index);
     }
 }
+
+fn point_triangle_distance_sq(p: [f64; 3], a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> f64 {
+    let sub = |u: [f64; 3], v: [f64; 3]| [u[0] - v[0], u[1] - v[1], u[2] - v[2]];
+    let dot = |u: [f64; 3], v: [f64; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    let closest_distance = |closest: [f64; 3]| {
+        let d = sub(p, closest);
+        dot(d, d)
+    };
+    let ab = sub(b, a);
+    let ac = sub(c, a);
+    let ap = sub(p, a);
+    let d1 = dot(ab, ap);
+    let d2 = dot(ac, ap);
+    if d1 <= 0.0 && d2 <= 0.0 {
+        return closest_distance(a);
+    }
+    let bp = sub(p, b);
+    let d3 = dot(ab, bp);
+    let d4 = dot(ac, bp);
+    if d3 >= 0.0 && d4 <= d3 {
+        return closest_distance(b);
+    }
+    let vc = d1 * d4 - d3 * d2;
+    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
+        let v = d1 / (d1 - d3);
+        return closest_distance([a[0] + v * ab[0], a[1] + v * ab[1], a[2] + v * ab[2]]);
+    }
+    let cp = sub(p, c);
+    let d5 = dot(ab, cp);
+    let d6 = dot(ac, cp);
+    if d6 >= 0.0 && d5 <= d6 {
+        return closest_distance(c);
+    }
+    let vb = d5 * d2 - d1 * d6;
+    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
+        let w = d2 / (d2 - d6);
+        return closest_distance([a[0] + w * ac[0], a[1] + w * ac[1], a[2] + w * ac[2]]);
+    }
+    let va = d3 * d6 - d5 * d4;
+    if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
+        let w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+        let bc = sub(c, b);
+        return closest_distance([b[0] + w * bc[0], b[1] + w * bc[1], b[2] + w * bc[2]]);
+    }
+    let denom = 1.0 / (va + vb + vc);
+    let v = vb * denom;
+    let w = vc * denom;
+    closest_distance([
+        a[0] + ab[0] * v + ac[0] * w,
+        a[1] + ab[1] * v + ac[1] * w,
+        a[2] + ab[2] * v + ac[2] * w,
+    ])
+}
+
+fn contains(bounds: &Aabb, point: [f32; 3]) -> bool {
+    (0..3).all(|axis| bounds[0][axis] <= point[axis] && point[axis] <= bounds[1][axis])
+}
+
+fn squared_exterior_distance(bounds: &Aabb, point: [f64; 3]) -> f64 {
+    (0..3)
+        .map(|axis| {
+            let minimum = f64::from(bounds[0][axis]);
+            let maximum = f64::from(bounds[1][axis]);
+            if point[axis] < minimum {
+                (minimum - point[axis]).powi(2)
+            } else if point[axis] > maximum {
+                (point[axis] - maximum).powi(2)
+            } else {
+                0.0
+            }
+        })
+        .sum()
+}
+
+struct Closest<'a> {
+    nodes: &'a [Node],
+    vertices: &'a [Vector],
+    faces: &'a [[u32; 3]],
+    point: [f64; 3],
+    point_f32: [f32; 3],
+}
+
+impl Closest<'_> {
+    fn visit_child(&self, child: usize, (best_dist, best_index): (f64, usize)) -> (f64, usize) {
+        let (distance, candidate) = self.visit(child, best_dist, best_index);
+        if distance < best_dist {
+            (distance, candidate)
+        } else {
+            (best_dist, best_index)
+        }
+    }
+
+    fn visit(&self, index: usize, best_dist: f64, best_index: usize) -> (f64, usize) {
+        let node = self.nodes[index];
+        if node.index != INNER {
+            let [a, b, c] = self.faces[node.index].map(|vertex| {
+                let v = self.vertices[vertex as usize];
+                [f64::from(v[0]), f64::from(v[1]), f64::from(v[2])]
+            });
+            let distance = point_triangle_distance_sq(self.point, a, b, c);
+            return if distance < best_dist {
+                (distance, node.index)
+            } else {
+                (best_dist, best_index)
+            };
+        }
+        let left = index * 2 + 1;
+        let right = left + 1;
+        let mut best = (best_dist, best_index);
+        let looked_left = contains(&self.nodes[left].bounds, self.point_f32);
+        let looked_right = contains(&self.nodes[right].bounds, self.point_f32);
+        if looked_left {
+            best = self.visit_child(left, best);
+        }
+        if looked_right {
+            best = self.visit_child(right, best);
+        }
+        let left_distance = squared_exterior_distance(&self.nodes[left].bounds, self.point);
+        let right_distance = squared_exterior_distance(&self.nodes[right].bounds, self.point);
+        let mut order = [
+            (left, left_distance, looked_left),
+            (right, right_distance, looked_right),
+        ];
+        if left_distance >= right_distance {
+            order.swap(0, 1);
+        }
+        for (child, distance, looked) in order {
+            if !looked && distance < best.0 {
+                best = self.visit_child(child, best);
+            }
+        }
+        best
+    }
+}
+
+/// `AABBTreeIndirect::squared_distance_to_indexed_triangle_set` (`AABBTreeIndirect.hpp:557-635`):
+/// float tree bounds and vertices, double closest-point test, left-first depth-first order and
+/// strict `<` improvement (a tie keeps the first facet reached).
+pub(crate) fn closest_facet(vertices: &[Vector], faces: &[[u32; 3]], point: [f32; 3]) -> usize {
+    let nodes = build_tree(vertices, faces);
+    if nodes.is_empty() {
+        return 0;
+    }
+    let point64 = point.map(f64::from);
+    Closest {
+        nodes: &nodes,
+        vertices,
+        faces,
+        point: point64,
+        point_f32: point,
+    }
+    .visit(0, f64::INFINITY, 0)
+    .1
+}
