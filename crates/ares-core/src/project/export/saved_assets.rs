@@ -15,7 +15,7 @@ mod images;
 mod preview;
 mod unsliced;
 pub(super) use images::{ImageChanges, PlateImages, PlatePreviews, PreviewSlot};
-pub(super) use unsliced::{drop_unreachable_splits, unsliced_admitted};
+pub(super) use unsliced::drop_unreachable_splits;
 
 pub(super) const AUXILIARY_COVER: &str = "Auxiliaries/.thumbnails/thumbnail_3mf.png";
 
@@ -249,9 +249,8 @@ pub(crate) fn archive_auxiliaries(input: &[u8]) -> Result<Vec<(String, Vec<u8>)>
     paths.sort_unstable_by_key(|path| archive.entry_index(path));
     let mut auxiliary = Vec::new();
     for path in paths {
-        let Ok(name) = archive.entry_name(&path) else {
-            continue;
-        };
+        let index = archive.entry_index(&path);
+        let name = archive.raw_entry_name(index);
         if !is_auxiliary_member(&name) {
             continue;
         }
@@ -260,9 +259,4 @@ pub(crate) fn archive_auxiliaries(input: &[u8]) -> Result<Vec<(String, Vec<u8>)>
         }
     }
     Ok(auxiliary)
-}
-
-fn asset_bytes(archive: &mut ProjectArchive<'_>, path: &PackagePath) -> Option<Vec<u8>> {
-    let bytes = archive.read(path).ok()?;
-    (!bytes.is_empty()).then_some(bytes)
 }

@@ -32,7 +32,7 @@ use super::{
     model_settings::ModelSettings,
     raw_settings::ProjectSettingsRaw,
     relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
-    xml::{JsonRole, XmlRole, deserialize_json, deserialize_xml},
+    xml::{XmlRole, deserialize_xml},
 };
 use io::read_xml;
 
@@ -174,28 +174,6 @@ fn load_project_from_archive(
         .transpose()?
         .unwrap_or_default();
 
-    let mut plate_documents = Vec::with_capacity(metadata.plates.len());
-    for plate in &metadata.plates {
-        let path = format!("Metadata/plate_{}.json", plate.id());
-        // OrcaSlicer only writes plate documents when saving a sliced plate;
-        // CLI exports of unsliced projects omit them, and the original loader
-        // never fails on an unreadable or malformed optional plate document.
-        for index in archive.matching_entries(&path) {
-            let Ok(bytes) = archive.read_index(index) else {
-                continue;
-            };
-            if bytes.is_empty() {
-                continue;
-            }
-            let Ok(document) = deserialize_json::<PlateJson>(&bytes, JsonRole::Plate) else {
-                continue;
-            };
-            if metadata::validate_plate_document(&document).is_ok() {
-                plate_documents.push(document);
-                break;
-            }
-        }
-    }
     // bbs_3mf.cpp:4160-4187: a parsed root OrcaSlicer tag sets the same bit as
     // a BBL Application prefix, independently of version admission.
     let embedded = settings::read_project_settings(archive)?;
