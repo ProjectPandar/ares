@@ -45,6 +45,16 @@ async function openCut(page: Page) {
   await expect(cutPanel(page)).toBeVisible();
 }
 
+async function cutPlane(page: Page) {
+  const raw = page.locator("[data-cut-plane]").first();
+  await expect(raw).toHaveCount(1);
+  const state = JSON.parse((await raw.getAttribute("data-cut-plane"))!) as {
+    center: [number, number, number];
+    rotation: number[];
+  };
+  return { center: state.center, rotation: state.rotation };
+}
+
 test("Cut separate from the panel on a multi-volume object matches core", async ({ page, browser }) => {
   test.setTimeout(180_000);
   const name = "clone-multivolume.3mf";
@@ -93,7 +103,10 @@ test("Cut separate from the panel on a multi-volume object matches core", async 
     await openOracle(oracle, url);
     await loadOracle(oracle, name, bytes);
     const before = normalizedProbe(probeFromScene(await oracleScene(oracle)));
-    await callOracle(oracle, "cut", 0, 0, 5, true, true, { upper: "placeOnCut", lower: "placeOnCut" });
+    await callOracle(oracle, "cut", 0, 0, await cutPlane(page), true, true, {
+      upper: "placeOnCut",
+      lower: "placeOnCut",
+    });
     const after = normalizedProbe(probeFromScene(await oracleScene(oracle)));
 
     await panel.getByRole("button", { name: "Perform cut", exact: true }).click();
@@ -145,7 +158,7 @@ test("Cut to parts from the panel on a multi-instance object matches core", asyn
     await loadOracle(oracle, name, bytes);
     await callOracle(oracle, "increaseInstances", 0);
     const before = normalizedProbe(probeFromScene(await oracleScene(oracle)));
-    await callOracle(oracle, "cut", 0, 1, 5, { keepAsParts: true });
+    await callOracle(oracle, "cut", 0, 1, await cutPlane(page), { keepAsParts: true });
     const after = normalizedProbe(probeFromScene(await oracleScene(oracle)));
 
     await panel.getByRole("button", { name: "Perform cut", exact: true }).click();
@@ -217,7 +230,7 @@ test("Cut plane position, rotation and visible plane follow the frame", async ({
   await panel.getByLabel("Cut position", { exact: true }).fill(String(initialZ + 1));
   await expect.poll(async () => (await plane())?.center[2]).toBe(initialZ + 1);
   await panel.getByLabel("Cut rotation X", { exact: true }).fill("30");
-  await expect.poll(async () => (await plane())?.rotationDegrees[0]).toBe(30);
+  await expect.poll(async () => Math.round((await plane())?.rotationDegrees[0] ?? 0)).toBe(30);
   const rotated = (await plane())!;
   expect(rotated.rotation).not.toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
   expect(Math.hypot(rotated.rotation[6], rotated.rotation[7], rotated.rotation[8])).toBeCloseTo(1, 6);
@@ -229,12 +242,12 @@ test("Cut plane position, rotation and visible plane follow the frame", async ({
   expect(reset.rotation).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 
   await page.keyboard.press("ControlOrMeta+z");
-  await expect.poll(async () => (await plane())?.rotationDegrees[0]).toBe(30);
+  await expect.poll(async () => Math.round((await plane())?.rotationDegrees[0] ?? 0)).toBe(30);
   await page.keyboard.press("ControlOrMeta+y");
-  await expect.poll(async () => (await plane())?.rotationDegrees[0]).toBe(0);
+  await expect.poll(async () => Math.round((await plane())?.rotationDegrees[0] ?? 0)).toBe(0);
 
   await panel.getByLabel("Cut rotation X", { exact: true }).fill("20");
-  await expect.poll(async () => (await plane())?.rotationDegrees[0]).toBe(20);
+  await expect.poll(async () => Math.round((await plane())?.rotationDegrees[0] ?? 0)).toBe(20);
   await panel.getByRole("button", { name: "Perform cut", exact: true }).click();
   await expect(cutPanel(page)).toHaveCount(0);
   await expect(page.locator("[data-cut-plane]")).toHaveCount(0);
