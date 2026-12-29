@@ -91,7 +91,7 @@ region; links and close buttons opt in).
 
 ## 4. Deferred
 
-The host is the base for the later notification slices: live validation through the
+The host is the base for the later notification slices: [live validation](web-live-validation.md) through the
 same slice validation function (debounced, serialized on the worker, no empty-plate
 checks), pre-slice compatibility and placement notices, exact G-code result
 notices/links, sequence/export notices, object/simplify info, and repair notices.
