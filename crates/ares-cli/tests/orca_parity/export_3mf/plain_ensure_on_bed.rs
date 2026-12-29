@@ -9,6 +9,12 @@ use crate::{
     runner::repo_root,
 };
 
+fn normalized_gcode(dir: &Path) -> Option<Vec<u8>> {
+    let path = dir.join("out/plate_1.gcode");
+    let bytes = path.exists().then(|| fs::read(path).unwrap());
+    bytes.map(|bytes| banner_normalized(&bytes))
+}
+
 #[test]
 fn bbl_loaded_presets_ensure_on_bed_without_arrange_matches_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
@@ -71,17 +77,9 @@ fn bbl_loaded_presets_ensure_on_bed_without_arrange_matches_native() {
                     "result.json differs for {fixture} ensure={ensure}"
                 );
             }
-            let gcode = |dir: &Path| {
-                let path = dir.join("out/plate_1.gcode");
-                if path.exists() {
-                    Some(banner_normalized(&fs::read(path).unwrap()))
-                } else {
-                    None
-                }
-            };
             assert_eq!(
-                gcode(&ares_dir),
-                gcode(&native_dir),
+                normalized_gcode(&ares_dir),
+                normalized_gcode(&native_dir),
                 "G-code differs for {fixture} ensure={ensure}"
             );
         }
