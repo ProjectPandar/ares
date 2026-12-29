@@ -94,6 +94,7 @@ export const checks = [
     Equal<
       ProfileSliceOptions,
       {
+        allow_mix_temp?: boolean;
         plate?: number;
         seed: number;
         render_thumbnails?: boolean;
