@@ -43,15 +43,20 @@ pub(super) fn find_max_speed(traversal: &PreparedPostClassicTraversal, object_in
     if let Some(speed) = &region.outer_wall_speed {
         outer = speed.get_at(0);
     }
-    // Model.cpp:58 value-initializes printSpeedMap; setPrintSpeedTable never
-    // assigns smallPerimeterSpeed. Only an object key replaces that zero.
-    let small = region
+    let support = object
+        .support_speed
+        .as_ref()
+        .map_or(speeds[5], |speed| speed.get_at(0));
+    // Model.cpp:3498-3506: the sorted object keys are read first, then the
+    // small speeds resolve against the object's own outer/support speed.
+    let small_perimeter = region
         .small_perimeter_speed
         .as_ref()
-        .map_or(0.0, |speed| match speed.get_at(0) {
-            FloatOrPercent::Float(value) => value,
-            FloatOrPercent::Percent(value) => value.0,
-        });
+        .map_or(0.0, |speed| resolve_small_speed(speed.get_at(0), outer));
+    let small_support = object
+        .small_support_perimeter_speed
+        .as_ref()
+        .map_or(0.0, |speed| resolve_small_speed(speed.get_at(0), support));
     let speeds = [
         inner,
         outer,
@@ -67,11 +72,9 @@ pub(super) fn find_max_speed(traversal: &PreparedPostClassicTraversal, object_in
             .top_surface_speed
             .as_ref()
             .map_or(speeds[4], |speed| speed.get_at(0)),
-        object
-            .support_speed
-            .as_ref()
-            .map_or(speeds[5], |speed| speed.get_at(0)),
-        small,
+        support,
+        small_perimeter,
+        small_support,
     ];
     // Retain the operand order of the upstream nested std::max calls.
     let max = speeds
@@ -79,4 +82,11 @@ pub(super) fn find_max_speed(traversal: &PreparedPostClassicTraversal, object_in
         .rev()
         .fold(-1.0, |max, speed| if speed < max { max } else { speed });
     if max <= 0.0 { 250.0 } else { max }
+}
+
+fn resolve_small_speed(speed: FloatOrPercent, base: f64) -> f64 {
+    match speed {
+        FloatOrPercent::Float(value) => value,
+        FloatOrPercent::Percent(percent) => base * percent.0 / 100.0,
+    }
 }
