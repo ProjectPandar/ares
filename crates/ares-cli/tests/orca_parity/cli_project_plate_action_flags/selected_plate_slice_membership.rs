@@ -71,7 +71,7 @@ fn selected_plate_slice_prints_only_that_plate_like_native() {
     };
     for &(fixture, tag, _, _) in CASES {
         for plate in ["1", "2"] {
-            compare(&runner, tag, fixture, plate, &[], &[]);
+            compare(&runner, tag, (fixture, plate), &[], &[]);
         }
     }
 }
