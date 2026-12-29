@@ -151,19 +151,23 @@ impl Project {
         } else {
             embedded_count
         };
-        // OrcaSlicer.cpp:4228-4242: reject orphan mixed slots after compatibility
-        // and upward_machines capture (`:3005`), before Ares's filament-count guard.
-        if full_fff_config.is_none() {
-            crate::project::check_mixed_load_raw(&embedded_raw, filament_count)?;
-        }
-        // OrcaSlicer.cpp:2528-2529: with no presets and no filaments loaded the
-        // count stays zero and the CLI run continues.
+        // OrcaSlicer.cpp:3512-3561 builds old_start_indice from the embedded
+        // filament count; loading more files than that reads past it (ARD-0123).
+        // Refuse before the mixed-slot gate can report a different error for the
+        // same undefined input.
         if selected > filament_count {
             return Err(SliceError::LoadedFilamentsExceedProject {
                 loaded: selected,
                 embedded: filament_count,
             });
         }
+        // OrcaSlicer.cpp:4228-4242: reject orphan mixed slots after compatibility
+        // and upward_machines capture (`:3005`).
+        if full_fff_config.is_none() {
+            crate::project::check_mixed_load_raw(&embedded_raw, filament_count)?;
+        }
+        // OrcaSlicer.cpp:2528-2529: with no presets and no filaments loaded the
+        // count stays zero and the CLI run continues.
 
         let filament_indices =
             load_names.map_or(&[][..], |names| names.filament_indices.as_slice());
