@@ -3,7 +3,9 @@ import { useId, useLayoutEffect, useState } from "react";
 import { cutFrame, useCutPlane } from "../state/cutPlane";
 import { cutObject, cutObjectToParts, cutObjectWithConnectors, cutObjectWithGroove } from "../state/cutOps";
 import { enterGizmo, leaveGizmo } from "../state/undoRedo";
+import { useApp } from "../state/store";
 import { ConnectorPanel } from "./ConnectorPanel";
+import { NumberField } from "./NumberField";
 import { CutWarnings } from "./CutWarnings";
 import "./cutPanel.css";
 
@@ -88,6 +90,8 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
   const cutValidation = useCutPlane(({ validation: state }) => state);
   const editingConnectors = useCutPlane(({ editing }) => editing);
   const setEditingConnectors = useCutPlane(({ setEditing }) => setEditing);
+  const planeError = useCutPlane(({ error }) => error);
+  const clearPlaneError = useCutPlane(({ setError }) => setError);
   const [keepUpper, setKeepUpper] = useState(true);
   const [keepLower, setKeepLower] = useState(true);
   const [placeUpper, setPlaceUpper] = useState(true);
@@ -110,33 +114,30 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
   const [error, setError] = useState<string | null>(null);
   useLayoutEffect(() => {
     enterGizmo();
-    openPlane(object, instance).catch((failure: Error) => setError(failure.message));
+    openPlane(object, instance).catch((failure: Error) => {
+      clearPlaneError(failure.message);
+      useApp.setState({ loadWarning: failure.message });
+      onClose();
+    });
     return () => {
       void leaveGizmo();
       void closePlane();
     };
-  }, [object, instance, openPlane, closePlane]);
+  }, [object, instance, openPlane, closePlane, clearPlaneError, onClose]);
   const edit = (action: () => Promise<void>) => {
     setError(null);
+    clearPlaneError(null);
     action().catch((failure: Error) => setError(failure.message));
   };
   const number = (label: string, value: number, apply: (next: number) => Promise<void>) => (
-    <label className="cut-field">
-      <span>{label}</span>
-      <input
-        type="number"
-        className="option-field"
-        aria-label={label}
-        step="0.01"
-        value={Number.isFinite(value) ? value : ""}
-        disabled={busy || !plane}
-        onChange={(event) => {
-          const next = Number(event.target.value);
-          if (event.target.value !== "" && Number.isFinite(next)) edit(() => apply(next));
-        }}
-      />
-      <span className="cut-unit">{label.startsWith("Cut rotation") ? "°" : "mm"}</span>
-    </label>
+    <NumberField
+      label={label}
+      value={value}
+      step={0.01}
+      disabled={busy || !plane}
+      unit={label.startsWith("Cut rotation") ? "°" : "mm"}
+      onChange={(next) => edit(() => apply(next))}
+    />
   );
   const atInitial =
     !plane ||
@@ -334,9 +335,9 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
           </>
         )}
         <CutWarnings validation={cutValidation} keepAny={effectiveKeepUpper || effectiveKeepLower} />
-        {!editingConnectors && error && (
+        {!editingConnectors && (error || planeError) && (
           <p className="cut-error" role="alert">
-            {error}
+            {error ?? planeError}
           </p>
         )}
       </div>

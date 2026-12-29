@@ -87,6 +87,7 @@ export class ConnectorLayer {
   #meshes: THREE.Mesh[] = [];
   #materials: THREE.MeshBasicMaterial[] = [];
   #screens: [number, number][] = [];
+  #worlds: THREE.Vector3[] = [];
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -105,6 +106,7 @@ export class ConnectorLayer {
   ) {
     this.clear();
     this.#screens = [];
+    this.#worlds = [];
     if (!state) {
       delete this.container.dataset.cutConnectors;
       return;
@@ -142,6 +144,7 @@ export class ConnectorLayer {
         state.instanceOffset[1] + connector.position[1],
         state.instanceOffset[2] + connector.position[2],
       );
+      this.#worlds.push(world.clone());
       const point = world.clone().project(this.camera);
       const screen: [number, number] = [(point.x * 0.5 + 0.5) * rect.width, (-point.y * 0.5 + 0.5) * rect.height];
       this.#screens.push(screen);
@@ -163,7 +166,11 @@ export class ConnectorLayer {
   }
 
   screen(index: number): [number, number] | null {
-    return this.#screens[index] ?? null;
+    const world = this.#worlds[index];
+    if (!world) return null;
+    const rect = this.container.getBoundingClientRect();
+    const point = world.clone().project(this.camera);
+    return [(point.x * 0.5 + 0.5) * rect.width, (-point.y * 0.5 + 0.5) * rect.height];
   }
 
   hit(raycaster: THREE.Raycaster): number | null {
@@ -184,6 +191,7 @@ export class ConnectorLayer {
     for (const material of this.#materials) material.dispose();
     this.#meshes = [];
     this.#materials = [];
+    this.#worlds = [];
   }
 
   dispose() {

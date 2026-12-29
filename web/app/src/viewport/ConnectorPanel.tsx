@@ -1,6 +1,7 @@
 import type { CutConnector, CutConnectorShape, CutConnectorStyle, CutConnectorType } from "@ares-slicer/wasm";
-import { useEffect } from "react";
-import { type ConnectorSettings, DEFAULT_CONNECTOR_SETTINGS, useCutPlane } from "../state/cutPlane";
+import { useEffect, useRef } from "react";
+import { NumberField } from "./NumberField";
+import { type ConnectorSettings, useCutPlane } from "../state/cutPlane";
 
 const TYPES: { value: CutConnectorType; label: string }[] = [
   { value: "plug", label: "Plug" },
@@ -47,44 +48,6 @@ function applySettings(connector: CutConnector, settings: ConnectorSettings): Cu
   };
 }
 
-function NumberField({
-  label,
-  value,
-  min,
-  max,
-  step,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max?: number;
-  step: number;
-  disabled?: boolean;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <label className="cut-field">
-      <span>{label}</span>
-      <input
-        type="number"
-        className="option-field"
-        aria-label={label}
-        min={min}
-        max={max}
-        step={step}
-        value={Number.isFinite(value) ? value : ""}
-        disabled={disabled}
-        onChange={(event) => {
-          const next = Number(event.target.value);
-          if (event.target.value !== "" && Number.isFinite(next)) onChange(next);
-        }}
-      />
-    </label>
-  );
-}
-
 function SliderField({
   label,
   value,
@@ -93,6 +56,7 @@ function SliderField({
   step,
   disabled,
   onChange,
+  onEditEnd,
 }: {
   label: string;
   value: number;
@@ -101,6 +65,7 @@ function SliderField({
   step: number;
   disabled?: boolean;
   onChange: (value: number) => void;
+  onEditEnd?: () => void;
 }) {
   return (
     <input
@@ -112,6 +77,10 @@ function SliderField({
       value={Number.isFinite(value) ? value : min}
       disabled={disabled}
       onChange={(event) => onChange(Number(event.target.value))}
+      onPointerUp={onEditEnd}
+      onPointerCancel={onEditEnd}
+      onKeyUp={onEditEnd}
+      onBlur={onEditEnd}
     />
   );
 }
@@ -128,6 +97,9 @@ export function ConnectorPanel() {
   const cancelConnectors = useCutPlane(({ cancelConnectors: action }) => action);
   const setEditing = useCutPlane(({ setEditing: action }) => action);
   const flip = useCutPlane(({ flip: action }) => action);
+  const error = useCutPlane(({ error: value }) => value);
+  const setError = useCutPlane(({ setError: action }) => action);
+  const rotating = useRef(false);
 
   const firstSelected = connectors.find((_, index) => selected[index]);
   useEffect(() => {
@@ -143,17 +115,28 @@ export function ConnectorPanel() {
     setSettings(next);
     void updateSelected((connector) => applySettings(connector, next), snapshot);
   };
+  const applyRotation = (angle: number) => {
+    const snapshot = rotating.current ? undefined : "Edited: Rotation";
+    rotating.current = true;
+    apply({ angle }, snapshot);
+  };
+  const endRotation = () => {
+    rotating.current = false;
+  };
   const typeChanged = (type: CutConnectorType) => {
     const patch: Partial<ConnectorSettings> = { type };
     if (type === "dowel") patch.style = "prism";
     if (type === "snap") patch.shape = "circle";
-    if (selected.some(Boolean)) apply(patch);
-    else apply(patch);
+    apply(patch);
   };
-  const resetDefaults = () => setSettings(DEFAULT_CONNECTOR_SETTINGS);
   return (
     <>
       <div className="cut-section-title">Connectors</div>
+      {error && (
+        <p className="cut-error" role="alert">
+          {error}
+        </p>
+      )}
       <div className="cut-actions">
         <button
           type="button"
@@ -286,7 +269,11 @@ export function ConnectorPanel() {
         min={0}
         max={180}
         step={0.05}
-        onChange={(angle) => apply({ angle }, "Edited: Rotation")}
+        onChange={(angle) => {
+          setError(null);
+          apply({ angle }, rotating.current ? undefined : "Edited: Rotation");
+          rotating.current = true;
+        }}
       />
       <SliderField
         label="Rotation"
@@ -294,7 +281,11 @@ export function ConnectorPanel() {
         min={0}
         max={180}
         step={1}
-        onChange={(angle) => apply({ angle }, "Edited: Rotation")}
+        onChange={(angle) => {
+          setError(null);
+          applyRotation(angle);
+        }}
+        onEditEnd={endRotation}
       />
       {settings.type === "snap" && (
         <>
@@ -317,9 +308,6 @@ export function ConnectorPanel() {
         </>
       )}
       <div className="cut-actions">
-        <button type="button" className="button" onClick={resetDefaults}>
-          Reset settings
-        </button>
         <button type="button" className="button" onClick={() => void setEditing(false)}>
           Confirm connectors
         </button>

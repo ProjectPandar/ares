@@ -23,6 +23,9 @@ interface Drag {
   rayDirection?: Vec3;
   lastRay?: Ray;
   snapshot?: boolean;
+  pendingRay?: Ray;
+  pendingShift?: boolean;
+  queued?: boolean;
   moved: boolean;
   startScreen?: [number, number];
   endScreen?: [number, number];
@@ -71,7 +74,56 @@ export class CutPlaneTool {
   }
 
   #queueWork(work: () => Promise<void>) {
-    this.#queue = this.#queue.then(work).catch(() => undefined);
+    this.#queue = this.#queue.then(work).catch((error: Error) => useCutPlane.getState().setError(error.message));
+  }
+
+  #queueDrag(drag: Drag) {
+    if (drag.queued) return;
+    drag.queued = true;
+    this.#queueWork(async () => {
+      try {
+        while (drag.pendingRay) {
+          const ray = drag.pendingRay;
+          const shift = drag.pendingShift ?? false;
+          drag.pendingRay = undefined;
+          const state = useCutPlane.getState().state;
+          if (!state) break;
+          if (drag.kind === "rotate") {
+            await useCutPlane.getState().dragRotate({
+              axis: drag.grabber === "x" ? 0 : 1,
+              startRotation: drag.startRotation!,
+              rayOrigin: ray.origin,
+              rayDirection: ray.direction,
+            });
+          } else if (drag.kind === "connector") {
+            const point = intersectPlane(state, ray);
+            if (point) await useCutPlane.getState().connectorMove(drag.connector!, point);
+          } else if (drag.grabber === "z") {
+            const normal = planeNormal(state);
+            const start = addVec(state.center, normal.map((value) => value * state.connectionLength) as Vec3);
+            await useCutPlane.getState().dragMove({
+              axis: 2,
+              start,
+              rayOrigin: ray.origin,
+              rayDirection: ray.direction,
+              snap: shift,
+            });
+          } else {
+            await useCutPlane.getState().dragMove({
+              axis: 2,
+              start: drag.startPoint!,
+              rayOrigin: ray.origin,
+              rayDirection: ray.direction,
+              snap: shift,
+            });
+            const next = useCutPlane.getState().state;
+            if (next) drag.startPoint = intersectPlane(next, ray) ?? drag.startPoint;
+          }
+        }
+      } finally {
+        drag.queued = false;
+      }
+    });
   }
 
   pointerDown(event: PointerEvent) {
@@ -166,7 +218,7 @@ export class CutPlaneTool {
     );
     const up = (event: PointerEvent) => {
       this.#intercept(event);
-      this.#up();
+      this.#up(event);
     };
     window.addEventListener("pointerup", up, { capture: true, signal });
     window.addEventListener("pointercancel", up, { capture: true, signal });
@@ -178,6 +230,7 @@ export class CutPlaneTool {
     const ray = this.overlay.ray(event);
     drag.lastRay = ray;
     if (drag.kind === "line") {
+      drag.moved = true;
       drag.end = addVec(this.overlay.linePoint(ray), ray.direction);
       this.overlay.showCutLine(drag.begin!, drag.end);
       return;
@@ -193,72 +246,51 @@ export class CutPlaneTool {
       });
       return;
     }
-    const state = useCutPlane.getState().state;
-    if (!state) return;
     if (drag.kind === "rotate") {
-      const request = {
-        axis: drag.grabber === "x" ? 0 : 1,
-        startRotation: drag.startRotation!,
-        rayOrigin: ray.origin,
-        rayDirection: ray.direction,
-      };
       drag.moved = true;
       if (!drag.snapshot) {
         drag.snapshot = true;
         useCutPlane.getState().startGesture("Rotate cut plane");
       }
-      this.#queueWork(() => useCutPlane.getState().dragRotate(request));
+      drag.pendingRay = ray;
+      this.#queueDrag(drag);
       return;
     }
     if (drag.kind === "connector") {
       const at = this.#relative(event);
       const moved = drag.moved || Math.hypot(at[0] - drag.startScreen![0], at[1] - drag.startScreen![1]) > 3;
       if (!moved) return;
-      const point = intersectPlane(state, ray);
-      if (!point) return;
       drag.moved = true;
       if (!drag.snapshot) {
         drag.snapshot = true;
         useCutPlane.getState().startGesture("Move connector");
       }
-      const index = drag.connector!;
-      this.#queueWork(() => useCutPlane.getState().connectorMove(index, point));
+      drag.pendingRay = ray;
+      this.#queueDrag(drag);
       return;
     }
-    if (drag.grabber === "z") {
-      const normal = planeNormal(state);
-      const start = addVec(state.center, normal.map((value) => value * state.connectionLength) as Vec3);
-      const request = { axis: 2, start, rayOrigin: ray.origin, rayDirection: ray.direction, snap: event.shiftKey };
-      drag.moved = true;
-      if (!drag.snapshot) {
-        drag.snapshot = true;
-        useCutPlane.getState().startGesture("Move cut plane");
-      }
-      this.#queueWork(() => useCutPlane.getState().dragMove(request));
-      return;
-    }
-    const start = drag.startPoint!;
-    const request = { axis: 2, start, rayOrigin: ray.origin, rayDirection: ray.direction, snap: event.shiftKey };
     drag.moved = true;
     if (!drag.snapshot) {
       drag.snapshot = true;
       useCutPlane.getState().startGesture("Move cut plane");
     }
-    this.#queueWork(async () => {
-      await useCutPlane.getState().dragMove(request);
-      const next = useCutPlane.getState().state;
-      if (!next) return;
-      drag.startPoint = intersectPlane(next, drag.lastRay!) ?? drag.startPoint;
-    });
+    drag.pendingRay = ray;
+    drag.pendingShift = event.shiftKey;
+    this.#queueDrag(drag);
   }
 
-  #up() {
+  #up(event?: PointerEvent) {
     const drag = this.#drag;
     this.#drag = null;
     this.#gesture.abort();
     if (!drag) return;
     const store = useCutPlane.getState();
     if (drag.kind === "line") {
+      if (event) {
+        const ray = this.overlay.ray(event);
+        drag.lastRay = ray;
+        drag.end = addVec(this.overlay.linePoint(ray), ray.direction);
+      }
       const line = subVecLocal(drag.end!, drag.begin!);
       const length = Math.hypot(line[0], line[1], line[2]);
       if (!drag.moved && !this.#line) {
