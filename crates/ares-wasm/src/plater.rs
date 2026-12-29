@@ -25,6 +25,7 @@ mod import;
 mod layer_height;
 mod layout;
 mod measure;
+mod menu_commands;
 mod model_file;
 mod paint;
 mod primitives;
@@ -290,6 +291,7 @@ impl PlaterSession {
             .zip(1..)
             .map(|(plate, id)| ScenePlate {
                 id,
+                name: plate.name.clone(),
                 origin: Some(plate.origin),
                 locked: Some(
                     self.session

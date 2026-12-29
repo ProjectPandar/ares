@@ -271,6 +271,7 @@ export type WorkerRequest =
   | { id: number; kind: "platerLayOnFacePlanes"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
   | BrimEarsWorkerRequest
+  | { id: number; kind: "platerUsesPlateName"; sessionId: number }
   | {
       id: number;
       kind: "platerPlateTicks";

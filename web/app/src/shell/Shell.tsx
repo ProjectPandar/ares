@@ -31,6 +31,8 @@ import { StepMeshDialog } from "./StepMeshDialog";
 import { MessageDialog } from "./PartMessageDialog";
 import { PrimitiveSizeDialog } from "./PrimitiveSizeDialog";
 import { ModelFileQuestionDialog } from "./ModelFileQuestionDialog";
+import { RenameDialog } from "./RenameDialog";
+import { PlateNameDialog } from "./PlateNameDialog";
 import { ThreeMfImportDialog } from "./ThreeMfImportDialog";
 import { TabBar, TitleBar } from "./TopBar";
 
@@ -48,6 +50,7 @@ export function Shell() {
   const pendingImportFile = useApp((state) => state.pendingImportFile);
   const primitiveMessage = useApp((state) => state.primitiveMessage);
   const partMessage = useApp((state) => state.partMessage);
+  const renameMessage = useApp((state) => state.renameMessage);
   const [dragging, setDragging] = useState(false);
   const [dropFile, setDropFile] = useState<File | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -215,6 +218,9 @@ export function Shell() {
         onClose={() => useApp.setState({ partMessage: null })}
       />
       <ModelFileQuestionDialog />
+      <RenameDialog />
+      <PlateNameDialog />
+      <MessageDialog label="Error" message={renameMessage} onClose={() => useApp.setState({ renameMessage: null })} />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
       {(cloudDialog === "sign-in" || cloudDialog === "sign-in-to-send") && (
         <CloudSignInDialog

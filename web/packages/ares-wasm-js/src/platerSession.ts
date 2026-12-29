@@ -275,6 +275,30 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   duplicatePlate(): Promise<PlaterLayout> {
     return this.edit({ op: "duplicatePlate" });
   }
+  renameObject(object: number, name: string): Promise<PlaterLayout> {
+    return this.edit({ op: "renameObject", object, name });
+  }
+
+  renamePart(object: number, volume: number, name: string): Promise<PlaterLayout> {
+    return this.edit({ op: "renamePart", object, volume, name });
+  }
+
+  renamePlate(plate: number, name: string): Promise<PlaterLayout> {
+    return this.edit({ op: "renamePlate", plate, name });
+  }
+
+  /** Whether the edited config has a template that mentions `plate_name` (`PartPlate.cpp:4372-4382`). */
+  async usesPlateName(): Promise<boolean> {
+    return (await this.request({ kind: "platerUsesPlateName", sessionId: this.sessionId })) as boolean;
+  }
+
+  orderObjects(order: "name" | "filament" | "height" | "size", allPlates: boolean): Promise<PlaterLayout> {
+    return this.edit({ op: "orderObjects", order, allPlates });
+  }
+
+  invalidateCut(object: number): Promise<PlaterLayout> {
+    return this.edit({ op: "invalidateCut", object });
+  }
 
   /**
    * Deletes the plate at 0-based `index` with its instances' assignment; later plates and their
