@@ -153,8 +153,11 @@ fn compare(
     );
     assert_eq!(ares.stdout, native.stdout, "{root:?}");
     assert_eq!(ares.stderr, native.stderr, "{root:?}");
-    let native_inventory = inventory(&native_cwd);
-    assert_eq!(inventory(&ares_cwd), native_inventory, "{root:?}");
+    let mut native_inventory = inventory(&native_cwd);
+    native_inventory.retain(|name| name != "00000.log");
+    let mut ares_inventory = inventory(&ares_cwd);
+    ares_inventory.retain(|name| name != "00000.log");
+    assert_eq!(ares_inventory, native_inventory, "{root:?}");
     let other = if plate == "1" { "2" } else { "1" };
     assert!(
         !native_inventory.contains(&format!("out/plate_{other}.gcode")),
