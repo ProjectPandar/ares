@@ -75,14 +75,18 @@ pub(super) fn generate(
         let drawn_layers = &drawn.layers;
         crate::parallel::par_for_each_mut_try(&mut output[skip..], cancel, |offset, layer| {
             let layer_id = skip + offset;
-            fill_tree_layer(&drawn_layers[layer_id], layer, layer_id, input, None)
+            fill_tree_layer(drawn_layers, layer_id, layer, input, None)
         })?;
     } else {
-        for (layer_id, (source, layer)) in
-            drawn.layers.iter().zip(&mut output).enumerate().skip(skip)
-        {
+        for (layer_id, layer) in output.iter_mut().enumerate().skip(skip) {
             cancel.check()?;
-            fill_tree_layer(source, layer, layer_id, input, drawn.lightning.as_ref())?;
+            fill_tree_layer(
+                &drawn.layers,
+                layer_id,
+                layer,
+                input,
+                drawn.lightning.as_ref(),
+            )?;
         }
     }
     for (layer, source) in output.iter_mut().zip(drawn.layers) {
@@ -93,14 +97,36 @@ pub(super) fn generate(
 }
 
 fn fill_tree_layer(
-    source: &LayerAreas,
-    layer: &mut InstalledSupportLayer,
+    layers: &[LayerAreas],
     layer_id: usize,
+    layer: &mut InstalledSupportLayer,
     input: &ToolpathInput<'_>,
     lightning: Option<&super::drawing::lightning::SupportLightning>,
 ) -> Result<(), SliceError> {
+    let source = &layers[layer_id];
+    let upper = layers.get(layer_id + 1);
     let support_flow = input.support_flow(source.height)?;
     let interface_flow = input.flows.interface.with_height(source.height as f32)?;
+    let support_above = if input.object.support_ironing.0
+        && let Some(upper) = upper
+        && upper.print_z - upper.height <= source.print_z + 1e-4
+    {
+        let mut areas = Vec::new();
+        for group in &upper.groups {
+            areas.push(
+                match group.kind {
+                    AreaKind::Base => &upper.base[group.index],
+                    AreaKind::Roof => &upper.roof[group.index],
+                    AreaKind::Floor => &upper.floor[group.index],
+                    AreaKind::RoofFirst => &upper.roof_first[group.index],
+                }
+                .clone(),
+            );
+        }
+        areas
+    } else {
+        Vec::new()
+    };
     for group in &source.groups {
         let area = match group.kind {
             AreaKind::Base => &source.base[group.index],
@@ -127,6 +153,9 @@ fn fill_tree_layer(
                 support_flow,
                 interface_flow,
                 layer_id,
+                ironing_layer_id: layer.id,
+                print_z: source.print_z,
+                support_above: &support_above,
             }
             .append(&mut layer.support_fills)?;
         }

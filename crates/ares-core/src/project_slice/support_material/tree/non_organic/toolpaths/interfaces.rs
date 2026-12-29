@@ -10,10 +10,14 @@ use super::{
 };
 use crate::{
     ExtrusionRole, ProcessSupportInterfacePattern, SliceError,
-    geometry::{ExPolygon, JoinType, Point, offset_expolygon},
+    geometry::{ExPolygon, JoinType, Point, difference_ex, offset_expolygon},
     project_slice::{
-        perimeters::types::Flow, raft::fill_params::RaftFillPattern,
-        support_material::SupportExtrusionEntity,
+        perimeters::types::Flow,
+        raft::fill_params::RaftFillPattern,
+        support_material::{
+            SupportExtrusionEntity,
+            ironing::{IroningInput, append_support_ironing},
+        },
     },
 };
 
@@ -24,6 +28,9 @@ pub(super) struct InterfaceArea<'a, 's> {
     pub(super) support_flow: Flow,
     pub(super) interface_flow: Flow,
     pub(super) layer_id: usize,
+    pub(super) ironing_layer_id: usize,
+    pub(super) print_z: f64,
+    pub(super) support_above: &'a [ExPolygon],
 }
 
 impl InterfaceArea<'_, '_> {
@@ -32,6 +39,11 @@ impl InterfaceArea<'_, '_> {
         destination: &mut Vec<SupportExtrusionEntity>,
     ) -> Result<(), SliceError> {
         let input = self.input;
+        let roof_density = if input.object.support_ironing.0 {
+            input.parameters.top_interface_density
+        } else {
+            input.interface_density(false)
+        };
         let wall_count = input.object.tree_support_wall_count.0 as usize;
         // Support/TreeSupport.cpp:1705–1718 skips interface brim walls on the belt.
         let areas = if self.layer_id == 0 && !input.belt_floor {
@@ -68,7 +80,12 @@ impl InterfaceArea<'_, '_> {
             vec![self.area.clone()]
         };
         let fill = FillSettings {
-            density: input.interface_density(self.group.kind == AreaKind::Floor),
+            density: match self.group.kind {
+                AreaKind::Floor => input.interface_density(true),
+                AreaKind::Roof => roof_density,
+                AreaKind::RoofFirst => roof_density,
+                AreaKind::Base => input.interface_density(false),
+            },
             dont_sort: false,
             flow: if self.group.interface_as_base {
                 self.support_flow
@@ -101,7 +118,7 @@ impl InterfaceArea<'_, '_> {
                     PerimeterInfill {
                         wall_count: 1,
                         fill: FillSettings {
-                            density: input.interface_density(false),
+                            density: roof_density,
                             dont_sort: true,
                             ..fill
                         },
@@ -112,6 +129,7 @@ impl InterfaceArea<'_, '_> {
             if !entities.is_empty() {
                 destination.push(SupportExtrusionEntity::NoSort(entities));
             }
+            self.iron_uncovered_roof(destination)?;
             return Ok(());
         }
         let mut fill = fill;
@@ -134,6 +152,40 @@ impl InterfaceArea<'_, '_> {
         filler
             .append(destination, &areas, fill)
             .map_err(geometry_error)?;
+        if self.group.kind == AreaKind::Roof {
+            self.iron_uncovered_roof(destination)?;
+        }
         Ok(())
+    }
+
+    fn iron_uncovered_roof(
+        &self,
+        destination: &mut Vec<SupportExtrusionEntity>,
+    ) -> Result<(), SliceError> {
+        let input = self.input;
+        if !input.object.support_ironing.0 || self.group.interface_as_base {
+            return Ok(());
+        }
+        let inset = 0.5 * self.interface_flow.scaled_spacing(input.scale) as f64;
+        let mut polys = offset_expolygon(self.area, -inset as f32, JoinType::Square, 3.0)
+            .map_err(geometry_error)?;
+        if !self.support_above.is_empty() {
+            polys = difference_ex(&polys, self.support_above).map_err(geometry_error)?;
+        }
+        if polys.is_empty() {
+            return Ok(());
+        }
+        let angle = input
+            .parameters
+            .support_interface_angle(input.object, self.group.interface_id);
+        let ironing_input = IroningInput {
+            object: input.object,
+            parameters: input.parameters,
+            upper: None,
+            layer_id: self.ironing_layer_id,
+            print_z: self.print_z,
+            scale: input.scale,
+        };
+        append_support_ironing(destination, polys, angle, &ironing_input)
     }
 }

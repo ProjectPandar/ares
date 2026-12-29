@@ -36,6 +36,21 @@ mod tip_sampling;
 // TreeSupportCommon.hpp:40; Polygon.cpp:789–805 takes a chord error, not a vertex count.
 const SUPPORT_TREE_CIRCLE_RESOLUTION: f64 = 25.0;
 
+fn make_circle_num_segments(radius: f64, segments: usize) -> Polygon {
+    let increment = TAU / segments as f64;
+    Polygon::new(
+        (0..segments)
+            .map(|index| {
+                let angle = increment * index as f64;
+                Point::new(
+                    (angle.cos() * radius) as Coord,
+                    (angle.sin() * radius) as Coord,
+                )
+            })
+            .collect(),
+    )
+}
+
 fn make_circle(radius: f64) -> Polygon {
     let angle = 2.0 * (1.0 - SUPPORT_TREE_CIRCLE_RESOLUTION / radius).acos();
     let segments = (TAU / angle).ceil() as usize;
