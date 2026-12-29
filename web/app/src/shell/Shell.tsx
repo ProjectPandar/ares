@@ -27,8 +27,7 @@ import { StatusBar } from "./StatusBar";
 import { SplitAutoDropDialog } from "./SplitAutoDropDialog";
 import { SplitMessageDialog } from "./SplitMessageDialog";
 import { StepMeshDialog } from "./StepMeshDialog";
-import { PartMessageDialog } from "./PartMessageDialog";
-import { PrimitiveMessageDialog } from "./PrimitiveMessageDialog";
+import { MessageDialog } from "./PartMessageDialog";
 import { PrimitiveSizeDialog } from "./PrimitiveSizeDialog";
 import { ModelFileQuestionDialog } from "./ModelFileQuestionDialog";
 import { ThreeMfImportDialog } from "./ThreeMfImportDialog";
@@ -46,6 +45,8 @@ export function Shell() {
   const stlImport = useApp((state) => state.stlImport);
   const stepImport = useApp((state) => state.stepImport);
   const pendingImportFile = useApp((state) => state.pendingImportFile);
+  const primitiveMessage = useApp((state) => state.primitiveMessage);
+  const partMessage = useApp((state) => state.partMessage);
   const [dragging, setDragging] = useState(false);
   const [dropFile, setDropFile] = useState<File | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -202,8 +203,16 @@ export function Shell() {
       <SplitAutoDropDialog />
       <SplitMessageDialog />
       <PrimitiveSizeDialog />
-      <PrimitiveMessageDialog />
-      <PartMessageDialog />
+      <MessageDialog
+        label="Add Primitive"
+        message={primitiveMessage}
+        onClose={() => useApp.setState({ primitiveMessage: null })}
+      />
+      <MessageDialog
+        label="Change part type"
+        message={partMessage}
+        onClose={() => useApp.setState({ partMessage: null })}
+      />
       <ModelFileQuestionDialog />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
       {(cloudDialog === "sign-in" || cloudDialog === "sign-in-to-send") && (
