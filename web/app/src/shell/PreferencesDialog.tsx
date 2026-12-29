@@ -72,7 +72,6 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
     setOrbitText(text);
     setPreference({ cameraOrbitMult: text });
   };
-  const shortcut = mac ? `${ctrlLabel}P` : `${ctrlLabel},`;
 
   return (
     <dialog ref={dialog} className="dialog preferences-dialog" aria-labelledby="preferences-title" onClose={onClose}>
