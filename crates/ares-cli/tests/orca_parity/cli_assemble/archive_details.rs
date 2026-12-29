@@ -208,3 +208,27 @@ fn component_transform_fixture(token: &str) -> Vec<u8> {
         )
     })
 }
+
+#[test]
+fn non_finite_component_transform_never_crashes_and_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    for (name, token, action) in [
+        ("nan-info", "nan", "--info"),
+        ("inf-stl", "inf", "--export-stl"),
+        ("inf-slice", "inf", "--slice"),
+    ] {
+        let fixture = component_transform_fixture(token);
+        let (_tmp, n, a) = pair_dirs(name);
+        write_pair(&n, &a, &fixture);
+        let args: Vec<&str> = if action == "--slice" {
+            vec!["--slice", "0", "--export-3mf", "o.3mf", "in/p.3mf"]
+        } else {
+            vec![action, "in/p.3mf"]
+        };
+        let native = run_native(&runner, &n, &args);
+        let ares = run_ares(&a, None, &args);
+        assert_equal_outputs(name, &native, &ares);
+    }
+}
