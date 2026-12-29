@@ -175,36 +175,46 @@ fn outside_object(
     connector: &CutConnector,
     world: [f64; 3],
 ) -> bool {
-    let matrix = edit.rotation.as_matrix();
-    let normal = [matrix[0][2], matrix[1][2], matrix[2][2]];
+    let (minimum, maximum) = crate::project::connector_unit_bounds(
+        &connector.attributes,
+        connector.space_proportion,
+        connector.bulge_proportion,
+    );
+    let rotation = edit.rotation.as_matrix();
     let radius = f64::from(connector.radius);
-    let horizontal = match connector.attributes.shape {
-        CutConnectorShape::Triangle | CutConnectorShape::Hexagon => radius * 0.866,
-        _ => radius,
-    };
-    let horizontal = if connector.attributes.kind == crate::project::CutConnectorType::Snap {
-        radius * f64::from(1.0 + connector.bulge_proportion)
-    } else {
-        horizontal
-    };
-    let half_height = 0.5 * f64::from(connector.height);
-    let center = [
-        world[0] + normal[0] * half_height,
-        world[1] + normal[1] * half_height,
-        world[2] + normal[2] * half_height,
-    ];
-    let half = [horizontal, horizontal, half_height];
-    for axis in 0..3 {
-        let extent = (0..3)
-            .map(|column| matrix[axis][column].abs() * half[column])
-            .sum::<f64>();
-        if center[axis] - extent < edit.bounds_min[axis]
-            || center[axis] + extent > edit.bounds_max[axis]
-        {
-            return true;
+    let height = f64::from(connector.height);
+    let scale = [radius, radius, height];
+    let mut box_min = [f64::INFINITY; 3];
+    let mut box_max = [f64::NEG_INFINITY; 3];
+    for index in 0..8 {
+        let corner = [
+            if index & 1 == 0 {
+                minimum[0]
+            } else {
+                maximum[0]
+            } * scale[0],
+            if index & 2 == 0 {
+                minimum[1]
+            } else {
+                maximum[1]
+            } * scale[1],
+            if index & 4 == 0 {
+                minimum[2]
+            } else {
+                maximum[2]
+            } * scale[2],
+        ];
+        for axis in 0..3 {
+            let value = world[axis]
+                + rotation[axis][0] * corner[0]
+                + rotation[axis][1] * corner[1]
+                + rotation[axis][2] * corner[2];
+            box_min[axis] = box_min[axis].min(value);
+            box_max[axis] = box_max[axis].max(value);
         }
     }
-    false
+    (0..3)
+        .any(|axis| box_min[axis] < edit.bounds_min[axis] || box_max[axis] > edit.bounds_max[axis])
 }
 
 impl PlaterSession {

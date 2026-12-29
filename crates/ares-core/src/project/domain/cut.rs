@@ -358,3 +358,44 @@ impl ProjectObject {
         }
     }
 }
+
+pub(crate) fn connector_unit_bounds(
+    attributes: &crate::project::CutConnectorAttributes,
+    space: f32,
+    bulge: f32,
+) -> ([f64; 3], [f64; 3]) {
+    use crate::project::{CutConnectorShape, CutConnectorStyle, CutConnectorType};
+    let sectors = match attributes.shape {
+        CutConnectorShape::Triangle => 3,
+        CutConnectorShape::Square => 4,
+        CutConnectorShape::Hexagon => 6,
+        CutConnectorShape::Circle => 360,
+    };
+    let vertices: Vec<[f32; 3]> = if attributes.kind == CutConnectorType::Snap {
+        snap::snap_mesh([space, bulge]).vertices
+    } else if attributes.style == CutConnectorStyle::Prism {
+        connector::radial_vertices(1.0, sectors)
+    } else if attributes.kind == CutConnectorType::Plug {
+        connector::radial_vertices(0.5, sectors)
+    } else {
+        let mut ring = Vec::with_capacity(sectors as usize + 2);
+        ring.push([0.0, 0.0, 1.0]);
+        ring.push([0.0, 0.0, -1.0]);
+        let step = std::f32::consts::TAU / sectors as f32;
+        for index in 0..sectors {
+            let angle = step * index as f32 + 0.25 * std::f32::consts::PI;
+            ring.push([angle.cos(), angle.sin(), 0.0]);
+        }
+        ring
+    };
+    let mut minimum = [f64::INFINITY; 3];
+    let mut maximum = [f64::NEG_INFINITY; 3];
+    for vertex in vertices {
+        for axis in 0..3 {
+            let value = f64::from(vertex[axis]);
+            minimum[axis] = minimum[axis].min(value);
+            maximum[axis] = maximum[axis].max(value);
+        }
+    }
+    (minimum, maximum)
+}
