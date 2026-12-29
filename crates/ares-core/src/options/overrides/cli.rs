@@ -117,7 +117,6 @@ impl ConfigOverrides {
         self.printer_technology_state = print
             .printer_technology_state
             .or(self.printer_technology_state);
-        self.preset_bundle_available = print.preset_bundle_available;
         self.preset_bundle_error = print.preset_bundle_error;
         self.values.extend(print.values);
         self.cli_print_options |= print.cli_print_options;
