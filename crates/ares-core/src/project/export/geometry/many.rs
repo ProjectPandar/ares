@@ -216,13 +216,7 @@ fn seed_trailing_source(
     volume_index: usize,
 ) {
     let source = &mut volume.source_provenance;
-    if source.input_file.is_empty() {
-        source.input_file = source_file.to_owned();
-    }
-    if source.object_index < 0 {
-        source.object_index = source_object;
-    }
-    if source.volume_index < 0 {
-        source.volume_index = volume_index as i32;
-    }
+    source.input_file = source_file.to_owned();
+    source.object_index = source_object;
+    source.volume_index = volume_index as i32;
 }

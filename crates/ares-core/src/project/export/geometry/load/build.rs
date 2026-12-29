@@ -352,7 +352,12 @@ pub(in crate::project::export) fn finish_plain_load(
         for object in &mut saved.objects {
             object.backup_id = None;
         }
-        let plates = super::super::saved_plates(&project).unwrap_or_default();
+        let mut plates = super::super::saved_plates(&project).unwrap_or_default();
+        if !arrange_enabled && project.cli_plate_records_cleared {
+            for plate in &mut plates {
+                plate.instances.clear();
+            }
+        }
         let mesh_resources = crate::project::export::MeshResources::for_project(&project, true);
         let project_presets = project.documents().project_presets.clone();
         return Ok(PlainLoad {
