@@ -1,6 +1,6 @@
 //! `ElegooGCodeProcessorHelper.cpp`: M6211 decoding and Centauri purge timing.
 
-use super::motion_util::word;
+use super::motion_util::strtod_word;
 
 #[derive(Clone, Copy)]
 pub(super) enum Model {
@@ -64,7 +64,7 @@ impl Model {
 }
 
 fn parameter(code: &str, axis: char) -> Option<f32> {
-    word(code, axis)
+    strtod_word(code, axis)
         .map(|value| value as f32)
         .filter(|value| value.is_finite())
 }

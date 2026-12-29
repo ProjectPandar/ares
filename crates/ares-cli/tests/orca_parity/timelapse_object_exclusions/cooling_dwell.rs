@@ -14,9 +14,16 @@ fn with_dwell(suffix: &str) -> Vec<u8> {
 
 #[test]
 fn cooling_g4_dwell_variants_match_native() {
-    for (index, dwell) in ["G4 P100", "G4 S0.5", "G4 S+0.5", "G4 P100 S", "G4 S++5"]
-        .into_iter()
-        .enumerate()
+    for (index, dwell) in [
+        "G4 P100",
+        "G4 S0.5",
+        "G4 S+0.5",
+        "G4 S0x1p-1",
+        "G4 P100 S",
+        "G4 S++5",
+    ]
+    .into_iter()
+    .enumerate()
     {
         compare_project(
             &with_dwell(dwell),

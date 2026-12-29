@@ -2,14 +2,17 @@
 //! expand to a fake G1 with the literal E word and the
 //! retraction/deretraction feedrate.
 
-use super::super::motion_util::{is_command, word};
+use super::super::motion_util::{has_word, is_command, word};
 use super::MotionKind;
 use super::MotionState;
 
-pub(super) fn rrf_g10_parameters(code: &str) -> bool {
-    ['P', 'R', 'S', 'L', 'X', 'Y', 'Z']
+pub(in crate::project_slice::gcode_emit::processor) fn rrf_g10_parameters(code: &str) -> bool {
+    ['P', 'R', 'S', 'L']
         .into_iter()
-        .any(|letter| word(code, letter).is_some())
+        .any(|letter| has_word(code, letter))
+        || ['X', 'Y', 'Z']
+            .into_iter()
+            .any(|letter| word(code, letter).is_some())
 }
 
 pub(super) fn emulate_firmware_retraction(

@@ -8,7 +8,7 @@ use super::{
             SmoothArc,
             arc::{admits, center_from_radius, smooth_tangent, sweep},
         },
-        motion_util::MMMIN_TO_MMSEC,
+        motion_util::{MMMIN_TO_MMSEC, strtod_word},
         moves::RecordedMotion,
         used_filaments::UsedFilaments,
     },
@@ -62,7 +62,7 @@ fn scan_arc_line(line: &str) -> Option<(ArcWords, Option<&str>)> {
             }
             idx += 1;
         }
-        if matches!(b, b'X' | b'Y' | b'Z' | b'E' | b'F' | b'I' | b'J' | b'R')
+        if matches!(b, b'X' | b'Y' | b'Z' | b'E' | b'F' | b'I' | b'J')
             && let Some(v) = crate::project_slice::gcode_emit::emit_helpers::parse_f64_fast(
                 &bytes[val_start..idx],
                 false,
@@ -101,9 +101,10 @@ pub(super) fn try_record<'a>(
         return false;
     }
     let is_g2 = bytes[1] == b'2';
-    let Some((words, comment)) = scan_arc_line(line) else {
+    let Some((mut words, comment)) = scan_arc_line(line) else {
         return false;
     };
+    words.r = strtod_word(line, 'R');
     let start = ctx.state.position;
     let start_e = ctx.state.e_position;
     let units = f64::from(ctx.state.units);
