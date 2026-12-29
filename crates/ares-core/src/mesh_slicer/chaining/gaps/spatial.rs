@@ -136,7 +136,7 @@ impl RadiusGrid {
         let Some(entries) = self.cells.get(&cell) else {
             return;
         };
-        for entry in entries {
+        for entry in entries.iter().rev() {
             if !is_active(entry.key.original_index) {
                 continue;
             }
