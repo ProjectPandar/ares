@@ -125,6 +125,7 @@ impl<'a> MoveRecorder<'a> {
             pressure_advance: 0.0,
             bbl_printer: config.limits.bbl_printer,
             is_imex: settings.printer.gcode.is_imex.0,
+            manual_filament_change: settings.printer.gcode.manual_filament_change.0,
             selected_tool: -1,
             belt_tilt_angle: 0.0,
             belt_z_origin: 0.0,

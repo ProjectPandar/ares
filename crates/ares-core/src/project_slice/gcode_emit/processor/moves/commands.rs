@@ -25,7 +25,14 @@ impl MoveRecorder<'_> {
         }
         let source_code = match line.comment {
             Some(comment) if comment.len() > 1 && comment.starts_with(['V', 'v']) => comment,
-            Some(_) => {
+            Some(comment) => {
+                if self.manual_filament_change
+                    && let Some(command) = comment.strip_prefix(" MANUAL_TOOL_CHANGE ")
+                    && command.starts_with('T')
+                    && let Some(tool) = selected_tool(command)
+                {
+                    self.selected_tool = tool;
+                }
                 if line.raw.trim_start_matches([' ', '\t']).len() > 2 {
                     self.tag(source, line, g1_line_id, position);
                 }
@@ -39,6 +46,13 @@ impl MoveRecorder<'_> {
         let code = source_code.split(';').next().unwrap_or_default().trim();
         let command = command_word(code);
         if let Some(tool) = selected_tool(command) {
+            self.selected_tool = tool;
+        }
+        if ((self.flavor == GCodeFlavor::Sailfish && is_command(command, "M108"))
+            || (self.flavor == GCodeFlavor::MakerWare && is_command(command, "M135")))
+            && let Some(index) = line.raw.find('T')
+            && let Some(tool) = selected_tool(&line.raw[index..])
+        {
             self.selected_tool = tool;
         }
         if is_command(command, "M104") || is_command(command, "VM104") {
