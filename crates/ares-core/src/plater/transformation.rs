@@ -93,6 +93,22 @@ pub(crate) fn rotation(transform: Transform3d) -> [f64; 3] {
     euler_angles(rotation_scale(transform).0)
 }
 
+/// `Geometry::assemble_transform({0, 0, offset.z}, rotation, scaling_factor, mirror)`
+/// (`Geometry.cpp:319-331`): the centred instance frame used by sequential clearance.
+pub(crate) fn instance_hull_frame(transform: Transform3d) -> Transform3d {
+    let angles = rotation(transform);
+    let scale = scaling_factor(transform);
+    let mirror = mirror(transform);
+    let scale = [0, 1, 2].map(|axis| scale[axis] * mirror[axis]);
+    affine(
+        multiply(
+            linear(rotation_transform(angles)),
+            linear(scale_transform(scale)),
+        ),
+        [0.0, 0.0, offset(transform)[2]],
+    )
+}
+
 /// `Transformation::get_rotation_matrix` (`Geometry.cpp:476-479`).
 pub(crate) fn rotation_matrix(transform: Transform3d) -> Transform3d {
     affine(rotation_scale(transform).0, [0.0; 3])
