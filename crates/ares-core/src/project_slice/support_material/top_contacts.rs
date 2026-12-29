@@ -156,7 +156,6 @@ fn fill_grid_top_contacts(
             &mut layer,
             ContactPolygons {
                 scale: input.scale,
-                layer_index,
                 grid: input.grid,
                 reduce_interfaces: super::style::resolve(object.support_type, object.support_style)
                     != ProcessSupportStyle::Snug
@@ -165,7 +164,6 @@ fn fill_grid_top_contacts(
                 no_interface_offset: detected.no_interface_offset,
                 lower_layer_polygons: &to_polygons(lower_slices),
                 trimming_polygons: &detected.slices_margin.polygons,
-                all_trimming_polygons: &detected.slices_margin.all_polygons,
                 contact_polygons: &detected.polygons,
                 overhang_polygons: overhangs,
                 enforcer_polygons: detected.enforcer_polygons,

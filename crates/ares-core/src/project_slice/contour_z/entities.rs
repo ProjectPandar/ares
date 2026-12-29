@@ -116,20 +116,15 @@ fn fold_role<R: Copy + Eq>(
 fn fill_collection_eligible(
     collection: &crate::project_slice::fill_entities::FillExtrusionCollection,
 ) -> bool {
-    use crate::project_slice::{
-        fill_entities::FillExtrusionEntity, perimeters::classic::gap_extrusion::GapFillEntity,
-    };
+    use crate::project_slice::fill_entities::FillExtrusionEntity;
     let mut role = CollectionRole::None;
     for entity in &collection.entities {
         let entity_role = match entity {
             FillExtrusionEntity::Path(item) | FillExtrusionEntity::Oriented(item) => {
                 CollectionRole::Single(item.role)
             }
-            FillExtrusionEntity::VariableWidth(GapFillEntity::Path(item)) => {
-                CollectionRole::Single(public_role(item.role))
-            }
-            FillExtrusionEntity::VariableWidth(GapFillEntity::Loop(paths)) => {
-                paths.first().map_or(CollectionRole::None, |item| {
+            FillExtrusionEntity::VariableWidth(entity) => {
+                entity.paths().first().map_or(CollectionRole::None, |item| {
                     CollectionRole::Single(public_role(item.role))
                 })
             }
@@ -192,9 +187,7 @@ fn fill(
     mesh: &IndexedMesh,
     context: &Context<'_>,
 ) {
-    use crate::project_slice::{
-        fill_entities::FillExtrusionEntity, perimeters::classic::gap_extrusion::GapFillEntity,
-    };
+    use crate::project_slice::fill_entities::FillExtrusionEntity;
     match entity {
         FillExtrusionEntity::Path(item) | FillExtrusionEntity::Oriented(item) => {
             if let Some(points) =
@@ -205,9 +198,8 @@ fn fill(
                 item.z_contoured = true;
             }
         }
-        FillExtrusionEntity::VariableWidth(GapFillEntity::Path(item)) => apply(item, mesh, context),
-        FillExtrusionEntity::VariableWidth(GapFillEntity::Loop(paths)) => {
-            for item in paths {
+        FillExtrusionEntity::VariableWidth(entity) => {
+            for item in entity.paths_mut() {
                 apply(item, mesh, context);
             }
         }

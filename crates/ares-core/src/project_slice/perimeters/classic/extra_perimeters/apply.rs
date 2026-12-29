@@ -86,6 +86,7 @@ impl Context<'_> {
                     mm3_per_mm: self.flow.mm3_per_mm,
                     width: self.flow.width,
                     height: self.flow.height,
+                    inset_idx: -1,
                 })
             })
             .collect()

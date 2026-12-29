@@ -56,13 +56,8 @@ impl Extents {
         );
     }
     fn gap(&mut self, gap: &GapFillEntity, scale: CoordinateScale) {
-        match gap {
-            GapFillEntity::Path(path) => self.path3(path, scale),
-            GapFillEntity::Loop(paths) => {
-                for path in paths {
-                    self.path3(path, scale);
-                }
-            }
+        for path in gap.paths() {
+            self.path3(path, scale);
         }
     }
     fn fill(&mut self, fill: &FillExtrusionEntity, scale: CoordinateScale) {

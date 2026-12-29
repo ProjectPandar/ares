@@ -186,10 +186,7 @@ fn append_thin_fills<'a>(
     location: Location<'_>,
 ) {
     for entity in entities {
-        let leaves = match entity {
-            GapFillEntity::Path(path) => std::slice::from_ref(path),
-            GapFillEntity::Loop(paths) => paths,
-        };
+        let leaves = entity.paths();
         paths.extend(leaves.iter().map(|path| {
             project_path(
                 location,

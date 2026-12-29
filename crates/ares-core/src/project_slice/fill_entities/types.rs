@@ -67,15 +67,11 @@ impl FillExtrusionEntity {
         match self {
             Self::Path(path) => Self::Oriented(path),
             Self::Oriented(path) => Self::Oriented(path),
-            Self::VariableWidth(GapFillEntity::Path(mut path)) => {
-                path.can_reverse = false;
-                Self::VariableWidth(GapFillEntity::Path(path))
-            }
-            Self::VariableWidth(GapFillEntity::Loop(mut paths)) => {
-                for path in &mut paths {
+            Self::VariableWidth(mut entity) => {
+                for path in entity.paths_mut() {
                     path.can_reverse = false;
                 }
-                Self::VariableWidth(GapFillEntity::Loop(paths))
+                Self::VariableWidth(entity)
             }
         }
     }

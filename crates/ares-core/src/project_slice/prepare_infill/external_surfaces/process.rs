@@ -5,13 +5,14 @@ use super::{
     parameters::{ProcessExternalSurfacesConfig, derive},
 };
 use crate::{
-    geometry::{ClipperError, ExPolygon, RegionExpansionParameters, union_expolygons},
+    geometry::{ClipperError, ExPolygon, Polygon, RegionExpansionParameters, union_expolygons},
     project_slice::region_slices::{RegionSurface, RegionSurfaceKind},
 };
 
 pub(in crate::project_slice) fn process_external_surfaces(
     surfaces: &mut Vec<RegionSurface>,
     config: ProcessExternalSurfacesConfig,
+    other_regions_anchors: &[Polygon],
 ) -> Result<(), ClipperError> {
     let parameters = derive(config);
     let mut layer_thickness = -1.0;
@@ -56,6 +57,7 @@ pub(in crate::project_slice) fn process_external_surfaces(
             surfaces,
             &mut zones,
             parameters.closing_radius,
+            other_regions_anchors,
             config.scale,
         )?
     };

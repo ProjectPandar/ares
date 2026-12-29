@@ -4,7 +4,7 @@ use super::{
     merge_bridges::merge_bridges,
 };
 use crate::{
-    geometry::{ClipperError, CoordinateScale, difference_ex},
+    geometry::{ClipperError, CoordinateScale, Polygon, difference_ex},
     project_slice::region_slices::{RegionSurface, RegionSurfaceKind},
 };
 
@@ -12,6 +12,7 @@ pub(in crate::project_slice) fn expand_bridges_detect_orientations(
     surfaces: &mut [RegionSurface],
     expansion_zones: &mut [ExpansionZone],
     closing_radius: f32,
+    other_regions_anchors: &[Polygon],
     scale: CoordinateScale,
 ) -> Result<Vec<RegionSurface>, ClipperError> {
     let bridge_expolygons = surfaces
@@ -32,6 +33,7 @@ pub(in crate::project_slice) fn expand_bridges_detect_orientations(
         &expansion_result.anchors,
         &mut bridges,
         expansion_zones,
+        other_regions_anchors,
         scale,
     )?;
     expansion_result

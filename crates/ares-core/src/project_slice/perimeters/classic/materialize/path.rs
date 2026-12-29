@@ -188,6 +188,7 @@ fn path(
         mm3_per_mm,
         width,
         height,
+        inset_idx: -1,
     }
 }
 

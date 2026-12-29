@@ -35,6 +35,7 @@ pub(in crate::project_slice::group_fills) fn source_defaults() -> SurfaceFillPar
         extrusion_role: ExtrusionRole::None,
         loop_clipping: 0,
         role_speed: 0.0,
+        role_flow_ratio: 1.0,
         lateral_lattice_angle_1: 0.0,
         lateral_lattice_angle_2: 0.0,
         infill_lock_depth: 0.0,

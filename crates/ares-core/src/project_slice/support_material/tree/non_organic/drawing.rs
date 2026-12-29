@@ -255,6 +255,7 @@ impl Drawing<'_> {
                 gap_xy: self.gap_xy_first_layer,
                 first_layer_width_scaled: self.first_layer_width_scaled,
                 scale: self.scale,
+                bed: self.bed,
             }
             .apply(areas)?;
         }

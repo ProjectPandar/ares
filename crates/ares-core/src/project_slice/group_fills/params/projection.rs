@@ -195,6 +195,13 @@ pub(super) fn project_surface(
         .checked_scale(seam_gap)
         .ok_or_else(|| SliceError::InvalidInput("seam_gap is out of coordinate range".into()))?;
     params.role_speed = role_speed(context.region, params.extrusion_role, slot);
+    params.role_flow_ratio = if params.extrusion_role == ExtrusionRole::InternalInfill
+        && context.object.set_other_flow_ratios.0
+    {
+        context.region.sparse_infill_flow_ratio.0
+    } else {
+        1.0
+    };
     params.filter_out_gap_fill = context.region.filter_out_gap_fill.0;
     params.gap_fill_target = context.object.gap_fill_target;
 

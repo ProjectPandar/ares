@@ -12,7 +12,11 @@ use crate::{
     geometry::{JoinType, difference_ex, intersection_ex, offset_expolygons},
     project_slice::{
         raft::fill_params::RaftFillPattern,
-        support_material::{SupportExtrusionEntity, install_layers::InstalledSupportLayer},
+        support_material::{
+            SupportExtrusionEntity,
+            install_layers::InstalledSupportLayer,
+            ironing::{IroningInput, append_support_ironing},
+        },
     },
 };
 
@@ -31,7 +35,7 @@ pub(super) fn fill_prefix(
     let expansion = input.object.raft_first_layer_expansion.0;
     let areas = offset_expolygons(
         &areas,
-        (scale.scaled_delta(expansion) as i64) as f32,
+        scale.scaled_delta(expansion) as f32,
         JoinType::Miter,
         3.0,
     )
@@ -43,7 +47,7 @@ pub(super) fn fill_prefix(
         let mut regions = offset_expolygons(
             &areas,
             if index == 0 {
-                (scale.scaled_delta(expansion) as i64) as f32
+                scale.scaled_delta(expansion) as f32
             } else {
                 0.0
             },
@@ -117,8 +121,15 @@ pub(super) fn fill_prefix(
         .map_err(geometry_error)?;
     let base_areas = intersection_ex(&areas, &bases).map_err(geometry_error)?;
     let interface_areas = difference_ex(&areas, &base_areas).map_err(geometry_error)?;
-    for layer in output.iter_mut().take(interface_end).skip(base_layers) {
+    for (layer_index, layer) in output
+        .iter_mut()
+        .enumerate()
+        .take(interface_end)
+        .skip(base_layers)
+    {
         let flow = input.support_flow(layer.height)?;
+        let top_raft_interface = layer_index + 1 == interface_end;
+        let ironing = input.object.support_ironing.0 && top_raft_interface;
         let filler = Filler {
             scale,
             pattern: RaftFillPattern::Rectilinear,
@@ -127,7 +138,11 @@ pub(super) fn fill_prefix(
             reference: None,
         };
         let fill = FillSettings {
-            density: input.interface_density(false),
+            density: if ironing {
+                input.parameters.raft_interface_density
+            } else {
+                input.interface_density(false)
+            },
             dont_sort: false,
             flow,
             role: ExtrusionRole::SupportMaterialInterface,
@@ -146,6 +161,34 @@ pub(super) fn fill_prefix(
                 },
             )
             .map_err(geometry_error)?;
+        if ironing {
+            let expanded_object = offset_expolygons(
+                input.first_object_slices,
+                scale.scaled_delta(input.object.raft_first_layer_expansion.0) as f32,
+                JoinType::Miter,
+                3.0,
+            )
+            .map_err(geometry_error)?;
+            let intersected =
+                intersection_ex(&interface_areas, &expanded_object).map_err(geometry_error)?;
+            let inset = 0.5 * flow.scaled_spacing(scale) as f64;
+            let polys = offset_expolygons(&intersected, -inset as f32, JoinType::Square, 3.0)
+                .map_err(geometry_error)?;
+            if !polys.is_empty() {
+                let angle = input
+                    .parameters
+                    .support_interface_angle(input.object, layer.interface_id);
+                let ironing_input = IroningInput {
+                    object: input.object,
+                    parameters: input.parameters,
+                    upper: None,
+                    layer_id: layer.id,
+                    print_z: layer.print_z,
+                    scale,
+                };
+                append_support_ironing(&mut layer.support_fills, polys, angle, &ironing_input)?;
+            }
+        }
     }
     for layer in output
         .iter_mut()

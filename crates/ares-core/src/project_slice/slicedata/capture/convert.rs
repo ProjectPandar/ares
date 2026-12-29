@@ -108,6 +108,9 @@ fn gap_entity(value: &GapFillEntity) -> SliceDataEntity {
             loop_role: 0,
             paths: paths.iter().map(materialize_path).collect(),
         },
+        GapFillEntity::MultiPath(paths) => {
+            SliceDataEntity::MultiPath(paths.iter().map(materialize_path).collect())
+        }
     }
 }
 

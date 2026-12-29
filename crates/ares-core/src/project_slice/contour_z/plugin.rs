@@ -6,7 +6,6 @@ use crate::{
         layers::PlannedLayer,
         perimeters::classic::{
             entity_collections::ExtrusionEntity,
-            gap_extrusion::GapFillEntity,
             materialize::{ExtrusionPath, Point3},
         },
     },
@@ -142,10 +141,7 @@ fn project_fill<'a>(
         }
         FillExtrusionEntity::Path(_) | FillExtrusionEntity::Oriented(_) => {}
         FillExtrusionEntity::VariableWidth(gap) => {
-            let leaves = match gap {
-                GapFillEntity::Path(path) => std::slice::from_ref(path),
-                GapFillEntity::Loop(paths) => paths,
-            };
+            let leaves = gap.paths();
             project_materialized_paths(paths, leaves, location);
         }
     }

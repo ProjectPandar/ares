@@ -176,10 +176,7 @@ fn visit_fill(entity: &FillExtrusionEntity, visit: &mut impl FnMut(SimplifiedPat
 }
 
 fn visit_gap(gap: &GapFillEntity, visit: &mut impl FnMut(SimplifiedPath<'_>)) {
-    let paths = match gap {
-        GapFillEntity::Path(path) => std::slice::from_ref(path),
-        GapFillEntity::Loop(paths) => paths,
-    };
+    let paths = gap.paths();
     paths.iter().map(materialized_path).for_each(visit);
 }
 

@@ -54,7 +54,7 @@ impl ExtrusionEntity {
         match self {
             Self::Loop(loop_) => loop_.inset_idx,
             Self::MultiPath(multi) => multi.inset_idx,
-            Self::Path(_) => -1,
+            Self::Path(path) => path.inset_idx,
         }
     }
 

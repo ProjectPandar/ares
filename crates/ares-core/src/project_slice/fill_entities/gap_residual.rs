@@ -177,18 +177,11 @@ fn covered_polygons(
                     scale,
                 )?
             }
-            FillExtrusionEntity::VariableWidth(entity) => match entity {
-                crate::project_slice::perimeters::classic::gap_extrusion::GapFillEntity::Path(
-                    path,
-                ) => append_materialized_path(&mut output, path, scale)?,
-                crate::project_slice::perimeters::classic::gap_extrusion::GapFillEntity::Loop(
-                    paths,
-                ) => {
-                    for path in paths {
-                        append_materialized_path(&mut output, path, scale)?;
-                    }
+            FillExtrusionEntity::VariableWidth(entity) => {
+                for path in entity.paths() {
+                    append_materialized_path(&mut output, path, scale)?;
                 }
-            },
+            }
         }
     }
     Ok(output)

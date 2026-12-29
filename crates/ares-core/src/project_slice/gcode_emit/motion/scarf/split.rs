@@ -310,5 +310,6 @@ fn copy_with_polyline(path: &ExtrusionPath, polyline: Polyline3) -> ExtrusionPat
         mm3_per_mm: path.mm3_per_mm,
         width: path.width,
         height: path.height,
+        inset_idx: path.inset_idx,
     }
 }

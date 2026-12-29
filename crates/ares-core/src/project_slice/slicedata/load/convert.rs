@@ -165,6 +165,7 @@ fn classic_path(path: &SliceDataPath) -> Result<ExtrusionPath, SliceError> {
         mm3_per_mm: path.mm3_per_mm,
         width: path.width,
         height: path.height,
+        inset_idx: -1,
     })
 }
 
@@ -339,7 +340,13 @@ fn thin_entity(entity: &SliceDataEntity) -> Result<GapFillEntity, SliceError> {
                     .collect::<Result<Vec<_>, _>>()?,
             ))
         }
-        SliceDataEntity::MultiPath(_) | SliceDataEntity::Collection { .. } => Err(unsupported(
+        SliceDataEntity::MultiPath(paths) => Ok(GapFillEntity::MultiPath(
+            paths
+                .iter()
+                .map(classic_path)
+                .collect::<Result<Vec<_>, _>>()?,
+        )),
+        SliceDataEntity::Collection { .. } => Err(unsupported(
             "slicedata field 'thin_fills.entities' contains an unrepresentable \
              entity form (Print.cpp:6090-6140)",
         )),

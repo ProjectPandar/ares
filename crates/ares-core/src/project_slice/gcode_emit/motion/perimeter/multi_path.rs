@@ -3,7 +3,7 @@
 use super::{EmitState, LayerGeometry};
 use crate::project_slice::perimeters::classic::materialize::ExtrusionPath;
 
-pub(super) fn emit(
+pub(in crate::project_slice::gcode_emit) fn emit(
     output: &mut Vec<u8>,
     paths: &[ExtrusionPath],
     geometry: LayerGeometry<'_>,

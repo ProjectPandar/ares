@@ -96,7 +96,8 @@ fn fill_component(
     translate_polylines(&mut polylines, bbox_min)?;
     // FillCrossHatch.cpp:213–220 rounds transition corners before multiline expansion.
     if corner_smoothing::sanitize_factor(params.smooth_factor) > 0.0 {
-        let tolerance = params.resolution / scale.factor();
+        let tolerance =
+            corner_smoothing::corner_smoothing_tolerance(params.resolution) / scale.factor();
         for line in &mut polylines {
             corner_smoothing::smooth(line, params.smooth_factor, tolerance);
         }
@@ -108,6 +109,7 @@ fn fill_component(
     clip.push(contour);
     clip.extend(holes);
     let mut polylines = intersection_open_polylines(&polylines, &clip)?;
+    polylines = crate::fill::join_close_ends::join_cut_outlines(polylines, params.multiline, scale);
     let minimum_length = (0.8 * params.spacing) / scale.factor();
     polylines.retain(|polyline| polyline.length() >= minimum_length);
     if polylines.is_empty() {

@@ -1,8 +1,13 @@
 use crate::{
     CancelToken, SliceError,
-    geometry::ClipperError,
+    geometry::{ClipperError, ExPolygon, Polygon, intersection_polygons_paths},
     parallel::{par_for_each_mut_try, par_range_map_ordered_try},
-    project_slice::prepare_infill::horizontal_shell_propagation::PreparedPostHorizontalShellPropagation,
+    project_slice::{
+        perimeters::types::PerimeterInputRecord,
+        prepare_infill::horizontal_shell_propagation::PreparedPostHorizontalShellPropagation,
+        prepare_infill::surface_type_detection::types::PreparedSurfaceTypeRecord,
+        region_slices::{RegionSurface, RegionSurfaceKind},
+    },
 };
 
 use super::body_bounds::{BodyBounds, LayerBodyBounds};
@@ -114,10 +119,35 @@ fn process_records(
         let traversal = &traversal_objects[object_index];
         let prelude = &traversal.predecessor.predecessor.predecessor.predecessor;
         let (_, inputs) = prelude.object.as_parts();
+        let (post_regions, lslices) = prelude.object.object.as_parts();
+        let (plan, _, regions) = post_regions.as_parts();
+        let layer_count = plan.layers.len();
+        let region_count = regions.len();
+        let needed: Vec<bool> = object
+            .records
+            .iter()
+            .map(|record| record.as_ref().is_some_and(has_bottom_bridge))
+            .collect();
+        let other_anchors = par_range_map_ordered_try(object.records.len(), cancel, |index| {
+            if !needed[index] {
+                return Ok(Vec::new());
+            }
+            object_other_anchors(
+                OtherAnchorInput {
+                    records: &object.records,
+                    inputs,
+                    lslices,
+                    layer_count,
+                    region_count,
+                },
+                index,
+            )
+        })?;
         par_for_each_mut_try(&mut object.records, cancel, |index, record| {
             match (record, &inputs[index]) {
                 (Some(record), Some(input)) => {
                     let options = prelude.object.region_options(input);
+                    let anchors = other_anchors[index].as_slice();
                     process_external_surfaces(
                         &mut record.fill_surfaces,
                         ProcessExternalSurfacesConfig {
@@ -134,6 +164,7 @@ fn process_records(
                             spiral_mode,
                             scale,
                         },
+                        anchors,
                     )
                     .map_err(geometry_error)?;
                 }
@@ -143,6 +174,78 @@ fn process_records(
             Ok(())
         })
     })
+}
+
+fn has_bottom_bridge(record: &PreparedSurfaceTypeRecord) -> bool {
+    record
+        .fill_surfaces
+        .iter()
+        .any(|surface| surface.as_parts().0 == RegionSurfaceKind::BottomBridge)
+}
+
+struct OtherAnchorInput<'a> {
+    records: &'a [Option<PreparedSurfaceTypeRecord>],
+    inputs: &'a [Option<PerimeterInputRecord>],
+    lslices: &'a [Vec<ExPolygon>],
+    layer_count: usize,
+    region_count: usize,
+}
+
+fn object_other_anchors(
+    input: OtherAnchorInput<'_>,
+    index: usize,
+) -> Result<Vec<Polygon>, SliceError> {
+    let OtherAnchorInput {
+        records,
+        inputs,
+        lslices,
+        layer_count,
+        region_count,
+    } = input;
+    let Some(input) = inputs.get(index).and_then(Option::as_ref) else {
+        return Ok(Vec::new());
+    };
+    let Some(lower) = input.lower_layer_index.and_then(|index| lslices.get(index)) else {
+        return Ok(Vec::new());
+    };
+    let lower_polygons = flatten_expolygons(lower);
+    let layer_index = input.current.layer_index;
+    let region_index = input.current.region_index;
+    let mut anchors = Vec::new();
+    for other_region in 0..region_count {
+        if other_region == region_index {
+            continue;
+        }
+        let other_slot = other_region * layer_count + layer_index;
+        let Some(other_record) = records.get(other_slot).and_then(Option::as_ref) else {
+            continue;
+        };
+        let other_polygons = flatten_surfaces(&other_record.slices);
+        anchors.extend(
+            intersection_polygons_paths(&other_polygons, &lower_polygons)
+                .map_err(geometry_error)?,
+        );
+    }
+    Ok(anchors)
+}
+
+fn flatten_expolygons(expolygons: &[ExPolygon]) -> Vec<Polygon> {
+    let mut polygons = Vec::new();
+    for expolygon in expolygons {
+        polygons.push(expolygon.contour().clone());
+        polygons.extend(expolygon.holes().iter().cloned());
+    }
+    polygons
+}
+
+fn flatten_surfaces(surfaces: &[RegionSurface]) -> Vec<Polygon> {
+    let mut polygons = Vec::new();
+    for surface in surfaces {
+        let expolygon = surface.as_parts().1;
+        polygons.push(expolygon.contour().clone());
+        polygons.extend(expolygon.holes().iter().cloned());
+    }
+    polygons
 }
 
 fn geometry_error(error: ClipperError) -> SliceError {

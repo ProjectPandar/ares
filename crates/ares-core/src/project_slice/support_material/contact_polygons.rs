@@ -4,18 +4,16 @@ use super::{contact_layer::TopContactLayer, pattern::SupportPattern};
 use crate::geometry::support_grid::SupportGridParams;
 use crate::geometry::{
     ClipperError, CoordinateScale, JoinType, Polygon, difference_polygons_paths,
-    intersection_polygons_paths, offset_paths, opening_paths, union_polygons_paths,
+    intersection_polygons_paths, offset_paths, opening_paths,
 };
 
 pub(super) struct ContactPolygons<'a> {
     pub(super) scale: CoordinateScale,
-    pub(super) layer_index: usize,
     pub(super) grid: SupportGridParams,
     pub(super) reduce_interfaces: bool,
     pub(super) no_interface_offset: f32,
     pub(super) lower_layer_polygons: &'a [Polygon],
     pub(super) trimming_polygons: &'a [Polygon],
-    pub(super) all_trimming_polygons: &'a [Polygon],
     pub(super) contact_polygons: &'a [Polygon],
     pub(super) overhang_polygons: Vec<Polygon>,
     pub(super) enforcer_polygons: Vec<Polygon>,
@@ -61,44 +59,6 @@ pub(super) fn fill_grid_contact_layer(
         )
     };
     layer.contact_polygons = Some(projected);
-    if !input.enforcer_polygons.is_empty()
-        && !input.all_trimming_polygons.is_empty()
-        && input.layer_index > 0
-    {
-        let pattern = SupportPattern::new(
-            &input.enforcer_polygons,
-            input.all_trimming_polygons,
-            &input.grid,
-            input.scale,
-        )?;
-        let projected = pattern.extract_support(
-            &input.enforcer_polygons,
-            input.all_trimming_polygons,
-            -3,
-            true,
-        );
-        let mut polygons = if input.reduce_interfaces {
-            dense_contact_polygons(
-                &input.enforcer_polygons,
-                &dense_lower,
-                &projected,
-                input.all_trimming_polygons,
-                &input,
-            )?
-        } else {
-            pattern.extract_support(
-                &input.enforcer_polygons,
-                input.all_trimming_polygons,
-                input.grid.expansion_to_slice,
-                true,
-            )
-        };
-        let needs_union = !layer.polygons.is_empty();
-        layer.polygons.append(&mut polygons);
-        if needs_union {
-            layer.polygons = union_polygons_paths(&layer.polygons)?;
-        }
-    }
     layer.overhang_polygons = Some(input.overhang_polygons);
     if !input.enforcer_polygons.is_empty() {
         // Upstream ultimately retains the original enforcer polygons, not

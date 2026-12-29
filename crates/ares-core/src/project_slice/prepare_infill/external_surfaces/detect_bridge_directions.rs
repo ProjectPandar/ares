@@ -1,7 +1,8 @@
 use super::{Bridge, ExpansionZone};
 use crate::geometry::{
-    ClipperError, CoordinateScale, JoinType, Line, Polygon, WaveSeed, detect_bridging_direction,
-    difference_open_polylines, offset_paths,
+    BoundingBox, ClipperError, CoordinateScale, JoinType, Line, Polygon, WaveSeed,
+    clip_clipper_polygons_with_subject_bbox, detect_bridging_direction, difference_open_polylines,
+    offset_paths,
 };
 
 fn append_anchor_area(
@@ -28,16 +29,27 @@ pub(in crate::project_slice) fn detect_bridge_directions(
     bridge_anchors: &[WaveSeed],
     bridges: &mut [Bridge],
     expansion_zones: &[ExpansionZone],
+    other_regions_anchors: &[Polygon],
     scale: CoordinateScale,
 ) -> Result<(), ClipperError> {
     assert!(
         !expansion_zones.is_empty(),
         "At least one expansion zone must exist!"
     );
+    let scaled_epsilon = (1e-4_f64 / scale.factor()) as f32;
+    assert!(scaled_epsilon > 0.0);
+    let bbox_inflate = (2.0 * scaled_epsilon) as i64;
 
     let mut anchor_cursor = bridge_anchors.iter().peekable();
     for bridge_id in 0..bridges.len() as u32 {
         let mut anchor_areas = Vec::new();
+        let bridge = &mut bridges[bridge_id as usize];
+        if let Some(bounds) = BoundingBox::from_expolygon(&bridge.expolygon) {
+            anchor_areas.extend(clip_clipper_polygons_with_subject_bbox(
+                other_regions_anchors,
+                bounds.inflated(bbox_inflate),
+            ));
+        }
         let mut last_anchor_id = -1_i32;
         while anchor_cursor
             .peek()
@@ -52,7 +64,6 @@ pub(in crate::project_slice) fn detect_bridge_directions(
             append_anchor_area(last_anchor_id, expansion_zones, &mut anchor_areas);
         }
 
-        let bridge = &mut bridges[bridge_id as usize];
         let overhang_area = std::iter::once(bridge.expolygon.contour())
             .chain(bridge.expolygon.holes())
             .cloned()
@@ -61,8 +72,6 @@ pub(in crate::project_slice) fn detect_bridge_directions(
             .iter()
             .map(Polygon::split_at_first_point)
             .collect::<Vec<_>>();
-        let scaled_epsilon = (1e-4_f64 / scale.factor()) as f32;
-        assert!(scaled_epsilon > 0.0);
         let expanded_anchors = offset_paths(&anchor_areas, scaled_epsilon, JoinType::Miter, 3.0)?;
         let floating_paths = difference_open_polylines(&paths, &expanded_anchors)?;
         let floating_edges = floating_paths

@@ -13,15 +13,20 @@ use super::super::model_volumes::{
     Fallible, SliceLoopItem, TreeModelVolumes, Volumes, run_slice_items,
 };
 use super::{
-    TreeSettings,
+    SUPPORT_TREE_CIRCLE_RESOLUTION, TreeSettings,
     branch_mesh::{BranchExtrusion, IndexedTriangleSet},
     interface_placer::InterfacePlacer,
+    make_circle_num_segments,
+    single_area::diff_clipped,
     smoothing::organic_smooth_branches_avoid_collisions,
     support_element::SupportElement,
 };
 use crate::{
     SliceError,
-    geometry::{ClipperError, CoordinateScale, Polygon},
+    geometry::{
+        ClipperError, CoordinateScale, Point, Polygon, intersection_polygons_paths,
+        union_polygons_paths,
+    },
 };
 
 pub(super) use aggregation::Slice;
@@ -134,7 +139,62 @@ pub(super) fn draw_branch_slices(
         sliced_trees.push(tree);
     }
     aggregation::union_trees(&mut sliced_trees, cancel)?;
-    Ok(aggregation::combine_trees(sliced_trees))
+    let mut combined = aggregation::combine_trees(sliced_trees);
+    if !graph.is_empty() && config.raft_layers.is_empty() {
+        let bed = volumes.bed_area().clone();
+        let mut tips = Vec::new();
+        for element in &graph[0] {
+            let state = &element.state;
+            if !element.parents.is_empty() || !state.bits.to_buildplate || !state.bits.supports_roof
+            {
+                continue;
+            }
+            let Some(position) = state.result_on_layer else {
+                continue;
+            };
+            let radius = state.actual_radius(config);
+            if radius <= 0 {
+                continue;
+            }
+            let tip =
+                make_circle_num_segments(radius as f64, SUPPORT_TREE_CIRCLE_RESOLUTION as usize);
+            tips.push(Polygon::new(
+                tip.into_points()
+                    .into_iter()
+                    .map(|point| Point::new(point.x() + position.x(), point.y() + position.y()))
+                    .collect(),
+            ));
+        }
+        if !tips.is_empty() {
+            append_first_layer_tips(&mut combined, volumes, &bed, tips, scale)?;
+        }
+    }
+    Ok(combined)
+}
+
+fn append_first_layer_tips(
+    combined: &mut Vec<Slice>,
+    volumes: &mut TreeModelVolumes<'_>,
+    bed: &Polygon,
+    tips: Vec<Polygon>,
+    scale: CoordinateScale,
+) -> Result<(), SliceError> {
+    let collision = volumes
+        .collision(0, 0, true)
+        .map_err(geometry_error)?
+        .to_vec();
+    let mut tips = union_polygons_paths(&tips).map_err(geometry_error)?;
+    tips = diff_clipped(&tips, &collision, scale).map_err(geometry_error)?;
+    tips = intersection_polygons_paths(&tips, std::slice::from_ref(bed)).map_err(geometry_error)?;
+    if tips.is_empty() {
+        return Ok(());
+    }
+    if combined.is_empty() {
+        combined.push(aggregation::Slice::default());
+    }
+    combined[0].polygons.extend(tips);
+    combined[0].num_branches += 1;
+    Ok(())
 }
 
 impl<V> Drawing<'_, V> {

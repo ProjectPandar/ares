@@ -131,8 +131,12 @@ pub(in crate::project_slice) fn build_slot(
         vec![compensated],
         flows,
         std::slice::from_ref(&filtered_object),
-        (spiral_mode, false),
-        &resolved.views.full.project.gcode.filament_map.0,
+        (
+            spiral_mode,
+            false,
+            scale,
+            &resolved.views.full.project.gcode.filament_map.0,
+        ),
     )?
     .into_iter()
     .next()

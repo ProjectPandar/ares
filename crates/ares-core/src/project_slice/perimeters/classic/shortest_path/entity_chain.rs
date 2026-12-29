@@ -233,11 +233,11 @@ impl GapFillEntity {
     pub(in crate::project_slice) fn first_point(&self) -> Point {
         let point = match self {
             Self::Path(path) => path.polyline.points.first().expect("gap path is nonempty"),
-            Self::Loop(paths) => paths[0]
+            Self::Loop(paths) | Self::MultiPath(paths) => paths[0]
                 .polyline
                 .points
                 .first()
-                .expect("gap loop is nonempty"),
+                .expect("gap entity is nonempty"),
         };
         Point::new(point.x, point.y)
     }
@@ -245,20 +245,27 @@ impl GapFillEntity {
     pub(in crate::project_slice) fn last_point(&self) -> Point {
         let point = match self {
             Self::Path(path) => path.polyline.points.last().expect("gap path is nonempty"),
-            Self::Loop(paths) => paths
+            Self::Loop(paths) | Self::MultiPath(paths) => paths
                 .last()
-                .expect("gap loop is nonempty")
+                .expect("gap entity is nonempty")
                 .polyline
                 .points
                 .last()
-                .expect("gap loop is nonempty"),
+                .expect("gap entity is nonempty"),
         };
         Point::new(point.x, point.y)
     }
 
     pub(in crate::project_slice) fn reverse(&mut self) {
-        if let Self::Path(path) = self {
-            path.reverse();
+        match self {
+            Self::Path(path) => path.reverse(),
+            Self::Loop(_) => {}
+            Self::MultiPath(paths) => {
+                paths.reverse();
+                for path in paths {
+                    path.reverse();
+                }
+            }
         }
     }
 }
@@ -277,7 +284,11 @@ impl ChainEntity for GapFillEntity {
     }
 
     fn can_reverse(&self) -> bool {
-        matches!(self, Self::Path(path) if path.can_reverse)
+        match self {
+            Self::Path(path) => path.can_reverse,
+            Self::Loop(_) => false,
+            Self::MultiPath(paths) => paths.iter().all(|path| path.can_reverse),
+        }
     }
 
     fn reverse(&mut self) {
