@@ -17,20 +17,16 @@ import type {
   InstanceKey,
   ScaleEdit,
 } from "./types.js";
-
 import type { CatalogAmsRequest, FilamentSlotState } from "./amsSync.js";
 import type { ExtruderSwitchRequest } from "./extruderSwitch.js";
 import type { NozzleCountRequest } from "./nozzleCount.js";
 import type { PlaterProjectOptionRequest } from "./purgeMode.js";
 import type { PlaterAlignEdit } from "./alignProtocol.js";
-
 type Vec3 = [number, number, number];
-
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
 export type { PlaterAlignEdit } from "./alignProtocol.js";
 export type { DropEdit } from "./dropProtocol.js";
-
 /** One plater session edit; `object` and `instance` index `Scene.objects` and its `instances`. */
 export type PlaterEdit =
   | { op: "autoOrient"; selectedObject: number | null; currentPlate: number | null }
@@ -163,6 +159,14 @@ export type WorkerRequest =
       kind: "catalogSimilarPrinter";
       catalogId: number;
       model: string;
+      variant: string;
+      current: CurrentPrinter;
+    }
+  | { id: number; kind: "catalogPrinterPresetVariant"; catalogId: number; name: string }
+  | {
+      id: number;
+      kind: "catalogPrinterPresetOfVariant";
+      catalogId: number;
       variant: string;
       current: CurrentPrinter;
     }
