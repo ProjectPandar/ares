@@ -107,6 +107,32 @@ pub(super) fn degenerate(vi: u32, v_info: &VertexInfo, topology: &Topology) -> b
     false
 }
 
+fn t0_at(t0: [u32; 3], index: usize, next_first: Option<u32>) -> Option<u32> {
+    if index < 3 {
+        Some(t0[index])
+    } else {
+        next_first
+    }
+}
+
+/// `QuadricEdgeCollapse.cpp` indexes `t0[3]` when a triangle repeats `vi0`; in memory that is
+/// the next triangle's first index. Use it when present; at the last triangle there is no stable
+/// next element, so keep the edge (no collapse).
+fn t0_edge_vertices(t0: [u32; 3], vi0: u32, next_first: Option<u32>) -> Option<(u32, u32)> {
+    let mut t0i = 0usize;
+    let mut t0vi0 = t0[0];
+    if t0vi0 == vi0 {
+        t0i = 1;
+        t0vi0 = t0[1];
+    }
+    t0i += 1;
+    let mut t0vi1 = t0_at(t0, t0i, next_first)?;
+    if t0vi1 == vi0 {
+        t0vi1 = t0_at(t0, t0i + 1, next_first)?;
+    }
+    Some((t0vi0, t0vi1))
+}
+
 pub(super) fn create_no_volume(
     vi0: u32,
     vi1: u32,
@@ -121,37 +147,10 @@ pub(super) fn create_no_volume(
     for ei0 in v_info0.start..v_info0_end {
         let e_info0 = e_infos[ei0 as usize];
         let t0_index = e_info0.t_index as usize;
-        let t0 = indices[t0_index];
-        // `QuadricEdgeCollapse.cpp` indexes `t0[3]` when a triangle repeats `vi0`; in memory
-        // that is the next triangle's first index. Use it when present; at the last triangle
-        // there is no stable next element, so keep the edge (no collapse).
         let next_t0_first = indices.get(t0_index + 1).map(|triangle| triangle[0]);
-        let mut t0i = 0usize;
-        let mut t0vi0 = t0[0];
-        if t0vi0 == vi0 {
-            t0i += 1;
-            t0vi0 = t0[1];
-        }
-        t0i += 1;
-        let mut t0vi1 = if t0i < 3 {
-            t0[t0i]
-        } else {
-            let Some(next) = next_t0_first else {
-                return true;
-            };
-            next
+        let Some((t0vi0, t0vi1)) = t0_edge_vertices(indices[t0_index], vi0, next_t0_first) else {
+            return true;
         };
-        if t0vi1 == vi0 {
-            t0i += 1;
-            t0vi1 = if t0i < 3 {
-                t0[t0i]
-            } else {
-                let Some(next) = next_t0_first else {
-                    return true;
-                };
-                next
-            };
-        }
         for ei1 in v_info1.start..v_info1_end {
             let e_info1 = e_infos[ei1 as usize];
             let t1 = indices[e_info1.t_index as usize];
