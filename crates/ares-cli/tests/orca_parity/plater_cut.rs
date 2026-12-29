@@ -9,6 +9,8 @@ use ares_core::{ConfigOverrides, PlaterSession, ProjectVolumeType, paint_summary
 mod connector_probe;
 #[path = "plater_cut/connector_validation.rs"]
 mod connector_validation;
+#[path = "plater_cut/cut_support.rs"]
+mod cut_support;
 #[path = "plater_cut/keep_paint.rs"]
 mod keep_paint;
 #[path = "plater_cut/keep_paint_identity.rs"]

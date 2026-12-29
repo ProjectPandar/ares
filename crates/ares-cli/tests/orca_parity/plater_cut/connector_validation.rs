@@ -3,6 +3,7 @@
 
 use std::io::{Cursor, Read};
 
+use super::cut_support::plug_template;
 use crate::runner::repo_root;
 use ares_core::{ConfigOverrides, CutFrame, PlaterSession, ProjectVolumeType};
 
@@ -162,25 +163,6 @@ fn stored_connectors_refuse_invalid_connectors() {
     assert!(session.cut_plane_state().is_some());
 }
 
-fn plug_template() -> ares_core::CutConnector {
-    ares_core::CutConnector {
-        position: [0.0; 3],
-        rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
-        radius: 1.25,
-        height: 3.0,
-        radius_tolerance: 0.0,
-        height_tolerance: 0.1,
-        z_angle: 0.0,
-        attributes: ares_core::CutConnectorAttributes {
-            kind: ares_core::CutConnectorType::Plug,
-            style: ares_core::CutConnectorStyle::Prism,
-            shape: ares_core::CutConnectorShape::Circle,
-        },
-        space_proportion: 0.3,
-        bulge_proportion: 0.15,
-    }
-}
-
 #[test]
 fn connector_contour_checks_each_volume() {
     let input =
@@ -206,44 +188,86 @@ fn connector_contour_checks_each_volume() {
 
 #[test]
 fn connector_mesh_box_uses_real_shape_and_style_extents() {
-    let (mut session, state) = open();
-    let center = state.center;
-    let mut template = plug_template();
-    template.attributes.kind = ares_core::CutConnectorType::Snap;
-    template.attributes.shape = ares_core::CutConnectorShape::Circle;
-    template.attributes.style = ares_core::CutConnectorStyle::Prism;
-    template.radius = 1.25;
-    template.height = 3.0;
-    template.bulge_proportion = 0.15;
-    template.position = [3.7, 0.0, 0.0];
-    template.rotation = state.rotation;
-    session
-        .cut_connectors_replace(vec![template.clone()])
-        .unwrap();
-    let validation = session.cut_connector_validation().unwrap();
-    assert_eq!(validation.outside_contour, 0, "{validation:?}");
-    assert_eq!(
-        validation.outside_object, 1,
-        "snap bulge extends past x: {validation:?}"
-    );
-
-    let bottom = state.bounds_min[2] + 1.0;
-    session
-        .cut_plane_set_center([center[0], center[1], bottom])
-        .unwrap();
-    let mut dowel = plug_template();
-    dowel.attributes.kind = ares_core::CutConnectorType::Dowel;
-    dowel.attributes.style = ares_core::CutConnectorStyle::Frustum;
-    dowel.attributes.shape = ares_core::CutConnectorShape::Square;
-    dowel.radius = 1.25;
-    dowel.height = 2.0;
-    dowel.position = [0.0, 0.0, bottom - state.instance_offset[2]];
-    dowel.rotation = state.rotation;
-    session.cut_connectors_replace(vec![dowel]).unwrap();
-    let validation = session.cut_connector_validation().unwrap();
-    assert_eq!(validation.outside_contour, 0, "{validation:?}");
-    assert_eq!(
-        validation.outside_object, 1,
-        "frustum dowel reaches -h: {validation:?}"
-    );
+    let shapes = [
+        ares_core::CutConnectorShape::Triangle,
+        ares_core::CutConnectorShape::Square,
+        ares_core::CutConnectorShape::Hexagon,
+        ares_core::CutConnectorShape::Circle,
+    ];
+    let cases: Vec<(ares_core::CutConnectorType, ares_core::CutConnectorStyle)> = vec![
+        (
+            ares_core::CutConnectorType::Plug,
+            ares_core::CutConnectorStyle::Prism,
+        ),
+        (
+            ares_core::CutConnectorType::Plug,
+            ares_core::CutConnectorStyle::Frustum,
+        ),
+        (
+            ares_core::CutConnectorType::Dowel,
+            ares_core::CutConnectorStyle::Prism,
+        ),
+        (
+            ares_core::CutConnectorType::Dowel,
+            ares_core::CutConnectorStyle::Frustum,
+        ),
+        (
+            ares_core::CutConnectorType::Snap,
+            ares_core::CutConnectorStyle::Prism,
+        ),
+    ];
+    for shape in shapes {
+        for (kind, style) in &cases {
+            if *kind == ares_core::CutConnectorType::Snap
+                && shape != ares_core::CutConnectorShape::Circle
+            {
+                continue;
+            }
+            for (edge, expected_outside) in [
+                ("x", *kind == ares_core::CutConnectorType::Snap),
+                ("y", *kind == ares_core::CutConnectorType::Snap),
+                (
+                    "z",
+                    *kind == ares_core::CutConnectorType::Dowel
+                        && *style == ares_core::CutConnectorStyle::Frustum,
+                ),
+            ] {
+                let (mut session, state) = open();
+                let center = state.center;
+                let mut connector = plug_template();
+                connector.attributes.kind = *kind;
+                connector.attributes.style = *style;
+                connector.attributes.shape = shape;
+                connector.radius = 1.25;
+                connector.height = 3.0;
+                connector.rotation = state.rotation;
+                let mut center = center;
+                if edge == "x" {
+                    center[0] += 3.7;
+                } else if edge == "y" {
+                    center[1] += 5.7;
+                } else {
+                    center[2] = state.bounds_min[2] + 1.0;
+                    session.cut_plane_set_center(center).unwrap();
+                    connector.height = 3.0;
+                }
+                connector.position = [
+                    center[0] - state.instance_offset[0],
+                    center[1] - state.instance_offset[1],
+                    center[2] - state.instance_offset[2],
+                ];
+                session.cut_connectors_replace(vec![connector]).unwrap();
+                let validation = session.cut_connector_validation().unwrap();
+                assert_eq!(
+                    validation.outside_contour, 0,
+                    "{kind:?}/{style:?}/{shape:?} {edge}: {validation:?}"
+                );
+                assert_eq!(
+                    validation.outside_object,
+                    u32::from(expected_outside),
+                    "{kind:?}/{style:?}/{shape:?} {edge}: {validation:?}"
+                );
+            }
+        }
+    }
 }

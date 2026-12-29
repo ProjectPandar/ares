@@ -1,6 +1,7 @@
 //! Cut-plane grabbers, Shift cut line and editable connectors
 //! (`GLGizmoCut.cpp:1754-1900,3840-3960`, `Model.hpp:262-351`).
 
+use super::cut_support::plug_template;
 use crate::runner::repo_root;
 use ares_core::{
     CutConnectorType, CutPlaneCutLine, CutPlaneDragMove, CutPlaneDragRotate, PlaterSession,
@@ -19,23 +20,9 @@ fn open() -> (PlaterSession, ares_core::CutPlaneState) {
 }
 
 fn add_plug(session: &mut PlaterSession, world: [f64; 3]) -> ares_core::CutConnector {
-    let template = ares_core::CutConnector {
-        position: [0.0; 3],
-        rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
-        radius: 1.25,
-        height: 3.0,
-        radius_tolerance: 0.0,
-        height_tolerance: 0.1,
-        z_angle: 0.0,
-        attributes: ares_core::CutConnectorAttributes {
-            kind: ares_core::CutConnectorType::Plug,
-            style: ares_core::CutConnectorStyle::Prism,
-            shape: ares_core::CutConnectorShape::Circle,
-        },
-        space_proportion: 0.3,
-        bulge_proportion: 0.15,
-    };
-    session.cut_connector_add_with(world, template).unwrap()
+    session
+        .cut_connector_add_with(world, plug_template())
+        .unwrap()
 }
 
 #[test]
@@ -179,29 +166,6 @@ fn cut_plane_connectors_add_move_project_and_remove() {
             .is_err()
     );
     assert!(session.cut_plane_connectors().is_err());
-}
-
-fn plug_template() -> ares_core::CutConnector {
-    let mut session = PlaterSession::load(prism()).unwrap();
-    let _ = session.cut_plane_open(0, 0).unwrap();
-    let mut template = ares_core::CutConnector {
-        position: [0.0; 3],
-        rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
-        radius: 1.25,
-        height: 3.0,
-        radius_tolerance: 0.0,
-        height_tolerance: 0.1,
-        z_angle: 0.0,
-        attributes: ares_core::CutConnectorAttributes {
-            kind: ares_core::CutConnectorType::Plug,
-            style: ares_core::CutConnectorStyle::Prism,
-            shape: ares_core::CutConnectorShape::Circle,
-        },
-        space_proportion: 0.3,
-        bulge_proportion: 0.15,
-    };
-    template.position = [0.0; 3];
-    template
 }
 
 fn axis_plane(axis: u8) -> [[f64; 3]; 3] {
