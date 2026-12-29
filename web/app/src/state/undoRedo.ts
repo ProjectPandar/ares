@@ -158,6 +158,8 @@ export const canRedo = () => !blocked() && active + 1 < snapshots.length;
 export async function undo() {
   const { plater } = useApp.getState();
   if (!plater || blocked() || active === 0) return;
+  // Inside a gizmo the stack starts with its non-modifying EnteringGizmo snapshot.
+  if (active === snapshots.length && active === gizmoFloor) return;
   const target = active - 1;
   const pushed = active === snapshots.length;
   if (pushed) snapshots.push(capture());
