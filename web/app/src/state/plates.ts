@@ -173,7 +173,10 @@ export async function duplicatePlate() {
   const { plater, currentPlate } = useApp.getState();
   if (!plater) return;
   const layout = await plater.duplicatePlate();
-  if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
+  if (useApp.getState().plater !== plater) return;
+  const refreshed = await plater.scene();
+  if (useApp.getState().plater !== plater) return;
+  applyLayout(layout, currentPlate, refreshed.objects, refreshed);
 }
 
 /**
