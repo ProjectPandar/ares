@@ -92,6 +92,7 @@ pub(crate) fn normalize_cli_volume_types(
     raw: &mut ProjectSettingsRaw,
     overrides: &ConfigOverrides,
     nozzle_count: usize,
+    loaded_default: &[NozzleVolumeType],
 ) -> Result<Vec<NozzleVolumeType>, SliceError> {
     let cli = overrides.tokens("nozzle_volume_type");
     let mut configured = match cli {
@@ -99,7 +100,10 @@ pub(crate) fn normalize_cli_volume_types(
         _ => raw_volume_types(raw, "nozzle_volume_type")?,
     };
     if configured.is_empty() {
-        configured = raw_volume_types(raw, "default_nozzle_volume_type")?;
+        // OrcaSlicer.cpp:485-499: only the loaded printer's default applies;
+        // command-line default_nozzle_volume_type is in m_extra_config and
+        // does not override m_print_config here.
+        configured = loaded_default.to_vec();
     }
     let types = per_nozzle(&configured, NozzleVolumeType::Standard, nozzle_count);
     let names = types

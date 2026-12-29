@@ -266,6 +266,8 @@ impl Project {
         super::cli_machine_limits::apply(&mut merged, load_names, original_printer);
         preparation.bind_loaded_nozzle_count(&merged)?;
         // User overrides apply last (`Config.cpp:461`).
+        let loaded_default_nozzle_volume_types =
+            crate::options::nozzle_types::raw_volume_types(&merged, "default_nozzle_volume_type")?;
         overrides.apply(&mut merged)?;
         // OrcaSlicer.cpp:3009-3054 creates the retained process preset for a
         // BBL machine switch before the later prime-tower mapping mutates the
@@ -359,6 +361,7 @@ impl Project {
             &mut merged,
             overrides,
             nozzle_count,
+            &loaded_default_nozzle_volume_types,
         )?;
         resolved.project.gcode.nozzle_volume_type = crate::NozzleVolumeTypes(volume_types);
         // CLI bed recentering requires the final positional `is_bbl_3mf`
