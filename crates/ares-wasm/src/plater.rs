@@ -33,6 +33,7 @@ pub(crate) use error::js_error;
 mod fill_bed;
 mod save;
 mod settings;
+mod simplify;
 pub(super) use settings::SettingsJson;
 mod slice;
 mod snapshot;

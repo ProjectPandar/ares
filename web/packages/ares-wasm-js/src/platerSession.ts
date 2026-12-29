@@ -323,6 +323,27 @@ export class PlaterSession extends PlaterNozzleCountMethods {
     return this.request(request) as Promise<Float64Array<ArrayBuffer>>;
   }
 
+  /**
+   * Applies a mesh already simplified by the detached Simplify worker to volume `volume` of object
+   * `object` (scene ids). Clears painting on the object's volumes and returns the applied layout.
+   */
+  async applySimplifiedMesh(
+    object: number,
+    volume: number,
+    vertices: Float32Array,
+    indices: Uint32Array,
+  ): Promise<{ paintingRemoved: boolean; layout: PlaterLayout }> {
+    const request = {
+      kind: "platerApplySimplifiedMesh",
+      sessionId: this.sessionId,
+      object,
+      volume,
+      vertices: vertices.slice(),
+      indices: indices.slice(),
+    } as const;
+    return (await this.request(request)) as { paintingRemoved: boolean; layout: PlaterLayout };
+  }
+
   /** Saves the edited scene with the project's own presets. */
   async saveProject(overrides: Record<string, string | string[]> = {}): Promise<Uint8Array<ArrayBuffer>> {
     const request = worker.platerOverridesRequest("platerSaveProject", this.sessionId, overrides);
