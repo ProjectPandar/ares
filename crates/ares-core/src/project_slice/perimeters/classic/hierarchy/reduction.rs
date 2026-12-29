@@ -7,11 +7,10 @@ use super::{
 use crate::{
     SliceError,
     geometry::{
-        ClipperError, CoordinateScale, ExPolygon, JoinType, Polygon, Polyline,
-        difference_polygons_ex, difference_polygons_paths, intersection_open_polylines,
-        offset_paths,
+        ClipperError, CoordinateScale, ExPolygon, JoinType, Polygon, difference_polygons_ex,
+        difference_polygons_paths, offset_paths,
     },
-    project_slice::perimeters::top_wall::{TopOverlap, TopRegion},
+    project_slice::perimeters::top_wall::TopRegion,
 };
 
 pub(super) fn reduce(
@@ -27,6 +26,7 @@ pub(super) fn reduce(
         .cloned()
         .collect::<Vec<_>>();
     let tolerance = 2.0 * prelude.perimeter_width as f64;
+    let epsilon = scale.scaled_delta(1e-4);
     let mut kept = Vec::new();
     let mut dropped = Vec::new();
     for walls in loops
@@ -39,13 +39,15 @@ pub(super) fn reduce(
         let mut retain = Vec::with_capacity(walls.len());
         for wall in walls.drain(..) {
             let polygon = &wall.polygon;
-            match top.classify(polygon.points().iter().copied()) {
-                TopOverlap::None => retain.push(wall),
-                TopOverlap::Partial if overlap_length(polygon, &clip)? < tolerance => {
-                    kept.extend(band(polygon, prelude.perimeter_spacing)?);
-                    retain.push(wall);
-                }
-                _ => dropped.extend(band(polygon, prelude.perimeter_spacing)?),
+            let centerline = polygon.split_at_first_point();
+            let over = top.over_length(&centerline).map_err(geometry_error)?;
+            if over <= 0.0 {
+                retain.push(wall);
+            } else if over < centerline.length() - epsilon && over < tolerance {
+                kept.extend(band(polygon, prelude.perimeter_spacing)?);
+                retain.push(wall);
+            } else {
+                dropped.extend(band(polygon, prelude.perimeter_spacing)?);
             }
         }
         *walls = retain;
@@ -56,16 +58,6 @@ pub(super) fn reduce(
         difference_polygons_ex(&dropped, &clip).map_err(geometry_error)?
     };
     Ok(TopBands { kept, reclaimed })
-}
-
-fn overlap_length(polygon: &Polygon, clip: &[Polygon]) -> Result<f64, SliceError> {
-    Ok(
-        intersection_open_polylines(&[polygon.split_at_first_point()], clip)
-            .map_err(geometry_error)?
-            .iter()
-            .map(Polyline::length)
-            .sum(),
-    )
 }
 
 fn band(polygon: &Polygon, spacing: i64) -> Result<Vec<Polygon>, SliceError> {
