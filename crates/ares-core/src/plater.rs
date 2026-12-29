@@ -83,6 +83,7 @@ mod scale;
 mod scale_to_fit;
 mod selection;
 mod session;
+mod simplify;
 mod slice;
 mod slice_tower_fit;
 mod snapshot;
