@@ -19,6 +19,7 @@ import { EngineCrashDialog } from "./EngineCrashDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { SliceConflictNotice } from "./SliceConflictNotice";
 import { SliceCheckNotice } from "./SliceCheckNotice";
+import { PresetLoadNotice } from "./PresetLoadNotice";
 import { SpiralVaseDialog } from "./SpiralVaseDialog";
 import { SliceWarnings } from "./SliceWarnings";
 import { StatusBar } from "./StatusBar";
@@ -136,6 +137,7 @@ export function Shell() {
           <SliceWarnings />
           <SliceConflictNotice />
           <SliceCheckNotice />
+          <PresetLoadNotice />
         </div>
         {dragging && (
           <div className="drop-overlay" data-testid="drop-overlay">

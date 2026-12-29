@@ -15,6 +15,8 @@ interface RowContext {
   slot?: number;
   /** The extruder switch's slot for options with an index (Tab::switch_excluder, Tab.cpp:9340–9344). */
   variantSlot?: number;
+  /** Writes one edited option for a settings dialog with its own draft. */
+  onWrite?: (key: string, value: OptionValue | undefined) => void;
 }
 
 /**
@@ -78,7 +80,22 @@ function Row({
     case "separator":
       return <hr className="optgroup-separator" />;
     case "line": {
-      const options = row.options.filter(({ key }) => key in context.values);
+      const options = row.options.filter(({ key }) => key in context.values && defs.has(key));
+      if (row.custom && options.length === 0) {
+        const key = row.options[0]?.key;
+        return (
+          <div className="option-row option-line" data-testid={`line-${row.label}`} data-option={key}>
+            <span className="option-label">{row.label}</span>
+            <span className="option-line-fields">
+              {key === "imex_pre_slice_warnings" ? (
+                <input type="checkbox" disabled defaultChecked readOnly aria-label={row.label} />
+              ) : (
+                <span>{row.label}</span>
+              )}
+            </span>
+          </div>
+        );
+      }
       return (
         <div className="option-row option-line" data-testid={`line-${row.label}`}>
           <span className="option-label">{row.label}</span>
@@ -95,6 +112,7 @@ function Row({
                     label={text}
                     readOnly={readOnly}
                     disabled={optionLocked(def, values)}
+                    onWrite={context.onWrite && ((value) => context.onWrite!(key, value))}
                   />
                 </span>
               );
@@ -104,7 +122,22 @@ function Row({
       );
     }
     default: {
-      const def = defs.get(row.key)!;
+      const def = defs.get(row.key);
+      if (!def) {
+        return (
+          <div className="option-row" data-option={row.key} data-testid={`option-${row.key}`}>
+            <span className="option-label">{row.label ?? row.key}</span>
+            <span className="option-line-fields">
+              <input
+                type="number"
+                disabled
+                defaultValue={Number(context.values[row.key] ?? 1)}
+                aria-label={row.label ?? row.key}
+              />
+            </span>
+          </div>
+        );
+      }
       return (
         <OptionField
           def={def}
@@ -114,6 +147,7 @@ function Row({
           disabled={optionLocked(def, values)}
           code={row.kind === "option" && row.code}
           full={row.kind === "option" && row.full}
+          onWrite={context.onWrite && ((value) => context.onWrite!(def.key, value))}
         />
       );
     }
@@ -143,7 +177,7 @@ function Group({
       row.kind === "separator" ||
       (((lineVisible(defs, row, mode) && rowKeys(row).every((key) => filamentOptionVisible(key, values))) ||
         (focusKey !== undefined && rowKeys(row).includes(focusKey))) &&
-        rowKeys(row).some((key) => key in context.values)),
+        (row.custom || rowKeys(row).some((key) => key in context.values))),
   );
   if (!rows.some((row) => row.kind !== "separator")) return null;
   return (
