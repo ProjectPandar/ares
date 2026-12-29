@@ -15,6 +15,20 @@ use crate::{
 /// Reuses `parse_file` so per-file validation errors are identical to
 /// `compose_load_settings`; duplicate-kind lists surface the same
 /// duplicate error (`:2035-2038,:2074-2078`).
+fn model_id_for_printer_model(
+    catalog: &Catalog,
+    loaded_sources: Option<&crate::profiles::catalog::LoadedPresetSources>,
+    printer_model: &str,
+) -> String {
+    let found = catalog.model_id_for_printer_model(printer_model);
+    if !found.is_empty() {
+        return found;
+    }
+    loaded_sources.map_or_else(String::new, |sources| {
+        sources.model_id_for_printer_model(printer_model)
+    })
+}
+
 pub(super) fn load_settings_preset_names(
     request: &LoadSettingsRequest<'_>,
     catalog: &Catalog,
@@ -69,14 +83,8 @@ pub(super) fn load_settings_preset_names(
                         .get("default_bed_type")
                         .and_then(RawConfigValue::token)
                         .unwrap_or_default();
-                    let found = catalog.model_id_for_printer_model(&printer_model);
-                    let model_id = if found.is_empty() {
-                        request.loaded_sources.map_or_else(String::new, |sources| {
-                            sources.model_id_for_printer_model(&printer_model)
-                        })
-                    } else {
-                        found
-                    };
+                    let model_id =
+                        model_id_for_printer_model(catalog, request.loaded_sources, &printer_model);
                     machine_default_bed_type = Some(crate::DefaultBedType(hint).resolve(&model_id));
                 }
                 if direct_stl {
