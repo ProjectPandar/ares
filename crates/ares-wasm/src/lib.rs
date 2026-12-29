@@ -1,5 +1,6 @@
 mod actual_speed_profile;
 mod all_plates_stats;
+mod center_of_mass;
 mod colors;
 mod config_rules;
 mod custom_gcode_overview;
@@ -27,6 +28,7 @@ mod status;
 mod warnings;
 
 pub use all_plates_stats::all_plates_stats;
+pub use center_of_mass::CenterOfMassBuffers;
 pub use colors::{option_colors, role_colors, view_types};
 pub use config_rules::config_rules_text;
 pub use direct_project::{
