@@ -33,6 +33,7 @@ import type { GroupingInput } from "./plateGrouping";
 import { type CloudSession, storedConfig } from "./persistence";
 import type { PrinterPanel } from "./printerPanel";
 import type { TypedSettings } from "./typedSettings";
+import type { LayerRangeHint, LayerRangeSelection } from "./layerRanges";
 
 export type Theme = "dark" | "light";
 
@@ -170,7 +171,15 @@ export interface AppState {
   wipeTowerNotices: (WipeTowerNotice & { id: number })[];
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
+  /** The mixed-colour sublayer warning shown by layers_editing (GUI_ObjectList.cpp:3461-3478). */
+  mixedSublayerWarning: boolean;
   filamentSelection: FilamentSelection[];
+  /** The selected height range item or its Layers root (`itLayer` / `itLayerRoot`). */
+  layerRangeSelection: LayerRangeSelection | null;
+  /** The two sidebar layer hint planes (`Selection::render_sidebar_layers_hints`). */
+  layerRangeHint: LayerRangeHint | null;
+  /** The worker range clipboard holds copied ranges (`ObjectList::m_clipboard`). */
+  layerRangeClipboardFilled: boolean;
   /** The worker clipboard holds a copied object selection (`Plater::can_paste_from_clipboard`). */
   clipboardFilled: boolean;
   /** Open Clone dialog: the selected instances, or null. */
@@ -275,9 +284,13 @@ export const useApp = create<AppState>(() => ({
   pendingImportFile: null,
   spiralVasePrompt: null,
   wipeTowerNotices: [],
+  mixedSublayerWarning: false,
   selectedObject: null,
   selectedInstance: null,
   filamentSelection: [],
+  layerRangeSelection: null,
+  layerRangeHint: null,
+  layerRangeClipboardFilled: false,
   coordinates: "world",
   clipboardFilled: false,
   cloneDialog: null,

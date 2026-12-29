@@ -52,6 +52,9 @@ struct LayoutObject {
     /// The object tab's keys the object holds.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     options: std::collections::BTreeMap<String, String>,
+    /// `ModelObject::layer_config_ranges`.
+    #[serde(rename = "layerConfigRanges")]
+    layer_config_ranges: Vec<super::layer_ranges::LayerRangeJson>,
     volumes: Vec<LayoutVolume>,
     #[serde(rename = "usedFilaments")]
     used_filaments: Vec<i32>,
@@ -163,6 +166,11 @@ impl PlaterSession {
                         .enable_support
                         .map(|enabled| enabled.0),
                     options: project.object_options(index),
+                    layer_config_ranges: object
+                        .layer_config_ranges()
+                        .iter()
+                        .map(super::layer_ranges::LayerRangeJson::from_range)
+                        .collect(),
                     volumes: object
                         .volumes()
                         .iter()

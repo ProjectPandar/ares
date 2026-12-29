@@ -21,6 +21,67 @@ export class PlaterObjectConfigMethods extends PlaterSpiralVaseMethods {
     return this.edit({ op: "setObjectSupport", object, enabled });
   }
 
+  /** `ObjectList::layers_editing`: adds the first `{0, 2}` range when there is none. */
+  layersEditing(object: number): Promise<PlaterLayout> {
+    return this.edit({ op: "layersEditing", object });
+  }
+
+  editLayerRangeBounds(
+    object: number,
+    oldMin: number,
+    oldMax: number,
+    newMin: number,
+    newMax: number,
+  ): Promise<PlaterLayout> {
+    return this.edit({ op: "editLayerRangeBounds", object, oldMin, oldMax, newMin, newMax });
+  }
+
+  editLayerRangeMin(object: number, oldMin: number, oldMax: number, minZ: number): Promise<PlaterLayout> {
+    return this.edit({ op: "editLayerRangeMin", object, oldMin, oldMax, minZ });
+  }
+
+  editLayerRangeMax(object: number, oldMin: number, oldMax: number, maxZ: number): Promise<PlaterLayout> {
+    return this.edit({ op: "editLayerRangeMax", object, oldMin, oldMax, maxZ });
+  }
+
+  editLayerRangeHeight(object: number, minZ: number, maxZ: number, layerHeight: number): Promise<PlaterLayout> {
+    return this.edit({ op: "editLayerRangeHeight", object, minZ, maxZ, layerHeight });
+  }
+
+  addLayerRangeAfterCurrent(object: number, minZ: number, maxZ: number): Promise<PlaterLayout> {
+    return this.edit({ op: "addLayerRangeAfterCurrent", object, minZ, maxZ });
+  }
+
+  deleteLayerRange(object: number, minZ: number, maxZ: number): Promise<PlaterLayout> {
+    return this.edit({ op: "deleteLayerRange", object, minZ, maxZ });
+  }
+
+  deleteAllLayerRanges(object: number): Promise<PlaterLayout> {
+    return this.edit({ op: "deleteAllLayerRanges", object });
+  }
+
+  setLayerRangeOption(
+    object: number,
+    minZ: number,
+    maxZ: number,
+    key: string,
+    value: string | undefined,
+  ): Promise<PlaterLayout> {
+    return this.edit({ op: "setLayerRangeOption", object, minZ, maxZ, key, value });
+  }
+
+  resetLayerRangeOptions(object: number, minZ: number, maxZ: number): Promise<PlaterLayout> {
+    return this.edit({ op: "resetLayerRangeOptions", object, minZ, maxZ });
+  }
+
+  copyLayerRanges(object: number, ranges?: [number, number][]): Promise<PlaterLayout> {
+    return this.edit({ op: "copyLayerRanges", object, ranges });
+  }
+
+  pasteLayerRanges(object: number): Promise<PlaterLayout> {
+    return this.edit({ op: "pasteLayerRanges", object });
+  }
+
   /**
    * Whether the object menu shows Flush Options for the object at `object`: the current plate holds the
    * object and uses more than one filament (`append_menu_items_flush_options`, GUI_Factories.cpp:1203-1216).

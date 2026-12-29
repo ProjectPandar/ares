@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use super::{Project, ProjectObject};
 use crate::SliceError;
 use crate::options::deserialize_object_model_field;
-use crate::profiles::is_print_option;
+use crate::options::object_accepts;
 use crate::project::model_settings::Metadata;
 
 impl Project {
@@ -19,7 +19,7 @@ impl Project {
     ) -> Result<(), SliceError> {
         // The tab only edits its own keys (`has_key`, Tab.cpp:3993-3994): the print options
         // among the object and region config keys (Tab.cpp:3761-3768, 4309-4310).
-        if !is_print_option(key) {
+        if !object_accepts(key) {
             return Err(not_an_object_option(key));
         }
         self.objects
@@ -47,7 +47,7 @@ impl Project {
     pub fn object_options(&self, object: usize) -> BTreeMap<String, String> {
         self.object_metadata(object)
             .into_iter()
-            .filter(|item| is_print_option(&item.key))
+            .filter(|item| object_accepts(&item.key))
             .map(|Metadata { key, value }| (key, value))
             .collect()
     }

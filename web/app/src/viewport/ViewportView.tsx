@@ -101,6 +101,7 @@ export function ViewportView({
   const selectedInstance = useApp((state) => state.selectedInstance);
   const coordinates = useApp((state) => state.coordinates);
   const layerHeightOverlay = useApp((state) => state.layerHeightOverlay);
+  const layerRangeHint = useApp((state) => state.layerRangeHint);
   const currentPlate = useApp((state) => state.currentPlate);
   const plater = useApp((state) => state.plater);
   // GLCanvas3D::deselect_all closes the open gizmo (GLCanvas3D.cpp:3063-3071), and so does switching
@@ -291,6 +292,10 @@ export function ViewportView({
     [viewport, selected, selectedInstance, coordinates, layerHeightOverlay, editable, shown],
   );
   // The Preview canvas (not editable) compiles the toolpath programs on mount, before a result arrives.
+  useEffect(() => {
+    if (!viewport) return;
+    viewport.setLayerRangeHint(layerRangeHint, layerRangeHint?.object ?? null, selectedInstance);
+  }, [viewport, layerRangeHint, selectedInstance]);
   useEffect(() => {
     if (viewport && !editable) viewport.compileToolpathPrograms();
   }, [viewport, editable]);

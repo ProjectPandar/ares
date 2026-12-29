@@ -117,6 +117,7 @@ pub use options::{
     encode_config_value, encode_config_value_by_key, normalize_cli_scalar_operand,
     scalar_float_prefix, scalar_int_prefix,
 };
+pub use options::{layer_range_accepts, object_accepts, part_accepts};
 pub use plater::{
     ArrangeScope, ArrangeSettings, Clipboard, CoordinateType, CutConnectorEntry, CutDowel,
     CutDowelShape, CutFrame, CutGroove, CutOneSidedConnector, CutOrientedConnector, CutPlacement,
@@ -218,9 +219,9 @@ pub use project::{
     export_stls_arranged_cli_with_source_paths, export_stls_arranged_from_imported,
     export_stls_with_presets, export_stls_with_source_paths, import_three_mf,
     is_saved_project_input, load_project, pad_wipe_tower_positions, paint_summary,
-    paint_summary_json, print_object_id, project_config_substitutions, replace_invalid_utf8,
-    saved_project_is_bbl_family, saved_project_is_empty, validate_project_version,
-    validate_stl_preset_stages,
+    paint_summary_json, parse_layer_range_bound, print_object_id, project_config_substitutions,
+    replace_invalid_utf8, saved_project_is_bbl_family, saved_project_is_empty,
+    validate_project_version, validate_stl_preset_stages,
 };
 pub use project_slice::{
     CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,
