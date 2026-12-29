@@ -6,7 +6,10 @@ import type {
   InstalledPrinters,
   PresetKind,
   LayerHeightProfileEdit,
+  CoordinateType,
+  InstanceKey,
 } from "./types.js";
+import type { CutPlaneRequest } from "./cutPlaneProtocol.js";
 import type { CatalogAmsRequest, FilamentSlotState } from "./amsSync.js";
 import type { ExtruderSwitchRequest } from "./extruderSwitch.js";
 import type { NozzleCountRequest } from "./nozzleCount.js";

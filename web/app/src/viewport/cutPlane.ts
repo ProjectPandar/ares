@@ -72,7 +72,7 @@ export class CutPlaneOverlay {
       "position:fixed;pointer-events:none;border:1px solid #4da3ff;background:rgba(77,163,255,0.12);display:none;z-index:30";
     document.body.appendChild(this.#rectangle);
     this.#connectors = new ConnectorLayer(scene, camera, container);
-    this.#tool = new CutPlaneTool(this, camera, container, this.#listeners.signal);
+    this.#tool = new CutPlaneTool(this, container, this.#listeners.signal);
     container.addEventListener("pointerdown", (event) => this.#tool.pointerDown(event), {
       capture: true,
       signal: this.#listeners.signal,

@@ -19,6 +19,11 @@ export interface CutPlaneState {
   snapFineOut: number;
 }
 
+export type CutFrame = {
+  center: [number, number, number];
+  rotation: [number, number, number, number, number, number, number, number, number];
+};
+
 export type CutConnectorType = "plug" | "dowel" | "snap";
 export type CutConnectorStyle = "prism" | "frustum";
 export type CutConnectorShape = "triangle" | "square" | "hexagon" | "circle";

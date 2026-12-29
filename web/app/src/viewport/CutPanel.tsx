@@ -147,6 +147,24 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
   const effectiveKeepLower = hasConnectors || keepLower;
   const partsDisabled = busy || keepAsParts;
   const invalidConnectors = (cutValidation?.invalid.length ?? 0) > 0;
+  const meanSize = plane
+    ? [0, 1, 2].reduce((total, axis) => total + plane.boundsMax[axis] - plane.boundsMin[axis], 0) / 9
+    : 0;
+  const grooveCount = groove.count ?? 1;
+  const grooveGap = groove.gap ?? 10;
+  const grooveValid =
+    !grooveMode ||
+    (groove.depth >= 1 &&
+      groove.depth <= meanSize &&
+      groove.width >= 1 &&
+      groove.width <= meanSize &&
+      groove.flapAngleDegrees >= 30 &&
+      groove.flapAngleDegrees <= 120 &&
+      groove.grooveAngleDegrees >= 0 &&
+      groove.grooveAngleDegrees <= 15 &&
+      grooveCount >= 1 &&
+      grooveCount <= 100 &&
+      grooveGap >= 1);
   const canPerform =
     !busy &&
     plane !== null &&
@@ -164,22 +182,8 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
       setFlipLower(false);
     }
   };
-  const meanSize = plane
-    ? [0, 1, 2].reduce((total, axis) => total + plane.boundsMax[axis] - plane.boundsMin[axis], 0) / 9
-    : 0;
-  const grooveValid =
-    !grooveMode ||
-    (groove.depth >= 1 &&
-      groove.depth <= meanSize &&
-      groove.width >= 1 &&
-      groove.width <= meanSize &&
-      groove.flapAngleDegrees >= 30 &&
-      groove.flapAngleDegrees <= 120 &&
-      groove.grooveAngleDegrees >= 0 &&
-      groove.grooveAngleDegrees <= 15 &&
-      groove.count >= 1 &&
-      groove.count <= 100);
   const perform = async () => {
+    if (!plane) return;
     setBusy(true);
     setError(null);
     const placement: CutPlacement = {
@@ -233,10 +237,10 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
                 {number("Dovetail groove angle", groove.grooveAngleDegrees, async (value) =>
                   setGroove({ ...groove, grooveAngleDegrees: value }),
                 )}
-                {number("Dovetail count", groove.count, async (value) =>
+                {number("Dovetail count", grooveCount, async (value) =>
                   setGroove({ ...groove, count: Math.round(value) }),
                 )}
-                {number("Dovetail gap", groove.gap, async (value) => setGroove({ ...groove, gap: value }))}
+                {number("Dovetail gap", grooveGap, async (value) => setGroove({ ...groove, gap: value }))}
               </>
             )}
             {plane && !grooveMode && (

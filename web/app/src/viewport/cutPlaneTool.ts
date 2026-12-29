@@ -1,4 +1,3 @@
-import type * as THREE from "three";
 import { connectorTemplate, useCutPlane } from "../state/cutPlane";
 import {
   type CutPlaneOverlay,
@@ -41,11 +40,9 @@ export class CutPlaneTool {
 
   constructor(
     private readonly overlay: CutPlaneOverlay,
-    private readonly camera: THREE.PerspectiveCamera,
     private readonly container: HTMLElement,
-    private readonly signal: AbortSignal,
+    signal: AbortSignal,
   ) {
-    void camera;
     window.addEventListener(
       "pointermove",
       (event) => {

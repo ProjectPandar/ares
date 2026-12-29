@@ -6,10 +6,10 @@ import type {
   CutPlaneResponse,
   CutConnector,
 } from "./protocol.js";
-import type { PlaterSessionHandle } from "./platerSessionHandle.js";
+import { PlaterObjectConfigMethods } from "./platerObjectConfig.js";
 
 /** Cut-plane frame, grabbers, cut line and editable connectors of a plater session. */
-export class PlaterCutPlaneMethods extends PlaterSessionHandle {
+export class PlaterCutPlaneMethods extends PlaterObjectConfigMethods {
   cutPlaneOpen(object: number, instance: number): Promise<CutPlaneResponse> {
     return this.#cutPlane({ op: "open", object, instance });
   }

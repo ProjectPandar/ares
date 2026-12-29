@@ -32,9 +32,11 @@ export type {
   CutConnectorShape,
   CutConnectorStyle,
   CutConnectorType,
+  CutFrame,
   CutPlaneCutLine,
   CutPlaneDragMove,
   CutPlaneDragRotate,
+  CutPlaneResponse,
   CutPlaneState,
 } from "./cutPlaneProtocol.js";
 

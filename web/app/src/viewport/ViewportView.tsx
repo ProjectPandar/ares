@@ -32,6 +32,7 @@ const viewportModule = import("./Viewport");
 
 /** GLGizmosManager's gizmo keys (GLGizmoMove3D, Rotate3D, Scale3D::on_init). */
 const GIZMO_KEYS: Record<string, GizmoMode> = { m: "move", r: "rotate", s: "scale", f: "flatten", c: "cut" };
+const THUMBNAIL_SIZE = 192;
 
 export function ViewportView({
   scene,
