@@ -171,7 +171,7 @@ fn brim_ears_auto_generate_adds_ears_without_deleting_existing_points() {
     let radius = view.new_point_head_radius;
     assert!(session.brim_ears_add([0.0, 0.0, 1.0]).unwrap());
     let manual = session.brim_ears_view().unwrap().entries[0].point;
-    session.brim_ears_set_max_angle(90.0).unwrap();
+    session.brim_ears_set_max_angle(150.0).unwrap();
     session.brim_ears_set_detection_radius(0.5).unwrap();
     session.brim_ears_set_new_radius(2.0).unwrap();
     let mut added = false;
@@ -201,7 +201,7 @@ fn brim_ears_auto_generate_adds_ears_without_deleting_existing_points() {
     let view = session.brim_ears_view().unwrap();
     assert_eq!(view.entries.len(), count);
     assert_eq!(view.new_point_head_radius, 2.0);
-    assert_eq!(view.max_angle, 90.0);
+    assert_eq!(view.max_angle, 150.0);
     assert_eq!(view.detection_radius, 0.5);
     assert_ne!(radius, 2.0);
 }
