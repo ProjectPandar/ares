@@ -30,6 +30,8 @@ mod delete_object;
 mod drop;
 #[path = "plater_fill_bed.rs"]
 mod fill_bed;
+#[path = "plater_geometry_add.rs"]
+mod geometry_add;
 #[path = "plater_instances.rs"]
 mod instances;
 #[path = "plater_menu_commands.rs"]
