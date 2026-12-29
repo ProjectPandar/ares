@@ -231,6 +231,7 @@ fn prepare(
         direction[1] /= direction_norm;
         direction[2] /= direction_norm;
     }
+    let mut exit_direction = direction;
     if let Some(arc) = block.smooth_arc
         && arc.first_chord
     {
@@ -241,7 +242,6 @@ fn prepare(
             0.0,
         ];
     }
-    let mut exit_direction = direction;
     if let Some(arc) = block.smooth_arc
         && arc.last_chord
     {
