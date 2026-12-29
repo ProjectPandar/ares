@@ -66,7 +66,7 @@ function layoutEntries(kind, pages) {
             line,
             mode: def?.mode ?? row.mode ?? option.mode ?? "simple",
             tooltip: def?.tooltip ?? "",
-            extruder: kind === "printer" && page.title === "Extruder" && option.index !== undefined,
+            extruder: kind === "printer" && page.title === "Extruder",
           });
         }
       }
@@ -90,7 +90,7 @@ const queries = [];
 const seen = new Set();
 const add = (query, category, mode = "expert", kind = "all") => {
   const key = `${query}\u0000${category}\u0000${mode}\u0000${kind}`;
-  if (seen.has(key) || !query) return;
+  if (seen.has(key)) return;
   seen.add(key);
   queries.push({ query, category, mode, kind });
 };
@@ -99,6 +99,8 @@ const words = [...new Set(
     [...entry.label.matchAll(/[A-Za-z][A-Za-z0-9']*/g)].map((match) => match[0]).filter((word) => word.length >= 3),
   ),
 )].sort();
+add("", "empty");
+add("   ", "whitespace");
 for (const word of words.slice(0, 80)) add(word, "whole-word");
 const initials = [...new Set(
   catalog.entries

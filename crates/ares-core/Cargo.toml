@@ -50,3 +50,7 @@ path = "tests/core_integration.rs"
 [[test]]
 name = "arrange"
 path = "tests/arrange/main.rs"
+
+[[test]]
+name = "settings_search"
+path = "tests/settings_search.rs"

@@ -50,3 +50,7 @@ path = "tests/decoded_settings.rs"
 [[test]]
 name = "encode_roundtrip"
 path = "tests/encode_roundtrip.rs"
+
+[[test]]
+name = "settings_search"
+path = "tests/settings_search.rs"

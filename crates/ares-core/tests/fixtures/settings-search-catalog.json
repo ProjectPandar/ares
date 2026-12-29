@@ -1,0 +1,170 @@
+{
+  "extruderCount": 2,
+  "entries": [
+    {
+      "key": "layer_height",
+      "kind": "process",
+      "label": "Layer height",
+      "group": "Layer height",
+      "category": "Quality",
+      "line": "Layer height",
+      "mode": "simple",
+      "tooltip": "",
+      "extruder": false
+    },
+    {
+      "key": "initial_layer_print_height",
+      "kind": "process",
+      "label": "First layer height",
+      "group": "Layer height",
+      "category": "Quality",
+      "line": "First layer height",
+      "mode": "simple",
+      "tooltip": "",
+      "extruder": false
+    },
+    {
+      "key": "seam_position",
+      "kind": "process",
+      "label": "Seam position",
+      "group": "Seam",
+      "category": "Quality",
+      "line": "Seam position",
+      "mode": "simple",
+      "tooltip": "",
+      "extruder": false
+    },
+    {
+      "key": "wall_loops",
+      "kind": "process",
+      "label": "Wall loops",
+      "group": "Walls",
+      "category": "Strength",
+      "line": "Wall loops",
+      "mode": "simple",
+      "tooltip": "",
+      "extruder": false
+    },
+    {
+      "key": "sparse_infill_density",
+      "kind": "process",
+      "label": "Sparse infill density",
+      "group": "Infill",
+      "category": "Strength",
+      "line": "Sparse infill density",
+      "mode": "simple",
+      "tooltip": "",
+      "extruder": false
+    },
+    {
+      "key": "nozzle_temperature_range_high",
+      "kind": "filament",
+      "label": "Max",
+      "group": "Basic information",
+      "category": "Filament",
+      "line": "Recommended nozzle temperature",
+      "mode": "simple",
+      "tooltip": "",
+      "extruder": false
+    },
+    {
+      "key": "activate_chamber_temp_control",
+      "kind": "filament",
+      "label": "Activate temperature control",
+      "group": "Print chamber temperature",
+      "category": "Filament",
+      "line": "Activate temperature control",
+      "mode": "simple",
+      "tooltip": "",
+      "extruder": false
+    },
+    {
+      "key": "overhang_fan_threshold",
+      "kind": "filament",
+      "label": "Overhang cooling activation threshold",
+      "group": "Part cooling fan",
+      "category": "Cooling",
+      "line": "Overhang cooling activation threshold",
+      "mode": "advanced",
+      "tooltip": "",
+      "extruder": false
+    },
+    {
+      "key": "activate_air_filtration",
+      "kind": "filament",
+      "label": "Activate air filtration",
+      "group": "Exhaust fan",
+      "category": "Cooling",
+      "line": "Activate air filtration",
+      "mode": "simple",
+      "tooltip": "",
+      "extruder": false
+    },
+    {
+      "key": "nozzle_diameter",
+      "kind": "printer",
+      "label": "Nozzle diameter",
+      "group": "Basic information",
+      "category": "Extruder",
+      "line": "Nozzle diameter",
+      "mode": "advanced",
+      "tooltip": "",
+      "extruder": true
+    },
+    {
+      "key": "max_layer_height",
+      "kind": "printer",
+      "label": "Max",
+      "group": "Layer height limits",
+      "category": "Extruder",
+      "line": "Max",
+      "mode": "advanced",
+      "tooltip": "",
+      "extruder": true
+    },
+    {
+      "key": "extruder_offset",
+      "kind": "printer",
+      "label": "Extruder offset",
+      "group": "Position",
+      "category": "Extruder",
+      "line": "Extruder offset",
+      "mode": "advanced",
+      "tooltip": "",
+      "extruder": true
+    },
+    {
+      "key": "dup_a",
+      "kind": "process",
+      "label": "Shared label",
+      "group": "Group A",
+      "category": "Page A",
+      "line": "Shared label",
+      "mode": "simple",
+      "tooltip": "",
+      "extruder": false
+    },
+    {
+      "key": "dup_b",
+      "kind": "process",
+      "label": "Shared label",
+      "group": "Group A",
+      "category": "Page B",
+      "line": "Shared label",
+      "mode": "simple",
+      "tooltip": "",
+      "extruder": false
+    },
+    {
+      "key": "accent",
+      "kind": "process",
+      "label": "Überhang Größe",
+      "group": "Accent",
+      "category": "Quality",
+      "line": "Accent",
+      "mode": "simple",
+      "tooltip": "",
+      "extruder": false
+    }
+  ]
+}
