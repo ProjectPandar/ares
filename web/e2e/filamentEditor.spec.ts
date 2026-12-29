@@ -89,6 +89,9 @@ test("filament editor saves, overwrites, slices and deletes a user filament pres
   await page.getByRole("button", { name: "Edit filament 1 settings", exact: true }).click();
   const deleting = page.getByRole("dialog", { name: "Filament settings", exact: true });
   await deleting.getByRole("button", { name: "Delete", exact: true }).click();
+  const confirmDelete = page.getByRole("dialog", { name: "Delete Preset", exact: true });
+  await expect(confirmDelete).toBeVisible();
+  await confirmDelete.getByRole("button", { name: "Yes", exact: true }).click();
   await expect(deleting.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0);
   await deleting.locator("button.close").first().click();
   await expect(page.getByRole("button", { name: "Filament 1 preset" })).not.toContainText("Editor Filament");
