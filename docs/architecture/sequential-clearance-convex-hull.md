@@ -51,9 +51,11 @@ center_offset()`, the integer `Point::new_scale(instance offset)` truncated at
 
 Ares `sequential_clearance.rs` previously hulled with the full instance matrix
 at the final world position, so skew and world-position round joins changed the
-polygon. It now uses the same centred `instance_hull_frame` as
-`plater/arrange_job/polygon.rs::instance_arrange_polygon`, inflates that local
-hull, then translates by the truncated instance offset before intersection.
+polygon. It now uses the centred `instance_hull_frame`
+(`plater/arrange_job/polygon.rs`, `transformation::assemble_transform` frame
+from rotation, scaling_factor and mirror with skew dropped), inflates that
+local hull, then translates by the truncated instance offset before
+intersection.
 The vertical y-overlap test consumes the bounding box of the same translated
 inflated polygon (`Print.cpp:1168-1180`); `colliding_bed_exclusion`
 (`Print.cpp:952-986`) remains independent of the hull and keeps using the
