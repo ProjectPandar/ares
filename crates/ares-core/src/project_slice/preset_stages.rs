@@ -33,14 +33,14 @@ pub(super) fn check_flush_support_count(
     project: &Project,
     overrides: &ConfigOverrides,
 ) -> Result<(), SliceError> {
-    let raw = &project.documents().project_settings_raw;
+    let mut raw = project.documents().project_settings_raw.clone();
     let mut settings = project.settings().clone();
     if let Some(grown) =
-        flush_matrix::prepare_palette(&mut settings, raw, Some(project.cli_filament_count()))?
+        flush_matrix::prepare_palette(&mut settings, &raw, Some(project.cli_filament_count()))?
     {
         let mut context = flush_matrix::PreparationContext::without_saved_project(overrides);
         context.sparse_filament_slots = true;
-        flush_matrix::rebuild_matrix(&mut settings, raw, &context, overrides, grown)?;
+        flush_matrix::rebuild_matrix(&mut settings, &mut raw, &context, overrides, grown)?;
     }
     Ok(())
 }
