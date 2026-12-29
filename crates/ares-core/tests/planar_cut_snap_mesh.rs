@@ -18,7 +18,7 @@ fn host_cut_matches_the_same_native_meshes_as_wasm() {
     let expected = expected.project().objects();
     assert_eq!(expected.len(), 2);
     match expected[0].volumes().len() {
-        1 => actual.cut((0, 0), 5.0, [true, true]).unwrap(),
+        1 => actual.cut((0, 0), 5.0, [true, true], false).unwrap(),
         2 => actual
             .cut_with_snap(
                 (0, 0),
@@ -31,6 +31,7 @@ fn host_cut_matches_the_same_native_meshes_as_wasm() {
                     "heightTolerance": 0.5,
                 }))
                 .unwrap(),
+                false,
             )
             .unwrap(),
         count => panic!("unexpected reference volume count: {count}"),

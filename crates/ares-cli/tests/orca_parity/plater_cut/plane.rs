@@ -214,7 +214,7 @@ fn cut_plane_rotation_and_frame_cut_matches_probe() {
         rotation: state.rotation,
     };
     session
-        .cut_with_frame((0, 0), frame, [true, true], Default::default())
+        .cut_with_frame((0, 0), frame, [true, true], Default::default(), false)
         .unwrap();
     assert!(session.cut_plane_state().is_none(), "cut clears the frame");
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();

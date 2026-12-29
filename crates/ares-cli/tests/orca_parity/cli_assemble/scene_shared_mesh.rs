@@ -190,6 +190,7 @@ fn scene_save_dovetail_cut_keeps_shared_mesh_round_trip() {
                 count: 2,
                 gap: 10.0,
             },
+            false,
         )
         .unwrap();
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();

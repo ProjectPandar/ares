@@ -185,6 +185,7 @@ fn assemble_refuses_invalid_selection_and_cut_objects() {
             shape: CutDowelShape::Square,
             z_angle: 0.0,
         },
+        false,
     )
     .unwrap();
     assert!(cut.project().objects().iter().any(|object| object.is_cut()));
