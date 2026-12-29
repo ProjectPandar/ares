@@ -15,6 +15,8 @@ use crate::{
     runner::{OrcaRunner, repo_root},
 };
 
+const SHARED_MESH_COMPONENTS: &[u8] =
+    include_bytes!("../../../../tests/parity/shared-mesh-components.3mf");
 const CUBE10_DEGENERATE: &[u8] =
     include_bytes!("../../../../tests/parity/cli-info/cube10-degenerate.stl");
 const CUBE10_FLIPPED: &[u8] =
@@ -28,6 +30,14 @@ const IRREGULAR_TETRAHEDRON: &[u8] =
     include_bytes!("../../../../tests/parity/irregular-tetrahedron.stl");
 const NON_SYMMETRIC_WEDGE: &[u8] =
     include_bytes!("../../../../tests/parity/non-symmetric-wedge.stl");
+
+#[test]
+fn cli_info_reports_shared_mesh_components_placement() {
+    compare_info(
+        "shared-mesh-components",
+        &[("shared-mesh-components.3mf", SHARED_MESH_COMPONENTS)],
+    );
+}
 
 #[test]
 fn cli_info_reports_single_stl_model_info() {
