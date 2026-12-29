@@ -15,7 +15,9 @@ use serde_json::Value;
 
 #[path = "quadric_edge_collapse/fixtures.rs"]
 mod fixtures;
-use fixtures::{cube, duplicate_vertices, grid, non_manifold, open_strip, stl_mesh, three_mf_mesh};
+use fixtures::{
+    cube, duplicate_vertices, grid, non_manifold, open_strip, repo, stl_mesh, three_mf_mesh,
+};
 
 const PROBE: &str = "ARES_SIMPLIFY_MESH_BIN";
 const BIG_STL: &str = "ARES_SIMPLIFY_MESH_BIG_STL";
