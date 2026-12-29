@@ -334,6 +334,9 @@ fn load_project_from_archive(
     project.apply_legacy_bbl_wrapping_disable();
     project.cli_saved_bed = project.capture_cli_refresh_bed(&saved_bed_raw);
     project.plates_custom_gcodes = plates_custom_gcodes;
+    if !filename.is_empty() {
+        project.normalize_saved_3mf_for_assemble(filename);
+    }
     Ok(profile_project::LoadedProjectData {
         project,
         preparation,
