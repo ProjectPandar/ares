@@ -16,6 +16,7 @@ import { useSupportBrush } from "../state/supportPainting";
 import { useSeamBrush } from "../state/seamPainting";
 import { useFuzzyBrush } from "../state/fuzzyPainting";
 import { PaintOverlay } from "./paintOverlay";
+import { ViewportMeasure } from "./viewportMeasure";
 import { PaintedVolumes } from "./paintedVolumes";
 import { attachPicking } from "./picking";
 import { plateThumbnails } from "./plateThumbnails";
@@ -23,11 +24,8 @@ import { type SharedGl, sharedGl } from "./sharedGl";
 import type { ToolpathFilter } from "./toolpathMesh";
 import type { ViewportColors } from "./viewportColors";
 import { ViewportToolpaths } from "./viewportToolpaths";
-
 export type { ViewportColors } from "./viewportColors";
-
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
-
 /** Three.js plater canvas: bed plus object instances, orbit camera, and picking. */
 export class Viewport {
   readonly #gl: SharedGl;
@@ -71,6 +69,7 @@ export class Viewport {
   /** Where one instance can be edited. */
   #edit?: EditHandlers;
   readonly #gizmos: Gizmos;
+  readonly #measure: ViewportMeasure;
   readonly painted = new PaintedVolumes(() => this.setSelected(this.#selection.object));
   readonly brimEars: BrimEarsTool;
   /** Mesh data of the drawn scene. */
@@ -80,7 +79,7 @@ export class Viewport {
   /** The camera's world-to-view rotation as last drawn. */
   #turn: readonly number[] | null = null;
   readonly #turnListeners = new Set<() => void>();
-
+  readonly #drawListeners = new Set<() => void>();
   constructor(
     readonly container: HTMLElement,
     colors: ViewportColors,
@@ -99,7 +98,6 @@ export class Viewport {
     this.#controls.addEventListener("change", () => this.#placeGizmo());
     this.#controls.addEventListener("start", () => this.onOrbit?.());
     this.#camera.position.set(0, -500, 500);
-
     const hemisphere = new THREE.HemisphereLight(0xffffff, 0x404048, 1.6);
     const key = new THREE.DirectionalLight(0xffffff, 1.6);
     key.position.set(-0.6, -1, 1.4);
@@ -113,9 +111,20 @@ export class Viewport {
     this.brimEars = new BrimEarsTool(this.#camera, this.#scene, this.#models, container, () => this.render());
     this.#resize = new ResizeObserver(() => this.#fitCanvas());
     this.#resize.observe(container);
+    this.#measure = new ViewportMeasure(this.#renderer, this.#camera, this.#models, this.#scene, container, () =>
+      this.render(),
+    );
     this.setColors(colors);
   }
-
+  worldToClient(point: readonly [number, number, number]): [number, number] {
+    return this.#measure.worldToClient(point);
+  }
+  measureRay(clientX: number, clientY: number) {
+    return this.#measure.ray(clientX, clientY);
+  }
+  measurePixelSize(point: readonly [number, number, number]): number {
+    return this.#measure.pixelSize(point);
+  }
   /** Its tab is shown: take the shared canvas and its events, fit it, and draw. */
   attach() {
     const canvas = this.#renderer.domElement;
@@ -202,20 +211,17 @@ export class Viewport {
     this.#size = [0, 0];
     this.#fitCanvas();
   }
-
   /** Its tab is hidden: the canvas's events leave it and it draws nothing. */
   detach() {
     this.#attached = false;
     this.#listeners!.abort();
     this.#controls.disconnect();
   }
-
   setColors(colors: ViewportColors) {
     this.#scene.background = new THREE.Color(colors.background);
     recolorPlates(this.#bed, this.#currentPlate, this.#plateMaterials, colors);
     this.render();
   }
-
   /** The bed shape at every plate origin; toolpaths and plate zoom follow the current plate. */
   setBed(shape: BedShape, origins: readonly (readonly [number, number])[] = [[0, 0]], current = 0) {
     this.#bedShape = shape;
@@ -229,14 +235,13 @@ export class Viewport {
     this.#toolpaths.place(this.#origin);
     this.render();
   }
-
   get #origin(): readonly [number, number] {
     return this.#plateOrigins[this.#currentPlate] ?? [0, 0];
   }
-
   setScene(scene: Scene | null, colours: readonly string[]) {
     this.#modelMaterials.setFilaments(colours);
     if (scene && scene.positions === this.#positions && updateInstances(this.#models, scene)) {
+      this.#measure.applyVisibility();
       this.setSelected(this.#selection.object);
       return;
     }
@@ -247,16 +252,27 @@ export class Viewport {
       for (const group of buildInstances(scene, this.#modelMaterials)) this.#models.add(group);
     }
     this.#models.updateMatrixWorld(true);
+    this.#measure.applyVisibility();
     this.setSelected(this.#selection.object);
   }
-
+  setMeasureSelection(selected: number[] | null) {
+    this.#measure.setSelection(selected);
+  }
+  measureHit(clientX: number, clientY: number) {
+    return this.#measure.hit(clientX, clientY);
+  }
+  setMeasureBusy(busy: boolean) {
+    this.#measure.busy(busy);
+  }
+  setMeasureOverlay(root: THREE.Object3D | null) {
+    this.#measure.setOverlay(root);
+  }
   /** The open gizmo on the selected object's first instance, while instances can be edited. */
   #placeGizmo() {
     const group = this.#edit && this.#models.visible ? this.#selection.group() : undefined;
     this.#gizmos.place(group ?? null);
     this.render();
   }
-
   setFlattenPlanes(
     planes: readonly import("@ares-slicer/wasm").LayOnFacePlane[],
     instanceMatrix: readonly number[],
@@ -264,7 +280,6 @@ export class Viewport {
   ) {
     this.#flatten.set(planes, instanceMatrix, pick);
   }
-
   setEditHandlers(edit: EditHandlers | undefined, mode: GizmoMode | null) {
     this.#edit = edit;
     this.#gizmos.mode = mode;
@@ -280,7 +295,6 @@ export class Viewport {
     this.#selection.refresh(this.#gizmos, this.#edit);
     this.#placeGizmo();
   }
-
   setSelected(
     objectId: number | null,
     overlay: LayerHeightOverlay | null = this.#layerHeight.overlay ?? null,
@@ -293,54 +307,44 @@ export class Viewport {
     this.#selection.refresh(this.#gizmos, this.#edit);
     this.#placeGizmo();
   }
-
   /** Rows of the toolpath textures (`AresSlicer.prepareViewerTextures`). */
   get maxTextureSize() {
     return this.#renderer.capabilities.maxTextureSize;
   }
-
   compileToolpathPrograms() {
     this.#toolpaths.compilePrograms(this.#camera);
   }
-
   setToolpaths(toolpaths: Toolpaths | null) {
     this.#toolpaths.set(toolpaths, this.#origin);
     this.render();
   }
-
   /** Recolors the current toolpaths with per-vertex RGB of the same toolpaths and its optional E2E probe (`ViewColors.colorsProbe`). */
   setToolpathColors(colors: Uint8Array, probe?: string) {
     if (this.#toolpaths.setColors(colors, probe)) this.render();
   }
-
   /** Shows only the enabled segments and option markers of the current toolpaths. */
   setEnabled(segments: Uint32Array, options: Uint32Array, vertexCount: number) {
     if (this.#toolpaths.setEnabled(segments, options, vertexCount)) this.render();
   }
-
   /** Shows the tool marker at vertex `vertex` of `toolpaths`, or hides it. */
   setToolMarker(toolpaths: Toolpaths, vertex: number | null) {
     this.#toolpaths.setMarker(toolpaths, vertex, this.#origin);
     this.render();
   }
-
   setPreviewView(view: ToolpathFilter) {
     this.#toolpaths.setPreviewView(view);
     this.render();
   }
-
   setModelsVisible(visible: boolean) {
     this.#models.visible = visible;
     this.#placeGizmo();
     this.render();
   }
-
   setView(preset: ViewPreset) {
     selectView(this.#camera, this.#controls.target, preset);
     this.#controls.update();
     this.render();
   }
-
   /** A view cube drag of `dx`, `dy` pixels orbits like a canvas drag: a turn per canvas height. */
   orbit(dx: number, dy: number) {
     const turn = (2 * Math.PI) / this.container.clientHeight;
@@ -349,23 +353,24 @@ export class Viewport {
     this.onOrbit?.();
     this.render();
   }
-
   /** Calls `listener` after a draw that turned the camera (`useSyncExternalStore`'s subscribe). */
   subscribeTurn = (listener: () => void) => {
     this.#turnListeners.add(listener);
     return () => void this.#turnListeners.delete(listener);
   };
-
+  /** Calls `listener` after every draw (dimension label screen positions). */
+  subscribeDraw(listener: () => void) {
+    this.#drawListeners.add(listener);
+    return () => void this.#drawListeners.delete(listener);
+  }
   get turn(): readonly number[] {
     return (this.#turn ??= this.#cameraTurn());
   }
-
   #cameraTurn() {
     this.#camera.updateMatrixWorld();
     const e = this.#camera.matrixWorldInverse.elements;
     return [e[0], e[1], e[2], e[4], e[5], e[6], e[8], e[9], e[10]];
   }
-
   /** Camera::update_zoom: each step scales the zoom by 1 / (1 - 0.1 * delta), delta clamped to ±4. */
   zoomBy(delta: number) {
     const target = this.#controls.target;
@@ -374,7 +379,6 @@ export class Viewport {
     this.#controls.update();
     this.render();
   }
-
   /** GLCanvas3D::zoom_to_volumes / zoom_to_plate / zoom_to_bed. */
   zoomTo(target: ZoomTarget) {
     if (!this.#attached) {
@@ -384,7 +388,6 @@ export class Viewport {
     this.#zoom(target);
     this.render();
   }
-
   #zoom(target: ZoomTarget) {
     const box = new THREE.Box3();
     if (target === "objects") {
@@ -402,12 +405,10 @@ export class Viewport {
     this.#controls.target.copy(center);
     this.#controls.update();
   }
-
   /** The plate toolbar thumbnails of every plate (`plateThumbnails`). */
   plateThumbnails(size: number): string[] {
     return plateThumbnails(this.#renderer, this.#scene, this.#bedShape, this.#plateOrigins, size);
   }
-
   /**
    * GLCanvas3D renders a changed canvas immediately, not on a display frame
    * (GLCanvas3D.cpp:4810-4811): the requests of one task, e.g. one input
@@ -419,7 +420,6 @@ export class Viewport {
     this.container.dataset.drawing = "";
     this.#renderTask.port2.postMessage(null);
   }
-
   #draw() {
     this.#dirty = false;
     this.#renderer.render(this.#scene, this.#camera);
@@ -429,6 +429,7 @@ export class Viewport {
       this.#turn = turn;
       for (const listener of this.#turnListeners) listener();
     }
+    for (const listener of this.#drawListeners) listener();
   }
 
   /** The painting gizmo's brush cursor at a world point. */
@@ -457,7 +458,6 @@ export class Viewport {
     this.#layerHeight.dispose();
     this.#toolpaths.dispose();
   }
-
   #fitCanvas() {
     const { clientWidth: width, clientHeight: height } = this.container;
     // GLCanvas3D::_resize returns on an unchanged size (GLCanvas3D.cpp:7895-7902).

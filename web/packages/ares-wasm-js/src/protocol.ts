@@ -20,6 +20,7 @@ import type { PaintPress } from "./platerPaint.js";
 import type { AllPlatesInput } from "./toolpaths.js";
 import type { ConfigRuleWorkerRequest } from "./configRuleProtocol.js";
 
+import type { MeasureWorkerRequest } from "./measureProtocol.js";
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
 export type { PlaterAlignEdit } from "./alignProtocol.js";
@@ -412,6 +413,6 @@ export type WorkerRequest =
       visibleRoles: number;
       visibleOptions: number;
       cachedColors?: boolean;
-    };
-
+    }
+  | MeasureWorkerRequest;
 export type { RequestBody, WorkerResponse } from "./workerMessages.js";

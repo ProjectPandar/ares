@@ -58,7 +58,7 @@ export class ModelMaterials {
 export function buildInstances(scene: Scene, materials: ModelMaterials): THREE.Group[] {
   const groups: THREE.Group[] = [];
   for (const [objectIndex, object] of scene.objects.entries()) {
-    const geometries = object.volumes.map((volume) => {
+    const geometries = object.volumes.map((volume, volumeIndex) => {
       const geometry = new THREE.BufferGeometry();
       const start = volume.vertexOffset * 3;
       geometry.setAttribute(
@@ -71,7 +71,7 @@ export function buildInstances(scene: Scene, materials: ModelMaterials): THREE.G
           1,
         ),
       );
-      return { volume, geometry };
+      return { volume, volumeIndex, geometry };
     });
     for (const [instanceIndex, instance] of object.instances.entries()) {
       const group = new THREE.Group();
@@ -79,13 +79,14 @@ export function buildInstances(scene: Scene, materials: ModelMaterials): THREE.G
       group.matrix.fromArray(instance.matrix);
       group.userData.objectId = object.id;
       group.userData.ref = { object: objectIndex, instance: instanceIndex } satisfies InstanceRef;
-      for (const { volume, geometry } of geometries) {
+      for (const { volume, volumeIndex, geometry } of geometries) {
         const mesh = new THREE.Mesh(geometry, materials.get(volume.type, false, volume.effectiveFilament));
         mesh.matrixAutoUpdate = false;
         mesh.matrix.fromArray(volume.matrix);
         mesh.userData.objectId = object.id;
         mesh.userData.volumeType = volume.type;
         mesh.userData.volumeId = volume.id;
+        mesh.userData.volumeIndex = volumeIndex;
         mesh.userData.filament = volume.effectiveFilament;
         mesh.userData.baseGeometry = geometry;
         group.add(mesh);

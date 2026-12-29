@@ -1,4 +1,4 @@
-import { PlaterBrimEarsMethods } from "./platerBrimEars.js";
+import { PlaterMeasureMethods } from "./platerMeasureMethods.js";
 import type { CutArgs, CutEdit } from "./protocol.js";
 import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { ProjectRuleFacts, RuleFilamentSlotFacts, RuleSceneFacts } from "./configRules.js";
@@ -35,7 +35,7 @@ import * as worker from "./workerClient.js";
  * `instances`; coordinates are world (plater scene) millimetres. Each edit resolves to the
  * new layout. Create with `AresSlicer.createPlaterSession`; `free` it when replaced.
  */
-export class PlaterSession extends PlaterBrimEarsMethods {
+export class PlaterSession extends PlaterMeasureMethods {
   /** @internal */
   public constructor(...args: ConstructorParameters<typeof PlaterSessionHandle>) {
     super(...args);
@@ -388,4 +388,5 @@ export class PlaterSession extends PlaterBrimEarsMethods {
   setFilamentCell(target: FilamentTarget, slot: number, count: number): Promise<PlaterLayout> {
     return this.edit({ op: "setFilamentCell", target, slot, count });
   }
+  /** Opens the Measure tool: clears selections and previously cached volume partitions. */
 }

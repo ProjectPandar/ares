@@ -46,6 +46,7 @@ import { handleProjectOption } from "./workerProjectOptions.js";
 import { handleProjectSession } from "./workerProjectSession.js";
 import { plateTicksResult } from "./workerTicks.js";
 import { handleConfigRuleRequest } from "./workerConfigRules.js";
+import { handleMeasure } from "./workerMeasure.js";
 import {
   activatePlateViewer,
   dropPlateViewer,
@@ -76,6 +77,8 @@ const platerClipboard = () => (clipboard ??= new PlaterClipboard());
 let jsRunnerUrl: string | undefined;
 
 async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]> {
+  const measured = handleMeasure(request, sessions);
+  if (measured) return measured;
   switch (request.kind) {
     case "init":
       await init({ module_or_path: request.wasmUrl });
@@ -437,9 +440,10 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "movesSlider":
     case "movesHigher":
       return handleViewer(request);
+    default:
+      return [undefined, []];
   }
 }
-
 let messageQueue = Promise.resolve();
 async function processMessage(request: WorkerRequest): Promise<void> {
   if (crash !== undefined) {
