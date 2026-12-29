@@ -6,7 +6,6 @@ import {
   accordBedType,
   bedTypeOptions,
   diameterString,
-  PANEL_KEYS,
   type PrinterPanel,
   printerPanel,
   showsBedTypes,
@@ -24,7 +23,11 @@ export async function updatePrinterPanel(stillSelected = () => true) {
   const catalog = await presetCatalog();
   // A printer whose parent is not loaded has no values (the compatible filter reports why).
   const values = selection
-    ? (await catalog.presetValues("machine", [selection.printer], PANEL_KEYS).catch(() => null))?.[0]
+    ? (
+        await catalog
+          .presetValues("machine", [selection.printer], await slicer.configRulePrinterKeys())
+          .catch(() => null)
+      )?.[0]
     : scene?.settings && { ...scene.settings.project, ...scene.settings.printer };
   if (!values) {
     if (panelStillSelected()) useApp.setState({ printerPanel: null });
