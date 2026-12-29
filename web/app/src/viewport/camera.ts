@@ -86,3 +86,126 @@ export function rotateOnSphere(
     .add(target);
   camera.lookAt(target);
 }
+
+/** GLCanvas3D.cpp:193: camera orbit drag turns 0.8 degrees per pixel. */
+const TRACKBALL_SIZE_DEGREES = 0.8;
+
+/** Camera::recover_from_free_camera (`Camera.hpp:177-180`): make the right vector parallel to XY. */
+export function recoverFromFreeCamera(camera: THREE.PerspectiveCamera, target: THREE.Vector3) {
+  camera.updateMatrixWorld();
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+  if (Math.abs(right.z) > 1e-6) {
+    camera.up.set(0, 0, 1);
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+  }
+}
+
+/**
+ * `GLCanvas3D::on_mouse` rotate (`:5395-5426`) with `Camera::rotate_on_sphere` or
+ * `Camera::rotate_local_around_target` (`Camera.cpp:440-462,498-509`): 0.8 degrees per pixel times
+ * the orbit multiplier; free camera rotates about the view's local right/up axes (permitting roll).
+ */
+export function rotateCameraByDrag(
+  camera: THREE.PerspectiveCamera,
+  target: THREE.Vector3,
+  dx: number,
+  dy: number,
+  multiplier: number,
+  free: boolean,
+) {
+  const rotX = THREE.MathUtils.degToRad(dx * TRACKBALL_SIZE_DEGREES) * multiplier;
+  const rotY = THREE.MathUtils.degToRad(dy * TRACKBALL_SIZE_DEGREES) * multiplier;
+  if (free) {
+    const local = new THREE.Vector3(rotY, rotX, 0);
+    const angle = local.length();
+    if (angle < 1e-12) return;
+    local.normalize();
+    camera.updateMatrixWorld();
+    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    const axis = right.multiplyScalar(local.x).addScaledVector(up, local.y).normalize();
+    const turn = new THREE.Quaternion().setFromAxisAngle(axis, -angle);
+    camera.position.sub(target).applyQuaternion(turn).add(target);
+    camera.up.applyQuaternion(turn).normalize();
+    camera.lookAt(target);
+  } else {
+    recoverFromFreeCamera(camera, target);
+    rotateOnSphere(camera, target, -rotX, -rotY);
+  }
+  camera.updateMatrixWorld();
+}
+
+/**
+ * `pan_camera` (`GLCanvas3D.cpp:215-243`): world-units-per-pixel from the projection, scaled by the
+ * view-space depth of the anchor (the orbit target here). Screen Y grows downward.
+ */
+export function panCameraByDrag(
+  camera: THREE.PerspectiveCamera,
+  target: THREE.Vector3,
+  dx: number,
+  dy: number,
+  viewportHeight: number,
+) {
+  camera.updateMatrixWorld();
+  const forward = camera.getWorldDirection(new THREE.Vector3());
+  const depth = target.clone().sub(camera.position).dot(forward);
+  if (!(depth > 1e-6) || viewportHeight <= 0) return;
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+  const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+  const tanY = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const projection = viewportHeight / tanY;
+  const displacement = up
+    .multiplyScalar((2 * depth * dy) / projection)
+    .addScaledVector(right, (-2 * depth * dx) / projection);
+  camera.position.add(displacement);
+  target.add(displacement);
+  camera.updateMatrixWorld();
+}
+
+/** Camera::ZoomUnit (`Camera.cpp:28`). */
+const ZOOM_UNIT = 0.1;
+
+/** Wheel notches as `GetWheelRotation() / GetWheelDelta()`: up (deltaY < 0) is positive zoom-in. */
+export function wheelZoomDelta(event: WheelEvent): number {
+  let pixels = event.deltaY;
+  if (event.deltaMode === 1) pixels *= 3;
+  else if (event.deltaMode === 2) pixels *= 120;
+  return -pixels / 100;
+}
+
+/**
+ * `GLCanvas3D::on_mouse` wheel (`:4647-4665`): reverse direction factor, `Camera::update_zoom`
+ * (`Camera.hpp:105`, clamped +-4, ZoomUnit 0.1), and zoom toward the mouse by shifting the
+ * camera and target by the near-plane displacement before and after the scale change.
+ */
+export function zoomCameraByWheel(
+  camera: THREE.PerspectiveCamera,
+  target: THREE.Vector3,
+  delta: number,
+  reverse: boolean,
+  zoomToMouse: boolean,
+  canvas: HTMLCanvasElement,
+  clientX: number,
+  clientY: number,
+) {
+  const signed = (reverse ? -1 : 1) * delta;
+  const scale = 1 - Math.max(-4, Math.min(4, signed)) * ZOOM_UNIT;
+  if (!(scale > 0)) return;
+  camera.updateMatrixWorld();
+  if (zoomToMouse) {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = -(((clientY - rect.top) / rect.height) * 2 - 1);
+      const mouseNear = new THREE.Vector3(ndcX, ndcY, -1).unproject(camera);
+      const centerNear = new THREE.Vector3(0, 0, -1).unproject(camera);
+      const displacement = mouseNear.sub(centerNear).multiplyScalar(1 - scale);
+      camera.position.add(displacement);
+      target.add(displacement);
+    }
+  }
+  camera.position.sub(target).multiplyScalar(scale).add(target);
+  camera.lookAt(target);
+  camera.updateMatrixWorld();
+}

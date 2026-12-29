@@ -35,6 +35,7 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
   const theme = useApp((state) => state.theme);
   const gcodeWindow = useApp((state) => state.gcodeWindow);
   const preferences = useApp((state) => state.preferences);
+  const [orbitText, setOrbitText] = useState(preferences.cameraOrbitMult);
   const [step, setStep] = useState(savedStepImportOptions);
   const [stepText, setStepText] = useState(() => ({
     linear: String(savedStepImportOptions().linearDeflection),
@@ -60,6 +61,16 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
       ...current,
       [key]: String(key === "linear" ? saved.linearDeflection : saved.angleDeflection),
     }));
+  };
+  const commitOrbit = () => {
+    const parsed = Number(orbitText);
+    if (!Number.isFinite(parsed)) {
+      setOrbitText(preferences.cameraOrbitMult);
+      return;
+    }
+    const text = Math.min(2, Math.max(0.05, parsed)).toFixed(2);
+    setOrbitText(text);
+    setPreference({ cameraOrbitMult: text });
   };
   const shortcut = mac ? `${ctrlLabel}P` : `${ctrlLabel},`;
 
@@ -204,6 +215,80 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
                   />
                   <span>Remove mixed temperature restriction</span>
                 </label>
+              </section>
+              <section className="preferences-group">
+                <h2>Camera</h2>
+                <label className="field">
+                  <span>Camera style</span>
+                  <select
+                    aria-label="Camera style"
+                    title="Select camera navigation style."
+                    value={preferences.cameraNavigationStyle}
+                    onChange={(event) => setPreference({ cameraNavigationStyle: event.target.value as "0" | "1" })}
+                  >
+                    <option value="0">Default</option>
+                    <option value="1">Touchpad</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span>Orbit speed multiplier</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label="Orbit speed multiplier"
+                    title="Multiplies the orbit speed for finer or coarser camera movement."
+                    value={orbitText}
+                    onChange={(event) => setOrbitText(event.target.value)}
+                    onBlur={commitOrbit}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") commitOrbit();
+                    }}
+                  />
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.zoomToMouse}
+                    onChange={(event) => setPreference({ zoomToMouse: event.target.checked })}
+                  />
+                  <span>Zoom to mouse position</span>
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.useFreeCamera}
+                    onChange={(event) => setPreference({ useFreeCamera: event.target.checked })}
+                  />
+                  <span>Use free camera</span>
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.reverseMouseWheelZoom}
+                    onChange={(event) => setPreference({ reverseMouseWheelZoom: event.target.checked })}
+                  />
+                  <span>Reverse mouse zoom</span>
+                </label>
+                {(
+                  [
+                    ["Left Mouse Drag", "leftMouseDragAction"],
+                    ["Middle Mouse Drag", "middleMouseDragAction"],
+                    ["Right Mouse Drag", "rightMouseDragAction"],
+                  ] as const
+                ).map(([label, key]) => (
+                  <label key={key} className="field">
+                    <span>{label}</span>
+                    <select
+                      aria-label={label}
+                      value={preferences[key]}
+                      onChange={(event) => setPreference({ [key]: Number(event.target.value) as 0 | 1 | 2 })}
+                    >
+                      <option value={0}>None</option>
+                      <option value={1}>Pan</option>
+                      <option value={2}>Rotate</option>
+                    </select>
+                  </label>
+                ))}
               </section>
             </>
           )}

@@ -111,6 +111,7 @@ export function ViewportView({
   const [copies, setCopies] = useState<number | null>(null);
   const clone = useApp((state) => state.cloneDialog);
   const theme = useApp((state) => state.theme);
+  const preferences = useApp((state) => state.preferences);
   const loaded = useApp((state) => state.scene);
   const selection = useApp((state) => state.presetSelection);
   const selected = useApp((state) => state.selectedObject);
@@ -228,6 +229,7 @@ export function ViewportView({
   // `theme` switches the CSS variables that themeColors() reads.
   // oxlint-disable-next-line react/exhaustive-effect-dependencies
   useEffect(() => viewport?.setColors(themeColors()), [viewport, theme]);
+  useEffect(() => viewport?.setPreferences(preferences), [viewport, preferences]);
   useEffect(() => {
     if (!shown) return;
     return registerGizmoRestorer((next) => {

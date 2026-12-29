@@ -1,6 +1,7 @@
 /** Preferences of the 2.5.5 Preferences dialog stored in the browser's one `StoredConfig` (`persistence.ts`). */
 export type AutoCalculateFlush = "all" | "color change" | "disabled";
 export type ProjectLoadBehaviour = "load_all" | "ask_when_relevant" | "always_ask" | "load_geometry_only";
+export type MouseDragAction = 0 | 1 | 2;
 
 export interface PreferencesConfig {
   /** `auto_calculate_flush` (`AppConfig.cpp:536-538`). */
@@ -15,6 +16,20 @@ export interface PreferencesConfig {
   previewDefaultViewType: string;
   /** `preview_last_view_type`, written when the preview view type is picked. */
   previewLastViewType: string;
+  /** `camera_navigation_style` (Preferences.cpp:1922): 0 Default, 1 Touchpad. */
+  cameraNavigationStyle: "0" | "1";
+  /** `camera_orbit_mult` (Preferences.cpp:791-838): kept as the AppConfig string, clamped 0.05..2.0. */
+  cameraOrbitMult: string;
+  /** `zoom_to_mouse` (`AppConfig.cpp:360-361`). */
+  zoomToMouse: boolean;
+  /** `use_free_camera` (`AppConfig.cpp:268-269`). */
+  useFreeCamera: boolean;
+  /** `reverse_mouse_wheel_zoom` (`AppConfig.cpp:283-284`). */
+  reverseMouseWheelZoom: boolean;
+  /** MouseAction: 0 None, 1 Pan, 2 Rotation (GLCanvas3D.hpp:1313; AppConfig.cpp:274-281). */
+  leftMouseDragAction: MouseDragAction;
+  middleMouseDragAction: MouseDragAction;
+  rightMouseDragAction: MouseDragAction;
 }
 
 /** `AppConfig::set_defaults` values (`AppConfig.cpp:512-538`). */
@@ -25,6 +40,14 @@ export const DEFAULT_PREFERENCES: PreferencesConfig = {
   enableHighLowTempMixedPrinting: false,
   previewDefaultViewType: "auto",
   previewLastViewType: "",
+  cameraNavigationStyle: "0",
+  cameraOrbitMult: "1.0",
+  zoomToMouse: false,
+  useFreeCamera: false,
+  reverseMouseWheelZoom: false,
+  leftMouseDragAction: 2,
+  middleMouseDragAction: 1,
+  rightMouseDragAction: 1,
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -50,5 +73,16 @@ export function isPreferencesConfig(value: unknown): boolean {
     return false;
   if (value.previewDefaultViewType !== undefined && typeof value.previewDefaultViewType !== "string") return false;
   if (value.previewLastViewType !== undefined && typeof value.previewLastViewType !== "string") return false;
+  if (value.cameraNavigationStyle !== undefined && !["0", "1"].includes(value.cameraNavigationStyle as string))
+    return false;
+  if (value.cameraOrbitMult !== undefined) {
+    if (typeof value.cameraOrbitMult !== "string") return false;
+    const mult = Number(value.cameraOrbitMult);
+    if (!Number.isFinite(mult) || mult < 0.05 || mult > 2) return false;
+  }
+  for (const key of ["zoomToMouse", "useFreeCamera", "reverseMouseWheelZoom"] as const)
+    if (value[key] !== undefined && typeof value[key] !== "boolean") return false;
+  for (const key of ["leftMouseDragAction", "middleMouseDragAction", "rightMouseDragAction"] as const)
+    if (value[key] !== undefined && ![0, 1, 2].includes(value[key] as number)) return false;
   return true;
 }

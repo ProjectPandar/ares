@@ -5,6 +5,7 @@ import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
 import { BrimEarsTool } from "./brimEars/tool";
 import type { BedShape } from "./bedShape";
 import { rotateOnSphere, selectView, type ViewPreset, zoomToBox, type ZoomTarget } from "./camera";
+import { attachCameraNavigation } from "./cameraNavigation";
 import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
@@ -12,6 +13,8 @@ import { SelectionState } from "./selectionState";
 import { attachInstanceDrag, instanceDragHit, type EditHandlers } from "./instanceDrag";
 import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTexture";
 import { applySelectionMaterials, buildInstances, type ModelMaterials, updateInstances } from "./models";
+import type { PreferencesConfig } from "../state/preferences";
+import { useApp } from "../state/store";
 import { useSupportBrush } from "../state/supportPainting";
 import { useSeamBrush } from "../state/seamPainting";
 import { useFuzzyBrush } from "../state/fuzzyPainting";
@@ -80,6 +83,7 @@ export class Viewport {
   /** The camera's world-to-view rotation as last drawn. */
   #turn: readonly number[] | null = null;
   readonly #turnListeners = new Set<() => void>();
+  #preferences: PreferencesConfig = useApp.getState().preferences;
 
   constructor(
     readonly container: HTMLElement,
@@ -96,6 +100,8 @@ export class Viewport {
     };
     this.#controls = new OrbitControls(this.#camera);
     this.#controls.enableDamping = false;
+    // Mouse/wheel navigation is GLCanvas3D's in cameraNavigation.ts; OrbitControls stays for touch.
+    this.#controls.mouseButtons = { LEFT: undefined, MIDDLE: undefined, RIGHT: undefined };
     this.#controls.addEventListener("change", () => this.#placeGizmo());
     this.#controls.addEventListener("start", () => this.onOrbit?.());
     this.#camera.position.set(0, -500, 500);
@@ -174,6 +180,16 @@ export class Viewport {
       },
       { signal },
     );
+    attachCameraNavigation(
+      canvas,
+      this.#camera,
+      this.#controls.target,
+      () => this.#preferences,
+      () => this.#controls.enabled,
+      () => this.onOrbit?.(),
+      () => this.render(),
+      signal,
+    );
     this.#controls.connect(canvas);
     attachPicking(
       canvas,
@@ -208,6 +224,10 @@ export class Viewport {
     this.#attached = false;
     this.#listeners!.abort();
     this.#controls.disconnect();
+  }
+
+  setPreferences(preferences: PreferencesConfig) {
+    this.#preferences = preferences;
   }
 
   setColors(colors: ViewportColors) {
@@ -336,8 +356,9 @@ export class Viewport {
   }
 
   setView(preset: ViewPreset) {
+    this.#camera.up.set(0, 0, 1);
     selectView(this.#camera, this.#controls.target, preset);
-    this.#controls.update();
+    this.#camera.updateMatrixWorld();
     this.render();
   }
 
@@ -371,7 +392,8 @@ export class Viewport {
     const target = this.#controls.target;
     const scale = 1 - Math.max(-4, Math.min(4, delta)) * 0.1;
     this.#camera.position.sub(target).multiplyScalar(scale).add(target);
-    this.#controls.update();
+    this.#camera.lookAt(target);
+    this.#camera.updateMatrixWorld();
     this.render();
   }
 
@@ -400,7 +422,8 @@ export class Viewport {
     const center = zoomToBox(this.#camera, box, target);
     if (!center) return;
     this.#controls.target.copy(center);
-    this.#controls.update();
+    this.#camera.lookAt(center);
+    this.#camera.updateMatrixWorld();
   }
 
   /** The plate toolbar thumbnails of every plate (`plateThumbnails`). */
@@ -424,6 +447,12 @@ export class Viewport {
     this.#dirty = false;
     this.#renderer.render(this.#scene, this.#camera);
     delete this.container.dataset.drawing;
+    this.container.dataset.camera = JSON.stringify({
+      position: this.#camera.position.toArray(),
+      target: this.#controls.target.toArray(),
+      up: this.#camera.up.toArray(),
+      distance: this.#camera.position.distanceTo(this.#controls.target),
+    });
     const turn = this.#cameraTurn();
     if (turn.some((value, index) => value !== this.#turn?.[index])) {
       this.#turn = turn;
