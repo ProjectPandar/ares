@@ -259,7 +259,7 @@ export function PlaterToolbar({
                 : mode === "brimEars" && !canBrimEars
                   ? `${name}:\nPlease select single object. [${key}]`
                   : measure && measured.length === 0
-                    ? `${name}:\nPlease select at least one object.`
+                    ? `${name}:\nPlease select at least one object. [${key}]`
                     : `${name} [${key}]`;
             // GLToolbar::render picks the `_dark` icons in the dark theme; Texture displacement has one.
             const themePair = file !== "toolbar_texture_displacement";
