@@ -83,9 +83,9 @@ pub(crate) fn materialize_meshes(objects: &mut [ProjectObject]) {
                 std::collections::btree_map::Entry::Occupied(entry) => {
                     let (geometry, shift) = entry.get();
                     volume.mesh.geometry = geometry.clone();
-                    // Shared shift is added AFTER component transformation,
-                    // unlike fresh C * Translation(s); preserve current facets.
-                    volume.transform = source.component.pretranslated(*shift);
+                    // bbs_3mf.cpp:5379-5381: the shift is in mesh coordinates, so it goes
+                    // through the component's rotation and scale like the first use.
+                    volume.transform = source.component.translated(*shift);
                 }
             }
         }
