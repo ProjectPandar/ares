@@ -48,7 +48,8 @@ async fn retraction_when_cut_28_loaded_config() {
         machine: "Creality SPARKX i7 0.4 nozzle",
         process: "0.20mm Standard @Creality SPARKX i7 0.4 nozzle",
         filament: "Generic PLA @SPARKX i7-all",
-        error_lines: "retraction_distances_when_cut: 28 not in range [10, 18]",
+        // 2.5.5 PrintConfig.cpp:6197-6202 widens retraction_distances_when_cut to [0, 100].
+        error_lines: "",
     })
     .await;
 }
@@ -60,7 +61,8 @@ async fn extruder_printable_height_2100_loaded_config() {
         machine: "SeeMeCNC BOSSdelta 500 0521 0.4 nozzle",
         process: "0.20mm Standard @SeeMeCNC BOSSdelta 500 0521 0.4",
         filament: "SeeMeCNC PLA",
-        error_lines: "extruder_printable_height: 2100 not in range [0, 1000]",
+        // 2.5.5 PrintConfig.cpp:1184-1185 raises extruder_printable_height max to 214700.
+        error_lines: "",
     })
     .await;
 }
@@ -76,7 +78,8 @@ async fn nil_flush_temp_and_retraction_zero_loaded_config() {
         machine: "Anycubic Kobra S1 Max 0.6 nozzle",
         process: "0.30mm Standard @Anycubic Kobra S1 Max 0.6 nozzle",
         filament: "Anycubic PLA @Anycubic Kobra S1 Max 0.6 nozzle",
-        error_lines: "retraction_distances_when_cut: 0 not in range [10, 18]",
+        // 2.5.5 PrintConfig.cpp:6197-6202 allows retraction_distances_when_cut 0.
+        error_lines: "",
     })
     .await;
 }
@@ -251,7 +254,8 @@ async fn firmware_and_range_loaded_config() {
         kind: "machine",
         key: "use_firmware_retraction",
         value: json!("1"),
-        error_lines: "retraction_distances_when_cut: 28 not in range [10, 18]\nuse_firmware_retraction: --use-firmware-retraction is not compatible with --wipe",
+        // 2.5.5 accepts retraction_distances_when_cut 28; only firmware retraction remains.
+        error_lines: "use_firmware_retraction: --use-firmware-retraction is not compatible with --wipe",
         prefix: "o3-combo-",
     })
     .await;
