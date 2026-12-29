@@ -1,9 +1,15 @@
+#define NANOSVG_IMPLEMENTATION
+#include "nanosvg/nanosvg.h"
+
 // Window-only Fix Model rules cut from OrcaSlicer 2.5.5:
 // Utils/FixModelByCgal.cpp:35-111, GUI_ObjectList.cpp:619-679,6439-6589,
 // Model.cpp:3042-3059, Plater.cpp:22354-22360.
 #include "libslic3r/Format/bbs_3mf.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/MeshRepair.hpp"
+#include "libslic3r/Preset.hpp"
+#include "libslic3r/Utils.hpp"
+#include <cstdlib>
 #include <boost/uuid/detail/sha1.hpp>
 #include <algorithm>
 #include <cstdint>
@@ -143,6 +149,8 @@ static void store_path(const char *path, Model &model, DynamicPrintConfig &confi
 }
 
 int main(int argc, char **argv) {
+    const char *tmp = std::getenv("TMPDIR");
+    set_temporary_dir(tmp != nullptr && *tmp != 0 ? tmp : "/tmp");
     if (argc != 6) { std::cerr << "usage: fix-model <object|volume|all> <keep_painting> <fixture> <out.3mf> <manifest.json>\n"; return 2; }
     const std::string mode = argv[1];
     const bool keep = std::string(argv[2]) == "1";
