@@ -49,6 +49,14 @@ mod layer_ranges;
 mod paint;
 mod volume_config;
 pub use layer_height::LayerHeightProfileEdit;
+pub use object_table::{
+    MULTI_EXTRUDER_REFUSAL, ObjectTableCell, ObjectTableColumnDef, ObjectTableOptionEdit,
+    ObjectTableOutcome, ObjectTablePasteCell, ObjectTablePastePlan, ObjectTableRequest,
+    ObjectTableRow, ObjectTableRowRef, ObjectTableRowType, ObjectTableSideCategory,
+    ObjectTableSideOption, ObjectTableSidePanel, ObjectTableSnapshot, ObjectTableSort,
+    ObjectTableSortColumn, ObjectTableValue, PASTE_MULTI_CELL_WARNING, PASTE_SAME_COLUMN_WARNING,
+    REFUSAL_TITLE, TABLE_TITLE, object_table_refusal,
+};
 pub use paint::{PaintTool, PaintedFacets};
 mod lay_on_face;
 mod printable;
@@ -73,6 +81,7 @@ mod instances;
 mod min_sphere;
 mod mirror;
 mod object_config;
+mod object_table;
 mod plate_grouping;
 mod plate_list;
 mod plate_lock;

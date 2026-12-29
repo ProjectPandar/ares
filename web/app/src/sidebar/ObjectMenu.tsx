@@ -21,6 +21,7 @@ import { ObjectMenuAlignDistribute } from "./ObjectMenuAlignDistribute";
 import { ObjectMenuFillBed } from "./ObjectMenuFillBed";
 import { DropItem, VolumeDropItems, useDropMenu } from "./ObjectMenuDrop";
 import { ObjectMenuSplit } from "./ObjectMenuSplit";
+import { ObjectMenuParameterTable } from "./ObjectMenuParameterTable";
 
 /** MenuFactory::append_menu_item_transform's mirror items (GUI_Factories.cpp:1353-1363). */
 const MIRROR = [
@@ -176,6 +177,7 @@ export function ObjectMenu({
               Clone
             </button>
           )}
+          <ObjectMenuParameterTable {...{ objectId, volume, disabled: slicing || targets.length !== 1, onClose }} />
           {/* MenuFactory::append_menu_item_delete (GUI_Factories.cpp:584-595). */}
           <button
             type="button"

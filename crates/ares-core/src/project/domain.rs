@@ -43,6 +43,7 @@ pub(crate) use model_snapshot::ModelSnapshot;
 mod object;
 mod object_config;
 pub(super) mod object_id;
+mod object_table;
 mod plate_selection;
 mod plater_edits;
 use import_scope::ImportScope;

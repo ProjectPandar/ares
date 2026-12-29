@@ -5,8 +5,6 @@ import init, {
   type PlaterSession,
   type PresetCatalog,
   cadTriangleCount,
-  decodeConfigValuesJson,
-  encodeConfigValuesJson,
   exportPlateSlicedFile,
   filamentTypeDisplay,
   guideModels,
@@ -33,8 +31,13 @@ import init, {
 } from "./wasm/ares_wasm.js";
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
-import { freeSnapshots, handlePlaterEdit, handlePlaterSnapshots, sessionFor } from "./platerEdit.js";
+import { handlePlaterEdit, sessionFor } from "./platerEdit.js";
 import { handleLayerRangePlan } from "./layerRangesWorker.js";
+import { handleObjectTable } from "./objectTableWorker.js";
+import { handleConfigValues } from "./workerConfigValues.js";
+import { handlePlaterQueries } from "./workerPlaterQueries.js";
+import { sceneResult } from "./workerScene.js";
+import type { ObjectTableWorkerRequest } from "./objectTableProtocol.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
@@ -42,7 +45,6 @@ import { errorMessage, failureOf, postResponse } from "./workerErrors.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { paintedFacets } from "./workerPaint.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
-import { sceneResult } from "./workerScene.js";
 import { handleSpiralVase } from "./workerSpiralVase.js";
 import { handleProjectOption } from "./workerProjectOptions.js";
 import { handleProjectSession } from "./workerProjectSession.js";
@@ -72,7 +74,8 @@ function reportStatus(id: number) {
       status: { percent, text },
     } satisfies WorkerResponse);
 }
-async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]> {
+type AnyWorkerRequest = WorkerRequest | ObjectTableWorkerRequest;
+async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable[]]> {
   switch (request.kind) {
     case "init":
       await init({ module_or_path: request.wasmUrl });
@@ -209,29 +212,22 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "platerCreateFromStepWithProfiles":
     case "platerProfileSettings":
       return [handlePlaterSource(request, sessions, catalogs), []];
-    case "platerScene":
-      return sceneResult(session(request.sessionId).scene());
-    case "platerLayOnFacePlanes":
-      return [JSON.parse(session(request.sessionId).layOnFacePlanes(request.object, request.instance)), []];
-    case "platerInvalidValues":
-      return [JSON.parse(session(request.sessionId).invalidValues()), []];
-    case "platerPlateTicks":
-      return [JSON.parse(session(request.sessionId).plateTicks(request.plate)), []];
-    case "platerEdit":
-      return handlePlaterEdit(request, sessions, platerClipboard);
     case "platerTakeSnapshot":
     case "platerLoadSnapshot":
     case "platerDropSnapshots":
-      return handlePlaterSnapshots(request, sessions);
-    case "platerArrangeSettings": {
-      const active = session(request.sessionId);
-      const settings = {
-        defaults: JSON.parse(active.defaultArrangeSettings()),
-        key: active.arrangeSettingsKey(),
-        showsCalibrationRegion: active.showsCalibrationRegion(),
-      };
-      return [settings, []];
-    }
+    case "platerScene":
+    case "platerLayOnFacePlanes":
+    case "platerInvalidValues":
+    case "platerPlateTicks":
+    case "platerArrangeSettings":
+      return handlePlaterQueries(request, sessions);
+    case "platerEdit":
+      return handlePlaterEdit(request, sessions, platerClipboard);
+    case "platerObjectTable":
+    case "platerObjectTableSidePanel":
+    case "platerObjectTableEdit":
+    case "platerObjectTablePastePlan":
+      return handleObjectTable(request, sessions);
     case "platerShownArrangeSettings":
       return [JSON.parse(session(request.sessionId).shownArrangeSettings(JSON.stringify(request.settings))), []];
     case "platerSetInstalledVendors":
@@ -358,27 +354,10 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "platerSetPlateSpiralMode":
       return handleSpiralVase(request, sessions, dropPlateViewer);
     case "platerFree":
-      dropPlateViewers(request.sessionId);
-      freeSnapshots(request.sessionId);
-      sessions.get(request.sessionId)?.free();
-      sessions.delete(request.sessionId);
-      return [undefined, []];
+      return handlePlaterQueries(request, sessions);
     case "decodeConfigValues":
-      try {
-        return [JSON.parse(decodeConfigValuesJson(JSON.stringify(request.entries))), []];
-      } catch (error) {
-        throw new Error(errorMessage(error), { cause: error });
-      }
-    case "encodeConfigValues": {
-      for (const [key, value] of request.entries) {
-        if (value === undefined) throw new Error(`${key} = undefined: expected a config value`);
-      }
-      try {
-        return [JSON.parse(encodeConfigValuesJson(JSON.stringify(request.entries))), []];
-      } catch (error) {
-        throw new Error(errorMessage(error), { cause: error });
-      }
-    }
+    case "encodeConfigValues":
+      return handleConfigValues(request);
     case "viewRange":
     case "viewColors":
     case "prepareViewerTextures":
@@ -388,7 +367,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
   }
 }
 let messageQueue = Promise.resolve();
-async function processMessage(request: WorkerRequest): Promise<void> {
+async function processMessage(request: AnyWorkerRequest): Promise<void> {
   if (crash !== undefined) {
     postResponse(self, request.id, { id: request.id, ok: false, error: crash }, []);
     return;
@@ -411,7 +390,7 @@ async function processMessage(request: WorkerRequest): Promise<void> {
   }
   postResponse(self, request.id, response, transfer);
 }
-self.onmessage = ({ data: request }: MessageEvent<WorkerRequest>) => {
+self.onmessage = ({ data: request }: MessageEvent<AnyWorkerRequest>) => {
   // After a trap the earlier promise never settles; answer the new request directly.
   messageQueue = crash === undefined ? messageQueue.then(() => processMessage(request)) : processMessage(request);
 };

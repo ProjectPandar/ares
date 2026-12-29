@@ -21,6 +21,7 @@ import { SliceConflictNotice } from "./SliceConflictNotice";
 import { SliceCheckNotice } from "./SliceCheckNotice";
 import { SpiralVaseDialog } from "./SpiralVaseDialog";
 import { MixedSublayerDialog } from "./MixedSublayerDialog";
+import { ObjectTableDialog } from "./ObjectTableDialog";
 import { SliceWarnings } from "./SliceWarnings";
 import { StatusBar } from "./StatusBar";
 import { SplitAutoDropDialog } from "./SplitAutoDropDialog";
@@ -189,6 +190,7 @@ export function Shell() {
       <DiscardProcessDialog />
       <SpiralVaseDialog />
       <MixedSublayerDialog />
+      <ObjectTableDialog />
       <SplitAutoDropDialog />
       <SplitMessageDialog />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />

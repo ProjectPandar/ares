@@ -239,6 +239,34 @@ export class RuleRunner {
       });
   }
 
+  /** Field states only (`toggle_print_fff_options`), without opening dialogs or applying changes. */
+  openFields(sourceKey: string) {
+    this.cancelAll();
+    this.#latest = { ...this.#latest, sourceKey };
+    this.#pendingDraft.clear();
+    const token: Token = { cancelled: false };
+    this.#openToken = token;
+    const values = this.#latest.values;
+    if (!values) return;
+    const config = { ...values, ...this.#currentDraft() };
+    void this.#evaluate(token, {
+      call: "fields",
+      config,
+      baseValues: values,
+      writer: this.#latest.writer,
+      source: sourceKey,
+    })
+      .then((outcome) => {
+        if (outcome && !token.cancelled) this.#sink.setError(null);
+      })
+      .catch((cause: unknown) => {
+        if (token.cancelled || this.#latest.sourceKey !== sourceKey) return;
+        const message = cause instanceof Error ? cause.message : String(cause);
+        this.#cancel(token);
+        this.#sink.setError(message);
+      });
+  }
+
   editOption(
     key: string,
     value: OptionValue | undefined,

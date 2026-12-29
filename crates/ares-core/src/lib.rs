@@ -68,6 +68,11 @@ pub use gcode_thumbnails::{
 pub use generation::{GenerationMetadata, ORCA_SLICER_COMPATIBILITY_VERSION};
 pub use model::{Model, Point3, Triangle, ZBounds};
 pub use options::bed_exclusion;
+pub use options::object_table::categories::{
+    SimpleSettingData, all_visible_options, object_category_settings, object_table_key,
+    part_category_settings, part_table_key, visible_options,
+};
+pub use options::object_table::{ObjectTableColumn, ObjectTableColumnType};
 pub use options::registry::{
     OptionDefinition, OptionGuiType, OptionMetadata, OptionMode, OptionValueKind,
     extruder_option_keys, extruder_retract_keys, filament_option_keys,
@@ -124,13 +129,18 @@ pub use plater::{
     CutPlacementChoice, CutPlug, CutPlugShape, CutPlugStyle, CutSnap, ExtruderSwitchTag,
     FilamentSlot, FilamentSlotEdit, FilamentSlots, FilamentTarget, FlushData, FlushNozzle,
     FlushingVolumes, InstanceFrame, LayOnFacePlane, LayerHeightProfileEdit, LayerSequence,
-    LayerSliderMode, NozzleCountDialog, NozzleCountPrinter, NozzleCountRow, NozzleCountState,
+    LayerSliderMode, MULTI_EXTRUDER_REFUSAL, NozzleCountDialog, NozzleCountPrinter, NozzleCountRow,
+    NozzleCountState, ObjectTableCell, ObjectTableColumnDef, ObjectTableOptionEdit,
+    ObjectTableOutcome, ObjectTablePasteCell, ObjectTablePastePlan, ObjectTableRequest,
+    ObjectTableRow, ObjectTableRowRef, ObjectTableRowType, ObjectTableSideCategory,
+    ObjectTableSideOption, ObjectTableSidePanel, ObjectTableSnapshot, ObjectTableSort,
+    ObjectTableSortColumn, ObjectTableValue, PASTE_MULTI_CELL_WARNING, PASTE_SAME_COLUMN_WARNING,
     PaintTool, PaintedFacets, PlateFilamentGrouping, PlateGrouping, PlateSequences,
     PlateSpiralMode, PlateSpiralModeChoice, PlaterEdits, PlaterPlate, PlaterSession, PlaterSlice,
     PlaterSnapshot, PositionEdit, ProcessExtruderSwitch, PurgeModePrinter, PurgeModeState,
-    ScaleEdit, SceneRuleFacts, SlotPalette, SpiralVaseNotice, StlFile, StlImportOptions,
-    lay_on_face_planes, lay_on_face_rotation, recalculate_flushing_volumes, slice_plater_plate,
-    slice_plater_with_profiles,
+    REFUSAL_TITLE, ScaleEdit, SceneRuleFacts, SlotPalette, SpiralVaseNotice, StlFile,
+    StlImportOptions, TABLE_TITLE, lay_on_face_planes, lay_on_face_rotation,
+    recalculate_flushing_volumes, slice_plater_plate, slice_plater_with_profiles,
 };
 pub use print::validate::{validate_print, validate_project_plate, validate_stl};
 pub use print::warnings::{

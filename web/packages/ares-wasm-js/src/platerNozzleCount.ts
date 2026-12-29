@@ -1,5 +1,5 @@
 import type { NozzleCountDialog, NozzleCountOperation, NozzleCountState, NozzleVolumeType } from "./nozzleCount.js";
-import { PlaterObjectConfigMethods } from "./platerObjectConfig.js";
+import { PlaterObjectTableMethods } from "./platerObjectTable.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PlaterSession } from "./platerSession.js";
 import type { OptionMap } from "./types.js";
@@ -8,7 +8,7 @@ import type { OptionMap } from "./types.js";
  * A plater session's sidebar nozzle count, the edited printer's `extruder_nozzle_stats`
  * (Widgets/MultiNozzleSync.cpp). `volumeTypes` is each extruder's current `nozzle_volume_type`.
  */
-export class PlaterNozzleCountMethods extends PlaterObjectConfigMethods {
+export class PlaterNozzleCountMethods extends PlaterObjectTableMethods {
   protected constructor(...args: ConstructorParameters<typeof PlaterSessionHandle>) {
     super(...args);
   }

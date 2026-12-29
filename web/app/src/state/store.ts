@@ -190,6 +190,8 @@ export interface AppState {
   gizmoReset: number;
   /** Open Clone dialog: the selected instances, or null. */
   cloneDialog: InstanceKey[] | null;
+  /** The open Object/Part Parameter Table, with its initial object/volume selection. */
+  objectTable: { object?: number; volume?: number } | null;
   importMessage?: string;
   selectedObject: number | null;
   /** World or Object field choice of the Object operations panel, shared with the viewport gizmos. */
@@ -301,6 +303,7 @@ export const useApp = create<AppState>(() => ({
   clipboardKind: "none",
   gizmoReset: 0,
   cloneDialog: null,
+  objectTable: null,
   overrides: {},
   processDraft: {},
   processBaseValues: null,

@@ -9,6 +9,7 @@ import { ModeSwitch } from "./ModeSwitch";
 import { ObjectSupportSettings, useProcessObject } from "./ObjectSupportSettings";
 import { type PresetGroup, PresetCombo } from "./PresetCombo";
 import { ProcessSettings, SelectedProcessSettings } from "./ProcessSettings";
+import { openObjectTable } from "../state/objectTable";
 import { project, Section } from "./Section";
 import { firstString } from "./options";
 
@@ -52,19 +53,30 @@ export function ProcessSection({ settings }: { settings: ProjectSettings | null 
       icon={<OrcaIcon name="process" />}
       title="Process"
       extra={
-        object && (
+        <>
           <button
             className="link-button"
-            aria-label="Object process settings"
-            aria-pressed={editingObject}
-            onClick={() => {
-              clearOptionJump();
-              setObjectScope({ file, editing: !editingObject });
-            }}
+            aria-label="View all object's settings"
+            title="View all object's settings"
+            disabled={!scene}
+            onClick={() => openObjectTable()}
           >
-            Objects
+            Table
           </button>
-        )
+          {object && (
+            <button
+              className="link-button"
+              aria-label="Object process settings"
+              aria-pressed={editingObject}
+              onClick={() => {
+                clearOptionJump();
+                setObjectScope({ file, editing: !editingObject });
+              }}
+            >
+              Objects
+            </button>
+          )}
+        </>
       }
       action={<ModeSwitch />}
     >
