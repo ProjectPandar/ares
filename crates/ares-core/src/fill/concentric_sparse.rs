@@ -122,7 +122,8 @@ pub(crate) fn fill_concentric_sparse(
         &mut loops,
         CornerSmoothing {
             factor: smooth_factor,
-            tolerance: resolution / scale.factor(),
+            tolerance: super::corner_smoothing::corner_smoothing_tolerance(resolution)
+                / scale.factor(),
         },
         0.5 * distance as f64,
         &|[x0, y0], [x1, y1]| {
