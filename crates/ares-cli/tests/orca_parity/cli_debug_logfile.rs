@@ -27,6 +27,10 @@ mod parent;
 mod retained_write_stage;
 #[path = "cli_debug_logfile/route_messages.rs"]
 mod route_messages;
+#[path = "cli_debug_logfile/saved_project_arrange.rs"]
+mod saved_project_arrange;
+#[path = "cli_debug_logfile/saved_project_debug.rs"]
+mod saved_project_debug;
 #[path = "cli_debug_logfile/saved_template.rs"]
 mod saved_template;
 #[path = "cli_debug_logfile/saved_validation.rs"]
