@@ -73,6 +73,20 @@ pub(super) fn non_manifold() -> IndexedTriangleSet {
     )
 }
 
+pub(super) fn repeated_vertex() -> IndexedTriangleSet {
+    // `[0, 1, 0]` reaches `t0[3]` in `create_no_volume`; the next triangle provides the
+    // in-memory first index the original reads.
+    mesh(
+        &[
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+        ],
+        &[[0, 1, 0], [0, 1, 2], [0, 2, 3], [0, 3, 1]],
+    )
+}
+
 pub(super) fn duplicate_vertices() -> IndexedTriangleSet {
     let base = cube();
     let mut vertices = Vec::with_capacity(base.indices.len() * 3);

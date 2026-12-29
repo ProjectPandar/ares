@@ -114,3 +114,36 @@ fn indices_out_of_range(triangles: &[[u32; 3]], vertex_count: usize) -> bool {
         .flatten()
         .any(|&index| index as usize >= vertex_count)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PAINTED: &[u8] =
+        include_bytes!("../../../../../tests/parity/painted-beam/painted-split-beam-on.3mf");
+
+    #[test]
+    fn empty_mesh_with_old_painting_is_not_remapped() {
+        let mut project = crate::load_project(PAINTED.to_vec()).unwrap();
+        let object_id = project.objects[0].id();
+        let volume_id = project.objects[0].volumes[0].id();
+        let old = &project.objects[0].volumes[0].mesh;
+        assert!(!old.mmu_segmentation_facets.mapping.is_empty());
+        let mut empty = ProjectMesh::new(Vec::new(), Vec::new(), Vec::new());
+        empty.mmu_segmentation_facets = old.mmu_segmentation_facets.clone();
+        project.objects[0].volumes[0].mesh = empty;
+        let simplified = crate::IndexedTriangleSet {
+            vertices: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            indices: vec![[0, 1, 2]],
+        };
+        project
+            .apply_simplified_mesh(object_id, volume_id, simplified, true)
+            .unwrap();
+        let mesh = &project.objects[0].volumes[0].mesh;
+        assert_eq!(mesh.triangles().len(), 1);
+        assert!(mesh.supported_facets.mapping.is_empty());
+        assert!(mesh.seam_facets.mapping.is_empty());
+        assert!(mesh.mmu_segmentation_facets.mapping.is_empty());
+        assert!(mesh.fuzzy_skin_facets.mapping.is_empty());
+    }
+}

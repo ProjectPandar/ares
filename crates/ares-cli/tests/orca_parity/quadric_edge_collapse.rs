@@ -16,7 +16,8 @@ use serde_json::Value;
 #[path = "quadric_edge_collapse/fixtures.rs"]
 mod fixtures;
 use fixtures::{
-    cube, duplicate_vertices, grid, non_manifold, open_strip, repo, stl_mesh, three_mf_mesh,
+    cube, duplicate_vertices, grid, non_manifold, open_strip, repeated_vertex, repo, stl_mesh,
+    three_mf_mesh,
 };
 
 const PROBE: &str = "ARES_SIMPLIFY_MESH_BIN";
@@ -235,6 +236,26 @@ fn synthetic_open_nonmanifold_duplicate_and_error_limits_match_reference() {
             &probe,
             &input,
             &Case::new(format!("{name}-none-max-error"), total / 2, None, 0),
+        );
+    }
+    compare(
+        &probe,
+        &cube(),
+        &Case::new("cube-zero-target-none-max-error".to_owned(), 0, None, 0),
+    );
+    let repeated = repeated_vertex();
+    for count in [0u32, 1, 2] {
+        compare(
+            &probe,
+            &repeated,
+            &Case::new(format!("repeated-vertex-count-{count}"), count, None, 0),
+        );
+    }
+    for error in [0.1f32, 1.0] {
+        compare(
+            &probe,
+            &repeated,
+            &Case::new(format!("repeated-vertex-error-{error}"), 0, Some(error), 0),
         );
     }
 }

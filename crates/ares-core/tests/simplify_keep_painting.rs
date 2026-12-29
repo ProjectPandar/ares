@@ -1,10 +1,18 @@
-//! Simplify apply follows the `keep_painting` preference (`GLGizmoSimplify.cpp:562-571`):
-//! off clears every object volume's painting; on keeps other volumes and remaps the worked
-//! volume's painted facets onto the simplified mesh with the shared `restore_painting` remap.
+//! Simplify apply follows `keep_painting` (`GLGizmoSimplify.cpp:562-571`): off clears every
+//! object volume's painting; on keeps the worked model part's exact four annotation maps through
+//! `save_painting` / `restore_painting` (upstream probe), and leaves the new mesh unpainted when
+//! `save_painting` returns nothing (non-model part or empty old mesh).
 
-use std::io::{Cursor, Read, Write};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::{Cursor, Read, Write},
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 use ares_core::{ConfigOverrides, IndexedTriangleSet, PlaterSession, its_quadric_edge_collapse};
+use quick_xml::{Reader, events::Event};
 
 const PAINTED: &[u8] =
     include_bytes!("../../../tests/parity/painted-beam/painted-split-beam-on.3mf");
@@ -60,6 +68,12 @@ fn with_all_painting() -> Vec<u8> {
     bytes
 }
 
+fn with_non_model_part(bytes: &[u8]) -> Vec<u8> {
+    rewrite_member(bytes, "Metadata/model_settings.config", |xml| {
+        xml.replacen("subtype=\"normal_part\"", "subtype=\"negative_part\"", 1)
+    })
+}
+
 fn simplify_volume(session: &PlaterSession, object: usize, volume_id: u32) -> IndexedTriangleSet {
     let volume = session.project().objects()[object]
         .volumes()
@@ -110,6 +124,153 @@ fn saved_paint_attributes(session: &PlaterSession) -> Vec<String> {
         .collect()
 }
 
+fn empty_maps() -> BTreeMap<String, BTreeMap<usize, String>> {
+    [
+        "paint_color",
+        "paint_supports",
+        "paint_seam",
+        "paint_fuzzy_skin",
+    ]
+    .into_iter()
+    .map(|name| (name.to_owned(), BTreeMap::new()))
+    .collect()
+}
+
+fn model_maps_by_object(
+    session: &PlaterSession,
+) -> BTreeMap<usize, BTreeMap<String, BTreeMap<usize, String>>> {
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    let archive = zip::ZipArchive::new(Cursor::new(&saved)).unwrap();
+    let mut models: BTreeMap<usize, BTreeMap<String, BTreeMap<usize, String>>> = BTreeMap::new();
+    for name in archive.file_names() {
+        if !name.starts_with("3D/Objects/") || !name.ends_with(".model") {
+            continue;
+        }
+        let xml = read_member(&saved, name);
+        let mut reader = Reader::from_str(&xml);
+        let mut current: Option<usize> = None;
+        let mut triangle = 0usize;
+        loop {
+            match reader.read_event().unwrap() {
+                Event::Start(start) | Event::Empty(start)
+                    if start.local_name().as_ref() == b"object" =>
+                {
+                    let id = start
+                        .attributes()
+                        .find(|attribute| {
+                            attribute
+                                .as_ref()
+                                .is_ok_and(|attribute| attribute.key.as_ref() == b"id")
+                        })
+                        .unwrap()
+                        .unwrap();
+                    current = Some(
+                        String::from_utf8(id.value.as_ref().to_vec())
+                            .unwrap()
+                            .parse()
+                            .unwrap(),
+                    );
+                    triangle = 0;
+                    models.entry(current.unwrap()).or_insert_with(empty_maps);
+                }
+                Event::End(end) if end.local_name().as_ref() == b"object" => current = None,
+                Event::Start(start) | Event::Empty(start)
+                    if start.local_name().as_ref() == b"triangle" =>
+                {
+                    let Some(id) = current else { continue };
+                    let maps = models.entry(id).or_insert_with(empty_maps);
+                    for attribute in start.attributes() {
+                        let attribute = attribute.unwrap();
+                        let key = String::from_utf8(attribute.key.as_ref().to_vec()).unwrap();
+                        if let Some(map) = maps.get_mut(&key) {
+                            let value =
+                                String::from_utf8(attribute.value.as_ref().to_vec()).unwrap();
+                            map.insert(triangle, value);
+                        }
+                    }
+                    triangle += 1;
+                }
+                Event::Eof => break,
+                _ => {}
+            }
+        }
+    }
+    models
+}
+
+fn probe_maps(
+    probe: &Path,
+    fixture: &[u8],
+    simplified: &IndexedTriangleSet,
+) -> BTreeMap<String, BTreeMap<usize, String>> {
+    let temp = tempfile::tempdir().unwrap();
+    let input = temp.path().join("input.3mf");
+    let raw = temp.path().join("new.raw");
+    let output = temp.path().join("maps.json");
+    let data = temp.path().join("data");
+    fs::create_dir(&data).unwrap();
+    fs::write(&input, fixture).unwrap();
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(&(simplified.vertices.len() as u32).to_le_bytes());
+    for vertex in &simplified.vertices {
+        for value in vertex {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+    }
+    bytes.extend_from_slice(&(simplified.indices.len() as u32).to_le_bytes());
+    for triangle in &simplified.indices {
+        for value in triangle {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+    }
+    fs::write(&raw, bytes).unwrap();
+    let resources = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join("OrcaSlicer/resources");
+    let status = Command::new(probe)
+        .args(["simplify-with-keep-painting"])
+        .arg(&input)
+        .arg(&raw)
+        .arg(&output)
+        .arg(resources)
+        .arg(&data)
+        .status()
+        .unwrap();
+    assert!(status.success(), "probe failed in {:?}", temp.path());
+    let json: serde_json::Value = serde_json::from_slice(&fs::read(output).unwrap()).unwrap();
+    ["supported", "seam", "mmu", "fuzzy"]
+        .into_iter()
+        .map(|name| {
+            let map = json[name]
+                .as_object()
+                .unwrap()
+                .iter()
+                .map(|(triangle, codes)| {
+                    (
+                        triangle.parse::<usize>().unwrap(),
+                        codes.as_str().unwrap().to_owned(),
+                    )
+                })
+                .collect();
+            (name.to_owned(), map)
+        })
+        .collect()
+}
+
+fn assert_maps_match(
+    ares: &BTreeMap<String, BTreeMap<usize, String>>,
+    probe: &BTreeMap<String, BTreeMap<usize, String>>,
+) {
+    for (ares_name, probe_name) in [
+        ("paint_supports", "supported"),
+        ("paint_seam", "seam"),
+        ("paint_color", "mmu"),
+        ("paint_fuzzy_skin", "fuzzy"),
+    ] {
+        assert_eq!(ares[ares_name], probe[probe_name], "{ares_name}");
+    }
+}
+
 #[test]
 fn simplify_clears_painting_when_keep_painting_is_off() {
     let mut session = PlaterSession::load(with_all_painting()).unwrap();
@@ -122,15 +283,7 @@ fn simplify_clears_painting_when_keep_painting_is_off() {
     );
     let simplified = simplify_volume(&session, 0, volumes[0]);
     let removed = session
-        .apply_simplified_mesh(
-            object,
-            volumes[0],
-            IndexedTriangleSet {
-                vertices: simplified.vertices,
-                indices: simplified.indices,
-            },
-            false,
-        )
+        .apply_simplified_mesh(object, volumes[0], simplified, false)
         .unwrap();
     assert!(removed);
     for counts in paint_counts(&session, object, &volumes) {
@@ -149,44 +302,52 @@ fn simplify_clears_painting_when_keep_painting_is_off() {
 }
 
 #[test]
-fn simplify_remaps_worked_painting_and_keeps_other_volumes_when_keep_painting_is_on() {
+fn simplify_keep_painting_matches_upstream_probe_exact_maps() {
     let mut session = PlaterSession::load(with_all_painting()).unwrap();
     let (object, volumes) = object_volumes(&session);
-    let before = paint_counts(&session, object, &volumes);
-    assert!(before.iter().flatten().any(|&c| c > 0));
     let simplified = simplify_volume(&session, 0, volumes[0]);
+    let before = model_maps_by_object(&session);
     let removed = session
-        .apply_simplified_mesh(
-            object,
-            volumes[0],
-            IndexedTriangleSet {
-                vertices: simplified.vertices.clone(),
-                indices: simplified.indices.clone(),
-            },
-            true,
-        )
+        .apply_simplified_mesh(object, volumes[0], simplified.clone(), true)
         .unwrap();
     assert!(!removed);
-    let after = paint_counts(&session, object, &volumes);
-    assert_eq!(after[1], before[1], "other volume painting must stay");
-    assert!(
-        after[0].iter().any(|&count| count > 0),
-        "worked volume painting must be remapped: {:?}",
-        after[0]
-    );
+    let after = model_maps_by_object(&session);
+    let worked = &after[&(volumes[0] as usize)];
+    assert!(worked.values().any(|map| !map.is_empty()));
     assert_eq!(
-        session.project().objects()[0].volumes()[0]
-            .mesh()
-            .triangles(),
-        simplified.indices
+        before[&(volumes[1] as usize)],
+        after[&(volumes[1] as usize)],
+        "other volume painting must stay"
     );
-    let saved = saved_paint_attributes(&session).join("\n");
-    for attribute in [
-        "paint_color=",
-        "paint_supports=",
-        "paint_seam=",
-        "paint_fuzzy_skin=",
-    ] {
-        assert!(saved.contains(attribute), "kept {attribute}");
+    let Some(probe) = std::env::var_os("ARES_SIMPLIFY_PAINT_BIN").map(PathBuf::from) else {
+        eprintln!("SKIPPED: ARES_SIMPLIFY_PAINT_BIN absent; probe map comparison not executed");
+        return;
+    };
+    let probe = probe_maps(&probe, &with_all_painting(), &simplified);
+    assert_maps_match(worked, &probe);
+}
+
+#[test]
+fn simplify_keep_painting_non_model_part_leaves_new_mesh_unpainted() {
+    let fixture = with_non_model_part(&with_all_painting());
+    let mut session = PlaterSession::load(fixture.clone()).unwrap();
+    let (object, volumes) = object_volumes(&session);
+    let simplified = simplify_volume(&session, 0, volumes[0]);
+    let before = model_maps_by_object(&session);
+    let removed = session
+        .apply_simplified_mesh(object, volumes[0], simplified.clone(), true)
+        .unwrap();
+    assert!(!removed);
+    let after = model_maps_by_object(&session);
+    let worked = &after[&(volumes[0] as usize)];
+    assert!(worked.values().all(|map| map.is_empty()), "{worked:?}");
+    assert_eq!(
+        before[&(volumes[1] as usize)],
+        after[&(volumes[1] as usize)],
+        "other volume painting must stay"
+    );
+    if let Some(probe) = std::env::var_os("ARES_SIMPLIFY_PAINT_BIN").map(PathBuf::from) {
+        let probe = probe_maps(&probe, &fixture, &simplified);
+        assert_maps_match(worked, &probe);
     }
 }
