@@ -1,7 +1,7 @@
 let
   nixpkgs = builtins.getEnv "ORCA_PROCGCODE_NIXPKGS";
   pkgs = import nixpkgs {};
-  pin = "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19";
+  pin = "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a";
   cpus = builtins.getEnv "ORCA_BUILD_TASKSET";
   seeded = builtins.getEnv "ORCA_ALIGN_FRONT_SEEDED";
   affinity = pkgs.lib.optionalAttrs (cpus != "") {
@@ -14,7 +14,7 @@ let
     name = pin;
     url = "https://codeload.github.com/SoftFever/OrcaSlicer/tar.gz/${pin}";
     extension = "tar.gz";
-    hash = "sha256-WL3tXUkj/XIltcUSSnHGbOXWWLuYZ/hEeZ6L94w72c0=";
+    hash = "sha256-ekzjq69gqryz6uIttHbKlT+MRdQIUgfu2HAGFQ2XEI8=";
   };
   python = pkgs.stdenv.mkDerivation ({
     pname = "python-align-front-actions";
