@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use super::{archive_members, compare_archive_members};
 use crate::{
     OrcaRunner,
-    runner::{repo_root, stages},
+    runner::{native_command::Command, repo_root, stages},
 };
 
 #[path = "plate_membership/empty_plate_recenter.rs"]
@@ -264,7 +264,7 @@ fn assert_direct_stl_export_matches_native(
         let cwd = root.join(label);
         fs::create_dir_all(&cwd).unwrap();
         fs::copy(case.model, cwd.join(filename)).unwrap();
-        let result = std::process::Command::new(bin)
+        let result = Command::new(bin)
             .current_dir(&cwd)
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
@@ -333,7 +333,7 @@ fn export(
     let cwd = root.join(label);
     fs::create_dir_all(&cwd).unwrap();
     fs::write(cwd.join("input.3mf"), input).unwrap();
-    let result = std::process::Command::new(bin)
+    let result = Command::new(bin)
         .current_dir(&cwd)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")

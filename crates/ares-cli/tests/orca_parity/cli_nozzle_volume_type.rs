@@ -4,14 +4,11 @@ use crate::{
     golden,
     runner::{
         OrcaRunner,
+        native_command::Command,
         stages::{self, Stage},
     },
 };
-use std::{
-    fs,
-    path::Path,
-    process::{Command, Output},
-};
+use std::{fs, path::Path, process::Output};
 
 const MIXED_FLOW: &[u8] =
     include_bytes!("../../../../tests/parity/cli-nozzle-volume-type/h2c-mixed-flow.3mf");
