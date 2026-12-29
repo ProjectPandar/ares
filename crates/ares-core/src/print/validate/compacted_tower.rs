@@ -6,6 +6,32 @@ mod geometry;
 
 pub(crate) use actual::{ActualLayer, ActualTowerInput, validate_actual};
 
+/// A compacted tower's keep-out hull for the plater arrange job (`Print.hpp:1630-1646`).
+pub(crate) struct ArrangeZone {
+    pub(crate) hull: Polygon,
+    pub(crate) body_radius: f64,
+}
+
+/// Per-side padding of a bare tower outline (`Print.cpp:1224-1236`).
+pub(crate) fn arrange_footprint_padding(settings: &crate::ProjectSettings, brim_width: f64) -> f64 {
+    brim_width.max(0.0) + 2.0 * settings.project.print.nozzle_diameter.0[0].0
+}
+
+/// Grows a bare tower footprint into its arrange keep-out zone
+/// (`Print.cpp:1246-1297`).
+pub(crate) fn arrange_zone(
+    settings: &crate::ProjectSettings,
+    footprint: Polygon,
+) -> Result<Option<ArrangeZone>, SliceError> {
+    let Some(zone) = geometry::zone(settings, CoordinateScale::Normal, footprint)? else {
+        return Ok(None);
+    };
+    Ok(Some(ArrangeZone {
+        hull: zone.hull,
+        body_radius: zone.body_radius,
+    }))
+}
+
 use crate::{
     ObjectRef, Project, SliceError, WarningLink,
     geometry::{CoordinateScale, Point, Polygon},
