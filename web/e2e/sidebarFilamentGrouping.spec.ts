@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import { test } from "./failureDiagnostics";
+import { shownTab } from "./shownTab";
 import { oraclePath, runParityNextest } from "./oracleEnv";
 import { savedGuiConfigLines } from "./platerOracle";
 import { plateGroupingProject } from "./plateGroupingProject";
@@ -92,6 +93,26 @@ async function slicePlate(page: Page, id: number, work: string) {
   return { capture, map: gcode.find((line) => line.startsWith("; filament_map = ")) };
 }
 
+/** Clicks the empty corner of plate `index`'s bed in the 3D view, zooming out until it is on screen. */
+async function pickPlateBed(page: Page, index: number) {
+  const viewport = shownTab(page).getByTestId("viewport");
+  const canvas = viewport.locator("canvas");
+  const box = (await canvas.boundingBox())!;
+  for (let attempt = 0; attempt < 16; attempt += 1) {
+    const picks = JSON.parse((await viewport.getAttribute("data-plate-picks")) ?? "[]") as [number, number][];
+    const pick = picks[index];
+    if (pick && pick[0] >= 0 && pick[0] <= box.width && pick[1] >= 0 && pick[1] <= box.height) {
+      await page.mouse.click(box.x + pick[0], box.y + pick[1]);
+      return;
+    }
+    const before = await viewport.getAttribute("data-plate-picks");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 400);
+    await expect.poll(() => viewport.getAttribute("data-plate-picks")).not.toBe(before);
+  }
+  throw new Error(`plate ${index + 1} bed is not visible in the 3D view`);
+}
+
 async function saveProject(page: Page, work: string) {
   await page.getByRole("link", { name: "Prepare" }).click();
   await page.getByRole("button", { name: "File", exact: true }).click();
@@ -155,6 +176,20 @@ test("a grouping picked in the sidebar is the current plate's, and the sidebar f
   await expect(mode(page, "Filament-Saving Mode")).toBeChecked();
   await expect(nozzles(page)).toHaveCount(0);
   await selectPlateRow(page, 1);
+  await expect(mode(page, "Custom Mode")).toBeChecked();
+  expect(await nozzle(page, "Left Nozzle")).toEqual([1, 2]);
+  expect(await nozzle(page, "Right Nozzle")).toEqual([]);
+});
+
+test("picking a plate's bed in the 3D view moves the sidebar grouping panel to that plate", async ({ page }) => {
+  test.setTimeout(240_000);
+  const work = fresh("viewport-pick");
+  await openTwoPlates(page, work);
+  await groupBothLeft(page);
+  await pickPlateBed(page, 1);
+  await expect(mode(page, "Filament-Saving Mode")).toBeChecked();
+  await expect(nozzles(page)).toHaveCount(0);
+  await pickPlateBed(page, 0);
   await expect(mode(page, "Custom Mode")).toBeChecked();
   expect(await nozzle(page, "Left Nozzle")).toEqual([1, 2]);
   expect(await nozzle(page, "Right Nozzle")).toEqual([]);
