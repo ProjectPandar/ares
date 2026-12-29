@@ -132,7 +132,7 @@ test("Calibration > Pressure advance dialog matches PA_Calibration_Dlg and slice
   writeFileSync(probeInput, zipSync(archive));
   execFileSync(
     probe!,
-    ["pa_tower", "0.0", "0.05", probeInput, `${repositoryRoot}OrcaSlicer/resources`, data, output, receipt, "0.002"],
+    ["pa_prepare", "0.0", "0.05", probeInput, `${repositoryRoot}OrcaSlicer/resources`, data, output, receipt, "0.002"],
     {
       env: { ...process.env, LC_ALL: "C", TZ: "UTC", ORCA_REPLAY_SEED: "0" },
       stdio: ["ignore", "pipe", "pipe"],
