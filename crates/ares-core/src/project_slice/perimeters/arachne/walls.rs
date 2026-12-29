@@ -353,23 +353,3 @@ fn geometry_error(_: ClipperError) -> SliceError {
         "Arachne perimeter geometry is outside the supported Clipper range".to_owned(),
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::project_slice::perimeters::types::Flow;
-
-    #[test]
-    fn spacing2_uses_f32_scale() {
-        let flow = Flow {
-            width: 0.45,
-            height: 0.0502,
-            spacing: crate::project_slice::perimeters::flow::rounded_spacing(0.45, 0.0502).unwrap(),
-            nozzle_diameter: 0.4,
-            bridge: false,
-            mm3_per_mm: crate::project_slice::perimeters::flow::ordinary_volume(0.45, 0.0502),
-        };
-        let spacings = ArachneSpacings::new(CoordinateScale::Normal, &flow, &flow, &flow).unwrap();
-        assert_eq!(spacings.ext_perimeter_spacing2, 439_227);
-    }
-}

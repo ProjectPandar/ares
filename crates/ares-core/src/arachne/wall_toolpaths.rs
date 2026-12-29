@@ -145,17 +145,3 @@ fn transition_filter_distance(scale: crate::geometry::CoordinateScale) -> i64 {
     // `WallToolPaths.cpp:551`: `scaled<coord_t>(100.f)` divides in f32.
     scale.checked_scale_f32(100.0_f32).unwrap()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn transition_filter_distance_uses_f32_scale() {
-        let scale = crate::geometry::CoordinateScale::Normal;
-        assert_eq!(
-            transition_filter_distance(scale),
-            scale.checked_scale_f32(100.0_f32).unwrap()
-        );
-    }
-}

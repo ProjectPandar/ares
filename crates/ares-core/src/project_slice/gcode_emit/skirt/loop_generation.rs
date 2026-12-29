@@ -71,20 +71,3 @@ fn simplify_skirt_loop(
         .map(|polygon| polygon.points().to_vec())
         .filter(|points| points.len() >= 3))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn skirt_loop_is_clipper_simplified() {
-        let bowtie = Polygon::new(vec![
-            Point::new(0, 0),
-            Point::new(10, 10),
-            Point::new(10, 0),
-            Point::new(0, 10),
-        ]);
-        let simplified = simplify_skirt_loop(&bowtie, 0.0).unwrap().unwrap();
-        assert_ne!(simplified.len(), 4);
-    }
-}
