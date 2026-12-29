@@ -3,8 +3,8 @@
 The raw Ares input is independent of Native's packaged resources:
 
 - `ARES_PARITY_PROFILE_RESOURCES_DIR`: verified unpruned source `resources/`
-  at commit `345efec64c7b95a05ce5cf96df0dde66a158835c`, profiles tree
-  `1a0b4442f231034b13984b227ac5e15e23b92541`.
+  at commit `3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`, profiles tree
+  `e206338c46769f14040a7fb641beeec9253b27db`.
 - `ARES_ORCA_RESOURCES_DIR`: unchanged Native resource identity.
 
 From an explicitly selected Native environment (`ARES_REQUIRE_ORCA=1`) with an
