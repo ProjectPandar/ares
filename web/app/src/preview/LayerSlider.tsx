@@ -11,7 +11,7 @@ import { moveLayerThumb, setPreview, stepLayers } from "../state/actions";
 import { slotColours } from "../state/filamentColours";
 import { addCustomGcode, deleteTick, loadPlateTicks } from "../state/layerTicks";
 import { type PreviewView, type Thumb, useApp } from "../state/store";
-import { tickMarkers, tickTooltip } from "./layerTicks";
+import { layerTimeLabel, layerTimeTable, tickMarkers, tickTooltip } from "./layerTicks";
 import { LayerTickMenu } from "./LayerTickMenu";
 import { LayerTickDialogs, type LayerTickDialog } from "./LayerTickDialogs";
 
@@ -33,13 +33,24 @@ const STEP_KEYS: Record<string, (value: number, last: number) => number> = {
  * plate's custom G-codes are its ticks, with the menu and delete icon of
  * `draw_ticks` (IMSlider.cpp:728-827).
  */
-export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView }) {
+export function LayerSlider({
+  zs,
+  layerTimes,
+  totalTime,
+  view,
+}: {
+  zs: Float32Array;
+  layerTimes: Float32Array;
+  totalTime: number;
+  view: PreviewView;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const dragging = useRef<Thumb | null>(null);
   const [menu, setMenu] = useState<[number, number] | null>(null);
   const [dialog, setDialog] = useState<LayerTickDialog | null>(null);
   const [dialogLayer, setDialogLayer] = useState(0);
+  const [hoverLayer, setHoverLayer] = useState<number | null>(null);
   const plater = useApp((state) => state.plater);
   const scene = useApp((state) => state.scene);
   const currentPlate = useApp((state) => state.currentPlate);
@@ -57,9 +68,14 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
   // The selected thumb owns the menu and the delete icon (`GetSelection`, IMSlider.cpp:1501-1505).
   const selected: Thumb = oneLayer ? 1 : view.selection;
   const markers = useMemo(() => tickMarkers(ticks ?? [], zs), [ticks, zs]);
+  const times = useMemo(
+    () => layerTimeTable(layerTimes, zs, totalTime, onlyExtruder >= 0),
+    [layerTimes, zs, totalTime, onlyExtruder],
+  );
   const swatches = slotColours(selection, scene?.settings ?? null, scene?.filamentSlots);
   const toolChanges = markers.filter((marker) => marker.tick.type === "ToolChange");
   const markerAt = markers.find((marker) => marker.layer === value[selected]);
+  const hover = hoverLayer !== null && hoverLayer <= last ? hoverLayer : null;
 
   // The plate's ticks, read for the slider as `SetTicksValues` is given them; a
   // scene change can change the plate's filaments, and with them the mode.
@@ -100,17 +116,30 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
     const rect = track.current!.getBoundingClientRect();
     return ((rect.bottom - clientY) / rect.height) * last;
   };
+  // get_tick_near_point (IMSlider.cpp:875-889): nearest slider value to the pointer.
+  const hoverAt = (clientY: number) => {
+    const rect = track.current!.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (rect.bottom - clientY) / rect.height));
+    return Math.trunc(Math.fround(Math.fround(last * ratio) + 0.5));
+  };
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     // Only the left button drags; the right one opens the menu of the selected thumb.
     if (event.button !== 0) return;
     const layer = layerAt(event.clientY);
     const thumb: Thumb = oneLayer || Math.abs(layer - value[1]) <= Math.abs(layer - value[0]) ? 1 : 0;
     dragging.current = thumb;
+    setHoverLayer(null);
     event.currentTarget.setPointerCapture(event.pointerId);
     moveLayerThumb(thumb, layer);
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (dragging.current !== null) moveLayerThumb(dragging.current, layerAt(event.clientY));
+    else setHoverLayer(hoverAt(event.clientY));
+  };
+  const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    if (dragging.current === null) return;
+    dragging.current = null;
+    setHoverLayer(hoverAt(event.clientY));
   };
   const onKeyDown = (thumb: Thumb) => (event: ReactKeyboardEvent) => {
     const step = STEP_KEYS[event.key];
@@ -142,7 +171,8 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
         ref={track}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
-        onPointerUp={() => (dragging.current = null)}
+        onPointerUp={onPointerUp}
+        onPointerLeave={() => setHoverLayer(null)}
       >
         {toolChanges.length > 0 && (
           <div
@@ -168,7 +198,8 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
         />
         {markers.map((marker) => {
           const { layer, label } = marker;
-          const tooltip = tickTooltip(marker, pauseGcode, templateGcode);
+          const previous = layer > 0 ? layerTimeLabel(layer - 1, times, zs) : "";
+          const tooltip = tickTooltip(marker, pauseGcode, templateGcode, previous);
           return (
             <div
               key={layer}
@@ -224,6 +255,17 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
             onContextMenu={onContextMenu(thumb)}
           />
         ))}
+        {hover !== null && (
+          <div
+            className="layer-slider-hover-tick"
+            data-testid="layer-slider-hover-tick"
+            title={layerTimeLabel(hover, times, zs) || undefined}
+            style={{ bottom: `${fraction(hover) * 100}%` }}
+          >
+            <span className="layer-slider-hover-line left" aria-hidden="true" />
+            <span className="layer-slider-hover-line right" aria-hidden="true" />
+          </div>
+        )}
       </div>
       {!oneLayer && (
         <div className="layer-slider-label bottom">
