@@ -6,7 +6,8 @@ import { css, RangeRows, VIEW_TYPE_ITEMS } from "./LegendRange";
 import { CustomGCodeRows } from "./LegendCustomGCode";
 import { EstimationBrief, EstimationRows } from "./LegendEstimation";
 import { SummaryRows } from "./LegendSummary";
-import { printf, shortTime, timeDhms } from "./toolPositionFormat";
+import { featureOptionCells, formatPercent, roleUsageCells } from "./legendRows";
+import { shortTime, timeDhms } from "./toolPositionFormat";
 
 const FilamentRows = lazy(() => import("./LegendFilament"));
 
@@ -35,9 +36,8 @@ const ROLE_LABELS: Record<ExtrusionRole, string> = {
 };
 
 /**
- * `append_option_item` rows by `EOptionType` name: label (`GCodeViewer.cpp:3834-3861`)
- * and the move type whose count it shows (`option_stats`, `GCodeViewer.cpp:3783-3791`;
- * Travel shows print statistics instead). Other options get no row.
+ * `append_option_item` rows by `EOptionType` name: label (`GCodeViewer.cpp:4784-4807`)
+ * and the move type whose stats it shows. Other options get no row.
  */
 const OPTION_ROWS: Record<string, { label: string; moves?: MoveType }> = {
   Travels: { label: "Travel" },
@@ -45,52 +45,29 @@ const OPTION_ROWS: Record<string, { label: string; moves?: MoveType }> = {
   Retractions: { label: "Retract", moves: "Retract" },
   Unretractions: { label: "Unretract", moves: "Unretract" },
   Seams: { label: "Seams", moves: "Seam" },
-  ToolChanges: { label: "Filament Changes", moves: "ToolChange" },
+  ToolChanges: { label: "Filament changes", moves: "ToolChange" },
 };
 
 const TRAVEL_ROW_VIEWS = new Set(["Speed", "ActualSpeed", "Acceleration", "Jerk"]);
-
-/** `format_compact_count` (`GCodeViewer.cpp:3166-3188`). */
-function compactCount(value: number) {
-  if (value < 1000) return String(value);
-  const suffixes = ["", "K", "M", "B", "T", "P", "E"];
-  let index = 0;
-  let divisor = 1;
-  while (index + 1 < suffixes.length && Math.floor(value / divisor) >= 1000) {
-    divisor *= 1000;
-    index++;
-  }
-  const tenths = Math.floor(((value % divisor) * 10) / divisor);
-  return `${Math.floor(value / divisor)}${tenths ? `.${tenths}` : ""}${suffixes[index]}`;
-}
 
 /**
  * Feature Type Time and % cells of `time` against `total` (`GCodeViewer.cpp:3410-3418,
  * 3644-3649, 3659-3663`): no time when 0, `"0"`, `"<0.1"` up to 0.1%, else `%.1f`.
  */
 function TimeCells({ time, total }: { time: number; total: number }) {
-  const f32 = Math.fround;
-  const percent = total > 0 ? f32(time / total) : 0;
+  const percent = total > 0 ? Math.fround(time / total) : 0;
   return (
     <>
       <span className="legend-time">{time > 0 ? shortTime(timeDhms(time)) : ""}</span>
-      <span className="legend-percent">
-        {percent === 0 ? "0" : percent > 0.001 ? printf(f32(percent * 100), 1) : "<0.1"}
-      </span>
+      <span className="legend-percent">{formatPercent(percent)}</span>
     </>
   );
 }
 
 /**
  * GCodeViewer legend (`GCodeViewer::render_legend`) in the slicing result window: the view type combo, then
- * in the feature type view (`GCodeViewer.cpp:3870-3911`) one row per used
- * extrusion role (`get_extrusion_roles`) with its Time and % cells, and under Options one
- * checkbox per used option in `EOptionType` order, Travel with its Time cell; clicking a
- * row toggles it. The cells and their `Line Type`, `Time`, `%` headers show when the
- * total time (`GCodeViewer.cpp:3151`) is positive. Option rows but Travel show the move count
- * (`GCodeViewer.cpp:3808`; Travel's comes from print statistics). Range views
- * list their color range; Speed, Acceleration and Jerk add the Travel row
- * (`GCodeViewer.cpp:3913-3929, 3947-3978`). The collapsed line and the estimation follow it.
+ * the feature type view rows and options (`GCodeViewer.cpp:4599-4624,4722-4806`), the range views and the
+ * Filament view (`:5086-5106,5614-5622`). The collapsed line and the estimation follow it.
  */
 export function Legend({
   options,
@@ -111,13 +88,17 @@ export function Legend({
 }) {
   const { optionTypes, moveTypeCounts, roleColors, optionColors, viewTypes, extrusionRoles, extrusionRoleTimes } =
     toolpaths;
+  const stats = toolpaths.filamentLegend.stats;
   const total = toolpaths.estimation.time > 0 ? toolpaths.estimation.time : toolpaths.estimatedTime;
-  const times = total > 0;
-  const optionRow = (id: number, count: boolean) => {
+  const optionRow = (id: number, full: boolean) => {
     const name = optionTypes[id];
     const row = OPTION_ROWS[name];
     if (!row) return [];
     const visible = ((view.visibleOptions >> id) & 1) === 1;
+    const moveIndex = row.moves ? MOVE_TYPES.indexOf(row.moves) : -1;
+    const cells = full
+      ? featureOptionCells(name, stats, total, moveIndex >= 0 ? moveTypeCounts[moveIndex] : 0, toolpaths.travelsTime)
+      : null;
     return [
       <li key={name}>
         <button
@@ -128,12 +109,14 @@ export function Legend({
         >
           <span className="legend-swatch" style={{ background: css(optionColors.subarray(3 * id, 3 * id + 3)) }} />
           <span className="legend-label">{row.label}</span>
-          {count && (
-            <span className="legend-count">
-              {row.moves && compactCount(moveTypeCounts[MOVE_TYPES.indexOf(row.moves)])}
-            </span>
+          {cells && (
+            <>
+              <span className="legend-time">{cells.time}</span>
+              <span className="legend-percent">{cells.percent}</span>
+              <span className={cells.distance ? "legend-usage" : "legend-usage legend-count"}>{cells.usage[0]}</span>
+              <span className={cells.distance ? "legend-usage legend-count" : "legend-usage"}>{cells.usage[1]}</span>
+            </>
           )}
-          {count && name === "Travels" && times && <TimeCells time={toolpaths.travelsTime} total={total} />}
           <span className="legend-check" aria-hidden="true" />
         </button>
       </li>,
@@ -141,7 +124,6 @@ export function Legend({
   };
   const item = VIEW_TYPE_ITEMS.find(({ view: type }) => type === view.viewType);
   const featureType = view.viewType === "FeatureType";
-  const optionRows = options.flatMap((id) => optionRow(id, true));
   return (
     <>
       <div className="legend" data-testid="legend">
@@ -163,7 +145,11 @@ export function Legend({
         </label>
         {view.viewType === "ColorPrint" ? (
           <Suspense fallback={<p role="status">Loading filament legend…</p>}>
-            <FilamentRows legend={toolpaths.filamentLegend} />
+            <FilamentRows legend={toolpaths.filamentLegend} estimation={toolpaths.estimation} />
+            <div className="legend-header legend-options-header" aria-hidden="true">
+              <span>Options</span>
+            </div>
+            <ul className="legend-list legend-options">{options.flatMap((id) => optionRow(id, false))}</ul>
           </Suspense>
         ) : view.viewType === "Summary" ? (
           <SummaryRows estimation={toolpaths.estimation} />
@@ -176,16 +162,16 @@ export function Legend({
           </>
         ) : (
           <>
-            {times && (
-              <div className="legend-header" aria-hidden="true">
-                <span>Line Type</span>
-                <span>Time</span>
-                <span>%</span>
-              </div>
-            )}
-            <ul className={times ? "legend-list legend-roles legend-metrics" : "legend-list legend-roles"}>
+            <div className="legend-header" aria-hidden="true">
+              <span>Line Type</span>
+              <span>Time</span>
+              <span>%</span>
+              <span>Usage</span>
+            </div>
+            <ul className="legend-list legend-roles legend-metrics">
               {Array.from(extrusionRoles, (id, index) => {
                 const hidden = (view.hiddenRoles >> id) & 1;
+                const usage = roleUsageCells(id, stats);
                 return (
                   <li key={id}>
                     <button
@@ -198,20 +184,16 @@ export function Legend({
                         style={{ background: css(roleColors.subarray(3 * id, 3 * id + 3)) }}
                       />
                       <span className="legend-label">{ROLE_LABELS[EXTRUSION_ROLES[id]]}</span>
-                      {times && <TimeCells time={extrusionRoleTimes[index]} total={total} />}
+                      <TimeCells time={extrusionRoleTimes[index]} total={total} />
+                      <span className="legend-usage">{usage[0]}</span>
+                      <span className="legend-usage">{usage[1]}</span>
+                      <span className="legend-check-slot" aria-hidden="true" />
                     </button>
                   </li>
                 );
               })}
+              {options.flatMap((id) => optionRow(id, true))}
             </ul>
-            {optionRows.length > 0 && (
-              <>
-                <div className="legend-header legend-section" aria-hidden="true">
-                  Options
-                </div>
-                <ul className="legend-list legend-options">{optionRows}</ul>
-              </>
-            )}
           </>
         )}
         <CustomGCodeRows rows={toolpaths.customGcodeOverview} />
