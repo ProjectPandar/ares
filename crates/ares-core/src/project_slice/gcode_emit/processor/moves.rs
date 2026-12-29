@@ -3,6 +3,7 @@
 //! `:5540-5605` filament change, `:5630-5718` `store_move_vertex`).
 
 pub(super) mod actual_speed;
+mod commands;
 pub(super) mod dynamics;
 mod extrusion;
 pub(super) mod insert;
@@ -12,13 +13,13 @@ pub(super) mod tags;
 
 use super::estimate::options_z::Corrector;
 use super::motion::MotionState;
-use super::motion_util::{MMMIN_TO_MMSEC, command_word, is_command, word};
+use super::motion_util::MMMIN_TO_MMSEC;
 use crate::ExtrusionRole;
 use crate::gcode_processor::printable_area::TagChange;
 use crate::gcode_processor::{CustomGCodeItem, EMoveType, GCodeProcessorResult, MoveVertex};
 use crate::options::GCodeFlavor;
 use dynamics::PreviewMachine;
-use tags::{ParsedLine, Tags};
+use tags::Tags;
 pub(super) use timing::RecordMode;
 
 const DEFAULT_TOOLPATH_WIDTH: f32 = 0.4;
@@ -88,8 +89,13 @@ pub(super) struct MoveRecorder<'a> {
     flavor: GCodeFlavor,
     /// Normal-mode machine state at the start of the current line.
     machine: PreviewMachine,
-    /// `m_pressure_advance`; upstream leaves it uninitialized (UB, not ported).
+    /// `m_pressure_advance`; `GCodeProcessor.cpp:3767 (v2.5.5)` resets it to 0.
     pressure_advance: f32,
+    bbl_printer: bool,
+    is_imex: bool,
+    manual_filament_change: bool,
+    /// `m_selected_tool`: last T command's tool number, even without a filament; -1 before any.
+    selected_tool: i32,
     /// `GCodeProcessorResult::belt_tilt_angle` (`GCodeProcessor.hpp:369-371`).
     belt_tilt_angle: f32,
     belt_z_origin: f32,
@@ -121,81 +127,6 @@ impl<'a> MoveRecorder<'a> {
 
     pub(super) const fn layer_count(&self) -> u32 {
         self.layer_id
-    }
-
-    /// Tag comments and the non-motion state commands of one input line.
-    /// `position` is the machine XYZE at the start of the line.
-    pub(super) fn line(
-        &mut self,
-        source: usize,
-        line: ParsedLine<'_>,
-        g1_line_id: usize,
-        position: [f64; 4],
-    ) {
-        if self.mode == RecordMode::StatsOnly {
-            if let Some(comment) = line.raw.strip_prefix(';') {
-                self.tag_state(source, comment, g1_line_id);
-            }
-            return;
-        }
-        let source_code = match line.raw.strip_prefix(';') {
-            Some(comment) if comment.len() > 1 && comment.starts_with(['V', 'v']) => comment,
-            Some(_) => {
-                if line.raw.len() > 2 {
-                    self.tag(source, line, g1_line_id, position);
-                }
-                return;
-            }
-            None => line.raw,
-        };
-        if self.mode != RecordMode::Full {
-            return;
-        }
-        let code = source_code.split(';').next().unwrap_or_default().trim();
-        let command = command_word(code);
-        let filament = self.filament;
-        if is_command(command, "M104") || is_command(command, "VM104") {
-            if let Some(temperature) = word(code, 'S') {
-                self.extruder_temps[filament] = temperature as f32;
-            }
-        } else if is_command(command, "M109") || is_command(command, "VM109") {
-            self.m109(code);
-        } else if is_command(command, "M106") {
-            if word(code, 'P').is_none_or(|fan| fan as f32 == 1.0) {
-                self.fan_speed =
-                    word(code, 'S').map_or(100.0, |speed| (100.0_f32 / 255.0) * speed as f32);
-            }
-        } else if is_command(command, "M107") {
-            self.fan_speed = 0.0;
-        } else if let Some(value) = dynamics::pressure_advance(command, code, line.raw, self.flavor)
-        {
-            self.pressure_advance = value;
-        }
-    }
-
-    /// `process_M109` (`GCodeProcessor.cpp:6671-6689`); `process_VM109` calls it (`:6691-6693`).
-    fn m109(&mut self, code: &str) {
-        let filament = self.filament;
-        if let Some(temperature) = word(code, 'R') {
-            let slot = match word(code, 'T') {
-                Some(tool) => self.extruder_temps.get_mut(tool as usize),
-                None => self.extruder_temps.get_mut(filament),
-            };
-            if let Some(slot) = slot {
-                *slot = temperature as f32;
-            }
-        } else if let Some(temperature) = word(code, 'S') {
-            self.extruder_temps[filament] = temperature as f32;
-        }
-    }
-
-    pub(super) fn elegoo_purge_temperature(&mut self, physical: usize, temperature: Option<f32>) {
-        if self.mode == RecordMode::Full
-            && let Some(temperature) = temperature
-            && let Some(slot) = self.extruder_temps.get_mut(physical)
-        {
-            *slot = temperature;
-        }
     }
 
     /// `process_filament_change` (`:5540-5605`) tool-change vertex.

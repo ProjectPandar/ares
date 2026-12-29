@@ -63,6 +63,7 @@ impl PrintableAreaTracker {
 
     /// `process_tags` (`GCodeProcessor.cpp:4423-4463`).
     pub(crate) fn tag(&mut self, line: &str, bbl: bool) {
+        let line = line.trim_start_matches([' ', '\t']);
         let Some(comment) = line.strip_prefix(';') else {
             return;
         };
