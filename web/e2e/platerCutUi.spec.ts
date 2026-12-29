@@ -190,3 +190,53 @@ test("Cut toolbar is disabled for a volume row and multiple selected parts", asy
   await page.keyboard.press("c");
   await expect(cutPanel(page)).toHaveCount(0);
 });
+
+test("Cut plane position, rotation and visible plane follow the frame", async ({ page }) => {
+  test.setTimeout(180_000);
+  const name = "cut-prism.3mf";
+  const bytes = new Uint8Array(readFileSync(`${PLANAR}${name}`));
+  await openApp(page);
+  await importAppFixture(page, name, bytes);
+  const row = objectRow(page);
+  await row.click();
+  await expect(row).toHaveAttribute("aria-selected", "true");
+  await openCut(page);
+  const panel = cutPanel(page);
+  const plane = async () => {
+    const raw = await page.locator("[data-cut-plane]").first().getAttribute("data-cut-plane");
+    return raw ? JSON.parse(raw) : null;
+  };
+  await expect.poll(async () => (await plane())?.visible).toBe(true);
+  const initial = (await plane())!;
+  expect(initial.center.every(Number.isFinite)).toBe(true);
+  expect(initial.rotation).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+  expect(initial.rotationDegrees).toEqual([0, 0, 0]);
+  expect(initial.planeRadius).toBeGreaterThan(0);
+  const initialZ = initial.center[2];
+
+  await panel.getByLabel("Cut position", { exact: true }).fill(String(initialZ + 1));
+  await expect.poll(async () => (await plane())?.center[2]).toBe(initialZ + 1);
+  await panel.getByLabel("Cut rotation X", { exact: true }).fill("30");
+  await expect.poll(async () => (await plane())?.rotationDegrees[0]).toBe(30);
+  const rotated = (await plane())!;
+  expect(rotated.rotation).not.toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+  expect(Math.hypot(rotated.rotation[6], rotated.rotation[7], rotated.rotation[8])).toBeCloseTo(1, 6);
+
+  await panel.getByRole("button", { name: "Reset cutting plane", exact: true }).click();
+  await expect.poll(async () => (await plane())?.rotationDegrees[0]).toBe(0);
+  const reset = (await plane())!;
+  expect(reset.center).toEqual(initial.center);
+  expect(reset.rotation).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await plane())?.rotationDegrees[0]).toBe(30);
+  await page.keyboard.press("ControlOrMeta+y");
+  await expect.poll(async () => (await plane())?.rotationDegrees[0]).toBe(0);
+
+  await panel.getByLabel("Cut rotation X", { exact: true }).fill("20");
+  await expect.poll(async () => (await plane())?.rotationDegrees[0]).toBe(20);
+  await panel.getByRole("button", { name: "Perform cut", exact: true }).click();
+  await expect(cutPanel(page)).toHaveCount(0);
+  await expect(page.locator("[data-cut-plane]")).toHaveCount(0);
+  await expect.poll(async () => (await uiProbe(page)).objects.length).toBe(2);
+});

@@ -7,6 +7,8 @@ use ares_core::{ConfigOverrides, PlaterSession, ProjectVolumeType, paint_summary
 
 #[path = "plater_cut/keep_paint.rs"]
 mod keep_paint;
+#[path = "plater_cut/plane.rs"]
+mod plane;
 
 use super::super::plater_archive::rewrite_archive;
 use super::assert_oracle_like_native;
