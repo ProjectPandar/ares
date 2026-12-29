@@ -248,20 +248,26 @@ pub(crate) fn instance_convex_hull_bbox(
         .iter()
         .filter(|volume| volume.volume_type() == super::ProjectVolumeType::ModelPart)
     {
-        let Some(hull) = volume.mesh().convex_hull_3d() else {
-            continue;
-        };
-        for vertex in &hull.vertices {
-            let point = instance.transform_point(volume.transform().transform_point(Point3d::new(
-                f64::from(vertex[0]),
-                f64::from(vertex[1]),
-                f64::from(vertex[2]),
-            )));
+        let matrix = instance.then(volume.transform());
+        let mut add = |point: Point3d| {
             if any {
                 merge_bbox_point(&mut bounds.0, &mut bounds.1, point);
             } else {
                 bounds = ([point.x, point.y, point.z], [point.x, point.y, point.z]);
                 any = true;
+            }
+        };
+        if let Some(hull) = volume.mesh().convex_hull_3d() {
+            for vertex in &hull.vertices {
+                add(matrix.transform_point(Point3d::new(
+                    f64::from(vertex[0]),
+                    f64::from(vertex[1]),
+                    f64::from(vertex[2]),
+                )));
+            }
+        } else {
+            for vertex in volume.mesh().vertices() {
+                add(matrix.transform_point(*vertex));
             }
         }
     }
