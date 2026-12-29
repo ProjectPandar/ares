@@ -21,6 +21,7 @@ import { PlaterToolbar } from "./PlaterToolbar";
 import { ViewCube } from "./ViewCube";
 import type { Viewport } from "./Viewport";
 import { useColorPainting } from "./useColorPainting";
+import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
 
@@ -90,6 +91,8 @@ export function ViewportView({
   const [active, setActive] = useState<ViewPreset | null>("plate");
   // The open gizmo (GLGizmosManager::m_current), none at first.
   const [gizmo, setGizmo] = useState<GizmoMode | null>(null);
+  const gizmoRef = useRef<GizmoMode | null>(gizmo);
+  const previousGizmoRef = useRef<GizmoMode | null>(null);
   const gizmoOpen = useRef(false);
   const [menu, setMenu] = useState<{ objectId: number; volume?: number; at: [number, number] } | null>(null);
   const [copies, setCopies] = useState<number | null>(null);
@@ -206,6 +209,22 @@ export function ViewportView({
   // `theme` switches the CSS variables that themeColors() reads.
   // oxlint-disable-next-line react/exhaustive-effect-dependencies
   useEffect(() => viewport?.setColors(themeColors()), [viewport, theme]);
+  useEffect(() => {
+    if (!shown) return;
+    return registerGizmoRestorer((next) => {
+      const target = next as GizmoMode | null;
+      if (target === gizmoRef.current) return false;
+      gizmoRef.current = target;
+      setGizmo(target);
+      return true;
+    });
+  }, [shown]);
+  useEffect(() => {
+    gizmoRef.current = gizmo;
+    if (!shown) return;
+    setOpenGizmo(gizmo, previousGizmoRef.current);
+    previousGizmoRef.current = gizmo;
+  }, [gizmo, shown]);
   useColorPainting(viewport, scene);
 
   // The Preview canvas draws the current plate only (GLCanvas3D::_render: `only_current` off the View3D canvas).
