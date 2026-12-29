@@ -50,6 +50,10 @@ impl MeshPreparation {
 }
 
 impl ProjectVolume {
+    pub(crate) fn mesh_stat_reset(&self) -> bool {
+        self.mesh_stat_reset
+    }
+
     pub(crate) fn replace_mesh(&mut self, mesh: ProjectMesh) {
         let geometry = mesh.geometry.clone();
         self.mesh = mesh;

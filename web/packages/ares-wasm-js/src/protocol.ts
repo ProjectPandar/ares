@@ -22,6 +22,7 @@ import type { ExtruderSwitchRequest } from "./extruderSwitch.js";
 import type { NozzleCountRequest } from "./nozzleCount.js";
 import type { PlaterProjectOptionRequest } from "./purgeMode.js";
 import type { PlaterAlignEdit } from "./alignProtocol.js";
+import type { PlaterApplySimplifiedMeshRequest } from "./simplifyProtocol.js";
 type Vec3 = [number, number, number];
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
@@ -267,16 +268,7 @@ export type WorkerRequest =
       options: string;
     }
   | { id: number; kind: "platerScene"; sessionId: number }
-  | {
-      id: number;
-      kind: "platerApplySimplifiedMesh";
-      sessionId: number;
-      object: number;
-      volume: number;
-      vertices: Float32Array;
-      indices: Uint32Array;
-      keepPainting: boolean;
-    }
+  | PlaterApplySimplifiedMeshRequest
   | { id: number; kind: "platerLayOnFacePlanes"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
   | { id: number; kind: "platerPlateTicks"; sessionId: number; plate: number }
