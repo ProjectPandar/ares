@@ -15,7 +15,7 @@ use crate::{
 
 const PROJECT: &str = "interface-shells/two-region-prism.3mf";
 const MODEL: &str = "cube10.stl";
-const MISSES: &str = "operator():3062, can not get printer_extruder_variant or printer_extruder_id from new config\noperator():3062, can not get print_extruder_variant or print_extruder_id from new config\n";
+const MISSES: &str = "operator():3100, can not get printer_extruder_variant or printer_extruder_id from new config\noperator():3100, can not get print_extruder_variant or print_extruder_id from new config\n";
 const VENDOR: &str = "find_preset_vendor Could not find vendor for preset Creality Generic PLA\n";
 const SMALL_BED: &str = "--printable-area=0x0,5x0,5x5,0x5";
 
