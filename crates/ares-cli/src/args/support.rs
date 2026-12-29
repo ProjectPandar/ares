@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use clap::builder::{OsStringValueParser, TypedValueParser};
 
 pub(super) fn no_action_exit() -> ! {
-    eprintln!("Neither DISPLAY nor WAYLAND_DISPLAY set, GUI mode not available.\n");
+    eprintln!("Neither DISPLAY nor a Wayland socket found, GUI mode not available.\n");
     super::print_help();
     std::process::exit(1);
 }

@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 mod checks;
 mod masked;
@@ -6,7 +6,10 @@ mod preflight;
 mod report;
 use checks::{precheck_inputs_supported, with_last_slice};
 use masked::Masked;
-use report::{write_deferred_slice_success, write_success};
+use report::{
+    conflict_failure, invalid, is_saved_3mf, report_path, write_deferred_slice_success,
+    write_success,
+};
 
 use crate::{
     args::{Action, DirectSliceArgs},
@@ -14,57 +17,6 @@ use crate::{
     first_3mf::Admission,
     positional_warnings::PositionalWarnings,
 };
-
-fn report_path(args: &DirectSliceArgs) -> PathBuf {
-    args.outputdir
-        .as_deref()
-        .unwrap_or(Path::new("."))
-        .join("result.json")
-}
-
-fn invalid(args: &DirectSliceArgs, detail: String) -> CliFailure {
-    let report = report_path(args);
-    #[cfg(not(target_os = "linux"))]
-    let _ = &report;
-    CliFailure::invalid_parameters(
-        #[cfg(target_os = "linux")]
-        &report,
-        detail,
-    )
-}
-
-fn conflict_failure(
-    args: &mut DirectSliceArgs,
-    admission: &Admission,
-    outcome: Option<&SliceOutcome>,
-    warnings: &mut PositionalWarnings,
-) -> CliFailure {
-    if let Some(outcome) = outcome {
-        CliFailure::slicedata_conflict_after_slice(
-            #[cfg(target_os = "linux")]
-            &report_path(args),
-            outcome,
-        )
-    } else {
-        let report = report_path(args);
-        let (upward, downward) = if is_saved_3mf(args) {
-            preflight::saved_conflict_reports(args, admission, &report, warnings)
-        } else {
-            (Vec::new(), Vec::new())
-        };
-        invalid(args, String::new())
-            .with_upward_report(upward)
-            .with_downward_report(downward)
-    }
-}
-
-fn is_saved_3mf(args: &DirectSliceArgs) -> bool {
-    args.inputs.first().is_some_and(|input| {
-        input
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
-    })
-}
 
 async fn slice_action(
     args: &mut DirectSliceArgs,
@@ -374,7 +326,7 @@ pub(super) async fn run(
         && direct.load_assemble_list.is_none()
         && !direct.project_actions.downward_check
     {
-        eprintln!("Neither DISPLAY nor WAYLAND_DISPLAY set, GUI mode not available.\n");
+        eprintln!("Neither DISPLAY nor a Wayland socket found, GUI mode not available.\n");
         crate::args::print_help();
         std::process::exit(1);
     }
