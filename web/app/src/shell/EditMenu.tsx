@@ -1,23 +1,14 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useRef, useState } from "react";
+import { canCloneObjects, canDeleteSelection, deleteSelection, selectedInstanceKeys } from "../state/clipboard";
 import {
-  canCloneObjects,
-  canCopyObjects,
-  canDeleteSelection,
-  canPasteClipboard,
-  copyObjects,
-  cutObjects,
-  deleteSelection,
-  pasteClipboard,
-  selectedInstanceKeys,
-} from "../state/clipboard";
-import {
-  canCopyLayerRanges,
-  canPasteLayerRanges,
-  copyLayerRanges,
-  deleteLayerRangeSelection,
-  pasteLayerRanges,
-} from "../state/layerRanges";
+  canCopySelection,
+  canPasteSelection,
+  copySelection,
+  cutSelection,
+  pasteSelection,
+} from "../state/clipboardActions";
+import { deleteLayerRangeSelection } from "../state/layerRanges";
 import { deleteAllObjects } from "../state/plates";
 import { useApp } from "../state/store";
 import { canRedo, canUndo, redo, undo } from "../state/undoRedo";
@@ -74,24 +65,9 @@ function EditMenuRows({ onClose }: { onClose: () => void }) {
     one("Undo", () => void undo(), prepare && canUndo(), "Z"),
     one("Redo", () => void redo(), prepare && canRedo(), "Y"),
     "-",
-    one(
-      "Cut",
-      () => void (state.layerRangeSelection ? copyLayerRanges() : cutObjects()),
-      prepare && (state.layerRangeSelection ? canCopyLayerRanges() : canCopyObjects(state)),
-      "X",
-    ),
-    one(
-      "Copy",
-      () => void (state.layerRangeSelection ? copyLayerRanges() : copyObjects()),
-      prepare && (state.layerRangeSelection ? canCopyLayerRanges() : canCopyObjects(state)),
-      "C",
-    ),
-    one(
-      "Paste",
-      () => void (state.layerRangeSelection ? pasteLayerRanges() : pasteClipboard()),
-      prepare && (state.layerRangeSelection ? canPasteLayerRanges() : canPasteClipboard(state)),
-      "V",
-    ),
+    one("Cut", () => void cutSelection(), prepare && canCopySelection(state), "X"),
+    one("Copy", () => void copySelection(), prepare && canCopySelection(state), "C"),
+    one("Paste", () => void pasteSelection(), prepare && canPasteSelection(state), "V"),
     one(
       "Delete Selected",
       () => void (state.layerRangeSelection ? deleteLayerRangeSelection() : deleteSelection()),

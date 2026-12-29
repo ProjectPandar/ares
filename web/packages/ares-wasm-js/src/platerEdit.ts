@@ -53,13 +53,11 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
     case "layersEditing":
       return session.layersEditing(edit.object);
     case "editLayerRangeBounds":
-      return session.editLayerRangeBounds(edit.object, edit.oldMin, edit.oldMax, edit.newMin, edit.newMax);
-    case "editLayerRangeMin":
-      return session.editLayerRangeMin(edit.object, edit.oldMin, edit.oldMax, edit.minZ);
-    case "editLayerRangeMax":
-      return session.editLayerRangeMax(edit.object, edit.oldMin, edit.oldMax, edit.maxZ);
-    case "editLayerRangeHeight":
-      return session.editLayerRangeHeight(edit.object, edit.minZ, edit.maxZ, edit.layerHeight);
+      return session.editLayerRangeBounds(
+        edit.object,
+        JSON.stringify([edit.oldMin, edit.oldMax]),
+        JSON.stringify([edit.newMin, edit.newMax]),
+      );
     case "addLayerRangeAfterCurrent":
       return session.addLayerRangeAfterCurrent(edit.object, edit.minZ, edit.maxZ);
     case "deleteLayerRange":
@@ -67,7 +65,7 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
     case "deleteAllLayerRanges":
       return session.deleteAllLayerRanges(edit.object);
     case "setLayerRangeOption":
-      return session.setLayerRangeOption(edit.object, edit.minZ, edit.maxZ, edit.key, edit.value);
+      return session.setLayerRangeOption(edit.object, JSON.stringify([edit.minZ, edit.maxZ]), edit.key, edit.value);
     case "resetLayerRangeOptions":
       return session.resetLayerRangeOptions(edit.object, edit.minZ, edit.maxZ);
     case "copyLayerRanges":

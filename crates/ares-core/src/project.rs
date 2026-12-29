@@ -83,7 +83,10 @@ pub use import::{
     LoadStrategy, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin,
     import_three_mf,
 };
-pub use layer_config_ranges::{LayerConfigRange, edit::parse_layer_range_bound};
+pub use layer_config_ranges::{
+    LayerConfigRange,
+    edit::{LayerRangeBoundSide, edit_layer_range_bound, parse_layer_range_bound},
+};
 pub fn is_bbl_family_3mf_input(input: &[u8]) -> bool {
     load::is_bbl_family_archive(input).unwrap_or(false)
 }

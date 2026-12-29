@@ -1,5 +1,5 @@
 import type { SceneObject } from "@ares-slicer/wasm";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   type LayerRangeSelection,
   addLayerRangeAfterCurrent,
@@ -9,25 +9,12 @@ import {
 } from "../state/layerRanges";
 import { useApp } from "../state/store";
 
-const EPSILON = 1e-4;
-
 function formatNumber(value: number) {
   const text = value.toFixed(4).replace(/\.?0+$/, "");
   return text === "-0" ? "0" : text;
 }
 
-function changedRange(
-  range: { min: number; max: number },
-  side: "min" | "max",
-  value: number,
-): { min: number; max: number } | null {
-  if (side === "min") {
-    if (Math.abs(value - range.min) < EPSILON) return null;
-    return { min: value, max: value < range.max ? range.max : value + 0.5 };
-  }
-  if (Math.abs(value - range.max) < EPSILON || range.min > value) return null;
-  return { min: range.min, max: value };
-}
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function ObjectLayersPanel() {
   const scene = useApp((state) => state.scene);
@@ -42,6 +29,9 @@ export function ObjectLayersPanel() {
 function ObjectLayersContent({ object, selection }: { object: SceneObject; selection: LayerRangeSelection }) {
   const slicing = useApp((state) => state.slice.status === "slicing");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const draftsRef = useRef<Record<string, string>>({});
+  const pending = useRef<Promise<void>>(Promise.resolve());
+  const remap = useRef(new Map<string, { minZ: number; maxZ: number }>());
   const [error, setError] = useState<string | null>(null);
   const ranges = object.layerConfigRanges ?? [];
   const visible =
@@ -51,19 +41,25 @@ function ObjectLayersContent({ object, selection }: { object: SceneObject; selec
   if (visible.length === 0) return null;
 
   const key = (range: { minZ: number; maxZ: number }, side: "min" | "max") => `${range.minZ}:${range.maxZ}:${side}`;
-  const clearDraft = (fieldKey: string) =>
-    setDrafts((current) => {
-      const next = { ...current };
-      delete next[fieldKey];
-      return next;
-    });
+  const setDraft = (fieldKey: string, text: string | undefined) => {
+    if (text === undefined) delete draftsRef.current[fieldKey];
+    else draftsRef.current[fieldKey] = text;
+    setDrafts({ ...draftsRef.current });
+  };
+  const enqueue = (task: Promise<void>) => {
+    pending.current = pending.current.then(
+      () => task,
+      () => task,
+    );
+    return task;
+  };
   const commit = async (
     range: { minZ: number; maxZ: number },
     side: "min" | "max",
     text: string,
     dontUpdateUi: boolean,
+    fieldKey = key(range, side),
   ) => {
-    const fieldKey = key(range, side);
     const plater = useApp.getState().plater;
     if (!plater) return range;
     let value: number;
@@ -71,25 +67,57 @@ function ObjectLayersContent({ object, selection }: { object: SceneObject; selec
       value = await plater.parseLayerRangeBound(text);
     } catch {
       setError("Invalid numeric.");
-      clearDraft(fieldKey);
+      setDraft(fieldKey, undefined);
       return range;
     }
-    setError(null);
-    const next = changedRange({ min: range.minZ, max: range.maxZ }, side, value);
-    if (next) await editLayerRangeBound(object.id, { min: range.minZ, max: range.maxZ }, side, value, dontUpdateUi);
-    clearDraft(fieldKey);
-    return next ? { minZ: next.min, maxZ: next.max } : range;
+    try {
+      const next = await editLayerRangeBound(
+        object.id,
+        { min: range.minZ, max: range.maxZ },
+        side,
+        value,
+        dontUpdateUi,
+      );
+      if (draftsRef.current[fieldKey] === text) setDraft(fieldKey, undefined);
+      return next ? { minZ: next.min, maxZ: next.max } : range;
+    } catch (failure) {
+      setError(errorText(failure));
+      setDraft(fieldKey, undefined);
+      return range;
+    }
   };
-  const flush = async (range: { minZ: number; maxZ: number }) => {
-    let current = range;
+  const startCommit = (
+    range: { minZ: number; maxZ: number },
+    side: "min" | "max",
+    text: string,
+    dontUpdateUi: boolean,
+  ) => {
+    setError(null);
+    return enqueue(commit(range, side, text, dontUpdateUi).then(() => undefined));
+  };
+  const flush = async (range: { minZ: number; maxZ: number }, initial = range) => {
+    await pending.current;
+    let current = initial;
     for (const side of ["min", "max"] as const) {
       const fieldKey = key(range, side);
-      const draft = drafts[fieldKey];
-      if (draft !== undefined && draft !== formatNumber(side === "min" ? range.minZ : range.maxZ)) {
-        current = await commit(current, side, draft, true);
+      const draft = draftsRef.current[fieldKey];
+      const value = side === "min" ? current.minZ : current.maxZ;
+      if (draft !== undefined && draft !== formatNumber(value)) {
+        current = await commit(current, side, draft, true, fieldKey);
       }
     }
     return current;
+  };
+  const action = (run: () => Promise<void>) => {
+    void (async () => {
+      setError(null);
+      try {
+        await pending.current;
+        await run();
+      } catch (failure) {
+        setError(errorText(failure));
+      }
+    })();
   };
   const field = (range: { minZ: number; maxZ: number }, side: "min" | "max") => {
     const fieldKey = key(range, side);
@@ -103,19 +131,17 @@ function ObjectLayersContent({ object, selection }: { object: SceneObject; selec
         inputMode="decimal"
         value={draft ?? original}
         disabled={slicing}
-        onChange={(event) => setDrafts((previous) => ({ ...previous, [fieldKey]: event.target.value }))}
+        onChange={(event) => setDraft(fieldKey, event.target.value)}
         onFocus={() => focusLayerRangeEditor(side)}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             event.preventDefault();
-            const text = event.currentTarget.value;
-            void commit(range, side, text, false).catch(() => undefined);
+            void startCommit(range, side, event.currentTarget.value, false);
           }
         }}
         onBlur={(event) => {
-          if ((event.relatedTarget as HTMLElement | null)?.closest?.("[data-range-button]")) return;
-          const text = event.currentTarget.value;
-          void commit(range, side, text, false).catch(() => undefined);
+          const dontUpdateUi = Boolean((event.relatedTarget as HTMLElement | null)?.closest?.("[data-range-button]"));
+          void startCommit(range, side, event.currentTarget.value, dontUpdateUi);
         }}
       />
     );
@@ -149,16 +175,13 @@ function ObjectLayersContent({ object, selection }: { object: SceneObject; selec
                 aria-label="Remove height range"
                 title="Remove height range"
                 disabled={slicing}
-                onClick={() => {
-                  void (async () => {
-                    const current = await flush(range);
-                    if (current.minZ !== range.minZ || current.maxZ !== range.maxZ) {
-                      await removeLayerRange(object.id, { min: current.minZ, max: current.maxZ });
-                    } else {
-                      await removeLayerRange(object.id, { min: range.minZ, max: range.maxZ });
-                    }
-                  })();
-                }}
+                onClick={() =>
+                  action(async () => {
+                    const target = remap.current.get(`${range.minZ}:${range.maxZ}`) ?? range;
+                    const current = await flush(range, target);
+                    await removeLayerRange(object.id, { min: current.minZ, max: current.maxZ });
+                  })
+                }
               >
                 −
               </button>
@@ -170,12 +193,13 @@ function ObjectLayersContent({ object, selection }: { object: SceneObject; selec
                 aria-label="Add height range"
                 title="Add height range"
                 disabled={slicing}
-                onClick={() => {
-                  void (async () => {
-                    const current = await flush(range);
+                onClick={() =>
+                  action(async () => {
+                    const target = remap.current.get(`${range.minZ}:${range.maxZ}`) ?? range;
+                    const current = await flush(range, target);
                     await addLayerRangeAfterCurrent(object.id, { min: current.minZ, max: current.maxZ });
-                  })();
-                }}
+                  })
+                }
               >
                 +
               </button>

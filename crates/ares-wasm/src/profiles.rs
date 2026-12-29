@@ -247,5 +247,6 @@ pub fn placement_scene(
     ))
     .map_err(|error| JsValue::from_str(&error))?
     .map_err(|error| JsValue::from_str(&error.to_string()))?;
-    Ok(crate::scene::project_scene_data(&project))
+    crate::scene::project_scene_data(&project)
+        .map_err(|error| JsValue::from_str(&error.to_string()))
 }

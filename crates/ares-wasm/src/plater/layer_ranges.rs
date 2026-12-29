@@ -4,6 +4,7 @@ use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
 use super::{PlaterSession, js_error};
+use ares_core::{LayerConfigRange, LayerRangeBoundSide, SliceError};
 
 /// `LayerRangeEditor::get_value` (GUI_ObjectLayers.cpp:454-475).
 #[wasm_bindgen(js_name = parseLayerRangeBound)]
@@ -21,13 +22,23 @@ pub(crate) struct LayerRangeJson {
 }
 
 impl LayerRangeJson {
-    pub(crate) fn from_range(range: &ares_core::LayerConfigRange) -> Self {
-        Self {
+    pub(crate) fn from_range(range: &LayerConfigRange) -> Result<Self, SliceError> {
+        Ok(Self {
             min_z: range.min_z(),
             max_z: range.max_z(),
-            options: range.option_tokens().unwrap_or_default(),
-        }
+            options: range.option_tokens()?,
+        })
     }
+}
+
+pub(crate) fn ranges_json(ranges: &[LayerConfigRange]) -> Result<Vec<LayerRangeJson>, SliceError> {
+    ranges.iter().map(LayerRangeJson::from_range).collect()
+}
+
+fn parse_range_json(json: &str) -> Result<(f64, f64), JsValue> {
+    let pair: [f64; 2] = serde_json::from_str(json)
+        .map_err(|error| JsValue::from_str(&format!("invalid height range: {error}")))?;
+    Ok((pair[0], pair[1]))
 }
 
 fn parse_ranges(ranges_json: Option<String>) -> Result<Option<Vec<(f64, f64)>>, JsValue> {
@@ -41,6 +52,25 @@ fn parse_ranges(ranges_json: Option<String>) -> Result<Option<Vec<(f64, f64)>>, 
     ))
 }
 
+/// `GUI_ObjectLayers.cpp:110-158` bounds rule: `(range, side, value) -> new range` or nothing.
+#[wasm_bindgen(js_name = layerRangeBoundEdit)]
+pub fn layer_range_bound_edit(
+    old_min: f64,
+    old_max: f64,
+    side: &str,
+    value: f64,
+) -> Result<Option<String>, JsValue> {
+    let side = match side {
+        "min" => LayerRangeBoundSide::Min,
+        "max" => LayerRangeBoundSide::Max,
+        other => return Err(JsValue::from_str(&format!("unknown range side {other}"))),
+    };
+    Ok(
+        ares_core::edit_layer_range_bound((old_min, old_max), side, value)
+            .map(|(min, max)| format!("[{min},{max}]")),
+    )
+}
+
 #[wasm_bindgen]
 impl PlaterSession {
     /// `ObjectList::layers_editing`: inserts the first `{0, 2}` range when there is none.
@@ -50,60 +80,30 @@ impl PlaterSession {
     }
 
     /// `ObjectList::edit_layer_range(range, new_range, dont_update_ui)`.
-    #[allow(clippy::too_many_arguments)]
     #[wasm_bindgen(js_name = editLayerRangeBounds)]
     pub fn edit_layer_range_bounds(
         &mut self,
         object: usize,
-        old_min: f64,
-        old_max: f64,
-        new_min: f64,
-        new_max: f64,
+        old_range: String,
+        new_range: String,
     ) -> Result<bool, JsValue> {
+        let old = parse_range_json(&old_range)?;
+        let new = parse_range_json(&new_range)?;
         self.session
-            .edit_layer_range_bounds(object, (old_min, old_max), (new_min, new_max))
+            .edit_layer_range_bounds(object, old, new)
             .map_err(js_error)
     }
 
-    /// `ObjectLayers::create_layer` Min Z callback.
-    #[wasm_bindgen(js_name = editLayerRangeMin)]
-    pub fn edit_layer_range_min(
-        &mut self,
-        object: usize,
-        old_min: f64,
-        old_max: f64,
-        min_z: f64,
-    ) -> Result<bool, JsValue> {
-        self.session
-            .edit_layer_range_min(object, (old_min, old_max), min_z)
-            .map_err(js_error)
-    }
-
-    /// `ObjectLayers::create_layer` Max Z callback.
-    #[wasm_bindgen(js_name = editLayerRangeMax)]
-    pub fn edit_layer_range_max(
-        &mut self,
-        object: usize,
-        old_min: f64,
-        old_max: f64,
-        max_z: f64,
-    ) -> Result<bool, JsValue> {
-        self.session
-            .edit_layer_range_max(object, (old_min, old_max), max_z)
-            .map_err(js_error)
-    }
-
-    /// `ObjectList::edit_layer_range(range, layer_height)`.
-    #[wasm_bindgen(js_name = editLayerRangeHeight)]
-    pub fn edit_layer_range_height(
-        &mut self,
+    /// `ObjectList::can_add_new_range_after_current`: whether adding would change the ranges.
+    #[wasm_bindgen(js_name = canAddLayerRangeAfterCurrent)]
+    pub fn can_add_layer_range_after_current(
+        &self,
         object: usize,
         min_z: f64,
         max_z: f64,
-        layer_height: f64,
     ) -> Result<bool, JsValue> {
         self.session
-            .edit_layer_range_height(object, (min_z, max_z), layer_height)
+            .can_add_layer_range_after_current(object, (min_z, max_z))
             .map_err(js_error)
     }
 
@@ -142,18 +142,17 @@ impl PlaterSession {
     }
 
     /// `TabPrintModel::on_value_change` for one range option; `value` absent reverts it.
-    #[allow(clippy::too_many_arguments)]
     #[wasm_bindgen(js_name = setLayerRangeOption)]
     pub fn set_layer_range_option(
         &mut self,
         object: usize,
-        min_z: f64,
-        max_z: f64,
+        range: String,
         key: &str,
         value: Option<String>,
     ) -> Result<(), JsValue> {
+        let range = parse_range_json(&range)?;
         self.session
-            .set_layer_range_option(object, (min_z, max_z), key, value.as_deref())
+            .set_layer_range_option(object, range, key, value.as_deref())
             .map_err(js_error)
     }
 

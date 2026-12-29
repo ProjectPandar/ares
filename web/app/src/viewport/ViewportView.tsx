@@ -102,8 +102,16 @@ export function ViewportView({
   const coordinates = useApp((state) => state.coordinates);
   const layerHeightOverlay = useApp((state) => state.layerHeightOverlay);
   const layerRangeHint = useApp((state) => state.layerRangeHint);
+  const gizmoReset = useApp((state) => state.gizmoReset);
   const currentPlate = useApp((state) => state.currentPlate);
   const plater = useApp((state) => state.plater);
+  // Selecting a range row or focusing Min/Max calls GLCanvas3D::handle_layers_data_focus_event,
+  // which resets all gizmo states (GLCanvas3D.cpp:6250-6256).
+  const [seenGizmoReset, setSeenGizmoReset] = useState(gizmoReset);
+  if (seenGizmoReset !== gizmoReset) {
+    setSeenGizmoReset(gizmoReset);
+    setGizmo(null);
+  }
   // GLCanvas3D::deselect_all closes the open gizmo (GLCanvas3D.cpp:3063-3071), and so does switching
   // to Preview (gizmos.reset_all_states, Plater.cpp:12789-12793).
   if (gizmo && (selected === null || !shown)) setGizmo(null);

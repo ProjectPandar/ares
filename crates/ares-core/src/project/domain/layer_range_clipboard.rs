@@ -21,10 +21,8 @@ impl Project {
             .get(object)
             .ok_or_else(|| SliceError::InvalidInput(format!("no object {object}")))?;
         let Some(selected) = selected else {
-            if !object_item.layer_config_ranges.is_empty() {
-                clipboard.clear();
-                clipboard.extend(object_item.layer_config_ranges.iter().cloned());
-            }
+            clipboard.clear();
+            clipboard.extend(object_item.layer_config_ranges.iter().cloned());
             return Ok(());
         };
         for range in selected {
