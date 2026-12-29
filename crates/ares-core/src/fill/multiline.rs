@@ -134,6 +134,7 @@ fn fill_surface_with_overlap_removal(
             .ok_or(ClipperError::CoordinateOutOfRange)?;
         remove_overlapped(&mut lines, line_width);
     }
+    let lines = super::join_close_ends::join_cut_outlines(lines, params.multiline, scale);
     let bbox = BoundingBox::from_expolygon(surface)
         .expect("the multiline fill surface contour must be nonempty");
     connect_infill_polygons(

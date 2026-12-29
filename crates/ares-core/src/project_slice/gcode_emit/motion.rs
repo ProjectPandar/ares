@@ -226,6 +226,9 @@ fn emit_variable_width_entity(
                 geometry,
             },
         ),
+        GapFillEntity::MultiPath(paths) => {
+            perimeter::multi_path::emit(output, paths, geometry, state)
+        }
         GapFillEntity::Loop(paths) => {
             // `variable_width` (VariableWidth.cpp:224-227) closes up loop
             // entities; `GCode::extrude_loop` then splits them at the point

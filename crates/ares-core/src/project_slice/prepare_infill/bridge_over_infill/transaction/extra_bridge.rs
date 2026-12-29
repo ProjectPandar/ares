@@ -1,8 +1,9 @@
 use crate::{
     FloatOrPercent, ObjectOptions, ProcessExtraBridgeLayer, RegionOptions, SliceError,
     geometry::{
-        ClipperError, CoordinateScale, ExPolygon, JoinType, difference_ex_with_safety_offset,
-        intersection_ex_with_safety_offset, offset_expolygons, union_safety_offset_expolygons,
+        ClipperError, CoordinateScale, ExPolygon, JoinType, difference_ex,
+        difference_ex_with_safety_offset, intersection_ex, intersection_ex_with_safety_offset,
+        offset_expolygons, union_expolygons, union_safety_offset_expolygons,
     },
     print::nozzle_diameters::NozzleDiameters,
     project_slice::{
@@ -85,7 +86,12 @@ pub(super) fn prepare(predecessor: &mut PreparedPostExternalSurfaces) -> Result<
             flow_context.as_ref(),
             dims,
         )?;
-        apply(&mut horizontal.objects[object_index].records, &caches, dims)?;
+        apply(
+            &mut horizontal.objects[object_index].records,
+            &caches,
+            dims,
+            scale,
+        )?;
     }
     Ok(())
 }
@@ -168,6 +174,7 @@ fn apply(
     records: &mut [Option<PreparedSurfaceTypeRecord>],
     caches: &[Option<Cache>],
     (layer_count, region_count): (usize, usize),
+    scale: CoordinateScale,
 ) -> Result<(), SliceError> {
     for (layer_index, cache) in caches.iter().enumerate() {
         let Some(cache) = cache else {
@@ -179,8 +186,12 @@ fn apply(
             let Some(upper) = &mut records[slot] else {
                 continue;
             };
-            upper.fill_surfaces =
-                rewrite_surfaces(std::mem::take(&mut upper.fill_surfaces), &union, cache)?;
+            upper.fill_surfaces = rewrite_surfaces(
+                std::mem::take(&mut upper.fill_surfaces),
+                &union,
+                cache,
+                scale,
+            )?;
         }
     }
     Ok(())
@@ -190,6 +201,7 @@ fn rewrite_surfaces(
     surfaces: Vec<RegionSurface>,
     bridge_union: &[ExPolygon],
     cache: &Cache,
+    scale: CoordinateScale,
 ) -> Result<Vec<RegionSurface>, SliceError> {
     let (mut keep_surfaces, internals): (Vec<_>, Vec<_>) = surfaces.into_iter().partition(|s| {
         !matches!(
@@ -199,8 +211,9 @@ fn rewrite_surfaces(
     });
     let mut next_new_surfaces = Vec::new();
     for surface in internals {
+        let is_solid = surface.as_parts().0 == RegionSurfaceKind::InternalSolid;
         let expolygon = surface.as_parts().1;
-        let overlap =
+        let mut overlap =
             intersection_ex_with_safety_offset(std::slice::from_ref(expolygon), bridge_union)
                 .and_then(|overlap| shrink_then_expand(&overlap, cache.offset))
                 .map_err(geometry_error)?;
@@ -208,16 +221,32 @@ fn rewrite_surfaces(
             keep_surfaces.push(surface);
             continue;
         }
+        let leftover =
+            difference_ex_with_safety_offset(std::slice::from_ref(expolygon), bridge_union)
+                .and_then(|leftover| shrink_then_expand(&leftover, cache.offset))
+                .map_err(geometry_error)?;
+        if is_solid {
+            let scaled_epsilon = scale.scaled_delta(1e-4);
+            let bridge_grown = offset_expolygons(
+                &overlap,
+                (2.0 * scaled_epsilon) as f32,
+                JoinType::Miter,
+                3.0,
+            )
+            .map_err(geometry_error)?;
+            let min_contact = 0.5 * f64::from(cache.offset) * 2.0 * scaled_epsilon;
+            let without_overlap =
+                difference_ex(std::slice::from_ref(expolygon), &overlap).map_err(geometry_error)?;
+            let candidates = difference_ex(&without_overlap, &leftover).map_err(geometry_error)?;
+            overlap.extend(contacting_pieces(candidates, &bridge_grown, min_contact)?);
+            overlap = union_expolygons(&overlap, &[]).map_err(geometry_error)?;
+        }
         next_new_surfaces.extend(overlap.into_iter().map(|expolygon| {
             let mut bridge = surface.clone_with_expolygon(expolygon);
             bridge.retag(RegionSurfaceKind::InternalBridge);
             bridge.set_bridge_angle(cache.angle + std::f64::consts::FRAC_PI_2);
             bridge
         }));
-        let leftover =
-            difference_ex_with_safety_offset(std::slice::from_ref(expolygon), bridge_union)
-                .and_then(|leftover| shrink_then_expand(&leftover, cache.offset))
-                .map_err(geometry_error)?;
         if !leftover.is_empty() {
             let unified = union_safety_offset_expolygons(&leftover).map_err(geometry_error)?;
             next_new_surfaces.extend(
@@ -229,4 +258,21 @@ fn rewrite_surfaces(
     }
     keep_surfaces.extend(next_new_surfaces);
     Ok(keep_surfaces)
+}
+
+fn contacting_pieces(
+    pieces: Vec<ExPolygon>,
+    bridge_grown: &[ExPolygon],
+    min_contact: f64,
+) -> Result<Vec<ExPolygon>, SliceError> {
+    let mut kept = Vec::new();
+    for piece in pieces {
+        let contact =
+            intersection_ex(std::slice::from_ref(&piece), bridge_grown).map_err(geometry_error)?;
+        let area: f64 = contact.iter().map(ExPolygon::area).sum();
+        if area > min_contact {
+            kept.push(piece);
+        }
+    }
+    Ok(kept)
 }

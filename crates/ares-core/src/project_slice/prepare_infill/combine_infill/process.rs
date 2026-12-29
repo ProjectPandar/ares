@@ -196,7 +196,9 @@ fn groups(configs: &[LayerConfig]) -> Vec<usize> {
             continue;
         }
         if current_height + config.layer_height >= config.maximum_height + EPSILON {
-            output[index - 1] = count;
+            if index > 0 {
+                output[index - 1] = count;
+            }
             current_height = 0.0;
             count = 0;
         }
