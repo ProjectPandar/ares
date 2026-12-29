@@ -36,3 +36,32 @@ with `--slice 0`, `--arrange 1 --slice 0`, and
 the log gets only the plain caught-slicing or invalid-params record, the
 stderr suffix carries the exception text, and the two-copy by-object
 arrange route exits 156 with the no-layers message.
+
+
+## Exact instance frame and offset order
+
+`Print.cpp:941-951` does not hull the instance at its world matrix. It rebuilds
+the instance frame from `rotation`, `scaling_factor` and `mirror` with XY
+translation zero (`assemble_transform({0, 0, offset.z}, ...)`; skew from a 3MF
+matrix is dropped), computes `ModelObject::convex_hull_2d` in that centred
+frame, calls `offset(hull, obj_distance, jtRound, scale_(0.1)).front()`, and
+only then translates the inflated polygon by `instance.shift -
+center_offset()`, the integer `Point::new_scale(instance offset)` truncated at
+`PrintApply.cpp:206`/`PrintObject.cpp:159,179`.
+
+Ares `sequential_clearance.rs` previously hulled with the full instance matrix
+at the final world position, so skew and world-position round joins changed the
+polygon. It now uses the same centred `instance_hull_frame` as
+`plater/arrange_job/polygon.rs::instance_arrange_polygon`, inflates that local
+hull, then translates by the truncated instance offset before intersection.
+The vertical y-overlap test consumes the bounding box of the same translated
+inflated polygon (`Print.cpp:1168-1180`); `colliding_bed_exclusion`
+(`Print.cpp:952-986`) remains independent of the hull and keeps using the
+instance transform (Ares `layered_exclusion::collision_message`).
+
+Witness: `tests/parity/sequential-clearance-skewed/witness.3mf` has two copies
+of `cube10.stl` printed by object at clearance radius 20: one at (100,100), the
+other at (131.45,100) rotated 30 degrees, non-uniformly scaled (1.3, 0.7) and
+sheared (0.8). Native accepts (exit 0); the old full-matrix/world-offset frame
+refused with exit 193 and `cube10.stl is too close to others, and collisions
+may be caused.`.
