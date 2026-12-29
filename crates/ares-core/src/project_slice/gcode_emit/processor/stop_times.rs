@@ -98,9 +98,8 @@ impl StopExport<'_> {
                 return Ok(None);
             }
             if index + 1 != self.stops.len() {
-                // The fractional formatter bypasses disable_m73 (:1242-1246, :1504).
                 self.last = to_export;
-                return Ok(Some(format!("M73 C{}\n", fraction(remaining))));
+                return Ok(emit_integer.then(|| format!("M73 C{}\n", fraction(remaining))));
             }
         }
         self.last = to_export;

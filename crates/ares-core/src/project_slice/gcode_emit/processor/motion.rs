@@ -5,8 +5,10 @@ mod config_commands;
 mod firmware;
 mod homing;
 mod klipper_config;
+mod klipper_state;
 mod parse;
 pub(super) use klipper_config::KlipperConfig;
+pub(in crate::project_slice::gcode_emit::processor) use klipper_state::klipper_restore_move;
 mod segment;
 
 mod limits;
@@ -49,6 +51,8 @@ pub(super) struct MotionState {
     pub(super) gcode_flavor: GCodeFlavor,
     pub(super) retraction: super::retraction::RetractionValues,
     pub(super) active_extruder: usize,
+    pub(super) bbl_printer: bool,
+    pub(super) klipper_states: klipper_state::States,
 }
 
 impl Default for MotionState {
@@ -85,6 +89,8 @@ impl Default for MotionState {
             processing_homing_move: false,
             retraction: Default::default(),
             active_extruder: 0,
+            bbl_printer: false,
+            klipper_states: klipper_state::States::new(),
         }
     }
 }
@@ -101,6 +107,15 @@ pub(super) struct IndexedMotion {
     pub(super) block: MotionBlock,
     /// Absolute XYZE after the move (upstream `m_end_position`).
     pub(super) end: [f64; 4],
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct SmoothArc {
+    pub(super) radius: f32,
+    pub(super) start_tangent: [f32; 3],
+    pub(super) end_tangent: [f32; 3],
+    pub(super) first_chord: bool,
+    pub(super) last_chord: bool,
 }
 
 pub(super) struct MotionBlock {
@@ -124,6 +139,7 @@ pub(super) struct MotionBlock {
     /// the upstream move classification and inserted seam vertex.
     pub(super) e_only: bool,
     pub(super) kind: MotionKind,
+    pub(super) smooth_arc: Option<SmoothArc>,
 }
 
 impl MotionState {
@@ -196,11 +212,37 @@ impl MotionState {
         // block's `g1_line_id` is its discretization position `base + index`,
         // not a compact rank over the survivors. Carry the `targets` index.
         let mut previous = [start[0], start[1], start[2], start_e];
+        let smooth = (self.bbl_printer
+            && self.gcode_flavor != crate::options::GCodeFlavor::Klipper)
+            .then(|| arc::parse_arc(command, code, start, self.position, self.units))
+            .flatten()
+            .map(|parsed| {
+                let end_radius = [
+                    self.position[0] - parsed.center[0],
+                    self.position[1] - parsed.center[1],
+                ];
+                SmoothArc {
+                    radius: parsed.radius as f32,
+                    start_tangent: arc::smooth_tangent(
+                        is_command(command, "G2"),
+                        parsed.start_radius,
+                    ),
+                    end_tangent: arc::smooth_tangent(is_command(command, "G2"), end_radius),
+                    first_chord: true,
+                    last_chord: false,
+                }
+            });
+        let target_count = targets.len();
         out.extend(targets.into_iter().enumerate().filter_map(|(index, end)| {
             let delta = std::array::from_fn(|axis| end[axis] - previous[axis]);
             previous = end;
-            self.segment_block(delta)
-                .map(|block| IndexedMotion { index, block, end })
+            let mut block = self.segment_block(delta)?;
+            block.smooth_arc = smooth.map(|mut smooth| {
+                smooth.first_chord = index == 0;
+                smooth.last_chord = index + 1 == target_count;
+                smooth
+            });
+            Some(IndexedMotion { index, block, end })
         }));
     }
 }

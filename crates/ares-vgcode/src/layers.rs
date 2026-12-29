@@ -6,6 +6,8 @@ use crate::{GCodeExtrusionRole, Interval, MoveType, PathVertex, Range, TimeMode}
 pub struct Layers {
     items: Vec<Item>,
     view_range: Range,
+    open_options: Vec<usize>,
+    tool_changed: bool,
 }
 
 impl Layers {
@@ -17,7 +19,6 @@ impl Layers {
             }
             item.range.set(vertex_id as usize, vertex_id as usize);
             item.times = vertex.times;
-            item.contains_colorprint_options |= is_colorprint_option(vertex);
             self.items.push(item);
         } else {
             let item = self.items.last_mut().expect("layers has a last item");
@@ -28,13 +29,31 @@ impl Layers {
             for i in 0..TimeMode::COUNT {
                 item.times[i] += vertex.times[i];
             }
-            item.contains_colorprint_options |= is_colorprint_option(vertex);
+        }
+        self.update_colorprint_options(vertex);
+    }
+
+    fn update_colorprint_options(&mut self, vertex: &PathVertex) {
+        if vertex.move_type == MoveType::ToolChange {
+            for layer in self.open_options.drain(..) {
+                self.items[layer].colorprint_options -= 1;
+            }
+            self.tool_changed = true;
+        } else if vertex.move_type == MoveType::Extrude {
+            self.open_options.clear();
+            self.tool_changed = false;
+        } else if is_colorprint_option(vertex) && !self.tool_changed {
+            let item = self.items.last_mut().expect("layers has a last item");
+            item.colorprint_options += 1;
+            self.open_options.push(self.items.len() - 1);
         }
     }
 
     pub fn reset(&mut self) {
         self.items.clear();
         self.view_range.reset();
+        self.open_options.clear();
+        self.tool_changed = false;
     }
 
     pub fn empty(&self) -> bool {
@@ -93,7 +112,7 @@ impl Layers {
     pub fn layer_contains_colorprint_options(&self, layer_id: usize) -> bool {
         self.items
             .get(layer_id)
-            .is_some_and(|item| item.contains_colorprint_options)
+            .is_some_and(|item| item.colorprint_options > 0)
     }
 }
 
@@ -102,7 +121,7 @@ struct Item {
     z: f32,
     range: Range,
     times: [f32; TimeMode::COUNT],
-    contains_colorprint_options: bool,
+    colorprint_options: u32,
 }
 
 fn is_z_capturing_extrusion(vertex: &PathVertex) -> bool {

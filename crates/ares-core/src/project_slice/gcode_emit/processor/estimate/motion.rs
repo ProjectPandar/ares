@@ -72,12 +72,18 @@ impl<'a> EstimateSession<'a> {
         );
         let end_axis_known = self.state.axis_known_after(arc, start_axis_known);
         let is_retract = is_command(command, "G10") || is_command(command, "G11");
+        let is_restore_move = self.state.gcode_flavor == crate::options::GCodeFlavor::Klipper
+            && crate::project_slice::gcode_emit::processor::motion::klipper_restore_move(
+                code,
+                &self.state.klipper_states,
+            );
         if is_retract || ((!arc || arc_admitted) && word(code, 'F').is_some()) {
             recorder.set_feedrate(self.state.feedrate, arc);
         }
         let axis_home = is_command(command, "G0") || is_command(command, "G1");
         let is_homing = is_command(command, "G28");
-        let base_id = self.g1_line_id + usize::from(axis_home || is_homing || arc_admitted);
+        let base_id = self.g1_line_id
+            + usize::from(axis_home || is_homing || arc_admitted || is_restore_move);
         let mut start = line_start;
         let last_segment = self.motion_blocks.len().saturating_sub(1);
         let mut rewritten = None;
@@ -92,6 +98,9 @@ impl<'a> EstimateSession<'a> {
                     motion.end,
                     self.filaments.selection().1,
                 );
+            }
+            if is_restore_move {
+                recorder.set_feedrate(motion.block.speed, false);
             }
             let vertex = recorder.next_vertex();
             self.exclusion.check_recorded(
@@ -132,6 +141,9 @@ impl<'a> EstimateSession<'a> {
                 recorder,
             );
             start = motion.end;
+        }
+        if is_restore_move {
+            recorder.set_feedrate(self.state.feedrate, false);
         }
         if let Some(z) = rewritten {
             self.state.position[2] = z;

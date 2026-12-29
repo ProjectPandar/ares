@@ -19,6 +19,7 @@ impl MotionState {
         let max_acceleration = slot_limits.active_acceleration();
         Self {
             gcode_flavor: limits.gcode_flavor,
+            bbl_printer: limits.bbl_printer,
             junction_deviation: limits.junction_deviation,
             min_extruding_rate: limits.min_extruding_rate,
             min_travel_rate: limits.min_travel_rate,

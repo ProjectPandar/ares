@@ -66,14 +66,17 @@ impl CustomTag<'_> {
 #[derive(Clone, Copy)]
 pub(in crate::project_slice::gcode_emit::processor) struct ParsedLine<'a> {
     pub(in crate::project_slice::gcode_emit::processor) raw: &'a str,
+    pub(in crate::project_slice::gcode_emit::processor) comment: Option<&'a str>,
     pub(in crate::project_slice::gcode_emit::processor) custom: Option<CustomTag<'a>>,
     pub(in crate::project_slice::gcode_emit::processor) wiping: Option<bool>,
 }
 
 impl<'a> ParsedLine<'a> {
     pub(in crate::project_slice::gcode_emit::processor) fn new(raw: &'a str, bbl: bool) -> Self {
+        let comment = raw.trim_start_matches([' ', '\t']).strip_prefix(';');
         Self {
             raw,
+            comment,
             custom: parse_custom_tag(raw, bbl),
             wiping: parse_wipe_tag(raw, bbl),
         }
@@ -81,6 +84,7 @@ impl<'a> ParsedLine<'a> {
 }
 
 fn parse_wipe_tag(line: &str, bbl: bool) -> Option<bool> {
+    let line = line.trim_start_matches([' ', '\t']);
     if bbl {
         return match line.trim() {
             "; WIPE_START" | ";WIPE_START" => Some(true),
@@ -130,9 +134,16 @@ fn line_at_underscore_has_custom_tag(text: &str, u: usize, off: usize, bbl: bool
     if u < off || bytes[u - off] != b';' {
         return false;
     }
-    let line_start = u - off;
+    let mut line_start = u - off;
     if line_start > 0 && bytes[line_start - 1] != b'\n' {
-        return false;
+        let mut start = line_start;
+        while start > 0 && matches!(bytes[start - 1], b' ' | b'\t') {
+            start -= 1;
+        }
+        if start == 0 || bytes[start - 1] != b'\n' {
+            return false;
+        }
+        line_start = start;
     }
     let mut line_end = text[u + 1..].find('\n').map_or(bytes.len(), |o| u + 1 + o);
     if line_end > line_start && bytes[line_end - 1] == b'\r' {
@@ -142,6 +153,7 @@ fn line_at_underscore_has_custom_tag(text: &str, u: usize, off: usize, bbl: bool
 }
 
 fn parse_custom_tag(line: &str, bbl: bool) -> Option<CustomTag<'_>> {
+    let line = line.trim_start_matches([' ', '\t']);
     let comment = line.strip_prefix(';')?;
     let tags = if bbl { &BBL_TAGS } else { &COMPATIBLE_TAGS };
     if comment.starts_with(tags.color_change) {
@@ -241,7 +253,7 @@ impl MoveRecorder<'_> {
         g1_line_id: usize,
         position: [f64; 4],
     ) {
-        let comment = &line.raw[1..];
+        let comment = line.comment.unwrap_or("");
         let custom = line.custom;
         if self.tag_state(source, comment, g1_line_id) {
             return;

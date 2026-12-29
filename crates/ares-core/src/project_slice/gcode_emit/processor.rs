@@ -239,6 +239,7 @@ pub(super) fn process_to_sink<'a>(
             material_statistics::MaterialStatistics::new(&estimate.print_statistics, config);
         let prepare_time = estimate.prepare;
         let model_time = (estimate.total - prepare_time).max(0.0);
+        let first_layer_time = f64::from(estimate.initial_layer_time);
         let deferred = stats::values(
             estimate.total,
             &materials,
@@ -254,7 +255,7 @@ pub(super) fn process_to_sink<'a>(
             estimate: &estimate,
             materials: &materials,
             deferred: &deferred,
-            prepare_time,
+            first_layer_time,
             model_time,
         };
         let mut limit_filament_maps = Vec::new();
@@ -390,9 +391,4 @@ fn run_pass_two(
         Default::default()
     };
     Ok((bytes_written, processor_result))
-}
-
-fn is_progress_motion(line: &str) -> bool {
-    let code = line.split(';').next().unwrap_or_default().trim();
-    matches!(motion_util::command_word(code), "G0" | "G1" | "G2" | "G3")
 }

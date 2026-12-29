@@ -4,6 +4,7 @@ use super::motion::{MotionBlock, MotionState};
 use super::motion_util::{MMMIN_TO_MMSEC, command_word, is_command, word};
 
 pub(super) fn command(line: &str) -> Option<&str> {
+    let line = line.trim_start_matches([' ', '\t']);
     let candidate = match line.strip_prefix(';') {
         Some(comment) if comment.starts_with(['V', 'v']) => comment,
         Some(_) => return None,

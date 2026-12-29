@@ -345,3 +345,20 @@ fn legacy_targets(arc: ArcGeometry) -> Vec<[f64; 4]> {
     ]);
     targets
 }
+
+/// Smooth-arc tangents (`GCodeProcessor.cpp:6344-6350` v2.5.5): tangential
+/// `Vec3f` of the radial vector at the arc endpoints, in the direction of travel.
+pub(in crate::project_slice::gcode_emit::processor) fn smooth_tangent(
+    clockwise: bool,
+    radial: [f64; 2],
+) -> [f32; 3] {
+    let x = radial[0] as f32;
+    let y = radial[1] as f32;
+    let (tx, ty) = if clockwise { (y, -x) } else { (-y, x) };
+    let norm = (tx * tx + ty * ty).sqrt();
+    if norm == 0.0 {
+        [tx, ty, 0.0]
+    } else {
+        [tx / norm, ty / norm, 0.0]
+    }
+}
