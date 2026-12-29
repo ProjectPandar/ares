@@ -94,6 +94,7 @@ impl Action {
 #[derive(Clone, Default)]
 pub(crate) struct ActionOrder {
     positions: [Option<usize>; Action::ALL.len()],
+    options: HashMap<String, usize>,
 }
 
 impl ActionOrder {
@@ -101,9 +102,10 @@ impl ActionOrder {
         let mut long = HashMap::new();
         let mut short = HashMap::new();
         for arg in command.get_arguments() {
-            let action = Action::from_clap_id(arg.get_id().as_str());
+            let id = arg.get_id().as_str();
+            let action = Action::from_clap_id(id);
             let takes_next = takes_next_value(arg);
-            let spec = (action, takes_next);
+            let spec = (id, action, takes_next);
             if let Some(name) = arg.get_long() {
                 long.insert(name.to_owned(), spec);
             }
@@ -144,8 +146,9 @@ impl ActionOrder {
                 let attached = chars.next().is_some();
                 (first.and_then(|name| short.get(&name).copied()), attached)
             };
-            if let Some((action, takes_next)) = spec {
+            if let Some((id, action, takes_next)) = spec {
                 record_action(&mut order, action, index);
+                order.options.entry(id.to_owned()).or_insert(index);
                 index += usize::from(takes_next && !attached);
             }
             index += 1;
@@ -155,6 +158,10 @@ impl ActionOrder {
 
     pub(crate) fn position(&self, action: Action) -> Option<usize> {
         self.positions[action as usize]
+    }
+
+    pub(crate) fn option_position(&self, id: &str) -> Option<usize> {
+        self.options.get(id).copied()
     }
 
     pub(crate) fn contains(&self, action: Action) -> bool {
