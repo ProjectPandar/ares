@@ -351,3 +351,39 @@ test("Shift click, move and click cuts the line too", async ({ page }) => {
   await page.keyboard.up("Shift");
   await expect.poll(async () => (await plane())!.rotation[8]).toBeLessThan(0.9);
 });
+
+test("Two quick Z drags make two undo rows", async ({ page }) => {
+  test.setTimeout(180_000);
+  const name = "cut-prism.3mf";
+  const bytes = new Uint8Array(readFileSync(`${PLANAR}${name}`));
+  await openApp(page);
+  await importAppFixture(page, name, bytes);
+  const row = objectRow(page);
+  await row.click();
+  await expect(row).toHaveAttribute("aria-selected", "true");
+  await openCut(page);
+  const plane = async () =>
+    JSON.parse((await page.locator("[data-cut-plane]").first().getAttribute("data-cut-plane"))!);
+  const grabbers = async () =>
+    JSON.parse((await page.locator("[data-cut-grabbers]").first().getAttribute("data-cut-grabbers"))!);
+  await expect.poll(async () => (await grabbers()).z).toBeTruthy();
+  const box = (await page.getByTestId("viewport").first().boundingBox())!;
+  const start = (await plane()).center[2];
+  const zPoint = (await grabbers()).z as [number, number];
+  await page.mouse.move(box.x + zPoint[0], box.y + zPoint[1]);
+  await page.mouse.down();
+  await page.mouse.move(box.x + zPoint[0], box.y + zPoint[1] - 8);
+  await page.mouse.up();
+  await page.mouse.move(box.x + zPoint[0], box.y + zPoint[1] - 12);
+  await page.mouse.down();
+  await page.mouse.move(box.x + zPoint[0], box.y + zPoint[1] - 20);
+  await page.mouse.up();
+  await expect.poll(async () => Math.abs((await plane()).center[2] - start)).toBeGreaterThan(0.05);
+  const moved = (await plane()).center[2];
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await plane()).center[2]).not.toBeCloseTo(moved, 5);
+  const once = (await plane()).center[2];
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await plane()).center[2]).toBeCloseTo(start, 5);
+  expect(once).not.toBeCloseTo(start, 5);
+});
