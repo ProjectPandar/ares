@@ -138,6 +138,6 @@ fn start_and_end_templates_read_version_and_model_name() {
     assert_witnesses(
         &root,
         "version-and-model-name",
-        &["; START V=2.5.0 MN=()", "; END V=2.5.0 MN=()"],
+        &["; START V=2.5.5 MN=()", "; END V=2.5.5 MN=()"],
     );
 }
