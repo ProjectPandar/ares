@@ -207,6 +207,7 @@ pub(crate) fn run_models(run: ModelRun<'_>) -> Result<Result<Vec<u8>, SliceError
                         args.arrange.align_to_y_axis,
                     ),
                 ),
+                None,
             );
             Ok(output)
         }

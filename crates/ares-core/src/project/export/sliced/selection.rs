@@ -85,11 +85,6 @@ impl CliSavedSlicedProject<'_> {
         let mut cover_targets = super::super::saved_assets::cover_targets(&mut self.archive)?;
         let model_metadata = context.model_metadata().to_vec();
         let full = self.loaded.project();
-        if let Some(id) = selected
-            && !full.plates().iter().any(|plate| plate.id() == id)
-        {
-            return Err(SliceError::MissingProjectPlate(id).into());
-        }
         // Native ignores the plates of such a project and exports it without G-code.
         if !self.loaded.is_bbl_family_3mf() && selected.is_some_and(|id| id > 1) {
             return Err(invalid(
@@ -252,6 +247,7 @@ impl CliSavedSlicedProject<'_> {
             skip_modified_gcodes,
             validate_config: true,
             validate_loaded_config: true,
+            stop_after_validation: context.cli_stop_after_validation,
             upward: Some(upward),
             ..ProjectSource::from(self.input)
         };
@@ -295,6 +291,7 @@ impl CliSavedSlicedProject<'_> {
                             filename: "",
                             transforms: context.cli_saved_transforms().to_vec(),
                             loaded: Some(Box::new(self.loaded)),
+                            stop_after_validation: context.cli_stop_after_validation,
                             upward: source.upward,
                             ..profile
                         },
@@ -326,6 +323,7 @@ impl CliSavedSlicedProject<'_> {
                     system_catalog: catalog.filter(|_| is_bbl && refresh.is_none()),
                     cli: true,
                     cli_mixed_filament_checks: true,
+                    stop_after_validation: context.cli_stop_after_validation,
                     orient: context.cli_orient,
                     ..source
                 },

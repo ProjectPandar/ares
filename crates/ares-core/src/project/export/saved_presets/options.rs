@@ -51,4 +51,12 @@ impl CliUnsliced3mf<'_> {
         self.load_filament_ids.extend_from_slice(load_filament_ids);
         self
     }
+
+    /// `--repetitions` admission and config-validation stop for the unsliced export route.
+    #[must_use]
+    pub fn with_repetitions(mut self, repetitions: i32, stop_after_validation: bool) -> Self {
+        self.repetitions = repetitions;
+        self.stop_after_validation = stop_after_validation;
+        self
+    }
 }

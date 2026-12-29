@@ -74,10 +74,6 @@ pub(crate) fn run_direct_with_report(
         &report,
     )?;
     let technology = crate::failure::technology_without_presets(args, &report);
-    if args.selection.is_none() {
-        crate::direct_stl::repetitions::admit(args, &report)?;
-    }
-    args.saved_transform.validate_scale(&report)?;
     if let Some(message) = args.saved_transform.take_ground_error() {
         return Err(crate::direct_stl::ground::parse_failure_logged(
             message,

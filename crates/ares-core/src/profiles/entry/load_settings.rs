@@ -193,6 +193,7 @@ pub(super) fn slice_load_settings_source(
         .as_deref()
         .and_then(crate::project::LoadedProfileProject::embedded_raw)
         .cloned();
+    let stop_after_validation = context.cli_stop_after_validation;
     with_load_settings_source(
         (
             if context.cli_load_placement
@@ -238,6 +239,7 @@ pub(super) fn slice_load_settings_source(
                 });
             }
             source.transforms = context.cli_saved_transforms().to_vec();
+            source.stop_after_validation = stop_after_validation;
             slice_source(
                 ProjectSource { loaded, ..source },
                 metadata,

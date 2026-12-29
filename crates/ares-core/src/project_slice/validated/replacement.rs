@@ -60,6 +60,7 @@ pub(super) fn slice(
                     filename: "",
                     transforms: context.cli_saved_transforms().to_vec(),
                     loaded: Some(loaded),
+                    stop_after_validation: context.cli_stop_after_validation,
                     upward,
                     ..source
                 },
