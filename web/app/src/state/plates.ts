@@ -24,11 +24,13 @@ export async function selectPlate(index: number) {
   const { plater, plateSlices, slice } = useApp.getState();
   if (!plater || slice.status === "slicing") return;
   const sliced = plateSlices[index];
+  // Send the worker switch before any preview request and publish the plate at once,
+  // so a menu action opened by the same click targets the new current plate.
+  const selecting = plater.selectPlate(index);
+  useApp.setState({ currentPlate: index });
   if (sliced?.toolpaths) await plater.preview(index + 1);
   if (useApp.getState().plater !== plater) return;
-  useApp.setState({ currentPlate: index });
-  // The worker runs requests in order, so an arrange after this reads the new current plate.
-  await plater.selectPlate(index);
+  await selecting;
   if (useApp.getState().plater !== plater) return;
   if (sliced) setSliceResult(sliced, sliced.elapsedMs);
   else useApp.setState({ slice: useApp.getState().plateErrors[index] ?? { status: "idle" } });

@@ -7,13 +7,14 @@ import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
 export { PRIMITIVE_SHAPES };
 
-/** The Add ... volume submenus in `ADD_VOLUME_MENU_ITEMS` order (`GUI_Factories.cpp:372-378`). */
+/** The Add ... volume submenus in `ADD_VOLUME_MENU_ITEMS` order (`GUI_Factories.cpp:372-386`). */
 export const ADD_VOLUME_TYPES: readonly { label: string; type: PartVolumeType }[] = [
   { label: "Add Part", type: "ModelPart" },
   { label: "Add Negative Part", type: "NegativeVolume" },
   { label: "Add Modifier", type: "ParameterModifier" },
   { label: "Add Support Blocker", type: "SupportBlocker" },
   { label: "Add Support Enforcer", type: "SupportEnforcer" },
+  { label: "Add Precise Seam", type: "PreciseSeam" },
 ];
 
 /** The part menu's Change Type entries (`GUI_Factories.cpp:918-929`). */
@@ -49,6 +50,13 @@ export async function addPart(objectId: number, instance: number, shape: Primiti
     if (result.dontShowAgain) saveConfig({ enablePrimitiveSizeDialog: false });
     if (result.saveDefault)
       saveConfig({ primitiveSize: { ...(storedConfig.primitiveSize ?? {}), [shape]: formatSavedSize(values) } });
+  }
+  try {
+    await plater.checkPrimitiveSize(shape, values);
+  } catch (error) {
+    if (useApp.getState().plater === plater)
+      useApp.setState({ partMessage: error instanceof Error ? error.message : String(error) });
+    return;
   }
   const previous = new Set(scene.objects[object].volumes.map(({ id }) => id));
   takeSnapshot("Add primitive");
@@ -88,6 +96,14 @@ export async function setPartType(targets: readonly { object: number; volume?: n
     if (volume >= 0 && !selection.some(([o, v]) => o === object && v === volume)) selection.push([object, volume]);
   }
   if (!selection.length) return;
+  try {
+    if (!(await plater.checkPartType(selection, target))) return;
+  } catch (error) {
+    if (useApp.getState().plater === plater)
+      useApp.setState({ partMessage: error instanceof Error ? error.message : String(error) });
+    return;
+  }
+  if (useApp.getState().plater !== plater) return;
   takeSnapshot("Change part type");
   let result: { changed: boolean; layout: import("@ares-slicer/wasm").PlaterLayout };
   try {

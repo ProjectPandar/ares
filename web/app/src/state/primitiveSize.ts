@@ -46,6 +46,14 @@ export function formatSavedSize(values: readonly number[]) {
   return values.map((value) => String(value)).join(" ");
 }
 
+/** `double_to_string(value, 2)` (`Field.cpp:100-127`): fixed 2 decimals, trailing zeroes removed. */
+export function formatPrimitiveSize(value: number) {
+  const text = value.toFixed(2);
+  if (/[eE]/.test(text)) return text;
+  const trimmed = text.replace(/\.?0+$/, "");
+  return trimmed === "-0" || trimmed === "" ? "0" : trimmed;
+}
+
 export function askPrimitiveSize(
   shape: PrimitiveShape,
   fields: PrimitiveSizeField[],
@@ -72,12 +80,14 @@ export function askPrimitiveSize(
 export async function addPrimitive(shape: PrimitiveShape) {
   const { plater, scene, currentPlate, selectedObject, filamentSelection } = useApp.getState();
   if (!plater || !scene) return;
-  const selectionActive = selectedObject !== null || filamentSelection.length > 0;
+  const selectedObjects = new Set(filamentSelection.map(({ object }) => object)).size;
+  const selectionActive = selectedObjects === 1 || (filamentSelection.length === 0 && selectedObject !== null);
   if (selectionActive) return;
   let fields: PrimitiveSizeField[];
   try {
     fields = await plater.primitiveSizeFields(shape);
-  } catch {
+  } catch (error) {
+    useApp.setState({ primitiveMessage: error instanceof Error ? error.message : String(error) });
     return;
   }
   if (useApp.getState().plater !== plater) return;
@@ -90,6 +100,13 @@ export async function addPrimitive(shape: PrimitiveShape) {
     if (result.dontShowAgain) saveConfig({ enablePrimitiveSizeDialog: false });
     if (result.saveDefault)
       saveConfig({ primitiveSize: { ...(storedConfig.primitiveSize ?? {}), [shape]: formatSavedSize(values) } });
+  }
+  try {
+    await plater.checkPrimitiveSize(shape, values);
+  } catch (error) {
+    if (useApp.getState().plater === plater)
+      useApp.setState({ primitiveMessage: error instanceof Error ? error.message : String(error) });
+    return;
   }
   const previous = new Set(scene.objects.map(({ id }) => id));
   takeSnapshot("Add Primitive");
