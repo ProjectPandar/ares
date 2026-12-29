@@ -272,3 +272,33 @@ fn plater_added_plate_echoes_its_own_tower_position_like_native() {
     );
     assert_eq!(tower_config_lines(&slice_session(&session, 2)), native);
 }
+
+#[test]
+fn plater_tower_stays_at_the_stored_position_on_a_centred_bed_like_native() {
+    // The bed spans -220..220 in X and Y; a tower stored at (0, 0) is inside the
+    // clamp, not moved to the old 0-based margin (`PartPlate.cpp:4116-4131` at v2.5.5).
+    let input = std::fs::read(repo_root().join(TWO_FILAMENTS)).unwrap();
+    let centred = rewrite_archive(&input, |name, text| {
+        (name == PROJECT).then(|| {
+            RECTANGLE_TOWER
+                .iter()
+                .fold(text.to_owned(), |text, (from, to)| {
+                    assert!(text.contains(from), "{PROJECT} has no {from:?}");
+                    text.replace(from, to)
+                })
+                .replace(
+                    "\"printable_area\": [\"0x0\", \"220x0\", \"220x220\", \"0x220\"]",
+                    "\"printable_area\": [\"-220x-220\", \"220x-220\", \"220x220\", \"-220x220\"]",
+                )
+                .replace("\"wipe_tower_x\": [\"150\"]", "\"wipe_tower_x\": [\"0\"]")
+                .replace("\"wipe_tower_y\": [\"150\"]", "\"wipe_tower_y\": [\"0\"]")
+        })
+    });
+    let session = PlaterSession::load(centred).unwrap();
+    assert_tower_like_native(
+        "tower-centred-origin",
+        &session,
+        (1, [&["0"], &["0"]]),
+        [0.0, 0.0],
+    );
+}
