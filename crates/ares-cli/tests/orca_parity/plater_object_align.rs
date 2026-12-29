@@ -316,7 +316,7 @@ fn plater_object_align_web_bindings_match_core() {
     expect(wasm.align_instances("[[0,0],[0,1]]", 2, 0, "object"));
     assert_eq!(
         core.save_project(&ConfigOverrides::default()).unwrap(),
-        expect(wasm.save_project(None))
+        expect(wasm.save_project(None, None, None))
     );
 
     let parts = super::super::align_parts::parts_input();
@@ -344,6 +344,6 @@ fn plater_object_align_web_bindings_match_core() {
     ));
     assert_eq!(
         core.save_project(&ConfigOverrides::default()).unwrap(),
-        expect(wasm.save_project(None))
+        expect(wasm.save_project(None, None, None))
     );
 }
