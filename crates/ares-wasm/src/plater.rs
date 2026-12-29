@@ -97,10 +97,12 @@ impl PlaterSession {
 
     /// The `loadScene` scene of the edited project, with the session's plates and origins.
     pub fn scene(&self) -> Result<SceneData, JsValue> {
+        let plate_rule_values = self.session.plate_rule_values().map_err(js_error)?;
         scene::project_scene_with_plates(
             self.session.project(),
             self.plates(),
             Some(self.session.filament_slots()),
+            plate_rule_values,
         )
         .map_err(js_error)
     }

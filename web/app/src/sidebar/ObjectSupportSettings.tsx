@@ -11,6 +11,7 @@ import {
   useModelTarget,
   useTargetObject,
 } from "./modelTarget";
+import { ExtruderSwitch, useExtruderSwitch } from "./ExtruderSwitch";
 import { SettingsPages } from "./SettingsPages";
 import { usePresetValues } from "./ProcessSettings";
 
@@ -68,13 +69,18 @@ function ModelSettings({
   const [pending, setPending] = useState(false);
   const pages = useMemo(() => (target ? modelPages(target.kind, target.keys) : []), [target]);
   const writer = useMemo(() => (target ? targetRuleWriter(target) : undefined), [target]);
+  const { tags, tag, slot, select } = useExtruderSwitch(global);
   if (!target) return null;
   const object = scene?.objects.find((item) => item.id === target.objectId);
   const jumpKey =
     optionJump?.scope === "process" && optionJump.objectId === target.objectId ? optionJump.optionKey : undefined;
   const jumpToken =
     optionJump?.scope === "process" && optionJump.objectId === target.objectId ? optionJump.token : undefined;
-  const edited = Object.keys(target.rawOptions).length > 0;
+  const edited = Object.values(target.options).some((value) =>
+    Array.isArray(value)
+      ? value.some((entry) => entry !== null && entry !== undefined)
+      : value !== null && value !== undefined,
+  );
   const reset = async () => {
     setPending(true);
     try {
@@ -99,9 +105,11 @@ function ModelSettings({
           values: target.inherited,
           overrides: target.options,
           keys: target.keys,
+          variantSlot: slot,
           ruleEditWriter: (key) => targetEditWriter(target, key),
           supportReset: target.kind === "object",
         }}
+        switcher={tags.length > 0 && <ExtruderSwitch tags={tags} tag={tag} select={select} />}
         focusKey={jumpKey}
         focusToken={jumpToken}
         ruleKind={target.kind}

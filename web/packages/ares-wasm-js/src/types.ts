@@ -125,6 +125,8 @@ export interface PlaterLayout {
   /** Prime-tower relocation notices (`GLCanvas3D.cpp:3647-3661`), taken once per move. */
   wipeTowerNotices?: WipeTowerNotice[];
   filamentSettings?: OptionMap;
+  /** The current plate's `plate_keys` values as config tokens (`Tab.cpp:148, 3853-3856`). */
+  plateRuleValues?: Record<string, string>;
   /**
    * Per scene object in model order, by `SceneObject.id`. An arrange sorts the model's objects
    * (`PartPlateList::rebuild_plates_after_arrangement`), so this order can differ from the scene's.
@@ -248,6 +250,8 @@ export interface Scene {
   plates: ScenePlate[];
   /** A plater session's tower positions (`PlaterLayout.wipeTower`) once an edit returned them. */
   wipeTower?: [number[], number[]];
+  /** The current plate's `plate_keys` values as config tokens (`Tab.cpp:148, 3853-3856`). */
+  plateRuleValues?: Record<string, string>;
   settings: ProjectSettings | null;
   /** Embedded 3MF settings replaced during load, omitted when none were replaced. */
   substitutedSettings?: string[];

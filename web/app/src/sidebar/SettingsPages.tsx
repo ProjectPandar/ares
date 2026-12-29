@@ -36,12 +36,24 @@ interface RowContext {
  * The slot an option with `index` binds and the props of its control. An edit of a bound vector slot stores
  * the whole vector with that slot replaced; the slot is modified when it differs from the original.
  */
-function bound(context: RowContext, def: ConfigOptionDef, index?: number) {
+function bound(context: RowContext, def: ConfigOptionDef, index: number | undefined, modelTarget: boolean) {
   const at = index === undefined ? undefined : (context.variantSlot ?? index);
   const original = slotValue(context, def, at);
   const values = context.values[def.key];
   const edited = context.overrides?.[def.key];
   if (at === undefined || !Array.isArray(values)) return { index: at, original, edited };
+  if (modelTarget) {
+    const targetVector = Array.isArray(edited) ? edited : undefined;
+    const slot = targetVector?.[at];
+    const marked = slot !== undefined && slot !== null;
+    const target = Array.from({ length: values.length }, (_, slotIndex) => targetVector?.[slotIndex] ?? null);
+    return {
+      index: at,
+      original,
+      edited: marked ? slot : undefined,
+      vector: { at, values: target, original: values, model: true },
+    };
+  }
   const element = Array.isArray(edited) ? edited[at] : undefined;
   return {
     index: at,
@@ -89,12 +101,14 @@ function Row({
   values,
   defs,
   rules,
+  modelTarget,
 }: {
   row: LayoutRow;
   context: RowContext;
   values: Record<string, unknown>;
   defs: ReadonlyMap<string, ConfigOptionDef>;
   rules?: RuleEditor;
+  modelTarget: boolean;
 }) {
   const readOnly = !context.overrides;
   switch (row.kind) {
@@ -117,7 +131,7 @@ function Row({
                   <span className="option-sublabel">{text}</span>
                   <OptionControl
                     def={def}
-                    {...bound(context, def, index)}
+                    {...bound(context, def, index, modelTarget)}
                     label={text}
                     readOnly={readOnly}
                     disabled={optionLocked(def, values) || rule?.enabled === false}
@@ -127,6 +141,7 @@ function Row({
                       ((value, original) => rules.editOption(key, value, original, context.ruleEditWriter?.(key)))
                     }
                     supportReset={context.supportReset}
+                    modelTarget={modelTarget}
                   />
                 </span>
               );
@@ -155,7 +170,7 @@ function Row({
       return (
         <OptionField
           def={def}
-          {...bound(context, def, row.index)}
+          {...bound(context, def, row.index, modelTarget)}
           label={rules?.fields[row.key]?.label ?? row.label ?? def.label ?? ""}
           readOnly={readOnly || row.kind === "widget"}
           disabled={optionLocked(def, values) || rules?.fields[row.key]?.enabled === false}
@@ -167,6 +182,7 @@ function Row({
             ((value, original) => rules.editOption(def.key, value, original, context.ruleEditWriter?.(def.key)))
           }
           supportReset={context.supportReset}
+          modelTarget={modelTarget}
         />
       );
     }
@@ -183,6 +199,7 @@ function Group({
   mode,
   focusKey,
   rules,
+  modelTarget,
 }: {
   group: LayoutGroup;
   context: RowContext;
@@ -190,6 +207,7 @@ function Group({
   mode: ViewMode;
   focusKey?: string;
   rules?: RuleEditor;
+  modelTarget: boolean;
 }) {
   const defs = useApp((state) => state.configDefs);
   // Lines hidden by the mode, dependency rules or missing config keys are skipped.
@@ -214,7 +232,15 @@ function Group({
       </div>
       <div className="frame-content">
         {rows.map((row, index) => (
-          <Row key={index} row={row} context={context} values={values} defs={defs} rules={rules} />
+          <Row
+            key={index}
+            row={row}
+            context={context}
+            values={values}
+            defs={defs}
+            rules={rules}
+            modelTarget={modelTarget}
+          />
         ))}
       </div>
     </div>
@@ -276,6 +302,7 @@ export function SettingsPages({
         for (const edit of edits) context.onWrite!(edit.key, edit.value);
       }
     : undefined;
+  const modelTarget = ruleKind === "object" || ruleKind === "part" || ruleKind === "heightRange";
   const rules = useFieldRules(
     ruleKind ?? "process",
     ruleKind ? (context?.values ?? null) : null,
@@ -342,6 +369,7 @@ export function SettingsPages({
             mode={mode}
             focusKey={focusKey}
             rules={ruleKind ? rules : undefined}
+            modelTarget={modelTarget}
           />
         ))}
       {ruleKind && rules.error && (

@@ -10,7 +10,7 @@ use super::PlaterSession;
 use super::plate_list::volume_extruders;
 use crate::config_rules::facts::config_from_option_map;
 use crate::config_rules::{FilamentRuleFacts, PLATE_FILAMENT_SELECTOR_KEYS};
-use crate::{ProjectVolumeType, SliceError};
+use crate::{OrcaBool, OrcaInt, OrcaInts, ProjectVolumeType, SliceError};
 
 /// Project facts fetched when the scene changes; filament facts are the project slots'.
 #[derive(Clone, Serialize, Deserialize)]
@@ -177,5 +177,80 @@ impl PlaterSession {
             filaments,
             mixed_filaments,
         })
+    }
+}
+
+/// The `Tab.cpp:148` plate keys the model tab copies from the plate tab before its rules run.
+pub const PLATE_RULE_KEYS: [&str; 8] = [
+    "curr_bed_type",
+    "skirt_start_angle",
+    "first_layer_print_sequence",
+    "first_layer_sequence_choice",
+    "other_layers_print_sequence",
+    "other_layers_sequence_choice",
+    "print_sequence",
+    "spiral_mode",
+];
+
+impl PlaterSession {
+    /// The current plate's values for `plate_keys` (`TabPrintModel::update_model_config`,
+    /// `Tab.cpp:148, 3853-3856`), serialized as config tokens.
+    pub fn plate_rule_values(&self) -> Result<BTreeMap<String, String>, SliceError> {
+        let mut settings = self.project.settings().clone();
+        let current = self.current_plate;
+        if let Some(plate) = self.plates.plates.get(current) {
+            if let Some(source) = plate.source
+                && let Some(metadata) = self.project.documents().model_settings.plates.get(source)
+            {
+                crate::project::plate_config::apply_plate_config_overrides(
+                    &mut settings,
+                    &metadata.metadata,
+                );
+            }
+            if let Some(spiral) = plate.spiral_mode {
+                settings.process.print.spiral_mode = OrcaBool(spiral);
+            }
+        }
+        let sequences = self.plate_filament_sequences(current)?;
+        let first = if sequences.first_layer.is_empty() || sequences.first_layer == [0] {
+            vec![OrcaInt(0)]
+        } else {
+            sequences.first_layer.iter().map(|&v| OrcaInt(v)).collect()
+        };
+        let mut other = Vec::new();
+        for range in &sequences.other_layers {
+            other.push(OrcaInt(range.begin));
+            other.push(OrcaInt(range.end));
+            other.extend(range.order.iter().map(|&v| OrcaInt(v)));
+        }
+        if other.is_empty() {
+            other.push(OrcaInt(0));
+        }
+        settings.project.print.first_layer_print_sequence = OrcaInts(first);
+        settings.project.print.other_layers_print_sequence = OrcaInts(other);
+        settings.project.print.other_layers_print_sequence_nums =
+            OrcaInt(sequences.other_layers.len() as i32);
+        let mut config = crate::DynamicPrintConfig::new(&settings)?;
+        let first_choice = if sequences.first_layer.is_empty() || sequences.first_layer == [0] {
+            "Auto"
+        } else {
+            "Customize"
+        };
+        let other_choice = if sequences.other_layers.is_empty() {
+            "Auto"
+        } else {
+            "Customize"
+        };
+        config.set_deserialize_strict("first_layer_sequence_choice", first_choice)?;
+        config.set_deserialize_strict("other_layers_sequence_choice", other_choice)?;
+        Ok(PLATE_RULE_KEYS
+            .iter()
+            .map(|key| {
+                (
+                    (*key).to_owned(),
+                    config.token(key).unwrap_or("").to_owned(),
+                )
+            })
+            .collect())
     }
 }

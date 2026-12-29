@@ -9,6 +9,11 @@ use ares_core::{
 };
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
+
+mod values;
+pub(crate) use values::{
+    SceneInstance, ScenePlate, SceneVolumeFilaments, used_filaments, volume_filaments,
+};
 #[derive(Serialize)]
 struct SceneMetadata<'a> {
     format: &'static str,
@@ -19,6 +24,8 @@ struct SceneMetadata<'a> {
     substituted_settings: Vec<&'a str>,
     #[serde(rename = "filamentSlots", skip_serializing_if = "Option::is_none")]
     filament_slots: Option<ares_core::FilamentSlots>,
+    #[serde(rename = "plateRuleValues")]
+    plate_rule_values: BTreeMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -68,50 +75,6 @@ struct SceneVolume<'a> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct SceneVolumeFilaments {
-    pub(crate) filament: Option<i32>,
-    pub(crate) effective_filament: i32,
-    /// The Color Painting's timestamp, to redraw changed paint (`GLVolume::simple_render`).
-    pub(crate) paint_timestamp: u64,
-}
-
-/// Color Painting's used filaments (`update_used_filaments`) below the project's filament count.
-pub(crate) fn used_filaments(project: &Project, object: &ProjectObject) -> Vec<i32> {
-    object.used_filaments(project.settings().filament.gcode.filament_colour.0.len())
-}
-
-pub(crate) fn volume_filaments(
-    object: &ProjectObject,
-    volume: &ares_core::ProjectVolume,
-) -> SceneVolumeFilaments {
-    SceneVolumeFilaments {
-        filament: volume.filament(),
-        effective_filament: volume.effective_filament(object),
-        paint_timestamp: volume.mmu_segmentation_timestamp(),
-    }
-}
-
-#[derive(Serialize)]
-pub(crate) struct SceneInstance {
-    id: [u32; 3],
-    printable: bool,
-    auto_drop: bool,
-    matrix: [f64; 16],
-}
-
-#[derive(Serialize)]
-pub(crate) struct ScenePlate {
-    pub(crate) id: u32,
-    /// The plate's origin in the plater scene; plater sessions only.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) origin: Option<[f64; 2]>,
-    /// `PartPlate::is_locked`; plater sessions only.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) locked: Option<bool>,
-    pub(crate) instances: Vec<[u32; 3]>,
-}
-
-#[derive(Serialize)]
 struct SceneSettings<'a> {
     printer: &'a PrinterOptions,
     process: &'a ProcessOptions,
@@ -174,8 +137,23 @@ pub(crate) fn project_scene_data(project: &Project) -> Result<SceneData, SliceEr
     project_scene(project)
 }
 
+struct SceneExtras {
+    filament_slots: Option<ares_core::FilamentSlots>,
+    plate_rule_values: BTreeMap<String, String>,
+    include_settings: bool,
+}
+
 fn cad_scene(project: &Project, format: &'static str) -> Result<SceneData, SliceError> {
-    pack_project_scene(project, format, Vec::new(), None, false)
+    pack_project_scene(
+        project,
+        format,
+        Vec::new(),
+        SceneExtras {
+            filament_slots: None,
+            plate_rule_values: BTreeMap::new(),
+            include_settings: false,
+        },
+    )
 }
 
 fn project_scene(project: &Project) -> Result<SceneData, SliceError> {
@@ -189,7 +167,7 @@ fn project_scene(project: &Project) -> Result<SceneData, SliceError> {
             instances: plate.instances().to_vec(),
         })
         .collect();
-    project_scene_with_plates(project, plates, None)
+    project_scene_with_plates(project, plates, None, BTreeMap::new())
 }
 
 /// `project`'s scene with `plates` in place of its loaded plates.
@@ -197,17 +175,31 @@ pub(crate) fn project_scene_with_plates(
     project: &Project,
     plates: Vec<ScenePlate>,
     filament_slots: Option<ares_core::FilamentSlots>,
+    plate_rule_values: BTreeMap<String, String>,
 ) -> Result<SceneData, SliceError> {
-    pack_project_scene(project, "3mf", plates, filament_slots, true)
+    pack_project_scene(
+        project,
+        "3mf",
+        plates,
+        SceneExtras {
+            filament_slots,
+            plate_rule_values,
+            include_settings: true,
+        },
+    )
 }
 
 fn pack_project_scene(
     project: &Project,
     format: &'static str,
     plates: Vec<ScenePlate>,
-    filament_slots: Option<ares_core::FilamentSlots>,
-    include_settings: bool,
+    extras: SceneExtras,
 ) -> Result<SceneData, SliceError> {
+    let SceneExtras {
+        filament_slots,
+        plate_rule_values,
+        include_settings,
+    } = extras;
     let (total_vertices, total_triangles) = project
         .objects()
         .iter()
@@ -285,6 +277,7 @@ fn pack_project_scene(
         filament_slots,
         objects,
         plates,
+        plate_rule_values,
         settings: include_settings.then_some(SceneSettings {
             printer: &settings.printer,
             process: &settings.process,
@@ -335,6 +328,7 @@ fn model_scene(model: &Model) -> SceneData {
         format: "stl",
         substituted_settings: Vec::new(),
         filament_slots: None,
+        plate_rule_values: BTreeMap::new(),
         objects: vec![SceneObject {
             id: 1,
             name: "model",

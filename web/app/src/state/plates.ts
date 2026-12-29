@@ -6,12 +6,12 @@ import type {
   ScaleEdit,
   Scene,
   SceneObject,
-  WipeTowerNotice,
 } from "@ares-slicer/wasm";
 import type { InstanceRef } from "../viewport/instanceDrag";
 import { setSliceResult } from "./actions";
 import { invalidatedSlices, useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
+import { mergeWipeTowerNotices } from "./platesNotices";
 
 /** `PartPlateList::MAX_PLATES_COUNT` (PartPlate.hpp:36, 682): "Add plate" stops there (Plater.cpp:11413-11416). */
 export const MAX_PLATES = 36;
@@ -39,25 +39,6 @@ export async function selectPlate(index: number) {
  * The scene with an edit's instance matrices and plates, its objects in the layout's model order
  * (an arrange sorts them) looked up in `objects`; every slice result is stale.
  */
-let nextWipeTowerNoticeId = 0;
-
-/** NotificationManager::activate_existing: the same text replaces the notice still shown. */
-function mergeWipeTowerNotices(
-  current: readonly (WipeTowerNotice & { id: number })[],
-  incoming: readonly WipeTowerNotice[],
-) {
-  const notices = [...current];
-  for (const notice of incoming) {
-    const index = notices.findIndex((item) => item.text === notice.text);
-    if (index === -1) {
-      notices.push({ ...notice, id: ++nextWipeTowerNoticeId });
-    } else {
-      notices[index] = { ...notice, id: notices[index].id };
-    }
-  }
-  return notices;
-}
-
 export function applyLayout(
   layout: PlaterLayout,
   currentPlate: number,
@@ -102,6 +83,7 @@ function applyLayoutState(
       wipeTower: layout.wipeTower,
       filamentSlots: layout.filamentSlots,
       filamentSettings: layout.filamentSettings,
+      plateRuleValues: layout.plateRuleValues ?? scene!.plateRuleValues,
     },
     currentPlate,
     ...(layout.spiralVaseNotices?.length ? { spiralVasePrompt: layout.spiralVaseNotices } : {}),

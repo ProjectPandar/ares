@@ -100,6 +100,25 @@ function useDecodedOptions(raw: Record<string, string>, defs: ReadonlyMap<string
   return decoded?.raw === raw ? decoded.values : null;
 }
 
+/** Merges an object's overrides over its inherited config; nullable vectors merge slot by slot. */
+function mergeInherited(base: OptionMap, object: OptionMap, defs: ReadonlyMap<string, ConfigOptionDef>): OptionMap {
+  const merged: OptionMap = { ...base };
+  for (const [key, value] of Object.entries(object)) {
+    const inherited = base[key];
+    const def = defs.get(key);
+    if (Array.isArray(value) && Array.isArray(inherited) && def?.type.endsWith("_nullable")) {
+      const length = Math.max(value.length, inherited.length);
+      merged[key] = Array.from({ length }, (_, index) => {
+        const slot = value[index];
+        return slot === null || slot === undefined ? inherited[index] : slot;
+      });
+    } else {
+      merged[key] = value;
+    }
+  }
+  return merged;
+}
+
 export function useModelTarget(globalValues: OptionMap | null): ModelTarget | null {
   const scene = useApp((state) => state.scene);
   const selection = useApp((state) => state.filamentSelection);
@@ -110,6 +129,8 @@ export function useModelTarget(globalValues: OptionMap | null): ModelTarget | nu
   const object = spec ? scene?.objects.find((item) => item.id === spec.objectId) : undefined;
   const objectRaw = object?.options ?? EMPTY_STRING_MAP;
   const objectOptions = useDecodedOptions(objectRaw, defs);
+  const plateRaw = scene?.plateRuleValues ?? EMPTY_STRING_MAP;
+  const plateOptions = useDecodedOptions(plateRaw, defs);
   const volume = spec?.kind === "part" ? object?.volumes.find((item) => item.id === spec.volumeId) : undefined;
   const layerRange =
     spec?.kind === "heightRange"
@@ -129,13 +150,18 @@ export function useModelTarget(globalValues: OptionMap | null): ModelTarget | nu
     const list: (keyof OptionScopes)[] = spec.kind === "heightRange" ? ["heightRange"] : [spec.kind];
     return new Set(list.flatMap((name) => scopes[name]));
   }, [scopes, spec]);
+  const base = useMemo(() => {
+    if (plateOptions === null) return null;
+    return { ...(globalValues ?? EMPTY_OPTIONS), ...plateOptions };
+  }, [globalValues, plateOptions]);
   const inherited = useMemo(() => {
-    const global = globalValues ?? EMPTY_OPTIONS;
-    if (spec?.kind === "object") return global;
-    return { ...global, ...(objectOptions ?? EMPTY_OPTIONS) };
-  }, [globalValues, objectOptions, spec?.kind]);
+    if (!base) return null;
+    if (!objectOptions) return null;
+    if (spec?.kind === "object") return base;
+    return mergeInherited(base, objectOptions, defs);
+  }, [base, objectOptions, defs, spec?.kind]);
   return useMemo(() => {
-    if (!spec || !object || targetOptions === null) return null;
+    if (!spec || !object || targetOptions === null || inherited === null) return null;
     if (spec.kind === "part" && (!volume || objectOptions === null)) return null;
     if (spec.kind === "heightRange" && (!layerRange || objectOptions === null)) return null;
     return {

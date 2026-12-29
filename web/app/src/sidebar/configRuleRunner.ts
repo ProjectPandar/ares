@@ -65,6 +65,8 @@ interface EvaluateArgs {
 // `s_mixed_sublayer_warned` is function-static upstream: shared by every settings page.
 let sharedMixedSublayerWarned = false;
 
+const modelRule = (kind: RuleKind) => kind === "object" || kind === "part" || kind === "heightRange";
+
 export class RuleRunner {
   #latest: RunnerLatest = { sourceKey: "", kind: "process", values: null };
   #lastOverrides: Record<string, OptionValue> | undefined;
@@ -143,8 +145,9 @@ export class RuleRunner {
   }
 
   #recordDraft(changes: { key: string; value: OptionValue | undefined; original: unknown }[]) {
+    const preserve = modelRule(this.#latest.kind);
     for (const { key, value, original } of changes) {
-      if (value === undefined || JSON.stringify(value) === JSON.stringify(original))
+      if (value === undefined || (!preserve && JSON.stringify(value) === JSON.stringify(original)))
         this.#pendingDraft.set(key, undefined);
       else this.#pendingDraft.set(key, value);
     }
@@ -198,7 +201,8 @@ export class RuleRunner {
     };
     if (args.edit) {
       const editValue =
-        args.edit.value === undefined || JSON.stringify(args.edit.value) === JSON.stringify(args.edit.original)
+        args.edit.value === undefined ||
+        (!modelRule(latest.kind) && JSON.stringify(args.edit.value) === JSON.stringify(args.edit.original))
           ? undefined
           : args.edit.value;
       const edit = { key: args.edit.key, value: editValue, original: args.edit.original };
@@ -255,7 +259,11 @@ export class RuleRunner {
       try {
         const resolvedOriginal = original ?? values[key];
         const merged = { ...values, ...this.#currentDraft(writer) };
-        if (value === undefined || JSON.stringify(value) === JSON.stringify(resolvedOriginal)) delete merged[key];
+        if (
+          value === undefined ||
+          (!modelRule(this.#latest.kind) && JSON.stringify(value) === JSON.stringify(resolvedOriginal))
+        )
+          delete merged[key];
         else merged[key] = value;
         const outcome = await this.#evaluate(token, {
           call: this.#latest.kind === "filament" ? "filament_change" : "change",

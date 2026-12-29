@@ -15,6 +15,8 @@ struct Layout<'a> {
     filament_slots: ares_core::FilamentSlots,
     #[serde(rename = "filamentSettings", skip_serializing_if = "Option::is_none")]
     filament_settings: Option<&'a ares_core::FilamentOptions>,
+    #[serde(rename = "plateRuleValues")]
+    plate_rule_values: std::collections::BTreeMap<String, String>,
     #[serde(rename = "spiralVaseNotices", skip_serializing_if = "Vec::is_empty")]
     spiral_vase_notices: Vec<NoticeJson>,
     #[serde(rename = "wipeTowerNotices", skip_serializing_if = "Vec::is_empty")]
@@ -152,6 +154,7 @@ impl PlaterSession {
                 }
             })
             .collect();
+        let plate_rule_values = self.session.plate_rule_values().map_err(super::js_error)?;
         let project = self.session.project();
         let layout = Layout {
             objects: project
@@ -193,6 +196,7 @@ impl PlaterSession {
                 .edited
                 .then_some(&self.session.project().settings().filament),
             filament_slots,
+            plate_rule_values,
             spiral_vase_notices,
             tower_notices,
         };
