@@ -6,6 +6,7 @@ import type { PlateTicks, TickType } from "./layerTicks.js";
 import type { ArrangeSettings, CoordinateType, FilamentTarget, InstanceKey, PaintChannel, ScaleEdit } from "./types.js";
 import type { PlaterAlignEdit } from "./alignProtocol.js";
 import type { MeasureEdit } from "./measureProtocol.js";
+import type { PrimitiveEdit } from "./primitiveProtocol.js";
 
 type Vec3 = [number, number, number];
 
@@ -44,6 +45,7 @@ export type PlaterEdit =
   | { op: "deleteObject"; object: number }
   | { op: "splitToObjects"; object: number; keepZ: boolean }
   | { op: "splitToParts"; object: number; volume: number }
+  | PrimitiveEdit
   | { op: "centerObject"; object: number }
   | { op: "centerObjects"; objects: readonly number[] }
   | PlaterAlignEdit

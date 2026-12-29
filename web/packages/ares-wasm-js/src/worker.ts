@@ -31,7 +31,7 @@ import init, {
 } from "./wasm/ares_wasm.js";
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
-import { freeSnapshots, handlePlaterEdit, handlePlaterSnapshots, sessionFor } from "./platerEdit.js";
+import { freeSnapshots, handlePlaterEdit, handlePlaterMisc, sessionFor } from "./platerEdit.js";
 import { handleBrimEars } from "./workerBrimEars.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
@@ -273,21 +273,14 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return plateTicksResult(request, sessions, catalogs);
     case "platerEdit":
       return handlePlaterEdit(request, sessions, platerClipboard);
+    case "platerPrimitiveSizeFields":
+    case "platerSetPartType":
     case "platerTakeSnapshot":
     case "platerLoadSnapshot":
     case "platerDropSnapshots":
-      return handlePlaterSnapshots(request, sessions);
-    case "platerArrangeSettings": {
-      const active = session(request.sessionId);
-      const settings = {
-        defaults: JSON.parse(active.defaultArrangeSettings()),
-        key: active.arrangeSettingsKey(),
-        showsCalibrationRegion: active.showsCalibrationRegion(),
-      };
-      return [settings, []];
-    }
+    case "platerArrangeSettings":
     case "platerShownArrangeSettings":
-      return [JSON.parse(session(request.sessionId).shownArrangeSettings(JSON.stringify(request.settings))), []];
+      return handlePlaterMisc(request, sessions);
     case "platerSetInstalledVendors":
       session(request.sessionId).setInstalledVendors(catalogFor(request.catalogId, catalogs));
       return [undefined, []];

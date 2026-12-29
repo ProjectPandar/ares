@@ -58,10 +58,26 @@ impl ProjectVolume {
     }
 
     pub(crate) fn indexed_model_part_named(
-        mut vertices: Vec<[f32; 3]>,
+        vertices: Vec<[f32; 3]>,
         triangles: Vec<[u32; 3]>,
         source_model_path: &str,
         name: &str,
+        id: u32,
+    ) -> Self {
+        Self::indexed_volume_named(
+            vertices,
+            triangles,
+            source_model_path,
+            (name, ProjectVolumeType::ModelPart),
+            id,
+        )
+    }
+
+    pub(crate) fn indexed_volume_named(
+        mut vertices: Vec<[f32; 3]>,
+        triangles: Vec<[u32; 3]>,
+        source_model_path: &str,
+        (name, volume_type): (&str, ProjectVolumeType),
         id: u32,
     ) -> Self {
         // Model.cpp:2793–2809 centers a fresh volume and retains its offset.
@@ -101,7 +117,7 @@ impl ProjectVolume {
             Transform3d::IDENTITY.pretranslated(Point3d::new(center[0], center[1], center[2])),
             (
                 name.to_owned(),
-                ProjectVolumeType::ModelPart,
+                volume_type,
                 Default::default(),
                 Transform3d::IDENTITY,
             ),

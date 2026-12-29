@@ -1,0 +1,32 @@
+import { useEffect, useRef } from "react";
+import { useApp } from "../state/store";
+import { AddPrimitiveMenu } from "./AddPrimitiveMenu";
+
+/** The platform's default menu on a right click on empty space (`MenuFactory::create_default_menu`, `GUI_Factories.cpp:1708-1727`). */
+export function DefaultMenu({ position, onClose }: { position: [number, number]; onClose: () => void }) {
+  const menu = useRef<HTMLDivElement>(null);
+  const slicing = useApp((state) => state.slice.status === "slicing");
+  useEffect(() => {
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : !menu.current?.contains(event.target as Node))
+        onClose();
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [onClose]);
+  return (
+    <div
+      ref={menu}
+      className="context-menu"
+      role="menu"
+      aria-label="Default menu"
+      style={{ left: position[0], top: position[1] }}
+    >
+      <AddPrimitiveMenu disabled={slicing} onClose={onClose} />
+    </div>
+  );
+}

@@ -81,6 +81,8 @@ pub use nozzle_stats::{NozzleCountDialog, NozzleCountPrinter, NozzleCountRow, No
 mod purge_mode;
 pub use purge_mode::{PurgeModePrinter, PurgeModeState};
 mod plate_sequences;
+mod primitives;
+pub use primitives::{PartType, PrimitiveShape, PrimitiveSizeField, create_primitive_mesh};
 mod save;
 mod scale;
 mod scale_to_fit;

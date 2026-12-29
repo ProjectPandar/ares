@@ -72,6 +72,14 @@ struct SceneVolume<'a> {
     index_count: usize,
     /// `ModelVolume::is_splittable` (Model.cpp:2703-2710).
     splittable: bool,
+    /// Precise Seam subtype wire name when `ModelVolume::is_precise_seam`.
+    #[serde(rename = "preciseSeam", skip_serializing_if = "Option::is_none")]
+    precise_seam: Option<&'static str>,
+    /// `ModelVolume::is_text` / `is_svg` (`Model.hpp:1042-1043`).
+    #[serde(rename = "isText", skip_serializing_if = "Option::is_none")]
+    is_text: Option<bool>,
+    #[serde(rename = "isSvg", skip_serializing_if = "Option::is_none")]
+    is_svg: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -234,6 +242,9 @@ pub(super) fn pack_project_scene(
                             index_offset,
                             index_count: mesh.triangles().len() * 3,
                             splittable: volume.is_splittable(),
+                            precise_seam: volume.precise_seam().map(|seam| seam.wire()),
+                            is_text: volume.is_text().then_some(true),
+                            is_svg: volume.is_svg().then_some(true),
                         }
                     })
                     .collect();
@@ -342,6 +353,9 @@ pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
                 index_offset: 0,
                 index_count: vertex_count,
                 splittable: model.is_splittable(),
+                precise_seam: None,
+                is_text: None,
+                is_svg: None,
             }],
             instances: vec![SceneInstance {
                 id: [1, 0, 0],

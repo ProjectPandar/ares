@@ -1,4 +1,4 @@
-import type { PlaterEdit, WorkerRequest } from "./protocol.js";
+import type { PlaterEdit, RequestBody, WorkerRequest } from "./protocol.js";
 import type { PlaterClipboard, PlaterSession, PlaterSnapshot } from "./wasm/ares_wasm.js";
 import { dropPlateViewer, dropPlateViewers } from "./workerViewer.js";
 
@@ -84,6 +84,15 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.splitToObjects(edit.object, edit.keepZ);
     case "splitToParts":
       return session.splitToParts(edit.object, edit.volume);
+    case "addPrimitive":
+      return session.addPrimitive(edit.shape, JSON.stringify(edit.size), edit.selectionActive);
+    case "addPart":
+      return session.addPart(
+        edit.object,
+        edit.instance,
+        edit.shape,
+        JSON.stringify({ size: edit.size, volumeType: edit.volumeType }),
+      );
     case "centerObject":
       return session.centerObject(edit.object);
     case "centerObjects":
@@ -190,7 +199,7 @@ export function sessionFor(sessionId: number, sessions: Map<number, PlaterSessio
 }
 
 /** Applies one snapshot request to its session: take one, load one back, or drop the ones it names. */
-export function handlePlaterSnapshots(
+function handlePlaterSnapshots(
   request: SnapshotRequest,
   sessions: Map<number, PlaterSession>,
 ): [unknown, Transferable[]] {
@@ -303,4 +312,58 @@ export function handlePlaterEdit(
   } else if (request.edit.op !== "copySelection" && request.edit.op !== "selectPlate")
     dropPlateViewers(request.sessionId);
   return [JSON.parse(session.layout()), []];
+}
+
+function handlePlaterPrimitive(
+  request: Extract<RequestBody, { kind: "platerPrimitiveSizeFields" | "platerSetPartType" }>,
+  sessions: Map<number, PlaterSession>,
+): [unknown, Transferable[]] {
+  const active = sessionFor(request.sessionId, sessions);
+  if (request.kind === "platerPrimitiveSizeFields") return [JSON.parse(active.primitiveSizeFields(request.shape)), []];
+  const changed = active.setPartType(JSON.stringify(request.selection), request.target);
+  if (changed) dropPlateViewers(request.sessionId);
+  return [{ changed, layout: JSON.parse(active.layout()) }, []];
+}
+
+function handlePlaterArrangeSettings(
+  request: Extract<RequestBody, { kind: "platerArrangeSettings" | "platerShownArrangeSettings" }>,
+  sessions: Map<number, PlaterSession>,
+): [unknown, Transferable[]] {
+  const active = sessionFor(request.sessionId, sessions);
+  if (request.kind === "platerShownArrangeSettings")
+    return [JSON.parse(active.shownArrangeSettings(JSON.stringify(request.settings))), []];
+  return [
+    {
+      defaults: JSON.parse(active.defaultArrangeSettings()),
+      key: active.arrangeSettingsKey(),
+      showsCalibrationRegion: active.showsCalibrationRegion(),
+    },
+    [],
+  ];
+}
+
+type MiscRequest = Extract<
+  WorkerRequest,
+  {
+    kind:
+      | "platerPrimitiveSizeFields"
+      | "platerSetPartType"
+      | "platerArrangeSettings"
+      | "platerShownArrangeSettings"
+      | "platerTakeSnapshot"
+      | "platerLoadSnapshot"
+      | "platerDropSnapshots";
+  }
+>;
+
+/** Primitive add/change-type, arrange settings and undo snapshot requests. */
+export function handlePlaterMisc(
+  request: MiscRequest,
+  sessions: Map<number, PlaterSession>,
+): [unknown, Transferable[]] {
+  if (request.kind === "platerPrimitiveSizeFields" || request.kind === "platerSetPartType")
+    return handlePlaterPrimitive(request, sessions);
+  if (request.kind === "platerArrangeSettings" || request.kind === "platerShownArrangeSettings")
+    return handlePlaterArrangeSettings(request, sessions);
+  return handlePlaterSnapshots(request, sessions);
 }
