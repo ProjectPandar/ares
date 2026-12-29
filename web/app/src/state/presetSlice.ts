@@ -28,7 +28,9 @@ export async function profileRequest(
     plate,
     seed: 0,
     placement: scene.format === "3mf" ? "none" : "center",
-    overrides: includeOverrides && filamentProject ? await overrideTokens(filamentProject) : undefined,
+    overrides: includeOverrides
+      ? await overrideTokens({ ...filamentProject, ...useApp.getState().filamentDraft })
+      : undefined,
   };
   return { selection: { machine: printer, process: process!, filaments }, options };
 }
@@ -69,6 +71,7 @@ export async function profileSliceRequest(
   const project: ConfigOverrides = {
     ...(selection.bedType === undefined ? {} : { curr_bed_type: selection.bedType }),
     ...selection.filamentProject,
+    ...useApp.getState().filamentDraft,
     ...extruderOverrides(selection, selection.filaments.length),
   };
   return { profiles, request: { ...options, overrides: await overrideTokens({ ...overrides, ...project }) } };

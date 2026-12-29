@@ -13,8 +13,10 @@ import {
 import {
   addImportFiles,
   collidingSavedProcess,
+  deleteSavedPreset,
   importedNames,
   presetCatalog,
+  publishPreset,
   publishProcess,
   restoreSavedProcesses,
   startupPresetCatalog,
@@ -308,7 +310,12 @@ async function activateProcess(process: string, remember = true) {
   await filamentPicksCommitted();
   const { presetSelection, slice } = useApp.getState();
   if (!presetSelection) return;
-  useApp.setState({ presetSelection: { ...presetSelection, process }, processDraft: {}, ...invalidatedSlices(slice) });
+  useApp.setState({
+    presetSelection: { ...presetSelection, process },
+    processDraft: {},
+    filamentDraft: {},
+    ...invalidatedSlices(slice),
+  });
   await updateCompatible();
   if (remember && useApp.getState().presetSelection?.process === process) saveSelection();
 }
@@ -330,6 +337,65 @@ export async function saveProcessAs(source: string, name: string) {
     saveSelection({ ...useApp.getState().presetSelection!, process: name });
   });
   if (current()) await activateProcess(name, false);
+}
+
+/** Save As/overwrite of a Filament preset from the settings dialog. */
+export async function saveFilamentPreset(
+  source: string,
+  name: string,
+  slot: number,
+  options: { overwrite?: boolean; detach?: boolean; save_to_project?: boolean; active_printer?: string },
+) {
+  const { presetSelection, filamentDraft, vendors } = useApp.getState();
+  const current = () => {
+    const state = useApp.getState();
+    return (
+      presetSelection?.filaments[slot] === source &&
+      state.presetSelection?.printer === presetSelection.printer &&
+      state.vendors === vendors &&
+      state.filamentDraft === filamentDraft
+    );
+  };
+  await publishPreset(
+    "filament",
+    source,
+    name,
+    await overrideTokens(filamentDraft),
+    () => {
+      if (!current()) throw new Error("The filament selection or edits changed. Try again.");
+      const state = useApp.getState();
+      const filaments = [...state.presetSelection!.filaments];
+      filaments[slot] = name;
+      const next = { ...state.presetSelection!, filaments };
+      useApp.setState({ presetSelection: next, filamentDraft: {} });
+      saveSelection(next);
+    },
+    options,
+  );
+  if (useApp.getState().presetSelection?.filaments[slot] === name) await updateCompatible();
+}
+
+/** Delete a saved user Filament preset and replace its slot with a compatible filament. */
+export async function deleteFilamentPreset(name: string, slot: number) {
+  const selection = useApp.getState().presetSelection;
+  if (!selection) return;
+  await deleteSavedPreset("filament", name);
+  const state = useApp.getState();
+  const current = state.presetSelection;
+  if (!current) return;
+  const filaments = [...current.filaments];
+  if (filaments[slot] === name) {
+    filaments[slot] = "";
+    const catalog = await presetCatalog();
+    const chosen = await catalog.selectCompatibleFilaments(current.printer, current.process, filaments, [
+      ...useApp.getState().installedFilaments,
+    ]);
+    filaments[slot] = chosen[slot] ?? "";
+  }
+  const next = { ...current, filaments };
+  useApp.setState({ presetSelection: next, filamentDraft: {} });
+  saveSelection(next);
+  await updateCompatible();
 }
 
 let filamentPicks: Promise<void> = Promise.resolve();
@@ -369,7 +435,7 @@ async function commitFilamentPick(slot: number, filament: string) {
   picked[slot] = filament;
   const committed = { ...current, filaments: picked, filamentProject: project };
   const recorded = failure ? undefined : recordRecalculation(slot + 1);
-  useApp.setState({ presetSelection: committed });
+  useApp.setState({ presetSelection: committed, filamentDraft: {} });
   saveSelection(committed);
   if (failure) throw failure;
   await recorded;

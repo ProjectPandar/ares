@@ -185,6 +185,8 @@ export interface AppState {
   /** Process option edits on top of the project config. */
   overrides: ConfigOverrides;
   processDraft: ConfigOverrides;
+  /** Filament option edits on top of the selected filament preset. */
+  filamentDraft: ConfigOverrides;
   /** The chosen process preset's composed values shown by `ProcessSettings`. */
   processBaseValues: { process: string; values: OptionMap } | null;
   confirmProcessDiscard: ((discard: boolean) => void) | null;
@@ -283,6 +285,7 @@ export const useApp = create<AppState>(() => ({
   cloneDialog: null,
   overrides: {},
   processDraft: {},
+  filamentDraft: {},
   processBaseValues: null,
   confirmProcessDiscard: null,
   splitAutoDropPrompt: null,

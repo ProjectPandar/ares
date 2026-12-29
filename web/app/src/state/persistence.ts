@@ -210,14 +210,13 @@ export function loadSavedPresets(kind: SavedPresetKind): string[] {
         const document: unknown = JSON.parse(text);
         if (
           !isRecord(document) ||
-          document.type !== type ||
+          (document.type !== undefined && document.type !== type) ||
           document.from !== "User" ||
           typeof document.name !== "string" ||
           document.name === "" ||
           names.has(document.name) ||
           document.name !== (Array.isArray(document[id]) ? document[id][0] : document[id]) ||
           typeof document.inherits !== "string" ||
-          document.inherits === "" ||
           document.inherits === document.name ||
           typeof document.version !== "string" ||
           !/^\d+(?:\.\d+){1,3}(?:[-+][\w.+-]+)?$/.test(document.version) ||

@@ -64,6 +64,138 @@ impl Typed {
         Ok(Self { kind, value })
     }
 
+    /// `Preset.cpp:4185-4270` `deep_diff` element comparison: returns the
+    /// changed `key#idx` entries, or `None` when the option is not a vector.
+    pub(super) fn deep_diff(
+        &self,
+        key: &str,
+        reference: &Self,
+        strict: bool,
+    ) -> Option<Vec<String>> {
+        use OptionValueKind as K;
+        let nullable = matches!(
+            self.kind,
+            K::FloatsNullable
+                | K::PercentsNullable
+                | K::BoolsNullable
+                | K::IntsNullable
+                | K::EnumsNullable
+                | K::FloatsOrPercents
+        );
+        let entries: Vec<(bool, Option<(bool, bool)>)> = match (&self.value, &reference.value) {
+            (Value::Numbers(left), Value::Numbers(right)) => left
+                .iter()
+                .enumerate()
+                .map(|(i, left)| {
+                    let nil = left.is_none();
+                    (
+                        nil,
+                        right.get(i).map(|right| {
+                            (
+                                right.is_none(),
+                                match (left, right) {
+                                    (Some(l), Some(r)) => approximate(*l, *r),
+                                    (None, None) => true,
+                                    _ => false,
+                                },
+                            )
+                        }),
+                    )
+                })
+                .collect(),
+            (Value::Ratios(left), Value::Ratios(right)) => left
+                .iter()
+                .enumerate()
+                .map(|(i, left)| {
+                    let nil = left.is_none();
+                    (
+                        nil,
+                        right.get(i).map(|right| {
+                            (
+                                right.is_none(),
+                                match (left, right) {
+                                    (Some(l), Some(r)) => {
+                                        l.percent == r.percent && approximate(l.value, r.value)
+                                    }
+                                    (None, None) => true,
+                                    _ => false,
+                                },
+                            )
+                        }),
+                    )
+                })
+                .collect(),
+            (Value::Ints(left), Value::Ints(right)) => left
+                .iter()
+                .enumerate()
+                .map(|(i, left)| {
+                    (
+                        left.is_none(),
+                        right.get(i).map(|right| (right.is_none(), left == right)),
+                    )
+                })
+                .collect(),
+            (Value::Bools(left), Value::Bools(right)) => left
+                .iter()
+                .enumerate()
+                .map(|(i, left)| {
+                    (
+                        left.is_none(),
+                        right.get(i).map(|right| (right.is_none(), left == right)),
+                    )
+                })
+                .collect(),
+            (Value::Texts(left), Value::Texts(right)) => left
+                .iter()
+                .enumerate()
+                .map(|(i, left)| {
+                    (
+                        left.is_none(),
+                        right.get(i).map(|right| (right.is_none(), left == right)),
+                    )
+                })
+                .collect(),
+            (Value::Points(left), Value::Points(right)) => left
+                .iter()
+                .enumerate()
+                .map(|(i, left)| {
+                    (
+                        false,
+                        right.get(i).map(|right| {
+                            (
+                                false,
+                                approximate(left[0], right[0]) && approximate(left[1], right[1]),
+                            )
+                        }),
+                    )
+                })
+                .collect(),
+            _ => return None,
+        };
+        let mut result = Vec::new();
+        for (i, (left_nil, right)) in entries.iter().enumerate() {
+            let Some((right_nil, same)) = right else {
+                result.push(format!("{key}#{i}"));
+                continue;
+            };
+            if *same {
+                continue;
+            }
+            if nullable {
+                if *left_nil {
+                    if strict && !right_nil {
+                        result.push(format!("{key}#{i}"));
+                    }
+                } else if strict || !right_nil {
+                    result.push(format!("{key}#{i}"));
+                }
+            } else {
+                result.push(format!("{key}#{i}"));
+            }
+        }
+        Some(result)
+    }
+
     pub(super) fn same(&self, other: &Self) -> bool {
         if self.kind != other.kind {
             return false;

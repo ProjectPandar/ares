@@ -145,6 +145,14 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       const result: SliceResult = {
         gcode: owned(await slice_stl(request.input, request.options)),
         toolpaths: null,
+        gcodeCheckResult: {
+          errorCode: 0,
+          printAreaErrorInfos: {},
+          printHeightErrorInfos: {},
+          toolpathOutside: false,
+          toolHeightOutside: false,
+          filamentPrintableConflict: [],
+        },
         warnings: [],
       };
       return [result, [result.gcode.buffer]];
@@ -177,6 +185,14 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "catalogProcessNameTaken":
     case "catalogProcessDirtyOptions":
     case "catalogProcessSaveAs":
+    case "catalogPresetConfig":
+    case "catalogPresetNameTaken":
+    case "catalogPresetDirtyOptions":
+    case "catalogPresetSaveAs":
+    case "catalogPresetCheckName":
+    case "catalogPresetCanDelete":
+    case "catalogDeletePreset":
+    case "catalogReplaceImport":
     case "catalogPrinterModelInfo":
     case "catalogInstalledFilaments":
     case "catalogSelectCompatibleFilaments":

@@ -145,6 +145,67 @@ impl Catalog {
 
     /// `PresetBundle::import_json_presets` holding semantics: imports join
     /// the user scope.
+
+    pub(in crate::profiles) fn remove_user_preset(
+        &mut self,
+        kind: ProfileKind,
+        name: &str,
+    ) -> Result<bool, SliceError> {
+        let Some(position) = self.records.iter().position(|record| {
+            record.scope == Scope::User && record.kind == kind && record.document.name == name
+        }) else {
+            return Ok(false);
+        };
+        self.records.remove(position);
+        for record in &mut self.records {
+            if let Some(parent) = record.vendor_parent.as_mut() {
+                if *parent > position {
+                    *parent -= 1;
+                } else if *parent == position {
+                    record.vendor_parent = None;
+                }
+            }
+        }
+        self.index.retain(|_, value| {
+            if *value == position {
+                false
+            } else {
+                if *value > position {
+                    *value -= 1;
+                }
+                true
+            }
+        });
+        self.selectable.retain(|_, value| {
+            if *value == position {
+                false
+            } else {
+                if *value > position {
+                    *value -= 1;
+                }
+                true
+            }
+        });
+        Ok(true)
+    }
+
+    pub(in crate::profiles) fn replace_user_preset(
+        &mut self,
+        document: ProfileDocument,
+    ) -> Result<(), SliceError> {
+        let kind = ProfileKind::parse(&document.kind)?;
+        let name = document.name.clone();
+        if let Some((system, _)) = self.existing_preset(kind, &name)
+            && system
+        {
+            return Err(invalid(format!(
+                "Preset {name:?} is a system preset and cannot be replaced"
+            )));
+        }
+        self.remove_user_preset(kind, &name)?;
+        self.push_import(document)
+    }
+
     pub(in crate::profiles) fn push_import(
         &mut self,
         document: ProfileDocument,

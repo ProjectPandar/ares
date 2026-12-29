@@ -43,6 +43,52 @@ impl Catalog {
             })
     }
 
+    /// Existing preset for SavePresetDialog::check_preset_name: `(system, project)`.
+    pub(in crate::profiles) fn existing_preset(
+        &self,
+        kind: ProfileKind,
+        name: &str,
+    ) -> Option<(bool, bool)> {
+        self.records
+            .iter()
+            .find(|record| record.kind == kind && record.document.name == name)
+            .map(|record| {
+                let from = super::document_text(&record.document, "from");
+                let project = from.eq_ignore_ascii_case("project");
+                let system = record.scope != Scope::User || from.eq_ignore_ascii_case("system");
+                (system, project)
+            })
+    }
+
+    /// `PresetCollection::get_preset_name_by_alias(name) != name`.
+    pub(in crate::profiles) fn alias_taken(&self, kind: ProfileKind, name: &str) -> bool {
+        self.records.iter().any(|record| {
+            record.kind == kind
+                && record.document.name != name
+                && system_alias_matches(&record.document, name)
+        })
+    }
+
+    pub(in crate::profiles) fn has_children(&self, kind: ProfileKind, name: &str) -> bool {
+        self.records
+            .iter()
+            .any(|record| record.kind == kind && record.document.inherits.as_deref() == Some(name))
+    }
+
+    pub(in crate::profiles) fn can_delete_user(&self, kind: ProfileKind, name: &str) -> bool {
+        let Some(record) = self.records.iter().find(|record| {
+            record.scope == Scope::User && record.kind == kind && record.document.name == name
+        }) else {
+            return false;
+        };
+        let root = record
+            .document
+            .inherits
+            .as_deref()
+            .is_none_or(str::is_empty);
+        !root || !self.has_children(kind, name)
+    }
+
     pub(in crate::profiles) fn selectable_position(
         &self,
         kind: ProfileKind,

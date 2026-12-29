@@ -285,10 +285,44 @@ impl PresetCatalogHandle {
     /// importer (`PresetBundle.cpp:1304-1549`).
     pub fn add_import(&mut self, input: &[u8], filename: &str) -> Result<(), SliceError> {
         self.materialize_lazy()?;
-        for document in super::import::parse_import_documents(input, filename)? {
+        let documents = super::import::parse_import_documents(input, filename)?;
+        // A stored child may be restored before its parent; insertion is index
+        // based, so resolving happens after the whole batch is in the catalog.
+        for document in documents {
             self.catalog.push_import(document)?;
         }
         Ok(())
+    }
+
+    /// Replace an existing user preset document in place, as Save As
+    /// overwriting a user preset does (`Preset.cpp:3496-3650`).
+    pub fn replace_import(&mut self, input: &[u8], filename: &str) -> Result<(), SliceError> {
+        self.materialize_lazy()?;
+        let documents = super::import::parse_import_documents(input, filename)?;
+        for document in documents {
+            self.catalog.replace_user_preset(document)?;
+        }
+        Ok(())
+    }
+
+    /// Remove one user preset (`PresetCollection::delete_preset`).
+    pub fn remove_preset(&mut self, kind: ProfileKind, name: &str) -> Result<bool, SliceError> {
+        self.materialize_lazy()?;
+        self.catalog.remove_user_preset(kind, name)
+    }
+
+    /// `PresetCollection::delete_current_preset`: user preset, and a root
+    /// preset only while no preset inherits it.
+    pub fn delete_preset(&mut self, kind: ProfileKind, name: &str) -> Result<bool, SliceError> {
+        self.materialize_lazy()?;
+        if !self.catalog.can_delete_user(kind, name) {
+            return Ok(false);
+        }
+        self.catalog.remove_user_preset(kind, name)
+    }
+
+    pub fn preset_has_children(&self, kind: ProfileKind, name: &str) -> bool {
+        self.catalog().has_children(kind, name)
     }
 
     /// Selectable printers in collection order (`Preset.cpp:3355`), grouped
@@ -324,6 +358,17 @@ impl PresetCatalogHandle {
 
     pub fn name_taken(&self, kind: ProfileKind, name: &str) -> bool {
         self.catalog().name_taken(kind, name)
+    }
+
+    /// Version a saved user preset receives for this preset's collection
+    /// (`PresetBundle.cpp:7987-7991`).
+    pub fn preset_version(&self, kind: ProfileKind, name: &str) -> Option<String> {
+        let catalog = self.catalog();
+        let position = catalog.selectable_position(kind, name)?;
+        catalog
+            .vendor_version(position)
+            .filter(|version| !version.is_empty())
+            .and_then(crate::project::preset_version::parse)
     }
 
     pub fn process_name_taken(&self, name: &str) -> bool {

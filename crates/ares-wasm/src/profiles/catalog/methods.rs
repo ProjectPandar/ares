@@ -114,6 +114,51 @@ impl CatalogJson {
         self.buf.push_str("]}");
         self.has_imports = true;
     }
+
+    pub(super) fn replace_profile(&mut self, kind: &str, name: &str, replacement: Option<&str>) {
+        self.ensure_structured();
+        let parsed: RawCatalogEnvelope<'_> =
+            serde_json::from_str(&self.buf).expect("validated catalog JSON");
+        let vendors: Vec<String> = parsed.vendors.iter().map(|v| v.get().to_owned()).collect();
+        let mut imports: Vec<String> = Vec::new();
+        let mut replaced = false;
+        for import in parsed.imports {
+            let value: serde_json::Value =
+                serde_json::from_str(import.get()).expect("validated import JSON");
+            let matches = value
+                .get("profiles")
+                .and_then(serde_json::Value::as_array)
+                .is_some_and(|profiles| {
+                    profiles.iter().any(|profile| {
+                        profile.get("type").and_then(serde_json::Value::as_str) == Some(kind)
+                            && profile.get("name").and_then(serde_json::Value::as_str) == Some(name)
+                    })
+                });
+            if matches {
+                if let Some(replacement) = replacement {
+                    imports.push(replacement.to_owned());
+                }
+                replaced = true;
+            } else {
+                imports.push(import.get().to_owned());
+            }
+        }
+        if let Some(replacement) = replacement
+            && !replaced
+        {
+            imports.push(replacement.to_owned());
+        }
+        let mut rebuilt = String::from(r#"{"vendors":["#);
+        rebuilt.push_str(&vendors.join(","));
+        let vendors_end = rebuilt.len();
+        rebuilt.push_str(r#"],"imports":["#);
+        rebuilt.push_str(&imports.join(","));
+        rebuilt.push_str("]}");
+        self.buf = rebuilt;
+        self.vendors_end = Some(vendors_end);
+        self.has_vendors = !vendors.is_empty();
+        self.has_imports = !imports.is_empty();
+    }
 }
 
 impl PresetCatalog {
@@ -295,6 +340,42 @@ impl PresetCatalog {
             .map_err(|e| e.to_string())?;
         self.json.push_import(&serialized);
         Ok(())
+    }
+
+    pub fn replace_import_json(&mut self, input: &[u8], filename: &str) -> Result<(), String> {
+        let bundle = ares_core::parse_preset_bundle(input, filename).map_err(|e| e.to_string())?;
+        let value = serde_json::to_value(&bundle)
+            .map_err(|error| format!("preset bundle result cannot serialize: {error}"))?;
+        let serialized = value.to_string();
+        self.handle
+            .replace_import(input, filename)
+            .map_err(|e| e.to_string())?;
+        if let Some(profile) = value["profiles"]
+            .as_array()
+            .and_then(|profiles| profiles.first())
+        {
+            let kind = profile["type"].as_str().unwrap_or("process");
+            let name = profile["name"].as_str().unwrap_or("");
+            self.json.replace_profile(kind, name, Some(&serialized));
+        }
+        Ok(())
+    }
+
+    pub fn delete_preset_json(&mut self, kind: &str, name: &str) -> Result<bool, String> {
+        let kind_value = match kind {
+            "process" => ares_core::ProfileKind::Process,
+            "machine" | "printer" => ares_core::ProfileKind::Machine,
+            "filament" => ares_core::ProfileKind::Filament,
+            _ => return Err("unsupported preset kind".to_owned()),
+        };
+        let deleted = self
+            .handle
+            .delete_preset(kind_value, name)
+            .map_err(|error| error.to_string())?;
+        if deleted {
+            self.json.replace_profile(kind, name, None);
+        }
+        Ok(deleted)
     }
 
     pub fn filter_compatible_json(

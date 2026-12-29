@@ -122,17 +122,38 @@ impl PresetCatalog {
             .map_err(|error| JsValue::from_str(&error.to_string()))
     }
 
+    #[wasm_bindgen(js_name = presetCheckName)]
+    pub fn preset_check_name(
+        &self,
+        kind: &str,
+        name: &str,
+        selected: Option<String>,
+    ) -> Result<String, JsValue> {
+        let check =
+            ares_core::preset_check_name(self.catalog_json(), kind, name, selected.as_deref())
+                .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&check).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = presetCanDelete)]
+    pub fn preset_can_delete(&self, kind: &str, name: &str) -> Result<bool, JsValue> {
+        ares_core::preset_can_delete(self.catalog_json(), kind, name)
+            .map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
     #[wasm_bindgen(js_name = presetDirtyOptions)]
     pub fn preset_dirty_options(
         &self,
         kind: &str,
         name: &str,
         edits: &str,
+        deep: bool,
     ) -> Result<String, JsValue> {
         let edits = ares_core::ConfigOverrides::from_json(edits.as_bytes())
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
-        let keys = ares_core::preset_dirty_options(self.catalog_json(), kind, name, &edits)
-            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let keys =
+            ares_core::preset_dirty_options_deep(self.catalog_json(), kind, name, &edits, deep)
+                .map_err(|error| JsValue::from_str(&error.to_string()))?;
         serde_json::to_string(&keys).map_err(|error| JsValue::from_str(&error.to_string()))
     }
 
@@ -143,11 +164,38 @@ impl PresetCatalog {
         source: &str,
         name: &str,
         edits: &str,
+        options: Option<String>,
     ) -> Result<Vec<u8>, JsValue> {
         let edits = ares_core::ConfigOverrides::from_json(edits.as_bytes())
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
-        ares_core::preset_save_as(self.catalog_json(), kind, source, name, &edits)
-            .map_err(|error| JsValue::from_str(&error.to_string()))
+        let options = options
+            .map(|options| {
+                serde_json::from_str(&options)
+                    .map_err(|error| JsValue::from_str(&format!("invalid save options: {error}")))
+            })
+            .transpose()?
+            .unwrap_or_default();
+        ares_core::preset_save_as_with_options(
+            self.catalog_json(),
+            kind,
+            source,
+            name,
+            &edits,
+            &options,
+        )
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = deletePreset)]
+    pub fn delete_preset(&mut self, kind: &str, name: &str) -> Result<bool, JsValue> {
+        self.delete_preset_json(kind, name)
+            .map_err(|error| JsValue::from_str(&error))
+    }
+
+    #[wasm_bindgen(js_name = replaceImport)]
+    pub fn replace_import(&mut self, input: Vec<u8>, filename: String) -> Result<(), JsValue> {
+        self.replace_import_json(&input, &filename)
+            .map_err(|error| JsValue::from_str(&error))
     }
 
     #[wasm_bindgen(js_name = processConfig)]

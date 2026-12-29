@@ -89,45 +89,77 @@ function catalogOperation<T>(operation: () => Promise<T>): Promise<T> {
   return next;
 }
 
+export function deleteSavedPreset(kind: SavedPresetKind, name: string) {
+  return catalogOperation(async () => {
+    const catalog = await syncCatalog(true);
+    const deleted =
+      kind === "process"
+        ? await catalog.deletePreset(kind as PresetKind, name)
+        : await catalog.deletePreset(kind as PresetKind, name);
+    if (!deleted) throw new Error("The preset cannot be deleted.");
+    const removed = savedPresets.find((entry) => entry.kind === kind && entry.name === name);
+    if (removed) {
+      savedPresets.splice(savedPresets.indexOf(removed), 1);
+      savePresetDocuments(
+        kind,
+        savedPresets.filter((entry) => entry.kind === kind).map((entry) => entry.document),
+      );
+      const admitted = (admittedPresets.get(kind) ?? []).filter((entry) => entry.profiles[0].name !== name);
+      publishSavedPresetImports(kind, admitted);
+    }
+    return true;
+  });
+}
+
 export function publishPreset(
   kind: SavedPresetKind,
   source: string,
   name: string,
   edits: Record<string, string | string[]>,
   rememberSelection: () => void,
+  options: import("@ares-slicer/wasm").PresetSaveOptions = {},
 ) {
   return catalogOperation(async () => {
     savingPreset = { kind, name };
     try {
       const catalog = await syncCatalog(true);
-      if (savedPresets.some((entry) => entry.kind === kind && entry.name === name)) {
-        throw new Error("This preset name is unavailable.");
-      }
+      const existing = savedPresets.find((entry) => entry.kind === kind && entry.name === name);
+      if (existing && !options.overwrite) throw new Error("This preset name is unavailable.");
       const input =
         kind === "process"
           ? await catalog.processSaveAs(source, name, edits)
-          : await catalog.presetSaveAs(kind as PresetKind, source, name, edits);
+          : await catalog.presetSaveAs(kind as PresetKind, source, name, edits, options);
       const filename = presetFilename(kind);
       const parsed = await slicer.parsePresetBundle(input, filename);
       if (parsed.profiles.length !== 1 || parsed.profiles[0].name !== name || parsed.profiles[0].type !== kind) {
         throw new Error(`The generated ${kind} preset could not be imported.`);
       }
       const document = new TextDecoder().decode(input);
-      const previous = savedPresets.filter((entry) => entry.kind === kind).map((entry) => entry.document);
+      const previous = savedPresets
+        .filter((entry) => entry.kind === kind && entry.name !== name)
+        .map((entry) => entry.document);
       savePresetDocuments(kind, [...previous, document]);
       try {
-        await catalog.addImport(input, filename);
+        if (existing || options.overwrite) await catalog.replaceImport(input, filename);
+        else await catalog.addImport(input, filename);
         await catalog.loadPresetBundle();
         rememberSelection();
       } catch (error) {
         // Rebuild without the uncommitted document if the catalog or config write failed.
         synced = null;
         void catalog.free();
-        savePresetDocuments(kind, previous);
+        savePresetDocuments(
+          kind,
+          savedPresets.filter((entry) => entry.kind === kind).map((entry) => entry.document),
+        );
         throw error;
       }
+      if (existing) savedPresets.splice(savedPresets.indexOf(existing), 1);
       savedPresets.push({ kind, name, document, input, parsed });
-      if (kind === "process") publishSavedPresetImports(kind, [...(admittedPresets.get(kind) ?? []), parsed]);
+      publishSavedPresetImports(kind, [
+        ...(admittedPresets.get(kind) ?? []).filter((entry) => entry.profiles[0].name !== name),
+        parsed,
+      ]);
     } finally {
       savingPreset = undefined;
     }
@@ -146,7 +178,6 @@ export function publishProcess(
 function publishSavedPresetImports(kind: SavedPresetKind, admitted: ParsedPresetBundle[]) {
   const previous = new Set(admittedPresets.get(kind) ?? []);
   admittedPresets.set(kind, admitted);
-  if (kind !== "process") return;
   useApp.setState(({ presetImports }) => ({
     presetImports: [...presetImports.filter((entry) => !previous.has(entry)), ...admitted],
   }));
@@ -199,7 +230,7 @@ async function syncCatalog(warmBundle: boolean): Promise<PresetCatalog> {
         await synced.catalog.addImport(input, presetFilename(kind));
         admitted.push(parsed);
       }
-      if (kind === "process") publishSavedPresetImports(kind, admitted);
+      publishSavedPresetImports(kind, admitted);
     }
   }
   // PresetBundle::load_presets at startup (GUI_App.cpp:3723) and after the wizard (ConfigWizard.cpp:2597):

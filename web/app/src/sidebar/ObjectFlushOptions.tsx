@@ -49,7 +49,7 @@ function FlushOptions({
   const [open, setOpen] = useState(false);
   const options = useApp((state) => state.scene?.objects[object]?.options);
   const slicing = useApp((state) => state.slice.status === "slicing");
-  const global = (key: string) => overrides[key] ?? values?.[key];
+  const global = (key: string) => (overrides[key] ?? values?.[key]) as OptionValue | undefined;
   // can_flush (GUI_Factories.cpp:1222-1225).
   const disabled = slicing || !on(global("enable_prime_tower"));
   // set_key_value of the negation, without a snapshot (GUI_Factories.cpp:1226-1233).

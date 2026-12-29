@@ -146,7 +146,7 @@ export async function importFile(file: File, strategy = 30) {
         : selection && replacesProject && !geometry
           ? { ...selection, filamentProject: undefined }
           : selection,
-      ...(projectPresets ? { compatible: null, printerPanel: null, processDraft: {} } : {}),
+      ...(projectPresets ? { compatible: null, printerPanel: null, processDraft: {}, filamentDraft: {} } : {}),
       file: { kind: "single", name: file.name, bytes },
       scene,
       plater,
@@ -395,6 +395,7 @@ export function setOverride(key: string, value: OptionValue | undefined, origina
 export function resetOverrides() {
   useApp.setState(({ presetSelection, slice }) => ({
     ...(presetSelection?.process ? { processDraft: {} } : { overrides: {} }),
+    ...(presetSelection?.filaments.length ? { filamentDraft: {} } : {}),
     ...invalidatedSlices(slice),
   }));
 }

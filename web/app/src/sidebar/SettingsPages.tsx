@@ -15,6 +15,8 @@ interface RowContext {
   slot?: number;
   /** The extruder switch's slot for options with an index (Tab::switch_excluder, Tab.cpp:9340–9344). */
   variantSlot?: number;
+  /** Writes one edited option for a settings dialog with its own draft. */
+  onWrite?: (key: string, value: OptionValue | undefined) => void;
 }
 
 /**
@@ -110,6 +112,7 @@ function Row({
                     label={text}
                     readOnly={readOnly}
                     disabled={optionLocked(def, values)}
+                    onWrite={context.onWrite && ((value) => context.onWrite!(key, value))}
                   />
                 </span>
               );
@@ -144,6 +147,7 @@ function Row({
           disabled={optionLocked(def, values)}
           code={row.kind === "option" && row.code}
           full={row.kind === "option" && row.full}
+          onWrite={context.onWrite && ((value) => context.onWrite!(def.key, value))}
         />
       );
     }
@@ -173,7 +177,7 @@ function Group({
       row.kind === "separator" ||
       (((lineVisible(defs, row, mode) && rowKeys(row).every((key) => filamentOptionVisible(key, values))) ||
         (focusKey !== undefined && rowKeys(row).includes(focusKey))) &&
-        ((row.kind !== "separator" && row.custom) || rowKeys(row).some((key) => key in context.values))),
+        (row.custom || rowKeys(row).some((key) => key in context.values))),
   );
   if (!rows.some((row) => row.kind !== "separator")) return null;
   return (

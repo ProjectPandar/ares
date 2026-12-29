@@ -183,9 +183,11 @@ pub use profiles::{
 pub use profiles::{LoadedPresetSources, PresetVendorMiss, ProjectPresetLookup};
 pub use profiles::{NativeRefreshFile, NativeRefreshPresets, slice_with_load_settings_and_refresh};
 pub use profiles::{
-    PresetCollectionState, PresetConfig, PresetOutcome, PresetRecord, PresetSelection,
-    load_preset_bundle, preset_config, preset_dirty_options, preset_name_taken, preset_save_as,
-    process_config, process_dirty_options, process_save_as,
+    PresetCollectionState, PresetConfig, PresetNameCheck, PresetNameStatus, PresetOutcome,
+    PresetRecord, PresetSaveOptions, PresetSelection, load_preset_bundle, preset_can_delete,
+    preset_check_name, preset_config, preset_dirty_options, preset_dirty_options_deep,
+    preset_name_taken, preset_save_as, preset_save_as_with_options, process_config,
+    process_dirty_options, process_save_as,
 };
 pub use profiles::{
     slice_cli_with_profiles_validated, slice_with_profiles_processed_validated,

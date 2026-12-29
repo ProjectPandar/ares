@@ -186,11 +186,28 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "catalogPresetCheckName";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      selected?: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetCanDelete" | "catalogDeletePreset";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+    }
+  | { id: number; kind: "catalogReplaceImport"; catalogId: number; input: Uint8Array; filename: string }
+  | {
+      id: number;
       kind: "catalogPresetDirtyOptions";
       catalogId: number;
       presetKind: PresetKind;
       name: string;
       edits: string;
+      deep: boolean;
     }
   | {
       id: number;
@@ -200,6 +217,7 @@ export type WorkerRequest =
       source: string;
       name: string;
       edits: string;
+      options: string;
     }
   | { id: number; kind: "catalogPrinterModelInfo"; catalogId: number; model: string }
   | { id: number; kind: "catalogInstalledFilaments"; catalogId: number; installed: string[] }

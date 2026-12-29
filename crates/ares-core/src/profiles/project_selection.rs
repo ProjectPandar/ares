@@ -5,11 +5,17 @@ mod external;
 pub(super) use external::filament_name_conversion;
 mod groups;
 mod loaded;
-mod process_editor;
+mod preset_editor;
+mod preset_name;
+mod preset_save;
 mod project_options;
-pub use process_editor::{
-    preset_config, preset_dirty_options, preset_name_taken, preset_save_as, process_config,
-    process_dirty_options, process_save_as,
+pub use preset_editor::{
+    preset_can_delete, preset_config, preset_dirty_options, preset_dirty_options_deep,
+    preset_name_taken, process_config, process_dirty_options,
+};
+pub use preset_name::{PresetNameCheck, PresetNameStatus, preset_check_name};
+pub use preset_save::{
+    PresetSaveOptions, preset_save_as, preset_save_as_with_options, process_save_as,
 };
 mod typed;
 pub(super) mod variants;

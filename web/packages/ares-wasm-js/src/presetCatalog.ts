@@ -20,6 +20,21 @@ import { profilePayload } from "./workerClient.js";
 
 type Call = (body: RequestBody) => Promise<unknown>;
 
+/** `SavePresetDialog.cpp:202-293` name validation result. */
+export interface PresetNameCheck {
+  status: "valid" | "warning" | "invalid";
+  message: string;
+  overwrite: boolean;
+  project_embedded: boolean;
+}
+
+export interface PresetSaveOptions {
+  overwrite?: boolean;
+  detach?: boolean;
+  save_to_project?: boolean;
+  active_printer?: string;
+}
+
 /**
  * Preset catalog held in the slicer worker (`PresetBundle` holding semantics):
  * each vendor and import is parsed once when added, and filtering reuses the
@@ -142,10 +157,48 @@ export class PresetCatalog {
     })) as boolean;
   }
 
+  async presetCheckName(kind: PresetKind, name: string, selected?: string): Promise<PresetNameCheck> {
+    return (await this.#call({
+      kind: "catalogPresetCheckName",
+      catalogId: this.#catalogId,
+      presetKind: kind,
+      name,
+      selected,
+    })) as PresetNameCheck;
+  }
+
+  async presetCanDelete(kind: PresetKind, name: string): Promise<boolean> {
+    return (await this.#call({
+      kind: "catalogPresetCanDelete",
+      catalogId: this.#catalogId,
+      presetKind: kind,
+      name,
+    })) as boolean;
+  }
+
+  async deletePreset(kind: PresetKind, name: string): Promise<boolean> {
+    return (await this.#call({
+      kind: "catalogDeletePreset",
+      catalogId: this.#catalogId,
+      presetKind: kind,
+      name,
+    })) as boolean;
+  }
+
+  async replaceImport(input: Uint8Array, filename: string): Promise<void> {
+    await this.#call({
+      kind: "catalogReplaceImport",
+      catalogId: this.#catalogId,
+      input: input.slice(),
+      filename,
+    });
+  }
+
   async presetDirtyOptions(
     kind: PresetKind,
     name: string,
     edits: Record<string, string | string[]>,
+    deep = true,
   ): Promise<string[]> {
     return (await this.#call({
       kind: "catalogPresetDirtyOptions",
@@ -153,6 +206,7 @@ export class PresetCatalog {
       presetKind: kind,
       name,
       edits: JSON.stringify(edits),
+      deep,
     })) as string[];
   }
 
@@ -161,6 +215,7 @@ export class PresetCatalog {
     source: string,
     name: string,
     edits: Record<string, string | string[]>,
+    options: PresetSaveOptions = {},
   ): Promise<Uint8Array<ArrayBuffer>> {
     return (await this.#call({
       kind: "catalogPresetSaveAs",
@@ -169,6 +224,7 @@ export class PresetCatalog {
       source,
       name,
       edits: JSON.stringify(edits),
+      options: JSON.stringify(options),
     })) as Uint8Array<ArrayBuffer>;
   }
 

@@ -70,6 +70,109 @@ impl PresetConfig {
         Ok(result)
     }
 
+    fn whole_list(key: &str) -> bool {
+        matches!(
+            key,
+            "printable_area"
+                | "bed_exclude_area"
+                | "compatible_prints"
+                | "compatible_printers"
+                | "thumbnails"
+                | "wrapping_exclude_area"
+        )
+    }
+
+    /// `Preset.cpp:4185-4270` (`deep_diff`) and `:4273-4288` (`dirty_options`).
+    pub(super) fn dirty_options_deep(
+        &self,
+        edited: &Self,
+        deep: bool,
+    ) -> Result<Vec<String>, SliceError> {
+        use std::collections::BTreeSet;
+        if !deep {
+            let mut result = self.diff(edited)?;
+            for key in ["compatible_prints", "compatible_printers"] {
+                if self.0.contains_key(key) != edited.0.contains_key(key) {
+                    result.push(key.to_owned());
+                }
+            }
+            return Ok(result);
+        }
+        let keys: Vec<String> = self
+            .0
+            .entries()
+            .map(|(key, _)| key.clone())
+            .chain(edited.0.entries().map(|(key, _)| key.clone()))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let mut result = Vec::new();
+        for key in keys {
+            let left = edited.0.get(&key);
+            let right = self.0.get(&key);
+            match (left, right) {
+                (Some(left), Some(right)) => {
+                    let same = typed(&key, left)?.same(&typed(&key, right)?);
+                    if same {
+                        continue;
+                    }
+                    if Self::whole_list(&key) {
+                        result.push(key);
+                    } else if key == "default_filament_profile" {
+                        continue;
+                    } else if let Some(entries) =
+                        typed(&key, left)?.deep_diff(&key, &typed(&key, right)?, true)
+                    {
+                        result.extend(entries);
+                    } else {
+                        result.push(key);
+                    }
+                }
+                (Some(left), None) => {
+                    if crate::option_definition(&key).is_some_and(|definition| {
+                        crate::options::json_deserialize::is_vector(definition.kind)
+                            && !Self::whole_list(&key)
+                    }) {
+                        let len = match left {
+                            RawConfigValue::List(values) => values.len(),
+                            RawConfigValue::Text(text) => text.split([',', ';']).count(),
+                            _ => 1,
+                        };
+                        for index in 0..len {
+                            result.push(format!("{key}#{index}"));
+                        }
+                    } else {
+                        result.push(key);
+                    }
+                }
+                (None, Some(right)) => {
+                    if crate::option_definition(&key).is_some_and(|definition| {
+                        crate::options::json_deserialize::is_vector(definition.kind)
+                            && !Self::whole_list(&key)
+                    }) {
+                        let len = match right {
+                            RawConfigValue::List(values) => values.len(),
+                            RawConfigValue::Text(text) => text.split([',', ';']).count(),
+                            _ => 1,
+                        };
+                        for index in 0..len {
+                            result.push(format!("{key}#{index}"));
+                        }
+                    } else {
+                        result.push(key);
+                    }
+                }
+                _ => {}
+            }
+        }
+        for key in ["compatible_prints", "compatible_printers"] {
+            if self.0.contains_key(key) != edited.0.contains_key(key) {
+                result.push(key.to_owned());
+            }
+        }
+        Ok(result)
+    }
+
     pub(super) fn same(&self, other: &Self) -> Result<bool, SliceError> {
         for (key, left) in self.0.entries() {
             if ignored(key) {

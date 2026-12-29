@@ -41,6 +41,10 @@ export type CatalogRequest = Extract<
       | "catalogPresetNameTaken"
       | "catalogPresetDirtyOptions"
       | "catalogPresetSaveAs"
+      | "catalogPresetCheckName"
+      | "catalogPresetCanDelete"
+      | "catalogDeletePreset"
+      | "catalogReplaceImport"
       | "catalogPrinterModelInfo"
       | "catalogInstalledFilaments"
       | "catalogSelectCompatibleFilaments"
@@ -105,10 +109,28 @@ export function handleCatalog(
       return [JSON.parse(catalog.presetConfig(request.presetKind, request.name)), []];
     case "catalogPresetNameTaken":
       return [catalog.presetNameTaken(request.presetKind, request.name), []];
+    case "catalogPresetCheckName":
+      return [JSON.parse(catalog.presetCheckName(request.presetKind, request.name, request.selected)), []];
+    case "catalogPresetCanDelete":
+      return [catalog.presetCanDelete(request.presetKind, request.name), []];
+    case "catalogDeletePreset":
+      return [catalog.deletePreset(request.presetKind, request.name), []];
+    case "catalogReplaceImport":
+      catalog.replaceImport(request.input, request.filename);
+      return [undefined, []];
     case "catalogPresetDirtyOptions":
-      return [JSON.parse(catalog.presetDirtyOptions(request.presetKind, request.name, request.edits)), []];
+      return [
+        JSON.parse(catalog.presetDirtyOptions(request.presetKind, request.name, request.edits, request.deep)),
+        [],
+      ];
     case "catalogPresetSaveAs": {
-      const bytes = catalog.presetSaveAs(request.presetKind, request.source, request.name, request.edits);
+      const bytes = catalog.presetSaveAs(
+        request.presetKind,
+        request.source,
+        request.name,
+        request.edits,
+        request.options,
+      );
       return [bytes, [bytes.buffer]];
     }
     case "catalogPrinterModelInfo":

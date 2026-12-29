@@ -60,7 +60,8 @@ struct OverrideValue {
 #[serde(untagged)]
 enum OverrideEntry {
     Text(String),
-    List(Vec<String>),
+    Null,
+    List(Vec<Option<String>>),
 }
 
 impl ConfigOverrides {
@@ -92,8 +93,27 @@ impl ConfigOverrides {
         for (key, entry) in entries {
             let tokens = match entry {
                 OverrideEntry::Text(text) => vec![text],
-                OverrideEntry::List(items) => items,
+                OverrideEntry::Null => vec!["nil".to_owned()],
+                OverrideEntry::List(items) => items
+                    .into_iter()
+                    .map(|item| item.unwrap_or_else(|| "nil".to_owned()))
+                    .collect(),
             };
+            if key == "extruders_count" {
+                if tokens.len() != 1 || tokens[0].parse::<i32>().ok().is_none_or(|count| count < 1)
+                {
+                    return Err(invalid(&key, "extruders_count expects a positive integer"));
+                }
+                values.insert(
+                    key,
+                    OverrideValue {
+                        tokens,
+                        cli_numbers: Vec::new(),
+                        cli_error: None,
+                    },
+                );
+                continue;
+            }
             values.insert(key.clone(), validate_entry(&key, tokens, defer_strings)?);
         }
         Ok(Self {
