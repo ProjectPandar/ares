@@ -205,7 +205,7 @@ test("Load behavior Always Ask, Load All and Load Geometry Only control 3MF open
     .click();
   await expect(page.getByTestId("object-count")).toHaveCount(0);
   await page.getByRole("button", { name: "Printer preset", exact: true }).click();
-  await page.getByRole("option", { name: "MyKlipper 0.4 nozzle", exact: true }).click();
+  await page.getByRole("option", { name: "Generic Klipper Printer", exact: true }).click();
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
   await setLoadBehavior("Load Geometry Only");
   await page.getByTestId("import-input").setInputFiles(fixture("three-mf-geometry-import/bambu-modern-nonempty.3mf"));
