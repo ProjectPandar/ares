@@ -1,7 +1,7 @@
 //! `Arrange.cpp`'s `AutoArranger` (`:455-1090` at `345efec64`): the objective the placers
 //! minimize, its `before_packing` state and the item order.
-
 mod belt;
+mod compacted_tower;
 
 use super::nest::bin::overfit_box;
 use super::nest::geometry::{NBox, distance, merge_boxes, shapes_box, shapes_convex_hull};
@@ -12,7 +12,6 @@ use crate::geometry::{ExPolygon, Point};
 
 /// `BIG_ITEM_TRESHOLD` (`Arrange.cpp:105`).
 const BIG_ITEM_THRESHOLD: f64 = 0.02;
-
 /// The `ArrangeParams` the objective reads.
 #[derive(Clone, Debug)]
 pub(crate) struct ObjectiveParams {
@@ -20,6 +19,9 @@ pub(crate) struct ObjectiveParams {
     pub(crate) clearance_height_to_lid: f64,
     pub(crate) clearance_height_to_rod: f64,
     pub(crate) printable_height: f64,
+    pub(crate) compacted_tower_growth: i64,
+    pub(crate) clearance_dist_to_rod: f64,
+    pub(crate) scaling_factor: f64,
     pub(crate) allow_multi_materials_on_same_plate: bool,
     pub(crate) is_belt: bool,
     pub(crate) belt_axis: i32,
@@ -297,6 +299,7 @@ impl Arranger {
         } else {
             self.layered_score(item, ibb, &packed, score)
         };
+        score = self.compacted_tower_penalty(arena, item, score);
         let mut extruders: std::collections::BTreeSet<i32> = packed
             .iter()
             .flat_map(|p| p.extrude_ids.iter().copied())

@@ -7,6 +7,7 @@ use crate::{
 pub(in crate::project_slice) const CONSTRAINED_TEST_STACK_SIZE: usize = 256 * 1024;
 
 mod archive_plate;
+pub(crate) mod bed_open_edge;
 pub(crate) mod belt;
 pub(crate) use belt::kinematics::MachineFrameTransform;
 

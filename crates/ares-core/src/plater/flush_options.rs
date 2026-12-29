@@ -31,10 +31,15 @@ impl PlaterSession {
             .imported_model()
             .map_or(&self.project, |(model, _)| model);
         let config = DynamicPrintConfig::new(source.settings())?;
-        // `PartPlate::belt_open_y` (`PartPlate.cpp:5282-5292`).
-        let open_y =
-            config.option("belt_printer").bool() && config.option("belt_printer_infinite_y").bool();
-        if !self.plates.contains(self.current_plate, &bbox, open_y) {
+        // `PartPlate::belt_open_edge` (`PartPlate.cpp:5321-5333`).
+        let open_edge = (!self.plates.is_command_line())
+            .then(|| {
+                crate::project_slice::bed_open_edge::infinite_axis_edge(
+                    &source.settings().printer.remaining,
+                )
+            })
+            .flatten();
+        if !self.plates.contains(self.current_plate, &bbox, open_edge) {
             return Ok(false);
         }
         let zones = self.plates.imex_zones(&self.project, &config);
