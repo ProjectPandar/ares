@@ -16,6 +16,7 @@ mod transform;
 use super::arrange_job;
 
 mod input;
+mod measure;
 pub(super) use input::SessionInput;
 
 pub struct PlaterSession {
@@ -62,6 +63,7 @@ pub struct PlaterSession {
     /// Components computed by the split-to-objects prompt query, reused by the
     /// split that follows when the source object is unchanged.
     pub(super) split_preview: Option<SplitPreview>,
+    pub(super) measure: measure::MeasureState,
 }
 
 /// One plate of the session: its grid origin and instances.
@@ -244,6 +246,7 @@ impl PlaterSession {
             spiral_vase_notices: Vec::new(),
             tower_move_notices: Vec::new(),
             split_preview: None,
+            measure: measure::MeasureState::default(),
         }
     }
 
