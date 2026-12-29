@@ -17,8 +17,9 @@ pub(super) fn update_input_shaper(t: &mut Toggle<'_>, flavor: &str) {
     let allowed = allowed_shapers(flavor);
     let current = t.enum_text("input_shaping_type");
     if !allowed.contains(&current.as_str()) {
-        value::set_token(t.config, "input_shaping_type", allowed[0]);
-        t.run();
+        t.reload_silent(|config| {
+            value::set_token(config, "input_shaping_type", allowed[0]);
+        });
     }
 }
 

@@ -1,12 +1,16 @@
 //! `TabPrinter::toggle_options`, `update`/`update_fff`, extruder-count flows and the printer
 //! branches of `Tab::on_value_change` (`Tab.cpp:2113-2670`, `5910-5940`, `6478-7255`).
 
+mod extruder_count;
 mod toggle;
 mod value;
 mod value_change;
 
 use crate::DynamicPrintConfig;
-use crate::config_rules::{ConfigChangeOutcome, ConfigRuleFacts, DialogAnswer};
+use crate::config_rules::{
+    ConfigChangeOutcome, ConfigRuleCall, ConfigRuleFacts, ConfigRuleOutcome, DialogAnswer,
+    DialogMessage, ValueChangeResult, ValueChangeState,
+};
 
 pub use value_change::printer_change;
 
@@ -146,6 +150,147 @@ pub(super) fn extruder_page_data_index(
     }
 }
 
+pub(crate) struct PrinterUpdateRun {
+    pub calls: Vec<ConfigRuleCall>,
+    pub answers_used: usize,
+    pub checkboxes_used: usize,
+}
+
+pub(super) fn apply_belt_tilt(config: &mut DynamicPrintConfig, state: &mut ValueChangeState) {
+    let belt = value::bool_at(config, "belt_printer", 0);
+    if belt {
+        let axis = value::enum_at(config, "belt_slice_rotation");
+        let angle = value::float_at(config, "belt_slice_rotation_angle", 0);
+        let magnitude = angle.abs();
+        let (tilt_x, tilt_y) = match axis.as_str() {
+            "x" => (magnitude, 0.0),
+            "y" => (0.0, magnitude),
+            _ => (0.0, 0.0),
+        };
+        if value::float_at(config, "build_plate_tilt_x", 0) != tilt_x {
+            value::set_float(config, "build_plate_tilt_x", tilt_x);
+        }
+        if value::float_at(config, "build_plate_tilt_y", 0) != tilt_y {
+            value::set_float(config, "build_plate_tilt_y", tilt_y);
+        }
+        state.belt_synced_tilt_x = tilt_x;
+        state.belt_synced_tilt_y = tilt_y;
+    } else if state.was_belt_printer {
+        if value::float_at(config, "build_plate_tilt_x", 0) == state.belt_synced_tilt_x {
+            value::set_float(config, "build_plate_tilt_x", 0.0);
+        }
+        if value::float_at(config, "build_plate_tilt_y", 0) == state.belt_synced_tilt_y {
+            value::set_float(config, "build_plate_tilt_y", 0.0);
+        }
+    }
+    state.was_belt_printer = belt;
+}
+
+pub(crate) fn update_fff_and_toggle(
+    config: &mut DynamicPrintConfig,
+    facts: &ConfigRuleFacts,
+    state: &mut ValueChangeState,
+    messages: &mut Vec<DialogMessage>,
+    input: PrinterRuleInput,
+    answers: &[DialogAnswer],
+    checkboxes: &[bool],
+) -> PrinterUpdateRun {
+    apply_belt_tilt(config, state);
+    let mut toggle =
+        toggle::Toggle::new(config, facts, state, messages, input, answers, checkboxes);
+    toggle.run();
+    let answers_used = toggle.used_answers();
+    let checkboxes_used = toggle.used_checkboxes();
+    PrinterUpdateRun {
+        calls: std::mem::take(&mut toggle.calls),
+        answers_used,
+        checkboxes_used,
+    }
+}
+
+/// `TabPrinter::extruders_count_changed` (`Tab.cpp:5910-5936`) and the
+/// `Preset::set_num_extruders` vector resizing it triggers.
+pub fn printer_extruder_count(
+    config: &mut DynamicPrintConfig,
+    facts: &ConfigRuleFacts,
+    state: &mut ValueChangeState,
+    input: PrinterRuleInput,
+    extruder_count: usize,
+    answers: &[DialogAnswer],
+    checkboxes: &[bool],
+) -> ConfigChangeOutcome {
+    let initial = config.clone();
+    if value::extruder_count(config) == extruder_count {
+        return ConfigChangeOutcome::default();
+    }
+    extruder_count::set_num_extruders(config, extruder_count);
+    let mut messages = Vec::new();
+    let run = update_fff_and_toggle(
+        config,
+        facts,
+        state,
+        &mut messages,
+        input,
+        answers,
+        checkboxes,
+    );
+    let changes = value::final_changes(&initial, config);
+    ConfigChangeOutcome {
+        messages,
+        fields: ConfigRuleOutcome {
+            calls: run.calls,
+            changes: changes.clone(),
+        },
+        changes,
+        app_config_writes: Vec::new(),
+        result: ValueChangeResult::None,
+    }
+}
+
+/// `TabPrinter::on_preset_loaded` belt-transition reset (`Tab.cpp:6489-6491`).
+pub fn printer_preset_loaded(config: &DynamicPrintConfig, state: &mut ValueChangeState) {
+    state.was_belt_printer = value::bool_at(config, "belt_printer", 0);
+    state.belt_synced_tilt_x = value::float_at(config, "build_plate_tilt_x", 0);
+    state.belt_synced_tilt_y = value::float_at(config, "build_plate_tilt_y", 0);
+}
+
+/// `TabPrinter::update` -> `update_fff` + `toggle_options` (`Tab.cpp:7186-7254`).
+pub fn printer_update(
+    config: &mut DynamicPrintConfig,
+    facts: &ConfigRuleFacts,
+    state: &mut ValueChangeState,
+    input: PrinterRuleInput,
+    preset_loaded: bool,
+    answers: &[DialogAnswer],
+    checkboxes: &[bool],
+) -> ConfigChangeOutcome {
+    let initial = config.clone();
+    if preset_loaded {
+        printer_preset_loaded(config, state);
+    }
+    let mut messages = Vec::new();
+    let run = update_fff_and_toggle(
+        config,
+        facts,
+        state,
+        &mut messages,
+        input,
+        answers,
+        checkboxes,
+    );
+    let changes = value::final_changes(&initial, config);
+    ConfigChangeOutcome {
+        messages,
+        fields: ConfigRuleOutcome {
+            calls: run.calls,
+            changes: changes.clone(),
+        },
+        changes,
+        app_config_writes: Vec::new(),
+        result: ValueChangeResult::None,
+    }
+}
+
 /// `TabPrinter::toggle_options` (`Tab.cpp:6758-7127`), including the firmware-retraction
 /// `load_config` second round.
 pub fn printer_toggle_options(
@@ -156,10 +301,22 @@ pub fn printer_toggle_options(
     checkboxes: &[bool],
 ) -> ConfigChangeOutcome {
     let initial = config.clone();
-    let mut toggle = toggle::Toggle::new(config, facts, input, answers, checkboxes);
-    toggle.run();
-    let calls = toggle.calls;
-    let messages = toggle.messages;
+    let mut state = ValueChangeState::default();
+    let mut messages = Vec::new();
+    let calls;
+    {
+        let mut toggle = toggle::Toggle::new(
+            config,
+            facts,
+            &mut state,
+            &mut messages,
+            input,
+            answers,
+            checkboxes,
+        );
+        toggle.run();
+        calls = std::mem::take(&mut toggle.calls);
+    }
     let changes = value::final_changes(&initial, config);
     ConfigChangeOutcome {
         messages,

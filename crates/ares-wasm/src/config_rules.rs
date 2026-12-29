@@ -9,7 +9,8 @@ use ares_core::config_rules::{
     PrinterRuleInput, PrinterRulePage, RuleRun, ValueChangeResult, ValueChangeState,
     change_print_fff_config, config_from_option_map, fields_print_fff_config, filament_change,
     filament_toggle_options, filament_update, open_print_fff_config,
-    plate_filament_selector_defaults, printer_change, printer_toggle_options,
+    plate_filament_selector_defaults, printer_change, printer_extruder_count,
+    printer_toggle_options, printer_update,
 };
 use serde_json::{Map, Value, json};
 use wasm_bindgen::prelude::*;
@@ -309,6 +310,43 @@ pub fn config_rules_text(request_json: &str) -> Result<String, String> {
                 &mut state,
                 input,
                 opt_key,
+                &answers,
+                &request.checkboxes,
+            )
+            .into()
+        }
+        "printer_extruder_count" => {
+            let count = request.extruder_count.ok_or_else(|| {
+                "printer extruder count evaluation requires extruderCount".to_owned()
+            })?;
+            let input = printer_input(
+                request.printer_page.as_deref(),
+                request.auto_calculate_flush.unwrap_or(false),
+                request.active_extruder,
+            )?;
+            printer_extruder_count(
+                &mut config,
+                &facts,
+                &mut state,
+                input,
+                count,
+                &answers,
+                &request.checkboxes,
+            )
+            .into()
+        }
+        "printer_update" => {
+            let input = printer_input(
+                request.printer_page.as_deref(),
+                request.auto_calculate_flush.unwrap_or(false),
+                request.active_extruder,
+            )?;
+            printer_update(
+                &mut config,
+                &facts,
+                &mut state,
+                input,
+                request.preset_loaded.unwrap_or(false),
                 &answers,
                 &request.checkboxes,
             )

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::OptionValueKind;
-use crate::config_rules::{ConfigRuleChange, ConfigRuleFacts};
+use crate::config_rules::{ConfigRuleCall, ConfigRuleChange, ConfigRuleFacts, PrinterRuleInput};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::ConfigValue;
 use crate::{DynamicPrintConfig, OptionDefinition, option_definition};
 
@@ -51,7 +51,7 @@ pub struct AppConfigWrite {
 pub(crate) type Pair = (&'static str, String, ConfigValue);
 
 impl DialogMessage {
-    fn record_change(&mut self, key: &'static str, token: String) {
+    pub(crate) fn record_change(&mut self, key: &'static str, token: String) {
         if let Some(existing) = self.changes.iter_mut().find(|change| change.key == key) {
             existing.value = token;
             return;
@@ -92,6 +92,8 @@ pub(crate) struct Session<'a> {
     pub app_config_writes: Vec<AppConfigWrite>,
     pub result: super::ValueChangeResult,
     pub dialog_guard: bool,
+    pub(crate) printer_input: Option<PrinterRuleInput>,
+    pub(crate) printer_calls: Vec<ConfigRuleCall>,
 }
 
 impl<'a> Session<'a> {
@@ -118,7 +120,24 @@ impl<'a> Session<'a> {
             app_config_writes: Vec::new(),
             result: super::ValueChangeResult::None,
             dialog_guard: false,
+            printer_input: None,
+            printer_calls: Vec::new(),
         }
+    }
+
+    pub(crate) fn run_printer_update(&mut self, input: PrinterRuleInput) {
+        let run = crate::config_rules::printer::update_fff_and_toggle(
+            self.config,
+            self.facts,
+            self.state,
+            &mut self.messages,
+            input,
+            self.answers.get(self.answer_pos..).unwrap_or(&[]),
+            self.checkboxes.get(self.checkbox_pos..).unwrap_or(&[]),
+        );
+        self.answer_pos += run.answers_used;
+        self.checkbox_pos += run.checkboxes_used;
+        self.printer_calls.extend(run.calls);
     }
 
     pub fn int(&self, key: &str) -> i64 {
@@ -194,6 +213,11 @@ impl<'a> Session<'a> {
         }
         if !changed.is_empty() && !self.dialog_guard {
             crate::config_rules::value_change::update::run(self);
+        }
+        if !changed.is_empty()
+            && let Some(input) = self.printer_input
+        {
+            self.run_printer_update(input);
         }
         changed
     }

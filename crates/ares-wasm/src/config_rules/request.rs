@@ -117,6 +117,12 @@ pub(super) struct RawState {
     mixed_sublayer_warned: bool,
     #[serde(default)]
     last_sparse_infill_rotate_template_value: String,
+    #[serde(default)]
+    was_belt_printer: bool,
+    #[serde(default)]
+    belt_synced_tilt_x: f64,
+    #[serde(default)]
+    belt_synced_tilt_y: f64,
 }
 
 impl RawState {
@@ -125,6 +131,9 @@ impl RawState {
             support_material_overhangs_queried: self.support_material_overhangs_queried,
             mixed_sublayer_warned: self.mixed_sublayer_warned,
             last_sparse_infill_rotate_template_value: self.last_sparse_infill_rotate_template_value,
+            was_belt_printer: self.was_belt_printer,
+            belt_synced_tilt_x: self.belt_synced_tilt_x,
+            belt_synced_tilt_y: self.belt_synced_tilt_y,
         }
     }
 
@@ -135,6 +144,9 @@ impl RawState {
             last_sparse_infill_rotate_template_value: state
                 .last_sparse_infill_rotate_template_value
                 .clone(),
+            was_belt_printer: state.was_belt_printer,
+            belt_synced_tilt_x: state.belt_synced_tilt_x,
+            belt_synced_tilt_y: state.belt_synced_tilt_y,
         }
     }
 }
@@ -157,6 +169,8 @@ pub(super) struct Request {
     pub(super) printer_page: Option<String>,
     pub(super) auto_calculate_flush: Option<bool>,
     pub(super) active_extruder: Option<i32>,
+    pub(super) preset_loaded: Option<bool>,
+    pub(super) extruder_count: Option<usize>,
 }
 
 fn parse_bool_value(value: &Value) -> Result<bool, String> {

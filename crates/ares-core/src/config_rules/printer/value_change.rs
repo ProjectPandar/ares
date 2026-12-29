@@ -149,15 +149,37 @@ pub fn printer_change(
     };
     retract_wipe_clamp(config, opt_key, data_idx);
     let mut session = Session::new(config, facts, state, answers, checkboxes);
+    session.printer_input = Some(input);
     let pure = opt_key.split('#').next().unwrap_or(opt_key);
     match pure {
         "gcode_flavor" => {
+            let before = session
+                .config
+                .token("input_shaping_type")
+                .unwrap_or("")
+                .to_owned();
             let flavor = value::enum_at(session.config, "gcode_flavor");
             update_input_shaper_for_flavor(session.config, &flavor);
+            if session.config.token("input_shaping_type").unwrap_or("") != before {
+                session.run_printer_update(input);
+            }
         }
         "bed_exclude_volume_mode" => {
+            let before = session
+                .config
+                .token("extruder_bed_exclude_volumes")
+                .unwrap_or("")
+                .to_owned();
             let mode = value::enum_at(session.config, "bed_exclude_volume_mode");
             bed_exclude_mode_copy(session.config, &mode);
+            if session
+                .config
+                .token("extruder_bed_exclude_volumes")
+                .unwrap_or("")
+                != before
+            {
+                session.run_printer_update(input);
+            }
         }
         "pellet_flow_coefficient" | "filament_diameter" => pellet_diameter(session.config, pure),
         _ => {}
@@ -169,23 +191,31 @@ pub fn printer_change(
         long_retractions_warning(&mut session, true);
     }
     if pure == "single_extruder_multi_material" && !value::bool_at(session.config, pure, 0) {
-        value::set_token(session.config, "purge_in_prime_tower", "0");
+        if value::set_token(session.config, "purge_in_prime_tower", "0") {
+            session.run_printer_update(input);
+        }
     }
     if pure == "min_layer_height" || pure == "max_layer_height" {
+        let before = session.config.token(pure).unwrap_or("").to_owned();
         let count = value::extruder_count(session.config);
         propagate_layer_height(session.config, &tab_key, count, facts.is_bbl_printer);
+        if session.config.token(pure).unwrap_or("") != before {
+            session.run_printer_update(input);
+        }
     }
+    session.run_printer_update(input);
+    let calls = session.printer_calls.clone();
     let changes = value::final_changes(&initial, session.config);
     let mut outcome = session.finish();
-    outcome.changes = changes;
+    outcome.changes = changes.clone();
     ConfigChangeOutcome {
         messages: outcome.messages,
-        changes: outcome.changes,
+        changes,
         app_config_writes: outcome.app_config_writes,
         result: outcome.result,
         fields: crate::config_rules::ConfigRuleOutcome {
-            calls: Vec::new(),
-            changes: Vec::new(),
+            calls,
+            changes: outcome.changes,
         },
     }
 }

@@ -35,16 +35,32 @@ export interface RuleState {
   supportMaterialOverhangsQueried: boolean;
   mixedSublayerWarned: boolean;
   lastSparseInfillRotateTemplateValue: string;
+  wasBeltPrinter?: boolean;
+  beltSyncedTiltX?: number;
+  beltSyncedTiltY?: number;
 }
 
 export const DEFAULT_RULE_STATE: RuleState = {
   supportMaterialOverhangsQueried: false,
   mixedSublayerWarned: false,
   lastSparseInfillRotateTemplateValue: "",
+  wasBeltPrinter: false,
+  beltSyncedTiltX: 0,
+  beltSyncedTiltY: 0,
 };
 
 export interface ConfigRulesRequest {
-  call: "fields" | "open" | "change" | "filament_toggle" | "filament_update" | "filament_change";
+  call:
+    | "fields"
+    | "open"
+    | "change"
+    | "filament_toggle"
+    | "filament_update"
+    | "filament_change"
+    | "printer_toggle"
+    | "printer_change"
+    | "printer_update"
+    | "printer_extruder_count";
   /** Effective process values: serialized tokens or typed values as `OptionMap` holds them. */
   config: Record<string, unknown>;
   facts: RuleFacts;
@@ -55,6 +71,8 @@ export interface ConfigRulesRequest {
   printerPage?: string;
   autoCalculateFlush?: boolean;
   activeExtruder?: number;
+  presetLoaded?: boolean;
+  extruderCount?: number;
 }
 
 export interface RuleSceneFacts {

@@ -87,6 +87,26 @@ pub(super) fn set_bools(config: &mut DynamicPrintConfig, key: &str, values: &[bo
     set_token(config, key, &encode(key, &values))
 }
 
+pub(super) fn set_bools_token(key: &str, values: &[bool]) -> String {
+    encode(key, &values)
+}
+
+pub(super) fn set_ints_token(key: &str, values: &[i64]) -> String {
+    encode(key, &values)
+}
+
+pub(super) fn set_floats_token(key: &str, values: &[f64]) -> String {
+    encode(key, &values)
+}
+
+pub(super) fn set_strings_token(key: &str, values: &[String]) -> String {
+    encode(key, &values)
+}
+
+pub(super) fn set_float(config: &mut DynamicPrintConfig, key: &str, value: f64) -> bool {
+    set_token(config, key, &encode(key, &value))
+}
+
 pub(super) fn set_floats(config: &mut DynamicPrintConfig, key: &str, values: &[f64]) -> bool {
     set_token(config, key, &encode(key, &values))
 }
@@ -114,9 +134,13 @@ pub(super) fn final_changes(
         let key = def.key;
         let before = initial.token(key);
         let after = config.token(key);
-        if before != after
-            && let Some(value) = after
-        {
+        if before == after {
+            continue;
+        }
+        if before.is_some() && after.is_some() && initial.option(key) == config.option(key) {
+            continue;
+        }
+        if let Some(value) = after {
             changes.push(crate::config_rules::ConfigRuleChange {
                 key,
                 value: value.to_owned(),

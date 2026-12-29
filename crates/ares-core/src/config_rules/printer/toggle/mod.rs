@@ -2,7 +2,8 @@ use super::{PrinterRuleInput, PrinterRulePage, value};
 use crate::DynamicPrintConfig;
 use crate::OptionMode;
 use crate::config_rules::{
-    ConfigRuleCall, ConfigRuleCallKind, ConfigRuleFacts, DialogAnswer, DialogButtons, DialogMessage,
+    ConfigRuleCall, ConfigRuleCallKind, ConfigRuleFacts, DialogAnswer, DialogButtons,
+    DialogMessage, ValueChangeState,
 };
 
 mod basic;
@@ -21,9 +22,10 @@ pub(crate) fn update_input_shaper_for_flavor(config: &mut crate::DynamicPrintCon
 pub(super) struct Toggle<'a> {
     pub(super) config: &'a mut DynamicPrintConfig,
     pub(super) facts: &'a ConfigRuleFacts,
+    state: &'a mut ValueChangeState,
     pub(super) page: PrinterRulePage,
     pub(super) calls: Vec<ConfigRuleCall>,
-    pub(super) messages: Vec<DialogMessage>,
+    pub(super) messages: &'a mut Vec<DialogMessage>,
     answers: &'a [DialogAnswer],
     checkboxes: &'a [bool],
     answer_pos: usize,
@@ -31,9 +33,11 @@ pub(super) struct Toggle<'a> {
 }
 
 impl<'a> Toggle<'a> {
-    pub(super) fn new(
+    pub(crate) fn new(
         config: &'a mut DynamicPrintConfig,
         facts: &'a ConfigRuleFacts,
+        state: &'a mut ValueChangeState,
+        messages: &'a mut Vec<DialogMessage>,
         input: PrinterRuleInput,
         answers: &'a [DialogAnswer],
         checkboxes: &'a [bool],
@@ -41,9 +45,10 @@ impl<'a> Toggle<'a> {
         Self {
             config,
             facts,
+            state,
             page: input.page,
             calls: Vec::new(),
-            messages: Vec::new(),
+            messages,
             answers,
             checkboxes,
             answer_pos: 0,
@@ -51,7 +56,7 @@ impl<'a> Toggle<'a> {
         }
     }
 
-    pub(super) fn run(&mut self) {
+    pub(crate) fn run(&mut self) {
         match self.page {
             PrinterRulePage::BasicInformation => basic::run(self),
             PrinterRulePage::MachineGcode => basic::run_machine_gcode(self),
@@ -121,6 +126,14 @@ impl<'a> Toggle<'a> {
         value::enum_at_index(self.config, key, index)
     }
 
+    pub(crate) fn used_answers(&self) -> usize {
+        self.answer_pos
+    }
+
+    pub(crate) fn used_checkboxes(&self) -> usize {
+        self.checkbox_pos
+    }
+
     pub(super) fn is_bbl(&self) -> bool {
         self.facts.is_bbl_printer
     }
@@ -166,18 +179,31 @@ impl<'a> Toggle<'a> {
         answer
     }
 
-    pub(super) fn reload_after_message(&mut self, apply: impl FnOnce(&mut DynamicPrintConfig)) {
-        let before = self.config.clone();
-        apply(self.config);
-        let changes = value::final_changes(&before, self.config);
-        if let Some(message) = self.messages.last_mut() {
-            message.changes = changes;
-        }
+    pub(super) fn reload(&mut self) {
+        super::apply_belt_tilt(&mut *self.config, &mut *self.state);
         self.run();
     }
 
-    pub(super) fn reload_silent(&mut self, apply: impl FnOnce(&mut DynamicPrintConfig)) {
+    fn record_changes(&mut self, before: &DynamicPrintConfig) {
+        let changes = value::final_changes(before, self.config);
+        if let Some(message) = self.messages.last_mut() {
+            for change in changes {
+                message.record_change(change.key, change.value);
+            }
+        }
+    }
+
+    pub(super) fn reload_after_message(&mut self, apply: impl FnOnce(&mut DynamicPrintConfig)) {
+        let before = self.config.clone();
         apply(self.config);
-        self.run();
+        self.record_changes(&before);
+        self.reload();
+    }
+
+    pub(super) fn reload_silent(&mut self, apply: impl FnOnce(&mut DynamicPrintConfig)) {
+        let before = self.config.clone();
+        apply(self.config);
+        self.record_changes(&before);
+        self.reload();
     }
 }
