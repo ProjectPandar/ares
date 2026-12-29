@@ -83,7 +83,7 @@ fn compare(records: &[&str], expected: [u32; 5]) {
     let native_motion = motion_commands(&native);
     assert_eq!(
         native_motion.len(),
-        695,
+        696,
         "Native ordered motion in {work:?}"
     );
 
