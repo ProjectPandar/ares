@@ -6,11 +6,15 @@ use quick_xml::{
 
 use super::{AmfLoadError, AmfRead, context::Context, parse_error};
 
-pub(super) fn parse_xml(input: &[u8], filename: &str) -> Result<AmfRead, AmfLoadError> {
+pub(super) fn parse_xml(
+    input: &[u8],
+    filename: &str,
+    add_default_instances: bool,
+) -> Result<AmfRead, AmfLoadError> {
     let input = input.strip_prefix(b"\xef\xbb\xbf").unwrap_or(input);
     let mut reader = Reader::from_reader(input);
     let mut buffer = Vec::new();
-    let mut context = Context::new(filename);
+    let mut context = Context::new(filename, add_default_instances);
     let mut depth = 0usize;
     let mut root_seen = false;
     let mut root_closed = false;
