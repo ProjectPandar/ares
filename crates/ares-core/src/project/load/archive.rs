@@ -259,10 +259,7 @@ fn read_archive(
         bbl_family_3mf,
         cli_bbl_3mf: bbl_family_3mf,
         preset_file_version: None,
-        model_metadata: match info.effective_strategy {
-            ThreeMfImportDecision::Project => graph.model_info(&relationships),
-            ThreeMfImportDecision::Geometry => Default::default(),
-        },
+        model_metadata: graph.model_info(&relationships),
         preset_selection: None,
         // Plater.cpp:9451-9622: a geometry load composes the current preset selection
         // through Composition::Gui, so its groups keep full_fff_config semantics.

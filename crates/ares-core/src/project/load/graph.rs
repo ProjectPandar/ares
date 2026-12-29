@@ -39,26 +39,7 @@ impl ModelGraph {
             .filter(|item| !item.name.is_empty())
             .map(|item| (item.name.clone(), xml_unescape(&item.value)))
             .collect();
-        for (name, kind) in [
-            ("Thumbnail_Small", "cover-thumbnail-small"),
-            ("Thumbnail_Middle", "cover-thumbnail-middle"),
-        ] {
-            if let Some(cover) = root_relationships
-                .relationships
-                .iter()
-                .rfind(|relationship| {
-                    relationship
-                        .relationship_type
-                        .starts_with("http://schemas.bambulab.com/")
-                        && relationship.relationship_type.ends_with(kind)
-                })
-                && !cover.target.is_empty()
-            {
-                items
-                    .entry(name.to_owned())
-                    .or_insert_with(|| cover.target.clone());
-            }
-        }
+        root_relationships.fill_cover_metadata(&mut items);
         items
     }
 

@@ -196,11 +196,12 @@ pub(crate) fn prepare_plain(
     if doc.build.items.iter().any(|item| item.path.is_some()) {
         return Err(SliceError::model_read(invalid("build item path")));
     }
-    let metadata: std::collections::BTreeMap<String, String> = doc
+    let mut metadata: std::collections::BTreeMap<String, String> = doc
         .metadata
         .iter()
         .map(|entry| (entry.name.clone(), entry.value.clone()))
         .collect();
+    relationships.fill_cover_metadata(&mut metadata);
     let embedded = if let Some(bytes) = crate::project::load::read_optional(&mut archive, SETTINGS)?
     {
         // bbs_3mf.cpp:2806-2810: a failed load_from_json records the error
