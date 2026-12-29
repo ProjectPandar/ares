@@ -294,6 +294,7 @@ impl CliSavedSlicedProject<'_> {
                         )),
                         context.cli_skip_objects,
                         context.cli_repetitions,
+                        context.cli_ensure_on_bed,
                     ),
                     self.input,
                     embedded.as_ref(),

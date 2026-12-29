@@ -336,6 +336,9 @@ pub(super) fn load_profile_slice(
             super::ProjectInput::ReplacementCliBytes {
                 ensure_on_bed: true,
                 ..
+            } | super::ProjectInput::SavedCliBytes {
+                ensure_on_bed: true,
+                ..
             }
         )
     {
