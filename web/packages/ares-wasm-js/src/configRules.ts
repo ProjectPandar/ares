@@ -52,6 +52,8 @@ export interface ConfigRulesRequest {
   optKey?: string;
   answers?: RuleDialogAnswer[];
   checkboxes?: boolean[];
+  printerPage?: string;
+  autoCalculateFlush?: boolean;
 }
 
 export interface RuleSceneFacts {
@@ -84,6 +86,7 @@ export interface RuleCall {
   index: number;
   reason: string;
   label: string;
+  page?: string;
 }
 
 export interface RuleChange {

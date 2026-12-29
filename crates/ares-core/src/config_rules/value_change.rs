@@ -1,9 +1,9 @@
 //! Upstream `ConfigManipulation` value-change dialogs and corrections.
 
 mod layer_height;
-mod session;
+pub(crate) mod session;
 mod spiral;
-mod tab;
+pub(crate) mod tab;
 mod update;
 
 use crate::DynamicPrintConfig;

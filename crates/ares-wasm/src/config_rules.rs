@@ -5,10 +5,11 @@ use std::collections::BTreeMap;
 use ares_core::DynamicPrintConfig;
 use ares_core::config_rules::{
     AppConfigWrite, ConfigChangeOutcome, ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange,
-    ConfigRuleOutcome, DialogAnswer, DialogButtons, DialogMessage, PRINTER_RULE_KEYS, RuleRun,
-    ValueChangeResult, ValueChangeState, change_print_fff_config, config_from_option_map,
-    fields_print_fff_config, filament_change, filament_toggle_options, filament_update,
-    open_print_fff_config, plate_filament_selector_defaults,
+    ConfigRuleOutcome, DialogAnswer, DialogButtons, DialogMessage, PRINTER_RULE_KEYS,
+    PrinterRuleInput, PrinterRulePage, RuleRun, ValueChangeResult, ValueChangeState,
+    change_print_fff_config, config_from_option_map, fields_print_fff_config, filament_change,
+    filament_toggle_options, filament_update, open_print_fff_config,
+    plate_filament_selector_defaults, printer_change, printer_toggle_options,
 };
 use serde_json::{Map, Value, json};
 use wasm_bindgen::prelude::*;
@@ -72,6 +73,22 @@ fn result_json(result: &ValueChangeResult) -> Value {
             json!({"kind": "spiralAnswer", "answer": answer_name(*answer)})
         }
     }
+}
+
+fn printer_input(
+    page: Option<&str>,
+    auto_calculate_flush: bool,
+) -> Result<PrinterRuleInput, String> {
+    let page = page
+        .map(|token| {
+            PrinterRulePage::parse(token).ok_or_else(|| format!("unknown printer page {token}"))
+        })
+        .transpose()?
+        .unwrap_or_default();
+    Ok(PrinterRuleInput {
+        page,
+        auto_calculate_flush,
+    })
 }
 
 #[derive(Default)]
@@ -174,6 +191,7 @@ fn value_outcome(output: Output, state: &ValueChangeState) -> Value {
                 "index": call.index,
                 "reason": call.reason,
                 "label": call.label,
+                "page": call.page,
             });
             if call.kind == ConfigRuleCallKind::Override {
                 value["checked"] = json!(call.checked);
@@ -264,6 +282,33 @@ pub fn config_rules_text(request_json: &str) -> Result<String, String> {
                 .as_deref()
                 .ok_or_else(|| "filament change evaluation requires optKey".to_owned())?;
             filament_change(&mut config, &facts, opt_key, &answers, &request.checkboxes).into()
+        }
+        "printer_toggle" => {
+            let input = printer_input(
+                request.printer_page.as_deref(),
+                request.auto_calculate_flush.unwrap_or(false),
+            )?;
+            printer_toggle_options(&mut config, &facts, input, &answers, &request.checkboxes).into()
+        }
+        "printer_change" => {
+            let opt_key = request
+                .opt_key
+                .as_deref()
+                .ok_or_else(|| "printer change evaluation requires optKey".to_owned())?;
+            let input = printer_input(
+                request.printer_page.as_deref(),
+                request.auto_calculate_flush.unwrap_or(false),
+            )?;
+            printer_change(
+                &mut config,
+                &facts,
+                &mut state,
+                input,
+                opt_key,
+                &answers,
+                &request.checkboxes,
+            )
+            .into()
         }
         other => return Err(format!("unknown config rules call {other}")),
     };

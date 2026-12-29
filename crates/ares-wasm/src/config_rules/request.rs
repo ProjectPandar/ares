@@ -154,6 +154,8 @@ pub(super) struct Request {
     pub(super) answers: Vec<String>,
     #[serde(default)]
     pub(super) checkboxes: Vec<bool>,
+    pub(super) printer_page: Option<String>,
+    pub(super) auto_calculate_flush: Option<bool>,
 }
 
 fn parse_bool_value(value: &Value) -> Result<bool, String> {

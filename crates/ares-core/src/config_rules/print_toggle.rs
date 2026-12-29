@@ -38,6 +38,8 @@ pub struct ConfigRuleCall {
     pub reason: &'static str,
     pub label: &'static str,
     pub checked: bool,
+    /// Printer page of the call; empty for process/filament pages whose key is unique.
+    pub page: &'static str,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,6 +138,7 @@ impl Toggle<'_> {
             reason,
             label: "",
             checked: false,
+            page: "",
         });
     }
 
@@ -154,6 +157,7 @@ impl Toggle<'_> {
             reason,
             label: "",
             checked: false,
+            page: "",
         });
     }
 
@@ -166,6 +170,7 @@ impl Toggle<'_> {
             reason: "",
             label,
             checked: false,
+            page: "",
         });
     }
 

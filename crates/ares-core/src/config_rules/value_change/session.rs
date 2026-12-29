@@ -48,7 +48,7 @@ pub struct AppConfigWrite {
     pub value: String,
 }
 
-pub(super) type Pair = (&'static str, String, ConfigValue);
+pub(crate) type Pair = (&'static str, String, ConfigValue);
 
 impl DialogMessage {
     fn record_change(&mut self, key: &'static str, token: String) {
@@ -60,24 +60,24 @@ impl DialogMessage {
     }
 }
 
-pub(super) struct DialogSpec {
-    pub text: String,
-    pub title: &'static str,
-    pub buttons: DialogButtons,
-    pub ok_label: Option<&'static str>,
-    pub yes_label: Option<&'static str>,
-    pub no_label: Option<&'static str>,
-    pub dsa: bool,
+pub(crate) struct DialogSpec {
+    pub(crate) text: String,
+    pub(crate) title: &'static str,
+    pub(crate) buttons: DialogButtons,
+    pub(crate) ok_label: Option<&'static str>,
+    pub(crate) yes_label: Option<&'static str>,
+    pub(crate) no_label: Option<&'static str>,
+    pub(crate) dsa: bool,
     /// Original `is_msg_dlg_already_exist` is set while `apply` runs (blocks the load_config update).
-    pub apply_guard: bool,
+    pub(crate) apply_guard: bool,
 }
 
-pub(super) struct DialogResponse {
+pub(crate) struct DialogResponse {
     pub answer: DialogAnswer,
     pub checkbox: bool,
 }
 
-pub(super) struct Session<'a> {
+pub(crate) struct Session<'a> {
     pub config: &'a mut DynamicPrintConfig,
     pub facts: &'a ConfigRuleFacts,
     pub state: &'a mut ValueChangeState,
@@ -335,4 +335,4 @@ impl PairFactory {
     }
 }
 
-pub(super) struct PairFactory;
+pub(crate) struct PairFactory;

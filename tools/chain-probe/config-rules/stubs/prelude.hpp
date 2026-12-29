@@ -17,3 +17,14 @@
 #include "GUI.hpp"
 #include "BeltBrim.hpp"
 #include "GUI_App.hpp"
+
+struct ComboBox {
+    std::vector<wxString> items;
+    void Clear() { items.clear(); }
+    void Append(const wxString& label, int = 0, void* = nullptr) { items.push_back(label); }
+    int GetCount() const { return (int)items.size(); }
+};
+struct Choice;
+struct wxWindowUpdateLocker { template<typename T> explicit wxWindowUpdateLocker(T*) {} };
+inline constexpr int wxNullBitmap = 0;
+inline constexpr int wxWIN_CLIPBOARD = 0;
