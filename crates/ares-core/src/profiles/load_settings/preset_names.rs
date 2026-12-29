@@ -64,20 +64,8 @@ pub(super) fn load_settings_preset_names(
                 machine_listed = listed_different_settings(&document.fields)?;
                 machine = Some(descriptor(&document));
                 if machine_default_bed_type.is_none() {
-                    let hint = document
-                        .fields
-                        .get("default_bed_type")
-                        .and_then(RawConfigValue::token)
-                        .unwrap_or_default();
-                    let found = catalog.model_id_for_printer_model(&printer_model);
-                    let model_id = if found.is_empty() {
-                        request.loaded_sources.map_or_else(String::new, |sources| {
-                            sources.model_id_for_printer_model(&printer_model)
-                        })
-                    } else {
-                        found
-                    };
-                    machine_default_bed_type = Some(crate::DefaultBedType(hint).resolve(&model_id));
+                    machine_default_bed_type =
+                        machine_bed_type(&document, request, catalog, &printer_model);
                 }
                 if direct_stl {
                     let mut raw = ProjectSettingsRaw::default();
@@ -133,6 +121,28 @@ pub(super) fn load_settings_preset_names(
         filament_indices: Vec::new(),
         filament_different: Vec::new(),
     })
+}
+
+fn machine_bed_type(
+    document: &ProfileDocument,
+    request: &LoadSettingsRequest<'_>,
+    catalog: &Catalog,
+    printer_model: &str,
+) -> Option<crate::ProjectBedType> {
+    let hint = document
+        .fields
+        .get("default_bed_type")
+        .and_then(RawConfigValue::token)
+        .unwrap_or_default();
+    let found = catalog.model_id_for_printer_model(printer_model);
+    let model_id = if found.is_empty() {
+        request.loaded_sources.map_or_else(String::new, |sources| {
+            sources.model_id_for_printer_model(printer_model)
+        })
+    } else {
+        found
+    };
+    Some(crate::DefaultBedType(hint).resolve(&model_id))
 }
 
 fn listed_different_settings(
