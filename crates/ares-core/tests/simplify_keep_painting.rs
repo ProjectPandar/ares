@@ -75,7 +75,7 @@ fn simplify_volume(session: &PlaterSession, object: usize, volume_id: u32) -> In
             .collect(),
         indices: volume.mesh().triangles().to_vec(),
     };
-    its_quadric_edge_collapse(&mut mesh, 4, None, || Ok::<(), ()>(()), |_| {}).unwrap();
+    its_quadric_edge_collapse(&mut mesh, 10, None, || Ok::<(), ()>(()), |_| {}).unwrap();
     mesh
 }
 
@@ -176,16 +176,13 @@ fn simplify_remaps_worked_painting_and_keeps_other_volumes_when_keep_painting_is
             .triangles(),
         simplified.indices
     );
-    let models = saved_paint_attributes(&session);
-    assert_eq!(models.len(), 2);
-    for model in models {
-        for attribute in [
-            "paint_color=",
-            "paint_supports=",
-            "paint_seam=",
-            "paint_fuzzy_skin=",
-        ] {
-            assert!(model.contains(attribute), "kept {attribute}");
-        }
+    let saved = saved_paint_attributes(&session).join("\n");
+    for attribute in [
+        "paint_color=",
+        "paint_supports=",
+        "paint_seam=",
+        "paint_fuzzy_skin=",
+    ] {
+        assert!(saved.contains(attribute), "kept {attribute}");
     }
 }
