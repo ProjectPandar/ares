@@ -134,6 +134,8 @@ mod web_mixed_filament_add;
 mod web_plate_filament_grouping;
 #[path = "runner/web_plate_filament_sequence.rs"]
 mod web_plate_filament_sequence;
+#[path = "runner/web_simplify_model.rs"]
+mod web_simplify_model;
 
 #[path = "runner/web_session_preset_refresh.rs"]
 mod web_session_preset_refresh;
