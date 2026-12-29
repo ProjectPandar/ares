@@ -23,7 +23,6 @@ const CORNER: &str = "0x0,27x0,27x42,0x42";
 const SMALLER: &str = "0x0,375x0,375x315,0x315";
 const LARGER: &str = "0x0,375x0,375x330,0x330";
 const PLATES: &[&str] = &["plate_1.gcode"];
-const U1_PREFIX: &[u8] = b"get_extruder_variant_string, unsupported NozzleVolumeType=21840\n";
 
 #[test]
 fn exclusion_recenters_shared_extruder_bed() {
@@ -153,18 +152,15 @@ fn verify(options: &[&str], edits: &[(&str, Value)], loaded: bool) {
     assert_eq!(ares.stderr, native.stderr, "{root:?}");
     let expected = root.join("native/cwd");
     let actual = root.join("ares/cwd");
-    let native_log = fs::read(expected.join("00000.log")).unwrap();
-    let ares_log_path = actual.join("00000.log");
-    let ares_log = fs::read(&ares_log_path).unwrap_or_default();
-    let mut expected_native_log = U1_PREFIX.to_vec();
-    expected_native_log.extend_from_slice(&ares_log);
-    assert_eq!(native_log, expected_native_log, "Native log: {root:?}");
-    let mut expected_files = inventory(&expected);
-    if !ares_log_path.exists() {
-        assert_eq!(ares_log, b"", "{root:?}");
-        expected_files.retain(|path| path != "00000.log");
+    let files = inventory(&expected);
+    assert_eq!(inventory(&actual), files, "{root:?}");
+    for path in files.iter().filter(|name| name.ends_with(".log")) {
+        assert_eq!(
+            fs::read_to_string(actual.join(path)).unwrap(),
+            fs::read_to_string(expected.join(path)).unwrap(),
+            "{path} in {root:?}"
+        );
     }
-    assert_eq!(inventory(&actual), expected_files, "{root:?}");
     compare(
         &outputs(&expected, true, PLATES),
         &outputs(&actual, true, PLATES),
