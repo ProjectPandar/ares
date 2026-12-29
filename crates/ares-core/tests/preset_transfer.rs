@@ -81,7 +81,7 @@ fn save_puts_unticked_options_back_to_the_old_value() {
 }
 
 #[test]
-fn filament_type_change_disables_transfer_and_printer_variants_drop_indexed_rows() {
+fn filament_type_change_disables_transfer_and_printer_presets_never_transfer() {
     let input = catalog();
     let edits = ConfigOverrides::from_json(br#"{"filament_type":["ABS"]}"#).unwrap();
     let result = ares_core::preset_transfer(
@@ -108,8 +108,28 @@ fn filament_type_change_disables_transfer_and_printer_variants_drop_indexed_rows
         None,
     )
     .unwrap();
-    assert!(result.transferable);
-    assert!(result.no_transfer_variant);
+    assert!(!result.transferable);
+}
+
+#[test]
+fn an_empty_selection_transfers_nothing() {
+    let input = catalog();
+    let edits = ConfigOverrides::from_json(br#"{"layer_height":"0.3","wall_loops":"4"}"#).unwrap();
+    let selected: Vec<String> = Vec::new();
+    let result = ares_core::preset_transfer(
+        &input,
+        PresetRef {
+            kind: "process",
+            name: "P1",
+        },
+        &edits,
+        "P2",
+        Some(&selected),
+    )
+    .unwrap();
+    let target = serde_json::to_value(&result.config).unwrap();
+    assert_eq!(target["layer_height"], "0.25");
+    assert_eq!(target["wall_loops"], "3");
 }
 
 #[test]
@@ -146,21 +166,21 @@ fn project_and_remembered_choices_follow_the_source_masks() {
             Some(2),
             &[UnsavedAction::Discard, UnsavedAction::Save]
         ),
-        None
+        Some(UnsavedAction::Discard)
     );
     assert_eq!(
         ares_core::remembered_preset_action(
             Some(2),
             &[UnsavedAction::Transfer, UnsavedAction::Discard]
         ),
-        Some(UnsavedAction::Discard)
+        None
     );
     assert_eq!(
         ares_core::remembered_preset_action(
             Some(3),
             &[UnsavedAction::Transfer, UnsavedAction::Discard]
         ),
-        Some(UnsavedAction::Save)
+        None
     );
     assert!(
         ares_core::unsaved_header("P", true)

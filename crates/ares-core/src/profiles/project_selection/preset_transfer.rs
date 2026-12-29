@@ -206,16 +206,16 @@ pub fn preset_transfer(
         .unwrap_or_default();
     let type_mismatch = kind.kind == crate::ProfileKind::Filament && source_type != target_type;
     let nameable = target_name != source.name;
-    let own_printer = kind.kind == crate::ProfileKind::Machine && target_name == source.name;
-    let transferable = !type_mismatch && !own_printer;
+    // Tab.cpp:7603-7604: the printer tab never transfers its own dirty preset.
+    let transferable = !type_mismatch && kind.kind != crate::ProfileKind::Machine;
     let no_transfer_variant = kind.kind == crate::ProfileKind::Machine
         && variant_count(edited.0.get("printer_extruder_variant"))
             != variant_count(target.0.get("printer_extruder_variant"));
-    let selected_keys = selected_keys.unwrap_or_else(|| &[]);
     let mut config = target.clone();
     let mut dropped_variant_options = Vec::new();
+    // None ticks every row; Some([]) ticks nothing.
     let selected_row = |row: &PresetChangeRow| {
-        selected_keys.is_empty() || selected_keys.iter().any(|key| key == &row.key)
+        selected_keys.map_or(true, |keys| keys.iter().any(|key| key == &row.key))
     };
     if no_transfer_variant {
         for row in &rows {
