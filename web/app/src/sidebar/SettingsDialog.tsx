@@ -133,14 +133,31 @@ export function SettingsDialog({
     typeof name === "string" &&
     (importedNames(imports, "filament").has(name) || (project !== null && selection === null));
   return (
-    <dialog ref={dialog} className="dialog settings sheet" aria-labelledby="settings-title" onClose={onClose}>
+    <dialog
+      ref={dialog}
+      className="dialog settings sheet"
+      aria-labelledby="settings-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        dialog.current?.close();
+        onClose();
+      }}
+    >
       <header className="dialog-header">
         <div className="dialog-heading">
           <h1 id="settings-title">{title}</h1>
           {name && <p>{String(name)}</p>}
         </div>
         <ModeSwitch />
-        <button className="button close" type="button" aria-label="Close" onClick={() => dialog.current!.close()}>
+        <button
+          className="button close"
+          type="button"
+          aria-label="Close"
+          onClick={() => {
+            dialog.current?.close();
+            onClose();
+          }}
+        >
           {"×"}
         </button>
       </header>
