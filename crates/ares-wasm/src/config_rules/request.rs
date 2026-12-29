@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use ares_core::OptionMode;
 use ares_core::config_rules::{
-    ConfigRuleFacts, ConfigRulePage, FilamentRuleFacts, FilamentRulePage, PrinterRuleFacts,
-    ValueChangeState, config_from_option_map,
+    ConfigRuleFacts, ConfigRulePage, FilamentRuleFacts, FilamentRulePage, PRINTER_RULE_KEYS,
+    PrinterRuleFacts, ValueChangeState, config_from_option_map,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -46,30 +46,7 @@ impl RawFacts {
             .map(|value| parse_bool_value(&value))
             .transpose()?
             .unwrap_or(true);
-        let rule_keys = [
-            "gcode_flavor",
-            "belt_printer",
-            "belt_slice_rotation",
-            "belt_slice_rotation_angle",
-            "machine_max_junction_deviation",
-            "single_extruder_multi_material",
-            "wipe_tower_type",
-            "enable_belt_purge_tower",
-            "purge_in_prime_tower",
-            "printer_structure",
-            "min_layer_height",
-            "max_layer_height",
-            "extruder_max_nozzle_count",
-            "auxiliary_fan",
-            "support_air_filtration",
-            "support_multi_bed_types",
-            "pellet_modded_printer",
-            "support_chamber_temp_control",
-            "enable_long_retraction_when_cut",
-            "nozzle_diameter",
-            "retract_before_wipe",
-            "retract_after_wipe",
-        ];
+        let rule_keys = PRINTER_RULE_KEYS;
         let printer_map: BTreeMap<String, Value> = printer_map
             .into_iter()
             .filter(|(key, _)| rule_keys.contains(&key.as_str()))
