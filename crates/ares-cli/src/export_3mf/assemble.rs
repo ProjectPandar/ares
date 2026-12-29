@@ -154,6 +154,15 @@ pub(super) async fn run_direct(
         },
     )
     .map_err(|error| {
+        if matches!(error, ares_core::SliceError::InvalidValuesInProject(_)) {
+            return crate::failure::slice_error_to_failure(
+                error,
+                &version_report,
+                #[cfg(target_os = "linux")]
+                0,
+            )
+            .with_upward_report(std::mem::take(&mut upward_report));
+        }
         if matches!(error, SliceError::GroundFacePointMiss) {
             return crate::direct_stl::ground::point_miss_failure(
                 &version_report,

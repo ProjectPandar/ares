@@ -53,6 +53,9 @@ pub fn export_cli_assemble_3mf(
     // multi-object or multi-plate saved BBL 3MF dereferences `objects_data.end()`
     // and writes garbage `object_id="32767"`. Refuse cleanly instead of porting UB.
     if saved_first && !will_arrange && (merged.objects().len() > 1 || merged.plates().len() > 1) {
+        merged
+            .settings()
+            .validate_loaded_config(&merged.documents().project_settings_raw, true)?;
         return Err(SliceError::InvalidInput(
             "cannot export assembled multi-object or multi-plate saved 3MF without --arrange 1"
                 .to_owned(),
@@ -209,6 +212,9 @@ pub fn export_assembled_project_3mf(
     };
     let stored_members = crate::project::layer_height_profiles::stored_members(project.objects())?;
     let Some(selection) = request.selection else {
+        project
+            .settings()
+            .validate_loaded_config(&project.documents().project_settings_raw, true)?;
         let saved_plates = saved_plates_for_unsliced(project, plate_records, request.overrides);
         let settings = unsliced_settings(project, &request)?;
         let assets = request.archive_assets.take().unwrap_or_default();
