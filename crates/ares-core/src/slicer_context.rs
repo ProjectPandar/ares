@@ -178,10 +178,9 @@ impl<'a> SlicerContext<'a> {
     }
 
     pub(crate) fn check_export_warnings(
-        &mut self,
-        warnings: &mut Vec<crate::PrintWarning>,
+        &self,
+        warnings: &[crate::PrintWarning],
     ) -> Result<(), SliceError> {
-        self.prepend_pending_export_warnings(warnings);
         if self.cli_warning_strict.is_some_and(|strict| {
             warnings
                 .iter()
