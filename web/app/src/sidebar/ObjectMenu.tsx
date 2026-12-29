@@ -1,4 +1,4 @@
-import type { SceneObject } from "@ares-slicer/wasm";
+import { instanceEdits } from "./instanceEdits";
 import { useEffect, useRef, useState } from "react";
 import {
   centerObject,
@@ -22,6 +22,7 @@ import { ObjectMenuFillBed } from "./ObjectMenuFillBed";
 import { DropItem, VolumeDropItems, useDropMenu } from "./ObjectMenuDrop";
 import { ObjectMenuSplit } from "./ObjectMenuSplit";
 import { ObjectMenuVolumes } from "./ObjectMenuVolumes";
+import { FixModelMenuItem } from "./FixModelMenu";
 
 /** MenuFactory::append_menu_item_transform's mirror items (GUI_Factories.cpp:1353-1363). */
 const MIRROR = [
@@ -29,17 +30,6 @@ const MIRROR = [
   { label: "Along Y Axis", tooltip: "Mirror along the Y axis" },
   { label: "Along Z Axis", tooltip: "Mirror along the Z axis" },
 ] as const;
-
-/**
- * `can_increase_instances` / `can_decrease_instances` (Plater.cpp:15097-15118): "Add instance" needs
- * every instance printable, "Remove instance" more than one instance.
- */
-export function instanceEdits(object: SceneObject | undefined): { add: boolean; remove: boolean } {
-  return {
-    add: !!object && object.instances.every((instance) => instance.printable),
-    remove: !!object && object.instances.length > 1,
-  };
-}
 
 /** The instance items (GUI_Factories.cpp:2310-2315), with their shortcuts. */
 const INSTANCE_ITEMS = [
@@ -362,6 +352,13 @@ export function ObjectMenu({
         <ObjectMenuAlignDistribute parts={parts} slicing={busy} onClose={onClose} />
       )}
       {singleTarget && <ObjectMenuSplit target={singleTarget} disabled={busy} onClose={onClose} />}
+      <FixModelMenuItem
+        objectId={objectId}
+        volume={volume}
+        multiObjects={multiObjects}
+        disabled={busy}
+        onClose={onClose}
+      />
       {volume === undefined && targets.length > 1 && assembleAvailability(scene ?? null, targets) && (
         <button
           type="button"

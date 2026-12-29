@@ -112,6 +112,7 @@ export function chooseFilamentTarget(target: FilamentSelection, mode: "select" |
     filamentSelection: targets,
     selectedObject: active?.object ?? null,
     selectedInstance: active?.instance ?? null,
+    objectInfoLoad: null,
     optionJump: null,
   });
 }

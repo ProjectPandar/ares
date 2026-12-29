@@ -40,6 +40,12 @@ import type { PrimitivePrompt } from "./primitiveSize";
 
 export type Theme = "dark" | "light";
 
+export interface FixModelNotice {
+  id: number;
+  level: "info" | "warning";
+  text: string;
+}
+
 /** Settings visibility of ModeSwitchButton (`comSimple`..`comExpert`). */
 export type ViewMode = "simple" | "advanced" | "expert";
 
@@ -177,6 +183,10 @@ export interface AppState {
   spiralVasePrompt: SpiralVaseNotice[] | null;
   /** Prime-tower relocation notices (`GLCanvas3D.cpp:3647-3661`). */
   wipeTowerNotices: (WipeTowerNotice & { id: number })[];
+  /** Fix Model result and painting-removed notifications (`GUI_ObjectList.cpp:6555-6589`). */
+  fixModelNotices: FixModelNotice[];
+  /** Object shown by `show_object_info` for the load itself, cleared by selection/Escape. */
+  objectInfoLoad: number | null;
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
   filamentSelection: FilamentSelection[];
@@ -301,6 +311,8 @@ export const useApp = create<AppState>(() => ({
   pendingImportFile: null,
   spiralVasePrompt: null,
   wipeTowerNotices: [],
+  fixModelNotices: [],
+  objectInfoLoad: null,
   selectedObject: null,
   selectedInstance: null,
   filamentSelection: [],

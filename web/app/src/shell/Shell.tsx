@@ -12,6 +12,8 @@ import { usePlacedScene } from "../viewport/usePlacedScene";
 import { AboutDialog } from "./AboutDialog";
 import { cmdDown, isShortcut } from "./keys";
 import { LoadWarning } from "./LoadWarning";
+import { FixModelNotices } from "./FixModelNotices";
+import { ObjectInfoNotice } from "./ObjectInfoNotice";
 import { TowerNotices } from "./TowerNotices";
 import { ToolErrorNotice } from "./ToolErrorNotice";
 import { MultipartDialog } from "./MultipartDialog";
@@ -148,6 +150,8 @@ export function Shell() {
         <div className="notifications">
           <ToolErrorNotice />
           <LoadWarning />
+          <ObjectInfoNotice />
+          <FixModelNotices />
           <TowerNotices />
           <SliceWarnings />
           <SliceConflictNotice />

@@ -51,3 +51,6 @@ path = "tests/core_integration.rs"
 name = "arrange"
 path = "tests/arrange/main.rs"
 
+[[test]]
+name = "fix_model"
+path = "tests/fix_model.rs"

@@ -33,6 +33,12 @@ mod filament_gap_fill_wall;
 mod filament_group_support_bowden_count;
 #[path = "fill_support_255.rs"]
 mod fill_support_255;
+#[path = "fix_model.rs"]
+mod fix_model;
+#[path = "fix_model_info.rs"]
+mod fix_model_info;
+#[path = "fix_model_meshes.rs"]
+mod fix_model_meshes;
 #[path = "other_layers_print_sequence.rs"]
 mod other_layers_print_sequence;
 #[path = "outer_brim_width_quantization.rs"]

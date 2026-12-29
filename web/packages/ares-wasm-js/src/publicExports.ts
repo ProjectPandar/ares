@@ -35,6 +35,13 @@ export type * from "./configDef.js";
 export type * from "./filamentSlots.js";
 export type * from "./layerTicks.js";
 export type * from "./types.js";
+export type {
+  FixModelOutcome,
+  FixModelResult,
+  ObjectInfoResult,
+  ObjectInfoSelection,
+  PlaterFixModelEdit,
+} from "./fixModelProtocol.js";
 
 /** A centered Dovetail groove. Dimensions and clearances are in millimetres. */
 export type CutGroove = {

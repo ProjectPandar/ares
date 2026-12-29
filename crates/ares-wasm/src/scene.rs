@@ -21,6 +21,8 @@ mod fields;
 
 pub(crate) use fields::instance_identity;
 use fields::{column_major, volume_type_name};
+mod health;
+pub(crate) use health::SceneHealth;
 
 #[derive(Serialize)]
 struct SceneMetadata<'a> {
@@ -57,6 +59,8 @@ struct SceneObject<'a> {
     /// `ModelObject::layer_height_profile` has more than four values.
     #[serde(rename = "hasVariableLayer")]
     has_variable_layer: bool,
+    #[serde(flatten)]
+    health: SceneHealth,
 }
 
 #[derive(Serialize)]
@@ -83,6 +87,8 @@ struct SceneVolume<'a> {
     is_text: Option<bool>,
     #[serde(rename = "isSvg", skip_serializing_if = "Option::is_none")]
     is_svg: Option<bool>,
+    #[serde(flatten)]
+    health: SceneHealth,
 }
 
 #[derive(Serialize)]
@@ -252,6 +258,7 @@ pub(super) fn pack_project_scene(
                             precise_seam: volume.precise_seam().map(|seam| seam.wire()),
                             is_text: volume.is_text().then_some(true),
                             is_svg: volume.is_svg().then_some(true),
+                            health: SceneHealth::of(volume.mesh_health()),
                         }
                     })
                     .collect();
@@ -270,6 +277,7 @@ pub(super) fn pack_project_scene(
                 painted: painted_channels(object),
                 is_cut: object.is_cut(),
                 has_variable_layer: object.has_variable_layer_height(),
+                health: SceneHealth::of(object.mesh_health()),
             }
         })
         .collect();
@@ -354,6 +362,7 @@ pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
                 precise_seam: None,
                 is_text: None,
                 is_svg: None,
+                health: SceneHealth::none(),
             }],
             instances: vec![SceneInstance {
                 id: [1, 0, 0],
@@ -365,6 +374,7 @@ pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
             painted: PaintedChannels::default(),
             is_cut: false,
             has_variable_layer: false,
+            health: SceneHealth::none(),
         }],
         plates: Vec::new(),
         model_file: None,

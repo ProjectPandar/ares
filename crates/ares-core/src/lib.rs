@@ -24,6 +24,7 @@ mod model;
 
 pub mod nlohmann_json;
 mod options;
+mod ostream;
 pub(crate) mod parallel;
 mod perimeters;
 pub mod plater;
@@ -123,10 +124,11 @@ pub use plater::{
     ArrangeScope, ArrangeSettings, Clipboard, CoordinateType, CutConnectorEntry, CutDowel,
     CutDowelShape, CutFrame, CutGroove, CutOneSidedConnector, CutOrientedConnector, CutPlacement,
     CutPlacementChoice, CutPlug, CutPlugShape, CutPlugStyle, CutSnap, ExtruderSwitchTag,
-    FilamentSlot, FilamentSlotEdit, FilamentSlots, FilamentTarget, FlushData, FlushNozzle,
-    FlushingVolumes, InstanceFrame, LayOnFacePlane, LayerHeightProfileEdit, LayerSequence,
-    LayerSliderMode, NozzleCountDialog, NozzleCountPrinter, NozzleCountRow, NozzleCountState,
-    ObjectOrder, PaintBrushPress, PaintSample, PaintStep, PaintTool, PaintedFacets, PartType,
+    FilamentSlot, FilamentSlotEdit, FilamentSlots, FilamentTarget, FixModelFailure, FixModelReport,
+    FlushData, FlushNozzle, FlushingVolumes, InstanceFrame, LayOnFacePlane, LayerHeightProfileEdit,
+    LayerSequence, LayerSliderMode, NozzleCountDialog, NozzleCountPrinter, NozzleCountRow,
+    NozzleCountState, ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection, ObjectOrder,
+    PaintBrushPress, PaintSample, PaintStep, PaintTool, PaintedFacets, PartType,
     PlateFilamentGrouping, PlateGrouping, PlateSequences, PlateSpiralMode, PlateSpiralModeChoice,
     PlaterEdits, PlaterPlate, PlaterSession, PlaterSlice, PlaterSnapshot, PositionEdit,
     PrimitiveShape, PrimitiveSizeField, ProcessExtruderSwitch, PurgeModePrinter, PurgeModeState,
@@ -208,7 +210,7 @@ pub use project::pretty_json_with_nlohmann_floats;
 pub use project::{
     AmfLoadError, AssembleExportRequest, CliAssembleExportRequest, CliModel, CliModelLoad,
     CliSavedSlicedProject, CliTransformTarget, CliUnsliced3mf, ConfigSubstitution, CustomGCodeInfo,
-    CustomGCodeMode, ImportedStl, LayerConfigRange, LoadStrategy, LoadedModelFile,
+    CustomGCodeMode, ImportedStl, LayerConfigRange, LoadStrategy, LoadedModelFile, MeshHealth,
     ModelFileDecisions, ModelFileFormat, ModelFileInfo, ModelUnitHint, ModelUnitScale,
     PaintChannel, PlateMetadata, Point3d, PreciseSeamType, Project, ProjectInstance, ProjectMesh,
     ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType, SavedPrinterIdentity,

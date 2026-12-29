@@ -31,6 +31,7 @@ import init, {
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
 import { freeSnapshots, handlePlaterEdit, handlePlaterMisc, sessionFor } from "./platerEdit.js";
+import { handlePlaterFixModel } from "./platerFixModel.js";
 import { handleBrimEars } from "./workerBrimEars.js";
 import { handleModelFile } from "./modelFileWorker.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
@@ -271,6 +272,10 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return plateTicksResult(request, sessions, catalogs);
     case "platerEdit":
       return handlePlaterEdit(request, sessions, platerClipboard);
+    case "platerFixModel":
+      return [handlePlaterFixModel(request, session(request.sessionId)), []];
+    case "platerObjectInfo":
+      return [JSON.parse(session(request.sessionId).selectionInfo(JSON.stringify(request.selection))), []];
     case "platerAddModelFile":
     case "platerLoadPartFile":
       return handleModelFile(request, sessions, modelFiles);
