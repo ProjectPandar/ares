@@ -41,6 +41,7 @@ mod stod;
 pub use cad::CadImportOptions;
 pub use step::{StepImportOptions, load_step_model, load_step_project, step_triangle_count};
 
+pub use geometry::quadric_edge_collapse::{IndexedTriangleSet, its_quadric_edge_collapse};
 pub use geometry::{ConvexHull3d, convex_hull_3d};
 
 pub use downward::{
