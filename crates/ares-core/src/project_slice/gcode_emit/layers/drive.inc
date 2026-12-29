@@ -102,43 +102,22 @@
         // 0 included (`first_layer` is a sentinel there, so the check keys
         // off `first_group`, not `first_layer == 0`). Upstream emits the
         // filament-start g-code at the raft base, not the object base.
-        if first_group {
-            preamble::emit(&mut startup, state, traversal, metadata, first_layer_bounds)?;
-            sink.send(Stage1Msg::Direct { bytes: std::mem::take(&mut startup), filter_fan: false });
-            // `GCode.cpp:4753-4780,4806,5220-5238`: initial tower Z travel and Type 2
-            // priming write directly before `process_layers`, outside `FanMover`.
-            let mut tower_init = Vec::new();
-            tower::emit(
-                &mut tower_init,
-                state,
-                tower::Event::Initialize,
-                tower::Input {
-                    context: super::timelapse::Context {
-                        traversal,
-                        tool_ordering: print_ordering,
-                        metadata,
-                        first_layer_bounds,
-                        layer: super::timelapse::TimelapseLayer {
-                            index: 0,
-                            z: 0.0,
-                            max_z: 0.0,
-                        },
-                    },
-                    entry: &entries[0],
-                    builder: &mut entry_builder,
-                    support: entries[0]
-                        .support_layer
-                        .map(|index| &support_layers[entries[0].object_index][index]),
-                    chunk_slices: &chunk_slices,
-                    spacing: chunk_perimeter_spacing,
-                },
-            )?;
-            if !tower_init.is_empty() {
-                sink.send(Stage1Msg::Direct { bytes: tower_init, filter_fan: false });
-            }
-            sink.send(Stage1Msg::BeginFanWindow);
-            first_group = false; motion::tool_selection::enter_config_layer(state, traversal, cooling_layer_index);
-        }
+        drive_preamble::emit(drive_preamble::Preamble {
+            startup: &mut startup,
+            sink: &mut *sink,
+            state: &mut *state,
+            traversal,
+            metadata,
+            first_layer_bounds,
+            entries: &entries,
+            entry_builder: &mut entry_builder,
+            support_layers,
+            chunk_slices: &chunk_slices,
+            chunk_perimeter_spacing,
+            print_ordering,
+            cooling_layer_index,
+            first_group: &mut first_group,
+        })?;
         // The cooling rewrite window opens after the preamble (the start
         // g-code is not part of the layer's buffered extrusions).
         let mut layer_buf = Vec::with_capacity(layer_cap);
