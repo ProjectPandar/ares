@@ -9,7 +9,7 @@ mod session;
 mod state;
 
 pub use crate::BrimPoint;
-pub use auto::auto_generate;
+pub use auto::{BrimEarsAutoGenerate, auto_generate};
 pub use state::{BrimEarEntry, BrimEarsView};
 pub(crate) use state::{BrimEarsEdit, BrimEarsPrefs};
 

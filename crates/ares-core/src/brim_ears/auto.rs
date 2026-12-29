@@ -7,6 +7,14 @@ use crate::{Point3d, SliceError, Transform3d};
 
 const EPSILON: f32 = 1e-4;
 
+/// Auto-generation input dimensions (`GLGizmoBrimEars.cpp:1015-1039`).
+#[derive(Clone, Copy, Debug)]
+pub struct BrimEarsAutoGenerate {
+    pub new_point_head_radius: f32,
+    pub max_angle: f32,
+    pub detection_radius: f32,
+}
+
 fn transform(rows: [[f64; 4]; 4]) -> Transform3d {
     Transform3d::from_rows(rows)
 }
@@ -25,12 +33,15 @@ pub(super) fn generated_normal(transform: Transform3d) -> Result<[f32; 3], Slice
 fn area_points(
     expolygon: &ExPolygon,
     inverse: Transform3d,
-    radius: f32,
-    max_angle: f32,
-    detection_radius: f32,
+    settings: BrimEarsAutoGenerate,
 ) -> Vec<BrimPoint> {
     let mut out_poly = expolygon.contour().clone();
-    let out_points = geometry::generate_points(&mut out_poly, detection_radius, max_angle, true);
+    let out_points = geometry::generate_points(
+        &mut out_poly,
+        settings.detection_radius,
+        settings.max_angle,
+        true,
+    );
     let mut holes = expolygon.holes().to_vec();
     for hole in &mut holes {
         hole.reverse();
@@ -39,8 +50,8 @@ fn area_points(
     for hole in &mut holes {
         points.extend(geometry::generate_points(
             hole,
-            detection_radius,
-            max_angle,
+            settings.detection_radius,
+            settings.max_angle,
             false,
         ));
     }
@@ -55,7 +66,7 @@ fn area_points(
             let object = inverse.transform_point(world);
             BrimPoint {
                 position: [object.x as f32, object.y as f32, object.z as f32],
-                head_front_radius: radius,
+                head_front_radius: settings.new_point_head_radius,
             }
         })
         .collect()
@@ -89,19 +100,15 @@ pub(super) fn auto_generate_area(
     expolygon: &ExPolygon,
     transform: Transform3d,
     normal: [f32; 3],
-    radius: f32,
-    max_angle: f32,
-    detection_radius: f32,
+    settings: BrimEarsAutoGenerate,
 ) -> Result<Vec<(BrimPoint, [f32; 3])>, SliceError> {
     let inverse = transform.try_inverse_affine().ok_or_else(|| {
         SliceError::InvalidInput("brim ears instance transform is singular".into())
     })?;
-    Ok(
-        area_points(expolygon, inverse, radius, max_angle, detection_radius)
-            .into_iter()
-            .map(|point| (point, normal))
-            .collect(),
-    )
+    Ok(area_points(expolygon, inverse, settings)
+        .into_iter()
+        .map(|point| (point, normal))
+        .collect())
 }
 
 /// `GLGizmoBrimEars::auto_generate` over a first layer: keeps existing points,
@@ -111,9 +118,7 @@ pub fn auto_generate(
     points: &[BrimPoint],
     first_layer: &[BrimEarExPolygon],
     instance_transform: [[f64; 4]; 4],
-    new_point_head_radius: f32,
-    max_angle: f32,
-    detection_radius: f32,
+    settings: BrimEarsAutoGenerate,
 ) -> Result<Vec<BrimEarEntry>, SliceError> {
     let transform = transform(instance_transform);
     let normal = generated_normal(transform)?;
@@ -132,14 +137,7 @@ pub fn auto_generate(
         })
         .collect::<Vec<_>>();
     for polygon in &polygons {
-        let generated = auto_generate_area(
-            polygon,
-            transform,
-            normal,
-            new_point_head_radius,
-            max_angle,
-            detection_radius,
-        )?;
+        let generated = auto_generate_area(polygon, transform, normal, settings)?;
         append_generated(&mut entries, generated);
     }
     let values = entries.iter().map(|entry| entry.point).collect::<Vec<_>>();
