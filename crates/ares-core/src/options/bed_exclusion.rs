@@ -40,10 +40,11 @@ fn counter_clockwise(mut polygon: Polygon) -> Polygon {
 /// which takes no leading '+'.
 fn parse_double_token(text: &str) -> Option<f64> {
     let token = text.trim();
-    if token.starts_with('+') {
+    if token.is_empty() {
         return None;
     }
-    token.parse::<f64>().ok().filter(|value| value.is_finite())
+    let (value, parsed) = crate::project::string_to_double_decimal_point(token);
+    (parsed == token.len() && value.is_finite()).then_some(value)
 }
 
 /// The z range a region specification builds up.
