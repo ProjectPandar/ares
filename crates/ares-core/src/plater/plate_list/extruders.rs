@@ -6,6 +6,7 @@
 
 use super::{InstanceKey, OutsideInputs, PlateList};
 use crate::gcode_processor::CustomGCodeType;
+use crate::options::{OrcaInt, RegionOptionOverrides};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::{
     config::DynamicPrintConfig, expand_mixed_filaments, has_any_mixed_filament,
 };
@@ -27,25 +28,11 @@ pub(crate) fn volume_extruders(object: &ProjectObject, volume: &ProjectVolume) -
         .map(|state| state as i32)
         .collect();
     // `extruder_id`: the volume's extruder, else the object's, else 1.
-    let extruder = volume
-        .region_overrides()
-        .extruder
-        .filter(|extruder| extruder.0 != 0)
-        .or(object.region_overrides().extruder)
-        .map_or(1, |extruder| extruder.0);
+    let extruder = volume.effective_filament(object);
     if extruder > 0 {
         extruders.push(extruder);
     }
     extruders
-}
-
-/// An object override, else the global value, where 0 means unset.
-fn role_filament(object: Option<i32>, global: i32) -> Option<i32> {
-    match object.unwrap_or(0) {
-        0 if global != 0 => Some(global),
-        0 => None,
-        id => Some(id),
-    }
 }
 
 impl PlateList {
@@ -92,7 +79,15 @@ impl PlateList {
                 objects.push(object_index);
             }
         }
-        Ok(self.collect_extruders(index, (project, config), &objects, custom_gcode))
+        Ok(self.collect_extruders(
+            index,
+            (project, config),
+            &objects,
+            CollectOptions {
+                custom_gcode,
+                reset_print_wide_ids: true,
+            },
+        ))
     }
 
     /// `get_extruders_under_cli(custom_gcode, full_config)` (`PartPlate.cpp:3247-3417`): walks
@@ -116,7 +111,15 @@ impl PlateList {
                 instance.printable().then_some(object_index)
             })
             .collect();
-        self.collect_extruders(index, (project, config), &objects, custom_gcode)
+        self.collect_extruders(
+            index,
+            (project, config),
+            &objects,
+            CollectOptions {
+                custom_gcode,
+                reset_print_wide_ids: false,
+            },
+        )
     }
 
     fn collect_extruders(
@@ -124,84 +127,93 @@ impl PlateList {
         index: usize,
         (project, config): (&Project, &DynamicPrintConfig),
         objects: &[usize],
-        custom_gcode: bool,
+        options: CollectOptions,
     ) -> Vec<i32> {
+        let CollectOptions {
+            custom_gcode,
+            reset_print_wide_ids,
+        } = options;
         let mut extruders = Vec::new();
-        let global = |key: &str| config.option(key).int() as i32;
-        let (mut outer_wall, mut inner_wall) = (
-            global("outer_wall_filament_id"),
-            global("inner_wall_filament_id"),
+        let filament_count = filament_slot_count(config);
+        let stale_feature = if reset_print_wide_ids { 0 } else { 1 };
+        let stale_support = if reset_print_wide_ids {
+            filament_count
+        } else {
+            1
+        };
+        let global =
+            |key: &str, past_last: i32| print_wide_filament(config, key, filament_count, past_last);
+        let glb_support_intf = global("support_interface_filament", stale_support);
+        let glb_support = global("support_filament", stale_support);
+        let (mut glb_outer_wall, mut glb_inner_wall) = (
+            global("outer_wall_filament_id", stale_feature),
+            global("inner_wall_filament_id", stale_feature),
         );
-        if outer_wall == 0 {
-            outer_wall = inner_wall;
+        if glb_outer_wall == 0 {
+            glb_outer_wall = glb_inner_wall;
         }
-        if inner_wall == 0 {
-            inner_wall = outer_wall;
+        if glb_inner_wall == 0 {
+            glb_inner_wall = glb_outer_wall;
         }
-        let internal_solid = global("internal_solid_filament_id");
-        let top_surface = match global("top_surface_filament_id") {
-            0 => internal_solid,
-            id => id,
-        };
-        let bottom_surface = match global("bottom_surface_filament_id") {
-            0 => internal_solid,
-            id => id,
-        };
-        let support = config.option("enable_support").bool() || global("raft_layers") > 0;
+        let glb_sparse_infill = global("sparse_infill_filament_id", stale_feature);
+        let glb_internal_solid = global("internal_solid_filament_id", stale_feature);
+        let glb_top_surface = global("top_surface_filament_id", stale_feature);
+        let glb_bottom_surface = global("bottom_surface_filament_id", stale_feature);
+        let glb_support_enabled =
+            config.option("enable_support").bool() || config.option("raft_layers").int() > 0;
         for &object_index in objects {
             let object = &project.objects()[object_index];
-            for volume in object.volumes() {
-                extruders.extend(volume_extruders(object, volume));
-            }
-            extruders.extend(object.layer_config_ranges().iter().filter_map(|range| {
-                range
-                    .region_overrides()
-                    .extruder
-                    .filter(|id| id.0 > 0)
-                    .map(|id| id.0)
-            }));
+            append_volume_and_layer_range_filaments(object, filament_count, &mut extruders);
             let options = object.object_overrides();
             let object_support =
                 if options.enable_support.is_some() || options.raft_layers.is_some() {
                     options.enable_support.is_some_and(|enable| enable.0)
                         || options.raft_layers.is_some_and(|layers| layers.0 > 0)
                 } else {
-                    support
+                    glb_support_enabled
                 };
             if object_support {
-                extruders.extend(role_filament(
-                    options.support_interface_filament.map(|id| id.0),
-                    global("support_interface_filament"),
-                ));
-                extruders.extend(role_filament(
-                    options.support_filament.map(|id| id.0),
-                    global("support_filament"),
-                ));
+                let intf = options.support_interface_filament.map_or(0, |id| id.0);
+                append_fallback(&mut extruders, intf, filament_count, glb_support_intf);
+                let support = options.support_filament.map_or(0, |id| id.0);
+                append_fallback(&mut extruders, support, filament_count, glb_support);
             }
             let region = object.region_overrides();
-            let own = |value: Option<crate::options::OrcaInt>| value.map(|id| id.0);
-            let outer = own(region.outer_wall_filament_id)
-                .filter(|&id| id != 0)
-                .or(own(region.inner_wall_filament_id));
-            let inner = own(region.inner_wall_filament_id)
-                .filter(|&id| id != 0)
-                .or(own(region.outer_wall_filament_id));
-            let solid = own(region.internal_solid_filament_id).unwrap_or(0);
-            let top = own(region.top_surface_filament_id)
-                .filter(|&id| id != 0)
-                .unwrap_or(solid);
-            let bottom = own(region.bottom_surface_filament_id)
-                .filter(|&id| id != 0)
-                .unwrap_or(solid);
-            extruders.extend(role_filament(outer, outer_wall));
-            extruders.extend(role_filament(inner, inner_wall));
-            extruders.extend(role_filament(
+            let own = |value: Option<OrcaInt>| value.map_or(0, |id| id.0);
+            let outer = match own(region.outer_wall_filament_id) {
+                0 => own(region.inner_wall_filament_id),
+                id => id,
+            };
+            append_fallback(&mut extruders, outer, filament_count, glb_outer_wall);
+            let inner = match own(region.inner_wall_filament_id) {
+                0 => own(region.outer_wall_filament_id),
+                id => id,
+            };
+            append_fallback(&mut extruders, inner, filament_count, glb_inner_wall);
+            append_fallback(
+                &mut extruders,
                 own(region.sparse_infill_filament_id),
-                global("sparse_infill_filament_id"),
-            ));
-            extruders.extend(role_filament(Some(solid), internal_solid));
-            extruders.extend(role_filament(Some(top), top_surface));
-            extruders.extend(role_filament(Some(bottom), bottom_surface));
+                filament_count,
+                glb_sparse_infill,
+            );
+            append_fallback(
+                &mut extruders,
+                own(region.internal_solid_filament_id),
+                filament_count,
+                glb_internal_solid,
+            );
+            append_fallback(
+                &mut extruders,
+                own(region.top_surface_filament_id),
+                filament_count,
+                glb_top_surface,
+            );
+            append_fallback(
+                &mut extruders,
+                own(region.bottom_surface_filament_id),
+                filament_count,
+                glb_bottom_surface,
+            );
         }
         if custom_gcode {
             let filaments = config.option("filament_colour").strings().len();
@@ -235,5 +247,108 @@ impl PlateList {
                 .collect();
         }
         extruders
+    }
+}
+
+struct CollectOptions {
+    custom_gcode: bool,
+    reset_print_wide_ids: bool,
+}
+
+fn append_fallback(out: &mut Vec<i32>, own: i32, filament_count: i32, global: i32) {
+    if own != 0 {
+        out.push(printed_filament(own, filament_count));
+    } else if global != 0 {
+        out.push(global);
+    }
+}
+
+fn remap_stale_extruder(extruders: &mut [i32], own: i32, filament_count: i32) {
+    if own <= filament_count {
+        return;
+    }
+    for id in extruders {
+        if *id == own {
+            *id = 1;
+        }
+    }
+}
+
+fn filament_slot_count(config: &DynamicPrintConfig) -> i32 {
+    config.option("filament_colour").strings().len() as i32
+}
+
+fn printed_filament(filament_id: i32, filament_count: i32) -> i32 {
+    if filament_id <= filament_count {
+        filament_id
+    } else {
+        1
+    }
+}
+
+fn print_wide_filament(
+    config: &DynamicPrintConfig,
+    key: &str,
+    filament_count: i32,
+    past_last_slot: i32,
+) -> i32 {
+    let filament_id = config.option(key).int() as i32;
+    if filament_id <= filament_count {
+        filament_id
+    } else {
+        past_last_slot
+    }
+}
+
+type FeatureFilament = fn(&RegionOptionOverrides) -> Option<OrcaInt>;
+
+const FEATURE_FILAMENTS: [FeatureFilament; 6] = [
+    |config| config.outer_wall_filament_id,
+    |config| config.inner_wall_filament_id,
+    |config| config.sparse_infill_filament_id,
+    |config| config.internal_solid_filament_id,
+    |config| config.top_surface_filament_id,
+    |config| config.bottom_surface_filament_id,
+];
+
+fn append_filament_setting(id: Option<OrcaInt>, filament_count: i32, out: &mut Vec<i32>) {
+    if let Some(id) = id.filter(|id| id.0 > 0) {
+        out.push(printed_filament(id.0, filament_count));
+    }
+}
+
+fn append_feature_filaments(
+    config: &RegionOptionOverrides,
+    filament_count: i32,
+    out: &mut Vec<i32>,
+) {
+    for feature in FEATURE_FILAMENTS {
+        append_filament_setting(feature(config), filament_count, out);
+    }
+}
+
+fn append_volume_and_layer_range_filaments(
+    object: &ProjectObject,
+    filament_count: i32,
+    out: &mut Vec<i32>,
+) {
+    for volume in object.volumes() {
+        let mut volume_extruders = volume_extruders(object, volume);
+        remap_stale_extruder(
+            &mut volume_extruders,
+            volume.effective_filament(object),
+            filament_count,
+        );
+        out.extend(volume_extruders);
+        if matches!(
+            volume.volume_type(),
+            ProjectVolumeType::ModelPart | ProjectVolumeType::ParameterModifier
+        ) {
+            append_feature_filaments(volume.region_overrides(), filament_count, out);
+        }
+    }
+    for range in object.layer_config_ranges() {
+        append_filament_setting(range.region_overrides().extruder, filament_count, out);
+        append_feature_filaments(range.region_overrides(), filament_count, out);
     }
 }
