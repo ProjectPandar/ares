@@ -70,6 +70,7 @@ impl PlateList {
             .enumerate()
             .map(|(index, instances)| Plate {
                 origin: origin(index, cols, size),
+                name: String::new(),
                 instances,
                 outside: BTreeSet::new(),
                 source: Some(index),

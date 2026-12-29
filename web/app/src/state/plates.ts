@@ -225,7 +225,7 @@ export async function autoOrient(currentPlateOnly = false) {
       ? null
       : scene.objects.findIndex(({ id }) => id === selectedObject);
   if (!currentPlateOnly && object === -1) return;
-  takeSnapshot("Auto Orient");
+  takeSnapshot("Orient");
   useApp.setState({ orienting: true, orientError: undefined });
   try {
     const layout = await plater.autoOrient(object, currentPlateOnly ? currentPlate : null);

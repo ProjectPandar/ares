@@ -29,6 +29,8 @@ export interface LayerRange {
 /** What the dialog opens on. */
 export interface SequenceInput {
   plate: number;
+  /** The plate's `plater_name` (`PartPlate::get_plate_name`). */
+  name: string;
   /** The swatch colours, one per filament (`get_extruder_colors_from_plater_config`). */
   colours: string[];
   /** A mixed filament greys out both rows (PlateSettingsDialog.cpp:502-524). */
@@ -85,6 +87,7 @@ export async function openPlateSequences(plate: number): Promise<SequenceInput> 
   const ranges = otherLayers.map((range, index) => appendedRange(filaments, index === 0, range));
   return {
     plate,
+    name: scene?.plates[plate]?.name ?? "",
     colours,
     mixed: scene?.filamentSlots?.slots.some(({ isMixed }) => isMixed) ?? false,
     firstCustom: firstLayer.length > 0,

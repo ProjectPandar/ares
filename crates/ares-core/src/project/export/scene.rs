@@ -293,6 +293,11 @@ impl<'a> SceneLayout<'a> {
 /// plate's (`bbs_3mf.cpp:8456-8482`, `:8507-8530`).
 fn edited_metadata<'a>(source: &'a [Metadata], plate: &crate::PlaterPlate) -> Cow<'a, [Metadata]> {
     let mut owned = source.to_vec();
+    if let Some(item) = owned.iter_mut().rfind(|item| item.key == "plater_name") {
+        item.value.clone_from(&plate.name);
+    } else if !plate.name.is_empty() {
+        owned.push(field("plater_name", plate.name.clone()));
+    }
     if let Some(grouping) = &plate.grouping {
         grouping.apply(&mut owned);
     }

@@ -11,6 +11,7 @@ use crate::{Project, SliceError, Transform3d};
 mod auto_orient;
 mod edit_state;
 mod import;
+pub(super) mod menu_commands;
 mod plates;
 mod transform;
 use super::arrange_job;
@@ -68,6 +69,8 @@ pub struct PlaterSession {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlaterPlate {
     pub origin: [f64; 2],
+    /// `PartPlate::get_plate_name`: the saved `plater_name`, empty when unset.
+    pub name: String,
     /// `(object index, instance index)` pairs.
     pub instances: Vec<(usize, usize)>,
     /// The loaded plate (0-based) this plate is, `None` for an added plate.
@@ -209,6 +212,7 @@ impl PlaterSession {
             .collect();
         // `load_from_3mf_structure` (`PartPlate.cpp:8559`).
         for (index, plate) in plates.plates.iter_mut().enumerate() {
+            plate.name = project.plate_name(index).to_owned();
             plate.locked = project.plate_locked(index);
             plate.spiral_mode = project
                 .documents()

@@ -371,7 +371,11 @@ export function ViewportView({
           position={menu.at}
           onClose={() => setMenu(null)}
           onCopies={() => setCopies(menu.objectId)}
-          onClone={(index) => useApp.setState({ cloneDialog: objectInstanceKeys(index) })}
+          onClone={(index, instance) =>
+            useApp.setState({
+              cloneDialog: instance === undefined ? objectInstanceKeys(index) : [[index, instance]],
+            })
+          }
         />
       )}
       {copiesIndex >= 0 && (

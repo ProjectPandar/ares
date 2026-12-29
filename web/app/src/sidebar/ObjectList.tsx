@@ -78,7 +78,15 @@ function ObjectNode({
           }}
         />
         <CubeSmallIcon />
-        <span className="object-name">{name}</span>
+        <span
+          className="object-name"
+          onDoubleClick={(event) => {
+            event.stopPropagation();
+            useApp.setState({ renameDialog: { object: index, name: object.name } });
+          }}
+        >
+          {name}
+        </span>
         <FilamentCell name={name} target={{ object: object.id }} slot={object.filament ?? 1} />
         {object.instances.length > 1 && (
           <span className="object-count" title="Instances">
@@ -94,7 +102,11 @@ function ObjectNode({
           position={menu.at}
           onClose={() => setMenu(null)}
           onCopies={() => setCopies(true)}
-          onClone={(cloneIndex) => useApp.setState({ cloneDialog: objectInstanceKeys(cloneIndex) })}
+          onClone={(cloneIndex, instance) =>
+            useApp.setState({
+              cloneDialog: instance === undefined ? objectInstanceKeys(cloneIndex) : [[cloneIndex, instance]],
+            })
+          }
         />
       )}
       {copies && index >= 0 && (
@@ -110,6 +122,12 @@ function ObjectNode({
             title={
               volume.preciseSeam ? `Precise Seam (${volume.preciseSeam.replace("precise_seam_", "")})` : volume.type
             }
+            onDoubleClick={(event) => {
+              event.stopPropagation();
+              useApp.setState({
+                renameDialog: { object: index, volume: volume.id, name: volume.name },
+              });
+            }}
             onClick={(event) =>
               chooseFilamentTarget({ object: object.id, volume: volume.id }, cmdDown(event) ? "toggle" : "select")
             }
@@ -201,7 +219,18 @@ function PlateNodes({ scene, object }: { scene: Scene; object: (object: SceneObj
               setPlateMenu({ plate: index, at: [event.clientX, event.clientY] });
             }}
           >
-            <span className="object-name">Plate {plate.id}</span>
+            <span
+              className="object-name"
+              onDoubleClick={(event) => {
+                event.stopPropagation();
+                useApp.setState({
+                  plateNameDialog: { plate: index, name: plate.name ?? "" },
+                });
+              }}
+            >
+              Plate {plate.id}
+              {plate.name ? ` (${plate.name})` : ""}
+            </span>
             {/* PartPlate arrange icon (plate_arrange): makes the plate current and arranges it. */}
             {arrangeable && (
               <button
@@ -298,6 +327,33 @@ export function ObjectList() {
       if (!isShortcut(event) || cmdDown(event) || event.altKey) return;
       const { scene: current, selectedObject, slice } = useApp.getState();
       const index = current?.objects.findIndex(({ id }) => id === selectedObject) ?? -1;
+      if (event.key === "F2") {
+        const selection = useApp.getState().filamentSelection;
+        const target = selection.length === 1 ? selection[0] : null;
+        if (target?.volume !== undefined) {
+          const objectIndex = current?.objects.findIndex(({ id }) => id === target.object) ?? -1;
+          const volumeIndex =
+            objectIndex >= 0 ? current!.objects[objectIndex].volumes.findIndex(({ id }) => id === target.volume) : -1;
+          if (objectIndex >= 0 && volumeIndex >= 0) {
+            event.preventDefault();
+            useApp.setState({
+              renameDialog: {
+                object: objectIndex,
+                volume: target.volume,
+                name: current!.objects[objectIndex].volumes[volumeIndex].name,
+              },
+            });
+          }
+          return;
+        }
+        if (selectedObject !== null && index >= 0) {
+          event.preventDefault();
+          useApp.setState({
+            renameDialog: { object: index, name: current!.objects[index].name },
+          });
+        }
+        return;
+      }
       if (index < 0 || slice.status === "slicing") return;
       if (event.key === "Delete" || event.key === "Backspace") {
         event.preventDefault();
