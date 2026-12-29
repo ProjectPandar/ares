@@ -102,10 +102,9 @@ export function LayerSlider({
     if (!dialog) return;
     const element = root.current;
     return () => {
-      if (element && document.activeElement instanceof HTMLElement && !document.contains(document.activeElement)) {
-        const label = selected === 1 ? "Top layer" : "Bottom layer";
-        element.querySelector<HTMLElement>(`[role="slider"][aria-label="${label}"]`)?.focus();
-      }
+      if (!element?.isConnected) return;
+      const label = selected === 1 ? "Top layer" : "Bottom layer";
+      element.querySelector<HTMLElement>(`[role="slider"][aria-label="${label}"]`)?.focus();
     };
   }, [dialog, selected]);
 
