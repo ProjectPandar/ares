@@ -22,14 +22,16 @@ pub enum CalibMode {
     Cornering,
 }
 
-/// Only the temperature tower's fields exist in slice 1. Later calibration
-/// slices add their own fields alongside these (`calib.hpp:41-58` defaults).
+/// Calibration parameters (`calib.hpp:41-58`). Slice 1 supplies the
+/// temperature fields and the PA tower step; later calibration slices add
+/// their own fields alongside these.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CalibParams {
     pub mode: CalibMode,
     pub extruder_id: i32,
     pub start: f64,
     pub end: f64,
+    pub step: f64,
     pub test_model: i32,
     pub nozzle_based_resize: bool,
 }
@@ -41,6 +43,7 @@ impl Default for CalibParams {
             extruder_id: 0,
             start: 0.0,
             end: 1.0,
+            step: 0.1,
             test_model: 0,
             nozzle_based_resize: true,
         }

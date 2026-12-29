@@ -1,6 +1,7 @@
 //! Calibration G-code hooks shared by all modes (`GCode.cpp:3428-3444,
-//! 4068-4070, 4249-4259, 6525, 6766-6853, 10371-10402`) and the
-//! `Calib_Temp_Tower` per-layer temperature branch.
+//! 4068-4070, 4249-4259, 6525, 6766-6853, 10371-10402`), the
+//! `Calib_Temp_Tower` per-layer temperature branch and the
+//! `Calib_PA_Tower` per-layer pressure-advance branch.
 
 use super::temperature;
 use crate::CalibMode;
@@ -35,7 +36,7 @@ pub(super) fn append_layer(
     let Some(params) = traversal.calibration else {
         return;
     };
-    if params.mode != CalibMode::TempTower {
+    if params.mode != CalibMode::PaTower && params.mode != CalibMode::TempTower {
         return;
     }
     let settings = &traversal.resolved.views;
@@ -61,6 +62,35 @@ pub(super) fn append_layer(
         if let (Some(min), Some(max)) = (z_min, layers.last().map(|layer| layer.print_z)) {
             object_z = Some((min, max));
         }
+    }
+    if params.mode == CalibMode::PaTower {
+        // GCode.cpp:6819-6820: writer().set_pressure_advance(interpolate(...))
+        // with the default tool=-1; the belt span comes from the object layers.
+        let pa = if let Some(z_span) = object_z {
+            interpolate_in_object(
+                params.start as f32,
+                params.end as f32,
+                params.step as f32,
+                layer.z,
+                z_span,
+            )
+        } else {
+            interpolate_value_across_layers(
+                params.start as f32,
+                params.end as f32,
+                params.step as f32,
+                layer.index,
+                state.total_layer_count,
+            )
+        };
+        let command = super::pressure_advance::command(
+            f64::from(pa),
+            settings.full.printer.gcode.gcode_flavor,
+            super::tags::Tags::of(traversal).is_bbl(),
+            None,
+        );
+        output.extend_from_slice(command.as_bytes());
+        return;
     }
     let sectioned = if belt {
         object_name

@@ -39,6 +39,7 @@ import { ModelFileQuestionDialog } from "./ModelFileQuestionDialog";
 import { RenameDialog } from "./RenameDialog";
 import { PlateNameDialog } from "./PlateNameDialog";
 import { ThreeMfImportDialog } from "./ThreeMfImportDialog";
+import { PressureAdvanceCalibrationDialog } from "./PressureAdvanceCalibrationDialog";
 import { TemperatureCalibrationDialog } from "./TemperatureCalibrationDialog";
 import { TabBar, TitleBar } from "./TopBar";
 
@@ -216,6 +217,7 @@ export function Shell() {
       <DiscardProcessDialog />
       <SpiralVaseDialog />
       {calibrationDialog === "temperature" && <TemperatureCalibrationDialog />}
+      {calibrationDialog === "pressureAdvance" && <PressureAdvanceCalibrationDialog />}
       <SplitAutoDropDialog />
       <SplitMessageDialog />
       <PrimitiveSizeDialog />

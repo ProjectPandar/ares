@@ -31,7 +31,9 @@ impl MotionOptions {
         filament: usize,
         heads: HeadSlots,
     ) -> Self {
-        fields::assemble(traversal, context::prelude(traversal, filament, heads))
+        let mut options = fields::assemble(traversal, context::prelude(traversal, filament, heads));
+        options.apply_calibration(traversal.calibration);
+        options
     }
 
     pub(in crate::project_slice::gcode_emit) fn apply_object(
@@ -46,6 +48,7 @@ impl MotionOptions {
             object,
             self.nozzle_config_index,
         );
+        self.apply_calibration(traversal.calibration);
     }
 
     /// `GCode.cpp:6136/6163`: re-apply the whole region config before
@@ -57,7 +60,9 @@ impl MotionOptions {
         current: Option<&crate::RegionOptions>,
         wipe_travel_speed: f64,
         nozzle: f64,
+        calibration: Option<crate::CalibParams>,
     ) {
         region::apply(self, full, current, wipe_travel_speed, nozzle);
+        self.apply_calibration(calibration);
     }
 }

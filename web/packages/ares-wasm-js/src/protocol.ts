@@ -23,7 +23,7 @@ import type { PaintPress } from "./platerPaint.js";
 import type { AllPlatesInput } from "./toolpaths.js";
 import type { ConfigRuleWorkerRequest } from "./configRuleProtocol.js";
 import type { PlaterAlignEdit } from "./alignProtocol.js";
-import type { TemperatureCalibrationRequest } from "./calibrationProtocol.js";
+import type { PressureAdvanceCalibrationRequest, TemperatureCalibrationRequest } from "./calibrationProtocol.js";
 type Vec3 = [number, number, number];
 
 import type { MeasureWorkerRequest } from "./measureProtocol.js";
@@ -308,6 +308,7 @@ export type WorkerRequest =
       options: string;
     }
   | TemperatureCalibrationRequest
+  | PressureAdvanceCalibrationRequest
   | { id: number; kind: "platerCreateFromStlFiles"; sessionId: number; inputs: Uint8Array[]; batch: string }
   | {
       id: number;

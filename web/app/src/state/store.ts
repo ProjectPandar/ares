@@ -190,7 +190,7 @@ export interface AppState {
   /** Object shown by `show_object_info` for the load itself, cleared by selection/Escape. */
   objectInfoLoad: number | null;
   /** The open Calibration menu dialog (`MainFrame::run_calibration`). */
-  calibrationDialog: "temperature" | null;
+  calibrationDialog: "temperature" | "pressureAdvance" | null;
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
   /** Window STL export notifications (`Plater::export_stl`). */

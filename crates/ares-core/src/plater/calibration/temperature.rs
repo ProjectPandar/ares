@@ -3,13 +3,13 @@
 //! edited through the ordinary plater operations. The model bytes are given
 //! by the caller; `ares-core` has no filesystem access.
 
-use super::{CutPlacement, CutPlacementChoice, PlaterSession};
 use crate::calibration::temperature;
 use crate::{
     CalibMode, CalibParams, CustomGCodeInfo, CustomGCodeMode, ProcessBrimType,
     ProcessSeamScarfType, ProfileSliceRequest, SliceError,
     gcode_processor::{CustomGCodeItem, CustomGCodeType},
 };
+use crate::{CutPlacement, CutPlacementChoice, PlaterSession};
 
 impl PlaterSession {
     /// `Plater::calib_temp` (`Plater.cpp:17395-17560`) with a fresh project
@@ -28,31 +28,17 @@ impl PlaterSession {
         });
         let mut session = Self::load_with_profiles(input, placed).await?;
         session.prepare_temperature(params)?;
-        if params.mode != CalibMode::TempTower {
-            return Ok(session);
+        if params.mode == CalibMode::TempTower {
+            session.project.refresh_calibration_settings()?;
         }
-        let refresh = crate::GuiProfileSliceRequest(ProfileSliceRequest {
-            selection_json: r#"{"from_project":true,"uptodate":false}"#,
-            placement: crate::Placement::None,
-            ..base
-        });
-        let prepared = session.save_project_with_profiles(refresh)?;
-        let mut parsed = Self::load(prepared)?;
-        parsed.calibration = session.calibration;
-        parsed.calibration_project = true;
-        // Store the canonical saved transforms/mesh that a reopened project reads,
-        // so the session source matches the project and probe bytes.
-        let canonical = parsed.save_project_with_profiles(refresh)?;
-        let mut reopened = Self::load(canonical)?;
-        reopened.calibration = parsed.calibration;
-        reopened.calibration_project = true;
-        Ok(reopened)
+        Ok(session)
     }
 
     fn prepare_temperature(&mut self, params: CalibParams) -> Result<(), SliceError> {
         if params.mode != CalibMode::TempTower {
             return Ok(());
         }
+        self.project.fold_calibration_volume_translation();
         if self.project.settings().printer.remaining.belt_printer.0 {
             return self.prepare_belt_temperature(params);
         }
@@ -68,7 +54,8 @@ impl PlaterSession {
             lower: CutPlacementChoice::KeepOrientation,
         };
         let height = |session: &PlaterSession| {
-            let (min, max) = super::selection::instance_bounding_box(&session.project, (0, 0));
+            let (min, max) =
+                super::super::selection::instance_bounding_box(&session.project, (0, 0));
             max[2] - min[2]
         };
         if let Some(z) = upper
@@ -82,7 +69,7 @@ impl PlaterSession {
             self.cut_with_placement((0, 0), z, [true, false], placement)?;
         }
         if params.nozzle_based_resize && (scale - 1.0).abs() > temperature::EPSILON {
-            self.scale_instance(0, 0, [scale; 3])?;
+            self.project.scale_calibration_volume(0, [scale; 3]);
         }
         self.project.ensure_objects_on_bed(&[0]);
 
@@ -157,7 +144,7 @@ impl PlaterSession {
             &raw,
             Some(&self.plates()),
         )?;
-        self.input = super::session::SessionInput::Bytes(prepared);
+        self.input = super::super::session::SessionInput::Bytes(prepared);
         Ok(())
     }
 
@@ -223,7 +210,8 @@ impl PlaterSession {
         };
         let template = self.project.objects()[0].clone();
         let height = |session: &PlaterSession, object: usize| {
-            let (min, max) = super::selection::instance_bounding_box(&session.project, (object, 0));
+            let (min, max) =
+                super::super::selection::instance_bounding_box(&session.project, (object, 0));
             max[2] - min[2]
         };
         let mut blocks = Vec::new();
@@ -289,7 +277,8 @@ impl PlaterSession {
         let cot = 1.0 / angle.tan().max(0.1);
         let mut cursor = 20.0;
         for object in blocks {
-            let (min, max) = super::selection::instance_bounding_box(&self.project, (object, 0));
+            let (min, max) =
+                super::super::selection::instance_bounding_box(&self.project, (object, 0));
             let size_y = max[1] - min[1];
             let size_z = max[2] - min[2];
             self.translate_instance(object, 0, [0.0, cursor - min[1], 0.0])?;
@@ -318,7 +307,7 @@ impl PlaterSession {
         if temps.is_empty() {
             temps.push(start_temp);
         }
-        let (min, max) = super::selection::instance_bounding_box(&self.project, (0, 0));
+        let (min, max) = super::super::selection::instance_bounding_box(&self.project, (0, 0));
         let shift_x = self.bed_center_x() - (min[0] + max[0]) * 0.5;
         self.translate_instance(0, 0, [shift_x, -min[1], 0.0])?;
         for (key, token) in [
@@ -357,6 +346,7 @@ impl PlaterSession {
             .map(|(index, &temp)| CustomGCodeItem {
                 print_z: index as f64 * zone_topz + into_provino,
                 kind: CustomGCodeType::Custom,
+                raw_kind: CustomGCodeType::Custom.number(),
                 extruder: 1,
                 color: String::new(),
                 extra: format!("M104 S{temp} ; belt temp zone {temp}"),
@@ -368,7 +358,7 @@ impl PlaterSession {
                 mode: CustomGCodeMode::SingleExtruder,
                 gcodes,
             },
-        )?;
+        );
         self.finish_temperature_calibration(None)?;
         Ok(())
     }

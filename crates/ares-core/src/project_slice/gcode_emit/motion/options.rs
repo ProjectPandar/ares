@@ -202,3 +202,26 @@ pub(in crate::project_slice::gcode_emit) struct MotionOptions {
     pub(in crate::project_slice::gcode_emit) max_travel_detour_distance: FloatOrPercent,
     pub(in crate::project_slice::gcode_emit) scarf: ScarfOptions,
 }
+
+impl MotionOptions {
+    /// `GCode.cpp:3428-3444,9408`: `m_calib_config.apply` after the object and
+    /// region config. Slice 2 carries the PA/retraction `wipe_inward=false`
+    /// override; later calibration slices add their own overrides here.
+    pub(in crate::project_slice::gcode_emit) fn apply_calibration(
+        &mut self,
+        calibration: Option<crate::CalibParams>,
+    ) {
+        if calibration.is_some_and(|params| {
+            matches!(
+                params.mode,
+                crate::CalibMode::PaLine
+                    | crate::CalibMode::PaPattern
+                    | crate::CalibMode::PaTower
+                    | crate::CalibMode::AutoPaLine
+                    | crate::CalibMode::RetractionTower
+            )
+        }) {
+            self.wipe_inward = false;
+        }
+    }
+}

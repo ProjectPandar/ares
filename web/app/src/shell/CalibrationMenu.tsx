@@ -13,8 +13,8 @@ interface Row {
 
 /**
  * MainFrame's Calibration menu (`MainFrame.cpp:3688-3742,3793-3846`): the original item names and
- * order; only Temperature runs in slice 1, the remaining calibration prints keep their native
- * labels disabled until their slices land. Calibration Guide opens the original wiki URL.
+ * order; Temperature and Pressure advance run in slices 1-2, the remaining calibration prints
+ * keep their native labels disabled until their slices land. Calibration Guide opens the original wiki URL.
  */
 export function CalibrationMenu() {
   const [open, setOpen] = useState(false);
@@ -45,7 +45,11 @@ export function CalibrationMenu() {
       run: usable ? () => useApp.setState({ calibrationDialog: "temperature" }) : undefined,
     },
     { label: "Max flowrate", title: "Max flowrate" },
-    { label: "Pressure advance", title: "Pressure advance" },
+    {
+      label: "Pressure advance",
+      title: "Pressure advance",
+      run: usable ? () => useApp.setState({ calibrationDialog: "pressureAdvance" }) : undefined,
+    },
     { label: "Flow ratio", title: "Flow Rate Calibration" },
     { label: "Retraction", title: "Retraction" },
     { label: "Cornering", title: "Cornering calibration" },
