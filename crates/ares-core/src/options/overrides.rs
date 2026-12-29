@@ -26,7 +26,7 @@ use crate::{SliceError, project::raw_settings::RawConfigValue};
 /// Boundary-validated `{key: serialized value}` map. `Default`/empty is a
 /// no-op: slicing with no overrides is byte-identical to the unedited
 /// project.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ConfigOverrides {
     /// Per-key element tokens in the document's array-of-strings shape.
     /// Scalar options carry exactly one token; vector options carry one
@@ -40,6 +40,12 @@ pub struct ConfigOverrides {
     printer_technology_state: Option<u8>,
     pub(crate) preset_bundle_available: bool,
     pub(crate) preset_bundle_error: Option<String>,
+}
+
+impl Default for ConfigOverrides {
+    fn default() -> Self {
+        Self::empty()
+    }
 }
 
 /// Explicit filament map arguments for the Orca-compatible CLI.
