@@ -14,6 +14,7 @@ pub struct LoadedPresetSources {
     bindings: Vec<(usize, SourceIdentity)>,
     loaded: Vec<SourceRecord>,
     model_ids: std::collections::BTreeMap<String, String>,
+    data_bundle: Option<Box<LoadedPresetSources>>,
 }
 
 #[derive(Clone)]
@@ -24,13 +25,39 @@ pub(super) struct SourceRecord {
 }
 
 impl LoadedPresetSources {
-    /// `Preset::get_current_printer_type` (`Preset.cpp:1030-1043`): the
-    /// `model_id` of a vendor model loaded from the system manifest.
-    pub(crate) fn model_id_for_printer_model(&self, printer_model: &str) -> String {
+    /// The data-folder printer preset with this name, resolved like
+    /// `PresetBundle::printers.find_preset2(name, true)` (`Preset.cpp:1147`).
+    pub(crate) fn printer_preset(&self, name: &str) -> Option<ProjectSettingsRaw> {
+        let bundle = self.data_bundle.as_deref()?;
+        if let Some(source) = bundle.loaded.iter().find(|source| {
+            source.record.kind == ProfileKind::Machine && source.record.document.name == name
+        }) {
+            let mut raw = ProjectSettingsRaw::default();
+            raw.extend(source.record.document.fields.clone());
+            return Some(raw);
+        }
+        let position = bundle.catalog.records.iter().position(|record| {
+            record.kind == ProfileKind::Machine && record.document.name == name
+        })?;
+        let document = resolved::binding_document(&bundle.catalog, position).ok()?;
+        let mut raw = ProjectSettingsRaw::default();
+        raw.extend(document.fields);
+        Some(raw)
+    }
+
+    fn own_model_id(&self, printer_model: &str) -> String {
         self.model_ids
             .get(printer_model)
             .cloned()
             .unwrap_or_else(|| self.catalog.model_id_for_printer_model(printer_model))
+    }
+
+    /// `Preset::get_current_printer_type` (`Preset.cpp:1030-1043`): the
+    /// `model_id` of a vendor model loaded from the data-folder bundle.
+    pub(crate) fn model_id_for_printer_model(&self, printer_model: &str) -> String {
+        self.data_bundle
+            .as_deref()
+            .map_or_else(String::new, |bundle| bundle.own_model_id(printer_model))
     }
     pub fn new() -> Self {
         Self {
@@ -38,6 +65,7 @@ impl LoadedPresetSources {
             bindings: Vec::new(),
             loaded: Vec::new(),
             model_ids: std::collections::BTreeMap::new(),
+            data_bundle: None,
         }
     }
 
@@ -66,8 +94,19 @@ impl LoadedPresetSources {
     /// `OrcaSlicer.cpp:2084-2135`: absorb resolved user records from an isolated
     /// `--datadir` bundle without merging its vendor catalog into the system resolver.
     pub fn extend_loaded(&mut self, other: Self) {
-        self.loaded.extend(other.loaded);
-        self.model_ids.extend(other.model_ids);
+        self.loaded.extend(other.loaded.clone());
+        self.data_bundle = Some(Box::new(other));
+    }
+
+    pub(crate) fn has_data_bundle(&self) -> bool {
+        self.data_bundle.is_some()
+    }
+
+    /// Data-folder vendor model ids without loading every preset file.
+    pub fn set_bundle_model_ids(&mut self, model_ids: impl IntoIterator<Item = (String, String)>) {
+        let mut bundle = LoadedPresetSources::new();
+        bundle.model_ids.extend(model_ids);
+        self.data_bundle = Some(Box::new(bundle));
     }
 
     /// Manifest entries bind by their manifest locator, not external preset names.
