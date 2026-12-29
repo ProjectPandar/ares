@@ -66,10 +66,14 @@ All citations are OrcaSlicer v2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`)
 3. A project whose `filament_self_index` numbers one column per filament gets
    `filament_extruder_variant` columns sized to the filament count after legacy
    handling and before variant resolution.
-4. `curr_bed_type` is filled from the machine preset only when no embedded
-   project supplies one and a preset bundle is available; without a bundle it
-   keeps the existing default. The lookup uses the loaded printer's model, not
-   a previously selected preset.
+4. `curr_bed_type` has three sources. On the native command line, a preset
+   folder that cannot be loaded logs the warning and leaves the existing
+   default; a loaded folder fills it only when no embedded project supplies
+   one, looking up the printer by name in the data-folder bundle first and the
+   loaded machine file second, with model ids from the bundle's vendors only.
+   `ares slice`, the library and the browser have no data folder: they use the
+   built-in catalog's model id for the loaded printer. The lookup never uses a
+   previously selected preset.
 5. Retargeting a saved project to a different bed reloads plate membership with
    the saved `printable_area` shape before moving instances and with the current
    shape after moving them, for one plate as for several. Only the objects of a

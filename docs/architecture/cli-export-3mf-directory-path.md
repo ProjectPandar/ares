@@ -23,8 +23,8 @@ as `out/model.3mf` therefore becomes `out/out/model.3mf`. The G-code write at
 when `outputdir` is empty).
 
 When the joined archive destination cannot be opened, the writer logs
-`_save_model_to_file:6451, Unable to open the file` and
-`Unable to open the file<destination>.tmp` (`libslic3r/Format/bbs_3mf.cpp:6449-6466`),
+`_save_model_to_file:6460, Unable to open the file` and
+`Unable to open the file<destination>.tmp` (`libslic3r/Format/bbs_3mf.cpp:6459-6476`),
 and `export_project` writes `Project export to <destination> failed` to
 stderr (`:8383-8414`). `:8081-8086` records
 `CLI_EXPORT_3MF_ERROR` (`-13`, POSIX status `243`, `libslic3r/Utils.hpp:56`)
