@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 
-use crate::options::object_table::CATEGORY_ALL;
 use crate::options::object_table::categories::{all_visible_options, visible_options};
 use crate::{PlaterSession, SliceError};
 

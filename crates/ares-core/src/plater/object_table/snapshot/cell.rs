@@ -85,8 +85,6 @@ fn build_cell(input: &CellInput<'_>) -> Result<ObjectTableCell, SliceError> {
     let volume = input.volume;
     let is_part = input.is_part;
     let global = input.global;
-    let object_options = input.object_options;
-    let volume_options = input.volume_options;
     let choices = input.choices;
     let object_filament = input.object_filament;
     let plate_text = input.plate_text;
