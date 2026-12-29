@@ -1156,6 +1156,8 @@ static json run_case(const json& in) {
                 [](const std::string&, const boost::any&) {});
             TabPrinter pctx(pcm);
             pctx_ptr = &pctx;
+            g_bundle.printers.edited.config = cfg;
+            g_bundle.printers.selected.config = cfg;
             pctx.m_config = &cfg;
             pctx.m_preset_bundle = &g_bundle;
             pctx.m_presets = &g_bundle.printers;
