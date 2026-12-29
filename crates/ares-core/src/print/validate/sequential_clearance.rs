@@ -4,7 +4,8 @@ use crate::{
     ObjectRef, PrintValidationKind, ProcessPrintSequence, ProcessTimelapseType, Project,
     ProjectObject, ProjectVolumeType, SliceError, WarningLink,
     geometry::{
-        BoundingBox, CoordinateScale, JoinType, Polygon, intersection_polygons_paths, offset_paths,
+        BoundingBox, CoordinateScale, JoinType, Point, Polygon, intersection_polygons_paths,
+        offset_paths,
     },
     print::{
         nozzle_diameters::NozzleDiameters,
@@ -19,6 +20,7 @@ struct Instance<'a> {
     instance_index: usize,
     object_ref: ObjectRef,
     hull: Polygon,
+    translation: Point,
     max_z: f64,
     height: f64,
 }
@@ -111,6 +113,17 @@ pub(super) fn validate(
         .into_iter()
         .next()
         .unwrap_or_else(|| Polygon::new(Vec::new()));
+        let hull = Polygon::new(
+            hull.points()
+                .iter()
+                .map(|point| {
+                    Point::new(
+                        point.x() + instance.translation.x(),
+                        point.y() + instance.translation.y(),
+                    )
+                })
+                .collect(),
+        );
         if let (Some(exclusion), Some(resolved_object)) = (&exclusion, instance.resolved_object)
             && let Some(message) = exclusion.collision_message(
                 project,
@@ -208,6 +221,12 @@ fn instances<'a>(
             continue;
         }
         let transform = instance.transform();
+        let offset = transform.as_matrix();
+        let scale = CoordinateScale::Normal;
+        let translation = Point::new(
+            scale.scaled_delta(offset[0][3]) as i64,
+            scale.scaled_delta(offset[1][3]) as i64,
+        );
         let mut min_z = f64::INFINITY;
         let mut max_z = f64::NEG_INFINITY;
         for volume in object
@@ -227,7 +246,11 @@ fn instances<'a>(
             resolved_object,
             instance_index,
             object_ref: ObjectRef::from_instance(object, instance),
-            hull: crate::plater::convex_hull_2d(object, transform),
+            hull: crate::plater::convex_hull_2d(
+                object,
+                crate::plater::instance_hull_frame(transform),
+            ),
+            translation,
             max_z,
             height: max_z - min_z,
         });

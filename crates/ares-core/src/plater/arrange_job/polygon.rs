@@ -204,6 +204,13 @@ fn bed_temperatures(settings: &ProjectSettings) -> Option<(&[crate::OrcaInt], &[
     Some((&other.0, &first.0))
 }
 
+/// The centred instance frame used by both arrangement and sequential clearance:
+/// `Geometry::assemble_transform({0, 0, offset.z}, rotation, scaling_factor, mirror)`
+/// (skew dropped, XY offset zero).
+pub(crate) fn instance_hull_frame(transform: Transform3d) -> Transform3d {
+    transformation::instance_hull_frame(transform)
+}
+
 /// `get_instance_arrange_poly` of the instance `key`; `bed_idx` 0 keeps an unarranged item's
 /// transformation.
 pub(in crate::plater) fn instance_arrange_polygon(
