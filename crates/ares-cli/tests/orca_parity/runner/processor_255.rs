@@ -289,3 +289,15 @@ fn klipper_restore_state_matrix_matches_native() {
     );
     check(&runner, layer, "restore-in-layer-change");
 }
+
+#[test]
+fn smooth_arc_end_at_center_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let project = append_start(
+        BBL,
+        "G90\nM83\nG1 Z0.2 F1200\nG1 X10 Y20 F3000\nG2 X0 Y0 I-10 J-20 F3000\nG1 X5 Y5 E0.1 F1200\n",
+    );
+    check(&runner, project, "bambu-smooth-arc-center-");
+}
