@@ -41,8 +41,9 @@ the web viewport before the interactive grabbers arrive:
   frame (`cut_with_frame` / `cut_to_parts_with_frame`) instead of a bare Z.
   `web/app/src/viewport/cutPlane.ts` renders the translucent plane quad at the
   frame pose and publishes the `data-cut-plane` probe for browser verification.
-  Editing a field takes the `Move cut plane` snapshot (matching
-  `render_move_center_input`); reset takes no snapshot, as upstream.
+  Editing a center field takes the `Move cut plane` snapshot (matching
+  `render_move_center_input`), rotation takes `Rotate cut plane`, and Reset
+  takes `Reset cutting plane`.
 
 ## Included
 
