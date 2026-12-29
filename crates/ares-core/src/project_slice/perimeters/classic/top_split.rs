@@ -8,10 +8,7 @@ pub(in crate::project_slice) use types::{
     PreparedTopSplitSurface,
 };
 
-use crate::{
-    SliceError,
-    geometry::{ExPolygon, difference_ex},
-};
+use crate::{SliceError, geometry::ExPolygon};
 
 use self::config::ValidatedTopSplitConfig;
 use super::types::{
@@ -189,8 +186,12 @@ fn prepare_surface(
             None
         } else {
             Some(
-                difference_ex(&remaining, &result.non_top_polygons)
-                    .map_err(|_| split::geometry_error())?,
+                crate::project_slice::perimeters::top_wall::top_fill_area(
+                    &result.top_fills,
+                    &result.fill_clip,
+                    record.external_spacing,
+                )
+                .map_err(|_| split::geometry_error())?,
             )
         };
         return Ok(PreparedTopSplitSurface {

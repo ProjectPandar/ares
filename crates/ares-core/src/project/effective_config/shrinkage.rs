@@ -82,6 +82,32 @@ fn append_object_slots(
     slots: usize,
     variants: &[usize],
 ) {
+    let object_options = ObjectOptions::resolve(
+        &settings.process.object,
+        object.object_overrides(),
+        slots,
+        variants,
+    );
+    if object_options.enable_support.0
+        || object_options.enforce_support_layers.0 > 0
+        || object_options.raft_layers.0 > 0
+    {
+        used.extend(
+            [
+                object_options.support_filament.0,
+                object_options.support_interface_filament.0,
+            ]
+            .into_iter()
+            .filter(|&id| id > 0)
+            .map(|id| feature_slot(id, slots)),
+        );
+    }
+    if let Some(painted) =
+        crate::project_slice::extruders::painted_everywhere_filaments(object, &object_options)
+    {
+        used.extend(painted.into_iter().map(|slot| slot as u32));
+        return;
+    }
     for part in object
         .volumes()
         .iter()
@@ -138,23 +164,6 @@ fn append_object_slots(
         let id = range.region_overrides().extruder?.0;
         (id > 0).then(|| id as u32 - 1)
     }));
-    let object = ObjectOptions::resolve(
-        &settings.process.object,
-        object.object_overrides(),
-        slots,
-        variants,
-    );
-    if object.enable_support.0 || object.enforce_support_layers.0 > 0 || object.raft_layers.0 > 0 {
-        used.extend(
-            [
-                object.support_filament.0,
-                object.support_interface_filament.0,
-            ]
-            .into_iter()
-            .filter(|&id| id > 0)
-            .map(|id| feature_slot(id, slots)),
-        );
-    }
 }
 
 fn append_feature_slots(used: &mut Vec<u32>, region: &RegionOptions, slots: usize) {

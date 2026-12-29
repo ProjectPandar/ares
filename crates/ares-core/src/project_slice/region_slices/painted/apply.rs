@@ -17,6 +17,7 @@ use crate::{
 
 pub(in crate::project_slice) struct ObjectRegions {
     pub(in crate::project_slice) active: bool,
+    pub(in crate::project_slice) fuzzy_painted_applies: bool,
     pub(super) ranges: Vec<VolumeRegionRange>,
     painted: Vec<Vec<PaintedRegion>>,
     pub(super) fuzzy: Vec<Vec<FuzzyRegion>>,
@@ -29,6 +30,7 @@ impl ObjectRegions {
     ) -> Self {
         Self {
             active,
+            fuzzy_painted_applies: false,
             ranges: if active || painted.fuzzy.iter().any(|regions| !regions.is_empty()) {
                 graph.ranges.clone()
             } else {

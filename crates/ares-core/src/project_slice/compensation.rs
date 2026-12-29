@@ -212,7 +212,9 @@ pub(super) fn prepare_post_compensation<'a>(
         nozzle_diameters,
         (
             scale,
-            painting.iter().map(|metadata| metadata.active),
+            painting
+                .iter()
+                .map(|metadata| metadata.active || metadata.fuzzy_painted_applies),
             resolution,
             context,
         ),

@@ -16,11 +16,12 @@ fn split_layer(
     regions: &[FuzzyRegion],
     mask: &[ExPolygon],
     scale: CoordinateScale,
-) -> Result<(), ClipperError> {
+) -> Result<bool, ClipperError> {
     let Some(mask_box) = bounds(mask) else {
-        return Ok(());
+        return Ok(false);
     };
     let mut output = vec![ByRegion::default(); object.regions.len()];
+    let mut any_moved = false;
     let mut first = 0;
     for parent in &mut object.regions {
         if first == regions.len() || parent.layers[layer].surfaces.is_empty() {
@@ -42,7 +43,11 @@ fn split_layer(
         let parent_box = bounds(&original).unwrap();
         let mut remaining = paths(original.iter().cloned());
         if parent_box.overlap(mask_box) && target.region_id != parent.id {
-            output[target.region_id].append(intersection_ex(&original, mask)?);
+            let stolen = intersection_ex(&original, mask)?;
+            if !stolen.is_empty() {
+                any_moved = true;
+                output[target.region_id].append(stolen);
+            }
             remaining = difference_polygons_paths(&remaining, &paths(mask.iter().cloned()))?;
             if !remaining.is_empty() {
                 let delta = scale.scaled_delta(5.0 * 1e-4) as f32;
@@ -74,7 +79,7 @@ fn split_layer(
             .map(RegionSurface::internal)
             .collect();
     }
-    Ok(())
+    Ok(any_moved)
 }
 
 pub(in crate::project_slice::region_slices::painted) fn apply(
@@ -82,12 +87,14 @@ pub(in crate::project_slice::region_slices::painted) fn apply(
     metadata: &ObjectRegions,
     segmentation: Vec<Vec<Vec<ExPolygon>>>,
     scale: CoordinateScale,
-) -> Result<(), SliceError> {
+) -> Result<bool, SliceError> {
     let mut range = range_lookup::first(&metadata.ranges, object.plan.layers[0].slice_z);
+    let mut any_moved = false;
     for (layer, masks) in segmentation.into_iter().enumerate() {
         range = range_lookup::next(&metadata.ranges, range, object.plan.layers[layer].slice_z);
         debug_assert_eq!(masks.len(), 1);
-        split_layer(object, layer, &metadata.fuzzy[range], &masks[0], scale).map_err(clip_error)?;
+        any_moved |= split_layer(object, layer, &metadata.fuzzy[range], &masks[0], scale)
+            .map_err(clip_error)?;
     }
-    Ok(())
+    Ok(any_moved)
 }

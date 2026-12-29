@@ -138,16 +138,19 @@ fn model_part_threshold(
     }
     match volume_type {
         ProjectVolumeType::ModelPart => {
-            let [candidate] = resolved.layer_candidates.as_slice() else {
-                // PrintObjectSlice.cpp:213-222 keeps base mode for global multi-range.
+            let Some(region) = resolved
+                .layer_candidates
+                .iter()
+                .find_map(|candidate| {
+                    candidate
+                        .model_parts
+                        .iter()
+                        .find(|model_part| model_part.volume_index == source_volume_index)
+                })
+                .map(|model_part| &model_part.region)
+            else {
                 return Ok(None);
             };
-            let region = &candidate
-                .model_parts
-                .iter()
-                .find(|model_part| model_part.volume_index == source_volume_index)
-                .expect("looped model part must have a resolved region")
-                .region;
             spiral_bottom_threshold(layers, region).map(Some)
         }
         ProjectVolumeType::NegativeVolume | ProjectVolumeType::ParameterModifier => Ok(None),

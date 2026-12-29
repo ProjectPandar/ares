@@ -15,10 +15,10 @@ pub(super) fn normalize(options: &mut RegionOptions, num_extruders: usize) {
         options.sparse_infill_density = Percent(100.0);
     }
 
-    if options.fuzzy_skin != ProcessFuzzySkinType::None
+    if options.fuzzy_skin != ProcessFuzzySkinType::Disabled
         && (options.fuzzy_skin_point_distance.0 < 0.01 || options.fuzzy_skin_thickness.0 < 0.001)
     {
-        options.fuzzy_skin = ProcessFuzzySkinType::None;
+        options.fuzzy_skin = ProcessFuzzySkinType::Disabled;
     }
 }
 

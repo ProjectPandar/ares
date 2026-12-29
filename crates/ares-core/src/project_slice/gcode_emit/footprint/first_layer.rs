@@ -101,8 +101,7 @@ pub(in crate::project_slice::gcode_emit) fn export_object_footprint(
     let in_plate =
         |value: f64, origin: i64| scale.unscale((value / scale.factor()).round() as i64 - origin);
     let mut bounds = None;
-    let slice_copies = if has_brim { copies.len() } else { 1 };
-    for copy in copies.iter().take(slice_copies) {
+    for copy in copies {
         for polygon in outline_slices {
             include_points(
                 polygon.contour().points(),
@@ -298,8 +297,7 @@ pub(in crate::project_slice::gcode_emit) fn first_layer_object_center(
         if !has_brim && local.is_none() {
             continue;
         }
-        let count = if has_brim { copies.len() } else { 1 };
-        let points = copies.iter().take(count).flat_map(|copy| {
+        let points = copies.iter().flat_map(|copy| {
             local.into_iter().flat_map(|local| {
                 [local.min(), local.max()]
                     .map(|point| Point::new(point.x() + copy.shift.x(), point.y() + copy.shift.y()))

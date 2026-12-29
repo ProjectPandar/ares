@@ -27,7 +27,14 @@ pub(crate) fn visit_line(
         end_row: y2 / resolution,
         visitor: &mut visitor,
     };
-    if walker.visit_or_done() {
+    let first_in_grid = walker.row >= 0
+        && walker.col >= 0
+        && walker.row < grid.rows as i128
+        && walker.col < grid.cols as i128;
+    if first_in_grid && !(walker.visitor)(walker.row as usize, walker.col as usize) {
+        return Ok(());
+    }
+    if walker.col == walker.end_col && walker.row == walker.end_row {
         return Ok(());
     }
 

@@ -8,6 +8,7 @@ impl super::ProjectObject {
     /// `copy_layers_from_shared_object`).
     pub(crate) fn shares_print_toolpaths(&self, other: &Self) -> bool {
         self.layer_height_profile == other.layer_height_profile
+            && self.layer_config_ranges == other.layer_config_ranges
             && self.object_overrides == other.object_overrides
             && self.region_overrides == other.region_overrides
             && self.volumes.len() == other.volumes.len()

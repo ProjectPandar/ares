@@ -55,6 +55,7 @@ impl SkeletalTrapezoidation<'_> {
                 &to,
                 tolerance,
             )
+            && is_odd
             && !to_is_three_way
         {
             lines.last_mut().unwrap().push(from);

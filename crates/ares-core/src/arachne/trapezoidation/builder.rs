@@ -17,6 +17,9 @@ impl SkeletalTrapezoidation<'_> {
     ) -> Result<(), TrapezoidationError> {
         let segments = collect_segments(polygons);
         let vd = voronoi::build(polygons, &segments)?;
+        if !vd.is_valid() {
+            return Ok(());
+        }
         self.vd_edge_to_he_edge.clear();
         self.vd_edge_to_he_edge.resize(vd.num_edges(), None);
         self.vd_node_to_he_node.clear();

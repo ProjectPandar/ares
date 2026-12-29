@@ -5,10 +5,10 @@ use crate::{
     SliceError,
     arachne::{ExtrusionJunction, ExtrusionLine},
     geometry::{
-        ClipOperation, CoordinateScale, ExPolygon, JoinType, Point, Polygon, clip_open_path_widths,
-        offset_open_paths,
+        ClipOperation, CoordinateScale, ExPolygon, JoinType, Point, Polygon, Polyline,
+        clip_open_path_widths, offset_open_paths,
     },
-    project_slice::perimeters::top_wall::{TopOverlap, TopRegion},
+    project_slice::perimeters::top_wall::TopRegion,
 };
 
 type Vertex = (i64, i64, i64);
@@ -21,7 +21,8 @@ pub(super) fn inner_walls(
 ) -> Result<Vec<Polygon>, SliceError> {
     let top = TopRegion::new(region, scale);
     let clip = to_polygons(&offset(region, width as f32 / 2.0)?);
-    let epsilon = scale.scaled_delta(1e-4).round() as i64;
+    let epsilon_f = scale.scaled_delta(1e-4);
+    let epsilon = epsilon_f.round() as i64;
     let mut kept_over_top = Vec::new();
     for level in walls {
         let mut kept = Vec::with_capacity(level.len());
@@ -29,19 +30,25 @@ pub(super) fn inner_walls(
             if line.junctions.is_empty() {
                 continue;
             }
-            match top.classify(line.junctions.iter().map(|j| j.point)) {
-                TopOverlap::None => {
-                    kept.push(line);
-                    continue;
-                }
-                TopOverlap::Full => continue,
-                TopOverlap::Partial => {}
+            let centerline = Polyline::new(
+                line.junctions
+                    .iter()
+                    .map(|j| j.point)
+                    .collect::<Vec<Point>>(),
+            );
+            let over = top.over_length(&centerline).map_err(geometry_error)?;
+            if over <= 0.0 {
+                kept.push(line);
+                continue;
             }
             let subject = line
                 .junctions
                 .iter()
                 .map(|j| (j.point.x(), j.point.y(), j.width))
-                .collect();
+                .collect::<Vec<Vertex>>();
+            if over >= length(&subject) - epsilon_f {
+                continue;
+            }
             let mut pieces = clip_open_path_widths(&subject, &clip, ClipOperation::Difference)
                 .map_err(geometry_error)?;
             stitch(&mut pieces, epsilon);

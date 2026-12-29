@@ -266,10 +266,15 @@ fn simplify_polygon(
                 state.retain(current, removed_area_next);
                 continue;
             };
+            let double_squared = |left: Point, right: Point| {
+                let dx = left.x() as f64 - right.x() as f64;
+                let dy = left.y() as f64 - right.y() as f64;
+                dx * dx + dy * dy
+            };
             if distance_to_infinite(intersection, state.previous, current).powi(2)
                 <= allowed_error_squared as f64
-                && squared_distance(intersection, state.previous) <= smallest_segment_squared
-                && squared_distance(intersection, next) <= smallest_segment_squared
+                && double_squared(intersection, state.previous) <= smallest_segment_squared as f64
+                && double_squared(intersection, next) <= smallest_segment_squared as f64
             {
                 current = intersection;
                 state.replace_previous();

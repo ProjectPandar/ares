@@ -300,7 +300,7 @@ fn with_cross_section(flow: Flow, area_new: f32) -> Flow {
             return build_nonbridging_from_width(width, flow.height, flow.nozzle_diameter)
                 .expect("trusted cross-section width must preserve canonical spacing");
         }
-        let diameter = (f64::from(area_new) / std::f64::consts::PI).sqrt() as f32;
+        let diameter = (2.0 * (f64::from(area_new) / std::f64::consts::PI).sqrt()) as f32;
         return Flow {
             width: diameter,
             height: diameter,

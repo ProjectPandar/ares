@@ -12,15 +12,15 @@ mod flat;
 pub(super) use flat::{flat_usage, flat_validate};
 
 const ORGANIC_SUPPORT_DIAMETER_EPSILON: f64 = 1e-4;
-pub(super) const REGION_WIDTH_KEYS: [&str; 7] = [
+pub(super) const REGION_WIDTH_KEYS: [&str; 5] = [
     "inner_wall_line_width",
     "outer_wall_line_width",
     "sparse_infill_line_width",
     "internal_solid_infill_line_width",
     "top_surface_line_width",
-    "skin_infill_line_width",
-    "skeleton_infill_line_width",
 ];
+pub(super) const LOCKED_ZAG_WIDTH_KEYS: [&str; 2] =
+    ["skin_infill_line_width", "skeleton_infill_line_width"];
 
 struct WidthContext<'a> {
     settings: &'a ProjectSettings,
@@ -89,6 +89,24 @@ pub(super) fn applied(
                 )?;
             }
         }
+        for region in object
+            .all_regions
+            .iter()
+            .filter(|region| region.sparse_infill_pattern == crate::ProcessInfillPattern::LockedZag)
+        {
+            for (value, key) in locked_zag_widths(region)
+                .into_iter()
+                .zip(LOCKED_ZAG_WIDTH_KEYS)
+            {
+                width(
+                    value,
+                    object.object.layer_height.0,
+                    nozzles,
+                    &context,
+                    Some(key),
+                )?;
+            }
+        }
         bridge_widths(
             nozzle_diameters,
             &object.object,
@@ -99,13 +117,18 @@ pub(super) fn applied(
     Ok(())
 }
 
-fn region_widths(region: &RegionOptions) -> [FloatOrPercent; 7] {
+fn region_widths(region: &RegionOptions) -> [FloatOrPercent; 5] {
     [
         region.inner_wall_line_width,
         region.outer_wall_line_width,
         region.sparse_infill_line_width,
         region.internal_solid_infill_line_width,
         region.top_surface_line_width,
+    ]
+}
+
+pub(super) fn locked_zag_widths(region: &RegionOptions) -> [FloatOrPercent; 2] {
+    [
         region.skin_infill_line_width,
         region.skeleton_infill_line_width,
     ]
@@ -210,7 +233,7 @@ fn bridge_widths(
                     "Bridge line width must not exceed nozzle diameter",
                 ));
             }
-            if !allow_thin && width <= object.layer_height.0 {
+            if !allow_thin && width < object.layer_height.0 {
                 return Err(context.error(Some("bridge_line_width"), "Line width too small"));
             }
         }

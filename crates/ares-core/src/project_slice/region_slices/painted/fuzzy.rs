@@ -12,7 +12,7 @@ pub(in crate::project_slice) fn apply_project(
     let nozzles = prepared
         .resolved
         .nozzle_diameters(&prepared.resolved.applied_filament_map);
-    for (object, metadata) in prepared.objects.iter_mut().zip(&prepared.painting) {
+    for (object, metadata) in prepared.objects.iter_mut().zip(&mut prepared.painting) {
         if metadata.fuzzy.iter().all(Vec::is_empty) {
             continue;
         }
@@ -70,7 +70,8 @@ pub(in crate::project_slice) fn apply_project(
         }
         let segmentation =
             merge::merge(side, Vec::new(), &layers, prepared.scale).map_err(clip_error)?;
-        apply::fuzzy::apply(object, metadata, segmentation, prepared.scale)?;
+        let applied = apply::fuzzy::apply(object, metadata, segmentation, prepared.scale)?;
+        metadata.fuzzy_painted_applies |= applied;
     }
     Ok(())
 }
