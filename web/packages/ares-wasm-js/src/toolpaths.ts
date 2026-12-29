@@ -64,7 +64,7 @@ export interface Toolpaths {
 export interface CenterOfMass {
   /** Number of mass records. */
   count: number;
-  /** `[kind (0 plate, 1 object, 2 body, 3 support), assembly, instance, layer count]` per record. */
+  /** `[kind (0 plate, 1 object, 2 support, 3 body), assembly, instance, layer count]` per record. */
   headers: Uint32Array<ArrayBuffer>;
   /** Record box min/max xyz followed by belt-box min/max xyz, stride 12. */
   boxes: Float64Array<ArrayBuffer>;
