@@ -1,6 +1,6 @@
 # Calibration pressure-advance tower: active-session PA hooks and preparation
 
-Slice 2 of the Calibration menu port (OrcaSlicer v2.5.0 `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`). It is a source-cited rewrite of the PA Tower path of `src/libslic3r/calib.hpp`, `Print.hpp/Print.cpp`, `GCode.cpp`, `GCodeWriter.cpp`, `PrintConfig*`, the exact preparation routines in `src/slic3r/GUI/Plater.cpp`/`Utils/CalibUtils.cpp` and the dialog surface in `calib_dlg.cpp`/`MainFrame.cpp`. No Ares-owned pipeline is introduced: the value lives in `Calib_Params` like upstream and the G-code changes happen at the cited `GCode.cpp`/`GCodeWriter.cpp` hooks.
+Slice 2 of the Calibration menu port (OrcaSlicer v2.5.5 `3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`). It is a source-cited rewrite of the PA Tower path of `src/libslic3r/calib.hpp`, `Print.hpp/Print.cpp`, `GCode.cpp`, `GCodeWriter.cpp`, `PrintConfig*`, the exact preparation routines in `src/slic3r/GUI/Plater.cpp`/`Utils/CalibUtils.cpp` and the dialog surface in `calib_dlg.cpp`/`MainFrame.cpp`. No Ares-owned pipeline is introduced: the value lives in `Calib_Params` like upstream and the G-code changes happen at the cited `GCode.cpp`/`GCodeWriter.cpp` hooks.
 
 ## Upstream boundary
 
