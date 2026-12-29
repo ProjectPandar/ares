@@ -29,12 +29,12 @@
 #include <vector>
 
 using namespace Slic3r;
-using namespace Slic3r::GUI;
 using Json = nlohmann::json;
 
 namespace Slic3r { namespace GUI {
 #include "cut-keep-extracted.inc"
 } }
+using namespace Slic3r::GUI;
 
 static std::string digest_hex(boost::uuids::detail::sha1 &hash)
 {
@@ -231,8 +231,8 @@ int main(int argc, char **argv)
         for (PlateData *plate : plates)
             delete plate;
 
-        if (config.empty() || model.objects.size() != 1)
-            throw std::runtime_error("fixture must contain embedded settings and exactly one object");
+        if (config.empty() || model.objects.empty())
+            throw std::runtime_error("fixture must contain embedded settings and an object");
         ModelObject *source = model.objects.front();
         if (operation == "groove" && (source->instances.size() != 1 || source->volumes.size() != 1 || !source->volumes.front()->is_model_part()))
             throw std::runtime_error("fixture must contain exactly one solid volume and one instance");

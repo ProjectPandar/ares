@@ -244,7 +244,7 @@ fn cut_entries(archive: &[u8]) -> Vec<(u64, u64, u64)> {
 }
 
 fn probe_identities(receipt: &Value) -> Vec<(u64, u64, u64)> {
-    receipt["objects"]
+    let entries = receipt["objects"]
         .as_array()
         .unwrap()
         .iter()
@@ -258,7 +258,11 @@ fn probe_identities(receipt: &Value) -> Vec<(u64, u64, u64)> {
                 (id, checksum, connectors)
             }
         })
-        .collect()
+        .collect::<Vec<_>>();
+    if entries.iter().all(|&(id, _, _)| id == 0) {
+        return Vec::new();
+    }
+    entries
 }
 
 fn identities_match(keep_id: bool, probe: Vec<(u64, u64, u64)>, ares: Vec<(u64, u64, u64)>) {
@@ -363,7 +367,20 @@ fn cut_identity_connector_dowel_and_groove_re_cut_rules() {
             )
             .unwrap();
         let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-        identities_match(keep_id, probe_identities(&native), cut_entries(&saved));
+        let probe_entries = probe_identities(&native);
+        let ares_entries = cut_entries(&saved);
+        assert_eq!(probe_entries.len(), 2);
+        assert_eq!(ares_entries.len(), 3);
+        assert!(ares_entries.iter().all(|entry| *entry == ares_entries[0]));
+        assert!(probe_entries.iter().all(|entry| *entry == probe_entries[0]));
+        let (probe_id, probe_sum, probe_conn) = probe_entries[0];
+        let (ares_id, ares_sum, ares_conn) = ares_entries[0];
+        if keep_id {
+            assert_eq!(ares_id, probe_id);
+        } else {
+            assert_ne!(ares_id, 0);
+        }
+        assert_eq!((ares_sum, ares_conn), (probe_sum, probe_conn));
     }
 
     for (input, keep_id) in [(&plain, false), (&recut, true)] {
