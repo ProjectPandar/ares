@@ -1,4 +1,9 @@
+mod infill;
+mod timelapse;
+mod tower;
+
 use crate::OptionMode;
+use crate::config_rules::value_change::layer_height;
 use crate::config_rules::value_change::session::{
     DialogAnswer, DialogButtons, DialogSpec, Pair, PairFactory, Session,
 };
@@ -43,6 +48,19 @@ fn is_support(session: &Session<'_>, id: i64, strict_check: bool) -> bool {
 }
 
 pub(super) fn run(session: &mut Session<'_>, opt_key: &str) {
+    match opt_key {
+        "enable_prime_tower" => tower::enable_prime_tower(session),
+        "enable_wrapping_detection" => tower::enable_wrapping_detection(session),
+        "precise_z_height" => tower::precise_z_height(session),
+        "timelapse_type" => timelapse::timelapse_type(session),
+        "wipe_tower_no_sparse_layers" => timelapse::wipe_tower_no_sparse_layers(session),
+        "print_sequence" => timelapse::print_sequence(session),
+        "sparse_infill_rotate_template" => infill::sparse_infill_rotate_template(session),
+        "layer_height" => {
+            let _ = layer_height::check_layer_height(session);
+        }
+        _ => {}
+    }
     if opt_key == "support_type" && session.facts.mode == OptionMode::Simple {
         session.apply_pairs(vec![PairFactory::enum_token("support_style", "default")]);
     }
@@ -62,11 +80,13 @@ pub(super) fn run(session: &mut Session<'_>, opt_key: &str) {
                     yes_label: None,
                     no_label: None,
                     dsa: false,
-                },
+            apply_guard: false,
+        },
                 vec![
                     (DialogAnswer::Yes, Vec::new()),
                     (DialogAnswer::No, vec![PairFactory::int("support_filament", 0)]),
                     (DialogAnswer::Ok, Vec::new()),
+                    (DialogAnswer::Cancel, Vec::new()),
                 ],
                 None,
             );
@@ -115,11 +135,13 @@ pub(super) fn run(session: &mut Session<'_>, opt_key: &str) {
                     yes_label: None,
                     no_label: None,
                     dsa: false,
+                    apply_guard: false,
                 },
                 vec![
                     (DialogAnswer::Yes, yes_pairs),
                     (DialogAnswer::No, Vec::new()),
                     (DialogAnswer::Ok, Vec::new()),
+                    (DialogAnswer::Cancel, Vec::new()),
                 ],
                 None,
             );
@@ -136,7 +158,8 @@ pub(super) fn run(session: &mut Session<'_>, opt_key: &str) {
                 yes_label: Some("Enable"),
                 no_label: Some("Cancel"),
                 dsa: false,
-            },
+            apply_guard: false,
+        },
             vec![
                 (DialogAnswer::Yes, Vec::new()),
                 (
@@ -144,6 +167,7 @@ pub(super) fn run(session: &mut Session<'_>, opt_key: &str) {
                     vec![PairFactory::bool("make_overhang_printable", false)],
                 ),
                 (DialogAnswer::Ok, Vec::new()),
+                (DialogAnswer::Cancel, Vec::new()),
             ],
             None,
         );

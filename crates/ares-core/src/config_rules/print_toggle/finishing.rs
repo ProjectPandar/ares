@@ -1,4 +1,4 @@
-use super::{ConfigRuleChange, Toggle};
+use super::Toggle;
 
 pub(super) fn run(t: &mut Toggle<'_>) {
     let has_fuzzy_skin = !t.enum_is("fuzzy_skin", "disabled_fuzzy");
@@ -193,13 +193,13 @@ pub(super) fn run(t: &mut Toggle<'_>) {
     if has_overhang_reverse_internal_only {
         let token = t.token("overhang_reverse_threshold").trim().to_owned();
         if t.float("overhang_reverse_threshold") != 0.0 || !token.ends_with('%') {
-            t.changes.push(ConfigRuleChange {
-                key: "overhang_reverse_threshold",
-                value: "0%".to_owned(),
-            });
-            t.config
-                .set_deserialize_strict("overhang_reverse_threshold", "0%")
-                .expect("overhang_reverse_threshold is a registered option");
+            t.set_if_changed(
+                "overhang_reverse_threshold",
+                "0%",
+                crate::project_slice::gcode_emit::wipe_tower_estimate::config::ConfigValue::Float(
+                    0.0,
+                ),
+            );
         }
     }
     t.line(

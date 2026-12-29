@@ -26,11 +26,25 @@ At OrcaSlicer v2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`):
 
 `crates/ares-core/src/config_rules/value_change/` owns the UI-free port:
 
-- `update_print_fff_config(config, facts, answers, checkboxes) -> ValueChangeOutcome`
+- `update_print_fff_config(config, facts, state, answers, checkboxes) -> ValueChangeOutcome`
 - `check_layer_height(config, facts, answers, checkboxes) -> ValueChangeOutcome`
 - `show_spiral_mode_settings_dialog(config, facts, is_object_config, answers, checkboxes)
   -> ValueChangeOutcome`
-- `tab_value_change(config, facts, opt_key, answers, checkboxes) -> ValueChangeOutcome`
+- `tab_value_change(config, facts, state, opt_key, answers, checkboxes) -> ValueChangeOutcome`
+- `change_print_fff_config` / `open_print_fff_config` run the page change (or open), update and
+  field rules with one answer cursor and state, returning messages, final changes, field calls,
+  app-config writes and result.
+
+`ValueChangeState` carries the caller-owned latches and remembered value:
+`m_support_material_overhangs_queried` (once per supports-on page, reset when supports are off),
+the function-static `s_mixed_sublayer_warned` (once per enabling, reset when off) and
+`m_last_sparse_infill_rotate_template_value`. `ConfigManipulation::apply` re-runs
+`update_print_fff_config` through the page's `load_config` callback unless a dialog is applying;
+the port does the same through a guarded recursive update. Cancel answers follow the upstream
+comparisons: update dialogs take the No branch, Tab dialogs keep the value, OK-only notices apply
+their change. The Tab span now also ports the `enable_prime_tower`, `enable_wrapping_detection`,
+`precise_z_height`, `timelapse_type`, `wipe_tower_no_sparse_layers`, `print_sequence` (I3) and
+`sparse_infill_rotate_template` questions and the `layer_height` check.
 
 `ValueChangeOutcome` carries the ordered `DialogMessage`s, the final changed
 configuration tokens, app-config writes (the mixed-sublayer "do not warn" flag) and
@@ -53,8 +67,11 @@ and nullable fallback as slice (a) and never panic.
 
 `tools/chain-probe/config-rules.nix` builds the same `config-rules-actions` binary
 from the pinned v2.5.5 `ConfigManipulation.cpp` and the extracted `Tab.cpp` span; its
-batch JSON protocol records dialogs, scripted answers/checkboxes, changes after each
-answer, final changed keys and changed app config. `crates/ares-cli/tests/orca_parity/config_rules/`
+batch JSON protocol records dialogs, scripted answers/checkboxes (including Cancel),
+changes after each answer, final changed keys and changed app config. Sequence lines
+sharing a `sequence_id` reuse one `ConfigManipulation` object and config, so the
+random 3-6 step edit sequences compare latches, dialog order and changes at every step;
+the probe callback re-runs `update_print_fff_config` on `apply` unless a dialog is open. `crates/ares-cli/tests/orca_parity/config_rules/`
 drives the probe at run time (`ARES_ORCA_CONFIG_RULES_BIN`) and compares every
 message field, answer change, final config diff, app-config write and result over
 targeted cases for every dialog branch and random scripted configurations.
