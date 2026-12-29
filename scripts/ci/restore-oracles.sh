@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Restores pinned OrcaSlicer v2.5.0 CI oracles from a versioned GHCR OCI image
+# Restores pinned OrcaSlicer v2.5.5 CI oracles from a versioned GHCR OCI image
 # (zero Nix installation required), verifies every SHA-256 in manifest.json,
 # writes ORCA_LIB_CACHE, and exports mode-scoped ARES_*/ORCA_* env vars.
 set -euo pipefail

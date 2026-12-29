@@ -1,4 +1,4 @@
-# Test-only preset collection observer at 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19.
+# Test-only preset collection observer at 3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a.
 # When ORCA_PRESET_SELECT_BASE_RECIPE and ORCA_PRESET_SELECT_SOURCE are unset,
 # builds directly on tools/chain-probe/orca-release (using ORCA_PROCGCODE_NIXPKGS).
 let
@@ -12,7 +12,7 @@ let
 in
 if recipe == "" then
   import ./orca-release {
-    pname = "orca-preset-select-40ecc66f7";
+    pname = "orca-preset-select-3c88cf761";
     patches = [ ./preset-select.patch ];
     postPatch = copyProbeHeaders;
   }
@@ -21,12 +21,12 @@ else
     base = import (builtins.toPath recipe);
   in
   assert source != "";
-  assert base.version == "2.5.0";
+  assert base.version == "2.5.5";
   base.overrideAttrs (old: {
-    pname = "orca-preset-select-40ecc66f7";
+    pname = "orca-preset-select-3c88cf761";
     src = builtins.path {
       path = builtins.toPath source;
-      name = "orca-preset-select-40ecc66f7-source";
+      name = "orca-preset-select-3c88cf761-source";
       filter = path: type: builtins.baseNameOf path != ".git";
     };
     patches = (old.patches or []) ++ [ ./preset-select.patch ];
