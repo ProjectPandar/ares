@@ -1,4 +1,7 @@
 use super::direct_stl_print_vectors::{compare, rejects};
+use crate::runner::{OrcaRunner, repo_root};
+use std::ffi::OsString;
+use std::path::Path;
 
 const OVERHANG_DIRTY: &str = ";overhang_fan_threshold;overhang_fan_threshold;";
 const Z_HOP_DIRTY: &str = ";;;z_hop_types";
@@ -164,5 +167,45 @@ fn interior_empty_z_hop_types_is_rejected_before_input_io() {
             "missing.stl",
         ],
         None,
+    );
+}
+
+#[test]
+fn loaded_vivedino_default_nozzle_volume_type_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir();
+    let profiles = repo_root().join("OrcaSlicer/resources/profiles");
+    let machine = profiles.join("Vivedino/machine/Xplorer Single 0.4 nozzle.json");
+    let process = profiles.join("Vivedino/process/0.20mm Standard @Xplorer 0.4.json");
+    let filament =
+        repo_root().join("tests/parity/validation/cli-exit/compat17/filament-generic-pla.json");
+    let input = repo_root().join("tests/parity/stl-exact-repeated-corners/clean.stl");
+    let settings = format!("{};{}", machine.display(), process.display());
+    let argv: Vec<OsString> = [
+        "--slice",
+        "0",
+        "--outputdir",
+        "out",
+        "--load-settings",
+        settings.as_str(),
+        "--load-filaments",
+        filament.to_str().unwrap(),
+        input.to_str().unwrap(),
+    ]
+    .into_iter()
+    .map(OsString::from)
+    .collect();
+    let (native_report, native_gcode) = super::slice(runner.bin(), &root, "native", &argv);
+    let (ares_report, ares_gcode) =
+        super::slice(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &argv);
+    assert_eq!(ares_report, native_report, "whole report at {root:?}");
+    assert!(ares_gcode == native_gcode, "whole G-code at {root:?}");
+    let text = std::str::from_utf8(&native_gcode).unwrap();
+    assert!(
+        text.lines()
+            .any(|line| line == "; nozzle_volume_type = High Flow"),
+        "loaded printer default volume type at {root:?}"
     );
 }
