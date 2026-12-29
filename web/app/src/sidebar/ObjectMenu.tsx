@@ -20,6 +20,7 @@ import { ObjectMenuAlignDistribute } from "./ObjectMenuAlignDistribute";
 import { ObjectMenuFillBed } from "./ObjectMenuFillBed";
 import { DropItem, VolumeDropItems, useDropMenu } from "./ObjectMenuDrop";
 import { ObjectMenuSplit } from "./ObjectMenuSplit";
+import { ObjectMenuVolumes } from "./ObjectMenuVolumes";
 
 /** MenuFactory::append_menu_item_transform's mirror items (GUI_Factories.cpp:1353-1363). */
 const MIRROR = [
@@ -153,6 +154,7 @@ export function ObjectMenu({
       }}
     >
       <FilamentAssignment targets={targets} onClose={onClose} />
+      <ObjectMenuVolumes targets={targets} volume={volume} objectId={objectId} disabled={busy} onClose={onClose} />
       {wholeObject && flush?.object === object && flush.shown && (
         <ObjectFlushOptions object={object} onClose={onClose} />
       )}

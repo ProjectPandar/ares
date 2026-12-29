@@ -237,7 +237,7 @@ pub(super) fn assign_volume_ids(volumes: &mut [ProjectVolume], first: u32) {
     }
 }
 
-pub(super) fn volume_sort_key(volume: &ProjectVolume) -> u8 {
+pub(in crate::project) fn volume_sort_key(volume: &ProjectVolume) -> u8 {
     if let Some(seam) = volume.precise_seam() {
         return match seam {
             PreciseSeamType::Center | PreciseSeamType::Left | PreciseSeamType::Right => 6,

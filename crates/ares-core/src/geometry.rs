@@ -31,6 +31,7 @@ mod rotation_scaling;
 pub(crate) mod simplification;
 pub(crate) mod support_grid;
 mod tessellation;
+pub(crate) mod triangle_mesh_primitives;
 pub(crate) mod voronoi;
 pub(crate) use tessellation::{triangulate_contours_2d, triangulate_expolygon_3d};
 

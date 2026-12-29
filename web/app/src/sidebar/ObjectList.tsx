@@ -107,7 +107,9 @@ function ObjectNode({
             role="treeitem"
             aria-selected={selectedRow({ volume: volume.id })}
             className={`object-row object-part${selectedRow({ volume: volume.id }) ? " selected" : ""}`}
-            title={volume.type}
+            title={
+              volume.preciseSeam ? `Precise Seam (${volume.preciseSeam.replace("precise_seam_", "")})` : volume.type
+            }
             onClick={(event) =>
               chooseFilamentTarget({ object: object.id, volume: volume.id }, cmdDown(event) ? "toggle" : "select")
             }

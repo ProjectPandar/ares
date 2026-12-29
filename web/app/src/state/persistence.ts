@@ -66,6 +66,10 @@ export interface StoredConfig {
   arrange?: Record<string, string>;
   /** STEP import defaults (`linear_deflection`, `angle_deflection`, `is_split_compound`, AppConfig.cpp:699-706). */
   stepImport?: CadImportOptions;
+  /** `primitive_size` per shape: space separated values (`GUI_ObjectList.cpp:2566-2582,2600-2601`). */
+  primitiveSize?: Record<string, string>;
+  /** `enable_primitive_size_dialog`, seeded true (`AppConfig.cpp:708-710`). */
+  enablePrimitiveSizeDialog?: boolean;
   /** The Pandar Hub of the Cloud menu; absent until a first sign-in. */
   cloud?: CloudConfig;
 }
@@ -151,6 +155,10 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
     (value.arrange === undefined ||
       (isRecord(value.arrange) && Object.values(value.arrange).every((item) => typeof item === "string"))) &&
     (value.stepImport === undefined || isStepImport(value.stepImport)) &&
+    (value.primitiveSize === undefined ||
+      (isRecord(value.primitiveSize) &&
+        Object.values(value.primitiveSize).every((item) => typeof item === "string"))) &&
+    (value.enablePrimitiveSizeDialog === undefined || typeof value.enablePrimitiveSizeDialog === "boolean") &&
     (value.cloud === undefined || isCloudConfig(value.cloud))
   );
 }

@@ -98,6 +98,7 @@ pub(in crate::project) struct SourceProvenance {
     pub(in crate::project) offset: [Option<f64>; 3],
     pub(in crate::project) converted_from_inches: bool,
     pub(in crate::project) converted_from_meters: bool,
+    pub(in crate::project) is_from_builtin_objects: bool,
 }
 
 impl Default for SourceProvenance {
@@ -109,6 +110,7 @@ impl Default for SourceProvenance {
             offset: [None; 3],
             converted_from_inches: false,
             converted_from_meters: false,
+            is_from_builtin_objects: false,
         }
     }
 }
@@ -137,6 +139,7 @@ impl SourceProvenance {
             offset: [None; 3],
             converted_from_inches: false,
             converted_from_meters: false,
+            is_from_builtin_objects: false,
         };
         // bbs_3mf.cpp:5440–5455 assigns each field in encounter order.
         for entry in metadata {
