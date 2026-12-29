@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use super::{
-    Component, Project, ProjectObject, ProjectVolumeType, SliceError, object_split_components,
-    shifted_instances, split_result_min_z, split_volume_geometry,
+    Component, Project, ProjectObject, ProjectVolumeType, SliceError, instances::shifted_instances,
+    object_split_components, split_result_min_z, split_volume_geometry,
 };
 use crate::project::domain::mesh::MeshGeometry;
 
@@ -35,7 +35,7 @@ impl Project {
                 count += 1;
                 let (result_volume, shift) =
                     split_volume_geometry(volume, component.clone(), 0, false, false);
-                let instances = shifted_instances(&source.instances, shift, source.id);
+                let instances = shifted_instances(&source.instances, shift, source.id)?;
                 floating |=
                     split_result_min_z(std::slice::from_ref(&result_volume), instances.first())
                         >= threshold;

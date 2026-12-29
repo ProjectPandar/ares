@@ -7,8 +7,10 @@ use super::{
 use crate::{SliceError, options::OrcaInt};
 
 mod components;
+mod instances;
 mod preview;
 use components::{Component, split_mesh, whole_component};
+use instances::shifted_instances;
 pub(crate) use preview::SplitPreview;
 
 impl Project {
@@ -89,7 +91,7 @@ impl Project {
                 object_counter += 1;
                 let (new_volume, shift) =
                     split_volume_geometry(volume, component, volume_id, false, false);
-                let mut instances = shifted_instances(&source.instances, shift, object_id);
+                let mut instances = shifted_instances(&source.instances, shift, object_id)?;
                 let mut import_instances = instances.clone();
                 let mut result = source.clone();
                 result.id = object_id;
@@ -381,20 +383,4 @@ impl ProjectVolume {
     pub fn is_splittable(&self) -> bool {
         crate::mesh_slicer::has_second_patch(self.mesh().triangles())
     }
-}
-
-fn shifted_instances(
-    instances: &[ProjectInstance],
-    shift: Point3d,
-    object_id: u32,
-) -> Vec<ProjectInstance> {
-    instances
-        .iter()
-        .cloned()
-        .map(|mut instance| {
-            instance.object_id = object_id;
-            instance.transform = instance.transform.translated(shift);
-            instance
-        })
-        .collect()
 }
