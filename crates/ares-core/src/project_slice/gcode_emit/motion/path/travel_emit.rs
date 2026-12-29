@@ -70,3 +70,21 @@ pub(in crate::project_slice::gcode_emit::motion) fn xyz_with_comment(
     }
     state.record_z(z);
 }
+
+/// `GCodeWriter::travel_to_xyz` (`GCodeWriter.cpp:1112-1139 (v2.5.5)`):
+/// a lifted nozzle that must end lower travels at the lifted height and
+/// descends at the target; the Z move is emitted through the writer's
+/// `_travel_to_z` path (axis remap/belt aware, like `tower::writer_z`).
+pub(in crate::project_slice::gcode_emit::motion) fn descend_after_xy(
+    output: &mut Vec<u8>,
+    state: &mut super::super::EmitState,
+    (x, y, z): (f64, f64, f64),
+    feedrate: f64,
+    comment: &str,
+) {
+    let precision = state.configured_precision();
+    xy_with_comment(output, state, (x, y), feedrate, (comment, precision));
+    state.x = x;
+    state.y = y;
+    super::super::tower::writer_z(output, state, z, comment.trim_start_matches(" ; "), true);
+}
