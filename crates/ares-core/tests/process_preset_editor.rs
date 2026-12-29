@@ -340,11 +340,9 @@ fn catalog_replace_delete_and_child_before_parent_restore() {
     );
     assert!(!handle.name_taken(ares_core::ProfileKind::Process, "User Proc"));
     let replacement = json!({"type": "process", "name": "Vendor Process", "print_settings_id": "Vendor Process", "version": "2.5.5.0", "from": "User", "inherits": "Root", "wall_loops": "5"}).to_string();
-    assert!(
-        handle
-            .replace_import(replacement.as_bytes(), "process.json")
-            .is_err()
-    );
+    handle
+        .replace_import(replacement.as_bytes(), "process.json")
+        .unwrap();
     let replacement = json!({"type": "process", "name": "User Proc", "print_settings_id": "User Proc", "version": "2.5.5.0", "from": "User", "inherits": "Root", "wall_loops": "6"}).to_string();
     handle
         .replace_import(replacement.as_bytes(), "process.json")
