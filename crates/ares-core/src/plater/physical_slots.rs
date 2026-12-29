@@ -43,6 +43,12 @@ pub enum FilamentSlotEdit {
         colours: Vec<String>,
         gradient: bool,
     },
+    /// A colour change when auto flushing volume recalculation is disabled.
+    ColourKeepFlush {
+        slot: i32,
+        colours: Vec<String>,
+        gradient: bool,
+    },
     /// The Flushing volumes dialog's OK: a p x p matrix over the physical slots and a multiplier
     /// per nozzle.
     Flush {
@@ -285,7 +291,12 @@ impl PlaterSession {
                 slot,
                 colours,
                 gradient,
-            } => return self.recolour_slot(slot, colours, gradient),
+            } => return self.recolour_slot(slot, colours, gradient, true),
+            FilamentSlotEdit::ColourKeepFlush {
+                slot,
+                colours,
+                gradient,
+            } => return self.recolour_slot(slot, colours, gradient, false),
             FilamentSlotEdit::Flush {
                 matrices,
                 multipliers,

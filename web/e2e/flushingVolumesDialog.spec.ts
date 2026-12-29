@@ -107,7 +107,7 @@ test("the flushing volumes dialog edits what Save Project and the G-code follow 
 
   let dialog = await openDialog(page);
   await expect(dialog).toContainText("re-calculate your flushing volumes");
-  await expect(dialog).not.toContainText("Preferences");
+  await expect(dialog).toContainText("You could disable the auto-calculate in Orca Slicer > Preferences");
   await expect(dialog.getByText(/^Suggestion: Flushing Volume in range \[\d+, 900\]$/)).toBeVisible();
   await expect(dialog.getByRole("combobox", { name: "Extruder", exact: true })).toHaveCount(0);
   // The cells show the stored matrix [0, 205, 229, 0] times 0.3, rounded.

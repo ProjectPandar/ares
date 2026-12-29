@@ -11,7 +11,7 @@ const MAX_GRADIENT_COLOURS: usize = 7;
 #[derive(Clone, Debug)]
 pub(crate) enum SlotEdit {
     Slots(SlotChange),
-    Colour(SlotColour),
+    Colour(SlotColour, bool),
     Mixed(super::MixedEdit),
     Flush(super::FlushEdit),
     /// A recalculation after a preset change, of a 0-based slot or of every slot.
@@ -73,6 +73,7 @@ impl PlaterSession {
         slot: i32,
         colours: Vec<String>,
         gradient: bool,
+        recalculate: bool,
     ) -> Result<FilamentSlots, SliceError> {
         let physical = slot > 0
             && self
@@ -86,8 +87,9 @@ impl PlaterSession {
             ));
         }
         let colour = SlotColour::new(slot, colours, gradient)?;
-        self.project.apply_slot_colour(&colour)?;
-        self.slot_changes.push(SlotEdit::Colour(colour));
+        self.project.apply_slot_colour(&colour, recalculate)?;
+        self.slot_changes
+            .push(SlotEdit::Colour(colour, recalculate));
         Ok(self.filament_slots())
     }
 }

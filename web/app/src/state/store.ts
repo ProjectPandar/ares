@@ -32,6 +32,7 @@ import { create } from "zustand";
 import type { FilamentInfo } from "../sidebar/filamentGroups";
 import type { GroupingInput } from "./plateGrouping";
 import { type CloudSession, storedConfig } from "./persistence";
+import { DEFAULT_PREFERENCES, type PreferencesConfig } from "./preferences";
 import type { PrinterPanel } from "./printerPanel";
 import type { TypedSettings } from "./typedSettings";
 import type { ModelFilePrompt } from "./modelPrompt";
@@ -233,6 +234,8 @@ export interface AppState {
   plateTicksError?: string;
   /** G-code window visibility (GUI_App `show_gcode_window`). */
   gcodeWindow: boolean;
+  /** The wired Preferences dialog values (`persistence.ts` `StoredConfig.preferences`). */
+  preferences: PreferencesConfig;
   /** The signed-in Pandar Hub account (GUI_App::is_user_login), if any. */
   cloud: CloudAccount | null;
 }
@@ -313,6 +316,7 @@ export const useApp = create<AppState>(() => ({
   nozzleCount: null,
   preview: DEFAULT_PREVIEW,
   gcodeWindow: storedConfig.gcodeWindow,
+  preferences: { ...DEFAULT_PREFERENCES, ...storedConfig.preferences },
   cloud:
     storedCloud?.session && Date.parse(storedCloud.session.expiresAt) > Date.now()
       ? { hubUrl: storedCloud.hubUrl, ...storedCloud.session }

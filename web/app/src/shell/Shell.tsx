@@ -9,7 +9,7 @@ import { DevicesPage } from "../devices/DevicesPage";
 import { useApp } from "../state/store";
 import { usePlacedScene } from "../viewport/usePlacedScene";
 import { AboutDialog } from "./AboutDialog";
-import { cmdDown, isShortcut } from "./keys";
+import { cmdDown, isShortcut, mac } from "./keys";
 import { LoadWarning } from "./LoadWarning";
 import { TowerNotices } from "./TowerNotices";
 import { MultipartDialog } from "./MultipartDialog";
@@ -17,6 +17,7 @@ import { ModelFilePromptDialog } from "./ModelFilePromptDialog";
 import { CloudSignInDialog, PrintHostSendDialog } from "./PrintHostDialogs";
 import { DiscardProcessDialog } from "./DiscardProcessDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
+import { PreferencesDialog } from "./PreferencesDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { SliceConflictNotice } from "./SliceConflictNotice";
 import { SliceCheckNotice } from "./SliceCheckNotice";
@@ -45,6 +46,7 @@ export function Shell() {
   const [dropFile, setDropFile] = useState<File | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [cloudDialog, setCloudDialog] = useState<"sign-in" | "sign-in-to-send" | "send" | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const projectInput = useRef<HTMLInputElement>(null);
@@ -76,6 +78,11 @@ export function Shell() {
       const { engine: status, loadingFile, scene, slice } = useApp.getState();
       if (cmdDown(event)) {
         const key = event.key.toLowerCase();
+        if (key === (mac ? "p" : ",")) {
+          event.preventDefault();
+          setPreferencesOpen(true);
+          return;
+        }
         if (event.shiftKey || !["o", "i", "r", "g"].includes(key)) return;
         event.preventDefault();
         if (key === "o" && status === "ready" && !loadingFile && slice.status !== "slicing")
@@ -105,6 +112,7 @@ export function Shell() {
         onShortcuts={() => setShortcutsOpen(true)}
         onAbout={() => setAboutOpen(true)}
         onSignIn={() => setCloudDialog("sign-in")}
+        onPreferences={() => setPreferencesOpen(true)}
       />
       <TabBar onPrint={() => setCloudDialog(useApp.getState().cloud ? "send" : "sign-in-to-send")} />
       <main
@@ -190,6 +198,7 @@ export function Shell() {
         />
       )}
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      {preferencesOpen && <PreferencesDialog onClose={() => setPreferencesOpen(false)} />}
       <EngineCrashDialog />
       <DiscardProcessDialog />
       <SpiralVaseDialog />

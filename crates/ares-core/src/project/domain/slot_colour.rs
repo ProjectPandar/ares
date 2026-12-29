@@ -8,7 +8,11 @@ impl Project {
     /// `sync_colour_config` (`PresetComboBoxes.cpp:1629-1663`) writes the slot's three colour keys,
     /// each resized to reach the slot. `auto_calc_flushing_volumes(slot)` (`Plater.cpp:6988-7026`)
     /// then recomputes the slot's transitions for every nozzle.
-    pub(crate) fn apply_slot_colour(&mut self, edit: &SlotColour) -> Result<(), SliceError> {
+    pub(crate) fn apply_slot_colour(
+        &mut self,
+        edit: &SlotColour,
+        recalculate: bool,
+    ) -> Result<(), SliceError> {
         let slots = self.filament_slots();
         let index = edit.slot as usize - 1;
         if slots.get(index).is_none_or(|slot| slot.is_mixed) {
@@ -45,8 +49,10 @@ impl Project {
             set_values(&mut raw, key, values);
         }
         self.refresh_slot_settings(&raw)?;
-        let mixed: Vec<_> = slots.iter().map(|slot| slot.is_mixed).collect();
-        initialize_slot(&mut self.settings, &raw, index, &mixed);
+        if recalculate {
+            let mixed: Vec<_> = slots.iter().map(|slot| slot.is_mixed).collect();
+            initialize_slot(&mut self.settings, &raw, index, &mixed);
+        }
         self.store_flush_matrix(&mut raw);
         self.documents.project_settings_raw = raw;
         Ok(())

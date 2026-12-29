@@ -35,11 +35,15 @@ export function toggleOneLayer() {
   useApp.setState(({ preview }) => ({ preview: switchOneLayer(preview, lastLayer()) }));
 }
 
-/** GUI_App::toggle_show_gcode_window, persisted like `show_gcode_window`. */
-export function toggleGcodeWindow() {
-  const gcodeWindow = !useApp.getState().gcodeWindow;
+/** GUI_App::show_gcode_window, persisted like `show_gcode_window`. */
+export function setGcodeWindow(gcodeWindow: boolean) {
   saveConfig({ gcodeWindow });
   useApp.setState({ gcodeWindow });
+}
+
+/** GUI_App::toggle_show_gcode_window, persisted like `show_gcode_window`. */
+export function toggleGcodeWindow() {
+  setGcodeWindow(!useApp.getState().gcodeWindow);
 }
 
 export function setPreview(patch: Partial<PreviewView>) {

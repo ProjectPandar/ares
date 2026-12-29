@@ -40,6 +40,8 @@ export type FilamentSlotEdit =
   | { kind: "merge"; source: number; target: number; confirmed?: boolean }
   /** The colour picker's selection: one colour, or 2 to 7 gradient colours, each `#RRGGBB` or `#RRGGBBAA`. */
   | { kind: "colour"; slot: number; colours: string[]; gradient: boolean }
+  /** The colour picker's selection without recalculating the slot's flush transitions (disabled auto flush). */
+  | { kind: "colour_keep_flush"; slot: number; colours: string[]; gradient: boolean }
   /** The Flushing volumes dialog's OK: a p x p matrix over the physical slots and a multiplier per nozzle. */
   | { kind: "flush"; matrices: number[][]; multipliers: number[] }
   /** `auto_calc_flushing_volumes` after a preset change: the slot's transitions, or every slot's without one. */

@@ -1,0 +1,196 @@
+import { useEffect, useRef, useState } from "react";
+import { setTheme } from "../state/actions";
+import { setPreference } from "../state/preferenceActions";
+import { setGcodeWindow } from "../state/previewActions";
+import { useApp } from "../state/store";
+import {
+  parseDeflection,
+  savedStepImportOptions,
+  saveStepImportDefaults,
+  STEP_ANGLE_MAX,
+  STEP_ANGLE_MIN,
+  STEP_ANGLE_STEP,
+  STEP_LINEAR_MAX,
+  STEP_LINEAR_MIN,
+  STEP_LINEAR_STEP,
+} from "../state/stepImport";
+import { DialogHeader } from "./DialogHeader";
+import { ctrlLabel, mac } from "./keys";
+
+type Tab = "general" | "control" | "graphics";
+const TABS: [Tab, string][] = [
+  ["general", "General"],
+  ["control", "Control"],
+  ["graphics", "Graphics"],
+];
+
+/**
+ * PreferencesDialog (Preferences.cpp:1695 `create_items`): the pages and groups of the 2.5.5 dialog, with only
+ * the values the browser stores or has wired. Every control writes `StoredConfig` at once, as AppConfig does.
+ */
+export function PreferencesDialog({ onClose }: { onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [tab, setTab] = useState<Tab>("general");
+  const theme = useApp((state) => state.theme);
+  const gcodeWindow = useApp((state) => state.gcodeWindow);
+  const preferences = useApp((state) => state.preferences);
+  const [step, setStep] = useState(savedStepImportOptions);
+  const [stepText, setStepText] = useState(() => ({
+    linear: String(savedStepImportOptions().linearDeflection),
+    angle: String(savedStepImportOptions().angleDeflection),
+  }));
+
+  useEffect(() => dialog.current!.showModal(), []);
+
+  const editStepText = (key: "linear" | "angle", text: string) => {
+    setStepText((current) => ({ ...current, [key]: text }));
+    const value =
+      key === "linear"
+        ? parseDeflection(text, STEP_LINEAR_MIN, STEP_LINEAR_MAX)
+        : parseDeflection(text, STEP_ANGLE_MIN, STEP_ANGLE_MAX);
+    if (value === null) return;
+    const next = { ...step, [key === "linear" ? "linearDeflection" : "angleDeflection"]: value };
+    setStep(next);
+    saveStepImportDefaults(next);
+  };
+  const resetStepText = (key: "linear" | "angle") => {
+    const saved = savedStepImportOptions();
+    setStepText((current) => ({
+      ...current,
+      [key]: String(key === "linear" ? saved.linearDeflection : saved.angleDeflection),
+    }));
+  };
+  const shortcut = mac ? `${ctrlLabel}P` : `${ctrlLabel},`;
+
+  return (
+    <dialog ref={dialog} className="dialog preferences-dialog" aria-labelledby="preferences-title" onClose={onClose}>
+      <DialogHeader id="preferences-title" title="Preferences" close={() => dialog.current!.close()} />
+      <div className="dialog-body preferences-body">
+        <div role="tablist" aria-label="Preferences pages" className="preferences-tabs">
+          {TABS.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`preferences-${id}-tab`}
+              aria-selected={tab === id}
+              aria-controls={`preferences-${id}-panel`}
+              className={tab === id ? "preferences-tab active" : "preferences-tab"}
+              onClick={() => setTab(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div
+          role="tabpanel"
+          id={`preferences-${tab}-panel`}
+          aria-labelledby={`preferences-${tab}-tab`}
+          className="preferences-page"
+        >
+          {tab === "general" && (
+            <>
+              <section className="preferences-group">
+                <h2>Settings</h2>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={theme === "dark"}
+                    onChange={(event) => setTheme(event.target.checked ? "dark" : "light")}
+                  />
+                  <span>Enable dark Mode</span>
+                </label>
+              </section>
+              <section className="preferences-group">
+                <h2>Project</h2>
+                <label className="field">
+                  <span>STEP importing: linear deflection</span>
+                  <div className="preferences-number">
+                    <input
+                      type="number"
+                      aria-label="STEP importing: linear deflection"
+                      min={STEP_LINEAR_MIN}
+                      max={STEP_LINEAR_MAX}
+                      step={STEP_LINEAR_STEP}
+                      value={stepText.linear}
+                      onChange={(event) => editStepText("linear", event.target.value)}
+                      onBlur={() => resetStepText("linear")}
+                    />
+                    <span className="muted">mm</span>
+                  </div>
+                </label>
+                <label className="field">
+                  <span>STEP importing: angle deflection</span>
+                  <input
+                    type="number"
+                    aria-label="STEP importing: angle deflection"
+                    min={STEP_ANGLE_MIN}
+                    max={STEP_ANGLE_MAX}
+                    step={STEP_ANGLE_STEP}
+                    value={stepText.angle}
+                    onChange={(event) => editStepText("angle", event.target.value)}
+                    onBlur={() => resetStepText("angle")}
+                  />
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={step.splitCompound}
+                    onChange={(event) => {
+                      const next = { ...step, splitCompound: event.target.checked };
+                      setStep(next);
+                      saveStepImportDefaults(next);
+                    }}
+                  />
+                  <span>STEP importing: Split into multiple objects</span>
+                </label>
+              </section>
+            </>
+          )}
+          {tab === "control" && (
+            <section className="preferences-group">
+              <h2>Behavior</h2>
+              <label className="field">
+                <span>Auto flush after changing...</span>
+                <select
+                  aria-label="Auto flush after changing..."
+                  title="Auto calculate flushing volumes when selected values changed"
+                  value={preferences.autoCalculateFlush}
+                  onChange={(event) =>
+                    setPreference({ autoCalculateFlush: event.target.value as typeof preferences.autoCalculateFlush })
+                  }
+                >
+                  <option value="all">All</option>
+                  <option value="color change">Color</option>
+                  <option value="disabled">None</option>
+                </select>
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={preferences.autoArrange}
+                  onChange={(event) => setPreference({ autoArrange: event.target.checked })}
+                />
+                <span>Auto arrange plate after cloning</span>
+              </label>
+            </section>
+          )}
+          {tab === "graphics" && (
+            <section className="preferences-group">
+              <h2>G-code Preview</h2>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={gcodeWindow}
+                  onChange={(event) => setGcodeWindow(event.target.checked)}
+                />
+                <span>Show G-code window</span>
+              </label>
+            </section>
+          )}
+          {tab === "general" && <p className="preferences-shortcut muted">{shortcut} opens this dialog</p>}
+        </div>
+      </div>
+    </dialog>
+  );
+}

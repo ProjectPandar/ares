@@ -5,6 +5,7 @@
  * record or import entry that does not match its schema is deleted.
  */
 import type { CadImportOptions, InstalledPrinters } from "@ares-slicer/wasm";
+import { isPreferencesConfig, type PreferencesConfig } from "./preferences";
 import type { ModelFile, Theme, ViewMode } from "./store";
 
 const CONFIG_KEY = "ares.config";
@@ -50,6 +51,8 @@ export interface StoredConfig {
   mode: ViewMode;
   /** `show_gcode_window` (AppConfig.cpp:301-302). */
   gcodeWindow: boolean;
+  /** Wired Preferences dialog values in AppConfig; missing keys use `DEFAULT_PREFERENCES`. */
+  preferences?: Partial<PreferencesConfig>;
   /** Section `vendors` (`AppConfig::VendorMap`): the setup wizard's installed printer models and nozzles. */
   installedPrinters: InstalledPrinters;
   /** Section `presets`: the selected printer, if a preset printer is selected. */
@@ -137,6 +140,7 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
     (value.theme === "dark" || value.theme === "light") &&
     (value.mode === "simple" || value.mode === "advanced" || value.mode === "expert") &&
     typeof value.gcodeWindow === "boolean" &&
+    (value.preferences === undefined || isPreferencesConfig(value.preferences)) &&
     isRecord(value.installedPrinters) &&
     Object.values(value.installedPrinters).every(
       (models) => isRecord(models) && Object.values(models).every(isStrings),
