@@ -148,6 +148,29 @@ The guess order is right in outline; the code changes the boundary as follows:
   `sample_slice`, `create_projection_for_cut`), with `use_surface` and per-glyph checkbox enabled;
   probe against the original for flat, curved, rotated and non-uniformly scaled surfaces.
 
+## 5. Slice A implementation notes (as built)
+
+Files: `crates/ares-core/src/emboss/{mod,font,shape,heal,mesh}.rs`, parity test
+`crates/ares-cli/tests/orca_parity/emboss_text.rs` (+ `emboss_text/cases.rs`), probe
+`tools/chain-probe/emboss-text.cpp` + `.nix`, fixture
+`tests/parity/emboss/texgyreheros-regular.otf`.
+
+- Font tables/outlines/metrics use `ttf-parser 0.25.1`. For `glyf` faces its implied on-curve
+  midpoints are `f32` halves (`(a+b)/2`); stb_truetype uses integer `(a+b)>>1` (floor). Flattening
+  uses that floor for `glyf`; CFF cubic output is used directly. `stbtt__tesselate_curve` and
+  `stbtt__tesselate_cubic` (including `n > 16`, float operation order) and `stbtt_FlattenCurves`
+  are ported exactly; `flatness = ascent * 0.0125 / height`, clamped to `0.0125`.
+- `polygons2model` triangulates with the existing CGAL-compatible CDT port
+  (`project/export_stl/repair/cdt.rs`, exposed crate-internally) rather than the GLU boundary
+  triangulator, because `Triangulation::triangulate` (`Triangulation.cpp:103-185`) is constrained
+  Delaunay; boundary quads, front/back order, offset `-0.015` / `0.015 - depth` plus
+  `from_surface` and scale match `EmbossJob.cpp:958-980`. Heal/union follows `Emboss.cpp`
+  (`heal_polygons` clean/duplicate 3x3 union, `heal_expolygons` duplicate 3x3 subtraction,
+  `union_with_delta` 50/10 for the baked shape).
+- Probe coverage: Latin, Chinese, missing glyph, all nine alignments, positive/negative char and
+  line gaps, boldness and skew, heal overlap, height 0.1 and 500, TTC collection 0/1 (built from
+  two bundled TTFs without adding a fixture), OTF CFF, compound glyphs with `from_surface`.
+
 Deferred until after E (or explicitly out of scope in the first implementation): external font
 enumeration beyond shipped + file picker, whole-file SVG preview texture/live font thumbnails,
 dragging text along surface with `Keep up`, cut-surface CGAL if Ares's clipping path is not yet
