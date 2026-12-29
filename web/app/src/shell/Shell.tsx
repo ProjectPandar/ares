@@ -72,6 +72,12 @@ export function Shell() {
   // MainFrame key handler (Ctrl+O/I/R/G) and plater keys: ? list, Esc deselect, Tab switches tabs.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (cmdDown(event) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        if (pathname !== "/preview" && pathname !== "/devices")
+          window.dispatchEvent(new Event("ares:open-settings-search"));
+        return;
+      }
       if (!isShortcut(event) || event.altKey) return;
       const { engine: status, loadingFile, scene, slice } = useApp.getState();
       if (cmdDown(event)) {
@@ -95,7 +101,7 @@ export function Shell() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [router]);
+  }, [router, pathname]);
 
   return (
     <div className="shell">
