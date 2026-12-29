@@ -22,6 +22,28 @@ pub(in crate::project) fn atoi(text: &str) -> i32 {
     narrowed as i32
 }
 
+/// `atof_decimal_point` (`LocalesUtils.cpp:95-106`): skip ASCII whitespace,
+/// consume one leading `+` (`"+-"` yields zero), then parse the longest
+/// decimal prefix as a double.
+pub(crate) fn atof_decimal_point(text: &str) -> f64 {
+    let bytes = text.as_bytes();
+    let mut start = 0;
+    while start < bytes.len() && (bytes[start] == b' ' || (b'\t'..=b'\r').contains(&bytes[start])) {
+        start += 1;
+    }
+    let mut rest = &text[start..];
+    if let Some(after) = rest.strip_prefix('+') {
+        if after.starts_with('-') {
+            return 0.0;
+        }
+        rest = after;
+    }
+    let sign = usize::from(rest.starts_with('-'));
+    let end = mantissa_end(rest.as_bytes(), sign, false);
+    let end = exponent_end(rest.as_bytes(), end, b'e', b'E');
+    rest[..end].parse::<f64>().unwrap_or(0.0)
+}
+
 pub(in crate::project) fn atof(text: &str) -> f64 {
     let text = text.trim_start_matches(|c: char| c.is_ascii_whitespace());
     if let Ok(value) = text.parse::<f64>() {
