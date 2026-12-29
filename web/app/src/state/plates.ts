@@ -83,7 +83,7 @@ function applyLayoutState(
     scene: {
       ...(refreshed ?? scene!),
       objects: layout.objects.map(
-        ({ id, instances, filament, enableSupport, usedFilaments, mmPainted, options, volumes }) => {
+        ({ id, instances, filament, enableSupport, usedFilaments, mmPainted, options, layerConfigRanges, volumes }) => {
           const object = objects.find((candidate) => candidate.id === id)!;
           return {
             ...object,
@@ -93,6 +93,7 @@ function applyLayoutState(
             usedFilaments,
             mmPainted,
             options,
+            layerConfigRanges: layerConfigRanges ?? [],
             volumes: object.volumes.map((volume, index) => ({ ...volume, ...volumes[index] })),
           };
         },

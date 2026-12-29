@@ -22,10 +22,12 @@ import type { ExtruderSwitchRequest } from "./extruderSwitch.js";
 import type { NozzleCountRequest } from "./nozzleCount.js";
 import type { PlaterProjectOptionRequest } from "./purgeMode.js";
 import type { PlaterAlignEdit } from "./alignProtocol.js";
+import type { LayerRangesEdit } from "./layerRangesProtocol.js";
 type Vec3 = [number, number, number];
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
 export type { PlaterAlignEdit } from "./alignProtocol.js";
+export type { LayerRangesEdit } from "./layerRangesProtocol.js";
 export type { DropEdit } from "./dropProtocol.js";
 /** One plater session edit; `object` and `instance` index `Scene.objects` and its `instances`. */
 export type PlaterEdit =
@@ -44,6 +46,7 @@ export type PlaterEdit =
   | { op: "setObjectSupport"; object: number; enabled: boolean | undefined }
   | { op: "setObjectOption"; object: number; key: string; value: string | undefined }
   | { op: "resetObjectOptions"; object: number }
+  | LayerRangesEdit
   | { op: "setFilamentCell"; target: FilamentTarget; slot: number; count: number }
   | { op: "remapFilaments"; object: number; targets: readonly number[] }
   | { op: "paintFacets"; object: number; volume: number; press: PaintPress }
@@ -80,6 +83,7 @@ export type WorkerRequest =
   | { id: number; kind: "printConfigDef" }
   | { id: number; kind: "resolveDefaultBedType"; hint: string; modelId: string }
   | { id: number; kind: "orcaSlicerVersion" }
+  | { id: number; kind: "parseLayerRangeBound"; text: string }
   | { id: number; kind: "cadTriangleCount"; input: Uint8Array; linearDeflection?: number; angleDeflection?: number }
   | { id: number; kind: "loadScene"; input: Uint8Array }
   | {

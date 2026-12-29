@@ -8,6 +8,7 @@
  */
 import type { Scene } from "@ares-slicer/wasm";
 import type { FilamentSelection } from "./filamentAssignment";
+import type { LayerRangeHint, LayerRangeSelection } from "./layerRanges";
 import { applyLayout } from "./plates";
 import { useApp } from "./store";
 
@@ -18,6 +19,8 @@ interface Snapshot {
   selectedObject: number | null;
   selectedInstance: number | null;
   filamentSelection: FilamentSelection[];
+  layerRangeSelection: LayerRangeSelection | null;
+  layerRangeHint: LayerRangeHint | null;
   /** The scene geometry and object list at the snapshot, for structural edits. */
   scene: Scene;
 }
@@ -35,7 +38,16 @@ useApp.subscribe(({ plater }, previous) => {
 });
 
 function capture(name?: string): Snapshot {
-  const { plater, scene, currentPlate, selectedObject, selectedInstance, filamentSelection } = useApp.getState();
+  const {
+    plater,
+    scene,
+    currentPlate,
+    selectedObject,
+    selectedInstance,
+    filamentSelection,
+    layerRangeSelection,
+    layerRangeHint,
+  } = useApp.getState();
   return {
     id: plater!.takeSnapshot(),
     name,
@@ -43,6 +55,8 @@ function capture(name?: string): Snapshot {
     selectedObject,
     selectedInstance,
     filamentSelection,
+    layerRangeSelection,
+    layerRangeHint,
     scene: scene!,
   };
 }
@@ -98,13 +112,29 @@ export async function discardSnapshot() {
 }
 
 async function load(plater: NonNullable<ReturnType<typeof useApp.getState>["plater"]>, index: number) {
-  const { id, currentPlate, selectedObject, selectedInstance, filamentSelection, scene } = snapshots[index];
+  const {
+    id,
+    currentPlate,
+    selectedObject,
+    selectedInstance,
+    filamentSelection,
+    layerRangeSelection,
+    layerRangeHint,
+    scene,
+  } = snapshots[index];
   restoring = true;
   try {
     const layout = await plater.loadSnapshot(id);
     if (useApp.getState().plater !== plater) return;
     active = index;
-    useApp.setState({ selectedObject, selectedInstance, filamentSelection, spiralVasePrompt: null });
+    useApp.setState({
+      selectedObject,
+      selectedInstance,
+      filamentSelection,
+      layerRangeSelection,
+      layerRangeHint,
+      spiralVasePrompt: null,
+    });
     applyLayout(layout, currentPlate, scene.objects, scene);
   } finally {
     if (useApp.getState().plater === plater) restoring = false;

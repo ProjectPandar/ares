@@ -31,6 +31,8 @@ struct SceneObject<'a> {
     enable_support: Option<bool>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     options: BTreeMap<String, String>,
+    #[serde(rename = "layerConfigRanges")]
+    layer_config_ranges: Vec<crate::plater::layer_ranges::LayerRangeJson>,
     volumes: Vec<SceneVolume<'a>>,
     instances: Vec<SceneInstance>,
     #[serde(rename = "usedFilaments")]
@@ -260,6 +262,11 @@ fn pack_project_scene(
                     .enable_support
                     .map(|enabled| enabled.0),
                 options: project.object_options(index),
+                layer_config_ranges: object
+                    .layer_config_ranges()
+                    .iter()
+                    .map(crate::plater::layer_ranges::LayerRangeJson::from_range)
+                    .collect(),
                 instances: scene_instances(object),
                 used_filaments: used_filaments(project, object),
                 mm_painted: object.volumes().iter().any(|volume| volume.is_mm_painted()),
@@ -335,6 +342,7 @@ fn model_scene(model: &Model) -> SceneData {
             filament: None,
             enable_support: None,
             options: BTreeMap::new(),
+            layer_config_ranges: Vec::new(),
             volumes: vec![SceneVolume {
                 id: 0,
                 name: "model",

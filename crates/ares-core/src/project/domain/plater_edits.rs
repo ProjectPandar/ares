@@ -111,6 +111,9 @@ impl Project {
             if let Some(profile) = edits.layer_height_profiles.get(&object.id()) {
                 object.set_layer_height_profile(profile.clone());
             }
+            if let Some(ranges) = edits.layer_config_ranges.get(&object.id()) {
+                object.set_layer_config_ranges(ranges.clone());
+            }
             for (key, value) in edits.object_config.get(&object.id()).into_iter().flatten() {
                 object
                     .set_option(key, value.as_deref())
