@@ -12,7 +12,13 @@ impl PackagePath {
         if raw.is_empty() {
             Ok(Self::root())
         } else {
-            Self::entry(raw)
+            // `mz_zip_archive_file_stat` / `bbs_3mf.cpp:2002-2003`: member
+            // names normalize `\` to `/` before the entry loop.
+            let normalized: Vec<u8> = raw
+                .iter()
+                .map(|&byte| if byte == b'\\' { b'/' } else { byte })
+                .collect();
+            Self::entry(&normalized)
         }
     }
 
