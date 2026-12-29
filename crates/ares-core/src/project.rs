@@ -26,7 +26,9 @@ pub(crate) mod obj;
 pub(crate) use model_settings::Metadata;
 mod model_xml;
 mod numeric;
-pub(crate) use numeric::atof_decimal_point;
+pub(crate) use numeric::{
+    atof_decimal_point, parse_decimal_prefix_bytes, string_to_double_decimal_point,
+};
 mod official_attributes;
 mod paint_summary;
 pub(crate) mod plate_bounds;
