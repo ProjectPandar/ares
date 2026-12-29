@@ -143,13 +143,8 @@ impl CliSavedSlicedProject<'_> {
             .paths()
             .map(|path| path.as_str().to_owned())
             .collect();
-        let (mut model, extras) = geometry::from_saved_selection(
-            self.archive,
-            (export_full, &scoped),
-            filename,
-            true,
-            false,
-        )?;
+        let (mut model, extras) =
+            geometry::from_saved_selection(self.archive, (full, &scoped), filename, true, false)?;
         let source_objects = scoped.objects().to_vec();
         let original_objects = std::mem::take(&mut model.objects);
         let bbl_family = export_full.documents().bbl_family_3mf;
