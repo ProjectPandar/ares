@@ -3,7 +3,7 @@
 //! `Cut::perform_with_plane` (`CutUtils.cpp:316-367`). Native slices the saved
 //! post-cut project; Ares slices the session edits from the original.
 
-use ares_core::{ConfigOverrides, PlaterSession, ProjectVolumeType, SliceError};
+use ares_core::{ConfigOverrides, PlaterSession, ProjectVolumeType, paint_summary};
 
 #[path = "plater_cut/keep_paint.rs"]
 mod keep_paint;
@@ -135,15 +135,23 @@ fn plater_cut_multivolume_drops_nonintersecting_modifier_like_native() {
 }
 
 #[test]
-fn plater_cut_multi_instance_painted_refused() {
+fn plater_cut_multi_instance_painted_keeps_paint() {
     let mut session = PlaterSession::load(painted_prism()).unwrap();
     session.increase_instances(0, 1).unwrap();
-    let error = session.cut((0, 0), 5.0, [true, true]).unwrap_err();
-    let message = error.to_string();
-    assert!(matches!(error, SliceError::InvalidInput(_)), "{error:?}");
-    assert!(message.contains("painting"), "{message}");
-    assert!(message.contains("CutUtils.cpp:293-305"), "{message}");
-    assert!(message.contains("Model.cpp:2179-2205"), "{message}");
+    session.cut((0, 0), 5.0, [true, true]).unwrap();
+    let summary = paint_summary(session.project(), &[]).unwrap();
+    let objects = summary["objects"].as_array().unwrap();
+    assert_eq!(objects.len(), 2);
+    for object in objects {
+        assert!(
+            object["volumes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|volume| volume["painted_facets_total"].as_u64().unwrap() > 0),
+            "cut half lost its painted facets: {summary}"
+        );
+    }
 }
 
 #[test]
