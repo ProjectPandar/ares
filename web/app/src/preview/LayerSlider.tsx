@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { registerShortcutHost } from "../shortcuts/host";
 import { moveLayerThumb, setPreview, stepLayers } from "../state/actions";
 import { slotColours } from "../state/filamentColours";
 import { addCustomGcode, deleteTick, loadPlateTicks } from "../state/layerTicks";
@@ -110,17 +111,13 @@ export function LayerSlider({
 
   // GLCanvas3D Shift+G opens Jump to layer (Shortcuts.cpp:124,207, GLCanvas3D.cpp:4291-4296).
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!event.shiftKey || event.key.toLowerCase() !== "g") return;
-      const target = event.target as HTMLElement | null;
-      if (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
-      event.preventDefault();
-      setMenu(null);
-      setDialogLayer(value[selected]);
-      setDialog({ kind: "jump" });
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    return registerShortcutHost({
+      openGoToLayer: () => {
+        setMenu(null);
+        setDialogLayer(value[selected]);
+        setDialog({ kind: "jump" });
+      },
+    });
   }, [selected, value]);
 
   const layerAt = (clientY: number) => {

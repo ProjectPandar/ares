@@ -8,17 +8,24 @@ import {
   copyObjects,
   cutObjects,
   pasteClipboard,
+  deleteSelection,
   selectedInstanceKeys,
 } from "../state/clipboard";
-import { autoOrient, deleteAllObjects } from "../state/plates";
+import { autoOrient, changeInstances, deleteAllObjects, rotateInstances, translateInstances } from "../state/plates";
 import { togglePrintableSelection } from "../state/printable";
 import { toggleGcodeWindow, toggleOneLayer } from "../state/previewActions";
 import { useApp } from "../state/store";
 import { canRedo, canUndo, redo, undo } from "../state/undoRedo";
 import { cutAvailability } from "../state/cutOps";
+import { instanceEdits } from "../sidebar/ObjectMenu";
+import { useSupportBrush, type SupportTool } from "../state/supportPainting";
+import { useSeamBrush, type SeamTool } from "../state/seamPainting";
+import { useFuzzyBrush, type FuzzyTool } from "../state/fuzzyPainting";
+import { useColorBrush, type PaintTool } from "../state/colorPainting";
 import type { GizmoMode } from "../viewport/gizmos";
 import type { ViewPreset } from "../viewport/camera";
-import type { ShortcutMatch } from "./registry";
+import { STEP_CTRL, STEP_SHIFT, type ShortcutMatch } from "./registry";
+import type { SliderKey } from "./host";
 import type { ImplementedShortcutId } from "./implemented";
 import { shortcutHost } from "./host";
 
@@ -76,6 +83,96 @@ const gizmo = (entry: ImplementedShortcutId) =>
       return !!can && can(mode) && gizmoAvailable(mode);
     },
     run: () => host().toggleGizmo!(GIZMOS[entry]!),
+  });
+
+type PaintToolKey = "circle" | "sphere" | "fill" | "gapFill" | "triangle";
+
+function paintSetter(tool: PaintToolKey): (() => void) | null {
+  const mode = host().currentGizmo?.();
+  if (mode === "supportPainting" && tool !== "triangle")
+    return () => useSupportBrush.setState({ tool: tool as SupportTool });
+  if (mode === "seamPainting" && (tool === "circle" || tool === "sphere"))
+    return () => useSeamBrush.setState({ tool: tool as SeamTool });
+  if (mode === "fuzzyPainting" && tool !== "gapFill") return () => useFuzzyBrush.setState({ tool: tool as FuzzyTool });
+  if (mode === "mmuSegmentation" && tool !== "circle" && tool !== "sphere")
+    return () => useColorBrush.setState({ tool: tool as PaintTool });
+  return null;
+}
+
+const paint = (tool: PaintToolKey) =>
+  action({
+    available: () => paintSetter(tool) !== null,
+    run: () => paintSetter(tool)?.(),
+  });
+
+const selectedIndex = () => {
+  const current = state();
+  return current.scene?.objects.findIndex(({ id }) => id === current.selectedObject) ?? -1;
+};
+
+const selectedKeys = () => selectedInstanceKeys(state());
+const canMoveSelection = () => {
+  const current = state();
+  return (
+    !!current.plater &&
+    !current.loadingFile &&
+    !current.arranging &&
+    current.slice.status !== "slicing" &&
+    selectedKeys().length > 0
+  );
+};
+
+const MOVE_DIRECTIONS: Partial<Record<ImplementedShortcutId, [number, number, number]>> = {
+  MoveSelectionLeft: [-1, 0, 0],
+  MoveSelectionRight: [1, 0, 0],
+  MoveSelectionUp: [0, 1, 0],
+  MoveSelectionDown: [0, -1, 0],
+};
+const moveAction = (entry: ImplementedShortcutId) =>
+  action({
+    available: (_event, match) => canMoveSelection() && (!(match.stepModifiers & STEP_CTRL) || !!host().cameraAxes),
+    run: (_event, match) => {
+      const keys = selectedKeys();
+      if (!keys.length) return;
+      const direction = MOVE_DIRECTIONS[entry]!;
+      const slow = (match.stepModifiers & STEP_SHIFT) !== 0;
+      const cameraSpace = (match.stepModifiers & STEP_CTRL) !== 0;
+      let vector: [number, number, number] = [...direction];
+      if (cameraSpace) {
+        const axes = host().cameraAxes!();
+        const axis = direction[0] !== 0 ? axes.right : axes.up;
+        const sign = direction[0] !== 0 ? direction[0] : direction[1];
+        vector = [axis[0] * sign, axis[1] * sign, 0];
+      }
+      const multiplier = slow ? 1 : 10;
+      void translateInstances(keys, [vector[0] * multiplier, vector[1] * multiplier, 0], "world");
+    },
+  });
+
+const rotateAction = (angle: number) =>
+  action({
+    available: () => canMoveSelection(),
+    run: () => {
+      const keys = selectedKeys();
+      if (keys.length) void rotateInstances(keys, [0, 0, angle]);
+    },
+  });
+
+const SLIDER_KEYS: Record<string, SliderKey> = {
+  LayerSliderUp: "ArrowUp",
+  LayerSliderDown: "ArrowDown",
+  MovesSliderLeft: "ArrowLeft",
+  MovesSliderRight: "ArrowRight",
+  MovesSliderStart: "Home",
+  MovesSliderEnd: "End",
+};
+const sliderAction = (entry: ImplementedShortcutId) =>
+  action({
+    available: () => {
+      const slice = state().slice;
+      return slice.status === "done" && !!slice.toolpaths && !!host().moveSlider;
+    },
+    run: (_event, match) => host().moveSlider!(SLIDER_KEYS[entry]!, match.stepModifiers ? 5 : 1),
   });
 
 export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
@@ -250,4 +347,45 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
       event.target === document.body && !event.shiftKey && (path() === "/prepare" || path() === "/preview"),
     run: () => host().navigate!(path() === "/preview" ? "/prepare" : "/preview"),
   }),
+  DeleteSelected: action({
+    available: () => selectedIndex() >= 0 && state().slice.status !== "slicing",
+    run: () => void deleteSelection(),
+  }),
+  AddInstance: action({
+    available: () => {
+      const current = state();
+      const index = selectedIndex();
+      return index >= 0 && current.slice.status !== "slicing" && !!instanceEdits(current.scene!.objects[index]).add;
+    },
+    run: () => void changeInstances(selectedIndex(), true),
+  }),
+  RemoveInstance: action({
+    available: () => {
+      const current = state();
+      const index = selectedIndex();
+      return index >= 0 && current.slice.status !== "slicing" && !!instanceEdits(current.scene!.objects[index]).remove;
+    },
+    run: () => void changeInstances(selectedIndex(), false),
+  }),
+  GoToLayer: action({
+    available: () => !!host().openGoToLayer,
+    run: () => host().openGoToLayer!(),
+  }),
+  LayerSliderUp: sliderAction("LayerSliderUp"),
+  LayerSliderDown: sliderAction("LayerSliderDown"),
+  MovesSliderLeft: sliderAction("MovesSliderLeft"),
+  MovesSliderRight: sliderAction("MovesSliderRight"),
+  MovesSliderStart: sliderAction("MovesSliderStart"),
+  MovesSliderEnd: sliderAction("MovesSliderEnd"),
+  PaintToolCircle: paint("circle"),
+  PaintToolSphere: paint("sphere"),
+  PaintToolFill: paint("fill"),
+  PaintToolGapFill: paint("gapFill"),
+  PaintToolTriangle: paint("triangle"),
+  MoveSelectionLeft: moveAction("MoveSelectionLeft"),
+  MoveSelectionRight: moveAction("MoveSelectionRight"),
+  MoveSelectionUp: moveAction("MoveSelectionUp"),
+  MoveSelectionDown: moveAction("MoveSelectionDown"),
+  RotateSelectionLeft: rotateAction(Math.PI / 4),
+  RotateSelectionRight: rotateAction(-Math.PI / 4),
 };

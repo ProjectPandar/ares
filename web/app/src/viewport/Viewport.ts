@@ -377,6 +377,22 @@ export class Viewport {
     this.render();
   }
 
+  /** Camera local axes in world space (view rotation inverse): shortcut camera-space movement. */
+  cameraAxes() {
+    this.#camera.updateMatrixWorld();
+    const right = new THREE.Vector3().setFromMatrixColumn(this.#camera.matrixWorld, 0).toArray() as [
+      number,
+      number,
+      number,
+    ];
+    const up = new THREE.Vector3().setFromMatrixColumn(this.#camera.matrixWorld, 1).toArray() as [
+      number,
+      number,
+      number,
+    ];
+    return { right, up };
+  }
+
   get #origin(): readonly [number, number] {
     return this.#plateOrigins[this.#currentPlate] ?? [0, 0];
   }

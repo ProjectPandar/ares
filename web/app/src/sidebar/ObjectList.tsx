@@ -1,15 +1,15 @@
 import type { Scene, SceneObject, ScenePlate, VolumeType } from "@ares-slicer/wasm";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
-import { cmdDown, isShortcut } from "../shell/keys";
+import { Fragment, type ReactNode, useState } from "react";
+import { cmdDown } from "../shell/keys";
 import { CubeSmallIcon, OrcaIcon } from "../shell/icons";
 import { CopiesDialog } from "./CopiesDialog";
-import { instanceEdits, ObjectMenu } from "./ObjectMenu";
+import { ObjectMenu } from "./ObjectMenu";
 import { PlateMenu } from "./PlateMenu";
 import { chooseFilamentTarget, sameTarget } from "../state/filamentAssignment";
 import { FilamentCell } from "./FilamentCell";
 import { arrange } from "../state/arrange";
-import { changeInstances, deletePlate, lockPlate, selectPlate } from "../state/plates";
-import { deleteSelection, objectInstanceKeys } from "../state/clipboard";
+import { deletePlate, lockPlate, selectPlate } from "../state/plates";
+import { objectInstanceKeys } from "../state/clipboard";
 import { isDual } from "../state/extruders";
 import { type GroupingInput, openPlateGrouping } from "../state/plateGrouping";
 import { openPlateSequences, type SequenceInput } from "../state/plateSequences";
@@ -280,28 +280,6 @@ export function ObjectList() {
   const fileName = useApp((state) => state.file?.name);
   const isStlBatch = useApp((state) => state.file?.kind === "stl-batch");
   const isModel = useApp((state) => state.file?.kind === "model");
-  // The "+" / "-" shortcuts of the instance items and Delete / Backspace of "Delete", on the selected
-  // object.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!isShortcut(event) || cmdDown(event) || event.altKey) return;
-      const { scene: current, selectedObject, slice } = useApp.getState();
-      const index = current?.objects.findIndex(({ id }) => id === selectedObject) ?? -1;
-      if (index < 0 || slice.status === "slicing") return;
-      if (event.key === "Delete" || event.key === "Backspace") {
-        event.preventDefault();
-        void deleteSelection();
-        return;
-      }
-      if (event.key !== "+" && event.key !== "-") return;
-      const more = event.key === "+";
-      if (!instanceEdits(current!.objects[index])[more ? "add" : "remove"]) return;
-      event.preventDefault();
-      void changeInstances(index, more);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
   if (!scene) return <div className="side-empty">No objects</div>;
   const node = (object: SceneObject, nested: boolean) => (
     <ObjectNode

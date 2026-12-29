@@ -2,6 +2,8 @@ import type { ViewPreset } from "../viewport/camera";
 import type { GizmoMode } from "../viewport/gizmos";
 
 /** Callbacks from the mounted Shell and the shown viewport used by shortcut actions. */
+export type SliderKey = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" | "Home" | "End";
+
 export interface ShortcutHost {
   openPreferences: () => void;
   openShortcuts: () => void;
@@ -13,6 +15,9 @@ export interface ShortcutHost {
   toggleGizmo: (mode: GizmoMode) => void;
   canGizmo: (mode: GizmoMode) => boolean;
   currentGizmo: () => GizmoMode | null;
+  cameraAxes: () => { right: [number, number, number]; up: [number, number, number] };
+  moveSlider: (key: SliderKey, increment: number) => void;
+  openGoToLayer: () => void;
 }
 
 const host: Partial<ShortcutHost> = {};

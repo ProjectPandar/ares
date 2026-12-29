@@ -161,6 +161,7 @@ export function ViewportView({
     };
     return registerShortcutHost({
       zoomBy: (delta) => instance.zoomBy(delta),
+      cameraAxes: () => instance.cameraAxes(),
       setView: (preset) => {
         instance.setView(preset);
         if (preset === "plate") instance.zoomTo("bed");
