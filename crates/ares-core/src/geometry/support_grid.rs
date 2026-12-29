@@ -113,10 +113,10 @@ impl SupportGridPattern {
         let spacing_scaled = params.grid_resolution * params.units_per_mm;
         let oversampling =
             ((spacing_scaled / (extrusion_width_scaled + 100) as f64) as i64).clamp(1, 8) as usize;
-        // `scale_(m_support_spacing / oversampling)` (`:681`): the mm
-        // spacing is divided first, then scaled — keep that order.
-        let pixel_size = ((extrusion_width_scaled + 21) as f64)
-            .max((params.grid_resolution / oversampling as f64) * params.units_per_mm);
+        // `double(grid_resolution) / oversampling` (`SupportMaterial.cpp:760`):
+        // the bbox is aligned to the truncated scaled grid resolution.
+        let pixel_size =
+            ((extrusion_width_scaled + 21) as f64).max(resolution as f64 / oversampling as f64);
         // `m_bbox.offset(m_pixel_size)` (`:684`): `BoundingBox::offset`
         // constructs `Point(delta, delta)`, whose double constructor
         // rounds (`BoundingBox.cpp:202-208`, `Point.hpp:196`) — the

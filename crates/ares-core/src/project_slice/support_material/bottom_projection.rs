@@ -49,6 +49,7 @@ pub(super) fn bottom_contact_layers_and_layer_support_areas(
     let mut contacts = Vec::new();
     let mut overhangs_projection = Vec::new();
     let mut enforcers_projection = Vec::new();
+    let buildplate_only = buildplate_covered.is_some();
     let propagating_floor = input.floor.filter(|floor| floor.propagates());
     let mut contact_index = top_contacts.len() as i32 - 1;
     for layer_index in (0..input.layers.len() - 1).rev() {
@@ -58,7 +59,7 @@ pub(super) fn bottom_contact_layers_and_layer_support_areas(
         {
             let top = &mut top_contacts[contact_index as usize];
             let mut polygons = std::mem::take(top.contact_polygons.as_mut().unwrap());
-            if let Some(enforcers) = &mut top.enforcer_polygons {
+            if !buildplate_only && let Some(enforcers) = &mut top.enforcer_polygons {
                 enforcers_projection.append(enforcers);
             }
             polygons.extend(offset_paths(
@@ -75,7 +76,7 @@ pub(super) fn bottom_contact_layers_and_layer_support_areas(
         }
         let overhangs_raw = union_polygons_paths(&overhangs_projection)?;
         let enforcers_raw = union_polygons_paths(&enforcers_projection)?;
-        let bottom_projection = if buildplate_covered.is_some() {
+        let bottom_projection = if buildplate_only {
             &enforcers_raw
         } else {
             &overhangs_raw
