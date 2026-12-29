@@ -34,9 +34,10 @@ This step completes the manual connector editor and the connector cut:
   creates the hole/peg volumes and dowel pins.
 - KeepPaint: `perform_cut` passes `only_if(keep_painting, KeepPaint)`
   (`:3653-3663`); `keep_painting` is off when absent from AppConfig, so paint
-  is discarded unless the preference is on. The shared preference is pending;
-  web passes one `CUT_KEEP_PAINT = false` constant and core cut calls take
-  `keep_paint: bool`.
+  is discarded unless the preference is on. W41's shared preference commit
+  (`dcabdf18d0`, persistence.ts part) stores `keep_painting`, read once through
+  `keepPaintingAfterMeshChange()`; web passes that boolean to core cut calls,
+  which take `keep_paint: bool`, with no copy of the rule in TypeScript.
 
 ## Ares destination
 
