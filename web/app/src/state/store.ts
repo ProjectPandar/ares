@@ -21,6 +21,7 @@ import type {
   SlicingStatus,
   SlicingWarning,
   WarningTarget,
+  ModelFileDecisions,
   StlFile,
   StlImportOptions,
   WipeTowerNotice,
@@ -33,6 +34,7 @@ import type { GroupingInput } from "./plateGrouping";
 import { type CloudSession, storedConfig } from "./persistence";
 import type { PrinterPanel } from "./printerPanel";
 import type { TypedSettings } from "./typedSettings";
+import type { ModelFilePrompt } from "./modelPrompt";
 
 export type Theme = "dark" | "light";
 
@@ -89,6 +91,7 @@ export interface PreviewView {
 /** Presets picked outside the project's embedded ones (PresetBundle selections). */
 export type ModelFile =
   | { kind: "single"; name: string; bytes: Uint8Array }
+  | { kind: "model"; name: string; bytes: Uint8Array; decisions: ModelFileDecisions }
   | { kind: "stl-batch"; name: string; files: StlFile[]; choices: StlImportOptions }
   | { kind: "step"; name: string; bytes: Uint8Array; options: CadImportOptions };
 
@@ -162,6 +165,8 @@ export interface AppState {
   stlImport: { id: number; files: File[] } | null;
   /** The STEP file awaiting its tessellation parameters (`StepMeshDialog`, Plater.cpp:9817-9824). */
   stepImport: { id: number; name: string; bytes: Uint8Array } | null;
+  /** A model-file question awaiting its answer (`Plater.cpp:9908-9964`). */
+  modelFilePrompt?: ModelFilePrompt | null;
   /** A single 3MF from File > Import awaiting the project/geometry choice on an occupied plate. */
   pendingImportFile: File | null;
   /** The spiral-vase notice of objects moved onto a spiral plate (`ConfigManipulation.cpp:1449-1467`). */

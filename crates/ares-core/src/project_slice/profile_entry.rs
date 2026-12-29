@@ -87,7 +87,7 @@ pub(super) fn load_with_profile_preparation(
                 loaded.apply_plater_edits(project.edits);
                 (loaded, preparation)
             }),
-        super::ProjectInput::LoadedModel(loaded) => {
+        super::ProjectInput::LoadedModel(loaded, decisions) => {
             let (project, preparation) = loaded
                 .project
                 .with_stl_profiles(selected, project.overrides)?;
@@ -98,7 +98,7 @@ pub(super) fn load_with_profile_preparation(
                     project,
                     info: loaded.info().clone(),
                 },
-                crate::ModelFileDecisions::default(),
+                decisions,
                 orientation,
                 bed,
             )?;

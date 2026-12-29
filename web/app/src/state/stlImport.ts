@@ -4,12 +4,13 @@ import { beginSessionImport, handOffPreviousSession } from "./importSession";
 import { filamentPicksCommitted, installVendors, sessionRestored, updateCompatible } from "./presets";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
+import { modelFileFormatFromName } from "./modelFiles";
 import { useApp } from "./store";
 
 /** Replace the loaded project only after every STL has loaded into the core model. */
 export async function importStlFiles(picked: File[], choices: StlImportOptions) {
   const isCurrent = beginSessionImport();
-  useApp.setState({ loadingFile: true, loadError: undefined });
+  useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
   let candidate: PlaterSession | undefined;
   try {
     const files = await Promise.all(
@@ -19,16 +20,19 @@ export async function importStlFiles(picked: File[], choices: StlImportOptions) 
     // A pending filament pick commits before the load reads the selection, as its event ends before this one.
     await filamentPicksCommitted();
     if (!isCurrent()) return;
-    candidate = await slicer.createPlaterSessionFromStlFiles(files, choices);
+    candidate = files.every(({ name }) => /\.stl$/i.test(name))
+      ? await slicer.createPlaterSessionFromStlFiles(files, choices)
+      : await slicer.createPlaterSessionFromModelFiles(files, choices);
     if (!isCurrent()) return;
     await installVendors(candidate);
     const scene = await candidate.scene();
     if (!isCurrent()) return;
+    const format = modelFileFormatFromName(files[0].name);
     const previous = useApp.getState().plater;
     const plater = candidate;
     useApp.setState({
       file: { kind: "stl-batch", name: files[0].name, files, choices },
-      scene: { ...scene, format: "stl", settings: null },
+      scene: { ...scene, format, settings: null },
       plater,
       currentPlate: 0,
       arrange: null,
@@ -43,6 +47,7 @@ export async function importStlFiles(picked: File[], choices: StlImportOptions) 
       overrides: {},
       slice: { status: "idle" },
       loadWarning: undefined,
+      openingStlSession: false,
     });
     candidate = undefined;
     // A model load keeps the edited printer's nozzle stats.
