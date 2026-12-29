@@ -181,3 +181,30 @@ fn empty_inline_output_value_takes_the_next_word_and_skips_when_missing() {
         assert_eq!(plan.args, missing);
     }
 }
+
+#[test]
+fn pipe_progress_path_is_preserved_and_empty_output_values_map_to_cwd() {
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("cwd");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("input.3mf"), b"input").unwrap();
+    let input = source.join("input.3mf");
+    let argv = args(&[
+        "--slice",
+        "1",
+        "--pipe",
+        "progress.fifo",
+        input.to_str().unwrap(),
+    ]);
+    let plan =
+        AttemptPlan::create(&argv, &source, &temp.path().join("artifact/attempt-1")).unwrap();
+    assert_eq!(plan.args[3], "progress.fifo");
+
+    let empty = args(&["--outputdir", "", "--export-stl", input.to_str().unwrap()]);
+    let plan =
+        AttemptPlan::create(&empty, &source, &temp.path().join("artifact/attempt-2")).unwrap();
+    assert_eq!(plan.args[1], "");
+    write_file(&plan.cwd, "mesh.stl", b"stl");
+    plan.materialize().unwrap();
+    assert_eq!(fs::read(source.join("mesh.stl")).unwrap(), b"stl");
+}
