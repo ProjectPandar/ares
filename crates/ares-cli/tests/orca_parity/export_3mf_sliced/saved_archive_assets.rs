@@ -285,14 +285,7 @@ fn saved_sliced_export_with_stray_log_reaches_config_validation() {
             // 2.5.5 PrintConfig.cpp:6197-6202 widens the saved
             // retraction_distances_when_cut range to [0, 100]; inject a
             // value that still falls outside its 2.5.5 range.
-            bytes = rewrite_project(&bytes, |name, xml| {
-                if name != "Metadata/project_settings.config" {
-                    return xml.to_owned();
-                }
-                let mut config: serde_json::Value = serde_json::from_str(xml).unwrap();
-                config["raft_first_layer_expansion"] = serde_json::json!("-1");
-                config.to_string()
-            });
+            bytes = inject_raft_first_layer_expansion(&bytes);
         }
         let run = |bin: &Path, side: &str| {
             let side_dir = root.join(label).join(side);
@@ -319,6 +312,17 @@ fn saved_sliced_export_with_stray_log_reaches_config_validation() {
         assert_eq!(ares.1, native.1, "{label} stdout");
         assert_eq!(ares.2, native.2, "{label} stderr");
     }
+}
+
+fn inject_raft_first_layer_expansion(bytes: &[u8]) -> Vec<u8> {
+    rewrite_project(bytes, |name, xml| {
+        if name != "Metadata/project_settings.config" {
+            return xml.to_owned();
+        }
+        let mut config: serde_json::Value = serde_json::from_str(xml).unwrap();
+        config["raft_first_layer_expansion"] = serde_json::json!("-1");
+        config.to_string()
+    })
 }
 
 fn compare_fixture_export(label: &str, fixture: &str, required_member: Option<&str>) {
