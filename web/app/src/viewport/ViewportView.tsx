@@ -22,40 +22,13 @@ import { ViewCube } from "./ViewCube";
 import type { Viewport } from "./Viewport";
 import { useColorPainting } from "./useColorPainting";
 import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";
+import { measureTargets } from "./measure/selection";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
+import { GIZMO_KEYS, THUMBNAIL_SIZE, VIEW_KEYS, currentPlateScene } from "./viewportViewSupport";
 
 // Three.js lives in this chunk; requesting it with the entry lets the shell render while it downloads.
 const viewportModule = import("./Viewport");
-
-/** GLCanvas3D::on_char with Ctrl/Cmd: 0 plate + zoom_to_bed, 1-6 axis views. */
-const VIEW_KEYS: Record<string, ViewPreset> = {
-  "0": "plate",
-  "1": "top",
-  "2": "bottom",
-  "3": "front",
-  "4": "rear",
-  "5": "left",
-  "6": "right",
-};
-
-/** Plate thumbnail pixels: the plate toolbar's 96 CSS px at 2x. */
-const THUMBNAIL_SIZE = 192;
-
-/** `scene` with the instances of plate `index` only. */
-function currentPlateScene(scene: Scene, index: number): Scene {
-  const on = new Set(scene.plates[index]?.instances.map(([object, instance]) => `${object}:${instance}`));
-  return {
-    ...scene,
-    objects: scene.objects.map((object) => ({
-      ...object,
-      instances: object.instances.filter(({ id: [objectId, instanceId] }) => on.has(`${objectId}:${instanceId}`)),
-    })),
-  };
-}
-
-/** GLGizmosManager's gizmo keys (GLGizmoMove3D, Rotate3D, Scale3D::on_init). */
-const GIZMO_KEYS: Record<string, GizmoMode> = { m: "move", r: "rotate", s: "scale", f: "flatten", c: "cut" };
 
 export function ViewportView({
   scene,
@@ -94,6 +67,7 @@ export function ViewportView({
   const gizmoRef = useRef<GizmoMode | null>(gizmo);
   const previousGizmoRef = useRef<GizmoMode | null>(null);
   const gizmoOpen = useRef(false);
+  const measureOpen = useRef(false);
   const [menu, setMenu] = useState<{ objectId: number; volume?: number; at: [number, number] } | null>(null);
   const [copies, setCopies] = useState<number | null>(null);
   const clone = useApp((state) => state.cloneDialog);
@@ -108,7 +82,7 @@ export function ViewportView({
   const plater = useApp((state) => state.plater);
   // GLCanvas3D::deselect_all closes the open gizmo (GLCanvas3D.cpp:3063-3071), and so does switching
   // to Preview (gizmos.reset_all_states, Plater.cpp:12789-12793).
-  if (gizmo && (selected === null || !shown)) setGizmo(null);
+  if (gizmo && ((selected === null && gizmo !== "measure") || !shown)) setGizmo(null);
   // A new scene or slice result resets the camera to the plate view; plater edits keep the
   // session's settings and the camera.
   const frame = plater ? scene?.settings : scene;
@@ -126,11 +100,14 @@ export function ViewportView({
     void viewportModule.then(({ Viewport: ViewportClass }) => {
       if (disposed) return;
       instance = new ViewportClass(host.current!, themeColors());
-      instance.onPick = selectObject;
+      instance.onPick = (objectId) => {
+        if (!measureOpen.current) selectObject(objectId);
+      };
       // A right click on an object selects it and, while no gizmo is open, shows the object menu at the
       // cursor; elsewhere it deselects (GLCanvas3D::on_mouse RightUp, GLCanvas3D.cpp:5411-5471;
       // Plater::priv::on_right_click, Plater.cpp:14201-14263).
       instance.onContextPick = (hit, at) => {
+        if (measureOpen.current) return;
         if (!hit) {
           selectObject(null);
           setMenu(null);
@@ -190,8 +167,10 @@ export function ViewportView({
       if (!cmdDown(event) && mode) {
         const state = useApp.getState();
         const available =
-          state.selectedObject !== null &&
-          (mode !== "cut" || cutAvailability(state.scene, state.selectedObject, state.filamentSelection));
+          mode === "measure"
+            ? measureTargets(state.scene, state.filamentSelection).length > 0
+            : state.selectedObject !== null &&
+              (mode !== "cut" || cutAvailability(state.scene, state.selectedObject, state.filamentSelection));
         if (available) setGizmo((open) => (open === mode ? null : mode));
         return;
       }
@@ -292,10 +271,14 @@ export function ViewportView({
       const id = useApp.getState().scene?.objects[object]?.id;
       if (id !== undefined && useApp.getState().selectedObject !== id) selectObject(id);
     };
-    viewport.setEditHandlers(editable && plater ? instanceEditHandlers(select) : undefined, gizmo);
+    viewport.setEditHandlers(
+      editable && plater && gizmo !== "measure" ? instanceEditHandlers(select) : undefined,
+      gizmo,
+    );
   }, [viewport, editable, plater, gizmo]);
   useEffect(() => {
     gizmoOpen.current = gizmo !== null;
+    measureOpen.current = gizmo === "measure";
   }, [gizmo]);
   const copiesIndex = loaded?.objects.findIndex(({ id }) => id === copies) ?? -1;
   const cloneIndices = clone ?? [];
@@ -371,6 +354,7 @@ export function ViewportView({
       {editable && plater && (
         <PlaterToolbar
           gizmo={gizmo}
+          viewport={viewport}
           onGizmo={setGizmo}
           brushWidth={brushWidth}
           layerHeightControls={layerHeightControls}

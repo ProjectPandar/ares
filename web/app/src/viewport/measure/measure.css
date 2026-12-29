@@ -1,0 +1,143 @@
+/* GLGizmoMeasure's window sits at the canvas's right, below the toolbar. */
+.popup.measure-panel {
+  --width: 360px;
+  left: auto;
+  right: 18px;
+  transform: none;
+  width: 360px;
+
+  & .dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  & .measure-units {
+    display: flex;
+    gap: 4px;
+  }
+  & .measure-selection {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 5px 0;
+  }
+  & .measure-selection-label {
+    min-width: 78px;
+  }
+  & .measure-first .measure-selection-label {
+    color: #3fbfbf;
+  }
+  & .measure-second .measure-selection-label {
+    color: #bf3fbf;
+  }
+  & .measure-selection-value {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  & .measure-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 8px;
+  }
+  & .measure-table th,
+  & .measure-table td {
+    padding: 3px 5px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+  & .measure-table th {
+    font-weight: 600;
+  }
+  & .measure-table td:last-child {
+    width: 1px;
+    white-space: nowrap;
+  }
+  & .measure-busy {
+    margin-top: 8px;
+    color: var(--text-muted);
+  }
+  & .measure-error {
+    margin-top: 8px;
+    color: var(--error);
+  }
+  & .measure-hint {
+    margin: 8px 0;
+    color: var(--text-muted);
+    font-size: 0.9em;
+  }
+  & .measure-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 8px;
+  }
+  & .measure-reset-tip {
+    margin: 6px 0;
+    white-space: pre-line;
+    color: var(--warning);
+  }
+  & .measure-xyz {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  & .measure-xyz label {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+  }
+  & .measure-xyz input {
+    width: 100%;
+    min-width: 0;
+  }
+  & .measure-shortcuts {
+    margin-top: 8px;
+    font-size: 0.9em;
+  }
+  & .measure-shortcuts ul {
+    margin: 4px 0 0;
+    padding-left: 18px;
+  }
+  & .measure-dimension-label {
+    position: fixed;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: rgba(20, 20, 24, 0.78);
+    color: #fff;
+    font-size: 12px;
+    white-space: nowrap;
+    transform: translate(-50%, calc(-50% - 18px));
+    pointer-events: none;
+  }
+  & .measure-edit-scale {
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    border-radius: 3px;
+    background: transparent;
+    color: inherit;
+    font-size: 11px;
+    padding: 1px 4px;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  & .measure-scale-popup {
+    position: fixed;
+    z-index: 30;
+    right: 18px;
+    bottom: 140px;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--panel);
+  }
+  & .measure-scale-popup input {
+    width: 96px;
+  }
+}

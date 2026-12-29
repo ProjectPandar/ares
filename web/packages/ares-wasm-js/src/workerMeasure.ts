@@ -1,0 +1,71 @@
+import type { PlaterSession } from "./wasm/ares_wasm.js";
+import type { WorkerRequest } from "./protocol.js";
+
+export function handleMeasure(
+  request: WorkerRequest,
+  sessions: Map<number, PlaterSession>,
+): [unknown, Transferable[]] | null {
+  const session = (id: number) => {
+    const value = sessions.get(id);
+    if (!value) throw new Error("Plater session is closed");
+    return value;
+  };
+  switch (request.kind) {
+    case "platerMeasureOpen":
+      return [
+        JSON.parse(
+          session(request.sessionId).measureOpen(
+            Uint32Array.from(request.selected),
+            request.useInches,
+            request.selectionMode,
+          ),
+        ),
+        [],
+      ];
+    case "platerMeasureSetSelection":
+      return [
+        JSON.parse(
+          session(request.sessionId).measureSetSelection(Uint32Array.from(request.selected), request.selectionMode),
+        ),
+        [],
+      ];
+    case "platerMeasurePickCenter":
+      return [JSON.parse(session(request.sessionId).measurePickCenter(request.slot)), []];
+    case "platerMeasureClose":
+      session(request.sessionId).measureClose();
+      return [undefined, []];
+    case "platerMeasureState":
+      return [JSON.parse(session(request.sessionId).measureState()), []];
+    case "platerMeasureSetInches":
+      return [JSON.parse(session(request.sessionId).measureSetInches(request.useInches)), []];
+    case "platerMeasurePick":
+      return [
+        JSON.parse(
+          session(request.sessionId).measurePick(
+            Uint32Array.from(request.target),
+            request.face,
+            Float64Array.from(request.point),
+            request.pointSelection ?? false,
+          ),
+        ),
+        [],
+      ];
+    case "platerMeasureHover":
+      return [
+        JSON.parse(
+          session(request.sessionId).measureHover(
+            Uint32Array.from(request.target),
+            request.face,
+            Float64Array.from(request.point),
+          ),
+        ),
+        [],
+      ];
+    case "platerMeasureReset":
+      return [JSON.parse(session(request.sessionId).measureReset(request.which)), []];
+    case "platerMeasureEscape":
+      return [JSON.parse(session(request.sessionId).measureEscape()), []];
+    default:
+      return null;
+  }
+}
