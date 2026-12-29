@@ -6,7 +6,7 @@ use wasm_bindgen::prelude::*;
 use crate::ModelFileBatch;
 
 use super::PlaterSession;
-use super::primitives::volume_type;
+use super::primitives::part_type;
 
 #[wasm_bindgen]
 impl PlaterSession {
@@ -51,9 +51,9 @@ impl PlaterSession {
         }
         let request: PartRequest = serde_json::from_str(metadata_json)
             .map_err(|error| JsValue::from_str(&format!("invalid part file request: {error}")))?;
-        let volume_type = volume_type(&request.volume_type)?;
+        let part_type = part_type(&request.volume_type)?;
         self.session
-            .load_part_file((object, instance), &request.filename, &input, volume_type)
+            .load_part_file((object, instance), &request.filename, &input, part_type)
             .map_err(super::js_error)?;
         self.layout()
     }

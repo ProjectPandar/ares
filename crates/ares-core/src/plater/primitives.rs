@@ -148,7 +148,7 @@ impl PartType {
         })
     }
 
-    fn project_target(
+    pub(crate) fn project_target(
         self,
     ) -> (
         ProjectVolumeType,
@@ -321,19 +321,41 @@ impl PlaterSession {
         (object, instance): (usize, usize),
         shape: PrimitiveShape,
         size: &[f64],
-        volume_type: ProjectVolumeType,
+        part_type: PartType,
     ) -> Result<usize, SliceError> {
         self.check(object, instance)?;
-        let (vertices, triangles) = self.oriented_mesh(shape, size)?;
+        validate_size(shape, size)?;
+        let (vertices, triangles) = create_mesh(shape, size);
         let name = format!("Generic-{}", shape.name());
+        let (volume_type, precise_seam, _) = part_type.project_target();
         let index = self.project.add_primitive_part(
             (object, instance),
             &name,
             (vertices, triangles),
-            (volume_type, None),
+            (volume_type, precise_seam),
         )?;
         self.finish_object_edit(object);
         Ok(index)
+    }
+
+    /// Validate a primitive size vector before the web layer takes a snapshot.
+    pub fn check_primitive_size(
+        &self,
+        shape: PrimitiveShape,
+        size: &[f64],
+    ) -> Result<(), SliceError> {
+        validate_size(shape, size)
+    }
+
+    /// Ask `ObjectList::set_volume_type`'s preflight before taking a snapshot.
+    pub fn check_part_type(
+        &self,
+        selection: &[(usize, usize)],
+        target: PartType,
+    ) -> Result<bool, SliceError> {
+        let (new_type, precise_seam, preserve) = target.project_target();
+        self.project
+            .check_volume_type(selection, new_type, precise_seam, preserve)
     }
 
     /// `ObjectList::set_volume_type` (`GUI_ObjectList.cpp:6006-6193`).

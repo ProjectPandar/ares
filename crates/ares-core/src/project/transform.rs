@@ -96,6 +96,10 @@ impl Transform3d {
         transform
     }
 
+    pub(crate) fn translation(self) -> [f64; 3] {
+        [self.0[0][3], self.0[1][3], self.0[2][3]]
+    }
+
     pub fn without_translation(self) -> Self {
         let mut transform = self;
         transform.0[0][3] = 0.0;

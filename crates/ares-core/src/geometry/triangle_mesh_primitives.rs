@@ -6,10 +6,6 @@ use crate::scalar_math::{cos_f64, sin_f64, sincosf};
 
 pub(crate) type IndexedTriangleSet = (Vec<[f32; 3]>, Vec<[u32; 3]>);
 
-fn pi() -> f64 {
-    std::f64::consts::PI
-}
-
 /// `its_make_cube(xd, yd, zd)` (`TriangleMesh.cpp:902-912`).
 pub(crate) fn its_make_cube(xd: f64, yd: f64, zd: f64) -> IndexedTriangleSet {
     let (x, y, z) = (xd as f32, yd as f32, zd as f32);
@@ -51,8 +47,8 @@ fn rotation_2d_y(angle: f64, y: f32) -> [f32; 2] {
 
 /// `its_make_cylinder(r, h, fa)` (`TriangleMesh.cpp:936-975`).
 pub(crate) fn its_make_cylinder(r: f64, h: f64, fa: f64) -> IndexedTriangleSet {
-    let n_steps = (2.0 * pi() / fa).ceil() as usize;
-    let angle_step = 2.0 * pi() / n_steps as f64;
+    let n_steps = (2.0 * std::f64::consts::PI / fa).ceil() as usize;
+    let angle_step = 2.0 * std::f64::consts::PI / n_steps as f64;
     let mut vertices = Vec::with_capacity(2 * n_steps + 2);
     let mut facets = Vec::with_capacity(4 * n_steps);
     vertices.push([0.0, 0.0, 0.0]);
@@ -80,10 +76,10 @@ pub(crate) fn its_make_cylinder(r: f64, h: f64, fa: f64) -> IndexedTriangleSet {
 
 /// `its_make_torus(r, h, fa_major, fa_minor)` (`TriangleMesh.cpp:1027-1076`).
 pub(crate) fn its_make_torus(r: f64, h: f64, fa_major: f64, fa_minor: f64) -> IndexedTriangleSet {
-    let n_major = (2.0 * pi() / fa_major).ceil() as usize;
-    let n_minor = (2.0 * pi() / fa_minor).ceil() as usize;
-    let major_step = 2.0 * pi() / n_major as f64;
-    let minor_step = 2.0 * pi() / n_minor as f64;
+    let n_major = (2.0 * std::f64::consts::PI / fa_major).ceil() as usize;
+    let n_minor = (2.0 * std::f64::consts::PI / fa_minor).ceil() as usize;
+    let major_step = 2.0 * std::f64::consts::PI / n_major as f64;
+    let minor_step = 2.0 * std::f64::consts::PI / n_minor as f64;
     let mut vertices = Vec::with_capacity(n_major * n_minor);
     let mut facets = Vec::with_capacity(n_major * n_minor * 2);
     for i in 0..n_major {
@@ -121,7 +117,7 @@ pub(crate) fn its_make_cone(r: f64, h: f64, fa: f64) -> IndexedTriangleSet {
     vertices.push([0.0, 0.0, h as f32]);
     let mut i: u32 = 0;
     let mut angle = 0.0_f64;
-    while angle < 2.0 * pi() {
+    while angle < 2.0 * std::f64::consts::PI {
         vertices.push([
             (r * cos_f64(angle)) as f32,
             (r * sin_f64(angle)) as f32,
@@ -145,13 +141,13 @@ fn next_sphere_index(k: i32, j: i32, sector_count: i32, first: i32) -> i32 {
 
 /// `its_make_sphere(radius, fa)` (`TriangleMesh.cpp:1128-1181`).
 pub(crate) fn its_make_sphere(radius: f64, fa: f64) -> IndexedTriangleSet {
-    let sector_count = (2.0 * pi() / fa).ceil() as i32;
-    let stack_count = (pi() / fa).ceil() as i32;
-    let sector_step = (2.0 * pi() / f64::from(sector_count)) as f32;
-    let stack_step = (pi() / f64::from(stack_count)) as f32;
+    let sector_count = (2.0 * std::f64::consts::PI / fa).ceil() as i32;
+    let stack_count = (std::f64::consts::PI / fa).ceil() as i32;
+    let sector_step = (2.0 * std::f64::consts::PI / f64::from(sector_count)) as f32;
+    let stack_step = (std::f64::consts::PI / f64::from(stack_count)) as f32;
     let mut vertices = Vec::new();
     for i in 0..=stack_count {
-        let stack_angle = 0.5 * pi() - f64::from(stack_step * i as f32);
+        let stack_angle = 0.5 * std::f64::consts::PI - f64::from(stack_step * i as f32);
         let xy = radius * cos_f64(stack_angle);
         let z = radius * sin_f64(stack_angle);
         if i == 0 || i == stack_count {

@@ -15,8 +15,7 @@ pub(super) fn linear(transform: Transform3d) -> Matrix3 {
 }
 
 fn offset(transform: Transform3d) -> [f64; 3] {
-    let m = transform.as_matrix();
-    [m[0][3], m[1][3], m[2][3]]
+    transform.translation()
 }
 
 /// An affine transform of `linear` moved by `offset`.

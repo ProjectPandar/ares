@@ -13,29 +13,17 @@ impl super::ProjectVolume {
 }
 
 impl Project {
-    /// `ObjectList::set_volume_type` (`GUI_ObjectList.cpp:6006-6193`).
-    pub(crate) fn set_volume_type(
-        &mut self,
+    /// Preflight for `ObjectList::set_volume_type` (`GUI_ObjectList.cpp:6006-6150`):
+    /// reports a refusal or whether any selected volume changes, without
+    /// taking a snapshot or mutating the model.
+    pub(crate) fn check_volume_type(
+        &self,
         selection: &[(usize, usize)],
         new_type: ProjectVolumeType,
         precise_seam: Option<crate::project::PreciseSeamType>,
         preserve_ps_subtype: bool,
     ) -> Result<bool, crate::SliceError> {
-        let mut selected: Vec<(usize, u32)> = Vec::new();
-        for &(object, volume) in selection {
-            let Some(item) = self.objects.get(object) else {
-                continue;
-            };
-            let Some(found) = item.volumes.get(volume) else {
-                continue;
-            };
-            if !selected
-                .iter()
-                .any(|&(o, id)| o == object && id == found.id)
-            {
-                selected.push((object, found.id));
-            }
-        }
+        let selected = selected_volumes(self, selection);
         if selected.is_empty() {
             return Ok(false);
         }
@@ -53,7 +41,7 @@ impl Project {
         {
             return Ok(false);
         }
-        let (any_diff, effective) =
+        let (any_diff, _) =
             selected_targets(self, &selected, new_type, precise_seam, preserve_ps_subtype);
         if !any_diff {
             return Ok(false);
@@ -78,6 +66,23 @@ impl Project {
                 ));
             }
         }
+        Ok(true)
+    }
+
+    /// `ObjectList::set_volume_type` (`GUI_ObjectList.cpp:6006-6193`).
+    pub(crate) fn set_volume_type(
+        &mut self,
+        selection: &[(usize, usize)],
+        new_type: ProjectVolumeType,
+        precise_seam: Option<crate::project::PreciseSeamType>,
+        preserve_ps_subtype: bool,
+    ) -> Result<bool, crate::SliceError> {
+        if !self.check_volume_type(selection, new_type, precise_seam, preserve_ps_subtype)? {
+            return Ok(false);
+        }
+        let selected = selected_volumes(self, selection);
+        let (_, effective) =
+            selected_targets(self, &selected, new_type, precise_seam, preserve_ps_subtype);
         let mut touched = std::collections::BTreeSet::new();
         for ((object, id), target) in selected.iter().zip(effective) {
             let Some(index) = self.objects[*object]
@@ -105,6 +110,7 @@ impl Project {
                 self.objects[object]
                     .volumes
                     .sort_by_key(super::assemble::merge::volume_sort_key);
+                self.objects[object].ensure_on_bed_allow_negative_z();
             }
             self.objects[object].import_instances = self.objects[object].instances.clone();
             for volume in &mut self.objects[object].volumes {
@@ -113,6 +119,25 @@ impl Project {
         }
         Ok(true)
     }
+}
+
+fn selected_volumes(project: &Project, selection: &[(usize, usize)]) -> Vec<(usize, u32)> {
+    let mut selected: Vec<(usize, u32)> = Vec::new();
+    for &(object, volume) in selection {
+        let Some(item) = project.objects.get(object) else {
+            continue;
+        };
+        let Some(found) = item.volumes.get(volume) else {
+            continue;
+        };
+        if !selected
+            .iter()
+            .any(|&(o, id)| o == object && id == found.id)
+        {
+            selected.push((object, found.id));
+        }
+    }
+    selected
 }
 
 fn selected_model_parts(

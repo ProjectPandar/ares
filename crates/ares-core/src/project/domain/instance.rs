@@ -197,7 +197,7 @@ impl ProjectInstance {
             .as_mut() = state;
     }
 
-    pub(crate) fn assemble(&self) -> Option<(Transform3d, [f64; 3])> {
+    pub fn assemble(&self) -> Option<(Transform3d, [f64; 3])> {
         self.assemble.as_deref().copied()
     }
 }
