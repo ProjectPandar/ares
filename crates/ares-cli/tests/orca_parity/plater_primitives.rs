@@ -289,3 +289,23 @@ fn add_primitive_keeps_existing_meshes_shared() {
     assert_eq!(before.vertices().as_ptr(), after.vertices().as_ptr());
     assert_eq!(before.triangles().as_ptr(), after.triangles().as_ptr());
 }
+
+#[test]
+fn primitive_size_preflight_matches_add_validation() {
+    let session = empty_plate();
+    assert!(
+        session
+            .check_primitive_size(PrimitiveShape::Cube, &[22.0, 22.0, 22.0])
+            .is_ok()
+    );
+    for size in [
+        vec![22.0, 22.0],
+        vec![22.0, 0.0, 22.0],
+        vec![22.0, f64::NAN, 22.0],
+    ] {
+        assert!(matches!(
+            session.check_primitive_size(PrimitiveShape::Cube, &size),
+            Err(ares_core::SliceError::InvalidInput(_))
+        ));
+    }
+}

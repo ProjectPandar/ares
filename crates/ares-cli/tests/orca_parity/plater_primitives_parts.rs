@@ -19,12 +19,18 @@ fn saved_and_slice_like_native(label: &str, session: &PlaterSession, plate: u32)
 
 #[test]
 fn add_part_creates_named_typed_volume_and_slices_like_native() {
-    for (index, volume_type) in [
-        ProjectVolumeType::ModelPart,
-        ProjectVolumeType::NegativeVolume,
-        ProjectVolumeType::ParameterModifier,
-        ProjectVolumeType::SupportBlocker,
-        ProjectVolumeType::SupportEnforcer,
+    for (index, (part_type, volume_type)) in [
+        (PartType::ModelPart, ProjectVolumeType::ModelPart),
+        (PartType::NegativeVolume, ProjectVolumeType::NegativeVolume),
+        (
+            PartType::ParameterModifier,
+            ProjectVolumeType::ParameterModifier,
+        ),
+        (PartType::SupportBlocker, ProjectVolumeType::SupportBlocker),
+        (
+            PartType::SupportEnforcer,
+            ProjectVolumeType::SupportEnforcer,
+        ),
     ]
     .into_iter()
     .enumerate()
@@ -35,12 +41,7 @@ fn add_part_creates_named_typed_volume_and_slices_like_native() {
             .vertices()
             .as_ptr();
         let added = session
-            .add_part(
-                (0, 0),
-                PrimitiveShape::Cube,
-                &[10.0, 12.0, 14.0],
-                volume_type,
-            )
+            .add_part((0, 0), PrimitiveShape::Cube, &[10.0, 12.0, 14.0], part_type)
             .unwrap();
         let object = &session.project().objects()[0];
         let volume = &object.volumes()[added];
@@ -80,7 +81,7 @@ fn add_part_on_a_rotated_scaled_instance_slices_like_native() {
             (0, 0),
             PrimitiveShape::Cylinder,
             &[8.0, 12.0],
-            ProjectVolumeType::NegativeVolume,
+            PartType::NegativeVolume,
         )
         .unwrap();
     saved_and_slice_like_native("add-part-rotated-scaled", &session, 1);
@@ -100,7 +101,7 @@ fn add_part_on_a_two_instance_object_slices_like_native() {
             (0, 1),
             PrimitiveShape::Torus,
             &[8.0, 3.0],
-            ProjectVolumeType::ParameterModifier,
+            PartType::ParameterModifier,
         )
         .unwrap();
     let object = &session.project().objects()[0];
@@ -135,7 +136,7 @@ fn set_part_type_refuses_changing_the_last_model_part_and_noops_same_type() {
             (0, 0),
             PrimitiveShape::Cube,
             &[10.0, 10.0, 10.0],
-            ProjectVolumeType::NegativeVolume,
+            PartType::NegativeVolume,
         )
         .unwrap();
     assert!(
@@ -187,7 +188,7 @@ fn set_part_type_sorts_changed_volumes_stably_and_slices_like_native() {
             (0, 0),
             PrimitiveShape::Cube,
             &[8.0, 8.0, 8.0],
-            ProjectVolumeType::ModelPart,
+            PartType::ModelPart,
         )
         .unwrap();
     session
@@ -195,7 +196,7 @@ fn set_part_type_sorts_changed_volumes_stably_and_slices_like_native() {
             (0, 0),
             PrimitiveShape::Sphere,
             &[8.0],
-            ProjectVolumeType::NegativeVolume,
+            PartType::NegativeVolume,
         )
         .unwrap();
     session
@@ -203,7 +204,7 @@ fn set_part_type_sorts_changed_volumes_stably_and_slices_like_native() {
             (0, 0),
             PrimitiveShape::Cone,
             &[8.0, 8.0],
-            ProjectVolumeType::ParameterModifier,
+            PartType::ParameterModifier,
         )
         .unwrap();
     assert!(

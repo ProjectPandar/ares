@@ -54,6 +54,8 @@ mod plate_offset;
 mod primitives;
 #[path = "plater_primitives_parts.rs"]
 mod primitives_parts;
+#[path = "plater_primitives_review.rs"]
+mod primitives_review;
 #[path = "slice_compare.rs"]
 mod slice_compare;
 #[path = "plater_split.rs"]

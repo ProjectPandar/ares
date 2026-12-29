@@ -278,15 +278,9 @@ test("the Prepare toolbar follows GLToolbar and GLGizmosManager and runs its ite
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(async () => (await plates(page)).origins.length).toBe(2);
 
-  // "Add" opens its menu; "Add Models" opens the import file picker: on_action_add runs add_file
-  // (Plater.cpp:13559-13566, 19001-19005), whose import_model dialog takes several files
-  // (wxFD_MULTIPLE, GUI_App.cpp:5296-5305).
-  await mainButton(page, "Add").click();
-  const addMenu = page.getByRole("menu", { name: "Add", exact: true });
-  const [chooser] = await Promise.all([
-    page.waitForEvent("filechooser"),
-    addMenu.getByRole("menuitem", { name: "Add Models", exact: true }).click(),
-  ]);
+  // "Add" opens the import file picker: on_action_add runs add_file (Plater.cpp:13559-13566, 19001-19005), whose
+  // import_model dialog takes several files (wxFD_MULTIPLE, GUI_App.cpp:5296-5305).
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), mainButton(page, "Add").click()]);
   expect(chooser.isMultiple()).toBe(true);
   await chooser.setFiles(`${repositoryRoot}${CUBE}`);
   await page.getByRole("button", { name: "Open as project", exact: true }).click();

@@ -200,14 +200,7 @@ test("batch replacement, cancellation and malformed input preserve the right pro
   await expect(page.getByTestId("plater-toolbar")).toBeVisible();
   await expect(page.getByTestId("object-count")).toHaveText("1");
   const add = page.getByTestId("plater-toolbar").getByRole("button", { name: "Add", exact: true });
-  const pickModels = async () => {
-    await add.click();
-    return page
-      .getByRole("menu", { name: "Add", exact: true })
-      .getByRole("menuitem", { name: "Add Models", exact: true })
-      .click();
-  };
-  const [picker] = await Promise.all([page.waitForEvent("filechooser"), pickModels()]);
+  const [picker] = await Promise.all([page.waitForEvent("filechooser"), add.click()]);
   await picker.setFiles(files.map(({ name, bytes: buffer }) => ({ name, buffer, mimeType: "model/stl" })));
   const dialog = page.getByRole("dialog", { name: "An object with multiple parts was detected", exact: true });
   await expect(dialog).toBeVisible();
@@ -240,14 +233,7 @@ test("a batch dropped before the closed dialog's close event opens its own dialo
   await page.getByTestId("import-input").setInputFiles({ name: "old.stl", buffer: cube, mimeType: "model/stl" });
   await expect(page.getByTestId("object-count")).toHaveText("1");
   const add = page.getByTestId("plater-toolbar").getByRole("button", { name: "Add", exact: true });
-  const pickModels = async () => {
-    await add.click();
-    return page
-      .getByRole("menu", { name: "Add", exact: true })
-      .getByRole("menuitem", { name: "Add Models", exact: true })
-      .click();
-  };
-  const [picker] = await Promise.all([page.waitForEvent("filechooser"), pickModels()]);
+  const [picker] = await Promise.all([page.waitForEvent("filechooser"), add.click()]);
   await picker.setFiles(files.map(({ name, bytes: buffer }) => ({ name, buffer, mimeType: "model/stl" })));
   const dialog = page.getByRole("dialog", { name: "An object with multiple parts was detected", exact: true });
   await expect(dialog).toBeVisible();
