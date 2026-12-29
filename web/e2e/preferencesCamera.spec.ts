@@ -213,6 +213,7 @@ test("wheel zoom follows reverse zoom and zoom to mouse position", async ({ page
   });
   await page.keyboard.press("ControlOrMeta+1");
   await settled(page);
+  await page.mouse.move(point.x, point.y);
   const top = await camera(page);
   await page.mouse.wheel(0, -100);
   await settled(page);
