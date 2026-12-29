@@ -8,7 +8,7 @@ use std::process::Command;
 
 use ares_core::{
     CalibMode, CalibParams, ConfigOverrides, GenerationMetadata, GuiProfileSliceRequest, Placement,
-    PlaterSession, ProfileSliceRequest, SlicerContext,
+    PlaterSession, ProfileSliceRequest,
 };
 use serde_json::{Value, json};
 
@@ -198,7 +198,7 @@ fn temperature_tower_preparation_matches_probe() {
         ];
         let args_ref: Vec<&str> = args.iter().map(String::as_str).collect();
         let resize_flag = if resize { "1" } else { "0" };
-        let (probe_result, expected_gcode) =
+        let (probe_result, _) =
             run_probe(&probe, "temp_prepare", &args_ref, Some(resize_flag), &root);
         let expected = &probe_result["prepare"];
 
@@ -232,28 +232,25 @@ fn temperature_tower_preparation_matches_probe() {
         check_object_config(&session, &expected["object_config"], label);
         compare_geometry(&session, &expected["geometry"], label);
 
+        let save_request = GuiProfileSliceRequest(ProfileSliceRequest {
+            filename: "temperature_tower.drc",
+            catalog_json: &presets.catalog,
+            selection_json: &presets.selection,
+            plate: None,
+            overrides: &overrides,
+            placement: Placement::None,
+        });
+        let prepared = session.save_project_with_profiles(save_request).unwrap();
+        std::fs::write(root.join("prepared.3mf"), &prepared).unwrap();
+        let runner = crate::OrcaRunner::from_env()
+            .unwrap()
+            .expect("official OrcaSlicer binary is required for prepared G-code parity");
         let metadata = GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0);
-        let actual = runtime
-            .block_on(ares_core::slice_plater_with_profiles(
-                &session,
-                GuiProfileSliceRequest(ProfileSliceRequest {
-                    filename: "temperature_tower.drc",
-                    catalog_json: &presets.catalog,
-                    selection_json: &presets.selection,
-                    plate: Some(1),
-                    overrides: &overrides,
-                    placement: Placement::None,
-                }),
-                true,
-                metadata,
-                SlicerContext::new(0),
-            ))
-            .unwrap();
-        if let Err(diff) =
-            crate::golden::compare_ordered_bytes_generator_only(&expected_gcode, &actual.gcode)
-        {
-            let _ = std::fs::write(root.join("actual.gcode"), &actual.gcode);
-            panic!("{label}: G-code diff: {diff}\nartifacts: {root:?}");
-        }
+        crate::runner::native_api_cli::NativeCase::slice(
+            &runner,
+            &prepared,
+            &format!("calibration-prepare-{label}-"),
+        )
+        .compare(metadata);
     }
 }

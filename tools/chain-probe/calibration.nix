@@ -1,4 +1,4 @@
-# Headless calibration oracle: pinned OrcaSlicer v2.5.0 libslic3r with a
+# Headless calibration oracle: pinned OrcaSlicer v2.5.5 libslic3r with a
 # small executable that calls Print::set_calib_params + process + export_gcode.
 let
   recipe = builtins.getEnv "ORCA_CALIBRATION_BASE_RECIPE";

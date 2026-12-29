@@ -218,6 +218,7 @@ public:
                         ModelObjectCutAttributes attributes);
     void apply_cut_object_to_model(size_t obj_idx, const ModelObjectPtrs &new_objects);
     void changed_objects(const std::vector<size_t> &object_idxs);
+    void mark_plate_toolbar_image_dirty() {}
 
     priv *p = nullptr;
     std::string project_name = "Untitled";
@@ -492,7 +493,7 @@ int main(int argc, char **argv) {
     const std::string mode = argv[1];
     const double start = std::stod(argv[2]);
     const double end = std::stod(argv[3]);
-    Json result = {{"schema", 1}, {"source_pin", "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19"},
+    Json result = {{"schema", 1}, {"source_pin", "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a"},
                    {"mode", mode}, {"start", start}, {"end", end}, {"ok", false}};
     try {
         if (mode != "none" && mode != "temp_tower" && mode != "temp_prepare" &&
