@@ -1,7 +1,7 @@
-import type { CutPlacement } from "@ares-slicer/wasm";
+import type { CutGroove, CutPlacement } from "@ares-slicer/wasm";
 import { useId, useLayoutEffect, useState } from "react";
 import { cutFrame, useCutPlane } from "../state/cutPlane";
-import { cutObject, cutObjectToParts, cutObjectWithConnectors } from "../state/cutOps";
+import { cutObject, cutObjectToParts, cutObjectWithConnectors, cutObjectWithGroove } from "../state/cutOps";
 import { enterGizmo, leaveGizmo } from "../state/undoRedo";
 import { ConnectorPanel } from "./ConnectorPanel";
 import { CutWarnings } from "./CutWarnings";
@@ -95,6 +95,17 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
   const [flipUpper, setFlipUpper] = useState(false);
   const [flipLower, setFlipLower] = useState(false);
   const [keepAsParts, setKeepAsParts] = useState(false);
+  const [grooveMode, setGrooveMode] = useState(false);
+  const [groove, setGroove] = useState<CutGroove>({
+    depth: 1,
+    width: 4,
+    flapAngleDegrees: 60,
+    grooveAngleDegrees: 0,
+    depthTolerance: 0.1,
+    widthTolerance: 0.1,
+    count: 1,
+    gap: 10,
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useLayoutEffect(() => {
@@ -140,8 +151,8 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
     !busy &&
     plane !== null &&
     cutValidation !== null &&
-    !invalidConnectors &&
-    (keepAsParts || effectiveKeepUpper || effectiveKeepLower);
+    grooveValid &&
+    (grooveMode || (!invalidConnectors && (keepAsParts || effectiveKeepUpper || effectiveKeepLower)));
   const toggleParts = (checked: boolean) => {
     setKeepAsParts(checked);
     if (checked) {
@@ -153,6 +164,21 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
       setFlipLower(false);
     }
   };
+  const meanSize = plane
+    ? [0, 1, 2].reduce((total, axis) => total + plane.boundsMax[axis] - plane.boundsMin[axis], 0) / 9
+    : 0;
+  const grooveValid =
+    !grooveMode ||
+    (groove.depth >= 1 &&
+      groove.depth <= meanSize &&
+      groove.width >= 1 &&
+      groove.width <= meanSize &&
+      groove.flapAngleDegrees >= 30 &&
+      groove.flapAngleDegrees <= 120 &&
+      groove.grooveAngleDegrees >= 0 &&
+      groove.grooveAngleDegrees <= 15 &&
+      groove.count >= 1 &&
+      groove.count <= 100);
   const perform = async () => {
     setBusy(true);
     setError(null);
@@ -162,7 +188,8 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
     };
     try {
       const frame = cutFrame(plane);
-      if (hasConnectors) await cutObjectWithConnectors(object, instance, frame, placement);
+      if (grooveMode) await cutObjectWithGroove(object, instance, frame, groove);
+      else if (hasConnectors) await cutObjectWithConnectors(object, instance, frame, placement);
       else if (keepAsParts) await cutObjectToParts(object, instance, frame);
       else await cutObject(object, instance, frame, effectiveKeepUpper, effectiveKeepLower, placement);
       onClose();
@@ -183,7 +210,36 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
           <ConnectorPanel />
         ) : (
           <>
-            {plane && (
+            <label className="cut-field">
+              <span>Mode</span>
+              <select
+                aria-label="Cut mode"
+                className="option-field"
+                value={grooveMode ? "groove" : "planar"}
+                disabled={busy || hasConnectors}
+                onChange={(event) => setGrooveMode(event.target.value === "groove")}
+              >
+                <option value="planar">Planar</option>
+                <option value="groove">Dovetail</option>
+              </select>
+            </label>
+            {grooveMode && (
+              <>
+                {number("Dovetail depth", groove.depth, async (value) => setGroove({ ...groove, depth: value }))}
+                {number("Dovetail width", groove.width, async (value) => setGroove({ ...groove, width: value }))}
+                {number("Dovetail flap angle", groove.flapAngleDegrees, async (value) =>
+                  setGroove({ ...groove, flapAngleDegrees: value }),
+                )}
+                {number("Dovetail groove angle", groove.grooveAngleDegrees, async (value) =>
+                  setGroove({ ...groove, grooveAngleDegrees: value }),
+                )}
+                {number("Dovetail count", groove.count, async (value) =>
+                  setGroove({ ...groove, count: Math.round(value) }),
+                )}
+                {number("Dovetail gap", groove.gap, async (value) => setGroove({ ...groove, gap: value }))}
+              </>
+            )}
+            {plane && !grooveMode && (
               <>
                 {number("Cut position X", plane.center[0], (value) =>
                   setPlaneCenter([value, plane.center[1], plane.center[2]]),
@@ -212,7 +268,7 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
             <button
               type="button"
               className="button"
-              disabled={busy || !keepUpper || !keepLower || keepAsParts}
+              disabled={busy || grooveMode || !keepUpper || !keepLower || keepAsParts}
               onClick={() => void setEditingConnectors(true)}
             >
               {hasConnectors ? "Edit connectors" : "Add connectors"}

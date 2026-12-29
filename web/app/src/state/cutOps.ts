@@ -1,4 +1,4 @@
-import type { CutFrame, CutPlacement, PlaterLayout, PlaterSession, Scene } from "@ares-slicer/wasm";
+import type { CutFrame, CutGroove, CutPlacement, PlaterLayout, PlaterSession, Scene } from "@ares-slicer/wasm";
 import type { FilamentSelection } from "./filamentAssignment";
 import { keepPaintingAfterMeshChange } from "./persistence";
 import { applyRefreshed } from "./platerOps";
@@ -79,6 +79,13 @@ export function cutObject(
 export function cutObjectToParts(object: number, instance: number, plane: CutFrame) {
   return performCut((plater) =>
     plater.cut(object, instance, plane, { keepAsParts: true, keepPaint: keepPaintingAfterMeshChange() }),
+  );
+}
+
+/** `GLGizmoCut3D::perform_cut` in Dovetail mode (`Cut::perform_with_groove`). */
+export function cutObjectWithGroove(object: number, instance: number, plane: CutFrame, groove: CutGroove) {
+  return performCut((plater) =>
+    plater.cut(object, instance, plane, { groove, keepPaint: keepPaintingAfterMeshChange() }),
   );
 }
 
