@@ -236,3 +236,54 @@ fn rim_inside_both_keeps_hairpin_seam_projection() {
         "rim-inside-both-",
     );
 }
+
+#[test]
+fn repeated_enforcer_copies_match_native_placement() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("todo712-repetitions-")
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let input = root.join("witness.3mf");
+    std::fs::write(
+        &input,
+        std::fs::read(
+            repo_root().join("tests/parity/support-enforcer-buildplate-only/witness.3mf"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let argv: Vec<std::ffi::OsString> = [
+        "--debug",
+        "0",
+        "--outputdir",
+        "out",
+        "--repetitions",
+        "2",
+        "--slice",
+        "1",
+    ]
+    .into_iter()
+    .map(std::ffi::OsString::from)
+    .chain([input.into_os_string()])
+    .collect();
+    let native = crate::case_support::cli_no_check::run(runner.bin(), &root, "native", &argv);
+    let ares = crate::case_support::cli_no_check::run(
+        std::path::Path::new(env!("CARGO_BIN_EXE_ares")),
+        &root,
+        "ares",
+        &argv,
+    );
+    assert_eq!(native.status.code(), Some(0), "{root:?}");
+    assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
+    let native_gcode = std::fs::read(root.join("native/cwd/out/plate_1.gcode")).unwrap();
+    let ares_gcode = std::fs::read(root.join("ares/cwd/out/plate_1.gcode")).unwrap();
+    assert_eq!(
+        normalized_output(&ares_gcode),
+        normalized_output(&native_gcode),
+        "repeated arrangement at {root:?}"
+    );
+}
