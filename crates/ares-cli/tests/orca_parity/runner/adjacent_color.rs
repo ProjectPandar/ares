@@ -367,3 +367,25 @@ async fn sync_delays_survive_color_and_pause_time_flushes() {
     assert_eq!(output.gcode, unrecorded);
     check_native_processor(&output, "sync-color-pause");
 }
+
+const SEMM_RAMMING_PROJECT: &[u8] =
+    include_bytes!("../../../../../tests/parity/semm-ramming/R1.3mf");
+
+#[tokio::test]
+async fn semm_type2_ramming_color_change_volumes_follow_retraction_tracker() {
+    let overrides = ConfigOverrides::from_json(
+        br##"{"layer_change_gcode":"{if layer_num == 2};COLOR_CHANGE,T0,#FF0000\nM600\n{endif}{if layer_num == 4};COLOR_CHANGE,T0,#0000FF\nM600\n{endif}"} "##,
+    )
+    .unwrap();
+    let output = slice_project_plate_processed(
+        SEMM_RAMMING_PROJECT.to_vec(),
+        GenerationMetadata::default(),
+        Some(1),
+        &overrides,
+        SlicerContext::new(0),
+    )
+    .await
+    .unwrap();
+    assert_eq!(output.result.custom_gcode_per_print_z.len(), 2);
+    check_native_processor(&output, "semm-two-changes");
+}
