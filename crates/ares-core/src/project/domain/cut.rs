@@ -8,7 +8,6 @@ use crate::{
     CutConnectorEntry, SliceError,
     geometry::cut_mesh::{CutMesh, cut_mesh},
     plater::{CutConnectors, CutOutput, CutPlane},
-    project::facets_annotation::FacetsAnnotation,
 };
 
 mod connector;
@@ -25,7 +24,8 @@ mod snap;
 use painting::{
     SavedPainting, is_paint_target, restore_volume_paintings, swap_triangle_winding, transform_its,
 };
-pub(super) use part::CutPart;
+pub(crate) use part::CutPart;
+pub(crate) use part::{center_vertices, centered_mesh, cut_vertex, placed_min_z};
 
 impl ProjectObject {
     fn saved_paintings(&self, instance: usize) -> Result<Vec<SavedPainting>, SliceError> {

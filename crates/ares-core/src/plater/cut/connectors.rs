@@ -3,10 +3,7 @@
 use super::PlaterSession;
 use super::connector_validation::inside_any;
 use crate::SliceError;
-use crate::project::{
-    CutConnector, CutConnectorAttributes, CutConnectorShape, CutConnectorStyle, CutConnectorType,
-    column_major,
-};
+use crate::project::{CutConnector, CutConnectorType, column_major};
 
 fn plane_point(
     session: &PlaterSession,

@@ -1,13 +1,14 @@
-use super::super::{Point3d, ProjectVolume, ProjectVolumeType, Transform3d};
+use super::super::{Point3d, ProjectMesh, ProjectVolume, ProjectVolumeType, Transform3d};
+use super::connector;
 use crate::geometry::cut_mesh::CutMesh;
 
-pub(super) struct CutPart {
-    pub(super) volume: ProjectVolume,
-    pub(super) uncentered_min_z: f64,
+pub(crate) struct CutPart {
+    pub(crate) volume: ProjectVolume,
+    pub(crate) uncentered_min_z: f64,
 }
 
 impl CutPart {
-    pub(super) fn new(
+    pub(crate) fn new(
         mut part: CutMesh,
         (from_cut, has_frame): (Transform3d, bool),
         source: &ProjectVolume,
@@ -30,7 +31,7 @@ impl CutPart {
         )
     }
 
-    pub(super) fn centered(
+    pub(crate) fn centered(
         part: CutMesh,
         volume_id: u32,
         source_path: &str,
@@ -53,7 +54,7 @@ impl CutPart {
     }
 }
 
-fn placed_min_z(volume: &ProjectVolume, rotation: Transform3d) -> f64 {
+pub(crate) fn placed_min_z(volume: &ProjectVolume, rotation: Transform3d) -> f64 {
     // `ensure_on_bed` measures the mesh after resetting the instance rotation.
     let placed_volume = rotation.then(volume.transform);
     volume
@@ -65,7 +66,7 @@ fn placed_min_z(volume: &ProjectVolume, rotation: Transform3d) -> f64 {
         })
 }
 
-fn centered_mesh(
+pub(crate) fn centered_mesh(
     CutMesh {
         mut vertices,
         triangles,
@@ -80,7 +81,7 @@ fn centered_mesh(
     )
 }
 
-fn center_vertices(vertices: &mut [[f32; 3]]) -> (Point3d, f64) {
+pub(crate) fn center_vertices(vertices: &mut [[f32; 3]]) -> (Point3d, f64) {
     let mut min = [f32::INFINITY; 3];
     let mut max = [f32::NEG_INFINITY; 3];
     for point in vertices.iter() {
@@ -102,7 +103,7 @@ fn center_vertices(vertices: &mut [[f32; 3]]) -> (Point3d, f64) {
     )
 }
 
-fn cut_vertex(frame: Transform3d, point: Point3d, has_frame: bool) -> [f32; 3] {
+pub(crate) fn cut_vertex(frame: Transform3d, point: Point3d, has_frame: bool) -> [f32; 3] {
     if !has_frame {
         return frame.transform_point_f32(point);
     }
