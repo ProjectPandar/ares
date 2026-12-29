@@ -6,7 +6,6 @@ use std::collections::BTreeSet;
 
 use super::PlaterSession;
 use super::arrange_job::prepare::real_print_sequence;
-use super::layer_height::load_edited_profile_project;
 use crate::{
     ConfigOverrides, CustomGCodeInfo, CustomGCodeMode, ProcessPrintSequence, ProfileRequest,
     ProfileSliceRequest, ProjectVolumeType, SliceError,
@@ -65,20 +64,38 @@ impl PlaterSession {
         request: impl ProfileRequest<'a>,
     ) -> Result<(LayerSliderMode, String, String), SliceError> {
         let mode = self.plate_slider_mode(plate)?;
-        let request = (
-            ProfileSliceRequest {
-                plate: None,
-                placement: crate::Placement::None,
-                ..request.request()
-            },
-            request.composition(),
-        );
+        let composition = request.composition();
+        let request = ProfileSliceRequest {
+            plate: None,
+            placement: crate::Placement::None,
+            ..request.request()
+        };
+        if crate::profiles::entry::uses_project_selection(request.selection_json)? {
+            return Ok((
+                mode,
+                override_or(
+                    request.overrides.scalar("template_custom_gcode"),
+                    &self
+                        .project
+                        .settings()
+                        .printer
+                        .gcode
+                        .template_custom_gcode
+                        .0,
+                ),
+                override_or(
+                    request.overrides.scalar("machine_pause_gcode"),
+                    &self.project.settings().printer.gcode.machine_pause_gcode.0,
+                ),
+            ));
+        }
+        let model = crate::Project::from_stl_objects(request.filename, Vec::new());
         let (template, pause) = crate::profiles::with_edited_profile_source(
-            self.source(),
-            request,
-            &self.edits_with_reloaded_towers()?,
+            crate::project_slice::ProjectInput::Model(&model),
+            (request, composition),
+            &super::NO_EDITS,
             |source| {
-                let project = load_edited_profile_project(source)?;
+                let project = crate::project_slice::load_profile_project(&source)?;
                 let gcode = &project.settings().printer.gcode;
                 Ok((
                     gcode.template_custom_gcode.0.clone(),
@@ -96,16 +113,17 @@ impl PlaterSession {
         overrides: &ConfigOverrides,
     ) -> Result<(LayerSliderMode, String, String), SliceError> {
         let mode = self.plate_slider_mode(plate)?;
-        let (mut project, _) =
-            self.source()
-                .load(overrides, None, None, (false, false, None, ""))?;
-        project.apply_plater_edits(&self.edits_with_reloaded_towers()?);
-        project.replay_slot_options(&self.slot_changes)?;
-        let gcode = &project.settings().printer.gcode;
+        let gcode = &self.project.settings().printer.gcode;
         Ok((
             mode,
-            gcode.template_custom_gcode.0.clone(),
-            gcode.machine_pause_gcode.0.clone(),
+            override_or(
+                overrides.scalar("template_custom_gcode"),
+                &gcode.template_custom_gcode.0,
+            ),
+            override_or(
+                overrides.scalar("machine_pause_gcode"),
+                &gcode.machine_pause_gcode.0,
+            ),
         ))
     }
 
@@ -174,4 +192,8 @@ impl PlaterSession {
         }
         Ok(plate as i32)
     }
+}
+
+fn override_or(override_value: Option<&str>, current: &str) -> String {
+    override_value.unwrap_or(current).to_owned()
 }
