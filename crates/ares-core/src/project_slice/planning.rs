@@ -55,7 +55,9 @@ pub(super) fn plan_project(
             let schedule_source =
                 resolved_object.schedule_source(transform_index, project.objects());
             let belt_slice = rotation
-                .map(|rotation| BeltSlice::new(rotation, source, group, scale))
+                .map(|rotation| {
+                    BeltSlice::new(rotation, source, group, scale, project.plate_origin())
+                })
                 .transpose()?;
             let (parameters, profile) = match belt_slice.as_ref() {
                 Some(slice) => prepare(schedule_source, slice.height, 1.0)?,

@@ -5,8 +5,7 @@ pub(crate) use assembly_list::place_cli_assembly_list;
 use super::{ArrangeOrigin, ArrangeScope, ArrangeSettings, PlaterSession};
 use crate::arrangement::{
     ArrangeConfig, ArrangeParams, ArrangePolygon, Bed, arrange, get_shrink_bedpts,
-    update_arrange_params, update_selected_items_axis_align, update_selected_items_inflation,
-    update_unselected_items_inflation,
+    update_arrange_items,
 };
 use crate::options::flush_matrix::PreparationContext;
 use crate::plater::session::Model;
@@ -202,10 +201,7 @@ fn pack_cli_plate(
     config: &ArrangeConfig,
     params: &mut ArrangeParams,
 ) -> Option<Bed> {
-    update_arrange_params(params, config, items);
-    update_selected_items_inflation(items, config, params);
-    update_unselected_items_inflation(fixed, config, params);
-    update_selected_items_axis_align(items, config, params);
+    update_arrange_items(items, fixed, config, params);
     let bed = Bed::from_points(&get_shrink_bedpts(config, params));
     arrange(items, fixed, &bed, params);
     items.iter().all(|ap| ap.bed_idx == 0).then_some(bed)

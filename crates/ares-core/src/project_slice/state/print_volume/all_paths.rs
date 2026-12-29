@@ -100,6 +100,7 @@ mod tests {
             max_z: 250.0,
             bed_min: [0.0, 0.0],
             bed_max: [0.0, 0.0],
+            open_edge: None,
         };
         let mut inside_margin = ChunkedMoves::default();
         inside_margin.push(extrusion(55.0002, 0.0));

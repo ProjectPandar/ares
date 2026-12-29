@@ -271,8 +271,10 @@ impl ProjectObject {
             result.set_loaded_label(spec.label + index as u32);
             result.auto_drop = true;
             let source_transform = source.transform();
+            let selected_transform = self.instances[spec.selected_index].transform();
             let rotation = instance_rotation(
                 source_transform,
+                selected_transform,
                 index == spec.selected_index,
                 spec.plane,
                 spec.placement,
@@ -310,33 +312,40 @@ impl ProjectObject {
 
 fn instance_rotation(
     source_transform: Transform3d,
+    selected_transform: Transform3d,
     selected: bool,
     plane: &CutPlane,
     placement: Option<(usize, CutPlacementChoice)>,
 ) -> [f64; 3] {
+    let angle = if selected {
+        0.0
+    } else {
+        relative_z_angle(source_transform, selected_transform)
+    };
     let Some((side, choice)) = placement else {
-        return keep_rotation(source_transform, selected);
+        return [0.0, 0.0, angle];
     };
     if matches!(choice, CutPlacementChoice::KeepOrientation) {
-        return keep_rotation(source_transform, selected);
+        return [0.0, 0.0, angle];
     }
     let placed = plane.placement(side, choice);
     if selected {
         return transformation::rotation(placed);
     }
-    let rz = transformation::with_rotation(
-        Transform3d::IDENTITY,
-        [0.0, 0.0, transformation::rotation(source_transform)[2]],
-    );
+    let rz = transformation::with_rotation(Transform3d::IDENTITY, [0.0, 0.0, angle]);
     transformation::rotation(rz.then(placed))
 }
 
-fn keep_rotation(source_transform: Transform3d, selected: bool) -> [f64; 3] {
-    if selected {
-        [0.0; 3]
-    } else {
-        [0.0, 0.0, transformation::rotation(source_transform)[2]]
-    }
+/// `CutUtils.cpp:228-239`: the unscaled instance bases relative to the cut
+/// instance, so a tilt or mirror shared by copies cancels out of their Z turn.
+fn relative_z_angle(source_transform: Transform3d, selected_transform: Transform3d) -> f64 {
+    let source_transform = transformation::without_scaling_factor(source_transform);
+    let selected_transform = transformation::without_scaling_factor(selected_transform);
+    let source = source_transform.as_matrix();
+    let selected = selected_transform.as_matrix();
+    let r10 = (0..3).map(|k| source[1][k] * selected[0][k]).sum::<f64>();
+    let r00 = (0..3).map(|k| source[0][k] * selected[0][k]).sum::<f64>();
+    r10.atan2(r00)
 }
 
 fn model_part_min_z(instance: &ProjectInstance, volumes: &[ProjectVolume]) -> f64 {

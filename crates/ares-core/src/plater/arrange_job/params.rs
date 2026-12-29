@@ -57,6 +57,7 @@ pub(in crate::plater) fn arrange_params(
     let mut params = ArrangeParams {
         clearance_height_to_rod: printer.extruder_clearance_height_to_rod.0 as f32,
         clearance_height_to_lid: printer.extruder_clearance_height_to_lid.0 as f32,
+        clearance_dist_to_rod: printer.extruder_clearance_dist_to_rod.0 as f32,
         clearance_radius: printer.extruder_clearance_radius.0 as f32 + object_skirt_offset * 2.0,
         object_skirt_offset,
         printable_height: printer.printable_height.0 as f32,
@@ -157,24 +158,15 @@ fn real_skirt_distance(settings: &ProjectSettings) -> f64 {
     if draft_shield && loops == 0 {
         loops = 1;
     }
-    let nozzle = settings
-        .project
-        .print
-        .nozzle_diameter
-        .0
-        .iter()
-        .map(|n| n.0)
-        .fold(f64::MIN, f64::max);
-    let nozzle = if settings.project.print.nozzle_diameter.0.is_empty() {
-        0.4f32
+    let nozzles = &settings.project.print.nozzle_diameter.0;
+    let nozzle = if nozzles.is_empty() {
+        0.4_f32
     } else {
-        nozzle as f32
+        nozzles.iter().map(|n| n.0).fold(f64::MIN, f64::max) as f32
     };
-    let line_width = |value: FloatOrPercent| -> f32 {
-        match value {
-            FloatOrPercent::Float(value) => value as f32,
-            FloatOrPercent::Percent(value) => (f64::from(nozzle) * value.0 / 100.0) as f32,
-        }
+    let line_width = |value: FloatOrPercent| match value {
+        FloatOrPercent::Float(value) => value as f32,
+        FloatOrPercent::Percent(value) => (f64::from(nozzle) * value.0 / 100.0) as f32,
     };
     let mut width = line_width(print.initial_layer_line_width);
     if width <= 0.0 {

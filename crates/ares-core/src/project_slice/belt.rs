@@ -92,6 +92,7 @@ impl BeltSlice {
         source: &ProjectObject,
         group: &crate::project::effective_config::types::ResolvedPrintObjectConfig,
         scale: CoordinateScale,
+        plate_origin: (f64, f64),
     ) -> Result<Self, SliceError> {
         let center = super::centering::center(source, group, scale)?;
         let center = Point3d::new(scale.unscale(center.x()), scale.unscale(center.y()), 0.);
@@ -147,6 +148,9 @@ impl BeltSlice {
         let placed = source.instances()[group.instance_indices[0]]
             .transform()
             .transform_point(Point3d::new(0., 0., 0.));
+        // PrintObjectSlice.cpp:979-980: print_z uses the instance shift on its plate;
+        // GCodeWriter subtracts the plate origin from XY only.
+        let placed = Point3d::new(placed.x - plate_origin.0, placed.y - plate_origin.1, 0.);
         // The scaled bed shift is the instance shift with its integer center removed.
         let shift = |mm| {
             scale

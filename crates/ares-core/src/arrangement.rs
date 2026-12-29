@@ -8,6 +8,7 @@ mod arranger;
 mod exclusion_volume;
 pub mod imex;
 pub mod imex_zones;
+mod inflation_size;
 mod nest;
 mod nlopt;
 mod params;
@@ -16,9 +17,10 @@ mod types;
 
 pub use crate::geometry::{BoundingBox, ExPolygon, Point, Polygon};
 pub use exclusion_volume::bed_exclusion_arrange_polygon;
+pub use inflation_size::compacted_tower_arrange_clearance;
 pub use params::{
-    bed_exclusion_applies, get_shrink_bedpts, has_bed_exclusion_regions, update_arrange_params,
-    update_selected_items_axis_align, update_selected_items_inflation,
+    bed_exclusion_applies, get_shrink_bedpts, has_bed_exclusion_regions, update_arrange_items,
+    update_arrange_params, update_selected_items_axis_align, update_selected_items_inflation,
     update_unselected_items_inflation,
 };
 pub use types::{ArrangeConfig, ArrangeParams, ArrangePolygon, Bed};

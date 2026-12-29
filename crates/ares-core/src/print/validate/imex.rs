@@ -89,11 +89,13 @@ pub(super) fn block_reason(
         return None;
     }
     let message = if routed.is_empty() {
+        let primary = primary + 1;
         format!(
             "IDEX/IQEX mode \"{mode}\" prints with T{primary}, but none of this plate's filaments are on a configured tool. Assign a filament loaded on T{primary}, or switch this plate to Primary mode."
         )
     } else {
         let routed = tool_list(&routed, ", ");
+        let primary = primary + 1;
         format!(
             "IDEX/IQEX mode \"{mode}\" prints with T{primary}, but this plate's filaments are on {routed}. Assign a filament loaded on T{primary}, or switch this plate to Primary mode."
         )
@@ -147,7 +149,7 @@ fn multicolor_block_reason(
         let filament = slot as u64 + 1;
         let route = physical.map_or_else(
             || "isn't routed to any tool".to_owned(),
-            |head| format!("is routed to T{head}"),
+            |head| format!("is routed to T{}", head + 1),
         );
         return Some(format!(
             "In this Span mode, colors are printed only by {tools}, but filament {filament} {route}. Use filaments routed to {tools}, or switch this plate to Primary mode."
@@ -159,7 +161,7 @@ fn multicolor_block_reason(
 fn tool_list(tools: &BTreeSet<i32>, separator: &str) -> String {
     tools
         .iter()
-        .map(|tool| format!("T{tool}"))
+        .map(|tool| format!("T{}", tool + 1))
         .collect::<Vec<_>>()
         .join(separator)
 }

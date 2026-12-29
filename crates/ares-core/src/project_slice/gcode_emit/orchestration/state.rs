@@ -130,7 +130,10 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
     let initial_nozzle_id = initial_filaments.initial_nozzle_id();
     let initial_hotend = initial_filaments.initial_hotend();
     let mut state = motion::EmitState {
-        belt: motion::BeltWriter::new(&traversal.resolved.views.full.printer.remaining),
+        belt: motion::BeltWriter::new(
+            &traversal.resolved.views.full.printer.remaining,
+            traversal.project.plate_origin(),
+        ),
         belt_fan_layers: motion::belt_fan_layers(traversal, initial_filaments.initial()),
         total_layer_count: tail_layer_count,
         // GCode.cpp:2533-2534 initializes the region state from defaults.

@@ -96,12 +96,24 @@ pub(super) fn arrange(
                 && bounds.max.y() >= bin_bounds.min.y()
                 && bounds.min.y() <= bin_bounds.max.y())
     });
-    let (config, regions) = fill_config(&bin, params);
+    let mut align_params = params.clone();
+    if params.compacted_tower_growth >= 0
+        && shapes
+            .iter()
+            .any(|item| item.height > f64::from(params.clearance_height_to_rod))
+    {
+        align_params.do_final_align = false;
+        align_params.align_center = [0.5, 0.5];
+    }
+    let (config, regions) = fill_config(&bin, &align_params);
     let objective = ObjectiveParams {
         is_seq_print: params.is_seq_print,
         clearance_height_to_lid: f64::from(params.clearance_height_to_lid),
         clearance_height_to_rod: f64::from(params.clearance_height_to_rod),
         printable_height: f64::from(params.printable_height),
+        compacted_tower_growth: params.compacted_tower_growth,
+        clearance_dist_to_rod: f64::from(params.clearance_dist_to_rod),
+        scaling_factor: params.scaling_factor,
         allow_multi_materials_on_same_plate: params.allow_multi_materials_on_same_plate,
         is_belt: params.is_belt,
         belt_axis: params.belt_axis,

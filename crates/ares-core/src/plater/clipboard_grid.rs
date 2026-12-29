@@ -9,6 +9,7 @@ use super::transformation;
 use crate::arrangement::SCALING_FACTOR;
 use crate::geometry::{Point, Polygon};
 use crate::project::plate_bounds::{self, BoundingBox, SCENE_EPSILON};
+use crate::project_slice::bed_open_edge::{infinite_axis_edge, open_edge};
 
 pub(super) type BBox = ([f64; 3], [f64; 3]);
 
@@ -42,19 +43,27 @@ pub(super) fn center(build_volume: &BoundingBox) -> [f64; 3] {
 pub(super) fn intersects(session: &PlaterSession, bbox: &BBox) -> bool {
     let (shape_min, shape_max) = plate_bounds::shape(session.project.settings());
     let origin = session.plates.plate_origin(session.current_plate);
-    let print_volume = (
-        [
-            shape_min[0] + origin[0] - BED_EPSILON,
-            shape_min[1] + origin[1] - BED_EPSILON,
-            -1e10,
-        ],
-        [
-            shape_max[0] + origin[0] + BED_EPSILON,
-            shape_max[1] + origin[1] + BED_EPSILON,
-            1e3,
-        ],
-    );
-    plate_bounds::intersects(print_volume, bbox)
+    let mut min = [
+        shape_min[0] + origin[0] - BED_EPSILON,
+        shape_min[1] + origin[1] - BED_EPSILON,
+        -1e10,
+    ];
+    let mut max = [
+        shape_max[0] + origin[0] + BED_EPSILON,
+        shape_max[1] + origin[1] + BED_EPSILON,
+        1e3,
+    ];
+    let edge = (!session.plates.is_command_line())
+        .then(|| infinite_axis_edge(&session.project.settings().printer.remaining))
+        .flatten();
+    {
+        let mut xy_min = [min[0], min[1]];
+        let mut xy_max = [max[0], max[1]];
+        open_edge(&mut xy_min, &mut xy_max, edge);
+        min[..2].copy_from_slice(&xy_min);
+        max[..2].copy_from_slice(&xy_max);
+    }
+    plate_bounds::intersects((min, max), bbox)
 }
 
 /// `GLCanvas3D::get_nearest_empty_cell` (`GLCanvas3D.cpp:6295-6304`).

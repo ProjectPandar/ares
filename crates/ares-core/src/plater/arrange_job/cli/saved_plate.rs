@@ -2,9 +2,7 @@ use super::super::{ArrangeSettings, set_at};
 use super::cli_settings;
 use crate::SliceError;
 use crate::arrangement::{
-    ArrangePolygon, Bed, SCALING_FACTOR, arrange, get_shrink_bedpts, update_arrange_params,
-    update_selected_items_axis_align, update_selected_items_inflation,
-    update_unselected_items_inflation,
+    ArrangePolygon, Bed, SCALING_FACTOR, arrange, get_shrink_bedpts, update_arrange_items,
 };
 use crate::geometry::{ExPolygon, Point, Polygon};
 use crate::plater::{PlaterSession, plate_list::Towers};
@@ -71,10 +69,7 @@ impl PlaterSession {
         ));
         params.excluded_regions =
             super::super::exclusion_items(settings, &full, 1, (1.0 / SCALING_FACTOR) as i64);
-        update_arrange_params(&mut params, &config, &items);
-        update_selected_items_inflation(&mut items, &config, &mut params);
-        update_unselected_items_inflation(&mut fixed, &config, &params);
-        update_selected_items_axis_align(&mut items, &config, &params);
+        update_arrange_items(&mut items, &mut fixed, &config, &mut params);
         let bed = Bed::from_points(&get_shrink_bedpts(&config, &params));
         arrange(&mut items, &fixed, &bed, &params);
         let failed = items.iter().any(|ap| ap.bed_idx != 0);

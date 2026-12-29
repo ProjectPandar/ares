@@ -137,6 +137,10 @@ impl Item {
         self.area = OnceCell::new();
     }
 
+    pub(crate) fn inflation(&self) -> i64 {
+        self.inflation
+    }
+
     pub(crate) fn inflate(&mut self, distance: i64) {
         self.set_inflation(self.inflation + distance);
     }

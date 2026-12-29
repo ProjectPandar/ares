@@ -54,6 +54,7 @@ pub(crate) struct PrintVolume {
     max_z: f64,
     bed_min: [f64; 2],
     bed_max: [f64; 2],
+    open_edge: Option<crate::project_slice::bed_open_edge::BedOpenEdge>,
 }
 
 impl PrintVolume {
@@ -63,7 +64,10 @@ impl PrintVolume {
     /// undercut 3 mm); remaining polygons with at least 3 vertices classify as
     /// `Convex` or `Custom` by `m_convex_hull.area() - m_area < sqr(SCALED_EPSILON)`.
     pub(crate) fn new(project: &Project) -> Result<Self, SliceError> {
-        Self::at(project, project.plate_origin())
+        let edge = crate::project_slice::bed_open_edge::infinite_axis_edge(
+            &project.settings().printer.remaining,
+        );
+        Self::at_with_edge(project, project.plate_origin(), edge)
     }
 
     /// `BuildVolume::type()`.
@@ -72,9 +76,14 @@ impl PrintVolume {
     }
 
     /// The print volume of the plate at `origin`.
-    pub(crate) fn at(
+    pub(crate) fn at(project: &Project, origin: (f64, f64)) -> Result<Self, SliceError> {
+        Self::at_with_edge(project, origin, None)
+    }
+
+    pub(crate) fn at_with_edge(
         project: &Project,
         (origin_x, origin_y): (f64, f64),
+        open_edge: Option<crate::project_slice::bed_open_edge::BedOpenEdge>,
     ) -> Result<Self, SliceError> {
         let printer = &project.settings().printer.remaining;
         let area = &printer.printable_area.0;
@@ -114,6 +123,7 @@ impl PrintVolume {
             max_z,
             bed_min,
             bed_max,
+            open_edge,
         })
     }
 
@@ -128,10 +138,16 @@ impl PrintVolume {
         min: [f64; 2],
         max: [f64; 2],
     ) -> ObjectState {
-        let inflated = [
+        let mut inflated = [
             [min[0] - SCENE_EPSILON, min[1] - SCENE_EPSILON],
             [max[0] + SCENE_EPSILON, max[1] + SCENE_EPSILON],
         ];
+        let (lower, upper) = inflated.split_at_mut(1);
+        crate::project_slice::bed_open_edge::open_edge(
+            &mut lower[0],
+            &mut upper[0],
+            self.open_edge,
+        );
         let z_max = if self.max_z == f64::MAX {
             f64::MAX
         } else {
@@ -277,8 +293,9 @@ pub(crate) fn instance_partly_outside(
     project: &Project,
     origin: (f64, f64),
     (object, instance): (usize, usize),
+    open_edge: Option<crate::project_slice::bed_open_edge::BedOpenEdge>,
 ) -> Result<bool, SliceError> {
-    let volume = PrintVolume::at(project, origin)?;
+    let volume = PrintVolume::at_with_edge(project, origin, open_edge)?;
     let object = &project.objects()[object];
     let transform = object.instances()[instance].transform();
     let parts = contributing_parts(object);

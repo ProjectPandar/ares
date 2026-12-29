@@ -143,6 +143,11 @@ pub struct ArrangeParams {
     pub object_skirt_offset: f32,
     pub nozzle_height: f32,
     pub printable_height: f32,
+    /// Whether the prime tower stays low because "No sparse layers" drops its sparse layers.
+    pub compacted_tower: bool,
+    /// How far (scaled) the compacted tower polygon was grown, or negative when none was grown.
+    pub compacted_tower_growth: Coord,
+    pub clearance_dist_to_rod: f32,
     pub is_belt: bool,
     pub belt_axis: i32,
     pub belt_reversed: bool,
@@ -176,6 +181,9 @@ impl Default for ArrangeParams {
             object_skirt_offset: 0.0,
             nozzle_height: 0.0,
             printable_height: 256.0,
+            compacted_tower: false,
+            compacted_tower_growth: -1,
+            clearance_dist_to_rod: 0.0,
             is_belt: false,
             belt_axis: 1,
             belt_reversed: false,

@@ -8,17 +8,32 @@ use super::{EmitState, format::Precision};
 
 pub(in crate::project_slice::gcode_emit) struct BeltWriter {
     kinematics: BeltKinematics,
+    plate_origin: (f64, f64),
 }
 
 impl BeltWriter {
     pub(in crate::project_slice::gcode_emit) fn new(
         printer: &PrinterRemainingOptions,
+        plate_origin: (f64, f64),
     ) -> Option<Self> {
-        BeltKinematics::from_printer(printer).map(|kinematics| Self { kinematics })
+        BeltKinematics::from_printer(printer).map(|kinematics| Self {
+            kinematics,
+            plate_origin,
+        })
     }
 
     pub(super) fn origin(&self, origin: (f64, f64)) -> (f64, f64) {
-        self.kinematics.project_origin(origin)
+        // BeltGCode.cpp:34-48: the writer subtracts the plate origin from XY, so
+        // the belt tilt applies to the position on the plate, then plate origin is restored.
+        let on_plate = (
+            origin.0 - self.plate_origin.0,
+            origin.1 - self.plate_origin.1,
+        );
+        let adjusted = self.kinematics.project_origin(on_plate);
+        (
+            self.plate_origin.0 + adjusted.0,
+            self.plate_origin.1 + adjusted.1,
+        )
     }
 
     fn apply(&self, point: Point3d) -> [f64; 3] {

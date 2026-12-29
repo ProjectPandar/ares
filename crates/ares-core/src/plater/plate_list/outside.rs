@@ -13,6 +13,7 @@ use crate::geometry::{Point, Polygon, intersection_polygons_paths};
 use crate::plater::arrange_job::convex_hull_2d;
 use crate::plater::selection::instance_bounding_box;
 use crate::plater::session::Model;
+use crate::project_slice::bed_open_edge::{BedOpenEdge, infinite_axis_edge, open_edge};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{BedExcludeVolumeMode, Project, ProjectVolumeType, SliceError};
 
@@ -170,14 +171,14 @@ impl PlateList {
         self.command_line
     }
 
-    /// `PartPlate::contains(const BoundingBoxf3&)` (`PartPlate.cpp:5304-5315`): the plate shape's
-    /// box in X and Y widened by `BedEpsilon`, any depth below the bed up to 1000 mm, and Y open
-    /// on an infinite-Y belt (`open_belt_y`).
+    /// `PartPlate::contains(const BoundingBoxf3&)` (`PartPlate.cpp:5345-5356`): the plate
+    /// shape's box in X and Y widened by `BedEpsilon`, any depth below the bed up to 1000 mm,
+    /// and the belt's open edge (`open_belt_edge`).
     pub(in crate::plater) fn contains(
         &self,
         index: usize,
         bbox: &BoundingBox,
-        open_y: bool,
+        belt_edge: Option<BedOpenEdge>,
     ) -> bool {
         // `BuildVolume::BedEpsilon`: `3. * EPSILON`.
         const BED_EPSILON: f64 = 3.0 * 1e-4;
@@ -193,9 +194,11 @@ impl PlateList {
             shape_max[1] + origin[1] + BED_EPSILON,
             1e3,
         ];
-        if open_y {
-            (min[1], max[1]) = (-1e5, 1e5);
-        }
+        let mut xy_min = [min[0], min[1]];
+        let mut xy_max = [max[0], max[1]];
+        open_edge(&mut xy_min, &mut xy_max, belt_edge);
+        min[..2].copy_from_slice(&xy_min);
+        max[..2].copy_from_slice(&xy_max);
         (0..3).all(|axis| min[axis] <= bbox.0[axis] && bbox.1[axis] <= max[axis])
     }
 
@@ -243,7 +246,17 @@ impl PlateList {
         instance_hull: &mut impl FnMut() -> Polygon,
     ) -> Result<bool, SliceError> {
         let instance = instance_bounding_box(project, key);
-        let (mut min, max) = self.plate_box(origin);
+        let belt_edge = (!self.is_command_line())
+            .then(|| infinite_axis_edge(&project.settings().printer.remaining))
+            .flatten();
+        let (mut min, mut max) = self.plate_box(origin);
+        {
+            let mut xy_min = [min[0], min[1]];
+            let mut xy_max = [max[0], max[1]];
+            open_edge(&mut xy_min, &mut xy_max, belt_edge);
+            min[..2].copy_from_slice(&xy_min);
+            max[..2].copy_from_slice(&xy_max);
+        }
         if instance.1[2] > min[2] {
             min[2] += instance.0[2];
         }
@@ -257,6 +270,7 @@ impl PlateList {
                 project,
                 (origin[0], origin[1]),
                 key,
+                belt_edge,
             );
         }
         if !(0..3).all(|axis| min[axis] <= instance.0[axis] && instance.1[axis] <= max[axis]) {

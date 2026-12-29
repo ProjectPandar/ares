@@ -79,12 +79,16 @@ impl PlaterSession {
         let sequence =
             arrange_job::prepare::real_print_sequence(&self.project, &self.plates, current);
         let skirt = self.current_print_skirt_offset()?;
-        let params = arrange_job::params::arrange_params(
+        let mut params = arrange_job::params::arrange_params(
             self.project.settings(),
             settings,
             skirt,
             Some(sequence),
         );
+        params.compacted_tower = !params.is_seq_print
+            && crate::project_slice::gcode_emit::wipe_tower_sparse_layers_skipped(
+                self.project.settings(),
+            );
         let mut job = FillJob {
             selected: Vec::new(),
             unselected: Vec::new(),
@@ -95,7 +99,7 @@ impl PlaterSession {
             source: target,
             instances,
         };
-        prepare(self, &mut job);
+        prepare(self, &mut job)?;
         if job.selected.is_empty() {
             return Ok(0);
         }
@@ -118,7 +122,7 @@ fn inside_plate(plate: &PlateBounds, bbox: ShapeBounds) -> bool {
     plate.0[0] <= min[0] && max[0] <= plate.1[0] && plate.0[1] <= min[1] && max[1] <= plate.1[1]
 }
 
-fn prepare(session: &PlaterSession, job: &mut FillJob) {
+fn prepare(session: &PlaterSession, job: &mut FillJob) -> Result<(), SliceError> {
     let plate_origin = session.plates.plate_origin(job.current);
     let plate_box = session.plates.plate_box(plate_origin);
     for (object_index, object) in session.project.objects().iter().enumerate() {
@@ -141,7 +145,7 @@ fn prepare(session: &PlaterSession, job: &mut FillJob) {
         }
     }
     if job.selected.is_empty() {
-        return;
+        return Ok(());
     }
     let exclusions =
         arrange_job::exclusion_items(session.project.settings(), &job.full, EXCLUSION_PLATES, 0);
@@ -152,7 +156,21 @@ fn prepare(session: &PlaterSession, job: &mut FillJob) {
         1,
         (1.0 / SCALING_FACTOR) as i64,
     );
+    let selected_aps: Vec<ArrangePolygon> = job
+        .selected
+        .iter()
+        .map(|selected| selected.ap.clone())
+        .collect();
+    let zones = session.plates.imex_zones(&session.project, &job.full);
+    let mut positions = session.tower_positions();
+    let shown = session.shown_towers((&job.full, &zones), &mut positions, None)?;
+    if let Some(Some(tower)) = shown.get(job.current) {
+        let ap = tower.arrange_polygon();
+        let ap = session.grow_tower_polygon(ap, &mut job.params, &selected_aps)?;
+        job.unselected.push(ap);
+    }
     add_candidates(session, job);
+    Ok(())
 }
 
 fn add_candidates(session: &PlaterSession, job: &mut FillJob) {

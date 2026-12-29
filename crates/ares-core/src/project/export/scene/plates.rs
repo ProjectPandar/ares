@@ -4,7 +4,8 @@ use std::borrow::Cow;
 
 use crate::project::model_settings::Metadata;
 use crate::project::plate_config::{
-    own_imex_mode, own_locked, parse_plate_filament_map, parse_plate_volume_map,
+    own_imex_mode, own_locked, own_skirt_start_angle, parse_plate_filament_map,
+    parse_plate_volume_map,
 };
 
 use super::{ObjectEntry, SceneLayout, xml};
@@ -23,6 +24,7 @@ impl SceneLayout<'_> {
             "other_layers_print_sequence",
             "other_layers_print_sequence_nums",
             "spiral_mode",
+            "skirt_start_angle",
             "imex_parallel_mode",
             "imex_head_filament_map",
             "filament_map_mode",
@@ -88,6 +90,11 @@ fn plate_field<'a>(
         },
         "filament_maps" => return Some(plate_map_wire(value?, parse_plate_filament_map)),
         "filament_volume_maps" => return Some(plate_map_wire(value?, parse_plate_volume_map)),
+        "skirt_start_angle" => {
+            return Some(Cow::Owned(crate::options::format_number(
+                own_skirt_start_angle(metadata)?,
+            )));
+        }
         _ => value?,
     };
     Some(Cow::Borrowed(wire))
