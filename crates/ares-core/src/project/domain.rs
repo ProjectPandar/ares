@@ -24,6 +24,7 @@ mod placement;
 mod repair;
 mod shared_mesh;
 mod sharing;
+mod simplify;
 mod slot_colour;
 mod slot_options;
 mod slot_references;
@@ -280,6 +281,8 @@ pub struct ProjectVolume {
     region_overrides: RegionOptionOverrides,
     source_transform: Transform3d,
     mesh_preparation: shared_mesh::MeshPreparation,
+    /// Simplify replaced this volume's mesh; its 3MF `mesh_stat` follows the current mesh.
+    mesh_stat_reset: bool,
     stl_conversion: Option<(StlUnit, [f32; 3])>,
     pub(in crate::project) source_provenance: super::model_settings::SourceProvenance,
     /// Known options that `region_overrides` has no field for, as loaded.
@@ -312,6 +315,7 @@ impl ProjectVolume {
             source_model_path,
             id,
             mesh_preparation: shared_mesh::MeshPreparation::new(&mesh, transform, id as i32),
+            mesh_stat_reset: false,
             stl_conversion: None,
             mesh,
             transform,
@@ -385,6 +389,10 @@ impl ProjectVolume {
 
     /// Rebinds `mesh_preparation` to this volume's already-normalized live frame and unique id
     /// while preserving `source_shift` (`ModelVolume::Source::mesh_offset`, `Model.cpp:649-670`).
+    pub(crate) fn mesh_stat_reset(&self) -> bool {
+        self.mesh_stat_reset
+    }
+
     pub(crate) fn reset_live_mesh_preparation(&mut self) {
         self.mesh_preparation.init_shift = Point3d::new(0.0, 0.0, 0.0);
         self.mesh_preparation.component = self.transform;
