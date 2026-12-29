@@ -232,3 +232,41 @@ fn non_finite_component_transform_never_crashes_and_matches_native() {
         assert_equal_outputs(name, &native, &ares);
     }
 }
+
+#[test]
+fn assemble_saved_single_object_keeps_plate_pictures_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let fixture = fs::read(parity_fixture("validation/bbl-toolchange-boundary.3mf")).unwrap();
+    for (name, arrange) in [("keep", false), ("arranged", true)] {
+        let label = format!("assemble-plate-pictures-{name}");
+        let (_tmp, n, a) = pair_dirs(&label);
+        write_pair(&n, &a, &fixture);
+        let mut args = vec!["--assemble"];
+        if arrange {
+            args.extend(["--arrange", "1"]);
+        }
+        args.extend(["--export-3mf", "o.3mf", "in/p.3mf"]);
+        let native = run_native(&runner, &n, &args);
+        let ares = run_ares(&a, None, &args);
+        assert_eq!(
+            native.code,
+            Some(0),
+            "{label}: native stderr {}",
+            native.stderr
+        );
+        assert_eq!(ares.code, Some(0), "{label}: ares stderr {}", ares.stderr);
+        let native_3mf = n.join("out/o.3mf");
+        let ares_3mf = a.join("out/o.3mf");
+        compare_archive_members(
+            &archive_members(&native_3mf),
+            &archive_members(&ares_3mf),
+            &ares_3mf,
+        );
+        let has_picture = archive_members(&ares_3mf)
+            .iter()
+            .any(|(name, _)| name == "Metadata/plate_1.png");
+        assert_eq!(has_picture, !arrange, "{label}: plate picture presence");
+    }
+}
