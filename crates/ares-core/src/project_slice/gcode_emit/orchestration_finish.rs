@@ -104,14 +104,10 @@ pub(super) fn emit_tail(
             position: end_position,
         },
     )?;
-    super::progress::update_progress(
+    super::progress::finish(
         &mut tail,
-        state.options.gcode_flavor,
+        state,
         traversal.resolved.views.full.printer.gcode.disable_m73.0,
-        state.options.gcode_comments,
-        state.total_layer_count,
-        state.total_layer_count,
-        true,
     );
     if state.options.gcode_flavor == crate::GCodeFlavor::Machinekit {
         tail.extend_from_slice(b"M2 ; end of program\n");

@@ -132,14 +132,12 @@ pub(super) fn append<'a>(
             context: layer_change_template,
         },
     )?;
-    super::super::progress::update_progress(
+    super::super::progress::layer(
         output,
-        state.options.gcode_flavor,
+        state,
         traversal.resolved.views.full.printer.gcode.disable_m73.0,
-        state.options.gcode_comments,
         layer_index,
         state.total_layer_count,
-        false,
     );
     // `GCodeWriter::will_move_z` (`GCodeWriter.cpp:916-929`) reads the
     // LIVE writer Z — a before-layer template `position[2]` assignment
