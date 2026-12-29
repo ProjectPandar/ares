@@ -201,7 +201,7 @@ export function sessionFor(sessionId: number, sessions: Map<number, PlaterSessio
 }
 
 /** Applies one snapshot request to its session: take one, load one back, or drop the ones it names. */
-function handlePlaterSnapshots(
+export function handlePlaterSnapshots(
   request: SnapshotRequest,
   sessions: Map<number, PlaterSession>,
 ): [unknown, Transferable[]] {
