@@ -49,11 +49,6 @@
   text-decoration: underline;
   pointer-events: auto;
 }
-.slice-warnings {
-  display: grid;
-  gap: 8px;
-  justify-items: end;
-}
 .notification p {
   margin: 0;
   white-space: pre-wrap;

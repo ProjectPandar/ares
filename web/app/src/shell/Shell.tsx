@@ -10,17 +10,13 @@ import { useApp } from "../state/store";
 import { usePlacedScene } from "../viewport/usePlacedScene";
 import { AboutDialog } from "./AboutDialog";
 import { cmdDown, isShortcut } from "./keys";
-import { LoadWarning } from "./LoadWarning";
-import { TowerNotices } from "./TowerNotices";
 import { MultipartDialog } from "./MultipartDialog";
 import { CloudSignInDialog, PrintHostSendDialog } from "./PrintHostDialogs";
 import { DiscardProcessDialog } from "./DiscardProcessDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
-import { SliceConflictNotice } from "./SliceConflictNotice";
-import { SliceCheckNotice } from "./SliceCheckNotice";
 import { SpiralVaseDialog } from "./SpiralVaseDialog";
-import { SliceWarnings } from "./SliceWarnings";
+import { NotificationHost } from "./NotificationHost";
 import { StatusBar } from "./StatusBar";
 import { SplitAutoDropDialog } from "./SplitAutoDropDialog";
 import { SplitMessageDialog } from "./SplitMessageDialog";
@@ -130,13 +126,7 @@ export function Shell() {
           <PreviewPage shown={preview} placed={placed} />
         </div>
         {pathname === "/devices" && <DevicesPage />}
-        <div className="notifications">
-          <LoadWarning />
-          <TowerNotices />
-          <SliceWarnings />
-          <SliceConflictNotice />
-          <SliceCheckNotice />
-        </div>
+        <NotificationHost />
         {dragging && (
           <div className="drop-overlay" data-testid="drop-overlay">
             Drop a 3MF project or STL model to import
