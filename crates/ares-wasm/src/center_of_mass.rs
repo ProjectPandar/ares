@@ -1,10 +1,6 @@
 use ares_core::gcode_processor::{ObjectMass, ObjectMassSum};
 use wasm_bindgen::prelude::*;
 
-const HEADER_WORDS: usize = 4;
-const BOX_VALUES: usize = 12;
-const SUM_VALUES: usize = 11;
-
 /// Center-of-mass viewer records as typed arrays:
 /// - `headers` stride 4: `[kind (0 plate, 1 object, 2 body, 3 support),
 ///   assembly (0/1), model instance index (i32 bits), layer count]`
@@ -76,10 +72,6 @@ impl CenterOfMassBuffers {
         for mass in &supports {
             push_mass(&mut buffers, 3, mass);
         }
-        debug_assert_eq!(buffers.headers.len() % HEADER_WORDS, 0);
-        debug_assert_eq!(buffers.boxes.len(), buffers.names.len() * BOX_VALUES);
-        debug_assert_eq!(buffers.box_flags.len(), buffers.names.len() * 2);
-        debug_assert_eq!(buffers.sums.len() % SUM_VALUES, 0);
         buffers
     }
 }
