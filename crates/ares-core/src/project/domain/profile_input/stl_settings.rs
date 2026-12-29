@@ -131,8 +131,12 @@ pub(in crate::project::domain) fn compose(
             ),
         );
     }
+    let logical_filaments = project.preset.filament_settings_id.0.len();
+    if logical_filaments > 0 {
+        raw.ensure_filament_variant_columns(logical_filaments);
+    }
     preparation.bind_loaded_nozzle_count(&raw)?;
-    let settings = if overrides.is_empty() {
+    let mut settings = if overrides.is_empty() {
         // The composed profile raw is already the post-`handle_legacy`
         // view (`Config.cpp:577-579` normalizes every loaded preset at
         // compose, before any overlay).
@@ -187,6 +191,48 @@ pub(in crate::project::domain) fn compose(
         }
         settings
     };
+    let nozzle_count = settings.project.print.nozzle_diameter.0.len().max(1);
+    let volume_types = crate::options::nozzle_types::normalize_cli_volume_types(
+        &mut raw,
+        overrides,
+        nozzle_count,
+    )?;
+    settings.project.gcode.nozzle_volume_type = crate::NozzleVolumeTypes(volume_types);
+    let variants = raw
+        .get("filament_extruder_variant")
+        .map(|value| {
+            let value = match value {
+                RawConfigValue::Text(token) => {
+                    crate::options::json_deserialize::decode(crate::OptionValueKind::Strings, token)
+                        .unwrap_or(RawConfigValue::List(Vec::new()))
+                }
+                value => value.clone(),
+            };
+            (0..value.len())
+                .filter_map(|index| value.element(index)?.token())
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    if variants.len() > settings.filament.gcode.filament_extruder_variant.0.len() {
+        settings.filament.gcode.filament_extruder_variant.0 = variants;
+    }
+    if let Some(bed) = profile
+        .load_names
+        .and_then(|names| names.machine_default_bed_type)
+        && !raw.contains_key("curr_bed_type")
+        && !overrides.contains_key("curr_bed_type")
+        && overrides.preset_bundle_available
+    {
+        raw.insert(
+            "curr_bed_type".to_owned(),
+            RawConfigValue::Text(bed.as_str().to_owned()),
+        );
+        settings.project.print.curr_bed_type = bed;
+    }
+    preparation.bind_filament_count(logical_filaments);
+    let source_settings = settings.clone();
+    crate::options::flush_matrix::prepare(&mut settings, &raw, &preparation, overrides)?;
+    crate::project::write_flush(&mut raw, &settings, &source_settings);
     if profile.full_fff_config.is_some() {
         crate::profiles::FullFffGroups::store(&mut raw);
     }

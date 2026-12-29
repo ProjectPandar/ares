@@ -1,7 +1,7 @@
 use serde::Deserialize;
 
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
-use crate::{NozzleVolumeType, OrcaFloat, OrcaStrings, ProjectSettings, SliceError};
+use crate::{NozzleVolumeType, OrcaBool, OrcaFloat, OrcaStrings, ProjectSettings, SliceError};
 
 use super::PreparationContext;
 use super::calculation::{dataset, minimum_volumes};
@@ -136,22 +136,37 @@ pub(crate) fn rebuild_matrix(
     grown: bool,
 ) -> Result<(), SliceError> {
     let new_nozzle_count = context.extruder_count(settings);
-    let colors = &settings.filament.gcode.filament_colour.0;
-    // CLI:3415–3441 defaults new types to Standard per nozzle. Retain vector
-    // shape: one Standard differs from two Standards. A malformed supplied
+    let colors = settings.filament.gcode.filament_colour.0.clone();
+    // CLI:3415–3441 sizes new types by the per-nozzle rule. A malformed supplied
     // matrix alone is NOT a rebuild trigger (3866).
-    let types = &settings.project.gcode.nozzle_volume_type.0;
-    let new_types = if overrides.contains_key("nozzle_volume_type") {
-        types.clone()
+    let types = settings.project.gcode.nozzle_volume_type.0.clone();
+    let configured_types = if types.is_empty() {
+        &settings.printer.remaining.default_nozzle_volume_type.0
     } else {
-        vec![NozzleVolumeType::Standard; new_nozzle_count]
+        &types
     };
+    let new_types = crate::options::nozzle_types::per_nozzle(
+        configured_types,
+        NozzleVolumeType::Standard,
+        new_nozzle_count,
+    );
     let changed = grown
         || context.colour_override
         || context.current_nozzle_count != new_nozzle_count
         || context.current_volume_types != new_types;
     if colors.is_empty() || (raw.contains_key("flush_volumes_matrix") && !changed) {
         return Ok(());
+    }
+    // OrcaSlicer.cpp:3975-3982: standalone filament presets may omit these.
+    let count = colors.len();
+    let diameter = &mut settings.filament.gcode.filament_diameter.0;
+    if diameter.len() < count {
+        let fill = diameter.first().copied().unwrap_or(OrcaFloat(1.75));
+        diameter.resize(count, fill);
+    }
+    let support_values = &mut settings.filament.gcode.filament_is_support.0;
+    if support_values.len() < count {
+        support_values.resize(count, OrcaBool(false));
     }
     let support = &settings.filament.gcode.filament_is_support.0;
     // OrcaSlicer.cpp:3925–3934 checks before completing the FFF defaults.
