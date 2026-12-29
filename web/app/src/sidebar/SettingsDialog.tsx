@@ -99,7 +99,9 @@ export function SettingsDialog({
     };
   }, [selection, defs, slot]);
   useEffect(() => {
-    if (!printer && selectedFilament !== undefined) resetFilamentDraft();
+    if (printer) return;
+    const draftName = useApp.getState().filamentDraftName;
+    if (selectedFilament && draftName && draftName !== selectedFilament) resetFilamentDraft();
   }, [printer, selectedFilament]);
   const values = selection
     ? fetched?.selection === selection
