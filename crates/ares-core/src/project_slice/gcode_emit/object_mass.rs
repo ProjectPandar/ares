@@ -53,19 +53,12 @@ pub(super) struct Locator<'a> {
 }
 
 fn merge_bounds(bounds: &mut Option<BoundingBox>, other: BoundingBox) {
-    *bounds = Some(match bounds {
-        Some(current) => BoundingBox::new(
-            Point::new(
-                current.min().x().min(other.min().x()),
-                current.min().y().min(other.min().y()),
-            ),
-            Point::new(
-                current.max().x().max(other.max().x()),
-                current.max().y().max(other.max().y()),
-            ),
-        ),
-        None => other,
-    });
+    if let Some(current) = bounds {
+        current.merge_point(other.min());
+        current.merge_point(other.max());
+    } else {
+        *bounds = Some(other);
+    }
 }
 
 fn assembly(object: &ProjectObject) -> bool {
@@ -81,8 +74,62 @@ fn assembly(object: &ProjectObject) -> bool {
             .any(|volume| volume.volume_type() == ProjectVolumeType::NegativeVolume)
 }
 
+fn object_bodies(
+    assembly: bool,
+    slices: &[&[ExPolygon]],
+    layer_count: usize,
+) -> Result<(usize, Vec<Vec<usize>>), crate::SliceError> {
+    if !assembly {
+        return Ok((0, vec![Vec::new(); layer_count]));
+    }
+    let (bodies, count) = connected_bodies(slices)?;
+    if count < 2 {
+        return Ok((0, vec![Vec::new(); layer_count]));
+    }
+    Ok((count, bodies))
+}
+
+fn layer_bounds(layers: &[Layer<'_>]) -> Option<BoundingBox> {
+    let mut bounds = None;
+    for layer in layers {
+        for &island_box in layer.islands.boxes() {
+            merge_bounds(&mut bounds, island_box);
+        }
+    }
+    bounds
+}
+
+fn at_or_above(layer_z: f64, z: f64) -> bool {
+    layer_z
+        .partial_cmp(&z)
+        .is_none_or(|ordering| ordering != std::cmp::Ordering::Less)
+}
+
+fn support_metrics(box_: BoundingBox, point: Point) -> (bool, f64) {
+    let dx = (box_.min().x() - point.x()).max(0);
+    let dy = (box_.min().y() - point.y()).max(0);
+    let ex = (point.x() - box_.max().x()).max(0);
+    let ey = (point.y() - box_.max().y()).max(0);
+    let gap = (dx.max(ex) as f64).powi(2) + (dy.max(ey) as f64).powi(2);
+    if gap != 0.0 {
+        return (false, gap);
+    }
+    let centre = box_.center();
+    let cx = (centre.x() - point.x()) as f64;
+    let cy = (centre.y() - point.y()) as f64;
+    (true, cx * cx + cy * cy)
+}
+
+struct Search<'a> {
+    last: &'a mut Option<Hit>,
+    nearest: Option<Hit>,
+    distance: f64,
+}
+
 impl<'a> Locator<'a> {
-    pub(super) fn new(traversal: &'a PreparedPostClassicTraversal) -> Self {
+    pub(super) fn new(
+        traversal: &'a PreparedPostClassicTraversal,
+    ) -> Result<Self, crate::SliceError> {
         let scale = traversal.scale;
         let margin = scale.checked_scale(1.0).unwrap_or(0);
         let mut objects = Vec::new();
@@ -99,34 +146,22 @@ impl<'a> Locator<'a> {
             let slices: Vec<&[ExPolygon]> = (0..physical_layers.len())
                 .map(|index| print_object.slices(index).unwrap_or_default())
                 .collect();
-            let (bodies_count, bodies) = if assembly {
-                match connected_bodies(&slices) {
-                    Ok((bodies, count)) if count >= 2 => (count, bodies),
-                    Ok(_) => (0, vec![Vec::new(); physical_layers.len()]),
-                    Err(_) => (0, vec![Vec::new(); physical_layers.len()]),
-                }
-            } else {
-                (0, vec![Vec::new(); physical_layers.len()])
-            };
+            let (bodies_count, bodies) = object_bodies(assembly, &slices, physical_layers.len())?;
             let mut layers = Vec::with_capacity(physical_layers.len());
-            let mut bounds: Option<BoundingBox> = None;
             for (index, layer) in physical_layers.iter().enumerate() {
                 let islands = IslandLocator::new(slices[index], margin, bodies_count > 0);
-                for &island_box in islands.boxes() {
-                    merge_bounds(&mut bounds, island_box);
-                }
                 layers.push(Layer {
                     z: layer.print_z,
                     islands,
                 });
             }
-            let base_box =
-                bounds.unwrap_or_else(|| BoundingBox::new(Point::new(0, 0), Point::new(0, 0)));
+            let base_box = layer_bounds(&layers)
+                .unwrap_or_else(|| BoundingBox::new(Point::new(0, 0), Point::new(0, 0)));
             let center = centering::center(model, group, scale)
                 .expect("sliced object retains its raw center");
             let first_instance = instances.len() as i32;
             let first_body = bodies_total;
-            for (local, &member) in group.instance_indices.iter().enumerate() {
+            for &member in &group.instance_indices {
                 let instance = &model.instances()[member];
                 let shift = super::footprint::instance_shift(instance, center, scale);
                 let footprint = BoundingBox::new(
@@ -139,7 +174,6 @@ impl<'a> Locator<'a> {
                         base_box.max().y() + shift.y(),
                     ),
                 );
-                let _ = local;
                 instances.push(Instance {
                     shift,
                     footprint,
@@ -164,11 +198,11 @@ impl<'a> Locator<'a> {
             instances[index].crowded = (0..instances.len())
                 .any(|other| other != index && footprint.overlap(instances[other].footprint));
         }
-        Self {
+        Ok(Self {
             objects,
             instances,
             scale,
-        }
+        })
     }
 
     pub(super) fn masses(&self) -> Vec<ObjectMass> {
@@ -198,6 +232,65 @@ impl<'a> Locator<'a> {
         }
     }
 
+    fn support_location(&self, point: Point) -> MassLocation {
+        let mut found = -1;
+        let mut inside = false;
+        let mut best = f64::MAX;
+        for (index, instance) in self.instances.iter().enumerate() {
+            let (in_box, distance) = support_metrics(instance.footprint, point);
+            if (in_box && !inside) || (in_box == inside && distance < best) {
+                found = index as i32;
+                inside = in_box;
+                best = distance;
+            }
+        }
+        MassLocation {
+            object: found,
+            body: -1,
+        }
+    }
+
+    fn find_in_object(
+        &self,
+        object_index: usize,
+        above: usize,
+        point_2d: Point,
+        search: &mut Search<'_>,
+    ) -> Option<MassLocation> {
+        let object = &self.objects[object_index];
+        for instance in 0..object.instances_len {
+            let crowded = self.instances[object.first_instance as usize + instance].crowded;
+            let local = Point::new(
+                point_2d.x()
+                    - self.instances[object.first_instance as usize + instance]
+                        .shift
+                        .x(),
+                point_2d.y()
+                    - self.instances[object.first_instance as usize + instance]
+                        .shift
+                        .y(),
+            );
+            let (island, gap) = object.layers[above].islands.find(local, crowded);
+            if island < 0 {
+                continue;
+            }
+            let hit = Hit {
+                object: object_index,
+                instance,
+                layer: above,
+                island: island as usize,
+            };
+            if gap == 0.0 || !crowded {
+                return Some(self.location(hit, search.last));
+            }
+            if gap < search.distance {
+                search.distance = gap;
+                search.nearest = Some(hit);
+            }
+        }
+        None
+    }
+
     pub(super) fn locate(
         &self,
         point: [f64; 3],
@@ -212,87 +305,43 @@ impl<'a> Locator<'a> {
         };
         let point_2d = Point::new(x, y);
         if support {
-            let mut found = -1;
-            let mut inside = false;
-            let mut best = f64::MAX;
-            for (index, instance) in self.instances.iter().enumerate() {
-                let box_ = instance.footprint;
-                let dx = (box_.min().x() - point_2d.x()).max(0);
-                let dy = (box_.min().y() - point_2d.y()).max(0);
-                let ex = (point_2d.x() - box_.max().x()).max(0);
-                let ey = (point_2d.y() - box_.max().y()).max(0);
-                let gap = (dx.max(ex) as f64).powi(2) + (dy.max(ey) as f64).powi(2);
-                let in_box = gap == 0.0;
-                let centre = box_.center();
-                let distance = if in_box {
-                    let cx = (centre.x() - point_2d.x()) as f64;
-                    let cy = (centre.y() - point_2d.y()) as f64;
-                    cx * cx + cy * cy
-                } else {
-                    gap
-                };
-                if (in_box && !inside) || (in_box == inside && distance < best) {
-                    found = index as i32;
-                    inside = in_box;
-                    best = distance;
-                }
-            }
-            return MassLocation {
-                object: found,
-                body: -1,
-            };
+            return self.support_location(point_2d);
         }
         let z = point[2] - Z_TOLERANCE;
-        let local = |object: &Object<'_>, instance: usize| {
-            let instance = &self.instances[object.first_instance as usize + instance];
-            Point::new(
-                point_2d.x() - instance.shift.x(),
-                point_2d.y() - instance.shift.y(),
-            )
-        };
         if let Some(previous) = *last {
             let object = &self.objects[previous.object];
-            if !(object.layers[previous.layer].z < z)
+            let instance = &self.instances[object.first_instance as usize + previous.instance];
+            let local = Point::new(
+                point_2d.x() - instance.shift.x(),
+                point_2d.y() - instance.shift.y(),
+            );
+            if at_or_above(object.layers[previous.layer].z, z)
                 && (previous.layer == 0 || object.layers[previous.layer - 1].z < z)
                 && object.layers[previous.layer].islands.holds(
                     previous.island,
-                    local(object, previous.instance),
-                    self.instances[object.first_instance as usize + previous.instance].crowded,
+                    local,
+                    instance.crowded,
                 )
             {
                 return self.location(previous, last);
             }
         }
-        let mut nearest = None;
-        let mut distance = f64::MAX;
+        let mut search = Search {
+            last,
+            nearest: None,
+            distance: f64::MAX,
+        };
         for (object_index, object) in self.objects.iter().enumerate() {
             let above = object.layers.partition_point(|layer| layer.z < z);
             if above == object.layers.len() {
                 continue;
             }
-            for instance in 0..object.instances_len {
-                let crowded = self.instances[object.first_instance as usize + instance].crowded;
-                let (island, gap) = object.layers[above]
-                    .islands
-                    .find(local(object, instance), crowded);
-                if island < 0 {
-                    continue;
-                }
-                let hit = Hit {
-                    object: object_index,
-                    instance,
-                    layer: above,
-                    island: island as usize,
-                };
-                if gap == 0.0 || !crowded {
-                    return self.location(hit, last);
-                }
-                if gap < distance {
-                    distance = gap;
-                    nearest = Some(hit);
-                }
+            if let Some(found) = self.find_in_object(object_index, above, point_2d, &mut search) {
+                return found;
             }
         }
-        nearest.map_or_else(MassLocation::default, |hit| self.location(hit, last))
+        search
+            .nearest
+            .map_or_else(MassLocation::default, |hit| self.location(hit, search.last))
     }
 }

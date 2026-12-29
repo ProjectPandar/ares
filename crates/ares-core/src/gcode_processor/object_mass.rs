@@ -63,15 +63,15 @@ impl Default for MassBox {
 
 impl MassBox {
     pub fn merge_point(&mut self, point: [f64; 3]) {
-        if self.defined {
-            for axis in 0..3 {
-                self.min[axis] = self.min[axis].min(point[axis]);
-                self.max[axis] = self.max[axis].max(point[axis]);
-            }
-        } else {
+        if !self.defined {
             self.min = point;
             self.max = point;
             self.defined = true;
+            return;
+        }
+        for ((min, max), value) in self.min.iter_mut().zip(&mut self.max).zip(point) {
+            *min = min.min(value);
+            *max = max.max(value);
         }
     }
 
@@ -79,20 +79,26 @@ impl MassBox {
         if !other.defined {
             return;
         }
-        if self.defined {
-            for axis in 0..3 {
-                self.min[axis] = self.min[axis].min(other.min[axis]);
-                self.max[axis] = self.max[axis].max(other.max[axis]);
-            }
-        } else {
+        if !self.defined {
             *self = *other;
+            return;
+        }
+        for (((min, max), other_min), other_max) in self
+            .min
+            .iter_mut()
+            .zip(&mut self.max)
+            .zip(other.min)
+            .zip(other.max)
+        {
+            *min = min.min(other_min);
+            *max = max.max(other_max);
         }
     }
 
     pub fn translate(&mut self, translation: [f64; 3]) {
-        for axis in 0..3 {
-            self.min[axis] += translation[axis];
-            self.max[axis] += translation[axis];
+        for ((min, max), value) in self.min.iter_mut().zip(&mut self.max).zip(translation) {
+            *min += value;
+            *max += value;
         }
     }
 }
@@ -184,25 +190,12 @@ impl ObjectMass {
         for sum in &mut self.printed_up_to_layer {
             let moment = mul_vec3(linear, sum.moment);
             let rotated = mul_mat3(mul_mat3(linear, sum.second_moments()), transpose);
-            let mut first_outer = [[0.0; 3]; 3];
-            let mut second_outer = [[0.0; 3]; 3];
-            let mut scaled_outer = [[0.0; 3]; 3];
-            for row in 0..3 {
-                for column in 0..3 {
-                    first_outer[row][column] = moment[row] * translation[column];
-                    second_outer[row][column] = translation[row] * moment[column];
-                    scaled_outer[row][column] = (sum.mass * translation[row]) * translation[column];
-                }
-            }
-            let mut moments = [[0.0; 3]; 3];
-            for row in 0..3 {
-                for column in 0..3 {
-                    moments[row][column] = ((rotated[row][column] + first_outer[row][column])
-                        + second_outer[row][column])
-                        + scaled_outer[row][column];
-                }
-            }
-            sum.set_second_moments(moments);
+            sum.set_second_moments(transformed_second_moments(
+                rotated,
+                moment,
+                translation,
+                sum.mass,
+            ));
             sum.moment = [
                 moment[0] + sum.mass * translation[0],
                 moment[1] + sum.mass * translation[1],
@@ -214,6 +207,27 @@ impl ObjectMass {
             self.bounds.translate(translation);
         }
     }
+}
+
+fn transformed_second_moments(
+    rotated: [[f64; 3]; 3],
+    moment: [f64; 3],
+    translation: [f64; 3],
+    mass: f64,
+) -> [[f64; 3]; 3] {
+    let first_outer: [[f64; 3]; 3] =
+        std::array::from_fn(|row| std::array::from_fn(|column| moment[row] * translation[column]));
+    let second_outer: [[f64; 3]; 3] =
+        std::array::from_fn(|row| std::array::from_fn(|column| translation[row] * moment[column]));
+    let scaled_outer: [[f64; 3]; 3] = std::array::from_fn(|row| {
+        std::array::from_fn(|column| (mass * translation[row]) * translation[column])
+    });
+    std::array::from_fn(|row| {
+        std::array::from_fn(|column| {
+            ((rotated[row][column] + first_outer[row][column]) + second_outer[row][column])
+                + scaled_outer[row][column]
+        })
+    })
 }
 
 fn transpose3(matrix: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
@@ -229,7 +243,7 @@ fn mul_mat3(left: [[f64; 3]; 3], right: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
     })
 }
 
-fn mul_vec3(matrix: [[f64; 3]; 3], vector: [f64; 3]) -> [f64; 3] {
+pub(crate) fn mul_vec3(matrix: [[f64; 3]; 3], vector: [f64; 3]) -> [f64; 3] {
     std::array::from_fn(|row| {
         (matrix[row][0] * vector[0] + matrix[row][1] * vector[1]) + matrix[row][2] * vector[2]
     })
