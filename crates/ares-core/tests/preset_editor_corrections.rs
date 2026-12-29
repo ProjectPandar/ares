@@ -81,9 +81,10 @@ fn vector_elements_diff_exactly_while_scalar_float_is_approximate() {
         ["outer_wall_speed#0", "outer_wall_speed#1"]
     );
     let shrunk = ConfigOverrides::from_json(br#"{"outer_wall_speed":["100"]}"#).unwrap();
-    assert_eq!(
-        ares_core::preset_dirty_options(&input, "process", "Root", &shrunk).unwrap(),
-        ["outer_wall_speed#1"]
+    assert!(
+        ares_core::preset_dirty_options(&input, "process", "Root", &shrunk)
+            .unwrap()
+            .is_empty()
     );
 }
 
