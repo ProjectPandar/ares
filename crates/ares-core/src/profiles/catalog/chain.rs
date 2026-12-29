@@ -28,6 +28,23 @@ fn system_alias_matches(document: &ProfileDocument, name: &str) -> bool {
     }
 }
 
+fn filament_installed(
+    document: &ProfileDocument,
+    context: Option<&super::super::project_selection::PresetNameContext>,
+) -> bool {
+    let Some(context) = context else {
+        return false;
+    };
+    let renamed = document
+        .fields
+        .get("renamed_from")
+        .and_then(|value| value.token())
+        .unwrap_or_default();
+    context.installed.iter().any(|installed| {
+        installed == &document.name || renamed.split(';').any(|name| name == installed)
+    })
+}
+
 impl Catalog {
     /// SavePresetDialog.cpp:202-293: names and system aliases are reserved,
     /// even if absent from the current printer's compatibility list.
@@ -106,22 +123,7 @@ impl Catalog {
             let system = record.scope != Scope::User;
             let visible = match kind {
                 ProfileKind::Machine => !system,
-                ProfileKind::Filament => {
-                    !system
-                        || context.is_some_and(|context| {
-                            context.installed.iter().any(|installed| {
-                                installed == &record.document.name
-                                    || record
-                                        .document
-                                        .fields
-                                        .get("renamed_from")
-                                        .and_then(|value| value.token())
-                                        .is_some_and(|names| {
-                                            names.split(';').any(|name| name == installed)
-                                        })
-                            })
-                        })
-                }
+                ProfileKind::Filament => !system || filament_installed(&record.document, context),
                 ProfileKind::Process => true,
             };
             let compatible = crate::profiles::compatible::preset_compatible(

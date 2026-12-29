@@ -234,8 +234,7 @@ pub(super) fn require_valid_name(
     spec: &super::preset_editor::Spec,
     name: &str,
     selected: &str,
-    overwrite: bool,
-    context: Option<&PresetNameContext>,
+    (overwrite, context): (bool, Option<&PresetNameContext>),
 ) -> Result<PresetNameCheck, SliceError> {
     let check = check_name(loaded, spec, name, Some(selected), context);
     match check.status {

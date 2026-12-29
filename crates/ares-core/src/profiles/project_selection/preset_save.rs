@@ -167,8 +167,7 @@ pub fn preset_save_as_with_options(
         &spec,
         name,
         source,
-        options.overwrite,
-        Some(&context),
+        (options.overwrite, Some(&context)),
     )?;
     let collection = loaded.collection(spec.kind)?;
     let selected = selected(collection, &spec, source)?;

@@ -10,7 +10,6 @@ mod preset_name;
 mod preset_save;
 mod preset_temperature;
 mod preset_transfer;
-mod preset_value_text;
 mod project_options;
 mod project_presets;
 pub use preset_editor::{
@@ -31,7 +30,7 @@ pub use preset_transfer::{
     ProjectPresetPrompt, SAVE_PRESET_CHOICE_KEY, SAVE_PROJECT_CHOICE_KEY, TransferTarget,
     UnsavedAction, UnsavedLeave, preset_change_rows, preset_keep_config, preset_saved_config,
     preset_transfer, project_preset_prompt, remembered_preset_action, save_needs_name_dialog,
-    transfer_missing, unsaved_header,
+    unsaved_header,
 };
 pub(crate) use project_presets::project_embedded_presets;
 mod typed;

@@ -27,16 +27,13 @@ fn dirty_rows_have_old_new_values_and_hide_searchless_keys() {
         &edits,
     )
     .unwrap();
-    assert_eq!(
-        rows.iter()
-            .map(|row| (
-                row.key.as_str(),
-                row.old_value.as_str(),
-                row.new_value.as_str()
-            ))
-            .collect::<Vec<_>>(),
-        [("layer_height", "0.2", "0.3"), ("wall_loops", "2", "4")]
-    );
+    let rows = serde_json::to_value(&rows).unwrap();
+    assert_eq!(rows[0]["key"], "layer_height");
+    assert_eq!(rows[0]["old"], "0.2");
+    assert_eq!(rows[0]["new"], "0.3");
+    assert_eq!(rows[1]["key"], "wall_loops");
+    assert_eq!(rows[1]["old"], "2");
+    assert_eq!(rows[1]["new"], "4");
 }
 
 #[test]
@@ -170,7 +167,7 @@ fn project_and_remembered_choices_follow_the_source_masks() {
     let saved = ares_core::project_preset_prompt(UnsavedLeave::NewProject, true).unwrap();
     assert_eq!(
         saved.header,
-        "You have previously modified your settings.\nYou can save or discard the preset values you have modified."
+        "You have previously modified your settings.\nYou can discard the preset values you have modified, or choose to transfer the modified values to the new project"
     );
     assert_eq!(
         saved.actions,
@@ -216,22 +213,6 @@ fn project_and_remembered_choices_follow_the_source_masks() {
         ares_core::unsaved_header("", false),
         "You have previously modified your settings.\nYou can save or discard the preset values you have modified."
     );
-    assert_eq!(
-        ares_core::transfer_missing(ares_core::ProfileKind::Filament, true, false, false),
-        Some("type_changed")
-    );
-    assert_eq!(
-        ares_core::transfer_missing(ares_core::ProfileKind::Machine, true, true, true),
-        Some("no_transfer")
-    );
-    assert_eq!(
-        ares_core::transfer_missing(ares_core::ProfileKind::Process, false, true, false),
-        Some("no_target")
-    );
-    assert_eq!(
-        ares_core::transfer_missing(ares_core::ProfileKind::Process, true, true, false),
-        None
-    );
     let info = |system, default, from_bundle| ares_core::PresetInfo {
         system,
         project_embedded: false,
@@ -272,7 +253,9 @@ fn printer_switch_compares_variant_lists_and_drops_entrywise_vector_rows() {
     assert!(result.no_transfer_variant);
     assert_eq!(result.dropped_variant_options, ["outer_wall_speed#1"]);
     let target = serde_json::to_value(&result.config).unwrap();
-    assert_eq!(target["outer_wall_speed"], json!(["100"]));
+    let before =
+        serde_json::to_value(ares_core::preset_config(&input, "process", "P2").unwrap()).unwrap();
+    assert_eq!(target["outer_wall_speed"], before["outer_wall_speed"]);
 }
 
 #[test]

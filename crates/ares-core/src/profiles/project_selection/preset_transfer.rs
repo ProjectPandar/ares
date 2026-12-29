@@ -22,8 +22,8 @@ pub const NO_TRANSFER_VARIANT_MESSAGE: &str = "Switching to a printer with diffe
 #[derive(Clone, Debug, Serialize)]
 pub struct PresetChangeRow {
     pub key: String,
-    pub old_value: String,
-    pub new_value: String,
+    pub(crate) old: Option<RawConfigValue>,
+    pub(crate) new: Option<RawConfigValue>,
 }
 
 pub struct TransferTarget<'a> {
@@ -37,7 +37,6 @@ pub struct TransferTarget<'a> {
 pub struct PresetTransfer {
     pub rows: Vec<PresetChangeRow>,
     pub transferable: bool,
-    pub nameable: bool,
     pub no_transfer_variant: bool,
     pub dropped_variant_options: Vec<String>,
     pub config: PresetConfig,
@@ -50,11 +49,6 @@ fn pure_key(key: &str) -> &str {
 fn index_of(key: &str) -> Option<usize> {
     key.split_once('#')
         .and_then(|(_, index)| index.parse().ok())
-}
-
-fn render(key: &str, value: Option<&RawConfigValue>, index: Option<usize>) -> String {
-    let indexed = index.map(|index| format!("{key}#{index}"));
-    super::preset_value_text::get_string_value(indexed.as_deref().unwrap_or(key), value)
 }
 
 fn edited_config(
@@ -83,9 +77,10 @@ fn rows_of(
         .map(|key| {
             let base = pure_key(&key);
             let index = index_of(&key);
+            let _ = (base, index);
             PresetChangeRow {
-                old_value: render(base, original.0.get(base), index),
-                new_value: render(base, edited.0.get(base), index),
+                old: original.0.get(base).cloned(),
+                new: edited.0.get(base).cloned(),
                 key,
             }
         })
@@ -99,8 +94,8 @@ fn rows_of(
     {
         rows.push(PresetChangeRow {
             key: "extruders_count".to_owned(),
-            old_value: old.to_string(),
-            new_value: new.to_string(),
+            old: Some(RawConfigValue::Text(old.to_string())),
+            new: Some(RawConfigValue::Text(new.to_string())),
         });
     }
     Ok(rows)
@@ -143,7 +138,7 @@ fn set_value(
             let Some(RawConfigValue::List(values)) = config.0.get_mut(base) else {
                 return Ok(());
             };
-            let Some(RawConfigValue::List(source)) = Some(edited) else {
+            let RawConfigValue::List(source) = edited else {
                 return Ok(());
             };
             if !source.is_empty() {
@@ -186,7 +181,6 @@ pub fn preset_transfer(
         .cloned()
         .unwrap_or_default();
     let type_mismatch = kind.kind == crate::ProfileKind::Filament && source_type != target_type;
-    let nameable = destination.name != source.name;
     // Tab.cpp:7603-7604: the printer tab never transfers its own dirty preset.
     let transferable = !type_mismatch && kind.kind != crate::ProfileKind::Machine;
     let printer_variants = |name: Option<&str>| -> Option<Vec<String>> {
@@ -240,7 +234,6 @@ pub fn preset_transfer(
     Ok(PresetTransfer {
         rows,
         transferable,
-        nameable,
         no_transfer_variant,
         dropped_variant_options,
         config,
@@ -397,33 +390,15 @@ pub fn remembered_preset_action(
     (allowed && !(action == UnsavedAction::Save)).then_some(action)
 }
 
-/// `Tab::may_discard_current_dirty_preset`: Transfer availability.
-pub fn transfer_missing(
-    kind: crate::ProfileKind,
-    target_exists: bool,
-    filament_type_matches: bool,
-    own_printer: bool,
-) -> Option<&'static str> {
-    if !target_exists {
-        return Some("no_target");
-    }
-    if kind == crate::ProfileKind::Machine && own_printer {
-        return Some("no_transfer");
-    }
-    if kind == crate::ProfileKind::Filament && !filament_type_matches {
-        return Some("type_changed");
-    }
-    None
-}
-
 /// Save opens another name dialog only for system, default or bundle presets;
 /// user and project presets overwrite their own name directly (`Tab.cpp:8270-8310`).
 pub fn save_needs_name_dialog(info: &super::PresetInfo) -> bool {
     info.system || info.default || info.from_bundle
 }
 
-/// Keep selected changes for a new project (`GUI_App.cpp:9451-9484`): only unindexed whole
-/// vectors transfer and `extruders_count` changes the number of extruders.
+/// Keep selected changes for a new project (`GUI_App.cpp:9440-9483`): all rows ticked leaves
+/// the edited config; otherwise start from the saved preset, cut `#index` off kept keys and
+/// apply the whole value, resizing printer extruders when `extruders_count` is kept.
 pub fn preset_keep_config(
     catalog_json: &str,
     source: PresetRef<'_>,
@@ -432,29 +407,56 @@ pub fn preset_keep_config(
 ) -> Result<PresetConfig, SliceError> {
     let (original, edited) = edited_config(catalog_json, source, overrides)?;
     let rows = rows_of(&original, &edited)?;
-    let mut config = PresetConfig::defaults(spec(source.kind)?.kind)?;
-    for row in rows {
-        let selected = selected_keys.map_or(true, |keys| keys.iter().any(|key| key == &row.key));
-        if !selected || row.key.contains('#') {
+    let ticked = |row: &PresetChangeRow| {
+        selected_keys.is_none_or(|keys| keys.iter().any(|key| key == &row.key))
+    };
+    if rows.iter().all(ticked) {
+        return Ok(edited);
+    }
+    let mut config = original.clone();
+    let keep_extruders = rows
+        .iter()
+        .any(|row| row.key == "extruders_count" && ticked(row));
+    if keep_extruders {
+        let count = variant_count(edited.0.get("nozzle_diameter"));
+        resize_printer_extruders(&mut config, count)?;
+    }
+    for row in &rows {
+        if !ticked(row) || row.key == "extruders_count" {
             continue;
         }
-        if row.key == "extruders_count" {
-            let count: usize = row.new_value.parse().unwrap_or(1);
-            if let Some(RawConfigValue::List(diameters)) = edited.0.get("nozzle_diameter") {
-                let value = diameters
-                    .last()
-                    .cloned()
-                    .unwrap_or(RawConfigValue::Text("0.4".to_owned()));
-                config.0.insert(
-                    "nozzle_diameter".to_owned(),
-                    RawConfigValue::List(vec![value; count.max(1)]),
-                );
-            }
-            continue;
-        }
-        if let Some(value) = edited.0.get(&row.key) {
-            config.0.insert(row.key, value.clone());
+        let key = pure_key(&row.key);
+        if let Some(value) = edited.0.get(key) {
+            config.0.insert(key.to_owned(), value.clone());
         }
     }
     Ok(config)
+}
+
+fn resize_printer_extruders(config: &mut PresetConfig, count: usize) -> Result<(), SliceError> {
+    use crate::options::{json_deserialize, registry};
+    let value = serde_json::to_value(&config.0)
+        .map_err(|error| SliceError::InvalidInput(error.to_string()))?;
+    let raw_value: RawConfigValue = serde_json::from_value(value)
+        .map_err(|error| SliceError::InvalidInput(error.to_string()))?;
+    let mut options = json_deserialize::deserialize_preset_config::<crate::SliceOptions>(raw_value)
+        .map_err(SliceError::InvalidInput)?;
+    options.set_num_extruders(count)?;
+    for key in registry::extruder_option_keys()
+        .iter()
+        .copied()
+        .chain(registry::printer_options_with_variant_2().iter().copied())
+        .chain([
+            "extruder_variant_list",
+            "printer_extruder_id",
+            "printer_extruder_variant",
+        ])
+    {
+        if let Some(value) = options.values().get(key) {
+            let raw = serde_json::from_value(value.clone())
+                .map_err(|error| SliceError::InvalidInput(error.to_string()))?;
+            config.0.insert(key.to_owned(), raw);
+        }
+    }
+    Ok(())
 }
