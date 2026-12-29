@@ -105,7 +105,10 @@ pub(in crate::project_slice::gcode_emit) fn prepare(
             support_filaments: &support_filaments,
         };
         let mut wiping = WipingExtrusions::new(&layer);
-        let position = (tools.print_z as f32, tools.wipe_tower_layer_height as f32);
+        let position = (
+            tools.wipe_tower_print_z as f32,
+            tools.wipe_tower_layer_height as f32,
+        );
         plan.add(position, (current, current), 0.0, &filaments);
         for &next in &tools.extruders {
             if next == current && !(index == 0 && next == primed_tool) {
