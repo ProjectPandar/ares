@@ -171,3 +171,5 @@ One stored value: top-level `StoredConfig.useInches` (`persistence.ts`), the key
 - `GLGizmoMeasure` / Assemble (`GLGizmoMeasure.cpp:1271-1274,2151-2152,2257`; W38 branches): measured distances and units through the same stored key.
 - `GCodeViewer` (`GCodeViewer.cpp:3484,3571-3572,4089,4358-4388,4501-4502,5544`): legend/estimation filament lengths in inches and weights in oz, role usage, travel distances, ColorPrint legend, Statistics of All Plates; wired in browser legend and `all_plates_stats`.
 - Also in upstream: `GLGizmoEmboss`/`GLGizmoSVG` (not present in this browser base), Plater object info tooltip (`Plater.cpp:23792`), SelectMachine/Send pages (cloud pages).
+
+`Load Geometry Only` in the browser currently replaces the scene instead of adding the geometry to the current plate; upstream `Plater::open_3mf_file` takes an `"Import Object"` snapshot and calls `load_files(..., LoadModel)` (`Plater.cpp:19026-19029`). That gap is closed by W45/TODO 684 (Add Models), not by this preference.
