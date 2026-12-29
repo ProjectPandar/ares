@@ -145,3 +145,66 @@ fn saved_directory_custom_gcode_entry_is_ignored_like_native() {
         &["--export-3mf", "o.3mf", "in/p.3mf"],
     );
 }
+
+#[test]
+fn plain_3mf_root_cover_relationships_seed_thumbnail_metadata() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let fixture = fs::read(parity_fixture("export-stl-plain-raw/plain.3mf")).unwrap();
+    let mutated = rewrite_zip(&fixture, |name, data| {
+        if name != "_rels/.rels" {
+            return (name.to_owned(), data);
+        }
+        let text = String::from_utf8(data).unwrap();
+        let rels = concat!(
+            "<Relationship Target=\"/Metadata/plate_1.png\" Id=\"rel2\" ",
+            "Type=\"http://schemas.bambulab.com/package/2021/cover-thumbnail-middle\"/>",
+            "<Relationship Target=\"/Metadata/plate_1_small.png\" Id=\"rel3\" ",
+            "Type=\"http://schemas.bambulab.com/package/2021/cover-thumbnail-small\"/>",
+        );
+        (
+            name.to_owned(),
+            text.replace("</Relationships>", &format!("{rels}</Relationships>"))
+                .into_bytes(),
+        )
+    });
+    compare_export_3mf(
+        &runner,
+        "plain-cover-metadata",
+        &mutated,
+        &["--export-3mf", "o.3mf", "in/p.3mf"],
+    );
+    let (_tmp, n, a) = pair_dirs("plain-cover-metadata-assert");
+    write_pair(&n, &a, &mutated);
+    let args = ["--export-3mf", "o.3mf", "in/p.3mf"];
+    let _ = run_native(&runner, &n, &args);
+    let _ = run_ares(&a, None, &args);
+    let model = archive_members(&a.join("out/o.3mf"))
+        .into_iter()
+        .find(|(name, _)| name == "3D/3dmodel.model")
+        .unwrap()
+        .1;
+    let model = String::from_utf8(model).unwrap();
+    assert!(model.contains("Thumbnail_Middle"));
+    assert!(model.contains("Thumbnail_Small"));
+}
+
+fn component_transform_fixture(token: &str) -> Vec<u8> {
+    let fixture = fs::read(parity_fixture("validation/bbl-toolchange-boundary.3mf")).unwrap();
+    rewrite_zip(&fixture, |name, data| {
+        if name != "3D/3dmodel.model" {
+            return (name.to_owned(), data);
+        }
+        let text = String::from_utf8(data).unwrap();
+        let start = text.find("<component ").unwrap();
+        let transform = text[start..].find("transform=\"").unwrap() + start + 11;
+        let end = text[transform..].find('"').unwrap() + transform;
+        let mut tokens: Vec<&str> = text[transform..end].split(' ').collect();
+        tokens[0] = token;
+        (
+            name.to_owned(),
+            format!("{}{}{}", &text[..transform], tokens.join(" "), &text[end..]).into_bytes(),
+        )
+    })
+}
