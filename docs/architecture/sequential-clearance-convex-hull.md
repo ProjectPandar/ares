@@ -67,3 +67,17 @@ other at (131.45,100) rotated 30 degrees, non-uniformly scaled (1.3, 0.7) and
 sheared (0.8). Native accepts (exit 0); the old full-matrix/world-offset frame
 refused with exit 193 and `cube10.stl is too close to others, and collisions
 may be caused.`.
+
+
+## Additional route checks
+
+The same three `arrange-hull` projects were checked on `--slice 1`
+(`compare_case` covers the raw projects) and on bare `--arrange 1` /
+`--repetitions 2` without a slicing action. In the latter case both engines
+take the no-action GUI fallback (`OrcaSlicer.cpp:1523`): the CLI now prints
+`Neither DISPLAY nor a Wayland socket found, GUI mode not available.` on
+stderr, matching Native's exit 1 and stderr bytes. `--inspect-mesh` returns
+exit 0 and the same JSON summary shape; its only differences on these
+degenerate meshes are the temporary input path in `sources`, Native's Qhull
+stderr prefix, and a one-ULP facet-center rounding in
+`duplicate-original.3mf`.
