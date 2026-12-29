@@ -177,17 +177,18 @@ fn place_cube(
             let mut xml = String::new();
             member.read_to_string(&mut xml).unwrap();
             let (resources, build) = xml.split_once("<build").unwrap();
-            let transform = "transform=\"1 0 0 0 1 0 0 0 1 0 0 5\"";
-            assert_eq!(build.matches(transform).count(), 1);
+            // 2.5.5's exporter places the stock cube at its profile position;
+            // replace that build-item transform with the test placement.
+            let marker = "transform=\"";
+            assert_eq!(build.matches(marker).count(), 1);
+            let start = build.find(marker).unwrap();
+            let value_start = start + marker.len();
+            let value_end = value_start + build[value_start..].find('"').unwrap();
+            let mut patched = build.to_owned();
+            patched.replace_range(value_start..value_end, build_transform);
             centered.write_all(resources.as_bytes()).unwrap();
             centered.write_all(b"<build").unwrap();
-            centered
-                .write_all(
-                    build
-                        .replace(transform, &format!("transform=\"{build_transform}\""))
-                        .as_bytes(),
-                )
-                .unwrap();
+            centered.write_all(patched.as_bytes()).unwrap();
         } else if member.name() == "Metadata/project_settings.config"
             && let Some((key, value)) = &setting
         {

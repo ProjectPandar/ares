@@ -8,6 +8,7 @@ use super::{STL_DIR, run_both, work_root};
 
 fn assert_support_count_precedes_validate_on_slice(
     prefix: &str,
+    expected_stderr: &str,
     process_set: &[(&str, Value)],
     filament1_set: &[(&str, Value)],
     filament2_set: &[(&str, Value)],
@@ -51,12 +52,16 @@ fn assert_support_count_precedes_validate_on_slice(
         fs::write(cwd.join("filament.json"), &fil1_bytes).unwrap();
         fs::write(cwd.join("filament2.json"), &fil2_bytes).unwrap();
     });
-    assert_eq!(native.code, Some(251), "native stderr:\n{}", native.stderr);
+    // 2.5.5 OrcaSlicer.cpp:3984-3987 pads the short support vector, so
+    // loaded-config validation refuses these process/filament values instead.
+    assert_eq!(native.code, Some(238), "native stderr:\n{}", native.stderr);
+    assert_eq!(native.stderr, expected_stderr);
     assert_eq!(
         ares.code, native.code,
         "exit code mismatch\nnative stderr:\n{}\nares stderr:\n{}",
         native.stderr, ares.stderr
     );
+    assert_eq!(ares.stderr, native.stderr);
     assert_eq!(
         ares.result_json, native.result_json,
         "result.json mismatch\nnative stderr:\n{}\nares stderr:\n{}",
@@ -68,6 +73,7 @@ fn assert_support_count_precedes_validate_on_slice(
 fn load_settings_slice_filament_support_count_precedes_layer_height_validate() {
     assert_support_count_precedes_validate_on_slice(
         "load-settings-order-lh0-",
+        "Param values in 3mf/config error: \nlayer_height: invalid value 0.000000\n",
         &[("layer_height", json!("0"))],
         &[],
         &[],
@@ -78,6 +84,7 @@ fn load_settings_slice_filament_support_count_precedes_layer_height_validate() {
 fn load_settings_slice_filament_support_count_precedes_flow_ratio_validate() {
     assert_support_count_precedes_validate_on_slice(
         "load-settings-order-flow0-",
+        "Param values in 3mf/config error: \nfilament_flow_ratio: invalid value 0.98,0\n",
         &[],
         &[("filament_flow_ratio", json!(["0.98"]))],
         &[("filament_flow_ratio", json!(["0"]))],

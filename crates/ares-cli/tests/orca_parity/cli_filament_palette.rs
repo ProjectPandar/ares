@@ -16,6 +16,10 @@ fn cli_filament_support_palette_mismatch_matches_native() {
     let Some(runner) = crate::runner::OrcaRunner::from_env().unwrap() else {
         return;
     };
+    assert_eq!(
+        crate::runner::EarlyExit::FilamentSupportPaletteMismatch.code(),
+        -5
+    );
     // 2.5.5 OrcaSlicer.cpp:3984-3987 pads filament_is_support to the project
     // filament count, so the two-colour override with one support flag slices.
     let artifacts = tempfile::Builder::new()

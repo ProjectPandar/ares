@@ -45,7 +45,7 @@ pub(super) async fn original_profile(case: &RangeCase<'_>) {
             &selection,
         );
         let path = |file: &str| directory.join(file).to_str().unwrap().to_owned();
-        let failure = stages::run(
+        let outcome = stages::run(
             runner.bin(),
             [
                 "--datadir".to_owned(),
@@ -62,17 +62,23 @@ pub(super) async fn original_profile(case: &RangeCase<'_>) {
             ],
             stages::Stage::Export,
             &directory,
-        )
-        .unwrap_err();
-        let captured = failure.captured.as_ref().unwrap();
-        assert_eq!(captured.code, Some(if cfg!(unix) { 238 } else { -18 }));
-        assert_eq!(
-            std::str::from_utf8(&captured.stderr).unwrap(),
-            expected_stderr,
-            "native diagnostic; evidence {directory:?}"
         );
-        assert!(!directory.join("native.3mf").exists());
-        json!({"code": captured.code, "stderr": expected_stderr, "evidence": failure.evidence})
+        if case.error_lines.is_empty() {
+            outcome.unwrap_or_else(|error| panic!("native accepted: {error:?}; {directory:?}"));
+            assert!(directory.join("native.3mf").is_file(), "{directory:?}");
+            json!({"code": 0})
+        } else {
+            let failure = outcome.unwrap_err();
+            let captured = failure.captured.as_ref().unwrap();
+            assert_eq!(captured.code, Some(if cfg!(unix) { 238 } else { -18 }));
+            assert_eq!(
+                std::str::from_utf8(&captured.stderr).unwrap(),
+                expected_stderr,
+                "native diagnostic; evidence {directory:?}"
+            );
+            assert!(!directory.join("native.3mf").exists());
+            json!({"code": captured.code, "stderr": expected_stderr, "evidence": failure.evidence})
+        }
     });
     let catalog_json = serde_json::to_string(&catalog).unwrap();
     let selection_json = serde_json::to_string(&selection).unwrap();
@@ -113,13 +119,25 @@ pub(super) async fn original_profile(case: &RangeCase<'_>) {
         }),
     );
     loaded.unwrap();
-    assert!(
-        matches!(validated, Err(SliceError::InvalidValuesInProject(text)) if text == case.error_lines),
-        "validated must surface the same key:text lines; evidence {directory:?}"
-    );
-    assert!(
-        matches!(sliced, Err(SliceError::InvalidValuesInProject(text)) if text == case.error_lines),
-        "sliced must surface the same key:text lines; evidence {directory:?}"
-    );
-    assert!(!directory.join("ares.gcode").exists());
+    if case.error_lines.is_empty() {
+        assert!(
+            validated.is_ok(),
+            "validated rejected: {validated:?}; {directory:?}"
+        );
+        assert!(
+            sliced.as_ref().is_ok_and(|gcode| !gcode.is_empty()),
+            "sliced rejected: {sliced:?}; {directory:?}"
+        );
+        assert!(directory.join("ares.gcode").is_file(), "{directory:?}");
+    } else {
+        assert!(
+            matches!(validated, Err(SliceError::InvalidValuesInProject(text)) if text == case.error_lines),
+            "validated must surface the same key:text lines; evidence {directory:?}"
+        );
+        assert!(
+            matches!(sliced, Err(SliceError::InvalidValuesInProject(text)) if text == case.error_lines),
+            "sliced must surface the same key:text lines; evidence {directory:?}"
+        );
+        assert!(!directory.join("ares.gcode").exists());
+    }
 }

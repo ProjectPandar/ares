@@ -97,7 +97,7 @@ fn generator_contract_validates_each_producer_and_exact_final_version() {
     let actual = format!("{ARES}G1 X1\n");
     compare(reference.as_bytes(), actual.as_bytes()).unwrap();
     for (header, expected_name, version) in [
-        (ORCA, "OrcaSlicer", "2.5.0"),
+        (ORCA, "OrcaSlicer", "2.5.5"),
         (ARES, "Ares", env!("CARGO_PKG_VERSION")),
     ] {
         let invalid = [

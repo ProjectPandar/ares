@@ -122,7 +122,7 @@ fn ender_3_v3_0_6_optimal_pla_matches_native() {
     compare(
         ("Creality", "Creality Ender-3 V3 0.6 nozzle"),
         (
-            "0.24mm Optimal @Creality Ender-3 V3",
+            "0.30mm Standard @Creality Ender-3 V3",
             "Generic PLA @Ender-3 V3-all",
         ),
     );
