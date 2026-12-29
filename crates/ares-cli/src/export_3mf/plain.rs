@@ -44,7 +44,6 @@ pub(super) fn export(
         args.project_actions.skip_modified_gcodes,
     )?;
     crate::downward::reject_stl_targets(&args.project_actions, report, warnings)?;
-    let count = model.objects().len() as u32;
     if let Some(selection) = args.selection
         && selection < 0
     {
@@ -102,6 +101,13 @@ pub(super) fn export(
     };
     let mut progress = pipe.begin_slice();
     let context = crate::progress_pipe::with_callback(context, &mut progress);
+    // OrcaSlicer.cpp:1767,5051-5066: BBL-family 3MFs disable auto-arrange unless forced.
+    let arranged = match args.arrange.core_mode() {
+        ares_core::CliArrangeMode::Disable => false,
+        ares_core::CliArrangeMode::Force => true,
+        ares_core::CliArrangeMode::Auto => !is_bbl_family,
+    };
+    let base_first_object_id = ares_core::print_object_id_for_project(model, arranged);
     let processed = project.slice_plain_3mf_for_export(
         LoadSettingsSliceRequest {
             filename,
@@ -169,17 +175,11 @@ pub(super) fn export(
         plate,
         args.diagnostics.debug_level() >= 4,
     )?;
-    // OrcaSlicer.cpp:1767,5051-5066: BBL-family 3MFs disable auto-arrange unless forced.
-    let arranged = match args.arrange.core_mode() {
-        ares_core::CliArrangeMode::Disable => false,
-        ares_core::CliArrangeMode::Force => true,
-        ares_core::CliArrangeMode::Auto => !is_bbl_family,
-    };
     let repair_offset = processed
         .archive
         .as_ref()
         .map_or(0, |archive| archive.repair_id_offset());
-    let first_object_id = ares_core::print_object_id(count, count, arranged) + repair_offset;
+    let first_object_id = base_first_object_id + repair_offset;
     Ok(ares_core::export_sliced_3mf(
         &[],
         filename,

@@ -72,7 +72,7 @@ pub use export::{
     export_imported_stl_models_3mf, export_imported_stl_models_3mf_with_arrange_options,
     export_imported_stl_models_3mf_with_custom_gcodes, export_project_3mf, export_saved_sliced_3mf,
     export_saved_sliced_3mf_with_gcode, export_sliced_3mf, print_object_id,
-    validate_stl_preset_stages,
+    print_object_id_for_project, validate_stl_preset_stages,
 };
 pub use export_stl::{
     SavedStlExportOptions, StlArrangeOptions, StlExport, export_project_stls,

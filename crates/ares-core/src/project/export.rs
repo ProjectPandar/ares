@@ -30,6 +30,7 @@ pub(crate) use scene::write as write_plater_project;
 pub use sliced::{
     CliSavedSlicedProject, SavedSlicedReplacement, export_saved_sliced_3mf,
     export_saved_sliced_3mf_with_gcode, export_sliced_3mf, print_object_id,
+    print_object_id_for_project,
 };
 pub use stl::{
     export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
