@@ -43,6 +43,10 @@ mod organic_support;
 mod plate_index;
 #[path = "print_validation/positive.rs"]
 mod positive;
+#[path = "print_validation/prime_tower_by_object_instances.rs"]
+mod prime_tower_by_object_instances;
+#[path = "print_validation/prime_tower_requirements.rs"]
+mod prime_tower_requirements;
 #[path = "print_validation/rejections.rs"]
 pub(crate) mod rejections;
 #[path = "print_validation/spiral_vase.rs"]

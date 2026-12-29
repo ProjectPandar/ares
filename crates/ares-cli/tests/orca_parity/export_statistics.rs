@@ -27,6 +27,11 @@ fn cli_export_statistics_write_failure_leaves_gcode() {
     compare(1, false, true);
 }
 
+#[path = "export_statistics/toolchanger_tower_cache.rs"]
+mod toolchanger_tower_cache;
+#[path = "export_statistics/tower_retraction_tracking.rs"]
+mod tower_retraction_tracking;
+
 fn compare(count: usize, project: bool, unwritable: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
