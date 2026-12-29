@@ -45,26 +45,22 @@ Slice C wires ObjectList keys, Preview sliders and painting tool setters, and se
 
 Slice D replaces the static shortcut list with the editor: pages Global/Prepare/Painting/Objects list/Preview, admissible rows only, Edit/Reset/Unbind, capture refusals and conflict questions, and the browser note from `shortcuts/browserKeys.ts`. Capture uses `chordFromEvent` (event.key then event.code fallback and numpad folding); the dispatcher is not consulted while a dialog is open. The Preferences dialog accepts the Control tab so fixed mouse-action rows can open it.
 
+Slice E takes menu labels and tooltips from the registry and wires the remaining keys of existing actions: Ctrl+S / Ctrl+Shift+S (Save Project / Save as, same browser download), N (Color Painting), D (Auto Drop), Ctrl+7 (current plate view) and Ctrl+Shift+G (Print plate, the browser Cloud send flow).
+
 ## Gap list
 
 - `NewProject` (`new_project`) — not wired in the browser yet.
-- `SaveProject` (`save_project`) — not wired in the browser yet.
-- `SaveProjectAs` (`save_project_as`) — not wired in the browser yet.
 - `Publish3mf` (`publish_3mf`) — not wired in the browser yet.
-- `PrintPlate` (`print_plate`) — not wired in the browser yet.
 - `PrintHostQueue` (`print_host_queue`) — not wired in the browser yet.
 - `SelectAll` (`select_all`) — not wired in the browser yet.
 - `SelectAllPlates` (`select_all_plates`) — not wired in the browser yet.
-- `ToggleAutoDrop` (`toggle_auto_drop`) — not wired in the browser yet.
 - `ReloadFromDisk` (`reload_from_disk`) — not wired in the browser yet.
 - `GizmoMeshBoolean` (`gizmo_mesh_boolean`) — not wired in the browser yet.
-- `GizmoMmuSegmentation` (`gizmo_mmu_segmentation`) — not wired in the browser yet.
 - `GizmoEmboss` (`gizmo_emboss`) — not wired in the browser yet.
 - `GizmoMeasure` (`gizmo_measure`) — not wired in the browser yet.
 - `GizmoAssembly` (`gizmo_assembly`) — not wired in the browser yet.
 - `GizmoDisplacement` (`gizmo_displacement`) — not wired in the browser yet.
 - `PaintToolHeightRange` (`paint_tool_height_range`) — awaits the height-range painting channel.
-- `ViewPlate` (`view_plate`) — not wired in the browser yet.
 - `Mouse3DSettings` (`mouse3d_settings`) — not wired in the browser yet.
 - `ShowLabels` (`show_labels`) — not wired in the browser yet.
 - `ShowCollisionVolumes` (`show_collision_volumes`) — not wired in the browser yet.
