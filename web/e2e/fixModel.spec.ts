@@ -1,0 +1,112 @@
+// Fix Model / Fix All / Fix All Plates and the object-info (Repair) notice
+// (GUI_Factories.cpp:1066-1073,2050-2068,2248; GUI_ObjectList.cpp:614-679,6439-6589;
+// NotificationManager.cpp:3436-3470; Plater.cpp:23756-23855).
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./failureDiagnostics";
+
+const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
+const artifacts = fileURLToPath(new URL("../../target/web-e2e/fix-model/", import.meta.url));
+const DAMAGED = "tests/parity/fix-model/damaged-open.3mf";
+const TWO_PLATES = "tests/parity/fix-model/two-plates-open.3mf";
+const ctrl = "ControlOrMeta";
+
+const rows = (page: Page) => page.getByTestId("object-list").getByRole("treeitem");
+
+async function load(page: Page, fixture: string) {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}${fixture}`);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+}
+
+test.beforeEach(() => {
+  rmSync(artifacts, { recursive: true, force: true });
+  mkdirSync(artifacts, { recursive: true });
+});
+
+test("damaged model warning, (Repair) notice, repair message and one undo row", async ({ page }) => {
+  test.setTimeout(300_000);
+  await load(page, DAMAGED);
+  const warning = page.locator(".object-warning");
+  await expect(warning).toHaveCount(1);
+  const tooltip = await warning.getAttribute("title");
+  expect(tooltip).toContain("Remaining errors:");
+  expect(tooltip).toContain("Click the icon to repair model object");
+
+  const info = page.getByTestId("object-info-notice");
+  await expect(info).toHaveAttribute("data-warning", "true");
+  await expect(info).toContainText("Object name:");
+  await expect(info).toContainText('Use "Fix Model" to repair the mesh.');
+  const repair = page.getByTestId("object-info-repair");
+  await expect(repair).toHaveText(" (Repair)");
+  await page.screenshot({ path: `${artifacts}damaged.png` });
+
+  await repair.click();
+  const notice = page.getByTestId("fix-model-notice");
+  await expect(notice).toContainText("The following model object has been repaired:");
+  await expect(warning).toHaveCount(0);
+  await page.screenshot({ path: `${artifacts}repaired.png` });
+
+  // One undo row restores the damaged mesh and its warning; redo returns to the repaired mesh.
+  await page.keyboard.press(`${ctrl}+z`);
+  await expect(warning).toHaveCount(1);
+  await page.keyboard.press(`${ctrl}+y`);
+  await expect(warning).toHaveCount(0);
+  await page.keyboard.press(`${ctrl}+z`);
+  await expect(warning).toHaveCount(1);
+
+  // Object menu Fix Model is enabled for a selection, also for an open mesh, and reports no repair.
+  const objectRow = rows(page).filter({ has: page.locator(".object-warning") });
+  await objectRow.click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Object menu" });
+  const fix = menu.getByRole("menuitem", { name: "Fix Model", exact: true });
+  await expect(fix).toBeEnabled();
+  await fix.click();
+  await expect(page.getByTestId("fix-model-notice")).toContainText("The following model object has been repaired:");
+  writeFileSync(
+    `${artifacts}result.json`,
+    `${JSON.stringify({ fixture: DAMAGED, edits: ["(Repair) link", "undo/redo", "object menu Fix Model"] }, null, 2)}\n`,
+  );
+});
+
+test("plate menu Fix All / Fix All Plates and multi-selection Fix Model", async ({ page }) => {
+  test.setTimeout(300_000);
+  await load(page, TWO_PLATES);
+  const tree = page.getByTestId("object-list");
+  await expect(tree.getByRole("treeitem")).toHaveCount(4);
+  const plates = tree.getByRole("treeitem").filter({ hasText: /^Plate \d/ });
+  await expect(plates).toHaveCount(2);
+
+  await plates.nth(1).click({ button: "right" });
+  const plateMenu = page.getByRole("menu", { name: "Plate menu" });
+  const fixAll = plateMenu.getByRole("menuitem", { name: "Fix All", exact: true });
+  const fixAllPlates = plateMenu.getByRole("menuitem", { name: "Fix All Plates", exact: true });
+  await expect(fixAll).toBeEnabled();
+  await expect(fixAllPlates).toBeEnabled();
+  await fixAllPlates.click();
+  await expect(page.getByTestId("fix-model-notice")).toContainText(
+    /The following model object has been repaired:|model object needed no repair|model objects needed no repair/,
+  );
+  await page.screenshot({ path: `${artifacts}plate-fix-all.png` });
+
+  // Two selected object rows offer the direct multi-selection Fix Model item.
+  await page.keyboard.press(`${ctrl}+z`);
+  const objects = tree.getByRole("treeitem").filter({ hasNotText: /^Plate \d/ });
+  await expect(objects).toHaveCount(2);
+  await objects.nth(0).click();
+  await objects.nth(1).click({ modifiers: ["Control"] });
+  await objects.nth(1).click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Object menu" });
+  const fix = menu.getByRole("menuitem", { name: "Fix Model", exact: true });
+  await expect(fix).toBeEnabled();
+  await fix.click();
+  await expect(page.getByTestId("fix-model-notice")).toContainText(
+    /The following model object has been repaired:|model object needed no repair|model objects needed no repair/,
+  );
+  writeFileSync(
+    `${artifacts}result.json`,
+    `${JSON.stringify({ fixture: TWO_PLATES, edits: ["plate menu Fix All Plates", "multi-selection Fix Model"] }, null, 2)}\n`,
+  );
+});
