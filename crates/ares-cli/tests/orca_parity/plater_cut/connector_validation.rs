@@ -42,7 +42,9 @@ fn cut_entries(archive: &[u8]) -> Vec<(u64, u64, u64)> {
 fn connector_validation_reports_contour_object_and_overlap() {
     let (mut session, state) = open();
     let center = state.center;
-    let connector = session.cut_connector_add(center).unwrap();
+    let connector = session
+        .cut_connector_add_with(center, plug_template())
+        .unwrap();
     let validation = session.cut_connector_validation().unwrap();
     assert!(validation.valid_contour);
     assert!(validation.invalid.is_empty(), "{validation:?}");
@@ -56,7 +58,7 @@ fn connector_validation_reports_contour_object_and_overlap() {
     );
 
     session
-        .cut_connector_add([center[0] + 2.0, center[1], center[2]])
+        .cut_connector_add_with([center[0] + 2.0, center[1], center[2]], plug_template())
         .unwrap();
     let validation = session.cut_connector_validation().unwrap();
     assert_eq!(validation.invalid, vec![0, 1]);
@@ -83,7 +85,7 @@ fn connector_validation_reports_contour_object_and_overlap() {
 
     assert!(
         session
-            .cut_connector_add([center[0] + 6.0, center[1], center[2]])
+            .cut_connector_add_with([center[0] + 6.0, center[1], center[2]], plug_template())
             .is_err()
     );
     assert_eq!(session.cut_plane_connectors().unwrap().len(), 1);
@@ -98,7 +100,9 @@ fn connector_validation_reports_contour_object_and_overlap() {
 fn stored_connectors_cut_builds_tools_and_cut_information() {
     for keep_paint in [false, true] {
         let (mut session, state) = open();
-        session.cut_connector_add(state.center).unwrap();
+        session
+            .cut_connector_add_with(state.center, plug_template())
+            .unwrap();
         let frame = CutFrame {
             center: state.center,
             rotation: state.rotation,
@@ -139,7 +143,9 @@ fn stored_connectors_cut_builds_tools_and_cut_information() {
 #[test]
 fn stored_connectors_refuse_invalid_connectors() {
     let (mut session, state) = open();
-    let connector = session.cut_connector_add(state.center).unwrap();
+    let connector = session
+        .cut_connector_add_with(state.center, plug_template())
+        .unwrap();
     let mut edge = connector;
     edge.position[0] = 4.5;
     session.cut_connectors_replace(vec![edge]).unwrap();

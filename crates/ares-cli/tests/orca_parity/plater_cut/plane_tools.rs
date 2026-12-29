@@ -18,6 +18,26 @@ fn open() -> (PlaterSession, ares_core::CutPlaneState) {
     (session, state)
 }
 
+fn add_plug(session: &mut PlaterSession, world: [f64; 3]) -> ares_core::CutConnector {
+    let template = ares_core::CutConnector {
+        position: [0.0; 3],
+        rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+        radius: 1.25,
+        height: 3.0,
+        radius_tolerance: 0.0,
+        height_tolerance: 0.1,
+        z_angle: 0.0,
+        attributes: ares_core::CutConnectorAttributes {
+            kind: ares_core::CutConnectorType::Plug,
+            style: ares_core::CutConnectorStyle::Prism,
+            shape: ares_core::CutConnectorShape::Circle,
+        },
+        space_proportion: 0.3,
+        bulge_proportion: 0.15,
+    };
+    session.cut_connector_add_with(world, template).unwrap()
+}
+
 #[test]
 fn cut_plane_grabbers_move_rotate_flip_and_cut_line() {
     let (mut session, state) = open();
@@ -108,7 +128,7 @@ fn cut_plane_connectors_add_move_project_and_remove() {
         [point.x, point.y, point.z]
     };
     let world = [state.center[0] + 1.0, state.center[1], state.center[2]];
-    let connector = session.cut_connector_add(world).unwrap();
+    let connector = add_plug(&mut session, world);
     assert_eq!(connector.attributes.kind, CutConnectorType::Plug);
     assert_eq!(
         connector.position,
@@ -148,13 +168,40 @@ fn cut_plane_connectors_add_move_project_and_remove() {
     let removed = session.cut_connector_remove(0).unwrap();
     assert_eq!(removed.position, projected);
     assert!(session.cut_plane_connectors().unwrap().is_empty());
-    session.cut_connector_add(world).unwrap();
+    add_plug(&mut session, world);
     session.cut_connector_clear().unwrap();
     assert!(session.cut_plane_connectors().unwrap().is_empty());
     assert!(session.cut_connector_remove(0).is_err());
     session.cut_plane_close();
-    assert!(session.cut_connector_add(world).is_err());
+    assert!(
+        session
+            .cut_connector_add_with(world, plug_template())
+            .is_err()
+    );
     assert!(session.cut_plane_connectors().is_err());
+}
+
+fn plug_template() -> ares_core::CutConnector {
+    let mut session = PlaterSession::load(prism()).unwrap();
+    let _ = session.cut_plane_open(0, 0).unwrap();
+    let mut template = ares_core::CutConnector {
+        position: [0.0; 3],
+        rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+        radius: 1.25,
+        height: 3.0,
+        radius_tolerance: 0.0,
+        height_tolerance: 0.1,
+        z_angle: 0.0,
+        attributes: ares_core::CutConnectorAttributes {
+            kind: ares_core::CutConnectorType::Plug,
+            style: ares_core::CutConnectorStyle::Prism,
+            shape: ares_core::CutConnectorShape::Circle,
+        },
+        space_proportion: 0.3,
+        bulge_proportion: 0.15,
+    };
+    template.position = [0.0; 3];
+    template
 }
 
 fn axis_plane(axis: u8) -> [[f64; 3]; 3] {
