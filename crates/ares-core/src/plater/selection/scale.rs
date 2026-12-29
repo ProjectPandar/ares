@@ -139,7 +139,7 @@ pub(crate) fn scale(
     project: &mut Project,
     key: InstanceKey,
     (scale, transformation_type): ([f64; 3], TransformationType),
-) {
+) -> Result<(), crate::SliceError> {
     let relative: [f64; 3] = match transformation_type {
         TransformationType::Absolute => {
             let current_size = world_box_size(project, key);
@@ -156,7 +156,5 @@ pub(crate) fn scale(
     };
     let volumes = project.objects()[key.0].volumes().len();
     let keys: BTreeSet<VolumeKey> = (0..volumes).map(|v| (key.0, key.1, v)).collect();
-    if scale_selection(project, SelectionScaleMode::Instance, &keys, relative).is_err() {
-        return;
-    }
+    scale_selection(project, SelectionScaleMode::Instance, &keys, relative)
 }
