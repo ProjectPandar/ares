@@ -67,12 +67,21 @@ pub(super) fn ask_update_dialog(session: &mut Session<'_>, is_object_config: boo
     } else {
         DialogButtons::YesNo
     };
-    let effects = vec![
-        (DialogAnswer::Yes, yes_pairs()),
-        (DialogAnswer::No, no_pairs()),
-        (DialogAnswer::Ok, no_pairs()),
-    ];
-    let forced = is_object_config.then_some(DialogAnswer::Yes);
+    let (effects, forced) = if is_object_config {
+        (
+            vec![(DialogAnswer::Ok, yes_pairs())],
+            Some(DialogAnswer::Ok),
+        )
+    } else {
+        (
+            vec![
+                (DialogAnswer::Yes, yes_pairs()),
+                (DialogAnswer::No, no_pairs()),
+                (DialogAnswer::Ok, no_pairs()),
+            ],
+            None,
+        )
+    };
     let response = session.ask(
         DialogSpec {
             text,

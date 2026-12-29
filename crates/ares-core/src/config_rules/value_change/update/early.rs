@@ -22,12 +22,7 @@ fn ok_dialog(session: &mut Session<'_>, text: impl Into<String>, pairs: Vec<Pair
     );
 }
 
-pub(super) fn run(
-    session: &mut Session<'_>,
-    is_global: bool,
-    is_plate: bool,
-    is_object: bool,
-) -> f64 {
+pub(super) fn run(session: &mut Session<'_>, is_plate: bool, is_object: bool) -> f64 {
     let is_belt = session.facts.printer.belt_printer;
     let has_raft = session.int("raft_layers") > 0;
     let has_shield = !session.enum_is("draft_shield", "disabled");
@@ -116,6 +111,5 @@ pub(super) fn run(
     if !is_plate && session.boolean("spiral_mode") && !spiral_is_compatible {
         spiral::ask_update_dialog(session, is_object);
     }
-    let _ = is_global;
     layer_height
 }

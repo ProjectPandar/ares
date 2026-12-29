@@ -548,3 +548,16 @@ references `./orca-release/seed.patch` for the seeded lane). Set
 `ORCA_CLONE_SELECTION_SEEDED=1` and `ORCA_REPLAY_SEED=0` for the
 deterministic seeded lane. The binary accepts:
 `clone-selection-actions control|clone1|clone2 input.3mf resources data-dir output.3mf output.gcode output.json`.
+
+## config-rules.nix — `ConfigManipulation` print-settings rules oracle
+
+Compiles the pinned tree's real `ConfigManipulation.cpp` (unmodified) with the stub
+wx/GUI headers in `config-rules/stubs/` and the build-time-cut `Tab.cpp:2425-2506`
+span. `build-oracle.sh config-rules` builds it; the output is
+`bin/config-rules-actions` (with `share/config-rules/source-pin`) and the CI env
+variable is `ARES_ORCA_CONFIG_RULES_BIN`. It reads JSON cases from stdin (one per
+line) and writes JSON results (calls, dialogs/messages with scripted answers and
+changes, final changed keys, changed app config). The recipe has no `.patch`: it
+runs a standalone `g++` build phase inside `pkgs.orca-slicer.overrideAttrs` so it
+does not depend on the root CMake configure gate (whose base nixpkgs expat is 2.8.2
+while v2.5.5 requires 2.10.0).
