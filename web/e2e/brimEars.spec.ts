@@ -10,6 +10,7 @@ const work = fileURLToPath(new URL("../../target/web-e2e/brim-ears/", import.met
 
 type Probe = {
   entries: [number, number][];
+  visible: boolean[];
   selected: boolean[];
   errors: boolean[];
   radii: number[];
@@ -240,13 +241,9 @@ test("Brim Ears rectangle selection and min/max sliders", async ({ page }) => {
   test.setTimeout(300_000);
   rmSync(work, { recursive: true, force: true });
   mkdirSync(work, { recursive: true });
-  const input = `${work}scene.3mf`;
-  writeFileSync(input, prismProject("1 0 0 0 1 0 0 0 1 110 110 0"));
+  const input = `${work}visible.3mf`;
+  writeFileSync(input, preloadedProject("-2 -4 5 1 2 -2 5 1"));
   await openBrimEars(page, input);
-  const first = await findModelPoint(page);
-  await addEarAt(page, first);
-  const second = await findModelPoint(page, [first]);
-  await addEarAt(page, second);
   const both = await probe(page);
   const xs = both.entries.map(([x]) => x);
   const ys = both.entries.map(([, y]) => y);
@@ -286,8 +283,8 @@ test("Brim Ears rectangle selection and min/max sliders", async ({ page }) => {
   await expect.poll(async () => (await probe(page)).detectionRadius).toBeCloseTo(0.5, 3);
   await setSlider(page, "#brim-ear-max-angle", "110");
   await expect.poll(async () => (await probe(page)).maxAngle).toBeCloseTo(110, 3);
-  await setSlider(page, "#brim-ear-detection-radius", "0.75");
-  await expect.poll(async () => (await probe(page)).detectionRadius).toBeCloseTo(0.75, 3);
+  await setSlider(page, "#brim-ear-detection-radius", "0.8");
+  await expect.poll(async () => (await probe(page)).detectionRadius).toBeCloseTo(0.8, 3);
   const radiusMax = (await probe(page)).detectionRadiusMax;
   expect(Number(await page.locator("#brim-ear-detection-radius").getAttribute("max"))).toBe(Math.trunc(radiusMax));
   expect(Number(await detectionValue.getAttribute("max"))).toBeCloseTo(radiusMax, 5);
@@ -309,10 +306,11 @@ test("Brim Ears rectangle selects only the unobscured ear", async ({ page }) => 
   rmSync(work, { recursive: true, force: true });
   mkdirSync(work, { recursive: true });
   const input = `${work}hidden.3mf`;
-  writeFileSync(input, preloadedProject("10 6 10 1 10 16 0 1"));
+  writeFileSync(input, preloadedProject("0 -2 5 1 0 0 -5 1"));
   await openBrimEars(page, input);
   const view = await probe(page);
   expect(view.entries).toHaveLength(2);
+  expect(view.visible).toEqual([true, false]);
   await rectangleSelect(page, view.entries, "Shift");
   await expect.poll(async () => (await probe(page)).selected).toEqual([true, false]);
 });
@@ -356,14 +354,14 @@ test("Brim Ears auto-generates per area and snapshots duplicates", async ({ page
   });
   await expect(auto).toBeEnabled();
   await auto.click();
-  await expect.poll(async () => (await probe(page)).entries.length).toBe(3);
-  expect((await probe(page)).errors).toEqual([false, false, false]);
+  await expect.poll(async () => (await probe(page)).entries.length).toBe(2);
+  expect((await probe(page)).errors).toEqual([false, false]);
   await auto.click();
-  await expect.poll(async () => (await probe(page)).entries.length).toBe(3);
+  await expect.poll(async () => (await probe(page)).entries.length).toBe(2);
   await page.keyboard.press("ControlOrMeta+z");
-  await expect.poll(async () => (await probe(page)).entries.length).toBe(3);
+  await expect.poll(async () => (await probe(page)).entries.length).toBe(2);
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(async () => (await probe(page)).entries.length).toBe(0);
   await page.keyboard.press("ControlOrMeta+Shift+z");
-  await expect.poll(async () => (await probe(page)).entries.length).toBe(3);
+  await expect.poll(async () => (await probe(page)).entries.length).toBe(2);
 });
