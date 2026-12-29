@@ -125,6 +125,15 @@ impl Project {
     pub(crate) fn initialize_non_bbl_saved_cli_project_config(&mut self) {
         // CLI::run:1893,2528-2529: neither import nor preset loading sets filament_count.
         let create_missing_groups = self.documents.config_composer == super::ConfigComposer::CliRun;
+        if !self
+            .documents
+            .project_settings_raw
+            .contains_key("print_compatible_printers")
+        {
+            self.documents
+                .project_settings_raw
+                .insert_strings("print_compatible_printers", &[]);
+        }
         resize_cli_preset_groups(
             &mut self.documents.project_settings_raw,
             2,
