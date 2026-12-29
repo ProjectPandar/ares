@@ -330,9 +330,8 @@ fn process_compatible_with_printer(process: &PresetConfig, printer: &PresetRecor
     if let Some(Value::List(diameters)) = printer_config.get("nozzle_diameter") {
         printer_config.insert("num_extruders", Value::Integer(diameters.len() as i64));
     }
-    let mut diagnostics = Vec::new();
     crate::profiles::compatible::printer_rule_matches(
-        ("process", &condition),
+        &condition,
         Some(&list),
         &crate::profiles::compatible::PrinterRule {
             name: &printer.name,
@@ -341,6 +340,6 @@ fn process_compatible_with_printer(process: &PresetConfig, printer: &PresetRecor
             config: &printer_config,
         },
         false,
-        &mut diagnostics,
     )
+    .unwrap_or(true)
 }
