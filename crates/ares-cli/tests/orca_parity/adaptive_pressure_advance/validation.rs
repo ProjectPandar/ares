@@ -15,7 +15,7 @@ use crate::{
 };
 
 const LOG: &str = "logs/diagnostics.log";
-const BANNER: &str = "cli mode, Current OrcaSlicer Version 2.5.0\n";
+const BANNER: &str = "cli mode, Current OrcaSlicer Version 2.5.5\n";
 const NO_MEASUREMENTS: &str = concat!(
     "Adaptive pressure advance is enabled for one or more extruders, but no ",
     "measurements have been entered in their Adaptive Pressure Advance model."

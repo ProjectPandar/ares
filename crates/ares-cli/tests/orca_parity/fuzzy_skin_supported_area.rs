@@ -62,7 +62,7 @@ fn classic_ripple_phase_shift_matches_native() {
         (
             "classic_ripple_phase_shift",
             &[
-                "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19",
+                "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a",
                 "Feature/FuzzySkin/FuzzySkin.cpp:102-111 ripple_phase_shift_rad",
                 "Feature/FuzzySkin/FuzzySkin.cpp:172-231 fuzzy_polyline_ripple",
             ],
@@ -103,7 +103,7 @@ fn classic_ripple_sin_witness_matches_native() {
         (
             "classic_ripple_sin_witness",
             &[
-                "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19",
+                "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a",
                 "Feature/FuzzySkin/FuzzySkin.cpp:172-231 fuzzy_polyline_ripple",
                 "Feature/FuzzySkin/FuzzySkin.cpp:218 std::sin(arc_phase(s))",
             ],

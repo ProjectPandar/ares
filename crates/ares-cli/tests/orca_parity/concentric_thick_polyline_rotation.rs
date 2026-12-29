@@ -1,7 +1,7 @@
 use crate::runner::native_stream_case;
 
 const BOUNDARY: &[&str] = &[
-    "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19",
+    "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a",
     "Fill/FillConcentric.cpp:170-179",
     "Arachne/utils/ExtrusionLine.hpp:212-230",
     "Polyline.cpp:657-667",

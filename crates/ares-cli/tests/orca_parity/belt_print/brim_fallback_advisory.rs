@@ -13,7 +13,7 @@ use crate::{
 mod fifo;
 
 const LOG: &str = "logs/diagnostics.log";
-const BANNER: &str = "cli mode, Current OrcaSlicer Version 2.5.0\n";
+const BANNER: &str = "cli mode, Current OrcaSlicer Version 2.5.5\n";
 const ADVISORY: &str = concat!(
     "Belt printers support outer and inner brim only. ",
     "Auto, Mouse ear and Painted brim are printed as Outer brim only, using Brim width.",
