@@ -10,6 +10,8 @@ type Camera = {
   position: [number, number, number];
   target: [number, number, number];
   up: [number, number, number];
+  viewUp: [number, number, number];
+  zoom: number;
   distance: number;
 };
 
@@ -69,14 +71,14 @@ const normalize = (a: readonly number[]) => {
 async function project(page: Page, cam: Camera, point: readonly number[]) {
   const box = (await canvas(page).boundingBox())!;
   const forward = normalize(sub(cam.target, cam.position));
-  const right = normalize(cross(forward, cam.up));
+  const right = normalize(cross(forward, cam.viewUp));
   const up = cross(right, forward);
   const view = sub(point, cam.position);
   const depth = dot(view, forward);
   const tanY = Math.tan((FOV * Math.PI) / 360);
   const tanX = tanY * (box.width / box.height);
-  const ndcX = dot(view, right) / (depth * tanX);
-  const ndcY = dot(view, up) / (depth * tanY);
+  const ndcX = (dot(view, right) * cam.zoom) / (depth * tanX);
+  const ndcY = (dot(view, up) * cam.zoom) / (depth * tanY);
   return {
     x: box.x + ((ndcX + 1) / 2) * box.width,
     y: box.y + ((1 - ndcY) / 2) * box.height,
@@ -109,7 +111,7 @@ test("zoom to mouse uses the scene near plane and keeps the surface point under 
   await loadSingle(page);
   await setZoomToMouse(page);
   await resetView(page);
-  const surface: [number, number, number] = [80, 43, 6];
+  const surface: [number, number, number] = [102, 43, 11];
   const before = await project(page, await camera(page), surface);
   await page.mouse.move(before.x, before.y);
   for (let index = 0; index < 3; index += 1) await page.mouse.wheel(0, -100);

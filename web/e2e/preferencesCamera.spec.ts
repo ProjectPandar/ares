@@ -9,6 +9,7 @@ type Camera = {
   position: [number, number, number];
   target: [number, number, number];
   up: [number, number, number];
+  zoom: number;
   distance: number;
 };
 
