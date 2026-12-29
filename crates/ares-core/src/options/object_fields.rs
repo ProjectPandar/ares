@@ -51,6 +51,8 @@ macro_rules! object_option_fields {
             support_base_pattern_spacing => "support_base_pattern_spacing": OrcaFloat = OrcaFloat(2.5),
             support_expansion => "support_expansion": OrcaFloat = OrcaFloat(0.0),
             support_speed => "support_speed": OrcaFloatsNullable = OrcaFloatsNullable(vec![Nullable::Value(OrcaFloat(80.0))]),
+            small_support_perimeter_speed => "small_support_perimeter_speed": OrcaFloatOrPercentsNullable = OrcaFloatOrPercentsNullable(vec![Nullable::Value(FloatOrPercent::Percent(Percent(50.0)))]),
+            small_support_perimeter_threshold => "small_support_perimeter_threshold": OrcaFloatsNullable = OrcaFloatsNullable(vec![Nullable::Value(OrcaFloat(0.0))]),
             support_style => "support_style": ProcessSupportStyle = ProcessSupportStyle::Default,
             set_other_flow_ratios => "set_other_flow_ratios": OrcaBool = OrcaBool(false),
             support_flow_ratio => "support_flow_ratio": OrcaFloat = OrcaFloat(1.0),
