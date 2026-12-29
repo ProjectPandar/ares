@@ -165,6 +165,8 @@ mod preset_catalog_defaults;
 mod preset_catalog_handle;
 #[path = "preset_catalog_printers.rs"]
 mod preset_catalog_printers;
+#[path = "preset_edits.rs"]
+mod preset_edits;
 #[path = "preset_source_admission.rs"]
 mod preset_source_admission;
 #[path = "printer_models.rs"]
