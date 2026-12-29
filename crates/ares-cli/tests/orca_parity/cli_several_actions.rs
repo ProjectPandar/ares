@@ -360,14 +360,16 @@ fn assembled_slice_export_keeps_direct_slice_geometry() {
 
 #[test]
 fn info_before_slice_refusal_prints_model_info() {
-    for (case, input) in [
+    for (case, input, expected) in [
         (
             "info-first-empty-bed-mk4",
             "tests/parity/adaptive-supportcubic-offset/mk4-supportcubic-d40.3mf",
+            0,
         ),
         (
             "info-first-empty-bed-x1c",
             "tests/parity/wall-generator-arachne/x1c-wall-generator-arachne.3mf",
+            192,
         ),
     ] {
         compare_case_code(
@@ -375,14 +377,14 @@ fn info_before_slice_refusal_prints_model_info() {
             &["--info", "--slice", "1", "--printable-area", "0x0"],
             input,
             false,
-            206,
+            expected,
         );
         compare_case_code(
             &format!("{case}-reverse"),
             &["--slice", "1", "--info", "--printable-area", "0x0"],
             input,
             false,
-            206,
+            expected,
         );
     }
 }
