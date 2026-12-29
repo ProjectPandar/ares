@@ -12,6 +12,7 @@ pub(crate) const CLI_SPELLING_OVERRIDES: &[(&str, &[&str])] = &[
     ("default_print_profile", &[]),
     ("different_settings_to_system", &[]),
     ("extruder_variant_list", &[]),
+    ("filament_dev_value_count", &[]),
     ("filament_extruder_variant", &[]),
     ("filament_ids", &[]),
     ("filament_plugin_config_overrides", &[]),
