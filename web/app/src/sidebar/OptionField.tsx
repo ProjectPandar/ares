@@ -38,6 +38,8 @@ export interface FieldProps {
   vector?: { at: number; values: readonly unknown[]; original: readonly unknown[] };
   /** Writes the committed value somewhere other than the tab overrides, such as an object's config. */
   onWrite?: (value: OptionValue | undefined) => void;
+  /** Sends the edit through the core rule edit function (whole option value and its original). */
+  onEdit?: (value: OptionValue | undefined, original: unknown) => void | Promise<void>;
   /** A dependency rule disables the control; unlike a read-only tab, the row stays editable. */
   disabled?: boolean;
   /** The core rule's reason shown as the disabled field's tooltip. */
@@ -60,7 +62,25 @@ function slotElement(value: OptionValue, original: unknown) {
 }
 
 /** Stores `value`, or reverts it with `undefined`; a vector slot edit stores the vector. */
-function write({ def, original, vector, onWrite }: FieldProps, value: OptionValue | undefined) {
+function write({ def, original, vector, onWrite, onEdit }: FieldProps, value: OptionValue | undefined) {
+  if (onEdit) {
+    if (!vector) {
+      onEdit(value === undefined || JSON.stringify(value) === JSON.stringify(original) ? undefined : value, original);
+      return;
+    }
+    const { at, values, original: originals } = vector;
+    if (value === undefined) {
+      const reverted = originals.map((_, index) => (index === at ? originals[at] : values[index]));
+      const same = reverted.every((item, index) => JSON.stringify(item) === JSON.stringify(originals[index]));
+      onEdit(same ? undefined : (reverted as OptionValue), originals);
+      return;
+    }
+    const element = slotElement(value, originals[at]);
+    const next = values.map((item, index) => (index === at ? element : item)) as OptionValue;
+    const same = (next as unknown[]).every((item, index) => JSON.stringify(item) === JSON.stringify(originals[index]));
+    onEdit(same ? undefined : next, originals);
+    return;
+  }
   if (onWrite) {
     onWrite(value);
     return;
@@ -163,11 +183,22 @@ function FilamentOptionControl({
 /** The control of one `Field` (Field.cpp TextCtrl / SpinCtrl / Choice) with its sidetext. */
 export const OptionControl = memo(function OptionControl(props: FieldProps) {
   const { def, index, label, original, edited, readOnly, code, disabled, ruleReason } = props;
-  const value = edited ?? original;
   const control = controlOf(def, code, index);
   const error = useApp((state) => (state.fieldError?.key === def.key ? state.fieldError.message : null));
   const listId = useId();
   const [draft, setDraft] = useState<string | null>(null);
+  const [optimistic, setOptimistic] = useState<{ value: OptionValue } | null>(null);
+  const value = optimistic ? optimistic.value : (edited ?? original);
+  const editProps: FieldProps =
+    props.onEdit && !props.vector
+      ? {
+          ...props,
+          onEdit: (next, origin) => {
+            setOptimistic({ value: next === undefined ? (original as OptionValue) : next });
+            return Promise.resolve(props.onEdit!(next, origin)).finally(() => setOptimistic(null));
+          },
+        }
+      : props;
   const shown =
     typeof value === "number" || value === null
       ? typedText(control === "text", value)
@@ -183,17 +214,13 @@ export const OptionControl = memo(function OptionControl(props: FieldProps) {
     if (draft === null) return;
     setDraft(null);
     if (Array.isArray(original)) {
-      setOverride(
-        def.key,
-        draft.split(",").map((item) => item.trim()),
-        original,
-      );
+      write(props, draft.split(",").map((item) => item.trim()) as OptionValue);
       return;
     }
     const option = props.vector ? elementDef(def) : def;
     const result = control === "combo" ? commitChoice(option, draft, label) : commitText(option, draft, label);
     showFieldError(result.error ? { key: def.key, message: result.error } : null);
-    write(props, result.value);
+    write(editProps, result.value);
   };
   const attributes = {
     "aria-label": def.key,
@@ -219,7 +246,7 @@ export const OptionControl = memo(function OptionControl(props: FieldProps) {
           className="option-check"
           checked={value === true}
           disabled={readOnly || disabled}
-          onChange={(event) => write(props, event.target.checked)}
+          onChange={(event) => write(editProps, event.target.checked)}
         />
       </label>
     );
@@ -254,7 +281,7 @@ export const OptionControl = memo(function OptionControl(props: FieldProps) {
         readOnly={readOnly}
         disabled={disabled}
         ruleReason={ruleReason}
-        onSelect={(slot) => write(props, slot)}
+        onSelect={(slot) => write(editProps, slot)}
       />
     );
   } else if (control === "choice") {
@@ -265,7 +292,7 @@ export const OptionControl = memo(function OptionControl(props: FieldProps) {
         className="option-select"
         value={value === null ? "" : shown}
         disabled={readOnly || disabled}
-        onChange={(event) => write(props, event.target.value)}
+        onChange={(event) => write(editProps, event.target.value)}
       >
         {/* Choice::set_na_value (Field.cpp:1816-1820): a nullable nil selects nothing. */}
         {value === null && <option value="" hidden />}
