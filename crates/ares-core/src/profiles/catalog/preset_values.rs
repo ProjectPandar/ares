@@ -32,7 +32,9 @@ impl Catalog {
                     .rev()
                     .find_map(|layer| layer.fields.get(*key))
                     .cloned()
-                    .unwrap_or_else(|| RawConfigValue::Text(definition.default_value.to_owned()));
+                    .unwrap_or_else(|| {
+                        RawConfigValue::Text(definition.default_wire_value.to_owned())
+                    });
                 Ok(((*key).to_owned(), value))
             })
             .collect()

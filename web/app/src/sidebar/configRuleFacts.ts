@@ -1,15 +1,17 @@
 import type {
   OptionMap,
   OptionValue,
-  ProjectRuleFacts,
   RuleFacts,
+  RuleFilamentFacts,
   RuleFilamentPage,
   RuleFilamentSlotFacts,
+  RuleSceneFacts,
 } from "@ares-slicer/wasm";
 import { saveConfig, storedConfig } from "../state/persistence";
 import { presetCatalog } from "../state/presetCatalog";
 import { slicer } from "../state/slicer";
 import { invalidatedSlices, useApp, type ViewMode } from "../state/store";
+import { decodeRuleValues } from "./configRulesWorkerClient";
 
 export type RuleKind = "process" | "object" | "part" | "heightRange" | "printer" | "filament";
 
@@ -17,10 +19,19 @@ export type RuleChangeWriter = (
   edits: { key: string; value: OptionValue | undefined; original: unknown }[],
 ) => void | Promise<void>;
 
+type AppState = ReturnType<typeof useApp.getState>;
+
 const MODE: Record<ViewMode, "simple" | "advanced" | "expert"> = {
   simple: "simple",
   advanced: "advanced",
   expert: "expert",
+};
+
+const EMPTY_SCENE_FACTS: RuleSceneFacts = {
+  usedFilaments: [],
+  hasVariableLayer: false,
+  filaments: [],
+  mixedFilaments: [],
 };
 
 export function writeProcessChanges(edits: { key: string; value: OptionValue | undefined; original: unknown }[]) {
@@ -38,20 +49,19 @@ export function writeProcessChanges(edits: { key: string; value: OptionValue | u
 }
 
 /** Decodes the core's corrections and hands them to `writer` (process preset by default). */
-export function applyRuleChanges(
+export async function applyRuleChanges(
   changes: { key: string; value: string }[],
   values: OptionMap,
   writer: RuleChangeWriter = writeProcessChanges,
 ) {
-  if (changes.length === 0) return Promise.resolve();
-  return slicer.decodeConfigValues(changes.map(({ key, value }) => [key, value] as const)).then((decoded) =>
-    writer(
-      changes.map((change, index) => ({
-        key: change.key,
-        value: decoded[index] as OptionValue,
-        original: values[change.key],
-      })),
-    ),
+  if (changes.length === 0) return;
+  const decoded = await decodeRuleValues(changes.map(({ key, value }) => [key, value]));
+  await writer(
+    changes.map((change, index) => ({
+      key: change.key,
+      value: decoded[index] as OptionValue,
+      original: values[change.key],
+    })),
   );
 }
 
@@ -62,18 +72,66 @@ export function saveAppConfig(writes: { key: string; value: string }[]) {
   }
 }
 
+// Cached facts prefetched when the scene/selection changes, so rule calls in the rules worker
+// never consume the slicer worker's queue while a slice is running.
+const sceneFactsCache = new WeakMap<object, { scene: object; promise: Promise<RuleSceneFacts> }>();
+let printerKeysPromise: Promise<string[]> | null = null;
+let plateSelectorsPromise: Promise<{ key: string; defaultValue: number }[]> | null = null;
+const printerValuesCache = new Map<string, Promise<OptionMap>>();
+const selectedFactsCache = new Map<string, Promise<RuleFilamentSlotFacts[] | undefined>>();
+
+function loadPrinterKeys() {
+  if (!printerKeysPromise) {
+    printerKeysPromise = slicer.configRulePrinterKeys().catch((error) => {
+      printerKeysPromise = null;
+      throw error;
+    });
+  }
+  return printerKeysPromise;
+}
+
+function loadPlateSelectors() {
+  if (!plateSelectorsPromise) {
+    plateSelectorsPromise = slicer.configRulePlateFilamentSelectors().catch((error) => {
+      plateSelectorsPromise = null;
+      throw error;
+    });
+  }
+  return plateSelectorsPromise;
+}
+
+function sceneFactsFor(plater: AppState["plater"], scene: AppState["scene"]): Promise<RuleSceneFacts> {
+  if (!plater || !scene) return Promise.resolve(EMPTY_SCENE_FACTS);
+  const cached = sceneFactsCache.get(plater);
+  if (cached && cached.scene === scene) return cached.promise;
+  const promise = plater.configRuleSceneFacts();
+  sceneFactsCache.set(plater, { scene, promise });
+  return promise;
+}
+
 export async function loadPrinterValues(
-  panel: ReturnType<typeof useApp.getState>["printerPanel"],
-  selection: ReturnType<typeof useApp.getState>["presetSelection"],
-  scene: ReturnType<typeof useApp.getState>["scene"],
+  panel: AppState["printerPanel"],
+  selection: AppState["presetSelection"],
+  scene: AppState["scene"],
 ): Promise<OptionMap> {
   if (panel?.options) return panel.options;
   if (scene?.settings) return { ...scene.settings.project, ...scene.settings.printer };
   if (!selection) return {};
-  const catalog = await presetCatalog();
-  const keys = await slicer.configRulePrinterKeys();
-  const values = await catalog.presetValues("machine", [selection.printer], keys);
-  return values[0] ?? {};
+  const key = selection.printer;
+  let promise = printerValuesCache.get(key);
+  if (!promise) {
+    promise = (async () => {
+      const catalog = await presetCatalog();
+      const keys = await loadPrinterKeys();
+      const values = await catalog.presetValues("machine", [selection.printer], keys);
+      return values[0] ?? {};
+    })();
+    printerValuesCache.set(key, promise);
+    promise.catch(() => {
+      if (printerValuesCache.get(key) === promise) printerValuesCache.delete(key);
+    });
+  }
+  return promise;
 }
 
 function valueText(value: unknown): string {
@@ -86,28 +144,44 @@ function boolValue(value: unknown): boolean {
   return text === "1" || text === "true";
 }
 
+function selectedFactsKey(selection: AppState["presetSelection"], scene: AppState["scene"]): string {
+  const slots = scene?.filamentSlots?.slots ?? [];
+  return JSON.stringify([selection?.filaments ?? null, slots.map((slot) => Boolean(slot.isMixed))]);
+}
+
 async function selectedFilamentFacts(
-  selection: ReturnType<typeof useApp.getState>["presetSelection"],
-  scene: ReturnType<typeof useApp.getState>["scene"],
+  selection: AppState["presetSelection"],
+  scene: AppState["scene"],
 ): Promise<RuleFilamentSlotFacts[] | undefined> {
   if (!selection) return undefined;
-  const names = selection.filaments;
-  const lookup = [...new Set(names.filter(Boolean))];
-  const catalog = await presetCatalog();
-  const values = lookup.length
-    ? await catalog.presetValues("filament", lookup, ["filament_type", "filament_soluble", "filament_is_support"])
-    : [];
-  const byName = new Map(lookup.map((name, index) => [name, values[index] ?? {}]));
-  const slots = scene?.filamentSlots?.slots ?? [];
-  return names.map((name, index) => {
-    const item = byName.get(name) ?? {};
-    return {
-      filamentType: valueText(item.filament_type),
-      filamentSoluble: boolValue(item.filament_soluble),
-      filamentIsSupport: boolValue(item.filament_is_support),
-      isMixed: slots[index]?.isMixed ?? false,
-    };
-  });
+  const key = selectedFactsKey(selection, scene);
+  let promise = selectedFactsCache.get(key);
+  if (!promise) {
+    promise = (async () => {
+      const names = selection.filaments;
+      const lookup = [...new Set(names.filter(Boolean))];
+      const catalog = await presetCatalog();
+      const values = lookup.length
+        ? await catalog.presetValues("filament", lookup, ["filament_type", "filament_soluble", "filament_is_support"])
+        : [];
+      const byName = new Map(lookup.map((name, index) => [name, values[index] ?? {}]));
+      const slots = scene?.filamentSlots?.slots ?? [];
+      return names.map((name, index) => {
+        const item = byName.get(name) ?? {};
+        return {
+          filamentType: valueText(item.filament_type),
+          filamentSoluble: boolValue(item.filament_soluble),
+          filamentIsSupport: boolValue(item.filament_is_support),
+          isMixed: slots[index]?.isMixed ?? false,
+        };
+      });
+    })();
+    selectedFactsCache.set(key, promise);
+    promise.catch(() => {
+      if (selectedFactsCache.get(key) === promise) selectedFactsCache.delete(key);
+    });
+  }
+  return promise;
 }
 
 export async function loadRuleFacts(
@@ -116,27 +190,37 @@ export async function loadRuleFacts(
   filamentPage: RuleFilamentPage,
   variantSlot: number | undefined,
   mode: ViewMode,
-  selection: ReturnType<typeof useApp.getState>["presetSelection"],
-  scene: ReturnType<typeof useApp.getState>["scene"],
-  printerPanel: ReturnType<typeof useApp.getState>["printerPanel"],
-  plater: ReturnType<typeof useApp.getState>["plater"],
+  selection: AppState["presetSelection"],
+  scene: AppState["scene"],
+  printerPanel: AppState["printerPanel"],
+  plater: AppState["plater"],
 ): Promise<RuleFacts> {
-  const printer = await loadPrinterValues(printerPanel, selection, scene);
-  const selected = await selectedFilamentFacts(selection, scene);
-  const project: ProjectRuleFacts = plater
-    ? await plater.configRuleProjectFacts(config, selected)
-    : {
-        modelMaterials: [],
-        plateFilamentIds: {},
-        hasVariableLayer: false,
-        filaments:
-          selected?.map(({ filamentType, filamentSoluble, filamentIsSupport }) => ({
-            filamentType,
-            filamentSoluble,
-            filamentIsSupport,
-          })) ?? [],
-        mixedFilaments: selected?.map((slot) => slot.isMixed ?? false) ?? [],
-      };
+  const [printer, selected, sceneFacts, selectors] = await Promise.all([
+    loadPrinterValues(printerPanel, selection, scene),
+    selectedFilamentFacts(selection, scene),
+    sceneFactsFor(plater, scene),
+    loadPlateSelectors(),
+  ]);
+  const filaments: RuleFilamentFacts[] = selected
+    ? selected.map(({ filamentType, filamentSoluble, filamentIsSupport }) => ({
+        filamentType,
+        filamentSoluble,
+        filamentIsSupport,
+      }))
+    : sceneFacts.filaments;
+  const mixedFilaments = selected ? selected.map((slot) => slot.isMixed ?? false) : sceneFacts.mixedFilaments;
+  const types = filaments.map((filament) => filament.filamentType ?? "");
+  const modelMaterials = [
+    ...new Set(
+      sceneFacts.usedFilaments.map((id) => types[id - 1]).filter((material): material is string => Boolean(material)),
+    ),
+  ].sort();
+  const plateFilamentIds: Record<string, number> = {};
+  for (const { key, defaultValue } of selectors) {
+    const text = valueText(config[key]);
+    const parsed = text === "" ? defaultValue : Number(text);
+    plateFilamentIds[key] = Number.isFinite(parsed) ? parsed : defaultValue;
+  }
   const bedType = scene?.settings?.project?.curr_bed_type ?? selection?.bedType;
   return {
     printer,
@@ -146,11 +230,42 @@ export async function loadRuleFacts(
     mode: MODE[mode],
     variantIndex: variantSlot ?? -1,
     isBblPrinter: printerPanel?.bbl ?? false,
-    filaments: project.filaments,
-    mixedFilaments: project.mixedFilaments,
-    modelMaterials: project.modelMaterials,
-    hasVariableLayer: project.hasVariableLayer,
+    filaments,
+    mixedFilaments,
+    modelMaterials,
+    hasVariableLayer: sceneFacts.hasVariableLayer,
     noWarnMixedSublayerVariableLayer: storedConfig.noWarnMixedSublayerVariableLayer ?? false,
-    plateFilamentIds: project.plateFilamentIds,
+    plateFilamentIds,
   };
 }
+
+function prefetchRuleFacts() {
+  const { plater, scene, presetSelection, printerPanel } = useApp.getState();
+  if (plater && scene) void sceneFactsFor(plater, scene).catch(() => undefined);
+  void loadPrinterKeys().catch(() => undefined);
+  void loadPlateSelectors().catch(() => undefined);
+  if (!presetSelection) return;
+  void selectedFilamentFacts(presetSelection, scene).catch(() => undefined);
+  void loadPrinterValues(printerPanel, presetSelection, scene).catch(() => undefined);
+}
+
+let prefetchSubscribed = false;
+
+/** Starts fetching the cached rule facts whenever the scene or selection changes. */
+export function ensureRuleFactsPrefetch() {
+  if (prefetchSubscribed) return;
+  prefetchSubscribed = true;
+  useApp.subscribe((state, previous) => {
+    if (
+      state.plater !== previous.plater ||
+      state.scene !== previous.scene ||
+      state.presetSelection !== previous.presetSelection ||
+      state.printerPanel !== previous.printerPanel
+    ) {
+      prefetchRuleFacts();
+    }
+  });
+  prefetchRuleFacts();
+}
+
+ensureRuleFactsPrefetch();

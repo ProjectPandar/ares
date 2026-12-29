@@ -18,6 +18,7 @@ import init, {
   processExtruderSwitch,
   configRules,
   configRulePrinterKeys,
+  configRulePlateFilamentSelectors,
   profileSettings,
   recalculateFlushingVolumes,
   resolveDefaultBedType,
@@ -294,6 +295,10 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(configRules(request.request)), []];
     case "configRulePrinterKeys":
       return [JSON.parse(configRulePrinterKeys()), []];
+    case "configRulePlateFilamentSelectors":
+      return [JSON.parse(configRulePlateFilamentSelectors()), []];
+    case "platerConfigRuleSceneFacts":
+      return [JSON.parse(session(request.sessionId).configRuleSceneFacts()), []];
     case "platerConfigRuleProjectFacts":
       return [
         JSON.parse(session(request.sessionId).configRuleProjectFacts(request.processConfig, request.filamentFacts)),

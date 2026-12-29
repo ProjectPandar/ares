@@ -1,7 +1,7 @@
 import { PlaterNozzleCountMethods } from "./platerNozzleCount.js";
 import type { CutArgs, CutEdit } from "./protocol.js";
 import type { FilamentSlotEdit } from "./filamentSlots.js";
-import type { ProjectRuleFacts, RuleFilamentSlotFacts } from "./configRules.js";
+import type { ProjectRuleFacts, RuleFilamentSlotFacts, RuleSceneFacts } from "./configRules.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { PurgeMode, PurgeModeOperation, PurgeModeState } from "./purgeMode.js";
@@ -126,6 +126,14 @@ export class PlaterSession extends PlaterNozzleCountMethods {
       processConfig: JSON.stringify(processConfig),
       filamentFacts: filamentFacts ? JSON.stringify(filamentFacts) : "",
     })) as ProjectRuleFacts;
+  }
+
+  /** Facts the rules read when the scene changes: used filaments, variable layer and slots. */
+  async configRuleSceneFacts(): Promise<RuleSceneFacts> {
+    return (await this.request({
+      kind: "platerConfigRuleSceneFacts",
+      sessionId: this.sessionId,
+    })) as RuleSceneFacts;
   }
 
   /** Selected-profile settings composed from the session's complete original model. */

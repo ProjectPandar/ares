@@ -127,8 +127,8 @@ pub use plater::{
     PaintTool, PaintedFacets, PlateFilamentGrouping, PlateGrouping, PlateSequences,
     PlateSpiralMode, PlateSpiralModeChoice, PlaterEdits, PlaterPlate, PlaterSession, PlaterSlice,
     PlaterSnapshot, PositionEdit, ProcessExtruderSwitch, PurgeModePrinter, PurgeModeState,
-    ScaleEdit, SlotPalette, SpiralVaseNotice, StlFile, StlImportOptions, lay_on_face_planes,
-    lay_on_face_rotation, recalculate_flushing_volumes, slice_plater_plate,
+    ScaleEdit, SceneRuleFacts, SlotPalette, SpiralVaseNotice, StlFile, StlImportOptions,
+    lay_on_face_planes, lay_on_face_rotation, recalculate_flushing_volumes, slice_plater_plate,
     slice_plater_with_profiles,
 };
 pub use print::validate::{validate_print, validate_project_plate, validate_stl};

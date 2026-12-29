@@ -54,6 +54,13 @@ export interface ConfigRulesRequest {
   checkboxes?: boolean[];
 }
 
+export interface RuleSceneFacts {
+  usedFilaments: number[];
+  hasVariableLayer: boolean;
+  filaments: RuleFilamentFacts[];
+  mixedFilaments: boolean[];
+}
+
 export interface ProjectRuleFacts {
   modelMaterials: string[];
   plateFilamentIds: Record<string, number>;

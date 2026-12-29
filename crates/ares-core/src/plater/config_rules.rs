@@ -12,6 +12,16 @@ use crate::config_rules::facts::config_from_option_map;
 use crate::config_rules::{FilamentRuleFacts, PLATE_FILAMENT_SELECTOR_KEYS};
 use crate::{ProjectVolumeType, SliceError};
 
+/// Project facts fetched when the scene changes; filament facts are the project slots'.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneRuleFacts {
+    pub used_filaments: Vec<i32>,
+    pub has_variable_layer: bool,
+    pub filaments: Vec<FilamentRuleFacts>,
+    pub mixed_filaments: Vec<bool>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectRuleFacts {
@@ -78,40 +88,10 @@ fn project_filaments(project: &crate::Project) -> (Vec<FilamentRuleFacts>, Vec<b
 }
 
 impl PlaterSession {
-    /// Project-derived rule facts: filament facts of the real slots (the open project's slots, or
-    /// the selected/edited filament presets supplied by the app), model filament types (painted
-    /// included), plater filament slot values and the variable-layer-height flag.
-    pub fn config_rule_project_facts(
-        &self,
-        process_config_json: &str,
-        filament_facts_json: &str,
-    ) -> Result<ProjectRuleFacts, SliceError> {
-        let values: BTreeMap<String, Value> = serde_json::from_str(process_config_json)
-            .map_err(|error| SliceError::InvalidInput(error.to_string()))?;
-        let values: BTreeMap<String, Value> = values
-            .into_iter()
-            .filter(|(key, _)| PLATE_FILAMENT_SELECTOR_KEYS.contains(&key.as_str()))
-            .collect();
-        let config = config_from_option_map(&values).map_err(SliceError::InvalidInput)?;
-        let (filaments, mixed_filaments) = match selected_filaments(filament_facts_json)? {
-            Some(selected) => {
-                let mixed = selected.iter().map(|slot| slot.is_mixed).collect();
-                let filaments = selected
-                    .into_iter()
-                    .map(|slot| FilamentRuleFacts {
-                        filament_type: slot.filament_type,
-                        filament_soluble: slot.filament_soluble,
-                        filament_is_support: slot.filament_is_support,
-                    })
-                    .collect();
-                (filaments, mixed)
-            }
-            None => project_filaments(&self.project),
-        };
-        let types: Vec<String> = filaments
-            .iter()
-            .map(|filament| filament.filament_type.clone())
-            .collect();
+    /// Facts the rules read when the scene changes: the filaments used by the project
+    /// volumes (painted included), variable-layer-height presence and the project slots' facts.
+    pub fn config_rule_scene_facts(&self) -> Result<SceneRuleFacts, SliceError> {
+        let (filaments, mixed_filaments) = project_filaments(&self.project);
         let mut used = BTreeSet::new();
         for object in self.project.objects() {
             let object_filaments = object
@@ -128,7 +108,56 @@ impl PlaterSession {
                 .flat_map(|volume| volume_extruders(object, volume));
             used.extend(object_filaments);
         }
-        let model_materials = used
+        let has_variable_layer = self
+            .project
+            .objects()
+            .iter()
+            .any(|object| object.has_variable_layer_height());
+        Ok(SceneRuleFacts {
+            used_filaments: used.into_iter().collect(),
+            has_variable_layer,
+            filaments,
+            mixed_filaments,
+        })
+    }
+
+    /// Project-derived rule facts: filament facts of the real slots (the open project's slots, or
+    /// the selected/edited filament presets supplied by the app), model filament types (painted
+    /// included), plater filament slot values and the variable-layer-height flag.
+    pub fn config_rule_project_facts(
+        &self,
+        process_config_json: &str,
+        filament_facts_json: &str,
+    ) -> Result<ProjectRuleFacts, SliceError> {
+        let values: BTreeMap<String, Value> = serde_json::from_str(process_config_json)
+            .map_err(|error| SliceError::InvalidInput(error.to_string()))?;
+        let values: BTreeMap<String, Value> = values
+            .into_iter()
+            .filter(|(key, _)| PLATE_FILAMENT_SELECTOR_KEYS.contains(&key.as_str()))
+            .collect();
+        let config = config_from_option_map(&values).map_err(SliceError::InvalidInput)?;
+        let scene = self.config_rule_scene_facts()?;
+        let (filaments, mixed_filaments) = match selected_filaments(filament_facts_json)? {
+            Some(selected) => {
+                let mixed = selected.iter().map(|slot| slot.is_mixed).collect();
+                let filaments = selected
+                    .into_iter()
+                    .map(|slot| FilamentRuleFacts {
+                        filament_type: slot.filament_type,
+                        filament_soluble: slot.filament_soluble,
+                        filament_is_support: slot.filament_is_support,
+                    })
+                    .collect();
+                (filaments, mixed)
+            }
+            None => (scene.filaments, scene.mixed_filaments),
+        };
+        let types: Vec<String> = filaments
+            .iter()
+            .map(|filament| filament.filament_type.clone())
+            .collect();
+        let model_materials = scene
+            .used_filaments
             .into_iter()
             .filter_map(|id| usize::try_from(id - 1).ok())
             .filter_map(|index| types.get(index))
@@ -141,15 +170,10 @@ impl PlaterSession {
             .iter()
             .map(|key| ((*key).to_owned(), config.option(key).int()))
             .collect();
-        let has_variable_layer = self
-            .project
-            .objects()
-            .iter()
-            .any(|object| object.has_variable_layer_height());
         Ok(ProjectRuleFacts {
             model_materials,
             plate_filament_ids,
-            has_variable_layer,
+            has_variable_layer: scene.has_variable_layer,
             filaments,
             mixed_filaments,
         })

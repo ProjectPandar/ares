@@ -50,6 +50,15 @@ pub const PLATE_FILAMENT_SELECTOR_KEYS: &[&str] = &[
     "bottom_surface_filament_id",
 ];
 
+/// Plate filament selector keys with their full-config defaults (core owns both).
+pub fn plate_filament_selector_defaults() -> Vec<(&'static str, i64)> {
+    let config = DynamicPrintConfig::full_print_config();
+    PLATE_FILAMENT_SELECTOR_KEYS
+        .iter()
+        .map(|key| (*key, config.option(key).int()))
+        .collect()
+}
+
 /// Filament tab page whose rules are evaluated.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FilamentRulePage {
@@ -161,32 +170,6 @@ fn encode_string_array(key: &str, value: &Value, items: &[Value]) -> Result<Stri
     encode_config_value_by_key(key, &json).map_err(|error| format!("{key} = {json}: {error}"))
 }
 
-/// Preset documents store boolean options as "true"/"false"; `ConfigOptionBool` only
-/// deserializes "1"/"0", so normalize those text values for boolean option kinds.
-fn bool_preset_text(key: &str, text: &str) -> Option<String> {
-    let kind = option_definition(key)?.kind;
-    if !matches!(
-        kind,
-        crate::OptionValueKind::Bool
-            | crate::OptionValueKind::Bools
-            | crate::OptionValueKind::BoolsNullable
-    ) {
-        return None;
-    }
-    let mut mapped = Vec::new();
-    for part in text.split(',') {
-        mapped.push(match part.trim().to_ascii_lowercase().as_str() {
-            "true" => "1",
-            "false" => "0",
-            "1" => "1",
-            "0" => "0",
-            "nil" => "nil",
-            _ => return None,
-        });
-    }
-    Some(mapped.join(","))
-}
-
 /// Builds the core configuration from the web `OptionMap` JSON values, reporting every
 /// unknown key or malformed token instead of silently substituting a default.
 pub fn config_from_option_map(
@@ -198,7 +181,7 @@ pub fn config_from_option_map(
             return Err(format!("unknown config option key {key:?}"));
         }
         let token = match value {
-            Value::String(text) => bool_preset_text(key, text).unwrap_or_else(|| text.clone()),
+            Value::String(text) => text.clone(),
             Value::Null => "nil".to_owned(),
             Value::Array(items) if items.iter().all(Value::is_string) => {
                 encode_string_array(key, value, items)?

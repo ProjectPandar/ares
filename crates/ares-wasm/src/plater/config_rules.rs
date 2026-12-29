@@ -18,4 +18,10 @@ impl PlaterSession {
             .map_err(js_error)?;
         serde_json::to_string(&facts).map_err(|error| JsValue::from_str(&error.to_string()))
     }
+    /// Scene-derived rule facts: used filament ids, variable layer presence and project slot facts.
+    #[wasm_bindgen(js_name = configRuleSceneFacts)]
+    pub fn config_rule_scene_facts(&self) -> Result<String, JsValue> {
+        let facts = self.session.config_rule_scene_facts().map_err(js_error)?;
+        serde_json::to_string(&facts).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
 }
