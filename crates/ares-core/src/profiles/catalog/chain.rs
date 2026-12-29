@@ -289,3 +289,48 @@ impl Catalog {
         Ok(())
     }
 }
+
+impl Catalog {
+    /// Project-embedded presets (`PresetBundle::get_current_project_embedded_presets`,
+    /// `bbs_3mf.cpp:2060-2082,2824-2918,8208-8245`): catalog presets whose `from` is `project`.
+    pub(in crate::profiles) fn project_embedded_presets(
+        &self,
+    ) -> Result<Vec<crate::project::ProjectPreset>, SliceError> {
+        use crate::project::{ProjectPreset, ProjectPresetKind, raw_settings::ProjectSettingsRaw};
+        let mut result = Vec::new();
+        for record in self.records.iter() {
+            let from = super::document_text(&record.document, "from");
+            if !from.eq_ignore_ascii_case("project") {
+                continue;
+            }
+            let kind = match record.kind {
+                ProfileKind::Process => ProjectPresetKind::Print,
+                ProfileKind::Filament => ProjectPresetKind::Filament,
+                ProfileKind::Machine => ProjectPresetKind::Printer,
+            };
+            let mut raw = ProjectSettingsRaw::default();
+            raw.extend(
+                record
+                    .document
+                    .fields
+                    .iter()
+                    .map(|(key, value)| (key.clone(), value.clone())),
+            );
+            let version = record
+                .document
+                .fields
+                .get("version")
+                .and_then(|value| value.token())
+                .filter(|version| !version.is_empty())
+                .unwrap_or_else(|| "2.5.5.0".to_owned());
+            let bytes =
+                crate::project::export::write_preset_config(&raw, &record.document.name, &version)?;
+            result.push(ProjectPreset {
+                kind,
+                name: record.document.name.clone(),
+                bytes,
+            });
+        }
+        Ok(result)
+    }
+}

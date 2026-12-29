@@ -77,6 +77,7 @@ impl PlaterSession {
         work: impl FnOnce(&Project) -> Result<T, SliceError>,
     ) -> Result<T, SliceError> {
         let composition = request.composition();
+        let catalog_json = request.request().catalog_json.to_owned();
         let request = ProfileSliceRequest {
             plate: None,
             placement: Placement::None,
@@ -88,6 +89,16 @@ impl PlaterSession {
             &NO_EDITS,
             |source| {
                 let mut project = crate::project_slice::load_profile_project(&source)?;
+                let embedded = crate::profiles::project_embedded_presets(&catalog_json)?;
+                if !embedded.is_empty() {
+                    let existing = &mut project.documents_mut().project_presets;
+                    for preset in embedded {
+                        existing.retain(|entry| {
+                            !(entry.kind == preset.kind && entry.name == preset.name)
+                        });
+                        existing.push(preset);
+                    }
+                }
                 project.apply_purge_mode(self.purge_mode);
                 project.apply_nozzle_stats(
                     self.nozzle_stats

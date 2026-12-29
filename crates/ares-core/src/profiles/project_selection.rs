@@ -10,6 +10,7 @@ mod preset_name;
 mod preset_save;
 mod preset_temperature;
 mod project_options;
+mod project_presets;
 pub use preset_editor::{
     preset_can_delete, preset_config, preset_dirty_options, preset_dirty_options_deep,
     preset_dirty_options_with_count, preset_name_taken, process_config, process_dirty_options,
@@ -21,6 +22,7 @@ pub use preset_save::{
     PresetSaveOptions, preset_save_as, preset_save_as_with_options, process_save_as,
 };
 pub use preset_temperature::{preset_temperature_warning, suppress_filament_temperature_warning};
+pub(crate) use project_presets::project_embedded_presets;
 mod typed;
 pub(super) mod variants;
 
