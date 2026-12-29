@@ -42,6 +42,8 @@ pkgs.orca-slicer.overrideAttrs (old: {
   postPatch = ''
     cp ${./fix-model.cpp} fix-model.cpp
     sed -n '23758,23852p' ${source}/src/slic3r/GUI/Plater.cpp > show_object_info_span.inc
+    sed -n '2319,2542p' ${source}/src/slic3r/GUI/Selection.cpp > selection_update_type.inc
+    sed -n '854,880p' ${source}/src/slic3r/GUI/Selection.cpp > selection_single_full_instance.inc
   '';
   buildInputs = (builtins.filter
     (p: !(builtins.elem (pkgs.lib.getName p) [ "cgal" "opencascade-occt" "expat" ]))

@@ -10,8 +10,20 @@ struct Case {
     label: &'static str,
     fixture: &'static str,
     selector: &'static str,
-    selection: ObjectInfoSelection,
+    selection: Vec<ObjectInfoSelection>,
     expect_raw_markers: bool,
+}
+
+const fn select(
+    object: usize,
+    instance: Option<usize>,
+    volume: Option<usize>,
+) -> ObjectInfoSelection {
+    ObjectInfoSelection {
+        object,
+        instance,
+        volume,
+    }
 }
 
 const CASES: &[Case] = &[
@@ -19,84 +31,133 @@ const CASES: &[Case] = &[
         label: "non-round-volume",
         fixture: "tests/parity/fix-model-info/non-round.3mf",
         selector: "object:0",
-        selection: ObjectInfoSelection::Object { object: 0 },
+        selection: vec![select(0, None, None)],
         expect_raw_markers: true,
     },
     Case {
         label: "part-and-modifier",
         fixture: "tests/parity/planar-cut/split-nonmodel-modifier.3mf",
         selector: "object:0",
-        selection: ObjectInfoSelection::Object { object: 0 },
+        selection: vec![select(0, None, None)],
         expect_raw_markers: true,
     },
     Case {
         label: "scaled-rotated-instance",
         fixture: "tests/parity/fix-model-info/scaled-rotated.3mf",
         selector: "instance:0:0",
-        selection: ObjectInfoSelection::Instance {
-            object: 0,
-            instance: 0,
-        },
+        selection: vec![select(0, Some(0), None)],
         expect_raw_markers: true,
     },
     Case {
         label: "second-instance",
         fixture: "tests/parity/planar-cut/clone-two-instance.3mf",
         selector: "instance:0:1",
-        selection: ObjectInfoSelection::Instance {
-            object: 0,
-            instance: 1,
-        },
+        selection: vec![select(0, Some(1), None)],
         expect_raw_markers: true,
     },
     Case {
-        label: "selected-part",
+        label: "modifier-part-no-line",
         fixture: "tests/parity/planar-cut/split-nonmodel-modifier.3mf",
         selector: "part:0:0:1",
-        selection: ObjectInfoSelection::Part {
-            object: 0,
-            instance: 0,
-            volume: 1,
-        },
+        selection: vec![select(0, Some(0), Some(1))],
+        expect_raw_markers: false,
+    },
+    Case {
+        label: "negative-part-no-line",
+        fixture: "tests/parity/planar-cut/split-nonmodel-negative.3mf",
+        selector: "part:0:0:1",
+        selection: vec![select(0, Some(0), Some(1))],
+        expect_raw_markers: false,
+    },
+    Case {
+        label: "enforcer-part-no-line",
+        fixture: "tests/parity/planar-cut/split-nonmodel-enforcer.3mf",
+        selector: "part:0:0:1",
+        selection: vec![select(0, Some(0), Some(1))],
+        expect_raw_markers: false,
+    },
+    Case {
+        label: "blocker-part-no-line",
+        fixture: "tests/parity/planar-cut/split-nonmodel-blocker.3mf",
+        selector: "part:0:0:1",
+        selection: vec![select(0, Some(0), Some(1))],
+        expect_raw_markers: false,
+    },
+    Case {
+        label: "real-model-part",
+        fixture: "tests/parity/planar-cut/split-nonmodel-modifier.3mf",
+        selector: "part:0:0:0",
+        selection: vec![select(0, Some(0), Some(0))],
         expect_raw_markers: true,
     },
     Case {
         label: "whole-multi-instance-object",
         fixture: "tests/parity/planar-cut/clone-two-instance.3mf",
         selector: "object:0",
-        selection: ObjectInfoSelection::Object { object: 0 },
+        selection: vec![select(0, None, None)],
         expect_raw_markers: false,
     },
     Case {
-        label: "multi-parts",
-        fixture: "tests/parity/fix-model-info/non-round.3mf",
-        selector: "multi-parts:2",
-        selection: ObjectInfoSelection::MultipleParts(2),
+        label: "single-instance-multi-volume",
+        fixture: "tests/parity/fix-model-info/multi-instance-volumes.3mf",
+        selector: "instance:0:0",
+        selection: vec![select(0, Some(0), None)],
         expect_raw_markers: false,
     },
     Case {
-        label: "multi-objects",
-        fixture: "tests/parity/fix-model-info/non-round.3mf",
-        selector: "multi-objects:2",
-        selection: ObjectInfoSelection::MultipleObjects(2),
+        label: "two-of-three-instances",
+        fixture: "tests/parity/fix-model-info/three-instance.3mf",
+        selector: "instance:0:0,instance:0:1",
+        selection: vec![select(0, Some(0), None), select(0, Some(1), None)],
+        expect_raw_markers: false,
+    },
+    Case {
+        label: "all-three-instances",
+        fixture: "tests/parity/fix-model-info/three-instance.3mf",
+        selector: "instance:0:0,instance:0:1,instance:0:2",
+        selection: vec![
+            select(0, Some(0), None),
+            select(0, Some(1), None),
+            select(0, Some(2), None),
+        ],
+        expect_raw_markers: false,
+    },
+    Case {
+        label: "all-parts-of-one-instance-object",
+        fixture: "tests/parity/planar-cut/split-nonmodel-modifier.3mf",
+        selector: "part:0:0:0,part:0:0:1",
+        selection: vec![select(0, Some(0), Some(0)), select(0, Some(0), Some(1))],
+        expect_raw_markers: true,
+    },
+    Case {
+        label: "mixed-object-and-part",
+        fixture: "tests/parity/spiral-vase-witness/by-object-two-regions.3mf",
+        selector: "object:0,part:1:0:0",
+        selection: vec![select(0, None, None), select(1, Some(0), Some(0))],
+        expect_raw_markers: false,
+    },
+    Case {
+        label: "parts-only-two-objects",
+        fixture: "tests/parity/spiral-vase-witness/by-object-two-regions.3mf",
+        selector: "part:0:0:0,part:1:0:0",
+        selection: vec![select(0, Some(0), Some(0)), select(1, Some(0), Some(0))],
         expect_raw_markers: false,
     },
     Case {
         label: "closed",
         fixture: "tests/parity/fix-model-info/non-round.3mf",
         selector: "closed",
-        selection: ObjectInfoSelection::Closed,
+        selection: Vec::new(),
         expect_raw_markers: false,
     },
     Case {
         label: "open-mesh",
         fixture: "tests/parity/fix-model/damaged-open.3mf",
         selector: "object:0",
-        selection: ObjectInfoSelection::Object { object: 0 },
+        selection: vec![select(0, None, None)],
         expect_raw_markers: true,
     },
 ];
-
 #[test]
 fn show_object_info_text_matches_native_probe() {
     let Some(probe) = std::env::var_os("ARES_ORCA_FIX_MODEL_BIN").map(PathBuf::from) else {
@@ -131,7 +192,7 @@ fn show_object_info_text_matches_native_probe() {
         let native: Value = serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
         assert_eq!(native["ok"], true, "{}", case.label);
         let session = PlaterSession::load(fs::read(repo.join(case.fixture)).unwrap()).unwrap();
-        let report = session.selection_info(case.selection).unwrap();
+        let report = session.selection_info(&case.selection).unwrap();
         assert_eq!(
             report.text, native["text"],
             "{}: show_object_info text",

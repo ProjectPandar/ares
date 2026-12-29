@@ -181,3 +181,46 @@ test("Fix Model with no mesh change keeps the sliced plate state", async ({ page
   await page.getByRole("link", { name: "Preview", exact: true }).click();
   await expect(page).toHaveURL(/\/preview$/);
 });
+
+test("non-model part selection shows no object info line", async ({ page }) => {
+  test.setTimeout(300_000);
+  const fixture = "tests/parity/planar-cut/split-nonmodel-modifier.3mf";
+  await load(page, fixture);
+  await page.getByRole("button", { name: "Toggle parts" }).click();
+  const modifier = page.locator('[role="treeitem"][title="ParameterModifier"]');
+  await expect(modifier).toHaveCount(1);
+  await modifier.click();
+  await expect(page.getByTestId("object-info-notice")).toHaveCount(0);
+  const part = page.locator('[role="treeitem"][title="ModelPart"]');
+  await part.click();
+  const info = page.getByTestId("object-info-notice");
+  await expect(info).toBeVisible();
+  await expect(info).toContainText("Part name: cut-prism.stl");
+  writeFileSync(
+    `${artifacts}result.json`,
+    `${JSON.stringify({ fixture, edits: ["modifier no line", "model part line"] }, null, 2)}\n`,
+  );
+});
+
+test("several selected instances of one object count objects not rows", async ({ page }) => {
+  test.setTimeout(300_000);
+  const fixture = "tests/parity/fix-model-info/three-instance.3mf";
+  await load(page, fixture);
+  await page.getByRole("button", { name: "Toggle parts" }).click();
+  const instance = (index: number) =>
+    page
+      .getByTestId("object-list")
+      .getByRole("treeitem")
+      .filter({ hasText: `Instance ${index}` });
+  await instance(1).click();
+  const info = page.getByTestId("object-info-notice");
+  await expect(info).toContainText("Object name: cut-prism.stl");
+  await instance(2).click({ modifiers: ["Control"] });
+  await expect(info).toHaveText("Number of currently selected objects: 1");
+  await instance(3).click({ modifiers: ["Control"] });
+  await expect(info).toHaveCount(0);
+  writeFileSync(
+    `${artifacts}result.json`,
+    `${JSON.stringify({ fixture, edits: ["two of three instances count 1", "all instances no line"] }, null, 2)}\n`,
+  );
+});

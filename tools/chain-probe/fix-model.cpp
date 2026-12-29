@@ -25,6 +25,8 @@
 #include <nlohmann/json.hpp>
 #include <boost/format.hpp>
 #include <functional>
+#include <map>
+#include <set>
 
 using namespace Slic3r;
 using Json = nlohmann::json;
@@ -138,24 +140,68 @@ struct ObjectListInfo {
     }
 };
 
+struct GLVolume {
+    int object_idx_value = 0;
+    int instance_idx_value = 0;
+    int volume_idx_value = 0;
+    bool is_modifier = false;
+    bool is_wipe_tower = false;
+    int object_idx() const { return object_idx_value; }
+    int instance_idx() const { return instance_idx_value; }
+    int volume_idx() const { return volume_idx_value; }
+};
+
+#define ENABLE_SELECTION_DEBUG_OUTPUT 0
+
 struct Selection {
-    enum class EMode { Volume, Instance, Layer };
-    std::vector<int> volume_idxs;
-    std::vector<int> content;
-    int object_idx = -1;
-    int instance_idx = -1;
-    bool full_object = false;
-    bool full_instance = false;
-    bool single_volume = false;
-    EMode mode = EMode::Instance;
-    const std::vector<int> &get_volume_idxs() const { return volume_idxs; }
-    int get_object_idx() const { return object_idx; }
-    int get_instance_idx() const { return instance_idx; }
-    bool is_single_full_object() const { return full_object; }
-    bool is_single_full_instance() const { return full_instance; }
-    bool is_single_volume() const { return single_volume; }
-    EMode get_mode() const { return mode; }
-    const std::vector<int> &get_content() const { return content; }
+    enum EMode : unsigned char { Volume, Instance };
+    enum EType : unsigned char {
+        Invalid,
+        Empty,
+        WipeTower,
+        SingleModifier,
+        MultipleModifier,
+        SingleVolume,
+        MultipleVolume,
+        SingleFullObject,
+        MultipleFullObject,
+        SingleFullInstance,
+        MultipleFullInstance,
+        Mixed
+    };
+    using GLVolumePtrs = std::vector<GLVolume *>;
+    using IndicesList = std::set<unsigned int>;
+    using InstanceIdxsList = std::set<int>;
+    using ObjectIdxsToInstanceIdxsMap = std::map<int, InstanceIdxsList>;
+    struct Cache { ObjectIdxsToInstanceIdxsMap content; };
+    GLVolumePtrs *m_volumes = nullptr;
+    Model *m_model = nullptr;
+    EMode m_mode = Instance;
+    EType m_type = Empty;
+    bool m_valid = false;
+    IndicesList m_list;
+    Cache m_cache;
+    const IndicesList &get_volume_idxs() const { return m_list; }
+    int get_object_idx() const {
+        return (m_cache.content.size() == 1) ? m_cache.content.begin()->first : -1;
+    }
+    int get_instance_idx() const {
+        if (m_cache.content.size() == 1) {
+            const InstanceIdxsList &idxs = m_cache.content.begin()->second;
+            if (idxs.size() == 1) return *idxs.begin();
+        }
+        return -1;
+    }
+    const ObjectIdxsToInstanceIdxsMap &get_content() const { return m_cache.content; }
+    EMode get_mode() const { return m_mode; }
+    bool is_single_full_object() const { return m_type == SingleFullObject; }
+    bool is_single_volume() const { return m_type == SingleVolume; }
+    void update_type() {
+#include "selection_update_type.inc"
+    }
+    bool is_single_full_instance() const {
+#include "selection_single_full_instance.inc"
+    }
 };
 
 struct NotificationManager {
@@ -216,67 +262,82 @@ struct PlaterInfo {
 
 }
 
+static std::vector<int> selector_args(const std::string &token, size_t prefix) {
+    std::vector<int> args;
+    size_t start = prefix + 1;
+    while (start < token.size()) {
+        size_t end = token.find(':', start);
+        args.push_back(std::stoi(token.substr(start, end == std::string::npos ? std::string::npos : end - start)));
+        if (end == std::string::npos) break;
+        start = end + 1;
+    }
+    return args;
+}
+
 static Json show_object_info_case(const Model &model, const std::string &selector) {
     GUI::PlaterInfo plater;
     plater.model_ptr = const_cast<Model *>(&model);
     plater.obj_list.model = plater.model_ptr;
     plater.priv.sidebar_obj.list = &plater.obj_list;
     GUI::wxGetApp().list = &plater.obj_list;
-    auto parse = [&](const char *prefix, std::vector<int> &out) {
-        size_t start = std::string(prefix).size() + 1;
-        while (start < selector.size()) {
-            size_t end = selector.find(':', start);
-            out.push_back(std::stoi(selector.substr(start, end == std::string::npos ? std::string::npos : end - start)));
-            if (end == std::string::npos) break;
-            start = end + 1;
+    std::vector<GUI::GLVolume> storage;
+    for (size_t object = 0; object < model.objects.size(); ++object)
+        for (size_t instance = 0; instance < model.objects[object]->instances.size(); ++instance)
+            for (size_t volume = 0; volume < model.objects[object]->volumes.size(); ++volume) {
+                GUI::GLVolume glv;
+                glv.object_idx_value = int(object);
+                glv.instance_idx_value = int(instance);
+                glv.volume_idx_value = int(volume);
+                glv.is_modifier = !model.objects[object]->volumes[volume]->is_model_part();
+                storage.push_back(glv);
+            }
+    std::vector<GUI::GLVolume *> ptrs;
+    for (GUI::GLVolume &volume : storage) ptrs.push_back(&volume);
+    plater.selection.m_model = plater.model_ptr;
+    plater.selection.m_volumes = &ptrs;
+    plater.selection.m_valid = true;
+    GUI::Selection::EMode mode = GUI::Selection::Volume;
+    if (selector != "closed") {
+        size_t pos = 0;
+        while (pos < selector.size()) {
+            size_t comma = selector.find(',', pos);
+            std::string token = selector.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
+            if (token.rfind("object:", 0) == 0) {
+                auto args = selector_args(token, 6);
+                for (size_t index = 0; index < storage.size(); ++index)
+                    if (storage[index].object_idx_value == args[0])
+                        plater.selection.m_list.insert(unsigned(index));
+                mode = GUI::Selection::Instance;
+            } else if (token.rfind("instance:", 0) == 0) {
+                auto args = selector_args(token, 8);
+                for (size_t index = 0; index < storage.size(); ++index)
+                    if (storage[index].object_idx_value == args[0] &&
+                        storage[index].instance_idx_value == args[1])
+                        plater.selection.m_list.insert(unsigned(index));
+                mode = GUI::Selection::Instance;
+            } else if (token.rfind("part:", 0) == 0) {
+                auto args = selector_args(token, 4);
+                for (size_t index = 0; index < storage.size(); ++index)
+                    if (storage[index].object_idx_value == args[0] &&
+                        storage[index].instance_idx_value == args[1] &&
+                        storage[index].volume_idx_value == args[2])
+                        plater.selection.m_list.insert(unsigned(index));
+            } else {
+                throw std::runtime_error("bad info selector " + selector);
+            }
+            if (comma == std::string::npos) break;
+            pos = comma + 1;
         }
-    };
-    if (selector == "closed") {
-        plater.selection.object_idx = -1;
-    } else if (selector.rfind("object:", 0) == 0) {
-        std::vector<int> args;
-        parse("object", args);
-        plater.selection.object_idx = args[0];
-        plater.selection.instance_idx = 0;
-        plater.selection.full_object = true;
-        plater.selection.full_instance = model.objects[args[0]]->instances.size() == 1;
-        plater.selection.volume_idxs.resize(model.objects[args[0]]->volumes.size());
-        plater.obj_list.obj_idx = args[0];
-        plater.obj_list.vol_idx = -1;
-    } else if (selector.rfind("instance:", 0) == 0) {
-        std::vector<int> args;
-        parse("instance", args);
-        plater.selection.object_idx = args[0];
-        plater.selection.instance_idx = args[1];
-        plater.selection.full_instance = true;
-        plater.selection.volume_idxs.resize(model.objects[args[0]]->volumes.size());
-        plater.obj_list.obj_idx = args[0];
-        plater.obj_list.vol_idx = -1;
-    } else if (selector.rfind("part:", 0) == 0) {
-        std::vector<int> args;
-        parse("part", args);
-        plater.selection.object_idx = args[0];
-        plater.selection.instance_idx = args[1];
-        plater.selection.single_volume = true;
-        plater.selection.volume_idxs = {args[2]};
-        plater.obj_list.obj_idx = args[0];
-        plater.obj_list.vol_idx = args[2];
-        plater.obj_list.volumes = {args[2]};
-    } else if (selector.rfind("multi-parts:", 0) == 0) {
-        std::vector<int> args;
-        parse("multi-parts", args);
-        plater.selection.mode = GUI::Selection::EMode::Volume;
-        plater.selection.volume_idxs.resize(args[0]);
-        plater.selection.object_idx = 0;
-    } else if (selector.rfind("multi-objects:", 0) == 0) {
-        std::vector<int> args;
-        parse("multi-objects", args);
-        plater.selection.mode = GUI::Selection::EMode::Instance;
-        plater.selection.volume_idxs.resize(args[0]);
-        plater.selection.content.resize(args[0]);
-        plater.selection.object_idx = 0;
-    } else {
-        throw std::runtime_error("bad info selector " + selector);
+    }
+    plater.selection.m_mode = mode;
+    plater.selection.update_type();
+    plater.obj_list.obj_idx = plater.selection.get_object_idx();
+    plater.obj_list.vol_idx = -1;
+    plater.obj_list.volumes.clear();
+    if (plater.selection.is_single_volume() && !plater.selection.get_volume_idxs().empty()) {
+        unsigned index = *plater.selection.get_volume_idxs().begin();
+        plater.obj_list.vol_idx = ptrs[index]->volume_idx();
+        plater.obj_list.volumes = {plater.obj_list.vol_idx};
     }
     plater.show_object_info();
     std::string raw = plater.notification.text;
