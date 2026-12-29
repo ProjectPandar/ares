@@ -150,13 +150,15 @@ export function LayerSlider({
   const tickAt = (clientX: number, clientY: number) => {
     const rect = track.current!.getBoundingClientRect();
     const center = rect.left + rect.width / 2;
-    return (
-      markers.find(
-        (marker) =>
-          Math.abs(clientX - center) <= 26 &&
-          Math.abs(clientY - (rect.bottom - fraction(marker.layer) * rect.height)) <= 8,
-      ) ?? null
-    );
+    let hit: (typeof markers)[number] | null = null;
+    for (const marker of markers) {
+      if (
+        Math.abs(clientX - center) <= 26 &&
+        Math.abs(clientY - (rect.bottom - fraction(marker.layer) * rect.height)) <= 8
+      )
+        hit = marker;
+    }
+    return hit;
   };
   const updateHover = (clientX: number, clientY: number) => {
     const marker = tickAt(clientX, clientY);

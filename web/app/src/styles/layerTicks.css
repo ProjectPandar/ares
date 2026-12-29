@@ -119,7 +119,11 @@
   top: 0;
   width: 24px;
   height: 100%;
-  background: rgba(128, 128, 128, 0.3);
+  background: rgb(219, 253, 231);
+}
+:root[data-theme="dark"] .layer-slider-tick-hover .left,
+:root[data-theme="dark"] .layer-slider-tick-hover .right {
+  background: rgb(65, 65, 71);
 }
 .layer-slider-tick-hover .left {
   left: calc(50% - 26px);
