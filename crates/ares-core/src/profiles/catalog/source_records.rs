@@ -215,6 +215,9 @@ fn resolved_fields(
         super::super::preset_normalization::replace_nil_from_defaults(&mut authored, &raw)?;
         raw.extend_raw(&authored);
         super::super::preset_normalization::extend_default_config_length(&mut raw)?;
+        if kind == ProfileKind::Machine && layer.instantiation.as_deref() != Some("false") {
+            super::super::preset_normalization::normalize_machine(&mut raw)?;
+        }
     }
     if kind == ProfileKind::Machine {
         super::super::preset_normalization::normalize_machine(&mut raw)?;
