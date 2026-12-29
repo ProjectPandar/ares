@@ -88,6 +88,16 @@ export class CutPlaneTool {
           drag.pendingRay = undefined;
           const state = useCutPlane.getState().state;
           if (!state) break;
+          if (!drag.snapshot) {
+            drag.snapshot = true;
+            const name =
+              drag.kind === "rotate"
+                ? "Rotate cut plane"
+                : drag.kind === "connector"
+                  ? "Move connector"
+                  : "Move cut plane";
+            useCutPlane.getState().startGesture(name);
+          }
           if (drag.kind === "rotate") {
             await useCutPlane.getState().dragRotate({
               axis: drag.grabber === "x" ? 0 : 1,
@@ -221,7 +231,14 @@ export class CutPlaneTool {
       this.#up(event);
     };
     window.addEventListener("pointerup", up, { capture: true, signal });
-    window.addEventListener("pointercancel", up, { capture: true, signal });
+    window.addEventListener(
+      "pointercancel",
+      (event) => {
+        this.#intercept(event);
+        this.#cancel();
+      },
+      { capture: true, signal },
+    );
   }
 
   #move(event: PointerEvent) {
@@ -248,10 +265,6 @@ export class CutPlaneTool {
     }
     if (drag.kind === "rotate") {
       drag.moved = true;
-      if (!drag.snapshot) {
-        drag.snapshot = true;
-        useCutPlane.getState().startGesture("Rotate cut plane");
-      }
       drag.pendingRay = ray;
       this.#queueDrag(drag);
       return;
@@ -261,22 +274,24 @@ export class CutPlaneTool {
       const moved = drag.moved || Math.hypot(at[0] - drag.startScreen![0], at[1] - drag.startScreen![1]) > 3;
       if (!moved) return;
       drag.moved = true;
-      if (!drag.snapshot) {
-        drag.snapshot = true;
-        useCutPlane.getState().startGesture("Move connector");
-      }
       drag.pendingRay = ray;
       this.#queueDrag(drag);
       return;
     }
     drag.moved = true;
-    if (!drag.snapshot) {
-      drag.snapshot = true;
-      useCutPlane.getState().startGesture("Move cut plane");
-    }
     drag.pendingRay = ray;
     drag.pendingShift = event.shiftKey;
     this.#queueDrag(drag);
+  }
+
+  #cancel() {
+    const drag = this.#drag;
+    this.#drag = null;
+    this.#gesture.abort();
+    this.#line = null;
+    this.overlay.showCutLine(null, null);
+    this.overlay.showRectangle(null);
+    if (drag?.snapshot) useCutPlane.getState().complete();
   }
 
   #up(event?: PointerEvent) {

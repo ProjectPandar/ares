@@ -4,12 +4,12 @@ use crate::project::facets_annotation::{FacetsAnnotation, remap_painting_onto};
 
 #[derive(Clone)]
 pub(super) struct SavedPainting {
-    pub(crate) supported: FacetsAnnotation,
-    pub(crate) seam: FacetsAnnotation,
-    pub(crate) mmu: FacetsAnnotation,
-    pub(crate) fuzzy: FacetsAnnotation,
-    pub(crate) vertices: Vec<[f32; 3]>,
-    pub(crate) triangles: Vec<[u32; 3]>,
+    pub(super) supported: FacetsAnnotation,
+    pub(super) seam: FacetsAnnotation,
+    pub(super) mmu: FacetsAnnotation,
+    pub(super) fuzzy: FacetsAnnotation,
+    pub(super) vertices: Vec<[f32; 3]>,
+    pub(super) triangles: Vec<[u32; 3]>,
 }
 
 pub(super) fn transform_its(vertices: &[Point3d], transform: Transform3d) -> Vec<[f32; 3]> {

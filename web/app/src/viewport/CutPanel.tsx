@@ -91,7 +91,7 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
   const editingConnectors = useCutPlane(({ editing }) => editing);
   const setEditingConnectors = useCutPlane(({ setEditing }) => setEditing);
   const planeError = useCutPlane(({ error }) => error);
-  const clearPlaneError = useCutPlane(({ setError }) => setError);
+  const setPlaneError = useCutPlane(({ setError }) => setError);
   const [keepUpper, setKeepUpper] = useState(true);
   const [keepLower, setKeepLower] = useState(true);
   const [placeUpper, setPlaceUpper] = useState(true);
@@ -115,7 +115,7 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
   useLayoutEffect(() => {
     enterGizmo();
     openPlane(object, instance).catch((failure: Error) => {
-      clearPlaneError(failure.message);
+      setPlaneError(failure.message);
       useApp.setState({ loadWarning: failure.message });
       onClose();
     });
@@ -123,10 +123,10 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
       void leaveGizmo();
       void closePlane();
     };
-  }, [object, instance, openPlane, closePlane, clearPlaneError, onClose]);
+  }, [object, instance, openPlane, closePlane, setPlaneError, onClose]);
   const edit = (action: () => Promise<void>) => {
     setError(null);
-    clearPlaneError(null);
+    setPlaneError(null);
     action().catch((failure: Error) => setError(failure.message));
   };
   const number = (label: string, value: number, apply: (next: number) => Promise<void>) => (

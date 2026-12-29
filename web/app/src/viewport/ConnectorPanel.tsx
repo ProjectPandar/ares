@@ -271,9 +271,9 @@ export function ConnectorPanel() {
         step={0.05}
         onChange={(angle) => {
           setError(null);
-          apply({ angle }, rotating.current ? undefined : "Edited: Rotation");
-          rotating.current = true;
+          applyRotation(angle);
         }}
+        onEditEnd={endRotation}
       />
       <SliderField
         label="Rotation"

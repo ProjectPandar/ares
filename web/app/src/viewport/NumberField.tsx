@@ -10,6 +10,7 @@ export function NumberField({
   disabled,
   unit,
   onChange,
+  onEditEnd,
 }: {
   label: string;
   value: number;
@@ -19,6 +20,7 @@ export function NumberField({
   disabled?: boolean;
   unit?: string;
   onChange: (value: number) => void;
+  onEditEnd?: () => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const formatted = Number.isFinite(value) ? value.toFixed(2) : "";
@@ -39,7 +41,10 @@ export function NumberField({
           setDraft(formatted);
           event.currentTarget.select();
         }}
-        onBlur={() => setDraft(null)}
+        onBlur={() => {
+          setDraft(null);
+          onEditEnd?.();
+        }}
         onChange={(event) => {
           const text = event.target.value;
           setDraft(text);
