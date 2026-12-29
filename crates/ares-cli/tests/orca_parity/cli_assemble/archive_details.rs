@@ -304,3 +304,28 @@ fn assemble_saved_invalid_settings_exits_238_like_native() {
         }
     }
 }
+
+#[test]
+fn saved_backslash_relationship_members_use_raw_lookup_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let fixture = fs::read(parity_fixture(
+        "saved-many-plates/images-on-first-plate.3mf",
+    ))
+    .unwrap();
+    let mutated = rewrite_zip(&fixture, |name, data| {
+        if name == "3D/_rels/3dmodel.model.rels" {
+            (name.replace('/', "\\"), data)
+        } else {
+            (name.to_owned(), data)
+        }
+    });
+    let label = "backslash-relationships";
+    let (_tmp, n, a) = pair_dirs(label);
+    write_pair(&n, &a, &mutated);
+    let args = ["--info", "in/p.3mf"];
+    let native = run_native(&runner, &n, &args);
+    let ares = run_ares(&a, None, &args);
+    assert_equal_outputs(label, &native, &ares);
+}
