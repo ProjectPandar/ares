@@ -2,7 +2,12 @@
 //! OrcaSlicer.cpp:398-460 channels/result,1608,1688,3648,5723,6062-6104.
 #![cfg(target_os = "linux")]
 
-use std::{fs, path::Path, process::Command};
+use std::{
+    fs,
+    io::{Cursor, Read as _, Write as _},
+    path::Path,
+    process::Command,
+};
 
 use crate::{native_wall_clock::result_comparison_bytes, runner::EarlyExit};
 
@@ -39,10 +44,44 @@ fn assert_family(case: &str, rejection: EarlyExit) {
         .keep();
     let project = if matches!(rejection, EarlyExit::NotFound) {
         artifacts.join("definitely-missing.3mf")
+    } else if case == "range" {
+        // 2.5.5 PrintConfig.cpp:6197-6202 widens retraction_distances_when_cut
+        // to [0, 100], so range.3mf now slices; inject a value outside its
+        // 2.5.5 range to keep the numeric-range early-exit witness.
+        let path = artifacts.join("range-invalid.3mf");
+        fs::write(
+            &path,
+            with_raft_expansion(&fs::read(fixture("range.3mf")).unwrap()),
+        )
+        .unwrap();
+        path
     } else {
         fixture(&format!("{case}.3mf"))
     };
     assert_channels(case, &project, &artifacts, rejection);
+}
+
+pub(crate) fn with_raft_expansion(bytes: &[u8]) -> Vec<u8> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..archive.len() {
+        let mut file = archive.by_index(index).unwrap();
+        let mut data = Vec::new();
+        file.read_to_end(&mut data).unwrap();
+        if file.name() == "Metadata/project_settings.config" {
+            let mut config: serde_json::Value = serde_json::from_slice(&data).unwrap();
+            config["raft_first_layer_expansion"] = serde_json::json!("-1");
+            data = serde_json::to_vec(&config).unwrap();
+        }
+        output
+            .start_file(
+                file.name().to_owned(),
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+        output.write_all(&data).unwrap();
+    }
+    output.finish().unwrap().into_inner()
 }
 
 /// Native's stdout, stderr and complete result.json for `project`, and Ares's against them.

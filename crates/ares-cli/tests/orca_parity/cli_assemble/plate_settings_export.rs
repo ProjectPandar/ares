@@ -305,6 +305,35 @@ fn assemble_arrange_export_preserves_all_settings_on_two_plates() {
     }
 }
 
+#[test]
+fn plate_skirt_start_angle_words_export_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return crate::native_environment::skipped(
+            "plate skirt start angle export requires Native",
+        );
+    };
+    let base = fixture(ONE_PLATE);
+    for (label, value) in [
+        ("plus", "+12.5"),
+        ("blank", " 12.5"),
+        ("trailing-blank", "12.5 "),
+        ("suffix", "12.5abc"),
+        ("min", "-180"),
+        ("max", "180"),
+        ("over-max", "180.0001"),
+        ("empty", ""),
+    ] {
+        let input = patch_plate_metadata(&base, &[("skirt_start_angle", value)]);
+        let (metadata, _) = run_export(
+            &runner,
+            &format!("plate-skirt-angle-{label}"),
+            &input,
+            &["--export-3mf", "out.3mf"],
+        );
+        assert_eq!(metadata.len(), 1, "{label}: plate count");
+    }
+}
+
 fn native_reread_plate_metadata(
     runner: &OrcaRunner,
     label: &str,

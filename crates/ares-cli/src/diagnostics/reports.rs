@@ -11,6 +11,22 @@ pub(super) enum LoadingReports {
 }
 
 impl DiagnosticLog {
+    pub(crate) fn bed_default_warning(
+        &mut self,
+        overrides: &ares_core::ConfigOverrides,
+        applies: bool,
+        machine_named: bool,
+    ) {
+        if !applies || !machine_named {
+            return;
+        }
+        if let Some(error) = overrides.preset_bundle_error() {
+            self.warning(format_args!(
+                "CLI: no preset bundle for curr_bed_type default: {error}"
+            ));
+        }
+    }
+
     pub(crate) fn preset_files_reported(&self) -> bool {
         self.loading_reports >= LoadingReports::PresetFiles
     }

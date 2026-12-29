@@ -37,12 +37,10 @@ fn compatible_keeps_the_fractional_stop_when_progress_is_disabled() {
     let project = with_stop_overrides();
     compare_project(&project, "body-export-disabled-stop-", |native| {
         assert!(native.lines().any(|line| line == ";PAUSE_PRINT"));
-        assert_eq!(
-            native
-                .lines()
-                .filter(|line| line.starts_with("M73 "))
-                .collect::<Vec<_>>(),
-            ["M73 C0.01"],
+        // 2.5.5 GCodeWriter.cpp:780 returns before writing M73 when disable_m73=1.
+        assert!(
+            native.lines().all(|line| !line.starts_with("M73 ")),
+            "{native}"
         );
     });
 }

@@ -13,14 +13,16 @@ const MK4: &str = "tests/parity/adaptive-cubic-bodies/mk4-stock.3mf";
 const AREA: &str = "--printable-area";
 const SKIRT: &str = "--skirt-height";
 
+// v2.5.5 builds plates from the override at OrcaSlicer.cpp:4402-4507 without
+// the old CLI refusal, so these one/two-point areas slice normally.
 #[test]
-fn single_point_printable_area_matches_native_nothing_to_slice() {
-    verify_failure(AREA, "0x0", 206, "printable-area-single-point");
+fn single_point_printable_area_slices_like_native() {
+    verify_slice(AREA, "0x0", "printable-area-single-point");
 }
 
 #[test]
-fn two_point_printable_area_matches_native_nothing_to_slice() {
-    verify_failure(AREA, "0x0,10x0", 206, "printable-area-two-point");
+fn two_point_printable_area_slices_like_native() {
+    verify_slice(AREA, "0x0,10x0", "printable-area-two-point");
 }
 
 #[test]
@@ -34,8 +36,8 @@ fn small_rectangle_printable_area_matches_native_nothing_to_slice() {
 }
 
 #[test]
-fn negative_coordinate_printable_area_matches_native_nothing_to_slice() {
-    verify_failure(AREA, "-5x-5,0x0", 206, "printable-area-negative-coords");
+fn negative_coordinate_printable_area_slices_like_native() {
+    verify_slice(AREA, "-5x-5,0x0", "printable-area-negative-coords");
 }
 
 #[test]

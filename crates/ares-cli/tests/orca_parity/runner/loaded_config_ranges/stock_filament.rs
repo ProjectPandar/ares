@@ -47,7 +47,8 @@ async fn retraction_when_cut_30_loaded_config() {
         machine,
         process: "0.20mm Standard @Creality K2 0.4 nozzle",
         filament: &stock_filament("Creality", machine),
-        error_lines: "retraction_distances_when_cut: 30 not in range [10, 18]",
+        // 2.5.5 PrintConfig.cpp:6197-6202 widens retraction_distances_when_cut to [0, 100].
+        error_lines: "",
     })
     .await;
 }

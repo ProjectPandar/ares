@@ -37,6 +37,23 @@ impl SavedTransformArgs {
             || !self.rotate_y.is_empty()
     }
 
+    pub(crate) fn present_flags(&self) -> Vec<&'static str> {
+        let mut flags = Vec::new();
+        if !self.scale.is_empty() {
+            flags.push("scale");
+        }
+        if !self.rotate.is_empty() {
+            flags.push("rotate");
+        }
+        if !self.rotate_x.is_empty() {
+            flags.push("rotate-x");
+        }
+        if !self.rotate_y.is_empty() {
+            flags.push("rotate-y");
+        }
+        flags
+    }
+
     pub(crate) fn take_ground_error(&mut self) -> Option<String> {
         self.ground_error.take()
     }

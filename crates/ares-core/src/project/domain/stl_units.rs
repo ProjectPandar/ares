@@ -62,7 +62,7 @@ pub struct ImportedStl {
     pub(super) cli_clone_count: u16,
     pub(super) cli_filament_slot: Option<crate::OrcaInt>,
     solid_volume: Option<f32>,
-    cli_source_offset: Option<[f32; 3]>,
+    cli_source_offset: Option<[f64; 3]>,
     pub(super) instance_transform: Transform3d,
     pub(super) extra_instance_transforms: Vec<Transform3d>,
     pub(super) instance_printable: bool,
@@ -142,16 +142,20 @@ impl ImportedStl {
         &self.volume
     }
 
-    pub fn source_offset(&self) -> [f32; 3] {
-        self.volume.stl_source_offset()
+    pub fn source_offset(&self) -> [f64; 3] {
+        if let [Some(x), Some(y), Some(z)] = self.volume.source_provenance.offset {
+            [x, y, z]
+        } else {
+            self.volume.stl_source_offset().map(f64::from)
+        }
     }
 
-    pub fn with_cli_source_offset(mut self, offset: [f32; 3]) -> Self {
+    pub fn with_cli_source_offset(mut self, offset: [f64; 3]) -> Self {
         self.cli_source_offset = Some(offset);
         self
     }
 
-    pub(crate) fn cli_source_offset(&self) -> Option<[f32; 3]> {
+    pub(crate) fn cli_source_offset(&self) -> Option<[f64; 3]> {
         self.cli_source_offset
     }
 
@@ -322,10 +326,12 @@ impl ImportedStl {
                     offset.y * scale,
                     offset.z * scale,
                 ));
+        let source_shift = self.volume.mesh_preparation.source_shift;
         self.volume.mesh_preparation = MeshPreparation::new(
             &self.volume.mesh,
             self.volume.transform,
             self.volume.id as i32,
         );
+        self.volume.mesh_preparation.source_shift = source_shift;
     }
 }

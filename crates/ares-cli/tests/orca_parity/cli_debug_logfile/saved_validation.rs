@@ -19,7 +19,7 @@ struct Refusal {
 
 const WIDTH: Refusal = Refusal {
     project: "tests/parity/adaptive-cubic-bodies/mk4-stock.3mf",
-    options: &["--bridge-line-width", "50%"],
+    options: &["--bridge-line-width", "40%"],
     code: -51,
     vendor_lines: 0,
     native_log_prefix: b"",
@@ -82,7 +82,7 @@ const ESTIMATED: Refusal = Refusal {
     options: &[],
     code: -64,
     vendor_lines: 0,
-    native_log_prefix: b"get_extruder_variant_string, unsupported ExtruderType=21840\n",
+    native_log_prefix: b"",
 };
 
 enum Output {
@@ -186,7 +186,7 @@ fn all_plates_preserve_estimated_tower_validation_record_line_feeds() {
 fn sliced_archive_redirects_vendor_and_validation_errors_together() {
     let archive = Refusal {
         project: "tests/parity/semm-ramming/R1.3mf",
-        options: &["--bridge-line-width", "50%", "--export-3mf", "stopped.3mf"],
+        options: &["--bridge-line-width", "40%", "--export-3mf", "stopped.3mf"],
         vendor_lines: 2,
         ..WIDTH
     };

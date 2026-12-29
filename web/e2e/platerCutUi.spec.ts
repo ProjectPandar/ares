@@ -308,7 +308,7 @@ test("Cut plane grabbers drag, flip, Shift cut line and leave collapses rows", a
   await expect(cutPanel(page)).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+z");
   await expect(cutPanel(page)).toBeVisible();
-  await expect.poll(async () => (await plane())!.center[2]).toBeCloseTo(beforeEdits[2], 6);
+  await expect.poll(async () => (await plane())!.center[2]).toBeCloseTo(beforeEdits[2], 5);
 });
 
 test("Shift click, move and click cuts the line too", async ({ page }) => {

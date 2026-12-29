@@ -170,7 +170,7 @@ impl DiagnosticLog {
             SliceError::NozzleManualAdmission => {
                 // OrcaSlicer.cpp:6829–6835 logs the source line when a Nozzle Manual map is missing.
                 self.error(format_args!(
-                    "6833, can not find filament_volume_map/filament_nozzle_map/filament_map under Nozzle Manual mode"
+                    "6897, can not find filament_volume_map/filament_nozzle_map/filament_map under Nozzle Manual mode"
                 ));
             }
             SliceError::ToolpathOutsidePrintableArea { error_code, .. } => {
@@ -192,6 +192,9 @@ impl DiagnosticLog {
                 self.error(format_args!(
                     "plate {plate}: triangle count {count} exceeds the limit:{limit}"
                 ));
+            }
+            SliceError::InvalidScaleRatio(_) => {
+                self.error(format_args!("Invalid params:{error}"));
             }
             SliceError::GroundFacePointMiss => {
                 // OrcaSlicer.cpp:5119-5128 logs the point miss before returning CLI_INVALID_PARAMS.
@@ -238,16 +241,16 @@ impl DiagnosticLog {
     }
 
     pub(crate) fn new_machine_not_supported(&mut self, printer_name: &str, system_name: &str) {
-        // OrcaSlicer.cpp:2988 logs before recording CLI_3MF_NEW_MACHINE_NOT_SUPPORTED.
+        // OrcaSlicer.cpp:3026 logs before recording CLI_3MF_NEW_MACHINE_NOT_SUPPORTED.
         self.error(format_args!(
-            "run 2988 : current 3mf file not support the new printer {printer_name}, new_printer_system_name {system_name}"
+            "run 3026 : current 3mf file not support the new printer {printer_name}, new_printer_system_name {system_name}"
         ));
     }
 
     pub(crate) fn process_not_compatible(&mut self) {
-        // OrcaSlicer.cpp:3001 logs before recording CLI_PROCESS_NOT_COMPATIBLE.
+        // OrcaSlicer.cpp:3039 logs before recording CLI_PROCESS_NOT_COMPATIBLE.
         self.error(format_args!(
-            "run 3001: process not compatible with printer."
+            "run 3039: process not compatible with printer."
         ));
     }
 

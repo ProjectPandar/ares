@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+mod bundle;
 mod export;
 mod several_inputs;
 

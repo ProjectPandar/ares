@@ -110,6 +110,7 @@ pub struct ComposedProfile {
     process: String,
     machine: String,
     filaments: Vec<String>,
+    pub(super) process_sets_bed_type: bool,
 }
 
 impl ComposedProfile {
@@ -135,6 +136,10 @@ impl ComposedProfile {
 
     pub fn filament_names(&self) -> &[String] {
         &self.filaments
+    }
+
+    pub(crate) fn process_sets_bed_type(&self) -> bool {
+        self.process_sets_bed_type
     }
 
     pub(super) fn apply_sparse_filaments(
@@ -261,6 +266,7 @@ pub(super) fn compose_resolved_profiles(
     );
 
     ComposedProfile {
+        process_sets_bed_type: false,
         settings: ProjectSettings {
             printer: *printer,
             process: *process,

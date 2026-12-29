@@ -26,6 +26,11 @@ const EDITS = {
   filament_map: ["2", "1"],
   nozzle_volume_type: ["Standard", "High Flow"],
   extruder_nozzle_stats: ["Standard#1", "High Flow#1"],
+  // The default auto_calculate_flush = all (AppConfig.cpp:536-537) recalculates the switched
+  // right nozzle's segment on nozzle_volume_type change (Tab.cpp:2604-2609; Plater.cpp:7004-7034,
+  // 7178); the left nozzle keeps its stored 140s, and the right nozzle uses its own minimum
+  // volume (Plater.cpp:1252-1314).
+  flush_volumes_matrix: ["0", "140", "140", "0", "0", "380", "662", "0"],
 };
 // Custom Mode in the sidebar lands on the plate: FilamentGroupPopup::SetFilamentMapMode writes the plates
 // (FilamentGroupPopup.cpp:330-345) and Save stores each plate's mode and maps beside its model

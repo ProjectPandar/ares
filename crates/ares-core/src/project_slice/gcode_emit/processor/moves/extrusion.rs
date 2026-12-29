@@ -41,16 +41,6 @@ impl MoveRecorder<'_> {
         let radius = 0.5 * diameter;
         let area = std::f32::consts::PI * (radius * radius);
         let volume = (f64::from(area) * delta[3]) as f32;
-        // UsedFilaments::increase_model_caches (GCodeProcessor.cpp:1534-1540).
-        if !matches!(
-            self.role,
-            ExtrusionRole::SupportMaterial
-                | ExtrusionRole::SupportMaterialInterface
-                | ExtrusionRole::SupportTransition
-                | ExtrusionRole::WipeTower
-        ) {
-            self.color_change_volume += f64::from(volume);
-        }
         self.mm3_per_mm = volume / delta_xyz;
         let rewritten = self.resolve_extrusion_end(z, linear);
         let section = f64::from(delta_xyz * self.height);
@@ -103,14 +93,6 @@ impl MoveRecorder<'_> {
 
     pub(in crate::project_slice::gcode_emit::processor) fn travel_distance(&self) -> f32 {
         self.total_travel_distance
-    }
-
-    /// UsedFilaments::process_color_change_cache (GCodeProcessor.cpp:1549-1555).
-    pub(super) fn flush_color_change_volume(&mut self) {
-        if self.color_change_volume != 0.0 {
-            self.color_change_volumes.push(self.color_change_volume);
-            self.color_change_volume = 0.0;
-        }
     }
 }
 

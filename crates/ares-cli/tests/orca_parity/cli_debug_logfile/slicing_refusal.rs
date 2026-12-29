@@ -12,8 +12,7 @@ use crate::{
 const PLAIN: &[u8] = b"found slicing or export error for partplate 1\n";
 const FIRST: &[u8] = b"found slicing or export error for partplate 1: cut-prism.stl: One object has an empty first layer and can't be printed. Please Cut the bottom or enable supports.\n";
 const TWO: &[u8] = b"found slicing or export error for partplate 1: cut-prism.stl: One object has an empty first layer and can't be printed. Please Cut the bottom or enable supports.\ncut-prism.stl: One object has an empty first layer and can't be printed. Please Cut the bottom or enable supports.\n";
-const NOZZLE: &[u8] = b"6833, can not find filament_volume_map/filament_nozzle_map/filament_map under Nozzle Manual mode\n";
-const U1_PREFIX: &[u8] = b"get_extruder_variant_string, unsupported NozzleVolumeType=21840\n";
+const NOZZLE: &[u8] = b"6897, can not find filament_volume_map/filament_nozzle_map/filament_map under Nozzle Manual mode\n";
 
 struct Refusal {
     source: &'static str,
@@ -51,7 +50,7 @@ const EMPTY_FIRST_LAYER: Refusal = Refusal {
     exit: 156,
     log: Some("00000.log"),
     expected: FIRST,
-    native_prefix: U1_PREFIX,
+    native_prefix: b"",
     qhull_stderr: false,
 };
 
@@ -61,7 +60,7 @@ const TWO_EMPTY_FIRST_LAYERS: Refusal = Refusal {
     exit: 156,
     log: Some("00000.log"),
     expected: TWO,
-    native_prefix: U1_PREFIX,
+    native_prefix: b"",
     qhull_stderr: false,
 };
 

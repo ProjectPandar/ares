@@ -86,6 +86,21 @@ pub(crate) fn as_load_settings_files(files: &[ReadPresetFile]) -> Vec<LoadSettin
         .collect()
 }
 
+pub(crate) fn has_named_machine(
+    settings: &[ares_core::LoadSettingsFile<'_>],
+    sources: &ares_core::LoadedPresetSources,
+) -> bool {
+    settings.iter().any(|file| {
+        if file.json.is_empty() || file.config_type(sources).ok().as_deref() != Some("machine") {
+            return false;
+        }
+        serde_json::from_str::<serde_json::Value>(file.json)
+            .ok()
+            .and_then(|value| value.get("name")?.as_str().map(str::to_owned))
+            .is_some_and(|name| !name.is_empty())
+    })
+}
+
 pub(super) fn take_cli_config_overrides(args: &mut DirectSliceArgs) -> io::Result<ConfigOverrides> {
     let print = args.print_overrides.clone();
     let flatten = |maps: Option<&Vec<crate::args::CliIntMap>>| {

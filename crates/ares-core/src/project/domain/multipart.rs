@@ -181,6 +181,7 @@ impl Project {
                 preset_selection: None,
                 config_composer: crate::project::domain::ConfigComposer::CliRun,
                 project_presets: Vec::new(),
+                slice_plates: Vec::new(),
             },
         )
     }

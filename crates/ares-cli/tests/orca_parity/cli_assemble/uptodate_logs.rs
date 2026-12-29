@@ -6,9 +6,9 @@ use super::route_harness::{
 use crate::runner::OrcaRunner;
 
 const VARIANT_PRINTER_LOG: &str =
-    "operator():3062, can not get printer_extruder_variant or printer_extruder_id from new config";
+    "operator():3100, can not get printer_extruder_variant or printer_extruder_id from new config";
 const VARIANT_PRINT_LOG: &str =
-    "operator():3062, can not get print_extruder_variant or print_extruder_id from new config";
+    "operator():3100, can not get print_extruder_variant or print_extruder_id from new config";
 
 fn pair_dirs(name: &str) -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
     let dir = tempfile::Builder::new()
@@ -50,13 +50,13 @@ fn assert_case(
     assert_eq!(
         native.log_lines.iter().any(|l| l == VARIANT_PRINTER_LOG),
         expect_variant_logs,
-        "{label}: expected printer :3062 log={expect_variant_logs}, got {:?}",
+        "{label}: expected printer :3100 log={expect_variant_logs}, got {:?}",
         native.log_lines
     );
     assert_eq!(
         native.log_lines.iter().any(|l| l == VARIANT_PRINT_LOG),
         expect_variant_logs,
-        "{label}: expected print :3062 log={expect_variant_logs}, got {:?}",
+        "{label}: expected print :3100 log={expect_variant_logs}, got {:?}",
         native.log_lines
     );
 }
