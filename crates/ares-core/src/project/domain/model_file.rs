@@ -9,6 +9,7 @@ use crate::{
 const LOAD_FAILED: &str = "Loading of a model file failed.";
 const UNKNOWN_FORMAT: &str =
     "Unknown file format: input file must have .stl, .obj, or .amf(.xml) extension.";
+const EMPTY_MODEL: &str = "The supplied file couldn't be read because it's empty.";
 const ZERO_VOLUME: f64 = 1e-10;
 
 fn failed() -> SliceError {
@@ -173,7 +174,7 @@ fn looks_like_multipart(objects: &[ProjectObject]) -> bool {
     false
 }
 
-pub(super) fn normalize_identity(objects: &mut [ProjectObject], models: &mut [ProjectModel]) {
+pub(crate) fn normalize_identity(objects: &mut [ProjectObject], models: &mut [ProjectModel]) {
     let mut volume_id = 0u32;
     let mut label = 1u32;
     let mut ids = Vec::with_capacity(objects.len());
@@ -207,6 +208,9 @@ pub(crate) fn read(filename: &str, bytes: &[u8]) -> Result<LoadedModelFile, Slic
         .ok_or_else(|| SliceError::InvalidInput(UNKNOWN_FORMAT.to_owned()))?;
     let leaf = crate::project::model_file::leaf_name(filename);
     let (mut objects, colors_dropped, use_inches) = read_object(format, bytes, leaf)?;
+    if objects.is_empty() {
+        return Err(SliceError::InvalidInput(EMPTY_MODEL.to_owned()));
+    }
     for object in &mut objects {
         if object.name.is_empty() {
             object.name = leaf.to_owned();

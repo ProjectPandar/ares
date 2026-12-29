@@ -41,9 +41,14 @@ impl DecisionsJson {
     }
 }
 
+pub(crate) fn parse_decisions_json(json: &str) -> Result<ModelFileDecisions, JsValue> {
+    DecisionsJson::parse(json)
+}
+
 #[wasm_bindgen]
 pub struct ModelFileHandle {
     loaded: Option<LoadedModelFile>,
+    filename: String,
 }
 
 #[wasm_bindgen(js_name = readModelFile)]
@@ -51,6 +56,7 @@ pub fn read_model_file_wasm(input: Vec<u8>, filename: String) -> Result<ModelFil
     let loaded = read_model_file(&filename, &input).map_err(crate::plater::js_error)?;
     Ok(ModelFileHandle {
         loaded: Some(loaded),
+        filename: filename.clone(),
     })
 }
 
@@ -86,5 +92,41 @@ impl ModelFileHandle {
             None,
             Some(info),
         ))
+    }
+
+    /// Finish with the selected printer/process/filament presets, returning
+    /// the editable plater session. The parsed model and question answers are
+    /// used without reading the file again.
+    #[wasm_bindgen(js_name = finishWithProfiles)]
+    pub fn finish_with_profiles(
+        &mut self,
+        decisions_json: String,
+        catalog: &crate::profiles::PresetCatalog,
+        selection_json: String,
+        options_json: String,
+    ) -> Result<crate::PlaterSession, JsValue> {
+        let decisions = parse_decisions_json(&decisions_json)?;
+        let loaded = self
+            .loaded
+            .take()
+            .ok_or_else(|| crate::plater::js_error("model file handle already finished"))?;
+        let filename = self.filename.clone();
+        let options = crate::profiles::ProfileSliceOptions::parse(&options_json)
+            .map_err(crate::plater::js_error)?;
+        let overrides = options.overrides();
+        let request = ares_core::GuiModelFileRequest {
+            request: ares_core::ProfileSliceRequest {
+                filename: &filename,
+                catalog_json: catalog.catalog_json(),
+                selection_json: &selection_json,
+                plate: options.plate,
+                overrides: &overrides,
+                placement: options.placement(),
+            },
+            decisions,
+        };
+        let session = ares_core::PlaterSession::load_loaded_model_with_profiles(&loaded, request)
+            .map_err(crate::plater::js_error)?;
+        Ok(crate::PlaterSession::from_core(session, filename))
     }
 }
