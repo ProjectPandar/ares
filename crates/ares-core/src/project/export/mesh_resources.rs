@@ -62,37 +62,7 @@ impl MeshResources {
         let mut owners: BTreeMap<usize, Owner<'_>> = BTreeMap::new();
         let mut plan = Vec::with_capacity(objects.len());
         for (index, object) in objects.iter().enumerate() {
-            let mut slots = Vec::with_capacity(object.parts.len());
-            let mut next_offset = 0;
-            for part in &object.parts {
-                let Some(mesh) = part.mesh.loaded.as_ref() else {
-                    continue;
-                };
-                let key = mesh.geometry_identity();
-                let facets = model_facets(part);
-                let slot = match owners.get(&key) {
-                    Some(owner) if owner.facets == facets => Slot {
-                        offset: owner.offset,
-                        fresh: false,
-                        owner: (owner.object != index).then_some((owner.object, owner.offset)),
-                    },
-                    Some(_) => Slot::fresh(next_offset),
-                    None => {
-                        owners.insert(
-                            key,
-                            Owner {
-                                facets,
-                                object: index,
-                                offset: next_offset,
-                            },
-                        );
-                        Slot::fresh(next_offset)
-                    }
-                };
-                next_offset += u32::from(slot.fresh);
-                slots.push(slot);
-            }
-            plan.push(slots);
+            plan.push(model_plan_slots(object, index, &mut owners));
         }
         plan.iter()
             .flatten()
@@ -159,6 +129,60 @@ fn slot_for<'a>(
 // bbs_3mf.cpp:7377-7382 compares every facet annotation. Texture slots
 // have no Ares loader storage and the gate refuses texture paint on
 // both routes, so admitted meshes carry empty texture facets here.
+
+fn model_plan_slots<'a>(
+    object: &'a Object,
+    index: usize,
+    owners: &mut BTreeMap<usize, Owner<'a>>,
+) -> Vec<Slot> {
+    let mut slots = Vec::with_capacity(object.parts.len());
+    let mut next_offset = 0;
+    for part in &object.parts {
+        let Some(mesh) = part.mesh.loaded.as_ref() else {
+            continue;
+        };
+        let slot = model_slot(
+            index,
+            next_offset,
+            mesh.geometry_identity(),
+            model_facets(part),
+            owners,
+        );
+        next_offset += u32::from(slot.fresh);
+        slots.push(slot);
+    }
+    slots
+}
+
+fn model_slot<'a>(
+    object: usize,
+    next_offset: u32,
+    key: usize,
+    facets: [&'a FacetsAnnotation; 4],
+    owners: &mut BTreeMap<usize, Owner<'a>>,
+) -> Slot {
+    if let Some(owner) = owners.get(&key) {
+        if owner.facets == facets {
+            let shared = (owner.object != object).then_some((owner.object, owner.offset));
+            return Slot {
+                offset: owner.offset,
+                fresh: false,
+                owner: shared,
+            };
+        }
+        return Slot::fresh(next_offset);
+    }
+    owners.insert(
+        key,
+        Owner {
+            facets,
+            object,
+            offset: next_offset,
+        },
+    );
+    Slot::fresh(next_offset)
+}
+
 fn model_facets(part: &Part) -> [&FacetsAnnotation; 4] {
     let mesh = &part.mesh;
     [
