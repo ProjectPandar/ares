@@ -367,9 +367,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return handleViewer(request);
   }
 }
-
 let messageQueue = Promise.resolve();
-
 async function processMessage(request: WorkerRequest): Promise<void> {
   if (crash !== undefined) {
     postResponse(self, request.id, { id: request.id, ok: false, error: crash }, []);
@@ -393,8 +391,9 @@ async function processMessage(request: WorkerRequest): Promise<void> {
   }
   postResponse(self, request.id, response, transfer);
 }
-
 self.onmessage = ({ data: request }: MessageEvent<WorkerRequest>) => {
   // After a trap the earlier promise never settles; answer the new request directly.
   messageQueue = crash === undefined ? messageQueue.then(() => processMessage(request)) : processMessage(request);
 };
+const AresWorkerModule = {};
+export default AresWorkerModule;
