@@ -64,6 +64,16 @@ pub(super) fn raw_mesh_print_info_text(
     let mut transformed_volume = 0.0_f32;
     for volume in volumes {
         let transform = volume.transform();
+        let transform = if transform
+            .as_matrix()
+            .iter()
+            .flatten()
+            .any(|value| !value.is_finite())
+        {
+            transform.then(Transform3d::IDENTITY)
+        } else {
+            transform
+        };
         let base = vertices.len() as u32;
         let raw_volume = volume.mesh().stats_volume();
         transformed_volume += (f64::from(raw_volume) * transform.linear_determinant()) as f32;
@@ -93,26 +103,26 @@ pub(super) fn raw_mesh_print_info_text(
         .unwrap_or_default();
     let mut text = format!(
         "[{header}]\n\
-             size_x = {:.6}\n\
-             size_y = {:.6}\n\
-             size_z = {:.6}\n\
-             min_x = {:.6}\n\
-             min_y = {:.6}\n\
-             min_z = {:.6}\n\
-             max_x = {:.6}\n\
-             max_y = {:.6}\n\
-             max_z = {:.6}\n\
+             size_x = {}\n\
+             size_y = {}\n\
+             size_z = {}\n\
+             min_x = {}\n\
+             min_y = {}\n\
+             min_z = {}\n\
+             max_x = {}\n\
+             max_y = {}\n\
+             max_z = {}\n\
              number_of_facets = {}\n\
              manifold = {}\n",
-        stats.size[0],
-        stats.size[1],
-        stats.size[2],
-        stats.min[0],
-        stats.min[1],
-        stats.min[2],
-        stats.max[0],
-        stats.max[1],
-        stats.max[2],
+        num(stats.size[0]),
+        num(stats.size[1]),
+        num(stats.size[2]),
+        num(stats.min[0]),
+        num(stats.min[1]),
+        num(stats.min[2]),
+        num(stats.max[0]),
+        num(stats.max[1]),
+        num(stats.max[2]),
         stats.facets,
         if stats.open_edges == 0 { "yes" } else { "no" },
     );
@@ -121,10 +131,22 @@ pub(super) fn raw_mesh_print_info_text(
     }
     push_repaired_lines(&mut text, &repaired);
     text.push_str(&format!(
-        "number_of_parts =  {}\nvolume = {:.6}\n",
-        stats.parts, stats.volume
+        "number_of_parts =  {}\nvolume = {}\n",
+        stats.parts,
+        num(f64::from(stats.volume))
     ));
     Ok(text)
+}
+
+fn num(value: f64) -> String {
+    if value.is_nan() {
+        return if value.is_sign_negative() {
+            "-nan".to_owned()
+        } else {
+            "nan".to_owned()
+        };
+    }
+    format!("{value:.6}")
 }
 
 fn push_repaired_lines(text: &mut String, repaired: &MeshStatistics) {
@@ -166,21 +188,28 @@ struct MeshStats {
     parts: usize,
 }
 
+fn update_bounds(min: &mut [f64; 3], max: &mut [f64; 3], value: [f64; 3]) {
+    for axis in 0..3 {
+        if value[axis] < min[axis] {
+            min[axis] = value[axis];
+        }
+        if value[axis] > max[axis] {
+            max[axis] = value[axis];
+        }
+    }
+}
+
 fn mesh_stats(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> MeshStats {
     // `Model.cpp:2572-2573` reads `BoundingBoxf3` (`Vec3d`) and computes
     // `bb.size()` (`max - min`) in `f64` from the `f32` mesh bounds.
-    let mut min = [f64::INFINITY; 3];
-    let mut max = [f64::NEG_INFINITY; 3];
-    for vertex in vertices {
-        for axis in 0..3 {
-            let value = f64::from(vertex[axis]);
-            min[axis] = min[axis].min(value);
-            max[axis] = max[axis].max(value);
+    let mut min = [0.0; 3];
+    let mut max = [0.0; 3];
+    if let Some(first) = vertices.first() {
+        min = first.map(f64::from);
+        max = min;
+        for vertex in &vertices[1..] {
+            update_bounds(&mut min, &mut max, vertex.map(f64::from));
         }
-    }
-    if vertices.is_empty() {
-        min = [0.0; 3];
-        max = [0.0; 3];
     }
     let size = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
     let neighbors = face_neighbors(triangles);

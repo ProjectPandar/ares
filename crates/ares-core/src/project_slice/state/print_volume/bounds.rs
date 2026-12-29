@@ -42,23 +42,29 @@ pub(super) fn transformed_hull_bounds(
     hull: &ConvexHull3d,
     matrix: Transform3d,
 ) -> ([f64; 3], [f64; 3]) {
-    hull.vertices.iter().fold(
-        ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]),
-        |(mut min, mut max), vertex| {
-            let point = matrix.transform_point(Point3d::new(
-                f64::from(vertex[0]),
-                f64::from(vertex[1]),
-                f64::from(vertex[2]),
-            ));
-            min[0] = min[0].min(point.x);
-            min[1] = min[1].min(point.y);
-            min[2] = min[2].min(point.z);
-            max[0] = max[0].max(point.x);
-            max[1] = max[1].max(point.y);
-            max[2] = max[2].max(point.z);
-            (min, max)
-        },
-    )
+    let point = |vertex: &[f32; 3]| {
+        matrix.transform_point(Point3d::new(
+            f64::from(vertex[0]),
+            f64::from(vertex[1]),
+            f64::from(vertex[2]),
+        ))
+    };
+    let Some(first) = hull.vertices.first() else {
+        return ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    };
+    let first = point(first);
+    let mut min = [first.x, first.y, first.z];
+    let mut max = min;
+    for vertex in hull.vertices.iter().skip(1) {
+        let point = point(vertex);
+        min[0] = min[0].min(point.x);
+        min[1] = min[1].min(point.y);
+        min[2] = min[2].min(point.z);
+        max[0] = max[0].max(point.x);
+        max[1] = max[1].max(point.y);
+        max[2] = max[2].max(point.z);
+    }
+    (min, max)
 }
 
 impl PrintVolume {

@@ -40,7 +40,7 @@ impl Transform3d {
     }
 
     pub(crate) fn parse_row_major(value: &str) -> Result<Self, SliceError> {
-        let values = parse_values::<16>(value, "row-major transform", true)?;
+        let values = parse_values::<16>(value, "row-major transform", false)?;
         Ok(Self([
             [values[0], values[1], values[2], values[3]],
             [values[4], values[5], values[6], values[7]],

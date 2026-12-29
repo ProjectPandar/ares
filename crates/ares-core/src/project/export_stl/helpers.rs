@@ -53,9 +53,6 @@ pub(super) fn write_binary(vertices: &[Vertex], faces: &[Face]) -> Result<Vec<u8
         let [a, b, c] = face.map(|index| vertices[index]);
         let normal = normalized(cross(minus(b, a), minus(c, b)));
         for component in [normal, a, b, c].into_iter().flatten() {
-            if !component.is_finite() {
-                return Err(invalid("non-finite STL output component"));
-            }
             bytes.extend(component.to_le_bytes());
         }
         bytes.extend([0, 0]);
