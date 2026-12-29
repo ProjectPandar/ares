@@ -18,12 +18,14 @@ impl PlaterSession {
     /// "Delete plate" (`PartPlateList::delete_plate`); a sole plate stays. In GUI mode the plate's
     /// tower position is erased where the vectors reach it (`PartPlate.cpp:6766-6781`).
     pub fn delete_plate(&mut self, index: usize) -> bool {
+        let old_len = self.plates.plates.len();
         if !self
             .plates
             .delete_plate(index, &mut Model(&mut self.project))
         {
             return false;
         }
+        self.project.remove_plate_custom_gcodes(index, old_len);
         let mut positions = self.tower_positions();
         for values in [&mut positions.0, &mut positions.1] {
             if index < values.len() {
