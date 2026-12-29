@@ -172,7 +172,7 @@ pub(super) fn project_scene(project: &Project) -> SceneData {
             instances: plate.instances().to_vec(),
         })
         .collect();
-    project_scene_with_plates(project, plates, None)
+    project_scene_with_plates(project, plates, None, "3mf")
 }
 
 /// `project`'s scene with `plates` in place of its loaded plates.
@@ -180,8 +180,9 @@ pub(crate) fn project_scene_with_plates(
     project: &Project,
     plates: Vec<ScenePlate>,
     filament_slots: Option<ares_core::FilamentSlots>,
+    format: &'static str,
 ) -> SceneData {
-    pack_project_scene(project, "3mf", plates, filament_slots, None)
+    pack_project_scene(project, format, plates, filament_slots, None)
 }
 
 pub(super) fn pack_project_scene(

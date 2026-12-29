@@ -101,10 +101,13 @@ impl PlaterSession {
 
     /// The `loadScene` scene of the edited project, with the session's plates and origins.
     pub fn scene(&self) -> SceneData {
+        let format = ares_core::ModelFileFormat::from_filename(&self.filename)
+            .map_or("3mf", |format| format.word());
         scene::project_scene_with_plates(
             self.session.project(),
             self.plates(),
             Some(self.session.filament_slots()),
+            format,
         )
     }
 
