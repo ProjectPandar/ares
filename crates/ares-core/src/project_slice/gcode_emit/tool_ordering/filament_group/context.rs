@@ -58,6 +58,17 @@ impl Context {
         let total = settings.filament.gcode.filament_colour.0.len();
         let print = &settings.project.print;
         let heads = print.nozzle_diameter.0.len();
+        // `get_flush_volumes_matrix` (`PrintConfig.hpp:2690-2699`) gives each head an empty
+        // block and the original reads past it. The export only refuses longer palettes
+        // (`GCode.cpp:8294-8297`).
+        if total == 1 && print.flush_volumes_matrix.0.len() < heads {
+            return Err(SliceError::slicing(
+                settings,
+                input.plate_index,
+                "Flush volumes matrix do not match to the correct size!",
+                super::super::super::export_started(settings),
+            ));
+        }
         apply_raw_options(input.raw, &mut config)?;
         let maxima = config
             .option("extruder_max_nozzle_count")
