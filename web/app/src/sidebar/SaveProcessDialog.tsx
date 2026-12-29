@@ -10,7 +10,7 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
   const imports = useApp((state) => state.presetImports);
   const vendors = useApp((state) => state.vendors);
   const [name, setName] = useState("");
-  const [touched, setTouched] = useState(false);
+  const touched = useRef(false);
   const [info, setInfo] = useState<import("@ares-slicer/wasm").PresetInfo>();
   const [detach, setDetach] = useState(false);
   const [project, setProject] = useState(false);
@@ -34,12 +34,12 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
         if (stale) return;
         setInfo(loaded);
         setProject(loaded.project_embedded);
-        if (!touched) setName(initialSaveName(source, loaded));
+        if (!touched.current) setName(initialSaveName(source, loaded));
       });
     return () => {
       stale = true;
     };
-  }, [source, touched]);
+  }, [source]);
   useEffect(() => {
     if (!name) return;
     let stale = false;
@@ -54,6 +54,7 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
             status: check.status,
             message: check.message,
             overwrite: check.overwrite,
+            project_embedded: check.project_embedded,
           });
       } catch (error) {
         if (!stale) setValidation({ name, vendors, imports, status: "invalid", message: (error as Error).message });
@@ -64,6 +65,8 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
     };
   }, [name, source, imports, vendors]);
   const checked = validation?.name === name && validation.vendors === vendors && validation.imports === imports;
+  const existing = checked && validation?.overwrite === true;
+  const destination = existing ? validation?.project_embedded === true : project;
   const invalid = !name || !checked || validation?.status === "invalid";
   const message = saveError ?? (checked ? validation.message : undefined);
 
@@ -75,7 +78,7 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
       await saveProcessAs(source, name, {
         overwrite: validation?.overwrite === true,
         detach,
-        save_to_project: project,
+        save_to_project: destination,
         active_printer: context.printer,
         active_process: context.process,
         installed_filaments: context.installed,
@@ -115,7 +118,7 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
               value={name}
               disabled={busy}
               onChange={(event) => {
-                setTouched(true);
+                touched.current = true;
                 setName(event.target.value);
                 setValidation(undefined);
                 setSaveError(undefined);
@@ -128,8 +131,8 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
               <input
                 type="radio"
                 name="save-process-destination"
-                checked={!project}
-                disabled={busy || validation?.overwrite === true}
+                checked={!destination}
+                disabled={busy || existing}
                 onChange={() => setProject(false)}
               />
               <span>User Preset</span>
@@ -138,8 +141,8 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
               <input
                 type="radio"
                 name="save-process-destination"
-                checked={project}
-                disabled={busy || validation?.overwrite === true}
+                checked={destination}
+                disabled={busy || existing}
                 onChange={() => setProject(true)}
               />
               <span>Preset Inside Project</span>

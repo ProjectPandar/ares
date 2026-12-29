@@ -9,9 +9,10 @@ import { strToU8, zipSync } from "fflate";
 import type { DialogFilament } from "../sidebar/filamentDialog";
 import { firstString } from "../sidebar/options";
 import {
+  deleteImport,
   loadSavedPresets,
+  putImport,
   saveConfig,
-  replaceImports,
   savePresetDocuments,
   storedConfig,
   takeSavedPresetNotice,
@@ -89,14 +90,6 @@ function bundleBytes(profiles: readonly unknown[]): Uint8Array {
   return zipSync(members);
 }
 
-async function persistImportFiles() {
-  const keys = await replaceImports(importFiles.map(({ filename, input }) => ({ filename, bytes: input })));
-  importFiles.forEach((entry, index) => {
-    entry.key = keys[index];
-  });
-  if (synced) synced.imports = importFiles.length;
-}
-
 function findImportedPreset(kind: SavedPresetKind, name: string): ImportFile | undefined {
   return importFiles.find((entry) =>
     entry.parsed.profiles.some((profile) => profile.type === kind && profile.name === name),
@@ -111,6 +104,7 @@ async function removeImportedPreset(kind: SavedPresetKind, name: string): Promis
   let replacement: ParsedPresetBundle | undefined;
   if (remaining.length === 0) {
     importFiles.splice(importFiles.indexOf(entry), 1);
+    if (entry.key !== undefined) await deleteImport(entry.key);
   } else {
     const bytes = bundleBytes(remaining);
     replacement = await slicer.parsePresetBundle(bytes, entry.filename);
@@ -118,11 +112,12 @@ async function removeImportedPreset(kind: SavedPresetKind, name: string): Promis
     entry.parsed = replacement;
     if (!entry.filename.endsWith(".orca_bundle"))
       entry.filename = `${entry.filename.replace(/\.json$/i, "")}.orca_bundle`;
+    if (entry.key !== undefined) await putImport(entry.key, { filename: entry.filename, bytes });
   }
   useApp.setState(({ presetImports }) => ({
     presetImports: [...presetImports.filter((parsed) => parsed !== oldParsed), ...(replacement ? [replacement] : [])],
   }));
-  await persistImportFiles();
+  if (synced) synced.imports = importFiles.length;
   return true;
 }
 

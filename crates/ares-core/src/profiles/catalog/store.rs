@@ -107,7 +107,9 @@ impl Catalog {
             catalog.push_vendor(vendor)?;
         }
         for package in imports {
-            for document in package.profiles {
+            let from_bundle = package.bundle.is_some();
+            for mut document in package.profiles {
+                document.from_bundle = from_bundle;
                 catalog.push_document(Scope::User, document, None)?;
             }
         }

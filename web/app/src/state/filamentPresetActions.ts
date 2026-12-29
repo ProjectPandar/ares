@@ -1,3 +1,11 @@
+import { publishPreset, presetCatalog, deleteSavedPreset } from "./presetCatalog";
+import { overrideTokens } from "./presetSlice";
+import { saveSelection } from "./presetPersistence";
+import { clearFilamentSlotName, replaceFilamentSlotName } from "./filamentPresetSlots";
+import type { ConfigOverrides } from "@ares-slicer/wasm";
+import { invalidatedSlices, useApp } from "./store";
+import { updateCompatible } from "./presets";
+
 function withoutFilamentDraft(
   drafts: Readonly<Record<string, ConfigOverrides>>,
   ...names: string[]
@@ -6,14 +14,6 @@ function withoutFilamentDraft(
   for (const name of names) delete next[name];
   return next;
 }
-
-import { publishPreset, presetCatalog, deleteSavedPreset } from "./presetCatalog";
-import { overrideTokens } from "./presetSlice";
-import { saveSelection } from "./presetPersistence";
-import { clearFilamentSlotName, replaceFilamentSlotName } from "./filamentPresetSlots";
-import type { ConfigOverrides } from "@ares-slicer/wasm";
-import { invalidatedSlices, useApp } from "./store";
-import { updateCompatible } from "./presets";
 
 /** Save As/overwrite of a Filament preset from the settings dialog. */
 export async function saveFilamentPreset(

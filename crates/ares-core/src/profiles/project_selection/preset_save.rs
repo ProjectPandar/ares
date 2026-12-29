@@ -179,7 +179,7 @@ pub fn preset_save_as_with_options(
     if existing.is_some() && !options.overwrite {
         return Err(invalid("This preset name is unavailable."));
     }
-    let save_to_project = options.save_to_project || check.project_embedded;
+    let save_to_project = existing.map_or(options.save_to_project, |(_, project, _)| project);
     let overwrite_self = existing.is_some() && name == source && !selected.system;
     let inherits = selected.config.string("inherits");
     let (parent_name, parent) = if options.detach {

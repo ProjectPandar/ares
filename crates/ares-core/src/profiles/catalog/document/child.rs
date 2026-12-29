@@ -15,6 +15,7 @@ pub(in crate::profiles) struct ProfileDocument {
     pub preserve_default_thumbnails: bool,
     pub legacy_normalized: bool,
     pub source_label: String,
+    pub from_bundle: bool,
     pub fields: BTreeMap<String, RawConfigValue>,
 }
 
@@ -86,6 +87,7 @@ impl RawProfileDocument {
             preserve_default_thumbnails: false,
             legacy_normalized: false,
             source_label: String::new(),
+            from_bundle: false,
             fields: self.fields,
         })
     }

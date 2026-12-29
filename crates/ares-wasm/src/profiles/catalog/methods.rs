@@ -129,18 +129,26 @@ impl CatalogJson {
         for import in parsed.imports {
             let mut value: serde_json::Value =
                 serde_json::from_str(import.get()).expect("validated import JSON");
+            let position = value
+                .get("profiles")
+                .and_then(serde_json::Value::as_array)
+                .and_then(|profiles| {
+                    profiles
+                        .iter()
+                        .position(|profile| import_matches_profile(profile, kind, name))
+                });
+            let Some(position) = position else {
+                imports.push(import.get().to_owned());
+                continue;
+            };
             let matched = value
                 .get_mut("profiles")
                 .and_then(serde_json::Value::as_array_mut)
-                .is_some_and(|profiles| {
-                    let before = profiles.len();
+                .map(|profiles| {
                     profiles.retain(|profile| !import_matches_profile(profile, kind, name));
-                    profiles.len() != before
-                });
-            if !matched {
-                imports.push(import.get().to_owned());
-                continue;
-            }
+                    position.min(profiles.len())
+                })
+                .unwrap_or(0);
             replaced = true;
             if let Some(replacement) = replacement {
                 let replacement_value: serde_json::Value =
@@ -154,7 +162,7 @@ impl CatalogJson {
                     .get_mut("profiles")
                     .and_then(serde_json::Value::as_array_mut)
                 {
-                    profiles.extend(added);
+                    profiles.splice(matched..matched, added);
                 }
                 imports.push(value.to_string());
             } else if value

@@ -167,7 +167,7 @@ export async function importPresetFiles(files: File[]) {
     const parsed = await Promise.all(files.map((file, index) => slicer.parsePresetBundle(inputs[index], file.name)));
     const collision = collidingSavedProcess(parsed);
     if (collision !== undefined) throw new Error(`Import conflicts with saved Process preset "${collision}".`);
-    const keys = (await saveImports(files.map((file, index) => ({ filename: file.name, bytes: inputs[index] })))) ?? [];
+    const keys = await saveImports(files.map((file, index) => ({ filename: file.name, bytes: inputs[index] })));
     addImportFiles(
       files.map((file, index) => ({
         input: inputs[index],

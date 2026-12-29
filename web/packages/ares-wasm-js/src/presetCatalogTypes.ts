@@ -25,4 +25,5 @@ export interface PresetInfo {
   default: boolean;
   inherits: string;
   alias: string;
+  from_bundle: boolean;
 }

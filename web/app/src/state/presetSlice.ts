@@ -39,10 +39,6 @@ export async function profileRequest(
   return { selection: { machine: printer, process: process!, filaments }, options };
 }
 
-/**
- * Sidebar edits as engine override tokens: text edits already hold the option's
- * `serialize()` text (the Field.cpp commit), typed values are encoded by the engine.
- */
 export async function filamentPresetEdits(
   filamentDrafts: Readonly<Record<string, ConfigOverrides>>,
 ): Promise<{ kind: "filament"; name: string; overrides: Record<string, string | string[]> }[]> {
@@ -57,6 +53,10 @@ export async function filamentPresetEdits(
   );
 }
 
+/**
+ * Sidebar edits as engine override tokens: text edits already hold the option's
+ * `serialize()` text (the Field.cpp commit), typed values are encoded by the engine.
+ */
 export async function overrideTokens(overrides: ConfigOverrides): Promise<Record<string, string | string[]>> {
   const edits = Object.entries(overrides);
   if (edits.length === 0) return {};

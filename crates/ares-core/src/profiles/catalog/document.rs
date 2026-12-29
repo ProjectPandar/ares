@@ -113,6 +113,8 @@ pub(in crate::profiles) struct VendorModelEntry {
 #[derive(Deserialize)]
 pub(super) struct ImportedProfiles {
     pub profiles: Vec<ProfileDocument>,
+    #[serde(default)]
+    pub bundle: Option<Value>,
 }
 
 pub(in crate::profiles) fn last_wins_object(

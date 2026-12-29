@@ -25,7 +25,7 @@ export function presetNameContext(): string {
 export function initialSaveName(source: string, info: PresetInfo): string {
   if (info.default) return "Untitled";
   if (info.system) return `${source} - Copy`;
-  return info.alias || source;
+  return info.from_bundle && info.alias ? info.alias : source;
 }
 
 export function saveParent(source: string, info: PresetInfo): string {

@@ -304,4 +304,4 @@ export function saveProcessDocuments(documents: readonly string[]) {
 }
 
 export type { RecoveryRecord, StoredImport } from "./persistenceDb";
-export { deleteImport, loadImports, replaceImports, saveImports, saveRecovery, takeRecovery } from "./persistenceDb";
+export { deleteImport, loadImports, putImport, saveImports, saveRecovery, takeRecovery } from "./persistenceDb";

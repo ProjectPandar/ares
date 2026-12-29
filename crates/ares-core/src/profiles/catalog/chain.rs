@@ -82,6 +82,7 @@ impl Catalog {
             default: self.is_default(position),
             inherits: record.document.inherits.clone().unwrap_or_default(),
             alias: super::document_text(&record.document, "alias"),
+            from_bundle: record.document.from_bundle,
         })
     }
 

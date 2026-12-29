@@ -46,6 +46,7 @@ pub struct PresetInfo {
     pub default: bool,
     pub inherits: String,
     pub alias: String,
+    pub from_bundle: bool,
 }
 
 pub(super) fn check_name(
