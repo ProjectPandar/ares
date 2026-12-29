@@ -306,6 +306,7 @@ impl Project {
             } else {
                 -min[2].min(0.0)
             };
+            object.origin_translation = Point3d::new(-center[0], -center[1], -center[2]);
             let transform =
                 Transform3d::IDENTITY.pretranslated(Point3d::new(bed[0], bed[1], center[2] + lift));
             object.instances = vec![ProjectInstance::new(

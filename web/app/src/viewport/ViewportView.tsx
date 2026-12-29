@@ -24,6 +24,7 @@ import type { Viewport } from "./Viewport";
 import { useBrimEarsTool } from "./brimEars/useBrimEarsTool";
 import { useColorPainting } from "./useColorPainting";
 import { useSupportPainting } from "./useSupportPainting";
+import { registerPlatePictures } from "./plateCapture";
 import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";
 import { measureTargets } from "./measure/selection";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
@@ -231,6 +232,11 @@ export function ViewportView({
   useColorPainting(viewport, scene, painting, paintChannel);
   useBrimEarsTool(viewport, editable && gizmo === "brimEars", selected, selectedInstance, resetGizmo);
   useSupportPainting(viewport, scene, gizmo === "supportPainting");
+  useEffect(() => {
+    if (!viewport || !editable) return;
+    registerPlatePictures(viewport);
+    return () => registerPlatePictures(null);
+  }, [viewport, editable]);
 
   // The Preview canvas draws the current plate only (GLCanvas3D::_render: `only_current` off the View3D canvas).
   const drawn = useMemo(

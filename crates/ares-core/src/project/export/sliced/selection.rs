@@ -373,7 +373,7 @@ impl CliSavedSlicedProject<'_> {
                 project_presets,
                 model.cut_information,
             ),
-            (None, false),
+            (None, false, true),
         )
         .map_err(Into::into)
     }

@@ -12,13 +12,13 @@ function transform(matrix: readonly number[], point: readonly [number, number, n
   ] as const;
 }
 
-function instanceCenterZ(objectIndex: number, instanceIndex: number): number {
+function instanceCenter(objectIndex: number, instanceIndex: number): [number, number, number] {
   const scene = useApp.getState().scene;
   const object = scene?.objects[objectIndex];
   const instance = object?.instances[instanceIndex];
-  if (!scene || !object || !instance) return 0;
-  let minimum = Number.POSITIVE_INFINITY;
-  let maximum = Number.NEGATIVE_INFINITY;
+  if (!scene || !object || !instance) return [0, 0, 0];
+  const minimum = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
+  const maximum = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
   for (const volume of object.volumes) {
     if (volume.type !== "ModelPart") continue;
     for (let index = 0; index < volume.vertexCount; index += 1) {
@@ -29,11 +29,15 @@ function instanceCenterZ(objectIndex: number, instanceIndex: number): number {
         scene.positions[offset + 2],
       ]);
       const world = transform(instance.matrix, local);
-      minimum = Math.min(minimum, world[2]);
-      maximum = Math.max(maximum, world[2]);
+      for (let axis = 0; axis < 3; axis += 1) {
+        minimum[axis] = Math.min(minimum[axis]!, world[axis]!);
+        maximum[axis] = Math.max(maximum[axis]!, world[axis]!);
+      }
     }
   }
-  return Number.isFinite(minimum) ? (minimum + maximum) / 2 : 0;
+  return Number.isFinite(minimum[2]!)
+    ? ([0, 1, 2].map((axis) => (minimum[axis]! + maximum[axis]!) / 2) as [number, number, number])
+    : [0, 0, 0];
 }
 
 function SideControls({
@@ -104,7 +108,8 @@ function SideControls({
  */
 export function CutPanel({ object, instance, onClose }: { object: number; instance: number; onClose: () => void }) {
   const titleId = useId();
-  const [initialZ] = useState(() => instanceCenterZ(object, instance));
+  const [center] = useState(() => instanceCenter(object, instance));
+  const [initialZ] = useState(center[2]);
   const [z, setZ] = useState(initialZ);
   const [keepUpper, setKeepUpper] = useState(true);
   const [keepLower, setKeepLower] = useState(true);
@@ -135,9 +140,13 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
       upper: placeUpper ? "placeOnCut" : flipUpper ? "flip" : "keepOrientation",
       lower: placeLower ? "placeOnCut" : flipLower ? "flip" : "keepOrientation",
     };
+    const plane = {
+      center: [center[0], center[1], z] as const,
+      rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1] as const,
+    };
     try {
-      if (keepAsParts) await cutObjectToParts(object, instance, z);
-      else await cutObject(object, instance, z, keepUpper, keepLower, placement);
+      if (keepAsParts) await cutObjectToParts(object, instance, plane);
+      else await cutObject(object, instance, plane, keepUpper, keepLower, placement);
       onClose();
     } catch (failure) {
       setError((failure as Error).message);

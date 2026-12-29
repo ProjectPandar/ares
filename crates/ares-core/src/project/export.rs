@@ -13,6 +13,7 @@ mod saved_presets;
 mod scene;
 pub(crate) mod sliced;
 mod stl;
+pub(crate) mod window_stl;
 mod xml;
 mod zip_records;
 
@@ -25,7 +26,8 @@ pub use assemble::{
 pub use saved_presets::CliUnsliced3mf;
 pub(crate) use saved_presets::sliced_plate_instances;
 pub use scene::export_project_3mf;
-pub(crate) use scene::write as write_plater_project;
+pub(crate) use scene::{ProjectExportMode, write as write_plater_project};
+pub(crate) use sliced::export_window_sliced_3mf;
 pub use sliced::{
     CliSavedSlicedProject, SavedSlicedReplacement, export_saved_sliced_3mf,
     export_saved_sliced_3mf_with_gcode, export_sliced_3mf, print_object_id,
@@ -37,6 +39,7 @@ pub use stl::{
     export_imported_stl_models_3mf_with_arrange_options,
     export_imported_stl_models_3mf_with_custom_gcodes, validate_stl_preset_stages,
 };
+pub use window_stl::{WindowStlExport, WindowStlFile, WindowStlTarget};
 
 use std::collections::BTreeMap;
 use std::io::Cursor;
@@ -67,6 +70,14 @@ pub(crate) fn write_project_settings_raw(
     raw: &crate::project::raw_settings::ProjectSettingsRaw,
 ) -> Result<Vec<u8>, SliceError> {
     project_settings::write_raw(raw)
+}
+
+/// Serializes the window `full_config_secure` settings bytes, the same
+/// serializer Save Project and Generic 3MF use.
+pub(crate) fn write_secure_project_settings(
+    raw: &crate::project::raw_settings::ProjectSettingsRaw,
+) -> Result<Vec<u8>, SliceError> {
+    project_settings::write_secure(raw)
 }
 
 /// The G-code members of a sliced package. `skip_model` is `SaveStrategy::SkipModel`
@@ -153,7 +164,7 @@ fn write_package(
         project_presets,
         cut_information,
     ): PackageMetadata<'_>,
-    (scene, skip_model): (Option<&scene::SceneLayout<'_>>, bool),
+    (scene, skip_model, split_model): (Option<&scene::SceneLayout<'_>>, bool, bool),
 ) -> Result<Vec<u8>, SliceError> {
     let sharing = sliced
         .as_mut()
@@ -222,21 +233,24 @@ fn write_package(
             loaded_metadata,
             &cover_targets,
             &model_metadata,
+            split_model,
         )
         .into_bytes(),
     ));
-    if !skip_model {
+    if !skip_model && split_model {
         entries.push((
             "3D/_rels/3dmodel.model.rels".to_owned(),
             xml::relationships(objects.iter().map(|object| object.path.as_str())).into_bytes(),
         ));
     }
-    entries.extend(model_objects.iter().map(|object| {
-        (
-            object.path.clone(),
-            xml::mesh_model(object, &model_metadata).into_bytes(),
-        )
-    }));
+    if split_model {
+        entries.extend(model_objects.iter().map(|object| {
+            (
+                object.path.clone(),
+                xml::mesh_model(object, &model_metadata).into_bytes(),
+            )
+        }));
+    }
     if let Some(custom_gcodes) = custom_gcodes {
         entries.push(("Metadata/custom_gcode_per_layer.xml".into(), custom_gcodes));
     }

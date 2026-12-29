@@ -10,6 +10,7 @@ import {
   scaleToFit,
 } from "../state/plates";
 import { assembleAvailability, assembleSelection } from "../state/assemble";
+import { ObjectMenuStlExport } from "./ObjectMenuStlExport";
 import { setAutoDrop, setPrintable, toggleAutoDrop, togglePrintable } from "../state/printable";
 import { useApp } from "../state/store";
 import { sameTarget } from "../state/filamentAssignment";
@@ -434,6 +435,9 @@ export function ObjectMenu({
             onClose={onClose}
           />
         </>
+      )}
+      {volume === undefined && (
+        <ObjectMenuStlExport targets={targets} busy={busy} onClose={onClose} multiple={targets.length > 1} />
       )}
     </div>
   );

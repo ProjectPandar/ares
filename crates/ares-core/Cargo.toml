@@ -58,3 +58,15 @@ path = "tests/fix_model.rs"
 [[test]]
 name = "split_painting"
 path = "tests/split_painting.rs"
+
+[[test]]
+name = "window_frames"
+path = "tests/window_frames.rs"
+
+[[test]]
+name = "plate_pictures"
+path = "tests/plate_pictures.rs"
+
+[[test]]
+name = "window_sliced_custom_gcode"
+path = "tests/window_sliced_custom_gcode.rs"

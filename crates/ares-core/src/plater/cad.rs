@@ -8,7 +8,8 @@ impl PlaterSession {
         match InputFormat::detect(&input) {
             InputFormat::Step => Self::load_step(&input, "input.step", CadImportOptions::default()),
             _ => {
-                let project = crate::load_project(&input)?;
+                let mut project = crate::load_project(&input)?;
+                project.ensure_window_on_bed(true);
                 Ok(Self::with_project(input, project))
             }
         }
@@ -89,7 +90,9 @@ impl PlaterSession {
         Ok(Self::with_cad_model(project))
     }
 
-    fn with_cad_model(project: Project) -> Self {
+    fn with_cad_model(mut project: Project) -> Self {
+        project.center_window_volumes();
+        project.ensure_window_on_bed(false);
         let original = project.copy_stl_model();
         Self::from_source(SessionInput::Model(Box::new(original)), project)
     }
