@@ -227,7 +227,6 @@ pub(in crate::project::domain) fn compose(
         .and_then(|names| names.machine_default_bed_type)
         && !raw.contains_key("curr_bed_type")
         && !overrides.contains_key("curr_bed_type")
-        && overrides.preset_bundle_available
     {
         raw.insert(
             "curr_bed_type".to_owned(),
