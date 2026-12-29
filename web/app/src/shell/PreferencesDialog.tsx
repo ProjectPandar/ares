@@ -104,6 +104,24 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
               <section className="preferences-group">
                 <h2>Project</h2>
                 <label className="field">
+                  <span>Load behavior</span>
+                  <select
+                    aria-label="Load behavior"
+                    title="Should printer/filament/process settings be loaded when opening a 3MF file?"
+                    value={preferences.projectLoadBehaviour}
+                    onChange={(event) =>
+                      setPreference({
+                        projectLoadBehaviour: event.target.value as typeof preferences.projectLoadBehaviour,
+                      })
+                    }
+                  >
+                    <option value="load_all">Load All</option>
+                    <option value="ask_when_relevant">Ask When Relevant</option>
+                    <option value="always_ask">Always Ask</option>
+                    <option value="load_geometry_only">Load Geometry Only</option>
+                  </select>
+                </label>
+                <label className="field">
                   <span>STEP importing: linear deflection</span>
                   <div className="preferences-number">
                     <input

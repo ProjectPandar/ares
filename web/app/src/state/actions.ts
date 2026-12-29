@@ -5,6 +5,7 @@ import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./three
 import { importModelFile } from "./modelImport";
 import { isNamedModelFile, isStepFile, isThreeMfFile } from "./modelFiles";
 import { saveConfig } from "./persistence";
+import { threeMfLoadAction } from "./preferenceActions";
 import { presetCatalog } from "./presetCatalog";
 import {
   filamentPicksCommitted,
@@ -77,9 +78,11 @@ function dispatchModelFiles(files: File[]) {
     if (isStepFile(file.name)) {
       useApp.setState({ loadingFile: false });
       void openStepImport(file);
-    } else if (isThreeMfFile(file.name) && useApp.getState().scene?.objects.length)
-      useApp.setState({ loadingFile: false, pendingImportFile: file });
-    else if (isThreeMfFile(file.name) || isNamedModelFile(file.name)) void importFile(file);
+    } else if (isThreeMfFile(file.name)) {
+      const action = threeMfLoadAction();
+      if (action === "ask") useApp.setState({ loadingFile: false, pendingImportFile: file });
+      else void importFile(file, action === "geometry" ? 4 : 30);
+    } else if (isNamedModelFile(file.name)) void importFile(file);
     else void importModelFile(file);
   } else if (files.every((file) => isNamedModelFile(file.name)))
     useApp.setState({ loadingFile: false, stlImport: { id: ++stlImports, files }, loadError: undefined });
@@ -99,6 +102,10 @@ export function importPathFiles(items: readonly { path: string; file: File }[]) 
 export const importFiles = (files: File[]) =>
   importPathFiles(files.map((file) => ({ path: file.webkitRelativePath || file.name, file })));
 
+/**
+ * Applies a picked 3MF strategy from `ThreeMfImportDialog`; `importFile` itself is the strategy choice and does
+ * not re-read Load behavior.
+ */
 export async function importFile(file: File, strategy = 30) {
   if (!isThreeMfFile(file.name)) {
     await importModelFile(file);

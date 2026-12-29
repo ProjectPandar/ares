@@ -13,3 +13,15 @@ export function setPreference(patch: Partial<PreferencesConfig>) {
   saveConfig({ preferences });
   useApp.setState({ preferences });
 }
+
+/** `determine_load_type` / `open_3mf_file` (Plater.cpp:18977-19040): the configured 3MF opening action. */
+export function threeMfLoadAction(importing = true): "ask" | "project" | "geometry" {
+  const setting = currentPreferences().projectLoadBehaviour;
+  const effective =
+    importing && setting === "ask_when_relevant" && Boolean(useApp.getState().scene?.objects.length)
+      ? "always_ask"
+      : setting;
+  if (effective === "load_geometry_only") return "geometry";
+  if (effective === "always_ask") return "ask";
+  return "project";
+}

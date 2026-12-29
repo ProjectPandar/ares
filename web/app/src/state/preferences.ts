@@ -1,17 +1,21 @@
 /** Preferences of the 2.5.5 Preferences dialog stored in the browser's one `StoredConfig` (`persistence.ts`). */
 export type AutoCalculateFlush = "all" | "color change" | "disabled";
+export type ProjectLoadBehaviour = "load_all" | "ask_when_relevant" | "always_ask" | "load_geometry_only";
 
 export interface PreferencesConfig {
   /** `auto_calculate_flush` (`AppConfig.cpp:536-538`). */
   autoCalculateFlush: AutoCalculateFlush;
   /** `auto_arrange` (`AppConfig.cpp:512-513`). */
   autoArrange: boolean;
+  /** `project_load_behaviour` (`AppConfig.hpp:22-26`). */
+  projectLoadBehaviour: ProjectLoadBehaviour;
 }
 
 /** `AppConfig::set_defaults` values (`AppConfig.cpp:512-538`). */
 export const DEFAULT_PREFERENCES: PreferencesConfig = {
   autoCalculateFlush: "all",
   autoArrange: true,
+  projectLoadBehaviour: "ask_when_relevant",
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -26,5 +30,12 @@ export function isPreferencesConfig(value: unknown): boolean {
   )
     return false;
   if (value.autoArrange !== undefined && typeof value.autoArrange !== "boolean") return false;
+  if (
+    value.projectLoadBehaviour !== undefined &&
+    !["load_all", "ask_when_relevant", "always_ask", "load_geometry_only"].includes(
+      value.projectLoadBehaviour as string,
+    )
+  )
+    return false;
   return true;
 }
