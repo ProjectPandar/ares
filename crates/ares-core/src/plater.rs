@@ -110,8 +110,8 @@ pub(crate) use plate_list::volume_extruders;
 pub use plate_sequences::{LayerSequence, PlateSequences};
 pub use scale::ScaleEdit;
 pub use session::{
-    FixModelFailure, FixModelReport, ObjectInfoReport, ObjectInfoSelection, PlaterPlate,
-    PlaterSession, TowerMoveNotice,
+    FixModelFailure, FixModelReport, ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection,
+    PlaterPlate, PlaterSession, TowerMoveNotice,
 };
 pub use slice::{PlaterSlice, slice_plater_plate, slice_plater_with_profiles};
 pub(crate) use slice_tower_fit::{cli_shrink_tower_bounds, fit_slice_wipe_tower};

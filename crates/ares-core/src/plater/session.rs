@@ -13,7 +13,7 @@ mod edit_state;
 mod fix_model;
 mod object_info;
 pub use fix_model::{FixModelFailure, FixModelReport};
-pub use object_info::{ObjectInfoReport, ObjectInfoSelection};
+pub use object_info::{ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection};
 mod import;
 mod plates;
 mod transform;

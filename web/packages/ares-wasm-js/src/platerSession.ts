@@ -67,12 +67,12 @@ export class PlaterSession extends PlaterNozzleCountMethods {
   #fixModel(edit: PlaterFixModelEdit): Promise<FixModelResult> {
     return this.request({ kind: "platerFixModel", sessionId: this.sessionId, edit }) as Promise<FixModelResult>;
   }
-  /** `Plater::show_object_info` for one selected object/instance/volume. */
-  async objectInfo(selection: ObjectInfoSelection): Promise<ObjectInfoResult> {
+  /** `Plater::show_object_info` for the selected object-list items. */
+  async objectInfo(selection: readonly ObjectInfoSelection[]): Promise<ObjectInfoResult> {
     return (await this.request({
       kind: "platerObjectInfo",
       sessionId: this.sessionId,
-      selection,
+      selection: [...selection],
     })) as ObjectInfoResult;
   }
 

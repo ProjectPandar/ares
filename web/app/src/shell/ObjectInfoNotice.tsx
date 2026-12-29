@@ -10,66 +10,45 @@ import { useApp } from "../state/store";
 export function ObjectInfoNotice() {
   const scene = useApp((state) => state.scene);
   const plater = useApp((state) => state.plater);
-  const selectedObject = useApp((state) => state.selectedObject);
-  const selectedInstance = useApp((state) => state.selectedInstance);
   const selection = useApp((state) => state.filamentSelection);
   const loadObject = useApp((state) => state.objectInfoLoad);
   if (!scene || !plater) return null;
   const objectIndex = (id: number) => scene.objects.findIndex(({ id: candidate }) => candidate === id);
   const volumeIndex = (object: number, id: number) =>
     scene.objects[object]?.volumes.findIndex(({ id: candidate }) => candidate === id) ?? -1;
-  let infoSelection: ObjectInfoSelection;
-  let repair: FixModelTarget | null = null;
-  if (selection.length > 1) {
-    infoSelection = selection.every((item) => item.volume !== undefined)
-      ? { kind: "multipleParts", count: selection.length }
-      : { kind: "multipleObjects", count: selection.length };
-  } else if (selection.length === 1) {
-    const target = selection[0];
-    const object = objectIndex(target.object);
-    if (object < 0) return null;
-    if (target.volume !== undefined) {
-      const volume = volumeIndex(object, target.volume);
-      if (volume < 0) return null;
-      const instance = target.instance ?? selectedInstance ?? 0;
-      infoSelection = { kind: "part", object, instance, volume };
-      repair = { kind: "volumes", object, volumes: [volume] };
-    } else if (target.instance !== undefined || selectedInstance !== null) {
-      const instance = target.instance ?? selectedInstance ?? 0;
-      infoSelection = { kind: "instance", object, instance };
-      repair = { kind: "objects", objects: [object] };
-    } else {
-      infoSelection = { kind: "object", object };
-      repair = { kind: "objects", objects: [object] };
+  const items: ObjectInfoSelection[] = [];
+  if (selection.length > 0) {
+    for (const target of selection) {
+      const object = objectIndex(target.object);
+      if (object < 0) return null;
+      const item: ObjectInfoSelection = { object };
+      if (target.instance !== undefined) item.instance = target.instance;
+      if (target.volume !== undefined) {
+        const volume = volumeIndex(object, target.volume);
+        if (volume < 0) return null;
+        item.volume = volume;
+      }
+      items.push(item);
     }
-  } else if (selectedObject !== null) {
-    const object = objectIndex(selectedObject);
-    if (object < 0) return null;
-    infoSelection =
-      selectedInstance === null ? { kind: "object", object } : { kind: "instance", object, instance: selectedInstance };
-    repair = { kind: "objects", objects: [object] };
   } else if (loadObject !== null) {
     const object = objectIndex(loadObject);
     if (object < 0) return null;
-    infoSelection = { kind: "object", object };
-    repair = { kind: "objects", objects: [object] };
+    items.push({ object });
   } else {
     return null;
   }
-  const key = JSON.stringify(infoSelection);
-  return <ObjectInfoLoader key={key} plater={plater} scene={scene} selection={infoSelection} repair={repair} />;
+  const key = JSON.stringify(items);
+  return <ObjectInfoLoader key={key} plater={plater} scene={scene} selection={items} />;
 }
 
 function ObjectInfoLoader({
   plater,
   scene,
   selection,
-  repair,
 }: {
   plater: PlaterSession;
   scene: Scene;
-  selection: ObjectInfoSelection;
-  repair: FixModelTarget | null;
+  selection: ObjectInfoSelection[];
 }) {
   const [result, setResult] = useState<ObjectInfoResult | null>(null);
   useEffect(() => {
@@ -88,6 +67,12 @@ function ObjectInfoLoader({
     };
   }, [plater, scene, selection]);
   if (!result || !result.text) return null;
+  const repair: FixModelTarget | null =
+    result.warning && result.repair
+      ? result.repair.volume === null
+        ? { kind: "objects", objects: [result.repair.object] }
+        : { kind: "volumes", object: result.repair.object, volumes: [result.repair.volume] }
+      : null;
   return (
     <div
       className={`notification${result.warning ? " warning" : ""}`}

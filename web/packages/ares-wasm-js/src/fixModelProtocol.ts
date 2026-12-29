@@ -23,21 +23,25 @@ export interface FixModelResult {
   layout: PlaterLayout;
 }
 
-/** `Plater::show_object_info` selection (`Plater.cpp:23757-23852`). */
-export type ObjectInfoSelection =
-  | { kind: "closed" }
-  | { kind: "object"; object: number }
-  | { kind: "instance"; object: number; instance: number }
-  | { kind: "part"; object: number; instance: number; volume: number }
-  | { kind: "multipleObjects"; count: number }
-  | { kind: "multipleParts"; count: number };
+/** One selected object-list item: object row, instance row or volume row. */
+export interface ObjectInfoSelection {
+  object: number;
+  instance?: number;
+  volume?: number;
+}
+
+export interface ObjectInfoRepair {
+  object: number;
+  volume: number | null;
+}
 
 export interface ObjectInfoResult {
   text: string;
   warning: boolean;
   nonManifoldEdges: number;
+  repair: ObjectInfoRepair | null;
 }
 
 export type PlaterFixModelRequest =
   | { id: number; kind: "platerFixModel"; sessionId: number; edit: PlaterFixModelEdit }
-  | { id: number; kind: "platerObjectInfo"; sessionId: number; selection: ObjectInfoSelection };
+  | { id: number; kind: "platerObjectInfo"; sessionId: number; selection: ObjectInfoSelection[] };

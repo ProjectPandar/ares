@@ -1,29 +1,27 @@
-//! `Plater::show_object_info` (`Plater.cpp:23757-23852`) and the notification's
-//! marker-stripped text (`NotificationManager.cpp:530-550`).
+//! `ObjectList::update_selections_on_canvas` (`GUI_ObjectList.cpp:5287-5401`),
+//! `Selection::update_type` (`Selection.cpp:2317-2543`) and
+//! `Plater::show_object_info` (`Plater.cpp:23757-23852`) with the
+//! notification's marker-stripped text (`NotificationManager.cpp:530-550`).
 
 use super::PlaterSession;
 use crate::project::{ProjectObject, ProjectVolumeType};
 use crate::{Point3d, SliceError, Transform3d};
 
-/// The object-list selection kinds `show_object_info` distinguishes.
+/// One selected object-list item: an object row (`instance` and `volume`
+/// None), an instance row (only `instance`) or a volume row (`volume`, with
+/// the selected instance or instance 0).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ObjectInfoSelection {
-    /// No line (empty selection or a whole multi-instance object).
-    Closed,
-    /// Whole object selected (object row): no line when it has several instances.
-    Object { object: usize },
-    /// One instance selected (instance row / single full instance).
-    Instance { object: usize, instance: usize },
-    /// One part/volume selected.
-    Part {
-        object: usize,
-        instance: usize,
-        volume: usize,
-    },
-    /// More than one selected object (Instance mode count).
-    MultipleObjects(usize),
-    /// More than one selected part (Volume mode count).
-    MultipleParts(usize),
+pub struct ObjectInfoSelection {
+    pub object: usize,
+    pub instance: Option<usize>,
+    pub volume: Option<usize>,
+}
+
+/// `fix_through_cgal` target of the object info `(Repair)` link.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ObjectInfoRepair {
+    pub object: usize,
+    pub volume: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,59 +29,74 @@ pub struct ObjectInfoReport {
     pub text: String,
     pub warning: bool,
     pub non_manifold_edges: usize,
+    pub repair: Option<ObjectInfoRepair>,
 }
 
+mod selection;
+
+use selection::{SelectionKind, SelectionMode};
+
 impl PlaterSession {
-    /// Selection info line with `<Error>` markers already removed (the text drawn
-    /// by NotificationManager).
+    /// `Plater::show_object_info` for the selected object-list items, with
+    /// type, mode and counts derived like `Selection::update_type`.
     pub fn selection_info(
         &self,
-        selection: ObjectInfoSelection,
+        selection: &[ObjectInfoSelection],
     ) -> Result<ObjectInfoReport, SliceError> {
-        match selection {
-            ObjectInfoSelection::Closed => Ok(closed()),
-            ObjectInfoSelection::MultipleObjects(count) => Ok(plain(format!(
-                "Number of currently selected objects: {count}\n"
-            ))),
-            ObjectInfoSelection::MultipleParts(count) => Ok(plain(format!(
-                "Number of currently selected parts: {count}\n"
-            ))),
-            ObjectInfoSelection::Object { object } => {
-                let item = self.object(object)?;
-                if item.instances().len() > 1 {
-                    return Ok(closed());
+        let state = self.selection_state(selection)?;
+        let sel_count = state.volumes.len();
+        if sel_count > 1 && state.kind != SelectionKind::SingleFullObject {
+            let text = match state.mode {
+                SelectionMode::Volume => {
+                    format!("Number of currently selected parts: {sel_count}\n")
                 }
-                if item.instances().is_empty() {
-                    return Ok(closed());
+                SelectionMode::Instance => {
+                    format!(
+                        "Number of currently selected objects: {}\n",
+                        state.content.len()
+                    )
                 }
-                self.object_line(object, 0)
-            }
-            ObjectInfoSelection::Instance { object, instance } => {
-                self.object_line(object, instance)
-            }
-            ObjectInfoSelection::Part {
-                object,
-                instance,
-                volume,
-            } => self.part_line(object, instance, volume),
+            };
+            return Ok(plain(text));
+        }
+        let Some(object_idx) = state.single_object() else {
+            return Ok(closed());
+        };
+        let item = self.object(object_idx)?;
+        let Some(instance_idx) = state.single_instance() else {
+            return Ok(closed());
+        };
+        if item.volumes().is_empty()
+            || (state.kind == SelectionKind::SingleFullObject && item.instances().len() > 1)
+            || !(self.is_single_full_instance(&state)? || state.kind == SelectionKind::SingleVolume)
+        {
+            return Ok(closed());
+        }
+        if instance_idx >= item.instances().len() {
+            return Ok(closed());
+        }
+        if state.kind == SelectionKind::SingleVolume {
+            let [volume] = state.volumes.as_slice() else {
+                return Ok(closed());
+            };
+            self.part_line(object_idx, instance_idx, volume.volume)
+        } else {
+            self.object_line(object_idx, instance_idx)
         }
     }
 
-    /// Single object/instance/volume selection info line (`Plater.cpp:23757-23852`).
+    /// `Plater::show_object_info` for one object/instance/volume.
     pub fn object_info(
         &self,
         object: usize,
         instance: usize,
         volume: Option<usize>,
     ) -> Result<ObjectInfoReport, SliceError> {
-        match volume {
-            Some(volume) => self.selection_info(ObjectInfoSelection::Part {
-                object,
-                instance,
-                volume,
-            }),
-            None => self.selection_info(ObjectInfoSelection::Instance { object, instance }),
-        }
+        self.selection_info(&[ObjectInfoSelection {
+            object,
+            instance: Some(instance),
+            volume,
+        }])
     }
 
     fn object(&self, object: usize) -> Result<&ProjectObject, SliceError> {
@@ -131,10 +144,16 @@ impl PlaterSession {
         let health = item.mesh_health();
         Ok(line(
             format!("Object name: {}\n", item.name()),
-            face_count,
-            size_from(min, max),
-            f64::from(volume_value),
-            health,
+            LineMetrics {
+                face_count,
+                size: size_from(min, max),
+                volume_value: f64::from(volume_value),
+                health,
+                repair: Some(ObjectInfoRepair {
+                    object,
+                    volume: None,
+                }),
+            },
         ))
     }
 
@@ -162,10 +181,16 @@ impl PlaterSession {
             f64::from(part.mesh().stats_volume()) * matrix.linear_determinant().abs();
         Ok(line(
             format!("Part name: {}\n", part.name()),
-            part.mesh().triangles().len(),
-            size_from(min, max),
-            volume_value,
-            part.mesh_health(),
+            LineMetrics {
+                face_count: part.mesh().triangles().len(),
+                size: size_from(min, max),
+                volume_value,
+                health: part.mesh_health(),
+                repair: Some(ObjectInfoRepair {
+                    object,
+                    volume: Some(volume),
+                }),
+            },
         ))
     }
 }
@@ -175,6 +200,7 @@ fn closed() -> ObjectInfoReport {
         text: String::new(),
         warning: false,
         non_manifold_edges: 0,
+        repair: None,
     }
 }
 
@@ -183,16 +209,26 @@ fn plain(text: String) -> ObjectInfoReport {
         text,
         warning: false,
         non_manifold_edges: 0,
+        repair: None,
     }
 }
 
-fn line(
-    mut text: String,
+struct LineMetrics {
     face_count: usize,
     size: [f64; 3],
     volume_value: f64,
     health: crate::project::MeshHealth,
-) -> ObjectInfoReport {
+    repair: Option<ObjectInfoRepair>,
+}
+
+fn line(mut text: String, metrics: LineMetrics) -> ObjectInfoReport {
+    let LineMetrics {
+        face_count,
+        size,
+        volume_value,
+        health,
+        repair,
+    } = metrics;
     text.push_str(&format!(
         "Size: {} x {} x {} mm\n",
         crate::ostream::ostream(size[0]),
@@ -215,6 +251,7 @@ fn line(
         text,
         warning: non_manifold_edges > 0,
         non_manifold_edges,
+        repair,
     }
 }
 
