@@ -1,0 +1,157 @@
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
+import { fileURLToPath } from "node:url";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { expect, type Page } from "@playwright/test";
+import { saveProject, sliceAndExport } from "./colourPaintingProject";
+import { test } from "./failureDiagnostics";
+import { normalize } from "./orcaGcode";
+import { orcaPlate } from "./platerOracle";
+import { withoutCliGroups } from "./platerExport";
+import { shownTab } from "./shownTab";
+
+const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
+const artifacts = fileURLToPath(new URL("../../target/web-e2e/plater-menu-commands/", import.meta.url));
+const FIXTURE = "tests/parity/custom-gcode-overview/two-plates.3mf";
+
+const objectList = (page: Page) => page.getByTestId("object-list");
+const plateRow = (page: Page, id: number) =>
+  objectList(page).getByRole("treeitem", { name: new RegExp(`^Plate ${id}\\b`) });
+const objectRows = (page: Page) => objectList(page).locator(".object-row[data-object-id]");
+
+async function open(page: Page) {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}${FIXTURE}`);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+}
+
+async function editMenu(page: Page, name: string) {
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const menu = page.getByRole("menu", { name: "Edit", exact: true });
+  await expect(menu).toBeVisible();
+  return menu.getByRole("menuitem", { name, exact: true });
+}
+
+async function plateMenu(page: Page, plate: number, name: string) {
+  await plateRow(page, plate).click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Plate menu", exact: true });
+  await expect(menu).toBeVisible();
+  return menu.getByRole("menuitem", { name, exact: true });
+}
+
+function prepareSaved(path: string) {
+  const entries = unzipSync(readFileSync(path));
+  const config = JSON.parse(strFromU8(entries["Metadata/project_settings.config"])) as Record<string, unknown>;
+  config.print_compatible_printers = [];
+  entries["Metadata/project_settings.config"] = strToU8(JSON.stringify(config));
+  writeFileSync(path, zipSync(entries));
+  return config;
+}
+
+test("Select All, Select All Plates and Deselect All follow the Edit menu, plate menu and keys", async ({ page }) => {
+  test.setTimeout(180_000);
+  await open(page);
+  await expect(objectRows(page)).toHaveCount(2);
+  await expect(plateRow(page, 1)).toHaveAttribute("aria-selected", "true");
+
+  const editSelectAll = await editMenu(page, "Select All");
+  await expect(editSelectAll).toBeEnabled();
+  await expect(await editMenu(page, "Deselect All")).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+
+  const selectAll = await plateMenu(page, 1, "Select All");
+  await expect(selectAll).toBeEnabled();
+  await expect(await plateMenu(page, 1, "Select All Plates")).toBeEnabled();
+  await selectAll.click();
+  await expect(objectRows(page).nth(0)).toHaveAttribute("aria-selected", "true");
+  await expect(objectRows(page).nth(1)).toHaveAttribute("aria-selected", "false");
+
+  await (await editMenu(page, "Deselect All")).click();
+  await expect(objectRows(page).nth(0)).toHaveAttribute("aria-selected", "false");
+  await expect(objectRows(page).nth(1)).toHaveAttribute("aria-selected", "false");
+
+  await page.keyboard.press("Control+a");
+  await expect(objectRows(page).nth(0)).toHaveAttribute("aria-selected", "true");
+  await expect(objectRows(page).nth(1)).toHaveAttribute("aria-selected", "false");
+  await page.keyboard.press("Control+Shift+a");
+  await expect(objectRows(page).nth(0)).toHaveAttribute("aria-selected", "true");
+  await expect(objectRows(page).nth(1)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Escape");
+  await expect(objectRows(page).nth(0)).toHaveAttribute("aria-selected", "false");
+  await expect(objectRows(page).nth(1)).toHaveAttribute("aria-selected", "false");
+
+  await plateRow(page, 2).click();
+  await expect(plateRow(page, 2)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Control+a");
+  await expect(objectRows(page).nth(0)).toHaveAttribute("aria-selected", "false");
+  await expect(objectRows(page).nth(1)).toHaveAttribute("aria-selected", "true");
+  await (await editMenu(page, "Deselect All")).click();
+});
+
+test("Duplicate Current Plate copies the plate, shifts it and saves a matching project", async ({ page }) => {
+  test.setTimeout(300_000);
+  rmSync(artifacts, { recursive: true, force: true });
+  mkdirSync(artifacts, { recursive: true });
+  await open(page);
+  const before = JSON.parse((await shownTab(page).locator(".viewport").getAttribute("data-instances"))!) as {
+    probe: {
+      objects: { id: number; name: string; instances: { matrix: number[] }[] }[];
+      plates: { origin: number[]; instances: number[][] }[];
+    };
+  };
+  const duplicate = await editMenu(page, "Duplicate Current Plate");
+  await expect(duplicate).toBeEnabled();
+  await duplicate.click();
+  await expect(plateRow(page, 3)).toBeVisible();
+  await expect(plateRow(page, 1)).toHaveAttribute("aria-selected", "true");
+  const after = JSON.parse((await shownTab(page).locator(".viewport").getAttribute("data-instances"))!) as {
+    probe: {
+      objects: { id: number; name: string; instances: { matrix: number[] }[] }[];
+      plates: { origin: number[]; instances: number[][] }[];
+    };
+  };
+  expect(after.probe.plates).toHaveLength(3);
+  expect(after.probe.plates[2].instances).toHaveLength(1);
+  const originalIds = new Set(before.probe.objects.map(({ id }) => id));
+  const [cloneId] = after.probe.plates[2].instances[0];
+  expect(originalIds.has(cloneId)).toBe(false);
+  const clone = after.probe.objects.find(({ id }) => id === cloneId)!;
+  const source = before.probe.objects[0];
+  expect(clone.name).toBe(source.name);
+  const offset = [0, 1].map((axis) => after.probe.plates[2].origin[axis] - before.probe.plates[0].origin[axis]);
+  expect(clone.instances[0].matrix[12]).toBeCloseTo(source.instances[0].matrix[12] + offset[0], 4);
+  expect(clone.instances[0].matrix[13]).toBeCloseTo(source.instances[0].matrix[13] + offset[1], 4);
+
+  const saved = `${artifacts}duplicate.3mf`;
+  await saveProject(page, saved);
+  const entries = unzipSync(readFileSync(saved));
+  const model = strFromU8(entries["3D/3dmodel.model"]);
+  expect(model.match(/<item /g)).toHaveLength(3);
+  expect(strFromU8(entries["Metadata/model_settings.config"]).match(/<plate>/g)).toHaveLength(3);
+  const savedConfig = prepareSaved(saved);
+  await page.getByTestId("project-input").setInputFiles(saved);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await plateRow(page, 3).click();
+  const gcodePath = `${artifacts}browser.gcode`;
+  await sliceAndExport(page, gcodePath);
+  const browser = normalize(readFileSync(gcodePath, "utf8"), "Ares").replaceAll(`(${basename(saved)})`, "");
+  const legs = { official: orcaPlate(saved, 3, "official"), seeded: orcaPlate(saved, 3, "seeded") };
+  const results = Object.fromEntries(
+    Object.entries(legs).map(([leg, native]) => [
+      leg,
+      native === null
+        ? "skipped"
+        : withoutCliGroups(native, { full_fff_config: JSON.stringify(savedConfig) }) === browser
+          ? "PASS"
+          : "FAIL",
+    ]),
+  );
+  writeFileSync(
+    `${artifacts}result.json`,
+    `${JSON.stringify({ fixture: FIXTURE, edit: "Duplicate Current Plate", results }, null, 2)}\n`,
+  );
+  for (const [leg, outcome] of Object.entries(results))
+    expect(outcome, `browser plate 3 vs ${leg} OrcaSlicer`).not.toBe("FAIL");
+});
