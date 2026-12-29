@@ -55,17 +55,17 @@ pub(crate) fn fit_slice_wipe_tower(
     Ok(session.project)
 }
 
-/// Shrink-2 measures towers on the saved plate grid with the refreshed config and bed shape.
+/// `check_plate_wipe_tower` (`OrcaSlicer.cpp:4760-4769`) measures each plate with the refreshed
+/// config, on the grid and the bed shape its objects were assigned with.
 pub(crate) fn cli_shrink_tower_bounds(
     project: Project,
-    [width, depth, height]: [i32; 3],
+    ([width, depth, height], shape): ([i32; 3], crate::project::plate_bounds::Shape),
     bounds: &[Option<BoundingBox>],
     enable_timelapse: bool,
 ) -> Result<(Project, Vec<Option<BoundingBox>>), SliceError> {
     let config = tower_config(&project, None)?;
     // OrcaSlicer.cpp:4303–4306: the enum alone does not enable smooth timelapse.
     let smooth_timelapse = enable_timelapse && config.option("timelapse_type").key() == "1";
-    let shape = crate::project::plate_bounds::shape(project.settings());
     let mut session = PlaterSession::from_source_with_grid(
         SessionInput::Bytes(Vec::new()),
         project,
