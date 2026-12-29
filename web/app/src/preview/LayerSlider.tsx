@@ -1,11 +1,18 @@
-import { type KeyboardEvent, type MouseEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { moveLayerThumb, setPreview, stepLayers } from "../state/actions";
-import { activeFilamentNames } from "../state/filamentAssignment";
 import { slotColours } from "../state/filamentColours";
 import { addCustomGcode, deleteTick, loadPlateTicks } from "../state/layerTicks";
 import { type PreviewView, type Thumb, useApp } from "../state/store";
 import { tickMarkers, tickTooltip } from "./layerTicks";
-import { hasTickMenu, LayerTickMenu } from "./LayerTickMenu";
+import { LayerTickMenu } from "./LayerTickMenu";
 import { LayerTickDialogs, type LayerTickDialog } from "./LayerTickDialogs";
 
 const STEP_KEYS: Record<string, (value: number, last: number) => number> = {
@@ -36,12 +43,13 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
   const plater = useApp((state) => state.plater);
   const scene = useApp((state) => state.scene);
   const currentPlate = useApp((state) => state.currentPlate);
+  const processDraft = useApp((state) => state.processDraft);
+  const overrides = useApp((state) => state.overrides);
   const ticks = useApp((state) => state.plateTicks?.ticks);
   const pauseGcode = useApp((state) => state.plateTicks?.machinePauseGcode ?? "");
   const templateGcode = useApp((state) => state.plateTicks?.templateCustomGcode ?? "");
   const onlyExtruder = useApp((state) => state.plateTicks?.onlyExtruder ?? -1);
   const selection = useApp((state) => state.presetSelection);
-  const filaments = activeFilamentNames(selection, scene).length;
   const { layers: value, oneLayer } = view;
   const last = zs.length - 1;
   const fraction = (layer: number) => (last === 0 ? 0 : layer / last);
@@ -56,8 +64,9 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
   // The plate's ticks, read for the slider as `SetTicksValues` is given them; a
   // scene change can change the plate's filaments, and with them the mode.
   useEffect(() => {
-    if (plater && scene) void loadPlateTicks(currentPlate);
-  }, [plater, scene, currentPlate]);
+    if (plater && scene)
+      void loadPlateTicks(currentPlate, { presetSelection: selection, processDraft, overrides }).catch(() => undefined);
+  }, [plater, scene, currentPlate, selection, processDraft, overrides]);
 
   // IMSlider::on_mouse_wheel: one layer per notch, x5 with Shift or Ctrl/Cmd.
   // Non-passive so Ctrl+wheel does not zoom the page.
@@ -104,7 +113,7 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (dragging.current !== null) moveLayerThumb(dragging.current, layerAt(event.clientY));
   };
-  const onKeyDown = (thumb: Thumb) => (event: KeyboardEvent) => {
+  const onKeyDown = (thumb: Thumb) => (event: ReactKeyboardEvent) => {
     const step = STEP_KEYS[event.key];
     if (!step) return;
     event.preventDefault();
@@ -119,17 +128,10 @@ export function LayerSlider({ zs, view }: { zs: Float32Array; view: PreviewView 
     event.preventDefault();
     if (thumb !== selected) setPreview({ selection: thumb });
     const at: [number, number] = [event.clientX, event.clientY];
-    const open = () => {
-      const plate = useApp.getState().plateTicks?.ticks ?? [];
-      const marker = tickMarkers(plate, zs).find((candidate) => candidate.layer === value[thumb]);
-      if (hasTickMenu(filaments, marker)) {
-        setMenu(at);
-      }
-    };
-    if (useApp.getState().plateTicks) open();
+    if (useApp.getState().plateTicks) setMenu(at);
     else
       void loadPlateTicks(currentPlate)
-        .then(open)
+        .then(() => setMenu(at))
         .catch(() => undefined);
   };
 

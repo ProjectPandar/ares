@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { DialogHeader } from "../shell/DialogHeader";
 
 export type LayerTickDialog = { kind: "custom"; text: string } | { kind: "jump" };
 
 /**
- * The slider's Custom G-code modal (`render_input_custom_gcode`, IMSlider.cpp:1395-1465) and
- * Jump to layer modal (`render_go_to_layer_dialog`, :1467-1520, `do_go_to_layer` :1464-1468).
+ * The slider's Custom G-code modal (`render_input_custom_gcode`, IMSlider.cpp:1332-1409) and
+ * Jump to layer modal (`render_go_to_layer_dialog`, :1414-1505, `do_go_to_layer` :1410-1413).
  */
 export function LayerTickDialogs({
   zs,
@@ -19,48 +20,54 @@ export function LayerTickDialogs({
   onJump: (layer: number) => void;
   onClose: () => void;
 }) {
+  const modal = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   const [custom, setCustom] = useState(dialog.kind === "custom" ? dialog.text : "");
   const [layerText, setLayerText] = useState("");
   useEffect(() => {
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", escape);
-    return () => document.removeEventListener("keydown", escape);
-  }, [onClose]);
+    modal.current!.showModal();
+  }, []);
   if (dialog.kind === "custom") {
+    const submit = () => {
+      if (custom.length === 0) return;
+      onCustom(custom);
+      modal.current!.close();
+    };
     return (
-      <div className="layer-tick-dialog" role="dialog" aria-modal="true" aria-label="Custom G-code">
-        <p>Enter Custom G-code used on current layer:</p>
-        <textarea
-          ref={input}
-          autoFocus
-          aria-label="Custom G-code"
-          maxLength={1023}
-          rows={6}
-          value={custom}
-          onChange={(event) => setCustom(event.target.value)}
-        />
-        <div className="layer-tick-dialog-buttons">
-          <button
-            type="button"
-            disabled={custom.length === 0}
-            onClick={() => {
-              onCustom(custom);
-              onClose();
+      <dialog
+        ref={modal}
+        className="dialog layer-tick-dialog"
+        aria-labelledby="layer-tick-custom-title"
+        onClose={onClose}
+      >
+        <DialogHeader id="layer-tick-custom-title" title="Custom G-code" close={() => modal.current!.close()} />
+        <div className="dialog-body">
+          <p>Enter Custom G-code used on current layer:</p>
+          <textarea
+            ref={input}
+            autoFocus
+            aria-label="Custom G-code"
+            maxLength={1023}
+            rows={6}
+            value={custom}
+            onChange={(event) => setCustom(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                submit();
+              }
             }}
-          >
-            OK
-          </button>
-          <button type="button" onClick={onClose}>
+          />
+        </div>
+        <footer className="dialog-footer">
+          <button className="button" type="button" onClick={() => modal.current!.close()}>
             Cancel
           </button>
-        </div>
-      </div>
+          <button className="button primary" type="button" disabled={custom.length === 0} onClick={submit}>
+            OK
+          </button>
+        </footer>
+      </dialog>
     );
   }
   const last = zs.length;
@@ -70,33 +77,36 @@ export function LayerTickDialogs({
   const submit = () => {
     if (!valid) return;
     onJump(Math.max(0, Math.min(last - 1, number - 1)));
-    onClose();
+    modal.current!.close();
   };
   return (
-    <div className="layer-tick-dialog" role="dialog" aria-modal="true" aria-label="Jump to layer">
-      <p>{`Please enter the layer number. (1 - ${last}):`}</p>
-      <input
-        ref={input}
-        autoFocus
-        aria-label="Layer number"
-        inputMode="numeric"
-        value={layerText}
-        onChange={(event) => setLayerText(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && valid) {
-            event.preventDefault();
-            submit();
-          }
-        }}
-      />
-      <div className="layer-tick-dialog-buttons">
-        <button type="button" disabled={!valid} onClick={submit}>
-          OK
-        </button>
-        <button type="button" onClick={onClose}>
+    <dialog ref={modal} className="dialog layer-tick-dialog" aria-labelledby="layer-tick-jump-title" onClose={onClose}>
+      <DialogHeader id="layer-tick-jump-title" title="Jump to layer" close={() => modal.current!.close()} />
+      <div className="dialog-body">
+        <p>{`Please enter the layer number. (1 - ${last}):`}</p>
+        <input
+          ref={input}
+          autoFocus
+          aria-label="Layer number"
+          inputMode="numeric"
+          value={layerText}
+          onChange={(event) => setLayerText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              submit();
+            }
+          }}
+        />
+      </div>
+      <footer className="dialog-footer">
+        <button className="button" type="button" onClick={() => modal.current!.close()}>
           Cancel
         </button>
-      </div>
-    </div>
+        <button className="button primary" type="button" disabled={!valid} onClick={submit}>
+          OK
+        </button>
+      </footer>
+    </dialog>
   );
 }

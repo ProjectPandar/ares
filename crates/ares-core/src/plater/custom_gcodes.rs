@@ -6,8 +6,10 @@ use std::collections::BTreeSet;
 
 use super::PlaterSession;
 use super::arrange_job::prepare::real_print_sequence;
+use super::layer_height::load_edited_profile_project;
 use crate::{
-    CustomGCodeInfo, CustomGCodeMode, ProcessPrintSequence, ProjectVolumeType, SliceError,
+    ConfigOverrides, CustomGCodeInfo, CustomGCodeMode, ProcessPrintSequence, ProfileRequest,
+    ProfileSliceRequest, ProjectVolumeType, SliceError,
 };
 
 /// The layer slider's state for a plate: the mode its committed ticks carry and
@@ -54,6 +56,57 @@ impl PlaterSession {
             sequential: by_object,
             spiral_vase,
         })
+    }
+
+    /// The slider's pause and template scripts from the same preset selection as slicing.
+    pub fn plate_slider_gcodes_with_profiles<'a>(
+        &self,
+        plate: usize,
+        request: impl ProfileRequest<'a>,
+    ) -> Result<(LayerSliderMode, String, String), SliceError> {
+        let mode = self.plate_slider_mode(plate)?;
+        let request = (
+            ProfileSliceRequest {
+                plate: None,
+                placement: crate::Placement::None,
+                ..request.request()
+            },
+            request.composition(),
+        );
+        let (template, pause) = crate::profiles::with_edited_profile_source(
+            self.source(),
+            request,
+            &self.edits_with_reloaded_towers()?,
+            |source| {
+                let project = load_edited_profile_project(source)?;
+                let gcode = &project.settings().printer.gcode;
+                Ok((
+                    gcode.template_custom_gcode.0.clone(),
+                    gcode.machine_pause_gcode.0.clone(),
+                ))
+            },
+        )?;
+        Ok((mode, template, pause))
+    }
+
+    /// The slider's pause and template scripts from the project's settings with `overrides`.
+    pub fn plate_slider_gcodes_with_overrides(
+        &self,
+        plate: usize,
+        overrides: &ConfigOverrides,
+    ) -> Result<(LayerSliderMode, String, String), SliceError> {
+        let mode = self.plate_slider_mode(plate)?;
+        let (mut project, _) =
+            self.source()
+                .load(overrides, None, None, (false, false, None, ""))?;
+        project.apply_plater_edits(&self.edits_with_reloaded_towers()?);
+        project.replay_slot_options(&self.slot_changes)?;
+        let gcode = &project.settings().printer.gcode;
+        Ok((
+            mode,
+            gcode.template_custom_gcode.0.clone(),
+            gcode.machine_pause_gcode.0.clone(),
+        ))
     }
 
     /// `PartPlate::get_extruders_without_support` (`PartPlate.cpp:3432-3449`)

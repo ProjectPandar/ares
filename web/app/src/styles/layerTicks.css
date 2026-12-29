@@ -85,31 +85,11 @@
   border-top: 2px solid rgb(144, 144, 144);
 }
 /* Custom G-code / Jump to layer modal windows. */
-.layer-tick-dialog {
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: min(360px, 90vw);
-  padding: 16px;
-  transform: translate(-50%, -50%);
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-}
 .layer-tick-dialog textarea,
 .layer-tick-dialog input {
   width: 100%;
   box-sizing: border-box;
   font: inherit;
-}
-.layer-tick-dialog-buttons {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
 }
 /* The ToolChange colour band along the groove (`draw_colored_band`, IMSlider.cpp:619-689). */
 .layer-slider-band {
