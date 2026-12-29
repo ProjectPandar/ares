@@ -25,6 +25,18 @@ Citations are OrcaSlicer v2.5.0 with the v2.5.5 line range in parentheses.
 - `OrcaSlicer.cpp:5291-5299` (`v2.5.5:5354-5362`): the selected plate number
   is checked after the transform loop and refuses `invalid plate id %1%,
   total %2%`.
+- `OrcaSlicer.cpp:3231,3270` (`v2.5.5:3269,3308`): refresh and preset
+  lookup emit the variant-miss `operator():3062` lines and
+  `find_preset_vendor` vendor-miss line before the transform loop.
+- `OrcaSlicer.cpp:3344` (`v2.5.5:3382`): CLI::run unconditionally creates
+  `print_compatible_printers` on the applied config, so a non-BBL saved
+  project writes an empty `; print_compatible_printers = ` line in G-code and
+  exported settings.
+- `OrcaSlicer.cpp:4229-4240` (`v2.5.5:4283-4292`): a mixed slot without its
+  own filament logs `mixed filament slot %1% has no filament of its own, only
+  %2% filaments are loaded; load one filament per slot, including each mixed
+  one`; the upward list committed at `:3005` (`v2.5.5:3039`) remains in the
+  error report.
 - `OrcaSlicer.cpp:7530,7574` (`v2.5.5:7596,7640`): the headless thumbnail
   renderer logs the GLFW/OpenGL unavailable lines before `_save_model_to_file`
   fails to open its destination; `Format/bbs_3mf.cpp:6418,6451`
@@ -70,3 +82,10 @@ Citations are OrcaSlicer v2.5.0 with the v2.5.5 line range in parentheses.
    both sides; the `|down|` path difference is not product behavior.
 7. Native's out-of-bounds or post-merge undefined behaviour remains an
    accepted difference; no hard-coded output of a native run is stored.
+8. Mixed-slot load errors carry the 1-based slot and loaded filament count so
+   every route logs the exact upstream line while keeping the generic -69
+   result string; the upward machine list is committed before the mixed-slot
+   check even when profile loading fails.
+9. Refresh/preset routes emit the variant-miss and vendor-miss lines before
+   refusal; non-BBL saved CLI projects keep an empty
+   `print_compatible_printers` key through slicing, G-code and settings export.
