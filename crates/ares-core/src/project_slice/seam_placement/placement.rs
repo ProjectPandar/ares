@@ -214,7 +214,10 @@ fn place_loop(
         // `local_ccw_angle < -EPSILON` — upstream EPSILON is the shared
         // `1e-4` double literal (`libslic3r.h:52`), compared with the
         // float promoted to double (`SeamPlacer.cpp:1581`).
-        if displacement_squared < depth && f64::from(angle) < -1e-4 {
+        // `min_concave_beta_angle = 0.05f` (`SeamPlacer.cpp:2403`): hairpin
+        // corners keep the convex projection branch instead of snapping.
+        let beta_angle = (angle * 0.5).cos();
+        if displacement_squared < depth && f64::from(angle) < -1e-4 && beta_angle > 0.05 {
             let previous = placement.previous.position;
             let next = placement.next.position;
             let to_previous = normalized((selected.x - previous.x, selected.y - previous.y));
@@ -223,7 +226,7 @@ fn place_loop(
                 0.5 * (to_previous.0 + to_next.0),
                 0.5 * (to_previous.1 + to_next.1),
             );
-            depth = (1.4142 * f64::from(depth) / f64::from((angle * 0.5).cos())) as f32;
+            depth = (1.4142 * f64::from(depth) / f64::from(beta_angle)) as f32;
             seam = scale_position(
                 (
                     selected.x + depth * direction.0,
@@ -238,7 +241,7 @@ fn place_loop(
             // `depth * beta_angle / 1.4142` multiplies in f32, promotes the
             // product to double for the division by the `1.4142` double
             // literal, then narrows back to float.
-            depth = (f64::from(depth * (angle * 0.5).cos()) / 1.4142) as f32;
+            depth = (f64::from(depth * beta_angle) / 1.4142) as f32;
         }
         seam = (projection.x, projection.y);
         // Stagger inner seams inside the placement pass — upstream walks the
