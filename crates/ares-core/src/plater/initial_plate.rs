@@ -4,6 +4,9 @@ use super::session::{Model, PlaterSession, SessionInput};
 
 pub(crate) fn initialize_slice_plates(mut project: Project) -> Project {
     if !project.plates().is_empty() {
+        if project.is_cli_assembled() {
+            return project;
+        }
         return reload_membership(PlaterSession::with_project(Vec::new(), project));
     }
     // PartPlateList::init creates plate 1 before reload_all_objects assigns membership.
