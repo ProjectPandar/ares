@@ -56,7 +56,7 @@ impl ProjectMesh {
     /// Loader mesh-cache identity (`bbs_3mf.cpp` mesh reuse): volumes
     /// cloned from the same cached mesh compare equal for
     /// `shares_print_toolpaths` (`Print.cpp:2211` `mesh_ptr()`).
-    pub(in crate::project) fn geometry_identity(&self) -> usize {
+    pub(crate) fn geometry_identity(&self) -> usize {
         std::ptr::from_ref(self.geometry.as_ref()) as usize
     }
 

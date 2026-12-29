@@ -66,7 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           args=()
-          for variant in merged-oracle seed-replay plate-custom-gcodes preheat-move-durations segment-colors preset-select three-mf-import triangle-paint cut-groove split split-seeded center center-seeded drop drop-seeded center-multi center-multi-seeded align-front align-front-seeded align-back align-back-seeded align-left-right align-left-right-seeded align-center align-center-seeded distribute distribute-seeded align-z align-z-seeded extruder-clip extruder-clip-seeded align-cross-plate align-cross-plate-seeded align-centerz-distributez align-centerz-distributez-seeded align-to-plate align-to-plate-seeded printable-auto-drop printable-auto-drop-seeded clone-selection clone-selection-seeded brim-ears gcode-thumbnails config-rules; do
+          for variant in merged-oracle seed-replay plate-custom-gcodes preheat-move-durations segment-colors preset-select three-mf-import triangle-paint cut-groove split split-seeded center center-seeded drop drop-seeded center-multi center-multi-seeded align-front align-front-seeded align-back align-back-seeded align-left-right align-left-right-seeded align-center align-center-seeded distribute distribute-seeded align-z align-z-seeded extruder-clip extruder-clip-seeded align-cross-plate align-cross-plate-seeded align-centerz-distributez align-centerz-distributez-seeded align-to-plate align-to-plate-seeded printable-auto-drop printable-auto-drop-seeded clone-selection clone-selection-seeded brim-ears gcode-thumbnails config-rules measure-probe; do
             key="$(bash scripts/ci/oracle-variant-key.sh "$variant")"
             args+=(--arg "$variant" "$key")
           done
@@ -126,6 +126,7 @@ jobs:
           - brim-ears
           - gcode-thumbnails
           - config-rules
+          - measure-probe
     steps:
       - name: Free disk space for OrcaSlicer build
         run: |
@@ -412,13 +413,18 @@ jobs:
           path: ${{ runner.temp }}/imports/config-rules
           key: ${{ fromJSON(needs.plan.outputs.variant_keys)['config-rules'] }}
           fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/imports/measure-probe
+          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['measure-probe'] }}
+          fail-on-cache-miss: true
       - name: Import custom oracles, substitute nixpkgs deps, and stage OCI rootfs
         run: |
           set -euo pipefail
           # 1. Realise upstream cache.nixos.org runtime deps first so nix-store --import validates references.
           sort -u "$RUNNER_TEMP"/imports/*/upstream-paths.txt | xargs -r nix-store --realise >/dev/null
           # 2. Import the custom oracle derivations and their custom dependencies.
-          for v in merged-oracle seed-replay plate-custom-gcodes preheat-move-durations segment-colors preset-select three-mf-import triangle-paint cut-groove split split-seeded center center-seeded drop drop-seeded center-multi center-multi-seeded align-front align-front-seeded align-back align-back-seeded align-left-right align-left-right-seeded align-center align-center-seeded distribute distribute-seeded align-z align-z-seeded extruder-clip extruder-clip-seeded align-cross-plate align-cross-plate-seeded align-centerz-distributez align-centerz-distributez-seeded align-to-plate align-to-plate-seeded printable-auto-drop printable-auto-drop-seeded clone-selection clone-selection-seeded brim-ears gcode-thumbnails config-rules; do
+          for v in merged-oracle seed-replay plate-custom-gcodes preheat-move-durations segment-colors preset-select three-mf-import triangle-paint cut-groove split split-seeded center center-seeded drop drop-seeded center-multi center-multi-seeded align-front align-front-seeded align-back align-back-seeded align-left-right align-left-right-seeded align-center align-center-seeded distribute distribute-seeded align-z align-z-seeded extruder-clip extruder-clip-seeded align-cross-plate align-cross-plate-seeded align-centerz-distributez align-centerz-distributez-seeded align-to-plate align-to-plate-seeded printable-auto-drop printable-auto-drop-seeded clone-selection clone-selection-seeded brim-ears gcode-thumbnails config-rules measure-probe; do
             zstd -d -c "$RUNNER_TEMP/imports/$v/custom.nar.zst" | nix-store --import >/dev/null
           done
           export ORACLE_SUBSTITUTE_ONLY=1
@@ -439,7 +445,7 @@ jobs:
           for name in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
                        "segment-colors", "preset-select", "three-mf-import", "triangle-paint", "cut-groove",
                        "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi",
-                       "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "align-to-plate", "align-to-plate-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded", "brim-ears", "gcode-thumbnails", "config-rules"):
+                       "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "align-to-plate", "align-to-plate-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded", "brim-ears", "gcode-thumbnails", "config-rules", "measure-probe"):
               variants[name] = (Path(imports) / name / "store-path.txt").read_text().strip()
           print(json.dumps({"variants": variants, "official_libs": libs}, indent=2))
           PYEOF
