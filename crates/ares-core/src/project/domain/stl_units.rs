@@ -326,10 +326,12 @@ impl ImportedStl {
                     offset.y * scale,
                     offset.z * scale,
                 ));
+        let source_shift = self.volume.mesh_preparation.source_shift;
         self.volume.mesh_preparation = MeshPreparation::new(
             &self.volume.mesh,
             self.volume.transform,
             self.volume.id as i32,
         );
+        self.volume.mesh_preparation.source_shift = source_shift;
     }
 }
