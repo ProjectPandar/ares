@@ -92,7 +92,9 @@ fn b1_same_layer_height_refuses_like_native() {
         input.to_str().unwrap(),
     ]
     .map(OsString::from);
-    compare_refusal(&runner, &root, &argv, 205);
+    // 2.5.5 Print.cpp:2004 reports the same-layer-height refusal while slicing
+    // (exit 156 rather than the earlier CLI validation 205).
+    compare_refusal(&runner, &root, &argv, 156);
 }
 
 #[test]
