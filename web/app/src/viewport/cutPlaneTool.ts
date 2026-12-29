@@ -77,6 +77,12 @@ export class CutPlaneTool {
     this.#queue = this.#queue.then(work).catch((error: Error) => useCutPlane.getState().setError(error.message));
   }
 
+  #completeQueued() {
+    this.#queueWork(async () => {
+      useCutPlane.getState().complete();
+    });
+  }
+
   #queueDrag(drag: Drag) {
     if (drag.queued) return;
     drag.queued = true;
@@ -285,13 +291,12 @@ export class CutPlaneTool {
   }
 
   #cancel() {
-    const drag = this.#drag;
     this.#drag = null;
     this.#gesture.abort();
     this.#line = null;
     this.overlay.showCutLine(null, null);
     this.overlay.showRectangle(null);
-    if (drag?.snapshot) useCutPlane.getState().complete();
+    this.#completeQueued();
   }
 
   #up(event?: PointerEvent) {
@@ -348,20 +353,20 @@ export class CutPlaneTool {
       return;
     }
     if (drag.kind === "connector") {
-      if (drag.moved) store.complete();
+      if (drag.moved) this.#completeQueued();
       const mode = drag.alt ? "remove" : drag.shift ? "add" : "replace";
       store.selectConnector(drag.connector!, mode);
       return;
     }
     if (drag.kind === "rotate") {
-      if (drag.moved) store.complete();
+      if (drag.moved) this.#completeQueued();
       return;
     }
     if (drag.grabber === "plane" && !drag.moved) {
       this.#queueWork(() => useCutPlane.getState().flip());
       return;
     }
-    if (drag.moved) store.complete();
+    if (drag.moved) this.#completeQueued();
   }
 
   contextMenu(event: MouseEvent) {
