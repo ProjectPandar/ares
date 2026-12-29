@@ -95,3 +95,12 @@ test("one invalid preference falls back to its default and keeps the rest of the
   await expect(dialog.getByRole("combobox", { name: "Default view type" })).toHaveValue("auto");
   await expect(dialog.getByRole("spinbutton", { name: "Dimmed layer brightness" })).toHaveValue("40");
 });
+
+test("the General page has no shortcut hint line", async ({ page }) => {
+  await ready(page);
+  await page.keyboard.press("Control+p");
+  const dialog = page.getByRole("dialog", { name: "Preferences", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(".preferences-shortcut")).toHaveCount(0);
+  await expect(dialog.getByText(/opens this dialog/)).toHaveCount(0);
+});
