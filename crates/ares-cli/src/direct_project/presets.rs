@@ -46,7 +46,7 @@ impl ProjectPresets<'_> {
     pub(super) fn invalid_plate(
         &self,
         project: Option<(&CliPresetProject, &ares_core::ConfigOverrides)>,
-        (diagnostics, _uptodate): (&mut DiagnosticLog, bool),
+        diagnostics: &mut DiagnosticLog,
         ((selection, total), repetitions): ((i32, usize), bool),
         output: &Path,
     ) -> Result<Vec<String>, CliFailure> {
@@ -211,12 +211,7 @@ pub(super) fn admit_invalid_plate(
                 .with_upward_report(upward),
             });
         }
-        return presets.invalid_plate(
-            None,
-            (diagnostics, uptodate),
-            (invalid, repetitions),
-            output,
-        );
+        return presets.invalid_plate(None, diagnostics, (invalid, repetitions), output);
     }
     let loaded = {
         let mut ctx = PresetReadContext::new(datadir, output, Some(diagnostics), None);
@@ -272,12 +267,7 @@ pub(super) fn admit_invalid_plate(
         diagnostics.saved_project_diagnostic(event);
     }
     let presets = ProjectPresets::Replace(files.0.unwrap_or_default(), files.1);
-    presets.invalid_plate(
-        None,
-        (diagnostics, uptodate),
-        (invalid, repetitions),
-        output,
-    )
+    presets.invalid_plate(None, diagnostics, (invalid, repetitions), output)
 }
 
 /// The mixed-slot and value checks of a project without preset files, after its `--uptodate` refresh.

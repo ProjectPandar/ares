@@ -299,7 +299,7 @@ impl Project {
                 profile.enable_timelapse,
                 full_fff_config.is_some(),
                 cli_bbl_3mf,
-                (load_names.is_none(), profile.load_names, selected),
+                (profile.load_names, selected),
             ),
         );
         // Apply `set_deserialize`/`handle_legacy` (`Config.cpp:577-579`) to
