@@ -32,6 +32,17 @@ impl ProjectPresets<'_> {
         ((selection, total), repetitions): ((i32, usize), bool),
         output: &Path,
     ) -> Result<Vec<String>, CliFailure> {
+        self.vendors(diagnostics, uptodate);
+        let upward_report = self.upward_report(output)?;
+        if repetitions {
+            diagnostics.repetitions_invalid_plate(selection, total);
+        } else {
+            diagnostics.invalid_plate_selection(selection, total);
+        }
+        Ok(upward_report)
+    }
+
+    pub(super) fn vendors(&self, diagnostics: &mut DiagnosticLog, uptodate: bool) {
         if let Self::Saved {
             source,
             catalog,
@@ -46,13 +57,6 @@ impl ProjectPresets<'_> {
                 None,
             );
         }
-        let upward_report = self.upward_report(output)?;
-        if repetitions {
-            diagnostics.repetitions_invalid_plate(selection, total);
-        } else {
-            diagnostics.invalid_plate_selection(selection, total);
-        }
-        Ok(upward_report)
     }
 
     fn upward_report(&self, output: &Path) -> Result<Vec<String>, CliFailure> {
@@ -188,11 +192,12 @@ pub(super) fn admit_invalid_plate(
     let uptodate = refresh.0;
     let datadir = refresh.1.datadir;
     if files == (None, None) {
+        presets.vendors(diagnostics, uptodate);
         if let Err(error) = check_embedded(project, &presets, (overrides, uptodate)) {
             let upward = presets.upward_report(output)?;
             return Err(match error {
                 SliceError::MixedFilamentInvalid { .. } => {
-                    diagnostics.error(format_args!("{error}"));
+                    diagnostics.project_slice_error(None, 0, &error);
                     mixed_filament_load_failure(error, output, upward)
                 }
                 error => slice_error_to_failure(
@@ -238,6 +243,12 @@ pub(super) fn admit_invalid_plate(
     } else {
         (None, false)
     };
+    diagnostics.project_vendors(
+        project.upward_source().ok().flatten(),
+        (&settings, &filaments, Some(&loaded.sources)),
+        (native_refresh.as_ref(), None, uptodate),
+        None,
+    );
     let upward = crate::compatible_machine::project_upward(&project, native_refresh.as_ref())?;
     let request = loaded.request(&settings, &filaments, overrides);
     let mut refreshed = match project.into_refreshed_project(
@@ -250,7 +261,7 @@ pub(super) fn admit_invalid_plate(
         Err(error) => {
             return Err(match error {
                 SliceError::MixedFilamentInvalid { .. } => {
-                    diagnostics.error(format_args!("{error}"));
+                    diagnostics.project_slice_error(None, 0, &error);
                     mixed_filament_load_failure(error, output, upward)
                 }
                 SliceError::MachineSwitchDefaultProcess { .. } => {

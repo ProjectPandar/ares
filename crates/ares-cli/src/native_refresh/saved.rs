@@ -93,7 +93,7 @@ pub(crate) fn refresh_saved_project(
         )
         .map_err(|error| match error {
             ares_core::SliceError::MixedFilamentInvalid { .. } => {
-                diagnostics.error(format_args!("{error}"));
+                diagnostics.project_slice_error(None, 0, &error);
                 crate::failure::mixed_filament_load_failure(error, args.report, upward.clone())
             }
             ares_core::SliceError::MachineSwitchDefaultProcess { .. } => {

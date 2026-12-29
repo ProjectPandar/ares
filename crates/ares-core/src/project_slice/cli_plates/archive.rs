@@ -47,13 +47,21 @@ pub(crate) fn slice_saved_archive_plates<P>(
             profile.retained_refresh = profile
                 .retained_refresh
                 .map(|refresh| refresh.with_skip_modified_gcodes(skip_modified_gcodes));
-            profile_entry::load_profile_slice(
+            let mut upward = source.upward.take();
+            let upward_report = upward.as_mut().map(|machine| &mut *machine.report);
+            let result = profile_entry::load_profile_slice(
                 &mut source,
                 profile,
-                None,
+                upward_report,
                 (false, None, false),
                 bed_reduction,
-            )?
+            );
+            if result.is_ok()
+                && let Some(machine) = upward
+            {
+                machine.commit()?;
+            }
+            result?
         }
         None => state::load_project_source(source, bed_reduction)?,
     };

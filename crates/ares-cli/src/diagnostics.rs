@@ -214,8 +214,14 @@ impl DiagnosticLog {
             } => self.new_machine_not_supported(printer_name, system_name),
             SliceError::ProcessNotCompatible => self.process_not_compatible(),
             SliceError::RepetitionsOfAllPlates
-            | SliceError::RepetitionsPlateOutOfRange { .. }
-            | SliceError::MixedFilamentInvalid { .. } => self.error(format_args!("{error}")),
+            | SliceError::RepetitionsPlateOutOfRange { .. } => self.error(format_args!("{error}")),
+            SliceError::MixedFilamentInvalid {
+                missing_slot: Some((slot, loaded)),
+                ..
+            } => self.error(format_args!(
+                "mixed filament slot {slot} has no filament of its own, only {loaded} filaments are loaded; load one filament per slot, including each mixed one"
+            )),
+            SliceError::MixedFilamentInvalid { .. } => self.error(format_args!("{error}")),
             SliceError::InvalidPlateSelection { selection, total } => {
                 self.invalid_plate_selection(*selection, *total);
             }
