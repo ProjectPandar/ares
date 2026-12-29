@@ -7,6 +7,7 @@ use super::compensation::{PreparedPostCompensation, prepare_post_compensation};
 use super::{ProjectBytes, source::PlateInput};
 use context::prepare_perimeter_contexts;
 
+mod anchor_bridges;
 pub(super) mod arachne;
 pub(super) mod classic;
 pub(super) mod layer_region;
@@ -144,6 +145,7 @@ pub(super) fn prepare_post_layer_region_perimeters<'a>(
             .predecessor
             .predecessor
             .object;
+        groups::clip::apply(input, output, prepared.predecessor.scale)?;
         groups::redistribute::apply(input, output)?;
     }
     for object_index in 0..prepared.objects.len() {
@@ -190,8 +192,12 @@ pub(super) fn finish_post_perimeter_inputs(
         objects,
         flows,
         &resolved.objects,
-        (spiral_mode, reuse_shared),
-        &resolved.views.full.project.gcode.filament_map.0,
+        (
+            spiral_mode,
+            reuse_shared,
+            scale,
+            &resolved.views.full.project.gcode.filament_map.0,
+        ),
     )?;
     Ok(PreparedPostPerimeterInputs {
         project,

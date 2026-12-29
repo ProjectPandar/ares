@@ -200,10 +200,7 @@ fn fill(entity: &FillExtrusionEntity, visit: &mut impl FnMut(&Polyline3, Extrusi
 }
 
 fn gap(entity: &GapFillEntity, visit: &mut impl FnMut(&Polyline3, ExtrusionRole)) {
-    let paths = match entity {
-        GapFillEntity::Path(path) => std::slice::from_ref(path),
-        GapFillEntity::Loop(paths) => paths,
-    };
+    let paths = entity.paths();
     for path in paths {
         let role = match path.role {
             WallRole::SolidInfill => ExtrusionRole::SolidInfill,

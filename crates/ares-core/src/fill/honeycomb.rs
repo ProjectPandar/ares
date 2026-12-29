@@ -220,7 +220,8 @@ pub(crate) fn fill_honeycomb(
             super::corner_smoothing::smooth(
                 &mut p,
                 params.smooth_factor,
-                params.resolution / scale.factor(),
+                super::corner_smoothing::corner_smoothing_tolerance(params.resolution)
+                    / scale.factor(),
             );
             all_polylines.push(p);
         }
@@ -242,6 +243,7 @@ pub(crate) fn fill_honeycomb(
     clip.push(contour.clone());
     clip.extend(holes.iter().cloned());
     let clipped = intersection_open_polylines(&all_polylines, &clip)?;
+    let clipped = crate::fill::join_close_ends::join_cut_outlines(clipped, params.multiline, scale);
     if clipped.is_empty() {
         return Ok(Vec::new());
     }

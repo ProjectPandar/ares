@@ -183,10 +183,7 @@ pub(in crate::project_slice) fn fill_role(entity: &FillExtrusionEntity) -> Extru
 
 pub(in crate::project_slice) fn gap_role(entity: &GapFillEntity) -> ExtrusionRole {
     use crate::project_slice::perimeters::classic::materialize::ExtrusionRole as Role;
-    let role = match entity {
-        GapFillEntity::Path(path) => path.role,
-        GapFillEntity::Loop(paths) => paths[0].role,
-    };
+    let role = entity.paths()[0].role;
     match role {
         Role::ExternalPerimeter => ExtrusionRole::ExternalPerimeter,
         Role::Perimeter => ExtrusionRole::Perimeter,

@@ -257,6 +257,7 @@ fn push_group(
             mm3_per_mm: new_flow.mm3_per_mm,
             width: new_flow.width,
             height: new_flow.height,
+            inset_idx: -1,
         });
     }
     Ok(())

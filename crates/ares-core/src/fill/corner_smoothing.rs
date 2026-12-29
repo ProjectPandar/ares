@@ -10,6 +10,11 @@ use crate::geometry::{Point, Polygon, Polyline};
 use vector::V;
 
 const EPSILON: f64 = 1.0e-4;
+const MIN_CORNER_TOLERANCE: f64 = 0.005;
+
+pub(crate) fn corner_smoothing_tolerance(resolution: f64) -> f64 {
+    MIN_CORNER_TOLERANCE.max(resolution)
+}
 
 #[derive(Clone, Copy)]
 pub(super) struct CornerSmoothing {

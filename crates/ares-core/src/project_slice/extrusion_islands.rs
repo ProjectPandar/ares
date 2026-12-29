@@ -229,10 +229,7 @@ fn assign_layer(
 }
 
 fn thin_first_point(entity: &GapFillEntity) -> Point {
-    let point = match entity {
-        GapFillEntity::Path(path) => path.polyline.points[0],
-        GapFillEntity::Loop(paths) => paths[0].polyline.points[0],
-    };
+    let point = entity.paths()[0].polyline.points[0];
     Point::new(point.x, point.y)
 }
 

@@ -97,13 +97,8 @@ fn fill(output: &mut Layer, entity: &FillExtrusionEntity) {
     }
 }
 fn gap(output: &mut Layer, entity: &GapFillEntity) {
-    match entity {
-        GapFillEntity::Path(path) => polyline3(output, &path.polyline, false),
-        GapFillEntity::Loop(paths) => {
-            for path in paths {
-                polyline3(output, &path.polyline, false);
-            }
-        }
+    for path in entity.paths() {
+        polyline3(output, &path.polyline, false);
     }
 }
 fn polyline3(output: &mut Layer, polyline: &Polyline3, support: bool) {

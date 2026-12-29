@@ -1,19 +1,23 @@
 use std::collections::BTreeMap;
 
 use super::types::RegionLayerIndex;
+use crate::geometry::ExPolygon;
 use crate::project_slice::region_slices::{PostRegion, RegionSurface};
 use crate::{
     SliceError,
     geometry::{JoinType, SAFETY_OFFSET, offset_expolygons},
 };
 
+pub(super) mod clip;
 mod compatibility;
+pub(super) mod overhangs;
 pub(super) mod redistribute;
 
 #[derive(Clone)]
 pub(super) struct PerimeterGroup {
     pub(super) owner: RegionLayerIndex,
     pub(super) members: Vec<RegionLayerIndex>,
+    pub(super) clipped: Vec<ExPolygon>,
     pub(super) merged_surfaces: Option<Vec<RegionSurface>>,
 }
 
@@ -68,14 +72,24 @@ fn prepare_layer(
                 owner = member;
             }
         }
-        let merged_surfaces = (members.len() > 1)
-            .then(|| merge_surfaces(regions, &members))
-            .transpose()?;
         groups.push(PerimeterGroup {
             owner,
             members,
-            merged_surfaces,
+            clipped: Vec::new(),
+            merged_surfaces: None,
         });
+    }
+    Ok(())
+}
+
+pub(super) fn merge(
+    regions: &[PostRegion],
+    groups: &mut [PerimeterGroup],
+) -> Result<(), SliceError> {
+    for group in groups {
+        if group.members.len() > 1 || !group.clipped.is_empty() {
+            group.merged_surfaces = Some(merge_surfaces(regions, &group.members, &group.clipped)?);
+        }
     }
     Ok(())
 }
@@ -83,15 +97,25 @@ fn prepare_layer(
 fn merge_surfaces(
     regions: &[PostRegion],
     members: &[RegionLayerIndex],
+    clipped: &[ExPolygon],
 ) -> Result<Vec<RegionSurface>, SliceError> {
-    let mut buckets = BTreeMap::<u16, Vec<&RegionSurface>>::new();
+    let mut buckets = BTreeMap::<u16, Vec<RegionSurface>>::new();
     for member in members {
         for surface in &regions[member.region_index].layers[member.layer_index].surfaces {
             buckets
                 .entry(surface.as_parts().5)
                 .or_default()
-                .push(surface);
+                .push(surface.clone());
         }
+    }
+    if let Some(first) = buckets.values_mut().next()
+        && let Some(template) = first.first().cloned()
+    {
+        first.extend(
+            clipped
+                .iter()
+                .map(|expolygon| template.clone_with_expolygon(expolygon.clone())),
+        );
     }
     let mut merged = Vec::new();
     for sources in buckets.into_values() {
