@@ -1,7 +1,9 @@
 use std::io;
 use std::path::Path;
 
-use ares_core::{CliPresetProject, UpwardMachineInput, UpwardMachineSource};
+use ares_core::{
+    CliPresetProject, LoadSettingsRequest, SliceError, UpwardMachineInput, UpwardMachineSource,
+};
 
 use crate::{
     args::DirectSliceArgs,
@@ -185,21 +187,20 @@ pub(super) fn admit_invalid_plate(
     let uptodate = refresh.0;
     let datadir = refresh.1.datadir;
     if files == (None, None) {
-        if let Err(mixed) = project.check_mixed_filament_load() {
+        if let Err(error) = check_embedded(project, &presets, (overrides, uptodate)) {
             let upward = presets.upward_report(output)?;
-            return Err(mixed_filament_load_failure(mixed, output, upward));
-        }
-        if let Some(loaded) = project.project()
-            && let Err(error) = loaded.validate_loaded_config()
-        {
-            let upward = presets.upward_report(output)?;
-            return Err(slice_error_to_failure(
-                error,
-                output,
-                #[cfg(target_os = "linux")]
-                0,
-            )
-            .with_upward_report(upward));
+            return Err(match error {
+                SliceError::MixedFilamentInvalid { .. } => {
+                    mixed_filament_load_failure(error, output, upward)
+                }
+                error => slice_error_to_failure(
+                    error,
+                    output,
+                    #[cfg(target_os = "linux")]
+                    0,
+                )
+                .with_upward_report(upward),
+            });
         }
         return presets.invalid_plate((diagnostics, uptodate), (invalid, repetitions), output);
     }
@@ -238,10 +239,10 @@ pub(super) fn admit_invalid_plate(
         project.into_refreshed_project(&request, native_refresh.as_ref(), None, (uptodate, false))
     {
         return Err(match error {
-            ares_core::SliceError::MixedFilamentInvalid { .. } => {
+            SliceError::MixedFilamentInvalid { .. } => {
                 mixed_filament_load_failure(error, output, upward)
             }
-            ares_core::SliceError::MachineSwitchDefaultProcess { .. } => {
+            SliceError::MachineSwitchDefaultProcess { .. } => {
                 preset_stage_failure(error, diagnostics, output).with_upward_report(upward)
             }
             error => preset_stage_failure(error, diagnostics, output),
@@ -249,4 +250,32 @@ pub(super) fn admit_invalid_plate(
     }
     let presets = ProjectPresets::Replace(files.0.unwrap_or_default(), files.1);
     presets.invalid_plate((diagnostics, uptodate), (invalid, repetitions), output)
+}
+
+/// The mixed-slot and value checks of a project without preset files, after its `--uptodate` refresh.
+fn check_embedded(
+    project: CliPresetProject,
+    presets: &ProjectPresets<'_>,
+    (overrides, uptodate): (&ares_core::ConfigOverrides, bool),
+) -> Result<(), SliceError> {
+    if let ProjectPresets::Saved {
+        refresh: Some(refresh),
+        ..
+    } = presets
+    {
+        let request = LoadSettingsRequest {
+            settings: &[],
+            filaments: &[],
+            loaded_sources: None,
+            overrides,
+        };
+        return project
+            .into_refreshed_project(&request, Some(refresh), None, (uptodate, false))
+            .map(drop);
+    }
+    project.check_mixed_filament_load()?;
+    match project.project() {
+        Some(loaded) => loaded.validate_loaded_config(),
+        None => Ok(()),
+    }
 }

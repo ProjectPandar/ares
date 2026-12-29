@@ -236,10 +236,6 @@ impl<'a> SlicerContext<'a> {
         self
     }
 
-    pub fn cli_repetitions(&self) -> i32 {
-        self.cli_repetitions
-    }
-
     /// Replaces model layer events with the supplied events for one zero-based plate.
     #[must_use]
     pub fn with_custom_gcodes(mut self, plate_index: i32, info: crate::CustomGCodeInfo) -> Self {

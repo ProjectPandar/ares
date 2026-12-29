@@ -88,7 +88,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
     let saved_input = ProjectInput::saved_cli_bytes(input, &context, placement, arrange);
     let refresh_input = ProjectInput::saved_cli_bytes(input, &context, None, arrange);
     let custom_gcodes = context.custom_gcodes.take();
-    let downward = context.downward.take();
+    let mut downward = context.downward.take();
     let hub_ams = context.hub_ams.take();
     let embedded_raw = loaded
         .as_deref()
@@ -113,7 +113,10 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             validate_loaded_config: true,
             skip_modified_gcodes,
             custom_gcodes,
-            downward: None,
+            // Refused copies still report the downward check (`OrcaSlicer.cpp:4723-4949`).
+            downward: (repetitions > 1 && selected.is_none())
+                .then(|| downward.take())
+                .flatten(),
             hub_ams,
             orientation_diagnostic: context.orientation_diagnostic,
             ..source_input

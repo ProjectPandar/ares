@@ -11,7 +11,7 @@ mod options;
 mod publication;
 mod time_limit;
 use crate::{
-    failure::{CliFailure, slice_error_to_failure, slicedata::SliceOutcome},
+    failure::{CliFailure, slicedata::SliceOutcome},
     native_refresh,
     preset_sources::as_load_settings_files,
 };
@@ -135,27 +135,7 @@ pub(super) fn run(
         _ if catalog.is_some() => UpwardMachineInput::Embedded,
         _ => UpwardMachineInput::FetchOriginal(machine_full.as_deref()),
     };
-    if context.cli_repetitions() > 1
-        && matches!(settings, CliPlatesSettings::Embedded { .. })
-        && let Some(project) = admitted.project()
-        && let Err(error) = project.validate_loaded_config()
-    {
-        let upward = source
-            .as_ref()
-            .and_then(|source| source.select(upward_input).ok())
-            .unwrap_or_default();
-        return Err(slice_error_to_failure(
-            error,
-            &result_path,
-            #[cfg(target_os = "linux")]
-            0,
-        )
-        .with_upward_report(upward));
-    }
-    admission::plate_vendors(
-        (&mut args, &settings, context.cli_repetitions()),
-        (source.as_ref(), &admitted, upward_input, &result_path),
-    )?;
+    admission::plate_vendors(&mut args, &settings, (source.as_ref(), &admitted));
     let mut upward_report = Vec::new();
     let mut downward_report = Vec::new();
     let context = crate::custom_gcodes::load(
@@ -353,6 +333,16 @@ pub(super) fn run(
                 #[cfg(target_os = "linux")]
                 &result_path,
             ),
+            (None, CliPlateFailureKind::Slice(reason))
+                if matches!(*reason, SliceError::RepetitionsOfAllPlates) =>
+            {
+                diagnostics.error(format_args!("{reason}"));
+                CliFailure::invalid_parameters(
+                    #[cfg(target_os = "linux")]
+                    &result_path,
+                    String::new(),
+                )
+            }
             (None, CliPlateFailureKind::Slice(reason)) => crate::failure::plate::plate_failure(
                 *reason,
                 &result_path,

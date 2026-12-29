@@ -18,6 +18,8 @@ pub enum SliceError {
         selection: i32,
         total: usize,
     },
+    /// `--repetitions` copies one selected plate, never all plates (`OrcaSlicer.cpp:4938-4949`).
+    RepetitionsOfAllPlates,
     /// Nozzle Manual CLI parameters were rejected for the selected plate.
     NozzleManualAdmission,
     InvalidInput(String),

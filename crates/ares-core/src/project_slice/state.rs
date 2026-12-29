@@ -169,6 +169,7 @@ pub(super) fn load_project_source(
         }
     }
     crate::downward::check_project(&project, source.plate, source.downward.take());
+    source.input.admit_repetitions(source.plate)?;
     if !source.transforms.is_empty() {
         project.apply_cli_saved_transforms(source.plate, &source.transforms)?;
     }
