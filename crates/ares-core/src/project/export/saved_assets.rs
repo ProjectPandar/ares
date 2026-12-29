@@ -133,6 +133,9 @@ pub(super) fn load(
     let mut group_order = [None; 3];
     for path in additional {
         let index = archive.entry_index(&path);
+        if archive.raw_entry_name(index).contains('\\') {
+            continue;
+        }
         let name = path.as_str();
         if owners
             .iter()
