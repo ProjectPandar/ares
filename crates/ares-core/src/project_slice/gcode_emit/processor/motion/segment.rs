@@ -69,6 +69,7 @@ impl MotionState {
                 MotionKind::Regular
             },
             e_only,
+            smooth_arc: None,
         })
     }
 }

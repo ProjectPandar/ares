@@ -19,6 +19,7 @@ impl SeamDetector {
     }
 
     pub(super) fn role(&mut self, line: &str, bbl_printer: bool) {
+        let line = line.trim_start_matches([' ', '\t']);
         let prefix = if bbl_printer { "; FEATURE: " } else { ";TYPE:" };
         let Some(role) = line.strip_prefix(prefix) else {
             return;
