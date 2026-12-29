@@ -243,3 +243,33 @@ test("the mixed-sublayer warning stores its don't-show-again answer with the bro
   await field(page, "enable_mixed_color_sublayer").check();
   await expect(rulesDialog(page)).toHaveCount(0);
 });
+
+test("filament settings apply the core's update checks and field rules", async ({ page }) => {
+  test.setTimeout(300_000);
+  const expected = await coreConfigRules({
+    call: "filament_update",
+    config: { filament_max_volumetric_speed: "0.2", enable_pressure_advance: "0" },
+    facts: { ...baseFacts, filamentPage: "filament", bedType: null },
+  });
+  const message = expected.messages[0];
+  expect(message).toBeDefined();
+  await open(
+    page,
+    patched("filament-rules", {
+      filament_max_volumetric_speed: ["0.2"],
+      enable_pressure_advance: ["0"],
+    }),
+  );
+  await page.getByRole("button", { name: "Edit filament 1 settings" }).click();
+  const filament = page.getByRole("dialog", { name: "Filament settings" });
+  await expect(filament).toBeVisible();
+  const dialog = rulesDialog(page);
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(".notice")).toHaveText(message.text);
+  await dialog.getByRole("button", { name: message.okLabel ?? "OK", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  const pressure = filament.locator('[data-option="pressure_advance"]');
+  await expect(pressure).toBeDisabled();
+  await expect(pressure).toHaveAttribute("title", expected.fields.pressure_advance.reason!);
+  await expect(filament.locator('[data-option="filament_max_volumetric_speed"]')).toHaveValue("0.5");
+});
