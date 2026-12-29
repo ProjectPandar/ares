@@ -1,18 +1,15 @@
+use super::PlaterSession;
 use crate::{
     SliceError,
     filament_mixer::{blend_color_multi, format_mixed_components, format_mixed_ratios},
     profiles::VendorType,
 };
 use serde::{Deserialize, Serialize};
-
-use super::PlaterSession;
-
 const MAX_SLOTS: usize = 64; // libslic3r.h:70
 const ADD_COLOURS: [&str; 16] = [
     "#00C1AE", "#F4E2C1", "#ED1C24", "#00FF7F", "#F26722", "#FFEB31", "#7841CE", "#115877",
     "#ED1E79", "#2EBDEF", "#345B2F", "#800080", "#FA8173", "#800000", "#F7B763", "#A4C41E",
 ];
-
 /// An edit of the ordered project palette. Slot IDs are 1-based, in the order before the edit.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -58,7 +55,6 @@ pub enum FilamentSlotEdit {
         slot: Option<i32>,
     },
 }
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FilamentSlot {
@@ -75,7 +71,6 @@ pub struct FilamentSlot {
     /// A mixed slot's component percentages as its row shows them.
     pub percentages: Vec<i32>,
 }
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FilamentSlots {
@@ -87,7 +82,6 @@ pub struct FilamentSlots {
     pub edited: bool,
     pub palette: SlotPalette,
 }
-
 /// The session's stored colour keys, which `export_selections` (`PresetBundle.cpp:4264-4273`)
 /// writes verbatim.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -96,7 +90,6 @@ pub struct SlotPalette {
     pub filament_multi_colour: Vec<String>,
     pub filament_colour_type: Vec<String>,
 }
-
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum SlotChange {
     /// `count` is the new number of slots, mixed ones included.
@@ -110,7 +103,6 @@ pub(crate) enum SlotChange {
         replacement: Option<i32>,
     },
 }
-
 /// The slot an insert adds: a physical filament of a palette colour, or a mixed filament of two physical slots.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum NewSlot {
@@ -120,17 +112,26 @@ pub(crate) enum NewSlot {
         ratios: [i32; 2],
     },
 }
-
 impl NewSlot {
     /// The 0-based slot whose preset and per-filament values the new slot takes: the last
-    /// (`set_num_filaments`, `PresetBundle.cpp:4331-4332`), or a mixed slot's first component (`Plater.cpp:5126-5127`).
-    pub(crate) fn source(self, old_count: usize) -> Option<usize> {
+    /// physical slot (`set_num_filaments`, `PresetBundle.cpp:4612-4618`, v2.5.5), or a mixed
+    /// slot's first component (`Plater.cpp:5126-5127`).
+    pub(crate) fn source(
+        self,
+        old_count: usize,
+        is_mixed: impl Fn(usize) -> bool,
+    ) -> Option<usize> {
         match self {
-            Self::Physical(_) => old_count.checked_sub(1),
+            Self::Physical(_) => {
+                let mut slot = old_count.checked_sub(1)?;
+                while slot > 0 && is_mixed(slot) {
+                    slot -= 1;
+                }
+                Some(slot)
+            }
             Self::Mixed { components, .. } => Some(components[0] as usize - 1),
         }
     }
-
     /// A mixed slot's colour is `blend_mixed_color` of its components' colours (`Plater.cpp:4324-4333`).
     pub(crate) fn colour(self, slots: &[FilamentSlot]) -> String {
         match self {

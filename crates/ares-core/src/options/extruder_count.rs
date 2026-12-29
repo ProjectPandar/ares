@@ -1,7 +1,38 @@
 use serde_json::Value;
 
-use super::{SliceOptions, registry, vector_resize};
-use crate::SliceError;
+use super::{Nullable, OrcaInt, OrcaInts, SliceOptions, registry, vector_resize};
+use crate::{ProjectSettings, SliceError};
+
+/// `get_effective_physical_extruder_map` (`PrintConfig.cpp`): an authored map is kept only
+/// when it covers every logical nozzle; otherwise the physical map is the identity.
+pub fn effective_physical_extruder_map(
+    explicit: Option<&OrcaInts>,
+    nozzle_count: usize,
+) -> OrcaInts {
+    if let Some(map) = explicit
+        && nozzle_count > 0
+        && map.0.len() == nozzle_count
+    {
+        return map.clone();
+    }
+    OrcaInts(
+        (0..nozzle_count.max(1))
+            .map(|tool| OrcaInt(tool as i32))
+            .collect(),
+    )
+}
+
+/// `has_multi_nozzle_extruder` (`PrintConfig.cpp:854-868`, v2.5.5): any extruder with more
+/// than one nozzle. The nullable wire stores nil as `INT_MAX`, which is one nozzle.
+pub fn has_multi_nozzle_extruder(settings: &ProjectSettings) -> bool {
+    settings
+        .printer
+        .remaining
+        .extruder_max_nozzle_count
+        .0
+        .iter()
+        .any(|count| matches!(count, Nullable::Value(OrcaInt(value)) if *value > 1))
+}
 
 impl SliceOptions {
     pub fn set_num_extruders(&mut self, num_extruders: usize) -> Result<(), SliceError> {
