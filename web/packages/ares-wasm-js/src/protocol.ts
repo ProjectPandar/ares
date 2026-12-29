@@ -265,6 +265,7 @@ export type WorkerRequest =
   | { id: number; kind: "platerScene"; sessionId: number }
   | { id: number; kind: "platerLayOnFacePlanes"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
+  | { id: number; kind: "platerConfigRuleProjectFacts"; sessionId: number; processConfig: string }
   | { id: number; kind: "platerPlateTicks"; sessionId: number; plate: number }
   | {
       id: number;
@@ -362,6 +363,7 @@ export type WorkerRequest =
   | { id: number; kind: "platerDropSnapshots"; sessionId: number; snapshotIds: number[] }
   | { id: number; kind: "platerFree"; sessionId: number }
   | { id: number; kind: "filamentTypeDisplay"; config: string; slot: number }
+  | { id: number; kind: "configRules"; request: string }
   | { id: number; kind: "decodeConfigValues"; entries: [string, string][] }
   | { id: number; kind: "encodeConfigValues"; entries: [string, ConfigValue][] }
   | { id: number; kind: "viewRange"; layers: [number, number]; visibleRoles: number; visibleOptions: number }
