@@ -33,3 +33,25 @@ Rust cut tests cover the rotation matrix for all axes and both snap rings,
 vertex-hull bounding box rejection, cut-line end ray and center limit,
 per-volume contours, connector shape boxes, and valid contour. Browser cut
 specs cover two-click line mode.
+
+## Browser review repairs
+
+- Drag gestures keep only the newest pointer ray and build each core request
+  from the state after the previous answer, so a slow worker cannot apply a
+  step twice (`cutPlaneTool.ts`).
+- Shift cut line works both as drag-and-release and click, move, click; the
+  pointer-up ray ends the line and writes it when at least 3 mm long
+  (`GLGizmoCut.cpp:3873-3911`).
+- Rectangle selection projects connector world positions with the current
+  camera and container at selection time (`ConnectorLayer.screen`).
+- Number fields (`NumberField.tsx`) keep local text while focused, show two
+  decimals, and write the edited value once.
+- Action errors are kept in `useCutPlane.error` and shown in the cut or
+  connector panel; an open error closes the tool and raises the notice.
+- The rotation slider writes one undo row per edit gesture; the NumberField
+  shows the two-decimal value.
+- `CutPanel` type errors repaired (`CutFrame`/`CutPlaneResponse` exports,
+  `grooveValid` order, `THUMBNAIL_SIZE`, unused constructor parameters).
+- `outside_object` now transforms the real unit connector mesh box
+  (`connector.rs`/`snap.rs`, including the frustum dowel `-h..+h`) with
+  `T(pos) * R * S(r, r, h)` (`GLGizmoCut.cpp:3311-3322,4104-4137`).
