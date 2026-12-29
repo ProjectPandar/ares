@@ -16,7 +16,7 @@ fn random_value_facts(rng: &mut Rng, index: usize) -> ConfigRuleFacts {
     facts.filaments = (0..filament_count)
         .map(|_| FilamentRuleFacts {
             filament_type: types[(rng.next() % types.len() as u64) as usize].to_owned(),
-            filament_soluble: rng.next() % 5 == 0,
+            filament_soluble: rng.next().is_multiple_of(5),
             filament_is_support: rng.next() & 1 == 0,
         })
         .collect();
@@ -36,7 +36,7 @@ fn random_value_facts(rng: &mut Rng, index: usize) -> ConfigRuleFacts {
     let limits = [0.0, 0.05, 0.1, 0.2, 0.3, 0.5];
     facts.printer.min_layer_height = vec![limits[(rng.next() % limits.len() as u64) as usize]];
     facts.printer.max_layer_height = vec![limits[(rng.next() % limits.len() as u64) as usize]];
-    facts.printer.printer_structure = if rng.next() % 3 == 0 {
+    facts.printer.printer_structure = if rng.next().is_multiple_of(3) {
         PrinterStructure::I3
     } else {
         PrinterStructure::Undefine
@@ -45,7 +45,7 @@ fn random_value_facts(rng: &mut Rng, index: usize) -> ConfigRuleFacts {
 }
 
 pub fn random_cases(count: usize) -> Vec<Case> {
-    let mut rng = Rng::new(0x665_b_2026_1229);
+    let mut rng = Rng::new(0x665b_2026_1229);
     let mut cases = Vec::with_capacity(count);
     let answer_words = ["ok", "yes", "no"];
     let tab_keys = [
