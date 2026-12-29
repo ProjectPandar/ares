@@ -160,13 +160,20 @@ fn compare(
     assert_eq!(inventory(&ares_cwd), native_inventory, "{root:?}");
     let other = if plate == "1" { "2" } else { "1" };
     assert!(
-        native_inventory.contains(&format!("out/plate_{plate}.gcode")),
-        "{root:?}"
-    );
-    assert!(
         !native_inventory.contains(&format!("out/plate_{other}.gcode")),
         "{root:?}"
     );
+    if native.status.code() == Some(0) {
+        assert!(
+            native_inventory.contains(&format!("out/plate_{plate}.gcode")),
+            "{root:?}"
+        );
+    } else {
+        assert!(
+            !native_inventory.iter().any(|name| name.ends_with(".gcode")),
+            "{root:?}"
+        );
+    }
     assert_eq!(
         result_comparison_bytes(&fs::read(ares_cwd.join("out/result.json")).unwrap()),
         result_comparison_bytes(&fs::read(native_cwd.join("out/result.json")).unwrap()),
