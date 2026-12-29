@@ -18,6 +18,7 @@ pub(crate) struct PresetResolver<'a> {
     datadir: Option<&'a Path>,
     sources: LoadedPresetSources,
     users_loaded: bool,
+    bundle_loaded: bool,
     loaded: BTreeSet<PathBuf>,
     #[cfg(target_os = "linux")]
     plate: u32,
@@ -29,6 +30,7 @@ impl<'a> PresetResolver<'a> {
             datadir,
             sources: LoadedPresetSources::new(),
             users_loaded: false,
+            bundle_loaded: false,
             loaded: BTreeSet::new(),
             #[cfg(target_os = "linux")]
             plate: 0,
@@ -103,10 +105,18 @@ impl<'a> PresetResolver<'a> {
                         &mut self.sources,
                     )?;
                     self.users_loaded = true;
+                    self.bundle_loaded = true;
                 }
                 return Ok(());
             }
-            Some(PresetInheritanceSource::System) => {}
+            Some(PresetInheritanceSource::System) => {
+                if !self.bundle_loaded {
+                    self.bundle_loaded = true;
+                    if let Some(datadir) = self.datadir {
+                        load_bundle_model_ids(datadir, &mut self.sources);
+                    }
+                }
+            }
         }
         let mut source = PathBuf::new();
         for component in std::path::absolute(file.label)?.components() {
@@ -161,6 +171,55 @@ impl<'a> PresetResolver<'a> {
         }
         Ok(())
     }
+}
+
+fn load_bundle_model_ids(datadir: &Path, sources: &mut LoadedPresetSources) {
+    let system = datadir.join("system");
+    let Ok(entries) = std::fs::read_dir(&system) else {
+        return;
+    };
+    let mut model_ids = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+            continue;
+        }
+        let Some(id) = path.file_stem().and_then(|stem| stem.to_str()) else {
+            continue;
+        };
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        let Ok(manifest) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+            continue;
+        };
+        let Some(list) = manifest
+            .get("machine_model_list")
+            .and_then(serde_json::Value::as_array)
+        else {
+            continue;
+        };
+        let vendor_dir = system.join(id);
+        for model in list {
+            let Some(sub_path) = model.get("sub_path").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            let Ok(bytes) = std::fs::read(vendor_dir.join(sub_path)) else {
+                continue;
+            };
+            let Ok(model) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+                continue;
+            };
+            let (Some(name), Some(model_id)) = (
+                model.get("name").and_then(serde_json::Value::as_str),
+                model.get("model_id").and_then(serde_json::Value::as_str),
+            ) else {
+                continue;
+            };
+            model_ids.push((name.to_owned(), model_id.to_owned()));
+        }
+    }
+    sources.set_bundle_model_ids(model_ids);
 }
 
 fn load_system_vendor(

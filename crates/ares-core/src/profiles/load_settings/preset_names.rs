@@ -60,21 +60,42 @@ pub(super) fn load_settings_preset_names(
                     printer_model = model.clone();
                 }
                 if machine_default_bed_type.is_none() {
-                    let hint = document
-                        .fields
-                        .get("default_bed_type")
-                        .and_then(RawConfigValue::token)
-                        .unwrap_or_default();
-                    let model_id = {
-                        let found = catalog.model_id_for_printer_model(&printer_model);
-                        if found.is_empty() {
-                            request.loaded_sources.map_or_else(String::new, |sources| {
-                                sources.model_id_for_printer_model(&printer_model)
-                            })
-                        } else {
-                            found
-                        }
+                    let bundle = request
+                        .loaded_sources
+                        .and_then(|sources| sources.printer_preset(&document.name));
+                    let has_bundle = request
+                        .loaded_sources
+                        .is_some_and(|sources| sources.has_data_bundle());
+                    let (hint, bundle_model) = if !has_bundle {
+                        (String::new(), String::new())
+                    } else if let Some(fields) = bundle {
+                        (
+                            fields
+                                .get("default_bed_type")
+                                .and_then(RawConfigValue::token)
+                                .unwrap_or_default(),
+                            fields
+                                .get("printer_model")
+                                .and_then(RawConfigValue::token)
+                                .unwrap_or_default(),
+                        )
+                    } else {
+                        (
+                            document
+                                .fields
+                                .get("default_bed_type")
+                                .and_then(RawConfigValue::token)
+                                .unwrap_or_default(),
+                            document
+                                .fields
+                                .get("printer_model")
+                                .and_then(RawConfigValue::token)
+                                .unwrap_or_default(),
+                        )
                     };
+                    let model_id = request.loaded_sources.map_or_else(String::new, |sources| {
+                        sources.model_id_for_printer_model(&bundle_model)
+                    });
                     machine_default_bed_type = Some(crate::DefaultBedType(hint).resolve(&model_id));
                 }
                 if direct_stl {
