@@ -385,6 +385,7 @@ impl PlaterSession {
         extruder: usize,
         volume_types: &[NozzleVolumeType],
     ) -> Option<NozzleCountState> {
+        self.recalculate_nozzle_flush(extruder, volume_types);
         let stats = self.nozzle_stats.as_mut()?;
         let volume = volume_type(volume_types, extruder);
         if volume != NozzleVolumeType::Hybrid {

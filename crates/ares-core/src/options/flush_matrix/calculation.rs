@@ -95,6 +95,68 @@ fn at<T>(values: &[T], index: usize) -> Option<&T> {
     values.get(index).or_else(|| values.first())
 }
 
+/// `DynamicPrintConfig::update_values_to_printer_extruders` (`PrintConfig.cpp:11702-11796`): the
+/// variant column for `nozzle`'s current extruder type and flow type.
+fn variant_index(
+    settings: &ProjectSettings,
+    raw: &ProjectSettingsRaw,
+    nozzle: usize,
+) -> Option<usize> {
+    let printer = &settings.printer.gcode;
+    if !raw.contains_key("printer_extruder_variant") || !raw.contains_key("printer_extruder_id") {
+        return None;
+    }
+    let extruder = match at(&printer.extruder_type.0, nozzle)
+        .copied()
+        .unwrap_or_default()
+    {
+        ExtruderType::DirectDrive => "Direct Drive",
+        ExtruderType::Bowden => "Bowden",
+    };
+    // PrintConfig.cpp:10889-10892: Hybrid uses Standard for preset lookup.
+    let volume = at(&settings.project.gcode.nozzle_volume_type.0, nozzle)
+        .copied()
+        .unwrap_or(NozzleVolumeType::Standard);
+    let volume = match volume {
+        NozzleVolumeType::Standard | NozzleVolumeType::Hybrid => "Standard",
+        NozzleVolumeType::HighFlow => "High Flow",
+        NozzleVolumeType::TpuHighFlow => "TPU High Flow",
+        NozzleVolumeType::E3dHighFlow => "E3D High Flow",
+        NozzleVolumeType::ExtraHighFlow => "Extra High Flow",
+    };
+    let variant = format!("{extruder} {volume}");
+    let groups = if raw.contains_key("extruder_variant_list") {
+        settings
+            .printer
+            .remaining
+            .extruder_variant_list
+            .0
+            .as_slice()
+    } else {
+        &[]
+    };
+    project_variants::get_index_for_extruder(
+        ((nozzle + 1) as i32, &variant),
+        Some(&printer.printer_extruder_id.0),
+        &printer.printer_extruder_variant.0,
+        groups,
+        1,
+    )
+}
+
+fn variant_value<'a, T>(
+    values: &'a [T],
+    raw: &ProjectSettingsRaw,
+    variant: Option<usize>,
+    nozzle: usize,
+) -> Option<&'a T> {
+    if raw.contains_key("printer_extruder_variant") {
+        values.get(variant.unwrap_or(0)).or_else(|| values.first())
+    } else {
+        at(values, nozzle)
+    }
+}
+
 pub(super) fn dataset(settings: &ProjectSettings, raw: &ProjectSettingsRaw, nozzle: usize) -> i32 {
     let printer = &settings.printer.gcode;
     let mut values = printer.nozzle_flush_dataset.0.clone();
@@ -107,50 +169,9 @@ pub(super) fn dataset(settings: &ProjectSettings, raw: &ProjectSettingsRaw, nozz
         },
         Nullable::Value(crate::OrcaInt(0)),
     );
-    let index = if has_variants && raw.contains_key("printer_extruder_id") {
-        let extruder = match at(&printer.extruder_type.0, nozzle)
-            .copied()
-            .unwrap_or_default()
-        {
-            ExtruderType::DirectDrive => "Direct Drive",
-            ExtruderType::Bowden => "Bowden",
-        };
-        // PrintConfig.cpp:10889-10892: Hybrid uses Standard for preset lookup.
-        let volume = at(&settings.project.gcode.nozzle_volume_type.0, nozzle)
-            .copied()
-            .unwrap_or(NozzleVolumeType::Standard);
-        let volume = match volume {
-            NozzleVolumeType::Standard | NozzleVolumeType::Hybrid => "Standard",
-            NozzleVolumeType::HighFlow => "High Flow",
-            NozzleVolumeType::TpuHighFlow => "TPU High Flow",
-            NozzleVolumeType::E3dHighFlow => "E3D High Flow",
-            NozzleVolumeType::ExtraHighFlow => "Extra High Flow",
-        };
-        let variant = format!("{extruder} {volume}");
-        let groups = if raw.contains_key("extruder_variant_list") {
-            settings
-                .printer
-                .remaining
-                .extruder_variant_list
-                .0
-                .as_slice()
-        } else {
-            &[]
-        };
-        // OrcaSlicer.cpp:4020-4027: a nozzle whose variant is not listed reads
-        // the first flush dataset column.
-        project_variants::get_index_for_extruder(
-            ((nozzle + 1) as i32, &variant),
-            Some(&printer.printer_extruder_id.0),
-            &printer.printer_extruder_variant.0,
-            groups,
-            1,
-        )
+    let index = variant_index(settings, raw, nozzle)
         .filter(|&index| index < values.len())
-        .unwrap_or(0)
-    } else {
-        0
-    };
+        .unwrap_or(0);
     match values[index] {
         Nullable::Value(value) => value.0,
         Nullable::Nil => i32::MAX,
@@ -165,13 +186,26 @@ pub(super) fn minimum_volumes(
     nozzle: usize,
 ) -> Vec<i32> {
     let printer = &settings.printer.gcode;
-    let nozzle_volume = match at(&settings.printer.remaining.nozzle_volume.0, nozzle) {
+    let variant = variant_index(settings, raw, nozzle);
+    let nozzle_volume = match variant_value(
+        &settings.printer.remaining.nozzle_volume.0,
+        raw,
+        variant,
+        nozzle,
+    ) {
         Some(Nullable::Value(value)) => value.0 as i32,
         Some(Nullable::Nil) | None => 0,
     };
     let level = printer.enable_long_retraction_when_cut.0;
-    let distance = at(&printer.retraction_distances_when_cut.0, nozzle).map_or(0, |v| v.0 as i32);
-    let active = at(&printer.long_retractions_when_cut.0, nozzle).is_some_and(|v| v.0);
+    let distance = variant_value(
+        &printer.retraction_distances_when_cut.0,
+        raw,
+        variant,
+        nozzle,
+    )
+    .map_or(0, |v| v.0 as i32);
+    let active = variant_value(&printer.long_retractions_when_cut.0, raw, variant, nozzle)
+        .is_some_and(|v| v.0);
     let overrides = &settings.filament.retract_overrides;
     (0..settings.filament.gcode.filament_diameter.0.len())
         .map(|i| {
