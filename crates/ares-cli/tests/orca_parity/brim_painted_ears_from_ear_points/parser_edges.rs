@@ -1,9 +1,9 @@
 //! `Metadata/brim_ear_points.txt` version and delimiter parsing parity
 //! (`bbs_3mf.cpp:3128-3158`).
 
+use crate::runner::native_command::Command;
 use std::fs;
 use std::io::{Cursor, Read, Write};
-use std::process::Command;
 
 use serde_json::json;
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
