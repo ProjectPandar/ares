@@ -34,6 +34,8 @@ mod drop;
 mod fill_bed;
 #[path = "plater_instances.rs"]
 mod instances;
+#[path = "plater_menu_commands.rs"]
+mod menu_commands;
 #[path = "plater_model_files.rs"]
 mod model_files;
 #[path = "plater_moves.rs"]
