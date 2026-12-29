@@ -197,6 +197,13 @@ test("Load behavior Always Ask, Load All and Load Geometry Only control 3MF open
   await expect(dialog3mf).toHaveCount(0);
   await expect(status).toHaveText("Ready to slice", { timeout: 60_000 });
   await expect(page.getByTestId("object-count")).toHaveText("3");
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New Project", exact: true }).click();
+  await page
+    .getByRole("alertdialog", { name: "Discard the current project?" })
+    .getByRole("button", { name: "Discard", exact: true })
+    .click();
+  await expect(page.getByTestId("object-count")).toHaveCount(0);
   await setLoadBehavior("Load Geometry Only");
   await page.getByTestId("import-input").setInputFiles(fixture("three-mf-geometry-import/bambu-modern-nonempty.3mf"));
   await expect(dialog3mf).toHaveCount(0);
