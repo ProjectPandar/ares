@@ -167,6 +167,7 @@ export async function importFile(file: File, strategy = 30) {
       slice: { status: "idle" },
       loadWarning,
       wipeTowerNotices: [],
+      fixModelNotices: [],
     });
     pending = null;
     // Any other file keeps the edited printer's nozzle stats.
@@ -234,6 +235,7 @@ export async function newProject() {
     loadError: undefined,
     saveError: undefined,
     loadWarning: undefined,
+    fixModelNotices: [],
   });
   void plater?.free();
   if (selection) await updateCompatible();
@@ -247,7 +249,6 @@ export function selectObject(id: number | null) {
     optionJump: null,
   });
 }
-
 /** Slices the current plate ("Slice plate", BackgroundSlicingProcess::start in the worker). */
 export async function slicePlate() {
   await slicePlates([useApp.getState().currentPlate]);
@@ -261,7 +262,6 @@ export async function sliceAllPlates() {
   const { scene } = useApp.getState();
   await slicePlates(scene?.plates.flatMap(({ instances }, index) => (instances.length ? [index] : [])) ?? []);
 }
-
 async function slicePlates(indices: number[]) {
   const initial = useApp.getState();
   if (

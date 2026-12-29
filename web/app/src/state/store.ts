@@ -36,6 +36,12 @@ import type { TypedSettings } from "./typedSettings";
 
 export type Theme = "dark" | "light";
 
+export interface FixModelNotice {
+  id: number;
+  level: "info" | "warning";
+  text: string;
+}
+
 /** Settings visibility of ModeSwitchButton (`comSimple`..`comExpert`). */
 export type ViewMode = "simple" | "advanced" | "expert";
 
@@ -168,6 +174,8 @@ export interface AppState {
   spiralVasePrompt: SpiralVaseNotice[] | null;
   /** Prime-tower relocation notices (`GLCanvas3D.cpp:3647-3661`). */
   wipeTowerNotices: (WipeTowerNotice & { id: number })[];
+  /** Fix Model result and painting-removed notifications (`GUI_ObjectList.cpp:6555-6589`). */
+  fixModelNotices: FixModelNotice[];
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
   filamentSelection: FilamentSelection[];
@@ -275,6 +283,7 @@ export const useApp = create<AppState>(() => ({
   pendingImportFile: null,
   spiralVasePrompt: null,
   wipeTowerNotices: [],
+  fixModelNotices: [],
   selectedObject: null,
   selectedInstance: null,
   filamentSelection: [],

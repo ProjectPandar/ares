@@ -3,8 +3,10 @@ import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { cmdDown, isShortcut } from "../shell/keys";
 import { CubeSmallIcon, OrcaIcon } from "../shell/icons";
 import { CopiesDialog } from "./CopiesDialog";
-import { instanceEdits, ObjectMenu } from "./ObjectMenu";
+import { ObjectMenu } from "./ObjectMenu";
+import { instanceEdits } from "./instanceEdits";
 import { PlateMenu } from "./PlateMenu";
+import { ObjectWarning } from "./ObjectWarning";
 import { chooseFilamentTarget, sameTarget } from "../state/filamentAssignment";
 import { FilamentCell } from "./FilamentCell";
 import { arrange } from "../state/arrange";
@@ -78,6 +80,7 @@ function ObjectNode({
           }}
         />
         <CubeSmallIcon />
+        <ObjectWarning objectIndex={index} health={object} />
         <span className="object-name">{name}</span>
         <FilamentCell name={name} target={{ object: object.id }} slot={object.filament ?? 1} />
         {object.instances.length > 1 && (
@@ -101,7 +104,7 @@ function ObjectNode({
         <CopiesDialog object={index} count={object.instances.length} onClose={() => setCopies(false)} />
       )}
       {expanded &&
-        parts.map((volume) => (
+        parts.map((volume, volumeIndex) => (
           <div
             key={volume.id}
             role="treeitem"
@@ -118,6 +121,7 @@ function ObjectNode({
             }}
           >
             <OrcaIcon name={VOLUME_ICON[volume.type]} />
+            <ObjectWarning objectIndex={index} volumeIndex={volumeIndex} health={volume} />
             <span className="object-name">{volume.name || `Part ${volume.id}`}</span>
             {(volume.type === "ModelPart" || volume.type === "ParameterModifier") && (
               <FilamentCell
