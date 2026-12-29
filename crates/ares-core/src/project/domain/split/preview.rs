@@ -1,8 +1,10 @@
 use std::sync::Arc;
 
 use super::{
-    Component, Project, ProjectObject, ProjectVolumeType, SliceError, instances::shifted_instances,
-    object_split_components, split_result_min_z, split_volume_geometry,
+    Component, Project, ProjectObject, ProjectVolumeType, SliceError,
+    helpers::{object_split_components, split_volume_geometry},
+    instances::shifted_instances,
+    split_result_min_z,
 };
 use crate::project::domain::mesh::MeshGeometry;
 

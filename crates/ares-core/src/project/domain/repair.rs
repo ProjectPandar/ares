@@ -132,7 +132,12 @@ impl ProjectVolume {
         self.mesh_preparation.set_geometry(replacement);
         let target_shift = self.mesh_preparation.init_shift;
         let provenance = keep_painting.then_some(provenance.as_slice());
-        self.restore_painting(saved_painting.as_ref(), target_shift, provenance)?;
+        super::painting::restore_painting(
+            &mut self.mesh,
+            saved_painting.as_ref(),
+            target_shift,
+            provenance,
+        )?;
         Ok(VolumeRepair::Repaired)
     }
 }
