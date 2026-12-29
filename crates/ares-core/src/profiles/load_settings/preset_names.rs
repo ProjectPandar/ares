@@ -60,15 +60,17 @@ pub(super) fn load_settings_preset_names(
                     printer_model = model.clone();
                 }
                 if machine_default_bed_type.is_none() {
-                    let bundle = request
-                        .loaded_sources
-                        .and_then(|sources| sources.printer_preset(&document.name));
-                    let has_bundle = request
+                    let data_bundle = request
                         .loaded_sources
                         .is_some_and(|sources| sources.has_data_bundle());
-                    let (hint, bundle_model) = if !has_bundle {
-                        (String::new(), String::new())
-                    } else if let Some(fields) = bundle {
+                    let bundle = data_bundle
+                        .then(|| {
+                            request
+                                .loaded_sources
+                                .and_then(|sources| sources.printer_preset(&document.name))
+                        })
+                        .flatten();
+                    let (hint, bed_model) = if let Some(fields) = bundle {
                         (
                             fields
                                 .get("default_bed_type")
@@ -93,9 +95,20 @@ pub(super) fn load_settings_preset_names(
                                 .unwrap_or_default(),
                         )
                     };
-                    let model_id = request.loaded_sources.map_or_else(String::new, |sources| {
-                        sources.model_id_for_printer_model(&bundle_model)
-                    });
+                    let model_id = if data_bundle {
+                        request.loaded_sources.map_or_else(String::new, |sources| {
+                            sources.model_id_for_printer_model(&bed_model)
+                        })
+                    } else {
+                        let builtin = request.loaded_sources.map_or_else(String::new, |sources| {
+                            sources.builtin_model_id_for_printer_model(&bed_model)
+                        });
+                        if builtin.is_empty() {
+                            catalog.model_id_for_printer_model(&bed_model)
+                        } else {
+                            builtin
+                        }
+                    };
                     machine_default_bed_type = Some(crate::DefaultBedType(hint).resolve(&model_id));
                 }
                 if direct_stl {
