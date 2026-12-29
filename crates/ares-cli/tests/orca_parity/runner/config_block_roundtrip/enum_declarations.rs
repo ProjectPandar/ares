@@ -45,7 +45,7 @@ fn check_wire(key: &str, value: &str) {
     )
     .unwrap_or_else(|error| panic!("{error}"));
     let native: Value = serde_json::from_slice(&std::fs::read(export).unwrap()).unwrap();
-    assert_eq!(native["version"], "2.5.0");
+    assert_eq!(native["version"], "2.5.5");
     let project = ares_core::load_project(&input).unwrap();
     let actual = support::loaded_value(&project, key);
     std::fs::write(
