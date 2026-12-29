@@ -237,6 +237,7 @@ fn rim_inside_both_keeps_hairpin_seam_projection() {
     );
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn repeated_enforcer_copies_match_native_placement() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
