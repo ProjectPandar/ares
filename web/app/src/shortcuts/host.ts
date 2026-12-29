@@ -1,12 +1,13 @@
 import type { ViewPreset } from "../viewport/camera";
 import type { GizmoMode } from "../viewport/gizmos";
+import type { ShortcutContext } from "./registry";
 
 /** Callbacks from the mounted Shell and the shown viewport used by shortcut actions. */
 export type SliderKey = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" | "Home" | "End";
 
 export interface ShortcutHost {
   openPreferences: () => void;
-  openShortcuts: () => void;
+  openShortcuts: (page?: ShortcutContext) => void;
   openProjectDialog: () => void;
   openImportDialog: () => void;
   navigate: (path: "/prepare" | "/preview") => void;

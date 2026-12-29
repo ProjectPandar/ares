@@ -24,15 +24,15 @@ import { useFuzzyBrush, type FuzzyTool } from "../state/fuzzyPainting";
 import { useColorBrush, type PaintTool } from "../state/colorPainting";
 import type { GizmoMode } from "../viewport/gizmos";
 import type { ViewPreset } from "../viewport/camera";
-import { STEP_CTRL, STEP_SHIFT, type ShortcutMatch } from "./registry";
+import { STEP_CTRL, STEP_SHIFT, type ShortcutContext, type ShortcutMatch } from "./registry";
 import type { SliderKey } from "./host";
 import type { ImplementedShortcutId } from "./implemented";
 import { shortcutHost } from "./host";
 
 export interface ShortcutAction {
   /** Whether the action can run now; the dispatcher calls preventDefault only when this is true. */
-  available: (event: KeyboardEvent, match: ShortcutMatch) => boolean;
-  run: (event: KeyboardEvent, match: ShortcutMatch) => void | Promise<void>;
+  available: (event: KeyboardEvent, match: ShortcutMatch, context: ShortcutContext) => boolean;
+  run: (event: KeyboardEvent, match: ShortcutMatch, context: ShortcutContext) => void | Promise<void>;
 }
 
 const state = () => useApp.getState();
@@ -217,7 +217,14 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
   }),
   KeyboardShortcuts: action({
     available: () => !!host().openShortcuts,
-    run: () => host().openShortcuts!(),
+    run: (_event, _match, context) => {
+      const activeGizmo = host().currentGizmo?.();
+      const page =
+        activeGizmo && ["supportPainting", "seamPainting", "fuzzyPainting", "mmuSegmentation"].includes(activeGizmo)
+          ? "Painting"
+          : context;
+      host().openShortcuts!(page);
+    },
   }),
   Undo: action({
     available: () => canUndo(),

@@ -32,7 +32,8 @@ test("Help opens the keyboard shortcuts and an About dialog with the release ver
 
   await openFromHelp(page, "Keyboard Shortcuts");
   const shortcuts = page.getByRole("dialog", { name: "Keyboard Shortcuts" });
-  await expect(shortcuts.getByRole("heading", { name: "Global shortcuts" })).toBeVisible();
+  await expect(shortcuts.getByRole("tab", { name: "Global", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(shortcuts.getByText("Preferences", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(shortcuts).toBeHidden();
 

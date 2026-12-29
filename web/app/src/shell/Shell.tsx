@@ -45,8 +45,10 @@ export function Shell() {
   const pendingImportFile = useApp((state) => state.pendingImportFile);
   const [dragging, setDragging] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [shortcutsPage, setShortcutsPage] = useState<import("../shortcuts/registry").ShortcutContext | undefined>();
   const [aboutOpen, setAboutOpen] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const [preferencesTab, setPreferencesTab] = useState<"general" | "control" | "graphics">("general");
   const [cloudDialog, setCloudDialog] = useState<"sign-in" | "sign-in-to-send" | "send" | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const projectInput = useRef<HTMLInputElement>(null);
@@ -74,8 +76,14 @@ export function Shell() {
   useEffect(
     () =>
       registerShortcutHost({
-        openPreferences: () => setPreferencesOpen(true),
-        openShortcuts: () => setShortcutsOpen(true),
+        openPreferences: () => {
+          setPreferencesTab("general");
+          setPreferencesOpen(true);
+        },
+        openShortcuts: (page) => {
+          setShortcutsPage(page);
+          setShortcutsOpen(true);
+        },
         openProjectDialog: () => projectInput.current?.click(),
         openImportDialog: () => importInput.current?.click(),
         navigate: (target) => void router.navigate({ to: target }),
@@ -89,10 +97,16 @@ export function Shell() {
       <TitleBar
         importInput={importInput}
         projectInput={projectInput}
-        onShortcuts={() => setShortcutsOpen(true)}
+        onShortcuts={() => {
+          setShortcutsPage(undefined);
+          setShortcutsOpen(true);
+        }}
         onAbout={() => setAboutOpen(true)}
         onSignIn={() => setCloudDialog("sign-in")}
-        onPreferences={() => setPreferencesOpen(true)}
+        onPreferences={() => {
+          setPreferencesTab("general");
+          setPreferencesOpen(true);
+        }}
       />
       <TabBar onPrint={() => setCloudDialog(useApp.getState().cloud ? "send" : "sign-in-to-send")} />
       <main
@@ -165,8 +179,18 @@ export function Shell() {
           }
         />
       )}
-      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-      {preferencesOpen && <PreferencesDialog onClose={() => setPreferencesOpen(false)} />}
+      {shortcutsOpen && (
+        <ShortcutsDialog
+          onClose={() => setShortcutsOpen(false)}
+          initialPage={shortcutsPage}
+          onPreferences={(tab) => {
+            setShortcutsOpen(false);
+            setPreferencesTab(tab);
+            setPreferencesOpen(true);
+          }}
+        />
+      )}
+      {preferencesOpen && <PreferencesDialog initialTab={preferencesTab} onClose={() => setPreferencesOpen(false)} />}
       <EngineCrashDialog />
       <DiscardProcessDialog />
       <SpiralVaseDialog />

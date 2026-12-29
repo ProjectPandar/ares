@@ -28,9 +28,9 @@ function tryAction(
     match = { id: "DeleteSelected", stepModifiers: 0 };
   if (!match) return false;
   const action = SHORTCUT_ACTIONS[match.id as keyof typeof SHORTCUT_ACTIONS];
-  if (!action || !action.available(event, match)) return false;
+  if (!action || !action.available(event, match, context)) return false;
   event.preventDefault();
-  if (!event.repeat || shortcutRegistry.info(match.id).repeatable) void action.run(event, match);
+  if (!event.repeat || shortcutRegistry.info(match.id).repeatable) void action.run(event, match, context);
   return true;
 }
 
