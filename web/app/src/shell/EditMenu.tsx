@@ -11,7 +11,8 @@ import {
   pasteClipboard,
   selectedInstanceKeys,
 } from "../state/clipboard";
-import { deleteAllObjects } from "../state/plates";
+import { deleteAllObjects, duplicatePlate } from "../state/plates";
+import { canDeselect, canSelectAll, deselectAll, selectCurrentPlateAll } from "../state/selection";
 import { useApp } from "../state/store";
 import { canRedo, canUndo, redo, undo } from "../state/undoRedo";
 import { ctrlLabel } from "./keys";
@@ -20,14 +21,15 @@ import { useMenuDismiss } from "./useMenuDismiss";
 interface Row {
   label: string;
   key?: string;
+  shortcut?: string;
   enabled: boolean;
   run: () => void;
 }
 
 /**
  * MainFrame's Edit menu (`MainFrame.cpp:3188-3395`), the rows the web can run: Undo, Redo,
- * Cut, Copy, Paste, Delete Selected, Delete All and Clone Selected. Duplicate Current Plate,
- * Select All and Deselect All stay unported.
+ * Cut, Copy, Paste, Delete Selected, Delete All, Clone Selected, Duplicate Current Plate,
+ * Select All and Deselect All.
  */
 export function EditMenu() {
   const [open, setOpen] = useState(false);
@@ -55,11 +57,12 @@ export function EditMenu() {
 function EditMenuRows({ onClose }: { onClose: () => void }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const state = useApp();
-  const one = (label: string, run: () => void, enabled: boolean, key?: string): Row => ({
+  const one = (label: string, run: () => void, enabled: boolean, key?: string, shortcut?: string): Row => ({
     label,
     run,
     enabled,
     key,
+    shortcut,
   });
   const prepare = pathname === "/prepare";
   const slicing = state.slice.status === "slicing";
@@ -87,6 +90,11 @@ function EditMenuRows({ onClose }: { onClose: () => void }) {
       prepare && canCloneObjects(state),
       "K",
     ),
+    "-",
+    one("Duplicate Current Plate", () => void duplicatePlate(), true),
+    "-",
+    one("Select All", () => selectCurrentPlateAll(), prepare && canSelectAll(state), "A"),
+    one("Deselect All", () => deselectAll(), prepare && canDeselect(state), undefined, "Esc"),
   ];
   const pick = (row: Row) => () => {
     onClose();
@@ -107,7 +115,9 @@ function EditMenuRows({ onClose }: { onClose: () => void }) {
             onClick={row.enabled ? pick(row) : undefined}
           >
             <span className="menu-label">{row.label}</span>
-            {row.key && <span className="menu-shortcut">{`${ctrlLabel}${row.key}`}</span>}
+            {(row.shortcut || row.key) && (
+              <span className="menu-shortcut">{row.shortcut ?? `${ctrlLabel}${row.key}`}</span>
+            )}
           </button>
         ),
       )}
