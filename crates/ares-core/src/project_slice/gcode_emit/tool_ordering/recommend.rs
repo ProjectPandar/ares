@@ -20,19 +20,12 @@ mod geometry;
 mod group_pass;
 mod manual_nozzle;
 
-pub(in crate::project_slice::gcode_emit) fn build_recommended(
-    horizontal: &mut PreparedPostHorizontalShellPropagation,
-    objects: &[Vec<OrderedExtrusionLayer>],
-    support: &[Vec<InstalledSupportLayer>],
-    (brim, instances): (&[Option<BeltBrimPlan>], &[Vec<Instance>]),
-) -> Result<(ToolOrdering, Vec<ToolOrdering>), SliceError> {
-    let collected = collect_layers(
-        &horizontal.predecessor,
-        objects,
-        support,
-        brim,
-        OrderingScope::All,
-    )?;
+fn context<'a>(
+    horizontal: &PreparedPostHorizontalShellPropagation,
+    objects: &'a [Vec<OrderedExtrusionLayer>],
+    support: &'a [Vec<InstalledSupportLayer>],
+    (brim, instances): (&'a [Option<BeltBrimPlan>], &'a [Vec<Instance>]),
+) -> Result<group_pass::Context<'a>, SliceError> {
     let is_bbl = crate::print::validate::project_is_bbl(
         &horizontal.predecessor.resolved.views.full,
         &horizontal
@@ -53,16 +46,125 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
             wire.split([';', ','])
                 .any(|count| count.parse::<i32>().is_ok_and(|value| value > 1))
         });
-    let context = group_pass::Context {
+    Ok(group_pass::Context {
         objects,
         support,
         brim,
         instances,
         is_bbl,
         multiple_nozzles,
+    })
+}
+
+fn build_ordering_fields(
+    horizontal: &mut PreparedPostHorizontalShellPropagation,
+    pass: group_pass::PassResult,
+    ordering: &mut ToolOrdering,
+) {
+    let traversal = &mut horizontal.predecessor;
+    let group_pass::PassResult {
+        used,
+        nozzle_groups,
+        dynamic_order,
+        manual_group,
+        mut assignments_published,
+        static_layered_group,
+        ..
+    } = pass;
+    let mut nozzle_groups = nozzle_groups;
+    if let Some(group) = manual_group {
+        nozzle_groups = Some(group.groups);
+        if traversal.resolved.published_maps.is_none() {
+            traversal.resolved.published_maps = Some(group.maps);
+        }
+        assignments_published = true;
+    }
+    if let Some(groups) = nozzle_groups {
+        ordering.nozzle_groups = groups;
+    }
+    ordering.layered_group =
+        static_layered_group.or_else(|| dynamic_order.map(|order| order.layered));
+    traversal.resolved.process_nozzle_assignments = assignments_published.then(|| {
+        let nozzle_map = traversal.resolved.published_maps.as_ref().map_or(
+            &traversal
+                .resolved
+                .views
+                .full
+                .project
+                .gcode
+                .filament_nozzle_map,
+            |maps| &maps.nozzles,
+        );
+        super::nozzle_group::process_assignments(
+            nozzle_map,
+            &ordering.nozzle_groups,
+            traversal.resolved.logical_filament_count,
+        )
+    });
+    ordering.grouped_filaments = used;
+}
+
+pub(in crate::project_slice::gcode_emit) fn process_sequential_grouping(
+    horizontal: &mut PreparedPostHorizontalShellPropagation,
+    objects: &[Vec<OrderedExtrusionLayer>],
+    support: &[Vec<InstalledSupportLayer>],
+    (brim, instances): (&[Option<BeltBrimPlan>], &[Vec<Instance>]),
+    ordering: &mut ToolOrdering,
+) -> Result<Vec<ToolOrdering>, SliceError> {
+    let context = context(horizontal, objects, support, (brim, instances))?;
+    let layers = std::mem::take(&mut ordering.layers);
+    let mut pass = group_pass::run(
+        horizontal,
+        &layers,
+        &context,
+        false,
+        group_pass::Mode::Listing,
+    )?;
+    ordering.layers = layers;
+    let scoped_orderings = std::mem::take(&mut pass.scoped_orderings);
+    build_ordering_fields(horizontal, pass, ordering);
+    Ok(scoped_orderings)
+}
+
+pub(in crate::project_slice::gcode_emit) fn build_recommended(
+    horizontal: &mut PreparedPostHorizontalShellPropagation,
+    objects: &[Vec<OrderedExtrusionLayer>],
+    support: &[Vec<InstalledSupportLayer>],
+    (brim, instances): (&[Option<BeltBrimPlan>], &[Vec<Instance>]),
+) -> Result<(ToolOrdering, Vec<ToolOrdering>, bool), SliceError> {
+    let collected = collect_layers(
+        &horizontal.predecessor,
+        objects,
+        support,
+        brim,
+        OrderingScope::All,
+    )?;
+    let context = context(horizontal, objects, support, (brim, instances))?;
+    let sequential = horizontal
+        .predecessor
+        .resolved
+        .views
+        .full
+        .process
+        .print
+        .print_sequence
+        == crate::ProcessPrintSequence::ByObject;
+    let tower_planned = super::super::wipe_tower::requested(
+        &horizontal.predecessor.resolved.views.full,
+        context.is_bbl,
+    )
+    .is_some();
+    let needs_sequential_listing = sequential && tower_planned;
+    let static_map = sequential && tower_planned && context.objects.len() > 1;
+    let mode = if static_map {
+        group_pass::Mode::Static
+    } else if sequential && !tower_planned {
+        group_pass::Mode::Listing
+    } else {
+        group_pass::Mode::Full
     };
     let mut layers = collected.layers;
-    let mut pass = group_pass::run(horizontal, &layers, &context, false)?;
+    let mut pass = group_pass::run(horizontal, &layers, &context, false, mode)?;
     apply_reorder(
         &mut layers,
         &horizontal.predecessor,
@@ -82,13 +184,17 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     // ToolOrdering.cpp:468-475: when the dedicated wipe-tower filament is
     // inserted into any layer, re-run grouping, map write-back, and reorder.
     if partitions::insert_extruder(&mut layers, &horizontal.predecessor.resolved.views.full) {
-        pass = group_pass::run(horizontal, &layers, &context, true)?;
-        apply_reorder(
-            &mut layers,
-            &horizontal.predecessor,
-            (false, false),
-            pass.dynamic_for_global(),
-        )?;
+        if static_map {
+            apply_reorder(&mut layers, &horizontal.predecessor, (false, false), None)?;
+        } else {
+            pass = group_pass::run(horizontal, &layers, &context, true, mode)?;
+            apply_reorder(
+                &mut layers,
+                &horizontal.predecessor,
+                (false, false),
+                pass.dynamic_for_global(),
+            )?;
+        }
         let max_height = max_layer_height(
             &horizontal.predecessor.resolved.views.full,
             collected.max_object_layer_height,
@@ -111,40 +217,9 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         collected.used_mixed_filaments,
         prime_type2,
     );
-    let mut nozzle_groups = pass.nozzle_groups;
-    let mut assignments_published = pass.assignments_published;
-    if let Some(group) = pass.manual_group {
-        // Print.cpp:3705–3743 also publishes the print-wide result when
-        // sequential manual printing skips write-back.
-        nozzle_groups = Some(group.groups);
-        if traversal.resolved.published_maps.is_none() {
-            traversal.resolved.published_maps = Some(group.maps);
-        }
-        assignments_published = true;
-    }
-    if let Some(groups) = nozzle_groups {
-        ordering.nozzle_groups = groups;
-    }
-    ordering.layered_group = pass.dynamic_order.map(|order| order.layered);
-    traversal.resolved.process_nozzle_assignments = assignments_published.then(|| {
-        let nozzle_map = traversal.resolved.published_maps.as_ref().map_or(
-            &traversal
-                .resolved
-                .views
-                .full
-                .project
-                .gcode
-                .filament_nozzle_map,
-            |maps| &maps.nozzles,
-        );
-        super::nozzle_group::process_assignments(
-            nozzle_map,
-            &ordering.nozzle_groups,
-            traversal.resolved.logical_filament_count,
-        )
-    });
-    ordering.grouped_filaments = pass.used;
-    Ok((ordering, pass.scoped_orderings))
+    let scoped_orderings = std::mem::take(&mut pass.scoped_orderings);
+    build_ordering_fields(horizontal, pass, &mut ordering);
+    Ok((ordering, scoped_orderings, needs_sequential_listing))
 }
 
 fn filament_usage_types(

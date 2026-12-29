@@ -1,12 +1,13 @@
 //! Single pass of `ToolOrdering.cpp:2858-3095` filament grouping and map write-back.
 
+use super::super::layered_group::LayeredNozzleGroupResult;
 use super::super::{LayerTools, NozzleGroup, ToolOrdering};
 use super::filament_group;
 use super::manual_nozzle;
+mod validation;
 use crate::project_slice::belt::brim::BeltBrimPlan;
 use crate::project_slice::gcode_emit::layers::Instance;
 use crate::project_slice::island_print_order::OrderedExtrusionLayer;
-use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 use crate::project_slice::prepare_infill::horizontal_shell_propagation::PreparedPostHorizontalShellPropagation;
 use crate::project_slice::support_material::InstalledSupportLayer;
 use crate::{
@@ -16,6 +17,7 @@ use crate::{
         update_static_filament_maps, write_config_block,
     },
 };
+use validation::{grouping_error, validate_master_head};
 
 pub(super) struct Context<'a> {
     pub(super) objects: &'a [Vec<OrderedExtrusionLayer>],
@@ -24,6 +26,13 @@ pub(super) struct Context<'a> {
     pub(super) instances: &'a [Vec<Instance>],
     pub(super) is_bbl: bool,
     pub(super) multiple_nozzles: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    Full,
+    Listing,
+    Static,
 }
 
 pub(super) struct PassResult {
@@ -35,6 +44,7 @@ pub(super) struct PassResult {
     pub(super) manual_group: Option<manual_nozzle::Grouping>,
     pub(super) assignments_published: bool,
     pub(super) published_maps: Option<crate::project::effective_config::types::ManualNozzleMaps>,
+    pub(super) static_layered_group: Option<LayeredNozzleGroupResult>,
 }
 
 impl PassResult {
@@ -54,7 +64,11 @@ pub(super) fn run(
     layers: &[LayerTools],
     context: &Context<'_>,
     regroup: bool,
+    mode: Mode,
 ) -> Result<PassResult, SliceError> {
+    if mode == Mode::Static {
+        return Ok(static_map(horizontal, layers));
+    }
     let traversal = &mut horizontal.predecessor;
     let mut used = used_filaments(layers);
     let current = &traversal.resolved.views.full;
@@ -84,7 +98,7 @@ pub(super) fn run(
     let sequential = current.process.print.print_sequence == ProcessPrintSequence::ByObject;
     // Print.cpp:3683-3696: one per-instance listing pass feeds the early
     // grouping and both published filament lists.
-    let listing = if sequential && !regroup {
+    let listing = if mode == Mode::Listing && sequential && !regroup {
         Some(super::super::listing(
             traversal,
             context.objects,
@@ -122,6 +136,7 @@ pub(super) fn run(
         manual_group,
         assignments_published: false,
         published_maps: None,
+        static_layered_group: None,
     };
     if publish || sequential {
         publish_maps(
@@ -133,6 +148,36 @@ pub(super) fn run(
         )?;
     }
     Ok(result)
+}
+
+fn static_map(
+    horizontal: &PreparedPostHorizontalShellPropagation,
+    layers: &[LayerTools],
+) -> PassResult {
+    let traversal = &horizontal.predecessor;
+    let current = &traversal.resolved.views.full;
+    let used = used_filaments(layers);
+    let nozzles = super::super::nozzle_group::static_groups(current);
+    let map = current
+        .project
+        .gcode
+        .filament_map
+        .0
+        .iter()
+        .map(|value| value.0 - 1)
+        .collect::<Vec<_>>();
+    let static_layered_group = LayeredNozzleGroupResult::single(map, &nozzles, &used);
+    PassResult {
+        used,
+        nozzle_groups: None,
+        dynamic_order: None,
+        scoped_orderings: Vec::new(),
+        sequential_dynamic_multi: false,
+        manual_group: None,
+        assignments_published: false,
+        published_maps: None,
+        static_layered_group,
+    }
 }
 
 fn should_publish(
@@ -157,60 +202,6 @@ fn should_publish(
         || single_head_auto
         || non_bbl_multi_head_auto
         || has_tpu_split
-}
-
-fn validate_master_head(
-    traversal: &PreparedPostClassicTraversal,
-    used: &[usize],
-    (is_bbl, multiple_nozzles): (bool, bool),
-    (is_manual_group, automatic): (bool, bool),
-) -> Result<(), SliceError> {
-    let current = &traversal.resolved.views.full;
-    let master = current.printer.gcode.master_extruder_id.0;
-    let head_count = current.project.print.nozzle_diameter.0.len();
-    let master_in_range = master >= 1 && usize::try_from(master).is_ok_and(|id| id <= head_count);
-    if master_in_range {
-        return Ok(());
-    }
-    let plate_index = traversal.project.first_plate_id();
-    // ToolOrdering.cpp:1770-1797: Manual/Nozzle Manual return before the
-    // master-seeded map, and the context at :1807 handles several nozzles;
-    // only the one-nozzle Auto path passes an unchecked master nozzle id.
-    // BBL reaches the printable check at :3094 and returns its clean error.
-    let native_auto_single_nozzle = !is_bbl
-        && !multiple_nozzles
-        && head_count == 1
-        && !is_manual_group
-        && current.project.gcode.filament_map_mode != ProjectFilamentMapMode::Manual;
-    if native_auto_single_nozzle {
-        return Err(SliceError::slicing(
-            current,
-            plate_index,
-            "master_extruder_id out of range",
-            super::super::export_started(current),
-        ));
-    }
-    if is_bbl
-        && !is_manual_group
-        && !automatic
-        && current.project.gcode.filament_map_mode != ProjectFilamentMapMode::Manual
-        && let Err((filament_id, filament_type, extruder)) =
-            filament_map_recommend::check_filament_printable_with_extruders(
-                current,
-                used,
-                is_bbl,
-                |_| -1,
-            )
-    {
-        return Err(grouping_error(
-            current,
-            plate_index,
-            filament_id,
-            filament_type.to_owned(),
-            extruder,
-        ));
-    }
-    Ok(())
 }
 
 fn publish_maps(
@@ -333,25 +324,6 @@ fn publish_maps(
         ));
     }
     Ok(())
-}
-
-fn grouping_error(
-    settings: &ProjectSettings,
-    plate_index: u32,
-    filament_id: usize,
-    filament_type: String,
-    extruder: i32,
-) -> SliceError {
-    SliceError::FilamentHeadGrouping {
-        filament_id,
-        filament_type,
-        extruder,
-        mode: settings.project.gcode.filament_map_mode,
-        plate_index,
-        layer_height: f64::from(settings.process.object.layer_height.0 as f32),
-        wall_loops: settings.process.region.wall_loops.0,
-        sparse_infill_density: f64::from(settings.process.region.sparse_infill_density.0 as f32),
-    }
 }
 
 fn used_filaments(layers: &[LayerTools]) -> Vec<usize> {

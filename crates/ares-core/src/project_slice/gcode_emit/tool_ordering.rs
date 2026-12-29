@@ -17,6 +17,7 @@ mod recommend;
 pub(in crate::project_slice::gcode_emit) use prescan::slice_filament_sets;
 pub(super) use recommend::build_recommended;
 pub(in crate::project_slice::gcode_emit) use recommend::filament_group::dynamic::NozzleStatusRecorder;
+pub(in crate::project_slice::gcode_emit) use recommend::process_sequential_grouping;
 mod reorder;
 mod sequential;
 mod statistics;
