@@ -130,21 +130,15 @@ pub(super) fn apply_edits(
             changed += usize::from(apply_filament(session, row, &parsed)?);
             continue;
         }
-        let stored = match &edit.value {
-            Some(value) => {
-                if let Some(column) = ObjectTableColumn::ALL
-                    .into_iter()
-                    .find(|column| column.config_key() == Some(edit.key.as_str()))
-                {
-                    let Some(parsed) = parse_cell(session, row, column, value)? else {
-                        continue;
-                    };
-                    encode_cell(session.project(), row, column, &global, &parsed)?
-                } else {
-                    encode_side_edit(session.project(), row, &edit.key, &global, value)?
-                }
-            }
-            None => None,
+        let Some(value) = &edit.value else {
+            session
+                .project
+                .set_table_option(row.object, row.volume, &edit.key, None)?;
+            changed += 1;
+            continue;
+        };
+        let Some(stored) = encode_edit(session, row, &edit.key, value, &global)? else {
+            continue;
         };
         session
             .project
@@ -155,4 +149,35 @@ pub(super) fn apply_edits(
         reload_category(&mut session.project, row, category, &global)?;
     }
     Ok(changed)
+}
+
+fn encode_edit(
+    session: &PlaterSession,
+    row: ObjectTableRowRef,
+    key: &str,
+    value: &serde_json::Value,
+    global: &std::collections::BTreeMap<String, String>,
+) -> Result<Option<Option<String>>, SliceError> {
+    if let Some(column) = ObjectTableColumn::ALL
+        .into_iter()
+        .find(|column| column.config_key() == Some(key))
+    {
+        let Some(parsed) = parse_cell(session, row, column, value)? else {
+            return Ok(None);
+        };
+        return Ok(Some(encode_cell(
+            session.project(),
+            row,
+            column,
+            global,
+            &parsed,
+        )?));
+    }
+    Ok(Some(encode_side_edit(
+        session.project(),
+        row,
+        key,
+        global,
+        value,
+    )?))
 }
