@@ -58,6 +58,7 @@ pub(super) fn toggle_print_fff_options(
 ) -> ConfigRuleOutcome {
     let mut state = super::ValueChangeState::default();
     toggle_print_fff_options_with_reload(config, facts, &mut |config, facts| {
+        // Refreshing the toggle view is the only goal here; update's dialogs belong to update_print_fff_config.
         let _ = super::update_print_fff_config(
             config,
             super::RuleRun {
@@ -93,7 +94,6 @@ pub(crate) fn toggle_print_fff_options_with_reload(
         finishing::run(&mut toggle);
         (toggle.calls, toggle.changes)
     };
-    let _ = &mut changes;
     let mut touched: Vec<&'static str> = changes.iter().map(|change| change.key).collect();
     // The reload callback may have changed other options; report the whole final diff.
     for def in crate::option_definitions() {
