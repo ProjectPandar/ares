@@ -22,6 +22,7 @@ import type { ExtruderSwitchRequest } from "./extruderSwitch.js";
 import type { NozzleCountRequest } from "./nozzleCount.js";
 import type { PlaterProjectOptionRequest } from "./purgeMode.js";
 import type { PlaterAlignEdit } from "./alignProtocol.js";
+import type { MeasureEdit, MeasureWorkerRequest } from "./measureProtocol.js";
 type Vec3 = [number, number, number];
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
@@ -40,6 +41,7 @@ export type PlaterEdit =
   | { op: "scale"; object: number; instance: number; factor: Vec3; coordinates: CoordinateType }
   | { op: "mirror"; object: number; instance: number; axis: 0 | 1 | 2 }
   | { op: "scaleToFit"; object: number; instance: number }
+  | MeasureEdit
   | { op: "setFilament"; targets: readonly FilamentTarget[]; slot: number; count: number }
   | { op: "setObjectSupport"; object: number; enabled: boolean | undefined }
   | { op: "setObjectOption"; object: number; key: string; value: string | undefined }
@@ -393,6 +395,6 @@ export type WorkerRequest =
       visibleRoles: number;
       visibleOptions: number;
       cachedColors?: boolean;
-    };
-
+    }
+  | MeasureWorkerRequest;
 export type { RequestBody, WorkerResponse } from "./workerMessages.js";

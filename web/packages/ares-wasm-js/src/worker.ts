@@ -40,6 +40,7 @@ import { sceneResult } from "./workerScene.js";
 import { handleSpiralVase } from "./workerSpiralVase.js";
 import { handleProjectOption } from "./workerProjectOptions.js";
 import { handleProjectSession } from "./workerProjectSession.js";
+import { handleMeasure } from "./workerMeasure.js";
 import {
   activatePlateViewer,
   dropPlateViewer,
@@ -68,6 +69,8 @@ function reportStatus(id: number) {
 }
 
 async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]> {
+  const measured = handleMeasure(request, sessions);
+  if (measured) return measured;
   switch (request.kind) {
     case "init":
       await init({ module_or_path: request.wasmUrl });
@@ -361,11 +364,11 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "movesSlider":
     case "movesHigher":
       return handleViewer(request);
+    default:
+      return [undefined, []];
   }
 }
-
 let messageQueue = Promise.resolve();
-
 async function processMessage(request: WorkerRequest): Promise<void> {
   if (crash !== undefined) {
     postResponse(self, request.id, { id: request.id, ok: false, error: crash }, []);
