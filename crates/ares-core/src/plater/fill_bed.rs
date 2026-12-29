@@ -290,7 +290,7 @@ fn append_item(
         let instance = session.project.objects()[object].instances().len();
         let ids = [session.next_instance_id(object), session.next_identify_id()];
         session.project.add_instance_copy(object, source.1, ids);
-        apply_item(session, (object, instance), ap, None);
+        apply_item(session, (object, instance), ap, Some(true));
     } else {
         let object = source.0;
         let name = session.project.objects()[object].name().to_owned();
