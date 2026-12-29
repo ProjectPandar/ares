@@ -319,7 +319,7 @@ test("Cut plane grabbers drag, flip, Shift cut line and leave collapses rows", a
   await panel.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(cutPanel(page)).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+z");
-  await openCut(page);
+  await expect(cutPanel(page)).toBeVisible();
   await expect.poll(async () => (await plane())!.center[0]).toBeCloseTo(beforeEdits[0], 6);
   await expect.poll(async () => Math.round((await plane())!.rotationDegrees[2])).toBe(0);
 });
