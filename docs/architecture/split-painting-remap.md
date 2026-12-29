@@ -1,10 +1,11 @@
 # Split painting preservation and remapping
 
 Source boundary: OrcaSlicer v2.5.5
-(`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`), `Model.cpp:2233-2360`
-(`ModelObject::split`), `Model.cpp:2978-3040` (`ModelVolume::split`),
-`Model.cpp:2177-2218` (`save_painting` / `restore_painting`),
-`TriangleSelector.cpp:2498-2617` (`remap_painting`).
+(`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`), `Model.cpp:2230-2360`
+(`ModelObject::split`), `Model.cpp:2976-3037` (`ModelVolume::split`),
+`Model.cpp:2177-2216` (`save_painting` / `restore_painting`),
+`TriangleSelector.cpp:2498-2617` (`remap_painting`), and
+`GLGizmoSimplify.cpp:562-575` (Simplify's `keep_painting` save/restore pair).
 
 ## Original behavior
 
@@ -27,7 +28,7 @@ Source boundary: OrcaSlicer v2.5.5
   the annotations and spatially remaps all four annotations from the saved
   source mesh to the new part mesh through
   `TriangleSelector::remap_painting(..., translation_transform(mesh().get_init_shift()))`
-  (`Model.cpp:2192-2218`). With `remap_paint` false `saved_painting` is empty
+  (`Model.cpp:2192-2216`). With `remap_paint` false `saved_painting` is empty
   and the result volumes have no painting.
 - `save_painting` only saves when the source is painted, is a model part, and
   its mesh is non-empty (`Model.cpp:2179-2189`).
@@ -55,16 +56,18 @@ Source boundary: OrcaSlicer v2.5.5
 
 ## Ares destination
 
-`crates/ares-core/src/project/domain/painting.rs` owns the shared
-`SavedPainting` type and `ProjectVolume::save_painting` /
-`restore_painting` (`Model.cpp:2177-2218`). `save_painting` returns nothing
-for an unpainted volume, a non-model volume, or an empty mesh.
-`restore_painting` clears all four annotations and, when a painting was saved,
-spatially remaps them to the target mesh translated by its `init_shift`
-(`translation_transform(mesh().get_init_shift())`). Fix Model uses the same
-save/restore pair; its exact repair-provenance remap runs before the spatial
-fallback. Split uses it for single-volume objects and split-to-parts, and
-Simplify can call the same pair.
+`crates/ares-core/src/project/domain/painting.rs` owns one `SavedPainting`
+type, `ProjectVolume::save_painting`, and the free
+`restore_painting(mesh, saved, target_shift, provenance)` pair
+(`Model.cpp:2177-2216`; `GLGizmoSimplify.cpp:562-575` for Simplify).
+`save_painting` returns nothing for an unpainted volume, a non-model volume,
+or an empty mesh. `restore_painting` clears all four annotations and, when a
+painting was saved, spatially remaps them to the target mesh translated by
+its `init_shift` (`translation_transform(mesh().get_init_shift())`). Fix
+Model, Split and Simplify call the same pair; Fix Model's exact
+repair-provenance remap runs before the spatial fallback. Split calls it with
+the component mesh (which is not a volume yet) for single-volume objects and
+split-to-parts.
 
 `crates/ares-core/src/project/domain/split.rs` and
 `crates/ares-core/src/plater/split.rs`:
