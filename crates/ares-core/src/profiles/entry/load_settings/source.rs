@@ -103,6 +103,7 @@ pub(crate) fn with_load_settings_source<T>(
         validate_post_process: input.has_embedded_3mf(),
         validate_config: true,
         validate_loaded_config: !step_input,
+        stop_after_validation: false,
         skip_modified_gcodes: false,
         allow_mix_temp: false,
         cli: true,

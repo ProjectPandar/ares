@@ -21,6 +21,10 @@ pub(crate) fn slice_saved_archive_plates<P>(
     let overrides = source.overrides;
     overrides.validate_cli_config()?;
     let skip_modified_gcodes = context.skip_modified_gcodes();
+    let downward = context.downward.take();
+    let stop_after_validation = context.cli_stop_after_validation;
+    let selection = source.plate.map_or(0, |plate| plate as i32);
+    let repetitions = source.input.repetitions();
     let mut source = ProjectSource {
         validate_post_process: source.validate_post_process & context.normative_check(),
         skip_modified_gcodes,
@@ -29,9 +33,10 @@ pub(crate) fn slice_saved_archive_plates<P>(
             .map(|refresh| refresh.with_skip_modified_gcodes(skip_modified_gcodes)),
         custom_gcodes: context.custom_gcodes.take(),
         orientation_diagnostic: context.orientation_diagnostic,
+        stop_after_validation,
+        downward,
         ..source
     };
-    let downward = context.downward.take();
     let selected_printer = source
         .profile
         .map(super::super::source::ProfileInput::printer_name);
@@ -52,8 +57,26 @@ pub(crate) fn slice_saved_archive_plates<P>(
         }
         None => state::load_project_source(source, bed_reduction)?,
     };
-    crate::downward::check_project(&loaded.project, loaded.plate, downward);
+    crate::downward::check_project(&loaded.project, loaded.plate, None);
+    if stop_after_validation {
+        return Err(failure(
+            0,
+            SlicedPlate::default(),
+            SliceError::CliValidationComplete,
+        ));
+    }
     let selected = loaded.plate;
+    let admission_plate = u32::try_from(selection).ok().filter(|&plate| plate > 0);
+    loaded
+        .project
+        .admit_cli_repetitions(repetitions, admission_plate)
+        .map_err(|error| failure(0, SlicedPlate::default(), error))?;
+    if let Err(error) = loaded
+        .project
+        .validate_plate_selection(selection, loaded.project.documents().bbl_family_3mf)
+    {
+        return Err(failure(0, SlicedPlate::default(), error));
+    }
     if let Some(plate) = selected {
         loaded.project.prepare_import_scope(Some(plate));
     }

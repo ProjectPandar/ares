@@ -32,6 +32,7 @@ pub enum CliSavedProjectTransform {
     Assemble,
     Repair,
     Orient(bool),
+    Repetitions(i32),
 }
 
 /// Errors encountered while generating and processing saved project G-code.
@@ -89,6 +90,7 @@ pub struct SlicerContext<'a> {
     pub(crate) cli_arrange: CliArrangeMode,
     pub(crate) cli_load_placement: bool,
     pub(crate) cli_precheck: bool,
+    pub(crate) cli_stop_after_validation: bool,
     cli_bed_reduction: Option<&'a dyn Fn([i32; 3], [i32; 3])>,
     pub(crate) cli_saved_transforms: &'a [CliSavedProjectTransform],
     pub(crate) cli_skip_objects: &'a [i32],
@@ -140,6 +142,7 @@ impl<'a> SlicerContext<'a> {
             cli_arrange: CliArrangeMode::Auto,
             cli_load_placement: false,
             cli_precheck: false,
+            cli_stop_after_validation: false,
             cli_bed_reduction: None,
             cli_saved_transforms: &[],
             cli_skip_objects: &[],

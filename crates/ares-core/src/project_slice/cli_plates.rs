@@ -44,6 +44,7 @@ pub struct CliPlatesRequest<'a> {
     pub overrides: &'a ConfigOverrides,
     pub orient: bool,
     pub upward: CliUpwardMachine<'a>,
+    pub stop_after_validation: bool,
 }
 
 fn slice_project_plates_to_sink<S: crate::GCodeSink>(
@@ -63,6 +64,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
         overrides,
         orient,
         upward,
+        stop_after_validation,
     } = request;
     let CliUpwardMachine {
         source,
@@ -113,10 +115,9 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
             validate_loaded_config: true,
             skip_modified_gcodes,
             custom_gcodes,
-            // Refused copies still report the downward check (`OrcaSlicer.cpp:4723-4949`).
-            downward: (repetitions > 1 && selected.is_none())
-                .then(|| downward.take())
-                .flatten(),
+            stop_after_validation,
+            // The core checks downward before the repetition admission (`OrcaSlicer.cpp:4723-4960`).
+            downward: downward.take(),
             hub_ams,
             orientation_diagnostic: context.orientation_diagnostic,
             ..source_input

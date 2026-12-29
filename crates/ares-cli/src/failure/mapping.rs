@@ -86,6 +86,8 @@ pub(crate) fn slice_error_to_failure_staged(
         SliceError::MissingProjectPlate(_)
         | SliceError::InvalidPlateSelection { .. }
         | SliceError::RepetitionsOfAllPlates
+        | SliceError::RepetitionsPlateOutOfRange { .. }
+        | SliceError::CliValidationComplete
         | SliceError::GroundFacePointMiss => family(
             -2,
             #[cfg(target_os = "linux")]

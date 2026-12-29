@@ -187,10 +187,6 @@ fn load_models_inner(
         ));
     }
     crate::failure::technology_without_presets(args, report)?;
-    if args.selection.is_none() {
-        crate::direct_stl::repetitions::admit(args, report)?;
-    }
-    args.saved_transform.validate_scale(report)?;
     let sources: Vec<String> = args
         .inputs
         .iter()
@@ -360,6 +356,10 @@ fn inspect_options<'a>(
         preloaded,
         clone_objects: &args.clone_objects,
         load_filament_ids: &args.load_filament_ids,
+        repetitions: args.repetitions.unwrap_or(1),
+        plate: u32::try_from(args.selection.unwrap_or(0))
+            .ok()
+            .filter(|&plate| plate > 0),
     }
 }
 

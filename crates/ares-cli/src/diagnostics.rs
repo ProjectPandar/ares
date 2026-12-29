@@ -213,6 +213,12 @@ impl DiagnosticLog {
                 system_name,
             } => self.new_machine_not_supported(printer_name, system_name),
             SliceError::ProcessNotCompatible => self.process_not_compatible(),
+            SliceError::RepetitionsOfAllPlates
+            | SliceError::RepetitionsPlateOutOfRange { .. }
+            | SliceError::MixedFilamentInvalid { .. } => self.error(format_args!("{error}")),
+            SliceError::InvalidPlateSelection { selection, total } => {
+                self.invalid_plate_selection(*selection, *total);
+            }
             SliceError::FilamentSupportCount {
                 support_count,
                 palette_count,

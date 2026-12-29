@@ -48,6 +48,7 @@ pub async fn slice_plater_plate(
             cli_mixed_filament_checks: false,
             validate_config: false,
             validate_loaded_config: false,
+            stop_after_validation: false,
             skip_modified_gcodes: false,
             orient: false,
             transforms: Vec::new(),

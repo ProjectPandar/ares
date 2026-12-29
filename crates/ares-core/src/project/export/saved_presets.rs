@@ -35,6 +35,8 @@ pub struct CliUnsliced3mf<'a> {
     plate: Option<u32>,
     clone_objects: Vec<i32>,
     load_filament_ids: Vec<i32>,
+    repetitions: i32,
+    stop_after_validation: bool,
 }
 
 fn open_saved<'a>(
@@ -77,6 +79,8 @@ impl<'a> CliUnsliced3mf<'a> {
             plate: None,
             clone_objects: Vec::new(),
             load_filament_ids: Vec::new(),
+            repetitions: 1,
+            stop_after_validation: false,
         })
     }
 
@@ -131,6 +135,8 @@ impl<'a> CliUnsliced3mf<'a> {
             plate: None,
             clone_objects: Vec::new(),
             load_filament_ids: Vec::new(),
+            repetitions: 1,
+            stop_after_validation: false,
         })
     }
 
@@ -174,6 +180,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 None,
                 (false, false, false, None, None),
             ),
+            None,
         )
     }
 
@@ -189,6 +196,7 @@ impl<'a> CliUnsliced3mf<'a> {
             Option<crate::OrientationDiagnostic<'_>>,
             orient::ArrangeFlags,
         ),
+        on_bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
     ) -> Result<Vec<u8>, SliceError> {
         let catalog = catalog.filter(|_| {
             refresh.is_none() && presets.settings.is_empty() && presets.filaments.is_empty()
@@ -223,12 +231,24 @@ impl<'a> CliUnsliced3mf<'a> {
                 .as_ref()
                 .and_then(|many| many.first())
                 .map_or(self.input, |(bytes, _)| *bytes);
-            let (project, preparation) = crate::profiles::project_for_3mf_export(
+            let (mut project, preparation) = crate::profiles::project_for_3mf_export(
                 (first_input, &presets, overrides),
                 loaded,
                 retained,
                 (catalog, uptodate, self.enable_timelapse),
             )?;
+            if let Some((old, new)) = project.take_pending_bed_reduction()
+                && let Some(callback) = on_bed_reduction
+            {
+                callback(old, new);
+            }
+            project
+                .settings()
+                .validate_loaded_config(&project.documents().project_settings_raw, true)?;
+            if self.stop_after_validation {
+                return Err(SliceError::CliValidationComplete);
+            }
+            project.admit_cli_repetitions(self.repetitions, self.plate)?;
             if self.many.is_none() {
                 return self.finish_single_saved(
                     (archive, project, is_bbl_family),
@@ -335,7 +355,14 @@ impl<'a> CliUnsliced3mf<'a> {
             && (!self.transforms.is_empty() || orient.is_some() || self.ensure_on_bed))
             .then(|| plates::saved_plates(&project))
             .flatten();
-        project.apply_cli_saved_transforms(None, &self.transforms)?;
+        project.apply_cli_saved_transforms_checked(self.plate, &self.transforms)?;
+        if !self
+            .transforms
+            .iter()
+            .any(|transform| matches!(transform, crate::CliSavedProjectTransform::Repetitions(_)))
+        {
+            project.admit_cli_repetitions(self.repetitions, self.plate)?;
+        }
         let image_changes = ImageChanges {
             selected: None,
             oriented: orient.is_some(),

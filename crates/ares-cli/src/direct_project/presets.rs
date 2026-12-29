@@ -183,6 +183,7 @@ pub(super) fn admit_invalid_plate(
         Option<&str>,
     ),
     (invalid, repetitions): ((i32, usize), bool),
+    stop_before_selection: bool,
 ) -> Result<Vec<String>, CliFailure> {
     let uptodate = refresh.0;
     let datadir = refresh.1.datadir;
@@ -191,6 +192,7 @@ pub(super) fn admit_invalid_plate(
             let upward = presets.upward_report(output)?;
             return Err(match error {
                 SliceError::MixedFilamentInvalid { .. } => {
+                    diagnostics.error(format_args!("{error}"));
                     mixed_filament_load_failure(error, output, upward)
                 }
                 error => slice_error_to_failure(
@@ -201,6 +203,9 @@ pub(super) fn admit_invalid_plate(
                 )
                 .with_upward_report(upward),
             });
+        }
+        if stop_before_selection {
+            return presets.upward_report(output);
         }
         return presets.invalid_plate((diagnostics, uptodate), (invalid, repetitions), output);
     }
@@ -235,21 +240,38 @@ pub(super) fn admit_invalid_plate(
     };
     let upward = crate::compatible_machine::project_upward(&project, native_refresh.as_ref())?;
     let request = loaded.request(&settings, &filaments, overrides);
-    if let Err(error) =
-        project.into_refreshed_project(&request, native_refresh.as_ref(), None, (uptodate, false))
-    {
-        return Err(match error {
-            SliceError::MixedFilamentInvalid { .. } => {
-                mixed_filament_load_failure(error, output, upward)
-            }
-            SliceError::MachineSwitchDefaultProcess { .. } => {
-                preset_stage_failure(error, diagnostics, output).with_upward_report(upward)
-            }
-            error => preset_stage_failure(error, diagnostics, output),
-        });
+    let mut refreshed = match project.into_refreshed_project(
+        &request,
+        native_refresh.as_ref(),
+        None,
+        (uptodate, false),
+    ) {
+        Ok(project) => project,
+        Err(error) => {
+            return Err(match error {
+                SliceError::MixedFilamentInvalid { .. } => {
+                    diagnostics.error(format_args!("{error}"));
+                    mixed_filament_load_failure(error, output, upward)
+                }
+                SliceError::MachineSwitchDefaultProcess { .. } => {
+                    preset_stage_failure(error, diagnostics, output).with_upward_report(upward)
+                }
+                error => preset_stage_failure(error, diagnostics, output),
+            });
+        }
+    };
+    if let Some((old, new)) = refreshed.take_pending_bed_reduction() {
+        diagnostics.bed_reduction(old, new);
     }
-    let presets = ProjectPresets::Replace(files.0.unwrap_or_default(), files.1);
-    presets.invalid_plate((diagnostics, uptodate), (invalid, repetitions), output)
+    if stop_before_selection {
+        return Ok(upward);
+    }
+    if repetitions {
+        diagnostics.repetitions_invalid_plate(invalid.0, invalid.1);
+    } else {
+        diagnostics.invalid_plate_selection(invalid.0, invalid.1);
+    }
+    Ok(upward)
 }
 
 /// The mixed-slot and value checks of a project without preset files, after its `--uptodate` refresh.

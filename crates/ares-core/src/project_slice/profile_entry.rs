@@ -30,6 +30,20 @@ pub(super) fn load_with_profile_preparation(
     upward_report: Option<&mut Vec<String>>,
     loaded: Option<Box<crate::project::LoadedProfileProject>>,
 ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
+    let (mut loaded, preparation) =
+        load_with_profile_preparation_raw(project, profile, upward_report, loaded)?;
+    if !project.transforms.is_empty() {
+        crate::apply_cli_transforms(&mut loaded, &project.transforms)?;
+    }
+    Ok((loaded, preparation))
+}
+
+pub(super) fn load_with_profile_preparation_raw(
+    project: &ProjectSource<'_>,
+    profile: ProfileInput<'_>,
+    upward_report: Option<&mut Vec<String>>,
+    loaded: Option<Box<crate::project::LoadedProfileProject>>,
+) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
     let selected = SelectedProfile {
         settings: profile.composed.settings(),
         profile_raw: profile.raw,
@@ -157,9 +171,6 @@ pub(super) fn load_with_profile_preparation(
     if ground_cli_load {
         loaded.ensure_import_objects_on_bed();
     }
-    if !project.transforms.is_empty() {
-        crate::apply_cli_transforms(&mut loaded, &project.transforms)?;
-    }
     Ok((loaded, preparation))
 }
 
@@ -246,16 +257,8 @@ pub(super) fn load_profile_slice(
     let imported = project.loaded.take();
     let fit_tower = super::fit_tower::should_fit_tower(project, Some(profile.placement));
     let orient_in_load = project.orient;
-    let (mut loaded, mut preparation, placed_without_rotations) = load_and_place_with_preparation(
-        project,
-        profile,
-        upward_report,
-        imported,
-        (
-            (orient_in_load, false),
-            (allow_rotations, align_to_y_axis, false, None),
-        ),
-    )?;
+    let (mut loaded, mut preparation) =
+        load_with_profile_preparation_raw(project, profile, upward_report, imported)?;
     let plain_cli_input = matches!(
         project.input,
         super::ProjectInput::ReplacementCliBytes {
@@ -314,10 +317,30 @@ pub(super) fn load_profile_slice(
     if project.skip_modified_gcodes {
         loaded.remove_custom_plate_gcodes();
     }
-    if let Err(error) = project.input.admit_repetitions(project.plate) {
-        crate::downward::check_project(&loaded, project.plate, project.downward.take());
-        return Err(error);
+    if project.stop_after_validation {
+        return Err(SliceError::CliValidationComplete);
     }
+    crate::downward::check_project(&loaded, project.plate, project.downward.take());
+    if !project.transforms.is_empty() {
+        loaded.apply_cli_saved_transforms_checked(project.plate, &project.transforms)?;
+    }
+    if !project
+        .transforms
+        .iter()
+        .any(|transform| matches!(transform, crate::CliSavedProjectTransform::Repetitions(_)))
+    {
+        project.input.admit_repetitions(&loaded, project.plate)?;
+    }
+    let (loaded, placed_without_rotations) = load_helpers::place_with_preparation(
+        loaded,
+        &preparation,
+        project,
+        profile,
+        (
+            (orient_in_load, false),
+            (allow_rotations, align_to_y_axis, false, None),
+        ),
+    )?;
     let (mut loaded, arranged_without_rotations) = load_helpers::arrange_profile_loaded(
         loaded,
         project,
