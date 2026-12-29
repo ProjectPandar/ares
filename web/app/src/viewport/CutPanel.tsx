@@ -88,7 +88,7 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    void openPlane(object, instance);
+    openPlane(object, instance).catch((failure: Error) => setError(failure.message));
     return () => {
       void closePlane();
     };
