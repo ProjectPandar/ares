@@ -19,6 +19,18 @@ interface CutPlaneStore {
   reset(): Promise<void>;
 }
 
+/** Reloads the frame after undo/redo restored the session snapshot. */
+export async function refreshCutPlane() {
+  const plater = useApp.getState().plater;
+  if (!plater) return;
+  try {
+    const state = await plater.cutPlane();
+    if (useApp.getState().plater === plater) useCutPlane.setState({ state });
+  } catch {
+    // Undo/redo of a closed cut plane has no frame to show.
+  }
+}
+
 /** The open cut-plane frame (`GLGizmoCut3D::m_plane_center`, `m_rotation_m`). */
 export const useCutPlane = create<CutPlaneStore>((set, get) => {
   const run = async (name: string, call: () => Promise<CutPlaneState | null>) => {
