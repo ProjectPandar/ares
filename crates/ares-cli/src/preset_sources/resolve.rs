@@ -92,6 +92,12 @@ impl<'a> PresetResolver<'a> {
         if file.json.is_empty() {
             return Ok(());
         }
+        if !self.bundle_loaded {
+            self.bundle_loaded = true;
+            if let Some(datadir) = self.datadir {
+                load_bundle_model_ids(datadir, &mut self.sources);
+            }
+        }
         let Ok(source) = preset_inheritance_source(file.json) else {
             return Ok(());
         };
@@ -105,18 +111,10 @@ impl<'a> PresetResolver<'a> {
                         &mut self.sources,
                     )?;
                     self.users_loaded = true;
-                    self.bundle_loaded = true;
                 }
                 return Ok(());
             }
-            Some(PresetInheritanceSource::System) => {
-                if !self.bundle_loaded {
-                    self.bundle_loaded = true;
-                    if let Some(datadir) = self.datadir {
-                        load_bundle_model_ids(datadir, &mut self.sources);
-                    }
-                }
-            }
+            Some(PresetInheritanceSource::System) => {}
         }
         let mut source = PathBuf::new();
         for component in std::path::absolute(file.label)?.components() {

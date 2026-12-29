@@ -38,7 +38,6 @@ pub struct ConfigOverrides {
     cli_print_option_keys: BTreeSet<String>,
     /// `OrcaSlicer.cpp:4246`: the technology state written after the CLI values are recorded.
     printer_technology_state: Option<u8>,
-    pub(crate) preset_bundle_available: bool,
     pub(crate) preset_bundle_error: Option<String>,
 }
 
@@ -81,7 +80,6 @@ impl ConfigOverrides {
             cli_print_options: false,
             cli_print_option_keys: BTreeSet::new(),
             printer_technology_state: None,
-            preset_bundle_available: true,
             preset_bundle_error: None,
         }
     }
@@ -124,15 +122,7 @@ impl ConfigOverrides {
         self.values.contains_key(key)
     }
 
-    pub fn set_preset_bundle_available(&mut self, available: bool) {
-        self.preset_bundle_available = available;
-        if available {
-            self.preset_bundle_error = None;
-        }
-    }
-
     pub fn set_preset_bundle_error(&mut self, error: Option<String>) {
-        self.preset_bundle_available = error.is_none();
         self.preset_bundle_error = error;
     }
 
