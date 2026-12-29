@@ -1,0 +1,28 @@
+# Web create and export presets
+
+Source: OrcaSlicer 2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`) `slic3r/GUI/CreatePresetsDialog.cpp/.hpp` (5191 lines), callers `Plater.cpp:3697,15226,15239`, `MainFrame.cpp:4012`, `Preset.cpp:3353-3452,3496-3650`, `PresetBundle.cpp:2588-2905,9554-9632`, and the import parser already in `profiles/import.rs`. The full rule table is in the worker table; this document records the implementation boundary and deliberate deviations.
+
+## Boundary
+
+- Core (`ares-core::profiles`) owns all rules: filament create validation/name/id, choice lists and printer/nozzle sorting, preset cloning (`clone_presets_for_filament`, later printer/process clones), generated process template values, printable area and printer fields, export sanitization and package bytes. The browser only renders dialogs and supplies user input, a single download, and the local timestamp.
+- W1's store is the only browser store: `savePresetDocuments` (localStorage) and `importFiles`/`parsePresetBundle` (IndexedDB imported bundles, catalog imports). `web/app/src/state/presetBatch.ts` is the multi-document action built from those calls: one transaction-like commit for all documents of a create action, one catalog sync, one selection refresh; either all documents are stored or none. W1 signatures stay unchanged.
+- Web dialogs reuse W1 Save As/Delete/editor (`SaveFilamentDialog`, `SaveProcessDialog`, `SettingsDialog`) and add Create Filament, Create Printer/Nozzle, Edit Filament/Add Preset and Export Bundles screens. Success uses the original dialog text (`CreatePresetsDialog.cpp:3525-3598`), with a Printer Setting action only once W1's printer editor exists.
+- Template presets (`resources/profiles_template/Template`, 56 KB) ship through `@ares-slicer/profiles` (`loadVendorJson`), not inside WASM.
+- The core clock is a parameter; the browser passes local time formatted as the original `%Y_%m_%d_%H_%M_%S`.
+
+## Deliberate upstream quirks kept
+
+- `get_filament_id` matches an existing filament name with `substr(0, index_at - 1)` (it removes the character before `@`); ids are `P` + MD5 prefix 7, collision retry appends the timestamp.
+- Printer create filament/process existence checks use `alias + " @ " + printer` for filaments but `alias + " @" + printer` for processes (`CreatePresetsDialog.cpp:2860-2875`).
+- Clone names use `" @"` with no space after `@`; `clone_presets_for_printer` replaces `/` in the template prefix with `-`.
+- `generate_process_presets_data` mutates only the listed line widths/height and shell/wall counts with the original `max(constant, ceil(constant*0.4/nozzle))` formulas.
+
+## Deferred / out of scope
+
+- Bed model/texture uploads and the bed-shape dialog (`BedShapeDialog.cpp`: rectangle/circle/STL) are slice 8 after W1 TODO 719 step B. Until then B3/D8 inputs and the "Include custom bed texture and model" checkbox are hidden; bundle `printer_asset` is documented but not written.
+- Cloud/network versions (`NetworkAgent` bundle_id/version, cloud delete settings), folder chooser/clear-folder/time-suffix overwrite, multiple downloads and native wx layout are out. The browser downloads once; multiple bundle files from one export are one outer zip named `Printer config bundles.zip` / `Filament bundles.zip`; a single bundle keeps its original name.
+- Imported bundle manifest arrays are not preserved on rewrite; the original unpacks the bundle and keeps metadata only. Bed assets become relevant in slice 8.
+
+## Slice 1 (filament create core)
+
+`profiles/project_selection/preset_create.rs` ports `FilamentCreateInput` validation/messages (`:1131-1202`), `filament_create_name`, `filament_create_id` (`:548-619`), `filament_create_choices` (base current filament and per-printer choices, visible-printer and nozzle sorting, `:1001-1628`), and `clone_presets_for_filament` (`Preset.cpp:3426-3452`, `clone_presets` `:3353-3404`). It generates documents through W1's existing `preset_save_as_with_options` diff/serializer with `detach=true`, then sets the computed `filament_id`; failures are returned before any document is emitted unless `force_rewritten` is set. `tools/chain-probe/create-presets.nix` compiles the original helpers and `Preset.cpp` functions for the oracle.
