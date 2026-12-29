@@ -59,6 +59,9 @@ mod cli_nozzle_reader_clearance;
 #[cfg(unix)]
 #[path = "cli_nozzle_volume_type.rs"]
 mod cli_nozzle_volume_type;
+#[cfg(unix)]
+#[path = "cli_orca_255_command_line.rs"]
+mod cli_orca_255_command_line;
 #[path = "cli_outputdir_parent.rs"]
 mod cli_outputdir_parent;
 #[path = "cli_project_plate_action_flags.rs"]
