@@ -1,9 +1,9 @@
 import type { BrimEarsOperation, BrimEarsResponse } from "./brimEarsProtocol.js";
-import { PlaterNozzleCountMethods } from "./platerNozzleCount.js";
+import { PlaterSliceExportMethods } from "./platerSliceExportMethods.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 
 /** Brim Ears editing session calls (`GLGizmoBrimEars`). */
-export class PlaterBrimEarsMethods extends PlaterNozzleCountMethods {
+export class PlaterBrimEarsMethods extends PlaterSliceExportMethods {
   protected constructor(...args: ConstructorParameters<typeof PlaterSessionHandle>) {
     super(...args);
   }

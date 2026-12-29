@@ -4,6 +4,7 @@
 //! 5.0.1), in the operation order of an x86-64 SSE2 build.
 
 use crate::Transform3d;
+use crate::scalar_math::{atan2_f64, cos_f64, sin_f64};
 
 /// Eigen `Quaternion<double>`.
 #[derive(Clone, Copy, Debug)]
@@ -18,12 +19,12 @@ impl Quaternion {
     /// `QuaternionBase::operator=(const AngleAxis&)` (`Quaternion.h:617-624`).
     fn from_angle_axis(angle: f64, axis: [f64; 3]) -> Self {
         let half = 0.5 * angle;
-        let sin = half.sin();
+        let sin = sin_f64(half);
         Self {
             x: sin * axis[0],
             y: sin * axis[1],
             z: sin * axis[2],
-            w: half.cos(),
+            w: cos_f64(half),
         }
     }
 
@@ -206,7 +207,7 @@ pub(super) fn rotation_from_two_vectors(
         let divisor = if q.w < 0. { -n } else { n };
         (
             [q.x / divisor, q.y / divisor, q.z / divisor],
-            2. * n.atan2(q.w.abs()),
+            2. * atan2_f64(n, q.w.abs()),
         )
     };
     (axis, angle, matrix)
@@ -269,16 +270,16 @@ fn hypot(x: f64, y: f64) -> f64 {
 pub(super) fn euler_angles_210(m: [[f64; 3]; 3]) -> [f64; 3] {
     let (i, j, k) = (2, 1, 0);
     let mut res = [0.0; 3];
-    res[0] = m[j][k].atan2(m[k][k]);
+    res[0] = atan2_f64(m[j][k], m[k][k]);
     let c2 = hypot(m[i][i], m[i][j]);
     if res[0] < 0.0 {
         res[0] += std::f64::consts::PI;
-        res[1] = (-m[i][k]).atan2(-c2);
+        res[1] = atan2_f64(-m[i][k], -c2);
     } else {
-        res[1] = (-m[i][k]).atan2(c2);
+        res[1] = atan2_f64(-m[i][k], c2);
     }
-    let s1 = res[0].sin();
-    let c1 = res[0].cos();
-    res[2] = (s1 * m[k][i] - c1 * m[j][i]).atan2(c1 * m[j][j] - s1 * m[k][j]);
+    let s1 = sin_f64(res[0]);
+    let c1 = cos_f64(res[0]);
+    res[2] = atan2_f64(s1 * m[k][i] - c1 * m[j][i], c1 * m[j][j] - s1 * m[k][j]);
     res
 }

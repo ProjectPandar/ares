@@ -1,4 +1,4 @@
-import type { CoordinateType, Scene, Toolpaths } from "@ares-slicer/wasm";
+import type { CoordinateType, PlatePictures, Scene, Toolpaths } from "@ares-slicer/wasm";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
@@ -19,6 +19,7 @@ import { PaintOverlay } from "./paintOverlay";
 import { PaintedVolumes } from "./paintedVolumes";
 import { attachPicking } from "./picking";
 import { plateThumbnails } from "./plateThumbnails";
+import { capturePlatePictures, type PlatePictureKind } from "./platePictures";
 import { type SharedGl, sharedGl } from "./sharedGl";
 import type { ToolpathFilter } from "./toolpathMesh";
 import type { ViewportColors } from "./viewportColors";
@@ -75,6 +76,7 @@ export class Viewport {
   readonly brimEars: BrimEarsTool;
   /** Mesh data of the drawn scene. */
   #positions: Float32Array | null = null;
+  #loadedScene: Scene | null = null;
   /** The user started orbiting away from a preset view. */
   onOrbit?: () => void;
   /** The camera's world-to-view rotation as last drawn. */
@@ -235,6 +237,7 @@ export class Viewport {
   }
 
   setScene(scene: Scene | null, colours: readonly string[]) {
+    this.#loadedScene = scene;
     this.#modelMaterials.setFilaments(colours);
     if (scene && scene.positions === this.#positions && updateInstances(this.#models, scene)) {
       this.setSelected(this.#selection.object);
@@ -401,6 +404,20 @@ export class Viewport {
     if (!center) return;
     this.#controls.target.copy(center);
     this.#controls.update();
+  }
+
+  /** The raw bottom-up RGBA pictures of every plate for a 3MF export. */
+  platePictures(kind: PlatePictureKind): Promise<PlatePictures | undefined> {
+    return capturePlatePictures({
+      renderer: this.#renderer,
+      models: this.#models,
+      scene: this.#loadedScene,
+      shape: this.#bedShape,
+      origins: this.#plateOrigins,
+      painted: this.painted,
+      palette: this.#modelMaterials.filamentColors(),
+      kind,
+    });
   }
 
   /** The plate toolbar thumbnails of every plate (`plateThumbnails`). */

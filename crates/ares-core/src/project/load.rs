@@ -271,7 +271,8 @@ fn load_project_from_archive(
     assemble::record_split_copies(&objects, &mut model_settings);
     super::domain::materialize_meshes(&mut objects);
     super::domain::normalize_volume_offsets(&mut objects);
-    super::cut_information::load(archive, &archive_paths, &mut objects)?;
+    assemble::seed_missing_model_part_source(&mut objects, filename);
+    super::cut_information::load(archive, &archive_paths, &mut objects).map_err(model_read)?;
     super::layer_config_ranges::load(archive, &archive_paths, &mut objects, &mut substitutions)?;
     ConfigSubstitution::sort_remove_duplicates(&mut substitutions);
     super::layer_height_profiles::load(archive, &archive_paths, &mut objects)?;

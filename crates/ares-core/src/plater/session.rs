@@ -28,6 +28,9 @@ pub struct PlaterSession {
     /// live identities on its plates (`OrcaSlicer.cpp:5619`).
     pub(super) cli_arrange: bool,
     pub(super) project: Project,
+    /// Per-plate slice package data captured at slice time for the window
+    /// sliced-file export (`Plater::export_gcode_3mf`).
+    pub(super) window_slices: BTreeMap<u32, crate::WindowSliceSnapshot>,
     pub(super) layer_height_brush: Option<crate::project_slice::BrushDraft>,
     pub(super) filament_edits: super::FilamentEdits,
     pub(super) paint_edits: super::PaintEdits,
@@ -148,19 +151,17 @@ impl PlaterSession {
         input: Vec<u8>,
         request: impl crate::ProfileRequest<'a>,
     ) -> Result<Self, SliceError> {
-        let project = crate::profile_placed_project(&input, request).await?;
+        let mut project = crate::profile_placed_project(&input, request).await?;
+        match crate::InputFormat::detect(&input) {
+            crate::InputFormat::ThreeMf => project.ensure_window_on_bed(false),
+            crate::InputFormat::Step | crate::InputFormat::Stl | crate::InputFormat::Unknown => {
+                project.center_window_volumes();
+                project.ensure_window_on_bed(false);
+            }
+        }
         let mut session = Self::with_project(input, project);
         session.reload_wipe_tower_positions()?;
         Ok(session)
-    }
-
-    pub(super) fn with_project(input: Vec<u8>, project: Project) -> Self {
-        Self::from_source(SessionInput::Bytes(input), project)
-    }
-
-    /// Marks this session's plate list as the CLI `PartPlateList` (`m_plater == nullptr`).
-    pub(super) fn mark_command_line(&mut self) {
-        self.plates.mark_command_line();
     }
 
     pub(super) fn from_source(input: SessionInput, project: Project) -> Self {
@@ -233,6 +234,7 @@ impl PlaterSession {
             opened_selection: None,
             cli_arrange: false,
             project,
+            window_slices: BTreeMap::new(),
             layer_height_brush: None,
             plates,
             arrange_orders: BTreeMap::new(),

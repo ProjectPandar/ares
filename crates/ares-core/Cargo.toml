@@ -51,3 +51,10 @@ path = "tests/core_integration.rs"
 name = "arrange"
 path = "tests/arrange/main.rs"
 
+[[test]]
+name = "window_frames"
+path = "tests/window_frames.rs"
+
+[[test]]
+name = "plate_pictures"
+path = "tests/plate_pictures.rs"

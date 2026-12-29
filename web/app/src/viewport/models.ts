@@ -52,6 +52,11 @@ export class ModelMaterials {
   setFilaments(colours: readonly string[]) {
     this.#filaments = colours.map((colour) => new THREE.Color(colour || "#29b2a3").getHex());
   }
+
+  /** The display colour hex values in filament slot order. */
+  filamentColors(): readonly number[] {
+    return this.#filaments;
+  }
 }
 
 /** One group per object instance, holding a mesh per volume. */

@@ -1,6 +1,7 @@
 import type {
   ArrangeSettings,
   ConfigValue,
+  PlatePictures,
   CurrentPrinter,
   DirectProjectSliceOptions,
   InstalledPrinters,
@@ -336,17 +337,34 @@ export type WorkerRequest =
       selection: string;
       options: string;
     }
-  | { id: number; kind: "platerSaveProject"; sessionId: number; overrides: string }
+  | {
+      id: number;
+      kind: "platerSaveProject" | "platerExportGeneric3mf" | "platerExportSliced";
+      sessionId: number;
+      overrides: string;
+      plateIds?: number[];
+      gcodes?: Uint8Array[];
+      pictures?: PlatePictures;
+    }
+  | {
+      id: number;
+      kind: "platerExportStl";
+      sessionId: number;
+      targetsJson: string | null;
+      selectionJson: string | null;
+      multiStls: boolean;
+    }
   | PlaterProjectOptionRequest
   | NozzleCountRequest
   | ExtruderSwitchRequest
   | {
       id: number;
-      kind: "platerSaveProjectWithProfiles";
+      kind: "platerSaveProjectWithProfiles" | "platerExportGeneric3mfWithProfiles";
       sessionId: number;
       catalog: string | number;
       selection: string;
       options: string;
+      pictures?: PlatePictures;
     }
   | { id: number; kind: "platerPreview"; sessionId: number; plate: number }
   | { id: number; kind: "platerPlateFilamentGrouping"; sessionId: number; index: number }

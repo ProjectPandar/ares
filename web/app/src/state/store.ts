@@ -177,6 +177,8 @@ export interface AppState {
   wipeTowerNotices: (WipeTowerNotice & { id: number })[];
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
+  /** Window STL export notifications (`Plater::export_stl`). */
+  exportNotices?: string[];
   filamentSelection: FilamentSelection[];
   /** The worker clipboard holds a copied object selection (`Plater::can_paste_from_clipboard`). */
   clipboardFilled: boolean;

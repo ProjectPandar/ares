@@ -202,6 +202,14 @@ pub(super) fn project_domain(
     Ok((models, objects))
 }
 
+/// bbs_3mf.cpp:2362-2376: a model-part volume without source provenance
+/// gets the loaded archive filename and its one-based object/volume ordinals.
+pub(super) fn seed_missing_model_part_source(objects: &mut [crate::ProjectObject], filename: &str) {
+    for (object_index, object) in objects.iter_mut().enumerate() {
+        object.seed_missing_model_part_source(filename, object_index);
+    }
+}
+
 fn object_metadata(
     saved: Option<&ObjectSettings>,
     xml_name: &str,

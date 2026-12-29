@@ -4,9 +4,12 @@ use crate::project::cut_information;
 use crate::project::model_settings::{Metadata, PartSettings};
 use crate::project::plate_custom_gcodes::{CustomGCodeInfo, save::TickGCodes};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
-use crate::{Point3d, Project, SliceError};
+use crate::{PlatePictures, Point3d, Project, SliceError};
 
-use super::{MeshResources, ObjectEntry, geometry, invalid, project_settings, write_package, xml};
+use super::{
+    MeshResources, ObjectEntry, geometry, invalid, project_settings, saved_assets::PlateImages,
+    write_package, xml,
+};
 
 mod plates;
 
@@ -32,23 +35,38 @@ pub(super) struct SceneLayout<'a> {
     tick_gcodes: TickGCodes<'a>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ProjectExportMode {
+    Project,
+    Generic,
+}
+
 /// Writes an unsliced project from the model and project options already in memory.
 pub fn export_project_3mf(project: &Project) -> Result<Vec<u8>, SliceError> {
-    write(project, &project.documents().project_settings_raw, None)
+    write(
+        project,
+        &project.documents().project_settings_raw,
+        None,
+        ProjectExportMode::Project,
+        None,
+    )
 }
 
 pub(crate) fn write(
     project: &Project,
     raw: &ProjectSettingsRaw,
     plates: Option<&[crate::PlaterPlate]>,
+    mode: ProjectExportMode,
+    pictures: Option<&PlatePictures>,
 ) -> Result<Vec<u8>, SliceError> {
+    let generic = mode == ProjectExportMode::Generic;
     let docs = &project.documents().model_settings;
     let objects = project
         .objects()
         .iter()
         .enumerate()
         .map(|(index, object)| {
-            if object.name().contains(['/', '\0']) {
+            if !generic && object.name().contains(['/', '\0']) {
                 return Err(invalid("object name cannot be used as a 3MF member name"));
             }
             let settings = docs
@@ -84,6 +102,11 @@ pub(crate) fn write(
                         settings.parts.iter().find(|part| part.id == volume.id())
                     });
                     let mut part = geometry::model_part(volume);
+                    if generic {
+                        let live = part.transform;
+                        part.matrix = live.then(volume.source_transform());
+                    }
+                    part.apply_loaded_source(&volume.source_provenance);
                     if let Some(settings) = settings {
                         retain_part_settings(&mut part, settings);
                     }
@@ -123,8 +146,11 @@ pub(crate) fn write(
             })
         })
         .collect::<Result<Vec<_>, SliceError>>()?;
-    let scene = SceneLayout::new(project, plates, raw);
+    let scene = SceneLayout::new(project, plates, raw, generic || plates.is_some());
     let settings = project_settings::write_secure(raw)?;
+    let previews = pictures
+        .map(|pictures| PlateImages::from_pictures(pictures, None))
+        .transpose()?;
     write_package(
         &objects,
         (settings, &[]),
@@ -132,16 +158,20 @@ pub(crate) fn write(
         (
             &project.documents().model_metadata,
             Vec::new(),
-            None,
+            previews,
             Vec::new(),
             crate::project::layer_height_profiles::stored_members(project.objects())?,
-            MeshResources::for_project(project, true),
+            if generic {
+                None
+            } else {
+                MeshResources::for_project(project, true)
+            },
             None,
             None,
             project.documents().project_presets.clone(),
             scene.cut_information()?,
         ),
-        (Some(&scene), false),
+        (Some(&scene), false, !generic),
     )
 }
 
@@ -152,7 +182,6 @@ fn shift_mesh_z(mesh: &mut geometry::Mesh, shift: f64) {
 }
 
 fn retain_part_settings(part: &mut geometry::Part, settings: &PartSettings) {
-    part.apply_loaded_source(&settings.source_provenance);
     part.strip_source_directory();
     part.mesh_stat = settings.mesh_stat.clone();
 }
@@ -178,33 +207,27 @@ impl<'a> SceneLayout<'a> {
         project: &'a Project,
         plater_plates: Option<&[crate::PlaterPlate]>,
         raw: &'a ProjectSettingsRaw,
+        runtime_identify: bool,
     ) -> Self {
         let docs = &project.documents().model_settings;
-        let instances: BTreeMap<_, _> = project
-            .objects()
-            .iter()
-            .enumerate()
-            .flat_map(|(object, entry)| {
-                entry
-                    .instances()
-                    .iter()
-                    .enumerate()
-                    .map(move |(ordinal, instance)| {
-                        let identify = instance
-                            .saved_identify_id()
-                            .filter(|&id| id != 0)
-                            .unwrap_or_else(|| instance.labeled_id());
-                        (
-                            (entry.id(), instance.instance_id()),
-                            SceneInstance {
-                                object,
-                                ordinal,
-                                identify,
-                            },
-                        )
-                    })
-            })
-            .collect();
+        let runtime_ids = runtime_identify.then(|| project.runtime_identify_ids());
+        let mut instances = BTreeMap::new();
+        for (object, entry) in project.objects().iter().enumerate() {
+            for (ordinal, instance) in entry.instances().iter().enumerate() {
+                let identify = match &runtime_ids {
+                    Some(ids) => ids[object][ordinal],
+                    None => instance.identify_id(),
+                };
+                instances.insert(
+                    (entry.id(), instance.instance_id()),
+                    SceneInstance {
+                        object,
+                        ordinal,
+                        identify,
+                    },
+                );
+            }
+        }
         let metadata = |source: Option<usize>| {
             source
                 .and_then(|index| docs.plates.get(index))
@@ -287,7 +310,7 @@ impl<'a> SceneLayout<'a> {
 }
 
 /// A plater plate's keys: its dialogs' filament grouping and filament sequences over the source
-/// plate's (`bbs_3mf.cpp:8456-8482`, `:8507-8530`).
+/// plate's (`bbs_3mf.cpp:8465-8491`, `:8521-8544`).
 fn edited_metadata<'a>(source: &'a [Metadata], plate: &crate::PlaterPlate) -> Cow<'a, [Metadata]> {
     let mut owned = source.to_vec();
     if let Some(grouping) = &plate.grouping {

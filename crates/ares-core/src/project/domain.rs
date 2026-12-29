@@ -59,6 +59,7 @@ pub(crate) use profile_input::SavedCliBed;
 mod purge_mode;
 pub(crate) mod stl_units;
 mod volume_offsets;
+mod window_origin;
 mod wipe_tower_positions;
 mod wrapping;
 pub use cli_transform::{CliTransformTarget, apply_cli_transforms};

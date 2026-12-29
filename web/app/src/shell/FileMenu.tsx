@@ -2,6 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { type KeyboardEvent, type MouseEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { exportGcode, newProject } from "../state/actions";
+import { canExportSlicedFile, exportGeneric3mf, exportSlicedFile, exportStl } from "../state/exports";
 import { saveProject, saveProjectBlocker } from "../state/saveProject";
 import { useApp } from "../state/store";
 import { DialogHeader } from "./DialogHeader";
@@ -20,8 +21,6 @@ interface Item {
 }
 type Row = Item | "-";
 
-const WRITER = "Needs the 3MF project writer.";
-const STL = "STL export is not available yet.";
 const DRC = "DRC export is not available yet.";
 
 const items = (menu: HTMLElement) => [
@@ -59,6 +58,9 @@ export function FileMenu({
   const slicing = slice.status === "slicing";
   const saveReason = saveProjectBlocker(state);
   const save = saveReason ? undefined : () => void saveProject();
+  const canExportModel = !!state.plater && !!state.scene?.objects.length;
+  const canExportSliced = canExportSlicedFile(state, false);
+  const canExportAllSliced = canExportSlicedFile(state, true);
 
   const close = () => {
     setOpen(false);
@@ -95,15 +97,30 @@ export function FileMenu({
     {
       label: "Export",
       submenu: [
-        { label: "Export all objects as one STL…", reason: STL },
-        { label: "Export all objects as STLs…", reason: STL },
+        {
+          label: "Export all objects as one STL...",
+          run: canExportModel ? () => void exportStl(null, false, state.filamentSelection) : undefined,
+        },
+        {
+          label: "Export all objects as STLs...",
+          run: canExportModel ? () => void exportStl(null, true, state.filamentSelection) : undefined,
+        },
         { label: "Export all objects as one DRC…", reason: DRC },
         { label: "Export all objects as DRCs…", reason: DRC },
-        { label: "Export Generic 3MF…", reason: WRITER },
-        { label: "Export plate sliced file…", reason: WRITER },
-        { label: "Export all plate sliced file…", reason: WRITER },
-        // Ctrl+G runs the G-code export until the sliced file export takes it (Shortcuts.cpp:70).
-        { label: "Export G-code…", key: "G", run: slice.status === "done" ? exportGcode : undefined },
+        {
+          label: "Export Generic 3MF...",
+          run: canExportModel ? () => void exportGeneric3mf() : undefined,
+        },
+        {
+          label: "Export plate sliced file...",
+          key: "G",
+          run: canExportSliced ? () => void exportSlicedFile(false) : undefined,
+        },
+        {
+          label: "Export all plate sliced file...",
+          run: canExportAllSliced ? () => void exportSlicedFile(true) : undefined,
+        },
+        { label: "Export G-code...", run: canExportSliced ? exportGcode : undefined },
         { label: "Export toolpaths as OBJ…", reason: "Toolpath OBJ export is not available yet." },
         { label: "Export Preset Bundle…", reason: "Preset bundle export is not available yet." },
       ],

@@ -1,4 +1,4 @@
-import type { CutPlacement, PlaterLayout, PlaterSession, Scene } from "@ares-slicer/wasm";
+import type { CutPlacement, CutPlane, PlaterLayout, PlaterSession, Scene } from "@ares-slicer/wasm";
 import type { FilamentSelection } from "./filamentAssignment";
 import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
@@ -64,15 +64,15 @@ async function performCut(cut: (plater: PlaterSession) => Promise<PlaterLayout>)
 export function cutObject(
   object: number,
   instance: number,
-  z: number,
+  plane: CutPlane,
   keepUpper: boolean,
   keepLower: boolean,
   placement: CutPlacement,
 ) {
-  return performCut((plater) => plater.cut(object, instance, z, keepUpper, keepLower, placement));
+  return performCut((plater) => plater.cut(object, instance, plane, keepUpper, keepLower, placement));
 }
 
 /** `GLGizmoCut3D::perform_cut` with "Cut to parts" (`GLGizmoCut.cpp:3020, 3581-3598`). */
-export function cutObjectToParts(object: number, instance: number, z: number) {
-  return performCut((plater) => plater.cut(object, instance, z, { keepAsParts: true }));
+export function cutObjectToParts(object: number, instance: number, plane: CutPlane) {
+  return performCut((plater) => plater.cut(object, instance, plane, { keepAsParts: true }));
 }

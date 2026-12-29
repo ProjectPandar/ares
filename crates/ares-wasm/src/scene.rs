@@ -77,6 +77,10 @@ struct SceneVolume<'a> {
 #[derive(Serialize)]
 pub(crate) struct SceneInstance {
     id: [u32; 3],
+    #[serde(rename = "identifyId")]
+    identify_id: u32,
+    #[serde(rename = "runtimeIdentifyId")]
+    runtime_identify_id: u32,
     printable: bool,
     auto_drop: bool,
     matrix: [f64; 16],
@@ -206,6 +210,7 @@ pub(super) fn pack_project_scene(
         });
     let mut positions = Vec::with_capacity(total_vertices * 3);
     let mut indices = Vec::with_capacity(total_triangles * 3);
+    let runtime_ids = project.runtime_identify_ids();
     let objects = project
         .objects()
         .iter()
@@ -247,7 +252,7 @@ pub(super) fn pack_project_scene(
                     .enable_support
                     .map(|enabled| enabled.0),
                 options: project.object_options(index),
-                instances: scene_instances(object),
+                instances: scene_instances(object, &runtime_ids[index]),
                 used_filaments: used_filaments(project, object),
                 painted: painted_channels(object),
                 is_cut: object.is_cut(),
@@ -282,12 +287,15 @@ pub(super) fn pack_project_scene(
     }
 }
 
-pub(crate) fn scene_instances(object: &ProjectObject) -> Vec<SceneInstance> {
+pub(crate) fn scene_instances(object: &ProjectObject, runtime_ids: &[u32]) -> Vec<SceneInstance> {
     object
         .instances()
         .iter()
-        .map(|instance| SceneInstance {
+        .enumerate()
+        .map(|(index, instance)| SceneInstance {
             id: instance_identity(instance),
+            identify_id: instance.identify_id(),
+            runtime_identify_id: runtime_ids.get(index).copied().unwrap_or(0),
             printable: instance.printable(),
             auto_drop: instance.auto_drop(),
             matrix: column_major(instance.transform()),
@@ -345,6 +353,8 @@ pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
             }],
             instances: vec![SceneInstance {
                 id: [1, 0, 0],
+                identify_id: 0,
+                runtime_identify_id: 0,
                 printable: true,
                 auto_drop: true,
                 matrix: identity,

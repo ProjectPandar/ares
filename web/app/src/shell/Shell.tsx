@@ -1,6 +1,7 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { exportGcode, importFile, importPathFiles, selectObject, slicePlate } from "../state/actions";
+import { importFile, importPathFiles, selectObject, slicePlate } from "../state/actions";
+import { exportSlicedFile } from "../state/exports";
 import { extractDroppedPathFiles } from "./dropEntries";
 import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
@@ -20,6 +21,7 @@ import { DiscardProcessDialog } from "./DiscardProcessDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { SliceConflictNotice } from "./SliceConflictNotice";
+import { ExportNotice } from "./ExportNotice";
 import { SliceCheckNotice } from "./SliceCheckNotice";
 import { SpiralVaseDialog } from "./SpiralVaseDialog";
 import { SliceWarnings } from "./SliceWarnings";
@@ -85,7 +87,7 @@ export function Shell() {
         else if (key === "r" && status === "ready" && scene) {
           void slicePlate();
           void router.navigate({ to: "/preview" });
-        } else if (key === "g") exportGcode();
+        } else if (key === "g") void exportSlicedFile(false);
       } else if (event.key === "?") setShortcutsOpen(true);
       else if (event.key === "Escape") selectObject(null);
       // GLCanvas3D::on_key: plain Tab on the canvas, i.e. while no control has focus.
@@ -143,6 +145,7 @@ export function Shell() {
           <SliceWarnings />
           <SliceConflictNotice />
           <SliceCheckNotice />
+          <ExportNotice />
         </div>
         {dragging && (
           <div className="drop-overlay" data-testid="drop-overlay">

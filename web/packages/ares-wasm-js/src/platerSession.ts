@@ -348,25 +348,9 @@ export class PlaterSession extends PlaterBrimEarsMethods {
     return this.request(request) as Promise<Float64Array<ArrayBuffer>>;
   }
 
-  /** Saves the edited scene with the project's own presets. */
-  async saveProject(overrides: Record<string, string | string[]> = {}): Promise<Uint8Array<ArrayBuffer>> {
-    const request = worker.platerOverridesRequest("platerSaveProject", this.sessionId, overrides);
-    return this.request(request) as Promise<Uint8Array<ArrayBuffer>>;
-  }
-
   /** The Flushing volumes dialog's data, composed as the matching save composes the project. */
   async flushingVolumes(route: FlushingVolumesRoute<PresetCatalog>): Promise<FlushingVolumes> {
     return (await this.request(worker.flushingVolumesRequest(this.sessionId, route))) as FlushingVolumes;
-  }
-
-  /** Saves the edited scene with the selected presets and option edits. */
-  async saveProjectWithProfiles(
-    catalog: string | PresetCatalog,
-    selection: ProfileSelection | ProjectPresetSelection,
-    options: ProfileSliceOptions,
-  ): Promise<Uint8Array<ArrayBuffer>> {
-    const request = worker.presetRequest("platerSaveProjectWithProfiles", this.sessionId, catalog, selection, options);
-    return (await this.request(request)) as Uint8Array<ArrayBuffer>;
   }
 
   /**
