@@ -165,7 +165,7 @@ pub(crate) fn load_many_with_presets(
         obj_offsets: false,
         source_origins: Some(&origins),
         saved_count,
-        ground_from: if first_bbl_family && inputs.len() > 1 {
+        ground_from: if first_bbl_family && inputs.len() > 1 && saved_count == 0 {
             spans[0]
         } else {
             0
