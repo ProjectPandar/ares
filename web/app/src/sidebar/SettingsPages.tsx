@@ -6,7 +6,13 @@ import { filamentOptionEditable, filamentOptionVisible, isFilamentSelectorKey } 
 import type { LayoutGroup, LayoutPage, LayoutRow } from "./layoutTypes";
 import { lineVisible, pageVisible } from "./modes";
 import { OptionControl, OptionField } from "./OptionField";
-import { ConfigRulesDialog, type FieldRulesState, type RuleKind, useFieldRules } from "./fieldRules";
+import {
+  ConfigRulesDialog,
+  type FieldRulesState,
+  type RuleChangeWriter,
+  type RuleKind,
+  useFieldRules,
+} from "./fieldRules";
 import { clearOptionJump, optionPage } from "../state/warningLinks";
 
 interface RowContext {
@@ -16,8 +22,14 @@ interface RowContext {
   slot?: number;
   /** The extruder switch's slot for options with an index (Tab::switch_excluder, Tab.cpp:9340–9344). */
   variantSlot?: number;
+  /** The keys this tab offers (`TabPrintModel::has_key`, Tab.cpp:3967-3970). */
+  keys?: ReadonlySet<string>;
   /** Writes one edited option for a settings dialog with its own draft. */
   onWrite?: (key: string, value: OptionValue | undefined) => void;
+  /** Applies a core rule edit to this tab's target; used once per user edit, with a snapshot. */
+  ruleEditWriter?: (key: string) => RuleChangeWriter;
+  /** The object tab keeps Enable support's legacy checkbox name and Reset button. */
+  supportReset?: boolean;
 }
 
 /**
@@ -35,7 +47,11 @@ function bound(context: RowContext, def: ConfigOptionDef, index?: number) {
     index: at,
     original,
     edited: element === undefined || JSON.stringify(element) === JSON.stringify(original) ? undefined : element,
-    vector: { at, values: Array.isArray(edited) ? edited : values, original: values },
+    vector: {
+      at,
+      values: Array.isArray(edited) ? edited : values,
+      original: values,
+    },
   };
 }
 
@@ -85,7 +101,9 @@ function Row({
     case "separator":
       return <hr className="optgroup-separator" />;
     case "line": {
-      const options = row.options.filter(({ key }) => key in context.values && defs.has(key));
+      const options = row.options.filter(
+        ({ key }) => key in context.values && defs.has(key) && (!context.keys || context.keys.has(key)),
+      );
       return (
         <div className="option-row option-line" data-testid={`line-${row.label}`}>
           <span className="option-label">{row.label}</span>
@@ -104,7 +122,11 @@ function Row({
                     readOnly={readOnly}
                     disabled={optionLocked(def, values) || rule?.enabled === false}
                     ruleReason={rule?.enabled === false ? rule.reason : undefined}
-                    onEdit={rules && ((value, original) => rules.editOption(key, value, original))}
+                    onEdit={
+                      rules &&
+                      ((value, original) => rules.editOption(key, value, original, context.ruleEditWriter?.(key)))
+                    }
+                    supportReset={context.supportReset}
                   />
                 </span>
               );
@@ -140,7 +162,11 @@ function Row({
           ruleReason={rules?.fields[row.key]?.enabled === false ? rules.fields[row.key].reason : undefined}
           code={row.kind === "option" && row.code}
           full={row.kind === "option" && row.full}
-          onEdit={rules && ((value, original) => rules.editOption(def.key, value, original))}
+          onEdit={
+            rules &&
+            ((value, original) => rules.editOption(def.key, value, original, context.ruleEditWriter?.(def.key)))
+          }
+          supportReset={context.supportReset}
         />
       );
     }
@@ -175,7 +201,7 @@ function Group({
           rowKeys(row).every((key) => filamentOptionVisible(key, values)) &&
           !rowKeys(row).some((key) => rules?.fields[key]?.visible === false)) ||
           (focusKey !== undefined && rowKeys(row).includes(focusKey))) &&
-        rowKeys(row).some((key) => key in context.values)),
+        rowKeys(row).some((key) => key in context.values && (!context.keys || context.keys.has(key)))),
   );
   if (!rows.some((row) => row.kind !== "separator")) return null;
   return (
@@ -242,7 +268,7 @@ export function SettingsPages({
         : current?.title === "Multimaterial"
           ? "multimaterial"
           : "filament";
-  const ruleWriter = context?.onWrite
+  const contextRuleWriter = context?.onWrite
     ? async (edits: { key: string; value: OptionValue | undefined }[]) => {
         for (const edit of edits) context.onWrite!(edit.key, edit.value);
       }
@@ -253,7 +279,7 @@ export function SettingsPages({
     context?.overrides,
     context?.variantSlot,
     filamentPage,
-    ruleWriter,
+    explicitRuleWriter ?? contextRuleWriter,
   );
   const appliedTitle = useRef<number | undefined>(undefined);
   const appliedFocus = useRef<number | undefined>(undefined);

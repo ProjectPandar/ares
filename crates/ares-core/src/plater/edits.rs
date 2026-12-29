@@ -59,6 +59,8 @@ pub struct PlaterEdits {
     pub(crate) layer_height_profiles: BTreeMap<u32, Vec<f64>>,
     /// The object tab's config edits by model id; `None` erases the key.
     pub(crate) object_config: BTreeMap<u32, BTreeMap<String, Option<String>>>,
+    /// The part tab's config edits by `(object id, volume id)`; `None` erases the key.
+    pub(crate) volume_config: BTreeMap<(u32, u32), BTreeMap<String, Option<String>>>,
     /// Height ranges by model id, including an empty list after deleting them all.
     pub(crate) layer_config_ranges: BTreeMap<u32, Vec<crate::LayerConfigRange>>,
     pub(crate) filament: super::FilamentEdits,
@@ -89,6 +91,7 @@ impl PlaterEdits {
         added_objects: Vec::new(),
         layer_height_profiles: BTreeMap::new(),
         object_config: BTreeMap::new(),
+        volume_config: BTreeMap::new(),
         layer_config_ranges: BTreeMap::new(),
         filament: std::collections::BTreeMap::new(),
         paint: std::collections::BTreeMap::new(),

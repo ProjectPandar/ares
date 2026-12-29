@@ -90,6 +90,20 @@ impl PlaterSession {
                 .filter(|object| !object.config_edits.is_empty())
                 .map(|object| (object.id(), object.config_edits.clone()))
                 .collect(),
+            volume_config: self
+                .project
+                .objects()
+                .iter()
+                .flat_map(|object| {
+                    object
+                        .volumes()
+                        .iter()
+                        .filter(|volume| !volume.config_edits.is_empty())
+                        .map(move |volume| {
+                            ((object.id(), volume.id()), volume.config_edits.clone())
+                        })
+                })
+                .collect(),
             layer_config_ranges: self
                 .project
                 .objects()

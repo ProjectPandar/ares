@@ -11,6 +11,7 @@ import init, {
   filamentTypeDisplay,
   guideModels,
   loadScene,
+  optionScopes,
   orcaSlicerVersion,
   parseLayerRangeBound,
   parsePresetBundle,
@@ -65,7 +66,10 @@ let jsRunnerUrl: string | undefined;
 /** Posts each slicing status of request `id` to the client before the request's response. */
 function reportStatus(id: number) {
   return (percent: number, text: string) =>
-    self.postMessage({ id, status: { percent, text } } satisfies WorkerResponse);
+    self.postMessage({
+      id,
+      status: { percent, text },
+    } satisfies WorkerResponse);
 }
 
 async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]> {
@@ -78,6 +82,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       const definition: PrintConfigDef = JSON.parse(new TextDecoder().decode(printConfigDef()));
       return [definition, []];
     }
+    case "optionScopes":
+      return [JSON.parse(optionScopes()), []];
     case "resolveDefaultBedType":
       return [resolveDefaultBedType(request.hint, request.modelId), []];
     case "filamentTypeDisplay":

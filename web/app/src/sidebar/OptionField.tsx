@@ -35,7 +35,11 @@ export interface FieldProps {
   /** Tab.cpp `opt.is_code`: multi-line G-code / script editor. */
   code?: boolean;
   /** The vector whose slot `at` this control edits: its edited and original values. */
-  vector?: { at: number; values: readonly unknown[]; original: readonly unknown[] };
+  vector?: {
+    at: number;
+    values: readonly unknown[];
+    original: readonly unknown[];
+  };
   /** Writes the committed value somewhere other than the tab overrides, such as an object's config. */
   onWrite?: (value: OptionValue | undefined) => void;
   /** Sends the edit through the core rule edit function (whole option value and its original). */
@@ -44,6 +48,8 @@ export interface FieldProps {
   disabled?: boolean;
   /** The core rule's reason shown as the disabled field's tooltip. */
   ruleReason?: string;
+  /** The object tab's Enable support keeps its legacy checkbox name and Reset button. */
+  supportReset?: boolean;
 }
 
 /** The element option of a vector option: `floats` edits as `float`, `floats_or_percents` as `float_or_percent`. */
@@ -82,7 +88,13 @@ function write({ def, original, vector, onWrite, onEdit }: FieldProps, value: Op
     return;
   }
   if (onWrite) {
-    onWrite(value);
+    if (!vector) {
+      onWrite(value);
+      return;
+    }
+    const { at, values, original: originals } = vector;
+    const element = value === undefined ? originals[at] : slotElement(value, originals[at]);
+    onWrite(values.map((item, index) => (index === at ? element : item)) as OptionValue);
     return;
   }
   if (!vector) {
@@ -182,7 +194,7 @@ function FilamentOptionControl({
 
 /** The control of one `Field` (Field.cpp TextCtrl / SpinCtrl / Choice) with its sidetext. */
 export const OptionControl = memo(function OptionControl(props: FieldProps) {
-  const { def, index, label, original, edited, readOnly, code, disabled, ruleReason } = props;
+  const { def, index, label, original, edited, readOnly, code, disabled, ruleReason, supportReset } = props;
   const control = controlOf(def, code, index);
   const error = useApp((state) => (state.fieldError?.key === def.key ? state.fieldError.message : null));
   const listId = useId();
@@ -194,7 +206,9 @@ export const OptionControl = memo(function OptionControl(props: FieldProps) {
       ? {
           ...props,
           onEdit: (next, origin) => {
-            setOptimistic({ value: next === undefined ? (original as OptionValue) : next });
+            setOptimistic({
+              value: next === undefined ? (original as OptionValue) : next,
+            });
             return Promise.resolve(props.onEdit!(next, origin)).finally(() => setOptimistic(null));
           },
         }
@@ -213,6 +227,26 @@ export const OptionControl = memo(function OptionControl(props: FieldProps) {
   const commit = () => {
     if (draft === null) return;
     setDraft(null);
+    if (Array.isArray(original) && !props.onWrite && !props.onEdit) {
+      setOverride(
+        def.key,
+        draft.split(",").map((item) => item.trim()),
+        original,
+      );
+      return;
+    }
+    if (Array.isArray(original) && props.onWrite) {
+      const element = elementDef(def);
+      const results = draft
+        .split(",")
+        .map((part) =>
+          control === "combo" ? commitChoice(element, part.trim(), label) : commitText(element, part.trim(), label),
+        );
+      const failure = results.find((result) => result.error);
+      showFieldError(failure?.error ? { key: def.key, message: failure.error } : null);
+      if (!failure) write(props, results.map((result) => result.value) as OptionValue);
+      return;
+    }
     if (Array.isArray(original)) {
       write(props, draft.split(",").map((item) => item.trim()) as OptionValue);
       return;
@@ -223,7 +257,8 @@ export const OptionControl = memo(function OptionControl(props: FieldProps) {
     write(editProps, result.value);
   };
   const attributes = {
-    "aria-label": def.key,
+    // The object tab's Enable support checkbox keeps the legacy accessible name.
+    "aria-label": supportReset && def.key === "enable_support" ? label : def.key,
     "data-option": def.key,
     title: ruleReason || tooltipOf(def, index),
   };
@@ -348,21 +383,34 @@ export const OptionControl = memo(function OptionControl(props: FieldProps) {
 
 /** One single-option `Line` of an OrcaSlicer optgroup; the label carries the field tooltip (OptionsGroup.cpp:597-599). */
 export const OptionField = memo(function OptionField({ full, ...field }: FieldProps & { full?: boolean }) {
-  const { def, index, label, edited, readOnly } = field;
+  const { def, index, label, edited, readOnly, supportReset } = field;
   return (
     <div className={`option-row${edited === undefined ? "" : " edited"}${full ? " full" : ""}`}>
       <span className="option-label" title={tooltipOf(def, index)}>
         {label}
       </span>
-      {edited !== undefined && !readOnly && (
+      {supportReset && def.key === "enable_support" ? (
         <button
           className="option-reset"
-          title="Revert to original value"
-          aria-label={`Revert ${def.key}`}
+          title="Reset"
+          aria-label="Reset Enable support"
+          disabled={readOnly || edited === undefined}
           onClick={() => write(field, undefined)}
         >
           ↺
         </button>
+      ) : (
+        edited !== undefined &&
+        !readOnly && (
+          <button
+            className="option-reset"
+            title="Revert to original value"
+            aria-label={`Revert ${def.key}`}
+            onClick={() => write(field, undefined)}
+          >
+            ↺
+          </button>
+        )
       )}
       <OptionControl {...field} />
     </div>

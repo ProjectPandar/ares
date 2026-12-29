@@ -61,7 +61,15 @@ export function useFieldRules(
   }:${fileIdentity(file)}:${variantSlot ?? ""}:${values ? "loaded" : "empty"}`;
 
   useEffect(() => {
-    latestRef.current = { sourceKey: openKey, kind, values, overrides, variantSlot, filamentPage, writer };
+    latestRef.current = {
+      sourceKey: openKey,
+      kind,
+      values,
+      overrides,
+      variantSlot,
+      filamentPage,
+      writer,
+    };
     runner.setLatest(latestRef.current);
   }, [runner, openKey, kind, values, overrides, variantSlot, filamentPage, writer]);
 
