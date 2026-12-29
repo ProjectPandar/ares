@@ -149,6 +149,7 @@ impl PlaterSession {
             })
             .collect();
         let project = self.session.project();
+        let runtime_ids = project.runtime_identify_ids();
         let layout = Layout {
             objects: project
                 .objects()
@@ -156,7 +157,7 @@ impl PlaterSession {
                 .enumerate()
                 .map(|(index, object)| LayoutObject {
                     id: object.id(),
-                    instances: scene::scene_instances(object),
+                    instances: scene::scene_instances(object, &runtime_ids[index]),
                     filament: object.filament(),
                     enable_support: object
                         .object_overrides()

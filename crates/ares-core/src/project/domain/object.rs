@@ -54,6 +54,8 @@ pub struct ProjectObject {
     /// (`bbs_3mf.cpp:2173`): the object IDs the importer spent on discarded
     /// instances while it built the copy.
     pub(in crate::project) split_allocation: Option<u32>,
+    /// `ModelObject::origin_translation` accumulated by the non-3MF window load.
+    pub(in crate::project) origin_translation: crate::Point3d,
 }
 
 impl Project {
@@ -89,6 +91,7 @@ impl ProjectObject {
             brim_points: Vec::new(),
             config_edits: Default::default(),
             split_allocation: None,
+            origin_translation: crate::Point3d::new(0.0, 0.0, 0.0),
         }
     }
 
@@ -102,6 +105,28 @@ impl ProjectObject {
         clone.instances.clear();
         clone.import_instances.clear();
         clone
+    }
+
+    /// bbs_3mf.cpp:2362-2376: a model-part volume without source provenance
+    /// gets the loaded archive filename and its one-based object/volume ordinals.
+    pub(crate) fn seed_missing_model_part_source(&mut self, filename: &str, object_index: usize) {
+        if filename.is_empty() {
+            return;
+        }
+        for (volume_index, volume) in self.volumes.iter_mut().enumerate() {
+            if volume.volume_type() != super::ProjectVolumeType::ModelPart
+                || !volume.source_provenance.input_file.is_empty()
+            {
+                continue;
+            }
+            volume.source_provenance.input_file = filename.to_owned();
+            if volume.source_provenance.object_index < 0 {
+                volume.source_provenance.object_index = object_index as i32;
+            }
+            if volume.source_provenance.volume_index < 0 {
+                volume.source_provenance.volume_index = volume_index as i32;
+            }
+        }
     }
 
     pub fn id(&self) -> u32 {
@@ -120,7 +145,7 @@ impl ProjectObject {
         &self.name
     }
 
-    /// `ModelObject::is_cut()` (`Model.hpp:577` at v2.5.0): valid cut information is attached.
+    /// `ModelObject::is_cut()` (`Model.hpp:580` at v2.5.5): valid cut information is attached.
     pub fn is_cut(&self) -> bool {
         self.cut_identity.is_some()
     }

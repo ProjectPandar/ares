@@ -304,7 +304,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 project_presets,
                 None,
             ),
-            (None, self.min_save),
+            (None, self.min_save, true),
         )
     }
 

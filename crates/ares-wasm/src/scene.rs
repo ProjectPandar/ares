@@ -89,6 +89,10 @@ pub(crate) fn volume_filaments(
 #[derive(Serialize)]
 pub(crate) struct SceneInstance {
     id: [u32; 3],
+    #[serde(rename = "identifyId")]
+    identify_id: u32,
+    #[serde(rename = "runtimeIdentifyId")]
+    runtime_identify_id: u32,
     printable: bool,
     auto_drop: bool,
     matrix: [f64; 16],
@@ -146,7 +150,7 @@ impl SceneData {
 }
 
 #[wasm_bindgen(js_name = loadScene)]
-pub fn load_scene(input: Vec<u8>) -> Result<SceneData, JsValue> {
+pub fn load_scene(input: Vec<u8>, _filename: String) -> Result<SceneData, JsValue> {
     scene_from_bytes(&input).map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
@@ -216,6 +220,7 @@ fn pack_project_scene(
         });
     let mut positions = Vec::with_capacity(total_vertices * 3);
     let mut indices = Vec::with_capacity(total_triangles * 3);
+    let runtime_ids = project.runtime_identify_ids();
     let objects = project
         .objects()
         .iter()
@@ -257,7 +262,7 @@ fn pack_project_scene(
                     .enable_support
                     .map(|enabled| enabled.0),
                 options: project.object_options(index),
-                instances: scene_instances(object),
+                instances: scene_instances(object, &runtime_ids[index]),
                 used_filaments: used_filaments(project, object),
                 mm_painted: object.volumes().iter().any(|volume| volume.is_mm_painted()),
                 is_cut: object.is_cut(),
@@ -290,12 +295,15 @@ fn pack_project_scene(
     }
 }
 
-pub(crate) fn scene_instances(object: &ProjectObject) -> Vec<SceneInstance> {
+pub(crate) fn scene_instances(object: &ProjectObject, runtime_ids: &[u32]) -> Vec<SceneInstance> {
     object
         .instances()
         .iter()
-        .map(|instance| SceneInstance {
+        .enumerate()
+        .map(|(index, instance)| SceneInstance {
             id: instance_identity(instance),
+            identify_id: instance.identify_id(),
+            runtime_identify_id: runtime_ids.get(index).copied().unwrap_or(0),
             printable: instance.printable(),
             auto_drop: instance.auto_drop(),
             matrix: column_major(instance.transform()),
@@ -349,6 +357,8 @@ fn model_scene(model: &Model) -> SceneData {
             }],
             instances: vec![SceneInstance {
                 id: [1, 0, 0],
+                identify_id: 0,
+                runtime_identify_id: 0,
                 printable: true,
                 auto_drop: true,
                 matrix: identity,

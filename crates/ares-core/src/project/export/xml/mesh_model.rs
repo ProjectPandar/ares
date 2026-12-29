@@ -33,43 +33,59 @@ pub(in crate::project::export) fn mesh_model(
     }
     out.push_str(" <resources>\n");
     for (id, prefix, part) in object.meshes() {
-        writeln!(out, "  <object id=\"{id}\" p:UUID=\"{prefix:08x}-81cb-4c03-9d28-80fed5dfa1dc\" type=\"model\">\n   <mesh>\n    <vertices>").unwrap();
-        for [x, y, z] in &part.mesh.vertices {
-            if part.mesh.use_f32_vertices {
-                writeln!(
-                    out,
-                    "     <vertex x=\"{}\" y=\"{}\" z=\"{}\"/>",
-                    f32_number(*x),
-                    f32_number(*y),
-                    f32_number(*z)
-                )
-                .unwrap();
-            } else {
-                writeln!(out, "     <vertex x=\"{x}\" y=\"{y}\" z=\"{z}\"/>").unwrap();
-            }
-        }
-        out.push_str("    </vertices>\n    <triangles>\n");
-        // bbs_3mf.cpp:7748-7797: each triangle carries its support, seam,
-        // colour and fuzzy skin painting codes, in upstream order
-        // (bbs_3mf.cpp:7763-7797).
-        for (index, [a, b, c]) in part.mesh.triangles.iter().enumerate() {
-            write!(out, "     <triangle v1=\"{a}\" v2=\"{b}\" v3=\"{c}\"").unwrap();
-            if let Some(codes) = part.mesh.paint_supports.triangle_as_string(index) {
-                write!(out, " paint_supports=\"{codes}\"").unwrap();
-            }
-            if let Some(codes) = part.mesh.paint_seam.triangle_as_string(index) {
-                write!(out, " paint_seam=\"{codes}\"").unwrap();
-            }
-            if let Some(codes) = part.mesh.paint_color.triangle_as_string(index) {
-                write!(out, " paint_color=\"{codes}\"").unwrap();
-            }
-            if let Some(codes) = part.mesh.paint_fuzzy_skin.triangle_as_string(index) {
-                write!(out, " paint_fuzzy_skin=\"{codes}\"").unwrap();
-            }
-            out.push_str("/>\n");
-        }
-        out.push_str("    </triangles>\n   </mesh>\n  </object>\n");
+        let uuid = format!("{prefix:08x}-81cb-4c03-9d28-80fed5dfa1dc");
+        write_mesh_object(&mut out, id, Some(&uuid), part);
     }
     out.push_str(" </resources>\n <build/>\n</model>\n");
     out
+}
+
+/// One `<object>` mesh resource; `production_uuid` is omitted on the
+/// non-production Generic 3MF model.
+pub(super) fn write_mesh_object(
+    out: &mut String,
+    id: u32,
+    production_uuid: Option<&str>,
+    part: &super::super::geometry::Part,
+) {
+    write!(out, "  <object id=\"{id}\"").unwrap();
+    if let Some(uuid) = production_uuid {
+        write!(out, " p:UUID=\"{uuid}\"").unwrap();
+    }
+    out.push_str(" type=\"model\">\n   <mesh>\n    <vertices>\n");
+    for [x, y, z] in &part.mesh.vertices {
+        if part.mesh.use_f32_vertices {
+            writeln!(
+                out,
+                "     <vertex x=\"{}\" y=\"{}\" z=\"{}\"/>",
+                f32_number(*x),
+                f32_number(*y),
+                f32_number(*z)
+            )
+            .unwrap();
+        } else {
+            writeln!(out, "     <vertex x=\"{x}\" y=\"{y}\" z=\"{z}\"/>").unwrap();
+        }
+    }
+    out.push_str("    </vertices>\n    <triangles>\n");
+    // bbs_3mf.cpp:7757-7806: each triangle carries its support, seam,
+    // colour and fuzzy skin painting codes, in upstream order
+    // (bbs_3mf.cpp:7772-7806).
+    for (index, [a, b, c]) in part.mesh.triangles.iter().enumerate() {
+        write!(out, "     <triangle v1=\"{a}\" v2=\"{b}\" v3=\"{c}\"").unwrap();
+        if let Some(codes) = part.mesh.paint_supports.triangle_as_string(index) {
+            write!(out, " paint_supports=\"{codes}\"").unwrap();
+        }
+        if let Some(codes) = part.mesh.paint_seam.triangle_as_string(index) {
+            write!(out, " paint_seam=\"{codes}\"").unwrap();
+        }
+        if let Some(codes) = part.mesh.paint_color.triangle_as_string(index) {
+            write!(out, " paint_color=\"{codes}\"").unwrap();
+        }
+        if let Some(codes) = part.mesh.paint_fuzzy_skin.triangle_as_string(index) {
+            write!(out, " paint_fuzzy_skin=\"{codes}\"").unwrap();
+        }
+        out.push_str("/>\n");
+    }
+    out.push_str("    </triangles>\n   </mesh>\n  </object>\n");
 }
