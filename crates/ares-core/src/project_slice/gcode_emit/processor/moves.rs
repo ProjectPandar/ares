@@ -7,6 +7,7 @@ mod commands;
 pub(super) mod dynamics;
 mod extrusion;
 pub(super) mod insert;
+mod mass;
 mod timing;
 pub(in crate::project_slice::gcode_emit::processor) use extrusion::move_type;
 pub(super) mod tags;
@@ -45,7 +46,14 @@ pub(super) struct RecordedMotion {
 pub(super) struct MoveRecorder<'a> {
     mode: RecordMode,
     mass_locator: Option<&'a super::super::object_mass::Locator<'a>>,
+    plate_mass: crate::gcode_processor::ObjectMass,
     masses: Vec<crate::gcode_processor::ObjectMass>,
+    body_masses: Vec<crate::gcode_processor::ObjectMass>,
+    support_masses: Vec<crate::gcode_processor::ObjectMass>,
+    x_offset: f64,
+    y_offset: f64,
+    belt_linear: Option<[[f64; 3]; 3]>,
+    mass_last: Option<super::super::object_mass::Hit>,
     filament_densities: &'a [crate::OrcaFloat],
     total_travel_distance: f32,
     moves: crate::gcode_processor::ChunkedMoves,
@@ -318,9 +326,22 @@ impl<'a> MoveRecorder<'a> {
                 vertex.gcode_id = map_line(vertex.gcode_id) + u32::from(marker);
             }
         }
+        self.plate_mass.finalize_layers();
+        for mass in &mut self.masses {
+            mass.finalize_layers();
+        }
+        for mass in &mut self.body_masses {
+            mass.finalize_layers();
+        }
+        for mass in &mut self.support_masses {
+            mass.finalize_layers();
+        }
         GCodeProcessorResult {
             moves: self.moves,
+            plate_mass: self.plate_mass,
             object_masses: self.masses,
+            body_masses: self.body_masses,
+            support_masses: self.support_masses,
             custom_gcode_per_print_z: self.custom_gcode_per_print_z,
             print_statistics: crate::PrintEstimatedStatistics::default(),
             spiral_vase_mode: self.spiral_vase_mode,
