@@ -1,5 +1,6 @@
 import { PlaterNozzleCountMethods } from "./platerNozzleCount.js";
 import type { CutArgs, CutEdit } from "./protocol.js";
+import type { FixModelResult, ObjectInfoResult, PlaterFixModelEdit } from "./fixModelProtocol.js";
 import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
@@ -49,6 +50,32 @@ export class PlaterSession extends PlaterNozzleCountMethods {
   /** The edited project as `loadScene` returns it, with every plate's `origin`. */
   async scene(): Promise<Scene> {
     return (await this.request({ kind: "platerScene", sessionId: this.sessionId })) as Scene;
+  }
+
+  /** Object/instance selection Fix Model (`GUI_ObjectList.cpp:6439-6444`). */
+  fixModel(objects: readonly number[], keepPainting = false): Promise<FixModelResult> {
+    return this.#fixModel({ mode: "objects", objects, keepPainting });
+  }
+  /** Part selection Fix Model on the chosen volumes of one object (0-based indices). */
+  fixModelVolumes(object: number, volumes: readonly number[], keepPainting = false): Promise<FixModelResult> {
+    return this.#fixModel({ mode: "volumes", object, volumes, keepPainting });
+  }
+  /** Plate menu Fix All (current plate) or Fix All Plates. */
+  fixAllModels(allPlates: boolean, keepPainting = false): Promise<FixModelResult> {
+    return this.#fixModel({ mode: "all", allPlates, keepPainting });
+  }
+  #fixModel(edit: PlaterFixModelEdit): Promise<FixModelResult> {
+    return this.request({ kind: "platerFixModel", sessionId: this.sessionId, edit }) as Promise<FixModelResult>;
+  }
+  /** `Plater::show_object_info` for one selected object/instance/volume. */
+  async objectInfo(object: number, instance: number, volume?: number): Promise<ObjectInfoResult> {
+    return (await this.request({
+      kind: "platerObjectInfo",
+      sessionId: this.sessionId,
+      object,
+      instance,
+      volume,
+    })) as ObjectInfoResult;
   }
 
   /** Auto-orients all or one selected object; pass `currentPlate` for Shift+Q scope. */

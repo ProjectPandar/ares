@@ -10,6 +10,9 @@ use ares_core::{
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
+mod health;
+pub(crate) use health::SceneHealth;
+
 #[derive(Serialize)]
 struct SceneMetadata<'a> {
     format: &'static str,
@@ -41,6 +44,8 @@ struct SceneObject<'a> {
     /// `ModelObject::is_cut`: valid cut information is attached.
     #[serde(rename = "isCut")]
     is_cut: bool,
+    #[serde(flatten)]
+    health: SceneHealth,
 }
 
 #[derive(Serialize)]
@@ -59,6 +64,8 @@ struct SceneVolume<'a> {
     index_count: usize,
     /// `ModelVolume::is_splittable` (Model.cpp:2703-2710).
     splittable: bool,
+    #[serde(flatten)]
+    health: SceneHealth,
 }
 
 #[derive(Serialize)]
@@ -244,6 +251,7 @@ fn pack_project_scene(
                             index_offset,
                             index_count: mesh.triangles().len() * 3,
                             splittable: volume.is_splittable(),
+                            health: SceneHealth::of(volume.mesh_health()),
                         }
                     })
                     .collect();
@@ -261,6 +269,7 @@ fn pack_project_scene(
                 used_filaments: used_filaments(project, object),
                 mm_painted: object.volumes().iter().any(|volume| volume.is_mm_painted()),
                 is_cut: object.is_cut(),
+                health: SceneHealth::of(object.mesh_health()),
             }
         })
         .collect();
@@ -346,6 +355,7 @@ fn model_scene(model: &Model) -> SceneData {
                 index_offset: 0,
                 index_count: vertex_count,
                 splittable: model.is_splittable(),
+                health: SceneHealth::none(),
             }],
             instances: vec![SceneInstance {
                 id: [1, 0, 0],
@@ -356,6 +366,7 @@ fn model_scene(model: &Model) -> SceneData {
             used_filaments: vec![1],
             mm_painted: false,
             is_cut: false,
+            health: SceneHealth::none(),
         }],
         plates: Vec::new(),
         settings: None,

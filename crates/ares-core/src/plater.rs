@@ -109,7 +109,9 @@ pub use plate_grouping::{PlateFilamentGrouping, PlateGrouping};
 pub(crate) use plate_list::volume_extruders;
 pub use plate_sequences::{LayerSequence, PlateSequences};
 pub use scale::ScaleEdit;
-pub use session::{PlaterPlate, PlaterSession, TowerMoveNotice};
+pub use session::{
+    FixModelFailure, FixModelReport, ObjectInfoReport, PlaterPlate, PlaterSession, TowerMoveNotice,
+};
 pub use slice::{PlaterSlice, slice_plater_plate, slice_plater_with_profiles};
 pub(crate) use slice_tower_fit::{cli_shrink_tower_bounds, fit_slice_wipe_tower};
 pub use snapshot::PlaterSnapshot;

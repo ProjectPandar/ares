@@ -190,13 +190,22 @@ fn mesh_stats(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> MeshStats {
         size,
         facets: triangles.len(),
         volume: crate::its_volume::its_volume(vertices, triangles.iter().copied()),
-        open_edges: neighbors
-            .iter()
-            .flat_map(|slots| slots.iter())
-            .filter(|slot| **slot < 0)
-            .count(),
+        open_edges: open_edges_from_neighbors(&neighbors),
         parts: count_patches(&neighbors),
     }
+}
+
+fn open_edges_from_neighbors(neighbors: &[[i32; 3]]) -> usize {
+    neighbors
+        .iter()
+        .flat_map(|slots| slots.iter())
+        .filter(|slot| **slot < 0)
+        .count()
+}
+
+/// `TriangleMesh.cpp:1575-1583` open edges for `mesh_health`.
+pub(crate) fn open_edges(triangles: &[[u32; 3]]) -> usize {
+    open_edges_from_neighbors(&face_neighbors(triangles))
 }
 
 /// Opposite-direction face neighbors per edge slot (`its_triangle_edge` order:

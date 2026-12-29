@@ -29,6 +29,7 @@ import init, {
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
 import { freeSnapshots, handlePlaterEdit, handlePlaterSnapshots, sessionFor } from "./platerEdit.js";
+import { handlePlaterFixModel } from "./platerFixModel.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
@@ -53,7 +54,6 @@ import {
 } from "./workerViewer.js";
 
 declare const self: DedicatedWorkerGlobalScope;
-
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
 const session = (id: number) => sessionFor(id, sessions);
@@ -208,6 +208,10 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(session(request.sessionId).plateTicks(request.plate)), []];
     case "platerEdit":
       return handlePlaterEdit(request, sessions, platerClipboard);
+    case "platerFixModel":
+      return [handlePlaterFixModel(request, session(request.sessionId)), []];
+    case "platerObjectInfo":
+      return [JSON.parse(session(request.sessionId).objectInfo(request.object, request.instance, request.volume)), []];
     case "platerTakeSnapshot":
     case "platerLoadSnapshot":
     case "platerDropSnapshots":

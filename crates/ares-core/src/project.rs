@@ -56,11 +56,13 @@ pub(crate) use domain::mixed_filament::{
 };
 pub(crate) use domain::stl_units::PlainInstance;
 pub use domain::{
-    CliModel, CliModelLoad, CliTransformTarget, ImportedStl, PlateMetadata, Point3d,
+    CliModel, CliModelLoad, CliTransformTarget, ImportedStl, MeshHealth, PlateMetadata, Point3d,
     PreciseSeamType, Project, ProjectInstance, ProjectMesh, ProjectModel, ProjectObject,
     ProjectVolume, ProjectVolumeType, StlUnit, apply_cli_transforms, pad_wipe_tower_positions,
 };
-pub(crate) use domain::{CliPlatePlacement, InstancePvs, ModelSnapshot, SelectedProfile};
+pub(crate) use domain::{
+    CliPlatePlacement, FixSelection, InstancePvs, ModelSnapshot, ProjectFix, SelectedProfile,
+};
 pub(crate) use domain::{compute_colum_count, plate_dimensions, plate_origin_at};
 pub use export::{
     AssembleExportRequest, CliAssembleExportRequest, CliSavedSlicedProject, CliUnsliced3mf,

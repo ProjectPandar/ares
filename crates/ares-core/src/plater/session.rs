@@ -10,6 +10,10 @@ use crate::{Project, SliceError, Transform3d};
 
 mod auto_orient;
 mod edit_state;
+mod fix_model;
+mod object_info;
+pub use fix_model::{FixModelFailure, FixModelReport};
+pub use object_info::ObjectInfoReport;
 mod import;
 mod plates;
 mod transform;

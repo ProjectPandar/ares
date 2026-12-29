@@ -22,6 +22,7 @@ import type { ExtruderSwitchRequest } from "./extruderSwitch.js";
 import type { NozzleCountRequest } from "./nozzleCount.js";
 import type { PlaterProjectOptionRequest } from "./purgeMode.js";
 import type { PlaterAlignEdit } from "./alignProtocol.js";
+import type { PlaterFixModelRequest } from "./fixModelProtocol.js";
 type Vec3 = [number, number, number];
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
@@ -277,6 +278,7 @@ export type WorkerRequest =
       edit: PlaterEdit;
       globalOverrides?: Record<string, string | string[]>;
     }
+  | PlaterFixModelRequest
   | {
       id: number;
       kind: "platerLayerHeightProfile";

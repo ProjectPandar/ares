@@ -78,7 +78,8 @@ impl MeshGeometry {
             vertices,
             triangles,
             face_properties,
-            repair_statistics: self.repair_statistics.clone(),
+            // `TriangleMesh(std::move(result))` (MeshRepair.cpp:1218) has fresh stats.
+            repair_statistics: MeshStatistics::default(),
             convex_hull: OnceLock::new(),
             pre_center_hull: None,
             raw_vertices: self.raw_vertices.clone(),

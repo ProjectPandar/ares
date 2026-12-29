@@ -69,6 +69,16 @@ export interface SceneVolume {
   splittable: boolean;
   /** The Color Painting's timestamp: 0 unpainted as loaded, and a new value each time the painting changes. */
   paintTimestamp: number;
+  /** `TriangleMeshStats::open_edges` (non-manifold edges). */
+  openEdges: number;
+  /** Sum of `TriangleMeshStats::repaired_errors` counters (saved/imported diagnostics). */
+  repairedErrors: number;
+  /** `get_warning_icon_name`: `obj_warning` icon shown. */
+  warning: boolean;
+  /** `get_mesh_errors_info` icon tooltip, exact 2.5.5 text. */
+  warningTooltip: string;
+  /** `get_mesh_errors_info(sidebar_info)` text inside `<Error>`. */
+  infoErrors: string;
 }
 
 export interface SceneInstance {
@@ -94,6 +104,12 @@ export interface SceneObject {
   mmPainted: boolean;
   /** `ModelObject::is_cut`: valid cut information is attached. */
   isCut?: boolean;
+  /** Object-level `get_object_stl_stats` health (all volumes summed). */
+  openEdges: number;
+  repairedErrors: number;
+  warning: boolean;
+  warningTooltip: string;
+  infoErrors: string;
 }
 
 export interface ScenePlate {

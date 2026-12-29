@@ -1,0 +1,23 @@
+import type { PlaterSession } from "./wasm/ares_wasm.js";
+import type { FixModelResult, PlaterFixModelEdit } from "./fixModelProtocol.js";
+import type { WorkerRequest } from "./protocol.js";
+import { dropPlateViewers } from "./workerViewer.js";
+
+/** Applies one Fix Model request and returns its report plus the plater layout. */
+export function handlePlaterFixModel(
+  request: Extract<WorkerRequest, { kind: "platerFixModel" }>,
+  session: PlaterSession,
+): FixModelResult {
+  const edit: PlaterFixModelEdit = request.edit;
+  const outcome =
+    edit.mode === "objects"
+      ? session.fixModel(Uint32Array.from(edit.objects), edit.keepPainting)
+      : edit.mode === "volumes"
+        ? session.fixModelVolumes(edit.object, Uint32Array.from(edit.volumes), edit.keepPainting)
+        : session.fixAll(edit.allPlates, edit.keepPainting);
+  dropPlateViewers(request.sessionId);
+  return {
+    outcome: JSON.parse(outcome) as FixModelResult["outcome"],
+    layout: JSON.parse(session.layout()) as FixModelResult["layout"],
+  };
+}
