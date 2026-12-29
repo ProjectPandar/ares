@@ -111,10 +111,8 @@ pub(super) fn run(session: &mut Session<'_>, is_global: bool, layer_height: f64)
         )]);
     }
 
-    if is_global && session.boolean("enable_support") {
-        if !session.boolean("detect_overhang_wall") {
-            session.apply_pairs(vec![PairFactory::bool("detect_overhang_wall", true)]);
-        }
+    if is_global && session.boolean("enable_support") && !session.boolean("detect_overhang_wall") {
+        session.apply_pairs(vec![PairFactory::bool("detect_overhang_wall", true)]);
     }
 
     if session.boolean("enable_support") {
