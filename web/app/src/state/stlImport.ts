@@ -35,6 +35,7 @@ export async function importStlFiles(picked: File[], choices: StlImportOptions) 
       currentPlate: 0,
       arrange: null,
       arrangeError: undefined,
+      plateTicksError: undefined,
       plateSlices: {},
       plateErrors: {},
       typedSettings: null,
