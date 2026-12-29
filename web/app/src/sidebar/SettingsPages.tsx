@@ -230,6 +230,7 @@ export function SettingsPages({
   focusKey,
   focusToken,
   ruleKind,
+  ruleWriter: explicitRuleWriter,
 }: {
   pages: LayoutPage[];
   context: RowContext | null;
@@ -242,6 +243,8 @@ export function SettingsPages({
   focusToken?: number;
   /** Evaluate the core field rules for this settings kind. */
   ruleKind?: RuleKind;
+  /** Applies the core's rule corrections to this tab's target (process overrides by default). */
+  ruleWriter?: RuleChangeWriter;
 }) {
   const defs = useApp((state) => state.configDefs);
   const mode = useApp((state) => state.mode);
