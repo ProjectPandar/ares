@@ -58,7 +58,7 @@ let
           target_link_libraries(opencv_world INTERFACE opencv_core opencv_imgproc opencv_imgcodecs)
         endif()
         find_package(EXPAT REQUIRED MODULE)
-        add_executable(triangle-paint ${./triangle-paint.cpp})
+        add_executable(triangle-paint "''${CMAKE_SOURCE_DIR}/triangle-paint.cpp")
         target_compile_features(triangle-paint PRIVATE cxx_std_17)
         target_include_directories(triangle-paint PRIVATE
           "''${CMAKE_SOURCE_DIR}/src" "''${CMAKE_SOURCE_DIR}/deps_src")
@@ -77,7 +77,10 @@ pkgs.orca-slicer.overrideAttrs (old: {
   prePatch = ''
     substituteInPlace src/libslic3r/Feature/FuzzySkin/FuzzySkin.cpp --replace-fail 'libnoise/' 'noise/'
   '';
-  postPatch = "";
+  postPatch = ''
+    cp ${./triangle-paint.cpp} triangle-paint.cpp
+    ${python}/bin/python3 ${./triangle-paint-cut.py} src/slic3r/GUI/Gizmos/GLGizmoPainterBase.cpp triangle-paint-extracted.inc
+  '';
   buildInputs = (builtins.filter
     (p: !(builtins.elem (pkgs.lib.getName p) [ "cgal" "opencascade-occt" "expat" ]))
     old.buildInputs) ++ [ pkgs.cgal pkgs.opencascade-occt expat pkgs.assimp pkgs.libdatachannel slvs python ];
