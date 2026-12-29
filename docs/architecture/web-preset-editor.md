@@ -69,3 +69,20 @@ OrcaSlicer v2.5.5 (`Preset.cpp:4185-4270` `deep_diff`, `:4273-4288`
 - Reference probe definitions cut `PresetNameStatus` (`SavePresetDialog.hpp:33`),
   `PresetBundle::ORCA_*` (`PresetBundle.cpp:394-395`) and `check_preset_name`
   (`SavePresetDialog.cpp:202-293`) from the pinned sources.
+
+## Review corrections (2.5.5)
+
+- An imported bundle keeps its sibling profiles when a preset is overwritten or deleted;
+  imported presets become ordinary user presets, so an overwrite is persisted as the saved user
+  copy and a deletion rewrites the stored bundle file (and IndexedDB) instead of returning after
+  a reload or vendor change (`PresetBundle.cpp:1450-1549`, `Preset.cpp:3496-3650`).
+- Only the saved or deleted preset's filament draft is dropped; saving a process keeps other
+  filament drafts (`Tab.cpp:7233-7267`, `Panel.cpp` preset switch rules stay for the unsaved
+  changes slice).
+- System scope is the vendor collection, not the imported `from` field
+  (`PresetBundle.cpp:8324`); name-check compatibility and alias visibility use the active printer,
+  process and installed filament list (`Preset.cpp:3891-3906`).
+- The Save preset dialog starts with `<name> - Copy` for a system preset and the own name for a
+  user preset, shows User Preset / Preset Inside Project radio buttons and puts Detach from
+  parent (with the parent below) under Developer mode (`SavePresetDialog.cpp:60-196`).
+- The filament temperature warning dismissal is page session state; core keeps no static state.
