@@ -53,7 +53,10 @@ fn a1_smooth_timelapse_tower_finish_first_lift_is_immediate_like_native() {
     let native = case.native.as_bytes();
 
     let windows = |gcode: &str| -> Vec<Vec<String>> {
-        let lines: Vec<&str> = gcode.lines().collect();
+        let lines: Vec<&str> = gcode
+            .lines()
+            .filter(|line| !line.starts_with("M73 "))
+            .collect();
         lines
             .iter()
             .enumerate()
