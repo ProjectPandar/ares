@@ -1,28 +1,17 @@
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use ares_core::config_rules::{ConfigRuleCallKind, ConfigRuleOutcome};
 use ares_core::{DynamicPrintConfig, print_fff_rules};
 use serde_json::{Value, json};
 
-use crate::cases::Case;
-use crate::tokens::mode_token;
+use super::cases::Case;
+use super::tokens::mode_token;
 
 const CHUNK: usize = 500;
-
-pub fn find_probe() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("ARES_CONFIG_RULES_PROBE")
-        && !path.is_empty()
-    {
-        return Some(PathBuf::from(path));
-    }
-    let candidate =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/config-rules-probe/config-probe");
-    candidate.exists().then_some(candidate)
-}
 
 fn page_token(page: ares_core::config_rules::ConfigRulePage) -> &'static str {
     use ares_core::config_rules::ConfigRulePage as P;
