@@ -1,6 +1,6 @@
 use ares_core::{
     CutConnectorEntry, CutDowel, CutDowelShape, CutFrame, CutGroove, CutOrientedConnector,
-    CutPlacement, CutPlug, CutSnap,
+    CutPlacement, CutPlaneCutLine, CutPlaneDragMove, CutPlaneDragRotate, CutPlug, CutSnap,
 };
 use serde::Deserialize;
 use serde_json::value::RawValue;
@@ -224,6 +224,81 @@ impl PlaterSession {
     #[wasm_bindgen(js_name = cutPlaneClose)]
     pub fn cut_plane_close(&mut self) {
         self.session.cut_plane_close();
+    }
+
+    #[wasm_bindgen(js_name = cutPlaneFlip)]
+    pub fn cut_plane_flip(&mut self) -> Result<String, JsValue> {
+        let state = self.session.cut_plane_flip().map_err(js_error)?;
+        cut_plane_json(&state)
+    }
+
+    #[wasm_bindgen(js_name = cutPlaneShift)]
+    pub fn cut_plane_shift(&mut self, delta: f64) -> Result<String, JsValue> {
+        let state = self.session.cut_plane_shift(delta).map_err(js_error)?;
+        cut_plane_json(&state)
+    }
+
+    #[wasm_bindgen(js_name = cutPlaneDragMove)]
+    pub fn cut_plane_drag_move(&mut self, request: &str) -> Result<String, JsValue> {
+        let request: CutPlaneDragMove = serde_json::from_str(request).map_err(js_error)?;
+        let state = self
+            .session
+            .cut_plane_drag_move(request)
+            .map_err(js_error)?;
+        cut_plane_json(&state)
+    }
+
+    #[wasm_bindgen(js_name = cutPlaneDragRotate)]
+    pub fn cut_plane_drag_rotate(&mut self, request: &str) -> Result<String, JsValue> {
+        let request: CutPlaneDragRotate = serde_json::from_str(request).map_err(js_error)?;
+        let state = self
+            .session
+            .cut_plane_drag_rotate(request)
+            .map_err(js_error)?;
+        cut_plane_json(&state)
+    }
+
+    #[wasm_bindgen(js_name = cutPlaneCutLine)]
+    pub fn cut_plane_cut_line(&mut self, request: &str) -> Result<bool, JsValue> {
+        let request: CutPlaneCutLine = serde_json::from_str(request).map_err(js_error)?;
+        self.session.cut_plane_cut_line(request).map_err(js_error)
+    }
+
+    #[wasm_bindgen(js_name = cutPlaneConnectors)]
+    pub fn cut_plane_connectors(&self) -> Result<String, JsValue> {
+        let connectors = self.session.cut_plane_connectors().map_err(js_error)?;
+        serde_json::to_string(&connectors).map_err(js_error)
+    }
+
+    #[wasm_bindgen(js_name = cutConnectorAdd)]
+    pub fn cut_connector_add(&mut self, position: &str) -> Result<(), JsValue> {
+        let position: [f64; 3] = serde_json::from_str(position).map_err(js_error)?;
+        self.session
+            .cut_connector_add(position)
+            .map(|_| ())
+            .map_err(js_error)
+    }
+
+    #[wasm_bindgen(js_name = cutConnectorMove)]
+    pub fn cut_connector_move(&mut self, index: usize, position: &str) -> Result<(), JsValue> {
+        let position: [f64; 3] = serde_json::from_str(position).map_err(js_error)?;
+        self.session
+            .cut_connector_move(index, position)
+            .map(|_| ())
+            .map_err(js_error)
+    }
+
+    #[wasm_bindgen(js_name = cutConnectorRemove)]
+    pub fn cut_connector_remove(&mut self, index: usize) -> Result<(), JsValue> {
+        self.session
+            .cut_connector_remove(index)
+            .map(|_| ())
+            .map_err(js_error)
+    }
+
+    #[wasm_bindgen(js_name = cutConnectorClear)]
+    pub fn cut_connector_clear(&mut self) -> Result<(), JsValue> {
+        self.session.cut_connector_clear().map_err(js_error)
     }
 
     pub fn cut(

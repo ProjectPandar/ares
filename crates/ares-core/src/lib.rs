@@ -114,16 +114,16 @@ pub use options::{
 pub use plater::{
     ArrangeScope, ArrangeSettings, Clipboard, CoordinateType, CutConnectorEntry, CutDowel,
     CutDowelShape, CutFrame, CutGroove, CutOneSidedConnector, CutOrientedConnector, CutPlacement,
-    CutPlacementChoice, CutPlaneState, CutPlug, CutPlugShape, CutPlugStyle, CutSnap,
-    ExtruderSwitchTag, FilamentSlot, FilamentSlotEdit, FilamentSlots, FilamentTarget, FlushData,
-    FlushNozzle, FlushingVolumes, InstanceFrame, LayOnFacePlane, LayerHeightProfileEdit,
-    LayerSequence, LayerSliderMode, NozzleCountDialog, NozzleCountPrinter, NozzleCountRow,
-    NozzleCountState, PaintTool, PaintedFacets, PlateFilamentGrouping, PlateGrouping,
-    PlateSequences, PlateSpiralMode, PlateSpiralModeChoice, PlaterEdits, PlaterPlate,
-    PlaterSession, PlaterSlice, PlaterSnapshot, PositionEdit, ProcessExtruderSwitch,
-    PurgeModePrinter, PurgeModeState, ScaleEdit, SlotPalette, SpiralVaseNotice, StlFile,
-    StlImportOptions, lay_on_face_planes, lay_on_face_rotation, recalculate_flushing_volumes,
-    slice_plater_plate, slice_plater_with_profiles,
+    CutPlacementChoice, CutPlaneCutLine, CutPlaneDragMove, CutPlaneDragRotate, CutPlaneState,
+    CutPlug, CutPlugShape, CutPlugStyle, CutSnap, ExtruderSwitchTag, FilamentSlot,
+    FilamentSlotEdit, FilamentSlots, FilamentTarget, FlushData, FlushNozzle, FlushingVolumes,
+    InstanceFrame, LayOnFacePlane, LayerHeightProfileEdit, LayerSequence, LayerSliderMode,
+    NozzleCountDialog, NozzleCountPrinter, NozzleCountRow, NozzleCountState, PaintTool,
+    PaintedFacets, PlateFilamentGrouping, PlateGrouping, PlateSequences, PlateSpiralMode,
+    PlateSpiralModeChoice, PlaterEdits, PlaterPlate, PlaterSession, PlaterSlice, PlaterSnapshot,
+    PositionEdit, ProcessExtruderSwitch, PurgeModePrinter, PurgeModeState, ScaleEdit, SlotPalette,
+    SpiralVaseNotice, StlFile, StlImportOptions, lay_on_face_planes, lay_on_face_rotation,
+    recalculate_flushing_volumes, slice_plater_plate, slice_plater_with_profiles,
 };
 pub use print::validate::{validate_print, validate_project_plate, validate_stl};
 pub use print::warnings::{
@@ -196,7 +196,8 @@ pub use project::pretty_json_with_nlohmann_floats;
 pub use project::{
     AmfLoadError, AssembleExportRequest, CliAssembleExportRequest, CliModel, CliModelLoad,
     CliSavedSlicedProject, CliTransformTarget, CliUnsliced3mf, ConfigSubstitution, CustomGCodeInfo,
-    CustomGCodeMode, ImportedStl, LayerConfigRange, LoadStrategy, PlateMetadata, Point3d, Project,
+    CustomGCodeMode, CutConnector, CutConnectorAttributes, CutConnectorShape, CutConnectorStyle,
+    CutConnectorType, ImportedStl, LayerConfigRange, LoadStrategy, PlateMetadata, Point3d, Project,
     ProjectInstance, ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType,
     SavedPrinterIdentity, SavedSlicedReplacement, SavedStlExportOptions, SettingsArrange,
     StlArrangeOptions, StlExport, StlUnit, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo,

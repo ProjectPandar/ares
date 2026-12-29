@@ -103,7 +103,7 @@ export class Viewport {
     this.#scene.add(hemisphere, key, fill, this.#models, this.#bed);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
-    this.cutPlane = new CutPlaneOverlay(this.#scene, container, () => this.render());
+    this.cutPlane = new CutPlaneOverlay(this.#scene, this.#camera, container, () => this.render());
     this.#flatten = new FlattenPlanes(this.#scene, this.#camera, () => this.render());
     this.#resize = new ResizeObserver(() => this.#fitCanvas());
     this.#resize.observe(container);

@@ -1,5 +1,13 @@
 import { PlaterNozzleCountMethods } from "./platerNozzleCount.js";
-import type { CutArgs, CutEdit, CutPlaneRequest, CutPlaneResponse, CutPlaneState } from "./protocol.js";
+import type {
+  CutArgs,
+  CutEdit,
+  CutPlaneCutLine,
+  CutPlaneDragMove,
+  CutPlaneDragRotate,
+  CutPlaneRequest,
+  CutPlaneResponse,
+} from "./protocol.js";
 import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
@@ -78,28 +86,64 @@ export class PlaterSession extends PlaterNozzleCountMethods {
     return this.edit({ op: "cut", object, instance, plane, result } as CutEdit);
   }
 
-  async cutPlaneOpen(object: number, instance: number): Promise<CutPlaneState | null> {
-    return (await this.#cutPlane({ op: "open", object, instance })).state;
+  cutPlaneOpen(object: number, instance: number): Promise<CutPlaneResponse> {
+    return this.#cutPlane({ op: "open", object, instance });
   }
 
-  async cutPlane(): Promise<CutPlaneState | null> {
-    return (await this.#cutPlane({ op: "state" })).state;
+  cutPlane(): Promise<CutPlaneResponse> {
+    return this.#cutPlane({ op: "state" });
   }
 
-  async cutPlaneSetCenter(center: [number, number, number]): Promise<CutPlaneState | null> {
-    return (await this.#cutPlane({ op: "setCenter", center })).state;
+  cutPlaneSetCenter(center: [number, number, number]): Promise<CutPlaneResponse> {
+    return this.#cutPlane({ op: "setCenter", center });
   }
 
-  async cutPlaneSetRotation(degrees: [number, number, number]): Promise<CutPlaneState | null> {
-    return (await this.#cutPlane({ op: "setRotation", degrees })).state;
+  cutPlaneSetRotation(degrees: [number, number, number]): Promise<CutPlaneResponse> {
+    return this.#cutPlane({ op: "setRotation", degrees });
   }
 
-  async cutPlaneReset(): Promise<CutPlaneState | null> {
-    return (await this.#cutPlane({ op: "reset" })).state;
+  cutPlaneReset(): Promise<CutPlaneResponse> {
+    return this.#cutPlane({ op: "reset" });
   }
 
   async cutPlaneClose(): Promise<void> {
     await this.#cutPlane({ op: "close" });
+  }
+
+  cutPlaneFlip(): Promise<CutPlaneResponse> {
+    return this.#cutPlane({ op: "flip" });
+  }
+
+  cutPlaneShift(delta: number): Promise<CutPlaneResponse> {
+    return this.#cutPlane({ op: "shift", delta });
+  }
+
+  cutPlaneDragMove(request: CutPlaneDragMove): Promise<CutPlaneResponse> {
+    return this.#cutPlane({ op: "dragMove", request });
+  }
+
+  cutPlaneDragRotate(request: CutPlaneDragRotate): Promise<CutPlaneResponse> {
+    return this.#cutPlane({ op: "dragRotate", request });
+  }
+
+  cutPlaneCutLine(request: CutPlaneCutLine): Promise<CutPlaneResponse> {
+    return this.#cutPlane({ op: "cutLine", request });
+  }
+
+  cutConnectorAdd(position: [number, number, number]): Promise<CutPlaneResponse> {
+    return this.#cutPlane({ op: "connectorAdd", position });
+  }
+
+  cutConnectorMove(index: number, position: [number, number, number]): Promise<CutPlaneResponse> {
+    return this.#cutPlane({ op: "connectorMove", index, position });
+  }
+
+  cutConnectorRemove(index: number): Promise<CutPlaneResponse> {
+    return this.#cutPlane({ op: "connectorRemove", index });
+  }
+
+  cutConnectorClear(): Promise<CutPlaneResponse> {
+    return this.#cutPlane({ op: "connectorClear" });
   }
 
   async #cutPlane(operation: CutPlaneRequest["operation"]): Promise<CutPlaneResponse> {

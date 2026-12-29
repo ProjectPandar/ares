@@ -1,7 +1,8 @@
 import type { CutPlacement } from "@ares-slicer/wasm";
-import { useEffect, useId, useState } from "react";
+import { useId, useLayoutEffect, useState } from "react";
 import { cutFrame, useCutPlane } from "../state/cutPlane";
 import { cutObject, cutObjectToParts } from "../state/cutOps";
+import { leaveGizmo } from "../state/undoRedo";
 import "./cutPanel.css";
 
 function SideControls({
@@ -87,10 +88,11 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
   const [keepAsParts, setKeepAsParts] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     openPlane(object, instance).catch((failure: Error) => setError(failure.message));
     return () => {
       void closePlane();
+      void leaveGizmo("Cut gizmo editing");
     };
   }, [object, instance, openPlane, closePlane]);
   const edit = (action: () => Promise<void>) => {

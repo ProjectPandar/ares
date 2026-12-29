@@ -1,6 +1,11 @@
 mod archive;
 mod brim_ear_points;
+mod cut_connector;
 mod cut_information;
+pub use cut_connector::{
+    CutConnector, CutConnectorAttributes, CutConnectorShape, CutConnectorStyle, CutConnectorType,
+};
+pub(crate) use cut_connector::{column_major, rotation_transform};
 pub(crate) use cut_information::CutIdentityUpdate;
 
 mod domain;

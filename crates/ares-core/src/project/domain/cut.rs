@@ -268,9 +268,12 @@ impl ProjectObject {
                 ];
                 let ids = (object_id, label);
                 return match connectors {
-                    CutConnectors::Horizontal(entries, _) => {
-                        self.cut_connectors(selected, halves, (entries, offset, from_cut), ids)
-                    }
+                    CutConnectors::Horizontal(entries, _) => self.cut_with_connector_entries(
+                        selected,
+                        halves,
+                        (entries, offset, from_cut),
+                        ids,
+                    ),
                     CutConnectors::Oriented(entries) => self.cut_oriented_connectors(
                         selected,
                         halves,
@@ -337,7 +340,7 @@ impl ProjectObject {
         Ok(halves)
     }
 
-    fn cut_connectors(
+    fn cut_with_connector_entries(
         &self,
         selected: &ProjectInstance,
         halves: [CutPart; 2],

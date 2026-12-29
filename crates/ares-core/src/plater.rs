@@ -31,8 +31,8 @@ pub use custom_gcodes::LayerSliderMode;
 mod cut;
 pub use cut::{
     CutConnectorEntry, CutDowel, CutDowelShape, CutFrame, CutGroove, CutOneSidedConnector,
-    CutOrientedConnector, CutPlacement, CutPlacementChoice, CutPlaneState, CutPlug, CutPlugShape,
-    CutPlugStyle, CutSnap,
+    CutOrientedConnector, CutPlacement, CutPlacementChoice, CutPlaneCutLine, CutPlaneDragMove,
+    CutPlaneDragRotate, CutPlaneState, CutPlug, CutPlugShape, CutPlugStyle, CutSnap,
 };
 pub(crate) use cut::{CutConnectors, CutOutput, CutPlane, CutPlaneEdit};
 mod delete_object;
