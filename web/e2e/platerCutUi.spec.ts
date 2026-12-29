@@ -227,27 +227,17 @@ test("Cut plane position, rotation and visible plane follow the frame", async ({
   expect(initial.planeRadius).toBeGreaterThan(0);
   const initialZ = initial.center[2];
 
+  await expect(panel.getByLabel("Cut rotation X", { exact: true })).toHaveCount(0);
+  await expect(panel.getByLabel("Cut position X", { exact: true })).toHaveCount(0);
+  await expect(panel.getByText("Size", { exact: true })).toBeVisible();
   await panel.getByLabel("Cut position", { exact: true }).fill(String(initialZ + 1));
   await expect.poll(async () => (await plane())?.center[2]).toBe(initialZ + 1);
-  await panel.getByLabel("Cut rotation X", { exact: true }).fill("30");
-  await expect.poll(async () => Math.round((await plane())?.rotationDegrees[0] ?? 0)).toBe(30);
-  const rotated = (await plane())!;
-  expect(rotated.rotation).not.toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
-  expect(Math.hypot(rotated.rotation[6], rotated.rotation[7], rotated.rotation[8])).toBeCloseTo(1, 6);
-
   await panel.getByRole("button", { name: "Reset cutting plane", exact: true }).click();
-  await expect.poll(async () => (await plane())?.rotationDegrees[0]).toBe(0);
+  await expect.poll(async () => (await plane())?.center[2]).toBe(initial.center[2]);
   const reset = (await plane())!;
-  expect(reset.center).toEqual(initial.center);
   expect(reset.rotation).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
-
-  await page.keyboard.press("ControlOrMeta+z");
-  await expect.poll(async () => Math.round((await plane())?.rotationDegrees[0] ?? 0)).toBe(30);
-  await page.keyboard.press("ControlOrMeta+y");
-  await expect.poll(async () => Math.round((await plane())?.rotationDegrees[0] ?? 0)).toBe(0);
-
-  await panel.getByLabel("Cut rotation X", { exact: true }).fill("20");
-  await expect.poll(async () => Math.round((await plane())?.rotationDegrees[0] ?? 0)).toBe(20);
+  await panel.getByLabel("Cut position", { exact: true }).fill(String(initialZ + 1));
+  await expect.poll(async () => (await plane())?.center[2]).toBe(initialZ + 1);
   await panel.getByRole("button", { name: "Perform cut", exact: true }).click();
   await expect(cutPanel(page)).toHaveCount(0);
   await expect(page.locator("[data-cut-plane]")).toHaveCount(0);
@@ -312,16 +302,13 @@ test("Cut plane grabbers drag, flip, Shift cut line and leave collapses rows", a
 
   // Leaving the tool collapses the consecutive GizmoAction rows into the first one.
   const beforeEdits = (await plane())!.center;
-  await panel.getByLabel("Cut position X", { exact: true }).fill(String(beforeEdits[0] + 1));
-  await expect.poll(async () => (await plane())!.center[0]).toBeCloseTo(beforeEdits[0] + 1, 6);
-  await panel.getByLabel("Cut rotation Z", { exact: true }).fill("15");
-  await expect.poll(async () => Math.round((await plane())!.rotationDegrees[2])).toBe(15);
+  await panel.getByLabel("Cut position", { exact: true }).fill(String(beforeEdits[2] + 1));
+  await expect.poll(async () => (await plane())!.center[2]).toBeCloseTo(beforeEdits[2] + 1, 6);
   await panel.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(cutPanel(page)).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+z");
   await expect(cutPanel(page)).toBeVisible();
-  await expect.poll(async () => (await plane())!.center[0]).toBeCloseTo(beforeEdits[0], 6);
-  await expect.poll(async () => Math.round((await plane())!.rotationDegrees[2])).toBe(0);
+  await expect.poll(async () => (await plane())!.center[2]).toBeCloseTo(beforeEdits[2], 6);
 });
 
 test("Shift click, move and click cuts the line too", async ({ page }) => {
