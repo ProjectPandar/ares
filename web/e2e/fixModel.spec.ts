@@ -10,6 +10,7 @@ const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/fix-model/", import.meta.url));
 const DAMAGED = "tests/parity/fix-model/damaged-open.3mf";
 const TWO_PLATES = "tests/parity/fix-model/two-plates-open.3mf";
+const PAINTED = "tests/parity/fix-model/damaged-painted.3mf";
 const ctrl = "ControlOrMeta";
 
 const rows = (page: Page) => page.getByTestId("object-list").getByRole("treeitem");
@@ -87,7 +88,7 @@ test("plate menu Fix All / Fix All Plates and multi-selection Fix Model", async 
   await expect(fixAllPlates).toBeEnabled();
   await fixAllPlates.click();
   await expect(page.getByTestId("fix-model-notice")).toContainText(
-    /The following model object has been repaired:|model object needed no repair|model objects needed no repair/,
+    /The following model objects? (?:has|have) been repaired:|model objects? needed no repair/,
   );
   await page.screenshot({ path: `${artifacts}plate-fix-all.png` });
 
@@ -103,10 +104,52 @@ test("plate menu Fix All / Fix All Plates and multi-selection Fix Model", async 
   await expect(fix).toBeEnabled();
   await fix.click();
   await expect(page.getByTestId("fix-model-notice")).toContainText(
-    /The following model object has been repaired:|model object needed no repair|model objects needed no repair/,
+    /The following model objects? (?:has|have) been repaired:|model objects? needed no repair/,
   );
   writeFileSync(
     `${artifacts}result.json`,
     `${JSON.stringify({ fixture: TWO_PLATES, edits: ["plate menu Fix All Plates", "multi-selection Fix Model"] }, null, 2)}\n`,
+  );
+});
+
+test("keep_painting stored value controls whether Fix Model drops painting", async ({ page }) => {
+  test.setTimeout(300_000);
+  await load(page, PAINTED);
+  const fix = async () => {
+    const row = rows(page).filter({ hasText: "cube10.stl" }).first();
+    await row.click({ button: "right" });
+    const menu = page.getByRole("menu", { name: "Object menu" });
+    await menu.getByRole("menuitem", { name: "Fix Model", exact: true }).click();
+  };
+  await fix();
+  await expect(page.getByTestId("fix-model-notice").first()).toContainText(
+    "Custom supports and color painting were removed before repairing.",
+  );
+  await page.evaluate(() => {
+    const record = JSON.parse(localStorage.getItem("ares.config") ?? "null") ?? {
+      version: 1,
+      theme: "dark",
+      mode: "simple",
+      gcodeWindow: true,
+      installedPrinters: {},
+      printer: null,
+      printers: {},
+      installedFilaments: [],
+      nozzleVolumeTypes: {},
+      preferredFilamentMapMode: "Auto For Flush",
+    };
+    record.keepPainting = true;
+    localStorage.setItem("ares.config", JSON.stringify(record));
+  });
+  await page.reload();
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}${PAINTED}`);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await fix();
+  await expect(page.getByTestId("fix-model-notice").first()).toContainText(
+    "The following model object has been repaired:",
+  );
+  await expect(page.getByTestId("fix-model-notice")).not.toContainText(
+    "Custom supports and color painting were removed before repairing.",
   );
 });

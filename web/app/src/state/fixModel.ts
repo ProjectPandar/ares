@@ -1,5 +1,6 @@
 import type { PlaterLayout } from "@ares-slicer/wasm";
 import { applyRefreshed } from "./platerOps";
+import { keepPaintingAfterMeshChange } from "./persistence";
 import { takeSnapshot, discardSnapshot } from "./undoRedo";
 import { useApp, type FixModelNotice } from "./store";
 
@@ -21,10 +22,11 @@ function busy(): boolean {
  * message blocks and the painting-removed notice. `keepPainting` is the app-config preference
  * (`keep_painting`, default false).
  */
-export async function fixModel(target: FixModelTarget, keepPainting = false) {
+export async function fixModel(target: FixModelTarget) {
   if (busy()) return;
   const { plater, currentPlate } = useApp.getState();
   if (!plater) return;
+  const keepPainting = keepPaintingAfterMeshChange();
   takeSnapshot("Repairing model object");
   try {
     let result;
