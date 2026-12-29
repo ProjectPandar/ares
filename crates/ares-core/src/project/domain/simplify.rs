@@ -1,8 +1,9 @@
 //! `GLGizmoSimplify::apply_simplify` model changes: replace one volume's mesh with the collapse
-//! result. Painting is cleared on every volume when `keep_painting` is off, or saved on the
-//! worked volume and restored onto its new mesh with the shared `restore_painting` remap when on.
+//! result. Painting is cleared on every volume when `keep_painting` is off. When on, the worked
+//! model part's non-empty mesh painting is saved and restored onto its new mesh; a non-model part
+//! or empty mesh saves nothing, so `restore_painting(nullopt)` leaves the new mesh unpainted.
 
-use super::{Point3d, Project, ProjectMesh, ProjectVolume};
+use super::{Point3d, Project, ProjectMesh, ProjectVolume, ProjectVolumeType};
 use crate::SliceError;
 use crate::project::facets_annotation::{FacetsAnnotation, remap_painting};
 
@@ -18,11 +19,13 @@ struct SavedPainting {
 impl Project {
     /// Replaces volume `volume` of object `object` with the given f32 mesh. When `keep_painting`
     /// is off, all support, seam, colour and fuzzy-skin painting of the object's volumes is
-    /// cleared; returns whether any painting was removed. When on, the worked volume's painting
-    /// is saved before the mesh change and restored after it, matching
-    /// `GLGizmoSimplify.cpp:562-571` (`ModelVolume::save_painting` / `restore_painting`). The
-    /// volume's transform, name, settings, cut data and source provenance stay; repair statistics
-    /// reset to the zeroed values of `TriangleMesh(its)`.
+    /// cleared; returns whether any painting was removed. When on, a model part with a non-empty
+    /// mesh saves its painting before the mesh change and restores it after it, matching
+    /// `GLGizmoSimplify.cpp:562-571` (`ModelVolume::save_painting` / `restore_painting`); other
+    /// volumes and non-model/empty worked volumes keep their existing painting, while the worked
+    /// volume's new mesh starts unpainted when `save_painting` returns nothing. The volume's
+    /// transform, name, settings, cut data and source provenance stay; repair statistics reset to
+    /// the zeroed values of `TriangleMesh(its)`.
     pub(crate) fn apply_simplified_mesh(
         &mut self,
         object: u32,
@@ -55,7 +58,10 @@ impl Project {
                 removed |= volume.mesh.clear_painting();
             }
         }
-        let saved = if keep_painting {
+        let saved = if keep_painting
+            && object.volumes[volume_index].volume_type == ProjectVolumeType::ModelPart
+            && !object.volumes[volume_index].mesh.triangles().is_empty()
+        {
             let old = &object.volumes[volume_index].mesh;
             Some(SavedPainting {
                 supported: old.supported_facets.clone(),
