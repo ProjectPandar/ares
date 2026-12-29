@@ -2,8 +2,14 @@
 mod cases;
 #[path = "compare.rs"]
 mod compare;
+#[path = "filament_cases.rs"]
+mod filament_cases;
+#[path = "filament_random.rs"]
+mod filament_random;
 #[path = "probe.rs"]
 mod probe;
+#[path = "probe_case.rs"]
+mod probe_case;
 #[path = "probe_sequences.rs"]
 mod probe_sequences;
 #[path = "tokens.rs"]
@@ -113,8 +119,19 @@ fn empty_nullable_vector_lists_reach_rules_without_panic() {
             min_layer_height: vec![0.05],
             max_layer_height: vec![0.3],
             extruder_max_nozzle_count: vec![Some(1)],
+            auxiliary_fan: false,
+            support_air_filtration: true,
+            support_multi_bed_types: false,
+            pellet_modded_printer: false,
+            support_chamber_temp_control: true,
+            enable_long_retraction_when_cut: 0,
+            nozzle_diameter: vec![0.4],
+            retract_before_wipe: vec![100.0],
+            retract_after_wipe: vec![0.0],
         },
         page: ConfigRulePage::Global,
+        filament_page: ares_core::config_rules::FilamentRulePage::Filament,
+        project_bed_type: None,
         mode: OptionMode::Simple,
         variant_index: 0,
         is_bbl_printer: false,
@@ -127,6 +144,29 @@ fn empty_nullable_vector_lists_reach_rules_without_panic() {
     };
     let outcome = print_fff_rules(&mut config, &facts);
     assert!(outcome.calls.iter().any(|call| call.key == "default_jerk"));
+}
+
+#[test]
+fn filament_rules_match_the_real_probe() {
+    let Some(probe) = crate::native_environment::binary("ARES_ORCA_CONFIG_RULES_BIN") else {
+        return;
+    };
+    let targeted = filament_cases::targeted_cases();
+    let random_count = std::env::var("ARES_CONFIG_RULES_FILAMENT_RANDOM")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(250);
+    let random = filament_random::random_cases(random_count);
+    let mut failures = Vec::new();
+    for (name, cases) in [
+        ("filament targeted", targeted.as_slice()),
+        ("filament random", random.as_slice()),
+    ] {
+        if let Err(error) = probe::check_cases(&probe, cases) {
+            failures.push(format!("{name}: {error}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
 #[test]

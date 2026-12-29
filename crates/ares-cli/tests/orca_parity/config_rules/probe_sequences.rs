@@ -4,15 +4,16 @@ use std::path::Path;
 use std::process::Command;
 
 use ares_core::config_rules::{
-    RuleRun, ValueChangeState, change_print_fff_config, check_layer_height,
-    show_spiral_mode_settings_dialog, tab_value_change, update_print_fff_config,
+    RuleRun, ValueChangeState, change_print_fff_config, check_layer_height, filament_change,
+    filament_toggle_options, filament_update, show_spiral_mode_settings_dialog, tab_value_change,
+    update_print_fff_config,
 };
 use ares_core::{DynamicPrintConfig, print_fff_rules};
 use serde_json::{Value, json};
 
 use super::cases::{Case, CaseCall, Sequence};
 use super::compare::{Outcome, compare};
-use super::probe::{case_json, dialog_answer};
+use super::probe_case::{case_json, dialog_answer};
 
 pub(super) fn step_outcome(
     config: &mut DynamicPrintConfig,
@@ -72,6 +73,37 @@ pub(super) fn step_outcome(
                     checkboxes,
                 },
                 opt_key,
+            )))
+        }
+        CaseCall::FilamentToggle => Ok(Outcome::Toggle(filament_toggle_options(
+            config,
+            &step.facts,
+        ))),
+        CaseCall::FilamentUpdate {
+            answers,
+            checkboxes,
+        } => {
+            let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
+            Ok(Outcome::Change(filament_update(
+                config,
+                &step.facts,
+                &answers,
+                checkboxes,
+            )))
+        }
+        CaseCall::FilamentChange {
+            opt_key,
+            answers,
+            checkboxes,
+            ..
+        } => {
+            let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
+            Ok(Outcome::Change(filament_change(
+                config,
+                &step.facts,
+                opt_key,
+                &answers,
+                checkboxes,
             )))
         }
         CaseCall::Change {
