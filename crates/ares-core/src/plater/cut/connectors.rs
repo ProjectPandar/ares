@@ -108,40 +108,6 @@ impl PlaterSession {
             .unwrap_or_default())
     }
 
-    /// `GLGizmoCut3D::add_connector`: a default Plug centered at the projected plane point.
-    pub fn cut_connector_add(&mut self, world: [f64; 3]) -> Result<CutConnector, SliceError> {
-        let (object, projected, offset) = plane_point(self, world)?;
-        require_inside_contour(self, projected)?;
-        let edit = self
-            .cut_plane
-            .as_ref()
-            .expect("plane point found the frame");
-        let connector = CutConnector {
-            position: [
-                projected[0] - offset[0],
-                projected[1] - offset[1],
-                projected[2] - offset[2],
-            ],
-            rotation: column_major(edit.rotation),
-            radius: 1.25,
-            height: 3.0,
-            radius_tolerance: 0.0,
-            height_tolerance: 0.1,
-            z_angle: 0.0,
-            attributes: CutConnectorAttributes {
-                kind: CutConnectorType::Plug,
-                style: CutConnectorStyle::Prism,
-                shape: CutConnectorShape::Circle,
-            },
-            space_proportion: 0.3,
-            bulge_proportion: 0.15,
-        };
-        self.project.objects_mut()[object]
-            .cut_connectors_mut()
-            .push(connector.clone());
-        Ok(connector)
-    }
-
     /// `GLGizmoCut3D::add_connector` with the current panel settings.
     pub fn cut_connector_add_with(
         &mut self,

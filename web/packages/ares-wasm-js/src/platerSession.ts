@@ -1,14 +1,5 @@
 import { PlaterNozzleCountMethods } from "./platerNozzleCount.js";
-import type {
-  CutArgs,
-  CutEdit,
-  CutPlaneCutLine,
-  CutPlaneDragMove,
-  CutPlaneDragRotate,
-  CutPlaneRequest,
-  CutPlaneResponse,
-  CutConnector,
-} from "./protocol.js";
+import type { CutArgs, CutEdit } from "./protocol.js";
 import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
@@ -85,84 +76,6 @@ export class PlaterSession extends PlaterNozzleCountMethods {
     const result = typeof keepUpper === "boolean" ? { keepUpper, keepLower, placement, keepPaint } : keepUpper;
     // CutArgs already pairs each cut result with its plane form.
     return this.edit({ op: "cut", object, instance, plane, result } as CutEdit);
-  }
-
-  cutPlaneOpen(object: number, instance: number): Promise<CutPlaneResponse> {
-    return this.#cutPlane({ op: "open", object, instance });
-  }
-
-  cutPlane(): Promise<CutPlaneResponse> {
-    return this.#cutPlane({ op: "state" });
-  }
-
-  cutPlaneSetCenter(center: [number, number, number]): Promise<CutPlaneResponse> {
-    return this.#cutPlane({ op: "setCenter", center });
-  }
-
-  cutPlaneSetRotation(degrees: [number, number, number]): Promise<CutPlaneResponse> {
-    return this.#cutPlane({ op: "setRotation", degrees });
-  }
-
-  cutPlaneReset(): Promise<CutPlaneResponse> {
-    return this.#cutPlane({ op: "reset" });
-  }
-
-  async cutPlaneClose(): Promise<void> {
-    await this.#cutPlane({ op: "close" });
-  }
-
-  cutPlaneFlip(): Promise<CutPlaneResponse> {
-    return this.#cutPlane({ op: "flip" });
-  }
-
-  cutPlaneShift(delta: number): Promise<CutPlaneResponse> {
-    return this.#cutPlane({ op: "shift", delta });
-  }
-
-  cutPlaneDragMove(request: CutPlaneDragMove): Promise<CutPlaneResponse> {
-    return this.#cutPlane({ op: "dragMove", request });
-  }
-
-  cutPlaneDragRotate(request: CutPlaneDragRotate): Promise<CutPlaneResponse> {
-    return this.#cutPlane({ op: "dragRotate", request });
-  }
-
-  cutPlaneCutLine(request: CutPlaneCutLine): Promise<CutPlaneResponse> {
-    return this.#cutPlane({ op: "cutLine", request });
-  }
-
-  cutConnectorAdd(position: [number, number, number]): Promise<CutPlaneResponse> {
-    return this.#cutPlane({ op: "connectorAdd", position });
-  }
-
-  cutConnectorAddWith(position: [number, number, number], template: CutConnector): Promise<CutPlaneResponse> {
-    return this.#cutPlane({ op: "connectorAddWith", position, template });
-  }
-
-  cutConnectorsReplace(connectors: CutConnector[]): Promise<CutPlaneResponse> {
-    return this.#cutPlane({ op: "connectorsReplace", connectors });
-  }
-
-  cutConnectorMove(index: number, position: [number, number, number]): Promise<CutPlaneResponse> {
-    return this.#cutPlane({ op: "connectorMove", index, position });
-  }
-
-  cutConnectorRemove(index: number): Promise<CutPlaneResponse> {
-    return this.#cutPlane({ op: "connectorRemove", index });
-  }
-
-  cutConnectorClear(): Promise<CutPlaneResponse> {
-    return this.#cutPlane({ op: "connectorClear" });
-  }
-
-  async #cutPlane(operation: CutPlaneRequest["operation"]): Promise<CutPlaneResponse> {
-    const globalOverrides = await this.globalOverrides();
-    return (await this.request({
-      kind: "platerCutPlane",
-      sessionId: this.sessionId,
-      operation,
-      ...(globalOverrides === undefined ? {} : { globalOverrides }),
-    })) as CutPlaneResponse;
   }
 
   editFilamentSlots(edit: FilamentSlotEdit): Promise<PlaterLayout> {
