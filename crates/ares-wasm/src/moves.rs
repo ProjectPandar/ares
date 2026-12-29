@@ -96,6 +96,7 @@ pub struct VertexBuffers {
     color_print_colors: Vec<u8>,
     color_print_colors_rgba: Vec<u8>,
     layer_zs: Vec<f32>,
+    layer_times: Vec<f32>,
     pub(crate) filament_legend: FilamentLegend,
 }
 
@@ -128,6 +129,7 @@ impl VertexBuffers {
             color_print_colors,
             color_print_colors_rgba,
             layer_zs: viewer.layers().get_zs(),
+            layer_times: viewer.get_layers_estimated_times(),
             moves_slider: MovesSlider::new(&viewer),
             viewer,
             ..Self::default()
@@ -281,6 +283,13 @@ impl VertexBuffers {
     #[wasm_bindgen(js_name = takeLayerZs)]
     pub fn take_layer_zs(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.layer_zs)
+    }
+
+    /// Float32Array: libvgcode `ViewerImpl::get_layers_estimated_times`, one
+    /// estimated time per layer in the current time mode.
+    #[wasm_bindgen(js_name = takeLayerTimes)]
+    pub fn take_layer_times(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.layer_times)
     }
 }
 

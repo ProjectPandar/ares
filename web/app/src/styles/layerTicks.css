@@ -84,6 +84,26 @@
   width: 9px;
   border-top: 2px solid rgb(144, 144, 144);
 }
+/* draw_tick_on_mouse_position: grey ticks left and right of the groove (IMSlider.cpp:891-913). */
+.layer-slider-hover-tick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  pointer-events: none;
+}
+.layer-slider-hover-line {
+  position: absolute;
+  width: 8px;
+  height: 1px;
+  background: rgb(144, 144, 144);
+}
+.layer-slider-hover-line.left {
+  left: calc(50% - 22px);
+}
+.layer-slider-hover-line.right {
+  left: calc(50% + 14px);
+}
 /* Custom G-code / Jump to layer modal windows. */
 .layer-tick-dialog textarea,
 .layer-tick-dialog input {
