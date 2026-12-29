@@ -29,10 +29,10 @@ fn retract_wipe_clamp(config: &mut crate::DynamicPrintConfig, opt_key: &str) {
     };
     let before = before_raw.clamp(0.0, 100.0);
     let after = after_raw.clamp(0.0, 100.0);
-    if before != before_raw {
+    if pure == "retract_before_wipe" && before != before_raw {
         value::set_float_at(config, "retract_before_wipe", index, before);
     }
-    if after != after_raw {
+    if pure == "retract_after_wipe" && after != after_raw {
         value::set_float_at(config, "retract_after_wipe", index, after);
     }
     if after > 100.0 - before {
