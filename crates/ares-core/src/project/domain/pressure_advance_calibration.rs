@@ -65,6 +65,79 @@ fn single_float_token(key: &str, value: &Nullable<OrcaFloat>) -> Result<String, 
 }
 
 impl Project {
+    fn speed_updates(
+        &self,
+        key: &str,
+        extruder_nums: usize,
+        flow_volume: f64,
+    ) -> Vec<(usize, f64)> {
+        let extruder_types = &self.settings.printer.gcode.extruder_type.0;
+        let volume_types = &self.settings.project.gcode.nozzle_volume_type.0;
+        let filament_speeds = &self.settings.filament.gcode.filament_max_volumetric_speed.0;
+        let mut updates = Vec::with_capacity(extruder_nums);
+        for index in 0..extruder_nums {
+            let extruder_type = extruder_types.get(index).copied().unwrap_or_default();
+            let volume_type = volume_types.get(index).copied().unwrap_or_default();
+            let filament_index = parameter_index(
+                &self.settings,
+                "filament_max_volumetric_speed",
+                index as i32,
+                extruder_type,
+                volume_type,
+            );
+            let max_volumetric_speed = filament_speeds
+                .get(filament_index)
+                .or_else(|| filament_speeds.first())
+                .map_or(0.0, |value| value.0);
+            let max_speed = max_volumetric_speed / flow_volume;
+            let index = parameter_index(
+                &self.settings,
+                key,
+                index as i32,
+                extruder_type,
+                volume_type,
+            );
+            updates.push((index, max_speed));
+        }
+        updates
+    }
+}
+
+fn update_speed_slots(
+    target: &mut [Nullable<OrcaFloat>],
+    updates: Vec<(usize, f64)>,
+    key: &str,
+) -> Result<bool, SliceError> {
+    let mut changed = false;
+    for (index, max_speed) in updates {
+        let slot = if let Some(slot) = target.get_mut(index) {
+            slot
+        } else if let Some(first) = target.first_mut() {
+            first
+        } else {
+            return Err(SliceError::InvalidInput(format!("{key} is empty")));
+        };
+        if *slot != Nullable::Value(OrcaFloat(max_speed)) {
+            changed = true;
+            *slot = Nullable::Value(OrcaFloat(max_speed));
+        }
+    }
+    Ok(changed)
+}
+
+fn raw_speed_values(target: &[Nullable<OrcaFloat>]) -> Vec<RawConfigValue> {
+    target
+        .iter()
+        .map(|value| {
+            RawConfigValue::Text(match value {
+                Nullable::Value(number) => number.0.to_string(),
+                Nullable::Nil => "nil".to_owned(),
+            })
+        })
+        .collect()
+}
+
+impl Project {
     /// `Plater::calib_pa` + `_calib_pa_tower` setting writes
     /// (`Plater.cpp:16902-16945,17200-17202`): printer/filament/process keys
     /// written into the project settings raw map and typed settings.
@@ -207,74 +280,18 @@ impl Project {
             f64::from(line_width),
             f64::from(layer_height),
         )?;
-        let updates = {
-            let extruder_types = &self.settings.printer.gcode.extruder_type.0;
-            let volume_types = &self.settings.project.gcode.nozzle_volume_type.0;
-            let filament_speeds = &self.settings.filament.gcode.filament_max_volumetric_speed.0;
-            let mut updates = Vec::with_capacity(extruder_nums);
-            for index in 0..extruder_nums {
-                let extruder_type = extruder_types.get(index).copied().unwrap_or_default();
-                let volume_type = volume_types.get(index).copied().unwrap_or_default();
-                let filament_index = parameter_index(
-                    &self.settings,
-                    "filament_max_volumetric_speed",
-                    index as i32,
-                    extruder_type,
-                    volume_type,
-                );
-                let max_volumetric_speed = filament_speeds
-                    .get(filament_index)
-                    .or_else(|| filament_speeds.first())
-                    .map_or(0.0, |value| value.0);
-                let max_speed = max_volumetric_speed / flow_volume;
-                let index = parameter_index(
-                    &self.settings,
-                    key,
-                    index as i32,
-                    extruder_type,
-                    volume_type,
-                );
-                updates.push((index, max_speed));
-            }
-            updates
+        let updates = self.speed_updates(key, extruder_nums, flow_volume);
+        let target = match key {
+            "outer_wall_speed" => &mut self.settings.process.region.outer_wall_speed.0,
+            _ => &mut self.settings.process.region.inner_wall_speed.0,
         };
-        let mut speed_changed = false;
-        {
-            let target = match key {
-                "outer_wall_speed" => &mut self.settings.process.region.outer_wall_speed.0,
-                _ => &mut self.settings.process.region.inner_wall_speed.0,
-            };
-            for (index, max_speed) in updates {
-                let slot = if let Some(slot) = target.get_mut(index) {
-                    slot
-                } else if let Some(first) = target.first_mut() {
-                    first
-                } else {
-                    return Err(SliceError::InvalidInput(format!("{key} is empty")));
-                };
-                if *slot != Nullable::Value(OrcaFloat(max_speed)) {
-                    speed_changed = true;
-                    *slot = Nullable::Value(OrcaFloat(max_speed));
-                }
-            }
-        }
-        if speed_changed {
+        if update_speed_slots(target, updates, key)? {
             mark_preset_dirty(&mut self.documents.project_settings_raw, 0, &[key])?;
         }
-        let raw_values = {
-            let target = match key {
-                "outer_wall_speed" => &self.settings.process.region.outer_wall_speed.0,
-                _ => &self.settings.process.region.inner_wall_speed.0,
-            };
-            let mut values = Vec::with_capacity(target.len());
-            for value in target {
-                values.push(RawConfigValue::Text(match value {
-                    Nullable::Value(number) => number.0.to_string(),
-                    Nullable::Nil => "nil".to_owned(),
-                }));
-            }
-            values
-        };
+        let raw_values = raw_speed_values(match key {
+            "outer_wall_speed" => &self.settings.process.region.outer_wall_speed.0,
+            _ => &self.settings.process.region.inner_wall_speed.0,
+        });
         self.documents
             .project_settings_raw
             .insert(key.to_owned(), RawConfigValue::List(raw_values));

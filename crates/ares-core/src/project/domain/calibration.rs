@@ -13,6 +13,148 @@ fn scalar_token(key: &str, value: serde_json::Value) -> Result<String, SliceErro
         .map_err(SliceError::InvalidInput)
 }
 
+fn filament_self_indices(
+    raw: &crate::project::raw_settings::ProjectSettingsRaw,
+) -> Option<Vec<i32>> {
+    let ids = raw.get("filament_self_index")?;
+    (0..ids.len())
+        .map(|index| {
+            ids.element(index)
+                .and_then(RawConfigValue::token)
+                .and_then(|id| id.parse::<i32>().ok())
+        })
+        .collect()
+}
+
+fn active_slots(ids: Option<&[i32]>, len: usize) -> Option<Vec<bool>> {
+    let ids = ids?;
+    let active = *ids.first()?;
+    if ids.len() == len {
+        return Some(ids.iter().map(|id| *id == active).collect());
+    }
+    if !ids.is_empty() && len.is_multiple_of(ids.len()) {
+        let group = len / ids.len();
+        return Some(
+            ids.iter()
+                .flat_map(|id| std::iter::repeat_n(*id == active, group))
+                .collect(),
+        );
+    }
+    None
+}
+
+fn active_slot(mask: Option<&[bool]>, index: usize) -> bool {
+    mask.is_none_or(|mask| mask.get(index).copied().unwrap_or(false))
+}
+
+fn expand_values(source: &[OrcaInt], target_len: usize, filament_count: usize) -> Vec<OrcaInt> {
+    if source.len() == target_len {
+        return source.to_vec();
+    }
+    if source.len().is_multiple_of(filament_count) && target_len.is_multiple_of(filament_count) {
+        let old_width = source.len() / filament_count;
+        let new_width = target_len / filament_count;
+        return source
+            .chunks(old_width)
+            .flat_map(|chunk| {
+                (0..new_width)
+                    .map(|index| chunk[index.min(old_width - 1)])
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+    }
+    let mut source = source.to_vec();
+    source.resize(target_len, source[0]);
+    source
+}
+
+fn expand_raw_items(
+    items: Vec<RawConfigValue>,
+    target_len: usize,
+    filament_count: usize,
+) -> Vec<RawConfigValue> {
+    if items.len() == target_len {
+        return items;
+    }
+    if items.len().is_multiple_of(filament_count) && target_len.is_multiple_of(filament_count) {
+        let old_width = items.len() / filament_count;
+        let new_width = target_len / filament_count;
+        return items
+            .chunks(old_width)
+            .flat_map(|chunk| {
+                (0..new_width)
+                    .map(|index| chunk[index.min(old_width - 1)].clone())
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+    }
+    let mut items = items;
+    items.resize(target_len, RawConfigValue::Text(String::new()));
+    items
+}
+
+fn temperature_slots(
+    project: &mut Project,
+    key: &str,
+    start_temp: i32,
+    (target_len, filament_count): (usize, usize),
+    mask: Option<&[bool]>,
+) -> Result<bool, SliceError> {
+    let values = match key {
+        "nozzle_temperature_initial_layer" => {
+            &mut project
+                .settings
+                .filament
+                .print
+                .nozzle_temperature_initial_layer
+                .0
+        }
+        _ => &mut project.settings.filament.print.nozzle_temperature.0,
+    };
+    let existing = project
+        .documents
+        .project_settings_raw
+        .get(key)
+        .and_then(|value| match value {
+            RawConfigValue::List(items) => Some(items.clone()),
+            _ => None,
+        });
+    let expanded = expand_values(values, target_len, filament_count);
+    values.clear();
+    values.extend(expanded.iter().enumerate().map(|(index, value)| {
+        if active_slot(mask, index) {
+            OrcaInt(start_temp)
+        } else {
+            *value
+        }
+    }));
+    let existing_items = existing.unwrap_or_else(|| {
+        values
+            .iter()
+            .map(|value| RawConfigValue::Text(value.0.to_string()))
+            .collect()
+    });
+    let rendered = expand_raw_items(existing_items, target_len, filament_count)
+        .into_iter()
+        .enumerate()
+        .map(|(index, item)| {
+            if active_slot(mask, index) {
+                RawConfigValue::Text(start_temp.to_string())
+            } else {
+                item
+            }
+        })
+        .collect();
+    project
+        .documents
+        .project_settings_raw
+        .insert(key.to_owned(), RawConfigValue::List(rendered));
+    Ok(expanded
+        .iter()
+        .enumerate()
+        .any(|(index, value)| active_slot(mask, index) && value.0 != start_temp))
+}
+
 impl Project {
     /// `Plater::calib_temp` upright setting writes (`Plater.cpp:17454-17496`):
     /// printer `resonance_avoidance = false`; every filament temperature slot
@@ -44,34 +186,7 @@ impl Project {
             )?;
         }
 
-        let ids = {
-            let raw = &self.documents.project_settings_raw;
-            raw.get("filament_self_index").and_then(|ids| {
-                (0..ids.len())
-                    .map(|index| {
-                        ids.element(index)
-                            .and_then(RawConfigValue::token)
-                            .and_then(|id| id.parse::<i32>().ok())
-                    })
-                    .collect::<Option<Vec<_>>>()
-            })
-        };
-        let slot_mask = |len: usize| -> Option<Vec<bool>> {
-            let ids = ids.as_ref()?;
-            let active = *ids.first()?;
-            if ids.len() == len {
-                return Some(ids.iter().map(|id| *id == active).collect());
-            }
-            if !ids.is_empty() && len % ids.len() == 0 {
-                let group = len / ids.len();
-                return Some(
-                    ids.iter()
-                        .flat_map(|id| std::iter::repeat_n(*id == active, group))
-                        .collect(),
-                );
-            }
-            None
-        };
+        let ids = filament_self_indices(&self.documents.project_settings_raw);
         let filament_count = self
             .documents
             .project_settings_raw
@@ -92,106 +207,16 @@ impl Project {
             .len()
             .max(raw_printer_variants)
             .max(1);
-        let variant_len = filament_count * printer_variants;
+        let target_len = filament_count * printer_variants;
+        let mask = active_slots(ids.as_deref(), target_len);
         for key in ["nozzle_temperature_initial_layer", "nozzle_temperature"] {
-            let values = match key {
-                "nozzle_temperature_initial_layer" => {
-                    &mut self
-                        .settings
-                        .filament
-                        .print
-                        .nozzle_temperature_initial_layer
-                        .0
-                }
-                _ => &mut self.settings.filament.print.nozzle_temperature.0,
-            };
-            let existing =
-                self.documents
-                    .project_settings_raw
-                    .get(key)
-                    .and_then(|value| match value {
-                        RawConfigValue::List(items) => Some(items.clone()),
-                        _ => None,
-                    });
-            let target_len = variant_len;
-            let expand_values = |source: &[OrcaInt]| -> Vec<OrcaInt> {
-                if source.len() == target_len {
-                    return source.to_vec();
-                }
-                if source.len() % filament_count == 0 && target_len % filament_count == 0 {
-                    let old_width = source.len() / filament_count;
-                    let new_width = target_len / filament_count;
-                    return source
-                        .chunks(old_width)
-                        .flat_map(|chunk| {
-                            (0..new_width)
-                                .map(|index| chunk[index.min(old_width - 1)])
-                                .collect::<Vec<_>>()
-                        })
-                        .collect();
-                }
-                let mut source = source.to_vec();
-                source.resize(target_len, source[0]);
-                source
-            };
-            let expanded = expand_values(values);
-            let mask = slot_mask(target_len);
-            let active_slot = |index: usize| {
-                mask.as_ref()
-                    .is_none_or(|mask| mask.get(index).copied().unwrap_or(false))
-            };
-            values.clear();
-            values.extend(expanded.iter().enumerate().map(|(index, value)| {
-                if active_slot(index) {
-                    OrcaInt(start_temp)
-                } else {
-                    *value
-                }
-            }));
-            let existing_items = existing.unwrap_or_else(|| {
-                values
-                    .iter()
-                    .map(|value| RawConfigValue::Text(value.0.to_string()))
-                    .collect()
-            });
-            let expanded_items: Vec<RawConfigValue> = if existing_items.len() == target_len {
-                existing_items
-            } else if existing_items.len() % filament_count == 0 && target_len % filament_count == 0
-            {
-                let old_width = existing_items.len() / filament_count;
-                let new_width = target_len / filament_count;
-                existing_items
-                    .chunks(old_width)
-                    .flat_map(|chunk| {
-                        (0..new_width)
-                            .map(|index| chunk[index.min(old_width - 1)].clone())
-                            .collect::<Vec<_>>()
-                    })
-                    .collect()
-            } else {
-                let mut items = existing_items;
-                items.resize(target_len, RawConfigValue::Text(String::new()));
-                items
-            };
-            let rendered: Vec<RawConfigValue> = expanded_items
-                .into_iter()
-                .enumerate()
-                .map(|(index, item)| {
-                    if active_slot(index) {
-                        RawConfigValue::Text(start_temp.to_string())
-                    } else {
-                        item
-                    }
-                })
-                .collect();
-            self.documents
-                .project_settings_raw
-                .insert(key.to_owned(), RawConfigValue::List(rendered));
-            let changed = expanded
-                .iter()
-                .enumerate()
-                .any(|(index, value)| active_slot(index) && value.0 != start_temp);
-            if changed {
+            if temperature_slots(
+                self,
+                key,
+                start_temp,
+                (target_len, filament_count),
+                mask.as_deref(),
+            )? {
                 mark_filament_dirty(
                     &mut self.documents.project_settings_raw,
                     0,

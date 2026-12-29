@@ -80,9 +80,58 @@ pub(super) fn strip_empty_metadata_groups(
     }
 }
 
-/// Project colour pairs follow `filament_colour` when the loaded project has
-/// no separate multi-color list.
+fn fold_object_translation(object: &mut super::ProjectObject, bed_center: [f64; 2]) {
+    if object.volumes.len() != 1 || object.instances.len() != 1 {
+        return;
+    }
+    let volume = &mut object.volumes[0];
+    let matrix = volume.transform.to_column_major();
+    if matrix[0] != 1.0
+        || matrix[5] != 1.0
+        || matrix[10] != 1.0
+        || [1, 2, 4, 6, 8, 9].iter().any(|&slot| matrix[slot] != 0.0)
+    {
+        return;
+    }
+    let (min, max) = mesh_bounds(volume);
+    if !min[0].is_finite() {
+        return;
+    }
+    let center: [f64; 3] = std::array::from_fn(|axis| (min[axis] + max[axis]) * 0.5);
+    let old_volume = volume.transform;
+    let inverse =
+        Transform3d::IDENTITY.pretranslated(Point3d::new(-center[0], -center[1], -center[2]));
+    volume.transform = inverse;
+    volume.mesh_preparation.init_shift = Point3d::new(0.0, 0.0, 0.0);
+    volume.mesh_preparation.component = inverse;
+    let combined = object.instances[0].transform.then(old_volume);
+    let translation = combined.to_column_major();
+    let transform = Transform3d::IDENTITY.pretranslated(Point3d::new(
+        bed_center[0],
+        bed_center[1],
+        translation[14] + center[2],
+    ));
+    object.instances[0].transform = transform;
+    for instance in &mut object.import_instances {
+        instance.transform = transform;
+    }
+}
+
+fn mesh_bounds(volume: &super::ProjectVolume) -> ([f64; 3], [f64; 3]) {
+    let mut min = [f64::INFINITY; 3];
+    let mut max = [f64::NEG_INFINITY; 3];
+    for point in volume.mesh().vertices() {
+        for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
+            min[axis] = min[axis].min(value);
+            max[axis] = max[axis].max(value);
+        }
+    }
+    (min, max)
+}
+
 impl Project {
+    /// Project colour pairs follow `filament_colour` when the loaded project has
+    /// no separate multi-color list.
     pub(crate) fn sync_calibration_filament_colours(&mut self) {
         let colours = self.settings.filament.gcode.filament_colour.clone();
         if colours.0.is_empty() {
@@ -131,47 +180,7 @@ impl Project {
             [0.0, 0.0]
         };
         for object in &mut self.objects {
-            if object.volumes.len() != 1 || object.instances.len() != 1 {
-                continue;
-            }
-            let volume = &mut object.volumes[0];
-            let matrix = volume.transform.to_column_major();
-            if matrix[0] != 1.0
-                || matrix[5] != 1.0
-                || matrix[10] != 1.0
-                || [1, 2, 4, 6, 8, 9].iter().any(|&slot| matrix[slot] != 0.0)
-            {
-                continue;
-            }
-            let mut min = [f64::INFINITY; 3];
-            let mut max = [f64::NEG_INFINITY; 3];
-            for point in volume.mesh().vertices() {
-                for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
-                    min[axis] = min[axis].min(value);
-                    max[axis] = max[axis].max(value);
-                }
-            }
-            if !min[0].is_finite() {
-                continue;
-            }
-            let center: [f64; 3] = std::array::from_fn(|axis| (min[axis] + max[axis]) * 0.5);
-            let old_volume = volume.transform;
-            let inverse = Transform3d::IDENTITY
-                .pretranslated(Point3d::new(-center[0], -center[1], -center[2]));
-            volume.transform = inverse;
-            volume.mesh_preparation.init_shift = Point3d::new(0.0, 0.0, 0.0);
-            volume.mesh_preparation.component = inverse;
-            let combined = object.instances[0].transform.then(old_volume);
-            let translation = combined.to_column_major();
-            let transform = Transform3d::IDENTITY.pretranslated(Point3d::new(
-                bed_center[0],
-                bed_center[1],
-                translation[14] + center[2],
-            ));
-            object.instances[0].transform = transform;
-            for instance in &mut object.import_instances {
-                instance.transform = transform;
-            }
+            fold_object_translation(object, bed_center);
         }
     }
 

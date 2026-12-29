@@ -117,99 +117,62 @@ impl PlaterSession {
                 continue;
             }
             object_idxs.push(object);
-            for (key, token) in [
-                (
-                    "enable_support",
-                    super::option_token("enable_support", &true)?,
-                ),
-                (
-                    "support_type",
-                    super::option_token("support_type", &ProcessSupportType::TreeManual)?,
-                ),
-                (
-                    "support_style",
-                    super::option_token("support_style", &ProcessSupportStyle::TreeHybrid)?,
-                ),
-                (
-                    "support_on_build_plate_only",
-                    super::option_token("support_on_build_plate_only", &false)?,
-                ),
-                (
-                    "support_base_pattern",
-                    super::option_token(
-                        "support_base_pattern",
-                        &ProcessSupportBasePattern::Rectilinear,
-                    )?,
-                ),
-            ] {
-                self.set_object_option(object, key, Some(&token))?;
-            }
-            let old = self.project.objects()[object].instances()[0].transform();
-            let mut rows = [[0.0; 4]; 4];
-            let rotation_transform = super::super::eigen::rotation_transform(match axis {
-                BeltRotationAxis::X => [angle_rad, 0.0, 0.0],
-                _ => [0.0, angle_rad, 0.0],
-            });
-            let matrix = rotation_transform.as_matrix();
-            for (r, row) in rows.iter_mut().enumerate() {
-                row[..3].copy_from_slice(&matrix[r][..3]);
-            }
-            rows[3][3] = 1.0;
-            let rotation: Matrix3 = std::array::from_fn(|r| std::array::from_fn(|c| rows[r][c]));
-            let transformed = super::super::transformation::rotated_instance(old, rotation);
-            self.project.set_instance_transform(object, 0, transformed);
-            self.project.ensure_objects_on_bed(&[object]);
+            self.prepare_belt_object(object, angle_rad, axis)?;
         }
         if object_idxs.len() > 1 {
-            let mut sorted = object_idxs.clone();
-            sorted.sort_by(|&a, &b| {
-                let ya = self.project.objects()[a].instances()[0]
-                    .transform()
-                    .as_matrix()[1][3];
-                let yb = self.project.objects()[b].instances()[0]
-                    .transform()
-                    .as_matrix()[1][3];
-                ya.total_cmp(&yb)
-            });
-            let mut rows: Vec<Vec<usize>> = Vec::new();
-            let mut row_y = f64::NAN;
-            for object in sorted {
-                let oy = self.project.objects()[object].instances()[0]
-                    .transform()
-                    .as_matrix()[1][3];
-                if rows.is_empty() || oy - row_y > 1.0 {
-                    rows.push(Vec::new());
-                }
-                rows.last_mut().unwrap().push(object);
-                row_y = oy;
-            }
-            let wedge_factor = angle_rad.tan().abs();
-            let mut cursor = f64::NAN;
-            for row in rows {
-                let mut rmin = f64::INFINITY;
-                let mut rmax = f64::NEG_INFINITY;
-                for &object in &row {
-                    let (min, max) = selection::instance_bounding_box(&self.project, (object, 0));
-                    rmin = rmin.min(min[1]);
-                    rmax = rmax.max(max[1]);
-                }
-                if cursor.is_nan() {
-                    cursor = rmin;
-                }
-                let shift = cursor - rmin;
-                for &object in &row {
-                    let old = self.project.objects()[object].instances()[0].transform();
-                    let mut rows = *old.as_matrix();
-                    rows[1][3] += shift;
-                    self.project.set_instance_transform(
-                        object,
-                        0,
-                        crate::Transform3d::from_rows(rows),
-                    );
-                }
-                cursor += (rmax - rmin) * (1.0 + wedge_factor) + 5.0;
-            }
+            shift_belt_rows(&mut self.project, &object_idxs, angle_rad);
         }
+        Ok(())
+    }
+
+    fn prepare_belt_object(
+        &mut self,
+        object: usize,
+        angle_rad: f64,
+        axis: BeltRotationAxis,
+    ) -> Result<(), SliceError> {
+        for (key, token) in [
+            (
+                "enable_support",
+                super::option_token("enable_support", &true)?,
+            ),
+            (
+                "support_type",
+                super::option_token("support_type", &ProcessSupportType::TreeManual)?,
+            ),
+            (
+                "support_style",
+                super::option_token("support_style", &ProcessSupportStyle::TreeHybrid)?,
+            ),
+            (
+                "support_on_build_plate_only",
+                super::option_token("support_on_build_plate_only", &false)?,
+            ),
+            (
+                "support_base_pattern",
+                super::option_token(
+                    "support_base_pattern",
+                    &ProcessSupportBasePattern::Rectilinear,
+                )?,
+            ),
+        ] {
+            self.set_object_option(object, key, Some(&token))?;
+        }
+        let old = self.project.objects()[object].instances()[0].transform();
+        let rotation_transform = super::super::eigen::rotation_transform(match axis {
+            BeltRotationAxis::X => [angle_rad, 0.0, 0.0],
+            _ => [0.0, angle_rad, 0.0],
+        });
+        let matrix = rotation_transform.as_matrix();
+        let mut rows = [[0.0; 4]; 4];
+        for (row, values) in rows.iter_mut().enumerate() {
+            values[..3].copy_from_slice(&matrix[row][..3]);
+        }
+        rows[3][3] = 1.0;
+        let rotation: Matrix3 = std::array::from_fn(|r| std::array::from_fn(|c| rows[r][c]));
+        let transformed = super::super::transformation::rotated_instance(old, rotation);
+        self.project.set_instance_transform(object, 0, transformed);
+        self.project.ensure_objects_on_bed(&[object]);
         Ok(())
     }
 
@@ -242,5 +205,57 @@ impl PlaterSession {
         )?;
         self.input = super::super::session::SessionInput::Bytes(prepared);
         Ok(())
+    }
+}
+
+fn object_y(project: &crate::Project, object: usize) -> f64 {
+    project.objects()[object].instances()[0]
+        .transform()
+        .as_matrix()[1][3]
+}
+
+fn belt_rows(project: &crate::Project, mut sorted: Vec<usize>) -> Vec<Vec<usize>> {
+    sorted.sort_by(|&a, &b| object_y(project, a).total_cmp(&object_y(project, b)));
+    let mut rows: Vec<Vec<usize>> = Vec::new();
+    let mut row_y = f64::NAN;
+    for object in sorted {
+        let oy = object_y(project, object);
+        if rows.is_empty() || oy - row_y > 1.0 {
+            rows.push(Vec::new());
+        }
+        rows.last_mut().unwrap().push(object);
+        row_y = oy;
+    }
+    rows
+}
+
+fn row_extent(project: &crate::Project, row: &[usize]) -> (f64, f64) {
+    let mut min = f64::INFINITY;
+    let mut max = f64::NEG_INFINITY;
+    for &object in row {
+        let (lower, upper) = selection::instance_bounding_box(project, (object, 0));
+        min = min.min(lower[1]);
+        max = max.max(upper[1]);
+    }
+    (min, max)
+}
+
+fn shift_belt_rows(project: &mut crate::Project, object_idxs: &[usize], angle_rad: f64) {
+    let rows = belt_rows(project, object_idxs.to_vec());
+    let wedge_factor = angle_rad.tan().abs();
+    let mut cursor = f64::NAN;
+    for row in rows {
+        let (rmin, rmax) = row_extent(project, &row);
+        if cursor.is_nan() {
+            cursor = rmin;
+        }
+        let shift = cursor - rmin;
+        for &object in &row {
+            let old = project.objects()[object].instances()[0].transform();
+            let mut rows = *old.as_matrix();
+            rows[1][3] += shift;
+            project.set_instance_transform(object, 0, crate::Transform3d::from_rows(rows));
+        }
+        cursor += (rmax - rmin) * (1.0 + wedge_factor) + 5.0;
     }
 }

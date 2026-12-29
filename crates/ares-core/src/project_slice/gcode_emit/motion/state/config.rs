@@ -49,11 +49,13 @@ impl EmitState {
             .travel_speed
             .get_at(self.options.nozzle_config_index);
         self.options.apply_region(
-            full,
-            None,
-            wipe_travel_speed,
-            self.options.nozzle_diameter,
-            traversal.calibration,
+            crate::project_slice::gcode_emit::motion::options::RegionApply {
+                full,
+                current: None,
+                wipe_travel_speed,
+                nozzle: self.options.nozzle_diameter,
+                calibration: traversal.calibration,
+            },
         );
         self.current_seam_gap = full.process.region.seam_gap;
         self.active_region = None;
@@ -75,11 +77,13 @@ impl EmitState {
             .travel_speed
             .get_at(self.options.nozzle_config_index);
         self.options.apply_region(
-            full,
-            Some(region),
-            wipe_travel_speed,
-            self.options.nozzle_diameter,
-            traversal.calibration,
+            crate::project_slice::gcode_emit::motion::options::RegionApply {
+                full,
+                current: Some(region),
+                wipe_travel_speed,
+                nozzle: self.options.nozzle_diameter,
+                calibration: traversal.calibration,
+            },
         );
         self.current_seam_gap = region.seam_gap;
         self.active_region = Some((object_index, region_index));
