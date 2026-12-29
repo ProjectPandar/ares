@@ -39,6 +39,8 @@ pub(super) fn load_with_profile_preparation(
         load_names: profile.load_names,
         retained_refresh: profile.retained_refresh,
         full_fff_config: profile.full_fff_config,
+        default_bed_type: profile.default_bed_type,
+        process_sets_bed_type: profile.process_sets_bed_type,
     };
     let (mut loaded, preparation) = match project.input {
         super::ProjectInput::Assembly(assembly) => match &assembly.source {

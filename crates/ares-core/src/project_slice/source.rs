@@ -104,6 +104,8 @@ pub(crate) struct ProfileInput<'a> {
     pub(crate) retained_refresh: Option<crate::profiles::ProjectPresetRefresh<'a>>,
     /// The plater's `PresetBundle::full_fff_config` groups; `None` composes as the CLI.
     pub(crate) full_fff_config: Option<&'a crate::profiles::FullFffGroups>,
+    pub(crate) default_bed_type: Option<crate::ProjectBedType>,
+    pub(crate) process_sets_bed_type: bool,
     pub(crate) placement: crate::profiles::Placement,
     pub(crate) enable_timelapse: bool,
 }
