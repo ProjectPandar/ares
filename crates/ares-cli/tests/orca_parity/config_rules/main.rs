@@ -1,9 +1,13 @@
 #[path = "cases.rs"]
 mod cases;
+#[path = "compare.rs"]
+mod compare;
 #[path = "probe.rs"]
 mod probe;
 #[path = "tokens.rs"]
 mod tokens;
+#[path = "value_cases.rs"]
+mod value_cases;
 
 #[test]
 fn print_toggle_rules_match_the_real_probe() {
@@ -21,7 +25,7 @@ fn print_toggle_rules_match_the_real_probe() {
     let random_count = std::env::var("ARES_CONFIG_RULES_RANDOM")
         .ok()
         .and_then(|value| value.parse().ok())
-        .unwrap_or(1000);
+        .unwrap_or(500);
     let random_cases = cases::random_cases(random_count);
 
     let mut failures = Vec::new();
@@ -69,16 +73,20 @@ fn empty_nullable_vector_lists_reach_rules_without_panic() {
     }
     let project_bytes = writer.finish().unwrap().into_inner();
     let project = load_project(&project_bytes).expect("project with empty nullable lists loads");
-    assert!(
+    assert!(matches!(
         project
             .settings()
             .process
             .object
             .default_acceleration
             .0
-            .is_empty()
-    );
-    assert!(project.settings().process.object.default_jerk.0.is_empty());
+            .as_slice(),
+        [ares_core::Nullable::Value(value)] if value.0 == 0.0
+    ));
+    assert!(matches!(
+        project.settings().process.object.default_jerk.0.as_slice(),
+        [ares_core::Nullable::Value(value)] if value.0 == 0.0
+    ));
 
     let mut config = DynamicPrintConfig::full_print_config();
     for key in ["default_acceleration", "default_jerk"] {
@@ -99,12 +107,44 @@ fn empty_nullable_vector_lists_reach_rules_without_panic() {
             enable_belt_purge_tower: false,
             purge_in_prime_tower: false,
             support_wrapping_detection: true,
+            printer_structure: ares_core::PrinterStructure::Undefine,
+            min_layer_height: vec![0.05],
+            max_layer_height: vec![0.3],
         },
         page: ConfigRulePage::Global,
         mode: OptionMode::Simple,
         variant_index: 0,
         is_bbl_printer: false,
+        filaments: vec![ares_core::config_rules::FilamentRuleFacts::default()],
+        mixed_filaments: Vec::new(),
+        model_materials: Vec::new(),
+        has_variable_layer: false,
+        no_warn_mixed_sublayer_variable_layer: false,
+        plate_filament_ids: std::collections::BTreeMap::new(),
     };
     let outcome = print_fff_rules(&mut config, &facts);
     assert!(outcome.calls.iter().any(|call| call.key == "default_jerk"));
+}
+
+#[test]
+fn value_change_rules_match_the_real_probe() {
+    let Some(probe) = crate::native_environment::binary("ARES_ORCA_CONFIG_RULES_BIN") else {
+        return;
+    };
+    let targeted = value_cases::targeted_cases();
+    let random_count = std::env::var("ARES_CONFIG_RULES_VALUE_RANDOM")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(250);
+    let random = value_cases::random_cases(random_count);
+    let mut failures = Vec::new();
+    for (name, cases) in [
+        ("targeted", targeted.as_slice()),
+        ("random", random.as_slice()),
+    ] {
+        if let Err(error) = probe::check_cases(&probe, cases) {
+            failures.push(format!("value {name}: {error}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }

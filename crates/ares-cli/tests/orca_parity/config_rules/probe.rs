@@ -1,17 +1,20 @@
-use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::Command;
 
-use ares_core::config_rules::{ConfigRuleCallKind, ConfigRuleOutcome};
+use ares_core::config_rules::{
+    DialogAnswer, check_layer_height, show_spiral_mode_settings_dialog, tab_value_change,
+    update_print_fff_config,
+};
 use ares_core::{DynamicPrintConfig, print_fff_rules};
 use serde_json::{Value, json};
 
-use super::cases::Case;
+use super::cases::{Case, CaseCall};
+use super::compare::{Outcome, compare};
 use super::tokens::mode_token;
 
-const CHUNK: usize = 500;
+const CHUNK: usize = 250;
 
 fn page_token(page: ares_core::config_rules::ConfigRulePage) -> &'static str {
     use ares_core::config_rules::ConfigRulePage as P;
@@ -21,6 +24,15 @@ fn page_token(page: ares_core::config_rules::ConfigRulePage) -> &'static str {
         P::Object => "object",
         P::Part => "part",
         P::HeightRange => "height_range",
+    }
+}
+
+fn dialog_answer(token: &str) -> DialogAnswer {
+    match token {
+        "yes" => DialogAnswer::Yes,
+        "no" => DialogAnswer::No,
+        "cancel" => DialogAnswer::Cancel,
+        _ => DialogAnswer::Ok,
     }
 }
 
@@ -36,14 +48,45 @@ fn case_json(case: &Case) -> Value {
         "wipe_tower_type": serde_json::to_value(printer.wipe_tower_type).unwrap(),
         "enable_belt_purge_tower": printer.enable_belt_purge_tower,
         "purge_in_prime_tower": printer.purge_in_prime_tower,
+        "printer_structure": serde_json::to_value(printer.printer_structure).unwrap(),
+        "min_layer_height": printer.min_layer_height,
+        "max_layer_height": printer.max_layer_height,
     });
     let config: serde_json::Map<String, Value> = case
         .config
         .iter()
         .map(|(key, value)| (key.to_string(), Value::String(value.clone())))
         .collect();
-    json!({
-        "call": "toggle_print_fff_options",
+    let filament_types: Vec<String> = case
+        .facts
+        .filaments
+        .iter()
+        .map(|filament| filament.filament_type.clone())
+        .collect();
+    let filament_soluble: Vec<bool> = case
+        .facts
+        .filaments
+        .iter()
+        .map(|filament| filament.filament_soluble)
+        .collect();
+    let filament_is_support: Vec<bool> = case
+        .facts
+        .filaments
+        .iter()
+        .map(|filament| filament.filament_is_support)
+        .collect();
+    let plate_config: serde_json::Map<String, Value> = case
+        .facts
+        .plate_filament_ids
+        .iter()
+        .map(|(key, value)| (key.clone(), json!(value)))
+        .collect();
+    let app_config = if case.facts.no_warn_mixed_sublayer_variable_layer {
+        json!({"no_warn_mixed_sublayer_variable_layer": "1"})
+    } else {
+        json!({})
+    };
+    let mut out = json!({
         "config": config,
         "printer": printer_json,
         "support_wrapping_detection": printer.support_wrapping_detection,
@@ -51,103 +94,124 @@ fn case_json(case: &Case) -> Value {
         "mode": mode_token(case.facts.mode),
         "variant_index": case.facts.variant_index,
         "is_bbl": case.facts.is_bbl_printer,
-        "filament_count": 1,
-        "filament_types": ["PLA"],
-    })
+        "filament_count": case.facts.filaments.len(),
+        "filament_types": filament_types,
+        "filament_soluble": filament_soluble,
+        "filament_is_support": filament_is_support,
+        "mixed_filaments": case.facts.mixed_filaments,
+        "model_materials": case.facts.model_materials,
+        "has_variable_layer": case.facts.has_variable_layer,
+        "app_config": app_config,
+        "plate_config": plate_config,
+    });
+    let (call, answers, checkboxes) = match &case.call {
+        CaseCall::Toggle => ("toggle_print_fff_options", Vec::new(), Vec::new()),
+        CaseCall::Update {
+            answers,
+            checkboxes,
+        } => (
+            "update_print_fff_config",
+            answers.clone(),
+            checkboxes.clone(),
+        ),
+        CaseCall::CheckLayerHeight {
+            answers,
+            checkboxes,
+        } => ("check_layer_height", answers.clone(), checkboxes.clone()),
+        CaseCall::ShowSpiral {
+            is_object_config,
+            answers,
+            checkboxes,
+        } => {
+            out["is_object_config"] = json!(is_object_config);
+            (
+                "show_spiral_mode_settings_dialog",
+                answers.clone(),
+                checkboxes.clone(),
+            )
+        }
+        CaseCall::Tab {
+            opt_key,
+            value,
+            answers,
+            checkboxes,
+        } => {
+            out["opt_key"] = json!(opt_key);
+            out["value"] = json!(value);
+            ("tab_on_value_change", answers.clone(), checkboxes.clone())
+        }
+    };
+    out["call"] = json!(call);
+    if !answers.is_empty() {
+        out["answers"] = json!(answers);
+    }
+    if !checkboxes.is_empty() {
+        out["checkboxes"] = json!(checkboxes);
+    }
+    out
 }
 
-fn rust_outcome(case: &Case) -> Result<ConfigRuleOutcome, String> {
+fn build_config(case: &Case) -> Result<DynamicPrintConfig, String> {
     let mut config = DynamicPrintConfig::full_print_config();
     for (key, value) in &case.config {
         config
             .set_deserialize_strict(key, value)
             .map_err(|error| format!("Rust rejected {key}={value}: {error}"))?;
     }
-    Ok(print_fff_rules(&mut config, &case.facts))
+    if let CaseCall::Tab { opt_key, value, .. } = &case.call {
+        config
+            .set_deserialize_strict(opt_key, value)
+            .map_err(|error| format!("Rust rejected {opt_key}={value}: {error}"))?;
+    }
+    Ok(config)
 }
 
-fn compare(_case: &Case, outcome: &ConfigRuleOutcome, probe: &Value) -> Result<(), String> {
-    if let Some(error) = probe.get("error") {
-        return Err(format!("probe error: {error}"));
+fn rust_outcome(case: &Case) -> Result<Outcome, String> {
+    let mut config = build_config(case)?;
+    match &case.call {
+        CaseCall::Toggle => Ok(Outcome::Toggle(print_fff_rules(&mut config, &case.facts))),
+        CaseCall::Update {
+            answers,
+            checkboxes,
+        } => Ok(Outcome::Value(update_print_fff_config(
+            &mut config,
+            &case.facts,
+            &answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>(),
+            checkboxes,
+        ))),
+        CaseCall::CheckLayerHeight {
+            answers,
+            checkboxes,
+        } => Ok(Outcome::Value(check_layer_height(
+            &mut config,
+            &case.facts,
+            &answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>(),
+            checkboxes,
+        ))),
+        CaseCall::ShowSpiral {
+            is_object_config,
+            answers,
+            checkboxes,
+        } => Ok(Outcome::Value(show_spiral_mode_settings_dialog(
+            &mut config,
+            &case.facts,
+            *is_object_config,
+            &answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>(),
+            checkboxes,
+        ))),
+        CaseCall::Tab {
+            opt_key,
+            answers,
+            checkboxes,
+            ..
+        } => Ok(Outcome::Value(tab_value_change(
+            &mut config,
+            &case.facts,
+            opt_key,
+            &answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>(),
+            checkboxes,
+        ))),
     }
-    let probe_calls = probe["calls"]
-        .as_array()
-        .ok_or_else(|| "probe result has no calls array".to_owned())?;
-    if probe_calls.len() != outcome.calls.len() {
-        return Err(format!(
-            "call count: probe {} vs rust {}",
-            probe_calls.len(),
-            outcome.calls.len()
-        ));
-    }
-    for (index, (expected, actual)) in outcome.calls.iter().zip(probe_calls).enumerate() {
-        let kind = match expected.kind {
-            ConfigRuleCallKind::Field => "field",
-            ConfigRuleCallKind::Line => "line",
-            ConfigRuleCallKind::Label => "label",
-        };
-        if actual["call"] != kind
-            || actual["key"] != expected.key
-            || actual["index"].as_i64() != Some(expected.index as i64)
-        {
-            return Err(format!(
-                "call {index}: probe {} vs rust key={} kind={} index={}",
-                actual, expected.key, kind, expected.index
-            ));
-        }
-        if expected.kind == ConfigRuleCallKind::Label {
-            if actual["label"] != expected.label {
-                return Err(format!(
-                    "call {index} label: probe {} vs rust {}",
-                    actual["label"], expected.label
-                ));
-            }
-        } else {
-            if actual["enabled"].as_bool() != expected.enabled
-                || actual["reason"] != expected.reason
-            {
-                return Err(format!(
-                    "call {index} ({kind} {}): probe enabled={} reason={} vs rust enabled={:?} reason={:?}",
-                    expected.key,
-                    actual["enabled"],
-                    actual["reason"],
-                    expected.enabled,
-                    expected.reason
-                ));
-            }
-        }
-    }
-    let mut rust_changes = BTreeMap::new();
-    for change in &outcome.changes {
-        rust_changes.insert(change.key, change.value.as_str());
-    }
-    let probe_changes = probe["changed"]
-        .as_object()
-        .ok_or_else(|| "probe result has no changed object".to_owned())?;
-    if probe_changes.len() != rust_changes.len() {
-        return Err(format!(
-            "changed keys: probe {:?} vs rust {:?}",
-            probe_changes, rust_changes
-        ));
-    }
-    for (key, value) in &rust_changes {
-        if probe_changes.get(*key).and_then(Value::as_str) != Some(*value) {
-            return Err(format!(
-                "changed {key}: probe {:?} vs rust {value:?}",
-                probe_changes.get(*key)
-            ));
-        }
-    }
-    if !probe["changed_app_config"]
-        .as_object()
-        .is_some_and(|map| map.is_empty())
-    {
-        return Err(format!(
-            "unexpected app_config changes: {}",
-            probe["changed_app_config"]
-        ));
-    }
-    Ok(())
 }
 
 fn run_chunk(probe: &Path, cases: &[Case]) -> Result<(), String> {
@@ -195,14 +259,9 @@ fn run_chunk(probe: &Path, cases: &[Case]) -> Result<(), String> {
                 continue;
             }
         };
-        if let Err(error) = compare(case, &outcome, &probe) {
-            let brief = error
-                .split("\n  probe=")
-                .next()
-                .unwrap_or(&error)
-                .to_owned();
+        if let Err(error) = compare(&probe, &outcome) {
             errors.push(format!(
-                "{}: {brief}\n  config={:?}\n  facts={:?}",
+                "{}: {error}\n  config={:?}\n  facts={:?}",
                 case.label, case.config, case.facts
             ));
         }
