@@ -128,6 +128,41 @@ impl PresetCatalog {
             .map_err(|error| JsValue::from_str(&error))
     }
 
+    #[wasm_bindgen(js_name = filamentCreateChoices)]
+    pub fn filament_create_choices(&self, filament_type: &str) -> Result<String, JsValue> {
+        let choices = ares_core::filament_create_choices(self.catalog_json(), filament_type)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&choices).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = filamentCreatePlan)]
+    pub fn filament_create_plan(&self, input_json: &str) -> Result<String, JsValue> {
+        let input: ares_core::FilamentCreateInput = serde_json::from_str(input_json)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let plan = ares_core::filament_create_plan(self.catalog_json(), &input)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&plan).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = filamentCreateId)]
+    pub fn filament_create_id(
+        &self,
+        preset_name: &str,
+        timestamp: &str,
+    ) -> Result<String, JsValue> {
+        ares_core::filament_create_id(self.catalog_json(), preset_name, timestamp)
+            .map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = cloneFilamentPresets)]
+    pub fn clone_filament_presets(&self, request_json: &str) -> Result<String, JsValue> {
+        let request: ares_core::CloneFilamentPresetsRequest = serde_json::from_str(request_json)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let result = ares_core::clone_presets_for_filament(self.catalog_json(), &request)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&result).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
     #[wasm_bindgen(js_name = presetConfig)]
     pub fn preset_config(&self, kind: &str, name: &str) -> Result<String, JsValue> {
         let config = ares_core::preset_config(self.catalog_json(), kind, name)

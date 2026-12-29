@@ -17,8 +17,29 @@ import type {
   SelectablePrinter,
 } from "./types.js";
 import { profilePayload } from "./workerClient.js";
-import type { PresetSaveOptions } from "./presetCatalogTypes.js";
-export type { PresetInfo, PresetNameCheck, PresetSaveOptions } from "./presetCatalogTypes.js";
+import type {
+  CloneFilamentPresetsRequest,
+  ClonePresetsResult,
+  FilamentCreateChoices,
+  FilamentCreateInput,
+  FilamentCreatePlan,
+  PresetSaveOptions,
+} from "./presetCatalogTypes.js";
+export type {
+  CloneFilamentPresetsRequest,
+  ClonePresetsResult,
+  FilamentBaseChoice,
+  FilamentCloneSource,
+  FilamentCreateChoices,
+  FilamentCreateInput,
+  FilamentCreatePlan,
+  GeneratedPreset,
+  PresetInfo,
+  PresetNameCheck,
+  PresetSaveOptions,
+  PrinterFilamentChoice,
+  PrinterPresetRow,
+} from "./presetCatalogTypes.js";
 
 /**
  * Preset catalog held in the slicer worker (`PresetBundle` holding semantics):
@@ -351,6 +372,39 @@ export class PresetCatalog extends PresetCatalogBase {
       options: JSON.stringify(options),
       slot,
     })) as FlushingVolumes["stored"];
+  }
+
+  async filamentCreateChoices(filamentType: string): Promise<FilamentCreateChoices> {
+    return (await this.call({
+      kind: "catalogFilamentCreateChoices",
+      catalogId: this.catalogId,
+      filamentType,
+    })) as FilamentCreateChoices;
+  }
+
+  async filamentCreatePlan(input: FilamentCreateInput): Promise<FilamentCreatePlan> {
+    return (await this.call({
+      kind: "catalogFilamentCreatePlan",
+      catalogId: this.catalogId,
+      input: JSON.stringify(input),
+    })) as FilamentCreatePlan;
+  }
+
+  async filamentCreateId(presetName: string, timestamp: string): Promise<string> {
+    return (await this.call({
+      kind: "catalogFilamentCreateId",
+      catalogId: this.catalogId,
+      presetName,
+      timestamp,
+    })) as string;
+  }
+
+  async cloneFilamentPresets(request: CloneFilamentPresetsRequest): Promise<ClonePresetsResult> {
+    return (await this.call({
+      kind: "catalogCloneFilamentPresets",
+      catalogId: this.catalogId,
+      request: JSON.stringify(request),
+    })) as ClonePresetsResult;
   }
 
   /** Releases the worker's catalog. */

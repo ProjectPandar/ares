@@ -101,13 +101,13 @@ pub fn filament_create_choices(
         }
     }
     let mut visible = Vec::new();
-    for record in loaded
-        .collection(ProfileKind::Machine)?
-        .records
-        .iter()
-        .filter(|record| !record.default && record.visible)
-    {
-        visible.push(record.name.clone());
+    for (position, model, variant) in loaded.catalog.printer_identities() {
+        if loaded
+            .catalog
+            .is_visible_printer(position, (&model, &variant))
+        {
+            visible.push(loaded.catalog.document(position).name.clone());
+        }
     }
     let visible_set: BTreeSet<&str> = visible.iter().map(String::as_str).collect();
     let valid_printers: Vec<String> = visible

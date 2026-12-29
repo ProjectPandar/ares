@@ -227,6 +227,19 @@ export function publishPreset(
   });
 }
 
+export type CreatedSavedPreset = SavedPreset;
+
+/** Batch commit from presetBatch.ts: keeps W1's in-memory store aligned after generated documents are stored. */
+export function adoptCreatedPresets(entries: readonly CreatedSavedPreset[]) {
+  for (const entry of entries) {
+    const index = savedPresets.findIndex((saved) => saved.kind === entry.kind && saved.name === entry.name);
+    if (index >= 0) savedPresets.splice(index, 1, entry);
+    else savedPresets.push(entry);
+    const admitted = (admittedPresets.get(entry.kind) ?? []).filter((parsed) => parsed.profiles[0].name !== entry.name);
+    publishSavedPresetImports(entry.kind, [...admitted, entry.parsed]);
+  }
+}
+
 export function publishProcess(
   source: string,
   name: string,

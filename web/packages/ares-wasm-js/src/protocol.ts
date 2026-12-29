@@ -192,6 +192,10 @@ export type WorkerRequest =
       edits: string;
       options: string;
     }
+  | { id: number; kind: "catalogFilamentCreateChoices"; catalogId: number; filamentType: string }
+  | { id: number; kind: "catalogFilamentCreatePlan"; catalogId: number; input: string }
+  | { id: number; kind: "catalogFilamentCreateId"; catalogId: number; presetName: string; timestamp: string }
+  | { id: number; kind: "catalogCloneFilamentPresets"; catalogId: number; request: string }
   | { id: number; kind: "catalogPrinterModelInfo"; catalogId: number; model: string }
   | { id: number; kind: "catalogInstalledFilaments"; catalogId: number; installed: string[] }
   | {

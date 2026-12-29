@@ -35,6 +35,10 @@ export type CatalogRequest = Extract<
       | "catalogPrinterPresetVariant"
       | "catalogPrinterPresetOfVariant"
       | "catalogPresetValues"
+      | "catalogFilamentCreateChoices"
+      | "catalogFilamentCreatePlan"
+      | "catalogFilamentCreateId"
+      | "catalogCloneFilamentPresets"
       | "catalogProcessConfig"
       | "catalogProcessNameTaken"
       | "catalogProcessDirtyOptions"
@@ -159,6 +163,14 @@ export function handleCatalog(
       );
       return [bytes, [bytes.buffer]];
     }
+    case "catalogFilamentCreateChoices":
+      return [JSON.parse(catalog.filamentCreateChoices(request.filamentType)), []];
+    case "catalogFilamentCreatePlan":
+      return [JSON.parse(catalog.filamentCreatePlan(request.input)), []];
+    case "catalogFilamentCreateId":
+      return [catalog.filamentCreateId(request.presetName, request.timestamp), []];
+    case "catalogCloneFilamentPresets":
+      return [JSON.parse(catalog.cloneFilamentPresets(request.request)), []];
     case "catalogPrinterModelInfo":
       return [JSON.parse(catalog.printerModelInfo(request.model)), []];
     case "catalogInstalledFilaments":
