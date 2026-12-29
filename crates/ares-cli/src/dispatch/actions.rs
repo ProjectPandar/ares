@@ -5,7 +5,7 @@ use crate::{
     positional_warnings::PositionalWarnings,
 };
 
-use super::{masked::Masked, report::is_saved_3mf};
+use super::{failure::is_saved_3mf, masked::Masked};
 
 pub(super) async fn slice_action(
     args: &mut DirectSliceArgs,

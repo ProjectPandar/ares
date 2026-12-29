@@ -263,7 +263,11 @@ impl ProjectSettingsRaw {
     /// past the palette are dropped. A palette that is missing with no filament to
     /// size it takes the list as it is (`:3866,4168`).
     pub(crate) fn merge_filament_colours(&mut self, colours: &[String]) -> Result<(), SliceError> {
+        let had_palette = self.contains_key("filament_colour");
         self.grow_filament_colour_palette()?;
+        if !had_palette && !self.palette_grown() {
+            self.note_cli_palette_only();
+        }
         let palette = match self.get("filament_colour") {
             None => colours.to_vec(),
             Some(value) => {

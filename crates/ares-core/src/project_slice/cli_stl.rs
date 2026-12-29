@@ -83,6 +83,7 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
     let saved_first = matches!(models.first(), Some(CliModel::Saved(_)));
     if saved_first
         && selection > 0
+        && single_input
         && let Some(CliModel::Saved(saved)) = models.first()
         && let Err(error) = saved.check_selected_import(selection)
     {
