@@ -47,3 +47,7 @@ path = "tests/core_integration.rs"
 name = "arrange"
 path = "tests/arrange/main.rs"
 
+
+[[test]]
+name = "object_table"
+path = "tests/object_table.rs"
