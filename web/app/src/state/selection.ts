@@ -108,12 +108,14 @@ export function selectAllPlates() {
 /** Edit menu "Deselect All" / Esc: `Selection::remove_all` (`Selection.cpp:717-730`). */
 export function deselectAll() {
   const { filamentSelection } = currentSelection();
-  if (filamentSelection.length === 0) return;
-  takeSnapshot("Selection-Remove All!");
+  const { objectInfoLoad } = useApp.getState();
+  if (filamentSelection.length === 0 && objectInfoLoad === null) return;
+  if (filamentSelection.length > 0) takeSnapshot("Selection-Remove All!");
   useApp.setState({
     selectedObject: null,
     selectedInstance: null,
     filamentSelection: [],
+    objectInfoLoad: null,
     optionJump: null,
   });
 }
