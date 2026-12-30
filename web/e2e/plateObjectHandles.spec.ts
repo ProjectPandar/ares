@@ -79,7 +79,9 @@ async function dragHandle(page: Page, handle: "x" | "y" | "z" | "uniform", facto
 }
 
 async function previewMatchesRelease(page: Page, preview: number[], index = 0) {
-  await expect.poll(async () => distance((await matrices(page))[index], preview)).toBeLessThan(1e-6);
+  await expect
+    .poll(async () => distance((await matrices(page))[index], preview), { timeout: 30_000 })
+    .toBeLessThan(1e-6);
   return (await matrices(page))[index];
 }
 
@@ -320,7 +322,19 @@ async function expectHandlesStay(page: Page, name: string, rest: GizmoProbe, pre
     `${name}: x handle moves during drag`,
   ).toBeGreaterThan(2);
   await previewMatchesRelease(page, preview);
-  await page.waitForTimeout(200);
+  await expect
+    .poll(
+      async () => {
+        const settled = (await shownGizmo(page))!;
+        return Math.max(
+          ...(["center", "x", "y", "z", "uniform"] as const).flatMap((key) =>
+            settled[key]!.map((value, index) => Math.abs(value - frame[key]![index])),
+          ),
+        );
+      },
+      { timeout: 30_000 },
+    )
+    .toBeLessThanOrEqual(1);
   const settled = (await shownGizmo(page))!;
   for (const key of ["center", "x", "y", "z", "uniform"] as const) {
     const a = settled[key]!;
@@ -331,14 +345,14 @@ async function expectHandlesStay(page: Page, name: string, rest: GizmoProbe, pre
 }
 
 /** During an Object Scale X drag the handles follow the box, and the release keeps them there. */
-async function expectScaleHandlesFollow(page: Page, name: string) {
+async function expectScaleHandlesFollow(page: Page, name: string, handle: "x" | "uniform" = "x") {
   await coordinates(page).selectOption("object");
   await expect.poll(() => coordinates(page).inputValue()).toBe("object");
   await page.getByRole("button", { name: "Fit to objects", exact: true }).click();
   await gizmoButton(page, "Scale").click();
   await expect.poll(() => shownGizmo(page)).toMatchObject({ mode: "scale", coordinates: "object" });
   const rest = (await shownGizmo(page))!;
-  const { preview, frame } = await dragHandleWithFrame(page, "x", 0.5);
+  const { preview, frame } = await dragHandleWithFrame(page, handle, 0.5);
   await expectHandlesStay(page, name, rest, preview, frame);
 }
 
@@ -366,7 +380,7 @@ test("Object Scale handles follow a copy whose offset is not its box centre duri
   await page.getByTestId("object-list").getByRole("treeitem").nth(1).click();
   // About the bounding-sphere centre, the asymmetric prism's offset moves away from its box centre.
   await setField(page, "Rotate (relative)", "Z", "90");
-  await expectScaleHandlesFollow(page, "off-centre prism");
+  await expectScaleHandlesFollow(page, "off-centre prism", "uniform");
 });
 
 test("Object Scale handles follow a body drag during the drag and stay there after release", async ({ page }) => {

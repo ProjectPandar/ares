@@ -7,6 +7,7 @@ import { openPainted } from "./colourPaintingProject";
 import { prismProject } from "./prismProject";
 import { shownTab } from "./shownTab";
 import { test } from "./failureDiagnostics";
+import { nextFrame } from "./frame";
 
 const work = fileURLToPath(new URL("../../target/web-e2e/tool-errors/", import.meta.url));
 
@@ -32,7 +33,7 @@ async function installWorkerFailures(page: Page, initial: FailRule[] = []) {
       },
       transfer?: Transferable[],
     ) {
-      const scope = window as unknown as { toolErrorRules: unknown[] };
+      const scope = window as unknown as { toolErrorRules: unknown[]; toolErrorDelivered?: number };
       const rules = scope.toolErrorRules as FailRule[];
       const index = rules.findIndex(
         (rule) =>
@@ -42,17 +43,23 @@ async function installWorkerFailures(page: Page, initial: FailRule[] = []) {
       );
       if (index < 0) return original.call(this, message, transfer as unknown as StructuredSerializeOptions);
       const [rule] = rules.splice(index, 1);
-      const fail = () =>
+      const fail = () => {
+        scope.toolErrorDelivered = (scope.toolErrorDelivered ?? 0) + 1;
         this.onmessage?.(new MessageEvent("message", { data: { id: message.id, ok: false, error: rule.error } }));
+      };
       if (rule.delay) setTimeout(fail, rule.delay);
       else queueMicrotask(fail);
     } as typeof Worker.prototype.postMessage;
-    (window as unknown as { toolErrorRules: FailRule[] }).toolErrorRules = initialRules;
+    const scope = window as unknown as { toolErrorRules: FailRule[]; toolErrorDelivered: number };
+    scope.toolErrorRules = initialRules;
+    scope.toolErrorDelivered = 0;
   }, initial);
 }
 
 const failNext = (page: Page, rule: FailRule) =>
   page.evaluate((next) => (window as unknown as { toolErrorRules: FailRule[] }).toolErrorRules.push(next), rule);
+const delivered = (page: Page) =>
+  page.evaluate(() => (window as unknown as { toolErrorDelivered: number }).toolErrorDelivered);
 
 const notice = (page: Page) => page.getByTestId("tool-error-notice");
 const panel = (page: Page) => page.getByRole("region", { name: "Brim Ears", exact: true });
@@ -101,7 +108,8 @@ test("a cancelled Brim Ears opening is not an error", async ({ page }) => {
   await expect(brimButton(page)).toHaveAttribute("aria-pressed", "true");
   await brimButton(page).click();
   await expect(brimButton(page)).toHaveAttribute("aria-pressed", "false");
-  await page.waitForTimeout(1800);
+  await expect.poll(() => delivered(page)).toBe(1);
+  await nextFrame(page);
   await expect(notice(page)).toHaveCount(0);
   await expect(panel(page)).toHaveCount(0);
 });
@@ -192,7 +200,8 @@ test("a cancelled painting tool opening is not an error", async ({ page }) => {
   await expect(button).toHaveAttribute("aria-pressed", "true");
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "false");
-  await page.waitForTimeout(1800);
+  await expect.poll(() => delivered(page)).toBe(1);
+  await nextFrame(page);
   await expect(notice(page)).toHaveCount(0);
   await expect(paintPanel(page, "Support Painting")).toHaveCount(0);
 });

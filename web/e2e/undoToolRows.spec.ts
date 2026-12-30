@@ -2,7 +2,16 @@
 // tool collapses the row to the first action snapshot (`UndoRedo.cpp:983-1007`,
 // `Plater.cpp:15365-15373`, `GLGizmosManager.cpp:1479-1499`).
 import { expect, type Page } from "@playwright/test";
-import { fresh, openPainted, openRemap, saveProject, triangles } from "./colourPaintingProject";
+import {
+  expectPaintChanged,
+  fresh,
+  openPainted,
+  openRemap,
+  paintStamps,
+  saveProject,
+  triangles,
+} from "./colourPaintingProject";
+import { nextFrame } from "./frame";
 import { test } from "./failureDiagnostics";
 import { shownTab } from "./shownTab";
 
@@ -53,8 +62,9 @@ test("Undo inside a painting tool removes one stroke; closing collapses the row 
   await saveProject(page, three);
 
   // One undo inside the tool removes only the last stroke.
+  const beforeUndo = await paintStamps(page);
   await page.keyboard.press("Control+z");
-  await page.waitForTimeout(300);
+  await expectPaintChanged(page, beforeUndo);
   const two = `${work}two.3mf`;
   await saveProject(page, two);
   expect(savedTriangles(two)).not.toEqual(savedTriangles(three));
@@ -65,14 +75,12 @@ test("Undo inside a painting tool removes one stroke; closing collapses the row 
   await gizmoButton(page).click();
   await expect(panel(page)).toBeHidden();
   await page.keyboard.press("Control+z");
-  await page.waitForTimeout(400);
   await expect(panel(page)).toBeVisible();
   const undone = `${work}undone.3mf`;
   await saveProject(page, undone);
   expect(savedTriangles(undone)).toEqual(original);
 
   await page.keyboard.press("Control+y");
-  await page.waitForTimeout(400);
   await expect(panel(page)).toBeHidden();
   const redone = `${work}redone.3mf`;
   await saveProject(page, redone);
@@ -89,12 +97,9 @@ test("Undo past the opening closes the tool", async ({ page }) => {
   const original = savedTriangles(`${work}original.3mf`);
   await press(page, top[2]);
   await page.keyboard.press("Control+z");
-  await page.waitForTimeout(400);
   await expect(panel(page)).toBeVisible();
   await page.keyboard.press("Control+z");
-  await page.waitForTimeout(400);
   await expect(panel(page)).toBeHidden();
-  await page.waitForTimeout(300);
   await saveProject(page, `${work}undone.3mf`);
   expect(savedTriangles(`${work}undone.3mf`)).toEqual(original);
 });
@@ -116,7 +121,7 @@ test("Redo does nothing inside a freshly opened tool", async ({ page }) => {
   await gizmoButton(page).click();
   await expect(panel(page)).toBeVisible();
   await page.keyboard.press("Control+y");
-  await page.waitForTimeout(400);
+  await nextFrame(page);
   expect(await rows()).toBe(before);
   await expect(panel(page)).toBeVisible();
 });

@@ -3,8 +3,10 @@
 import { expect, type Page } from "@playwright/test";
 import {
   expectNativeSlice,
+  expectPaintChanged,
   fresh,
   openPainted,
+  paintStamps,
   PAINTED,
   saveProject,
   sliceAndExport,
@@ -151,7 +153,6 @@ test("Overhang filter blocks top-face painting until disabled and Circle paints 
   await setSlider(page, /Highlight overhangs/, "30");
   await supportTool(page, "Fill").click();
   await press(page, top[2]);
-  await page.waitForTimeout(200);
   const filtered = `${work}filtered.3mf`;
   await saveProject(page, filtered);
   expect(triangles(filtered)).toEqual(withoutSupport());
@@ -196,8 +197,9 @@ test("A drag with several moves is one undo step, and leaving and re-entering th
   await saveProject(page, dragged);
   expect(triangles(dragged).some((triangle) => triangle.includes("paint_supports="))).toBe(true);
 
+  const beforeUndo = await paintStamps(page);
   await page.keyboard.press("Control+z");
-  await page.waitForTimeout(500);
+  await expectPaintChanged(page, beforeUndo);
   const undone = `${work}undone.3mf`;
   await saveProject(page, undone);
   expect(triangles(undone)).toEqual(withoutSupport());
@@ -323,8 +325,9 @@ test("Gap Fill Apply recolours a small fragment to its neighbour state under one
   await supportTool(page, "Gap Fill").click();
   await expect(supportPanel(page).getByLabel(/Gap area/)).toBeVisible();
   await setSlider(page, /Gap area/, "5");
+  const beforeGapFill = await paintStamps(page);
   await supportPanel(page).getByRole("button", { name: "Apply", exact: true }).click();
-  await page.waitForTimeout(500);
+  await expectPaintChanged(page, beforeGapFill);
   const filled = `${work}filled.3mf`;
   await saveProject(page, filled);
   const after = triangles(filled)
@@ -332,8 +335,9 @@ test("Gap Fill Apply recolours a small fragment to its neighbour state under one
     .flatMap(leafStates);
   expect(after.filter((state) => state > 0)).toEqual([]);
 
+  const beforeGapUndo = await paintStamps(page);
   await page.keyboard.press("Control+z");
-  await page.waitForTimeout(500);
+  await expectPaintChanged(page, beforeGapUndo);
   const undone = `${work}undone.3mf`;
   await saveProject(page, undone);
   const restored = triangles(undone)

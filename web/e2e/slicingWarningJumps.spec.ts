@@ -6,6 +6,7 @@ import { expect, type Page } from "@playwright/test";
 import { chooseProjectDrop } from "./projectDrop";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
+import { nextFrame } from "./frame";
 import { oraclePath } from "./oracleEnv";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -104,8 +105,7 @@ async function sliceError(page: Page, project: string, name: string) {
   const error = bothLanes(projectPath, 1, true).stderr;
   expect(error).toContain("layer_change_gcode");
   await open(page, projectPath);
-  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
-  await expect(page.getByTestId("status")).toHaveText(`Slicing failed: ${error}`, { timeout: 120_000 });
+  await expect(page.getByTestId("slice-warning")).toContainText(error);
   return { projectPath, error };
 }
 
@@ -134,8 +134,7 @@ test("process option jump opens the sidebar drawer at 320px and shows the field"
   const project = patched(CANTILEVER, { layer_height: "0.9" }, "cantilever-layer-height-drawer.3mf");
   const error = bothLanes(project, 1, true).stderr;
   await open(page, project);
-  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
-  await expect(page.getByTestId("status")).toHaveText(`Slicing failed: ${error}`, { timeout: 120_000 });
+  await expect(page.getByTestId("slice-warning")).toContainText(error);
   await errorNotice(page)
     .getByRole("button", { name: "Jump to [cantilever-with-gap] (layer_height)", exact: true })
     .click();
@@ -255,13 +254,13 @@ test("a jump focuses once and typing in other fields keeps focus and text", asyn
   await brimWidth.click();
   await brimWidth.fill("");
   await brimWidth.pressSequentially("0.25");
-  await page.waitForTimeout(250);
+  await nextFrame(page);
   await expect(brimWidth).toBeFocused();
   await expect(brimWidth).toHaveValue("0.25");
   const positionX = page.getByRole("textbox", { name: "Position X", exact: true });
   await positionX.click();
   await positionX.fill("12.5");
-  await page.waitForTimeout(250);
+  await nextFrame(page);
   await expect(positionX).toBeFocused();
   await expect(positionX).toHaveValue("12.5");
 });

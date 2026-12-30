@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { shownTab } from "./shownTab";
+import { workerAnswer } from "./frame";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/first-frame/", import.meta.url));
@@ -75,9 +76,9 @@ test("the viewport draws without animation frames, once per change", async ({ pa
   expect((await renders(page)) - beforeRelease).toBe(1);
   await expect(viewport).not.toHaveAttribute("data-drawing");
 
-  // Nothing renders while nothing changes.
+  // Nothing renders while nothing changes; the answered worker request is the barrier.
   const idle = await renders(page);
-  await page.waitForTimeout(1_000);
+  await workerAnswer(page);
   expect(await renders(page)).toBe(idle);
 
   // The Preview canvas is a new viewport; its first frame shows the toolpaths.

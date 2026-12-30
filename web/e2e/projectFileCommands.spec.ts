@@ -1,6 +1,7 @@
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { nextFrame } from "./frame";
 import { config, ready, seed } from "./dialog-design/app";
 import { test } from "./failureDiagnostics";
 
@@ -220,7 +221,7 @@ test("Ctrl+S saves only a changed project and Ctrl+Shift+S asks for the name on 
   const downloads: string[] = [];
   page.on("download", (download) => downloads.push(download.suggestedFilename()));
   await page.keyboard.press("Control+s");
-  await page.waitForTimeout(500);
+  await nextFrame(page);
   expect(downloads).toEqual([]);
   await expect(page.locator(".titlebar-title")).toHaveText(`${projectName} - Ares`);
 
