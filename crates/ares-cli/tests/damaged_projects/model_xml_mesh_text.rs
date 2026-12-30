@@ -24,9 +24,10 @@ fn insert_before(input: &[u8], needle: &str, occurrence: usize) -> Vec<u8> {
         position = text[from..].find(needle).unwrap() + from;
         from = position + needle.len();
     }
-    let mut model = text[..position].as_bytes().to_vec();
+    let bytes = text.as_bytes();
+    let mut model = bytes[..position].to_vec();
     model.push(b'!');
-    model.extend_from_slice(text[position..].as_bytes());
+    model.extend_from_slice(&bytes[position..]);
     replace_members(input, &[(MODEL, Some(model))])
 }
 

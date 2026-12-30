@@ -52,10 +52,10 @@ fn with_first_triangle_attr(input: &[u8], attr: &str, code: &str) -> Vec<u8> {
             let value_end = text[value_start..].find('"').unwrap() + value_start;
             format!("{}{}{}", &text[..value_start], code, &text[value_end..])
         } else {
+            let attribute = format!("{attr}=\"{code}\" ");
             format!(
-                "{}{}{}",
+                "{}{attribute}{}",
                 &text[..start + "<triangle ".len()],
-                format!("{attr}=\"{code}\" "),
                 &text[start + "<triangle ".len()..]
             )
         };
