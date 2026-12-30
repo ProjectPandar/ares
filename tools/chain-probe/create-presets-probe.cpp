@@ -68,7 +68,10 @@ static float sort_nozzle_of(const std::string &name) {
 static void sort_printers_cpp(std::vector<std::string> &v) {
     std::stable_sort(v.begin(), v.end(), [](const std::string &a, const std::string &b) {
         bool ha = a.find(" nozzle") != std::string::npos, hb = b.find(" nozzle") != std::string::npos;
-        if (!ha || !hb) return a < b;
+        if (!ha || !hb) {
+            if (ha != hb) return ha < hb;
+            return a < b;
+        }
         float x = sort_nozzle_of(a), y = sort_nozzle_of(b);
         if (x == y) return a < b;
         float dx = (float)std::abs((double)x - 0.4), dy = (float)std::abs((double)y - 0.4);
@@ -216,9 +219,7 @@ static Json probe_choices(const Json &input) {
     }
     return {{"base", base}, {"by_printer", out_by}};
 }
-static Json probe_id(const Json &input) {
-    std::string name = input.at("name").get<std::string>();
-    std::string timestamp = input.value("timestamp", "");
+static std::string probe_id_one(const Json &input, const std::string &name, const std::string &timestamp) {
     std::map<std::string, std::set<std::string>> ids;
     for (auto &r : input.at("table")) {
         std::string id = r.value("filament_id", "");
@@ -235,6 +236,15 @@ static Json probe_id(const Json &input) {
         if (timestamp.empty()) break;
     }
     return id;
+}
+static Json probe_id(const Json &input) {
+    std::string timestamp = input.value("timestamp", "");
+    if (input.contains("names")) {
+        Json out = Json::array();
+        for (auto &n : input.at("names")) out.push_back(probe_id_one(input, n.get<std::string>(), timestamp));
+        return out;
+    }
+    return probe_id_one(input, input.at("name").get<std::string>(), timestamp);
 }
 
 int main(int argc, char **argv) {

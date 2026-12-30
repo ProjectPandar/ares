@@ -68,13 +68,13 @@ fn before_space(t: &str) -> &str {
 
 fn filter_nozzle(p: &str) -> Option<f32> {
     let l = p.to_ascii_lowercase();
-    let t = if l.find(" nozzle)").is_some() {
-        let i = l.find(" nozzle)")?;
+    let t = if let Some(i) = l.find(" nozzle)") {
         let b = &l[..i];
         b.rfind('(').map_or(b, |o| &b[o + 1..])
-    } else {
-        let i = l.find(" nozzle")?;
+    } else if let Some(i) = l.find(" nozzle") {
         before_space(&l[..i])
+    } else {
+        return None;
     };
     match nozzle_value(t) {
         v if v > 0.0 => Some(v),
@@ -89,8 +89,9 @@ fn sort_nozzle(p: &str) -> Option<f32> {
 
 fn sort_printers(v: &mut [String]) {
     v.sort_by(|a, b| {
-        let (Some(x), Some(y)) = (sort_nozzle(a), sort_nozzle(b)) else {
-            return a.cmp(b);
+        let (x, y) = (sort_nozzle(a), sort_nozzle(b));
+        let (Some(x), Some(y)) = (x, y) else {
+            return x.is_some().cmp(&y.is_some()).then_with(|| a.cmp(b));
         };
         if x == y {
             return a.cmp(b);

@@ -105,7 +105,14 @@ fn choices_and_ids_match_upstream_over_all_vendor_profiles() {
         .chain(entries.iter().filter(|(id, _)| id != "OrcaFilamentLibrary"))
         .collect();
     for (id, path) in &load_order {
-        let index: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        let raw_index = std::fs::read(path).unwrap();
+        let raw_index = raw_index
+            .strip_prefix(&[0xef, 0xbb, 0xbf])
+            .unwrap_or(&raw_index);
+        let index: Value = serde_json::from_slice(raw_index).unwrap();
+        if index.get("name").and_then(Value::as_str).is_none() {
+            continue;
+        }
         let mut files = serde_json::Map::new();
         for list in [
             "machine_model_list",
@@ -179,13 +186,14 @@ fn choices_and_ids_match_upstream_over_all_vendor_profiles() {
         .collect();
     assert!(!names.is_empty());
     let table_json = serde_json::to_string(&table).unwrap();
-    for name in names.iter().take(120) {
-        let expected = run_probe(
-            &bin,
-            &json!({"command": "id", "name": name, "table": table, "presets": filaments}),
-        );
+    let names_vec: Vec<&str> = names.iter().map(String::as_str).collect();
+    let expected = run_probe(
+        &bin,
+        &json!({"command": "id", "names": names_vec, "table": table, "presets": filaments}),
+    );
+    for (index, name) in names.iter().enumerate() {
         let actual =
             ares_core::filament_create_id_step(&catalog_json, &table_json, name, None).unwrap();
-        assert_eq!(actual.as_deref(), expected.as_str(), "id for {name}");
+        assert_eq!(actual.as_deref(), expected[index].as_str(), "id for {name}");
     }
 }
