@@ -333,3 +333,12 @@ fn section_caps_box_offsets_and_cap_counts() {
         }
     }
 }
+
+#[test]
+fn section_pixels_plate_two_fixture() {
+    let mut session =
+        PlaterSession::load(include_bytes!("fixtures/section-pixels.3mf").to_vec()).unwrap();
+    let out = session.section_caps([0.0, -1.0, 0.0], 0.5, None).unwrap();
+    let max_x = out[1..].iter().step_by(3).fold(f32::MIN, |m, &v| m.max(v));
+    assert!(max_x > 400.0, "max cap x {max_x}, len {}", out.len());
+}

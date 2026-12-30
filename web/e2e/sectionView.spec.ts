@@ -115,16 +115,16 @@ function sectionFixture(): Buffer {
   const object = (id: number, body: string) =>
     `<object id="${id}"><metadata key="name" value="cube10.stl"/><metadata key="extruder" value="1"/>${body}</object>`;
   const ident = "1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1";
-  const objects = [2, 3, 4, 6].map((id) => object(id, part(1, "cube10.stl", ident))).join("");
+  const objects = [2, 3, 4].map((id) => object(id, part(1, "cube10.stl", ident))).join("");
   const d = object(
     5,
-    part(1, "cube10.stl", "1 0 0 180 0 1 0 110 0 0 1 5 0 0 0 1") +
-      part(2, "modifier", "0.4 0 0 187 0 0.4 0 110 0 0 0.4 5 0 0 0 1", "modifier_part"),
+    part(10, "cube10.stl", "1 0 0 180 0 1 0 110 0 0 1 5 0 0 0 1") +
+      part(11, "modifier", "0.4 0 0 187 0 0.4 0 110 0 0 0.4 5 0 0 0 1", "modifier_part"),
   );
   const inst = (id: number) =>
     `<model_instance><metadata key="object_id" value="${id}"/><metadata key="instance_id" value="0"/><metadata key="identify_id" value="${10 + id}"/></model_instance>`;
   const settings = `<?xml version="1.0" encoding="UTF-8"?>
-<config>${objects}${d}
+<config>${objects}${d}${object(6, part(1, "cube10.stl", ident))}
  <plate><metadata key="plater_id" value="1"/><metadata key="plater_name" value=""/><metadata key="locked" value="false"/><metadata key="filament_map_mode" value="Auto For Flush"/><metadata key="gcode_file" value=""/>${inst(2)}${inst(3)}${inst(4)}${inst(5)}</plate>
  <plate><metadata key="plater_id" value="2"/><metadata key="plater_name" value=""/><metadata key="locked" value="false"/><metadata key="filament_map_mode" value="Auto For Flush"/><metadata key="gcode_file" value=""/>${inst(6)}</plate>
  <assemble></assemble>
