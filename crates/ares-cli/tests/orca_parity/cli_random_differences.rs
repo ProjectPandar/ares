@@ -73,3 +73,115 @@ fn scale_refusal_keeps_upward_compatible_machine_like_native() {
         input: true,
     });
 }
+
+#[test]
+fn obj_load_missing_mtl_and_hull_logs_match_native() {
+    let _ = compare(Case {
+        label: "obj-load-logs",
+        fixture: "toolpaths-obj/synthetic/numbers.obj",
+        args: &["--min-save"],
+        input: true,
+    });
+}
+
+#[test]
+fn uptodate_variant_miss_logs_match_native() {
+    let _ = compare(Case {
+        label: "uptodate-variant-miss",
+        fixture: "convert-unit-inputs/meter.obj",
+        args: &["--uptodate"],
+        input: true,
+    });
+}
+
+#[test]
+fn export_failure_logs_match_native() {
+    let _ = compare(Case {
+        label: "assemble-export-failure-logs",
+        fixture: "object-layer-profiles/modifier.3mf",
+        args: &[
+            "--rotate-y",
+            "0",
+            "--assemble",
+            "--export-3mf",
+            "out/model.3mf",
+        ],
+        input: true,
+    });
+}
+
+#[test]
+fn direct_stl_no_filament_colors_log_matches_native() {
+    let _ = compare(Case {
+        label: "direct-stl-no-filament-colors",
+        fixture: "convert-unit-inputs/cube.obj",
+        args: &[
+            "--debug",
+            "2",
+            "--logfile",
+            "logs/x.log",
+            "--export-stl",
+            "--scale",
+            "1.5",
+            "--assemble",
+        ],
+        input: true,
+    });
+}
+
+#[test]
+fn direct_stl_bed_default_warning_log_matches_native() {
+    let _ = compare(Case {
+        label: "direct-stl-bed-default-warning",
+        fixture: "two-loaded-filament-arrange/repeat-chain.stl",
+        args: &[
+            "--rotate-x",
+            "90",
+            "--load-settings",
+            "presets/machine.json",
+            "--min-save",
+            "--debug",
+            "2",
+            "--logfile",
+            "logs/x.log",
+        ],
+        input: true,
+    });
+}
+
+#[test]
+fn saved_preset_miss_log_order_matches_native() {
+    let _ = compare(Case {
+        label: "saved-preset-miss-order",
+        fixture: "belt-placement/across.3mf",
+        args: &[
+            "--uptodate",
+            "--debug",
+            "2",
+            "--logfile",
+            "logs/x.log",
+            "--skip-objects",
+            "1",
+            "--load-settings",
+            "presets/machine.json;presets/process.json",
+        ],
+        input: true,
+    });
+}
+
+#[test]
+fn slicedata_export_error_logs_match_native() {
+    let _ = compare(Case {
+        label: "slicedata-export-error-logs",
+        fixture: "extruded-weight-totals/mk4-diameter185.3mf",
+        args: &[
+            "--export-slicedata",
+            "out/slicedata",
+            "--slice",
+            "0",
+            "--outputdir",
+            "out",
+        ],
+        input: true,
+    });
+}
