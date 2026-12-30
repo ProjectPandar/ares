@@ -43,6 +43,24 @@ impl Catalog {
             })
     }
 
+    /// `PresetCollection::get_preset_base`: a system or default preset is its own base;
+    /// a user preset follows its chain to the system/default base.
+    pub(in crate::profiles) fn preset_base(
+        &self,
+        kind: ProfileKind,
+        name: &str,
+    ) -> Result<String, SliceError> {
+        let position = self
+            .selectable_position(kind, name)
+            .ok_or_else(|| super::invalid(format!("preset '{name}' was not found")))?;
+        let base = if kind == ProfileKind::Machine {
+            super::printer_models::preset_base_position(self, position)
+        } else {
+            position
+        };
+        Ok(self.document(base).name.clone())
+    }
+
     pub(in crate::profiles) fn selectable_position(
         &self,
         kind: ProfileKind,
@@ -208,5 +226,12 @@ impl Catalog {
         }
         chain.push(position);
         Ok(())
+    }
+}
+
+impl super::PresetCatalogHandle {
+    /// `PresetCollection::get_preset_base` for the AppConfig flow-type key.
+    pub fn preset_base(&self, kind: ProfileKind, name: &str) -> Result<String, SliceError> {
+        self.catalog().preset_base(kind, name)
     }
 }

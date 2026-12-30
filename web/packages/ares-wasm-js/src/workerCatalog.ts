@@ -35,6 +35,7 @@ export type CatalogRequest = Extract<
       | "catalogPrinterPresetVariant"
       | "catalogPrinterPresetOfVariant"
       | "catalogPresetValues"
+      | "catalogPresetBase"
       | "catalogProcessConfig"
       | "catalogProcessNameTaken"
       | "catalogProcessDirtyOptions"
@@ -95,6 +96,8 @@ export function handleCatalog(
       const { presetKind, names, keys } = request;
       return [JSON.parse(catalog.presetValues(presetKind, JSON.stringify(names), JSON.stringify(keys))), []];
     }
+    case "catalogPresetBase":
+      return [JSON.parse(catalog.presetBase(request.presetKind, request.name)), []];
     case "catalogProcessConfig":
       return [JSON.parse(catalog.processConfig(request.name)), []];
     case "catalogProcessNameTaken":

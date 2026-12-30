@@ -114,6 +114,13 @@ impl PresetCatalog {
         self.printer_preset_of_variant_json(&variant, &current_name, &current_variant)
     }
 
+    /// `PresetCollection::get_preset_base`: the base preset name as a JSON string.
+    #[wasm_bindgen(js_name = presetBase)]
+    pub fn preset_base(&self, kind: &str, name: &str) -> Result<String, JsValue> {
+        self.preset_base_json(kind, name)
+            .map_err(|error| JsValue::from_str(&error))
+    }
+
     /// Resolved values (after `inherits`) of the named presets of `kind`
     /// ("machine" | "process" | "filament"), as JSON `[{key: value}]` in
     /// `names` order; `names_json` and `keys_json` are JSON string arrays.

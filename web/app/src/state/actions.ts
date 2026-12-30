@@ -8,6 +8,7 @@ import {
   filamentPicksCommitted,
   installVendors,
   presetSliceBlocker,
+  printerBaseName,
   selectPrinter,
   sessionRestored,
   updateCompatible,
@@ -135,7 +136,7 @@ export async function importFile(file: File, strategy = 30) {
     }
     const previous = useApp.getState().plater;
     const selection = useApp.getState().presetSelection;
-    const previousPrinterModel = useApp.getState().printerPanel?.printerModel ?? "";
+    const previousPrinterBase = selection?.printerBase ?? (selection ? await printerBaseName(selection.printer) : "");
     const geometry = imported?.info.effective_strategy === "geometry";
     // The import replaces the scene; a replaced 3MF's project config, and the palette and flush data the selection
     // took from it, go with that scene as on New project (newProject below).
@@ -184,7 +185,7 @@ export async function importFile(file: File, strategy = 30) {
     // A model file keeps the selection, and its filament count can add slots.
     if (projectPresets) {
       await selectPrinter(null);
-      if (isCurrent()) resetProjectNozzleTypes(previousPrinterModel, scene);
+      if (isCurrent()) await resetProjectNozzleTypes(previousPrinterBase, scene);
     } else if (!geometry && selection) await updateCompatible();
     else if (!selection) {
       await updatePrinterPanel();
@@ -383,16 +384,17 @@ export {
  * nozzle_volume_type with the app config's stored types for the new base printer, else with
  * the printer's default_nozzle_volume_type.
  */
-function resetProjectNozzleTypes(
-  previousModel: string,
+async function resetProjectNozzleTypes(
+  previousBase: string,
   scene: NonNullable<ReturnType<typeof useApp.getState>["scene"]>,
 ) {
-  if (!scene.settings) return;
+  if (!scene.settings || !previousBase) return;
   const values = { ...scene.settings.project, ...scene.settings.printer };
-  const projectModel = firstString(values, "printer_model") ?? "";
-  if (!previousModel || !projectModel || previousModel === projectModel) return;
-  const printer = firstString(values, "printer_settings_id") ?? "";
-  const stored = storedConfig.nozzleVolumeTypes[printer];
+  const projectPrinter = firstString(values, "printer_settings_id") ?? "";
+  if (!projectPrinter) return;
+  const projectBase = await printerBaseName(projectPrinter);
+  if (previousBase === projectBase) return;
+  const stored = storedConfig.nozzleVolumeTypes[projectBase];
   const types = stored?.length ? stored : stringList(values, "default_nozzle_volume_type");
   const current = stringList(scene.settings.project, "nozzle_volume_type");
   if (!types.length || JSON.stringify(types) === JSON.stringify(current)) return;

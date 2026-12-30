@@ -69,10 +69,14 @@ export function extruderState(): ExtruderState {
  * (AppConfig::get_nozzle_volume_types_from_config) or its `default_nozzle_volume_type`
  * (PresetBundle.cpp:2880-2900), and the preferred map mode (FilamentGroupPopup.cpp:25-36, :199).
  */
-export function selectionExtruders(printer: string, panel: PrinterPanel | null): Partial<PresetSelection> {
+export function selectionExtruders(
+  printer: string,
+  panel: PrinterPanel | null,
+  base = printer,
+): Partial<PresetSelection> {
   if (!isDual(panel)) return { nozzleVolumeTypes: undefined, filamentMapMode: undefined, filamentMap: undefined };
   return {
-    nozzleVolumeTypes: storedConfig.nozzleVolumeTypes[printer] ?? panel.defaultNozzleVolumeTypes,
+    nozzleVolumeTypes: storedConfig.nozzleVolumeTypes[base] ?? panel.defaultNozzleVolumeTypes,
     filamentMapMode: storedConfig.preferredFilamentMapMode,
     filamentMap: undefined,
   };
@@ -96,7 +100,8 @@ function update(patch: Partial<PresetSelection>, edits: Record<string, string | 
 export function setVolumeType(extruder: number, type: string) {
   const volumeTypes = [...extruderState().volumeTypes];
   volumeTypes[extruder] = type;
-  const printer = useApp.getState().presetSelection?.printer;
+  const selection = useApp.getState().presetSelection;
+  const printer = selection?.printerBase ?? selection?.printer;
   if (printer) {
     // Tab.cpp:8741-8747: Hybrid depends on the nozzles installed now and is not restored later.
     const stored = volumeTypes.map((volume) => (volume === "Hybrid" ? "Standard" : volume));

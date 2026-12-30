@@ -127,6 +127,16 @@ export class PresetCatalog {
     })) as string | null;
   }
 
+  /** `PresetCollection::get_preset_base`: the base preset of `name`. */
+  async presetBase(kind: PresetKind, name: string): Promise<string> {
+    return (await this.#call({
+      kind: "catalogPresetBase",
+      catalogId: this.#catalogId,
+      presetKind: kind,
+      name,
+    })) as string;
+  }
+
   /**
    * The `keys` of each named preset of `kind` as loaded (`inherits` applied,
    * `PresetBundle.cpp:4885-4927`), in `names` order: the stored value of the

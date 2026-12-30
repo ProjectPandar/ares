@@ -190,6 +190,16 @@ export function selectPrinter(printer: string | null, stored?: PrinterSettings, 
   return requestPrinterSelection(() => printer, stored, chosen);
 }
 
+/** `PresetCollection::get_preset_base` of the selected printer; the AppConfig key of its flow types. */
+export async function printerBaseName(printer: string): Promise<string> {
+  const catalog = await presetCatalog();
+  const found = await catalog.presetBase("machine", printer).catch(() => null);
+  if (found !== null) return found;
+  const bare = printer.replace(/\([^)]*\)$/, "");
+  if (bare !== printer) return (await catalog.presetBase("machine", bare).catch(() => null)) ?? bare;
+  return printer;
+}
+
 /**
  * `chosen`: the plater combo chose the printer (Plater::priv::on_select_preset), which recalculates every slot's
  * flushing volumes when the printer changes (Plater.cpp:13035-13036); loading the selections does not.
@@ -264,11 +274,14 @@ async function applyPrinterSelection(
   const { presetSelection: selection, printerPanel } = useApp.getState();
   if (!stillSelected()) return;
   if (selection) {
+    const base = await printerBaseName(selection.printer);
+    if (!stillSelected()) return;
     useApp.setState({
       presetSelection: {
         ...selection,
+        printerBase: base,
         bedType: printerBedType(bedType),
-        ...selectionExtruders(selection.printer, printerPanel),
+        ...selectionExtruders(selection.printer, printerPanel, base),
       },
     });
   }

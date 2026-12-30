@@ -205,6 +205,21 @@ impl PresetCatalog {
             .map_err(|error| format!("filament slot state cannot serialize: {error}"))
     }
 
+    pub fn preset_base_json(&self, kind: &str, name: &str) -> Result<String, String> {
+        let kind = match kind {
+            "machine" => ares_core::ProfileKind::Machine,
+            "process" => ares_core::ProfileKind::Process,
+            "filament" => ares_core::ProfileKind::Filament,
+            _ => return Err(format!("unknown preset kind '{kind}'")),
+        };
+        let base = self
+            .handle
+            .preset_base(kind, name)
+            .map_err(|error| error.to_string())?;
+        serde_json::to_string(&base)
+            .map_err(|error| format!("preset base cannot serialize: {error}"))
+    }
+
     pub fn preset_values_json(
         &self,
         kind: &str,

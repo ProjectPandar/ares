@@ -178,6 +178,7 @@ export type WorkerRequest =
       names: string[];
       keys: string[];
     }
+  | { id: number; kind: "catalogPresetBase"; catalogId: number; presetKind: PresetKind; name: string }
   | { id: number; kind: "catalogProcessConfig" | "catalogProcessNameTaken"; catalogId: number; name: string }
   | { id: number; kind: "catalogProcessDirtyOptions"; catalogId: number; name: string; edits: string }
   | { id: number; kind: "catalogProcessSaveAs"; catalogId: number; source: string; name: string; edits: string }
