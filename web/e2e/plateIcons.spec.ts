@@ -10,7 +10,7 @@ test.use({ firstRunConfig: false });
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = `${root}target/web-e2e/plate-icons/`;
 const INSTALLED = { BBL: { "Bambu Lab P1S": ["0.4"], "Bambu Lab H2D": ["0.4"] } };
-type Icon = { plate: number; action: number; x: number; y: number; tooltip: string };
+type Icon = { plate: number; action: string; id: number; x: number; y: number; tooltip: string };
 
 async function developerConfig(page: Page) {
   await page.addInitScript(
@@ -34,22 +34,22 @@ async function openFixture(page: Page, path: string) {
 const viewport = (page: Page) => shownTab(page).getByTestId("viewport").first();
 const icons = async (page: Page): Promise<Icon[]> =>
   JSON.parse((await viewport(page).getAttribute("data-plate-icons")) ?? "[]") as Icon[];
-async function icon(page: Page, plate: number, action: number) {
+async function icon(page: Page, plate: number, action: string) {
   await expect
     .poll(async () => (await icons(page)).some((item) => item.plate === plate && item.action === action))
     .toBe(true);
   return (await icons(page)).find((item) => item.plate === plate && item.action === action)!;
 }
-async function point(page: Page, plate: number, action: number) {
+async function point(page: Page, plate: number, action: string) {
   const item = await icon(page, plate, action);
   const box = (await viewport(page).locator("canvas").boundingBox())!;
   return { x: box.x + item.x, y: box.y + item.y, item };
 }
-async function clickIcon(page: Page, plate: number, action: number) {
+async function clickIcon(page: Page, plate: number, action: string) {
   const at = await point(page, plate, action);
   await page.mouse.click(at.x, at.y);
 }
-async function hoverIcon(page: Page, plate: number, action: number) {
+async function hoverIcon(page: Page, plate: number, action: string) {
   const at = await point(page, plate, action);
   await page.mouse.move(at.x, at.y);
   return at.item;
@@ -73,7 +73,7 @@ test("plate icons draw the source column and name edit icon, hover tooltips, dar
       .sort(),
   ).toEqual([1, 2, 3, 4, 5, 6, 7]);
   await page.screenshot({ path: `${artifacts}icons-default.png` });
-  const hovered = await hoverIcon(page, 0, 1);
+  const hovered = await hoverIcon(page, 0, "delete");
   expect(hovered.tooltip).toBe("Remove current plate (if not last one)");
   await expect(page.getByRole("tooltip")).toHaveText("Remove current plate (if not last one)");
   await page.screenshot({ path: `${artifacts}icons-hover.png` });
@@ -96,16 +96,16 @@ test("plate icon clicks run the existing page functions and lock shows the lock 
   writeFileSync(path, saveProjectFixture());
   await openFixture(page, path);
 
-  await hoverIcon(page, 0, 4);
+  await hoverIcon(page, 0, "lock");
   await expect(page.getByRole("tooltip")).toHaveText("Lock current plate");
-  await clickIcon(page, 0, 4);
+  await clickIcon(page, 0, "lock");
   await expect(page.getByRole("button", { name: "Lock plate 1" })).toHaveAttribute("aria-pressed", "true");
-  await expect.poll(async () => (await hoverIcon(page, 0, 4)).tooltip).toBe("Unlock current plate");
+  await expect.poll(async () => (await hoverIcon(page, 0, "lock")).tooltip).toBe("Unlock current plate");
   await page.screenshot({ path: `${artifacts}icons-locked.png` });
-  await clickIcon(page, 0, 4);
+  await clickIcon(page, 0, "lock");
   await expect(page.getByRole("button", { name: "Lock plate 1" })).toHaveAttribute("aria-pressed", "false");
 
-  await clickIcon(page, 0, 6);
+  await clickIcon(page, 0, "rename");
   const nameDialog = page.getByRole("dialog", { name: "Edit Plate Name", exact: true });
   await expect(nameDialog).toBeVisible();
   await nameDialog.getByLabel("Plate name").fill("Icon Plate");
@@ -114,24 +114,24 @@ test("plate icon clicks run the existing page functions and lock shows the lock 
   await expect(page.getByRole("treeitem", { name: /Plate 1 \(Icon Plate\)/ })).toBeVisible();
   await page.screenshot({ path: `${artifacts}icons-renamed.png` });
 
-  await clickIcon(page, 0, 5);
+  await clickIcon(page, 0, "settings");
   const settings = page.getByRole("dialog", { name: "Plate Settings", exact: true });
   await expect(settings).toBeVisible();
   await settings.locator("header button.close").click();
   await expect(settings).toHaveCount(0);
 
-  await clickIcon(page, 0, 3);
+  await clickIcon(page, 0, "arrange");
   await expect(page.getByTestId("status")).not.toContainText("Arrange failed", { timeout: 60_000 });
-  await clickIcon(page, 0, 2);
+  await clickIcon(page, 0, "orient");
   await expect(page.getByTestId("status")).not.toContainText("Orient failed", { timeout: 60_000 });
 
   // Delete is drawn on a lone plate but only removes when another plate exists.
-  await clickIcon(page, 0, 1);
+  await clickIcon(page, 0, "delete");
   await expect(page.getByRole("treeitem", { name: /^Plate 1\b/ })).toBeVisible();
   await page.getByRole("button", { name: "Add plate", exact: true }).click();
   await expect(page.getByRole("treeitem", { name: /^Plate 2\b/ })).toBeVisible({ timeout: 60_000 });
   await expect.poll(async () => (await icons(page)).some(({ plate }) => plate === 1)).toBe(true);
-  await clickIcon(page, 1, 1);
+  await clickIcon(page, 1, "delete");
   await expect(page.getByRole("treeitem", { name: /^Plate 2\b/ })).toHaveCount(0);
 });
 
@@ -154,7 +154,26 @@ test("H2D adds the filament grouping icon and opens the grouping dialog", async 
       .sort(),
   ).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   await page.screenshot({ path: `${artifacts}icons-h2d.png` });
-  await clickIcon(page, 0, 8);
+  await clickIcon(page, 0, "filamentMap");
   await expect(page.getByRole("dialog", { name: "Filament grouping", exact: true })).toBeVisible();
   await page.screenshot({ path: `${artifacts}icons-filament-map.png` });
+});
+
+test("move front puts the clicked plate first and undo restores the old order", async ({ page }) => {
+  test.setTimeout(300_000);
+  mkdirSync(artifacts, { recursive: true });
+  await developerConfig(page);
+  const path = `${artifacts}move-front.3mf`;
+  const { writeFileSync } = await import("node:fs");
+  writeFileSync(path, saveProjectFixture());
+  await openFixture(page, path);
+  await expect(page.getByRole("treeitem", { name: /Plate 1 \(Bracket plate\)/ })).toBeVisible();
+  await expect(page.getByRole("treeitem", { name: /Plate 2 \(Shim plate\)/ })).toBeVisible();
+  await clickIcon(page, 1, "moveFront");
+  await expect(page.getByRole("treeitem", { name: /Plate 1 \(Shim plate\)/ })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("treeitem", { name: /Plate 2 \(Bracket plate\)/ })).toBeVisible();
+  await page.screenshot({ path: `${artifacts}icons-moved-front.png` });
+  await page.keyboard.press("Control+z");
+  await expect(page.getByRole("treeitem", { name: /Plate 1 \(Bracket plate\)/ })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("treeitem", { name: /Plate 2 \(Shim plate\)/ })).toBeVisible();
 });

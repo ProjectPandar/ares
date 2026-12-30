@@ -60,6 +60,10 @@ name = "bed_parts"
 path = "tests/bed_parts.rs"
 
 [[test]]
+name = "plater_move_plate"
+path = "tests/plater_move_plate.rs"
+
+[[test]]
 name = "fix_model"
 path = "tests/fix_model.rs"
 
