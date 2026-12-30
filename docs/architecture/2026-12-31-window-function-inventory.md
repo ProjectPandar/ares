@@ -24,7 +24,7 @@ has no equivalent (native window/menu/multi-window APIs), not an Ares gap.
 | Export Generic 3MF | Exports a generic 3MF | MainFrame.cpp:3156 | yes: `FileMenu.tsx` | S | none |
 | Export plate sliced file / all plates | Exports sliced 3MFs | MainFrame.cpp:3160-3164 | yes: `FileMenu.tsx` | S | none |
 | Export G-code | Exports the current plate G-code | MainFrame.cpp:3168 | yes: `FileMenu.tsx` | S | none |
-| Export toolpaths as OBJ | Exports viewer toolpaths | MainFrame.cpp:3172 | no: FileMenu entry has no action yet | M | toolpath OBJ writer |
+| Export toolpaths as OBJ | Exports viewer toolpaths | MainFrame.cpp:3172 | yes: `FileMenu.tsx:168-175` -> `state/toolpathExport.ts:22` | S | none |
 | Export Preset Bundle | Exports all presets | MainFrame.cpp:3177 | in work: TODO 746 | M | preset bundle export |
 | Sync Presets / Preset Bundle | Cloud/bundle dialogs | MainFrame.cpp:3180-3182 | no: disabled with reasons | L | cloud/bundle provider |
 | Quit | Exits the app | MainFrame.cpp:3187-3190 | not in a browser, because closing the tab is the browser action | S | none |
@@ -53,7 +53,7 @@ has no equivalent (native window/menu/multi-window APIs), not an Ares gap.
 | Measure/assembly view toolbar | Measure/assembly toolbar buttons | GLCanvas3D.cpp:7730-7778 | yes: `MeasureTool.tsx`, `AssemblyTool.tsx` | M | none |
 | Simplify | Mesh simplification panel | GLCanvas3D.cpp:7491-7664 | yes: `SimplifyPanel.tsx`, `SimplifyNotices.tsx` | M | none |
 | Brim ears | Brim ear placement tool | GLCanvas3D.cpp:7491-7664 | yes: `brimEars/BrimEarsPanel.tsx` | M | none |
-| Print plate / Send | Sends to printer / prints | GLCanvas3D.cpp:7491-7664 | partly: browser print/download; no direct print-host upload | L | print host API |
+| Print plate / Send | Sends to printer / prints | GLCanvas3D.cpp:7491-7664 | yes: `state/printHost.ts` Moonraker and Pandar hosts; browser print/download fallback | L | none |
 | Plate context actions | Delete/clone/lock/arrange plate | PartPlate.cpp; GLCanvas3D.cpp | partly: plate menu/row actions; no full native plate context menu | M | plate menu actions |
 | Canvas overlay/selection rectangle | Selection and transform handles | GLCanvas3D.cpp:10150-10165 | yes: viewport selection/transform code | M | none |
 
@@ -77,17 +77,62 @@ has no equivalent (native window/menu/multi-window APIs), not an Ares gap.
 | Assemble | Toolchanger/assembly placement | GLGizmosManager.cpp:243-260 | yes: `AssemblyTool.tsx` | M | none |
 | Brim Ears | Place brim ears | GLGizmosManager.cpp:243-260 | yes: `brimEars/BrimEarsPanel.tsx` | M | none |
 
-## Context menus
+## Context menus (one row per source entry, source order)
 
-| Function | What it does | Source | State in Ares | Size | Missing core part |
-|---|---|---|---|---|---|
-| Object context menu | Object actions (clone/delete/orient/settings) | GUI_Factories.cpp object menu | partly: `ObjectMenu.tsx`, `viewport` menu; no complete native set | M | missing menu commands |
-| Part/volume context menu | Part add/delete/modify/settings | GUI_Factories.cpp part menu | partly: `ObjectMenuVolumes.tsx`, `AddVolumeMenu.tsx` | M | volume editing commands |
-| Instance context menu | Instance count/transform actions | GUI_Factories.cpp instance menu | partly: `CopiesDialog.tsx`, instance edits | S | instance menu completeness |
-| Plate context menu | Plate lock/arrange/delete | GUI_Factories.cpp plate menu | partly: `PlateMenu.tsx` | S | native menu alignment |
-| Layer/height-range context menu | Layer range and height actions | GUI_Factories.cpp layer menu | yes/partly: `LayerRanges.tsx`, `ObjectLayersPanel.tsx` | M | native range operations |
-| Several-objects context menu | Group transforms/arrange | GUI_Factories.cpp multi-object menu | partly: selection menu/arrange actions | M | multi-selection commands |
-| Empty-bed context menu | Add model/plate actions | GUI_Factories.cpp background menu | partly: add menu/context menu | S | complete entries |
+`GUI_Factories.cpp` entries and the app component or `missing`; where the app
+order differs it is called out in the last column. Source ranges:
+`create_default_menu` :1708-1725, `create_extra_object_menu` :1761-1811,
+`create_bbl_part_menu` :1884-1910, `create_plate_menu` :1974-2138,
+`layer_menu` :2204-2210, `multi_selection_menu` :2212-2305,
+`append_menu_items_instance_manipulation` :2310-2318.
+
+| Menu / entry | Source | App component or missing |
+|---|---|---|
+| Object: Clone | :1764 | `ObjectMenu.tsx` Clone |
+| Object: Instances > Add instance / Remove instance / Set number of instances / Fill bed with instances | :2310-2318 | `ObjectMenu.tsx` entries + `ObjectMenuFillBed.tsx`; order differs: app has Clone/Delete before instance entries |
+| Object: Instances > Set as An Individual Object | :983-1003 | missing |
+| Object: Center / Drop | :1777-1779 | `ObjectMenu.tsx` Center, `ObjectMenuDrop.tsx` Drop |
+| Object: Transform > Mirror X/Y/Z, Scale to build volume | :1367-1389 | `ObjectMenu.tsx` Mirror items and Scale to build volume; no Transform submenu label |
+| Object: Align/Distribute | :1783 | `ObjectMenuAlignDistribute.tsx` |
+| Object: Modify > Split To Objects/To Parts | :1399-1404 | `ObjectMenuSplit.tsx`; no Modify submenu label |
+| Object: Modify > Mesh boolean | :1412 | missing (TODO 734) |
+| Object: Modify > Simplify / Smooth mesh / Fix Model | :1423-1429 | `SimplifyMenuItem.tsx`, `FixModelMenu.tsx`; Smooth mesh missing |
+| Object: Delete | :1788 | `ObjectMenu.tsx` Delete |
+| Object: Add Part/Negative Part/Modifier/Support Blocker/Support Enforcer / Height Range Modifier | :790-831 | `AddVolumeMenu.tsx`, `ObjectMenuHeightRange.tsx` |
+| Object: Set filament / Printable / Auto Drop | :1800-1801, dynamic `append_menu_item_change_filament` | `FilamentAssignment.tsx`, `ObjectMenu.tsx` Printable/Auto Drop |
+| Object: Paste Process Settings / Edit in Parameter Table | :1804-1806 | `ObjectMenuParameterTable.tsx`; Paste Process Settings missing |
+| Object: More > Reload from disk, Replace 3D file, Replace all with 3D files | :1117-1134,1436-1453 | missing |
+| Object: More > Export as one STL / STLs / one DRC / DRCs | :1075-1115,1450-1451 | `ObjectMenuStlExport.tsx` STL entries; DRC entries missing |
+| Part: Center / Drop / Transform Mirror+Scale / Align/Distribute | :1888-1892 | `ObjectMenu.tsx` volume path lacks Center/Drop/Transform/Align for volume targets: missing |
+| Part: Modify Split / Simplify / Smooth mesh / Fix Model | :1893,1393-1430 | `ObjectMenuSplit.tsx`/`SimplifyMenuItem.tsx`/`FixModelMenu.tsx` only for some targets; volume branch lacks split/fix/smooth: missing |
+| Part: Edit Text | :1894,1583-1623 | missing (TODO 728) |
+| Part: Delete | :1898 | missing for volume targets |
+| Part: Change Type (Part/Negative/Modifier/Support Blocker/Support Enforcer/Precise Seam + Precise Seam Type) | :1901,901-980 | `ObjectMenuVolumes.tsx` Change Type; Precise Seam Type submenu missing |
+| Part: Paste Process Settings / More > Reload, Replace 3D, Replace all | :1905-1909,1436-1453 | missing |
+| Instance: Add instance / Remove instance / Set number / Fill bed / Set as An Individual Object | :2310-2318,983-1003 | `ObjectMenu.tsx` first four; Set as An Individual Object missing; order differs: app has Clone/Delete first |
+| Plate: Select All / Select All Plates | :1978-1993 | `PlateMenu.tsx` |
+| Plate: Delete All | :1995-2004 | `PlateMenu.tsx` |
+| Plate: Arrange | :2006-2017 | missing on base; TODO 779 branch adds `arrange(plate)` |
+| Plate: Auto Rotate | :2019-2030 | `PlateMenu.tsx` |
+| Plate: Order By Name/Filament/Height/Size + All Plates | :2032-2050 | `OrderByMenu.tsx` |
+| Plate: Modify Fix All / Fix All Plates | :2050-2068 | `PlateMenu.tsx` |
+| Plate: Edit Plate Name | :2349 | `PlateMenu.tsx` |
+| Plate: Lock / Unlock | :2350 | missing on base; TODO 779 branch adds `lockPlate` |
+| Plate: Delete Plate | :2351 | missing on base; TODO 779 branch adds `deletePlate` |
+| Plate: Add Primitive / Add Handy models / Add Models | :2072-2085 | `AddPrimitiveMenu.tsx`, `AddModelsItem.tsx`; Add Handy models missing |
+| Plate: Reload All / Replace all with 3D files | :2087-2105 | missing |
+| Layer range: Add Settings | :2204-2210 | missing as layer context menu; `LayerRanges.tsx` edits existing ranges |
+| Several objects: Assemble | :1352-1357,2238 | `ObjectMenu.tsx` Assemble |
+| Several objects: Center / Drop / Transform Scale / Align/Distribute | :2240-2246 | `ObjectMenu.tsx` Center/Drop/Align; Transform Scale missing for multi |
+| Several objects: Fix Model / Delete / Change Filament / Printable / Auto Drop | :2247-2257 | `ObjectMenu.tsx` Fix/Printable/Auto Drop; Delete/Change Filament missing for multi |
+| Several objects: Paste Process Settings | :2259 | missing |
+| Several objects: More Reload / Replace all / Export STL/DRC | :2262,1436-1453 | `ObjectMenuStlExport.tsx` STL; Reload/Replace/DRC missing |
+| Volume multi: Center/Drop/Transform/Alignt/Distribute/Modify | :2266-2278 | `ObjectMenu.tsx` partial; Transform/Modify/Split missing |
+| Volume multi: Delete / Change Filament / Change Type / Precise Seam Type / Auto Drop / Paste Process / More | :2280-2293 | `ObjectMenuVolumes.tsx` Change Type; rest missing |
+| Empty bed: Add Primitive > Load/Cube/Cylinder/Sphere/Cone/Disc/Torus/Text/SVG | :611-640,1710-1713 | `AddPrimitiveMenu.tsx` primitives; Load/Text/SVG missing |
+| Empty bed: Add Handy models | :714-720,1715 | missing |
+| Empty bed: Add Models | :1717-1719 | `AddModelsItem.tsx`; order differs: app has Add Primitive, Add Models (no Add Handy between) |
+| Empty bed: Show Labels | :1723-1725 | missing |
 
 ## Object list and object table
 
@@ -171,18 +216,63 @@ has no equivalent (native window/menu/multi-window APIs), not an Ares gap.
 | Recent files storage | Persists recent project list | MainFrame.cpp:3063 | yes: app local persistence | S | none |
 | Start wizard/first-run | Setup wizard, printer selection, first-run config | GUI_App.cpp; Plater.cpp | yes/partly: `prepare/PreparePage.tsx`, `wizard/*`, first-run config | M | device/cloud pages |
 
-## Preferences rows (Preferences.cpp:1695-2150)
+## Preferences rows (`Preferences.cpp:1695-2150`, one row per `create_item_*`)
 
-| Function | What it does | Source | State in Ares | Size | Missing core part |
-|---|---|---|---|---|---|
-| General: language/theme/units | UI language/theme/units | Preferences.cpp create_items | partly: `PreferencesDialog.tsx` Units/Theme rows; language row absent | S | i18n language picker |
-| General: load behavior/auto-arrange/recent | Opening/arrangement/recent preferences | Preferences.cpp | partly: load behavior/auto-arrange rows present; recent retention missing | S | recent retention |
-| General: auto-calculate flush | Flush volume automatic update | Preferences.cpp | yes: PreferencesDialog | S | none |
-| General: background slice / preset dirty | Background and preset behavior | Preferences.cpp | partly: some rows present; background slice absent | M | background slice scheduling |
-| Camera/navigation/3Dconnexion | Mouse, trackpad, orbit, 3D mouse | Preferences.cpp | partly: `useFreeCamera`, zoom-to-mouse rows; 3Dconnexion absent | M | camera/3Dconnexion |
-| Preview/appearance | Preview colors/sliders | Preferences.cpp | partly: preview default view type/translucent rows; many preview rows absent | M | preview preference rows |
-| Developer | Developer mode, STEP mesh options | Preferences.cpp:1839-1843 | yes/partly: developer mode, STEP deflection; CAD design preference absent | M | CAD design surface |
-| Network/print host | Host/API settings | Preferences.cpp | no/partly: PrintHostDialogs only; no full network preference rows | M | print-host settings |
+| Row | Source | State |
+|---|---|---|
+| Language combobox | :1697 | missing |
+| Units combobox | :1701 | present `PreferencesDialog.tsx` Units |
+| Default page combobox | :1705 | missing |
+| Enable dark Mode | :1709 | present |
+| Allow only one instance | :1713 | not in a browser, because one tab is one instance |
+| Show splash screen | :1717 | missing |
+| Window buttons on left | :1721 | missing |
+| Render on discrete GPU | :1725 | not in a browser, because the browser owns GPU selection |
+| Downloads folder | :1730 | missing |
+| Load behavior | :1737 | present |
+| Auto backup | :1740 | missing |
+| Maximum recent files | :1743 | missing |
+| Add STL/STEP to recent files | :1747 | missing |
+| Don't warn modified G-code | :1750 | missing |
+| Show options when importing STEP file | :1753 | present |
+| STEP linear deflection | :1757 | present |
+| STEP angle deflection | :1760 | present |
+| STEP Split into multiple objects | :1763 | present |
+| Draco quality level | :1766 | missing |
+| Store full source file paths | :1775 | missing |
+| Remember printer configuration | :1784 | present |
+| Group user filament presets | :1787 | present |
+| Optimize filaments area height | :1790 | missing |
+| Show shared profiles notification | :1794 | missing |
+| Multi device management | :1800 | missing |
+| Speed Dial from keyboard | :1803 | missing |
+| Speed Dial recent count | :1806 | missing |
+| CAD feature | :1815 | missing |
+| Pop up filament grouping dialog | :1827 | missing |
+| Plugin pages visible count | :1834 | missing |
+| Auto flush after changing | :1859 | present |
+| Auto arrange plate after cloning | :1862 | present |
+| Show options when adding primitive | :1865 | missing |
+| Auto reslice | :1870 | missing |
+| Remove mixed temperature restriction | :1875 | present |
+| Remember last print action | :1878 | missing |
+| Camera style | :1885 | present |
+| Zoom to mouse position | :1891 | present |
+| Use free camera | :1894 | present |
+| Reverse mouse zoom | :1897 | present |
+| Draw mate connectors as a face | :1900 | missing |
+| Auto-close sketch loops | :1909 | missing |
+| Left/Middle/Right mouse drag | :1920-1924 | missing (camera navigation only) |
+| Keyboard shortcuts button | :1930 | present (`ShortcutsDialog.tsx`) |
+| Clear unsaved projects choice | :1937 | missing |
+| Clear unsaved presets choice | :1942 | missing |
+| Clear synchronizing printer preset choice | :1947 | missing |
+| Smooth normals | :1966 | missing |
+| Realistic view: Phong, preview, SSAO, shadows, gloss | :1977-2004 | missing |
+| Anti-aliasing / FXAA | :2025-2038 | missing |
+| FPS cap / scene cache / skip identical frames / FPS overlay / render timings | :2050-2080 | missing |
+| 3D scene benchmark | :2088 | missing |
+| G-code Preview: default view type, dim lower layers, brightness, translucent filaments, G-code window | :2100-2140 | present |
 
 ## Missing-function lists
 
@@ -195,25 +285,29 @@ has no equivalent (native window/menu/multi-window APIs), not an Ares gap.
 5. Device monitor and print-host Send — `Plater.cpp` monitor page; `PrintHostDialogs.cpp`.
 6. Cut tool completion — in work: TODO 686 (`GLGizmosManager.cpp:243-260`).
 7. Texture displacement gizmo — `GLGizmosManager.cpp:254`.
-8. Export toolpaths as OBJ — `MainFrame.cpp:3172`.
+8. Full object/part context-menu actions (Reload/Replace, Set as An Individual Object, DRC export) — `GUI_Factories.cpp:983-1003,1117-1134,1436-1453`.
 9. Full Preferences rows (language, 3Dconnexion, preview/network) — `Preferences.cpp:1695-2150`.
 10. Preset bundle export — in work: TODO 746 (`MainFrame.cpp:3177`).
 
-### Small missing items (S)
+### Small missing items (S/M/L)
 
-- Tooltip/limit parity for custom rows (printer `extruders_count`; source `Tab.cpp:6066-6118`).
-- Recent-files retention preference and Run/Quit native-only notice.
-- Export Generic 3MF/plate sliced menu polish and disabled-reason wording.
-- DRC/OLTP format dispatch after files are selected.
-- Preference rows for recent retention, language and preview toggles.
-- Context-menu entries missing from object/part/instance/plate menus.
-- Dialog validation/label parity (plate name, preset save fields).
+- S — Object menu `Instances > Set as An Individual Object` (`GUI_Factories.cpp:983-1003`): missing core/UI split-instance action.
+- S — Object/Part `More > Reload from disk`, `Replace 3D file`, `Replace all with 3D files` (`:1117-1134`): missing file-replacement actions.
+- S — Object/Part/Plate `More > Export as DRC/DRCs` (`:1096-1115`): missing DRC context export entries.
+- S — Object/Part `Smooth mesh` (`:1425`): missing context entry.
+- S — Part/Instance/Volume `Paste Process Settings`, `Delete` for volume targets (`:1804,1898,2280`): missing menu wiring.
+- S — Plate `Arrange`, `Lock`, `Delete Plate` (`:2006-2017,2350-2351`): TODO 779 branch adds them; missing on base.
+- S — Plate `Add Handy models`, `Reload All`, `Replace all with 3D files` (`:2072-2105`): missing.
+- S — Empty bed `Show Labels` and `Add Handy models` (`:1715,1723`): missing.
+- S — Preferences rows: Language, Default page, Show splash, Window buttons, Auto backup, recent-files rows, Draco, full source paths, Speed Dial, CAD feature, plugin pages, auto reslice, remember print action, 3D mouse, realistic view/anti-aliasing/FPS rows, clear-choice buttons (`Preferences.cpp:1697-2088`): missing; browser-owned rows are marked no-meaning in the table.
+- M — Context `Modify > Mesh boolean` (`:1412`): TODO 734.
+- M — Context `Edit Text` (`:1894,1583`): TODO 728.
+- M — `Set as An Individual Object` needs core instance split; context `Paste Process Settings` needs process-clipboard wiring.
+- L — Calibration, Publish, Device monitor/print-host transport, preset bundle export (see top-10 list).
 
 ### Entries that promise more than they do
 
-- `Export toolpaths as OBJ...` appears in File > Export but has no action (`FileMenu.tsx:168`).
 - `Export Preset Bundle...`, `Sync Presets`, `Preset Bundle` appear disabled/promise cloud bundle work (`FileMenu.tsx:176-182`).
 - `Texture displacement`, `Mesh Boolean`, `Emboss` appear in the gizmo bar but are disabled or partial until their TODOs land (`PlaterToolbar.tsx`).
 - Measure/assembly and object context menus expose basic controls while native menus have more entries (`MeasureTool.tsx`, `ObjectMenu.tsx`).
-- Preferences tabs show rows as controls while several 2.5.5 rows are still absent (`PreferencesDialog.tsx`).
-- Print/Send promises native host printing but only browser print/download is wired (`TopBar.tsx`).
+- Preferences tabs show rows as controls while several 2.5.5 rows are still absent (`PreferencesDialog.tsx`; see per-row table).
