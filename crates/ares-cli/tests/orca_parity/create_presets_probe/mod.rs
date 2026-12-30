@@ -64,8 +64,9 @@ fn create_helpers_match_upstream() {
         assert!(expected_md5.bytes().all(|byte| byte.is_ascii_hexdigit()));
         let id = filament_create_id(
             "{\"vendors\":[],\"imports\":[]}",
-            &actual["name"].as_str().unwrap(),
             "",
+            &actual["name"].as_str().unwrap(),
+            || String::new(),
         )
         .unwrap();
         assert_eq!(id, format!("P{}", &expected_md5[..7]));
