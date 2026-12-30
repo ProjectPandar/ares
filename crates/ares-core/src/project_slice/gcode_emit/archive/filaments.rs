@@ -37,6 +37,7 @@ pub(super) fn slice_filaments_info(
                 filament_type: record_filament_type(
                     &filament.filament_type.0,
                     &filament.filament_is_support.0,
+                    &settings.project.gcode.filament_ids.0,
                     id,
                 ),
                 color: colours.get(id).unwrap_or(&colours[0]).clone(),
@@ -68,22 +69,16 @@ pub(super) fn slice_filaments_info(
         .collect()
 }
 
-fn record_filament_type(types: &[String], supports: &[crate::OrcaBool], id: usize) -> String {
-    // PrintConfig.cpp:10696-10768 get_filament_type, reachable
-    // arms from the typed settings: raw type at get_at(id)
-    // (empty list yields ""), with the support-material remap
-    // PLA -> PLA-S and PA -> PA-S when filament_is_support says
-    // support (an empty support list counts as not support).
-    // The GFS00/GFS01 arm reads a singular "filament_id" option
-    // that is never registered (only "filament_ids" is, at
-    // PrintConfig.cpp:3640), so no loaded config reaches it.
+fn record_filament_type(
+    types: &[String],
+    supports: &[crate::OrcaBool],
+    ids: &[String],
+    id: usize,
+) -> String {
     let Some(raw) = crate::options::vector_at::opt(types, id) else {
         return crate::options::vector_at::default_str("filament_type").to_owned();
     };
     let is_support = crate::options::vector_at::bool_def(supports, id, "filament_is_support");
-    match (is_support, raw.as_str()) {
-        (true, "PLA") => "PLA-S".to_owned(),
-        (true, "PA") => "PA-S".to_owned(),
-        _ => raw.clone(),
-    }
+    let filament_id = ids.get(id).or_else(|| ids.first()).map(String::as_str);
+    crate::options::effective_filament_type(filament_id, raw, is_support).value
 }

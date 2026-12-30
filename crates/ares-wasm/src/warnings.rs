@@ -247,6 +247,10 @@ fn placement_json(placement: &PlacementNotices) -> Value {
                 plate.insert(key.to_owned(), Value::String(text.clone()));
             }
         }
+        plate.insert(
+            "mixedFilamentBrokenUsed".to_owned(),
+            Value::Bool(placement.plate.mixed_filament_broken_used),
+        );
         fields.insert("plate".to_owned(), Value::Object(plate));
     }
     Value::Object(fields)

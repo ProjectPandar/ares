@@ -8,11 +8,12 @@ mod mixed_broken;
 mod mixed_single;
 mod mixture;
 mod nozzle_incompatible;
+pub use nozzle_incompatible::incompatible_filaments_by_nozzle;
 mod pla_petg;
 
-use crate::project_slice::gcode_emit::wipe_tower_estimate::{
-    config::DynamicPrintConfig, expand_mixed_filaments, has_any_mixed_filament,
-};
+use super::plate_list::{OutsideInputs, PlateList};
+use crate::arrangement::imex_zones::ImexZoneLayout;
+use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{Project, ProjectSettings, SliceError};
 
 /// Notices computed from the window's full config and project config for the current plate.
@@ -25,6 +26,7 @@ pub struct PlateNotices {
     pub flushing_volume_zero: Option<String>,
     pub nozzle_filament_incompatible: Option<String>,
     pub mixed_filament_broken: Option<String>,
+    pub mixed_filament_broken_used: bool,
 }
 
 impl PlateNotices {
@@ -36,25 +38,61 @@ impl PlateNotices {
             && self.flushing_volume_zero.is_none()
             && self.nozzle_filament_incompatible.is_none()
             && self.mixed_filament_broken.is_none()
+            && !self.mixed_filament_broken_used
     }
 }
 
-pub(crate) fn collect(
-    project: &Project,
-    settings: &ProjectSettings,
-    is_bbl: bool,
-    full_config: &DynamicPrintConfig,
-) -> Result<PlateNotices, SliceError> {
+pub(crate) struct CollectInput<'a> {
+    pub(crate) project: &'a Project,
+    pub(crate) scene: &'a Project,
+    pub(crate) settings: &'a ProjectSettings,
+    pub(crate) is_bbl: bool,
+    pub(crate) full_config: &'a DynamicPrintConfig,
+    pub(crate) plate_list: &'a PlateList,
+    pub(crate) zones: &'a [ImexZoneLayout],
+}
+
+pub(crate) fn collect(input: CollectInput<'_>) -> Result<PlateNotices, SliceError> {
+    let CollectInput {
+        project,
+        scene,
+        settings,
+        is_bbl,
+        full_config,
+        plate_list,
+        zones,
+    } = input;
     let project_config = project_config(project, settings)?;
-    let used = used_filaments(project, &project_config);
+    let outside: OutsideInputs<'_> = (scene, &project_config, zones);
+    let used = plate_list.plate_extruders(0, outside, true)?;
+    let mut objects_on_plate = Vec::new();
+    for index in 0..scene.objects().len() {
+        if plate_list.contains_any_totally(0, index, outside)? {
+            objects_on_plate.push(index);
+        }
+    }
+    let (mixed_filament_broken, mixed_filament_broken_used) =
+        mixed_broken::check(mixed_broken::Input {
+            scene,
+            settings,
+            project_config: &project_config,
+            plate_list,
+            outside,
+        })?;
     Ok(PlateNotices {
         filament_printable: filament_printable::check(project, full_config, &used),
         pla_petg_mixed: pla_petg::check(full_config, &used),
         mixture_filament_incompatible: mixture::check(full_config, &used),
-        single_extruder_mixed_filament: mixed_single::check(project, full_config, &project_config),
+        single_extruder_mixed_filament: mixed_single::check(
+            scene,
+            full_config,
+            &project_config,
+            &objects_on_plate,
+        ),
         flushing_volume_zero: flushing_zero::check(settings, is_bbl, &project_config, &used),
         nozzle_filament_incompatible: nozzle_incompatible::check(settings),
-        mixed_filament_broken: mixed_broken::check(project, settings, full_config)?,
+        mixed_filament_broken,
+        mixed_filament_broken_used,
     })
 }
 
@@ -79,37 +117,4 @@ fn project_config(
         }
     }
     Ok(config)
-}
-
-/// `PartPlate::get_extruders(true)`: the plate's used filaments, with mixed slots expanded to
-/// their physical components.
-fn used_filaments(project: &Project, project_config: &DynamicPrintConfig) -> Vec<i32> {
-    let used: Vec<i32> = crate::project_slice::used_slots(project)
-        .into_iter()
-        .filter(|&id| id >= 1)
-        .collect();
-    let mixed = project_config.option("filament_is_mixed");
-    let is_mixed = mixed.bools();
-    if !has_any_mixed_filament(is_mixed) {
-        return used;
-    }
-    let components = project_config.option("filament_mixed_components");
-    let slots: Vec<u32> = used
-        .iter()
-        .filter(|&&id| id >= 1)
-        .map(|&id| (id - 1) as u32)
-        .collect();
-    expand_mixed_filaments(&slots, is_mixed, components.strings())
-        .into_iter()
-        .map(|id| id as i32 + 1)
-        .collect()
-}
-
-/// `contain_any_instance_totally`: after the print-volume gate, `is_printable` is exactly an
-/// instance in the plate's volume; the selected plate view lists only objects on the plate.
-fn contain_any_instance_totally(object: &crate::ProjectObject) -> bool {
-    object
-        .instances()
-        .iter()
-        .any(crate::ProjectInstance::is_printable)
 }

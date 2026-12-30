@@ -94,6 +94,7 @@ pub use model_config_deserialize::wire::{
     decode_float_or_percent_vector, decode_numeric_vector, decode_string_vector,
 };
 
+pub(crate) use filament_type::effective_filament_type;
 pub(crate) use infill::ExtraSolidInfills;
 pub(crate) use legacy::handle_legacy;
 pub use legacy::{cli_scalar_uses_legacy, normalize_cli_scalar_operand};

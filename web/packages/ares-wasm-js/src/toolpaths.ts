@@ -384,6 +384,7 @@ export interface PlateNotices {
   flushingVolumeZero?: string;
   nozzleFilamentIncompatible?: string;
   mixedFilamentBroken?: string;
+  mixedFilamentBrokenUsed?: boolean;
 }
 
 /** Window-only placement notices (`GLCanvas3D.cpp:3780-3848`). */

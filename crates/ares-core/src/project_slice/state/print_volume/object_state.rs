@@ -12,19 +12,26 @@ pub(super) struct ObjectStateOptions {
     pub(super) convex: bool,
 }
 
-pub(super) fn circle_f32(circle: &Circle) -> ([f32; 2], f32) {
-    let factor = CoordinateScale::Normal.factor() as f32;
-    let center = circle.center.map(|coordinate| coordinate as f32 * factor);
-    let radius = (circle.radius + SCENE_EPSILON) as f32 * factor;
-    (center, radius)
+pub(super) struct Circlef {
+    center: [f32; 2],
+    radius: f32,
 }
 
-pub(super) fn circle_contains(circle: &Circle, max_z: f64, point: [f32; 3]) -> bool {
-    let (center, radius) = circle_f32(circle);
-    let dx = point[0] - center[0];
-    let dy = point[1] - center[1];
-    let z_ok = max_z == f64::MAX || f64::from(point[2]) < max_z + SCENE_EPSILON;
-    dx * dx + dy * dy <= radius * radius && z_ok
+impl Circlef {
+    pub(super) fn new(circle: &Circle) -> Self {
+        let factor = CoordinateScale::Normal.factor() as f32;
+        Self {
+            center: circle.center.map(|coordinate| coordinate as f32 * factor),
+            radius: (circle.radius + SCENE_EPSILON) as f32 * factor,
+        }
+    }
+
+    pub(super) fn contains(&self, max_z: f64, point: [f32; 3]) -> bool {
+        let dx = point[0] - self.center[0];
+        let dy = point[1] - self.center[1];
+        let z_ok = max_z == f64::MAX || f64::from(point[2]) < max_z + SCENE_EPSILON;
+        dx * dx + dy * dy <= self.radius * self.radius && z_ok
+    }
 }
 
 /// `BuildVolume::object_state_templ` over a volume's mesh (or its cached convex hull when
