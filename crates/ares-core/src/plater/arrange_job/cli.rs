@@ -333,7 +333,12 @@ pub(crate) fn arrange_cli_project_plate(
         }
         let attempt = session.arrange_saved_plate(
             index,
-            (allow_rotations, allow_multicolor_oneplate, align_to_y_axis),
+            (
+                allow_rotations,
+                allow_multicolor_oneplate,
+                align_to_y_axis,
+                !skip_objects.is_empty(),
+            ),
             duplicate_count,
             prepared_full.as_ref(),
         )?;

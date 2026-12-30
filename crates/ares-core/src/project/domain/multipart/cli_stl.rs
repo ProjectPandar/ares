@@ -238,6 +238,7 @@ fn last_three_mf_plates(project: &Project) -> super::cli_saved::LastThreeMfPlate
             .map(super::PlateMetadata::id)
             .collect(),
         settings: project.documents.model_settings.plates.clone(),
+        slice_plates: project.documents.slice_plates.clone(),
     }
 }
 

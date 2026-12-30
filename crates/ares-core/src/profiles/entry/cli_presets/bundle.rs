@@ -12,20 +12,11 @@ impl CliPresetProject {
             return 0;
         }
         let project = loaded.project();
-        let plates = project.plates();
-        let infos = &project.documents().slice_plates;
-        let indexed = infos.iter().any(|plate| plate.index.is_some());
-        (0..plates.len().max(1))
+        (0..project.plates().len().max(1))
             .filter(|index| {
-                let id = plates
-                    .get(*index)
-                    .map(|plate| plate.id() as i32)
-                    .unwrap_or(*index as i32 + 1);
-                let info = infos
-                    .iter()
-                    .find(|plate| plate.index == Some(id))
-                    .or_else(|| (!indexed).then(|| infos.get(*index)).flatten());
-                info.is_none_or(|plate| plate.requires_fallback())
+                project
+                    .slice_info_plate(*index)
+                    .is_none_or(|plate| plate.requires_fallback())
             })
             .count()
     }
