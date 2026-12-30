@@ -152,7 +152,7 @@ pub(super) fn flush_column(
     nozzle: usize,
 ) -> usize {
     if raw.contains_key("printer_extruder_variant") {
-        variant_index(settings, raw, nozzle).unwrap_or(0)
+        variant_index(settings, raw, nozzle).unwrap_or(nozzle)
     } else {
         nozzle
     }
