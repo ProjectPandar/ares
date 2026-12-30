@@ -59,6 +59,28 @@ pub(super) struct PlateList {
     command_line: bool,
 }
 impl PlateList {
+    pub(super) fn size_width(&self) -> i32 {
+        self.size.0
+    }
+
+    pub(super) fn size_depth(&self) -> i32 {
+        self.size.1
+    }
+
+    pub(super) fn size_height(&self) -> i32 {
+        self.height
+    }
+
+    pub(super) fn shape_bounds(&self) -> Shape {
+        self.shape
+    }
+
+    /// `PartPlateList::rebuild_plates_after_deserialize` (`PartPlate.cpp:8370-8392`): the
+    /// snapshot does not store `m_shape`, so the current printer's shape stays selected.
+    pub(super) fn keep_shape(&mut self, shape: Shape) {
+        self.shape = shape;
+    }
+
     pub(super) fn new(
         plates: Vec<BTreeSet<InstanceKey>>,
         size: (i32, i32),
@@ -130,6 +152,15 @@ impl PlateList {
 
     /// `belt_edge_changed`: every instance is checked against its plate again; nothing else moves.
     pub(in crate::plater) fn recheck_belt_edge(
+        &mut self,
+        project: &Project,
+        config: &DynamicPrintConfig,
+    ) -> Result<(), SliceError> {
+        self.recheck_outside(project, config)
+    }
+
+    /// Re-checks every instance against its plate with the current bed shape and areas.
+    pub(in crate::plater) fn recheck_outside(
         &mut self,
         project: &Project,
         config: &DynamicPrintConfig,
