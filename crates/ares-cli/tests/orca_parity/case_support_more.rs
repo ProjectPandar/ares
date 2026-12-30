@@ -80,5 +80,7 @@ mod cli_open_causes;
 mod cli_slicing_error_warnings;
 #[path = "published_cli.rs"]
 mod published_cli;
+#[path = "published_load.rs"]
+mod published_load;
 #[path = "timelapse_picker_hole_edge.rs"]
 mod timelapse_picker_hole_edge;

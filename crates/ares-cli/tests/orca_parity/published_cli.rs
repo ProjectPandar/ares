@@ -2,7 +2,6 @@
 //! both command lines ignore the payload and must produce the same results.
 
 use std::{
-    ffi::OsString,
     fs,
     path::{Path, PathBuf},
     process::{Command, Output},
@@ -65,10 +64,11 @@ fn published_file_export_settings_matches_native_cli() {
     let Some(native) = native_environment::binary("ARES_ORCA_BIN") else {
         return;
     };
-    let root = native_environment::value("ARES_PARITY_ARTIFACT_ROOT").unwrap();
+    let root = PathBuf::from(native_environment::value("ARES_PARITY_ARTIFACT_ROOT").unwrap());
+    fs::create_dir_all(&root).unwrap();
     let artifacts = tempfile::Builder::new()
         .prefix("published-cli-export-")
-        .tempdir_in(PathBuf::from(root))
+        .tempdir_in(root)
         .unwrap()
         .keep();
     let appdir = orca_job_appdir::job_appdir(artifacts.join("native-app"));
@@ -92,10 +92,11 @@ fn published_file_slice_matches_native_cli() {
     let Some(native) = native_environment::binary("ARES_ORCA_BIN") else {
         return;
     };
-    let root = native_environment::value("ARES_PARITY_ARTIFACT_ROOT").unwrap();
+    let root = PathBuf::from(native_environment::value("ARES_PARITY_ARTIFACT_ROOT").unwrap());
+    fs::create_dir_all(&root).unwrap();
     let artifacts = tempfile::Builder::new()
         .prefix("published-cli-slice-")
-        .tempdir_in(PathBuf::from(root))
+        .tempdir_in(root)
         .unwrap()
         .keep();
     let appdir = orca_job_appdir::job_appdir(artifacts.join("native-app"));
