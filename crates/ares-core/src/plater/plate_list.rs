@@ -110,12 +110,9 @@ impl PlateList {
         shape: Shape,
         project: &mut Project,
         config: &DynamicPrintConfig,
-    ) -> Result<bool, SliceError> {
+    ) -> Result<(bool, bool), SliceError> {
         let size_changed = self.size != size || self.height != height;
         let shape_changed = self.shape != shape;
-        if !size_changed && !shape_changed {
-            return Ok(false);
-        }
         self.size = size;
         self.height = height;
         self.shape = shape;
@@ -128,7 +125,21 @@ impl PlateList {
             let keys: Vec<_> = self.plates[index].instances.iter().copied().collect();
             self.update_outside(index, keys, (project, config, &zones))?;
         }
-        Ok(true)
+        Ok((size_changed || shape_changed, size_changed))
+    }
+
+    /// `belt_edge_changed`: every instance is checked against its plate again; nothing else moves.
+    pub(in crate::plater) fn recheck_belt_edge(
+        &mut self,
+        project: &Project,
+        config: &DynamicPrintConfig,
+    ) -> Result<(), SliceError> {
+        let zones = self.imex_zones(project, config);
+        for index in 0..self.plates.len() {
+            let keys: Vec<_> = self.plates[index].instances.iter().copied().collect();
+            self.update_outside(index, keys, (project, config, &zones))?;
+        }
+        Ok(())
     }
 
     /// `compute_origin_for_unprintable` (`PartPlate.cpp:3942-3949`).
