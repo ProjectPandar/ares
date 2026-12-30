@@ -5,7 +5,8 @@ use std::{fs, path::PathBuf, process::Command};
 
 use ares_core::{
     ConfigOverrides, PublishedExtruderLayout, PublishedMaterialEntry, filter_published_config,
-    normalize_filament_type, parse_published_metadata_pairs, publish_base_key,
+    normalize_filament_type, parse_published_metadata_pairs,
+    parse_published_metadata_pairs_with_substitutions, publish_base_key,
     publish_filament_columns_config, publish_key_index, publish_match_variant, publish_mixed_keys,
     publish_normalize_material_entries, publish_resolved_column, publish_structural_keys,
     publishable_printer_keys, publishable_printer_retraction_options,
@@ -79,6 +80,26 @@ fn published_metadata_parse_matches_source_cut_loader() {
             "orca_published_extruder_layout": "{\"extruder_ids\":[1],\"variants\":[\"Direct Drive Standard\"],\"print_extruder_ids\":[\"bad\"],\"print_variants\":[]}",
             "orca_published_config": "layer_height = 0.31\nunknown_key = 1\n"
         }),
+        json!({
+            "orca_published": "1",
+            "orca_published_config": "layer_height = 0.2\nlayer_height = 0.3\n"
+        }),
+        json!({
+            "orca_published": "1",
+            "orca_published_config": "layer_height = 0.2\n[section]\nwall_loops = 5\n"
+        }),
+        json!({
+            "orca_published": "1",
+            "orca_published_config": "layer_height = 0.2\nwall_loops = bad\nsparse_infill_density = 10%\n"
+        }),
+        json!({
+            "orca_published": "1",
+            "orca_published_config": "sparse_infill_pattern = nope\n"
+        }),
+        json!({
+            "orca_published": "1",
+            "orca_published_config": "enable_wipe_tower = 1\n"
+        }),
     ];
     for metadata in &cases {
         let Some(expected) = probe(&json!({"mode": "parse", "metadata": metadata})) else {
@@ -87,6 +108,23 @@ fn published_metadata_parse_matches_source_cut_loader() {
         let actual = parse_ares(metadata);
         assert_eq!(actual, expected, "metadata parse: {metadata}");
     }
+}
+
+#[test]
+fn published_metadata_reports_config_substitutions() {
+    let entries = vec![
+        ("orca_published", "1"),
+        (
+            "orca_published_config",
+            "sparse_infill_pattern = nope\nlayer_height = 0.25\n",
+        ),
+    ];
+    let (parsed, substitutions) = parse_published_metadata_pairs_with_substitutions(&entries);
+    assert!(parsed.is_some());
+    assert_eq!(substitutions.len(), 1);
+    assert_eq!(substitutions[0].key, "sparse_infill_pattern");
+    assert_eq!(substitutions[0].old_value, "nope");
+    assert_eq!(substitutions[0].new_value, "crosshatch");
 }
 
 #[test]
@@ -166,6 +204,53 @@ fn published_variant_columns_and_layout_match_source() {
     ];
     let actual = json!({"columns": columns, "resolved": resolved, "matches": matches});
     assert_eq!(actual, expected);
+
+    for (label, printer_nozzle, volume_map, filament_count) in [
+        ("hybrid-0", "Hybrid", "0", 1),
+        ("hybrid-1", "Hybrid", "1", 1),
+        ("hybrid-2", "Hybrid", "2", 1),
+        ("hybrid-3", "Hybrid", "3", 1),
+        ("hybrid-5", "Hybrid", "5", 1),
+        ("hybrid-6", "Hybrid", "6", 1),
+        ("high-flow-0", "High Flow", "0", 1),
+        ("short-map", "Hybrid", "1", 2),
+    ] {
+        let variants = [
+            "Direct Drive Standard",
+            "Direct Drive High Flow",
+            "Direct Drive TPU High Flow",
+            "Direct Drive E3D High Flow",
+            "Direct Drive Extra High Flow",
+        ];
+        let config = json!({
+            "filament_colour": vec!["#FF0000"; filament_count],
+            "filament_diameter": vec!["1.75"; filament_count],
+            "filament_self_index": vec!["1"; variants.len()],
+            "filament_extruder_variant": variants,
+            "filament_map": vec!["1"; filament_count],
+            "filament_volume_map": [volume_map],
+            "extruder_type": ["Direct Drive"],
+            "nozzle_volume_type": [printer_nozzle]
+        });
+        let request = json!({
+            "mode": "variant",
+            "config": config,
+            "slots": [0],
+            "matches": []
+        });
+        let Some(expected) = probe(&request) else {
+            return;
+        };
+        let parsed: ConfigOverrides = serde_json::from_value(config).unwrap();
+        let value = publish_resolved_column(&parsed, 0);
+        let actual = json!([{
+            "file_column": value.file_column,
+            "exact": value.exact,
+            "required_variant": value.required_variant,
+            "used_variant": value.used_variant,
+        }]);
+        assert_eq!(actual, expected["resolved"], "{label}");
+    }
 
     let author = json!({"extruder_ids": [1, 1], "variants": ["Direct Drive Standard", "Direct Drive High Flow"]});
     let printer = json!({
