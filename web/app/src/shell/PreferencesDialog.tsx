@@ -193,6 +193,26 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
                   />
                   <span>STEP importing: Split into multiple objects</span>
                 </label>
+                <label className="field">
+                  <span>Quality level for Draco export</span>
+                  <div className="preferences-number">
+                    <input
+                      type="number"
+                      aria-label="Quality level for Draco export"
+                      title="Controls the quantization bit depth used when compressing the mesh to Draco format. 0 = lossless compression (geometry is preserved at full precision). Valid lossy values range from 8 to 30."
+                      min={8}
+                      max={30}
+                      step={1}
+                      value={preferences.drcBits}
+                      onChange={(event) => {
+                        const bits = event.target.valueAsNumber;
+                        if (Number.isInteger(bits) && (bits === 0 || (bits >= 8 && bits <= 30)))
+                          setPreference({ drcBits: bits });
+                      }}
+                    />
+                    <span className="muted">bits</span>
+                  </div>
+                </label>
               </section>
               <section className="preferences-group">
                 <h2>Preset</h2>

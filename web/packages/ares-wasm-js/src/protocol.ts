@@ -245,6 +245,15 @@ export type WorkerRequest =
       selectionJson: string | null;
       multiStls: boolean;
     }
+  | {
+      id: number;
+      kind: "platerExportDrc";
+      sessionId: number;
+      targetsJson: string | null;
+      selectionJson: string | null;
+      multiDrcs: boolean;
+      bits: number;
+    }
   | PlaterProjectOptionRequest
   | NozzleCountRequest
   | ExtruderSwitchRequest

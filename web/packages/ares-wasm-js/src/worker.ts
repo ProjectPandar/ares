@@ -51,7 +51,7 @@ import type { WorkerRequest } from "./protocol.js";
 import { startWorker } from "./workerQueue.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { reportStatus } from "./workerErrors.js";
-import { bytesResult, exportStlResult, picturePayload } from "./workerExport.js";
+import { bytesResult, exportDrcResult, exportStlResult, picturePayload } from "./workerExport.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { paintStep, paintedFacets } from "./workerPaint.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
@@ -472,6 +472,14 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     }
     case "platerExportStl":
       return exportStlResult(session(request.sessionId), request.targetsJson, request.selectionJson, request.multiStls);
+    case "platerExportDrc":
+      return exportDrcResult(
+        session(request.sessionId),
+        request.targetsJson,
+        request.selectionJson,
+        request.multiDrcs,
+        request.bits,
+      );
     case "processExtruderSwitch":
       return [JSON.parse(processExtruderSwitch(request.config)), []];
     case "configRules":
