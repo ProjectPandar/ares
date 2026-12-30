@@ -22,6 +22,7 @@ pub struct SliceOutput {
     pub(crate) custom_gcode_overview: Vec<CustomGCodeOverviewRow>,
     filename: String,
     sliced_filename: String,
+    filename_error: Option<String>,
 }
 
 mod processed;
@@ -97,6 +98,12 @@ impl SliceOutput {
     #[wasm_bindgen(getter, js_name = slicedFilename)]
     pub fn sliced_filename(&self) -> String {
         self.sliced_filename.clone()
+    }
+
+    /// `Processing of the filename_format template failed.` when the name failed.
+    #[wasm_bindgen(getter, js_name = filenameError)]
+    pub fn filename_error(&self) -> Option<String> {
+        self.filename_error.clone()
     }
 }
 

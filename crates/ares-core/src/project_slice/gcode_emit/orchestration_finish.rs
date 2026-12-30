@@ -344,25 +344,33 @@ pub(super) fn finish_export(
         || state.initial_filaments.total_toolchanges(),
         wipe_tower::Integration::tool_changes,
     );
-    let finished = filename::render_finished(
+    let finished = filename::render(
         &start,
         state,
-        filename::FinishedStatistics {
+        filename::RenderInput {
+            input_file: None,
+            source_filename: Some(source_filename),
+            default_extension: true,
+            fold: true,
+        },
+        filename::Statistics::Finished(filename::FinishedStatistics {
             totals: &result.print_statistics,
             normal_time: result.result.print_statistics.normal_time,
             tower: tower_statistics,
             initial_tool: state.initial_filaments.initial(),
             initial_no_support: state.initial_filaments.non_support(),
             total_toolchanges,
-        },
-        source_filename,
+        }),
     );
     if let Some((_, name)) = context.gcode_filename {
         name.replace(Some(finished.clone()));
     }
-    if let Ok(name) = &finished {
-        result.result.finished_sliced_filename = filename::sliced_name(name);
-        result.result.finished_filename = name.clone();
+    match finished {
+        Ok(name) => {
+            result.result.finished_sliced_filename = filename::sliced_name(&name);
+            result.result.finished_filename = name;
+        }
+        Err(error) => result.result.finished_filename_error = Some(error),
     }
     Ok(())
 }

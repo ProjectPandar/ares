@@ -225,7 +225,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         layer_count: sliced_layer_count,
     };
     if let Some((input_file, name)) = context.gcode_filename {
-        name.replace(Some(filename::render(&start, &state, input_file)));
+        name.replace(Some(filename::placeholder_name(&start, &state, input_file)));
     }
     let mode_gcode = file_start::append(&mut startup, start, &mut state)?;
     let tags = preamble::append(

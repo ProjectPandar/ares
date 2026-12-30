@@ -298,6 +298,8 @@ pub struct GCodeProcessorResult {
     pub finished_filename: String,
     /// The same finished name with `Plater::export_gcode_3mf`'s `.gcode.3mf` extension.
     pub finished_sliced_filename: String,
+    /// `Processing of the filename_format template failed.` when the finished name failed.
+    pub finished_filename_error: Option<String>,
 }
 
 impl GCodeProcessorResult {

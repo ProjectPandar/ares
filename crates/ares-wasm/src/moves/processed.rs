@@ -24,6 +24,7 @@ impl SliceOutput {
         let warnings = crate::warnings::json(&output.warnings, &output.validation_warnings);
         let filename = output.result.finished_filename.clone();
         let sliced_filename = output.result.finished_sliced_filename.clone();
+        let filename_error = output.result.finished_filename_error.clone();
         Self {
             gcode: output.gcode,
             warnings,
@@ -37,6 +38,7 @@ impl SliceOutput {
             custom_gcode_overview: Vec::new(),
             filename,
             sliced_filename,
+            filename_error,
         }
     }
 }

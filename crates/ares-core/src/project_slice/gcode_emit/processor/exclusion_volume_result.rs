@@ -43,6 +43,7 @@ impl Default for GCodeProcessorResult {
             exclusion_volume_conflict_used_unknown_z: false,
             finished_filename: String::new(),
             finished_sliced_filename: String::new(),
+            finished_filename_error: None,
         }
     }
 }

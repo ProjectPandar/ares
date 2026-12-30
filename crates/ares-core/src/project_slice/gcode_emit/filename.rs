@@ -1,4 +1,4 @@
-use super::processor::time::short_duration;
+use super::processor::time::short_duration as short_time;
 use super::value::{self, Value};
 use super::{file_start::FileStart, motion::EmitState, placeholders, template};
 
@@ -48,18 +48,97 @@ fn base_config(start: &FileStart<'_>, state: &EmitState) -> Result<value::Config
 }
 
 // Before G-code finalization, `PrintStatistics::placeholders` supplies literal
-// `{key}` strings (`Print.cpp:5943-5951`).
-pub(super) fn render(
+// `{key}` strings (`Print.cpp:5943-5951`); the finished name uses
+// `PrintStatistics::config` (`Print.cpp:5920-5940`). One renderer serves both.
+pub(super) enum Statistics<'a> {
+    Placeholders,
+    Finished(FinishedStatistics<'a>),
+}
+
+pub(super) struct RenderInput<'a> {
+    pub input_file: Option<&'a str>,
+    pub source_filename: Option<&'a str>,
+    pub default_extension: bool,
+    pub fold: bool,
+}
+
+pub(super) struct FinishedStatistics<'a> {
+    pub totals: &'a crate::PrintStatistics,
+    pub normal_time: f64,
+    pub tower: (f64, f64),
+    pub initial_tool: usize,
+    pub initial_no_support: usize,
+    pub total_toolchanges: usize,
+}
+
+pub(super) fn placeholder_name(
     start: &FileStart<'_>,
     state: &EmitState,
     input_file: &str,
 ) -> Result<String, String> {
+    render(
+        start,
+        state,
+        RenderInput {
+            input_file: Some(input_file),
+            source_filename: None,
+            default_extension: false,
+            fold: false,
+        },
+        Statistics::Placeholders,
+    )
+}
+
+pub(super) fn render(
+    start: &FileStart<'_>,
+    state: &EmitState,
+    input: RenderInput<'_>,
+    statistics: Statistics<'_>,
+) -> Result<String, String> {
     let mut config = base_config(start, state)?;
-    let base = placeholders::insert_object_placeholders(
+    let mut base = placeholders::insert_object_placeholders(
         &mut config,
         &start.traversal.project,
-        Some(input_file),
+        input.input_file,
     );
+    if let Some(source) = input.source_filename.filter(|name| is_saved_project(name)) {
+        base = file_stem(source).to_owned();
+        config.insert("input_filename", Value::String(format!("{base}.gcode")));
+        config.insert("input_filename_base", Value::String(base.clone()));
+    }
+    match statistics {
+        Statistics::Placeholders => insert_placeholder_statistics(&mut config),
+        Statistics::Finished(stats) => insert_finished_statistics(&mut config, stats),
+    }
+    let format = &start
+        .traversal
+        .resolved
+        .views
+        .full
+        .process
+        .print
+        .filename_format
+        .0;
+    let mut rendered = if format.is_empty() {
+        format!("{base}.gcode")
+    } else {
+        template::render(
+            format,
+            &mut config,
+            &mut template::ExportContext::new(start.traversal),
+        )
+        .map_err(|reason| format!("Processing of the filename_format template failed.\n{reason}"))?
+    };
+    if input.default_extension {
+        rendered = with_default_extension(rendered);
+    }
+    if input.fold {
+        rendered = crate::options::search::fold_utf8_to_ascii(&rendered);
+    }
+    Ok(rendered)
+}
+
+fn insert_placeholder_statistics(config: &mut value::Config) {
     for key in [
         "print_time",
         "normal_print_time",
@@ -79,44 +158,9 @@ pub(super) fn render(
     ] {
         config.insert(key, Value::String(format!("{{{key}}}")));
     }
-    let format = &start
-        .traversal
-        .resolved
-        .views
-        .full
-        .process
-        .print
-        .filename_format
-        .0;
-    if format.is_empty() {
-        return Ok(format!("{base}.gcode"));
-    }
-    template::render(
-        format,
-        &mut config,
-        &mut template::ExportContext::new(start.traversal),
-    )
-    .map_err(|reason| format!("Processing of the filename_format template failed.\n{reason}"))
 }
 
-pub(super) struct FinishedStatistics<'a> {
-    pub(super) totals: &'a crate::PrintStatistics,
-    pub(super) normal_time: f64,
-    pub(super) tower: (f64, f64),
-    pub(super) initial_tool: usize,
-    pub(super) initial_no_support: usize,
-    pub(super) total_toolchanges: usize,
-}
-
-/// The finished `Print::output_filename` and the GUI `fold_utf8_to_ascii`
-/// (`Plater.cpp:19590,19697`), with `PrintStatistics::config` values
-/// (`Print.cpp:5920-5940`) in place of the placeholders.
-pub(super) fn render_finished(
-    start: &FileStart<'_>,
-    state: &EmitState,
-    stats: FinishedStatistics<'_>,
-    source_filename: &str,
-) -> Result<String, String> {
+fn insert_finished_statistics(config: &mut value::Config, stats: FinishedStatistics<'_>) {
     let FinishedStatistics {
         totals: statistics,
         normal_time,
@@ -125,20 +169,7 @@ pub(super) fn render_finished(
         initial_no_support,
         total_toolchanges,
     } = stats;
-    let mut config = base_config(start, state)?;
-    let mut base =
-        placeholders::insert_object_placeholders(&mut config, &start.traversal.project, None);
-    let file = source_filename
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(source_filename);
-    let source_base = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
-    if !source_base.is_empty() {
-        base = source_base.to_owned();
-        config.insert("input_filename", Value::String(format!("{base}.gcode")));
-        config.insert("input_filename_base", Value::String(base.clone()));
-    }
-    let time = short_duration(normal_time);
+    let time = short_time(normal_time);
     config.insert("print_time", Value::String(time.clone()));
     config.insert("normal_print_time", Value::String(time));
     config.insert("silent_print_time", Value::String("0s".to_owned()));
@@ -176,27 +207,17 @@ pub(super) fn render_finished(
         "total_toolchanges",
         Value::Integer(total_toolchanges as i64),
     );
-    let format = &start
-        .traversal
-        .resolved
-        .views
-        .full
-        .process
-        .print
-        .filename_format
-        .0;
-    let rendered = if format.is_empty() {
-        format!("{base}.gcode")
-    } else {
-        template::render(
-            format,
-            &mut config,
-            &mut template::ExportContext::new(start.traversal),
-        )
-        .map_err(|reason| format!("Processing of the filename_format template failed.\n{reason}"))?
-    };
-    let rendered = with_default_extension(rendered);
-    Ok(crate::options::search::fold_utf8_to_ascii(&rendered))
+}
+
+fn is_saved_project(name: &str) -> bool {
+    std::path::Path::new(name)
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("3mf"))
+}
+
+fn file_stem(name: &str) -> &str {
+    let file = name.rsplit(['/', '\\']).next().unwrap_or(name);
+    file.rsplit_once('.').map_or(file, |(stem, _)| stem)
 }
 
 fn with_default_extension(name: String) -> String {
