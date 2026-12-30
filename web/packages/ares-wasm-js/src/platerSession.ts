@@ -56,7 +56,7 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   /** `Plater::on_config_change`: keep this session, take over composed presets/drafts; returns bedChanged. */
   async applyConfigChange(
     catalog: string | PresetCatalog,
-    selection: ProfileSelection,
+    selection: ProfileSelection | ProjectPresetSelection,
     options: ProfileSliceOptions,
   ): Promise<boolean> {
     const ref = typeof catalog === "string" ? catalog : catalog.workerId;

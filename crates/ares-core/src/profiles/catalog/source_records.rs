@@ -3,6 +3,7 @@ mod directory;
 mod preset_type;
 mod resolved;
 mod user;
+pub(in crate::profiles) use user::generic_library_name;
 
 use super::{Catalog, ProfileDocument, Record, Scope, VendorInput, invalid};
 use crate::{ProfileKind, SliceError, SourceIdentity, project::raw_settings::ProjectSettingsRaw};
@@ -293,6 +294,10 @@ pub(in crate::profiles) fn resolved_fields(
             .map_err(SliceError::InvalidInput)?;
         if inherited_user {
             super::super::preset_merge::merge_inherited_preset(&mut raw, &authored, kind)?;
+            if kind == ProfileKind::Machine {
+                // Preset.cpp:355-371 pads inherited printer variant vectors and never truncates.
+                super::super::preset_normalization::complete_machine_variants(&mut raw, true)?;
+            }
             super::super::preset_normalization::normalize(&mut raw, kind)?;
             continue;
         }

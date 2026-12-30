@@ -9,13 +9,12 @@ export interface PresetSaveContext {
 }
 
 export function presetSaveContext(): PresetSaveContext {
-  const state = useApp.getState();
-  const settings = state.scene?.settings;
-  const projectPrinter = settings?.printer?.printer_settings_id;
-  const projectProcess = settings?.process?.print_settings_id;
-  const printer = state.presetSelection?.printer ?? (typeof projectPrinter === "string" ? projectPrinter : undefined);
-  const process = state.presetSelection?.process ?? (typeof projectProcess === "string" ? projectProcess : undefined);
-  return { printer, process, installed: [...state.installedFilaments] };
+  const { presetSelection, installedFilaments } = useApp.getState();
+  return {
+    printer: presetSelection?.printer,
+    process: presetSelection?.process ?? undefined,
+    installed: [...installedFilaments],
+  };
 }
 
 export function presetNameContext(): string {

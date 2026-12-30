@@ -58,17 +58,11 @@ impl PlaterSession {
         let config = DynamicPrintConfig::new(self.project.settings())?;
         if !bed_changed {
             if belt_changed {
-                self.plates.recheck_belt_edge(&self.project, &config)?;
+                self.plates.recheck_outside(&self.project, &config)?;
             }
             return Ok(false);
         }
-        let size = crate::project::plate_dimensions(self.project.settings());
-        let height = self.project.settings().printer.remaining.printable_height.0 as i32;
-        let shape = crate::project::plate_bounds::shape(self.project.settings());
-        let (_, size_changed) =
-            self.plates
-                .apply_bed_change(size, height, shape, &mut self.project, &config)?;
-        if size_changed {
+        if self.plates.apply_bed_change(&mut self.project, &config)? {
             let mut positions = self.tower_positions();
             if positions.0.is_empty() {
                 positions.0.push(0.0);

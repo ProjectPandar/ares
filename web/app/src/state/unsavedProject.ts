@@ -17,11 +17,13 @@ function clearPresetDrafts() {
 
 async function changedSections(): Promise<UnsavedSection[]> {
   const { presetSelection, printerDraft, processDraft, filamentDrafts } = useApp.getState();
+  // The question about the project itself covers the edits of an opened project.
+  if (!presetSelection) return [];
   const entries: { kind: PresetKind; source: string; edits: ConfigOverrides }[] = [];
-  if (presetSelection?.printer && Object.keys(printerDraft).length > 0) {
+  if (Object.keys(printerDraft).length > 0) {
     entries.push({ kind: "machine", source: presetSelection.printer, edits: printerDraft });
   }
-  if (presetSelection?.process && Object.keys(processDraft).length > 0) {
+  if (presetSelection.process && Object.keys(processDraft).length > 0) {
     entries.push({ kind: "process", source: presetSelection.process, edits: processDraft });
   }
   for (const [source, edits] of Object.entries(filamentDrafts)) {
