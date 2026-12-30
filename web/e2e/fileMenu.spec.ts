@@ -210,14 +210,18 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   await page.screenshot({ path: `${artifacts}export-menu.png` });
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
-  const slicedRows = FILE_ROWS.map((row) =>
-    row !== "-" && row[0] === "Save Project" ? (["Save Project", "", "No unsaved changes."] as Row) : row,
-  );
+  const slicedRows = FILE_ROWS.map((row) => {
+    if (row === "-") return row;
+    if (row[0] === "Save Project") return ["Save Project", "S", "No unsaved changes."] as Row;
+    if (row[0] === "Recent files") return ["Recent files", "", ""] as Row;
+    return row;
+  });
   expect(sliced).toEqual({
     file: expected(
       slicedRows,
       [
         ...ENABLED,
+        "Recent files",
         "Save Project as…",
         "Export all objects as one STL...",
         "Export all objects as STLs...",
@@ -294,7 +298,7 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   await discard.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(discard).toHaveCount(0);
   expect((await loaded(page)).objects).toEqual(project.objects);
-  await expect(page.locator(".titlebar-title")).toHaveText(project.title!);
+  await expect(page.locator(".titlebar-title")).toHaveText(`*${project.title}`);
   await pick(["New Project"]);
   await discard.getByRole("button", { name: "No", exact: true }).click();
   await expect(discard).toHaveCount(0);
