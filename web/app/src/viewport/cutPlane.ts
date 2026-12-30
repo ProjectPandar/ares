@@ -161,10 +161,11 @@ export class CutPlaneOverlay {
       planeRadius: state.planeRadius,
       connectorCount: connectors.length,
       editing,
+      parts: state.parts ?? null,
     });
     this.container.dataset.cutGrabbers = JSON.stringify({
       center: screen([0, 0, 0]),
-      plane: screen([0, -0.75 * state.planeRadius, 0]),
+      plane: screen([0.6 * state.planeRadius, 0.6 * state.planeRadius, 0]),
       z: screen([0, 0, connection]),
       x: screen([0, 1.25 * half, connection]),
       y: screen([1.25 * half, 0, connection]),

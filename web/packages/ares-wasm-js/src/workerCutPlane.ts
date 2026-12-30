@@ -49,6 +49,9 @@ export function handleCutPlane(
     case "flip":
       active.cutPlaneFlip();
       return response(active);
+    case "togglePart":
+      active.cutPlaneTogglePart(JSON.stringify(operation.origin), JSON.stringify(operation.direction));
+      return response(active);
     case "shift":
       active.cutPlaneShift(operation.delta);
       return response(active);

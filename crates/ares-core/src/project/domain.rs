@@ -7,6 +7,7 @@ mod cli_transform;
 mod clipboard_object;
 mod clone_object;
 mod cut;
+pub(crate) use cut::PartSelection;
 pub(crate) use cut::connector_unit_bounds;
 mod import_slice;
 pub(crate) use archive_import::finish_bambu_import;

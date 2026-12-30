@@ -17,6 +17,7 @@ export interface CutPlaneState {
   snapCoarseOut: number;
   snapFineIn: number;
   snapFineOut: number;
+  parts: boolean[] | null;
 }
 
 export type CutFrame = {
@@ -82,6 +83,7 @@ export interface CutPlaneRequest {
     | { op: "reset" }
     | { op: "close" }
     | { op: "flip" }
+    | { op: "togglePart"; origin: [number, number, number]; direction: [number, number, number] }
     | { op: "shift"; delta: number }
     | { op: "dragMove"; request: CutPlaneDragMove }
     | { op: "dragRotate"; request: CutPlaneDragRotate }

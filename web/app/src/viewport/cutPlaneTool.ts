@@ -40,6 +40,7 @@ export class CutPlaneTool {
   #line: { begin: Vec3 } | null = null;
   #gesture = new AbortController();
   #queue: Promise<void> = Promise.resolve();
+  #suppressContextMenu = false;
 
   constructor(
     private readonly overlay: CutPlaneOverlay,
@@ -145,8 +146,16 @@ export class CutPlaneTool {
   pointerDown(event: PointerEvent) {
     const store = useCutPlane.getState();
     const state = store.state;
-    if (!state || event.button !== 0 || this.#drag) return;
+    if (!state || this.#drag) return;
     const ray = this.overlay.ray(event);
+    if (event.button === 2) {
+      if (store.editing) return;
+      this.#intercept(event);
+      this.#suppressContextMenu = true;
+      this.#queueWork(() => useCutPlane.getState().togglePart(ray.origin, ray.direction));
+      return;
+    }
+    if (event.button !== 0) return;
     if (store.editing) {
       const connector = this.overlay.hitConnector(ray);
       if (connector !== null) {
@@ -371,8 +380,18 @@ export class CutPlaneTool {
 
   contextMenu(event: MouseEvent) {
     const store = useCutPlane.getState();
-    if (!store.state || !store.editing) return;
+    if (!store.state) return;
     const ray = this.overlay.ray(event);
+    if (!store.editing) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (this.#suppressContextMenu) {
+        this.#suppressContextMenu = false;
+        return;
+      }
+      this.#queueWork(() => useCutPlane.getState().togglePart(ray.origin, ray.direction));
+      return;
+    }
     const connector = this.overlay.hitConnector(ray);
     if (connector === null) return;
     event.preventDefault();

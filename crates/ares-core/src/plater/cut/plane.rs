@@ -2,6 +2,7 @@
 //! `get_cut_matrix`; `GLGizmoCut.cpp:1900-2030,3537-3578`).
 
 use super::super::{PlaterSession, eigen, transformation};
+use super::CutPlane;
 use crate::SliceError;
 use crate::project::{Point3d, ProjectVolumeType, Transform3d};
 
@@ -34,6 +35,7 @@ pub struct CutPlaneState {
     pub snap_coarse_out: f64,
     pub snap_fine_in: f64,
     pub snap_fine_out: f64,
+    pub parts: Option<Vec<bool>>,
 }
 
 #[derive(Clone, Debug)]
@@ -48,6 +50,7 @@ pub(crate) struct CutPlaneEdit {
     pub(super) bounds_max: [f64; 3],
     vertices: Vec<[f64; 3]>,
     radius: f64,
+    pub(super) selection: Option<crate::project::PartSelection>,
 }
 
 fn column_major(transform: Transform3d) -> [f64; 9] {
@@ -81,6 +84,10 @@ impl CutPlaneEdit {
             snap_coarse_out: snap_coarse_in * 2.0,
             snap_fine_in: connection_length * 0.85,
             snap_fine_out: connection_length * 1.15,
+            parts: self
+                .selection
+                .as_ref()
+                .map(|selection| selection.parts().iter().map(|part| part.selected).collect()),
         }
     }
 
@@ -112,6 +119,10 @@ impl CutPlaneEdit {
             }
         }
         Ok((minimum, maximum))
+    }
+
+    pub(super) fn clear_selection(&mut self) {
+        self.selection = None;
     }
 
     pub(super) fn set_center(&mut self, center: [f64; 3]) -> Result<(), SliceError> {
@@ -223,6 +234,7 @@ impl PlaterSession {
             bounds_max: maximum,
             vertices,
             radius,
+            selection: None,
         };
         let state = edit.state();
         self.cut_plane = Some(edit);
@@ -240,6 +252,7 @@ impl PlaterSession {
             .as_mut()
             .ok_or_else(|| SliceError::InvalidInput("cut plane is not open".into()))?;
         edit.set_center(center)?;
+        edit.clear_selection();
         let state = edit.state();
         self.sync_connectors_to_plane();
         Ok(state)
@@ -255,6 +268,7 @@ impl PlaterSession {
             .as_mut()
             .ok_or_else(|| SliceError::InvalidInput("cut plane is not open".into()))?;
         edit.rotation = rotation;
+        edit.clear_selection();
         let state = edit.state();
         self.sync_connectors_to_plane();
         Ok(state)
@@ -267,6 +281,7 @@ impl PlaterSession {
             .ok_or_else(|| SliceError::InvalidInput("cut plane is not open".into()))?;
         edit.center = edit.initial_center;
         edit.rotation = Transform3d::IDENTITY;
+        edit.clear_selection();
         let state = edit.state();
         self.sync_connectors_to_plane();
         Ok(state)
@@ -274,5 +289,42 @@ impl PlaterSession {
 
     pub fn cut_plane_close(&mut self) {
         self.cut_plane = None;
+    }
+
+    pub fn cut_plane_toggle_part(
+        &mut self,
+        origin: [f64; 3],
+        direction: [f64; 3],
+    ) -> Result<CutPlaneState, SliceError> {
+        let (object, instance, center, rotation) = {
+            let edit = self
+                .cut_plane
+                .as_ref()
+                .ok_or_else(|| SliceError::InvalidInput("cut plane is not open".into()))?;
+            (
+                edit.object,
+                edit.instance,
+                edit.center,
+                edit.state().rotation,
+            )
+        };
+        let plane = CutPlane::from_frame(CutFrame { center, rotation })?;
+        let source = self
+            .project
+            .objects()
+            .get(object)
+            .ok_or_else(|| SliceError::InvalidInput(format!("there is no object {object}")))?
+            .clone();
+        let edit = self.cut_plane.as_mut().unwrap();
+        let had = edit.selection.is_some();
+        let mut selection = match edit.selection.take() {
+            Some(selection) => selection,
+            None => source.part_selection(instance, &plane)?,
+        };
+        let hit = selection.toggle_ray(origin, direction);
+        if hit || had {
+            edit.selection = Some(selection);
+        }
+        Ok(edit.state())
     }
 }

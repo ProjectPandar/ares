@@ -52,6 +52,21 @@ impl PlaterSession {
         cut_plane_json(&state)
     }
 
+    #[wasm_bindgen(js_name = cutPlaneTogglePart)]
+    pub fn cut_plane_toggle_part(
+        &mut self,
+        origin: &str,
+        direction: &str,
+    ) -> Result<String, JsValue> {
+        let origin: [f64; 3] = serde_json::from_str(origin).map_err(js_error)?;
+        let direction: [f64; 3] = serde_json::from_str(direction).map_err(js_error)?;
+        let state = self
+            .session
+            .cut_plane_toggle_part(origin, direction)
+            .map_err(js_error)?;
+        cut_plane_json(&state)
+    }
+
     #[wasm_bindgen(js_name = cutPlaneClose)]
     pub fn cut_plane_close(&mut self) {
         self.session.cut_plane_close();

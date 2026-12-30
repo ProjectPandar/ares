@@ -14,10 +14,11 @@ pub struct CutPartSelection {
     pub is_modifier: bool,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct PartSelection {
     pub(crate) object: ProjectObject,
     pub(crate) parts: Vec<CutPartSelection>,
+    instance_transform: Transform3d,
 }
 
 impl PartSelection {
@@ -54,6 +55,35 @@ impl PartSelection {
     }
     pub fn get_cut_parts(&self) -> Vec<CutPartSelection> {
         self.parts.clone()
+    }
+
+    pub(crate) fn toggle_ray(&mut self, origin: [f64; 3], direction: [f64; 3]) -> bool {
+        let mut nearest: Option<(usize, f64)> = None;
+        for (index, volume) in self.object.volumes.iter().enumerate() {
+            if volume.mesh.triangles().is_empty() {
+                continue;
+            }
+            let matrix = self.instance_transform.then(volume.transform);
+            for triangle in volume.mesh.triangles() {
+                let points = triangle.map(|vertex| {
+                    let point = matrix.transform_point(volume.mesh.vertices()[vertex as usize]);
+                    [point.x, point.y, point.z]
+                });
+                if let Some(t) = crate::geometry::ray_triangle::intersect_triangle(
+                    origin, direction, points, 1e-12,
+                ) {
+                    if t > 0.0 && nearest.is_none_or(|(_, best)| t < best) {
+                        nearest = Some((index, t));
+                    }
+                }
+            }
+        }
+        if let Some((index, _)) = nearest {
+            self.parts[index].selected = !self.parts[index].selected;
+            true
+        } else {
+            false
+        }
     }
 }
 
@@ -141,7 +171,11 @@ impl ProjectObject {
                 }
             })
             .collect();
-        Ok(PartSelection { object, parts })
+        Ok(PartSelection {
+            object,
+            parts,
+            instance_transform: selected.transform(),
+        })
     }
 
     pub(crate) fn perform_by_contour(

@@ -78,6 +78,7 @@ interface CutPlaneStore {
   setRotation(degrees: [number, number, number]): Promise<void>;
   reset(): Promise<void>;
   flip(): Promise<void>;
+  togglePart(origin: [number, number, number], direction: [number, number, number]): Promise<void>;
   shift(delta: number): Promise<void>;
   dragMove(request: CutPlaneDragMove): Promise<void>;
   dragRotate(request: CutPlaneDragRotate): Promise<void>;
@@ -184,6 +185,16 @@ export const useCutPlane = create<CutPlaneStore>((set, get) => {
     flip: async () => {
       if (!get().state) return;
       await run("Flip cut plane", () => useApp.getState().plater!.cutPlaneFlip());
+    },
+    togglePart: async (origin, direction) => {
+      const plater = useApp.getState().plater;
+      if (!plater || !get().state) return;
+      try {
+        set({ error: null });
+        apply(await plater.cutPlaneTogglePart(origin, direction));
+      } catch (error) {
+        set({ error: (error as Error).message });
+      }
     },
     shift: async (delta) => {
       if (!get().state) return;

@@ -34,6 +34,10 @@ export class PlaterCutPlaneMethods extends PlaterObjectTableMethods {
     await this.#cutPlane({ op: "close" });
   }
 
+  cutPlaneTogglePart(origin: [number, number, number], direction: [number, number, number]): Promise<CutPlaneResponse> {
+    return this.#cutPlane({ op: "togglePart", origin, direction });
+  }
+
   cutPlaneFlip(): Promise<CutPlaneResponse> {
     return this.#cutPlane({ op: "flip" });
   }

@@ -375,6 +375,20 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
               Cut to parts
             </label>
             <div className="cut-actions">
+              <button
+                type="button"
+                className="button"
+                disabled={busy || (atInitial && !hasConnectors && plane?.parts == null)}
+                title="Reset the cutting plane, remove connectors, and clear part assignments."
+                onClick={() =>
+                  edit(async () => {
+                    await resetPlane();
+                    if (hasConnectors) await useCutPlane.getState().connectorClear();
+                  })
+                }
+              >
+                Reset
+              </button>
               <button type="button" className="button" disabled={!canPerform} onClick={() => void perform()}>
                 Perform cut
               </button>
