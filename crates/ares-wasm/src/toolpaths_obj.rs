@@ -35,7 +35,8 @@ impl VertexBuffers {
             .last_modified_time(zip::DateTime::default())
             .compression_method(CompressionMethod::Deflated)
             .compression_level(Some(1));
-        zip.start_file(&obj_name, options).map_err(js_error)?;
+        zip.start_file(&obj_name, options.large_file(true))
+            .map_err(js_error)?;
         ares_vgcode::export_toolpaths_obj(
             &mut self.viewer,
             filename,

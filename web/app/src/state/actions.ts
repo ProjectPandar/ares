@@ -246,7 +246,6 @@ export function selectObject(id: number | null) {
     optionJump: null,
   });
 }
-
 /** Slices the current plate ("Slice plate", BackgroundSlicingProcess::start in the worker). */
 export async function slicePlate() {
   await slicePlates([useApp.getState().currentPlate]);
@@ -277,6 +276,8 @@ async function slicePlates(indices: number[]) {
     currentPlate: indices[0],
     slice: { status: "slicing", startedAt: firstStartedAt },
     arrangeError: undefined,
+    exportError: undefined,
+    saveError: undefined,
   });
   const opened = stlSessionOpened();
   await opened;

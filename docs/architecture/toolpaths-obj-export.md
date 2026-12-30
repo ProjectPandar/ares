@@ -71,9 +71,10 @@ Source boundary: OrcaSlicer v2.5.5
 `GCodeViewer::export_toolpaths_to_obj` from `GCodeViewer.cpp`, compiles
 libvgcode headless, runs source `GCodeProcessor::process_file` + project
 filament colours + `libvgcode::convert` on the same G-code fixtures and writes
-OBJ/MTL. The parity test reads its binary from `ARES_ORCA_TOOLPATHS_OBJ_BIN`;
-when the variable is unset it prints a `SKIPPED` line and passes without
-running the probe. It compares bytes after removing only the generated-version
+OBJ/MTL. The parity test reads its binary through the shared
+`native_environment::binary("ARES_ORCA_TOOLPATHS_OBJ_BIN")` helper: on a
+developer machine an unset variable prints `SKIPPED` and the comparison is not
+run; with `ARES_REQUIRE_ORCA=1` it fails. It compares bytes after removing only the generated-version
 lines over a single-colour print, a multi-colour print with tower, arcs, a
 belt/tilted machine case, and partial layer/top-layer/spiral ranges. Core tests
 cover the writer's corner/cap order, colors, partial range, material table,
