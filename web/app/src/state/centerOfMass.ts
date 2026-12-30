@@ -1,7 +1,7 @@
 import type { OptionMap } from "@ares-slicer/wasm";
+import { filamentNames } from "../sidebar/options";
 import { presetCatalog } from "./presetCatalog";
 import { saveShowCenterOfMass } from "./centerOfMassPersistence";
-import { overrideTokens } from "./presetSlice";
 import type { AppState } from "./store";
 import { useApp } from "./store";
 
@@ -32,16 +32,15 @@ function firstNumber(value: unknown, fallback: number): number {
 }
 
 /**
- * `filament_density[0]` of each selected filament preset, with the sidebar's
- * unsaved edits applied; without a preset selection, the project's values
+ * `filament_density[0]` of each selected filament preset with its unsaved
+ * edits; without a preset selection, the project's values
  * (`GLCanvas3D.cpp:1063-1067`, `Plater.cpp:21769`).
  */
 export async function centerOfMassDensities({
   scene,
   presetSelection,
-  overrides,
-  processDraft,
-}: Pick<AppState, "scene" | "presetSelection" | "overrides" | "processDraft">): Promise<number[]> {
+  filamentDrafts,
+}: Pick<AppState, "scene" | "presetSelection" | "filamentDrafts">): Promise<number[]> {
   if (!scene) return [];
   let densities: number[];
   if (presetSelection) {
@@ -52,11 +51,6 @@ export async function centerOfMassDensities({
     const stored = scene.settings?.filament?.filament_density;
     densities = numbers(stored);
   }
-  const edits = presetSelection ? processDraft : overrides;
-  if (edits.filament_density !== undefined) {
-    const tokens = await overrideTokens({ filament_density: edits.filament_density });
-    const changed = numbers(tokens.filament_density);
-    if (changed.length > 0) densities = densities.map((density, index) => changed[index] ?? density);
-  }
-  return densities;
+  const names = presetSelection?.filaments ?? filamentNames(scene.settings);
+  return densities.map((density, slot) => numbers(filamentDrafts[names[slot]]?.filament_density)[0] ?? density);
 }

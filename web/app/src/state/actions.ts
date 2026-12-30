@@ -3,23 +3,26 @@ import type { PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/was
 import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { importModelFile } from "./modelImport";
-import { isNamedModelFile, isStepFile, isThreeMfFile } from "./modelFiles";
+import { isThreeMfFile } from "./modelFiles";
 import { projectStem } from "./fileNames";
 import { resetLayerRangeState, selectObjectState } from "./layerRanges";
 import { setSelectionMode } from "./selectionMode";
-import { currentPreferences, threeMfLoadAction } from "./preferenceActions";
+import { currentPreferences } from "./preferenceActions";
+import { storedConfig } from "./persistence";
+import { setOverride } from "./overrideEdits";
 import { presetCatalog } from "./presetCatalog";
 import { addRecentProject, recentError } from "./recentFiles";
-import { withUnsavedProjectConfirm } from "./projectClose";
 import { markProjectClean } from "./projectDirty";
 import {
   filamentPicksCommitted,
   installVendors,
   presetSliceBlocker,
+  printerBaseName,
   selectPrinter,
   sessionRestored,
   updateCompatible,
 } from "./presets";
+import { saveProjectSelection } from "./presetPersistence";
 import { overrideTokens, presetEdits, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
@@ -30,7 +33,6 @@ import {
   invalidValuesWarning,
   substitutionsWarning,
 } from "./importSession";
-import { openStepFile } from "./stepImport";
 import { seedNozzleCount } from "./nozzleCount";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
@@ -40,6 +42,7 @@ import { allPlatesState } from "./allPlatesState";
 import { setSliceResult } from "./gcodeExport";
 import { liveValidationFromSlice, liveValidationHasError } from "./liveValidation";
 import { type SlicedPlate, useApp } from "./store";
+import { firstString, stringList } from "../sidebar/options";
 export { setMode, setTheme, showFieldError } from "./appearance";
 
 const configDefs = slicer.printConfigDef().then(({ options }) => {
@@ -66,60 +69,9 @@ Promise.all([configDefs, optionScopes])
     (error: Error) => useApp.setState({ engine: "error", engineError: error.message }),
   );
 
-const LOAD_GEOMETRY_ONLY = 4;
 const OPEN_AS_PROJECT = 30;
 
-/** Opens a 3MF by Load behavior (Plater.cpp:18977-19040): asks or imports with the decided strategy. */
-export function openThreeMf(file: File, importing: boolean) {
-  const action = threeMfLoadAction(importing);
-  if (action === "ask") {
-    useApp.setState({ loadingFile: false, pendingImportFile: file });
-    return;
-  }
-  if (action === "geometry") void importFile(file, LOAD_GEOMETRY_ONLY);
-  else void withUnsavedProjectConfirm(() => importFile(file, OPEN_AS_PROJECT));
-}
-
-let stlImports = 0;
-
-function dispatchModelFiles(files: File[]) {
-  if (files.length === 1) {
-    const file = files[0];
-    if (isStepFile(file.name)) {
-      useApp.setState({ loadingFile: false });
-      void openStepFile(file);
-    } else if (isThreeMfFile(file.name)) {
-      openThreeMf(file, true);
-    } else if (isNamedModelFile(file.name)) void importFile(file);
-    else void importModelFile(file);
-  } else if (files.every((file) => isNamedModelFile(file.name)))
-    useApp.setState({ loadingFile: false, stlImport: { id: ++stlImports, files }, loadError: undefined });
-  else useApp.setState({ loadingFile: false, loadError: "multiple inputs must all be model files" });
-}
-
-/** Shared picker/drop entry (`Plater::add_model`, Plater.cpp:16670–16692), with lazy OpenSCAD transpile. */
-export function importPathFiles(items: readonly { path: string; file: File }[]) {
-  if (!items.length) return;
-  if (!items.some(({ path }) => /\.(scad|zip)$/i.test(path))) return dispatchModelFiles(items.map((i) => i.file));
-  useApp.setState({
-    loadingFile: true,
-    loadError: undefined,
-    loadWarning: undefined,
-    saveError: undefined,
-    exportError: undefined,
-  });
-  void import("./scadImport")
-    .then(({ resolveScadProjectInputs }) => resolveScadProjectInputs(items))
-    .then(dispatchModelFiles, (error: Error) => useApp.setState({ loadingFile: false, loadError: error.message }));
-}
-
-export const importFiles = (files: File[]) =>
-  importPathFiles(files.map((file) => ({ path: file.webkitRelativePath || file.name, file })));
-
-/**
- * Applies a picked 3MF strategy from `ThreeMfImportDialog`; `importFile` itself is the strategy choice and does
- * not re-read Load behavior.
- */
+/** Loads a 3MF with the chosen strategy (project or geometry) without reading Load behavior again. */
 export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
   if (!isThreeMfFile(file.name)) {
     await importModelFile(file);
@@ -159,6 +111,10 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     const arrange = plater ? await readArrangeSettings(plater) : null;
     // A 3MF's config replaces the current presets (Plater.cpp:9514-9515, :9623).
     const projectPresets = imported?.info.effective_strategy === "project";
+    const replacedPrinter = projectPresets ? useApp.getState().presetSelection : null;
+    const previousPrinterBase = replacedPrinter
+      ? (replacedPrinter.printerBase ?? (await printerBaseName(replacedPrinter.printer)))
+      : "";
     if (!isCurrent()) {
       void plater?.free();
       pending = null;
@@ -183,6 +139,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
         : {}),
       file: { kind: "single", name: file.name, bytes },
       scene,
+      sessionSettings: scene.settings ?? null,
       plater,
       currentPlate: 0,
       arrange,
@@ -220,8 +177,11 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     }
     if (!isCurrent()) return;
     // A model file keeps the selection, and its filament count can add slots.
-    if (projectPresets) await selectPrinter(null);
-    else if (!geometry && selection) await updateCompatible();
+    if (projectPresets) {
+      if (scene.settings) saveProjectSelection(scene.settings);
+      await selectPrinter(null);
+      if (isCurrent()) await resetProjectNozzleTypes(previousPrinterBase, scene);
+    } else if (!geometry && selection) await updateCompatible();
     else if (!selection) {
       await updatePrinterPanel();
       // Without a selection the open loads the project's own printer.
@@ -259,6 +219,7 @@ export async function newProject() {
       : { compatible: null, printerPanel: null }),
     file: null,
     scene: null,
+    sessionSettings: null,
     plater: null,
     loadingFile: false,
     currentPlate: 0,
@@ -464,5 +425,27 @@ export {
   toggleGcodeWindow,
   toggleOneLayer,
 } from "./previewActions";
+
+/**
+ * TabPrinter::on_preset_loaded (Tab.cpp:6509-6521): a printer family change replaces
+ * nozzle_volume_type with the app config's stored types for the new base printer, else with
+ * the printer's default_nozzle_volume_type.
+ */
+async function resetProjectNozzleTypes(
+  previousBase: string,
+  scene: NonNullable<ReturnType<typeof useApp.getState>["scene"]>,
+) {
+  if (!scene.settings || !previousBase) return;
+  const values = { ...scene.settings.project, ...scene.settings.printer };
+  const projectPrinter = firstString(values, "printer_settings_id") ?? "";
+  if (!projectPrinter) return;
+  const projectBase = await printerBaseName(projectPrinter);
+  if (previousBase === projectBase) return;
+  const stored = storedConfig.nozzleVolumeTypes[projectBase];
+  const types = stored?.length ? stored : stringList(values, "default_nozzle_volume_type");
+  const current = stringList(scene.settings.project, "nozzle_volume_type");
+  if (!types.length || JSON.stringify(types) === JSON.stringify(current)) return;
+  setOverride("nozzle_volume_type", types, current);
+}
 
 export { resetOverrides, setOverride } from "./overrideEdits";

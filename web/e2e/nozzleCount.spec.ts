@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { chooseProjectDrop } from "./projectDrop";
 import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, unzipSync } from "fflate";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
@@ -18,7 +19,7 @@ const h2c = "Bambu Lab H2C";
 const p1s = "Bambu Lab P1S";
 const h2cPreset = `${h2c} 0.4 nozzle`;
 const p1sPreset = `${p1s} 0.4 nozzle`;
-const h2cPla = "Bambu PLA Basic @BBL H2C 0.4 nozzle";
+const h2cPla = "Bambu PLA Basic @BBL H2C";
 const p1sPla = "Bambu PLA Basic @BBL P1S 0.4 nozzle";
 const cube = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
 const h2cProject = fileURLToPath(new URL("../../tests/parity/h2c-auto-flush-hybrid/control.3mf", import.meta.url));
@@ -53,7 +54,7 @@ async function start(page: Page, preset: string, model: string) {
 
 async function reopen(page: Page, path: string) {
   await page.getByTestId("import-input").setInputFiles(path);
-  await page.getByRole("button", { name: "Open as project", exact: true }).click();
+  await chooseProjectDrop(page, "Open as project");
   await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
 }
 

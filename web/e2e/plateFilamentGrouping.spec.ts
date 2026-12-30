@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { chooseProjectDrop } from "./projectDrop";
 import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, unzipSync } from "fflate";
 import { test } from "./failureDiagnostics";
@@ -123,10 +124,7 @@ test("the filament grouping icon is on a dual-extruder Bambu printer's plates on
   }
   // On an occupied plate the import asks first; opening it as a project switches to its printer.
   await page.getByTestId("import-input").setInputFiles(SINGLE_EXTRUDER);
-  await page
-    .getByRole("dialog", { name: "Load 3MF" })
-    .getByRole("button", { name: "Open as project", exact: true })
-    .click();
+  await chooseProjectDrop(page, "Open as project");
   await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toContainText(
     "Creality Ender-3 0.4 nozzle",
     { timeout: 60_000 },

@@ -1,19 +1,19 @@
 # Dynamic grouping request routing and range fallback
 
-## OrcaSlicer v2.5.0 boundary
+## OrcaSlicer v2.5.5 boundary
 
-Source pin: `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`.
+Source pin: `3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`.
 
-- `src/libslic3r/Print.cpp:5057-5072` enables selector regrouping only for
+- `src/libslic3r/Print.cpp:5141-5156` enables selector regrouping only for
   `enable_filament_dynamic_map`, `Auto For Flush`, more than one nozzle, and
-  no used mixed slot. `ToolOrdering.cpp:3020-3060` gates the per-range plan on
+  no used mixed slot. `ToolOrdering.cpp:3098-3138` gates the per-range plan on
   that predicate even when the static scope helper rejects the request.
-- `GCode/ToolOrdering.cpp:1831-1855,1877-1880` runs the range fallback for
-  single-extruder-per-head printers: the TPU split map at `:1832-1836`, the
-  physical/unprintable enumeration at `:1838-1841`, and the master-extruder
-  preference only in Auto For Flush (`:1846-1855`). The dynamic branch
-  (`:3054-3084`) writes back the planned extruder map and keeps the layered
-  nozzle result used by wipe-tower planning (`Print.cpp:3715-3740`).
+- `GCode/ToolOrdering.cpp:1909-1933,1955-1958` runs the range fallback for
+  single-extruder-per-head printers: the TPU split map at `:1910-1914`, the
+  physical/unprintable enumeration at `:1916-1919`, and the master-extruder
+  preference only in Auto For Flush (`:1924-1933`). The dynamic branch
+  (`:3132-3162`) writes back the planned extruder map and keeps the layered
+  nozzle result used by wipe-tower planning (`Print.cpp:3798-3823`).
 
 ## Rust boundary
 

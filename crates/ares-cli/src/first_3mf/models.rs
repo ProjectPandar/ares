@@ -193,7 +193,7 @@ pub(super) fn open_3mf_failure(
     }
     match error {
         SliceError::ModelRead(inner) if !legacy_model_read => {
-            if matches!(inner.as_ref(), SliceError::EmptyInput) {
+            if !bytes.is_empty() && matches!(inner.as_ref(), SliceError::EmptyInput) {
                 CliFailure::invalid_model_input_detail(
                     first,
                     #[cfg(target_os = "linux")]

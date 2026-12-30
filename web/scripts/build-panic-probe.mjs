@@ -7,12 +7,10 @@ import { build } from "vite";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const outDir = `${repositoryRoot}target/web-e2e/panic-probe`;
-// The same wasm-release profile and flags as build-wasm.mjs, so ares-core is compiled only once.
+// The same wasm-release profile as build-wasm.mjs, so ares-core is compiled only once.
 const wasmEnv = {
   ...process.env,
-  RUSTFLAGS: [process.env.RUSTFLAGS, "-C target-feature=+simd128", "-C link-arg=-zstack-size=4194304"]
-    .filter(Boolean)
-    .join(" "),
+  RUSTFLAGS: [process.env.RUSTFLAGS, "-C target-feature=+simd128"].filter(Boolean).join(" "),
 };
 const run = (command, args, env = process.env) =>
   execFileSync(command, args, { cwd: repositoryRoot, stdio: "inherit", env });

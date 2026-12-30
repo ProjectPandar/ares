@@ -1,49 +1,57 @@
 import type { Scene } from "@ares-slicer/wasm";
-import { useEffect, useMemo, useState } from "react";
-import { placedScene } from "../state/presetSlice";
+import { useEffect, useMemo } from "react";
 import { presetSliceBlocker } from "../state/presets";
+import { applySessionConfig } from "../state/sessionConfig";
 import { openStlSession } from "../state/stlSession";
 import { useApp } from "../state/store";
 
 /**
  * The scene both tabs draw, placed once for both as `View3D` and `Preview` share the one `Model`
- * (Plater.cpp:7935-7937).
+ * (Plater.cpp:7935-7937). A session already open for the file keeps its model, edits and undo
+ * history; a changed selection or draft only takes over the composed config/bed
+ * (`Plater::on_config_change`).
  */
 export function usePlacedScene(): Scene | null {
   const loaded = useApp((state) => state.scene);
+  const sessionSettings = useApp((state) => state.sessionSettings);
   const file = useApp((state) => state.file);
   const selection = useApp((state) => state.presetSelection);
-  const vendors = useApp((state) => state.vendors);
-  const presetImports = useApp((state) => state.presetImports);
-  const plater = useApp((state) => state.plater);
-  // With presets selected the plate shows the model and bed the preset slice uses, re-placed on
-  // every printer switch (on_select_preset -> on_config_change -> set_bed_shape, Plater.cpp:9576-9580,
-  // 16754-16755). An STL becomes a plater session there; plater edits keep the placement.
-  const [placed, setPlaced] = useState<{ inputs: unknown[]; scene: Scene } | null>(null);
-  const inputs = [file, selection, vendors, presetImports];
-  const current = placed && placed.inputs.every((input, at) => input === inputs[at]) ? placed.scene : null;
-  // A plater session keeps its edited objects and plates; the placement supplies the composed bed.
-  const scene = useMemo(
-    () => (current && plater && loaded ? { ...loaded, settings: current.settings } : (current ?? loaded)),
-    [current, loaded, plater],
+  const processDraft = useApp((state) => state.processDraft);
+  const printerDraft = useApp((state) => state.printerDraft);
+  const filamentDrafts = useApp((state) => state.filamentDrafts);
+  const drafts = useMemo(
+    () => ({ processDraft, printerDraft, filamentDrafts }),
+    [processDraft, printerDraft, filamentDrafts],
   );
   useEffect(() => {
-    const model = useApp.getState().scene;
-    if (!file || !model || !selection || presetSliceBlocker(selection, model)) return;
+    const state = useApp.getState();
+    const model = state.scene;
+    if (!file || !model || (selection ? presetSliceBlocker(selection, model) : !model.settings)) return;
     let stale = false;
-    const sources = { vendors, presetImports };
-    // A selection the engine cannot compose keeps the loaded plate; the process tab shows the
-    // same composition error (usePresetValues).
-    (model.format !== "3mf"
-      ? openStlSession(file, model, selection, sources)
-      : placedScene(file, model, selection)
-    ).then(
-      (result) => !stale && setPlaced({ inputs: [file, selection, vendors, presetImports], scene: result }),
-      () => !stale && setPlaced(null),
-    );
+    const current = () => {
+      const now = useApp.getState();
+      return (
+        now.processDraft === drafts.processDraft &&
+        now.printerDraft === drafts.printerDraft &&
+        now.filamentDrafts === drafts.filamentDrafts
+      );
+    };
+    if (!current()) return;
+    const openPlater = state.plater;
+    if (openPlater) {
+      const isCurrent = () =>
+        !stale && current() && useApp.getState().plater === openPlater && useApp.getState().file === file;
+      void applySessionConfig(openPlater, model, selection, isCurrent).catch(() => undefined);
+    } else if (selection) {
+      void openStlSession(file, model, selection).catch(() => undefined);
+    }
     return () => {
       stale = true;
     };
-  }, [file, selection, vendors, presetImports]);
-  return scene;
+  }, [file, selection, drafts]);
+  // An opened project keeps its own settings; under selected presets the plate shows the session's.
+  return useMemo(() => {
+    if (!loaded || !sessionSettings || (loaded.settings && !selection)) return loaded;
+    return { ...loaded, settings: sessionSettings };
+  }, [loaded, selection, sessionSettings]);
 }

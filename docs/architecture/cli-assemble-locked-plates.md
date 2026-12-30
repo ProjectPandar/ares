@@ -2,14 +2,14 @@
 
 ## Upstream source boundary
 
-OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`):
+OrcaSlicer v2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`):
 
-- `src/slic3r/GUI/PartPlate.cpp:8537-8690` (`PartPlateList::load_from_3mf_structure`):
+- `src/slic3r/GUI/PartPlate.cpp:8641-8794` (`PartPlateList::load_from_3mf_structure`):
   creates every saved plate with its own lock and settings, ignores the saved
   `<model_instance>` lists for membership, and ends in `reload_all_objects()`
-  (`:7490-7544`) so each object instance is assigned geometrically before the
+  (`:7594-7648`) so each object instance is assigned geometrically before the
   CLI transforms run.
-- `src/OrcaSlicer.cpp:4911-4936` (the `--assemble` transform): merges every
+- `src/OrcaSlicer.cpp:4974-4999` (the `--assemble` transform): merges every
   input model object's volumes into one new `"Assembly"` object with one
   default instance, and replaces `m_models[0]`. It does **not** touch
   `partplate_list`: the plate count, plate metadata and lock flags survive,
@@ -18,11 +18,11 @@ OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`):
   so on whichever plate held the original first object's first instance, the
   assembly inherits that plate's ownership and lock; every other plate remains
   empty (its stale pairs no longer name a model instance).
-- `src/slic3r/GUI/PartPlate.cpp:7617-7660` (`preprocess_arrange_polygon`):
+- `src/slic3r/GUI/PartPlate.cpp:7721-7764` (`preprocess_arrange_polygon`):
   an instance whose plate is locked is put into the locked list and is never
-  arranged. `:7825-7871` (`postprocess_bed_index_for_selected`) steps an
+  arranged. `:7929-7975` (`postprocess_bed_index_for_selected`) steps an
   arranged item's bed index past locked plates before choosing its bed.
-- `src/slic3r/GUI/PartPlate.cpp:8374-8406`
+- `src/slic3r/GUI/PartPlate.cpp:8478-8510`
   (`rebuild_plates_after_arrangement`): reloads geometric membership after
   arrangement, then deletes trailing empty/outside-only plates (even if such a
   trailing plate is locked), skips trailing locked plates that still have
@@ -70,14 +70,14 @@ that locked plate, both engines refuse the slice):
 
 - `--assemble --arrange 1 --export-3mf` writes `flush_volumes_matrix` as the
   16-element typed default instead of the single zero rebuilt for the one
-  filament. Native runs the `OrcaSlicer.cpp:3865-4031` flush rebuild when the
+  filament. Native runs the `OrcaSlicer.cpp:3918-4080` flush rebuild when the
   saved project has no matrix; the assemble unsliced settings branch called
   `write_flush` directly and skipped `prepare_flush`.
 - `--assemble --arrange 1 --slice 0 --export-3mf` slices the assembled cubes at
   a shifted position and with different layer count. `assemble_loaded_archive`
   changed each copied volume's `id` and `mesh_preparation.key` but left its
   stale `mesh_preparation.component`/`init_shift`; the later live-slice mesh
-  materialization (`bbs_3mf.cpp:4931-5052`) reapplied that stale frame.
+  materialization (`bbs_3mf.cpp:4939-5060`) reapplied that stale frame.
   `ProjectVolume::reset_live_mesh_preparation` already rebinds a volume to its
   materialized live frame for GUI assembly (`assemble-live-mesh-preparation`).
 
