@@ -59,11 +59,15 @@ test("a click on an empty plate selects that plate, including the current one, a
   await expect(plateRow(page, 1)).toHaveAttribute("aria-selected", "true");
 });
 
-test("a click on the preview canvas does not change the current plate", async ({ page }) => {
+test("a click on the preview canvas changes neither the current plate nor the selection", async ({ page }) => {
   test.setTimeout(180_000);
   await load(page, TWO_PLATES);
+  const object = objectRows(page).nth(1);
+  await object.click();
+  await expect(object).toHaveAttribute("aria-selected", "true");
   await plateRow(page, 2).locator(".object-name").click();
   await expect(plateRow(page, 2)).toHaveAttribute("aria-selected", "true");
+  await expect(object).toHaveAttribute("aria-selected", "true");
   await page.getByRole("link", { name: "Preview" }).click();
   const view = viewport(page);
   await expect(view).toBeVisible();
@@ -71,6 +75,7 @@ test("a click on the preview canvas does not change the current plate", async ({
   const before = await view.getAttribute("data-plates");
   await pickPlateBed(page, 0);
   await expect.poll(() => view.getAttribute("data-plates")).toBe(before);
+  await expect(object).toHaveAttribute("aria-selected", "true");
 });
 
 test("from below the bed, a click on an object selects the object instead of the plate", async ({ page }) => {
@@ -81,8 +86,10 @@ test("from below the bed, a click on an object selects the object instead of the
   const object = objectRows(page).nth(1);
   await page.mouse.click(x, y);
   await expect(object).toHaveAttribute("aria-selected", "true");
+  const view = viewport(page);
+  const before = await view.getAttribute("data-plate-picks");
   await page.keyboard.press("Control+2");
-  await page.waitForTimeout(500);
+  await expect.poll(() => view.getAttribute("data-plate-picks")).not.toBe(before);
   await page.mouse.click(x, y);
   await expect(object).toHaveAttribute("aria-selected", "true");
   await expect(plateRow(page, 1)).toHaveAttribute("aria-selected", "true");
