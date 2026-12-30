@@ -219,7 +219,8 @@ pub use profiles::{
     NO_TRANSFER_VARIANT_MESSAGE, PROJECT_UNSAVED_QUESTION, PresetChangeRow, PresetCollectionState,
     PresetConfig, PresetDeletePrompt, PresetInfo, PresetNameCheck, PresetNameContext,
     PresetNameStatus, PresetOutcome, PresetRecord, PresetRef, PresetSaveOptions, PresetSelection,
-    PresetTransfer, PrinterCreateInput, PrinterCreatePlan, PrinterFilamentChoice, PrinterPresetRow,
+    PresetTransfer, PrinterCreateChoice, PrinterCreateChoices, PrinterCreateInput,
+    PrinterCreateOptions, PrinterCreatePlan, PrinterFilamentChoice, PrinterPresetRow,
     ProjectPresetPrompt, RowVariant, SAVE_PRESET_CHOICE_KEY, SAVE_PROJECT_CHOICE_KEY,
     TransferSwitch, TransferTarget, UnsavedAction, UnsavedLeave, UserPresetForPrinter,
     add_process_columns_for_new_tools, all_digits, clone_presets_for_filament,
@@ -230,9 +231,10 @@ pub use profiles::{
     preset_delete_prompt, preset_dirty_options, preset_dirty_options_deep,
     preset_dirty_options_with_count, preset_info, preset_keep_config, preset_name_taken,
     preset_save_as, preset_save_as_with_options, preset_saved_config, preset_temperature_warning,
-    preset_transfer, printer_create_plan, process_config, process_dirty_options, process_save_as,
-    process_save_as_with_options, project_preset_prompt, remembered_preset_action,
-    remove_special_key, save_needs_name_dialog, unsaved_header, update_custom_filaments,
+    preset_transfer, printer_create_choices, printer_create_options, printer_create_plan,
+    process_config, process_dirty_options, process_save_as, process_save_as_with_options,
+    project_preset_prompt, remembered_preset_action, remove_special_key, save_needs_name_dialog,
+    unsaved_header, update_custom_filaments,
 };
 pub use profiles::{LoadedPresetSources, PresetVendorMiss, ProjectPresetLookup};
 pub use profiles::{NativeRefreshFile, NativeRefreshPresets, slice_with_load_settings_and_refresh};

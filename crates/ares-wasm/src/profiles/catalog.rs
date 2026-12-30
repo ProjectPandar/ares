@@ -177,6 +177,37 @@ impl PresetCatalog {
         serde_json::to_string(&result).map_err(|error| JsValue::from_str(&error.to_string()))
     }
 
+    #[wasm_bindgen(js_name = printerCreateOptions)]
+    pub fn printer_create_options(&self) -> Result<String, JsValue> {
+        let options = ares_core::printer_create_options();
+        serde_json::to_string(&options).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = printerCreateChoices)]
+    pub fn printer_create_choices(&self) -> Result<String, JsValue> {
+        let choices = ares_core::printer_create_choices(self.catalog_json())
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&choices).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = printerCreatePlan)]
+    pub fn printer_create_plan(&self, input_json: &str) -> Result<String, JsValue> {
+        let input: ares_core::PrinterCreateInput = serde_json::from_str(input_json)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let plan = ares_core::printer_create_plan(self.catalog_json(), &input)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&plan).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = createPrinterPresets)]
+    pub fn create_printer_presets(&self, request_json: &str) -> Result<String, JsValue> {
+        let request: ares_core::CreatePrinterPresetsRequest = serde_json::from_str(request_json)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let result = ares_core::create_printer_presets(self.catalog_json(), &request)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&result).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
     #[wasm_bindgen(js_name = customFilaments)]
     pub fn custom_filaments(&self) -> Result<String, JsValue> {
         let rows = ares_core::update_custom_filaments(self.catalog_json())

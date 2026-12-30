@@ -16,6 +16,7 @@ mod custom;
 mod edit;
 mod options;
 mod printer;
+mod printer_options;
 pub use choices::{
     FilamentBaseChoice, FilamentCreateChoices, PrinterFilamentChoice, PrinterPresetRow,
     filament_create_choices,
@@ -30,6 +31,10 @@ pub use options::{filament_blocked_keys, filament_vendors_sorted};
 pub use printer::{
     CreatePrinterPresetsRequest, PrinterCreateInput, PrinterCreatePlan, create_printer_presets,
     generate_process_presets_data, printer_create_plan,
+};
+pub use printer_options::{
+    PrinterCreateChoice, PrinterCreateChoices, PrinterCreateOptions, printer_create_choices,
+    printer_create_options,
 };
 
 const SPECIAL_KEYS: [char; 6] = ['\n', '\t', '\r', '\x0b', '@', ';'];

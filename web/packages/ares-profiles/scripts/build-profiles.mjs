@@ -70,7 +70,26 @@ for (const id of ids) {
 }
 filamentIdTable.sort((a, b) => a.name.localeCompare(b.name) || a.filament_id.localeCompare(b.filament_id));
 
-const loaders = ids.map((id) => `  ${JSON.stringify(id)}: () => import("./vendors/${moduleName(id)}.js"),`).join("\n");
+const templateRoot = `${orca}/resources/profiles_template`;
+const templateIndex = readJson(`${templateRoot}/Template.json`);
+const templateFiles = {};
+for (const list of LISTS) {
+  for (const { sub_path: subPath } of templateIndex[list] ?? []) {
+    templateFiles[subPath] = readJson(`${templateRoot}/Template/${subPath}`);
+  }
+}
+writeFileSync(
+  `${dist}vendors/Template.js`,
+  `export const json = ${JSON.stringify(JSON.stringify({ id: "Template", index: templateIndex, files: templateFiles }))};
+let parsed;
+export function profiles() {
+  return parsed ??= JSON.parse(json);
+}
+`,
+);
+const loaders = [...ids, "Template"]
+  .map((id) => `  ${JSON.stringify(id)}: () => import("./vendors/${moduleName(id)}.js"),`)
+  .join("\n");
 writeFileSync(
   `${dist}index.js`,
   `export const ORCA_SLICER_COMMIT = ${JSON.stringify(commit)};
