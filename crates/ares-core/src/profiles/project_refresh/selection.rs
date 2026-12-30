@@ -51,6 +51,7 @@ pub(crate) fn selection(input: &str) -> Result<Option<ProjectPresetPolicy>, Slic
 pub(crate) struct OpenedSelection {
     pub(super) raw: ProjectSettingsRaw,
     pub(super) selection: PresetSelection,
+    pub(super) project_presets: Vec<crate::profiles::OpenedPresetProject>,
     retained_thumbnails: bool,
     grown_columns: usize,
 }
@@ -70,9 +71,24 @@ pub(crate) fn select_imported_project_presets(
         filename,
         Some(file_version),
     )?;
+    let project_presets = project
+        .documents()
+        .project_presets
+        .iter()
+        .map(|preset| crate::profiles::OpenedPresetProject {
+            name: preset.name.clone(),
+            kind: match preset.kind {
+                crate::project::ProjectPresetKind::Print => "process".to_owned(),
+                crate::project::ProjectPresetKind::Filament => "filament".to_owned(),
+                crate::project::ProjectPresetKind::Printer => "machine".to_owned(),
+            },
+            parent: None,
+        })
+        .collect();
     let mut opened = OpenedSelection {
         raw,
         selection,
+        project_presets,
         retained_thumbnails,
         grown_columns: 1,
     };
