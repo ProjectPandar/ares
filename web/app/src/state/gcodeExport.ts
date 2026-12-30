@@ -1,15 +1,7 @@
 import type { SliceResult } from "@ares-slicer/wasm";
 import { defaultPreviewView } from "../preview/viewTypes";
-import { projectStem } from "./fileNames";
 import { currentPreferences } from "./preferenceActions";
 import { DEFAULT_PREVIEW, useApp } from "./store";
-
-/** `<project>_plate_<n>.gcode` of plate `index`, the current plate by default. */
-export function gcodeFileName(index = useApp.getState().currentPlate): string {
-  const { file, scene } = useApp.getState();
-  const stem = projectStem(file?.name, "plate");
-  return `${stem}_plate_${scene?.plates[index]?.id ?? 1}.gcode`;
-}
 
 export function downloadBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
@@ -26,13 +18,13 @@ export function download(bytes: Uint8Array<ArrayBuffer>, name: string, type = "t
 
 export function exportGcode() {
   const { slice } = useApp.getState();
-  if (slice.status === "done") download(slice.gcode, gcodeFileName());
+  if (slice.status === "done" && slice.filename) download(slice.gcode, slice.filename);
 }
 
 /** Saves every sliced plate's G-code, one file per plate. */
 export function exportAllGcode() {
-  for (const [index, { gcode }] of Object.entries(useApp.getState().plateSlices))
-    download(gcode, gcodeFileName(Number(index)));
+  for (const sliced of Object.values(useApp.getState().plateSlices))
+    if (sliced.filename) download(sliced.gcode, sliced.filename);
 }
 
 let appliedDefaultViewTypeKey = "";

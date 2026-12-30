@@ -3,7 +3,6 @@
  * A Bambu printer receives the plate's print-job `.gcode.3mf`; a Moonraker printer accepts only
  * `.gcode` (Hub `artifact_requires_gcode`).
  */
-import { gcodeFileName } from "./actions";
 import { type HubPrinter, tenantRequest } from "./cloud";
 import { sliceReadyForPrint } from "./sliceCheck";
 import { projectBytes } from "./saveProject";
@@ -43,14 +42,14 @@ export async function sendPlate(printer: HubPrinter, options: PrintOptions) {
   let plateId: number;
   if (printer.printer_family === "moonraker") {
     file = new Blob([slice.gcode], { type: "text/x-gcode" });
-    filename = gcodeFileName();
+    filename = slice.filename;
     plateId = scene!.plates[currentPlate]!.id;
   } else {
     const project = await projectBytes();
     if (!project) throw new Error("The project changed while it was being sent.");
     const archive = await slicer.exportPlateSlicedFile(project.bytes, `${project.stem}.3mf`, slice.gcode);
     file = new Blob([archive as Uint8Array<ArrayBuffer>], { type: "application/octet-stream" });
-    filename = `${project.stem}.gcode.3mf`;
+    filename = slice.slicedFilename;
     plateId = 1;
   }
   const form = new FormData();

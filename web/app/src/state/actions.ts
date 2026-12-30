@@ -438,7 +438,7 @@ async function slicePlates(indices: number[]) {
     }
   }
 }
-export { download, exportAllGcode, exportGcode, gcodeFileName, setSliceResult } from "./gcodeExport";
+export { download, exportAllGcode, exportGcode, setSliceResult } from "./gcodeExport";
 
 export {
   moveLayerThumb,

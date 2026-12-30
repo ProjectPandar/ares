@@ -7,6 +7,8 @@ export async function sliceStlResult(input: Uint8Array, options: string): Promis
   replaceViewer();
   const result: SliceResult = {
     gcode: owned(await slice_stl(input, options)),
+    filename: "",
+    slicedFilename: "",
     toolpaths: null,
     gcodeCheckResult: emptyGCodeCheckResult(),
     warnings: [],

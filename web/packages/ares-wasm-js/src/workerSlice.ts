@@ -9,6 +9,8 @@ export async function sliceStlResult(
 ): Promise<[SliceResult, Transferable[]]> {
   const result: SliceResult = {
     gcode: owned(await slice_stl(input, options)),
+    filename: "",
+    slicedFilename: "",
     toolpaths: null,
     gcodeCheckResult: {
       errorCode: 0,

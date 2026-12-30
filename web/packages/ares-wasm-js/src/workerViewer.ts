@@ -107,8 +107,12 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
     let checkJson: string;
     let warnings: SlicingWarning[];
     let customGcodeOverview: Toolpaths["customGcodeOverview"];
+    let filename: string;
+    let slicedFilename: string;
     try {
       gcode = owned(output.takeGcode());
+      filename = output.filename;
+      slicedFilename = output.slicedFilename;
       vertices = output.takeVertices();
       estimation = JSON.parse(output.estimation);
       conflictJson = output.pathConflict;
@@ -171,7 +175,7 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
       ? [heightsWidths.buffer, segmentPositions.buffer, segmentAngles.buffer]
       : [];
     const result: [SliceResult, Transferable[]] = [
-      { gcode, toolpaths, pathConflict, gcodeCheckResult, warnings },
+      { gcode, filename, slicedFilename, toolpaths, pathConflict, gcodeCheckResult, warnings },
       [
         gcode.buffer,
         values.buffer,

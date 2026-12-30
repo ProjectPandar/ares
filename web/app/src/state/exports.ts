@@ -1,5 +1,5 @@
 import type { Scene, WindowStlTarget } from "@ares-slicer/wasm";
-import { download, gcodeFileName } from "./gcodeExport";
+import { download } from "./gcodeExport";
 import { presetCatalog } from "./presetCatalog";
 import { overrideTokens, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
@@ -178,9 +178,9 @@ export async function exportSlicedFile(all: boolean) {
     const pictures = await captureExportPlatePictures("sliced");
     const bytes = await plater.exportSlicedFile(plateIds, gcodes, await overrideTokens(state.overrides), pictures);
     if (useApp.getState().file !== selectedFile || useApp.getState().plater !== plater) return;
-    const name = all
-      ? `${stem(selectedFile.name)}.gcode.3mf`
-      : gcodeFileName(state.currentPlate).replace(/\.gcode$/, ".gcode.3mf");
+    const sliced = state.slice.status === "done" ? state.slice : state.plateSlices[state.currentPlate];
+    const name = sliced?.slicedFilename;
+    if (!name) return;
     download(bytes, name, "model/3mf");
   } catch (error) {
     if (useApp.getState().file === selectedFile) {
