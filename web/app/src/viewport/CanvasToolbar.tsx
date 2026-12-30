@@ -91,6 +91,7 @@ export function CanvasToolbar({
   const rows: { key: ViewMenuKey | "centerOfMass"; label: string; enabled: boolean; checked: boolean }[] = [
     { key: "navigator", label: "3D Navigator", enabled: notAssembly, checked: view.navigator },
     { key: "zoomButton", label: "Zoom button", enabled: true, checked: view.zoomButton },
+    { key: "overhang", label: "Overhangs", enabled: prepare, checked: view.overhang },
     { key: "outline", label: "Outline", enabled: canvas !== "preview", checked: view.outline },
     { key: "axes", label: "Axes", enabled: notAssembly, checked: view.axes },
     { key: "gridlines", label: "Gridlines", enabled: notAssembly, checked: view.gridlines },

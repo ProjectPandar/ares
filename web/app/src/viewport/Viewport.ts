@@ -100,6 +100,9 @@ export class Viewport {
   readonly #outline = new OutlinePass();
   readonly #selectionBox: SelectionBox;
   #outlineEnabled = false;
+  #overhang = false;
+  #overhangNormalZ = -Math.cos((31 * Math.PI) / 180);
+  #paintSlopeAngle: number | null = null;
   readonly #selection = new SelectionState(this.#models);
   #selectionTargets: readonly FilamentSelection[] = [];
   #selectionTransform: SelectionTransformState | null = null;
@@ -960,9 +963,28 @@ export class Viewport {
     this.render();
   }
 
-  /** Overhang slope shading (`use_slope`, `GLCanvas3D.hpp:580-588`): `normal_z = -cos(angle)`. */
+  #syncSlope() {
+    const normalZ =
+      this.#paintSlopeAngle !== null
+        ? -Math.cos((this.#paintSlopeAngle * Math.PI) / 180)
+        : this.#overhang
+          ? this.#overhangNormalZ
+          : null;
+    this.#modelMaterials.setSlopeNormalZ(normalZ);
+  }
+
+  /** Support Painting's overhang highlight angle (`use_slope`); null leaves the View menu Overhangs state. */
   setPaintSlope(angleDeg: number | null) {
-    this.#modelMaterials.setSlope(angleDeg);
+    this.#paintSlopeAngle = angleDeg === null ? null : Math.min(Math.max(angleDeg, 0), 90);
+    this.#syncSlope();
+    this.render();
+  }
+
+  /** View menu Overhangs row (`GLCanvas3D.cpp:1764`, `3DScene.cpp:1331`). */
+  setOverhang(enabled: boolean, normalZ: number) {
+    this.#overhang = enabled;
+    this.#overhangNormalZ = normalZ;
+    this.#syncSlope();
     this.render();
   }
 

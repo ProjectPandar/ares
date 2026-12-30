@@ -31,7 +31,7 @@ const FALLBACK = "#29b2a3";
 export class ModelMaterials {
   readonly #materials = new Map<string, THREE.ShaderMaterial>();
   #filaments: number[] = [];
-  #slopeAngle: number | null = null;
+  #slopeNormalZ: number | null = null;
   #printVolume: PrintVolume = NO_PRINT_VOLUME;
   #clippingPlanes: THREE.Plane[] = [];
 
@@ -64,9 +64,14 @@ export class ModelMaterials {
     this.#filaments = colours.map((colour) => parseHex(colour, FALLBACK));
   }
 
+  /** `slope.normal_z`; null turns the overhang highlight off. */
+  setSlopeNormalZ(normalZ: number | null) {
+    this.#slopeNormalZ = normalZ;
+  }
+
   /** Support Painting's overhang highlight: `normal_z = -cos(angle)` (`GLGizmoFdmSupports.cpp:99, 229, 445`). */
   setSlope(angleDeg: number | null) {
-    this.#slopeAngle = angleDeg === null ? null : Math.min(Math.max(angleDeg, 0), 90);
+    this.setSlopeNormalZ(angleDeg === null ? null : -Math.cos((Math.min(Math.max(angleDeg, 0), 90) * Math.PI) / 180));
   }
 
   setPrintVolume(volume: PrintVolume) {
@@ -92,9 +97,8 @@ export class ModelMaterials {
         const uniforms = (item as THREE.ShaderMaterial).uniforms;
         if (!uniforms) continue;
         if (uniforms.worldNormalMatrix) uniforms.worldNormalMatrix.value.copy(normal);
-        if (uniforms.slopeActive) uniforms.slopeActive.value = this.#slopeAngle !== null && isModelPart;
-        if (uniforms.slopeNormalZ)
-          uniforms.slopeNormalZ.value = this.#slopeAngle === null ? -1 : -Math.cos((this.#slopeAngle * Math.PI) / 180);
+        if (uniforms.slopeActive) uniforms.slopeActive.value = this.#slopeNormalZ !== null && isModelPart;
+        if (uniforms.slopeNormalZ) uniforms.slopeNormalZ.value = this.#slopeNormalZ ?? -1;
         if (uniforms.printVolumeEnabled)
           uniforms.printVolumeEnabled.value = Boolean(owner.userData.partlyInside) && isModelPart;
       }

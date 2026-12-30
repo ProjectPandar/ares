@@ -32,6 +32,7 @@ import { registerShortcutHost } from "../shortcuts/host";
 import { showToolError } from "../state/toolError";
 import { setSectionNormal, setSectionRatio, useSectionView } from "./sectionViewState";
 import { useViewMenu } from "./viewMenuState";
+import { supportNormalZ } from "./overhang";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
 import { THUMBNAIL_SIZE, currentPlateScene } from "./viewportViewSupport";
@@ -446,6 +447,10 @@ export function ViewportView({
   useEffect(() => {
     viewport?.setOutline(viewMenu.outline);
   }, [viewport, viewMenu.outline]);
+  const overhangNormalZ = supportNormalZ(scene?.settings?.process ?? null);
+  useEffect(() => {
+    if (editable) viewport?.setOverhang(viewMenu.overhang, overhangNormalZ);
+  }, [viewport, viewMenu.overhang, editable, overhangNormalZ]);
   useEffect(() => {
     viewport?.setViewEffects({
       axes: viewMenu.axes,

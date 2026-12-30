@@ -1,11 +1,12 @@
 import { create } from "zustand";
 import { saveConfig, storedConfig } from "../state/persistence";
 
-export type ViewMenuKey = "navigator" | "zoomButton" | "outline" | "axes" | "gridlines" | "focusMode";
+export type ViewMenuKey = "navigator" | "zoomButton" | "overhang" | "outline" | "axes" | "gridlines" | "focusMode";
 
 export interface ViewMenuState {
   navigator: boolean;
   zoomButton: boolean;
+  overhang: boolean;
   outline: boolean;
   axes: boolean;
   gridlines: boolean;
@@ -16,6 +17,7 @@ export interface ViewMenuState {
 const initial = (): ViewMenuState => ({
   navigator: storedConfig.show3dNavigator ?? true,
   zoomButton: storedConfig.showCanvasZoomButton ?? true,
+  overhang: storedConfig.showOverhang ?? false,
   outline: storedConfig.showOutline ?? false,
   axes: storedConfig.showAxes ?? true,
   gridlines: storedConfig.showPlateGridlines ?? true,
@@ -27,6 +29,7 @@ export const useViewMenu = create<ViewMenuState>(initial);
 const persisted: Partial<Record<ViewMenuKey, string>> = {
   navigator: "show3dNavigator",
   zoomButton: "showCanvasZoomButton",
+  overhang: "showOverhang",
   outline: "showOutline",
   gridlines: "showPlateGridlines",
   focusMode: "focusMode",
