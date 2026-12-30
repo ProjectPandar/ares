@@ -43,6 +43,53 @@ pub(crate) struct DiagnosticLog {
     loading_reports: LoadingReports,
 }
 
+/// Records G-code processor diagnostics until the route's log is available.
+pub(crate) struct GcodeRecorder {
+    directory: Option<std::path::PathBuf>,
+    events: std::cell::RefCell<Vec<RecordedGCode>>,
+}
+
+enum RecordedGCode {
+    InvalidTool(String),
+    HybridNozzle,
+}
+
+impl GcodeRecorder {
+    pub(crate) fn new(directory: Option<std::path::PathBuf>) -> Self {
+        Self {
+            directory,
+            events: Default::default(),
+        }
+    }
+
+    pub(crate) fn callback(&self) -> impl Fn(ares_core::GCodeDiagnostic<'_>) + '_ {
+        move |event| {
+            let event = match event {
+                ares_core::GCodeDiagnostic::InvalidTool(command) => {
+                    RecordedGCode::InvalidTool(command.to_owned())
+                }
+                ares_core::GCodeDiagnostic::HybridNozzle => RecordedGCode::HybridNozzle,
+            };
+            self.events.borrow_mut().push(event);
+        }
+    }
+
+    pub(crate) fn flush(&self, log: &mut DiagnosticLog) {
+        for event in self.events.borrow_mut().drain(..) {
+            match event {
+                RecordedGCode::InvalidTool(command) => log.gcode_diagnostic(
+                    self.directory.as_deref(),
+                    ares_core::GCodeDiagnostic::InvalidTool(&command),
+                ),
+                RecordedGCode::HybridNozzle => log.gcode_diagnostic(
+                    self.directory.as_deref(),
+                    ares_core::GCodeDiagnostic::HybridNozzle,
+                ),
+            }
+        }
+    }
+}
+
 impl DiagnosticLog {
     pub(crate) fn silent() -> Self {
         Self {

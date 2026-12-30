@@ -103,6 +103,8 @@ pub(super) async fn slice_loaded_assembly(
             None
         };
     let mut completed = Vec::new();
+    let gcode = crate::diagnostics::GcodeRecorder::new(outputdir.map(std::path::Path::to_path_buf));
+    let log_gcode = gcode.callback();
     for plate_id in plate_ids {
         let plate_dest = outputdir
             .map(|dir| dir.join(format!("plate_{plate_id}.gcode")))
@@ -115,7 +117,8 @@ pub(super) async fn slice_loaded_assembly(
             .with_allow_mix_temp(args.allow_mix_temp)
             .with_no_check(no_check)
             .with_cli_path_conflict_check()
-            .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic);
+            .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
+            .with_gcode_diagnostic(&log_gcode);
         if args.progress {
             context.set_status_callback(&mut progress);
         }
@@ -145,6 +148,7 @@ pub(super) async fn slice_loaded_assembly(
         )
         .await
         .map_err(|mut error| {
+            gcode.flush(diagnostics);
             diagnostics.prepare_slicing_output_parent(outputdir, &mut error);
             diagnostics.volume_error(plate_id, &error);
             let failure = if matches!(error, ares_core::SliceError::GcodePathConflict(_)) {
@@ -165,6 +169,7 @@ pub(super) async fn slice_loaded_assembly(
             };
             failure.with_upward_report(upward_report.clone())
         })?;
+        gcode.flush(diagnostics);
         if let Some(dir) = outputdir
             && !dir.exists()
         {
