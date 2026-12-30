@@ -191,6 +191,11 @@ fn compare_multi_summary(name: &str, inputs: &[(&str, &[u8])], object_names: &[&
     assert_eq!(ares.stdout, native.stdout, "inspect JSON differs: {root:?}");
     assert_eq!(ares.stderr, native.stderr, "stderr differs: {root:?}");
     assert_eq!(
+        inventory(&root.join("ares/cwd")),
+        ["out/", "result.json"],
+        "{root:?}"
+    );
+    assert_eq!(
         result_comparison_bytes(&fs::read(root.join("ares/cwd/result.json")).unwrap()),
         result_comparison_bytes(&fs::read(root.join("native/cwd/result.json")).unwrap()),
         "result.json differs: {root:?}"
