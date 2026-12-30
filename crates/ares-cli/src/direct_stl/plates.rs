@@ -193,10 +193,17 @@ pub(super) fn export_slicedata(
     output: &Path,
     completed: &[(u32, SlicedPlate)],
 ) -> Result<(), CliFailure> {
-    let dir = args.slice_export_slicedata();
+    let dir = args.slice_export_slicedata().map(Path::to_path_buf);
     let verbose = args.diagnostics.debug_level() >= 4;
     for (plate, report) in completed {
-        crate::slice_cache::export(dir, *plate, output, report, verbose, &mut args.diagnostics)?;
+        crate::slice_cache::export(
+            dir.as_deref(),
+            *plate,
+            output,
+            report,
+            verbose,
+            &mut args.diagnostics,
+        )?;
     }
     Ok(())
 }

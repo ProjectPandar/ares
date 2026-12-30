@@ -172,12 +172,14 @@ pub(super) fn export(
     {
         crate::statistics::write_sidecar(&dir.join("plate_1.gcode"), &processed.result, 1, plate)?;
     }
+    let export_slicedata = args.slice_export_slicedata().map(Path::to_path_buf);
+    let tab_slicedata = args.diagnostics.debug_level() >= 4;
     crate::slice_cache::export(
-        args.slice_export_slicedata(),
+        export_slicedata.as_deref(),
         1,
         report,
         plate,
-        args.diagnostics.debug_level() >= 4,
+        tab_slicedata,
         &mut args.diagnostics,
     )?;
     let repair_offset = processed
