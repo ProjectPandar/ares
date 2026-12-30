@@ -70,6 +70,9 @@ fn center_shift(vertices: &[[f32; 3]]) -> Point3d {
             bounds
         },
     );
+    // `TriangleMesh::bounding_box` widens float min/max to double before
+    // `BoundingBoxf3::center` averages them. Retain this double shift for
+    // the volume offset; only the mesh vertex subtraction narrows to f32.
     Point3d::new(
         (f64::from(bounds[0][0]) + f64::from(bounds[1][0])) / 2.0,
         (f64::from(bounds[0][1]) + f64::from(bounds[1][1])) / 2.0,
