@@ -119,14 +119,6 @@ test("printer Set... writes printable_area to the draft, view and saved project,
   await bed.getByRole("button", { name: "OK", exact: true }).click();
   await expect(bed).toHaveCount(0);
   await expect(settings.getByTestId("printer-edited")).toContainText("1 modified option");
-  await expect
-    .poll(() => bedPolygon(page))
-    .toEqual([
-      [0, 0],
-      [200, 0],
-      [200, 150],
-      [0, 150],
-    ]);
 
   await settings.locator("header button.close").first().click();
   await expect(settings).toHaveCount(0);
@@ -138,6 +130,15 @@ test("printer Set... writes printable_area to the draft, view and saved project,
     [0, 150],
   ]);
   expect(JSON.stringify(saved.different_settings_to_system)).toContain("printable_area");
+
+  await expect
+    .poll(() => bedPolygon(page))
+    .toEqual([
+      [0, 0],
+      [200, 0],
+      [200, 150],
+      [0, 150],
+    ]);
 
   settings = await openPrinterSettings(page);
   await expect(settings.getByTestId("printer-edited")).toContainText("1 modified option");
@@ -265,7 +266,7 @@ test("printer bed texture survives Save As and reload, and is red after clearing
 test("printer Set... marks an object outside the new plate and puts it back on revert", async ({ page }) => {
   mkdirSync(artifacts, { recursive: true });
   await developerConfig(page);
-  await openFixture(page, projectMoved(`outside.3mf`, 180, 160));
+  await openFixture(page, projectMoved(`${artifacts}outside.3mf`, 180, 160));
   const printer = page.getByRole("button", { name: "Printer preset", exact: true });
   await printer.click();
   await page.getByRole("option", { name: "Bambu Lab P1S", exact: true }).click();
