@@ -3,6 +3,8 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import type { ToolpathFilter } from "./toolpathMesh";
 import { cutAvailability } from "../state/cutOps";
 import { selectObject } from "../state/actions";
+import { deselectAll, selectTargets } from "../state/selection";
+import { setSelectionMode } from "../state/selectionMode";
 import { objectInstanceKeys } from "../state/clipboard";
 import { layOnFaceInstance, selectPlate } from "../state/plates";
 import { slicer } from "../state/slicer";
@@ -212,7 +214,39 @@ export function ViewportView({
   useEffect(() => viewport?.setPreview(!editable), [viewport, editable]);
   useEffect(() => {
     viewport?.setAssemblyView(assembleView);
-  }, [viewport, assembleView]);
+    if (assembleView) setSelectionMode(assembleSelectionMode === "part" ? "volume" : "instance");
+  }, [viewport, assembleView, assembleSelectionMode]);
+  useEffect(() => {
+    if (!viewport) return;
+    viewport.setOnPickTarget(
+      editable && assembleView && scene
+        ? (target, event) => {
+            if (!target) {
+              if (!event.ctrlKey) deselectAll();
+              return;
+            }
+            const object = scene.objects.find(({ id }) => id === target.object);
+            if (!object) return;
+            const volume = object.volumes.findIndex(({ id }) => id === target.volume);
+            const part = (assembleSelectionMode === "part") !== event.altKey;
+            const nextTarget = part && volume >= 0 ? { object: object.id, volume } : { object: object.id };
+            const current = useApp.getState().filamentSelection;
+            const key = (item: (typeof current)[number]) => `${item.object}:${item.volume ?? "*"}`;
+            if (event.ctrlKey) {
+              const exists = current.some((item) => key(item) === key(nextTarget));
+              const next = exists ? current.filter((item) => key(item) !== key(nextTarget)) : [...current, nextTarget];
+              if (next.length === 0) deselectAll();
+              else selectTargets(next, nextTarget);
+            } else {
+              selectTargets([nextTarget], nextTarget);
+            }
+          }
+        : undefined,
+    );
+    return () => {
+      viewport.setOnPickTarget(undefined);
+    };
+  }, [viewport, editable, assembleView, assembleSelectionMode, scene]);
   useEffect(() => {
     if (assembleView && (!scene || scene.objects.length === 0)) useApp.setState({ assembleView: false });
   }, [assembleView, scene]);
@@ -430,10 +464,7 @@ export function ViewportView({
         />
       )}
       {editable && assembleView && (
-        <label
-          className="assemble-mode"
-          style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)", zIndex: 5 }}
-        >
+        <label className="assemble-mode">
           <span>Selection Mode:</span>
           <select
             aria-label="Selection Mode"
