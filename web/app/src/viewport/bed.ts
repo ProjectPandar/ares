@@ -51,7 +51,7 @@ export interface PlateMaterials {
  */
 export function plateMaterials(colors: ViewportColors): PlateMaterials {
   return {
-    bed: new THREE.MeshBasicMaterial({ color: colors.bed, side: THREE.DoubleSide }),
+    bed: new THREE.MeshBasicMaterial({ color: colors.bed, side: THREE.DoubleSide, depthWrite: false }),
     gridMinor: new THREE.LineBasicMaterial({ color: colors.gridMinor }),
     gridMajor: new THREE.LineBasicMaterial({ color: colors.gridMajor }),
     outline: new THREE.LineBasicMaterial({ color: colors.outline }),
