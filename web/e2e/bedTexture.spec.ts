@@ -68,7 +68,7 @@ async function pixelAt(page: Page, point: [number, number, number]) {
   };
   const forward = norm(sub(camera.target, camera.position));
   const up = norm(camera.viewUp);
-  const right = norm(cross(up, forward));
+  const right = norm(cross(forward, up));
   const d = sub(point, camera.position);
   const depth = dot(d, forward);
   const tan = Math.tan((35 * Math.PI) / 360);
@@ -177,7 +177,9 @@ test("broken bed-type textures leave the bed base without an overlay", async ({ 
   await page.getByRole("button", { name: "Plate type", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Textured PEI Plate", exact: true }).click();
   await view(page, "Top");
-  expect(await countColor(page, GREY)).toBeLessThan(1000);
+  const point = await pixelAt(page, [15, 86, 0]);
+  expect(close(point, MODEL)).toBe(true);
+  expect(close(point, GREY)).toBe(false);
   const center = await pixelAt(page, [128, 128, 0]);
   expect(close(center, MODEL)).toBe(true);
   expect(rgb(center)).not.toBe(BED);

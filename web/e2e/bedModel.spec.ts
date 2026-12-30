@@ -73,7 +73,7 @@ async function pixelAt(page: Page, point: [number, number, number]) {
   };
   const forward = norm(sub(camera.target, camera.position));
   const up = norm(camera.viewUp);
-  const right = norm(cross(up, forward));
+  const right = norm(cross(forward, up));
   const d = sub(point, camera.position);
   const depth = dot(d, forward);
   const tan = Math.tan((35 * Math.PI) / 360);
