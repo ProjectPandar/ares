@@ -135,12 +135,12 @@ pub(super) fn rotation_transform(rotation: [f64; 3]) -> Transform3d {
     rotation_matrix_transform(q.to_rotation_matrix())
 }
 
-fn norm3([x, y, z]: [f64; 3]) -> f64 {
+pub(crate) fn norm3([x, y, z]: [f64; 3]) -> f64 {
     (x * x + y * y + z * z).sqrt()
 }
 
 /// Eigen `MatrixBase::normalized` (`Core/Dot.h`).
-pub(super) fn normalized3(value: [f64; 3]) -> [f64; 3] {
+pub(crate) fn normalized3(value: [f64; 3]) -> [f64; 3] {
     let norm = norm3(value);
     if norm > 0. {
         value.map(|component| component / norm)
@@ -150,18 +150,71 @@ pub(super) fn normalized3(value: [f64; 3]) -> [f64; 3] {
 }
 
 /// Eigen 5.0.1 `QuaternionBase::setFromTwoVectors` (`Quaternion.h:692-725`).
+fn householder(x: [f64; 3]) -> ([f64; 2], f64) {
+    let tail2 = x[1] * x[1] + x[2] * x[2];
+    let c0 = x[0];
+    if tail2 <= f64::MIN_POSITIVE {
+        return ([0.0, 0.0], 0.0);
+    }
+    let mut beta = (c0 * c0 + tail2).sqrt();
+    if c0 >= 0.0 {
+        beta = -beta;
+    }
+    let d = c0 - beta;
+    ([x[1] / d, x[2] / d], (beta - c0) / beta)
+}
+
+fn apply_householder(e: [f64; 2], tau: f64, y: &mut [f64; 3]) {
+    if tau == 0.0 {
+        return;
+    }
+    let t = (e[0] * y[1] + e[1] * y[2]) + y[0];
+    y[0] -= tau * t;
+    y[1] -= (tau * e[0]) * t;
+    y[2] -= (tau * e[1]) * t;
+}
+
+fn two_vector_third_axis(v0: [f64; 3], v1: [f64; 3]) -> [f64; 3] {
+    let scale = v0
+        .iter()
+        .chain(v1.iter())
+        .map(|v| v.abs())
+        .fold(0.0_f64, f64::max);
+    let mut a = v0.map(|v| v / scale);
+    let mut b = v1.map(|v| v / scale);
+    if norm3(b) > norm3(a) {
+        std::mem::swap(&mut a, &mut b);
+    }
+    let (e, tau0) = householder(a);
+    apply_householder(e, tau0, &mut b);
+    let (g, tau1) = householder([b[1], b[2], 0.0]);
+    let mut q = [0.0, 0.0, 1.0];
+    if tau1 != 0.0 {
+        let t = g[0] * q[2] + q[1];
+        q[1] -= tau1 * t;
+        q[2] -= (tau1 * g[0]) * t;
+    }
+    if tau0 != 0.0 {
+        let t = (e[0] * q[1] + e[1] * q[2]) + q[0];
+        q[0] -= tau0 * t;
+        q[1] -= (tau0 * e[0]) * t;
+        q[2] -= (tau0 * e[1]) * t;
+    }
+    q
+}
+
 fn quaternion_from_two_vectors(from: [f64; 3], to: [f64; 3]) -> Quaternion {
     let a = normalized3(from);
     let b = normalized3(to);
     let c = b[0] * a[0] + b[1] * a[1] + b[2] * a[2];
     if c < -1. + 1e-12 {
-        let (_, _, v) = crate::geometry::jacobi_svd([a, b, [0.; 3]]);
+        let axis = two_vector_third_axis(a, b);
         let w2 = (1. + c.max(-1.)) * 0.5;
         let scale = (1. - w2).sqrt();
         Quaternion {
-            x: v[0][2] * scale,
-            y: v[1][2] * scale,
-            z: v[2][2] * scale,
+            x: axis[0] * scale,
+            y: axis[1] * scale,
+            z: axis[2] * scale,
             w: w2.sqrt(),
         }
     } else {
