@@ -89,6 +89,9 @@ describe("app state undo/redo, session import, catalog, and split lifecycle", ()
       async printConfigDef() {
         return { options: [] };
       },
+      async optionScopes() {
+        return { object: [], part: [], heightRange: [] };
+      },
       async createPlaterSessionFromStlFiles(files) {
         return makePlater(files[0].name, stlGates);
       },
