@@ -162,7 +162,6 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       wipeTowerNotices: [],
       cgalFinishedNotice: null,
       paintingRemovedNotice: null,
-      toolbarConflictNotice: null,
       objectInfoLoad: scene?.objects[0]?.id ?? null,
     });
     pending = null;
@@ -254,7 +253,6 @@ export async function newProject() {
     exportFinishedNotice: undefined,
     cgalFinishedNotice: null,
     paintingRemovedNotice: null,
-    toolbarConflictNotice: null,
     objectInfoLoad: null,
   });
   void plater?.free();

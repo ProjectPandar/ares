@@ -118,7 +118,7 @@ test("the Repair link warns instead of repairing while a toolbar menu is open", 
   const gizmos = page.getByRole("toolbar", { name: "Gizmos" });
   await gizmos.getByRole("button", { name: "Move", exact: true }).click();
   await page.getByTestId("object-info-repair").click();
-  const conflict = page.getByTestId("toolbar-conflict-notice");
+  const conflict = page.getByTestId("painting-removed-notice");
   await expect(conflict).toContainText("Error: Please close all toolbar menus first");
   await expect(conflict).toHaveAttribute("data-level", "print-info");
   await expect(page.locator(".object-warning")).toHaveCount(1);
