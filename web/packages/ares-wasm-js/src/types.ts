@@ -252,7 +252,7 @@ export interface PlaterLayout {
   /** `[wipe_tower_x, wipe_tower_y]` of the project config: the prime tower position per plate. */
   wipeTower: [number[], number[]];
   /** The current plate's `print_volume` and per-volume partly-inside flags. */
-  printVolume?: ScenePrintVolume;
+  printVolume: ScenePrintVolume;
 }
 
 /** `print_volume` (`GLCanvas3D.cpp:9719-9745`): type 0 rectangle, 1 circle, 2 custom/off. */
