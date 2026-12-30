@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
+import { downloadProjectFile } from "./projectDownload";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const ASSIGNED = readFileSync(`${root}tests/parity/type2-tower-entry-z/j1-two-tools.3mf`);
@@ -50,4 +51,34 @@ test("multi-object Change Filament assigns both objects in one undo step", async
   await page.keyboard.press("Control+z");
   await expect(coral.getByRole("img", { name: "Filament 1" })).toBeVisible();
   await expect(azure.getByRole("img", { name: "Filament 1" })).toBeVisible();
+});
+
+test("multi-part Change Filament assigns both parts in one undo step and saves extruder 2", async ({ page }) => {
+  await open(page, readFileSync(`${root}tests/parity/acceleration-jerk-variants/endpoint-contact.3mf`));
+  const tree = page.getByTestId("object-list");
+  await tree.getByRole("button", { name: "Toggle parts" }).click();
+  const rows = tree.getByRole("treeitem");
+  const parts = rows.filter({ has: page.locator('[data-role="part"], .part-row') });
+  let targets = await parts.all();
+  if (targets.length < 2) {
+    const all = await rows.all();
+    targets = all.slice(2, 4);
+  }
+  await targets[0].click();
+  await page.keyboard.down("Control");
+  await targets[1].click();
+  await page.keyboard.up("Control");
+  await targets[0].click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Object menu" });
+  await menu.getByRole("menuitem", { name: "Set Filament for selected items", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Filament 2/ }).click();
+  await expect(tree.getByRole("img", { name: "Filament 2" })).toHaveCount(2);
+  const saved = `${root}target/web-e2e/multi-part-filament.3mf`;
+  await downloadProjectFile(page, saved);
+  const model = strFromU8(unzipSync(readFileSync(saved))["Metadata/model_settings.config"]);
+  expect(model.match(/<metadata key="extruder" value="2"\s*\/>/g)).toHaveLength(2);
+  await page.keyboard.press("Control+z");
+  await expect(tree.getByRole("img", { name: "Filament 1" })).toHaveCount(2);
+  await tree.getByRole("treeitem").first().click({ button: "right" });
+  await page.keyboard.press("Escape");
 });
