@@ -44,3 +44,15 @@ Source: OrcaSlicer 2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`) `slic3r/GU
 - `get_filament_id` searches the generated all-vendor filament table (`FILAMENT_ID_TABLE`, 75,988 bytes JSON, 1531 unique entries from `@ares-slicer/profiles`) plus user catalog presets, compares UTF-8 bytes before `@` minus one byte, and takes retry timestamps from a closure (`filament_create_id_step` for the WASM browser loop). Core has no clock.
 - Clone results are per row in order (`rows`: document or taken name or skipped), tracking names created earlier in the same request; duplicate clone names keep the last forced rewrite.
 - Trim uses ASCII whitespace only, matching `boost::trim`.
+
+
+## Mixed nozzle-case printer lists
+
+The original filter `get_printer_nozzle_diameter` ignores case, so printer names
+with a capital ` Nozzle` (for example `Chuanying X1 0.4 Nozzle`) pass, but
+`sort_printer_by_nozzle` looks only for the lowercase ` nozzle` and falls back
+to comparing names when either side lacks it. The comparison function is then
+not a valid total order, so the original's result depends on hash order. Ares
+therefore keeps capital-nozzle names before lower-case nozzle names, then sorts
+by name; the parity test compares such mixed lists as sets and every other
+printer list in exact order.
