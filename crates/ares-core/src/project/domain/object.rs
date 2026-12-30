@@ -58,6 +58,12 @@ pub struct ProjectObject {
     pub(in crate::project) origin_translation: crate::Point3d,
 }
 
+impl ProjectObject {
+    pub(crate) fn delete_volume(&mut self, index: usize) -> ProjectVolume {
+        self.volumes.remove(index)
+    }
+}
+
 impl Project {
     pub(crate) fn set_object_name(&mut self, object: usize, name: String) {
         self.objects[object].name = name;

@@ -65,6 +65,11 @@ impl Project {
         object.instances.push(instance);
     }
 
+    /// `ModelObject::delete_volume(idx)`.
+    pub(crate) fn delete_volume(&mut self, object: usize, volume: usize) {
+        self.objects[object].delete_volume(volume);
+    }
+
     /// `Model::delete_object(idx)`.
     pub(crate) fn delete_object(&mut self, object: usize) {
         self.objects.remove(object);

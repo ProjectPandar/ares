@@ -3,7 +3,7 @@
 //! `docs/architecture/web-plater-delete-object.md`.
 
 use super::PlaterSession;
-use crate::SliceError;
+use crate::{ProjectVolumeType, SliceError};
 
 impl PlaterSession {
     /// `delete_object_from_model(object)`: `Model::delete_object`, then
@@ -20,6 +20,59 @@ impl PlaterSession {
         self.plates.notify_object_removed(object);
         self.arrange_orders
             .retain(|&(object_id, _), _| object_id != id);
+        Ok(())
+    }
+
+    /// `ObjectList::del_subobject_from_object` / `delete_from_model_and_list`
+    /// (`GUI_ObjectList.cpp:3037-3090,4542-4611`): volumes are removed highest
+    /// index first; the last solid part and cut-object solid/negative volumes
+    /// are refused with the source text.
+    pub fn delete_volumes(&mut self, object: usize, volumes: &[usize]) -> Result<(), SliceError> {
+        let item = self
+            .project
+            .objects()
+            .get(object)
+            .ok_or_else(|| SliceError::InvalidInput(format!("there is no object {object}")))?;
+        let mut selected = volumes.to_vec();
+        selected.sort_unstable();
+        selected.dedup();
+        if selected
+            .iter()
+            .any(|&volume| volume >= item.volumes().len())
+        {
+            return Err(SliceError::InvalidInput(
+                "there is no volume to delete".to_owned(),
+            ));
+        }
+        let solid_count = item
+            .volumes()
+            .iter()
+            .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
+            .count();
+        let selected_solid = selected
+            .iter()
+            .filter(|&&volume| item.volumes()[volume].volume_type() == ProjectVolumeType::ModelPart)
+            .count();
+        if selected_solid > 0 && selected_solid == solid_count {
+            return Err(SliceError::InvalidInput(
+                "Deleting the last solid part is not allowed.".to_owned(),
+            ));
+        }
+        if item.is_cut()
+            && selected.iter().any(|&volume| {
+                matches!(
+                    item.volumes()[volume].volume_type(),
+                    ProjectVolumeType::ModelPart | ProjectVolumeType::NegativeVolume
+                )
+            })
+        {
+            return Err(SliceError::InvalidInput(
+                "This action will break a cut correspondence.\nAfter that, model consistency can't be guaranteed.\n\nTo manipulate with solid parts or negative volumes you have to invalidate cut information first.".to_owned(),
+            ));
+        }
+        for &volume in selected.iter().rev() {
+            self.project.delete_volume(object, volume);
+        }
         Ok(())
     }
 
