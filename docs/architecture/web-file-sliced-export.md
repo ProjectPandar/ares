@@ -14,7 +14,9 @@ entries in `MainFrame.cpp:3160-3170` (v2.5.5): `Export plate sliced file...`
 (`MainFrame.cpp:2062-2096`). Both call `Plater::export_gcode_3mf(bool export_all)`
 (`Plater.cpp:19666-19749`), whose writer is `Plater::export_3mf`
 (`Plater.cpp:20525-20817`) with `Silence | SplitModel | WithGcode | SkipModel`
-plus `Zip64` and, for the current plate, the first-layer bbox JSON.
+plus `Zip64` and, for the current plate, the first-layer bbox JSON. The strategy
+does not include `SkipAuxiliary`, so `bbs_3mf.cpp:6881,9183` writes every
+regular file below the project's `Auxiliaries/` directory into the archive.
 
 The readiness rules are:
 - `PartPlate::is_slice_result_ready_for_print()` (`PartPlate.hpp:676-687`):
@@ -94,7 +96,11 @@ project, then calls the existing `write_package` with `skip_model: true` and
   gcode members);
 - project settings, embedded project presets, custom G-codes, layer-height
   stored members, cut information and model metadata reuse the same serializers
-  as Save Project. Thumbnail/plate picture members come from the same rendered `PlatePictures` payload as Save Project and Generic 3MF.
+  as Save Project. Thumbnail/plate picture members come from the same rendered `PlatePictures` payload as Save Project and Generic 3MF;
+- the session's opened `Auxiliaries/` files are copied into the archive before
+  `_rels/.rels`, in the same relative paths (`bbs_3mf.cpp:9147-9200`). They are
+  the files loaded from the project archive and retained by the session, the
+  same set Save Project writes (`plater/save.rs::save_with_config`).
 
 The requested names follow the browser Export G-code name plus `.gcode.3mf`:
 current plate `<project-stem>_plate_<plate-id>.gcode.3mf`;
@@ -108,7 +114,13 @@ for both rows. `Export G-code...` keeps its own download, `Ctrl+G` now runs
 `crates/ares-core/tests/window_sliced_custom_gcode.rs` slices plate 1, adds a
 pause on plate 2 through the current model, slices plate 2 and checks the
 all-plate sliced export carries the plate 2 pause from the current project
-state rather than the first snapshot. `web/e2e/fileSlicedExport.spec.ts` loads
+state rather than the first snapshot. `crates/ares-core/tests/window_sliced_auxiliaries.rs`
+opens `tests/parity/seam-paint/x1c-plain.3mf` with `Auxiliaries/notes.txt` and
+`Auxiliaries/Others/readme.txt`, slices plate 1 and compares the session's
+sliced export member list and auxiliary bytes with the 2.5.5 window's file
+(`~/ares-evidence/w35/todo752/runs/probe5/work/window-sliced.gcode.3mf.3mf`,
+made by `gui-probe-752 --orca 2.5.5 --project two-auxiliaries-x1c.3mf
+--steps steps-probe4.json --run-id probe5`). `web/e2e/fileSlicedExport.spec.ts` loads
 a saved project, checks both rows are disabled before slicing, slices once,
 and checks the current/all downloads:
 names, member list/order, G-code bytes equal to the preview G-code download,
