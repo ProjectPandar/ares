@@ -99,3 +99,21 @@ Already added in slices a, b and d: Auto slice after changes
 (`auto_slice_after_change`, `auto_slice_change_delay_seconds`), Show options
 when adding a primitive (`enable_primitive_size_dialog`), Remember last print
 action (`remember_print_action`, `last_print_action`).
+
+## Auto slice after changes
+
+`auto_slice_after_change` and `auto_slice_change_delay_seconds` follow
+`Plater::priv::schedule_auto_reslice_if_needed` (`Plater.cpp:11164-11238`):
+the setting is on, the Preview page is shown (`is_preview_shown`), the model has
+objects and the current plate has at least one printable instance
+(`has_printable_instances`). The source calls it from `Plater::on_config_change`
+(`Plater.cpp:21816`) and from renaming a plate whose name is used in the G-code
+file name (`Plater.cpp:24071`). The browser watches the config edits (preset
+selection, process/printer/filament drafts, overrides and plate names), not
+file, scene or current-plate changes. A positive delay is one restartable
+timer, so quick edits start one slice; delay 0 queues one call after the edit
+event. A validation error blocks the automatic slice. **One difference:** the
+native code stops a running background slice and restarts it
+(`Plater.cpp:11180-11184`, `:13593-13595`); the browser worker cannot abort a
+running slice, so the page marks it for restart and waits for it to stop before
+scheduling the new slice.
