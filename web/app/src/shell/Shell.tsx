@@ -14,7 +14,6 @@ import { LoadWarning } from "./LoadWarning";
 import { TowerNotices } from "./TowerNotices";
 import { MultipartDialog } from "./MultipartDialog";
 import { CloudSignInDialog, PrintHostSendDialog } from "./PrintHostDialogs";
-import { DiscardProcessDialog } from "./DiscardProcessDialog";
 import { NoticeDialog } from "./NoticeDialog";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
@@ -189,7 +188,6 @@ export function Shell() {
       )}
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <EngineCrashDialog />
-      <DiscardProcessDialog />
       <UnsavedChangesDialog />
       <NoticeDialog />
       <SpiralVaseDialog />

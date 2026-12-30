@@ -34,7 +34,6 @@ import {
 import { seedNozzleCount } from "./nozzleCount";
 import { printerBedType, updatePrinterPanel } from "./printer";
 import { confirmFilamentSwitch, confirmPrinterLeave, confirmProcessLeave } from "./presetSwitch";
-import { mayReplaceProcess } from "./processDraft";
 import { slicer } from "./slicer";
 import { invalidatedSlices, type PresetSelection, useApp } from "./store";
 import { canonical } from "./canonical";

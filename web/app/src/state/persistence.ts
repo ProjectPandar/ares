@@ -72,6 +72,7 @@ export interface StoredConfig {
   cloud?: CloudConfig;
   /** `save_preset_choise` (1 Transfer, 2 Discard, 3 Save). */
   savePresetChoice?: number;
+  saveProjectChoice?: number;
   /** `save_project_choise` (`yes` / `no`). */
 }
 
@@ -159,7 +160,8 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
       (isRecord(value.arrange) && Object.values(value.arrange).every((item) => typeof item === "string"))) &&
     (value.stepImport === undefined || isStepImport(value.stepImport)) &&
     (value.cloud === undefined || isCloudConfig(value.cloud)) &&
-    (value.savePresetChoice === undefined || [1, 2, 3].includes(value.savePresetChoice as number))
+    (value.savePresetChoice === undefined || [1, 2, 3].includes(value.savePresetChoice as number)) &&
+    (value.saveProjectChoice === undefined || [1, 2, 3].includes(value.saveProjectChoice as number))
   );
 }
 

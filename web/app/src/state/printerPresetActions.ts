@@ -1,23 +1,28 @@
-import type { PresetSaveOptions } from "@ares-slicer/wasm";
+import type { ConfigOverrides, PresetSaveOptions } from "@ares-slicer/wasm";
 import { deleteSavedPreset, presetCatalog, publishPreset } from "./presetCatalog";
-import { mayReplaceProcess } from "./processDraft";
 import { overrideTokens } from "./presetSlice";
 import { saveSelection, selectPrinterAfterDelete, updateCompatible } from "./presets";
 import { updatePrinterPanel } from "./printer";
 import { useApp } from "./store";
 
 /** Saves the printer draft as a user preset; the selection name changes, nothing else (`Tab::save_preset`). */
-export async function savePrinterAs(source: string, name: string, options: PresetSaveOptions = {}) {
+export async function savePrinterAs(
+  source: string,
+  name: string,
+  options: PresetSaveOptions = {},
+  edits?: ConfigOverrides,
+) {
   const { printerDraft } = useApp.getState();
+  const draft = edits ?? printerDraft;
   const current = () => {
     const state = useApp.getState();
-    return state.presetSelection?.printer === source && state.printerDraft === printerDraft;
+    return state.presetSelection?.printer === source && (edits !== undefined || state.printerDraft === printerDraft);
   };
   await publishPreset(
     "machine",
     source,
     name,
-    await overrideTokens(printerDraft),
+    await overrideTokens(draft),
     () => {
       if (!current()) throw new Error("The printer selection or edits changed. Try again.");
     },
@@ -48,7 +53,6 @@ export async function deletePrinterPreset(name: string, attached: AttachedPreset
   }
   const catalog = await presetCatalog();
   const replacement = await catalog.presetDeleteReplacement("machine", name, [...state.installedFilaments]);
-  if (!(await mayReplaceProcess(undefined))) return;
   await deleteSavedPreset("machine", name);
   for (const entry of attached) {
     await deleteSavedPreset(entry.kind, entry.name);

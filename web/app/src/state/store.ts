@@ -196,7 +196,6 @@ export interface AppState {
   presetLoadNotice: string | null;
   /** The chosen process preset's composed values shown by `ProcessSettings`. */
   processBaseValues: { process: string; values: OptionMap } | null;
-  confirmProcessDiscard: ((discard: boolean) => void) | null;
   unsavedDialog: UnsavedDialogState | null;
   noticeDialog: NoticeDialogState | null;
   /** Pending Split to objects Auto Drop question; true is Yes (keep Z), false No/close. */
@@ -298,7 +297,6 @@ export const useApp = create<AppState>(() => ({
   filamentDrafts: {},
   presetLoadNotice: null,
   processBaseValues: null,
-  confirmProcessDiscard: null,
   unsavedDialog: null,
   noticeDialog: null,
   splitAutoDropPrompt: null,
