@@ -81,9 +81,10 @@ impl RadiusGrid {
         let cell = self.cell_of(point);
         let previous = self.locations.insert(key, cell);
         assert!(previous.is_none());
-        // Upstream `unordered_multimap::equal_range` iterates a cell's entries
-        // in insertion order; preserve that so equidistant `d2 < dist_min`
-        // ties resolve to the same endpoint the oracle returns.
+        // Entries are stored in insertion order; upstream
+        // `unordered_multimap::equal_range` visits the newest entry first, so
+        // `find` reads the stored entries backwards to resolve equidistant
+        // `d2 < dist_min` ties to the same endpoint the oracle returns.
         self.cells
             .entry(cell)
             .or_default()
