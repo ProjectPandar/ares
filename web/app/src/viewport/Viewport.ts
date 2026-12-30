@@ -18,6 +18,9 @@ import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
+import { SelectionBox } from "./selectionBox";
+import { currentSelectionMode } from "../state/selectionMode";
+import { selectionTransform } from "../state/selectionTransform";
 import { attachInstanceDrag, instanceDragHit, type DragPreview, type EditHandlers } from "./instanceDrag";
 import type { SelectionDragData, SelectionKey } from "./selectionDrag";
 import { flatSelectionKeys, type SelectionTransformState } from "../state/selectionTransform";
@@ -30,9 +33,10 @@ import {
   applySelectionMaterials,
   buildInstances,
   type ModelMaterials,
+  printVolumeFromScene,
   updateInstances,
-  updatePrintVolume,
 } from "./models";
+import { OutlinePass } from "./outlinePass";
 import type { FilamentSelection } from "../state/filamentAssignment";
 import type { PreferencesConfig } from "../state/preferences";
 import { useApp } from "../state/store";
@@ -93,6 +97,9 @@ export class Viewport {
   /** The last fitted container size. */
   #size: [number, number] = [0, 0];
   readonly #viewportSize = new THREE.Vector2();
+  readonly #outline = new OutlinePass();
+  readonly #selectionBox: SelectionBox;
+  #outlineEnabled = false;
   readonly #selection = new SelectionState(this.#models);
   #selectionTargets: readonly FilamentSelection[] = [];
   #selectionTransform: SelectionTransformState | null = null;
@@ -169,6 +176,7 @@ export class Viewport {
     this.#centerOfMass = new CenterOfMassOverlay(this.#scene, this.#camera, this.#controls.target, container, () =>
       this.render(),
     );
+    this.#selectionBox = new SelectionBox(this.#scene);
     this.#selectionRectangle = new SelectionRectangleTool(
       container,
       this.#renderer.domElement,
@@ -520,7 +528,6 @@ export class Viewport {
     this.container.dataset.plates = JSON.stringify({ origins, current });
     this.container.dataset.bed = JSON.stringify(shape);
     this.#toolpaths.place(this.#origin);
-    updatePrintVolume(this.#models, this.#bedShape, this.#origin, this.#modelMaterials);
     this.render();
   }
 
@@ -560,8 +567,8 @@ export class Viewport {
   setScene(scene: Scene | null, colours: readonly string[]) {
     this.#loadedScene = scene;
     this.#modelMaterials.setFilaments(colours);
+    this.#modelMaterials.setPrintVolume(printVolumeFromScene(scene?.printVolume));
     if (scene && scene.positions === this.#positions && updateInstances(this.#models, scene)) {
-      updatePrintVolume(this.#models, this.#bedShape, this.#origin, this.#modelMaterials);
       this.#measure.applyVisibility();
       this.setSelected(this.#selection.object);
       return;
@@ -573,7 +580,6 @@ export class Viewport {
       for (const group of buildInstances(scene, this.#modelMaterials)) this.#models.add(group);
     }
     this.#models.updateMatrixWorld(true);
-    updatePrintVolume(this.#models, this.#bedShape, this.#origin, this.#modelMaterials);
     this.#measure.applyVisibility();
     this.setSelected(this.#selection.object);
   }
@@ -606,8 +612,8 @@ export class Viewport {
   #scaleAxisEnabled() {
     return this.#selectionTransform?.mode === "volume" && this.#selectionTransform.keys.length === 1;
   }
-  #selectionMeshes() {
-    const keys = new Set(this.#selectionTransform?.keys.map((key) => key.join(":")));
+  #selectionMeshes(keys: readonly SelectionKey[] = this.#selectionTransform?.keys ?? []) {
+    const chosen = new Set(keys.map((key) => key.join(":")));
     const meshes: THREE.Mesh[] = [];
     for (const group of this.#models.children) {
       const ref = group.userData.ref as { object?: number; instance?: number } | undefined;
@@ -615,7 +621,7 @@ export class Viewport {
       for (const child of group.children) {
         if (!(child instanceof THREE.Mesh)) continue;
         const volume = child.userData.volumeIndex as number | undefined;
-        if (volume !== undefined && keys.has(`${ref.object}:${volume}:${ref.instance}`)) meshes.push(child);
+        if (volume !== undefined && chosen.has(`${ref.object}:${volume}:${ref.instance}`)) meshes.push(child);
       }
     }
     return meshes;
@@ -876,8 +882,32 @@ export class Viewport {
     this.#camera.updateMatrixWorld();
     this.#centerOfMass.update(this.#camera);
     this.#renderer.getDrawingBufferSize(this.#viewportSize);
-    this.#modelMaterials.setScreenSize(this.#viewportSize.x, this.#viewportSize.y);
+    this.#selectionBox.setResolution(this.#viewportSize.x, this.#viewportSize.y);
+    const boxScene = this.#loadedScene;
+    const boxKeys =
+      this.#gizmos.mode !== null
+        ? null
+        : (this.#selectionTransform?.keys ??
+          (boxScene ? selectionTransform(boxScene, this.#selectionTargets)?.keys : undefined) ??
+          null);
+    this.#selectionBox.update({
+      models: this.#models,
+      scene: boxScene,
+      keys: boxKeys,
+      coordinates: this.#selection.coordinates,
+      mode: currentSelectionMode(),
+      visible: this.#gizmos.mode === null,
+    });
     this.#renderer.render(this.#scene, this.#camera);
+    if (this.#outlineEnabled && this.#models.visible)
+      this.#outline.render(
+        this.#renderer,
+        this.#camera,
+        this.#selectionMeshes(boxKeys ?? []),
+        this.#modelMaterials,
+        this.#viewportSize.x,
+        this.#viewportSize.y,
+      );
     this.#camera.updateMatrixWorld();
     this.#platePicks.update(this.container, this.#camera, this.#bedShape, this.#plateOrigins);
     delete this.container.dataset.drawing;
@@ -910,6 +940,12 @@ export class Viewport {
     this.render();
   }
 
+  /** The View menu "Outline" row (`3DScene.cpp:1362`, default off). */
+  setOutline(enabled: boolean) {
+    this.#outlineEnabled = enabled;
+    this.render();
+  }
+
   /** Overhang slope shading (`use_slope`, `GLCanvas3D.hpp:580-588`): `normal_z = -cos(angle)`. */
   setPaintSlope(angleDeg: number | null) {
     this.#modelMaterials.setSlope(angleDeg);
@@ -932,6 +968,8 @@ export class Viewport {
     this.#toolpaths.dispose();
     this.#centerOfMass.dispose();
     this.#selectionRectangle.dispose();
+    this.#outline.dispose();
+    this.#selectionBox.dispose();
   }
   #fitCanvas() {
     const { clientWidth: width, clientHeight: height } = this.container;

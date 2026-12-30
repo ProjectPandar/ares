@@ -163,6 +163,8 @@ export interface SceneVolume {
   warningTooltip: string;
   /** `get_mesh_errors_info(sidebar_info)` text inside `<Error>`. */
   infoErrors: string;
+  /** `GLVolume::partly_inside` for this object part on the current plate. */
+  partlyInside?: boolean;
 }
 
 export interface SceneInstance {
@@ -173,6 +175,8 @@ export interface SceneInstance {
   printable: boolean;
   auto_drop: boolean;
   matrix: Matrix4;
+  /** `GLVolume::partly_inside` per volume of the object for this instance. */
+  partlyInside?: boolean[];
 }
 
 export interface LayerConfigRange {
@@ -239,11 +243,25 @@ export interface PlaterLayout {
     SceneObject,
     "id" | "filament" | "instances" | "enableSupport" | "usedFilaments" | "painted" | "options" | "layerConfigRanges"
   > & {
-    volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament" | "paintTimestamps" | "matrix" | "options">[];
+    volumes: Pick<
+      SceneVolume,
+      "id" | "filament" | "effectiveFilament" | "paintTimestamps" | "matrix" | "options" | "partlyInside"
+    >[];
   })[];
   plates: ScenePlate[];
   /** `[wipe_tower_x, wipe_tower_y]` of the project config: the prime tower position per plate. */
   wipeTower: [number[], number[]];
+  /** The current plate's `print_volume` and per-volume partly-inside flags. */
+  printVolume?: ScenePrintVolume;
+}
+
+/** `print_volume` (`GLCanvas3D.cpp:9719-9745`): type 0 rectangle, 1 circle, 2 custom/off. */
+export interface ScenePrintVolume {
+  type: 0 | 1 | 2;
+  /** Rectangle [min.x, min.y, max.x, max.y] or circle [center.x, center.y, radius, 0]. */
+  xyData: [number, number, number, number];
+  /** [min z, max z]. */
+  zData: [number, number];
 }
 
 export interface PlateSpiralMode {
@@ -388,6 +406,8 @@ export interface Scene {
   wipeTower?: [number[], number[]];
   /** The current plate's `plate_keys` values as config tokens (`Tab.cpp:148, 3853-3856`). */
   plateRuleValues?: Record<string, string>;
+  /** The current plate's `print_volume` (`GLCanvas3D.cpp:9719-9745`). */
+  printVolume?: ScenePrintVolume;
   settings: ProjectSettings | null;
   /** Embedded 3MF settings replaced during load, omitted when none were replaced. */
   substitutedSettings?: string[];

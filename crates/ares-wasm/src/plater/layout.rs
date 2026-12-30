@@ -1,5 +1,5 @@
 use super::{PlaterSession, scene};
-use crate::scene::{SceneInstance, ScenePlate};
+use crate::scene::{SceneInstance, ScenePlate, ScenePrintVolume};
 use ares_core::Transform3d;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
@@ -22,6 +22,8 @@ struct Layout<'a> {
     spiral_vase_notices: Vec<NoticeJson>,
     #[serde(rename = "wipeTowerNotices", skip_serializing_if = "Vec::is_empty")]
     tower_notices: Vec<TowerNoticeJson>,
+    #[serde(rename = "printVolume")]
+    print_volume: ScenePrintVolume,
 }
 
 #[derive(Serialize)]
@@ -78,6 +80,8 @@ struct LayoutVolume {
     /// The part's transform (`SceneVolume.matrix`), so volume-mode transforms reach the viewport.
     matrix: [f64; 16],
     options: std::collections::BTreeMap<String, String>,
+    #[serde(rename = "partlyInside")]
+    partly_inside: bool,
 }
 
 #[wasm_bindgen]
@@ -164,6 +168,7 @@ impl PlaterSession {
             .collect();
         let plate_rule_values = self.session.plate_rule_values().map_err(super::js_error)?;
         let project = self.session.project();
+        let shading = ares_core::print_volume_shading(project).map_err(super::js_error)?;
         let layout = Layout {
             objects: project
                 .objects()
@@ -175,7 +180,19 @@ impl PlaterSession {
                             .map_err(super::js_error)?;
                     Ok(LayoutObject {
                         id: object.id(),
-                        instances: scene::scene_instances(object),
+                        instances: scene::scene_instances(object)
+                            .into_iter()
+                            .enumerate()
+                            .map(|(instance_index, mut instance)| {
+                                instance.partly_inside = shading
+                                    .partly_inside
+                                    .get(index)
+                                    .and_then(|instances| instances.get(instance_index))
+                                    .cloned()
+                                    .unwrap_or_default();
+                                instance
+                            })
+                            .collect(),
                         filament: object.filament(),
                         enable_support: object
                             .object_overrides()
@@ -192,6 +209,13 @@ impl PlaterSession {
                                 filaments: scene::volume_filaments(object, volume),
                                 matrix: column_major(volume.transform()),
                                 options: project.volume_options(index, volume_index),
+                                partly_inside: shading.partly_inside.get(index).is_some_and(
+                                    |instances| {
+                                        instances.iter().any(|parts| {
+                                            parts.get(volume_index).copied().unwrap_or(false)
+                                        })
+                                    },
+                                ),
                             })
                             .collect(),
                         used_filaments: scene::used_filaments(self.session.project(), object),
@@ -208,6 +232,7 @@ impl PlaterSession {
             plate_rule_values,
             spiral_vase_notices,
             tower_notices,
+            print_volume: ScenePrintVolume::from_shading(&shading),
         };
         Ok(serde_json::to_string(&layout).expect("plater layout serializes"))
     }

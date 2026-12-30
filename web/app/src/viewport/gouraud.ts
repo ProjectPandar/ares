@@ -128,49 +128,6 @@ export function gouraudLightMaterial(color: Rgba) {
   });
 }
 
-/** `render_with_outline` (`3DScene.cpp:568-693`, `gouraud.fs` `is_outline`): 3 px silhouette in the backface colour. */
-export const OUTLINE_VERTEX = `
-#define LIGHT_TOP_DIR vec3(-0.4574957, 0.4574957, 0.7624929)
-#define LIGHT_TOP_DIFFUSE (0.8 * 0.6)
-#define LIGHT_TOP_SPECULAR (0.125 * 0.6)
-#define LIGHT_TOP_SHININESS 20.0
-#define LIGHT_FRONT_DIR vec3(0.6985074, 0.1397015, 0.6985074)
-#define LIGHT_FRONT_DIFFUSE (0.3 * 0.6)
-#define INTENSITY_AMBIENT 0.3
-
-attribute vec3 outlineNormal;
-uniform vec2 screenSize;
-varying vec2 vIntensity;
-
-void main() {
-  vec3 eyeNormal = normalize(normalMatrix * normal);
-  float NdotL = max(dot(eyeNormal, LIGHT_TOP_DIR), 0.0);
-  float diffuse = INTENSITY_AMBIENT + NdotL * LIGHT_TOP_DIFFUSE;
-  vec4 position = modelViewMatrix * vec4(position, 1.0);
-  float specular = LIGHT_TOP_SPECULAR * pow(max(dot(-normalize(position.xyz), reflect(-LIGHT_TOP_DIR, eyeNormal)), 0.0), LIGHT_TOP_SHININESS);
-  NdotL = max(dot(eyeNormal, LIGHT_FRONT_DIR), 0.0);
-  diffuse += NdotL * LIGHT_FRONT_DIFFUSE;
-  vIntensity = vec2(diffuse, specular);
-  gl_Position = projectionMatrix * position;
-  vec3 outlineEye = normalize(normalMatrix * outlineNormal);
-  vec2 dir = outlineEye.xy;
-  if (dot(dir, dir) > 0.0) {
-    gl_Position.xy += normalize(dir) * (3.0 * 2.0 / screenSize) * gl_Position.w;
-  }
-}
-`;
-
-export const OUTLINE_FRAGMENT = `
-uniform vec4 uniformColor;
-varying vec2 vIntensity;
-
-void main() {
-  vec3 fill = vec3(vIntensity.y) + uniformColor.rgb * vIntensity.x;
-  float brightness = 0.2126 * fill.r + 0.7152 * fill.g + 0.0722 * fill.b;
-  gl_FragColor = vec4(brightness > 0.75 ? vec3(0.11, 0.165, 0.208) : vec3(1.0, 1.0, 1.0), 1.0);
-}
-`;
-
 export interface PrintVolume {
   type: 0 | 1 | 2;
   xy: [number, number, number, number];
@@ -200,23 +157,6 @@ export function gouraudMaterial(color: Rgba, transparent: boolean) {
     depthFunc: THREE.LessEqualDepth,
     side: THREE.FrontSide,
   });
-}
-
-export function outlineMaterial(color: Rgba) {
-  const material = new THREE.ShaderMaterial({
-    vertexShader: OUTLINE_VERTEX,
-    fragmentShader: OUTLINE_FRAGMENT,
-    uniforms: {
-      uniformColor: { value: new THREE.Vector4(...color) },
-      screenSize: { value: new THREE.Vector2(1, 1) },
-    },
-    transparent: false,
-    depthWrite: false,
-    depthTest: true,
-    depthFunc: THREE.LessDepth,
-    side: THREE.FrontSide,
-  });
-  return material;
 }
 
 export { NO_PRINT_VOLUME };

@@ -266,10 +266,10 @@ pub use project::{
 pub use project::{ArchiveBrowseEntry, ZipArchiveReader};
 pub use project_slice::{
     CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,
-    CliProjectSliceRequest, CliUpwardMachine, DirectProjectSliceRequest, ResidentProjectOutput,
-    ResidentProjectSlice, SliceDataError, SliceDataLoad, SlicedPlate,
-    slice_cli_project_plate_validated, slice_cli_project_plate_validated_to_sink,
-    slice_cli_project_plate_validated_with_catalog,
+    CliProjectSliceRequest, CliUpwardMachine, DirectProjectSliceRequest, PrintVolumeBed,
+    PrintVolumeShading, ResidentProjectOutput, ResidentProjectSlice, SliceDataError, SliceDataLoad,
+    SlicedPlate, print_volume_shading, slice_cli_project_plate_validated,
+    slice_cli_project_plate_validated_to_sink, slice_cli_project_plate_validated_with_catalog,
     slice_cli_project_plate_validated_with_catalog_to_sink, slice_cli_project_plate_with_refresh,
     slice_cli_project_plates, slice_cli_project_plates_to_sink,
     slice_project_plate_processed_validated, slice_project_plate_processed_validated_with_catalog,
