@@ -14,6 +14,7 @@ import { DefaultMenu } from "../sidebar/DefaultMenu";
 import { chooseFilamentTarget, filamentPalette, sameTarget } from "../state/filamentAssignment";
 import { bedFromSettings } from "./bedShape";
 import { useBedModel } from "./useBedModel";
+import { useBedTexture } from "./useBedTexture";
 import type { ViewPreset, ZoomTarget } from "./camera";
 import type { GizmoMode } from "./gizmos";
 import { instanceEditHandlers } from "./objectEditHandlers";
@@ -94,6 +95,7 @@ export function ViewportView({
   const currentPlate = useApp((state) => state.currentPlate);
   const plater = useApp((state) => state.plater);
   const bedModel = useBedModel();
+  const bedTexture = useBedTexture();
   // Selecting a range row or focusing Min/Max calls GLCanvas3D::handle_layers_data_focus_event,
   // which resets all gizmo states (GLCanvas3D.cpp:6250-6256).
   const [seenGizmoReset, setSeenGizmoReset] = useState(gizmoReset);
@@ -273,6 +275,9 @@ export function ViewportView({
   useEffect(() => {
     viewport?.setBedModel(bedModel);
   }, [viewport, bedModel]);
+  useEffect(() => {
+    viewport?.setBedTexture(bedTexture);
+  }, [viewport, bedTexture]);
   useEffect(() => {
     viewport?.setScene(
       drawn,

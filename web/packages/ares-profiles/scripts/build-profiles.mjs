@@ -71,7 +71,11 @@ export function profiles() {
 writeFileSync(`${dist}models.js`, jsonModule(models));
 if (existsSync(images)) {
   for (const file of readdirSync(images)
-    .filter((name) => /^(?:bbl_bed_|orca_bed_).*\.svg$/.test(name))
+    .filter((name) =>
+      /^(?:(?:bbl_bed_|orca_bed_).*\.svg|bbl_cali_lines\.svg|(?:left|right)_extruder_only_area(?:_ch)?\.svg)$/.test(
+        name,
+      ),
+    )
     .sort()) {
     mkdirSync(`${dist}files/images`, { recursive: true });
     copyFileSync(`${images}/${file}`, `${dist}files/images/${file}`);

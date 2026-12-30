@@ -75,7 +75,12 @@ test("@ares-slicer/profiles mirrors OrcaSlicer resources/profiles as lazy per-ve
   }
   const imagesDir = `${orca}/resources/images/`;
   for (const file of readdirSync(imagesDir).sort())
-    if (/^(?:bbl_bed_|orca_bed_).*\.svg$/.test(file)) expectedBedFiles.add(`dist/files/images/${file}`);
+    if (
+      /^(?:(?:bbl_bed_|orca_bed_).*\.svg|bbl_cali_lines\.svg|(?:left|right)_extruder_only_area(?:_ch)?\.svg)$/.test(
+        file,
+      )
+    )
+      expectedBedFiles.add(`dist/files/images/${file}`);
   const bedFiles = packedFiles.filter((path) => path.startsWith("dist/files/")).sort();
   expect(bedFiles).toEqual([...expectedBedFiles].sort());
   let profileCount = 0;

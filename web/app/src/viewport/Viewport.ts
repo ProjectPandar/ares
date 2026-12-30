@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { buildPlates, type PlateMaterials, recolorPlates, setBedView } from "./bed";
 import { bedModelOffset, type BedModelAsset } from "./bedModel";
+import type { BedTextureAsset } from "./bedTexture";
 import { BrimEarsTool } from "./brimEars/tool";
 import type { BedShape } from "./bedShape";
 import * as camera from "./camera";
@@ -55,6 +56,8 @@ export class Viewport {
   #bed = new THREE.Group();
   readonly #bedModelGroup = new THREE.Group();
   #bedModel: { asset: BedModelAsset; mesh: THREE.Mesh } | null = null;
+  readonly #bedTextureGroup = new THREE.Group();
+  #bedTexture: BedTextureAsset | null = null;
   #bedView?: { lookingDown: boolean; colors: ViewportColors; hasModel: boolean };
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
@@ -138,7 +141,16 @@ export class Viewport {
     key.position.set(-0.6, -1, 1.4);
     const fill = new THREE.DirectionalLight(0xffffff, 0.5);
     fill.position.set(1, 0.8, 0.6);
-    this.#scene.add(hemisphere, key, fill, this.#models, this.#bedModelGroup, this.#bed, this.#wireframe);
+    this.#scene.add(
+      hemisphere,
+      key,
+      fill,
+      this.#models,
+      this.#bedModelGroup,
+      this.#bed,
+      this.#bedTextureGroup,
+      this.#wireframe,
+    );
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
@@ -493,6 +505,7 @@ export class Viewport {
     this.#bed = buildPlates(shape, origins, current, this.#plateMaterials);
     this.#scene.add(this.#bed);
     this.#placeBedModel();
+    this.#rebuildBedTexture();
     this.#bedView = undefined;
     this.container.dataset.plates = JSON.stringify({ origins, current });
     this.container.dataset.bed = JSON.stringify(shape);
@@ -537,7 +550,62 @@ export class Viewport {
       return;
     setBedView(this.#bed, this.#plateMaterials, lookingDown, hasModel);
     if (this.#bedModel) this.#bedModel.mesh.visible = lookingDown;
+    this.#bedTextureGroup.visible = lookingDown && this.#bedTexture !== null;
     this.#bedView = { lookingDown, colors: this.#plateMaterials.colors, hasModel };
+  }
+
+  /** The selected plate logo or BBL bed-type/cali textures (`PartPlate::render_logo`). */
+  setBedTexture(asset: BedTextureAsset | null) {
+    if (asset?.key === this.#bedTexture?.key) return;
+    if (this.#bedTexture) for (const texture of texturesOf(this.#bedTexture)) texture.dispose();
+    this.#bedTexture = asset;
+    this.#rebuildBedTexture();
+    this.#bedView = undefined;
+    this.render();
+  }
+
+  #rebuildBedTexture() {
+    disposeGeometries(this.#bedTextureGroup);
+    for (const child of [...this.#bedTextureGroup.children]) {
+      if (child instanceof THREE.Mesh) {
+        const material = child.material as THREE.MeshBasicMaterial;
+        material.map?.dispose();
+        material.dispose();
+      }
+    }
+    this.#bedTextureGroup.clear();
+    const origin = this.#plateOrigins[this.#currentPlate] ?? [0, 0];
+    this.#bedTextureGroup.position.set(origin[0], origin[1], 0);
+    const asset = this.#bedTexture;
+    if (!asset) return;
+    const material = (texture: THREE.Texture) =>
+      new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    if (asset.kind === "logo") {
+      const geometry = new THREE.ShapeGeometry(
+        new THREE.Shape(this.#bedShape.polygon.map(([x, y]) => new THREE.Vector2(x, y))),
+      );
+      const position = geometry.getAttribute("position");
+      const xs = this.#bedShape.polygon.map(([x]) => x);
+      const ys = this.#bedShape.polygon.map(([, y]) => y);
+      const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const uv = new Float32Array(position.count * 2);
+      for (let index = 0; index < position.count; index++) {
+        uv[index * 2] = (position.getX(index) - minX) / (maxX - minX || 1);
+        uv[index * 2 + 1] = (position.getY(index) - minY) / (maxY - minY || 1);
+      }
+      geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+      const mesh = new THREE.Mesh(geometry, material(asset.texture));
+      mesh.position.z = -0.02;
+      mesh.renderOrder = -1;
+      this.#bedTextureGroup.add(mesh);
+      return;
+    }
+    for (const part of asset.parts) {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(part.w, part.h), material(part.texture));
+      mesh.position.set(part.x + part.w / 2, part.y + part.h / 2, -0.02);
+      mesh.renderOrder = -1;
+      this.#bedTextureGroup.add(mesh);
+    }
   }
 
   /** ViewPlate (PartPlateList::select_plate_view): plate topfront around the current plate centre, same distance. */
@@ -855,6 +923,7 @@ export class Viewport {
     disposeGeometries(this.#models);
     disposeGeometries(this.#bed);
     disposeGeometries(this.#bedModelGroup);
+    disposeGeometries(this.#bedTextureGroup);
     this.#flatten.dispose();
     this.brimEars.dispose();
     this.#layerRangeHints.dispose();
@@ -880,4 +949,8 @@ export class Viewport {
     // painted: a render posted to the next task would leave that frame blank.
     this.#draw();
   }
+}
+
+function texturesOf(asset: BedTextureAsset): THREE.Texture[] {
+  return asset.kind === "logo" ? [asset.texture] : asset.parts.map(({ texture }) => texture);
 }
