@@ -37,10 +37,10 @@ pub(in crate::profiles) const ORCA_FILAMENT_LIBRARY: &str = "OrcaFilamentLibrary
 /// envelope `{processes, filaments, diagnostics, missing_parents}`.
 #[derive(Debug, Default, Serialize)]
 pub struct FilteredPresets {
-    processes: Vec<String>,
-    filaments: Vec<String>,
-    diagnostics: Vec<CompatibilityDiagnostic>,
-    missing_parents: Vec<MissingParent>,
+    pub(in crate::profiles) processes: Vec<String>,
+    pub(in crate::profiles) filaments: Vec<String>,
+    pub(in crate::profiles) diagnostics: Vec<CompatibilityDiagnostic>,
+    pub(in crate::profiles) missing_parents: Vec<MissingParent>,
 }
 
 /// A preset whose `inherits` cannot be resolved; upstream skips such

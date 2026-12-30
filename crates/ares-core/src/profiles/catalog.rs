@@ -156,6 +156,10 @@ mod bambu_ids;
 use bambu_ids::BambuFilamentIds;
 
 impl PresetCatalogHandle {
+    pub(in crate::profiles) fn catalog_for_printer_options(&self) -> &Catalog {
+        self.catalog()
+    }
+
     pub(super) fn catalog(&self) -> &Catalog {
         let Some(lazy) = &self.lazy else {
             return &self.catalog;

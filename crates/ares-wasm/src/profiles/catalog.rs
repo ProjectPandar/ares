@@ -197,13 +197,14 @@ impl PresetCatalog {
         selected_printer: Option<String>,
         nozzle: f64,
     ) -> Result<String, JsValue> {
-        let choices = ares_core::printer_page2_choices(
-            self.catalog_json(),
-            vendor.as_deref(),
-            selected_printer.as_deref(),
-            nozzle,
-        )
-        .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let choices = self
+            .handle
+            .printer_page2_choices(
+                vendor.as_deref(),
+                selected_printer.as_deref(),
+                nozzle as f32,
+            )
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
         serde_json::to_string(&choices).map_err(|error| JsValue::from_str(&error.to_string()))
     }
 
