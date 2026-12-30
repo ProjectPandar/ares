@@ -175,55 +175,10 @@ export class Viewport {
           return true;
         },
         blocked: (event) => this.#centerOfMass.detailsContains(event.clientX, event.clientY),
-        finalize: (hits, options) => {
-          const finalHits = hits.length === 0 && this.#assembleView ? this.#assembleRectangleHits(hits) : hits;
-          selectByRectangle(finalHits, options);
-        },
+        finalize: (hits, options) => selectByRectangle(hits, options),
       },
     );
     this.setColors(colors);
-  }
-  #assembleRectangleHits(hits: Parameters<typeof selectByRectangle>[0]): Parameters<typeof selectByRectangle>[0] {
-    const bounds = this.container.getBoundingClientRect();
-    const rectangle = (
-      this.#selectionRectangle as unknown as { rectangle?: { x0: number; y0: number; x1: number; y1: number } }
-    ).rectangle;
-    if (!rectangle) return hits;
-    const left = Math.min(rectangle.x0, rectangle.x1);
-    const right = Math.max(rectangle.x0, rectangle.x1);
-    const top = Math.min(rectangle.y0, rectangle.y1);
-    const bottom = Math.max(rectangle.y0, rectangle.y1);
-    const box = new THREE.Box3();
-    const center = new THREE.Vector3();
-    const result = [...hits];
-    this.#models.traverse((mesh) => {
-      if (!(mesh instanceof THREE.Mesh) || !mesh.visible) return;
-      const ref = mesh.parent?.userData.ref as { object?: number; instance?: number } | undefined;
-      const objectId = mesh.userData.objectId as number | undefined;
-      const volumeId = mesh.userData.volumeId as number | undefined;
-      const volumeIndex = mesh.userData.volumeIndex as number | undefined;
-      if (
-        ref?.object === undefined ||
-        ref.instance === undefined ||
-        objectId === undefined ||
-        volumeId === undefined ||
-        volumeIndex === undefined
-      )
-        return;
-      box.setFromObject(mesh).getCenter(center).project(this.#camera);
-      const x = bounds.left + ((center.x + 1) / 2) * bounds.width;
-      const y = bounds.top + ((1 - center.y) / 2) * bounds.height;
-      if (x < left || x > right || y < top || y > bottom) return;
-      result.push({
-        objectId,
-        objectIndex: ref.object,
-        volumeId,
-        volumeIndex,
-        instance: ref.instance,
-        isModifier: mesh.userData.volumeType !== "ModelPart",
-      });
-    });
-    return result;
   }
   worldToClient(point: readonly [number, number, number]): [number, number] {
     return this.#measure.worldToClient(point);
