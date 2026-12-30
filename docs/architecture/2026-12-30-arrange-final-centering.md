@@ -1,37 +1,61 @@
-# Arrange final centering midpoint rounding
+# Arrange final centering: the odd translation came from a spurious wipe tower
 
 ## Upstream boundary
 
-`Arrange.hpp:116-123` (`ArrangePolygon::transformed_poly`), `Model.hpp:1536-1543`
-(`ModelInstance::apply_arrange_result`) and `Geometry.cpp:491-510`
-(`Transformation::set_rotation`/`set_offset`) apply the packed rotation and
-integer `translation` to the instance as the exact unscaled millimetres.
-The CLI `--arrange 1` path packs the item in `libnest2d` and calls
-`finalAlign` (`nfpplacer.hpp:1080-1181`), which centers the packed bounding
-box on the bed.
+`OrcaSlicer.cpp:1638-1640` reads the CLI `enable_timelapse` flag.
+`OrcaSlicer.cpp:4355-4358` only makes `is_smooth_timelapse` true when that
+flag is set and the process `timelapse_type` is `Smooth`. The CLI global
+arrange at `OrcaSlicer.cpp:5799-5870` therefore adds no wipe-tower fixed item
+when `enable_timelapse` is false and the project has one filament, even if
+`timelapse_type` is `Smooth`. `Arrange.cpp:1294` preloads only the actual
+`excludes`, so the first object follows `nfpplacer.hpp:742-775`: it takes
+`setInitialPosition` and is not slid. `finalAlign` (`nfpplacer.hpp:1047-1205`)
+then centres its box using the original split division `_Box::center()`
+(`geometry_traits.hpp:511-527`).
 
 ## Ares destination
 
-`crates/ares-core/src/arrangement/nest/geometry.rs` (`NBox::center`) computed
-the box midpoint by dividing each corner before adding (`min / 2 + max / 2`).
-When the packer's intermediate translation is odd, both `min` and `max` of an
-even-sized inflated item box are odd, and each truncated half loses one unit:
-the final translation lands on `128.000001 mm` instead of the bed center
-`128.000000 mm`. Summing the corners before the single truncating division
-gives the integer midpoint and matches the reference translation.
+`crates/ares-core/src/plater/arrange_job/wipe_tower.rs::cli_project_wipe_towers`
+and `arrange_job/cli/saved_plate.rs::saved_plate_tower` tested
+`timelapse_type == Smooth` without the CLI `enable_timelapse` flag. For
+`a1-smooth-timelapse-tower.3mf` (`timelapse_type=1`, one filament), Ares
+created 36 fixed `WipeTower` items; placer 0 preloaded the bed-0 tower, making
+`first_object` false and sending the object through `slide` to an odd
+translation. The original had no fixed item and placed it through
+`setInitialPosition`.
 
-Included: the final alignment midpoint used by `NBox::center` in
-`Placer::final_align`; the applied rotation and offset conversion are already
-identical to `apply_arrange_result`.
+The fix stores the CLI flag on `Project` (`cli_enable_timelapse`, set from
+`SelectedProfile::enable_timelapse` and `CliInspectOptions::enable_timelapse`)
+and gates both CLI smooth-timelapse tower checks on it. `NBox::center` keeps
+the original split division (`min / 2 + max / 2`) in
+`arrangement/nest/geometry.rs`.
 
-Deferred: `libnest2d` packing order, NFP geometry, rotations and wipe-tower
-placement are unchanged.
+Included: CLI smooth-timelapse tower provisioning for saved/plain saved-plate
+and global arrange paths; `CliInspectOptions::enable_timelapse` propagation.
+
+Deferred: GUI arrange smooth-timelapse tower behavior is unchanged.
 
 ## Witness
 
 `tests/parity/spiral-vase-tower-entry/a1-smooth-timelapse-tower.3mf` with
-`--arrange 1 --slice 0` packs the `cube_with_hole.obj` item to an odd
-translation and final alignment previously placed it at x/y offset
-`128.000001`; one bottom-surface move then printed `Y134.873` instead of the
-reference `Y134.872`. The integer midpoint matches the reference
-byte-for-byte after generator normalization.
+`--arrange 1 --slice 0` (or `--inspect-mesh`), coordinates in internal
+`1e-6 mm` units.
+
+| Step | Original 2.5.5 | Ares before fix | Ares after fix |
+| --- | --- | --- | --- |
+| Packing item inflated bbox | `(94437500,118505222)-(116437500,140505222)` | same | same |
+| Bed bbox | `(1000000,1000000)-(255000000,255000000)` | same | same |
+| Fixed placer item | none | bed-0 `WipeTower` bbox `(10572103,215572104)-(27264258,232264264)` | none |
+| Item translation on entry | `(105437500,129505222)` | same | same |
+| `first_object` | `true` | `false` | `true` |
+| After `setInitialPosition` | `(243999990,243999990)` | not called | `(243999990,243999990)` |
+| After tried rotations `[0.0]` | `(243999990,243999990)` | slide only | `(243999990,243999990)` |
+| After slide / optimizer | none (score `0.2`) | `(38264258,223918185)` (with split center) | none (score `0.2`) |
+| Directly before `finalAlign` | `(243999990,243999990)` | `(38264258,223918185)` | `(243999990,243999990)` |
+| After `finalAlign` translation | `(128000000,128000000)` | `(128000000,128000001)` | `(128000000,128000000)` |
+
+The old Ares final alignment box `(27264258,212918185)-(49264258,234918185)`
+had split centre `(38264258,223918184)` and produced `128.000001 mm` in Y;
+the bottom-surface move then printed `Y134.873` instead of `Y134.872`. With
+the tower gate both programs print the reference line byte-for-byte after
+generator normalization.
