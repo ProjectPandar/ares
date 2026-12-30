@@ -110,6 +110,10 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     const arrange = plater ? await readArrangeSettings(plater) : null;
     // A 3MF's config replaces the current presets (Plater.cpp:9514-9515, :9623).
     const projectPresets = imported?.info.effective_strategy === "project";
+    const replacedPrinter = projectPresets ? useApp.getState().presetSelection : null;
+    const previousPrinterBase = replacedPrinter
+      ? (replacedPrinter.printerBase ?? (await printerBaseName(replacedPrinter.printer)))
+      : "";
     if (!isCurrent()) {
       void plater?.free();
       pending = null;
@@ -117,7 +121,6 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     }
     const previous = useApp.getState().plater;
     const selection = useApp.getState().presetSelection;
-    const previousPrinterBase = selection?.printerBase ?? (selection ? await printerBaseName(selection.printer) : "");
     const geometry = imported?.info.effective_strategy === "geometry";
     // The import replaces the scene; a replaced 3MF's project config, and the palette and flush data the selection
     // took from it, go with that scene as on New project (newProject below).
