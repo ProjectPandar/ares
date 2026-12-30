@@ -23,6 +23,10 @@ config-rules                one    config-rules-actions               ARES_ORCA_
 measure-probe               one    measure-probe                      ARES_ORCA_MEASURE_BIN
 model-file                  one    model-file-actions                 ARES_ORCA_MODEL_FILE_BIN
 primitives                  one    primitives-probe                   ARES_PRIMITIVES_BIN
+layer-ranges                one    layer-ranges-probe                 ARES_ORCA_LAYER_RANGES_BIN
+simplify-paint              one    simplify-paint                     ARES_SIMPLIFY_PAINT_BIN
+simplify-mesh               one    simplify-mesh                      ARES_SIMPLIFY_MESH_BIN
+toolpaths-obj               one    toolpaths-obj-actions              ARES_ORCA_TOOLPATHS_OBJ_BIN
 split                       two    split-actions                      ARES_ORCA_SPLIT_BIN
 split-painting              two    split-painting-actions             ARES_ORCA_SPLIT_PAINTING_BIN
 fix-model                   two    fix-model-actions                  ARES_ORCA_FIX_MODEL_BIN
