@@ -7,8 +7,8 @@ type Hold = {
   workers: Set<number>[];
 };
 
-/** Holds `platerApplyConfigChange` worker replies at the browser's onmessage seam until released. */
-export function holdApplyConfigReplies() {
+/** An init script that can hold the worker's replies to `kind` requests at the browser's onmessage seam. */
+export function installReplyHold(kind: string) {
   const heldByWorker = new WeakMap<Worker, Set<number>>();
   const hold: Hold = { on: false, deliveries: [], held: new Set(), workers: [] };
   const of = (worker: Worker) => {
@@ -20,12 +20,12 @@ export function holdApplyConfigReplies() {
     }
     return set;
   };
-  Object.defineProperty(globalThis, "applyConfigHold", { value: hold });
+  Object.defineProperty(globalThis, "replyHold", { value: hold });
   const post = Worker.prototype.postMessage;
   Worker.prototype.postMessage = function (this: Worker, message: unknown, ...rest: [never]) {
     const request = message as { id?: number; kind?: string } | null;
     const set = of(this);
-    if (request?.id !== undefined && hold.on && request.kind === "platerApplyConfigChange") {
+    if (request?.id !== undefined && hold.on && request.kind === kind) {
       set.add(request.id);
       hold.held.add(request.id);
     }
@@ -52,23 +52,24 @@ export function holdApplyConfigReplies() {
   });
 }
 
-export const holdApplyConfigChanges = (page: Page) =>
+/** Holds the replies to the requests made from now on. */
+export const holdReplies = (page: Page) =>
   page.evaluate(() => {
-    (globalThis as unknown as { applyConfigHold: Hold }).applyConfigHold.on = true;
+    (globalThis as unknown as { replyHold: Hold }).replyHold.on = true;
   });
 
-export const heldApplyConfigReplies = (page: Page) =>
-  page.evaluate(() => (globalThis as unknown as { applyConfigHold: Hold }).applyConfigHold.deliveries.length);
+export const heldReplies = (page: Page) =>
+  page.evaluate(() => (globalThis as unknown as { replyHold: Hold }).replyHold.deliveries.length);
 
-export const releaseFirstApplyConfig = (page: Page) =>
+export const releaseFirstReply = (page: Page) =>
   page.evaluate(() => {
-    const hold = (globalThis as unknown as { applyConfigHold: Hold }).applyConfigHold;
+    const hold = (globalThis as unknown as { replyHold: Hold }).replyHold;
     hold.deliveries.shift()?.();
   });
 
-export const releaseHeldApplyConfigs = (page: Page) =>
+export const releaseReplies = (page: Page) =>
   page.evaluate(() => {
-    const hold = (globalThis as unknown as { applyConfigHold: Hold }).applyConfigHold;
+    const hold = (globalThis as unknown as { replyHold: Hold }).replyHold;
     hold.on = false;
     for (const deliver of hold.deliveries.splice(0)) deliver();
   });

@@ -236,13 +236,16 @@ test("the mixed-sublayer warning stores its don't-show-again answer with the bro
   await dialog.getByRole("checkbox", { name: "Don't show again", exact: true }).check();
   await dialog.getByRole("button", { name: warning.okLabel ?? "OK", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  expect(
-    await page.evaluate(
-      () =>
-        (JSON.parse(localStorage.getItem("ares.config")!) as { noWarnMixedSublayerVariableLayer?: boolean })
-          .noWarnMixedSublayerVariableLayer,
-    ),
-  ).toBe(true);
+  // The rules finish in their worker after the dialog closes, then the page stores the answer.
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (JSON.parse(localStorage.getItem("ares.config")!) as { noWarnMixedSublayerVariableLayer?: boolean })
+            .noWarnMixedSublayerVariableLayer,
+      ),
+    )
+    .toBe(true);
   await page.reload();
   await open(page, RAMP);
   await tab(page, "Quality").click();

@@ -10,8 +10,6 @@ export async function syncPrinterNozzle(id: string) {
     throw new Error("Wait for slicing to finish before syncing nozzle information.");
   if (!initial.presetSelection?.printer || !initial.printerPanel?.bbl)
     throw new Error("Select a supported Bambu printer before syncing nozzle information.");
-  if (initial.scene?.filamentSlots?.edited)
-    throw new Error("Nozzle sync is unavailable after editing the project's filament slots.");
 
   const printer = (await tenantRequest(`/printers/${encodeURIComponent(id)}`)) as {
     compatibility?: { normalized_model?: string | null; nozzle_layout?: string | null };

@@ -73,7 +73,10 @@ impl Project {
         };
         project.apply_plater_edits(edits);
         let mut preparation = preparation.for_overrides(overrides);
-        let embedded_raw = project.documents.project_settings_raw.clone();
+        let mut embedded_raw = project.documents.project_settings_raw.clone();
+        if full_fff_config.is_some() {
+            crate::profiles::FullFffGroups::replace_filament_values(&mut embedded_raw, profile_raw);
+        }
         // The CLI composite entry checks the embedded
         // post_process before the profile overlay (`OrcaSlicer.cpp:1682-1690`).
         if profile.validate_post_process {

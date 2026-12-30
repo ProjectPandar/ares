@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { expect } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { type NativeSelection, PROJECT_CONFIG } from "./presetSelectOracle";
-import { setConfigLine } from "./selectedPresetLines";
+import { cstyle, setConfigLine } from "./selectedPresetLines";
 
 /** The groups full_fff_config stores only when some entry is non-empty (PresetBundle.cpp:5826-5838). */
 const GROUPS = [
@@ -143,16 +143,19 @@ export function withoutCliGroups(gcode: string, selection: Pick<NativeSelection,
 
 /**
  * `gcode`, a Native --load-settings slice, with the config lines full_fff_config decides for the plater session
- * `session`: the scalar `filament_plugin_config_overrides` from the first filament (PresetBundle.cpp:5726-5735), no
+ * `session`: the scalar `filament_plugin_config_overrides` from the first filament (PresetBundle.cpp:5726-5735), the
+ * two empty AMS tables the sidebar writes (Plater.cpp:1526-1535, PresetBundle.cpp:6145), no
  * `compatible_printers_condition` (PresetBundle.cpp:5790-5794), and only the groups `session` stores.
  */
 export function withPlaterConfigLines(gcode: string, session: NativeSelection) {
   const lines = gcode.split("\n");
+  const plater = JSON.parse(session.full_fff_config) as { extruder_ams_count?: string[] };
   setConfigLine(
     lines,
     "filament_plugin_config_overrides",
     session.filament.edited.config.filament_plugin_config_overrides?.serialized,
   );
+  setConfigLine(lines, "extruder_ams_count", plater.extruder_ams_count && cstyle(plater.extruder_ams_count));
   setConfigLine(lines, "compatible_printers_condition", undefined);
   return withoutCliGroups(lines.join("\n"), session);
 }

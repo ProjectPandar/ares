@@ -8,6 +8,7 @@ import { browserGcodeForHeadlessComparison } from "./browserHeadlessGcode";
 import { test } from "./failureDiagnostics";
 import { nativeEnv, oraclePath, runParityNextest } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
+import { discardProject } from "./projectDrop";
 import { lhModels, nativeSelection, presetSelectProbe } from "./presetSelectOracle";
 import { choose, exportGcode, withPlaterStlLines } from "./presetSliceHelpers";
 
@@ -449,8 +450,17 @@ test("opening cube.obj and slicing matches the original's G-code of the same geo
     await choose(page, `Filament ${slot + 1} preset`, "System presets", filament);
   }
   await expect(page.getByTestId("preset-slice-blocker")).toHaveCount(0);
+  // cube10.obj is added to the open project; New Project empties the plate and keeps the selected presets.
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "File", exact: true })
+    .getByRole("menuitem", { name: "New Project", exact: true })
+    .click();
+  await discardProject(page);
+  await expect(page.getByTestId("status")).toHaveText("Import a 3MF project or STL model to begin");
   await page.getByTestId("import-input").setInputFiles({ name: "cube10.obj", mimeType: "model/obj", buffer: CUBE_OBJ });
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  await expect(page.getByTestId("object-list").locator("[data-object-id]")).toHaveCount(1);
   await expect(page.getByTestId("object-list")).toContainText("cube10.obj");
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
