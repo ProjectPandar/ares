@@ -187,6 +187,7 @@ export function PlaterToolbar({
             onChange={(event) => {
               importFiles([...(event.target.files ?? [])]);
               event.target.value = "";
+              (event.target.previousElementSibling as HTMLElement | null)?.focus();
             }}
           />
           <Item
