@@ -4,9 +4,20 @@ import { loadBedTexture } from "./bedTexture";
 import { plateNameMetrics } from "./bed";
 import type { BedShape } from "./bedShape";
 
-/** `PartPlate::PLATE_NAME_HOVER_ID` / `PLATE_FILAMENT_MAP_ID` (`PartPlate.hpp:290-293`). */
-export const PLATE_ICON_ACTIONS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
-export type PlateIconAction = (typeof PLATE_ICON_ACTIONS)[number];
+/** The plate icon actions; the original `Plater::select_plate_by_hover_id` ids are in the table. */
+export type PlateIconAction =
+  "delete" | "orient" | "arrange" | "lock" | "settings" | "rename" | "moveFront" | "filamentMap";
+
+export const PLATE_ACTION_IDS: Record<PlateIconAction, number> = {
+  delete: 1,
+  orient: 2,
+  arrange: 3,
+  lock: 4,
+  settings: 5,
+  rename: 6,
+  moveFront: 7,
+  filamentMap: 8,
+};
 
 const ICON_SIZE = 16;
 const ICON_GAP_TOP = 3;
@@ -16,25 +27,25 @@ const EDIT_ICON_SIZE = 9;
 const TEXT_OFFSET_Y = 1;
 
 const ICON_STEMS: Record<PlateIconAction, string> = {
-  1: "plate_close",
-  2: "plate_orient",
-  3: "plate_arrange",
-  4: "plate_unlocked",
-  5: "plate_settings",
-  6: "plate_name_edit",
-  7: "plate_move_front",
-  8: "plate_set_filament_map",
+  delete: "plate_close",
+  orient: "plate_orient",
+  arrange: "plate_arrange",
+  lock: "plate_unlocked",
+  settings: "plate_settings",
+  rename: "plate_name_edit",
+  moveFront: "plate_move_front",
+  filamentMap: "plate_set_filament_map",
 };
 
 const TOOLTIPS: Record<PlateIconAction, string> = {
-  1: "Remove current plate (if not last one)",
-  2: "Auto orient objects on current plate",
-  3: "Arrange objects on current plate",
-  4: "Lock current plate",
-  5: "Customize current plate",
-  6: "Edit current plate name",
-  7: "Move plate to the front",
-  8: "Filament grouping",
+  delete: "Remove current plate (if not last one)",
+  orient: "Auto orient objects on current plate",
+  arrange: "Arrange objects on current plate",
+  lock: "Lock current plate",
+  settings: "Customize current plate",
+  rename: "Edit current plate name",
+  moveFront: "Move plate to the front",
+  filamentMap: "Filament grouping",
 };
 
 export type PlateIconHover = { plate: number; action: PlateIconAction } | null;
@@ -50,18 +61,20 @@ export type PlateIconInput = {
 };
 
 export function plateIconSlots(dualBbl: boolean): PlateIconAction[] {
-  return dualBbl ? [1, 2, 3, 4, 5, 8, 7] : [1, 2, 3, 4, 5, 7];
+  return dualBbl
+    ? ["delete", "orient", "arrange", "lock", "settings", "filamentMap", "moveFront"]
+    : ["delete", "orient", "arrange", "lock", "settings", "moveFront"];
 }
 
 export function plateIconTooltip(action: PlateIconAction, locked: boolean) {
-  if (action === 4) return locked ? "Unlock current plate" : "Lock current plate";
+  if (action === "lock") return locked ? "Unlock current plate" : "Lock current plate";
   return TOOLTIPS[action];
 }
 
 function iconFile(action: PlateIconAction, hover: boolean, dark: boolean, locked: boolean, changed: boolean) {
   let stem = ICON_STEMS[action];
-  if (action === 4) stem = locked ? "plate_locked" : "plate_unlocked";
-  if (action === 5) stem = changed ? "plate_settings_changed" : "plate_settings";
+  if (action === "lock") stem = locked ? "plate_locked" : "plate_unlocked";
+  if (action === "settings") stem = changed ? "plate_settings_changed" : "plate_settings";
   return `${stem}${hover ? "_hover" : ""}${dark ? "_dark" : ""}.svg`;
 }
 
@@ -151,8 +164,8 @@ export class PlateIcons {
       const name = input.names[plate] || "Untitled";
       const metrics = plateNameMetrics(name, xs, ys);
       const nameWidth = metrics?.quadWidth ?? 0;
-      const normal = iconFile(6, false, input.dark, locked, changed);
-      const hover = iconFile(6, true, input.dark, locked, changed);
+      const normal = iconFile("rename", false, input.dark, locked, changed);
+      const hover = iconFile("rename", true, input.dark, locked, changed);
       files.add(normal);
       files.add(hover);
       this.#add(
@@ -226,7 +239,7 @@ export class PlateIcons {
 
   probe(camera: THREE.Camera, width: number, height: number) {
     camera.updateMatrixWorld();
-    const out: { plate: number; action: number; x: number; y: number; tooltip: string }[] = [];
+    const out: { plate: number; action: PlateIconAction; id: number; x: number; y: number; tooltip: string }[] = [];
     for (const child of this.group.children) {
       if (!(child instanceof THREE.Mesh)) continue;
       const plate = child.userData.plateIndex as number;
@@ -235,6 +248,7 @@ export class PlateIcons {
       out.push({
         plate,
         action,
+        id: PLATE_ACTION_IDS[action],
         x: Math.round(((point.x + 1) / 2) * width),
         y: Math.round(((1 - point.y) / 2) * height),
         tooltip: this.tooltip(plate, action),

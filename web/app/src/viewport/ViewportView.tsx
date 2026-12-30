@@ -4,11 +4,12 @@ import type { ToolpathFilter } from "./toolpathMesh";
 import { cutAvailability } from "../state/cutOps";
 import { selectObject } from "../state/actions";
 import { objectInstanceKeys } from "../state/clipboard";
-import { autoOrient, deletePlate, layOnFaceInstance, lockPlate, selectPlate } from "../state/plates";
+import { autoOrient, deletePlate, layOnFaceInstance, lockPlate, movePlate, selectPlate } from "../state/plates";
 import { arrange } from "../state/arrange";
 import { isDual } from "../state/extruders";
 import { openPlateGroupingDialog } from "../state/plateGrouping";
 import { openPlateSequences } from "../state/plateSequences";
+import type { PlateIconAction } from "./plateIcons";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
 import { CloneDialog } from "../sidebar/CloneDialog";
@@ -39,6 +40,37 @@ import { THUMBNAIL_SIZE, currentPlateScene } from "./viewportViewSupport";
 
 // Three.js lives in this chunk; requesting it with the entry lets the shell render while it downloads.
 const viewportModule = import("./Viewport");
+
+/** One handler per `PartPlate` icon action, checked complete by the compiler. */
+const PLATE_ICON_HANDLERS: Record<PlateIconAction, (plate: number) => void> = {
+  delete: (plate) => {
+    if ((useApp.getState().scene?.plates.length ?? 0) > 1) void deletePlate(plate);
+  },
+  orient: (plate) => {
+    void selectPlate(plate).then(() => autoOrient(true));
+  },
+  arrange: (plate) => {
+    void arrange(plate);
+  },
+  lock: (plate) => {
+    void lockPlate(plate, useApp.getState().scene?.plates[plate]?.locked !== true);
+  },
+  settings: (plate) => {
+    void openPlateSequences(plate).then((input) => useApp.setState({ plateSequencesDialog: input }));
+  },
+  rename: (plate) => {
+    void selectPlate(plate).then(() => {
+      const name = useApp.getState().scene?.plates[plate]?.name ?? "";
+      useApp.setState({ plateNameDialog: { plate, name } });
+    });
+  },
+  moveFront: (plate) => {
+    void movePlate(plate);
+  },
+  filamentMap: (plate) => {
+    void openPlateGroupingDialog(plate);
+  },
+};
 
 export function ViewportView({
   scene,
@@ -136,29 +168,7 @@ export function ViewportView({
           selectObject(null);
           void selectPlate(plate);
         };
-        instance.onPlateIcon = (plate, action) => {
-          const state = useApp.getState();
-          if (action === 1) {
-            if ((state.scene?.plates.length ?? 0) > 1) void deletePlate(plate);
-          } else if (action === 2) {
-            void selectPlate(plate).then(() => autoOrient(true));
-          } else if (action === 3) {
-            void arrange(plate);
-          } else if (action === 4) {
-            void lockPlate(plate, state.scene?.plates[plate]?.locked !== true);
-          } else if (action === 5) {
-            void openPlateSequences(plate).then((input) => useApp.setState({ plateSequencesDialog: input }));
-          } else if (action === 6) {
-            void selectPlate(plate).then(() => {
-              const name = useApp.getState().scene?.plates[plate]?.name ?? "";
-              useApp.setState({ plateNameDialog: { plate, name } });
-            });
-          } else if (action === 7) {
-            void selectPlate(plate);
-          } else if (action === 8) {
-            void openPlateGroupingDialog(plate);
-          }
-        };
+        instance.onPlateIcon = (plate, action) => PLATE_ICON_HANDLERS[action](plate);
       }
       // A right click on an object selects it and, while no gizmo is open, shows the object menu at the
       // cursor; elsewhere it deselects (GLCanvas3D::on_mouse RightUp, GLCanvas3D.cpp:5411-5471;
@@ -319,7 +329,7 @@ export function ViewportView({
       origins: scene.plates.map(({ origin }) => origin ?? [0, 0]),
       names: scene.plates.map(({ name }) => name ?? ""),
       locked: scene.plates.map(({ locked }) => locked === true),
-      changed: scene.plates.map(({ bedType }) => bedType !== undefined && bedType !== "Default Plate"),
+      changed: scene.plates.map(({ hasPlateSettings }) => hasPlateSettings === true),
       current: currentPlate,
       dualBbl,
       dark: theme === "dark",

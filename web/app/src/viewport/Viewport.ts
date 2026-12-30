@@ -166,8 +166,6 @@ export class Viewport {
     this.#iconTooltip = document.createElement("div");
     this.#iconTooltip.className = "plate-icon-tooltip";
     this.#iconTooltip.setAttribute("role", "tooltip");
-    this.#iconTooltip.style.cssText =
-      "position:absolute;display:none;pointer-events:none;z-index:20;padding:2px 6px;border-radius:3px;font-size:12px;background:var(--surface-3,#333);color:var(--text,#fff);white-space:nowrap;";
     container.appendChild(this.#iconTooltip);
     this.#plateIcons.onChanged = () => this.render();
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);

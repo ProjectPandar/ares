@@ -110,6 +110,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.invalidateCut(edit.object);
     case "deletePlate":
       return session.deletePlate(edit.index);
+    case "movePlate":
+      return session.movePlate(edit.index);
     case "lockPlate":
       return session.lockPlate(edit.index, edit.locked);
     case "setPlateTicks":

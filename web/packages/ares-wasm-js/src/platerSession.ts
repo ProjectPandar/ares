@@ -354,6 +354,11 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return this.edit({ op: "deletePlate", index });
   }
 
+  /** Moves the plate at 0-based `index` to the front, keeping its objects, settings and slices. */
+  movePlate(index: number): Promise<PlaterLayout> {
+    return this.edit({ op: "movePlate", index });
+  }
+
   /** Makes plate `index` (0-based) current (`PartPlateList::select_plate`); "Arrange all" reads its skirt offset. */
   selectPlate(index: number): Promise<PlaterLayout> {
     return this.edit({ op: "selectPlate", index });

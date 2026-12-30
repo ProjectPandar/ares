@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use super::{DynamicPrintConfig, Model, PlaterPlate, PlaterSession, SliceError};
 
 impl PlaterSession {
@@ -111,7 +113,86 @@ impl PlaterSession {
                 ),
                 shape: self.plates.shape_bounds(),
                 outside: plate.outside.iter().copied().collect(),
+                has_plate_settings: self.plate_has_settings(index),
             })
             .collect()
+    }
+
+    /// `PartPlate::has_plate_settings` (`PartPlate.cpp:2734`): the plate's bed type, print
+    /// sequence, first/other-layers sequences or spiral mode is set.
+    pub fn plate_has_settings(&self, index: usize) -> bool {
+        let Some(plate) = self.plates.plates.get(index) else {
+            return false;
+        };
+        let bed = self
+            .project
+            .plate_bed_type(plate.source.unwrap_or(index))
+            .is_some_and(|bed| bed != "Default Plate");
+        let sequence = plate
+            .source
+            .is_some_and(|source| self.project.saved_plate_sequence(source).is_some());
+        let sequences = self.plate_filament_sequences(index).is_ok_and(|sequences| {
+            !sequences.first_layer.is_empty() || !sequences.other_layers.is_empty()
+        });
+        bed || sequence || sequences || plate.spiral_mode.is_some()
+    }
+
+    /// "Move plate to the front" (`PartPlateList::move_plate_to_index(old_index, 0)`,
+    /// `PartPlate.cpp:7153-7216`): the plate and its objects, names, locks, settings, custom
+    /// G-codes, tower positions and slice snapshots move; plate 0 becomes current.
+    pub fn move_plate_to_index(
+        &mut self,
+        old_index: usize,
+        new_index: usize,
+    ) -> Result<bool, SliceError> {
+        let len = self.plates.plates.len();
+        if old_index >= len || new_index >= len {
+            return Err(SliceError::InvalidInput(format!(
+                "there is no plate {old_index} or {new_index}"
+            )));
+        }
+        if old_index == new_index {
+            return Ok(false);
+        }
+        let mut model = super::Model(&mut self.project);
+        if !self.plates.move_plate(old_index, new_index, &mut model) {
+            return Ok(false);
+        }
+        let mut old_to_new = vec![0; len];
+        for (old, new) in old_to_new.iter_mut().enumerate() {
+            *new = if old == old_index {
+                new_index
+            } else if old_index < new_index {
+                if old > old_index && old <= new_index {
+                    old - 1
+                } else {
+                    old
+                }
+            } else if old >= new_index && old < old_index {
+                old + 1
+            } else {
+                old
+            };
+        }
+        self.project.remap_plate_custom_gcodes(&old_to_new);
+        let mut positions = self.tower_positions();
+        for values in [&mut positions.0, &mut positions.1] {
+            if old_index < values.len() && new_index < values.len() {
+                let moved = values.remove(old_index);
+                values.insert(new_index, moved);
+            }
+        }
+        self.wipe_tower = Some(positions);
+        let mut slices = BTreeMap::new();
+        for (key, snapshot) in std::mem::take(&mut self.window_slices) {
+            let mapped = usize::try_from(key)
+                .ok()
+                .filter(|&key| key >= 1 && key <= len)
+                .map_or(key, |key| (old_to_new[key - 1] + 1) as u32);
+            slices.insert(mapped, snapshot);
+        }
+        self.window_slices = slices;
+        self.current_plate = new_index;
+        Ok(true)
     }
 }

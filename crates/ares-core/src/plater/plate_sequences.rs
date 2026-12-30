@@ -36,7 +36,7 @@ impl PlateSequences {
     /// The plate's keys as a 3MF load applies them (`bbs_3mf.cpp:4655-4661`), read as the plate's
     /// getters do: the ranges need both keys, split evenly, and at least three values per group
     /// (`ParameterUtils.cpp:17-48`, v2.5.5).
-    fn from_metadata(metadata: &[Metadata]) -> Self {
+    pub(crate) fn from_metadata(metadata: &[Metadata]) -> Self {
         let value = |key| metadata.iter().find(|item| item.key == key);
         let ints = |item: &Metadata| {
             item.value
@@ -101,6 +101,27 @@ impl PlateSequences {
             metadata.push(entry(OTHERS, join(&mut flat)));
             metadata.push(entry(NUMS, self.other_layers.len().to_string()));
         }
+    }
+}
+
+impl crate::Project {
+    /// `PartPlate::has_plate_settings` (`PartPlate.cpp:2734`): the plate sets a bed type, print
+    /// sequence, first/other-layers filament sequence, or spiral mode.
+    pub fn plate_has_settings(&self, index: usize) -> bool {
+        let metadata = self
+            .documents()
+            .model_settings
+            .plates
+            .get(index)
+            .map_or(&[][..], |settings| &settings.metadata);
+        let bed = self
+            .plate_bed_type(index)
+            .is_some_and(|bed| bed != "Default Plate");
+        let sequences = PlateSequences::from_metadata(metadata);
+        bed || self.saved_plate_sequence(index).is_some()
+            || !sequences.first_layer.is_empty()
+            || !sequences.other_layers.is_empty()
+            || crate::project::plate_config::own_spiral_mode(metadata).is_some()
     }
 }
 
