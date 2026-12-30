@@ -1,0 +1,250 @@
+import * as THREE from "three";
+import { loadBedTypeAsset } from "@ares-slicer/profiles";
+import { loadBedTexture } from "./bedTexture";
+import { plateNameMetrics } from "./bed";
+import type { BedShape } from "./bedShape";
+
+/** `PartPlate::PLATE_NAME_HOVER_ID` / `PLATE_FILAMENT_MAP_ID` (`PartPlate.hpp:290-293`). */
+export const PLATE_ICON_ACTIONS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
+export type PlateIconAction = (typeof PLATE_ICON_ACTIONS)[number];
+
+const ICON_SIZE = 16;
+const ICON_GAP_TOP = 3;
+const ICON_GAP_LEFT = 3;
+const ICON_GAP_Y = 5;
+const EDIT_ICON_SIZE = 9;
+const TEXT_OFFSET_Y = 1;
+
+const ICON_STEMS: Record<PlateIconAction, string> = {
+  1: "plate_close",
+  2: "plate_orient",
+  3: "plate_arrange",
+  4: "plate_unlocked",
+  5: "plate_settings",
+  6: "plate_name_edit",
+  7: "plate_move_front",
+  8: "plate_set_filament_map",
+};
+
+const TOOLTIPS: Record<PlateIconAction, string> = {
+  1: "Remove current plate (if not last one)",
+  2: "Auto orient objects on current plate",
+  3: "Arrange objects on current plate",
+  4: "Lock current plate",
+  5: "Customize current plate",
+  6: "Edit current plate name",
+  7: "Move plate to the front",
+  8: "Filament grouping",
+};
+
+export type PlateIconHover = { plate: number; action: PlateIconAction } | null;
+export type PlateIconInput = {
+  shape: BedShape;
+  origins: readonly (readonly [number, number])[];
+  names: readonly string[];
+  locked: readonly boolean[];
+  changed: readonly boolean[];
+  current: number;
+  dualBbl: boolean;
+  dark: boolean;
+};
+
+export function plateIconSlots(dualBbl: boolean): PlateIconAction[] {
+  return dualBbl ? [1, 2, 3, 4, 5, 8, 7] : [1, 2, 3, 4, 5, 7];
+}
+
+export function plateIconTooltip(action: PlateIconAction, locked: boolean) {
+  if (action === 4) return locked ? "Unlock current plate" : "Lock current plate";
+  return TOOLTIPS[action];
+}
+
+function iconFile(action: PlateIconAction, hover: boolean, dark: boolean, locked: boolean, changed: boolean) {
+  let stem = ICON_STEMS[action];
+  if (action === 4) stem = locked ? "plate_locked" : "plate_unlocked";
+  if (action === 5) stem = changed ? "plate_settings_changed" : "plate_settings";
+  return `${stem}${hover ? "_hover" : ""}${dark ? "_dark" : ""}.svg`;
+}
+
+class PlateIconCache {
+  readonly #textures = new Map<string, Promise<THREE.Texture | null>>();
+  readonly #loaded = new Map<string, THREE.Texture>();
+
+  get(file: string) {
+    let pending = this.#textures.get(file);
+    if (!pending) {
+      pending = loadBedTypeAsset(file)
+        .then((bytes) => loadBedTexture(bytes, file))
+        .catch(() => null);
+      this.#textures.set(file, pending);
+      void pending.then((texture) => {
+        if (texture && this.#textures.has(file)) this.#loaded.set(file, texture);
+      });
+    }
+    return pending;
+  }
+
+  loaded(file: string) {
+    return this.#loaded.get(file) ?? null;
+  }
+
+  retain(files: Set<string>) {
+    for (const [file, texture] of this.#loaded) {
+      if (files.has(file)) continue;
+      texture.dispose();
+      this.#loaded.delete(file);
+      this.#textures.delete(file);
+    }
+  }
+
+  dispose() {
+    for (const texture of this.#loaded.values()) texture.dispose();
+    this.#loaded.clear();
+    this.#textures.clear();
+  }
+}
+
+/** The plate icon column and name edit icon (`PartPlate::render_icons`, `PartPlate.cpp:2586-2755`). */
+export class PlateIcons {
+  readonly group = new THREE.Group();
+  readonly #cache = new PlateIconCache();
+  #state: PlateIconInput | null = null;
+  #hover: PlateIconHover = null;
+  #token = 0;
+  onChanged?: () => void;
+
+  set(input: PlateIconInput | null) {
+    this.#state = input;
+    this.#hover = null;
+    const token = ++this.#token;
+    this.#clear();
+    if (!input) return;
+    const xs = input.shape.polygon.map(([x]) => x);
+    const ys = input.shape.polygon.map(([, y]) => y);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minY = Math.min(...ys);
+    const maxY = Math.max(...ys);
+    const width = maxX - minX;
+    const depth = maxY - minY;
+    const factor = Math.min(depth / 200, (width * 0.2) / (ICON_SIZE + 2 * ICON_GAP_LEFT));
+    if (!(factor > 0)) return;
+    const size = ICON_SIZE * factor;
+    const gapLeft = ICON_GAP_LEFT * factor;
+    const gapTop = ICON_GAP_TOP * factor;
+    const gapY = ICON_GAP_Y * factor;
+    const editSize = EDIT_ICON_SIZE * factor;
+    const offsetY = TEXT_OFFSET_Y * factor;
+    const slots = plateIconSlots(input.dualBbl);
+    const files = new Set<string>();
+    input.origins.forEach(([ox, oy], plate) => {
+      const locked = input.locked[plate] === true;
+      const changed = input.changed[plate] === true;
+      slots.forEach((action, index) => {
+        const normal = iconFile(action, false, input.dark, locked, changed);
+        const hover = iconFile(action, true, input.dark, locked, changed);
+        files.add(normal);
+        files.add(hover);
+        const x = ox + maxX + gapLeft + size / 2;
+        const y = oy + maxY - gapTop - index * (size + gapY) - size / 2;
+        this.#add(action, plate, x, y, size, normal, hover);
+      });
+      const name = input.names[plate] || "Untitled";
+      const metrics = plateNameMetrics(name, xs, ys);
+      const nameWidth = metrics?.quadWidth ?? 0;
+      const normal = iconFile(6, false, input.dark, locked, changed);
+      const hover = iconFile(6, true, input.dark, locked, changed);
+      files.add(normal);
+      files.add(hover);
+      this.#add(
+        6,
+        plate,
+        ox + minX + nameWidth + editSize / 2,
+        oy + maxY + offsetY + editSize / 2,
+        editSize,
+        normal,
+        hover,
+      );
+    });
+    this.#cache.retain(files);
+    for (const file of files) {
+      void this.#cache.get(file).then((texture) => {
+        if (!texture || token !== this.#token) return;
+        this.#applyTextures();
+        this.onChanged?.();
+      });
+    }
+    this.#applyTextures();
+  }
+
+  #add(action: PlateIconAction, plate: number, x: number, y: number, size: number, normal: string, hover: string) {
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(size, size),
+      new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    mesh.position.set(x, y, -0.04);
+    mesh.renderOrder = -0.6;
+    mesh.userData.plateIndex = plate;
+    mesh.userData.plateIcon = action;
+    mesh.userData.iconFiles = { normal, hover };
+    this.group.add(mesh);
+  }
+
+  setHover(hover: PlateIconHover) {
+    if (hover?.plate === this.#hover?.plate && hover?.action === this.#hover?.action) return;
+    this.#hover = hover;
+    this.#applyTextures();
+  }
+
+  tooltip(plate: number, action: PlateIconAction) {
+    return plateIconTooltip(action, this.#state?.locked[plate] === true);
+  }
+
+  #applyTextures() {
+    for (const child of this.group.children) {
+      if (!(child instanceof THREE.Mesh)) continue;
+      const files = child.userData.iconFiles as { normal: string; hover: string };
+      const hovered =
+        this.#hover?.plate === child.userData.plateIndex && this.#hover?.action === child.userData.plateIcon;
+      const texture = this.#cache.loaded(hovered ? files.hover : files.normal);
+      const material = child.material as THREE.MeshBasicMaterial;
+      if (material.map !== texture) {
+        material.map = texture;
+        material.needsUpdate = true;
+      }
+    }
+  }
+
+  #clear() {
+    for (const child of [...this.group.children]) {
+      if (child instanceof THREE.Mesh) {
+        child.geometry.dispose();
+        (child.material as THREE.Material).dispose();
+      }
+    }
+    this.group.clear();
+  }
+
+  probe(camera: THREE.Camera, width: number, height: number) {
+    camera.updateMatrixWorld();
+    const out: { plate: number; action: number; x: number; y: number; tooltip: string }[] = [];
+    for (const child of this.group.children) {
+      if (!(child instanceof THREE.Mesh)) continue;
+      const plate = child.userData.plateIndex as number;
+      const action = child.userData.plateIcon as PlateIconAction;
+      const point = child.position.clone().project(camera);
+      out.push({
+        plate,
+        action,
+        x: Math.round(((point.x + 1) / 2) * width),
+        y: Math.round(((1 - point.y) / 2) * height),
+        tooltip: this.tooltip(plate, action),
+      });
+    }
+    return out;
+  }
+
+  dispose() {
+    this.#clear();
+    this.#cache.dispose();
+  }
+}

@@ -274,17 +274,22 @@ function buildBed(
 }
 
 /** `PartPlate::generate_plate_name_texture`: flat #f2754e alpha-mask text above the top-left corner. */
-function buildPlateName(text: string, xs: number[], ys: number[], texts: PlateTextCache) {
+export function plateNameMetrics(text: string, xs: number[], ys: number[]) {
   const width = Math.max(...xs) - Math.min(...xs);
   const depth = Math.max(...ys) - Math.min(...ys);
   const factor = Math.min(depth / 200, (width * 0.2) / (16 + 2 * 3));
   if (!(factor > 0)) return null;
-  const iconSize = factor * 9;
+  const height = factor * 9;
   const probe = document.createElement("canvas").getContext("2d")!;
   probe.font = "bold 64px sans-serif";
   const canvasWidth = Math.max(1, Math.ceil(probe.measureText(text).width + 16));
-  const height = iconSize;
-  const quadWidth = (height * canvasWidth) / 84;
+  return { factor, height, canvasWidth, quadWidth: (height * canvasWidth) / 84 };
+}
+
+function buildPlateName(text: string, xs: number[], ys: number[], texts: PlateTextCache) {
+  const metrics = plateNameMetrics(text, xs, ys);
+  if (!metrics) return null;
+  const { factor, height, canvasWidth, quadWidth } = metrics;
   const entry = texts.get(`name:${text}:${canvasWidth}:${height.toFixed(3)}`, text, canvasWidth, 84, false);
   entry.material.color.setHex(0xf2754e);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(quadWidth, height), entry.material);

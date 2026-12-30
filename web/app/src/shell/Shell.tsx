@@ -11,6 +11,7 @@ import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
 import { Sidebar } from "../sidebar/Sidebar";
 import { PlateGroupingDialog } from "../sidebar/PlateGroupingDialog";
+import { PlateSettingsDialog } from "../sidebar/PlateSettingsDialog";
 import { DevicesPage } from "../devices/DevicesPage";
 import { useApp } from "../state/store";
 import { usePlacedScene } from "../viewport/usePlacedScene";
@@ -62,6 +63,7 @@ export function Shell() {
   const renameMessage = useApp((state) => state.renameMessage);
   const recentError = useApp((state) => state.recentError);
   const plateGroupingDialog = useApp((state) => state.plateGroupingDialog);
+  const plateSequencesDialog = useApp((state) => state.plateSequencesDialog);
   const [dragging, setDragging] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [shortcutsPage, setShortcutsPage] = useState<import("../shortcuts/registry").ShortcutContext | undefined>();
@@ -230,6 +232,12 @@ export function Shell() {
         <PlateGroupingDialog
           input={plateGroupingDialog}
           onClose={() => useApp.setState({ plateGroupingDialog: null })}
+        />
+      )}
+      {plateSequencesDialog && (
+        <PlateSettingsDialog
+          input={plateSequencesDialog}
+          onClose={() => useApp.setState({ plateSequencesDialog: null })}
         />
       )}
       <SplitAutoDropDialog />

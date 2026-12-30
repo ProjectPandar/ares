@@ -72,7 +72,7 @@ writeFileSync(`${dist}models.js`, jsonModule(models));
 if (existsSync(images)) {
   for (const file of readdirSync(images)
     .filter((name) =>
-      /^(?:(?:bbl_bed_|orca_bed_).*\.svg|bbl_cali_lines\.svg|(?:left|right)_extruder_only_area(?:_ch)?\.svg)$/.test(
+      /^(?:(?:bbl_bed_|orca_bed_).*\.svg|bbl_cali_lines\.svg|(?:left|right)_extruder_only_area(?:_ch)?\.svg|plate_(?:close|orient|arrange|locked|unlocked|settings|settings_changed|set_filament_map|move_front|name_edit)(?:_hover)?(?:_dark)?\.svg)$/.test(
         name,
       ),
     )

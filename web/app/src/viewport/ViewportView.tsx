@@ -4,7 +4,11 @@ import type { ToolpathFilter } from "./toolpathMesh";
 import { cutAvailability } from "../state/cutOps";
 import { selectObject } from "../state/actions";
 import { objectInstanceKeys } from "../state/clipboard";
-import { layOnFaceInstance, selectPlate } from "../state/plates";
+import { autoOrient, deletePlate, layOnFaceInstance, lockPlate, selectPlate } from "../state/plates";
+import { arrange } from "../state/arrange";
+import { isDual } from "../state/extruders";
+import { openPlateGroupingDialog } from "../state/plateGrouping";
+import { openPlateSequences } from "../state/plateSequences";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
 import { CloneDialog } from "../sidebar/CloneDialog";
@@ -93,6 +97,8 @@ export function ViewportView({
   const [layerHeightOpen, setLayerHeightOpen] = useState(false);
   const currentPlate = useApp((state) => state.currentPlate);
   const plater = useApp((state) => state.plater);
+  const printerPanel = useApp((state) => state.printerPanel);
+  const dualBbl = isDual(printerPanel);
   const { model: bedModel, texture: bedTexture } = useBedAssets();
   // Selecting a range row or focusing Min/Max calls GLCanvas3D::handle_layers_data_focus_event,
   // which resets all gizmo states (GLCanvas3D.cpp:6250-6256).
@@ -129,6 +135,29 @@ export function ViewportView({
         instance.onPickPlate = (plate) => {
           selectObject(null);
           void selectPlate(plate);
+        };
+        instance.onPlateIcon = (plate, action) => {
+          const state = useApp.getState();
+          if (action === 1) {
+            if ((state.scene?.plates.length ?? 0) > 1) void deletePlate(plate);
+          } else if (action === 2) {
+            void selectPlate(plate).then(() => autoOrient(true));
+          } else if (action === 3) {
+            void arrange(plate);
+          } else if (action === 4) {
+            void lockPlate(plate, state.scene?.plates[plate]?.locked !== true);
+          } else if (action === 5) {
+            void openPlateSequences(plate).then((input) => useApp.setState({ plateSequencesDialog: input }));
+          } else if (action === 6) {
+            void selectPlate(plate).then(() => {
+              const name = useApp.getState().scene?.plates[plate]?.name ?? "";
+              useApp.setState({ plateNameDialog: { plate, name } });
+            });
+          } else if (action === 7) {
+            void selectPlate(plate);
+          } else if (action === 8) {
+            void openPlateGroupingDialog(plate);
+          }
         };
       }
       // A right click on an object selects it and, while no gizmo is open, shows the object menu at the
@@ -280,6 +309,22 @@ export function ViewportView({
   useEffect(() => {
     viewport?.setBedTexture(bedTexture);
   }, [viewport, bedTexture]);
+  useEffect(() => {
+    if (!viewport || !editable || !scene) {
+      viewport?.setPlateIcons(null);
+      return;
+    }
+    viewport.setPlateIcons({
+      shape: bedFromSettings(scene.settings ?? null),
+      origins: scene.plates.map(({ origin }) => origin ?? [0, 0]),
+      names: scene.plates.map(({ name }) => name ?? ""),
+      locked: scene.plates.map(({ locked }) => locked === true),
+      changed: scene.plates.map(({ bedType }) => bedType !== undefined && bedType !== "Default Plate"),
+      current: currentPlate,
+      dualBbl,
+      dark: theme === "dark",
+    });
+  }, [viewport, editable, scene, currentPlate, dualBbl, theme]);
   useEffect(() => {
     viewport?.setScene(
       drawn,
