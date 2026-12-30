@@ -35,9 +35,13 @@ pub(crate) fn loaded_catalog(json: &str) -> Result<Arc<LoadedCatalog>, SliceErro
 }
 
 impl LoadedCatalog {
-    /// The loaded collection of `kind`, which a selection copies before it adds project presets.
     pub(super) fn collection(&self, kind: ProfileKind) -> Result<&Collection, SliceError> {
-        let collections = match self.collections.get() {
+        Ok(&self.collections()?[kind as usize])
+    }
+
+    /// The loaded collections by `ProfileKind`, which a selection copies before it adds project presets.
+    pub(super) fn collections(&self) -> Result<&[Collection; 3], SliceError> {
+        Ok(match self.collections.get() {
             Some(collections) => collections,
             None => {
                 let loaded = [
@@ -47,8 +51,7 @@ impl LoadedCatalog {
                 ];
                 self.collections.get_or_init(|| loaded)
             }
-        };
-        Ok(&collections[kind as usize])
+        })
     }
 }
 
