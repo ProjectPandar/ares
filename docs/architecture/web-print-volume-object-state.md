@@ -22,11 +22,12 @@ true`) it also:
 - returns `Inside`, `Colliding`, `Outside` or `Below` from the accumulated
   inside/outside flags.
 
-The bed and extruder callbacks use the same `Vec3f` points and `Circlef`
+The bed and extruder callbacks use the same `Vec3f` points and one `Circlef`
 (center/radius unscaled in `f32`, radius with `SceneEpsilon` added in scaled
-coordinates). Extruder areas use `may_be_below_bed = false` and convex `true`;
-their rectangle path uses the `f32` bounding box from the `SceneEpsilon`-
-inflated double bounds, while a rectangle bed's bbox path stays double.
+coordinates), computed once per circle before the per-vertex closure. Extruder
+areas use `may_be_below_bed = false` and convex `true`; their rectangle path
+uses the `f32` bounding box from the `SceneEpsilon`-inflated double bounds,
+while a rectangle bed's bbox path stays double.
 
 ## Core boundary
 
@@ -50,4 +51,8 @@ the single `f32` implementation. All callers use it:
 
 `print_volume_object_state` tests a vertex exactly at `-SceneEpsilon` and a
 sinking tetrahedron whose edge crosses the bed plane outside Circle, Convex and
-Custom beds, and a circle extruder area that excludes the object.
+Custom beds, and a circle extruder area that excludes the object. The CLI
+comparison `print_volume_object_state_cli` runs both parity lanes for a round
+bed with three 3MFs (edge crossing outside the circle, vertex exactly at the
+limit, everything inside), comparing exit code and first message of Native and
+Ares.

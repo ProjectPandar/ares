@@ -37,22 +37,39 @@ flushing-volume warning. Upstream: OrcaSlicer 2.5.5 `GLCanvas3D.cpp:3780-3835,
   and warns when a used pair's block entry or a multiplier is zero. The notice
   links `Flushing Volume` to the existing flushing-volumes dialog.
 - `PartPlate::check_compatible_of_nozzle_and_filament` (`PartPlate.cpp:3890-3970`):
-  the filament preset aliases (text before `@`, trimmed) are compared against
-  `Print::get_incompatible_filaments_by_nozzle` (`Print.cpp:4692-4731`), which
-  reads `resources/info/nozzle_incompatibles.json` by nozzle diameter and
-  volume type. One matching volume type produces the singular/plural warning
-  line; several produce the combination list. The table is embedded at build
-  time from `OrcaSlicer/resources/info/nozzle_incompatibles.json`; the sparse
-  OrcaSlicer checkout includes `resources/info`.
+  the filament preset aliases (text before `@`, trimmed of spaces only) are
+  compared against `Print::get_incompatible_filaments_by_nozzle`
+  (`Print.cpp:4692-4731`), which looks up nozzle diameter and volume type in
+  the table of `resources/info/nozzle_incompatibles.json`. The table is Rust
+  data in `nozzle_incompatible.rs` with its source named; core does not read
+  `OrcaSlicer/`. One matching volume type produces the singular/plural warning
+  line; several produce the combination list. `nozzle_volume_type` and the
+  diameter read the typed full config directly, and the shared
+  `options/nozzle_types.rs::volume_name` supplies the volume-type name. An
+  `orca_parity` test compares the Rust table with
+  `OrcaSlicer/resources/info/nozzle_incompatibles.json`; the sparse OrcaSlicer
+  checkout includes `resources/info` for that test.
 - `Sidebar::update_mixed_filament_list` (`Plater.cpp:4346-4421`): with at
-  least two physical filaments and a mixed slot, integrity (missing components,
-  fewer than two components, or a component outside the physical slot count)
-  and type consistency (`FilamentMixer.cpp:493-518,584-613`) produce the error
+  least two physical filaments and a mixed slot, `check_mixed_filament_integrity`
+  (next to type consistency in `filament_mixer/mod.rs`) and type consistency
+  (`FilamentMixer.cpp:493-518,584-613`) produce the error
   `Mixed filament has invalid or mismatched components. Please re-edit affected entries.`
-  It blocks slicing through `AppliedPlate::blocking_error` like V8.
+  The notice appears for any broken mixed slot. Slicing is blocked only when
+  the current plate uses a broken slot (`Sidebar::has_broken_mixed_filament`):
+  instance 0 wholly on the plate, then the object's filament, the volumes'
+  filaments, colour painting facets and height-range extruder overrides, all
+  unexpanded. The plate-notice JSON carries both facts:
+  `mixedFilamentBroken` (text) and `mixedFilamentBrokenUsed` (boolean); only the
+  used flag blocks `AppliedPlate::blocking_error` and `liveValidationHasError`.
+- Physical filament types use the single rule from
+  `PrintConfig.cpp:10733-10810` in `options/filament_type.rs` (function of id,
+  type and support flag: `GFS00`/`GFS01`, then support `PLA`/`PA` remap to
+  `PLA-S`/`PA-S`), used by JSON display, archive filament info, slice-time mixed
+  checks and the live mixed-slot check.
 - All seven notices are window-only (`GLCanvas3D::_set_warning_notification`).
-  They are not produced on CLI or plain-file slicing; V8 and V13 are blocking
-  errors on the window slice route through `AppliedPlate::blocking_error`.
+  They are not produced on CLI or plain-file slicing; V8 and a used V13 are
+  blocking errors on the window slice route through
+  `AppliedPlate::blocking_error`.
 
 ## 2. Core and WASM boundary
 
@@ -71,11 +88,14 @@ Texts are built in core. The full config comes from the resolved `ProjectSetting
 (`resolved.views.full`, with edited presets and overrides); the project config
 overlays the raw project keys the original reads there (`filament_is_mixed`,
 `filament_mixed_components`, `flush_volumes_matrix`, `flush_multiplier`).
-Used plate filaments are `used_slots` (printable in-plate instances, feature and
-support selectors, current-plate custom G-code) expanded through the mixed-slot
-components. Objects on the plate are instances that are printable and inside
-the plate print volume (`contain_any_instance_totally` after the gate-before-
-resolve step).
+Used plate filaments are `PlateList::plate_extruders` (`get_extruders(true)`:
+objects wholly on the plate regardless of their printable switch, feature and
+support selectors, current-plate custom G-code, mixed slots expanded). Objects
+on the plate use `PlateList::contains_any_totally` (instance 0 wholly on the
+plate for the mixed-filament blocking check, any instance wholly on the plate
+for V12), so an unprintable instance still counts and an instance partly outside
+the plate does not. The selected plate's `PlateList` is built for the window
+validation from the full scene and resolved plate shape/origin.
 
 `validate_placement` calls `plate_notices::collect` once for the window routes
 that run live validation; CLI/plain-file routes have `placement_checks = false`
