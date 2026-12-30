@@ -66,3 +66,12 @@ Entry (`Plater.cpp:8603-8630, 12869-12899`) copies 3D camera and selection into 
 - Shared overlays in Assemble view: `_render_overlays` still calls labels, plate switcher/select-plate, canvas toolbar and paint toolbar (`GLCanvas3D.cpp:10263-10307`); whether each is visible/enabled in the Assemble window was not verified interactively and must be checked in the original window in Slice 2.
 - `MmSegmentation` is listed as selectable in Assemble view (`GLGizmosManager.cpp:98`); its exact Assemble-view behavior (paint toolbar/panel) was not traced beyond that list.
 - Assembly gizmo mutation path: `GLGizmoAssembly` subclasses `GLGizmoMeasure` and its window ends with `Done`/`reset_all_gizmos` (`GLGizmoAssembly.cpp:120-145`); the exact transform write and snapshot call sites in the inherited measure code were not exhaustively traced for Slice 4.
+
+## 2.5.5 window comparison (2026-12-31)
+
+Pictures in `~/ares-evidence/worker39/todo755/compare/`: original 2.5.5 (1366×900 screen, window 1200×850, project ir3-v2-multipart-three-parts-one-slot.3mf) and Ares (1200×850 viewport, same project).
+
+- Entry: the original shows the three parts in the centre with its top-level controls (Return, plate badge, gizmo icons, Explosion Ratio slider and Selection Mode combo at the bottom). Ares currently draws no parts for this fixture in the assemble view (blank canvas) and has no Explosion Ratio slider or section slider — **deferred/repair required**: assemble drawing for the IR3 multipart fixture and slice 2c/3 controls.
+- One part selected / several selected: original screenshots captured (`orig-part.png`, `orig-several.png`); Ares selection state works in the multi-selection fixture but the IR3 picture is blank, so the original-vs-Ares colour/position comparison is deferred to the drawing repair.
+- Explosion Ratio 2.00: original screenshot `orig-explosion.png` shows the spread parts; Ares has no explosion ratio control yet — deferred, slice 3.
+- Color Painting open: original screenshot `orig-painting.png`; Ares Color Painting panel exists in the assemble view but the IR3 canvas is blank — panel/colour comparison deferred with the drawing repair.
