@@ -64,7 +64,7 @@ pub(super) fn read_swapped_painted_geometry() -> ares_core::LoadedModelFile {
                 &text[start..first_end]
             )
             .into_bytes();
-            data.extend_from_slice(&text[end..].as_bytes());
+            data.extend_from_slice(&text.as_bytes()[end..]);
         }
         writer
             .start_file(file.name(), zip::write::SimpleFileOptions::default())
