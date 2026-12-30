@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { unzipSync } from "fflate";
@@ -91,7 +91,6 @@ for (const lane of ["official"] as const) {
     test.setTimeout(900_000);
     const probe = exportDrcProbeForLane(lane);
     test.skip(probe === null, `The ${lane} export-DRC probe was not provisioned`);
-    rmSync(artifacts, { recursive: true, force: true });
     mkdirSync(artifacts, { recursive: true });
     const results: unknown[] = [];
     for (const bits of bitsCases) {
@@ -126,7 +125,6 @@ for (const lane of ["official"] as const) {
     test.setTimeout(900_000);
     const probe = exportDrcProbeForLane(lane);
     test.skip(probe === null, `The ${lane} export-DRC probe was not provisioned`);
-    rmSync(artifacts, { recursive: true, force: true });
     mkdirSync(artifacts, { recursive: true });
     const results: unknown[] = [];
     for (const bits of bitsCases) {
