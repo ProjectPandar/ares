@@ -159,6 +159,34 @@ pub(crate) fn resolved_column_raw(config: &ConfigMap, slot: usize) -> PublishRes
     out
 }
 
+fn normalized_keys(
+    entry: &PublishedMaterialEntry,
+    resolved: &PublishResolvedColumn,
+    columns: &[usize],
+) -> Vec<String> {
+    let mut keys = Vec::with_capacity(entry.keys.len());
+    let mut seen = std::collections::BTreeSet::new();
+    for key in &entry.keys {
+        let base = publish_base_key(key);
+        let mut normalized = key.clone();
+        if crate::filament_options_with_variant().contains(&base) {
+            let supplied = publish_key_index(key);
+            if supplied.is_some_and(|column| !columns.contains(&column)) {
+                continue;
+            }
+            if supplied.is_none()
+                && let Some(column) = resolved.file_column
+            {
+                normalized = format!("{base}#{column}");
+            }
+        }
+        if seen.insert(normalized.clone()) {
+            keys.push(normalized);
+        }
+    }
+    keys
+}
+
 pub(crate) fn normalize_material_entries_raw(
     entries: &mut [PublishedMaterialEntry],
     uncompacted: &ConfigMap,
@@ -180,44 +208,22 @@ pub(crate) fn normalize_material_entries_raw(
         if columns.is_empty() {
             continue;
         }
-        if !resolved.exact {
-            let has_variant_key = entry.keys.iter().any(|key| {
-                let base = publish_base_key(key);
-                crate::filament_options_with_variant().contains(&base)
-            });
-            if has_variant_key
-                && let Some(column) = resolved.file_column
-                && let Some(used) = columns
-                    .iter()
-                    .find(|candidate| **candidate == column)
-                    .and_then(|_| Some(resolved.used_variant.as_str()))
-            {
-                notices.push(format!(
-                    "Slot {}: the printer needs the \"{}\" variant, which the filament does not define. Publishing the values printed with \"{}\".",
-                    entry.slot + 1,
-                    resolved.required_variant,
-                    used
-                ));
-            }
-        }
-        let mut keys = Vec::with_capacity(entry.keys.len());
-        let mut seen = std::collections::BTreeSet::new();
-        for key in &entry.keys {
+        let has_variant_key = entry.keys.iter().any(|key| {
             let base = publish_base_key(key);
-            let mut normalized = key.clone();
-            if crate::filament_options_with_variant().contains(&base) {
-                if let Some(column) = publish_key_index(key) {
-                    if !columns.contains(&column) {
-                        continue;
-                    }
-                } else if let Some(column) = resolved.file_column {
-                    normalized = format!("{base}#{column}");
-                }
-            }
-            if seen.insert(normalized.clone()) {
-                keys.push(normalized);
-            }
+            crate::filament_options_with_variant().contains(&base)
+        });
+        if !resolved.exact
+            && has_variant_key
+            && let Some(column) = resolved.file_column
+            && columns.contains(&column)
+        {
+            notices.push(format!(
+                "Slot {}: the printer needs the \"{}\" variant, which the filament does not define. Publishing the values printed with \"{}\".",
+                entry.slot + 1,
+                resolved.required_variant,
+                resolved.used_variant
+            ));
         }
-        entry.keys = keys;
+        entry.keys = normalized_keys(entry, &resolved, &columns);
     }
 }

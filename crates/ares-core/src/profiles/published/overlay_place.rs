@@ -24,17 +24,30 @@ pub(super) struct Placement {
     pub virtual_gaps: BTreeSet<usize>,
 }
 
-pub(super) fn place_materials(
-    selection: &PresetSelection,
-    receiver_printer: &ConfigMap,
-    published: &PublishedConfig,
-    slots: &mut Vec<String>,
-    filaments: &mut Vec<ConfigMap>,
-    project: &mut ConfigMap,
-    skipped: &mut Vec<String>,
-    replacements: &mut Vec<String>,
-    relocations: &mut BTreeMap<usize, usize>,
-) -> Option<Placement> {
+pub(super) struct PlacementInput<'a> {
+    pub selection: &'a PresetSelection,
+    pub receiver_printer: &'a ConfigMap,
+    pub published: &'a PublishedConfig,
+    pub slots: &'a mut Vec<String>,
+    pub filaments: &'a mut Vec<ConfigMap>,
+    pub project: &'a mut ConfigMap,
+    pub skipped: &'a mut Vec<String>,
+    pub replacements: &'a mut Vec<String>,
+    pub relocations: &'a mut BTreeMap<usize, usize>,
+}
+
+pub(super) fn place_materials(input: PlacementInput<'_>) -> Option<Placement> {
+    let PlacementInput {
+        selection,
+        receiver_printer,
+        published,
+        slots,
+        filaments,
+        project,
+        skipped,
+        replacements,
+        relocations,
+    } = input;
     let mut payload = raw_map(&published.config);
     let mut entries = published.material_keys.clone();
     let records = selection.filament.records.as_ref().clone();
@@ -111,8 +124,7 @@ pub(super) fn place_materials(
     }
     let mut placeholders = BTreeSet::new();
     let mut virtual_gaps = BTreeSet::new();
-    for entry_index in 0..entries.len() {
-        let entry = entries[entry_index].clone();
+    for (entry_index, entry) in entries.clone().into_iter().enumerate() {
         if entry.slot < 0 {
             continue;
         }
@@ -154,14 +166,15 @@ pub(super) fn place_materials(
         next_free_slot = dest + 1;
         if payload_mix {
             entries[entry_index].slot = dest as i32;
-            if dest != slot {
-                for key in mixed_arrays {
-                    move_cell(&mut payload, key, slot, dest);
-                }
-                relocations.insert(slot, dest);
-                replacements.push(format!("slot {slot} -> slot {dest}: mixed filament"));
-                any_mixed_relocated = true;
+            if dest == slot {
+                continue;
             }
+            for key in mixed_arrays {
+                move_cell(&mut payload, key, slot, dest);
+            }
+            relocations.insert(slot, dest);
+            replacements.push(format!("slot {slot} -> slot {dest}: mixed filament"));
+            any_mixed_relocated = true;
         } else {
             entries[entry_index].slot = dest as i32;
             placeholders.insert(dest);

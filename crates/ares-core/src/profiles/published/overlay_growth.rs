@@ -21,17 +21,18 @@ pub(super) fn move_cell(map: &mut ConfigMap, key: &str, from: usize, to: usize) 
     let Some(value) = map.get_mut(key) else {
         return;
     };
-    if let RawConfigValue::List(items) = value {
-        if from >= items.len() {
-            return;
-        }
-        if to >= items.len() {
-            items.resize(to + 1, RawConfigValue::Null);
-        }
-        items[to] = items[from].clone();
-        if let Some(empty) = default_cell(key) {
-            items[from] = empty;
-        }
+    let RawConfigValue::List(items) = value else {
+        return;
+    };
+    if from >= items.len() {
+        return;
+    }
+    if to >= items.len() {
+        items.resize(to + 1, RawConfigValue::Null);
+    }
+    items[to] = items[from].clone();
+    if let Some(empty) = default_cell(key) {
+        items[from] = empty;
     }
 }
 
@@ -57,10 +58,10 @@ fn grow_array(map: &mut ConfigMap, key: &str, count: usize, fill: RawConfigValue
     let Some(value) = map.get_mut(key) else {
         return;
     };
-    if let RawConfigValue::List(items) = value {
-        if items.len() < count {
-            items.resize(count, fill);
-        }
+    if let RawConfigValue::List(items) = value
+        && items.len() < count
+    {
+        items.resize(count, fill);
     }
 }
 
@@ -153,15 +154,14 @@ pub(super) fn grow_project(
                 break;
             }
         }
-        if seed.is_empty() {
-            if let Some(name) = slots.get(slot)
-                && let Some(record) = records.iter().find(|record| record.name == *name)
-            {
-                seed = strings(record.config.0.as_map(), "filament_colour")
-                    .into_iter()
-                    .next()
-                    .unwrap_or_default();
-            }
+        if seed.is_empty()
+            && let Some(name) = slots.get(slot)
+            && let Some(record) = records.iter().find(|record| record.name == *name)
+        {
+            seed = strings(record.config.0.as_map(), "filament_colour")
+                .into_iter()
+                .next()
+                .unwrap_or_default();
         }
         if seed.is_empty() {
             seed = "#F2754E".to_owned();

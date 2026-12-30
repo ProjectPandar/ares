@@ -154,23 +154,29 @@ pub fn resolve_published_extruder_slot(
     )
 }
 
-pub fn resolve_published_extruder_slot_with(
-    author: &crate::PublishedExtruderLayout,
-    author_index: usize,
-    receiver_printer: &ConfigOverrides,
-    receiver_project: &ConfigOverrides,
-    receiver_target: &ConfigOverrides,
-    id_key: &str,
-    variant_key: &str,
-) -> Option<usize> {
+pub struct PublishedSlotRequest<'a> {
+    pub author: &'a crate::PublishedExtruderLayout,
+    pub author_index: usize,
+    pub receiver_printer: &'a ConfigOverrides,
+    pub receiver_project: &'a ConfigOverrides,
+    pub receiver_target: &'a ConfigOverrides,
+    pub id_key: &'a str,
+    pub variant_key: &'a str,
+}
+
+pub fn resolve_published_extruder_slot_with(request: &PublishedSlotRequest<'_>) -> Option<usize> {
     layout::resolve_slot_with_raw(
-        author,
-        author_index,
-        &receiver_printer.raw_map(),
-        &receiver_project.raw_map(),
-        &receiver_target.raw_map(),
-        id_key,
-        variant_key,
+        request.author,
+        request.author_index,
+        &layout::SlotReceiver {
+            printer: &request.receiver_printer.raw_map(),
+            project: &request.receiver_project.raw_map(),
+            target: &request.receiver_target.raw_map(),
+        },
+        &layout::SlotKeys {
+            id: request.id_key,
+            variant: request.variant_key,
+        },
     )
 }
 

@@ -21,29 +21,29 @@ impl ConfigOverrides {
         map: std::collections::BTreeMap<String, RawConfigValue>,
     ) -> Result<Self, SliceError> {
         use super::OverrideEntry;
+        fn raw_token(value: &RawConfigValue) -> Option<String> {
+            match value {
+                RawConfigValue::Text(text) => Some(text.clone()),
+                RawConfigValue::Number(number) => Some(number.to_string()),
+                RawConfigValue::Flag(flag) => Some(u8::from(*flag).to_string()),
+                RawConfigValue::Null => Some("nil".to_owned()),
+                RawConfigValue::List(_) | RawConfigValue::Object(_) => None,
+            }
+        }
+        fn raw_entry(value: &RawConfigValue) -> Option<OverrideEntry> {
+            match value {
+                RawConfigValue::List(items) => items
+                    .iter()
+                    .map(raw_token)
+                    .collect::<Option<Vec<_>>>()
+                    .map(OverrideEntry::List),
+                other => raw_token(other).map(OverrideEntry::Text),
+            }
+        }
         let mut entries = std::collections::BTreeMap::new();
         for (key, value) in map {
-            let token = |value: &RawConfigValue| -> Option<String> {
-                match value {
-                    RawConfigValue::Text(text) => Some(text.clone()),
-                    RawConfigValue::Number(number) => Some(number.to_string()),
-                    RawConfigValue::Flag(flag) => Some(u8::from(*flag).to_string()),
-                    RawConfigValue::Null => Some("nil".to_owned()),
-                    RawConfigValue::List(_) | RawConfigValue::Object(_) => None,
-                }
-            };
-            let entry = match &value {
-                RawConfigValue::List(items) => {
-                    let tokens = items.iter().filter_map(token).collect::<Vec<_>>();
-                    if tokens.len() != items.len() {
-                        continue;
-                    }
-                    OverrideEntry::List(tokens)
-                }
-                other => match token(other) {
-                    Some(token) => OverrideEntry::Text(token),
-                    None => continue,
-                },
+            let Some(entry) = raw_entry(&value) else {
+                continue;
             };
             entries.insert(key, entry);
         }

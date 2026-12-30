@@ -276,10 +276,10 @@ pub fn normalize_filament_type(value: &str) -> String {
 
 pub(crate) fn make_publish_universal_raw(config: &mut ConfigMap) {
     for key in ["compatible_printers", "compatible_prints"] {
-        if let Some(value) = config.get_mut(key) {
-            if matches!(value, RawConfigValue::List(_) | RawConfigValue::Text(_)) {
-                *value = RawConfigValue::List(Vec::new());
-            }
+        if let Some(value) = config.get_mut(key)
+            && matches!(value, RawConfigValue::List(_) | RawConfigValue::Text(_))
+        {
+            *value = RawConfigValue::List(Vec::new());
         }
     }
     for key in [

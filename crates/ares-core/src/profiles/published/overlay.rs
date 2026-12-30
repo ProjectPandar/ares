@@ -85,11 +85,162 @@ pub(super) fn copy_key(target: &mut ConfigMap, key: &str, source: &ConfigMap) {
     }
 }
 
+pub(super) struct ReceiverMaps<'a> {
+    pub printer: &'a ConfigMap,
+    pub project: &'a ConfigMap,
+}
+
+struct IdentityContext<'a> {
+    layout: &'a crate::PublishedExtruderLayout,
+    receiver_printer: &'a ConfigMap,
+    receiver_project: &'a ConfigMap,
+    printer_pass: bool,
+}
+
+fn vector_len(target: &ConfigMap, base: &str) -> Option<usize> {
+    match target.get(base) {
+        Some(crate::project::raw_settings::RawConfigValue::List(items)) => Some(items.len()),
+        _ => None,
+    }
+}
+
+fn resolve_identity_slot(
+    context: &IdentityContext<'_>,
+    index: usize,
+    target: &ConfigMap,
+) -> Option<usize> {
+    let (id_key, variant_key) = if context.printer_pass {
+        ("printer_extruder_id", "printer_extruder_variant")
+    } else {
+        ("print_extruder_id", "print_extruder_variant")
+    };
+    resolve_slot_with_raw(
+        context.layout,
+        index,
+        &super::layout::SlotReceiver {
+            printer: context.receiver_printer,
+            project: context.receiver_project,
+            target,
+        },
+        &super::layout::SlotKeys {
+            id: id_key,
+            variant: variant_key,
+        },
+    )
+}
+
+struct VariantApply<'a, 'b> {
+    target: &'a mut ConfigMap,
+    payload: &'b ConfigMap,
+    base: &'b str,
+    index: usize,
+    dst_len: usize,
+    by_identity: bool,
+    identity: &'a IdentityContext<'a>,
+    collapsed: &'a mut BTreeSet<String>,
+}
+
+fn apply_variant_value(variant: VariantApply<'_, '_>) -> bool {
+    if variant.by_identity {
+        let Some(slot) = resolve_identity_slot(variant.identity, variant.index, variant.target)
+        else {
+            return false;
+        };
+        if slot >= variant.dst_len {
+            return false;
+        }
+        copy_element(
+            variant.target,
+            variant.base,
+            slot,
+            variant.payload,
+            variant.index,
+        );
+        return true;
+    }
+    if variant.dst_len == 1 {
+        if !variant.collapsed.insert(variant.base.to_owned()) {
+            return false;
+        }
+        copy_element(
+            variant.target,
+            variant.base,
+            0,
+            variant.payload,
+            variant.index,
+        );
+        return true;
+    }
+    if variant.index >= variant.dst_len {
+        return false;
+    }
+    copy_element(
+        variant.target,
+        variant.base,
+        variant.index,
+        variant.payload,
+        variant.index,
+    );
+    true
+}
+
+struct KeyPass<'a, 'b> {
+    payload: &'a ConfigMap,
+    collapsed: &'a mut BTreeSet<String>,
+    identity: &'a IdentityContext<'b>,
+    by_identity: bool,
+}
+
+fn apply_published_key(
+    target: &mut ConfigMap,
+    key: &str,
+    base: &str,
+    src_value: &crate::project::raw_settings::RawConfigValue,
+    pass: &mut KeyPass<'_, '_>,
+) -> bool {
+    if !is_vector_key(base) {
+        if key.contains('#') || !target.contains_key(base) {
+            return false;
+        }
+        copy_key(target, base, pass.payload);
+        return true;
+    }
+    let crate::project::raw_settings::RawConfigValue::List(src_items) = src_value else {
+        return false;
+    };
+    let Some(dst_len) = vector_len(target, base) else {
+        return false;
+    };
+    if key.len() > base.len() {
+        let Some(index) = publish_key_index(key) else {
+            return false;
+        };
+        if index >= src_items.len() {
+            return false;
+        }
+        let variant = VariantApply {
+            target,
+            payload: pass.payload,
+            base,
+            index,
+            dst_len,
+            by_identity: pass.by_identity,
+            identity: pass.identity,
+            collapsed: pass.collapsed,
+        };
+        return apply_variant_value(variant);
+    }
+    if src_items.len() != dst_len {
+        return false;
+    }
+    copy_key(target, base, pass.payload);
+    true
+}
+
 pub(super) fn apply_process_printer(
     process: &mut ConfigMap,
     printer: &mut ConfigMap,
-    receiver_printer: &ConfigMap,
-    receiver_project: &ConfigMap,
+    receiver: &ReceiverMaps<'_>,
     published: &crate::PublishedConfig,
     skipped: &mut Vec<String>,
 ) {
@@ -97,7 +248,7 @@ pub(super) fn apply_process_printer(
     let mut applied = BTreeSet::new();
     let mut contract_excluded = BTreeSet::new();
     let printer_keys = publishable_printer_keys();
-    let printer_count = raw_tokens(receiver_printer.get("nozzle_diameter"))
+    let printer_count = raw_tokens(receiver.printer.get("nozzle_diameter"))
         .len()
         .max(1);
 
@@ -107,14 +258,27 @@ pub(super) fn apply_process_printer(
         } else {
             None
         };
-        let mut collapsed = BTreeSet::new();
         let layout = if printer_pass {
             &published.printer_layout
         } else {
             &published.print_layout
         };
+        let identity = IdentityContext {
+            layout,
+            receiver_printer: receiver.printer,
+            receiver_project: receiver.project,
+            printer_pass,
+        };
         let by_identity = !layout.extruder_ids.is_empty() && (printer_pass || printer_count >= 2);
-        for key in &published.published_keys {
+        let keys = published.published_keys.clone();
+        let mut collapsed = BTreeSet::new();
+        let mut pass = KeyPass {
+            payload: &payload,
+            collapsed: &mut collapsed,
+            identity: &identity,
+            by_identity,
+        };
+        for key in &keys {
             if applied.contains(key) {
                 continue;
             }
@@ -122,102 +286,18 @@ pub(super) fn apply_process_printer(
             if is_structural_key(base) {
                 continue;
             }
-            if let Some(allowlist) = allowlist
-                && crate::options::PrinterOptionsBuilder::is_known_field(base)
-                && !allowlist.contains(&base)
-            {
+            let contract_excluded_key = allowlist.is_some_and(|allowlist| {
+                crate::options::PrinterOptionsBuilder::is_known_field(base)
+                    && !allowlist.contains(&base)
+            });
+            if contract_excluded_key {
                 contract_excluded.insert(base.to_owned());
                 continue;
             }
             let Some(src_value) = payload.get(base) else {
                 continue;
             };
-            if is_vector_key(base) {
-                if !target.get(base).is_some_and(|value| {
-                    matches!(value, crate::project::raw_settings::RawConfigValue::List(_))
-                }) {
-                    continue;
-                }
-                if key.len() > base.len() {
-                    let Some(index) = publish_key_index(key) else {
-                        continue;
-                    };
-                    let src_len = match src_value {
-                        crate::project::raw_settings::RawConfigValue::List(items) => items.len(),
-                        _ => continue,
-                    };
-                    if index >= src_len {
-                        continue;
-                    }
-                    let dst_len = target.get(base).map_or(0, |value| match value {
-                        crate::project::raw_settings::RawConfigValue::List(items) => items.len(),
-                        _ => 0,
-                    });
-                    if by_identity {
-                        let slot = if printer_pass {
-                            resolve_slot_with_raw(
-                                layout,
-                                index,
-                                receiver_printer,
-                                receiver_project,
-                                target,
-                                "printer_extruder_id",
-                                "printer_extruder_variant",
-                            )
-                        } else {
-                            resolve_slot_with_raw(
-                                layout,
-                                index,
-                                receiver_printer,
-                                receiver_project,
-                                target,
-                                "print_extruder_id",
-                                "print_extruder_variant",
-                            )
-                        };
-                        let Some(slot) = slot else { continue };
-                        if slot >= dst_len {
-                            continue;
-                        }
-                        copy_element(target, base, slot, &payload, index);
-                        applied.insert(key.clone());
-                        continue;
-                    }
-                    if dst_len == 1 {
-                        if !collapsed.insert(base.to_owned()) {
-                            continue;
-                        }
-                        copy_element(target, base, 0, &payload, index);
-                    } else {
-                        if index >= dst_len {
-                            continue;
-                        }
-                        copy_element(target, base, index, &payload, index);
-                    }
-                    applied.insert(key.clone());
-                } else {
-                    let src_len = match src_value {
-                        crate::project::raw_settings::RawConfigValue::List(items) => items.len(),
-                        _ => continue,
-                    };
-                    let dst_len = target.get(base).map_or(0, |value| match value {
-                        crate::project::raw_settings::RawConfigValue::List(items) => items.len(),
-                        _ => 0,
-                    });
-                    if src_len != dst_len {
-                        continue;
-                    }
-                    copy_key(target, base, &payload);
-                    applied.insert(key.clone());
-                }
-            } else {
-                if key.contains('#') {
-                    continue;
-                }
-                if !target.contains_key(base) {
-                    continue;
-                }
-                copy_key(target, base, &payload);
+            if apply_published_key(target, key, base, src_value, &mut pass) {
                 applied.insert(key.clone());
             }
         }
@@ -251,33 +331,30 @@ pub fn apply_published_overlay(
     apply_process_printer(
         &mut process,
         &mut printer,
-        &receiver_printer,
-        &receiver_project,
+        &ReceiverMaps {
+            printer: &receiver_printer,
+            project: &receiver_project,
+        },
         input.published,
         &mut skipped,
     );
     let mut slots = strings(&project, "filament_settings_id");
-    let mut filaments = input
-        .filaments
-        .iter()
-        .map(|value| raw_map(value))
-        .collect::<Vec<_>>();
+    let mut filaments = input.filaments.iter().map(raw_map).collect::<Vec<_>>();
     if filaments.len() < slots.len() {
         filaments.resize(slots.len(), ConfigMap::new());
     }
     filaments.truncate(slots.len());
-    super::overlay_materials::apply_materials(
-        input.selection,
-        &receiver_printer,
-        &receiver_project,
-        input.published,
-        &mut slots,
-        &mut filaments,
-        &mut project,
-        &mut skipped,
-        &mut material_replacements,
-        &mut mixed_slot_relocations,
-    );
+    super::overlay_materials::apply_materials(super::overlay_materials::MaterialInput {
+        selection: input.selection,
+        receiver_printer: &receiver_printer,
+        published: input.published,
+        slots: &mut slots,
+        filaments: &mut filaments,
+        project: &mut project,
+        skipped: &mut skipped,
+        replacements: &mut material_replacements,
+        relocations: &mut mixed_slot_relocations,
+    });
     let output_filaments = filaments
         .into_iter()
         .map(overrides_from_raw)

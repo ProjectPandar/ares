@@ -62,9 +62,9 @@ fn mask_slots(value: &mut RawConfigValue, key: &str, keep: &BTreeSet<usize>) {
         return;
     };
     if let RawConfigValue::List(items) = value {
-        for index in 0..items.len() {
+        for (index, slot) in items.iter_mut().enumerate() {
             if !keep.contains(&index) {
-                items[index] = item.clone();
+                *slot = item.clone();
             }
         }
     }
@@ -229,14 +229,12 @@ pub fn filter_published_config(
                     _ => 0,
                 }
             };
-            if layout_size > 0 {
-                let vector_len = match value {
-                    RawConfigValue::List(items) => items.len(),
-                    _ => 1,
-                };
-                if vector_len != layout_size {
-                    continue;
-                }
+            let vector_len = match value {
+                RawConfigValue::List(items) => items.len(),
+                _ => 1,
+            };
+            if layout_size > 0 && vector_len != layout_size {
+                continue;
             }
         }
         if needs_masking && material_masked.contains(&key) {

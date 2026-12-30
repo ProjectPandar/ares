@@ -39,15 +39,20 @@ fn generated_extruder_id(config: &ConfigMap, target_index: usize) -> i64 {
     0
 }
 
+pub(super) struct SlotKeys<'a> {
+    pub(super) id: &'a str,
+    pub(super) variant: &'a str,
+}
+
 fn index_for_extruder(
     target: &ConfigMap,
     extruder_id: i64,
-    id_key: &str,
     extruder_type: &str,
     nozzle: &str,
-    variant_key: &str,
+    keys: &SlotKeys<'_>,
 ) -> Option<usize> {
-    let variants = strings(target, variant_key);
+    let variants = strings(target, keys.variant);
+    let id_key = keys.id;
     let ids = if id_key.is_empty() {
         Vec::new()
     } else {
@@ -85,28 +90,35 @@ pub(crate) fn resolve_slot_raw(
     resolve_slot_with_raw(
         author,
         author_index,
-        receiver_printer,
-        receiver_project,
-        receiver_printer,
-        "printer_extruder_id",
-        "printer_extruder_variant",
+        &SlotReceiver {
+            printer: receiver_printer,
+            project: receiver_project,
+            target: receiver_printer,
+        },
+        &SlotKeys {
+            id: "printer_extruder_id",
+            variant: "printer_extruder_variant",
+        },
     )
 }
 
-pub fn resolve_slot_with_raw(
+pub(crate) struct SlotReceiver<'a> {
+    pub printer: &'a ConfigMap,
+    pub project: &'a ConfigMap,
+    pub target: &'a ConfigMap,
+}
+
+pub(crate) fn resolve_slot_with_raw(
     author: &PublishedExtruderLayout,
     author_index: usize,
-    receiver_printer: &ConfigMap,
-    receiver_project: &ConfigMap,
-    receiver_target: &ConfigMap,
-    id_key: &str,
-    variant_key: &str,
+    receiver: &SlotReceiver<'_>,
+    keys: &SlotKeys<'_>,
 ) -> Option<usize> {
     let author_extruder = *author.extruder_ids.get(author_index)? as i64;
     let author_variant = author.variants.get(author_index)?;
-    let nozzles = raw_tokens(receiver_printer.get("nozzle_diameter"));
-    let extruder_types = strings(receiver_printer, "extruder_type");
-    let volumes = strings(receiver_project, "nozzle_volume_type");
+    let nozzles = raw_tokens(receiver.printer.get("nozzle_diameter"));
+    let extruder_types = strings(receiver.printer, "extruder_type");
+    let volumes = strings(receiver.project, "nozzle_volume_type");
     if nozzles.is_empty()
         || extruder_types.is_empty()
         || volumes.is_empty()
@@ -128,11 +140,10 @@ pub fn resolve_slot_with_raw(
         return None;
     }
     index_for_extruder(
-        receiver_target,
+        receiver.target,
         author_extruder,
-        id_key,
         extruder_type,
         nozzle,
-        variant_key,
+        keys,
     )
 }

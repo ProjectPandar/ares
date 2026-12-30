@@ -87,14 +87,21 @@ pub(super) fn finalize_placeholder(
     mixed.insert(slot);
 }
 
+pub(super) struct SlotKeyContext<'a> {
+    pub payload: &'a ConfigMap,
+    pub skipped: &'a mut Vec<String>,
+    pub label: &'a str,
+}
+
 pub(super) fn apply_slot_keys(
     target: &mut ConfigMap,
     entry: &PublishedMaterialEntry,
     keys: &[String],
-    payload: &ConfigMap,
-    skipped: &mut Vec<String>,
-    label: &str,
+    context: &mut SlotKeyContext<'_>,
 ) -> bool {
+    let payload = context.payload;
+    let skipped = &mut *context.skipped;
+    let label = context.label;
     let mut applied = false;
     let target_snapshot = target.clone();
     let author_slot = entry.slot as usize;
