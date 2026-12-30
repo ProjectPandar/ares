@@ -1,20 +1,25 @@
 import type { SliceResult } from "@ares-slicer/wasm";
+import { projectStem } from "./fileNames";
 import { DEFAULT_PREVIEW, useApp } from "./store";
 
 /** `<project>_plate_<n>.gcode` of plate `index`, the current plate by default. */
 export function gcodeFileName(index = useApp.getState().currentPlate): string {
   const { file, scene } = useApp.getState();
-  const stem = file?.name.replace(/\.(3mf|stl|step|stp)$/i, "") ?? "plate";
+  const stem = projectStem(file?.name, "plate");
   return `${stem}_plate_${scene?.plates[index]?.id ?? 1}.gcode`;
 }
 
-export function download(bytes: Uint8Array<ArrayBuffer>, name: string, type = "text/x-gcode") {
-  const url = URL.createObjectURL(new Blob([bytes], { type }));
+export function downloadBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+export function download(bytes: Uint8Array<ArrayBuffer>, name: string, type = "text/x-gcode") {
+  downloadBlob(new Blob([bytes], { type }), name);
 }
 
 export function exportGcode() {

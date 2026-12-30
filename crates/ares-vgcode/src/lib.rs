@@ -30,7 +30,7 @@ pub use sequential_view::{
     ActualSpeedItem, ActualSpeedProfile, MarkerTime, SequentialView, ToolMarker,
 };
 pub use settings::Settings;
-pub use toolpaths_obj::{ToolpathsObj, export_toolpaths_obj};
+pub use toolpaths_obj::{EXPORT_CHUNK_SIZE, export_toolpaths_obj};
 pub use types::{
     AABox, Color, ColorRangeType, ColorWithAlpha, DEFAULT_TRAVELS_RADIUS_MM,
     DEFAULT_WIPES_RADIUS_MM, DUMMY_COLOR, DUMMY_COLOR_WITH_ALPHA, GCodeExtrusionRole, Interval,

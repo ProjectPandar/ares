@@ -197,7 +197,16 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
 
 export type ViewerRequest = Extract<
   WorkerRequest,
-  { kind: "viewRange" | "viewColors" | "prepareViewerTextures" | "movesSlider" | "movesHigher" | "exportToolpathsObj" }
+  {
+    kind:
+      | "canExportToolpaths"
+      | "viewRange"
+      | "viewColors"
+      | "prepareViewerTextures"
+      | "movesSlider"
+      | "movesHigher"
+      | "exportToolpathsObj";
+  }
 >;
 
 export interface WireMovesView extends Omit<MovesView, "colors"> {
@@ -205,8 +214,13 @@ export interface WireMovesView extends Omit<MovesView, "colors"> {
   colors?: Uint8Array<ArrayBuffer>;
 }
 
-export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] {
+export function handleViewer(
+  request: ViewerRequest,
+  onChunk?: (chunk: Uint8Array<ArrayBuffer>) => void,
+): [unknown, Transferable[]] {
   switch (request.kind) {
+    case "canExportToolpaths":
+      return [viewer?.canExportToolpaths() ?? false, []];
     case "viewRange": {
       if (!viewer) throw new Error("No toolpaths: slice a project first");
       viewerColorEpoch++;
@@ -243,11 +257,12 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
     }
     case "exportToolpathsObj": {
       if (!viewer) throw new Error("No toolpaths: slice a project first");
-      const value = viewer.exportToolpathsObj(request.filename) as {
-        bytes: Uint8Array<ArrayBuffer>;
-        names: [string, string];
+      if (!onChunk) throw new Error("exportToolpathsObj requires a chunk callback");
+      const value = viewer.exportToolpathsObj(request.filename, (chunk: Uint8Array) => onChunk(owned(chunk))) as {
+        names: string[];
+        size: number;
       };
-      return [value, [value.bytes.buffer]];
+      return [value, []];
     }
     case "movesHigher": {
       if (!viewer) throw new Error("No toolpaths: slice a project first");

@@ -355,13 +355,15 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
         throw new Error(errorMessage(error), { cause: error });
       }
     }
+    case "canExportToolpaths":
     case "viewRange":
     case "viewColors":
     case "prepareViewerTextures":
     case "movesSlider":
     case "movesHigher":
-    case "exportToolpathsObj":
       return handleViewer(request);
+    case "exportToolpathsObj":
+      return handleViewer(request, (chunk) => self.postMessage({ id: request.id, chunk }, [chunk.buffer]));
   }
 }
 

@@ -1,4 +1,5 @@
 import { download } from "./actions";
+import { projectStem } from "./fileNames";
 import { presetCatalog } from "./presetCatalog";
 import { overrideTokens, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
@@ -61,8 +62,7 @@ export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; 
           });
   }
   if (!stillOpen()) return undefined;
-  const stem = file!.name.replace(/\.(3mf|stl|step|stp)$/i, "").replace(/[/\\\0]/g, "_");
-  return { bytes, stem: stem || "Untitled" };
+  return { bytes, stem: projectStem(file!.name, "Untitled") };
 }
 
 /** Browser equivalent of Plater::save_project: both menu commands download the current scene. */

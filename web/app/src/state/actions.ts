@@ -2,7 +2,6 @@ import { SliceFailureError } from "@ares-slicer/wasm";
 import type { OptionValue, PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
 import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
-import { saveConfig } from "./persistence";
 import { presetCatalog } from "./presetCatalog";
 import {
   filamentPicksCommitted,
@@ -30,7 +29,8 @@ import { slicer } from "./slicer";
 import { recoverSession } from "./engineRecovery";
 import { decodeSettings } from "./typedSettings";
 import { setSliceResult } from "./gcodeExport";
-import { invalidatedSlices, type SlicedPlate, type Theme, useApp, type ViewMode } from "./store";
+import { invalidatedSlices, type SlicedPlate, useApp } from "./store";
+export { setMode, setTheme, showFieldError } from "./appearance";
 
 const configDefs = slicer.printConfigDef().then(({ options }) => {
   const defs = new Map(options.map((def) => [def.key, def]));
@@ -52,20 +52,6 @@ configDefs
     (error: Error) => useApp.setState({ engine: "error", engineError: error.message }),
   );
 
-export function setTheme(theme: Theme) {
-  saveConfig({ theme });
-  useApp.setState({ theme });
-}
-
-export function setMode(mode: ViewMode) {
-  saveConfig({ mode });
-  useApp.setState({ mode });
-}
-
-export function showFieldError(fieldError: { key: string; message: string } | null) {
-  useApp.setState({ fieldError });
-}
-
 let stlImports = 0;
 
 function dispatchModelFiles(files: File[]) {
@@ -85,7 +71,13 @@ function dispatchModelFiles(files: File[]) {
 export function importPathFiles(items: readonly { path: string; file: File }[]) {
   if (!items.length) return;
   if (!items.some(({ path }) => /\.(scad|zip)$/i.test(path))) return dispatchModelFiles(items.map((i) => i.file));
-  useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
+  useApp.setState({
+    loadingFile: true,
+    loadError: undefined,
+    loadWarning: undefined,
+    saveError: undefined,
+    exportError: undefined,
+  });
   void import("./scadImport")
     .then(({ resolveScadProjectInputs }) => resolveScadProjectInputs(items))
     .then(dispatchModelFiles, (error: Error) => useApp.setState({ loadingFile: false, loadError: error.message }));
@@ -100,7 +92,13 @@ export async function importFile(file: File, strategy = 30) {
     return;
   }
   const isCurrent = beginSessionImport();
-  useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
+  useApp.setState({
+    loadingFile: true,
+    loadError: undefined,
+    loadWarning: undefined,
+    saveError: undefined,
+    exportError: undefined,
+  });
   let pending: PlaterSession | null = null;
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -233,6 +231,7 @@ export async function newProject() {
     slice: { status: "idle" },
     loadError: undefined,
     saveError: undefined,
+    exportError: undefined,
     loadWarning: undefined,
   });
   void plater?.free();

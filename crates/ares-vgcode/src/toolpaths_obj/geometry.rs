@@ -62,7 +62,7 @@ impl V3 {
     }
 
     pub(super) fn dot(self, other: Self) -> f32 {
-        self.x * other.x + self.y * other.y + self.z * other.z
+        self.x * other.x + (self.y * other.y + self.z * other.z)
     }
 
     pub(super) fn cross(self, other: Self) -> Self {

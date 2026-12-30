@@ -394,6 +394,7 @@ export type WorkerRequest =
       visibleOptions: number;
       cachedColors?: boolean;
     }
+  | { id: number; kind: "canExportToolpaths" }
   | { id: number; kind: "exportToolpathsObj"; filename: string };
 
 export type { RequestBody, WorkerResponse } from "./workerMessages.js";

@@ -87,10 +87,16 @@ pub(super) fn push_g(out: &mut Vec<u8>, value: f32) {
     let text = std::str::from_utf8(&buffer.bytes[..buffer.len]).unwrap();
     let (mantissa, exponent) = text.split_once('e').unwrap();
     let exponent: i32 = exponent.parse().unwrap();
-    let mut digits: Vec<u8> = mantissa.bytes().filter(|byte| *byte != b'.').collect();
-    while digits.len() > 1 && digits.last() == Some(&b'0') {
-        digits.pop();
+    let mut digits = [0u8; 32];
+    let mut len = 0;
+    for byte in mantissa.bytes().filter(|byte| *byte != b'.') {
+        digits[len] = byte;
+        len += 1;
     }
+    while len > 1 && digits[len - 1] == b'0' {
+        len -= 1;
+    }
+    let digits = &digits[..len];
     if !(-4..6).contains(&exponent) {
         out.push(digits[0]);
         if digits.len() > 1 {
@@ -107,7 +113,7 @@ pub(super) fn push_g(out: &mut Vec<u8>, value: f32) {
     } else if exponent >= 0 {
         let point = exponent as usize + 1;
         if point >= digits.len() {
-            out.extend_from_slice(&digits);
+            out.extend_from_slice(digits);
             for _ in digits.len()..point {
                 out.push(b'0');
             }
@@ -121,6 +127,6 @@ pub(super) fn push_g(out: &mut Vec<u8>, value: f32) {
         for _ in 0..(-exponent - 1) {
             out.push(b'0');
         }
-        out.extend_from_slice(&digits);
+        out.extend_from_slice(digits);
     }
 }

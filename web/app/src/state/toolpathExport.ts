@@ -1,13 +1,17 @@
-import { download } from "./gcodeExport";
+import { projectStem } from "./fileNames";
+import { downloadBlob } from "./gcodeExport";
 import { slicer } from "./slicer";
 import { useApp } from "./store";
-
-const stem = (name: string) => name.replace(/\.(3mf|stl|step|stp)$/i, "").replace(/[/\\\0]/g, "_") || "Untitled";
 
 /** Proposed native name for `Plater::get_export_file(FT_OBJ)` (`cube.obj`). */
 export function toolpathsObjName(): string {
   const file = useApp.getState().file;
-  return `${stem(file?.name ?? "")}.obj`;
+  return `${projectStem(file?.name, "Untitled")}.obj`;
+}
+
+/** `GCodeViewer::can_export_toolpaths` over the engine's current visible range. */
+export function canExportToolpaths(): Promise<boolean> {
+  return slicer.canExportToolpaths();
 }
 
 /**
@@ -19,11 +23,16 @@ export async function exportToolpathsObj() {
   const { file, slice } = useApp.getState();
   if (!file || slice.status !== "done" || !slice.toolpaths) return;
   const name = toolpathsObjName();
+  useApp.setState({ exportError: undefined });
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
   try {
-    const result = await slicer.exportToolpathsObj(name);
-    if (result.bytes.length === 0) return;
-    download(result.bytes, `${name}.zip`, "application/zip");
+    const result = await slicer.exportToolpathsObj(name, (chunk) => chunks.push(chunk));
+    if (result.names.length === 0 || result.size === 0) throw new Error("No toolpaths in the preview.");
+    if (useApp.getState().file !== file) return;
+    const blob = new Blob(chunks, { type: "application/zip" });
+    chunks.length = 0;
+    downloadBlob(blob, `${name}.zip`);
   } catch (error) {
-    console.error(error);
+    if (useApp.getState().file === file) useApp.setState({ exportError: (error as Error).message });
   }
 }

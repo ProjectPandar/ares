@@ -158,6 +158,8 @@ export interface AppState {
   openingStlSession: boolean;
   loadError?: string;
   saveError?: string;
+  /** Why the last toolpath OBJ export failed. */
+  exportError?: string;
   /** The STL batch awaiting its multi-part answer; every import has its own id and dialog (Plater.cpp:10097-10102). */
   stlImport: { id: number; files: File[] } | null;
   /** The STEP file awaiting its tessellation parameters (`StepMeshDialog`, Plater.cpp:9817-9824). */

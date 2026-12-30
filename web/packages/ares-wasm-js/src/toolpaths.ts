@@ -369,8 +369,8 @@ export interface SliceResult {
   warnings: SlicingWarning[];
 }
 
-/** `AresSlicer.exportToolpathsObj` result: one stored ZIP of the OBJ and MTL and their file names. */
+/** `AresSlicer.exportToolpathsObj` result: streamed ZIP names and compressed byte size; empty when nothing is visible. */
 export interface ToolpathsObjFile {
-  bytes: Uint8Array<ArrayBuffer>;
-  names: [string, string];
+  names: readonly string[];
+  size: number;
 }
