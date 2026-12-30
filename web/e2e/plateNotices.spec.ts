@@ -31,7 +31,9 @@ async function setupSnapmaker(page: Page) {
 
 async function setupBambu(page: Page) {
   await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({
+    timeout: 30_000,
+  });
   await page.getByRole("button", { name: "Printer preset", exact: true }).click();
   await page.getByRole("option", { name: "Select/Remove printers (system presets)" }).click();
   const wizard = page.getByRole("dialog", { name: "Printer Selection" });
@@ -49,7 +51,7 @@ async function openProject(page: Page, path: string) {
 
 const twoTools = `${root}tests/parity/type2-tower-entry-z/j1-two-tools.3mf`;
 const twoExtruder = `${root}tests/parity/type1-compacted-exit/x1c-two-slots.3mf`;
-const snapmakerTwo = `${root}tests/parity/prime-tower-warning/two-extruder.3mf`;
+const mixedThree = `${root}tests/parity/mixed-filament-runtime/physical-control.3mf`;
 
 test("switching the second object to PLA clears the PLA/PETG warning", async ({ page }, info) => {
   test.setTimeout(300_000);
@@ -110,9 +112,9 @@ test("the zero flushing volume notice opens the flushing volumes dialog", async 
   await expect(dialog).toHaveCount(0);
 });
 
-test("a broken mixed filament shows the raw error and blocks slicing", async ({ page }, info) => {
+test("an unused broken mixed filament shows the raw error and still allows slicing", async ({ page }, info) => {
   test.setTimeout(300_000);
-  const project = patched(snapmakerTwo, info.outputPath("mixed-broken.3mf"), {
+  const project = patched(mixedThree, info.outputPath("mixed-broken.3mf"), {
     print_sequence: "by layer",
     enable_prime_tower: "0",
     filament_colour: ["#F2754E", "#0000FF", "#00FF00"],
@@ -120,9 +122,8 @@ test("a broken mixed filament shows the raw error and blocks slicing", async ({ 
     filament_is_mixed: ["0", "0", "1"],
     filament_mixed_components: ["", "", "1,3"],
     filament_mixed_sublayer_ratios: ["", "", "0.5,0.5"],
-    filament_settings_id: ["Snapmaker J1 PLA", "Snapmaker J1 PLA", "Snapmaker J1 PLA"],
   });
-  await setupSnapmaker(page);
+  await setupBambu(page);
   await openProject(page, project);
   const error = page.getByTestId("slice-warning").filter({ hasText: "Mixed filament has invalid" });
   await expect(error).toHaveCount(1);
