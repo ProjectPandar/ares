@@ -228,6 +228,14 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
                     }}
                   />
                 </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.recentModels}
+                    onChange={(event) => setPreference({ recentModels: event.target.checked })}
+                  />
+                  <span>Add STL/STEP files to recent files list</span>
+                </label>
               </section>
               <section className="preferences-group">
                 <h2>Preset</h2>
