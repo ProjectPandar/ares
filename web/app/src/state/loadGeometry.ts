@@ -338,6 +338,6 @@ export async function recoverModelBatch(
     state.currentPlate,
     { nameProject: true, nameFrom: files[0]?.name ?? "" },
     false,
-    { decisions, stepOptions, multi: choices },
+    { decisions, stepOptions, multi: { yes: choices.asMultipart, autoDrop: choices.autoDrop } },
   );
 }

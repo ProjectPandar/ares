@@ -374,20 +374,20 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerTakeSnapshot":
     case "platerLoadSnapshot":
     case "platerDropSnapshots":
+    case "platerScene":
+    case "platerLayOnFacePlanes":
+    case "platerInvalidValues":
+    case "platerArrangeSettings":
+      return handlePlaterQueries(request, sessions);
     case "platerApplyConfigChange":
       return [
-        session(request.sessionId).applyConfigChange(
+        await session(request.sessionId).applyConfigChange(
           catalogHandleFor(request.catalog, catalogs),
           request.selection,
           request.options,
         ),
         [],
       ];
-    case "platerScene":
-    case "platerLayOnFacePlanes":
-    case "platerInvalidValues":
-    case "platerArrangeSettings":
-      return handlePlaterQueries(request, sessions);
     case "platerPlateTicks":
       return plateTicksResult(request, sessions, catalogs);
     case "platerBrimEars":

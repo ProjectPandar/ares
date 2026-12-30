@@ -117,7 +117,7 @@ export type ModelFile =
       name: string;
       files: StlFile[];
       choices: StlImportOptions;
-      decisions?: ModelFileDecisions[];
+      decisions?: (ModelFileDecisions | undefined)[];
       stepOptions?: (CadImportOptions | undefined)[];
     }
   | { kind: "step"; name: string; bytes: Uint8Array; options: CadImportOptions };
