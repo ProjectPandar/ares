@@ -250,6 +250,7 @@ impl PlaterSession {
         };
         let offset = plane_box_offset(n, box3, ratio);
         let plane = ClippingPlane::new(n, offset)?;
+        let limiting = ClippingPlane::new([0.0, 0.0, 1.0], 0.001)?;
         let mut out = vec![offset as f32];
         let mut new_cuts = BTreeMap::new();
         let mut key = SectionKey {
@@ -286,7 +287,7 @@ impl PlaterSession {
                 v.mesh.triangles(),
                 rows,
                 plane,
-                None,
+                Some(limiting),
                 true,
             )?;
             let mut positions = Vec::new();
