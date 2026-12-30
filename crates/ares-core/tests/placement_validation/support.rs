@@ -240,8 +240,8 @@ pub fn idex_second_below_bed() -> Vec<u8> {
             let text = String::from_utf8(bytes).unwrap();
             return text
                 .replace(
-                    "transform=\"1 0 0 0 1 0 0 0 1 174 263 0\"",
-                    "transform=\"1 0 0 0 1 0 0 0 1 174 263 -2.00005\"",
+                    "transform=\"1 0 0 0 1 0 0 0 1 174 263 0\" printable=\"1\" auto_drop=\"1\"",
+                    "transform=\"1 0 0 0 1 0 0 0 1 174 263 -2.00005\" printable=\"1\" auto_drop=\"0\"",
                 )
                 .into_bytes();
         }
