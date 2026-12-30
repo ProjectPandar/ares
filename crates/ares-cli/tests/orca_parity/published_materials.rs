@@ -126,7 +126,7 @@ fn published_overlay_slots_capacity_and_mixed_move_match_source() {
         metadata(
             json!([]),
             beyond_nozzles,
-            "filament_colour = #111111,#222222\n",
+            "filament_colour = #111111;#222222\n",
             None,
         ),
     );
@@ -162,7 +162,7 @@ fn published_overlay_slots_capacity_and_mixed_move_match_source() {
         metadata(
             json!([]),
             mixed,
-            "filament_is_mixed = 0,1\nfilament_mixed_components = ,1,2\nfilament_colour = #FF0000,#00FF00,#333333\n",
+            "filament_is_mixed = 0,1\nfilament_mixed_components = ;\"1,2\";\nfilament_colour = #FF0000;#00FF00;#333333\n",
             None,
         ),
     );
@@ -182,7 +182,7 @@ fn published_overlay_slots_capacity_and_mixed_move_match_source() {
             json!(many),
             &format!(
                 "filament_colour = {}\n",
-                colours.drain(..).collect::<Vec<_>>().join(",")
+                colours.drain(..).collect::<Vec<_>>().join(";")
             ),
             None,
         ),

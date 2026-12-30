@@ -19,7 +19,7 @@ fn published_overlay_scalar_vectors_and_refusals_match_source() {
                 "retraction_length"
             ]),
             json!([]),
-            "layer_height = 0.28\nwiping_volumes_extruders = 140,150\npost_process = script-a,script-b\nprint_settings_id = file process\nmachine_start_gcode = G28 ; from file\nretraction_length = 1.4\n",
+            "layer_height = 0.28\nwiping_volumes_extruders = 140,150\npost_process = \"script-a\";\"script-b\"\nprint_settings_id = file process\nmachine_start_gcode = G28 ; from file\nretraction_length = 1.4\n",
             None,
         ),
     );
