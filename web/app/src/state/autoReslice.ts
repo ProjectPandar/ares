@@ -89,12 +89,6 @@ export function autoResliceAfterSliceStopped() {
   scheduleAutoReslice(previewShown);
 }
 
-export function resetAutoReslice() {
-  clearTimer();
-  queued = false;
-  afterCancel = false;
-}
-
 /** Watches the slicing config inputs and the preview route; mounted once in Shell. */
 export function useAutoReslice(preview: boolean) {
   const presetSelection = useApp((state) => state.presetSelection);
