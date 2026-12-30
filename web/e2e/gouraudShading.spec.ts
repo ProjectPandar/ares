@@ -121,3 +121,74 @@ test("a modifier draws with its transparent colour over the background", async (
   const intensity = 0.3 + 0.48 * 0.7624929 + 0.18 * 0.6985074 + 0.075 * 0.7624929 ** 20;
   await expectBlend(page, face, backdrop, [intensity, intensity, 0.075 * 0.7624929 ** 20], 0.6, "modifier");
 });
+
+test("a selected part has the 3 px silhouette in its lit fill colour", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  await importAppFixture(page, "one-cube.3mf", fixture("one-cube.3mf"));
+  await setView(page, "Top");
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect.poll(() => page.getByText("Object operations", { exact: true }).isVisible()).toBe(true);
+  const top = [110, 110, 9.9] as const;
+  await expectPixel(page, top, [199, 166, 156], "selected face");
+  const [cx, cy] = await project(page, top);
+  const corner = await canvas(page).evaluate(
+    (node, point) => {
+      const source = node as HTMLCanvasElement;
+      const rect = source.getBoundingClientRect();
+      const copy = document.createElement("canvas");
+      copy.width = source.width;
+      copy.height = source.height;
+      const context = copy.getContext("2d")!;
+      context.drawImage(source, 0, 0);
+      const sx = source.width / rect.width;
+      const sy = source.height / rect.height;
+      const x = Math.round(point[0] * sx);
+      const y = Math.round(point[1] * sy);
+      const data = context.getImageData(x - 16, y - 16, 32, 32).data;
+      let whites = 0;
+      for (let i = 0; i < data.length; i += 4)
+        if (data[i] === 255 && data[i + 1] === 255 && data[i + 2] === 255) whites++;
+      return { whites, sample: [data[(16 * 32 + 16) * 4], data[(16 * 32 + 16) * 4 + 1], data[(16 * 32 + 16) * 4 + 2]] };
+    },
+    [cx, cy],
+  );
+  expect(Math.max(...corner.sample.map((value, axis) => Math.abs(value - [199, 166, 156][axis])))).toBeLessThanOrEqual(
+    2,
+  );
+  expect(corner.whites, "white silhouette pixels around the selected face").toBeGreaterThan(30);
+});
+
+test("fragments of a part outside the bed are darkened", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  await importAppFixture(page, "outside-cube.3mf", fixture("outside-cube.3mf"));
+  await setView(page, "Top");
+  // Cube x 212..222 on a 0..220 bed: inside face normal, outside fragments rgb * 2/3.
+  await expectPixel(page, [214, 110, 10], [192, 93, 62], "inside bed");
+  await expectPixel(page, [221, 110, 10], [128, 62, 41], "outside bed");
+});
+
+test("the overhang highlight is in the gouraud shader", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  await importAppFixture(page, "overhang-cube.3mf", fixture("overhang-cube.3mf"));
+  await setView(page, "Bottom");
+  await page.getByTestId("object-list").getByRole("treeitem").nth(1).click();
+  await page
+    .getByRole("toolbar", { name: "Gizmos" })
+    .getByRole("button", { name: "Support Painting", exact: true })
+    .click();
+  const panel = page.getByRole("region", { name: "Support Painting", exact: true });
+  await expect(panel).toBeVisible();
+  await panel.getByLabel(/Highlight overhangs/).evaluate((element) => {
+    const field = element as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "30");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  const face = [110, 110, -0.3] as const;
+  // Selected brightened base (0.983,0.822,0.772); normal_z=-1 < -cos(30): base*0.5 + LightRed(0.78,0,0)*0.5;
+  // bottom eye normal +Z -> intensity .7917279; the opaque pass ignores alpha 0.8.
+  await expectPixel(page, face, [178, 83, 78], "overhang");
+});
