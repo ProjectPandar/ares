@@ -86,8 +86,8 @@ async function slicePlate(page: Page, id: number, work: string) {
   await action(page, "Slice plate").click();
   await expect(status(page)).toContainText("Slice complete", { timeout: 240_000 });
   const [download] = await Promise.all([page.waitForEvent("download"), action(page, "Export G-code file").click()]);
-  expect(download.suggestedFilename()).toBe(`grouping_plate_${id}.gcode`);
-  const capture = `${work}grouping_plate_${id}.gcode`;
+  expect(download.suggestedFilename()).toMatch(/^grouping_[A-Z]+_.*\.gcode$/);
+  const capture = `${work}${download.suggestedFilename()}`;
   await download.saveAs(capture);
   const gcode = readFileSync(capture, "utf8").split("\n");
   return { capture, map: gcode.find((line) => line.startsWith("; filament_map = ")) };

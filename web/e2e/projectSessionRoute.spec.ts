@@ -242,7 +242,7 @@ test("a saved project whose prime tower has no body slices with the GUI's retain
   });
   await expect(exportButton).toBeEnabled();
   const [download] = await Promise.all([page.waitForEvent("download"), exportButton.click()]);
-  expect(download.suggestedFilename()).toBe("saved_plate_1.gcode");
+  expect(download.suggestedFilename()).toMatch(/^saved_[A-Z]+_.*\.gcode$/);
   await page.getByRole("button", { name: "Output options" }).click();
   await page.getByRole("menuitemradio", { name: "Print plate" }).click();
   await expect(page.getByRole("navigation").getByRole("button", { name: "Print plate", exact: true })).toBeDisabled();

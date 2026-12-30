@@ -33,15 +33,16 @@ async function canvasPlates(page: Page) {
   return { origins: probe.origins.map((origin) => origin.map((value) => value + 0)), current: probe.current };
 }
 
-async function slice(page: Page, name: string) {
+async function slice(page: Page) {
   await action(page, "Slice plate").click();
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
-  return exportCurrent(page, name);
+  return exportCurrent(page);
 }
 
-async function exportCurrent(page: Page, name: string) {
+async function exportCurrent(page: Page) {
   const [download] = await Promise.all([page.waitForEvent("download"), action(page, "Export G-code file").click()]);
-  expect(download.suggestedFilename()).toBe(name);
+  const name = download.suggestedFilename();
+  expect(name).toMatch(/^two-plates_[A-Z]+_\d+m\d+s\.gcode$/);
   await download.saveAs(`${artifacts}${name}`);
   return readFileSync(`${artifacts}${name}`, "utf8");
 }
@@ -84,7 +85,7 @@ test("plates render on the grid, slice one at a time or all, and follow add and 
   await page.screenshot({ path: `${artifacts}plates.png` });
 
   // "Slice plate" slices the current plate; selecting plate 2 makes it current.
-  const plate1 = await slice(page, "two-plates_plate_1.gcode");
+  const plate1 = await slice(page);
   compare("plate 1", plate1, project, 1);
   await page.getByRole("link", { name: "Prepare" }).click();
   await selectPlateRow(page, 2);
@@ -105,7 +106,7 @@ test("plates render on the grid, slice one at a time or all, and follow add and 
   await expect(thumb(page, 1)).not.toContainText("Not sliced");
   await expect(thumb(page, 1).locator("img")).toHaveAttribute("src", /^data:image\/png;base64,/);
   await page.screenshot({ path: `${artifacts}preview-plate-2-unsliced.png` });
-  const plate2 = await slice(page, "two-plates_plate_2.gcode");
+  const plate2 = await slice(page);
   await expect(page.getByTestId("slice-plate")).toHaveText("2");
   await expect(thumb(page, 2)).not.toContainText("Not sliced");
   compare("plate 2", plate2, project, 2);
@@ -137,10 +138,12 @@ test("plates render on the grid, slice one at a time or all, and follow add and 
   await page.getByRole("menuitemradio", { name: "Export all" }).click();
   expect(downloads).toEqual([]);
   await action(page, "Export all").click();
-  await expect.poll(() => downloads.sort()).toEqual(["two-plates_plate_1.gcode", "two-plates_plate_2.gcode"]);
+  await expect.poll(() => downloads.length).toBe(2);
+  expect(downloads.every((name) => /^two-plates_[A-Z]+_\d+m\d+s\.gcode$/.test(name))).toBe(true);
+  expect(new Set(downloads).size).toBe(2);
   await action(page, "Output options").click();
   await page.getByRole("menuitemradio", { name: "Export G-code file" }).click();
-  expect(await exportCurrent(page, "two-plates_plate_2.gcode")).toBe(plate2);
+  expect(await exportCurrent(page)).toBe(plate2);
 
   // Three added plates make 5: the grid grows to 3 columns (compute_colum_count) and the new
   // plate is current. Deleting plate 1 moves plate 2 and its object up to plate 1's origin, and
@@ -184,7 +187,7 @@ test("plates render on the grid, slice one at a time or all, and follow add and 
   await expect(action(page, "Slice all")).toBeVisible();
   await action(page, "Slicing options").click();
   await page.getByRole("menuitemradio", { name: "Slice plate", exact: true }).click();
-  const moved = await slice(page, "two-plates_plate_1.gcode");
+  const moved = await slice(page);
   const oracle = `${artifacts}after-delete.3mf`;
   writeFileSync(
     oracle,

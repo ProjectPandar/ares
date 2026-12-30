@@ -289,7 +289,7 @@ test("saved project and exported G-code names drop the new endings", async ({ pa
     page.waitForEvent("download"),
     page.getByRole("navigation").getByRole("button", { name: "Export G-code file", exact: true }).click(),
   ]);
-  expect(gcode.suggestedFilename()).toBe("my.model_plate_1.gcode");
+  expect(gcode.suggestedFilename()).toMatch(/^my\.model_[A-Z]+_.*\.gcode$/);
 });
 
 test("damaged, empty and unknown files report the original errors and leave the plate empty", async ({ page }) => {

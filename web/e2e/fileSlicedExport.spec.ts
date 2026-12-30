@@ -64,9 +64,11 @@ test("window sliced-file export reuses the ready plate slice for current and all
     page.getByRole("button", { name: "Export G-code file", exact: true }).click(),
   ]);
   const gcodeBytes = await downloadBytes(gcode);
+  expect(gcode.suggestedFilename()).toMatch(/^one-part_[A-Z]+_[\d.]+g_\d+m\d+s\.gcode$/);
+  const slicedName = gcode.suggestedFilename().replace(/\.gcode$/, ".gcode.3mf");
 
   const current = await pickExport(page, "Export plate sliced file...");
-  expect(current.suggestedFilename()).toBe("one-part_plate_1.gcode.3mf");
+  expect(current.suggestedFilename()).toBe(slicedName);
   const currentBytes = await downloadBytes(current);
   const members = unzipSync(currentBytes);
   const order = Object.keys(members);
@@ -99,7 +101,7 @@ test("window sliced-file export reuses the ready plate slice for current and all
   expect(modelSettings).not.toContain("<model_instance>");
 
   const all = await pickExport(page, "Export all plate sliced file...");
-  expect(all.suggestedFilename()).toBe("one-part.gcode.3mf");
+  expect(all.suggestedFilename()).toBe(slicedName);
   const allMembers = unzipSync(await downloadBytes(all));
   expect(Buffer.from(allMembers["Metadata/plate_1.gcode"]!).equals(gcodeBytes)).toBe(true);
   expect(
