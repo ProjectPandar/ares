@@ -16,9 +16,37 @@ test("plate menu offers Arrange, Lock and Delete Plate in the source order", asy
   await tree.getByRole("treeitem", { name: /^Plate 2\b/ }).click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Plate menu" });
   await expect(menu).toBeVisible();
-  for (const name of ["Arrange", "Lock", "Delete Plate"]) {
-    await expect(menu.getByRole("menuitem", { name, exact: true })).toBeVisible();
-  }
+  const names = await menu
+    .getByRole("menuitem")
+    .evaluateAll((items) =>
+      items.map((item) => (item.querySelector(".menu-label")?.textContent ?? item.textContent ?? "").trim()),
+    );
+  expect(names).toEqual([
+    "Select All",
+    "Select All Plates",
+    "Delete All",
+    "Arrange",
+    "Auto Rotate",
+    "Order By",
+    "Modify",
+    "Edit Plate Name",
+    "Lock",
+    "Delete Plate",
+    "Add Primitive",
+    "Add Models",
+  ]);
+  const lock = menu.getByRole("menuitem", { name: "Lock", exact: true });
+  await expect(lock).not.toHaveAttribute("title", /./);
+  await expect(menu.getByRole("menuitem", { name: "Delete Plate", exact: true })).toHaveAttribute(
+    "title",
+    "Remove the selected plate",
+  );
+  await menu.getByRole("menuitem", { name: "Modify", exact: true }).click();
+  await expect(page.getByRole("menu", { name: "Modify" }).getByRole("menuitem")).toHaveText([
+    "Fix All",
+    "Fix All Plates",
+  ]);
+  await page.keyboard.press("Escape");
   await menu.getByRole("menuitem", { name: "Lock", exact: true }).click();
   await expect(
     tree.getByRole("treeitem", { name: /^Plate 2\b/ }).getByRole("button", { name: "Lock plate 2" }),
