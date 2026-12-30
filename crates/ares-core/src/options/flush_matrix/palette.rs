@@ -44,8 +44,7 @@ pub(super) fn palette_base(
             0
         }
     });
-    let cli_palette_only = raw.cli_palette_only();
-    let has_palette = raw.contains_key("filament_colour") && !cli_palette_only;
+    let has_palette = raw.contains_key("filament_colour");
     let palette = load_palette(raw)?;
     let grown = raw.palette_grown()
         || (filament_count > 0 && (!has_palette || palette.0.len() < filament_count));

@@ -245,10 +245,6 @@ pub(crate) fn instance_convex_hull_bbox(
                     f64::from(vertex[2]),
                 )));
             }
-        } else {
-            for vertex in volume.mesh().vertices() {
-                add(matrix.transform_point(*vertex));
-            }
         }
     }
     bounds
