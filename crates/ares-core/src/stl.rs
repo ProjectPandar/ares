@@ -5,7 +5,6 @@ use crate::{InputFormat, Model, Point3, SliceError, Triangle};
 use repair::{Facet, ReadStats};
 
 pub(crate) struct LoadedStl {
-    pub(crate) model: Model,
     pub(crate) vertices: Vec<[f32; 3]>,
     pub(crate) triangles: Vec<[u32; 3]>,
     pub(crate) volume: f32,
@@ -16,6 +15,24 @@ impl LoadedStl {
         self.vertices
             .iter()
             .any(|point| point.iter().any(|coordinate| !coordinate.is_finite()))
+    }
+
+    pub(crate) fn is_splittable(&self) -> bool {
+        crate::mesh_slicer::has_second_patch(&self.triangles)
+    }
+
+    pub(crate) fn into_model(self) -> Model {
+        let triangles = self
+            .triangles
+            .iter()
+            .map(|face| {
+                Triangle::new(face.map(|index| {
+                    let point = self.vertices[index as usize];
+                    Point3::new(point[0], point[1], point[2])
+                }))
+            })
+            .collect();
+        Model::new(InputFormat::Stl, triangles)
     }
 }
 
@@ -38,18 +55,7 @@ pub(crate) fn load_oltp(input: &[u8]) -> Result<LoadedStl, SliceError> {
 fn load_with_header(input: &[u8], header_len: usize) -> Result<LoadedStl, SliceError> {
     let (facets, stats) = parse(input, header_len)?;
     let repaired = repair::into_mesh(facets, stats)?;
-    let triangles = repaired
-        .triangles
-        .iter()
-        .map(|face| {
-            Triangle::new(face.map(|index| {
-                let point = repaired.vertices[index as usize];
-                Point3::new(point[0], point[1], point[2])
-            }))
-        })
-        .collect();
     Ok(LoadedStl {
-        model: Model::new(InputFormat::Stl, triangles),
         vertices: repaired.vertices,
         triangles: repaired.triangles,
         volume: repaired.volume,

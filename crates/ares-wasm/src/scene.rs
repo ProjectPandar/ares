@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 
 use ares_core::{
-    FilamentOptions, Model, PrinterOptions, ProcessOptions, Project, ProjectInstance,
-    ProjectObject, ProjectRuntimeOptions, ProjectVolumeType, SliceError, Transform3d,
+    FilamentOptions, PrinterOptions, ProcessOptions, Project, ProjectInstance, ProjectObject,
+    ProjectRuntimeOptions, ProjectVolumeType, SliceError, Transform3d,
 };
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
@@ -160,7 +160,7 @@ pub fn scene_from_bytes(input: &[u8]) -> Result<SceneData, SliceError> {
                 .map(|project| cad_scene(&project, "step"))
         }
         ares_core::InputFormat::Stl | ares_core::InputFormat::Unknown => {
-            ares_core::load_model(input).map(|model| model_scene(&model))
+            ares_core::load_indexed_stl(input).map(|stl| stl_scene(&stl))
         }
     }
 }
@@ -312,14 +312,10 @@ pub(crate) fn instance_identity(instance: &ProjectInstance) -> [u32; 3] {
     ]
 }
 
-fn model_scene(model: &Model) -> SceneData {
-    let positions = model
-        .triangles()
-        .iter()
-        .flat_map(|triangle| triangle.vertices().iter())
-        .flat_map(|vertex| [vertex.x, vertex.y, vertex.z])
-        .collect::<Vec<_>>();
-    let vertex_count = positions.len() / 3;
+fn stl_scene(stl: &ares_core::IndexedStl) -> SceneData {
+    let positions = stl.vertices.iter().flatten().copied().collect::<Vec<_>>();
+    let indices = stl.triangles.iter().flatten().copied().collect::<Vec<_>>();
+    let vertex_count = stl.vertices.len();
     let identity = column_major(Transform3d::IDENTITY);
     let metadata = SceneMetadata {
         format: "stl",
@@ -344,8 +340,8 @@ fn model_scene(model: &Model) -> SceneData {
                 vertex_offset: 0,
                 vertex_count,
                 index_offset: 0,
-                index_count: vertex_count,
-                splittable: model.is_splittable(),
+                index_count: indices.len(),
+                splittable: stl.splittable,
             }],
             instances: vec![SceneInstance {
                 id: [1, 0, 0],
@@ -364,7 +360,7 @@ fn model_scene(model: &Model) -> SceneData {
     SceneData {
         metadata,
         positions,
-        indices: (0..vertex_count as u32).collect(),
+        indices,
     }
 }
 

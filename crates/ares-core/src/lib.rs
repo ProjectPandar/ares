@@ -280,8 +280,26 @@ pub fn load_model(input: impl AsRef<[u8]>) -> Result<Model, SliceError> {
     }
     match InputFormat::detect(bytes) {
         InputFormat::Step => step::load_step_model(bytes, CadImportOptions::default()),
-        _ => load_stl_model(bytes).map(|loaded| loaded.model),
+        _ => load_stl_model(bytes).map(stl::LoadedStl::into_model),
     }
+}
+
+/// Indexed STL mesh as repaired by the admesh port, before any triangle-soup
+/// conversion for [`load_model`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct IndexedStl {
+    pub vertices: Vec<[f32; 3]>,
+    pub triangles: Vec<[u32; 3]>,
+    pub splittable: bool,
+}
+
+pub fn load_indexed_stl(input: impl AsRef<[u8]>) -> Result<IndexedStl, SliceError> {
+    let loaded = load_stl_model(input.as_ref())?;
+    Ok(IndexedStl {
+        splittable: loaded.is_splittable(),
+        vertices: loaded.vertices,
+        triangles: loaded.triangles,
+    })
 }
 
 fn load_stl_model(input: &[u8]) -> Result<stl::LoadedStl, SliceError> {
