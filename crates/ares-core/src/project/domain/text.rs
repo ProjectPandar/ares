@@ -1,6 +1,7 @@
 //! Text emboss volume lifecycle in the model (`EmbossJob.cpp:294-415,1063-1200`,
-//! `Model.cpp:1389-1413,1470-1495,2806-2827`).
+//! `Model.cpp:1389-1413,1470-1495,1909-1932,2141-2158,2806-2827`).
 
+use crate::OrcaInt;
 use crate::SliceError;
 use crate::options::{ObjectOptionOverrides, RegionOptionOverrides};
 
@@ -9,6 +10,25 @@ use super::{
     Project, ProjectInstance, ProjectMesh, ProjectModel, ProjectObject, ProjectVolume,
     ProjectVolumeType, Transform3d,
 };
+
+/// Stored text data written into a text volume (`EmbossJob.cpp:294-310,341-415`).
+pub(crate) struct TextVolumeData {
+    pub(crate) mesh: ProjectMesh,
+    pub(crate) name: String,
+    pub(crate) emboss_shape: EmbossShape,
+    pub(crate) text_configuration: TextConfiguration,
+}
+
+fn volume_order(volume_type: ProjectVolumeType) -> u8 {
+    // `ModelVolumeType` order (`Model.hpp:355-362`): stable sort by type.
+    match volume_type {
+        ProjectVolumeType::ModelPart => 0,
+        ProjectVolumeType::NegativeVolume => 1,
+        ProjectVolumeType::ParameterModifier => 2,
+        ProjectVolumeType::SupportBlocker => 3,
+        ProjectVolumeType::SupportEnforcer => 4,
+    }
+}
 
 impl ProjectVolume {
     pub fn emboss_shape(&self) -> Option<&EmbossShape> {
@@ -22,14 +42,6 @@ impl ProjectVolume {
     pub fn is_text(&self) -> bool {
         self.emboss_shape.is_some() && self.text_configuration.is_some()
     }
-}
-
-/// Stored text data written into a text volume (`EmbossJob.cpp:294-310,341-415`).
-pub(crate) struct TextVolumeData {
-    pub(crate) mesh: ProjectMesh,
-    pub(crate) name: String,
-    pub(crate) emboss_shape: EmbossShape,
-    pub(crate) text_configuration: TextConfiguration,
 }
 
 impl Project {
@@ -56,7 +68,7 @@ impl Project {
             .get_mut(object)
             .ok_or_else(|| SliceError::InvalidInput(format!("there is no object {object}")))?;
         let overrides = RegionOptionOverrides {
-            extruder: Some(crate::OrcaInt(1)),
+            extruder: Some(OrcaInt(0)),
             ..Default::default()
         };
         let mut volume = ProjectVolume::new(
@@ -69,7 +81,14 @@ impl Project {
         volume.emboss_shape = Some(data.emboss_shape);
         volume.text_configuration = Some(data.text_configuration);
         object.volumes.push(volume);
-        Ok(object.volumes.len() - 1)
+        object
+            .volumes
+            .sort_by_key(|volume| volume_order(volume.volume_type));
+        Ok(object
+            .volumes
+            .iter()
+            .position(|volume| volume.id == volume_id)
+            .expect("added volume survives sorting"))
     }
 
     pub(crate) fn add_text_object(
@@ -81,8 +100,8 @@ impl Project {
     ) -> Result<usize, SliceError> {
         let object_id = self.allocate_object_id();
         let volume_id = self.allocate_volume_ids(1);
-        let overrides = RegionOptionOverrides {
-            extruder: Some(crate::OrcaInt(1)),
+        let volume_overrides = RegionOptionOverrides {
+            extruder: Some(OrcaInt(1)),
             ..Default::default()
         };
         let mut volume = ProjectVolume::new(
@@ -93,7 +112,7 @@ impl Project {
             (
                 data.name.clone(),
                 ProjectVolumeType::ModelPart,
-                overrides,
+                volume_overrides,
                 Transform3d::IDENTITY,
             ),
         );
@@ -108,7 +127,10 @@ impl Project {
                 data.name,
                 String::new(),
                 ObjectOptionOverrides::default(),
-                RegionOptionOverrides::default(),
+                RegionOptionOverrides {
+                    extruder: Some(OrcaInt(1)),
+                    ..Default::default()
+                },
             ),
             vec![volume],
             vec![instance],
@@ -148,7 +170,14 @@ impl Project {
             })?;
             volume.transform = volume.transform.then(inverse);
         }
-        volume.mesh = data.mesh;
+        // `ModelVolume::set_mesh` keeps all four painting annotations (`EmbossJob.cpp:456-459`).
+        let old = &volume.mesh;
+        let mut mesh = data.mesh;
+        mesh.supported_facets = old.supported_facets.clone();
+        mesh.mmu_segmentation_facets = old.mmu_segmentation_facets.clone();
+        mesh.fuzzy_skin_facets = old.fuzzy_skin_facets.clone();
+        mesh.seam_facets = old.seam_facets.clone();
+        volume.mesh = mesh;
         volume.name = data.name;
         volume.emboss_shape = Some(data.emboss_shape);
         volume.text_configuration = Some(data.text_configuration);
@@ -156,38 +185,50 @@ impl Project {
         Ok(())
     }
 
-    pub(crate) fn delete_text_volume(
-        &mut self,
-        object: usize,
-        volume: usize,
-    ) -> Result<bool, SliceError> {
-        let item = self
-            .objects
-            .get_mut(object)
-            .ok_or_else(|| SliceError::InvalidInput(format!("there is no object {object}")))?;
-        if volume >= item.volumes.len() {
+    /// `ModelObject::delete_volume(idx)` (`Model.cpp:1470-1495`) and
+    /// `ObjectList::del_subobject_from_object` (`GUI_ObjectList.cpp:3070-3092`):
+    /// when one volume remains its config moves to the object and is cleared;
+    /// the remaining transform is folded into the instances.
+    pub(crate) fn delete_volume(&mut self, object: usize, volume: usize) -> Result<(), SliceError> {
+        let object_index = object;
+        let object = self.objects.get_mut(object_index).ok_or_else(|| {
+            SliceError::InvalidInput(format!("there is no object {object_index}"))
+        })?;
+        if volume >= object.volumes.len() {
             return Err(SliceError::InvalidInput(format!(
-                "there is no volume {volume} of object {object}"
+                "there is no volume {volume} of object {object_index}"
             )));
         }
-        item.volumes.remove(volume);
-        if item.volumes.is_empty() {
-            self.objects.remove(object);
-            return Ok(true);
+        object.volumes.remove(volume);
+        if object.volumes.len() != 1 {
+            return Ok(());
         }
-        if item.volumes.len() == 1 {
-            let remaining = &mut item.volumes[0];
-            let transform = remaining.transform;
-            for instance in item
-                .instances
-                .iter_mut()
-                .chain(item.import_instances.iter_mut())
-            {
-                instance.transform = instance.transform.then(transform);
+        let (region, other) = {
+            let remaining = &mut object.volumes[0];
+            let region = remaining.region_overrides.serialized_options()?;
+            let other = std::mem::take(&mut remaining.other_options);
+            remaining.region_overrides = RegionOptionOverrides::default();
+            (region, other)
+        };
+        for (key, value) in region {
+            object.set_option(&key, Some(&value))?;
+        }
+        for entry in other {
+            if object.set_option(&entry.key, Some(&entry.value)).is_err() {
+                object.config_edits.insert(entry.key, Some(entry.value));
             }
-            remaining.transform = Transform3d::IDENTITY;
-            remaining.reset_live_mesh_preparation();
         }
-        Ok(false)
+        let remaining = &mut object.volumes[0];
+        let transform = remaining.transform;
+        for instance in object
+            .instances
+            .iter_mut()
+            .chain(object.import_instances.iter_mut())
+        {
+            instance.transform = instance.transform.then(transform);
+        }
+        remaining.transform = Transform3d::IDENTITY;
+        remaining.reset_live_mesh_preparation();
+        Ok(())
     }
 }

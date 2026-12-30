@@ -28,7 +28,7 @@ impl TextVolumeSettings {
         }
     }
 
-    /// A file-descriptor style with the default text height (10 mm) and depth (1 mm).
+    /// A file-descriptor style with `height` and the default depth (1 mm).
     pub fn file_font(text: impl Into<String>, font_path: impl Into<String>, height: f32) -> Self {
         Self {
             text: text.into(),
@@ -85,7 +85,7 @@ pub(super) fn mesh_from_text(
     }
     if prop.per_glyph {
         return Err(SliceError::InvalidInput(
-            "per-glyph emboss is not implemented until slice E".into(),
+            "Per-glyph projection is not available yet; emboss the whole text instead.".into(),
         ));
     }
     let horizontal = match prop.align.0 {

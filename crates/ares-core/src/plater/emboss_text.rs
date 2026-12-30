@@ -1,12 +1,13 @@
 //! Text emboss volumes in the plater session (`EmbossJob.cpp:294-415,1063-1200`,
-//! `GLGizmoEmboss.cpp:371-405,1438-1485`). Slice B: object/part/negative/modifier,
-//! edit, empty close deletion, save/load and undo.
+//! `GLGizmoEmboss.cpp:371-405,1438-1485`): object/part/negative/modifier, edit, empty close
+//! deletion, save/load and undo.
 
 use crate::emboss::EmbossFont;
+use crate::geometry::{Point, Polygon};
 use crate::project::{ProjectMesh, ProjectVolumeType, TextVolumeData, Transform3d};
 use crate::{Point3d, SliceError};
 
-use super::{PlaterSession, clipboard_grid, selection};
+use super::{PlaterSession, selection};
 
 #[path = "emboss_text/model.rs"]
 mod model;
@@ -72,16 +73,24 @@ impl PlaterSession {
             (min.y + max.y) * 0.5,
             (min.z + max.z) * 0.5,
         );
-        let build_volume = clipboard_grid::build_volume(self);
-        let [bed_x, bed_y, _] = clipboard_grid::center(&build_volume);
+        // `EmbossJob.cpp:348-358`, `3DBed.cpp:314-336`: the current plate's printable polygon
+        // in whole millimetres; a point outside it falls back to the polygon centroid.
+        let [origin_x, origin_y] = self.plates.plate_origin(self.current_plate);
+        let bed = Polygon::new(
+            self.project
+                .settings()
+                .printer
+                .remaining
+                .printable_area
+                .0
+                .iter()
+                .map(|point| Point::new((point.x + origin_x) as i64, (point.y + origin_y) as i64))
+                .collect(),
+        );
+        let centroid = bed.centroid();
         let [target_x, target_y] = bed_position
-            .filter(|&[x, y]| {
-                x >= build_volume.0[0]
-                    && x <= build_volume.1[0]
-                    && y >= build_volume.0[1]
-                    && y <= build_volume.1[1]
-            })
-            .unwrap_or([bed_x, bed_y]);
+            .filter(|&[x, y]| bed.contains(&Point::new(x as i64, y as i64)))
+            .unwrap_or([centroid.x() as f64, centroid.y() as f64]);
         // `center_geometry_after_creation` translates the f32 TriangleMesh vertices
         // (`Model.cpp:2806-2827`); the volume offset keeps the f64 centre.
         let centered_mesh = ProjectMesh::new(
@@ -184,6 +193,9 @@ impl PlaterSession {
         if volume_type == ProjectVolumeType::ModelPart {
             self.project.ensure_objects_on_bed(&[object]);
         }
+        // `GUI_ObjectList.cpp:7198-7213` ends with `changed_object` (`Model.cpp:1909-1932`).
+        self.project
+            .ensure_objects_on_bed_allow_negative_z(&[object]);
         let id = self.project.objects()[object].id();
         if !self.split_objects.contains(&id) {
             self.split_objects.push(id);
@@ -227,6 +239,9 @@ impl PlaterSession {
                 text_configuration: text_configuration(settings),
             },
         )?;
+        // `Plater::changed_object` (`EmbossJob.cpp:483`): `ensure_on_bed(true)`.
+        self.project
+            .ensure_objects_on_bed_allow_negative_z(&[object]);
         let id = self.project.objects()[object].id();
         if !self.split_objects.contains(&id) {
             self.split_objects.push(id);
@@ -235,7 +250,8 @@ impl PlaterSession {
     }
 
     /// `GLGizmoEmboss::close` (`:1468-1487`): delete the text volume when the edited text is
-    /// empty, or the whole object when it is the only volume. Returns whether it was deleted.
+    /// empty, or the whole object when the text is its only model part
+    /// (`ModelVolume::is_the_only_one_part`, `Model.cpp:2141-2158`).
     pub fn close_text_volume(
         &mut self,
         object: usize,
@@ -253,16 +269,71 @@ impl PlaterSession {
         if !target.is_text() || !is_text_empty(text) {
             return Ok(false);
         }
-        if item.volumes().len() == 1 {
+        let only_part = target.volume_type() == ProjectVolumeType::ModelPart
+            && item
+                .volumes()
+                .iter()
+                .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
+                .count()
+                == 1;
+        if only_part {
             self.delete_object(object)?;
             return Ok(true);
         }
+        self.delete_volume(object, volume)?;
+        Ok(true)
+    }
+
+    /// `ObjectList::del_subobject_from_object` (`GUI_ObjectList.cpp:3037-3105`): the normal
+    /// "Delete" of a volume; a cut object asks first and the last solid part is refused.
+    pub fn delete_volume(&mut self, object: usize, volume: usize) -> Result<(), SliceError> {
+        let item = self
+            .project
+            .objects()
+            .get(object)
+            .ok_or_else(|| SliceError::InvalidInput(format!("there is no object {object}")))?;
+        let target = item.volumes().get(volume).ok_or_else(|| {
+            SliceError::InvalidInput(format!("there is no volume {volume} of object {object}"))
+        })?;
+        let target_type = target.volume_type();
+        let solid_parts = item
+            .volumes()
+            .iter()
+            .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
+            .count();
+        if target_type == ProjectVolumeType::ModelPart && solid_parts == 1 {
+            return Err(SliceError::InvalidInput(
+                "Deleting the last solid part is not allowed.".into(),
+            ));
+        }
+        if item.is_cut()
+            && matches!(
+                target_type,
+                ProjectVolumeType::ModelPart | ProjectVolumeType::NegativeVolume
+            )
+        {
+            let title = if target_type == ProjectVolumeType::ModelPart {
+                "Delete solid part from object which is a part of cut"
+            } else {
+                "Delete negative volume from object which is a part of cut"
+            };
+            return Err(SliceError::InvalidInput(format!(
+                "{title}\nThis action will break a cut correspondence.\nAfter that, model consistency can't be guaranteed.\n\nTo manipulate with solid parts or negative volumes you have to invalidate cut information first."
+            )));
+        }
         let id = item.id();
-        self.project.delete_text_volume(object, volume)?;
+        self.project.delete_volume(object, volume)?;
+        if self.project.objects()[object].volumes().is_empty() {
+            self.delete_object(object)?;
+            return Ok(());
+        }
         if !self.split_objects.contains(&id) {
             self.split_objects.push(id);
         }
-        Ok(true)
+        self.notify_instance_update((object, 0), false);
+        self.project
+            .ensure_objects_on_bed_allow_negative_z(&[object]);
+        Ok(())
     }
 
     /// The stored text settings of a text volume, or `None` for a non-text volume.

@@ -180,6 +180,10 @@ J.M. Nowacki / GUST e-foundry, distributed in `gyre-fonts` 2.501 under the GUST 
   line gaps, boldness and skew, heal overlap, height 0.1 and 500, TTC collection 0/1 (built from
   two bundled TTFs without adding a fixture), OTF CFF, compound glyphs with `from_surface`.
 
+Style angle and distance (`Style::angle`, `Style::distance`, `apply_transformation`,
+`GLGizmoEmboss.cpp:369-372`) are panel fields and come with slice C (text panel) or slice D
+(SVG), not slice B.
+
 Deferred until after E (or explicitly out of scope in the first implementation): external font
 enumeration beyond shipped + file picker, whole-file SVG preview texture/live font thumbnails,
 dragging text along surface with `Keep up`, cut-surface CGAL if Ares's clipping path is not yet

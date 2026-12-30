@@ -197,7 +197,15 @@ impl Selector {
                 .collect(),
             mesh.triangles(),
         )?;
-        selector.decode(annotation);
+        // TriangleSelector.cpp:1822-1827: an out-of-range source triangle ignores the
+        // whole painting instead of applying part of it.
+        if annotation
+            .mapping
+            .iter()
+            .all(|&(triangle, _)| triangle < mesh.triangles().len())
+        {
+            selector.decode(annotation);
+        }
         Ok(selector)
     }
 

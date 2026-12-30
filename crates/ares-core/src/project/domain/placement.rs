@@ -140,6 +140,16 @@ impl Project {
         }
     }
 
+    /// `Plater::changed_object` (`Plater.cpp:22371-22378`) FFF grounding:
+    /// `ModelObject::ensure_on_bed(true)` (`Model.cpp:1909-1932`).
+    pub(crate) fn ensure_objects_on_bed_allow_negative_z(&mut self, objects: &[usize]) {
+        for &object in objects {
+            if let Some(object) = self.objects.get_mut(object) {
+                object.ensure_on_bed_with_negative_z();
+            }
+        }
+    }
+
     fn ground_objects(&mut self, should_drop: impl Fn(&super::ProjectObject) -> bool) {
         for object in self.objects.iter_mut().filter(|object| should_drop(object)) {
             ground_object(object);
@@ -168,10 +178,68 @@ pub(super) fn ground_object(object: &mut super::ProjectObject) {
     }
 }
 
+/// `SINKING_Z_THRESHOLD` / `SINKING_MIN_Z_THRESHOLD` (`Model.hpp:1972-1973`).
+const SINKING_Z_THRESHOLD: f64 = -0.001_f32 as f64;
+const SINKING_MIN_Z_THRESHOLD: f64 = 0.05;
+
 impl super::ProjectObject {
     pub(in crate::project) fn ensure_on_bed(&mut self) {
         if self.instances.iter().all(|instance| instance.auto_drop) {
             ground_object(self);
+        }
+    }
+
+    /// `ModelObject::ensure_on_bed(true)` (`Model.cpp:1909-1932`) for FFF
+    /// `changed_object`: a single part returns to the bed unless it sinks;
+    /// several parts move up only when the whole object is below the print bed.
+    pub(in crate::project) fn ensure_on_bed_with_negative_z(&mut self) {
+        if !self.instances.iter().all(|instance| instance.auto_drop) {
+            return;
+        }
+        let Some(first) = self.instances.first() else {
+            return;
+        };
+        let mut min_z = f64::INFINITY;
+        let mut max_z = f64::NEG_INFINITY;
+        let mut parts = 0usize;
+        for volume in self
+            .volumes
+            .iter()
+            .filter(|volume| volume.volume_type() == super::ProjectVolumeType::ModelPart)
+        {
+            parts += 1;
+            let matrix = first.transform.then(volume.transform());
+            for vertex in volume.mesh().vertices() {
+                let z = matrix.transform_point(*vertex).z;
+                min_z = min_z.min(z);
+                max_z = max_z.max(z);
+            }
+        }
+        if parts == 0 {
+            return;
+        }
+        let z_offset = if parts == 1 {
+            if min_z >= SINKING_Z_THRESHOLD || max_z < 0.0 {
+                -min_z
+            } else {
+                0.0
+            }
+        } else if max_z < SINKING_MIN_Z_THRESHOLD {
+            SINKING_MIN_Z_THRESHOLD - max_z
+        } else {
+            0.0
+        };
+        if z_offset == 0.0 {
+            return;
+        }
+        for instance in self
+            .instances
+            .iter_mut()
+            .chain(self.import_instances.iter_mut())
+        {
+            instance.transform = instance
+                .transform
+                .pretranslated(Point3d::new(0.0, 0.0, z_offset));
         }
     }
 }
