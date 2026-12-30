@@ -3,7 +3,7 @@
 
 use ares_core::plater::{FilamentSlotEdit, FilamentTarget, PaintTool, TextVolumeSettings};
 use ares_core::{
-    ConfigOverrides, CutPlug, CutPlugShape, CutPlugStyle, PlaterSession, Point3d,
+    ConfigOverrides, CutPlug, CutPlugShape, CutPlugStyle, PaintChannel, PlaterSession, Point3d,
     ProjectVolumeType, Transform3d,
 };
 
@@ -286,11 +286,18 @@ fn emboss_text_painting_survives_mesh_replacement_and_ignores_extra_facets() {
     session
         .paint_facets(
             (object_id, volume_id),
+            PaintChannel::Color,
             (triangles - 1, hit),
             (PaintTool::Triangle, 1),
         )
         .unwrap();
-    assert!(session.painted_facets(object_id, volume_id).unwrap().counts[1] > 0);
+    assert!(
+        session
+            .painted_facets(object_id, volume_id, PaintChannel::Color)
+            .unwrap()
+            .counts[1]
+            > 0
+    );
     let model_entry = |bytes: &[u8], painted: bool| {
         let archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
         archive
@@ -312,7 +319,13 @@ fn emboss_text_painting_survives_mesh_replacement_and_ignores_extra_facets() {
     session
         .update_text_volume(object, 0, &settings("Paint and longer"))
         .unwrap();
-    assert!(session.painted_facets(object_id, volume_id).unwrap().counts[1] > 0);
+    assert!(
+        session
+            .painted_facets(object_id, volume_id, PaintChannel::Color)
+            .unwrap()
+            .counts[1]
+            > 0
+    );
     let longer = session.save_project(&ConfigOverrides::default()).unwrap();
     let longer_attrs = triangle_attributes(&read_entry(&longer, &model_entry(&longer, true)));
     assert_eq!(longer_attrs[triangles - 1], painted_attr);
@@ -326,7 +339,10 @@ fn emboss_text_painting_survives_mesh_replacement_and_ignores_extra_facets() {
         .triangles()
         .len();
     assert!(short_triangles < triangles);
-    let counts = session.painted_facets(object_id, volume_id).unwrap().counts;
+    let counts = session
+        .painted_facets(object_id, volume_id, PaintChannel::Color)
+        .unwrap()
+        .counts;
     assert!(
         counts[0] > 0 && counts[1..].iter().all(|&count| count == 0),
         "{counts:?}"
