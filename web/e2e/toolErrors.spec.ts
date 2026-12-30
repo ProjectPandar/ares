@@ -156,7 +156,9 @@ const paintButton = (page: Page, name: string) => toolbar(page).getByRole("butto
 const viewport = (page: Page) => shownTab(page).getByTestId("viewport");
 
 async function selectPaintedObject(page: Page) {
-  await page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "two-region-prism" }).first().click();
+  const row = page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "two-region-prism" }).first();
+  await row.click();
+  await expect(row).toHaveAttribute("aria-selected", "true");
 }
 
 async function closeNotice(page: Page) {
