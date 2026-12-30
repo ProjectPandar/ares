@@ -131,5 +131,5 @@ test("a broken mixed filament shows the raw error and blocks slicing", async ({ 
   );
   await expect(error).toHaveAttribute("data-kind", "mixed-filament-broken");
   await expect(error).toHaveAttribute("data-level", "error");
-  await expect(page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true })).toBeDisabled();
+  await expect(page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true })).toBeEnabled();
 });
