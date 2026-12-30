@@ -1,12 +1,10 @@
 //! Typed reader for the five `orca_published*` model metadata fields
 //! (`Plater.cpp:9152-9260`, `bbs_3mf.hpp:164-168`).
 
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Serialize};
 
 use crate::project::raw_settings::ProjectSettingsRaw;
-use crate::{ConfigOverrides, ConfigSubstitution, SliceError, project::model_xml::ModelMetadata};
+use crate::{ConfigOverrides, ConfigSubstitution, project::model_xml::ModelMetadata};
 
 fn default_material_slot() -> i32 {
     -1
@@ -47,8 +45,6 @@ pub struct PublishedConfig {
     pub printer_layout: PublishedExtruderLayout,
     pub print_layout: PublishedExtruderLayout,
     pub config: ConfigOverrides,
-    #[serde(skip)]
-    pub config_ini: BTreeMap<String, String>,
 }
 
 fn last_value<'a>(entries: &'a [ModelMetadata], name: &str) -> Option<&'a str> {
@@ -189,7 +185,15 @@ fn parse_published_config(text: &str) -> (ConfigOverrides, Vec<ConfigSubstitutio
         }
         match crate::options::json_deserialize::decode(definition.kind, &value) {
             Ok(raw_value) => raw.insert(key, raw_value),
-            Err(_) => break,
+            Err(_) => {
+                if let Ok(default) = crate::options::json_deserialize::decode(
+                    definition.kind,
+                    definition.default_wire_value,
+                ) {
+                    raw.insert(key, default);
+                }
+                break;
+            }
         }
     }
     super::settings::normalize_embedded(&mut raw, &mut substitutions);
@@ -266,11 +270,4 @@ pub fn parse_published_metadata_pairs_with_substitutions(
         })
         .collect::<Vec<_>>();
     parse_published_metadata_with_substitutions(&metadata)
-}
-
-impl PublishedConfig {
-    /// Converts the parsed payload to a `SliceError` wrapper when needed by callers.
-    pub fn config(&self) -> Result<&ConfigOverrides, SliceError> {
-        Ok(&self.config)
-    }
 }
