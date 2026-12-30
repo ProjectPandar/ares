@@ -53,6 +53,7 @@ pub(crate) struct PlainBuildInputs<'a> {
     pub(crate) obj_offsets: bool,
     pub(crate) source_origins: Option<&'a [(String, i32)]>,
     pub(crate) saved_count: usize,
+    pub(crate) creation_orders: std::collections::BTreeMap<u32, u32>,
 }
 
 fn source_field(preserve: bool, provenance: i32, fallback: i32) -> i32 {
@@ -91,6 +92,7 @@ pub(crate) fn build_plain_load(
         obj_offsets,
         source_origins,
         saved_count,
+        creation_orders,
     } = inputs;
     let project_presets = project.documents().project_presets.clone();
     let bbl_family = embedded.as_ref().is_some_and(|entry| entry.bbl_family)
@@ -173,7 +175,10 @@ pub(crate) fn build_plain_load(
             name: loaded_object.name().to_owned(),
             backup_id: None,
             backup_id_floor: 0,
-            creation_order: loaded_object.id(),
+            creation_order: creation_orders
+                .get(&loaded_object.id())
+                .copied()
+                .unwrap_or(loaded_object.id()),
             instances,
             parts,
             metadata: if single_amf {
@@ -316,6 +321,37 @@ pub(in crate::project::export) fn finish_plain_load(
     if options.orient.is_some() {
         crate::plater::apply_cli_orientation(&mut project, None, options.orient)?;
     }
+    let creation_orders = if project
+        .objects()
+        .iter()
+        .any(|object| object.is_split_copy())
+    {
+        let mut placed: Vec<(u32, f64, f64)> = project
+            .objects()
+            .iter()
+            .map(|object| {
+                let (x, y) = object.instances().first().map_or((0.0, 0.0), |instance| {
+                    let transform = instance.transform();
+                    let matrix = transform.as_matrix();
+                    (matrix[0][3], matrix[1][3])
+                });
+                (object.id(), x, y)
+            })
+            .collect();
+        placed.sort_by(|left, right| {
+            left.1
+                .total_cmp(&right.1)
+                .then(left.2.total_cmp(&right.2))
+                .then(right.0.cmp(&left.0))
+        });
+        placed
+            .into_iter()
+            .enumerate()
+            .map(|(index, (id, _, _))| (id, index as u32 + 1))
+            .collect()
+    } else {
+        std::collections::BTreeMap::new()
+    };
     let (mut project, orders) = if arrange_enabled {
         let overrides = crate::ConfigOverrides::default();
         let preparation = crate::options::flush_matrix::PreparationContext::capture(
@@ -381,6 +417,7 @@ pub(in crate::project::export) fn finish_plain_load(
             obj_offsets,
             source_origins,
             saved_count,
+            creation_orders,
         },
     )?;
     loaded.writer_members = writer_members;
