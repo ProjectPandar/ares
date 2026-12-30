@@ -140,7 +140,7 @@ test("Section view draws the cut face in the original grey and follows scene edi
   await poll(async () => (await uiProbe(page)).objects.length).toBe(5);
   await frontView(page);
   await shownTab(page).getByTestId("view-toolbar").getByRole("button", { name: "Fit to objects" }).click();
-  await poll(async () => (await viewport(page).getAttribute("data-drawing")) === null);
+  await poll(async () => (await viewport(page).getAttribute("data-drawing")) === null).toBe(true);
 
   const at = async (point: [number, number, number]) => {
     const [x, y] = await screenPoint(page, point, SECTION_BOX);
@@ -162,7 +162,7 @@ test("Section view draws the cut face in the original grey and follows scene edi
   await page.keyboard.type("0.50");
   await page.keyboard.press("Enter");
   await panel.getByRole("button", { name: "Set viewing angle", exact: true }).click();
-  await poll(async () => (await pixel(page, await at([140, 110, 5]))) === face);
+  await poll(async () => pixel(page, await at([140, 110, 5]))).toBe(face);
 
   const expectAt = async (point: [number, number, number], expected: string) =>
     expect(await pixel(page, await at(point))).toBe(expected);
@@ -203,10 +203,10 @@ test("Section view draws the cut face in the original grey and follows scene edi
   await page.getByTestId("object-list").locator('[data-object-id="2"]').click();
   await position(page, "X").fill("125");
   await position(page, "X").press("Enter");
-  await poll(async () => (await pixel(page, await at([125, 110, 5]))) === face);
+  await poll(async () => pixel(page, await at([125, 110, 5]))).toBe(face);
   expect(await pixel(page, await at([140, 110, 5]))).not.toBe(face);
   await page.getByTestId("object-list").locator('[data-object-id="2"]').click();
   await page.keyboard.press("ControlOrMeta+z");
-  await poll(async () => (await pixel(page, await at([140, 110, 5]))) === face);
+  await poll(async () => pixel(page, await at([140, 110, 5]))).toBe(face);
   expect(await pixel(page, await at([125, 110, 5]))).not.toBe(face);
 });
