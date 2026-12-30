@@ -212,6 +212,10 @@ fn build_inspect_project(
         &project.documents().project_settings_raw,
         true,
     )?;
+    let bbl_family = project.documents().bbl_family_3mf;
+    if !bbl_family {
+        project.ensure_import_objects_on_bed();
+    }
     project.apply_cli_saved_transforms(None, options.transforms)?;
     if options.orient.is_some() {
         crate::plater::apply_cli_orientation(&mut project, None, options.orient)?;
