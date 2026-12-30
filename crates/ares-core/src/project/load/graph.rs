@@ -4,7 +4,7 @@ use crate::SliceError;
 
 use super::super::{
     PackagePath, ProjectArchive,
-    model_xml::{ModelDocument, ModelObject, StreamedMesh, stream_model_document},
+    model_xml::{ModelDocument, ModelObject, StreamedMesh, StreamedModel, stream_model_document},
     relationships::{Relationships, is_model_relationship_type},
     xml::{XmlRole, deserialize_normalized, expat::stream::StreamError, invalid_xml},
 };
@@ -184,10 +184,11 @@ pub(super) fn load(
                 invalid_xml(XmlRole::Model, reason)
             }
         };
-        let (xml, meshes, stream_warnings) = archive.stream_entry(&path, |reader, size| {
-            let backup_ids = (path == root).then_some(&mut root_backup_ids);
-            stream_model_document(reader, XmlRole::Model, backup_ids, size).map_err(map_stream)
-        })?;
+        let (xml, meshes, stream_warnings): StreamedModel =
+            archive.stream_entry(&path, |reader, size| {
+                let backup_ids = (path == root).then_some(&mut root_backup_ids);
+                stream_model_document(reader, XmlRole::Model, backup_ids, size).map_err(map_stream)
+            })?;
         warnings.extend(stream_warnings);
         let mut document = if path == root {
             deserialize_normalized::<ModelDocument>(&xml, XmlRole::Model)?

@@ -171,7 +171,7 @@ fn open_utf16<R: Read>(
     };
     let (inner, pending) = raw.into_parts();
     let mut reader = DecodedReader::new(inner, pending, Encoding::Utf16, big_endian);
-    reader.push_text(&body);
+    reader.push_text_chars(&body);
     Ok(reader)
 }
 

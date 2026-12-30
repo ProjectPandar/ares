@@ -8,19 +8,20 @@ use quick_xml::{Reader, events::Event};
 use super::super::{
     XmlRole, element,
     expat::{
-        entities::{Entities, expand_attribute, expand_text, parse_doctype},
+        entities::{Entities, expand_text, parse_doctype, record_expansion},
         escape::escape_text,
-        validate::{Frame, validate_attribute_name, validate_name},
+        validate::{Frame, validate_name},
     },
-    model::ObjectBackup,
 };
+
+mod attrs;
+pub(crate) use attrs::XmlAttrs;
+use attrs::{AttributeState, collect_attributes};
 
 pub(crate) enum StreamError {
     Xml(String),
     Sink(String),
 }
-
-pub(crate) type XmlAttrs = Vec<(Vec<u8>, Vec<u8>)>;
 
 pub(crate) trait XmlSink {
     fn start(&mut self, name: &[u8], attrs: &XmlAttrs) -> Result<(), String>;
@@ -44,6 +45,7 @@ struct StreamNormalizer<'b> {
     direct_bytes: usize,
     expanded_bytes: usize,
     sink_error: Option<String>,
+    attrs: XmlAttrs,
 }
 
 impl<'b> StreamNormalizer<'b> {
@@ -65,6 +67,7 @@ impl<'b> StreamNormalizer<'b> {
             direct_bytes,
             expanded_bytes: 0,
             sink_error: None,
+            attrs: XmlAttrs::default(),
         }
     }
 
@@ -76,66 +79,29 @@ impl<'b> StreamNormalizer<'b> {
         }
     }
 
-    fn attributes(
+    fn build_attributes(
         &mut self,
         element: &quick_xml::events::BytesStart<'_>,
         element_name: &[u8],
         depth: usize,
-    ) -> Result<XmlAttrs, String> {
+    ) -> Result<(), String> {
         let capture = depth == 2
             && self.resources_depth.is_some()
             && element_name == b"object"
             && self.backup_ids.is_some();
-        let mut object_backup = capture.then(ObjectBackup::default);
-        let mut out = Vec::new();
-        let mut seen = std::collections::BTreeSet::new();
-        let mut attributes = element.attributes();
-        attributes.with_checks(false);
-        for attribute in attributes {
-            let attribute = attribute.map_err(|error| error.to_string())?;
-            let name = attribute.key.as_ref();
-            validate_attribute_name(name)?;
-            if !seen.insert(name.to_vec()) {
-                return Err("duplicate attribute".to_owned());
-            }
-            if attribute.value.contains(&b'<') {
-                return Err("less-than in attribute value".to_owned());
-            }
-            let value = expand_attribute(
-                attribute.value.as_ref(),
-                &self.entities,
-                &mut self.expanded_bytes,
-                self.direct_bytes,
-            )?;
-            if let Some(backup) = &mut object_backup {
-                backup.attribute(name, &String::from_utf8_lossy(&value));
-            }
-            if let Some(output_name) = self.attribute_name(element_name, name) {
-                out.push((output_name.to_vec(), value));
-            }
-        }
-        if let (Some(backup), Some(ids)) = (object_backup, self.backup_ids.as_deref_mut())
-            && let Some((id, backup_id)) = backup.finish()
-        {
-            ids.insert(id, backup_id);
-        }
-        Ok(out)
+        let mut attrs = std::mem::take(&mut self.attrs);
+        let mut state = AttributeState {
+            role: self.role,
+            backup_ids: self.backup_ids.as_deref_mut(),
+            capture,
+            entities: &self.entities,
+            expanded_bytes: &mut self.expanded_bytes,
+            direct_bytes: self.direct_bytes,
+        };
+        let result = collect_attributes(&mut attrs, element, element_name, &mut state);
+        self.attrs = attrs;
+        result
     }
-
-    fn attribute_name<'n>(&self, element_name: &[u8], name: &'n [u8]) -> Option<&'n [u8]> {
-        if self.role == XmlRole::Model
-            && matches!(element_name, b"component" | b"item")
-            && name == b"p:path"
-        {
-            return Some(b"xml:path");
-        }
-        if name == b"xmlns" || name.starts_with(b"xmlns:") || !name.contains(&b':') {
-            Some(name)
-        } else {
-            None
-        }
-    }
-
     fn open_depth(&mut self, depth: usize) -> Result<(), String> {
         if depth == 0 {
             if self.root_seen || self.root_closed {
@@ -160,9 +126,9 @@ impl<'b> StreamNormalizer<'b> {
         self.open_depth(depth)?;
         validate_name(name.as_ref())?;
         let keep = depth == 0 || element::allows(self.role, name.as_ref());
-        let attrs = self.attributes(element, name.as_ref(), depth)?;
+        self.build_attributes(element, name.as_ref(), depth)?;
         if keep {
-            let result = sink.start(name.as_ref(), &attrs);
+            let result = sink.start(name.as_ref(), &self.attrs);
             self.sink_call(result);
         }
         if depth == 1 && name.as_ref() == b"resources" {
@@ -195,9 +161,9 @@ impl<'b> StreamNormalizer<'b> {
         }
         validate_name(name.as_ref())?;
         let keep = depth == 0 || element::allows(self.role, name.as_ref());
-        let attrs = self.attributes(element, name.as_ref(), depth)?;
+        self.build_attributes(element, name.as_ref(), depth)?;
         if keep {
-            let result = sink.empty(name.as_ref(), &attrs);
+            let result = sink.empty(name.as_ref(), &self.attrs);
             self.sink_call(result);
         }
         Ok(())
@@ -228,13 +194,18 @@ impl<'b> StreamNormalizer<'b> {
         if bytes.windows(3).any(|window| window == b"]]>") {
             return Err("']]>' in character data".to_owned());
         }
-        let expanded = expand_text(
-            bytes,
-            &self.entities,
-            &mut self.expanded_bytes,
-            self.direct_bytes,
-        )?;
-        self.pending.extend_from_slice(&expanded);
+        if bytes.contains(&b'&') {
+            let expanded = expand_text(
+                bytes,
+                &self.entities,
+                &mut self.expanded_bytes,
+                self.direct_bytes,
+            )?;
+            self.pending.extend_from_slice(&expanded);
+        } else {
+            record_expansion(bytes.len(), &mut self.expanded_bytes, self.direct_bytes)?;
+            self.pending.extend_from_slice(bytes);
+        }
         Ok(())
     }
 
@@ -278,14 +249,15 @@ impl<'b> StreamNormalizer<'b> {
         if self.pending.is_empty() {
             return Ok(());
         }
-        let bytes = std::mem::take(&mut self.pending);
+        let mut bytes = Vec::new();
+        std::mem::swap(&mut bytes, &mut self.pending);
         let whitespace = bytes
             .iter()
             .all(|byte| matches!(byte, b' ' | b'\t' | b'\n' | b'\r'));
         if self.stack.is_empty() && !whitespace && (!self.root_seen || self.root_closed) {
             return Err("text outside root element".to_owned());
         }
-        let generated = if whitespace
+        let result = if whitespace
             && next_is_end
             && self.role == XmlRole::Model
             && self
@@ -294,7 +266,7 @@ impl<'b> StreamNormalizer<'b> {
                 .is_some_and(|frame| frame.name == b"metadata")
         {
             let mut generated = WHITESPACE_MARKER.as_bytes().to_vec();
-            for byte in bytes {
+            for byte in &bytes {
                 let reference = match byte {
                     b' ' => b"&#xE001;".as_slice(),
                     b'\t' => b"&#xE002;".as_slice(),
@@ -304,13 +276,16 @@ impl<'b> StreamNormalizer<'b> {
                 };
                 generated.extend_from_slice(reference);
             }
-            generated
+            sink.text(&generated)
+        } else if whitespace {
+            sink.text(&bytes)
         } else {
             let mut escaped = Vec::with_capacity(bytes.len());
             escape_text(&mut escaped, &bytes);
-            escaped
+            sink.text(&escaped)
         };
-        let result = sink.text(&generated);
+        self.pending = bytes;
+        self.pending.clear();
         self.sink_call(result);
         Ok(())
     }

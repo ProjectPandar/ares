@@ -94,7 +94,7 @@ impl StreamedMesh {
 fn write_tag(out: &mut Vec<u8>, name: &[u8], attrs: &XmlAttrs, empty: bool) {
     out.push(b'<');
     out.extend_from_slice(name);
-    for (key, value) in attrs {
+    for (key, value) in attrs.iter() {
         out.push(b' ');
         out.extend_from_slice(key);
         out.extend_from_slice(b"=\"");
@@ -104,11 +104,10 @@ fn write_tag(out: &mut Vec<u8>, name: &[u8], attrs: &XmlAttrs, empty: bool) {
     out.extend_from_slice(if empty { b"/>" } else { b">" });
 }
 
-fn attr<'a>(attrs: &'a [(Vec<u8>, Vec<u8>)], name: &[u8]) -> Option<&'a str> {
+fn attr<'a>(attrs: &'a XmlAttrs, name: &[u8]) -> Option<&'a str> {
     attrs
-        .iter()
-        .find(|(key, _)| key.as_slice() == name)
-        .map(|(_, value)| std::str::from_utf8(value).unwrap_or(""))
+        .get(name)
+        .map(|value| std::str::from_utf8(value).unwrap_or(""))
 }
 
 struct ModelSink {
@@ -303,12 +302,14 @@ impl XmlSink for ModelSink {
     }
 }
 
+pub(crate) type StreamedModel = (Vec<u8>, Vec<Option<StreamedMesh>>, Vec<String>);
+
 pub(crate) fn stream_model_document(
     reader: &mut dyn Read,
     role: XmlRole,
     backup_ids: Option<&mut std::collections::BTreeMap<u32, i32>>,
     size_hint: u64,
-) -> Result<(Vec<u8>, Vec<Option<StreamedMesh>>, Vec<String>), StreamError> {
+) -> Result<StreamedModel, StreamError> {
     let mut sink = ModelSink::new();
     stream_model(reader, role, backup_ids, size_hint, &mut sink)?;
     Ok((sink.xml, sink.meshes, sink.warnings))

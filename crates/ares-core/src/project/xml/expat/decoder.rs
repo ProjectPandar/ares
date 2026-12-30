@@ -56,7 +56,7 @@ impl<R: Read> DecodedReader<R> {
         }
     }
 
-    fn push_text(&mut self, text: &str) {
+    fn push_text_chars(&mut self, text: &str) {
         for ch in text.chars() {
             self.push_text_char(ch);
         }
@@ -92,25 +92,86 @@ impl<R: Read> DecodedReader<R> {
         self.normalized_bytes += encoded.len();
     }
 
+    /// UTF-8/ASCII block fast path: copy bytes that need no normalization or
+    /// validation in one slice, and handle only CR, controls and U+FFFE/U+FFFF.
+    fn push_utf8(&mut self, bytes: &[u8]) {
+        let mut offset = 0usize;
+        while offset < bytes.len() {
+            if self.pending_cr && bytes[offset] == b'\n' {
+                self.pending_cr = false;
+                offset += 1;
+                continue;
+            }
+            self.pending_cr = false;
+            let rest = &bytes[offset..];
+            let cut = rest
+                .iter()
+                .position(|&byte| {
+                    byte == b'\r' || (byte < 0x20 && byte != b'\t' && byte != b'\n') || byte == 0xEF
+                })
+                .unwrap_or(rest.len());
+            if cut > 0 {
+                self.out.extend_from_slice(&rest[..cut]);
+                self.normalized_bytes += cut;
+                offset += cut;
+            }
+            if offset == bytes.len() {
+                break;
+            }
+            let byte = bytes[offset];
+            if byte == b'\r' {
+                self.pending_cr = true;
+                self.out.push(b'\n');
+                self.normalized_bytes += 1;
+                offset += 1;
+                continue;
+            }
+            if byte != 0xEF {
+                self.fail(format!(
+                    "illegal XML character at byte {}",
+                    self.normalized_bytes
+                ));
+                return;
+            }
+            let ch = std::str::from_utf8(&bytes[offset..])
+                .expect("validated UTF-8 block")
+                .chars()
+                .next()
+                .expect("non-empty UTF-8 block");
+            let code = u32::from(ch);
+            if code == 0xFFFE || code == 0xFFFF {
+                self.fail(format!(
+                    "illegal XML character at byte {}",
+                    self.normalized_bytes
+                ));
+                return;
+            }
+            let len = ch.len_utf8();
+            self.out.extend_from_slice(&bytes[offset..offset + len]);
+            self.normalized_bytes += len;
+            offset += len;
+        }
+    }
+
     fn fill_output(&mut self) -> io::Result<bool> {
-        let bytes = if self.pending_pos < self.pending.len() {
+        let mut chunk = [0u8; 8192];
+        let n = if self.pending_pos < self.pending.len() {
             let end = (self.pending_pos + 8192).min(self.pending.len());
-            let bytes = self.pending[self.pending_pos..end].to_vec();
+            let len = end - self.pending_pos;
+            chunk[..len].copy_from_slice(&self.pending[self.pending_pos..end]);
             self.pending_pos = end;
-            bytes
+            len
         } else {
-            let mut chunk = [0u8; 8192];
-            let n = match self.inner.as_mut() {
+            match self.inner.as_mut() {
                 Some(inner) => inner.read(&mut chunk)?,
                 None => 0,
-            };
-            chunk[..n].to_vec()
+            }
         };
-        if bytes.is_empty() {
+        if n == 0 {
             self.report_truncated();
             return Ok(false);
         }
-        self.decode_chunk(&bytes);
+        self.decode_chunk(&chunk[..n]);
         Ok(true)
     }
 
@@ -133,13 +194,26 @@ impl<R: Read> DecodedReader<R> {
             Encoding::UsAscii => self.decode_ascii(bytes),
             Encoding::Iso88591 => {
                 let text: String = bytes.iter().map(|&byte| char::from(byte)).collect();
-                self.push_text(&text);
+                self.push_text_chars(&text);
             }
             Encoding::Utf16 | Encoding::Utf16Le | Encoding::Utf16Be => self.decode_utf16(bytes),
         }
     }
 
     fn decode_utf8(&mut self, bytes: &[u8]) {
+        if self.utf8_pending.is_empty() {
+            match std::str::from_utf8(bytes) {
+                Ok(_) => {
+                    self.body_bytes += bytes.len();
+                    self.push_utf8(bytes);
+                    return;
+                }
+                Err(error) => {
+                    self.handle_direct_utf8_error(bytes, error);
+                    return;
+                }
+            }
+        }
         self.utf8_pending.extend_from_slice(bytes);
         match std::str::from_utf8(&self.utf8_pending) {
             Ok(_) => {
@@ -150,17 +224,25 @@ impl<R: Read> DecodedReader<R> {
         }
     }
 
-    fn push_utf8_valid(&mut self, len: usize) {
-        let text = std::str::from_utf8(&self.utf8_pending[..len])
-            .unwrap()
-            .to_owned();
-        self.body_bytes += len;
-        if len == self.utf8_pending.len() {
-            self.utf8_pending.clear();
-        } else {
-            self.utf8_pending.drain(..len);
+    fn handle_direct_utf8_error(&mut self, bytes: &[u8], error: std::str::Utf8Error) {
+        let valid = error.valid_up_to();
+        if let Some(len) = error.error_len() {
+            self.fail(format!(
+                "invalid UTF-8: invalid utf-8 sequence of {len} bytes from index {}",
+                self.body_bytes + valid
+            ));
+            return;
         }
-        self.push_text(&text);
+        self.body_bytes += valid;
+        self.push_utf8(&bytes[..valid]);
+        self.utf8_pending.extend_from_slice(&bytes[valid..]);
+    }
+
+    fn push_utf8_valid(&mut self, len: usize) {
+        let remainder = self.utf8_pending.split_off(len);
+        let bytes = std::mem::replace(&mut self.utf8_pending, remainder);
+        self.body_bytes += len;
+        self.push_utf8(&bytes);
     }
 
     fn handle_utf8_error(&mut self, error: std::str::Utf8Error) {
@@ -179,7 +261,7 @@ impl<R: Read> DecodedReader<R> {
             self.fail(format!("non-ASCII byte 0x{byte:02X}"));
             return;
         }
-        self.push_text(std::str::from_utf8(bytes).unwrap());
+        self.push_utf8(bytes);
     }
 
     fn decode_utf16(&mut self, bytes: &[u8]) {
@@ -227,7 +309,7 @@ impl<R: Read> DecodedReader<R> {
             return;
         }
         if let Some(ch) = char::from_u32(u32::from(unit)) {
-            self.push_text(&ch.to_string());
+            self.push_text_char(ch);
         } else {
             self.fail("invalid UTF-16: unpaired surrogate".to_owned());
         }
@@ -240,7 +322,7 @@ impl<R: Read> DecodedReader<R> {
         }
         let scalar = 0x10000 + ((u32::from(high) - 0xD800) << 10) + (u32::from(unit) - 0xDC00);
         if let Some(ch) = char::from_u32(scalar) {
-            self.push_text(&ch.to_string());
+            self.push_text_char(ch);
         }
     }
 }

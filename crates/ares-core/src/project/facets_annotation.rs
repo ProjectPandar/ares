@@ -61,57 +61,62 @@ impl TriangleCodes {
 fn valid_trees(codes: &[u8]) -> bool {
     let mut cursor = 0;
     while cursor < codes.len() {
-        let mut pending = 1usize;
-        while pending > 0 {
-            pending -= 1;
-            let Some(&code) = codes.get(cursor) else {
-                return false;
-            };
-            cursor += 1;
-            let splits = code & 3;
-            if splits != 0 {
-                if splits != 3 && code >> 2 == 3 {
-                    return false;
-                }
-                pending += usize::from(splits) + 1;
-                continue;
-            }
-            if code >> 2 == 3 {
-                let Some(&nibble) = codes.get(cursor) else {
-                    return false;
-                };
-                cursor += 1;
-                if nibble == 15 {
-                    if cursor >= codes.len() {
-                        return false;
-                    }
-                    cursor += 1;
-                }
-            }
-        }
+        let Some(end) = tree_end(codes, cursor) else {
+            return false;
+        };
+        cursor = end;
     }
     true
 }
 
-fn first_tree_end(codes: &[u8], start: usize) -> usize {
+fn tree_end(codes: &[u8], start: usize) -> Option<usize> {
     let mut cursor = start;
     let mut pending = 1usize;
     while pending > 0 {
         pending -= 1;
-        let code = codes[cursor];
+        let code = *codes.get(cursor)?;
         cursor += 1;
         let splits = code & 3;
+        if splits != 0 && splits != 3 && code >> 2 == 3 {
+            return None;
+        }
         if splits != 0 {
             pending += usize::from(splits) + 1;
-        } else if code >> 2 == 3 {
-            let nibble = codes[cursor];
-            cursor += 1;
-            if nibble == 15 {
-                cursor += 1;
-            }
+            continue;
+        }
+        if code >> 2 == 3 {
+            cursor = leaf_extension_end(codes, cursor)?;
         }
     }
-    cursor
+    Some(cursor)
+}
+
+fn leaf_extension_end(codes: &[u8], mut cursor: usize) -> Option<usize> {
+    let nibble = *codes.get(cursor)?;
+    cursor += 1;
+    if nibble != 15 {
+        return Some(cursor);
+    }
+    let _ = codes.get(cursor)?;
+    Some(cursor + 1)
+}
+
+fn first_tree_end(codes: &[u8], start: usize) -> usize {
+    tree_end(codes, start).unwrap_or(start)
+}
+
+fn remap_first_tree(input: &[u8], out: &mut Vec<u8>, remap: &impl Fn(u8) -> u8) {
+    let mut cursor = 0;
+    while cursor < input.len() {
+        let code = input[cursor];
+        cursor += 1;
+        if code & 3 != 0 {
+            out.push(code);
+            continue;
+        }
+        let state = leaf_state(code, input, &mut cursor).expect("validated facet state");
+        push_state(out, remap(state));
+    }
 }
 
 // TriangleSelector.cpp:1855–1870: F escapes into the second extension nibble.
@@ -185,19 +190,7 @@ impl FacetsAnnotation {
                 .map_or(self.codes.len(), |entry| entry.1);
             self.mapping[index].1 = codes.len();
             let first_end = first_tree_end(&self.codes, start);
-            let mut cursor = start;
-            while cursor < first_end {
-                let code = self.codes[cursor];
-                cursor += 1;
-                if code & 3 != 0 {
-                    codes.push(code);
-                    continue;
-                }
-                let state = remap(
-                    leaf_state(code, &self.codes, &mut cursor).expect("validated facet state"),
-                );
-                push_state(&mut codes, state);
-            }
+            remap_first_tree(&self.codes[start..first_end], &mut codes, &remap);
             codes.extend_from_slice(&self.codes[first_end..end]);
         }
         if codes != self.codes {

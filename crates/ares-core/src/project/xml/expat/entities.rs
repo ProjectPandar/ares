@@ -229,7 +229,7 @@ fn expand_inner(
 const EXPAT_ACCOUNTING_ACTIVATION: usize = 8 * 1024 * 1024;
 const EXPAT_ACCOUNTING_AMPLIFICATION: usize = 100;
 
-fn record_expansion(
+pub(crate) fn record_expansion(
     length: usize,
     expanded: &mut usize,
     direct_bytes: usize,

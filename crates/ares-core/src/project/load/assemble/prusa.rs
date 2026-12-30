@@ -289,11 +289,15 @@ fn make_volume(
             .iter()
             .map(|triangle| [triangle[0] - min, triangle[1] - min, triangle[2] - min])
             .collect(),
-        face_properties: source.face_properties[range.map_or(0, |range| range.first)..]
-            .iter()
-            .take(triangles.len())
-            .cloned()
-            .collect(),
+        face_properties: if source.face_properties.is_empty() {
+            Vec::new()
+        } else {
+            source.face_properties[range.map_or(0, |range| range.first)..]
+                .iter()
+                .take(triangles.len())
+                .cloned()
+                .collect()
+        },
         supported: PaintBuild::default(),
         mmu: PaintBuild::default(),
         fuzzy: PaintBuild::default(),

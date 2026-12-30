@@ -9,7 +9,7 @@ use build_transform::BuildTransform;
 pub(super) mod build_transform;
 mod document;
 mod stream;
-pub(crate) use stream::{PaintBuild, StreamedMesh, stream_model_document};
+pub(crate) use stream::{PaintBuild, StreamedMesh, StreamedModel, stream_model_document};
 
 #[derive(Debug, PartialEq)]
 pub(crate) struct ModelDocument<B = Build> {
