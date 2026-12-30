@@ -1,0 +1,219 @@
+import type { SlicingWarning, ValidationOutcome } from "@ares-slicer/wasm";
+import { useRouter } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { formatBedFilamentMessage } from "../state/bedFilament";
+import { LiveValidationScheduler, type LiveValidationUpdate } from "../state/liveValidation";
+import { FROM_PROJECT } from "../state/projectPresets";
+import { presetCatalog } from "../state/presetCatalog";
+import { overrideTokens, profileSliceRequest } from "../state/presetSlice";
+import { presetSliceBlocker } from "../state/presets";
+import { slicer } from "../state/slicer";
+import { type AppState, useApp } from "../state/store";
+import { jumpToWarning, warningLinkText } from "../state/warningLinks";
+import { filamentNames } from "../sidebar/options";
+import { type NotificationInput, notifications } from "./center";
+
+type ValidationWarningRecord = Extract<SlicingWarning, { kind: "validation" }>;
+type ValidationUpdate = LiveValidationUpdate<ValidationOutcome>;
+type LiveState = AppState;
+
+const validationActive = (state: LiveState): boolean => {
+  if (
+    state.engine !== "ready" ||
+    !state.file ||
+    !state.scene ||
+    state.loadingFile ||
+    state.openingStlSession ||
+    state.printerSelectionPending
+  ) {
+    return false;
+  }
+  if (state.scene.objects.length === 0) return false;
+  const plate = state.scene.plates[state.currentPlate];
+  if (!plate || plate.instances.length === 0) return false;
+  if (state.presetSelection && presetSliceBlocker(state.presetSelection, state.scene)) return false;
+  if (!state.presetSelection && state.file.kind !== "single" && !state.plater) return false;
+  return true;
+};
+
+const sameInputs = (left: LiveState, right: LiveState): boolean =>
+  left.file === right.file &&
+  left.scene === right.scene &&
+  left.plater === right.plater &&
+  left.currentPlate === right.currentPlate &&
+  left.presetSelection === right.presetSelection &&
+  left.processDraft === right.processDraft &&
+  left.overrides === right.overrides;
+
+async function validateState(state: LiveState): Promise<ValidationOutcome> {
+  const file = state.file!;
+  const scene = state.scene!;
+  const plate = scene.plates[state.currentPlate]?.id;
+  const captured = state;
+  const unchanged = () => sameInputs(captured, useApp.getState());
+
+  if (state.presetSelection) {
+    const { profiles, request } = await profileSliceRequest(scene, state.presetSelection, state.processDraft, plate);
+    if (!unchanged()) return { warnings: [] };
+    const catalog = await presetCatalog();
+    if (!unchanged()) return { warnings: [] };
+    if (state.plater) return state.plater.validateWithProfiles(catalog, profiles, request, false);
+    return file.kind === "single"
+      ? catalog.validateWithProfiles(file.bytes, file.name, profiles, request, false)
+      : { warnings: [] };
+  }
+  if (file.kind === "stl-batch" || file.kind === "step") {
+    const tokens = await overrideTokens(state.overrides);
+    if (!unchanged()) return { warnings: [] };
+    return state.plater!.validate(plate, tokens, false);
+  }
+  if (state.plater) {
+    const tokens = await overrideTokens(state.overrides);
+    if (!unchanged()) return { warnings: [] };
+    const catalog = await presetCatalog();
+    if (!unchanged()) return { warnings: [] };
+    return state.plater.validateWithProfiles(
+      catalog,
+      FROM_PROJECT,
+      { plate, seed: 0, placement: "none", overrides: tokens },
+      false,
+    );
+  }
+  return { warnings: [] };
+}
+
+function updateFromState(state: LiveState): ValidationUpdate {
+  if (!validationActive(state)) {
+    return {
+      active: false,
+      signature: [],
+      run: async () => ({ warnings: [] }),
+      onResult: () => undefined,
+      onClear: () => useApp.setState(({ liveValidation }) => (liveValidation ? { liveValidation: undefined } : {})),
+    };
+  }
+  return {
+    active: true,
+    signature: [
+      state.file,
+      state.scene,
+      state.plater,
+      state.currentPlate,
+      state.presetSelection,
+      state.processDraft,
+      state.overrides,
+    ],
+    run: () => validateState(state),
+    onResult: (result) =>
+      useApp.setState(({ liveValidation }) => ({
+        liveValidation:
+          result.error || result.warnings.length > 0 ? { id: (liveValidation?.id ?? 0) + 1, result } : undefined,
+      })),
+  };
+}
+
+function useLiveValidationRunner() {
+  useEffect(() => {
+    const scheduler = new LiveValidationScheduler<ValidationOutcome>({
+      delayMs: 200,
+      canRun: () => {
+        const state = useApp.getState();
+        return (
+          state.engine === "ready" &&
+          !state.loadingFile &&
+          !state.openingStlSession &&
+          !state.printerSelectionPending &&
+          state.slice.status !== "slicing"
+        );
+      },
+      isBusy: () => slicer.busy,
+      subscribeIdle: (listener) => slicer.subscribeIdle(listener),
+    });
+    const push = () => scheduler.update(updateFromState(useApp.getState()));
+    push();
+    const unsubscribe = useApp.subscribe(push);
+    return () => {
+      unsubscribe();
+      scheduler.dispose();
+    };
+  }, []);
+}
+
+function formattedMessage(
+  message: string,
+  bedFilament: ValidationWarningRecord["bedFilament"] | undefined,
+  names: readonly string[],
+): string {
+  if (!bedFilament) return message;
+  return formatBedFilamentMessage(bedFilament, names[bedFilament.filament - 1] ?? "");
+}
+
+export function useLiveValidationNotices() {
+  useLiveValidationRunner();
+  const router = useRouter();
+  const live = useApp((state) => state.liveValidation);
+  const presetSelection = useApp((state) => state.presetSelection);
+  const scene = useApp((state) => state.scene);
+  const [dismissed, setDismissed] = useState<{ id?: number; keys: Set<string> }>({
+    id: undefined,
+    keys: new Set(),
+  });
+
+  useEffect(() => {
+    const inputs: NotificationInput[] = [];
+    if (live) {
+      const names = presetSelection ? presetSelection.filaments : filamentNames(scene?.settings ?? null);
+      const hidden = dismissed.id === live.id ? dismissed.keys : new Set<string>();
+      const dismiss = (key: string) => setDismissed({ id: live.id, keys: new Set([...hidden, key]) });
+      const linkFor = (target: ValidationWarningRecord["target"], kind: "error" | "validation") => {
+        const label = target ? warningLinkText(target) : null;
+        if (!target || !label) return undefined;
+        return {
+          label,
+          onClick: () => {
+            jumpToWarning(target, kind === "error");
+            void router.navigate({ to: "/prepare" });
+          },
+        };
+      };
+
+      if (live.result.error && !hidden.has("error")) {
+        const error = live.result.error;
+        inputs.push({
+          type: "validate-error",
+          key: "error",
+          level: "error",
+          text: `Error:\n${formattedMessage(error.message, error.bedFilament, names)}`,
+          role: "status",
+          testId: "slice-warning",
+          closable: true,
+          attrs: { "data-kind": "error", "data-level": "error" },
+          link: linkFor(error.target, "error"),
+          onClose: () => dismiss("error"),
+        });
+      }
+      const seen = new Set<string>();
+      for (const warning of live.result.warnings) {
+        if (warning.kind !== "validation") continue;
+        const normalized = warning.message.replace(/\s+/g, "");
+        if (seen.has(normalized)) continue;
+        seen.add(normalized);
+        const key = `validation:${normalized}`;
+        if (hidden.has(key)) continue;
+        inputs.push({
+          type: "validate-warning",
+          key,
+          level: "warning",
+          text: `WARNING:\n${formattedMessage(warning.message, warning.bedFilament, names)}`,
+          role: "status",
+          testId: "slice-warning",
+          closable: true,
+          attrs: { "data-kind": "validation", "data-level": "warning" },
+          link: linkFor(warning.target, "validation"),
+          onClose: () => dismiss(key),
+        });
+      }
+    }
+    notifications.syncSource("live-validation", inputs);
+  }, [live, presetSelection, scene, router, dismissed]);
+}

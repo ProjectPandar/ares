@@ -29,6 +29,7 @@ export class WorkerClient {
   readonly #pending = new Map<number, Pending>();
   readonly #ready: Promise<void>;
   readonly #onCrash: ((message: string) => void) | undefined;
+  readonly #idleListeners = new Set<() => void>();
   #nextId = 0;
   #crash: string | undefined;
 
@@ -49,6 +50,7 @@ export class WorkerClient {
       this.#pending.delete(data.id);
       if (data.ok) pending?.resolve(data.value);
       else pending?.reject(new SliceFailureError(data.error, data.failure));
+      this.#notifyIdle();
     };
     worker.onerror = (event) => {
       this.#failAll(event.message || "Ares worker failed", true);
@@ -69,7 +71,26 @@ export class WorkerClient {
     const error = new Error(message);
     for (const pending of this.#pending.values()) pending.reject(error);
     this.#pending.clear();
+    this.#notifyIdle();
     if (notifyCrash && first) this.#onCrash?.(message);
+  }
+
+  /** True while any worker request is waiting for its response. */
+  get busy(): boolean {
+    return this.#pending.size > 0;
+  }
+
+  /** Called when the last waiting worker request settles. */
+  subscribeIdle(listener: () => void): () => void {
+    this.#idleListeners.add(listener);
+    return () => {
+      this.#idleListeners.delete(listener);
+    };
+  }
+
+  #notifyIdle() {
+    if (this.#pending.size > 0) return;
+    for (const listener of [...this.#idleListeners]) listener();
   }
 
   ready(): Promise<void> {
@@ -101,6 +122,7 @@ export class WorkerClient {
       } catch (error) {
         this.#pending.delete(id);
         reject(error instanceof Error ? error : new Error(String(error)));
+        this.#notifyIdle();
       }
     });
   }
@@ -147,7 +169,11 @@ export function presetFields(
 }
 
 export function presetRequest<
-  Kind extends "platerProfileSettings" | "platerSaveProjectWithProfiles" | "platerSliceWithProfiles",
+  Kind extends
+    | "platerProfileSettings"
+    | "platerValidateWithProfiles"
+    | "platerSaveProjectWithProfiles"
+    | "platerSliceWithProfiles",
 >(
   kind: Kind,
   sessionId: number,

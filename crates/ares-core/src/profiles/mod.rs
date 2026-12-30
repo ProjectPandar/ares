@@ -59,7 +59,7 @@ pub use entry::{
     slice_with_load_settings_and_refresh, slice_with_load_settings_processed, slice_with_profiles,
     slice_with_profiles_processed, slice_with_profiles_processed_validated,
     slice_with_profiles_processed_validated_with_custom_gcodes, slice_with_profiles_validated,
-    validate_with_profiles,
+    validate_with_profiles, validate_with_profiles_processed,
 };
 pub use fragment::{ProfileFragment, ProfileKind, merge_profile_fragments};
 pub use import::{BundleMetadata, ParsedPresetBundle, parse_bundle_metadata, parse_preset_bundle};

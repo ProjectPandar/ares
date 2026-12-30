@@ -15,10 +15,10 @@ pub(super) use placement::prints_by_object;
 mod print_volume;
 mod report;
 mod validation;
-pub(super) use entry::prepare_project_source;
+pub(super) use entry::{prepare_project_plate, prepare_project_source};
 pub(crate) use print_volume::{BedShape, Circle, PrintVolume, instance_partly_outside};
 use report::ReportConfig;
-pub(super) use validation::{PlateValidation, prepare_loaded_project_slice_with_validation};
+pub(super) use validation::{PlateValidation, prepare_loaded_project_plate_with_validation};
 
 use super::looped_intersections::LoopedPrintObject;
 
@@ -215,6 +215,12 @@ pub(super) struct AppliedPlate {
     resolved: BoundedResolvedProjectConfig,
     validation_warnings: Vec<crate::ValidationWarning>,
     report_config: ReportConfig,
+}
+
+impl AppliedPlate {
+    pub(super) fn validation_warnings(&self) -> &[crate::ValidationWarning] {
+        &self.validation_warnings
+    }
 }
 
 pub(super) fn apply_plate(

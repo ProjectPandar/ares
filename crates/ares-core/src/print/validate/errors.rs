@@ -1,6 +1,6 @@
 //! Validation error constructors and `StringObjectException` message mapping.
 
-use crate::{PrintValidationKind, ProjectSettings, SliceError, WarningLink};
+use crate::{BedFilamentMismatch, PrintValidationKind, ProjectSettings, SliceError, WarningLink};
 
 pub(super) const SPIRAL_MATERIAL_ERROR: &str =
     "Spiral (vase) mode does not work when an object contains more than one material.";
@@ -35,6 +35,17 @@ pub(crate) fn validation_error(
     plate_index: u32,
 ) -> SliceError {
     validation_error_link(settings, kind, message, plate_index, None)
+}
+
+pub(crate) fn validation_error_bed(
+    settings: &ProjectSettings,
+    kind: PrintValidationKind,
+    message: String,
+    plate_index: u32,
+    bed_filament: BedFilamentMismatch,
+) -> SliceError {
+    validation_error(settings, kind, message, plate_index)
+        .with_validation_bed_filament(bed_filament)
 }
 
 pub(crate) fn validation_error_link(

@@ -53,6 +53,8 @@ pub(crate) mod inspect_project;
 pub(crate) mod option_stl;
 mod perimeters;
 pub(crate) use perimeters::flow::{skirt_flow_width_spacing, support_and_interface_widths};
+mod validate;
+pub(crate) use validate::validate_source;
 mod planning;
 mod print_height;
 pub(crate) use print_height::validate as validate_layer_heights;

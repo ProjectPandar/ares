@@ -306,8 +306,29 @@ export interface WarningTarget {
   optionKey?: string;
 }
 
+/** Bed/filament `StringObjectException` parameters (`Print.cpp:2848-2870`). */
+export interface BedFilamentMismatch {
+  plate: number;
+  bed: string;
+  /** 1-based filament id. */
+  filament: number;
+  warning: boolean;
+}
+
+export interface ValidationErrorInfo {
+  message: string;
+  target?: WarningTarget;
+  bedFilament?: BedFilamentMismatch;
+  validation?: boolean;
+}
+
+export interface ValidationOutcome {
+  warnings: Extract<SlicingWarning, { kind: "validation" }>[];
+  error?: ValidationErrorInfo;
+}
+
 export type SlicingWarning =
-  | { kind: "validation"; message: string; target?: WarningTarget }
+  | { kind: "validation"; message: string; target?: WarningTarget; bedFilament?: BedFilamentMismatch }
   | {
       kind: "slicing";
       level: "non_critical" | "critical";
@@ -327,18 +348,24 @@ export interface SliceFailure {
   message: string;
   target?: WarningTarget;
   warnings: SlicingWarning[];
+  bedFilament?: BedFilamentMismatch;
+  validation?: boolean;
 }
 
 /** A worker rejection that preserves the slice failure record. */
 export class SliceFailureError extends Error {
   readonly warnings: SlicingWarning[];
   readonly target?: WarningTarget;
+  readonly bedFilament?: BedFilamentMismatch;
+  readonly validation: boolean;
 
   constructor(message: string, failure?: Partial<SliceFailure>) {
     super(message);
     this.name = "SliceFailureError";
     this.warnings = failure?.warnings ?? [];
     this.target = failure?.target;
+    this.bedFilament = failure?.bedFilament;
+    this.validation = failure?.validation ?? false;
   }
 }
 

@@ -1,8 +1,8 @@
 use crate::SliceError;
 
 use super::{
-    PlateValidation, ProjectSliceState, load_project_source,
-    prepare_loaded_project_slice_with_validation,
+    AppliedPlate, PlateValidation, ProjectSliceState, load_project_source,
+    prepare_loaded_project_plate_with_validation,
 };
 
 type BedReduction<'a> = Option<&'a dyn Fn([i32; 3], [i32; 3])>;
@@ -14,6 +14,23 @@ pub(in crate::project_slice) fn prepare_project_source(
     slicedata_load: super::super::slicedata::load::SliceDataAccess<'_>,
     (bed_reduction, report): (BedReduction<'_>, Option<&mut crate::SlicedPlate>),
 ) -> Result<ProjectSliceState, SliceError> {
+    let applied = prepare_project_plate(
+        source,
+        (cli_manual_filament_check, reuse_shared, cli_precheck),
+        cancel,
+        slicedata_load,
+        (bed_reduction, report),
+    )?;
+    applied.prepare(cancel, reuse_shared)
+}
+
+pub(in crate::project_slice) fn prepare_project_plate(
+    source: super::super::ProjectSource<'_>,
+    (cli_manual_filament_check, reuse_shared, cli_precheck): (bool, bool, bool),
+    cancel: &crate::CancelToken,
+    slicedata_load: super::super::slicedata::load::SliceDataAccess<'_>,
+    (bed_reduction, report): (BedReduction<'_>, Option<&mut crate::SlicedPlate>),
+) -> Result<AppliedPlate, SliceError> {
     cancel.check()?;
     let mut validation = PlateValidation {
         print: source.validate_print,
@@ -40,7 +57,7 @@ pub(in crate::project_slice) fn prepare_project_source(
     let loaded = load_project_source(source, bed_reduction)?;
     cancel.check()?;
     validation.arranged_without_rotations = loaded.arranged_without_rotations;
-    prepare_loaded_project_slice_with_validation(
+    prepare_loaded_project_plate_with_validation(
         (loaded.project, loaded.fit_tower),
         (loaded.plate, None),
         validation,

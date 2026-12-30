@@ -1,4 +1,4 @@
-use crate::print::warnings::{ValidationWarning, WarningLink};
+use crate::print::warnings::{BedFilamentMismatch, ValidationWarning, WarningLink};
 
 use super::SliceError;
 
@@ -8,6 +8,7 @@ use super::SliceError;
 pub struct ValidationData {
     pub link: Option<WarningLink>,
     pub warnings: Vec<ValidationWarning>,
+    pub bed_filament: Option<BedFilamentMismatch>,
 }
 
 impl ValidationData {
@@ -15,7 +16,12 @@ impl ValidationData {
         Self {
             link,
             warnings: Vec::new(),
+            bed_filament: None,
         }
+    }
+
+    pub fn bed_filament(&self) -> Option<&BedFilamentMismatch> {
+        self.bed_filament.as_ref()
     }
 }
 
@@ -41,6 +47,40 @@ impl SliceError {
             | Self::LayeredPrintCollision { validation, .. } => validation.link.as_ref(),
             _ => None,
         }
+    }
+
+    /// Bed/filament `StringObjectException` parameters of this validation error.
+    pub fn validation_bed_filament(&self) -> Option<&BedFilamentMismatch> {
+        match self {
+            Self::Validate { validation, .. }
+            | Self::SequentialPrintCollision { validation, .. }
+            | Self::FilamentsDifferentTemperature { validation, .. }
+            | Self::LayeredPrintCollision { validation, .. } => validation.bed_filament.as_ref(),
+            _ => None,
+        }
+    }
+
+    pub fn is_validation_error(&self) -> bool {
+        matches!(
+            self,
+            Self::Validate { .. }
+                | Self::SequentialPrintCollision { .. }
+                | Self::FilamentsDifferentTemperature { .. }
+                | Self::LayeredPrintCollision { .. }
+        )
+    }
+
+    pub fn with_validation_bed_filament(mut self, bed_filament: BedFilamentMismatch) -> Self {
+        match &mut self {
+            Self::Validate { validation, .. }
+            | Self::SequentialPrintCollision { validation, .. }
+            | Self::FilamentsDifferentTemperature { validation, .. }
+            | Self::LayeredPrintCollision { validation, .. } => {
+                validation.bed_filament = Some(bed_filament);
+            }
+            _ => {}
+        }
+        self
     }
 
     /// Attaches warnings accumulated before this validation error.

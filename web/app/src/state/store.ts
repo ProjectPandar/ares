@@ -20,6 +20,7 @@ import type {
   SelectablePrinter,
   SlicingStatus,
   SlicingWarning,
+  ValidationOutcome,
   WarningTarget,
   StlFile,
   StlImportOptions,
@@ -44,7 +45,7 @@ export type SliceState =
   // `progress`: the latest status of the running slice (`Plater::priv::on_slicing_update`).
   | { status: "slicing"; startedAt: number; progress?: SlicingStatus }
   | ({ status: "done"; elapsedMs: number } & SliceResult)
-  | { status: "error"; error: string; warnings: SlicingWarning[]; target?: WarningTarget };
+  | { status: "error"; error: string; warnings: SlicingWarning[]; target?: WarningTarget; validation?: boolean };
 
 export type SlicedPlate = Extract<SliceState, { status: "done" }>;
 export type SliceErrorState = Extract<SliceState, { status: "error" }>;
@@ -170,6 +171,8 @@ export interface AppState {
   wipeTowerNotices: (WipeTowerNotice & { id: number })[];
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
+  /** Latest live `Print::validate` result (`Plater.cpp:11525-11560`). */
+  liveValidation?: { id: number; result: ValidationOutcome };
   filamentSelection: FilamentSelection[];
   /** The worker clipboard holds a copied object selection (`Plater::can_paste_from_clipboard`). */
   clipboardFilled: boolean;

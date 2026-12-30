@@ -18,24 +18,10 @@ type SliceNotice = {
 type SliceResult = Extract<ReturnType<typeof useApp.getState>["slice"], { status: "done" | "error" }>;
 
 function buildSliceNotices(slice: SliceResult): SliceNotice[] {
-  const validation: SliceNotice[] = [];
-  const seenValidation = new Set<string>();
   const slicing = new Map<string, { level: "warning" | "serious"; messages: string[]; target?: WarningTarget }>();
   const warnings: SlicingWarning[] = slice.warnings;
   for (const warning of warnings) {
-    if (warning.kind === "validation") {
-      const normalized = warning.message.replace(/\s+/g, "");
-      if (seenValidation.has(normalized)) continue;
-      seenValidation.add(normalized);
-      validation.push({
-        key: `validation:${normalized}`,
-        kind: "validation",
-        level: "warning",
-        text: `WARNING:\n${warning.message}`,
-        ...(warning.target === undefined ? {} : { target: warning.target }),
-      });
-      continue;
-    }
+    if (warning.kind === "validation") continue;
     const group = slicing.get(warning.messageType);
     if (group) group.messages.push(warning.message);
     else
@@ -46,7 +32,7 @@ function buildSliceNotices(slice: SliceResult): SliceNotice[] {
       });
   }
   const notices: SliceNotice[] = [];
-  if (slice.status === "error") {
+  if (slice.status === "error" && !slice.validation) {
     notices.push({
       key: `error:${slice.error}`,
       kind: "error",
@@ -55,7 +41,6 @@ function buildSliceNotices(slice: SliceResult): SliceNotice[] {
       ...(slice.target === undefined ? {} : { target: slice.target }),
     });
   }
-  notices.push(...validation);
   for (const [messageType, group] of slicing) {
     notices.push({
       key: `slicing:${messageType}`,

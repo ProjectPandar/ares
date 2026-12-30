@@ -2,7 +2,7 @@ import { PlaterSession } from "./platerSession.js";
 import { PresetCatalog } from "./presetCatalog.js";
 import type { RequestBody } from "./protocol.js";
 import { ProjectSliceSession } from "./projectSliceSession.js";
-import type { SliceResult } from "./toolpaths.js";
+import type { SliceResult, ValidationOutcome } from "./toolpaths.js";
 import type {
   AresSlicerOptions,
   CadImportOptions,
@@ -46,6 +46,16 @@ export class AresSlicer extends ConfigMethods {
   /** Resolves once the WebAssembly module is instantiated in the worker. */
   ready(): Promise<void> {
     return this.#client.ready();
+  }
+
+  /** True while any worker request is waiting for its response. */
+  get busy(): boolean {
+    return this.#client.busy;
+  }
+
+  /** Called when the last waiting worker request settles. */
+  subscribeIdle(listener: () => void): () => void {
+    return this.#client.subscribeIdle(listener);
   }
 
   /** The OrcaSlicer release whose behaviour the engine ports, such as `"2.5.0"`. */
@@ -119,6 +129,20 @@ export class AresSlicer extends ConfigMethods {
    * `{"vendors": [...], "imports": [...]}`; the engine resolves inheritance and
    * composes the config. Serialize a large catalog once and reuse the string.
    */
+  validateWithProfiles(
+    input: Uint8Array,
+    filename: string,
+    catalogJson: string,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+    allowMixTemp = false,
+  ): Promise<ValidationOutcome> {
+    return this.#client.call({
+      kind: "validateWithProfiles",
+      ...profilePayload(input, filename, catalogJson, selection, { ...options, allow_mix_temp: allowMixTemp }),
+    });
+  }
+
   sliceWithProfiles(
     input: Uint8Array,
     filename: string,

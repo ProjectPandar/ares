@@ -337,8 +337,15 @@ async function slicePlates(indices: number[]) {
         return;
       }
       setSliceResult(result, performance.now() - startedAt);
-      useApp.setState(({ plateSlices, slice: done }) => ({
+      const validationWarnings = result.warnings.filter(
+        (warning): warning is Extract<typeof warning, { kind: "validation" }> => warning.kind === "validation",
+      );
+      useApp.setState(({ plateSlices, slice: done, liveValidation }) => ({
         plateSlices: { ...plateSlices, [index]: done as SlicedPlate },
+        liveValidation: {
+          id: (liveValidation?.id ?? 0) + 1,
+          result: { warnings: validationWarnings },
+        },
       }));
     } catch (error) {
       if (useApp.getState().file === file) {
@@ -352,10 +359,34 @@ async function slicePlates(indices: number[]) {
           error: (error as Error).message,
           warnings: failure?.warnings ?? [],
           ...(failure?.target === undefined ? {} : { target: failure.target }),
+          ...(failure?.validation ? { validation: true } : {}),
         };
-        useApp.setState(({ plateErrors }) => ({
+        const validationWarnings = (failure?.warnings ?? []).filter(
+          (warning): warning is Extract<typeof warning, { kind: "validation" }> => warning.kind === "validation",
+        );
+        useApp.setState(({ plateErrors, liveValidation }) => ({
           slice: failed,
           plateErrors: { ...plateErrors, [index]: failed },
+          ...(failure?.validation || validationWarnings.length > 0
+            ? {
+                liveValidation: {
+                  id: (liveValidation?.id ?? 0) + 1,
+                  result: {
+                    warnings: validationWarnings,
+                    ...(failure?.validation
+                      ? {
+                          error: {
+                            message: failure.message,
+                            ...(failure.target === undefined ? {} : { target: failure.target }),
+                            ...(failure.bedFilament === undefined ? {} : { bedFilament: failure.bedFilament }),
+                            validation: true,
+                          },
+                        }
+                      : {}),
+                  },
+                },
+              }
+            : {}),
         }));
       }
       return;

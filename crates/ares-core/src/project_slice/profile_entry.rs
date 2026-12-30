@@ -171,8 +171,22 @@ pub(super) fn prepare_profile_slice(
     profile: ProfileInput<'_>,
     cli_manual_filament_check: bool,
     context: &mut crate::SlicerContext<'_>,
-    mut report: Option<&mut crate::SlicedPlate>,
+    report: Option<&mut crate::SlicedPlate>,
 ) -> Result<ProjectSliceState, SliceError> {
+    let cancel = context.cancel_token();
+    let reuse_shared = context.reuses_shared_clone_geometry();
+    let applied =
+        prepare_profile_plate(project, profile, cli_manual_filament_check, context, report)?;
+    applied.prepare(&cancel, reuse_shared)
+}
+
+pub(super) fn prepare_profile_plate(
+    project: &mut ProjectSource<'_>,
+    profile: ProfileInput<'_>,
+    cli_manual_filament_check: bool,
+    context: &mut crate::SlicerContext<'_>,
+    mut report: Option<&mut crate::SlicedPlate>,
+) -> Result<state::AppliedPlate, SliceError> {
     let cancel = context.cancel_token();
     cancel.check()?;
     let state::LoadedSlice {
@@ -197,7 +211,7 @@ pub(super) fn prepare_profile_slice(
         report(old, new);
     }
     crate::downward::check_project(&loaded, project.plate, project.downward.take());
-    state::prepare_loaded_project_slice_with_validation(
+    state::prepare_loaded_project_plate_with_validation(
         (loaded, fit_tower),
         (plate, Some(profile.printer_name())),
         state::PlateValidation {

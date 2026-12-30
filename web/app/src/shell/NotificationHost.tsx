@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from "react";
 import { notifications } from "../notifications/center";
 import { useLegacyNotifications } from "../notifications/legacy";
+import { useLiveValidationNotices } from "../notifications/liveValidation";
 
 /** Renders the one notification stack; sources synchronize their notices into the host. */
 export function NotificationHost() {
   useLegacyNotifications();
+  useLiveValidationNotices();
   const notices = useSyncExternalStore(notifications.subscribe, notifications.getSnapshot, notifications.getSnapshot);
   return (
     <div className="notifications">

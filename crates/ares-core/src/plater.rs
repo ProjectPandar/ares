@@ -110,7 +110,10 @@ pub(crate) use plate_list::volume_extruders;
 pub use plate_sequences::{LayerSequence, PlateSequences};
 pub use scale::ScaleEdit;
 pub use session::{PlaterPlate, PlaterSession, TowerMoveNotice};
-pub use slice::{PlaterSlice, slice_plater_plate, slice_plater_with_profiles};
+pub use slice::{
+    PlaterSlice, PlaterValidation, slice_plater_plate, slice_plater_with_profiles,
+    validate_plater_plate, validate_plater_with_profiles,
+};
 pub(crate) use slice_tower_fit::{cli_shrink_tower_bounds, fit_slice_wipe_tower};
 pub use snapshot::PlaterSnapshot;
 pub use spiral_vase::{PlateSpiralMode, PlateSpiralModeChoice, SpiralVaseNotice};

@@ -8,7 +8,7 @@ use super::PlaterSession;
 use crate::project_slice::{ProjectSource, slice_source};
 use crate::{
     ConfigOverrides, GenerationMetadata, ProcessedGCode, ProfileSliceRequest, SliceError,
-    SlicerContext,
+    SlicerContext, ValidationWarning,
 };
 
 /// How a session plate is sliced.
@@ -19,6 +19,96 @@ pub struct PlaterSlice<'a> {
     pub overrides: &'a ConfigOverrides,
     /// Run `Print::validate`.
     pub validate_print: bool,
+}
+
+/// Live validation input for a session plate.
+#[derive(Clone, Copy, Debug)]
+pub struct PlaterValidation<'a> {
+    pub plate: Option<u32>,
+    pub overrides: &'a ConfigOverrides,
+}
+
+impl PlaterSession {
+    /// True when the selected plate has no instances: validation shows nothing (`Plater.cpp:11284`).
+    fn validation_plate_empty(&self, plate: Option<u32>) -> bool {
+        let index = plate.map_or(self.current_plate, |id| id.saturating_sub(1) as usize);
+        self.plates()
+            .get(index)
+            .is_none_or(|plate| plate.instances.is_empty())
+    }
+}
+
+/// Validates a session plate through the same load/apply/validate preparation as slicing,
+/// stopping before geometry planning. An empty plate has no validation result.
+pub async fn validate_plater_plate(
+    session: &PlaterSession,
+    validation: PlaterValidation<'_>,
+    context: SlicerContext<'_>,
+) -> Result<Vec<ValidationWarning>, SliceError> {
+    if session.validation_plate_empty(validation.plate) {
+        return Ok(Vec::new());
+    }
+    let mut context = context.with_gui_toolpath_outside_ok(true);
+    let edits = session.edits_with_reloaded_towers()?;
+    let input = session.source();
+    crate::project_slice::validate_source(
+        crate::project_slice::ProjectSource {
+            filename: "",
+            loaded: None,
+            input,
+            plate: validation.plate,
+            profile: None,
+            refresh: None,
+            system_catalog: None,
+            overrides: validation.overrides,
+            validate_print: true,
+            validate_post_process: input.has_embedded_3mf(),
+            allow_mix_temp: false,
+            cli: false,
+            cli_mixed_filament_checks: false,
+            validate_config: false,
+            validate_loaded_config: false,
+            skip_modified_gcodes: false,
+            orient: false,
+            transforms: Vec::new(),
+            upward: None,
+            sliced_plate: None,
+            max_triangle_count: 0,
+            custom_gcodes: None,
+            downward: None,
+            hub_ams: None,
+            edits: &edits,
+            orientation_diagnostic: None,
+        },
+        &mut context,
+    )
+}
+
+/// Validates a session plate with selected presets through the same profile composition as
+/// `slice_plater_with_profiles`.
+pub async fn validate_plater_with_profiles<'a>(
+    session: &PlaterSession,
+    request: impl crate::ProfileRequest<'a>,
+    context: SlicerContext<'_>,
+) -> Result<Vec<ValidationWarning>, SliceError> {
+    let plate = request.request().plate;
+    if session.validation_plate_empty(plate) {
+        return Ok(Vec::new());
+    }
+    let composition = request.composition();
+    let request = ProfileSliceRequest {
+        placement: crate::Placement::None,
+        ..request.request()
+    };
+    let mut context = context.with_gui_toolpath_outside_ok(true);
+    let edits = session.edits_with_reloaded_towers()?;
+    let request = (request, composition);
+    crate::profiles::with_edited_profile_source(session.source(), request, &edits, |mut source| {
+        source.validate_print = true;
+        source.validate_post_process = source.input.has_embedded_3mf();
+        source.validate_config = false;
+        crate::project_slice::validate_source(source, &mut context)
+    })
 }
 
 /// Slices a session plate with the project's own presets.

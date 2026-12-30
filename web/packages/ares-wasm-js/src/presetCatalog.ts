@@ -280,6 +280,19 @@ export class PresetCatalog {
   }
 
   /** Slices a model with selected presets reusing this catalog handle directly in the worker. */
+  async validateWithProfiles(
+    input: Uint8Array,
+    filename: string,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+    allowMixTemp = false,
+  ): Promise<import("./toolpaths.js").ValidationOutcome> {
+    return (await this.#call({
+      kind: "validateWithProfiles",
+      ...profilePayload(input, filename, this.#catalogId, selection, { ...options, allow_mix_temp: allowMixTemp }),
+    })) as import("./toolpaths.js").ValidationOutcome;
+  }
+
   async sliceWithProfiles(
     input: Uint8Array,
     filename: string,

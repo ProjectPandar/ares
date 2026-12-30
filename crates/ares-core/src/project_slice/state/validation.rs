@@ -1,8 +1,8 @@
 use crate::{Project, SliceError};
 
-use super::{Preparation, ProjectSliceState, apply_plate};
+use super::{AppliedPlate, Preparation, apply_plate};
 
-pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
+pub(in crate::project_slice) fn prepare_loaded_project_plate_with_validation(
     (mut project, fit_tower): (Project, bool),
     (plate, selected_printer): (Option<u32>, Option<&str>),
     validation: PlateValidation,
@@ -10,12 +10,12 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
         Option<(&Preparation, &crate::ConfigOverrides)>,
         Option<&mut crate::SlicedPlate>,
     ),
-    (cancel, reuse_shared, slicedata_load): (
+    (cancel, _reuse_shared, slicedata_load): (
         &crate::CancelToken,
         bool,
         super::super::slicedata::load::SliceDataAccess<'_>,
     ),
-) -> Result<ProjectSliceState, SliceError> {
+) -> Result<AppliedPlate, SliceError> {
     cancel.check()?;
     if validation.cli_selected_import
         && let Some(plate) = plate.filter(|&plate| plate > 0)
@@ -48,8 +48,7 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
                 super::report::fill_report_config(project, report);
             }
         },
-    )?
-    .prepare(cancel, reuse_shared)
+    )
 }
 
 #[derive(Default)]

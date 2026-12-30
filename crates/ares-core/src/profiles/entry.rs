@@ -181,6 +181,26 @@ pub async fn profile_placed_project<'a>(
         },
     )
 }
+/// Validation-only counterpart of `slice_with_profiles_processed_validated`: same profile
+/// composition and load/apply/validate preparation, no geometry planning.
+pub fn validate_with_profiles_processed<'a>(
+    input: impl AsRef<[u8]>,
+    request: impl ProfileRequest<'a>,
+    mut context: SlicerContext<'_>,
+) -> Result<Vec<crate::ValidationWarning>, SliceError> {
+    with_profile_source(
+        input.as_ref(),
+        request.request(),
+        request.composition(),
+        |mut source| {
+            source.validate_print = true;
+            source.validate_post_process = source.input.has_embedded_3mf();
+            source.validate_config = false;
+            crate::project_slice::validate_source(source, &mut context)
+        },
+    )
+}
+
 pub fn validate_with_profiles<'a>(
     input: impl AsRef<[u8]>,
     request: impl ProfileRequest<'a>,

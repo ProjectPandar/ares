@@ -65,6 +65,8 @@ pub(crate) struct ProfileSliceOptions {
     /// Model placement (`--center` transform); "none" by default.
     #[serde(default)]
     placement: Option<String>,
+    #[serde(default)]
+    pub(crate) allow_mix_temp: bool,
 }
 
 impl ProfileSliceOptions {
@@ -87,6 +89,30 @@ impl ProfileSliceOptions {
             .and_then(|value| ares_core::Placement::parse(value).ok())
             .unwrap_or(ares_core::Placement::None)
     }
+}
+
+#[wasm_bindgen(js_name = validateWithProfilesProcessed)]
+pub fn validate_with_profiles_processed_wasm(
+    input: Vec<u8>,
+    filename: String,
+    catalog: &PresetCatalog,
+    selection_json: String,
+    options_json: String,
+) -> Result<String, JsValue> {
+    let options =
+        ProfileSliceOptions::parse(&options_json).map_err(|error| JsValue::from_str(&error))?;
+    let overrides = options.overrides();
+    let request = ares_core::GuiProfileSliceRequest(ares_core::ProfileSliceRequest {
+        filename: &filename,
+        catalog_json: catalog.catalog_json(),
+        selection_json: &selection_json,
+        plate: options.plate,
+        overrides: &overrides,
+        placement: options.placement(),
+    });
+    let context = SlicerContext::new(options.seed).with_allow_mix_temp(options.allow_mix_temp);
+    let result = ares_core::validate_with_profiles_processed(input, request, context);
+    Ok(crate::warnings::validation_outcome_json(result))
 }
 
 pub async fn slice_with_profiles_bytes(
