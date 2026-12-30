@@ -2,15 +2,7 @@
 // tool collapses the row to the first action snapshot (`UndoRedo.cpp:983-1007`,
 // `Plater.cpp:15365-15373`, `GLGizmosManager.cpp:1479-1499`).
 import { expect, type Page } from "@playwright/test";
-import {
-  expectPaintChanged,
-  fresh,
-  openPainted,
-  openRemap,
-  paintStamps,
-  saveProject,
-  triangles,
-} from "./colourPaintingProject";
+import { fresh, openPainted, openRemap, saveProject, triangles } from "./colourPaintingProject";
 import { nextFrame } from "./frame";
 import { test } from "./failureDiagnostics";
 import { shownTab } from "./shownTab";
@@ -62,12 +54,15 @@ test("Undo inside a painting tool removes one stroke; closing collapses the row 
   await saveProject(page, three);
 
   // One undo inside the tool removes only the last stroke.
-  const beforeUndo = await paintStamps(page);
+  const threeTriangles = JSON.stringify(savedTriangles(three));
   await page.keyboard.press("Control+z");
-  await expectPaintChanged(page, beforeUndo);
   const two = `${work}two.3mf`;
-  await saveProject(page, two);
-  expect(savedTriangles(two)).not.toEqual(savedTriangles(three));
+  await expect
+    .poll(async () => {
+      await saveProject(page, two);
+      return JSON.stringify(savedTriangles(two));
+    })
+    .not.toBe(threeTriangles);
   expect(savedTriangles(two)).not.toEqual(original);
 
   // Leaving the tool keeps the first action snapshot of the row and drops the rest. The next undo
@@ -95,13 +90,17 @@ test("Undo past the opening closes the tool", async ({ page }) => {
   const top = await topTriangles(page);
   await saveProject(page, `${work}original.3mf`);
   const original = savedTriangles(`${work}original.3mf`);
-  const beforeStroke = await paintStamps(page);
   await press(page, top[2]);
-  await expectPaintChanged(page, beforeStroke);
-  const beforeUndo = await paintStamps(page);
   await page.keyboard.press("Control+z");
-  await expectPaintChanged(page, beforeUndo);
   await expect(panel(page)).toBeVisible();
+  const one = `${work}one.3mf`;
+  const originalTriangles = JSON.stringify(original);
+  await expect
+    .poll(async () => {
+      await saveProject(page, one);
+      return JSON.stringify(savedTriangles(one));
+    })
+    .toBe(originalTriangles);
   await page.keyboard.press("Control+z");
   await expect(panel(page)).toBeHidden();
   await saveProject(page, `${work}undone.3mf`);

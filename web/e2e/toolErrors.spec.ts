@@ -17,6 +17,7 @@ type FailRule = {
   channel?: string;
   error: string;
   delay?: number;
+  manual?: boolean;
 };
 
 async function installWorkerFailures(page: Page, initial: FailRule[] = []) {
@@ -33,7 +34,11 @@ async function installWorkerFailures(page: Page, initial: FailRule[] = []) {
       },
       transfer?: Transferable[],
     ) {
-      const scope = window as unknown as { toolErrorRules: unknown[]; toolErrorDelivered?: number };
+      const scope = window as unknown as {
+        toolErrorRules: unknown[];
+        toolErrorDelivered?: number;
+        toolErrorPending?: (() => void)[];
+      };
       const rules = scope.toolErrorRules as FailRule[];
       const index = rules.findIndex(
         (rule) =>
@@ -47,10 +52,15 @@ async function installWorkerFailures(page: Page, initial: FailRule[] = []) {
         scope.toolErrorDelivered = (scope.toolErrorDelivered ?? 0) + 1;
         this.onmessage?.(new MessageEvent("message", { data: { id: message.id, ok: false, error: rule.error } }));
       };
-      if (rule.delay) setTimeout(fail, rule.delay);
+      if (rule.manual) (scope.toolErrorPending ??= []).push(fail);
+      else if (rule.delay) setTimeout(fail, rule.delay);
       else queueMicrotask(fail);
     } as typeof Worker.prototype.postMessage;
-    const scope = window as unknown as { toolErrorRules: FailRule[]; toolErrorDelivered: number };
+    const scope = window as unknown as {
+      toolErrorRules: FailRule[];
+      toolErrorDelivered: number;
+      toolErrorPending?: (() => void)[];
+    };
     scope.toolErrorRules = initialRules;
     scope.toolErrorDelivered = 0;
   }, initial);
@@ -60,6 +70,11 @@ const failNext = (page: Page, rule: FailRule) =>
   page.evaluate((next) => (window as unknown as { toolErrorRules: FailRule[] }).toolErrorRules.push(next), rule);
 const delivered = (page: Page) =>
   page.evaluate(() => (window as unknown as { toolErrorDelivered: number }).toolErrorDelivered);
+const deliver = (page: Page) =>
+  page.evaluate(() => {
+    const scope = window as unknown as { toolErrorPending?: (() => void)[] };
+    for (const fail of scope.toolErrorPending?.splice(0) ?? []) fail();
+  });
 
 const notice = (page: Page) => page.getByTestId("tool-error-notice");
 const panel = (page: Page) => page.getByRole("region", { name: "Brim Ears", exact: true });
@@ -103,12 +118,13 @@ test("opening Brim Ears reports a worker error and closes the tool", async ({ pa
 test("a cancelled Brim Ears opening is not an error", async ({ page }) => {
   test.setTimeout(120_000);
   await openPrism(page, brimProject("cancelled"));
-  await failNext(page, { kind: "platerBrimEars", op: "open", error: "late brim open", delay: 5000 });
+  await failNext(page, { kind: "platerBrimEars", op: "open", error: "late brim open", manual: true });
   await brimButton(page).click();
   await expect(brimButton(page)).toHaveAttribute("aria-pressed", "true");
   await brimButton(page).evaluate((button) => (button as HTMLButtonElement).click());
   await expect(brimButton(page)).toHaveAttribute("aria-pressed", "false");
-  await expect.poll(() => delivered(page), { timeout: 30_000 }).toBe(1);
+  await deliver(page);
+  await expect.poll(() => delivered(page)).toBe(1);
   await nextFrame(page);
   await expect(notice(page)).toHaveCount(0);
   await expect(panel(page)).toHaveCount(0);
@@ -195,14 +211,15 @@ test("a cancelled painting tool opening is not an error", async ({ page }) => {
     op: "beginPaintTool",
     channel: "support",
     error: "late support open",
-    delay: 1500,
+    manual: true,
   });
   const button = paintButton(page, "Support Painting");
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "true");
   await button.evaluate((element) => (element as HTMLButtonElement).click());
   await expect(button).toHaveAttribute("aria-pressed", "false");
-  await expect.poll(() => delivered(page), { timeout: 30_000 }).toBe(1);
+  await deliver(page);
+  await expect.poll(() => delivered(page)).toBe(1);
   await nextFrame(page);
   await expect(notice(page)).toHaveCount(0);
   await expect(paintPanel(page, "Support Painting")).toHaveCount(0);
