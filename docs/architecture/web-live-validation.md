@@ -55,9 +55,12 @@ The bed/filament parameters are carried beside the raw message:
 relevant app change. Its rules:
 
 - the input signature is the relevant state references (`file`, `scene`, `plater`,
-  `currentPlate`, `presetSelection`, `processDraft`, `overrides`); unrelated state
+  `currentPlate`, `presetSelection`, `processDraft`, `filamentDrafts`, `printerDraft`,
+  `overrides`) and the preference "Remove mixed temperature restriction"; unrelated state
   changes do not start a new validation, and an unchanged signature does not resolve the
-  project again;
+  project again. The window reads that preference in the next check
+  (`Plater.cpp:11466, 22973`) and starts none when it changes (`Preferences.cpp:1201-1235`):
+  "Slice plate" stays disabled there until something else is edited. The page checks at once;
 - a short delay (200 ms) after the last change collapses edit bursts; only the newest
   signature is sent, and a response whose signature is no longer current is dropped;
 - it waits while a slice runs, while an STL/STEP session is opening/loading, while
@@ -66,8 +69,7 @@ relevant app change. Its rules:
   the full 200 ms delay again instead of sending at once, so a move followed by a scene
   read is not cut in between);
 - one `validationInputs(state)` list defines both the scheduler signature and the
-  stale-response comparison; future state inputs such as filament/printer drafts belong
-  in that one list;
+  stale-response comparison; further state inputs belong in that one list;
 - the stored result carries its 0-based `plate`; it is shown and blocks Slice plate
   only while that plate is current, so switching to another plate makes its own Slice
   plate available at once without waiting for the new check;

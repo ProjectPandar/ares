@@ -16,9 +16,8 @@ import { decodeRuleValues } from "./configRulesWorkerClient";
 
 export type RuleKind = "process" | "object" | "part" | "heightRange" | "printer" | "filament";
 
-export type RuleChangeWriter = (
-  edits: { key: string; value: OptionValue | undefined; original: unknown }[],
-) => void | Promise<void>;
+export type RuleEdit = { key: string; value: OptionValue | undefined; original: unknown };
+export type RuleChangeWriter = (edits: RuleEdit[]) => void | Promise<void>;
 
 type AppState = ReturnType<typeof useApp.getState>;
 
@@ -35,7 +34,7 @@ const EMPTY_SCENE_FACTS: RuleSceneFacts = {
   mixedFilaments: [],
 };
 
-export function writeProcessChanges(edits: { key: string; value: OptionValue | undefined; original: unknown }[]) {
+export function writeProcessChanges(edits: RuleEdit[]) {
   const { presetSelection, overrides, processDraft, slice } = useApp.getState();
   const target = presetSelection ? processDraft : overrides;
   const next = { ...target };
@@ -49,21 +48,14 @@ export function writeProcessChanges(edits: { key: string; value: OptionValue | u
   });
 }
 
-/** Decodes the core's corrections and hands them to `writer` (process preset by default). */
-export async function applyRuleChanges(
+/** The core's corrections as edits of `values`. */
+export async function ruleCorrections(
   changes: { key: string; value: string }[],
   values: OptionMap,
-  writer: RuleChangeWriter = writeProcessChanges,
-) {
-  if (changes.length === 0) return;
+): Promise<RuleEdit[]> {
+  if (changes.length === 0) return [];
   const decoded = await decodeRuleValues(changes.map(({ key, value }) => [key, value]));
-  await writer(
-    changes.map((change, index) => ({
-      key: change.key,
-      value: decoded[index] as OptionValue,
-      original: values[change.key],
-    })),
-  );
+  return changes.map(({ key }, index) => ({ key, value: decoded[index] as OptionValue, original: values[key] }));
 }
 
 export function saveAppConfig(writes: { key: string; value: string }[]) {
@@ -127,8 +119,7 @@ export async function loadPrinterValues(
 ): Promise<OptionMap> {
   refreshFactsCaches();
   if (panel?.options) return panel.options;
-  if (scene?.settings) return { ...scene.settings.project, ...scene.settings.printer };
-  if (!selection) return {};
+  if (!selection) return { ...scene?.settings?.project, ...scene?.settings?.printer };
   const key = selection.printer;
   let promise = printerValuesCache.get(key);
   if (!promise) {
@@ -247,7 +238,7 @@ export async function loadRuleFacts(
   const bedType =
     typeof currentBedType === "string" && currentBedType !== ""
       ? currentBedType
-      : (scene?.settings?.project?.curr_bed_type ?? selection?.bedType);
+      : (selection?.bedType ?? scene?.settings?.project?.curr_bed_type);
   return {
     printer,
     page: kind === "object" || kind === "part" || kind === "heightRange" ? kind : "global",
