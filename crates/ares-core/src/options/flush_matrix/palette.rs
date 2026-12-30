@@ -136,9 +136,9 @@ pub(crate) fn saved_project_palette_events(
     {
         events.push(SavedProjectDiagnostic::OnlyOneFilamentColour { count });
     }
-    if !plan.project_palette {
+    if !plan.rebuild() {
         events.push(SavedProjectDiagnostic::NoFilamentColors);
-    } else if plan.rebuild() && plan.project_filament_count == 0 {
+    } else if plan.project_filament_count == 0 {
         events.push(SavedProjectDiagnostic::FilamentColorsCountZero);
     }
     Ok(events)
