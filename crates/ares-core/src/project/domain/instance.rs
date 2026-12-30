@@ -32,6 +32,23 @@ pub struct ProjectInstance {
 }
 
 impl Project {
+    /// `Plater::priv::has_assmeble_view` (`Plater.cpp:14915-14933`): true when any
+    /// instance has an assemble frame or an object has more than one model part.
+    pub fn has_assemble_view(&self) -> bool {
+        self.objects.iter().any(|object| {
+            object
+                .instances
+                .iter()
+                .any(|instance| instance.assemble.is_some())
+                || object
+                    .volumes
+                    .iter()
+                    .filter(|volume| volume.volume_type == crate::ProjectVolumeType::ModelPart)
+                    .count()
+                    > 1
+        })
+    }
+
     /// `ModelInstance::update_print_volume_state`'s store (`Model.hpp:1551-1553`).
     pub(crate) fn set_instance_print_volume_state(
         &mut self,
