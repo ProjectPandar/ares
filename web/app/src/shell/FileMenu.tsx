@@ -95,7 +95,12 @@ export function FileMenu({
         },
       ],
     },
-    { label: "Save Project", shortcut: "SaveProject", run: save, reason: saveReason ?? (projectDirty ? undefined : "No unsaved changes.") },
+    {
+      label: "Save Project",
+      shortcut: "SaveProject",
+      run: save,
+      reason: saveReason ?? (projectDirty ? undefined : "No unsaved changes."),
+    },
     { label: "Save Project as…", shortcut: "SaveProjectAs", run: saveAs, reason: saveReason },
     "-",
     {

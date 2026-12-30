@@ -30,17 +30,12 @@ export async function openProject(page: Page, project: string | Buffer) {
 
 export async function downloadProject(page: Page, label: string, destination: string, filename = "Brackets.3mf") {
   await fileMenu(page).click();
-  let save = saveItem(page, label);
+  const save = saveItem(page, label);
   await expect(save).toBeVisible({ timeout: 5_000 });
-  let saveAs = false;
-  if ((await save.getAttribute("aria-disabled")) === "true") {
-    save = saveItem(page, "Save Project as…");
-    await expect(save).toBeEnabled({ timeout: 5_000 });
-    saveAs = true;
-  }
+  await expect(save).toBeEnabled();
   const downloadEvent = page.waitForEvent("download");
   await save.click();
-  if (saveAs || label === "Save Project as…") {
+  if (label === "Save Project as…") {
     const dialog = page.getByRole("dialog", { name: "Save file as" });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("textbox", { name: "Project name" }).fill(filename.replace(/\.3mf$/i, ""));

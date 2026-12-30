@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { unzipSync } from "fflate";
 import { expect, type Download, type Page } from "@playwright/test";
+import { downloadProjectFile } from "./projectDownload";
 import { test } from "./failureDiagnostics";
 import {
   offPlateExport,
@@ -36,16 +37,11 @@ async function pickFile(page: Page, item: string): Promise<Download> {
     (async () => {
       await page.getByRole("button", { name: "File", exact: true }).click();
       const menu = page.getByRole("menu", { name: "File", exact: true });
-      if (item === "Save Project") await menu.getByRole("menuitem", { name: "Save Project", exact: true }).click();
-      else if (item === "Save Project as…")
-        await menu.getByRole("menuitem", { name: "Save Project as…", exact: true }).click();
-      else {
-        await menu.getByRole("menuitem", { name: "Export", exact: true }).hover();
-        await page
-          .getByRole("menu", { name: "Export", exact: true })
-          .getByRole("menuitem", { name: item, exact: true })
-          .click();
-      }
+      await menu.getByRole("menuitem", { name: "Export", exact: true }).hover();
+      await page
+        .getByRole("menu", { name: "Export", exact: true })
+        .getByRole("menuitem", { name: item, exact: true })
+        .click();
     })(),
   ]);
   return download;
@@ -90,7 +86,7 @@ test("Save Project, Generic 3MF and Preview sliced exports carry native plate pi
   await open(page, fixture("tests/parity/window-export/one-part.3mf"));
   const results: unknown[] = [];
 
-  const saved = await archiveOf(await pickFile(page, "Save Project as…"));
+  const saved = await archiveOf(await downloadProjectFile(page, info.outputPath("saved.3mf")));
   expectPictureOrder(saved, [1]);
   expectPngSizes(saved, [1]);
   expect([...pickIds(saved["Metadata/pick_1.png"]!)]).toEqual([6]);
@@ -123,7 +119,7 @@ test("off-plate objects are missing from every picture and painted colours keep 
   const offPlate = info.outputPath("off-plate.3mf");
   writeFileSync(offPlate, offPlateExport());
   await open(page, offPlate);
-  const archive = await archiveOf(await pickFile(page, "Save Project as…"));
+  const archive = await archiveOf(await downloadProjectFile(page, info.outputPath("off-plate-saved.3mf")));
   for (const plate of [1, 2]) expectPngSizes(archive, [plate]);
   const plate1 = [...pickIds(archive["Metadata/pick_1.png"]!)].sort((a, b) => a - b);
   const plate2 = [...pickIds(archive["Metadata/pick_2.png"]!)].sort((a, b) => a - b);
@@ -133,7 +129,7 @@ test("off-plate objects are missing from every picture and painted colours keep 
   const paintedFixture = info.outputPath("painted-two-colour.3mf");
   writeFileSync(paintedFixture, paintedTwoColourExport());
   await open(page, paintedFixture);
-  const painted = await archiveOf(await pickFile(page, "Save Project as…"));
+  const painted = await archiveOf(await downloadProjectFile(page, info.outputPath("painted-saved.3mf")));
   expect([...pickIds(painted["Metadata/pick_1.png"]!)].sort((a, b) => a - b)).toEqual(
     identifyIds(painted).sort((a, b) => a - b),
   );
@@ -165,14 +161,16 @@ test("without WebGL or after context loss exports omit pictures and still downlo
     } as typeof HTMLCanvasElement.prototype.getContext;
   });
   await open(page, fixture("tests/parity/window-export/one-part.3mf"));
-  for (const item of ["Save Project", "Export Generic 3MF..."]) {
-    const archive = await archiveOf(await pickFile(page, item));
+  for (const archive of [
+    await archiveOf(await downloadProjectFile(page, info.outputPath("no-webgl-saved.3mf"))),
+    await archiveOf(await pickFile(page, "Export Generic 3MF...")),
+  ]) {
     for (const name of Object.keys(archive))
       expect(name).not.toMatch(/Metadata\/(?:plate|plate_no_light|top|pick)_1(?:_small)?\.png$/);
   }
 });
 
-test("a lost WebGL context omits pictures and still downloads", async ({ page }) => {
+test("a lost WebGL context omits pictures and still downloads", async ({ page }, info) => {
   test.setTimeout(300_000);
   mkdirSync(artifacts, { recursive: true });
   await open(page, fixture("tests/parity/window-export/one-part.3mf"));
@@ -181,7 +179,7 @@ test("a lost WebGL context omits pictures and still downloads", async ({ page })
     const gl = (canvas?.getContext("webgl2") ?? canvas?.getContext("webgl")) as WebGL2RenderingContext | null;
     gl?.getExtension("WEBGL_lose_context")?.loseContext();
   });
-  const archive = await archiveOf(await pickFile(page, "Save Project"));
+  const archive = await archiveOf(await downloadProjectFile(page, info.outputPath("lost-webgl-saved.3mf")));
   for (const name of Object.keys(archive))
     expect(name).not.toMatch(/Metadata\/(?:plate|plate_no_light|top|pick)_1(?:_small)?\.png$/);
 });

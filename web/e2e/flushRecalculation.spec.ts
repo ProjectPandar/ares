@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { strFromU8, unzipSync } from "fflate";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { downloadProjectFile } from "./projectDownload";
 import { test } from "./failureDiagnostics";
 import { PROJECT_CONFIG } from "./presetSelectOracle";
 import {
@@ -111,15 +112,7 @@ async function recalculated(dialog: Locator, count: number) {
 
 /** Save Project's project config. */
 async function savedSettings(page: Page, path: string) {
-  await page.getByRole("button", { name: "File", exact: true }).click();
-  const saveItem = page.getByRole("menuitem", { name: "Save Project", exact: true });
-  const pending = page.waitForEvent("download");
-  if ((await saveItem.getAttribute("aria-disabled")) === "true") {
-    await page.getByRole("menuitem", { name: "Save Project as…", exact: true }).click();
-    await page.getByRole("dialog", { name: "Save file as" }).getByRole("button", { name: "Save", exact: true }).click();
-  } else await saveItem.click();
-  const download = await pending;
-  await download.saveAs(path);
+  await downloadProjectFile(page, path);
   return JSON.parse(strFromU8(unzipSync(readFileSync(path))[PROJECT_CONFIG])) as Record<string, string[]>;
 }
 
