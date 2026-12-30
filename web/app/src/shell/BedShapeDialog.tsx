@@ -1,6 +1,6 @@
 import type { BedShapeAccept, BedShapeOperation, BedShapePage, BedShapeState } from "@ares-slicer/wasm";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { loadBedFile, saveBedFile } from "../state/bedFiles";
+import { bedFileData, bedFileExists, putBedFile } from "../state/bedFiles";
 import { slicer } from "../state/slicer";
 import { BedPreview } from "./bedShape/BedPreview";
 import { type FieldDrafts, FilePanel, ShapePanel } from "./bedShape/BedShapePanels";
@@ -14,6 +14,8 @@ export type BedShapeDialogProps = {
   onAccept: (value: BedShapeAccept | null) => void;
   onClose: () => void;
 };
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 const draftsFrom = (state: BedShapeState): FieldDrafts => ({
   rectSize: [...state.rectSizeText],
@@ -86,9 +88,16 @@ export function BedShapeDialog({ points, texture = "", model = "", onAccept, onC
     const value = state?.texture;
     if (!value) return;
     let alive = true;
-    void loadBedFile(value).then((bytes) => {
-      if (alive) setTextureCheck({ value, exists: bytes !== undefined });
-    });
+    void bedFileExists(value)
+      .then((exists) => {
+        if (alive) setTextureCheck({ value, exists });
+      })
+      .catch((error) => {
+        if (alive) {
+          setTextureCheck({ value, exists: false });
+          setMessage(errorText(error));
+        }
+      });
     return () => {
       alive = false;
     };
@@ -98,9 +107,16 @@ export function BedShapeDialog({ points, texture = "", model = "", onAccept, onC
     const value = state?.model;
     if (!value) return;
     let alive = true;
-    void loadBedFile(value).then((bytes) => {
-      if (alive) setModelCheck({ value, exists: bytes !== undefined });
-    });
+    void bedFileExists(value)
+      .then((exists) => {
+        if (alive) setModelCheck({ value, exists });
+      })
+      .catch((error) => {
+        if (alive) {
+          setModelCheck({ value, exists: false });
+          setMessage(errorText(error));
+        }
+      });
     return () => {
       alive = false;
     };
@@ -109,25 +125,29 @@ export function BedShapeDialog({ points, texture = "", model = "", onAccept, onC
   const textureExists = !state?.texture || textureCheck?.value !== state.texture ? true : textureCheck.exists;
   const modelExists = !state?.model || modelCheck?.value !== state.model ? true : modelCheck.exists;
 
-  const commitRectSize = (x = drafts.rectSize[0], y = drafts.rectSize[1]) => {
+  const commitRectSize = (x = drafts.rectSize[0], y = drafts.rectSize[1]): Promise<string | null> => {
     const current = stateRef.current;
-    if (!current) return;
-    if (x === current.rectSizeText[0] && y === current.rectSizeText[1]) return;
-    void request({ op: "setRectSize", x, y });
+    if (!current) return Promise.resolve(null);
+    if (x === current.rectSizeText[0] && y === current.rectSizeText[1]) {
+      return Promise.resolve(null);
+    }
+    return request({ op: "setRectSize", x, y }).then((response) => response?.message ?? null);
   };
 
-  const commitRectOrigin = (x = drafts.rectOrigin[0], y = drafts.rectOrigin[1]) => {
+  const commitRectOrigin = (x = drafts.rectOrigin[0], y = drafts.rectOrigin[1]): Promise<string | null> => {
     const current = stateRef.current;
-    if (!current) return;
-    if (x === current.rectOriginText[0] && y === current.rectOriginText[1]) return;
-    void request({ op: "setRectOrigin", x, y });
+    if (!current) return Promise.resolve(null);
+    if (x === current.rectOriginText[0] && y === current.rectOriginText[1]) {
+      return Promise.resolve(null);
+    }
+    return request({ op: "setRectOrigin", x, y }).then((response) => response?.message ?? null);
   };
 
-  const commitDiameter = (text = drafts.diameter) => {
+  const commitDiameter = (text = drafts.diameter): Promise<string | null> => {
     const current = stateRef.current;
-    if (!current) return;
-    if (text === current.diameterText) return;
-    void request({ op: "setDiameter", text });
+    if (!current) return Promise.resolve(null);
+    if (text === current.diameterText) return Promise.resolve(null);
+    return request({ op: "setDiameter", text }).then((response) => response?.message ?? null);
   };
 
   const loadStl = (file: File) =>
@@ -144,25 +164,53 @@ export function BedShapeDialog({ points, texture = "", model = "", onAccept, onC
 
   const loadFile = (kind: "texture" | "model", file: File) =>
     enqueue(async () => {
-      const value = await saveBedFile(file);
+      const { value, bytes } = await bedFileData(file);
       const current = stateRef.current;
       if (!current) return;
       const response = await slicer.bedShapeRequest(current, {
         op: kind === "texture" ? "loadTexture" : "loadModel",
         value,
       });
+      if (response.message) {
+        if (mounted.current) {
+          applyState(response.state);
+          setMessage(response.message);
+        }
+        return;
+      }
+      try {
+        await putBedFile(value, bytes);
+      } catch (error) {
+        const restore: BedShapeOperation =
+          kind === "texture"
+            ? current.texture
+              ? { op: "loadTexture", value: current.texture }
+              : { op: "removeTexture" }
+            : current.model
+              ? { op: "loadModel", value: current.model }
+              : { op: "removeModel" };
+        const restored = await slicer.bedShapeRequest(response.state, restore);
+        if (mounted.current) {
+          applyState(restored.state);
+          setMessage(errorText(error));
+        }
+        return;
+      }
       if (mounted.current) {
         applyState(response.state);
-        setMessage(response.message);
+        setMessage(null);
       }
     });
 
   const close = () => dialog.current?.close();
 
   const accept = async () => {
-    commitRectSize();
-    commitRectOrigin();
-    commitDiameter();
+    const fieldMessages = [await commitRectSize(), await commitRectOrigin(), await commitDiameter()];
+    const fieldMessage = fieldMessages.find((fieldError) => fieldError !== null);
+    if (fieldMessage) {
+      setMessage(fieldMessage);
+      return;
+    }
     const response = await request({ op: "accept" });
     if (!response) return;
     onAccept(response.accept);
