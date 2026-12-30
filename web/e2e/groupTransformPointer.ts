@@ -107,11 +107,20 @@ export async function moveArrow(
 }
 
 /** Selects an axis view (`Camera::select_view`) and waits for the camera to turn. */
-export async function setView(page: Page, name: "Top" | "Right" | "Iso") {
+export async function setView(page: Page, name: "Top" | "Bottom" | "Front" | "Right" | "Iso") {
   if (name === "Iso") await shownTab(page).locator(".view-cube-corner").click();
-  else await page.keyboard.press(name === "Top" ? "Control+1" : "Control+6");
+  else
+    await page.keyboard.press({ Top: "Control+1", Bottom: "Control+2", Front: "Control+3", Right: "Control+6" }[name]);
   const want =
-    name === "Iso" ? normalize([-0.5, -0.5, Math.SQRT1_2]) : name === "Top" ? normalize([0, -1e-4, 1]) : [1, 0, 0];
+    name === "Iso"
+      ? normalize([-0.5, -0.5, Math.SQRT1_2])
+      : name === "Top"
+        ? normalize([0, -1e-4, 1])
+        : name === "Bottom"
+          ? normalize([0, -1e-4, -1])
+          : name === "Front"
+            ? [0, -1, 0]
+            : [1, 0, 0];
   await expect
     .poll(async () => {
       const camera = JSON.parse((await viewport(page).getAttribute("data-camera"))!) as Camera;
