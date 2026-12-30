@@ -46,7 +46,7 @@ Ares refuses deterministically when:
 The refusal is the typed `SliceError::LoadedFilamentsExceedProject { loaded, embedded }`
 with the message:
 
-`loaded filament selection has <loaded> slots but the project embeds <embedded>; load at most <embedded> files or add the filament to the project first`
+`loaded filament selection has <loaded> slots but the project embeds <embedded>; load at most <embedded+1> files or add the filament to the project first`
 
 The CLI returns exit 1, writes the message to stderr with empty stdout, and
 creates no output file. Projects with `N` embedded filaments and `1..=N+1`

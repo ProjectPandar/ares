@@ -287,7 +287,7 @@ fn orphan_mixed_slot_routes_match_native() {
     assert!(output.stdout.is_empty());
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "Error: loaded filament selection has 4 slots but the project embeds 2; load at most 2 files or add the filament to the project first\n"
+        "Error: loaded filament selection has 4 slots but the project embeds 2; load at most 3 files or add the filament to the project first\n"
     );
     assert!(files(&work).is_empty(), "ARD-0123 refusal writes no files");
 }

@@ -65,14 +65,14 @@ fn loaded_filaments_more_than_one_extra_refused_without_output() {
             .collect::<Vec<_>>()
             .join(";")
     };
-    let expected = "Error: loaded filament selection has 4 slots but the project embeds 2; load at most 2 files or add the filament to the project first\n";
+    let expected = "Error: loaded filament selection has 4 slots but the project embeds 2; load at most 3 files or add the filament to the project first\n";
     refuse(
         root,
         &input,
         &list(&[&files[0], &files[1], &files[2], &files[3]]),
         expected,
     );
-    let sparse = "Error: loaded filament selection has 3 slots but the project embeds 2; load at most 2 files or add the filament to the project first\n";
+    let sparse = "Error: loaded filament selection has 3 slots but the project embeds 2; load at most 3 files or add the filament to the project first\n";
     refuse(
         root,
         &input,
