@@ -10,8 +10,13 @@ const option = (page: Page, name: string) => page.getByRole("option", { name, ex
 
 async function installCreality(page: Page) {
   await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
-  const printer = page.getByRole("button", { name: "Printer preset", exact: true });
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({
+    timeout: 30_000,
+  });
+  const printer = page.getByRole("button", {
+    name: "Printer preset",
+    exact: true,
+  });
   await printer.click();
   await page.getByRole("option", { name: "Select/Remove printers (system presets)" }).click();
   const wizard = page.getByRole("dialog", { name: "Printer Selection" });
@@ -21,18 +26,48 @@ async function installCreality(page: Page) {
   await printer.click();
   await option(page, "Creality Ender-3").click();
   await expect(printer).toHaveAttribute("title", "Creality Ender-3 0.4 nozzle", { timeout: 60_000 });
-  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
+    timeout: 60_000,
+  });
   await processButton(page).click();
   await option(page, "0.20mm Standard @Creality Ender3 0.4").click();
-  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
+    timeout: 60_000,
+  });
   await filamentButton(page).click();
   await option(page, "Generic PLA @Creality").click();
-  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
+    timeout: 60_000,
+  });
+}
+
+async function discardProcess(page: Page) {
+  const discard = page.getByRole("dialog", {
+    name: "Discard unsaved process changes?",
+    exact: true,
+  });
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(discard).toHaveCount(0);
+}
+
+async function discardProcessIfVisible(page: Page) {
+  const discard = page.getByRole("dialog", {
+    name: "Discard unsaved process changes?",
+    exact: true,
+  });
+  await discard.waitFor({ state: "visible", timeout: 3000 }).catch(() => undefined);
+  if (await discard.isVisible()) {
+    await discard.getByRole("button", { name: "Discard", exact: true }).click();
+    await expect(discard).toHaveCount(0);
+  }
 }
 
 async function sliceConfig(page: Page, filename: string) {
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
-  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
+  await expect(page.getByTestId("status")).toContainText("Slice complete", {
+    timeout: 240_000,
+  });
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Export G-code" }).click(),
@@ -68,7 +103,9 @@ test("calibration tower keeps edited presets through selection, edits, save and 
   await pa.getByLabel("End PA:").fill("0.05");
   await pa.getByRole("button", { name: "OK", exact: true }).click();
   await expect(pa).toBeHidden({ timeout: 60_000 });
-  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 120_000 });
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", {
+    timeout: 120_000,
+  });
 
   const initial = await sliceConfig(page, "initial.gcode");
   expect(initial("nozzle_temperature")).toBe("220");
@@ -78,7 +115,9 @@ test("calibration tower keeps edited presets through selection, edits, save and 
   // (a) another filament replaces the edited filament preset; the process edit stays.
   await filamentButton(page).click();
   await option(page, "Generic ABS @Creality").click();
-  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
+    timeout: 60_000,
+  });
   const newFilament = await sliceConfig(page, "new-filament.gcode");
   expect(newFilament("nozzle_temperature")).toBe("260");
   expect(newFilament("slow_down_layer_time")).toBe("3");
@@ -87,14 +126,20 @@ test("calibration tower keeps edited presets through selection, edits, save and 
   // (b) another process replaces the edited process preset; the new process values count.
   await processButton(page).click();
   await option(page, "0.12mm Fine @Creality Ender3 0.4").click();
-  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await discardProcess(page);
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
+    timeout: 60_000,
+  });
   const newProcess = await sliceConfig(page, "new-process.gcode");
   expect(newProcess("layer_height")).toBe("0.12");
   expect(newProcess("outer_wall_speed")).toBe("40");
   expect(newProcess("nozzle_temperature")).toBe("260");
 
   // (c) editing a process value overrides the selected process.
-  const layerHeight = page.getByRole("textbox", { name: "layer_height", exact: true });
+  const layerHeight = page.getByRole("textbox", {
+    name: "layer_height",
+    exact: true,
+  });
   await layerHeight.fill("0.3");
   await layerHeight.press("Enter");
   await expect(layerHeight).toHaveValue("0.3");
@@ -117,7 +162,10 @@ test("calibration tower keeps edited presets through selection, edits, save and 
     .getByRole("button", { name: "Open as project", exact: true });
   await open.waitFor({ state: "visible", timeout: 5000 }).catch(() => undefined);
   if (await open.isVisible()) await open.click();
-  const discard = page.getByRole("dialog", { name: "Discard unsaved process changes?", exact: true });
+  const discard = page.getByRole("dialog", {
+    name: "Discard unsaved process changes?",
+    exact: true,
+  });
   await discard.waitFor({ state: "visible", timeout: 2000 }).catch(() => undefined);
   if (await discard.isVisible()) await discard.getByRole("button", { name: "Discard", exact: true }).click();
   await expect(page.getByTestId("status")).toContainText(/Ready to slice|Slice complete/, { timeout: 120_000 });
@@ -128,4 +176,65 @@ test("calibration tower keeps edited presets through selection, edits, save and 
   expect(reopened("slow_down_layer_time")).toBe("3");
   expect(errors).toEqual([]);
   void info;
+});
+
+test("calibration edits reset on A -> B -> A and on another printer", async ({ page }) => {
+  test.setTimeout(420_000);
+  rmSync(artifacts, { recursive: true, force: true });
+  mkdirSync(artifacts, { recursive: true });
+  await installCreality(page);
+  const originalSlowDown = "8";
+  const originalTemperature = "220";
+
+  await page.getByRole("button", { name: "Calibration", exact: true }).click();
+  await page.getByRole("menu", { name: "Calibration" }).getByRole("menuitem", { name: "Pressure advance" }).click();
+  const pa = page.getByRole("dialog", { name: "PA Calibration" });
+  await expect(pa).toBeVisible();
+  await pa.getByLabel("End PA:").fill("0.05");
+  await pa.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(pa).toBeHidden({ timeout: 60_000 });
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", {
+    timeout: 120_000,
+  });
+  const calibrated = await sliceConfig(page, "calibrated.gcode");
+  expect(calibrated("slow_down_layer_time")).toBe("1");
+  expect(Number(calibrated("outer_wall_speed"))).toBeGreaterThan(100);
+
+  // A -> B -> A: the filament edit belongs to A and is gone after another filament.
+  await filamentButton(page).click();
+  await option(page, "Generic ABS @Creality").click();
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
+    timeout: 60_000,
+  });
+  await filamentButton(page).click();
+  await option(page, "Generic PLA @Creality").click();
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
+    timeout: 60_000,
+  });
+  const back = await sliceConfig(page, "back-to-a.gcode");
+  expect(back("slow_down_layer_time")).toBe(originalSlowDown);
+  expect(back("nozzle_temperature")).toBe(originalTemperature);
+  expect(Number(back("outer_wall_speed"))).toBeGreaterThan(100);
+
+  // Another printer drops the calibration drafts; the selected presets' own values count.
+  await page.getByRole("button", { name: "Printer preset", exact: true }).click();
+  await option(page, "Creality Ender-3 Pro").click();
+  await discardProcessIfVisible(page);
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
+    timeout: 60_000,
+  });
+  await processButton(page).click();
+  await option(page, "0.20mm Standard @Creality Ender3 Pro 0.4").click();
+  await discardProcessIfVisible(page);
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
+    timeout: 60_000,
+  });
+  await filamentButton(page).click();
+  await option(page, "Generic PLA @Creality").click();
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
+    timeout: 60_000,
+  });
+  const other = await sliceConfig(page, "other-printer.gcode");
+  expect(other("slow_down_layer_time")).not.toBe("1");
+  expect(Number(other("outer_wall_speed"))).toBeLessThan(100);
 });

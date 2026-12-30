@@ -195,29 +195,89 @@ pub(crate) fn check_object_config(session: &PlaterSession, expected: &Value, lab
     }
 }
 
-pub(crate) fn check_settings(session: &PlaterSession, expected: &Value, label: &str) {
-    let settings = session.project().settings();
+pub(crate) fn check_settings(
+    session: &PlaterSession,
+    edits: &ares_core::CalibrationPresetEdits,
+    expected: &Value,
+    label: &str,
+) {
+    let token = |kind: &str, key: &str| {
+        let edit = match kind {
+            "printer" => edits.printer.as_ref(),
+            "process" => edits.process.as_ref(),
+            _ => edits.filament.as_ref(),
+        };
+        edit.and_then(|edit| edit.values.get(key))
+    };
+    let bool_token = |value: &Value| {
+        value
+            .as_str()
+            .is_some_and(|token| token == "1" || token == "true")
+    };
+    let resonance = token("printer", "resonance_avoidance")
+        .map(bool_token)
+        .unwrap_or(
+            session
+                .project()
+                .settings()
+                .printer
+                .machine
+                .resonance_avoidance
+                .0,
+        );
     assert_eq!(
-        settings.printer.machine.resonance_avoidance.0,
+        resonance,
         expected["resonance_avoidance"].as_bool().unwrap(),
         "{label}: resonance_avoidance"
     );
+    let wrapping = token("process", "enable_wrapping_detection")
+        .map(bool_token)
+        .unwrap_or(
+            session
+                .project()
+                .settings()
+                .process
+                .gcode
+                .enable_wrapping_detection
+                .0,
+        );
     assert_eq!(
-        settings.process.gcode.enable_wrapping_detection.0,
+        wrapping,
         expected["enable_wrapping_detection"].as_bool().unwrap(),
         "{label}: enable_wrapping_detection"
     );
-    for (key, actual) in [
-        (
-            "nozzle_temperature_initial_layer",
-            &settings.filament.print.nozzle_temperature_initial_layer,
-        ),
-        (
-            "nozzle_temperature",
-            &settings.filament.print.nozzle_temperature,
-        ),
-    ] {
-        let actual: Vec<i64> = actual.0.iter().map(|value| i64::from(value.0)).collect();
+    for key in ["nozzle_temperature_initial_layer", "nozzle_temperature"] {
+        let actual: Vec<i64> = match token("filament", key) {
+            Some(Value::Array(values)) => values
+                .iter()
+                .map(|value| value.as_str().unwrap().parse().unwrap())
+                .collect(),
+            Some(Value::String(value)) => value
+                .split(',')
+                .map(|value| value.parse().unwrap())
+                .collect(),
+            _ => {
+                let values = match key {
+                    "nozzle_temperature_initial_layer" => {
+                        &session
+                            .project()
+                            .settings()
+                            .filament
+                            .print
+                            .nozzle_temperature_initial_layer
+                    }
+                    _ => {
+                        &session
+                            .project()
+                            .settings()
+                            .filament
+                            .print
+                            .nozzle_temperature
+                    }
+                };
+                values.0.iter().map(|value| i64::from(value.0)).collect()
+            }
+        };
         let expected: Vec<i64> = expected[key]
             .as_array()
             .unwrap()
@@ -226,13 +286,21 @@ pub(crate) fn check_settings(session: &PlaterSession, expected: &Value, label: &
             .collect();
         assert_eq!(actual, expected, "{label}: {key}");
     }
+    let height = token("process", "initial_layer_print_height")
+        .and_then(Value::as_str)
+        .map(|token| token.parse::<f64>().unwrap())
+        .unwrap_or(
+            session
+                .project()
+                .settings()
+                .process
+                .print
+                .initial_layer_print_height
+                .0,
+        );
     let expected_height = expected["initial_layer_print_height"].as_f64().unwrap();
     assert!(
-        close(
-            settings.process.print.initial_layer_print_height.0,
-            expected_height,
-            1e-9
-        ),
+        close(height, expected_height, 1e-9),
         "{label}: initial_layer_print_height"
     );
 }

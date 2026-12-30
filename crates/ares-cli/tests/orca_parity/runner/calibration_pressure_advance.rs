@@ -2,16 +2,16 @@
 //! probe: prepared object options, geometry and complete G-code.
 
 use ares_core::{
-    CalibMode, CalibParams, ConfigOverrides, GenerationMetadata, GuiProfileSliceRequest, Nullable,
-    Placement, PlaterSession, ProfileSliceRequest, SlicerContext,
+    CalibMode, CalibParams, ConfigOverrides, GenerationMetadata, GuiProfileSliceRequest, Placement,
+    PlaterSession, ProfileSliceRequest, SlicerContext,
 };
 use serde_json::json;
 
 use super::{
     calibration_temperature_prepare::{
-        Presets, base_project, check_object_config, compare_geometry, presets, resources, run_probe,
+        Presets, base_project, check_object_config, colour_overrides, compare_geometry, presets,
+        resources, run_probe,
     },
-    profile_entry::vendor,
     repo_root,
 };
 
@@ -104,7 +104,7 @@ fn pressure_advance_tower_preparation_matches_probe() {
             step,
             ..CalibParams::default()
         };
-        let session = runtime
+        let (session, edits) = runtime
             .block_on(PlaterSession::calibrate_pressure_advance(
                 drc.clone(),
                 request(&presets, &overrides),
@@ -113,6 +113,7 @@ fn pressure_advance_tower_preparation_matches_probe() {
             .unwrap();
         check_object_config(&session, &expected["object_config"], label);
         compare_geometry(&session, &expected["geometry"], label);
+        let overrides = edits.with_overrides(colour_overrides(&session)).unwrap();
         let actual = runtime
             .block_on(ares_core::slice_plater_with_profiles(
                 &session,
@@ -131,46 +132,105 @@ fn pressure_advance_tower_preparation_matches_probe() {
     }
 }
 
-fn custom_presets(
-    machine: &str,
-    process: &str,
-    filaments: &[&str],
-    imports: serde_json::Value,
-) -> Presets {
-    let root = repo_root().join("OrcaSlicer/resources/profiles");
+fn with_filaments(presets: &Presets, filaments: &[&str]) -> Presets {
+    let mut selection: serde_json::Value = serde_json::from_str(&presets.selection).unwrap();
+    selection["filaments"] = json!(filaments);
     Presets {
-        catalog: json!({
-            "vendors": [vendor(&root, "OrcaFilamentLibrary"), vendor(&root, "Creality")],
-            "imports": [{"profiles": imports}],
-        })
-        .to_string(),
-        selection: json!({"machine": machine, "process": process, "filaments": filaments})
-            .to_string(),
+        catalog: presets.catalog.clone(),
+        selection: selection.to_string(),
     }
 }
 
-fn drc_bytes() -> Option<Vec<u8>> {
-    let path = resources().join("calib/pressure_advance/tower_with_seam.drc");
-    path.is_file().then(|| std::fs::read(path).unwrap())
-}
-
-#[test]
-fn pressure_advance_edits_every_slot_with_the_same_filament_preset() {
-    let Some(drc) = drc_bytes() else {
-        return;
-    };
-    let presets = custom_presets(
-        "Creality Ender-3 0.4 nozzle",
-        "0.20mm Standard @Creality Ender3 0.4",
-        &["Generic PLA @Creality", "Generic PLA @Creality"],
-        json!([]),
-    );
-    let overrides = ConfigOverrides::default();
+fn check_pa_settings(
+    session: &PlaterSession,
+    edits: &ares_core::CalibrationPresetEdits,
+    expected: &serde_json::Value,
+    presets: &Presets,
+    label: &str,
+) {
+    let overrides = edits.with_overrides(ConfigOverrides::default()).unwrap();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .unwrap();
-    let session = runtime
+    let profile = runtime
+        .block_on(
+            session.profile_settings(GuiProfileSliceRequest(ProfileSliceRequest {
+                filename: "tower_with_seam.drc",
+                catalog_json: &presets.catalog,
+                selection_json: &presets.selection,
+                plate: None,
+                overrides: &overrides,
+                placement: Placement::None,
+            })),
+        )
+        .unwrap();
+    let actual = serde_json::to_value(&profile).unwrap();
+    let token = |value: &serde_json::Value| -> String {
+        match value {
+            serde_json::Value::String(text) => text.clone(),
+            serde_json::Value::Array(items) => items
+                .iter()
+                .map(|item| item.as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+                .join(","),
+            other => other.to_string(),
+        }
+    };
+    for (key, expected) in expected.as_object().unwrap() {
+        let expected = expected.as_str().unwrap();
+        let actual = token(&actual[key]);
+        let expected_values: Vec<f64> = expected
+            .split(',')
+            .map(|value| value.trim().parse().unwrap())
+            .collect();
+        let actual_values: Vec<f64> = actual
+            .split(',')
+            .map(|value| value.trim().parse().unwrap())
+            .collect();
+        assert_eq!(
+            actual_values.len(),
+            expected_values.len(),
+            "{label}: {key} len {actual} vs {expected}"
+        );
+        for (at, (left, right)) in actual_values.iter().zip(&expected_values).enumerate() {
+            assert!(
+                (left - right).abs() <= 1e-3,
+                "{label}: {key}[{at}] {left} vs {right}"
+            );
+        }
+    }
+}
+
+fn probe_pa_settings(
+    presets: &Presets,
+    label: &str,
+) -> (
+    PlaterSession,
+    ares_core::CalibrationPresetEdits,
+    serde_json::Value,
+) {
+    let Some(probe) = crate::native_environment::binary("ARES_CALIBRATION_BIN") else {
+        panic!("{label}: calibration probe is required");
+    };
+    let drc_path = resources().join("calib/pressure_advance/tower_with_seam.drc");
+    let drc = std::fs::read(&drc_path).unwrap();
+    let root = tempfile::Builder::new()
+        .prefix(&format!("calibration-pa-{label}-"))
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let base = root.join("base.3mf");
+    std::fs::write(&base, base_project(presets)).unwrap();
+    let args = ["0", "0.05", base.to_str().unwrap()];
+    let (probe_result, _) = run_probe(&probe, "pa_prepare", &args, Some("0.002"), &root);
+    let expected = probe_result["prepare"]["config"].clone();
+    let base_overrides = ConfigOverrides::default();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let (session, edits) = runtime
         .block_on(PlaterSession::calibrate_pressure_advance(
             drc,
             GuiProfileSliceRequest(ProfileSliceRequest {
@@ -178,7 +238,7 @@ fn pressure_advance_edits_every_slot_with_the_same_filament_preset() {
                 catalog_json: &presets.catalog,
                 selection_json: &presets.selection,
                 plate: None,
-                overrides: &overrides,
+                overrides: &base_overrides,
                 placement: Placement::None,
             }),
             CalibParams {
@@ -190,86 +250,91 @@ fn pressure_advance_edits_every_slot_with_the_same_filament_preset() {
             },
         ))
         .unwrap();
-    let slow_down = &session
-        .project()
-        .settings()
-        .filament
-        .print
-        .slow_down_layer_time
-        .0;
-    assert_eq!(slow_down.len(), 2);
-    assert!(slow_down.iter().all(|value| value.0 == 1.0));
+    (session, edits, expected)
 }
 
 #[test]
-fn pressure_advance_speed_reads_only_the_first_filament_preset() {
-    let Some(drc) = drc_bytes() else {
-        return;
-    };
-    let presets = custom_presets(
-        "Creality Ender-3 0.4 nozzle",
-        "0.20mm Standard @Creality Ender3 0.4",
-        &["Slot One", "Slot Two"],
-        json!([
-            {
-                "type": "filament",
-                "name": "Slot One",
-                "inherits": "Generic PLA @Creality",
-                "from": "user",
-                "instantiation": "true",
-                "filament_settings_id": ["Slot One"],
-                "filament_id": "P709",
-                "filament_extruder_variant": ["Bowden Standard"],
-                "filament_max_volumetric_speed": ["11"]
-            },
-            {
-                "type": "filament",
-                "name": "Slot Two",
-                "inherits": "Generic PLA @Creality",
-                "from": "user",
-                "instantiation": "true",
-                "filament_settings_id": ["Slot Two"],
-                "filament_id": "P710",
-                "filament_extruder_variant": ["Direct Drive Standard"],
-                "filament_max_volumetric_speed": ["20"]
-            }
-        ]),
-    );
-    let overrides = ConfigOverrides::default();
+fn pressure_advance_two_slots_with_the_same_preset_match_probe() {
+    let base = presets("Creality", "Creality Ender-3 0.4 nozzle");
+    let presets = with_filaments(&base, &["Generic PLA @Creality", "Generic PLA @Creality"]);
+    let (session, edits, expected) = probe_pa_settings(&presets, "same-preset");
+    check_pa_settings(&session, &edits, &expected, &presets, "same-preset");
+}
+
+#[test]
+fn pressure_advance_two_presets_match_probe() {
+    let base = presets("Creality", "Creality Ender-3 0.4 nozzle");
+    let presets = with_filaments(&base, &["eSUN PLA-CF @K2 Plus-all", "CR-PLA @CR-M4 SE-all"]);
+    let (session, edits, expected) = probe_pa_settings(&presets, "two-presets");
+    check_pa_settings(&session, &edits, &expected, &presets, "two-presets");
+}
+
+fn slice_pa(
+    session: &PlaterSession,
+    presets: &Presets,
+    edits: &ares_core::CalibrationPresetEdits,
+) -> String {
+    let overrides = edits.with_overrides(ConfigOverrides::default()).unwrap();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .unwrap();
-    let session = runtime
-        .block_on(PlaterSession::calibrate_pressure_advance(
-            drc,
-            GuiProfileSliceRequest(ProfileSliceRequest {
-                filename: "tower_with_seam.drc",
-                catalog_json: &presets.catalog,
-                selection_json: &presets.selection,
-                plate: None,
-                overrides: &overrides,
-                placement: Placement::None,
-            }),
-            CalibParams {
-                mode: CalibMode::PaTower,
-                start: 0.0,
-                end: 0.05,
-                step: 0.002,
-                ..CalibParams::default()
-            },
+    let gcode = runtime
+        .block_on(ares_core::slice_plater_with_profiles(
+            session,
+            request(presets, &overrides),
+            true,
+            GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0),
+            SlicerContext::new(0),
         ))
+        .unwrap()
+        .gcode;
+    String::from_utf8(gcode).unwrap()
+}
+
+#[test]
+fn add_model_ends_calibration_mode_but_clone_keeps_it() {
+    let drc_path = resources().join("calib/pressure_advance/tower_with_seam.drc");
+    if !drc_path.is_file() {
+        return;
+    }
+    let drc = std::fs::read(&drc_path).unwrap();
+    let cube = std::fs::read(repo_root().join("tests/parity/cube10.stl")).unwrap();
+    let presets = presets("Creality", "Creality Ender-3 0.4 nozzle");
+    let base_overrides = ConfigOverrides::default();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
         .unwrap();
-    let speed = match session
-        .project()
-        .settings()
-        .process
-        .region
-        .outer_wall_speed
-        .0[0]
-    {
-        Nullable::Value(value) => value.0,
-        Nullable::Nil => panic!("outer_wall_speed is nil"),
+    let calibrate = || {
+        runtime
+            .block_on(PlaterSession::calibrate_pressure_advance(
+                drc.clone(),
+                request(&presets, &base_overrides),
+                CalibParams {
+                    mode: CalibMode::PaTower,
+                    start: 0.0,
+                    end: 0.05,
+                    step: 0.002,
+                    ..CalibParams::default()
+                },
+            ))
+            .unwrap()
     };
-    assert!((100.0..200.0).contains(&speed), "speed was {speed}");
+    let (session, edits) = calibrate();
+    assert!(slice_pa(&session, &presets, &edits).contains("Override pressure advance value"));
+
+    let (mut added, added_edits) = calibrate();
+    let loaded = ares_core::read_model_file("cube10.stl", &cube).unwrap();
+    added
+        .add_model_file(loaded, ares_core::ModelFileDecisions::default(), false)
+        .unwrap();
+    assert!(!slice_pa(&added, &presets, &added_edits).contains("Override pressure advance value"));
+
+    let (mut cloned, cloned_edits) = calibrate();
+    let mut clipboard = ares_core::Clipboard::default();
+    cloned
+        .clone_objects(&[(0, 0)], 1, None, &mut clipboard)
+        .unwrap();
+    assert!(slice_pa(&cloned, &presets, &cloned_edits).contains("Override pressure advance value"));
 }

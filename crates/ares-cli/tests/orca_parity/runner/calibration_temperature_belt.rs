@@ -11,8 +11,8 @@ use ares_core::{
 use serde_json::Value;
 
 use super::calibration_temperature_prepare::{
-    Presets, base_project, check_object_config, check_settings, close, compare_geometry, presets,
-    resources, run_probe,
+    Presets, base_project, check_object_config, check_settings, close, colour_overrides,
+    compare_geometry, presets, resources, run_probe,
 };
 
 fn presets_for_belt() -> Presets {
@@ -88,8 +88,8 @@ fn compare_slice(
     presets: &Presets,
     (filename, expected, label): (&str, &[u8], &str),
     root: &Path,
+    overrides: &ConfigOverrides,
 ) {
-    let overrides = ConfigOverrides::default();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -97,7 +97,7 @@ fn compare_slice(
     let actual = runtime
         .block_on(ares_core::slice_plater_with_profiles(
             session,
-            request(presets, filename, &overrides),
+            request(presets, filename, overrides),
             true,
             GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0),
             SlicerContext::new(0),
@@ -166,14 +166,14 @@ fn belt_temperature_preparation_matches_probe() {
             test_model,
             ..CalibParams::default()
         };
-        let session = runtime
+        let (session, edits) = runtime
             .block_on(PlaterSession::calibrate_temperature(
                 model.to_vec(),
                 request(&presets, filename, &overrides),
                 params,
             ))
             .unwrap();
-        check_settings(&session, &expected["settings"], label);
+        check_settings(&session, &edits, &expected["settings"], label);
         if test_model == 1 {
             check_object_config(&session, &expected["object_config"], label);
         } else {
@@ -181,11 +181,13 @@ fn belt_temperature_preparation_matches_probe() {
         }
         compare_geometry(&session, &expected["geometry"], label);
         check_custom_gcodes(&session, &expected["custom_gcodes"], label);
+        let effective_overrides = edits.with_overrides(colour_overrides(&session)).unwrap();
         compare_slice(
             &session,
             &presets,
             (filename, &expected_gcode, label),
             &root,
+            &effective_overrides,
         );
     }
 }

@@ -82,6 +82,15 @@ pub(super) fn probe_project(project: Vec<u8>) -> Vec<u8> {
     })
 }
 
+pub(super) fn colour_overrides(session: &PlaterSession) -> ConfigOverrides {
+    let settings = session.project().settings();
+    let value = json!({
+        "filament_colour": settings.filament.gcode.filament_colour.0,
+        "filament_multi_colour": settings.project.preset.filament_multi_colour.0,
+    });
+    ConfigOverrides::from_json(value.to_string().as_bytes()).unwrap()
+}
+
 pub(super) fn resources() -> PathBuf {
     repo_root().join("OrcaSlicer/resources")
 }
@@ -209,12 +218,12 @@ fn temperature_tower_preparation_matches_probe() {
             nozzle_based_resize: resize,
             ..CalibParams::default()
         };
-        let overrides = ConfigOverrides::default();
+        let base_overrides = ConfigOverrides::default();
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .unwrap();
-        let session = runtime
+        let (session, edits) = runtime
             .block_on(PlaterSession::calibrate_temperature(
                 drc_bytes.clone(),
                 GuiProfileSliceRequest(ProfileSliceRequest {
@@ -222,16 +231,17 @@ fn temperature_tower_preparation_matches_probe() {
                     catalog_json: &presets.catalog,
                     selection_json: &presets.selection,
                     plate: None,
-                    overrides: &overrides,
+                    overrides: &base_overrides,
                     placement: Placement::None,
                 }),
                 params,
             ))
             .unwrap();
-        check_settings(&session, &expected["settings"], label);
+        check_settings(&session, &edits, &expected["settings"], label);
         check_object_config(&session, &expected["object_config"], label);
         compare_geometry(&session, &expected["geometry"], label);
 
+        let overrides = edits.with_overrides(colour_overrides(&session)).unwrap();
         let save_request = GuiProfileSliceRequest(ProfileSliceRequest {
             filename: "temperature_tower.drc",
             catalog_json: &presets.catalog,
