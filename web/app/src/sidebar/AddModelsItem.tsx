@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { addModels } from "../state/modelFiles";
+import { addModels } from "../state/loadFiles";
 
 /** The Add Models menu item (`MenuFactory::create_default_menu`, `GUI_Factories.cpp:1717-1719`). */
 export function AddModelsItem({ onClose, disabled }: { onClose: () => void; disabled?: boolean }) {

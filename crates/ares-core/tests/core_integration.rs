@@ -215,6 +215,8 @@ mod profile_json_bom;
 mod profile_public_api;
 #[path = "profile_settings.rs"]
 mod profile_settings;
+#[path = "project_preset_save.rs"]
+mod project_preset_save;
 #[path = "prusa_3mf_import.rs"]
 mod prusa_3mf_import;
 #[path = "qhull_qt_facet_repair.rs"]

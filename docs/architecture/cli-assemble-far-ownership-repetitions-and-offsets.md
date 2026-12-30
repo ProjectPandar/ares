@@ -2,49 +2,49 @@
 
 ## Upstream source boundary
 
-OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`):
+OrcaSlicer v2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`):
 
 - **No plate owner outside every plate.** `PartPlateList::load_from_3mf_structure`
-  (`src/slic3r/GUI/PartPlate.cpp:8537-8690`) rebuilds membership geometrically
-  through `reload_all_objects()` (`:7490-7544`), which assigns an instance to
-  the first intersecting plate or to the unprintable plate. `OrcaSlicer.cpp:4911-4936`
+  (`src/slic3r/GUI/PartPlate.cpp:8641-8794`) rebuilds membership geometrically
+  through `reload_all_objects()` (`:7594-7648`), which assigns an instance to
+  the first intersecting plate or to the unprintable plate. `OrcaSlicer.cpp:4974-4999`
   replaces `m_models[0]` without touching `partplate_list`, so when the
   original first instance `(0, 0)` lies on no plate the assembled object is on
   no plate at all; the saved plate records keep their metadata and thumbnails
   with no `<model_instance>`.
 - **Repetition labels.** `PartPlate::duplicate_all_instance`
-  (`PartPlate.cpp:4785-4850`) copies `ModelObject`s with
+  (`PartPlate.cpp:4826-4891`) copies `ModelObject`s with
   `Model::add_object(*object)` (`Model.cpp:649-670`), then sets every printable
-  entry's `loaded_id = instance->id().id` (`:4823-4846`). `ModelObject::new_clone`
+  entry's `loaded_id = instance->id().id` (`:4864-4887`). `ModelObject::new_clone`
   (`Model.hpp:152-172`, `Model.cpp:1346-1354`) allocates the object, config and
-  layer profile (3 ids), 14 ids per volume (`Model.hpp:1142-1150`,
-  `Model.cpp:3072-3085`), the instance (1 id) and another layer profile (1 id):
+  layer profile (3 ids), 14 ids per volume (`Model.hpp:1145-1153`,
+  `Model.cpp:3085-3098`), the instance (1 id) and another layer profile (1 id):
   `14 * volumes + 5` per clone. After the assembled instance id `L`,
-  `OrcaSlicer.cpp:5627,5635` constructs `Model original_model`, the moved
+  `OrcaSlicer.cpp:5687,5695` constructs `Model original_model`, the moved
   `m_models` entry constructs its wipe tower, and `_BBS_Backup_Manager`
-  (`Format/bbs_3mf.cpp:9208-9255,9380`) constructs its `m_temp_model`: five ids
+  (`Format/bbs_3mf.cpp:9219-9269,9394`) constructs its `m_temp_model`: five ids
   before the first clone, so the clone ids are `L + 14*V + 9` then
   `+ 14*V + 5` each.
 - **Tower footprint on duplicated plates.** `PartPlate::estimate_wipe_tower_footprint`
-  (`PartPlate.cpp:3974-4025`) checks `contain_any_instance_totally`
-  (`:4502-4512`), which reads the cached `instance_outside_set` populated by
-  `add_instance` (`:4665-4709`). `duplicate_all_instance` inserts new
-  `obj_to_instance_set` pairs at `:4815` without updating `instance_outside_set`,
+  (`PartPlate.cpp:4009-4060`) checks `contain_any_instance_totally`
+  (`:4542-4552`), which reads the cached `instance_outside_set` populated by
+  `add_instance` (`:4706-4750`). `duplicate_all_instance` inserts new
+  `obj_to_instance_set` pairs at `:4856` without updating `instance_outside_set`,
   so the fresh copies count as contained when the tower footprint is sized at
-  `OrcaSlicer.cpp:5897`; `estimate_footprint` uses their height for the
+  `OrcaSlicer.cpp:5957`; `estimate_footprint` uses their height for the
   automatic `prime_tower_brim_width=-1` (`GCode/WipeTower.cpp:1736-1749`).
 - **Extruder printable area ignores the lower Z bound.**
   `BuildVolume::check_volume_bbox_state_with_extruder_area`
-  (`BuildVolume.cpp:503-511`) compares the volume box against
+  (`BuildVolume.cpp:505-513`) compares the volume box against
   `extruder_volume.bboxf`, whose `min.z` is set to `-DBL_MAX` (`:171-172`);
   only the upper height and X/Y extents restrict a filament's extruder.
 - **Mesh centering sets `source.mesh_offset`.**
-  `ModelVolume::center_geometry_after_creation` (`Model.cpp:2793-2808`) stores
+  `ModelVolume::center_geometry_after_creation` (`Model.cpp:2806-2821`) stores
   the mesh bounding-box center in `source.mesh_offset` before the 3MF part
-  metadata overrides individual axes (`Format/bbs_3mf.cpp:5446-5451`), and
+  metadata overrides individual axes (`Format/bbs_3mf.cpp:5455-5460`), and
   `ModelObject::add_volume(TriangleMesh&&)` calls it during load
-  (`Model.cpp:1402-1413`, `Format/bbs_3mf.cpp:5346`). The saved writer emits
-  `source.mesh_offset` as `source_offset_x/y/z` (`bbs_3mf.cpp:8384-8386`).
+  (`Model.cpp:1402-1413`, `Format/bbs_3mf.cpp:5354`). The saved writer emits
+  `source.mesh_offset` as `source_offset_x/y/z` (`bbs_3mf.cpp:8393-8395`).
 
 ## Ares destination boundary
 

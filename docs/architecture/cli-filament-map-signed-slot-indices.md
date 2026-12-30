@@ -2,26 +2,27 @@
 
 ## Source boundary
 
-OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19. Paths are relative to `src/libslic3r/`.
+OrcaSlicer 3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a. Paths are relative to `src/libslic3r/`.
 
 - `filament_map` values are 1-based physical head numbers; slot readers subtract
-  one in signed arithmetic (`Print.cpp:4691-4708`, `Print.cpp:5014-5020`,
-  `Extruder.cpp:39-46`, `GCodeProcessor.cpp:3270-3271`).
+  one in signed arithmetic (`Print.cpp:4775-4792`, `Print.cpp:5098-5104`,
+  `Extruder.cpp:39-46`, `GCodeProcessor.cpp:3325-3326`).
 - Out-of-range vector reads fall back to the first element
   (`Config.hpp:676-682`, `get_at`). In particular the applied
   `filament_map_2` written into the G-code config block keeps the signed
-  fallback (`GCode.cpp:8300-8304`), so a map entry `0` produces `-1`, not an
+  fallback (`GCode.cpp:8344-8348`), so a map entry `0` produces `-1`, not an
   unsigned wraparound.
 - The flush matrix slice is indexed by the signed new-extruder id
-  (`GCode.cpp:11150-11200`, `PrintConfig.hpp:2692-2699`); a non-positive map
+  (`GCode.cpp:11205-11255`, `PrintConfig.hpp:2707-2714`); a non-positive map
   value is guarded in the wipe-tower filament parameters
   (`GCode/WipeTower.cpp:2117-2123`).
-- CLI manual admission's `unprintable_filament_ids[filament_extruder - 1]`
-  check (`OrcaSlicer.cpp:6870-6912`) reads outside the array for slot
-  `0`, producing Native exit 188, SIGSEGV (-11), or a timeout depending on
-  the project. That path is undefined upstream: Ares does not port the
-  out-of-bounds read; invalid maps either take the first-entry fallback or
-  cleanly refuse, and never panic.
+- CLI manual admission now clamps every `filament_maps` entry outside
+  `1..new_extruder_count` to nozzle 1 before the per-nozzle checks
+  (`OrcaSlicer.cpp:6874-6877`), and treats a filament omitted from the map as
+  nozzle 1 (`:6957-6960`). The old 2.5.0 `unprintable_filament_ids[filament_extruder - 1]`
+  read at `:6947` therefore receives an in-range value instead of reading
+  outside the array. Ares `project_slice/state/manual_filament/mod.rs`
+  follows the 2.5.5 clamp and missing-entry fallback.
 
 ## Ares boundary
 

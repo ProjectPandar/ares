@@ -66,6 +66,20 @@ impl PlaterSession {
         Ok(Self::with_stl_model(project))
     }
 
+    /// Opens an empty plater session with the selected presets, for one geometry load on an empty page.
+    pub fn load_empty_with_profiles<'a>(
+        request: impl ProfileRequest<'a>,
+    ) -> Result<Self, SliceError> {
+        let model = Project::from_stl_objects("combined", Vec::new());
+        let project = crate::profiles::with_edited_profile_source(
+            crate::project_slice::ProjectInput::Model(&model, 1),
+            (request.request(), request.composition()),
+            &super::NO_EDITS,
+            |source| crate::project_slice::load_profile_project(&source),
+        )?;
+        Ok(Self::with_stl_model(project))
+    }
+
     pub(super) fn with_stl_model(project: Project) -> Self {
         let original = project.copy_stl_model();
         Self::from_source(SessionInput::Model(Box::new(original)), project)
