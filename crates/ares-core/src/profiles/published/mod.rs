@@ -4,6 +4,11 @@
 mod filter;
 mod keys;
 mod layout;
+mod overlay;
+mod overlay_growth;
+mod overlay_materials;
+mod overlay_place;
+mod overlay_slot;
 mod variant;
 
 pub use filter::filter_published_config;
@@ -13,6 +18,7 @@ pub use keys::{
     publish_structural_keys, publishable_printer_keys, publishable_printer_retraction_options,
     publishable_printer_z_hop_options,
 };
+pub use overlay::{PublishedOverlayInput, PublishedOverlayOutput, apply_published_overlay};
 pub use variant::PublishResolvedColumn;
 
 use std::collections::BTreeMap;
