@@ -185,8 +185,23 @@ pub(crate) fn project_scene_data(project: &Project) -> Result<SceneData, SliceEr
     project_scene(project)
 }
 
+pub(super) struct SceneExtras {
+    pub(super) filament_slots: Option<ares_core::FilamentSlots>,
+    pub(super) model_file: Option<ModelFileInfo>,
+    pub(super) plate_rule_values: BTreeMap<String, String>,
+}
+
 pub(super) fn cad_scene(project: &Project, format: &'static str) -> Result<SceneData, SliceError> {
-    pack_project_scene(project, format, Vec::new(), None, None, BTreeMap::new())
+    pack_project_scene(
+        project,
+        format,
+        Vec::new(),
+        SceneExtras {
+            filament_slots: None,
+            model_file: None,
+            plate_rule_values: BTreeMap::new(),
+        },
+    )
 }
 
 pub(super) fn project_scene(project: &Project) -> Result<SceneData, SliceError> {
@@ -217,9 +232,11 @@ pub(crate) fn project_scene_with_plates(
         project,
         format,
         plates,
-        filament_slots,
-        None,
-        plate_rule_values,
+        SceneExtras {
+            filament_slots,
+            model_file: None,
+            plate_rule_values,
+        },
     )
 }
 
@@ -227,10 +244,13 @@ pub(super) fn pack_project_scene(
     project: &Project,
     format: &'static str,
     plates: Vec<ScenePlate>,
-    filament_slots: Option<ares_core::FilamentSlots>,
-    model_file: Option<ModelFileInfo>,
-    plate_rule_values: BTreeMap<String, String>,
+    extras: SceneExtras,
 ) -> Result<SceneData, SliceError> {
+    let SceneExtras {
+        filament_slots,
+        model_file,
+        plate_rule_values,
+    } = extras;
     let include_settings = format == "3mf" || filament_slots.is_some();
     let (total_vertices, total_triangles) = project
         .objects()
