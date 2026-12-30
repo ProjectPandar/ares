@@ -309,19 +309,19 @@ pub(super) async fn run_direct(
             (presets, &overrides),
             refresh.as_ref(),
             catalog.as_ref(),
-            (
-                args.uptodate,
-                args.project_actions.skip_modified_gcodes,
-                crate::orientation::diagnostic(orient_saved),
-                (
+            ares_core::SavedExportOptions {
+                uptodate: args.uptodate,
+                skip_modified_gcodes: args.project_actions.skip_modified_gcodes,
+                orient: crate::orientation::diagnostic(orient_saved),
+                arrange: (
                     arrange_saved,
                     args.arrange.disabled(),
                     args.arrange.allow_rotations,
                     args.arrange.allow_multicolor_oneplate,
                     args.arrange.align_to_y_axis,
                 ),
-                &mut events,
-            ),
+                diagnostics: &mut events,
+            },
         );
         args.diagnostics.saved_project_diagnostics(events);
         exported

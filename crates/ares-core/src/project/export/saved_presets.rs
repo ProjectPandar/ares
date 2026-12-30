@@ -22,6 +22,15 @@ pub(in crate::project::export) use plates::saved_plates;
 pub(crate) use plates::sliced_plate_instances;
 pub(super) use plates::{assign_geometric, plate_maps};
 
+/// CLI options and diagnostic sink for one unsliced saved-project export.
+pub struct SavedExportOptions<'a> {
+    pub uptodate: bool,
+    pub skip_modified_gcodes: bool,
+    pub orient: Option<crate::OrientationDiagnostic<'a>>,
+    pub arrange: orient::ArrangeFlags,
+    pub diagnostics: &'a mut Vec<crate::SavedProjectDiagnostic>,
+}
+
 /// Unsliced export input, with the first positional 3MF loaded before preset selection.
 pub struct CliUnsliced3mf<'a> {
     input: &'a [u8],
@@ -196,7 +205,13 @@ impl<'a> CliUnsliced3mf<'a> {
             presets,
             refresh,
             catalog,
-            (flags.0, flags.1, flags.2, flags.3, &mut diagnostics),
+            SavedExportOptions {
+                uptodate: flags.0,
+                skip_modified_gcodes: flags.1,
+                orient: flags.2,
+                arrange: flags.3,
+                diagnostics: &mut diagnostics,
+            },
         )
     }
 
@@ -205,14 +220,15 @@ impl<'a> CliUnsliced3mf<'a> {
         (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
         refresh: Option<&NativeRefreshPresets>,
         catalog: Option<&PresetCatalogHandle>,
-        (uptodate, skip_modified_gcodes, orient, arrange, diagnostics): (
-            bool,
-            bool,
-            Option<crate::OrientationDiagnostic<'_>>,
-            orient::ArrangeFlags,
-            &mut Vec<crate::SavedProjectDiagnostic>,
-        ),
+        options: SavedExportOptions<'_>,
     ) -> Result<Vec<u8>, SliceError> {
+        let SavedExportOptions {
+            uptodate,
+            skip_modified_gcodes,
+            orient,
+            arrange,
+            diagnostics,
+        } = options;
         let catalog = catalog.filter(|_| {
             refresh.is_none() && presets.settings.is_empty() && presets.filaments.is_empty()
         });
