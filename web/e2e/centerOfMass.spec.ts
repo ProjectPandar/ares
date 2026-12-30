@@ -70,6 +70,13 @@ async function open(page: Page) {
   await expect(canvas(page)).toBeVisible();
 }
 
+async function expertMode(page: Page) {
+  const switcher = page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" });
+  const box = (await switcher.boundingBox())!;
+  await switcher.click({ position: { x: (box.width * 5) / 6, y: box.height / 2 } });
+  await expect(switcher).toHaveAttribute("aria-valuetext", "Expert settings");
+}
+
 async function waitMarkers(page: Page, min = 1) {
   await expect
     .poll(async () => (await centerOfMass(page))?.markers.length ?? 0, { timeout: 30_000 })
@@ -115,6 +122,31 @@ test("center of mass is off by default and toggling draws the Prepare markers", 
   await page.getByTestId("object-list").locator(".object-row:not(.plate-row)").first().click();
   await page.waitForTimeout(100);
   expect((await kinds(page)).filter((kind) => kind === "platerCenterOfMass")).toHaveLength(asked);
+});
+
+test("an unsaved filament density changes the masses", async ({ page }) => {
+  await open(page);
+  await expertMode(page);
+  await toggle(page);
+  const objectMass = async () => (await centerOfMass(page))?.markers.find((marker) => marker.kind === 1)?.mass ?? 0;
+  await waitMarkers(page, 2);
+  const mass = await objectMass();
+
+  await page.getByRole("button", { name: "Edit filament 1 settings", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Filament settings", exact: true });
+  // The project stores a maximum volumetric speed of 0, which the page corrects when it opens.
+  const correction = page.getByTestId("config-rules-dialog");
+  await expect(correction).toContainText("Too small max volumetric speed. Value was reset to 0.5");
+  await correction.getByRole("button", { name: "OK", exact: true }).click();
+  await dialog.getByRole("tab", { name: "Filament", exact: true }).click();
+  const density = dialog.getByRole("textbox", { name: "filament_density", exact: true });
+  const saved = Number(await density.inputValue());
+  await density.fill(String(saved * 2));
+  await density.blur();
+  await expect.poll(objectMass).toBeCloseTo(mass * 2, 6);
+  await density.fill(String(saved));
+  await density.blur();
+  await expect.poll(objectMass).toBeCloseTo(mass, 6);
 });
 
 test("clicking a marker opens details without selecting, a canvas click closes and selects, Esc order and tools", async ({

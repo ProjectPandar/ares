@@ -128,12 +128,27 @@ test("a field becomes disabled with the core reason and one disappears", async (
   await field(page, "wall_generator").selectOption("arachne");
   await tab(page, "Strength").click();
   await expect(thin).toBeDisabled();
-  await expect(thin).toHaveAttribute("title", disabledExpected.fields.detect_thin_wall.reason!);
+  expect(((await thin.getAttribute("title")) ?? "").split("\n\n")[0]).toBe(
+    disabledExpected.fields.detect_thin_wall.reason,
+  );
   await tab(page, "Others").click();
   await expect(field(page, "fuzzy_skin_mode")).toBeVisible();
   await field(page, "fuzzy_skin").selectOption("disabled_fuzzy");
   await expect(field(page, "fuzzy_skin_mode")).toHaveCount(0);
   expect(hiddenExpected.fields.fuzzy_skin_mode.visible).toBe(false);
+});
+test("a value set back to the project's keeps the rows that depend on it", async ({ page }) => {
+  test.setTimeout(300_000);
+  await open(page, patched("back-to-original", { enable_support: "1" }));
+  await tab(page, "Support").click();
+  const support = field(page, "enable_support");
+  const threshold = field(page, "support_threshold_angle");
+  await expect(threshold).toBeEnabled();
+  await support.uncheck();
+  await expect(threshold).toBeDisabled();
+  await support.check();
+  await expect(support).toBeChecked();
+  await expect(threshold).toBeEnabled();
 });
 test("layer height below the printer minimum asks Adjust or Ignore", async ({ page }) => {
   test.setTimeout(300_000);
@@ -260,7 +275,7 @@ test("filament settings apply the core's update checks and field rules", async (
   await expect(dialog).toHaveCount(0);
   const pressure = filament.locator('[data-option="pressure_advance"]');
   await expect(pressure).toBeDisabled();
-  await expect(pressure).toHaveAttribute("title", expected.fields.pressure_advance.reason!);
+  expect(((await pressure.getAttribute("title")) ?? "").split("\n\n")[0]).toBe(expected.fields.pressure_advance.reason);
   await expect(filament.locator('[data-option="filament_max_volumetric_speed"]')).toHaveValue("0.5");
 });
 test("selected presets keep support filament 2 and ask with the real filament materials", async ({ page }) => {

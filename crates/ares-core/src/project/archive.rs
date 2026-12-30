@@ -2,10 +2,7 @@ mod central;
 mod limits;
 mod path;
 
-use std::{io::Cursor, io::Read};
-
 use serde::Serialize;
-use zip::ZipArchive;
 
 use crate::SliceError;
 
@@ -77,69 +74,77 @@ impl<'a> ProjectArchive<'a> {
             .entries
             .get(index)
             .ok_or_else(|| invalid_archive("entry index is out of range"))?;
-        if entry.is_directory || entry.compressed_size == 0 {
-            return Ok(Vec::new());
-        }
-        if entry.flags & (1 | 64 | 32) != 0 {
-            return Err(invalid_entry(&entry.path, "is encrypted or patched"));
-        }
-        if entry.method != 0 && entry.method != 8 {
-            return Err(invalid_entry(&entry.path, "uses unsupported compression"));
-        }
-        let local = usize::try_from(entry.local_header_offset)
-            .map_err(|_| invalid_entry(&entry.path, "has an oversized local-header offset"))?;
-        let header_end = local
-            .checked_add(30)
-            .filter(|&end| end <= self.input.len())
-            .ok_or_else(|| invalid_entry(&entry.path, "local header exceeds the archive"))?;
-        let local_header = &self.input[local..header_end];
-        if &local_header[..4] != b"PK\x03\x04" {
-            return Err(invalid_entry(&entry.path, "has an invalid local header"));
-        }
-        let name_len = usize::from(u16::from_le_bytes([local_header[26], local_header[27]]));
-        let extra_len = usize::from(u16::from_le_bytes([local_header[28], local_header[29]]));
-        let data_start = header_end
-            .checked_add(name_len)
-            .and_then(|value| value.checked_add(extra_len))
-            .ok_or_else(|| invalid_entry(&entry.path, "local data offset overflows"))?;
-        let compressed = usize::try_from(entry.compressed_size)
-            .map_err(|_| invalid_entry(&entry.path, "compressed size is too large"))?;
-        let data_end = data_start
-            .checked_add(compressed)
-            .filter(|&end| end <= self.input.len())
-            .ok_or_else(|| invalid_entry(&entry.path, "compressed payload exceeds the archive"))?;
-        if entry.method == 8 {
-            let limit = usize::try_from(entry.uncompressed_size)
-                .map_err(|_| invalid_entry(&entry.path, "uncompressed size is too large"))?;
-            let bytes = miniz_oxide::inflate::decompress_to_vec_with_limit(
-                &self.input[data_start..data_end],
-                limit,
-            )
-            .map_err(|_| invalid_entry(&entry.path, "deflate decompression failed"))?;
-            if bytes.len() as u64 != entry.uncompressed_size {
-                return Err(invalid_entry(
-                    &entry.path,
-                    "expanded size differs from metadata",
-                ));
-            }
-            if check_crc {
-                verify_crc(entry, &bytes)?;
-            }
-            return Ok(bytes);
-        }
-        if entry.uncompressed_size != entry.compressed_size {
+        read_central_entry(self.input, entry, check_crc)
+    }
+}
+
+fn read_central_entry(
+    input: &[u8],
+    entry: &CentralEntry,
+    check_crc: bool,
+) -> Result<Vec<u8>, SliceError> {
+    if entry.is_directory || entry.compressed_size == 0 {
+        return Ok(Vec::new());
+    }
+    if entry.flags & (1 | 64 | 32) != 0 {
+        return Err(invalid_entry(&entry.path, "is encrypted or patched"));
+    }
+    if entry.method != 0 && entry.method != 8 {
+        return Err(invalid_entry(&entry.path, "uses unsupported compression"));
+    }
+    let local = usize::try_from(entry.local_header_offset)
+        .map_err(|_| invalid_entry(&entry.path, "has an oversized local-header offset"))?;
+    let header_end = local
+        .checked_add(30)
+        .filter(|&end| end <= input.len())
+        .ok_or_else(|| invalid_entry(&entry.path, "local header exceeds the archive"))?;
+    let local_header = &input[local..header_end];
+    if &local_header[..4] != b"PK\x03\x04" {
+        return Err(invalid_entry(&entry.path, "has an invalid local header"));
+    }
+    let name_len = usize::from(u16::from_le_bytes([local_header[26], local_header[27]]));
+    let extra_len = usize::from(u16::from_le_bytes([local_header[28], local_header[29]]));
+    let data_start = header_end
+        .checked_add(name_len)
+        .and_then(|value| value.checked_add(extra_len))
+        .ok_or_else(|| invalid_entry(&entry.path, "local data offset overflows"))?;
+    let compressed = usize::try_from(entry.compressed_size)
+        .map_err(|_| invalid_entry(&entry.path, "compressed size is too large"))?;
+    let data_end = data_start
+        .checked_add(compressed)
+        .filter(|&end| end <= input.len())
+        .ok_or_else(|| invalid_entry(&entry.path, "compressed payload exceeds the archive"))?;
+    if entry.method == 8 {
+        let limit = usize::try_from(entry.uncompressed_size)
+            .map_err(|_| invalid_entry(&entry.path, "uncompressed size is too large"))?;
+        let bytes =
+            miniz_oxide::inflate::decompress_to_vec_with_limit(&input[data_start..data_end], limit)
+                .map_err(|_| invalid_entry(&entry.path, "deflate decompression failed"))?;
+        if bytes.len() as u64 != entry.uncompressed_size {
             return Err(invalid_entry(
                 &entry.path,
-                "stored sizes differ from metadata",
+                "expanded size differs from metadata",
             ));
         }
-        let bytes = self.input[data_start..data_end].to_vec();
         if check_crc {
             verify_crc(entry, &bytes)?;
         }
-        Ok(bytes)
+        return Ok(bytes);
     }
+    if entry.uncompressed_size != entry.compressed_size {
+        return Err(invalid_entry(
+            &entry.path,
+            "stored sizes differ from metadata",
+        ));
+    }
+    let bytes = input[data_start..data_end].to_vec();
+    if check_crc {
+        verify_crc(entry, &bytes)?;
+    }
+    Ok(bytes)
+}
 
+impl ProjectArchive<'_> {
     pub(crate) fn declared_size(&self, index: usize) -> u64 {
         self.entries[index].uncompressed_size
     }
@@ -377,34 +382,34 @@ pub struct ArchiveBrowseEntry {
 
 /// Keeps an opened ZIP's central directory and bytes for reading chosen entries later.
 pub struct ZipArchiveReader {
-    archive: ZipArchive<Cursor<Vec<u8>>>,
-    entries: Vec<ArchiveBrowseEntry>,
+    input: Vec<u8>,
+    entries: Vec<CentralEntry>,
+    browse: Vec<ArchiveBrowseEntry>,
 }
 
 impl ZipArchiveReader {
-    /// Lists names and uncompressed sizes after the project archive preflight, without expanding entries.
-    pub fn open(input: Vec<u8>) -> Result<(Self, Vec<ArchiveBrowseEntry>), SliceError> {
-        read_central_directory(&input, ArchiveLimits::PROJECT)?;
-        let mut archive = ZipArchive::new(Cursor::new(input))
-            .map_err(|error| invalid_archive(format!("ZIP metadata is malformed: {error}")))?;
-        let mut entries = Vec::with_capacity(archive.len());
-        for index in 0..archive.len() {
-            let file = archive.by_index_raw(index).map_err(|error| {
-                invalid_archive(format!("entry {index} metadata is unreadable: {error}"))
-            })?;
-            entries.push(ArchiveBrowseEntry {
+    /// Lists names and uncompressed sizes without expanding entries; only the ZIP metadata is validated.
+    pub fn open(input: Vec<u8>) -> Result<Self, SliceError> {
+        let entries = read_central_directory(&input, ArchiveLimits::PROJECT)?;
+        let browse = entries
+            .iter()
+            .enumerate()
+            .map(|(index, entry)| ArchiveBrowseEntry {
                 index,
-                name: file.name().to_owned(),
-                size: file.size(),
-            });
-        }
-        Ok((
-            Self {
-                archive,
-                entries: entries.clone(),
-            },
+                name: entry_name(entry),
+                size: entry.uncompressed_size,
+            })
+            .collect();
+        Ok(Self {
+            input,
             entries,
-        ))
+            browse,
+        })
+    }
+
+    /// The archive's entries in central-directory order.
+    pub fn entries(&self) -> &[ArchiveBrowseEntry] {
+        &self.browse
     }
 
     pub fn read(&mut self, index: usize) -> Result<Vec<u8>, SliceError> {
@@ -412,31 +417,40 @@ impl ZipArchiveReader {
             .entries
             .get(index)
             .ok_or_else(|| invalid_archive(format!("entry {index} is missing")))?;
-        let file = self
-            .archive
-            .by_index(index)
-            .map_err(|error| invalid_entry(&PackagePath::root(), &error.to_string()))?;
-        let limit = entry
-            .size
-            .checked_add(1)
-            .ok_or_else(|| invalid_archive(format!("entry {index} has an overflowing size")))?;
-        let capacity = usize::try_from(entry.size).map_err(|_| {
-            invalid_archive(format!("entry {index} is too large for this platform"))
-        })?;
-        let mut bytes = Vec::new();
-        bytes.try_reserve_exact(capacity).map_err(|error| {
-            invalid_archive(format!("cannot allocate entry {index} buffer: {error}"))
-        })?;
-        file.take(limit).read_to_end(&mut bytes).map_err(|error| {
-            invalid_archive(format!(
-                "entry {index} failed CRC-checked expansion: {error}"
-            ))
-        })?;
-        if bytes.len() as u64 != entry.size {
-            return Err(invalid_archive(format!(
-                "entry {index} expanded size differs from metadata"
-            )));
-        }
-        Ok(bytes)
+        read_central_entry(&self.input, entry, true)
     }
+}
+
+/// `decode_archive_entry_path` (`miniz_extension.cpp:162-170`): UTF-8 names as stored, otherwise the
+/// Unicode path extra field when its CRC matches, otherwise the raw bytes.
+fn entry_name(entry: &CentralEntry) -> String {
+    let raw = &entry.raw_name;
+    if entry.flags & 0x0800 == 0
+        && let Some(name) = unicode_path_extra(&entry.extra, raw)
+    {
+        return crate::project::replace_invalid_utf8(&name);
+    }
+    crate::project::replace_invalid_utf8(raw)
+}
+
+/// The `0x7075` Info-ZIP Unicode Path field (`miniz_extension.cpp:32-57`).
+fn unicode_path_extra(extra: &[u8], raw: &[u8]) -> Option<Vec<u8>> {
+    let crc = crc32fast::hash(raw);
+    let mut offset = 0usize;
+    while offset + 4 <= extra.len() {
+        let len = usize::from(u16::from_le_bytes([extra[offset + 2], extra[offset + 3]]));
+        let end = offset + 4 + len;
+        if end > extra.len() {
+            break;
+        }
+        let field = &extra[offset..end];
+        if field[0] == 0x75 && field[1] == 0x70 && len >= 5 && field[4] == 1 {
+            let stored = u32::from_le_bytes([field[5], field[6], field[7], field[8]]);
+            if stored == crc {
+                return Some(field[9..].to_vec());
+            }
+        }
+        offset = end;
+    }
+    None
 }

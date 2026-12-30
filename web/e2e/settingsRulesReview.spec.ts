@@ -2,7 +2,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
-import { chooseProjectDrop } from "./projectDrop";
+import { chooseProjectDrop, discardProject } from "./projectDrop";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 
@@ -86,9 +86,10 @@ async function open(page: Page, file: string) {
   await expertMode(page);
 }
 
-async function replaceProject(page: Page, file: string) {
+async function replaceProject(page: Page, file: string, edited = false) {
   await page.getByTestId("import-input").setInputFiles(file);
   await chooseProjectDrop(page, "Open as project");
+  if (edited) await discardProject(page);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
 }
 
@@ -149,11 +150,41 @@ test("an edit result is dropped when the loaded source changes before it finishe
   await field(page, "layer_height").fill("0.1");
   await field(page, "layer_height").press("Enter");
   await expect.poll(() => pending(page)).toBe(1);
-  await replaceProject(page, b);
+  await replaceProject(page, b, true);
   await releaseAll(page);
   await tab(page, "Quality").click();
   await expect(field(page, "layer_height")).toHaveValue("0.3");
 });
+
+for (const [name, panel] of [
+  ["a process", "process-settings"],
+  ["an object", "object-process-settings"],
+] as const)
+  test(`${name} value typed right before another filament is chosen stays`, async ({ page }) => {
+    test.setTimeout(300_000);
+    await installRuleHold(page);
+    await open(page, `${root}tests/parity/cube10.stl`);
+    if (name === "an object") {
+      await page.getByTestId("object-list").getByText("cube10.stl", { exact: true }).click();
+      await page.getByRole("button", { name: "Object process settings", exact: true }).click();
+    }
+    const layer = page.getByTestId(panel).getByRole("textbox", { name: "layer_height", exact: true });
+    await hold(page, "change");
+    await layer.fill("0.16");
+    await layer.press("Enter");
+    await expect.poll(() => pending(page)).toBe(1);
+    const filament = page.getByRole("button", { name: "Filament 1 preset", exact: true });
+    const before = (await filament.textContent())!;
+    await filament.click();
+    await page
+      .getByRole("listbox", { name: "Filament 1 preset", exact: true })
+      .getByRole("option", { selected: false })
+      .first()
+      .click();
+    await expect(filament).not.toHaveText(before);
+    await releaseAll(page);
+    await expect(layer).toHaveValue("0.16");
+  });
 
 test("two edits in a row evaluate against the first edit's stored value", async ({ page }) => {
   test.setTimeout(300_000);

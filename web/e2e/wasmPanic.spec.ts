@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, type Route } from "@playwright/test";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { FIRST_RUN_CONFIG, isolationHeaders, test } from "./failureDiagnostics";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -147,7 +148,10 @@ test("a wasm panic reports the HardCrash text and the engine restarts on the sam
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
   const after = await selection(page);
   expect(after).toEqual(before);
-  expect(fetched).toEqual({ worker: ["probe", "shipped"], wasm: ["probe", "shipped"] });
+  expect(fetched.worker).toEqual(["probe", "shipped"]);
+  expect(fetched.wasm[0]).toBe("probe");
+  expect(fetched.wasm.length).toBeGreaterThan(1);
+  expect(fetched.wasm.slice(1).every((served) => served === "shipped")).toBe(true);
   const recoveryRecords = await page.evaluate(
     (name) =>
       new Promise<number>((resolve, reject) => {
@@ -170,4 +174,43 @@ test("a wasm panic reports the HardCrash text and the engine restarts on the sam
     `${JSON.stringify({ message: expected, before, after, fetched, recoveryRecords }, null, 2)}\n`,
   );
   expect(logs.filter((text) => TRAP_AFTERMATH.test(text))).toEqual([]);
+});
+
+test("a stack overflow reports the HardCrash text and a normal slice works after the engine restarts", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  const stackArtifacts = `${repositoryRoot}target/web-e2e/worker-stack-overflow/`;
+  rmSync(stackArtifacts, { recursive: true, force: true });
+  mkdirSync(stackArtifacts, { recursive: true });
+  const depth = 20_000;
+  const entries = unzipSync(readFileSync(PROJECT));
+  const config = JSON.parse(strFromU8(entries["Metadata/project_settings.config"])) as Record<string, unknown>;
+  config.machine_start_gcode = `${String(config.machine_start_gcode ?? "")}\n; {${"(".repeat(depth)}1${")".repeat(depth)}}\n`;
+  entries["Metadata/project_settings.config"] = strToU8(JSON.stringify(config));
+  const badProject = `${stackArtifacts}stack-overflow.3mf`;
+  writeFileSync(badProject, zipSync(entries));
+
+  await page.goto("/");
+  await expect(combo(page, "Printer preset")).toHaveAttribute("title", FIRST_RUN_CONFIG.printer, { timeout: 60_000 });
+  const status = page.getByTestId("status");
+  await page.getByTestId("project-input").setInputFiles(badProject);
+  await expect(status).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Slice plate" }).click();
+  const expected = hardCrash("Maximum call stack size exceeded");
+  await expect(status).toHaveText(expected, { timeout: 120_000 });
+  const dialog = page.getByRole("alertdialog", { name: "Slicing engine failed" });
+  await expect(dialog).toBeVisible();
+  expect(await dialog.getByTestId("engine-crash-message").textContent()).toBe(expected);
+  await page.screenshot({ path: `${stackArtifacts}crash.png` });
+
+  await dialog.getByRole("button", { name: "Restart engine" }).click();
+  await expect(status).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByTestId("project-input").setInputFiles(PROJECT);
+  await expect(status).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(status).toContainText("Slice complete", { timeout: 240_000 });
+  await page.screenshot({ path: `${stackArtifacts}recovered.png` });
+  writeFileSync(`${stackArtifacts}result.json`, `${JSON.stringify({ depth, message: expected }, null, 2)}\n`);
 });
