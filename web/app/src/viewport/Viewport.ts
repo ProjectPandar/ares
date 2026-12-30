@@ -1,7 +1,8 @@
 import type { CoordinateType, PlatePictures, Scene, Toolpaths } from "@ares-slicer/wasm";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
+import { buildPlates, type PlateMaterials, recolorPlates, setBedView } from "./bed";
+import { bedModelOffset, type BedModelAsset } from "./bedModel";
 import { BrimEarsTool } from "./brimEars/tool";
 import type { BedShape } from "./bedShape";
 import * as camera from "./camera";
@@ -52,6 +53,9 @@ export class Viewport {
   readonly #wireframe = new THREE.Group();
   readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
   #bed = new THREE.Group();
+  readonly #bedModelGroup = new THREE.Group();
+  #bedModel: { asset: BedModelAsset; mesh: THREE.Mesh } | null = null;
+  #bedView?: { lookingDown: boolean; colors: ViewportColors; hasModel: boolean };
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
     polygon: [
@@ -134,7 +138,7 @@ export class Viewport {
     key.position.set(-0.6, -1, 1.4);
     const fill = new THREE.DirectionalLight(0xffffff, 0.5);
     fill.position.set(1, 0.8, 0.6);
-    this.#scene.add(hemisphere, key, fill, this.#models, this.#bed, this.#wireframe);
+    this.#scene.add(hemisphere, key, fill, this.#models, this.#bedModelGroup, this.#bed, this.#wireframe);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
@@ -488,10 +492,52 @@ export class Viewport {
     disposeGeometries(this.#bed);
     this.#bed = buildPlates(shape, origins, current, this.#plateMaterials);
     this.#scene.add(this.#bed);
+    this.#placeBedModel();
+    this.#bedView = undefined;
     this.container.dataset.plates = JSON.stringify({ origins, current });
     this.container.dataset.bed = JSON.stringify(shape);
     this.#toolpaths.place(this.#origin);
     this.render();
+  }
+
+  /** The selected printer's bed STL (`Bed3D::render_model`); null keeps the flat default bed. */
+  setBedModel(asset: BedModelAsset | null) {
+    if (asset?.key === this.#bedModel?.asset.key) return;
+    if (this.#bedModel) {
+      this.#bedModelGroup.remove(this.#bedModel.mesh);
+      this.#bedModel.asset.geometry.dispose();
+      this.#bedModel = null;
+    }
+    if (asset) {
+      const mesh = new THREE.Mesh(asset.geometry, this.#plateMaterials.model);
+      mesh.userData.bedModel = true;
+      mesh.renderOrder = -200;
+      this.#bedModel = { asset, mesh };
+      this.#bedModelGroup.add(mesh);
+    }
+    this.#placeBedModel();
+    this.#bedView = undefined;
+    this.render();
+  }
+
+  #placeBedModel() {
+    if (!this.#bedModel) return;
+    const offset = bedModelOffset(this.#bedShape.polygon, this.#bedModel.asset.file);
+    this.#bedModel.mesh.position.set(offset[0], offset[1], offset[2]);
+  }
+
+  #syncBedView() {
+    const lookingDown = new THREE.Vector3(0, 0, -1).applyQuaternion(this.#camera.quaternion).z < 0;
+    const hasModel = this.#bedModel !== null;
+    if (
+      lookingDown === this.#bedView?.lookingDown &&
+      this.#plateMaterials.colors === this.#bedView?.colors &&
+      hasModel === this.#bedView?.hasModel
+    )
+      return;
+    setBedView(this.#bed, this.#plateMaterials, lookingDown, hasModel);
+    if (this.#bedModel) this.#bedModel.mesh.visible = lookingDown;
+    this.#bedView = { lookingDown, colors: this.#plateMaterials.colors, hasModel };
   }
 
   /** ViewPlate (PartPlateList::select_plate_view): plate topfront around the current plate centre, same distance. */
@@ -761,6 +807,7 @@ export class Viewport {
     this.#layerRangeHints.updateCamera(this.#camera);
     this.#camera.updateMatrixWorld();
     this.#centerOfMass.update(this.#camera);
+    this.#syncBedView();
     this.#renderer.render(this.#scene, this.#camera);
     this.#camera.updateMatrixWorld();
     this.#platePicks.update(this.container, this.#camera, this.#bedShape, this.#plateOrigins);
@@ -807,6 +854,7 @@ export class Viewport {
     this.#controls.dispose();
     disposeGeometries(this.#models);
     disposeGeometries(this.#bed);
+    disposeGeometries(this.#bedModelGroup);
     this.#flatten.dispose();
     this.brimEars.dispose();
     this.#layerRangeHints.dispose();
