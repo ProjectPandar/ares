@@ -60,16 +60,22 @@ never duplicated in TypeScript.
 | Printer retraction/Z-hop allowlist `:308-345` | `keys.rs::publishable_printer_retraction_options`, `publishable_printer_z_hop_options`, `publishable_printer_keys` |
 | `key#N` split and base names | `keys.rs::publish_base_key`, `publish_key_index` |
 | Filament type normalization and base material name | `keys.rs::normalize_filament_type`, `publish_material_base_name` |
-| `make_publish_universal` | `mod.rs::make_publish_universal`, `keys.rs::make_publish_universal_raw` |
+| `make_publish_universal` | `keys.rs::make_publish_universal_raw` |
 | Dirty-settings key precheck | `keys.rs::collect_dirty_settings_keys` |
 | Filament variant columns and resolved column | `variant.rs::publish_filament_columns_from_index`, `PublishResolvedColumn`, `mod.rs::publish_resolved_column` |
 | Variant matching and material entry normalization `:371-595` | `variant.rs::match_variant_raw`, `normalize_material_entries_raw`, `mod.rs::publish_match_variant`, `publish_normalize_material_entries` |
-| Payload filter and masking `:22-628` | `filter.rs::filter_published_config` |
+| Payload filter and masking `:22-628` | `filter.rs::filter_published_config_raw`, public `filter_published_config` JSON wrapper |
 | Published extruder layout slot resolution | `layout.rs::resolve_slot_raw`, `resolve_slot_with_raw`, `mod.rs::resolve_published_extruder_slot`, `resolve_published_extruder_slot_with` |
 
-`filter_published_config` keeps only published keys for the current target,
+`filter_published_config_raw` keeps only published keys for the current target,
 masks per-slot values, applies the column mapping for material vectors and
-fills option defaults through the existing project-refresh definition table.
+fills option defaults through the existing project-refresh definition table;
+the public `filter_published_config` wrapper converts the validated
+`ConfigOverrides` to JSON. `PublishedConfig::config` keeps the decoded
+`ProjectSettingsRaw` map, so an empty list or `nil` override is not lost to a
+fallback constructor, and the published open path threads the installed
+filament names (`PlaterSession::from_import_with_presets`) into the overlay
+visibility rule.
 Layout resolution maps a published extruder identity or variant to a receiver
 slot before the overlay consumes the filtered config. Variant columns and
 extruder-layout mapping use the crate's `canonical_variant` and
@@ -88,4 +94,6 @@ probe, writes `share/published-load/source-pin`, and removes the source store
 path from the output references. Tests use
 `native_environment::binary("ARES_ORCA_PUBLISHED_LOAD_BIN")`; test names are
 `crates/ares-cli/tests/orca_parity/published_load.rs`. The probe handles parse,
-key/filter/variant/layout and overlay requests.
+key/filter/variant/layout and overlay requests; overlay `load_presets` receives
+an `AppConfig` with the installed printer variant and installed filament names
+instead of forcing visibility loops.

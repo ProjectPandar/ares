@@ -7,28 +7,39 @@ receiver and it never runs for the command line.
 
 ## Entry point
 
-`crates/ares-core/src/profiles/published/overlay.rs` exports one function:
+`crates/ares-core/src/profiles/published/overlay.rs` exposes the crate-internal
+function:
 
 ```rust
 apply_published_overlay(&PublishedOverlayInput) -> Result<PublishedOverlayOutput, SliceError>
 ```
 
-Input: catalog handle, current `PresetSelection`, edited process/printer
-configs, edited filament configs, current project arrays and the parsed
-`PublishedConfig`. Output: new process/printer configs, filament configs,
-slot list, project config, `skipped_keys`, `material_replacements` and
-`mixed_slot_relocations`. The receiver's existing catalog and preset types are
-reused; no second preset store is introduced.
+Input: catalog handle, the receiver's installed filament names (the AppConfig
+`filaments` section / visible-name list kept by the page), current
+`PresetSelection`, edited process/printer/filament configs as
+`ProjectSettingsRaw`, the receiver project settings and the parsed
+`PublishedConfig`. Output: new process/printer configs, filament configs, slot
+list, project config, `skipped_keys`, `material_replacements` and
+`mixed_slot_relocations`. `PublishedConfig::config` keeps the decoded raw map
+(`ProjectSettingsRaw`) so an empty list or `nil` override is not lost through
+a fallback constructor. Published payload loading
+(`project/load/published.rs`) runs `normalize_filament_values_to_variants`
+(`PrintConfig.cpp:11439-11457`) after `ConfigBase::load`'s legacy composite
+pass (`PrintConfig.cpp:10081-10135`). The session open path
+(`PlaterSession::from_import_with_presets`) supplies the installed list and
+applies the overlay to the selected receiver presets before composing the
+project.
 
-`PresetCatalogHandle::preset_config_overrides` resolves a preset chain and
-applies `Preset::normalize` (`Preset.cpp:533-577`) to the result: filament
-vectors are sized to the filament count except variant, compatible and
-filament-dev keys, and the collection identity key is present. Published
-payload loading (`project/load/published.rs`) also runs
-`normalize_filament_values_to_variants` (`PrintConfig.cpp:11439-11457`) after
-`ConfigBase::load`'s legacy composite pass (`PrintConfig.cpp:10081-10135`).
-`ConfigOverrides::from_raw_map` keeps raw list tokens as decoded elements
-instead of re-running the single-token wire split used by settings JSON.
+Preset configs are loaded through
+`profiles/project_selection/collection/load.rs::load_config`, which applies
+`Preset::normalize` (`Preset.cpp:533-577`), pads vectors with
+`extend_default_config_length` and returns the inherited `filament_id`. The
+overlay candidate scan does not load full configs: it reads only the identity
+fields (name, alias, own `setting_id`, inherited `filament_id`, first
+`filament_type`, first `filament_vendor`, catalogue position), and
+`MaterialState::ensure_config` calls `load_config` only for a candidate that is
+actually taken. This removes the per-file resolution of every full preset
+configuration.
 
 ## Process and printer pass (`S3a`)
 
@@ -56,26 +67,38 @@ first and process/printer entries last (`PresetBundle.cpp:8057-8070`).
 
 - `catalog.rs`: loaded-collection candidates, `find_preset2` resolution,
   alias/setting-id/renamed scoring tiers and compatible/any searches.
-  Non-instantiated system bases and `OrcaFilamentLibrary` bases are not
-  collection presets (`PresetBundle.cpp:8189-8196`); user fixtures remain.
+  `published_filament_candidates` keeps every instantiated preset, including
+  `OrcaFilamentLibrary` presets; only system records with
+  `instantiation: false` are excluded (`PresetBundle.cpp:8189-8196`). System
+  presets are visible only when the installed section names them or one of
+  their `renamed_from` names (`Preset.cpp:978-1006`); user presets stay
+  visible. `resolve_preset2` follows exact name, then `renamed_from`, then
+  `generic_library_name` by exact library name (`Preset.cpp:3962-3982`).
+  Candidate errors propagate; there is no hand-built fallback candidate.
 - `overlay_place.rs`: slot growth, physical capacity limits, aliased-slot
   de-aliasing, project vector growth, colour seeding, placeholders and gap
   finalization. Growth and the gap check use the post-relocation entries.
 - `overlay_growth.rs`: project array growth and flush-volume synchronization
   through `FilamentSlotState::resize_flush`, matching
-  `update_multi_material_filament_presets` (`PresetBundle.cpp:7444-7445, 8933-9006`).
+  `update_multi_material_filament_presets` (`PresetBundle.cpp:7444-7445, 8933-9006`);
+  flush resize errors propagate.
 - `overlay_relocate.rs`: mixed-definition cell moves from a frozen snapshot
   (`PresetBundle.cpp:6330-6364`) and receiver mixed-slot moves after growth,
   colour and colour-type updates (`:6375-6455`). The physical boundary starts
   at colours minus mixes (`:4720-4724`). Source cells of mixed config moves
   stay in place; receiver moves clear their source. Relocations are recorded
   only when the slot changes.
-- `overlay_slot.rs`: per-slot key application, full-detach deduplication and
-  `stoi`-style mixed component parsing.
+- `overlay_slot.rs`: per-slot key application and `parse_mixed_components`
+  (`FilamentMixer.cpp:172-190`). The receiver variant list is read once per
+  key set; an element past the receiver vector grows it with the vector's
+  first value (`ConfigOptionVector::set_at`, `Config.hpp:451-472`).
 - `overlay_materials.rs` + `entry.rs`/`full.rs`/`state.rs`: per-entry
   processing, full detach, partial type gate, colour-only updates and mixed
   validation. Shared preset values stay shared by keeping values per preset
-  name and building the per-slot list at the end.
+  name and building the per-slot list at the end. A detached copy enters the
+  candidate list at its sorted preset position (`Preset.cpp:3685-3689`).
+  Vector keys and integer vectors use `project_refresh::is_vector` and
+  `integers()`.
 
 Type-gate replacement scores exact name, `find_preset2` resolved name, alias or
 bare name, `setting_id`, `filament_id`, vendor+type and type only; compatible
@@ -97,14 +120,18 @@ slot (`:7629-7640`); negative or non-numeric components follow `stoi`.
 `parse`, `keys`, `filter`, `variant`, `layout` and `overlay` modes; the recipe
 writes `share/published-load/source-pin` and removes the pinned source path
 from its store references. `keys` prints `Preset::printer_options()` and the
-class of every `print_config_def` key; `overlay` loads real vendor presets
-through `load_presets` (`PresetBundle.cpp:3546-3585`) and applies the payload
-through the same `Plater.cpp:9152-9260` parse path.
+class of every `print_config_def` key; `overlay` gives `load_presets` an
+`AppConfig` with the installed printer variant and installed filament names
+and applies the payload through the same `Plater.cpp:9152-9260` parse path.
 
 Tests in `crates/ares-cli/tests/orca_parity/published_overlay.rs`,
-`published_materials.rs`, `published_materials_rest.rs` and
-`published_load.rs` compare real Creality Ender-3, Bambu A1 and Bambu H2D
-receivers against the probe. Whole filament configurations are compared in
-both directions; no keys are dropped from the comparison. The
-`published_overlay_support.rs` / `published_overlay_fixture.rs` helpers build
-the receiver from the real catalog and report every mismatch.
+`published_materials.rs`, `published_materials_rest.rs`,
+`published_visibility.rs` and `published_load.rs` compare real Creality
+Ender-3, Bambu A1 and Bambu H2D receivers against the probe. The receiver
+session is opened through the session path with explicit printer/process/
+filament selection and neutral published metadata, so the receiver state has
+the same composition as the published open. The probe receives the receiver's
+process/printer configs and project keys; after opening the real published
+file, process/printer changes, project changes, slots, notices, replacements,
+relocations and every selected filament configuration are compared. No keys
+are dropped from the filament comparison.
