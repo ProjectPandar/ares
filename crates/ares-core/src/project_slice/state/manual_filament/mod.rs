@@ -78,8 +78,8 @@ pub(super) fn check(project: &Project, new_extruder_count: usize) -> Result<(), 
         .filter_map(|id| usize::try_from(id).ok()?.checked_sub(1))
         .filter(|&slot| slot < count)
         .any(|slot| {
-            // OrcaSlicer.cpp:6900 guards only the printable mask length; a used
-            // filament missing from a short filament_map does not print.
+            // OrcaSlicer.cpp:6900 guards only the printable mask length; a filament
+            // the map leaves out prints with nozzle 1, as in the final map (OrcaSlicer.cpp:6955-6957).
             let Some(mask) = masks.get(slot) else {
                 return false;
             };

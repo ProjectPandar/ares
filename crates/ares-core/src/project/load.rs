@@ -328,6 +328,9 @@ fn load_project_from_archive(
     project.apply_legacy_bbl_wrapping_disable();
     project.cli_saved_bed = project.capture_cli_refresh_bed(&saved_bed_raw);
     project.plates_custom_gcodes = plates_custom_gcodes;
+    // Native seeds these fields for every archive (`bbs_3mf.cpp:2361-2375`), but the plain
+    // route fills them itself in `build_plain_load`, so leave `model_settings.config`-less
+    // non-BBL files alone.
     if !filename.is_empty()
         && (root_is_bbl_family
             || !archive
