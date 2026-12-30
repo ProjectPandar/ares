@@ -47,7 +47,6 @@ pub(crate) fn export_plate(
     publish_failure: &mut Option<CliFailure>,
     log: &mut crate::diagnostics::DiagnosticLog,
 ) -> Result<(), SliceError> {
-    let (root, plate, output, report, tab) = request;
     if let Err(failure) = export(request, log) {
         *publish_failure = Some(failure);
         return Err(SliceError::InvalidInput(

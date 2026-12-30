@@ -24,9 +24,7 @@ pub(super) struct Observed {
 }
 
 pub(super) fn compare(case: Case) -> Option<PathBuf> {
-    let Some(runner) = OrcaRunner::from_env().unwrap() else {
-        return None;
-    };
+    let runner = OrcaRunner::from_env().unwrap()?;
     let root = tempfile::Builder::new()
         .prefix(&format!("cli-random-{}-", case.label))
         .tempdir_in(artifacts::root_from_env().unwrap())

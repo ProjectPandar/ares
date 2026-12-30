@@ -330,7 +330,7 @@ fn load_obj_model(
     output: &Path,
 ) -> Result<ares_core::CliModel, CliFailure> {
     let model = {
-        let log = std::cell::RefCell::new(diagnostics);
+        let log = std::cell::RefCell::new(&mut *diagnostics);
         ares_core::CliModel::obj_with_mtl(bytes, name, |_, mtl| {
             crate::preset_sources::resolve_obj_mtl_logged(path, mtl, &mut log.borrow_mut())
         })
