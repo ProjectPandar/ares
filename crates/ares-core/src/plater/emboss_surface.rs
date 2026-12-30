@@ -33,6 +33,25 @@ struct Raycaster<'a> {
     instance: Transform3d,
 }
 
+fn triangle_hit(
+    world: Transform3d,
+    origin: [f64; 3],
+    direction: [f64; 3],
+    corners: [[f64; 3]; 3],
+) -> Option<(f64, Point3d)> {
+    let t = intersect_triangle(origin, direction, corners, 1e-12)?;
+    let local_hit = [
+        origin[0] + direction[0] * t,
+        origin[1] + direction[1] * t,
+        origin[2] + direction[2] * t,
+    ];
+    let distance = (local_hit[0] - origin[0]).powi(2)
+        + (local_hit[1] - origin[1]).powi(2)
+        + (local_hit[2] - origin[2]).powi(2);
+    let hit = world.transform_point(Point3d::new(local_hit[0], local_hit[1], local_hit[2]));
+    Some((distance, hit))
+}
+
 impl Raycaster<'_> {
     fn closest_hit(&self, point: Point3d, direction: [f64; 3]) -> Option<Point3d> {
         let item = self.project.objects().get(self.object)?;
@@ -55,24 +74,16 @@ impl Raycaster<'_> {
                     let point = vertices[vertex as usize];
                     [point.x, point.y, point.z]
                 });
-                let Some(t) = intersect_triangle(origin, local_direction, corners, 1e-12) else {
+                let Some((distance, hit)) = triangle_hit(world, origin, local_direction, corners)
+                else {
                     continue;
                 };
-                let local_hit = [
-                    origin[0] + local_direction[0] * t,
-                    origin[1] + local_direction[1] * t,
-                    origin[2] + local_direction[2] * t,
-                ];
-                let distance = (local_hit[0] - origin[0]).powi(2)
-                    + (local_hit[1] - origin[1]).powi(2)
-                    + (local_hit[2] - origin[2]).powi(2);
-                if let Some((previous, _)) = closest
-                    && previous < distance
+                if closest
+                    .as_ref()
+                    .is_some_and(|(previous, _)| *previous < distance)
                 {
                     continue;
                 }
-                let hit =
-                    world.transform_point(Point3d::new(local_hit[0], local_hit[1], local_hit[2]));
                 closest = Some((distance, hit));
             }
         }
