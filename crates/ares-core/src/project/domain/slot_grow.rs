@@ -4,26 +4,6 @@ use crate::plater::{NewSlot, SlotChange};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 use crate::{FilamentSlotState, SliceError};
 
-const SKIPPED_FILAMENT_KEYS: [&str; 17] = [
-    "filament_colour",
-    "filament_multi_colour",
-    "filament_colour_type",
-    "filament_ids",
-    "filament_settings_id",
-    "filament_self_index",
-    "filament_extruder_variant",
-    "filament_map",
-    "filament_nozzle_map",
-    "filament_volume_map",
-    "filament_is_mixed",
-    "filament_mixed_components",
-    "filament_mixed_sublayer_ratios",
-    "filament_mixed_gradient",
-    "filament_mixed_gradient_range",
-    "filament_mixed_gradient_curve",
-    "filament_mixed_gradient_per_part",
-];
-
 /// `GUI_App::load_current_presets` (`GUI_App.cpp:9543-9559`): a multi-tool printer without
 /// `single_extruder_multi_material` grows the opened project's filament list to its nozzle
 /// count plus mixed slots.
@@ -61,7 +41,7 @@ pub(crate) fn grow_opened_project_filaments(
     let modified = selected
         .zip(original_names.first())
         .is_some_and(|(selected, original)| selected != *original);
-    let columns = if modified { nozzles } else { 1 };
+    let columns = if modified && count == 1 { nozzles } else { 1 };
     grow_filament_slots(project, target, columns)?;
     Ok(true)
 }
@@ -91,8 +71,7 @@ fn expand_filament_options(raw: &mut ProjectSettingsRaw, target: usize, columns:
             let expand = values.len() == target
                 && crate::profiles::preset_owns_option(crate::ProfileKind::Filament, key)
                 && !crate::profiles::is_filament_dev_key(key)
-                && !variants.contains(&key.as_str())
-                && !SKIPPED_FILAMENT_KEYS.contains(&key.as_str());
+                && !variants.contains(&key.as_str());
             expand.then(|| key.clone())
         })
         .collect();
