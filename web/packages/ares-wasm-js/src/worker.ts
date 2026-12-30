@@ -28,6 +28,7 @@ import init, {
   sliceProjectPlateProcessedWithCatalogHandle,
   sliceProjectPlateProcessedWithPlugin,
   sliceWithProfilesProcessed,
+  slice_stl,
   validateWithProfilesProcessed,
 } from "./wasm/ares_wasm.js";
 import { currentProfiles, importArchive } from "./archiveImport.js";
@@ -50,7 +51,6 @@ import { reportStatus } from "./workerErrors.js";
 import { bytesResult, exportStlResult, picturePayload } from "./workerExport.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { paintStep, paintedFacets } from "./workerPaint.js";
-import { sliceStlResult } from "./workerSlice.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
 import { handlePlaterSimplify } from "./workerSimplify.js";
 import { handleSpiralVase } from "./workerSpiralVase.js";
@@ -68,6 +68,7 @@ import {
   owned,
   processedResult,
   replaceViewer,
+  stlResult,
 } from "./workerViewer.js";
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
@@ -229,7 +230,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     }
     case "sliceStl":
       replaceViewer();
-      return sliceStlResult(request.input, request.options);
+      return stlResult(owned(await slice_stl(request.input, request.options)));
     case "exportPlateSlicedFile": {
       const archive = owned(await exportPlateSlicedFile(request.input, request.filename, request.gcode));
       return [archive, [archive.buffer]];
