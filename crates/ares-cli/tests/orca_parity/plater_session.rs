@@ -40,6 +40,8 @@ mod emboss_ground;
 mod emboss_rules;
 #[path = "plater_emboss_shared_mesh_plates.rs"]
 mod emboss_shared_mesh_plates;
+#[path = "plater_emboss_surface.rs"]
+mod emboss_surface;
 #[path = "plater_emboss_svg.rs"]
 mod emboss_svg;
 #[path = "plater_emboss_text.rs"]

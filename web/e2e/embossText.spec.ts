@@ -500,3 +500,65 @@ test("emboss saves metadata without font bytes, undoes text edits and slices lik
   await sliceAndExport(page, capture);
   expectNativeSlice(capture, saved);
 });
+
+test("emboss per glyph and from surface fields save, reopen and slice like OrcaSlicer", async ({ page }) => {
+  test.setTimeout(900_000);
+  const work = fresh("emboss-surface", "text");
+  await openPrism(page);
+  await objectRow(page, "cube10.stl").click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Object menu" });
+  await menu.getByRole("menuitem", { name: "Add Part", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Text", exact: true }).click();
+  const dialog = panel(page);
+  await expect(dialog).toBeVisible();
+  const perGlyph = dialog.getByLabel("Per glyph", { exact: true });
+  const fromSurface = dialog.getByLabel("From surface", { exact: true });
+  await expect(perGlyph).toBeVisible();
+  await expect(perGlyph).toBeEnabled();
+  await expect(perGlyph).not.toBeChecked();
+  await expect(fromSurface).toBeVisible();
+  await expect(fromSurface).toBeEnabled();
+  const before = withVolume(await uiProbe(page), "Embossed text")!.volumes.find(
+    ({ name }) => name === "Embossed text",
+  )!;
+  await commitNumber(fromSurface, "-0.5");
+  await expect(fromSurface).toHaveValue("-0.5");
+  await expect
+    .poll(async () => {
+      const volume = withVolume(await uiProbe(page), "Embossed text")?.volumes.find(
+        ({ name }) => name === "Embossed text",
+      );
+      return volume?.matrix[14];
+    })
+    .not.toBe(before.matrix[14]);
+  const flatDigest = withVolume(await uiProbe(page), "Embossed text")?.volumes.find(
+    ({ name }) => name === "Embossed text",
+  )?.digest;
+  await perGlyph.check();
+  await expect(perGlyph).toBeChecked();
+  await expect
+    .poll(async () => {
+      const volume = withVolume(await uiProbe(page), "Embossed text")?.volumes.find(
+        ({ name }) => name === "Embossed text",
+      );
+      return volume?.digest;
+    })
+    .not.toBe(flatDigest);
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  const saved = `${work}saved.3mf`;
+  await saveProject(page, saved);
+  expect(config(saved)).toContain('per_glyph="1"');
+  await openApp(page);
+  await importProject(page, "saved.3mf", new Uint8Array(readFileSync(saved)));
+  const toggle = objectList(page).getByRole("button", { name: "Toggle parts" }).first();
+  if ((await objectList(page).locator(".object-row.object-part").count()) === 0) await toggle.click();
+  await partRow(page, "Embossed text").click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "Object menu" })
+    .getByRole("menuitem", { name: "Edit text", exact: true })
+    .click();
+  await expect(panel(page).getByLabel("Per glyph", { exact: true })).toBeChecked();
+  const capture = `${work}browser.gcode`;
+  await sliceAndExport(page, capture);
+  expectNativeSlice(capture, saved);
+});

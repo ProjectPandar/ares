@@ -391,3 +391,38 @@ test("svg saves the SVG inside the 3MF, reopens it and slices like OrcaSlicer", 
   await sliceAndExport(page, capture);
   expectNativeSlice(capture, saved);
 });
+
+test("svg from surface field moves the SVG and saves and reopens", async ({ page }) => {
+  test.setTimeout(600_000);
+  const work = fresh("emboss-surface", "svg");
+  await openPrism(page);
+  await addSvgPart(page, "Add Part", "star.svg", STAR);
+  const dialog = panel(page);
+  const fromSurface = dialog.getByLabel("From surface", { exact: true });
+  await expect(fromSurface).toBeVisible();
+  await expect(fromSurface).toBeEnabled();
+  const beforeVolume = (await uiProbe(page)).objects[0].volumes.find(({ name }) => name !== "cube10.stl")!;
+  await commitNumber(fromSurface, "-0.5");
+  await expect(fromSurface).toHaveValue("-0.5");
+  await expect
+    .poll(async () => {
+      const volume = (await uiProbe(page)).objects[0].volumes.find(({ name }) => name !== "cube10.stl");
+      return volume?.matrix[14];
+    })
+    .not.toBe(beforeVolume.matrix[14]);
+  const saved = `${work}saved.3mf`;
+  await saveProject(page, saved);
+  await openApp(page);
+  await importProject(page, "saved.3mf", new Uint8Array(readFileSync(saved)));
+  const toggle = objectList(page).getByRole("button", { name: "Toggle parts" }).first();
+  if ((await objectList(page).locator(".object-row.object-part").count()) === 0) await toggle.click();
+  await partRow(page, "star").click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "Object menu" })
+    .getByRole("menuitem", { name: "Edit SVG", exact: true })
+    .click();
+  await expect(panel(page).getByLabel("From surface", { exact: true })).toBeVisible();
+  const capture = `${work}browser.gcode`;
+  await sliceAndExport(page, capture);
+  expectNativeSlice(capture, saved);
+});
