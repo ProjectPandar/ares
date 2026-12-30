@@ -1,4 +1,5 @@
 mod ams_sync;
+mod bed_asset;
 mod catalog;
 pub(crate) use ams_sync::HubAmsSync;
 pub use ams_sync::{

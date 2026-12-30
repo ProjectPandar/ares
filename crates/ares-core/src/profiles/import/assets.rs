@@ -9,11 +9,6 @@ use zip::ZipArchive;
 
 use crate::project::raw_settings::RawConfigValue;
 
-const SLOTS: [(&str, &str); 2] = [
-    ("bed_custom_texture", "texture"),
-    ("bed_custom_model", "model"),
-];
-
 /// One validated `printer_asset` file. `name` is the normalized archive member
 /// (`bed/<digits>/<stem><ext>`), `bytes` its decompressed payload.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -34,23 +29,6 @@ pub(super) fn zip_slashes(name: &str) -> String {
     name.replace('\\', "/")
 }
 
-fn bed_extension_allowed(option: &str, ext: &str) -> bool {
-    if option == "bed_custom_texture" {
-        ext.eq_ignore_ascii_case(".png") || ext.eq_ignore_ascii_case(".svg")
-    } else {
-        ext.eq_ignore_ascii_case(".stl")
-    }
-}
-
-fn bed_asset_extension<'a>(filename: &'a str, option: &str) -> Option<&'a str> {
-    let dot = filename.rfind('.')?;
-    if dot + 1 >= filename.len() {
-        return None;
-    }
-    let ext = &filename[dot..];
-    bed_extension_allowed(option, ext).then_some(ext)
-}
-
 fn accepted_bed_zip_name(raw: &str, option: &str, stem: &str) -> Option<String> {
     let name = zip_slashes(raw);
     if name.contains("..") || !name.starts_with("bed/") || name.len() < 8 {
@@ -65,7 +43,7 @@ fn accepted_bed_zip_name(raw: &str, option: &str, stem: &str) -> Option<String> 
         return None;
     }
     let filename = &name[slash + 1..];
-    let ext = bed_asset_extension(filename, option)?;
+    let ext = super::super::bed_asset::bed_asset_extension(filename, option)?;
     if filename != format!("{stem}{ext}") {
         return None;
     }
@@ -94,7 +72,7 @@ pub(super) fn pending_assets(manifest: &[u8], zip_names: &BTreeSet<String>) -> V
         let Some(per_printer) = per_printer.as_object() else {
             continue;
         };
-        for (option, stem) in SLOTS {
+        for (option, stem) in super::super::bed_asset::SLOTS {
             let Some(raw) = per_printer.get(option).and_then(serde_json::Value::as_str) else {
                 continue;
             };
@@ -140,25 +118,5 @@ pub(super) fn profile_name(
 }
 
 fn serialize_bytes<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut output = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let a = chunk[0] as u32;
-        let b = chunk.get(1).copied().unwrap_or(0) as u32;
-        let c = chunk.get(2).copied().unwrap_or(0) as u32;
-        let bits = (a << 16) | (b << 8) | c;
-        output.push(TABLE[((bits >> 18) & 63) as usize] as char);
-        output.push(TABLE[((bits >> 12) & 63) as usize] as char);
-        output.push(if chunk.len() > 1 {
-            TABLE[((bits >> 6) & 63) as usize] as char
-        } else {
-            '='
-        });
-        output.push(if chunk.len() > 2 {
-            TABLE[(bits & 63) as usize] as char
-        } else {
-            '='
-        });
-    }
-    serializer.serialize_str(&output)
+    serializer.serialize_str(&crate::base64::encode(bytes))
 }

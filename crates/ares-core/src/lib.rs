@@ -1,5 +1,6 @@
 mod arachne;
 pub mod arrangement;
+mod base64;
 pub mod brim_ears;
 mod brims;
 mod cad;
