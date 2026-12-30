@@ -105,6 +105,7 @@ export class Viewport {
   #overhangNormalZ = -Math.cos((31 * Math.PI) / 180);
   #paintSlopeAngle: number | null = null;
   #wireframeEnabled = false;
+  #xrayEnabled = false;
   readonly #selection = new SelectionState(this.#models);
   #selectionTargets: readonly FilamentSelection[] = [];
   #selectionTransform: SelectionTransformState | null = null;
@@ -780,6 +781,21 @@ export class Viewport {
     this.render();
   }
 
+  /** View menu X-Ray row (`GLCanvas3D.cpp:9962-10005`, `xray.fs`): translucent surfaces, no depth writes. */
+  setXray(enabled: boolean) {
+    if (this.#xrayEnabled === enabled) return;
+    this.#xrayEnabled = enabled;
+    this.#modelMaterials.setXray(enabled);
+    this.setSelected(
+      this.#selection.object,
+      this.#layerHeight.overlay ?? null,
+      this.#selection.instance,
+      this.#selection.coordinates,
+      this.#selectionTargets,
+    );
+    this.render();
+  }
+
   /** View menu Wireframe row (`GLCanvas3D.cpp:10039`): coloured mesh edges over the shaded models. */
   setViewWireframe(enabled: boolean) {
     if (this.#wireframeEnabled === enabled) return;
@@ -950,7 +966,7 @@ export class Viewport {
       this.#bedView = { lookingDown, colors: this.#plateMaterials.colors };
     }
     this.#renderer.render(this.#scene, this.#camera);
-    if (this.#outlineEnabled && this.#models.visible)
+    if (this.#outlineEnabled && !this.#xrayEnabled && this.#models.visible)
       this.#outline.render(
         this.#renderer,
         this.#camera,

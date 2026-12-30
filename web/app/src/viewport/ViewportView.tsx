@@ -454,6 +454,11 @@ export function ViewportView({
   useEffect(() => {
     if (editable) viewport?.setViewWireframe(viewMenu.wireframe);
   }, [viewport, viewMenu.wireframe, editable]);
+  const paintingGizmo =
+    gizmo === "mmuSegmentation" || gizmo === "supportPainting" || gizmo === "seamPainting" || gizmo === "fuzzyPainting";
+  useEffect(() => {
+    if (editable) viewport?.setXray(viewMenu.xray && layerHeightOverlay === undefined && !paintingGizmo);
+  }, [viewport, viewMenu.xray, editable, layerHeightOverlay, paintingGizmo]);
   useEffect(() => {
     viewport?.setViewEffects({
       axes: viewMenu.axes,

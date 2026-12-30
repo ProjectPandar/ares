@@ -3,6 +3,7 @@ import * as THREE from "three";
 import type { FilamentSelection } from "../state/filamentAssignment";
 import type { InstanceRef } from "./instanceDrag";
 import type { PaintedVolumes } from "./paintedVolumes";
+import { xrayMaterial } from "./xray";
 import {
   gouraudMaterial,
   hexToRgba,
@@ -30,14 +31,16 @@ const FALLBACK = "#29b2a3";
  */
 export class ModelMaterials {
   readonly #materials = new Map<string, THREE.ShaderMaterial>();
+  readonly #xray = new Map<string, THREE.ShaderMaterial>();
   #filaments: number[] = [];
+  #xrayEnabled = false;
   #slopeNormalZ: number | null = null;
   #printVolume: PrintVolume = NO_PRINT_VOLUME;
   #clippingPlanes: THREE.Plane[] = [];
 
   setClippingPlane(plane: THREE.Plane | null) {
     this.#clippingPlanes = plane ? [plane] : [];
-    for (const material of this.#materials.values()) {
+    for (const material of [...this.#materials.values(), ...this.#xray.values()]) {
       material.clippingPlanes = this.#clippingPlanes;
       material.needsUpdate = true;
     }
@@ -57,6 +60,31 @@ export class ModelMaterials {
     material.clippingPlanes = this.#clippingPlanes;
     this.#applyPrintVolume(material);
     this.#materials.set(key, material);
+    return material;
+  }
+
+  setXray(enabled: boolean) {
+    this.#xrayEnabled = enabled;
+  }
+
+  get xrayEnabled() {
+    return this.#xrayEnabled;
+  }
+
+  xray(type: VolumeType, selected: boolean, slot: number) {
+    const hex = this.#filaments[slot - 1] ?? this.#filaments[0] ?? parseHex(FALLBACK, FALLBACK);
+    const base = type === "ModelPart" ? hexToRgba(hex) : VOLUME_STYLE[type];
+    const color = renderColor(base, selected);
+    const key = `${type}:${selected}:${type === "ModelPart" ? slot : 0}`;
+    const kept = this.#xray.get(key);
+    if (kept) {
+      kept.uniforms.uniformColor.value.set(...color);
+      kept.clippingPlanes = this.#clippingPlanes;
+      return kept;
+    }
+    const material = xrayMaterial(color);
+    material.clippingPlanes = this.#clippingPlanes;
+    this.#xray.set(key, material);
     return material;
   }
 
@@ -238,12 +266,13 @@ export function applySelectionMaterials(
               materials.get("SupportEnforcer", selected, 1),
               materials.get("SupportBlocker", selected, 2),
             ];
-      overlay.visible = true;
+      overlay.visible = !materials.xrayEnabled;
     } else if (overlay) {
       overlay.visible = false;
     }
-    node.material =
-      node.userData.objectId === objectId && type === "ModelPart" && layerHeight
+    node.material = materials.xrayEnabled
+      ? materials.xray(type, selected, filament)
+      : node.userData.objectId === objectId && type === "ModelPart" && layerHeight
         ? layerHeight
         : materials.get(type, selected, filament);
   });
