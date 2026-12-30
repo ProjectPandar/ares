@@ -23,7 +23,7 @@ fn line_height(info: font::FontInfo, options: &TextShapeOptions) -> i64 {
     (line as f64 / SHAPE_SCALE) as i64
 }
 
-fn translate_expolygons(shape: &mut [ExPolygon], offset: (i64, i64)) {
+pub(crate) fn translate_expolygons(shape: &mut [ExPolygon], offset: (i64, i64)) {
     let translate = |polygon: &Polygon| {
         Polygon::new(
             polygon

@@ -6,6 +6,7 @@ mod font;
 mod heal;
 mod mesh;
 mod shape;
+pub mod svg;
 
 pub use crate::geometry::{ExPolygon, Point, Polygon};
 
