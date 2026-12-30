@@ -33,8 +33,15 @@ pub(super) fn write_secure(
     {
         raw.remove("plugins");
     }
-    normalize_export_settings(&mut raw);
+    // The window exports full_config_secure (Plater.cpp:20547, PresetBundle.cpp:5769-5781):
+    // normalize_fdm is the command line's (OrcaSlicer.cpp:4276).
+    normalize_gui_export_settings(&mut raw);
     write_raw(&raw)
+}
+
+fn normalize_gui_export_settings(raw: &mut ProjectSettingsRaw) {
+    vectors::resize_export_nozzle_volume_types(raw);
+    raw.normalize_filament_values_to_variants();
 }
 
 pub(crate) fn erase_private_print_host_fields(raw: &mut ProjectSettingsRaw) {
