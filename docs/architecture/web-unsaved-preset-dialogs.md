@@ -106,8 +106,8 @@ program, then by unit cases over every option kind.
 ## Differences from the desktop dialogs
 
 - A printer change asks for dirty process and filament presets before the new printer is selected. Cancel stops the
-  printer change even when the old preset would be compatible with the new printer: the desktop applies the new printer
-  first (`update_selections`) and loses those edits, so this page keeps them instead.
+  printer change only when the preset is not compatible with the new printer (`Tab.cpp:7675`); a compatible preset
+  continues the switch and keeps its changes.
 - On a process change with a compatible filament, Discard and Transfer act on the filament as their labels say; the
   desktop keeps every filament edit when the filament is compatible (`Tab.cpp:7619-7625`). Cancel keeps the edits and
   continues the process switch in both.
