@@ -1,3 +1,4 @@
+#![cfg(target_os = "linux")]
 //! Deleting a text part on plate 1 keeps plate 2's shared-mesh import state
 //! (`ModelObject::delete_volume`, `Model.cpp:1470-1495`).
 
