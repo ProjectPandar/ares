@@ -118,3 +118,22 @@ test("STL parts joined to one object on an empty page select that object", async
   expect(ids).toHaveLength(1);
   await expect.poll(() => selectedIds(page)).toEqual(ids);
 });
+
+test("undo restores the previous selection and redo restores the loaded objects", async ({ page }) => {
+  test.setTimeout(120_000);
+  await seed(page);
+  await page.getByTestId("import-input").setInputFiles(stlFiles("a.stl", "b.stl"));
+  const multiple = page.getByRole("dialog", { name: "An object with multiple parts was detected" });
+  await expect(multiple).toBeVisible();
+  await multiple.getByRole("button", { name: "No", exact: true }).click();
+  await waitReady(page);
+  const ids = await rowIds(page);
+  expect(ids).toHaveLength(2);
+  await expect.poll(() => selectedIds(page)).toEqual(ids);
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => objectRows(page).count(), { timeout: 60_000 }).toBe(0);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(() => rowIds(page), { timeout: 60_000 }).toEqual(ids);
+  await expect.poll(() => selectedIds(page)).toEqual(ids);
+});
