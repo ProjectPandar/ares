@@ -93,7 +93,14 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       const latest = sectionTokens.get(request.sessionId) ?? 0;
       if (request.token < latest) return [null, []];
       sectionTokens.set(request.sessionId, request.token);
-      return [session(request.sessionId).sectionCaps(Float64Array.from(request.normal), request.ratio), []];
+      return [
+        session(request.sessionId).sectionCaps(
+          Float64Array.from(request.normal),
+          request.ratio,
+          request.toolpathBox ? Float64Array.from(request.toolpathBox) : undefined,
+        ),
+        [],
+      ];
     }
     case "loadScene":
       return sceneResult(loadScene(request.input));

@@ -365,7 +365,13 @@ export function ViewportView({
     void (async () => {
       if (!plater) return;
       const output = await plater.sectionCaps(normal, sectionRatio, token);
-      if (cancelled || token !== sectionToken.current || !output || output.length < 2) return;
+      if (cancelled || token !== sectionToken.current) return;
+      if (!output || output.length < 2) {
+        viewport.section.setPlane(null);
+        viewport.section.setCaps(null);
+        viewport.render();
+        return;
+      }
       const offset = output[0];
       viewport.section.setPlane({ normal, offset });
       viewport.section.setCaps(output.subarray(1));

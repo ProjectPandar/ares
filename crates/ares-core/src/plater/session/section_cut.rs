@@ -1,5 +1,7 @@
 //! Worker-side section caps (`GLCanvas3D::_render_section_view_caps`, `MeshClipper`).
 
+use std::collections::BTreeMap;
+
 use crate::geometry::section_cut::{ClippingPlane, cut_mesh};
 use crate::{Point3d, ProjectMesh, ProjectVolumeType, SliceError, Transform3d};
 
@@ -28,6 +30,13 @@ struct SectionKey {
     matrix: [u64; 16],
 }
 
+struct Volume {
+    key: VolumeKey,
+    mesh: ProjectMesh,
+    world: Transform3d,
+    box3: Box3,
+}
+
 fn normalize(n: [f64; 3]) -> Result<[f64; 3], SliceError> {
     let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
     if !len.is_finite() || len == 0.0 {
@@ -50,7 +59,7 @@ fn union_box(target: &mut Option<Box3>, min: [f64; 3], max: [f64; 3]) {
     }
 }
 
-fn box_center_radius((min, max): Box3) -> ([f64; 3], f64) {
+fn plane_box_offset(n: [f64; 3], (min, max): Box3, ratio: f64) -> f64 {
     let center = [
         (min[0] + max[0]) / 2.0,
         (min[1] + max[1]) / 2.0,
@@ -60,20 +69,25 @@ fn box_center_radius((min, max): Box3) -> ([f64; 3], f64) {
         + ((max[1] - min[1]) / 2.0).powi(2)
         + ((max[2] - min[2]) / 2.0).powi(2))
     .sqrt();
-    (center, radius)
-}
-
-fn plane_offset(n: [f64; 3], (center, radius): ([f64; 3], f64), ratio: f64) -> f64 {
     n[0] * center[0] + n[1] * center[1] + n[2] * center[2] + radius - 2.0 * radius * ratio
 }
 
-fn overlaps_plate((min, max): Box3, plate: Box3, pad: f64) -> bool {
-    max[0] >= plate.0[0] - pad
-        && min[0] <= plate.1[0] + pad
-        && max[1] >= plate.0[1] - pad
-        && min[1] <= plate.1[1] + pad
-        && min[2] <= 0.0
-        && max[2] >= 0.0
+/// `BoundingBoxBase::overlap`: x and y only.
+fn overlaps(a: Box3, b: Box3) -> bool {
+    a.1[0] >= b.0[0] && a.0[0] <= b.1[0] && a.1[1] >= b.0[1] && a.0[1] <= b.1[1]
+}
+
+fn extended_plate_box(plate: Box3) -> Box3 {
+    let width = plate.1[0] - plate.0[0];
+    let depth = plate.1[1] - plate.0[1];
+    let half_x = width * 0.20;
+    let half_y = depth * 0.03;
+    let cx = (plate.0[0] + plate.1[0]) / 2.0;
+    let cy = plate.0[1] - half_y;
+    (
+        [cx - half_x, cy - half_y, plate.0[2].min(-0.5)],
+        [cx + half_x, cy + half_y, plate.1[2].max(0.5)],
+    )
 }
 
 fn transform_box(local: &SectionLocalBox, world: Transform3d) -> Box3 {
@@ -124,32 +138,7 @@ fn plane_hits(plane: &ClippingPlane, (min, max): Box3) -> bool {
 }
 
 impl PlaterSession {
-    fn local_box(&mut self, oi: usize, vi: usize, mesh: &ProjectMesh) -> SectionLocalBox {
-        if let Some(cached) = self.section_boxes.get(&(oi, vi))
-            && cached.mesh.geometry_identity() == mesh.geometry_identity()
-        {
-            return cached.clone();
-        }
-        let mut min = [f64::MAX; 3];
-        let mut max = [f64::MIN; 3];
-        for p in mesh.vertices() {
-            for (a, v) in [p.x, p.y, p.z].into_iter().enumerate() {
-                min[a] = min[a].min(v);
-                max[a] = max[a].max(v);
-            }
-        }
-        let local = SectionLocalBox {
-            mesh: mesh.clone(),
-            min,
-            max,
-        };
-        self.section_boxes.insert((oi, vi), local.clone());
-        local
-    }
-
-    /// The plane's bounding box: volumes overlapping the current plate's flat box, then volumes
-    /// near all plates widened by twice half their diagonal, and fallback to existing toolpaths.
-    fn plane_box(&mut self, n: [f64; 3]) -> Box3 {
+    fn collect_volumes(&mut self, toolpaths: Option<Box3>) -> (Option<Vec<Volume>>, Option<Box3>) {
         let current = self
             .current_plate
             .min(self.plates.plates.len().saturating_sub(1));
@@ -158,25 +147,22 @@ impl PlaterSession {
             .plates
             .get(current)
             .map(|p| self.plates.plate_box(p.origin));
-        let all = self.plates.plates.iter().fold(None, |mut acc, p| {
+        let mut all_plates = None;
+        for p in &self.plates.plates {
             let b = self.plates.plate_box(p.origin);
-            union_box(&mut acc, [b.0[0], b.0[1], 0.0], [b.1[0], b.1[1], 0.0]);
-            acc
-        });
-        let pad = all.map_or(0.0, |(min, max)| {
-            2.0 * (((max[0] - min[0]) / 2.0).powi(2) + ((max[1] - min[1]) / 2.0).powi(2)).sqrt()
-        });
-        let mut first = None;
-        let mut second = None;
-        let keys: Vec<(usize, usize, usize)> = self
+            let e = extended_plate_box(b);
+            union_box(&mut all_plates, e.0, e.1);
+        }
+        let mut used_boxes = BTreeMap::new();
+        let mut volumes = Vec::new();
+        let keys: Vec<VolumeKey> = self
             .project
             .objects()
             .iter()
             .enumerate()
-            .flat_map(|(oi, o)| (0..o.volumes().len()).map(move |vi| (oi, vi)))
-            .flat_map(|(oi, vi)| {
-                let count = self.project.objects()[oi].instances().len();
-                (0..count).map(move |ii| (oi, ii, vi))
+            .flat_map(|(oi, o)| {
+                (0..o.instances().len())
+                    .flat_map(move |ii| (0..o.volumes().len()).map(move |vi| (oi, ii, vi)))
             })
             .collect();
         for (oi, ii, vi) in keys {
@@ -189,33 +175,70 @@ impl PlaterSession {
                         .then(volume.transform()),
                 )
             };
-            let local = self.local_box(oi, vi, &mesh);
-            let b = transform_box(&local, world);
-            if let Some(plate) = current_plate
-                && overlaps_plate(b, plate, 0.0)
+            let local = if let Some(cached) = self.section_boxes.get(&(oi, vi))
+                && cached.mesh.geometry_identity() == mesh.geometry_identity()
             {
-                union_box(&mut first, b.0, b.1);
+                let local = cached.clone();
+                used_boxes.insert((oi, vi), local.clone());
+                local
+            } else {
+                let mut min = [f64::MAX; 3];
+                let mut max = [f64::MIN; 3];
+                for p in mesh.vertices() {
+                    for (a, v) in [p.x, p.y, p.z].into_iter().enumerate() {
+                        min[a] = min[a].min(v);
+                        max[a] = max[a].max(v);
+                    }
+                }
+                let local = SectionLocalBox {
+                    mesh: mesh.clone(),
+                    min,
+                    max,
+                };
+                used_boxes.insert((oi, vi), local.clone());
+                local
+            };
+            let box3 = transform_box(&local, world);
+            volumes.push(Volume {
+                key: (oi, ii, vi),
+                mesh,
+                world,
+                box3,
+            });
+        }
+        self.section_boxes = used_boxes;
+        let mut first = None;
+        let mut second = None;
+        for v in &volumes {
+            if current_plate.is_some_and(|plate| overlaps(v.box3, plate)) {
+                union_box(&mut first, v.box3.0, v.box3.1);
             }
-            if all.is_some_and(|plate| overlaps_plate(b, plate, pad)) {
-                union_box(&mut second, b.0, b.1);
+            if all_plates.is_some_and(|plate| overlaps(v.box3, plate)) {
+                union_box(&mut second, v.box3.0, v.box3.1);
             }
         }
-        let _ = n;
-        if let Some(selected) = first.or(second) {
-            return selected;
-        }
-        // Toolpaths are not needed for a cube-only scene; no plane box means nothing is cut.
-        ([0.0; 3], [0.0; 3])
+        let box3 = first.or(second).or(toolpaths);
+        (Some(volumes), box3)
     }
 
-    /// Whole-session section caps: first float is the world plane offset, then all cap triangles.
-    pub fn section_caps(&mut self, normal: [f64; 3], ratio: f64) -> Result<Vec<f32>, SliceError> {
+    /// Whole-session section caps: empty means clips nothing; otherwise first float is the world
+    /// plane offset, followed by all cap triangles.
+    pub fn section_caps(
+        &mut self,
+        normal: [f64; 3],
+        ratio: f64,
+        toolpath_box: Option<[[f64; 3]; 2]>,
+    ) -> Result<Vec<f32>, SliceError> {
         let n = normalize(normal)?;
-        let box3 = self.plane_box(n);
-        let offset = plane_offset(n, box_center_radius(box3), ratio);
+        let (volumes, box3) = self.collect_volumes(toolpath_box.map(|b| (b[0], b[1])));
+        let Some(box3) = box3 else {
+            return Ok(Vec::new());
+        };
+        let offset = plane_box_offset(n, box3, ratio);
         let plane = ClippingPlane::new(n, offset)?;
         let limiting = ClippingPlane::new([0.0, 0.0, 1.0], 0.001)?;
         let mut out = vec![offset as f32];
+        let mut new_cuts = BTreeMap::new();
         let mut key = SectionKey {
             plane: [
                 n[0].to_bits(),
@@ -225,46 +248,29 @@ impl PlaterSession {
             ],
             matrix: [0; 16],
         };
-        let keys: Vec<VolumeKey> = self
-            .project
-            .objects()
-            .iter()
-            .enumerate()
-            .flat_map(|(oi, o)| {
-                (0..o.instances().len())
-                    .flat_map(move |ii| (0..o.volumes().len()).map(move |vi| (oi, ii, vi)))
-            })
-            .collect();
-        for (oi, ii, vi) in keys {
-            let volume = &self.project.objects()[oi].volumes()[vi];
-            if volume.volume_type() != ProjectVolumeType::ModelPart {
+        for v in volumes.unwrap() {
+            let (oi, ii, vi) = v.key;
+            let volume_type = self.project.objects()[oi].volumes()[vi].volume_type();
+            if volume_type != ProjectVolumeType::ModelPart || !plane_hits(&plane, v.box3) {
                 continue;
             }
-            let mesh = volume.mesh().clone();
-            let world = self.project.objects()[oi].instances()[ii]
-                .transform()
-                .then(volume.transform());
-            let local = self.local_box(oi, vi, &mesh);
-            let world_box = transform_box(&local, world);
-            if !plane_hits(&plane, world_box) {
-                continue;
-            }
-            let rows = *world.as_matrix();
+            let rows = *v.world.as_matrix();
             for r in 0..4 {
                 for c in 0..4 {
                     key.matrix[r * 4 + c] = rows[r][c].to_bits();
                 }
             }
-            if let Some(cached) = self.section_cuts.get(&(oi, ii, vi))
-                && cached.mesh.geometry_identity() == mesh.geometry_identity()
+            if let Some(cached) = self.section_cuts.get(&v.key)
+                && cached.mesh.geometry_identity() == v.mesh.geometry_identity()
                 && cached.key == key
             {
+                new_cuts.insert(v.key, cached.clone());
                 out.extend_from_slice(&cached.positions);
                 continue;
             }
             let cut = cut_mesh(
-                mesh.vertices(),
-                mesh.triangles(),
+                v.mesh.vertices(),
+                v.mesh.triangles(),
                 rows,
                 plane,
                 Some(limiting),
@@ -278,16 +284,17 @@ impl PlaterSession {
                     }
                 }
             }
-            self.section_cuts.insert(
-                (oi, ii, vi),
+            new_cuts.insert(
+                v.key,
                 SectionVolumeCache {
-                    mesh,
+                    mesh: v.mesh,
                     key,
                     positions: positions.clone(),
                 },
             );
             out.extend_from_slice(&positions);
         }
+        self.section_cuts = new_cuts;
         Ok(out)
     }
 }

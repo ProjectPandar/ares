@@ -89,6 +89,7 @@ export type WorkerRequest =
       sessionId: number;
       normal: [number, number, number];
       ratio: number;
+      toolpathBox?: [number, number, number, number, number, number];
       token: number;
     }
   | { id: number; kind: "loadScene"; input: Uint8Array }
