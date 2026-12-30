@@ -55,6 +55,58 @@ impl ProjectVolume {
 }
 
 impl ProjectMesh {
+    /// `TriangleMesh::bounding_box().transformed(trafo)` (`3DScene.cpp:488-493`):
+    /// the local float-vertex box corners through the transform, so the box is
+    /// taken before transforming.
+    pub(crate) fn transformed_bounding_box(
+        &self,
+        transform: Transform3d,
+    ) -> Option<([f64; 3], [f64; 3])> {
+        let vertices = self.vertices();
+        if vertices.is_empty() {
+            return None;
+        }
+        let mut local_min = [f64::MAX; 3];
+        let mut local_max = [f64::MIN; 3];
+        for vertex in vertices {
+            let point = [
+                f64::from(vertex.x as f32),
+                f64::from(vertex.y as f32),
+                f64::from(vertex.z as f32),
+            ];
+            for axis in 0..3 {
+                local_min[axis] = local_min[axis].min(point[axis]);
+                local_max[axis] = local_max[axis].max(point[axis]);
+            }
+        }
+        let mut min = [f64::MAX; 3];
+        let mut max = [f64::MIN; 3];
+        for corner in 0..8 {
+            let point = Point3d::new(
+                if corner & 1 == 0 {
+                    local_min[0]
+                } else {
+                    local_max[0]
+                },
+                if corner & 2 == 0 {
+                    local_min[1]
+                } else {
+                    local_max[1]
+                },
+                if corner & 4 == 0 {
+                    local_min[2]
+                } else {
+                    local_max[2]
+                },
+            );
+            let p = transform.transform_point(point);
+            for (axis, value) in [p.x, p.y, p.z].into_iter().enumerate() {
+                min[axis] = min[axis].min(value);
+                max[axis] = max[axis].max(value);
+            }
+        }
+        Some((min, max))
+    }
     /// Loader mesh-cache identity (`bbs_3mf.cpp` mesh reuse): volumes
     /// cloned from the same cached mesh compare equal for
     /// `shares_print_toolpaths` (`Print.cpp:2211` `mesh_ptr()`).

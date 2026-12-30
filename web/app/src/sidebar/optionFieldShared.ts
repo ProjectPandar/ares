@@ -1,5 +1,5 @@
 import type { ConfigOptionDef, ConfigOptionType, OptionValue } from "@ares-slicer/wasm";
-import { setOverride } from "../state/actions";
+import { setOverride, showFieldError } from "../state/actions";
 
 export interface FieldProps {
   def: ConfigOptionDef;
@@ -54,6 +54,7 @@ export function write(
   { def, original, vector, onWrite, onEdit, modelTarget }: FieldProps,
   value: OptionValue | undefined,
 ) {
+  showFieldError(null);
   if (onEdit) {
     if (!vector) {
       if (modelTarget) {

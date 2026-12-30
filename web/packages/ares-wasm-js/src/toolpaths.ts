@@ -56,6 +56,24 @@ export interface Toolpaths {
   estimatedTime: number;
   /** Packed in the worker once `AresSlicer.prepareViewerTextures` has run. */
   textures?: ToolpathTextures;
+  /** Center-of-mass sums of the plate, object instances, bodies and supports, one record per mass. */
+  centerOfMass: CenterOfMass;
+}
+
+/** The plate, object instances, bodies and supports' center-of-mass records. */
+export interface CenterOfMass {
+  /** Number of mass records. */
+  count: number;
+  /** `[kind (0 plate, 1 object, 2 support, 3 body), assembly, instance, layer count]` per record. */
+  headers: Uint32Array<ArrayBuffer>;
+  /** Record box min/max xyz followed by belt-box min/max xyz, stride 12. */
+  boxes: Float64Array<ArrayBuffer>;
+  /** Record box defined, belt-box defined, stride 2. */
+  boxFlags: Uint8Array<ArrayBuffer>;
+  /** Per layer `[mass, volume, moment xyz, second xyz, cross xyz]`, stride 11, cumulative in layer order. */
+  sums: Float64Array<ArrayBuffer>;
+  /** Record names: object names for objects, empty for plate, bodies and supports. */
+  names: string[];
 }
 
 /** Options for `AresSlicer.prepareViewerTextures`. */
@@ -341,8 +359,38 @@ export interface WarningTarget {
   optionKey?: string;
 }
 
+/** Bed/filament `StringObjectException` parameters (`Print.cpp:2848-2870`). */
+export interface BedFilamentMismatch {
+  plate: number;
+  bed: string;
+  /** 1-based filament id. */
+  filament: number;
+  warning: boolean;
+}
+
+export interface ValidationErrorInfo {
+  message: string;
+  target?: WarningTarget;
+  bedFilament?: BedFilamentMismatch;
+  validation?: boolean;
+}
+
+/** Window-only placement notices (`GLCanvas3D.cpp:3780-3848`). */
+export interface PlacementNotices {
+  objectClashed?: string;
+  leftExtruder?: string;
+  rightExtruder?: string;
+  regroup?: boolean;
+}
+
+export interface ValidationOutcome {
+  warnings: Extract<SlicingWarning, { kind: "validation" }>[];
+  error?: ValidationErrorInfo;
+  placement?: PlacementNotices;
+}
+
 export type SlicingWarning =
-  | { kind: "validation"; message: string; target?: WarningTarget }
+  | { kind: "validation"; message: string; target?: WarningTarget; bedFilament?: BedFilamentMismatch }
   | {
       kind: "slicing";
       level: "non_critical" | "critical";
@@ -362,18 +410,27 @@ export interface SliceFailure {
   message: string;
   target?: WarningTarget;
   warnings: SlicingWarning[];
+  bedFilament?: BedFilamentMismatch;
+  placement?: PlacementNotices;
+  validation?: boolean;
 }
 
 /** A worker rejection that preserves the slice failure record. */
 export class SliceFailureError extends Error {
   readonly warnings: SlicingWarning[];
   readonly target?: WarningTarget;
+  readonly bedFilament?: BedFilamentMismatch;
+  readonly placement?: PlacementNotices;
+  readonly validation: boolean;
 
   constructor(message: string, failure?: Partial<SliceFailure>) {
     super(message);
     this.name = "SliceFailureError";
     this.warnings = failure?.warnings ?? [];
     this.target = failure?.target;
+    this.bedFilament = failure?.bedFilament;
+    this.placement = failure?.placement;
+    this.validation = failure?.validation ?? false;
   }
 }
 
@@ -400,6 +457,8 @@ export interface SliceResult {
   pathConflict?: PathConflict;
   /** G-code printable-area/height/mass check result (`GCodeProcessorResult::gcode_check_result`). */
   gcodeCheckResult: GCodeCheckResult;
+  /** The generated prime tower's real footprint leaves the printable area. */
+  primeTowerOutside: boolean;
   /** Core slicing and validation warnings for this plate, in report order. */
   warnings: SlicingWarning[];
 }

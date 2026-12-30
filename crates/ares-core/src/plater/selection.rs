@@ -243,31 +243,10 @@ pub(super) fn selection_bounding_box(project: &Project, key: InstanceKey) -> Bou
     let transform = instance_transform(project, key);
     let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
     for volume in project.objects()[key.0].volumes() {
-        let mut local = ([f64::MAX; 3], [f64::MIN; 3]);
-        for vertex in volume.mesh().vertices() {
-            let vertex = [vertex.x as f32, vertex.y as f32, vertex.z as f32].map(f64::from);
-            merge(&mut local, Point3d::new(vertex[0], vertex[1], vertex[2]));
-        }
         let world = transform.then(volume.transform());
-        for corner in 0..8 {
-            let point = Point3d::new(
-                if corner & 1 == 0 {
-                    local.0[0]
-                } else {
-                    local.1[0]
-                },
-                if corner & 2 == 0 {
-                    local.0[1]
-                } else {
-                    local.1[1]
-                },
-                if corner & 4 == 0 {
-                    local.0[2]
-                } else {
-                    local.1[2]
-                },
-            );
-            merge(&mut bbox, world.transform_point(point));
+        if let Some((min, max)) = volume.mesh().transformed_bounding_box(world) {
+            merge(&mut bbox, Point3d::new(min[0], min[1], min[2]));
+            merge(&mut bbox, Point3d::new(max[0], max[1], max[2]));
         }
     }
     bbox

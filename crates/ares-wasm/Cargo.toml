@@ -62,3 +62,7 @@ path = "tests/measure_tool.rs"
 [[test]]
 name = "settings_search"
 path = "tests/settings_search.rs"
+
+[[test]]
+name = "center_of_mass_markers"
+path = "tests/center_of_mass_markers.rs"

@@ -80,7 +80,7 @@ function FilamentOptionControl({
       menuLabel={def.key}
       triggerLabel={def.key}
       triggerClassName="option-select filament-select"
-      triggerTitle={ruleReason || tooltipOf(def, index)}
+      triggerTitle={ruleReason ? `${ruleReason}\n\n${tooltipOf(def, index)}` : tooltipOf(def, index)}
       triggerData={{ option: def.key, filamentValue: String(selected.slot) }}
       triggerContent={
         selected.slot ? (
@@ -163,14 +163,14 @@ export const OptionControl = memo(function OptionControl(props: FieldProps) {
     }
     const option = props.vector ? elementDef(def) : def;
     const result = control === "combo" ? commitChoice(option, draft, label) : commitText(option, draft, label);
-    showFieldError(result.error ? { key: def.key, message: result.error } : null);
     write(editProps, result.value);
+    showFieldError(result.error ? { key: def.key, message: result.error } : null);
   };
   const attributes = {
     // The object tab's Enable support checkbox keeps the legacy accessible name.
     "aria-label": supportReset && def.key === "enable_support" ? label : def.key,
     "data-option": def.key,
-    title: ruleReason || tooltipOf(def, index),
+    title: ruleReason ? `${ruleReason}\n\n${tooltipOf(def, index)}` : tooltipOf(def, index),
   };
   const editing = {
     value: draft ?? shown,
