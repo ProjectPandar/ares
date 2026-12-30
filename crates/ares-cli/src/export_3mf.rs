@@ -234,6 +234,7 @@ pub(super) async fn run_direct(
             Ok(imported) => {
                 let imported = stl::apply_object_options(imported, args, &version_report)?;
                 technology?;
+                crate::direct_stl::repetitions::admit(args, &version_report)?;
                 if args.uptodate {
                     args.diagnostics
                         .variant_misses(None, (presets.settings, presets.loaded_sources));
