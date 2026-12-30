@@ -19,12 +19,10 @@ import { isStepFile, isThreeMfFile, modelFileStem } from "./modelFiles";
 import { openStepFile, savedStepImportOptions } from "./stepImport";
 import { currentPreferences, threeMfLoadAction } from "./preferenceActions";
 import { applyRefreshed } from "./platerOps";
-import { presetCatalog } from "./presetCatalog";
 import { withUnsavedProjectConfirm } from "./projectClose";
-import { GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
+import { currentThreeMfRequest, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { importModelFile } from "./modelImport";
 import { importStlFiles } from "./stlImport";
-import { overrideTokens } from "./presetSlice";
 import { slicer } from "./slicer";
 import { useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
@@ -274,17 +272,15 @@ async function readGeometryHandle(input: GeometryInput): Promise<{ handleId: num
   const bytes = input.file instanceof File ? new Uint8Array(await input.file.arrayBuffer()) : input.file.bytes;
   if (kind === "step") return slicer.readStepGeometry(bytes, name, options ?? savedStepImportOptions());
   if (kind === "model") return slicer.readModelFileGeometry(bytes, name);
-  const state = useApp.getState();
-  const selection = state.presetSelection;
-  if (!selection?.process || !selection.filaments.length || !selection.filaments.every(Boolean))
-    throw new Error(GEOMETRY_PRESETS_REQUIRED);
-  const [catalog, overrides] = await Promise.all([presetCatalog(), overrideTokens(state.overrides)]);
+  const { catalogHandle, overrides, selection, currentCatalog } = await currentThreeMfRequest();
+  if (!selection) throw new Error(GEOMETRY_PRESETS_REQUIRED);
   return slicer.readThreeMfGeometry(
     bytes,
     name,
-    catalog,
-    { machine: selection.printer, process: selection.process, filaments: selection.filaments },
+    catalogHandle,
+    selection,
     { seed: 0, overrides, placement: "none" },
+    currentCatalog,
   );
 }
 

@@ -32,6 +32,7 @@ export type GeometryFileReadRequest = {
   catalog?: string | number;
   selection?: string;
   options?: string;
+  currentCatalog?: string;
   linearDeflection?: number;
   angleDeflection?: number;
   splitCompound?: boolean;

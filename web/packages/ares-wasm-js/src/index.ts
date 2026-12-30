@@ -137,6 +137,7 @@ export class AresSlicer extends ConfigMethods {
     catalog: string | PresetCatalog,
     selection: ProfileSelection,
     options: ProfileSliceOptions,
+    currentCatalog?: string,
   ): Promise<{ handleId: number; info: ModelFileInfo }> {
     await this.#client.ready();
     const handleId = this.#nextModelFileId++;
@@ -149,6 +150,7 @@ export class AresSlicer extends ConfigMethods {
       catalog: typeof catalog === "string" ? catalog : catalog.workerId,
       selection: JSON.stringify(selection),
       options: JSON.stringify({ ...options, seed: options.seed ?? 0 }),
+      currentCatalog,
     });
     return { handleId, info };
   }

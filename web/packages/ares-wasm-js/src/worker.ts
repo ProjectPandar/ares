@@ -181,6 +181,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
                   filename: request.filename,
                   selectionJson: request.selection,
                   optionsJson: request.options,
+                  currentCatalog: request.currentCatalog,
                 }),
               );
       try {
