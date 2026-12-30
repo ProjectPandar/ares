@@ -20,12 +20,12 @@ fn plater_brim_on_the_second_plate_slices_like_native() {
         .translate_instance(1, 0, [STRIDE, 0.0, 0.0])
         .unwrap();
     assert_eq!(session.plates()[1].instances, vec![(1, 0)]);
-    assert_plate_like_native("brim-second-plate", &session, 2);
+    assert_plate_like_native("brim-second-plate", &mut session, 2);
 }
 
 #[test]
 fn plater_brim_bottom_with_tower_on_second_plate_is_plate_local_like_native() {
-    let session = load(PLATE2_TOWER);
+    let mut session = load(PLATE2_TOWER);
     assert_eq!(session.plates().len(), 2);
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
@@ -35,7 +35,7 @@ fn plater_brim_bottom_with_tower_on_second_plate_is_plate_local_like_native() {
         .fixture_case("plater/brim-bottom-plate2-tower", oracle)
         .unwrap();
     let case = runner.slice_selected_plate_case(&exported, 2).unwrap();
-    let actual = slice_session(&session, 2);
+    let actual = slice_session(&mut session, 2);
     let marker = b";CENTER=110 Y=104";
     for (side, gcode) in [("native", &case.reference), ("ares", &actual)] {
         assert!(

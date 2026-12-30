@@ -170,7 +170,7 @@ fn web_align_parts_binding_like_native() {
         vec![[-17.5, -20.0, -4.0], [-17.5, 0.0, 4.0], [25.0, 20.0, 0.0]]
     );
     let oracle = assert_saved_equal(&core, &wasm);
-    assert_oracle_like_native("web-align-parts-center", &core, oracle, 1);
+    assert_oracle_like_native("web-align-parts-center", &mut core, oracle, 1);
 }
 
 #[test]
@@ -197,7 +197,7 @@ fn web_align_parts_parent_binding_like_native() {
         r#"{"volumes":[1,2],"mode":1,"alignType":2,"parent":1,"coordinates":"world"}"#,
     ));
     let oracle = assert_saved_equal(&core, &wasm);
-    assert_oracle_like_native("web-align-parts-parent", &core, oracle, 1);
+    assert_oracle_like_native("web-align-parts-parent", &mut core, oracle, 1);
 }
 
 #[test]
@@ -243,7 +243,7 @@ fn web_distribute_parts_binding_like_native() {
         vec![[-25.0, -20.0, -4.0], [0.0, 0.0, 4.0], [25.0, 20.0, 0.0]]
     );
     let oracle = assert_saved_equal(&core, &wasm);
-    assert_oracle_like_native("web-distribute-parts-x", &core, oracle, 1);
+    assert_oracle_like_native("web-distribute-parts-x", &mut core, oracle, 1);
 }
 
 #[test]
@@ -269,8 +269,8 @@ fn web_fill_bed_with_instances_binding_like_native() {
     assert_eq!(wasm_count, 15);
     assert_eq!(usize::try_from(wasm_count).unwrap(), core_count);
     let oracle = assert_saved_equal(&core, &wasm);
-    assert_plate_like_native("web-fill-bed-instances", &core, 1);
-    assert_oracle_like_native("web-fill-bed-instances-save", &core, oracle, 1);
+    assert_plate_like_native("web-fill-bed-instances", &mut core, 1);
+    assert_oracle_like_native("web-fill-bed-instances-save", &mut core, oracle, 1);
 }
 
 #[test]
@@ -296,5 +296,5 @@ fn web_fill_bed_with_copies_binding_like_native() {
     assert_eq!(wasm_count, 15);
     assert_eq!(usize::try_from(wasm_count).unwrap(), core_count);
     let oracle = assert_saved_equal(&core, &wasm);
-    assert_oracle_like_native("web-fill-bed-copies", &core, oracle, 1);
+    assert_oracle_like_native("web-fill-bed-copies", &mut core, oracle, 1);
 }

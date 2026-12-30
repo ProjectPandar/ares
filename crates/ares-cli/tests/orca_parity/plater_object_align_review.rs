@@ -126,7 +126,7 @@ fn plater_object_align_scaled_mirrored_first_copy_uses_mirror_axis() {
         .unwrap();
     assert_at(&session, (0, 0), &[linear], [130.0, 110.0, 5.0]);
     assert_at(&session, (0, 1), &[linear], [130.0, 130.0, 5.0]);
-    assert_plate_like_native("align-scaled-mirrored-object-xmin", &session, 1);
+    assert_plate_like_native("align-scaled-mirrored-object-xmin", &mut session, 1);
 }
 
 #[test]
@@ -173,5 +173,10 @@ fn plater_object_align_instance_parts_selection() {
     let oracle = distributed
         .save_project(&ConfigOverrides::default())
         .unwrap();
-    super::assert_oracle_like_native("align-parts-instance-selection", &distributed, oracle, 1);
+    super::assert_oracle_like_native(
+        "align-parts-instance-selection",
+        &mut distributed,
+        oracle,
+        1,
+    );
 }

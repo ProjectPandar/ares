@@ -6,7 +6,7 @@ use super::pa_pattern::{
     GLYPH_PADDING_VERTICAL, HANDLE_SPACING, HANDLE_XY_SIZE, NUM_LAYERS, PaPatternConfig,
 };
 use crate::options::{OrcaFloat, OrcaFloatsNullable};
-use crate::{FloatOrPercent, Nullable, ProjectSettings};
+use crate::{CustomGCodeInfo, FloatOrPercent, Nullable, ProjectSettings};
 
 fn nullable_float(values: &OrcaFloatsNullable, index: usize) -> f64 {
     nullable_slice(&values.0, index)
@@ -203,5 +203,25 @@ impl PaPatternConfig {
 
     pub(crate) fn print_size_y(&self) -> f64 {
         self.object_size_y()
+    }
+}
+
+/// `CalibPressureAdvancePattern::_refresh_starting_point` (`calib.cpp:871-880`).
+pub(crate) fn pattern_starting_point(project: &crate::Project, object: usize) -> [f64; 3] {
+    let (min, max) = project.instance_bounding_box(object, 0);
+    let mut start = [min[0], max[1], 0.0];
+    start[0] -= PaPatternConfig::handle_spacing();
+    start[1] -= (90.0_f64 / 2.0).to_radians().sin() * 30.0 + (max[1] - min[1]) / 2.0;
+    start
+}
+
+/// `_calib_pa_pattern_gen_gcode` per-layer merge (`Plater.cpp:17161-17173`).
+pub(crate) fn merge_pattern_gcodes(merged: &mut Option<CustomGCodeInfo>, info: CustomGCodeInfo) {
+    let Some(first) = merged.as_mut() else {
+        *merged = Some(info);
+        return;
+    };
+    for (target, extra) in first.gcodes.iter_mut().zip(info.gcodes) {
+        target.extra.push_str(&extra.extra);
     }
 }

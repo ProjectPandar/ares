@@ -564,7 +564,7 @@ static void select_presets(PresetBundle &bundle, const DynamicPrintConfig &saved
 // Print, never the project settings.
 int main(int argc, char **argv) {
     if (argc < 9 || argc > 13) {
-        std::cerr << "usage: calibration-probe none|temp_tower|temp_prepare|belt_standard|belt_overhang|pa_prepare|pa_line_prepare|pa_pattern_prepare|pa_tower start end input.3mf resources data-dir output.gcode result.json [resize|step] [print_numbers] [accelerations] [speeds]\n";
+        std::cerr << "usage: calibration-probe none|temp_tower|temp_prepare|belt_standard|belt_overhang|pa_prepare|pa_line_prepare|pa_pattern_prepare|pa_pattern_reslice|pa_tower start end input.3mf resources data-dir output.gcode result.json [resize|step] [print_numbers] [accelerations] [speeds]\n";
         return 2;
     }
     const tbb::global_control lanes(tbb::global_control::max_allowed_parallelism, 4);
@@ -576,7 +576,8 @@ int main(int argc, char **argv) {
     try {
         if (mode != "none" && mode != "temp_tower" && mode != "temp_prepare" &&
             mode != "belt_standard" && mode != "belt_overhang" && mode != "pa_prepare" &&
-            mode != "pa_line_prepare" && mode != "pa_pattern_prepare" && mode != "pa_tower")
+            mode != "pa_line_prepare" && mode != "pa_pattern_prepare" &&
+            mode != "pa_pattern_reslice" && mode != "pa_tower")
             throw std::runtime_error("unsupported calibration mode: " + mode);
         set_resources_dir(argv[5]);
         set_data_dir(argv[6]);
@@ -585,7 +586,8 @@ int main(int argc, char **argv) {
         DynamicPrintConfig saved;
         Model model = load_model(argv[4], saved);
         if (mode == "temp_prepare" || mode == "belt_standard" || mode == "belt_overhang" ||
-            mode == "pa_prepare" || mode == "pa_line_prepare" || mode == "pa_pattern_prepare") {
+            mode == "pa_prepare" || mode == "pa_line_prepare" ||
+            mode == "pa_pattern_prepare" || mode == "pa_pattern_reslice") {
             const boost::filesystem::path profiles =
                 boost::filesystem::path(argv[5]) / "profiles";
             const boost::filesystem::path data_dir(argv[6]);
@@ -660,7 +662,8 @@ int main(int argc, char **argv) {
             priv.partplate_list.model = &priv.model;
             priv.partplate_list.plates[0].model = &priv.model;
             Calib_Params params;
-            if (mode == "pa_prepare" || mode == "pa_line_prepare" || mode == "pa_pattern_prepare") {
+            if (mode == "pa_prepare" || mode == "pa_line_prepare" ||
+                mode == "pa_pattern_prepare" || mode == "pa_pattern_reslice") {
                 if (mode == "pa_prepare") params.mode = CalibMode::Calib_PA_Tower;
                 else if (mode == "pa_line_prepare") params.mode = CalibMode::Calib_PA_Line;
                 else params.mode = CalibMode::Calib_PA_Pattern;
@@ -669,7 +672,7 @@ int main(int argc, char **argv) {
                 params.step = argc >= 10 ? std::stod(argv[9]) : 0.1;
                 if (mode == "pa_line_prepare")
                     params.print_numbers = argc >= 11 ? std::stoi(argv[10]) != 0 : true;
-                if (mode == "pa_pattern_prepare") {
+                if (mode == "pa_pattern_prepare" || mode == "pa_pattern_reslice") {
                     auto parse = [](const std::string &text) {
                         std::vector<double> values;
                         std::string replaced = text;
@@ -684,7 +687,8 @@ int main(int argc, char **argv) {
                     params.speeds = argc >= 13 ? parse(argv[12]) : std::vector<double>{};
                 }
                 plater.calib_pa(params);
-                if (mode == "pa_pattern_prepare") plater._calib_pa_pattern_gen_gcode();
+                if (mode == "pa_pattern_prepare" || mode == "pa_pattern_reslice")
+                    plater._calib_pa_pattern_gen_gcode();
             } else {
                 const bool resize =
                     mode != "temp_prepare" || argc < 10 || std::stoi(argv[9]) != 0;
@@ -696,8 +700,16 @@ int main(int argc, char **argv) {
                 plater.calib_temp(params);
             }
 
-            const DynamicPrintConfig full_config = bundle.full_config();
+            DynamicPrintConfig full_config = bundle.full_config();
             result["prepare"] = prepare_result(priv.model, full_config);
+            if (mode == "pa_pattern_reslice") {
+                const double line_width = argc >= 11 ? std::stod(argv[10]) : 0.5;
+                bundle.prints.get_edited_preset().config.set_key_value(
+                    "line_width", new ConfigOptionFloatOrPercent(line_width, false));
+                plater._calib_pa_pattern_gen_gcode();
+                full_config = bundle.full_config();
+                result["resliced"] = prepare_result(priv.model, full_config);
+            }
 
             Print print;
             for (ModelObject *object : priv.model.objects) {

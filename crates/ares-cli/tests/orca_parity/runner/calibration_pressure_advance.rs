@@ -104,7 +104,7 @@ fn pressure_advance_tower_preparation_matches_probe() {
             step,
             ..CalibParams::default()
         };
-        let (session, edits) = runtime
+        let (mut session, edits) = runtime
             .block_on(PlaterSession::calibrate_pressure_advance(
                 drc.clone(),
                 request(&presets, &overrides),
@@ -116,7 +116,7 @@ fn pressure_advance_tower_preparation_matches_probe() {
         let overrides = edits.with_overrides(colour_overrides(&session)).unwrap();
         let actual = runtime
             .block_on(ares_core::slice_plater_with_profiles(
-                &session,
+                &mut session,
                 request(&presets, &overrides),
                 true,
                 GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0),
@@ -277,7 +277,7 @@ fn pressure_advance_two_presets_match_probe() {
 }
 
 fn slice_pa(
-    session: &PlaterSession,
+    session: &mut PlaterSession,
     presets: &Presets,
     edits: &ares_core::CalibrationPresetEdits,
 ) -> String {
@@ -328,20 +328,24 @@ fn add_model_ends_calibration_mode_but_clone_keeps_it() {
             ))
             .unwrap()
     };
-    let (session, edits) = calibrate();
-    assert!(slice_pa(&session, &presets, &edits).contains("Override pressure advance value"));
+    let (mut session, edits) = calibrate();
+    assert!(slice_pa(&mut session, &presets, &edits).contains("Override pressure advance value"));
 
     let (mut added, added_edits) = calibrate();
     let loaded = ares_core::read_model_file("cube10.stl", &cube).unwrap();
     added
         .add_model_file(loaded, ares_core::ModelFileDecisions::default(), false)
         .unwrap();
-    assert!(!slice_pa(&added, &presets, &added_edits).contains("Override pressure advance value"));
+    assert!(
+        !slice_pa(&mut added, &presets, &added_edits).contains("Override pressure advance value")
+    );
 
     let (mut cloned, cloned_edits) = calibrate();
     let mut clipboard = ares_core::Clipboard::default();
     cloned
         .clone_objects(&[(0, 0)], 1, None, &mut clipboard)
         .unwrap();
-    assert!(slice_pa(&cloned, &presets, &cloned_edits).contains("Override pressure advance value"));
+    assert!(
+        slice_pa(&mut cloned, &presets, &cloned_edits).contains("Override pressure advance value")
+    );
 }

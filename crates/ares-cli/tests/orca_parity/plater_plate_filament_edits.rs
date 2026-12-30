@@ -76,8 +76,8 @@ fn native_first_layer_tools(label: &str, project: Vec<u8>) -> Option<Vec<u32>> {
 /// Native and Ares slice the saved project alike, and Native's first layer uses `tools`.
 fn assert_saved_like_native(label: &str, session: &PlaterSession, tools: &[u32]) {
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-    let reloaded = PlaterSession::load(saved.clone()).unwrap();
-    assert_oracle_like_native(label, &reloaded, saved.clone(), 1);
+    let mut reloaded = PlaterSession::load(saved.clone()).unwrap();
+    assert_oracle_like_native(label, &mut reloaded, saved.clone(), 1);
     if let Some(native) = native_first_layer_tools(&format!("{label}-tools"), saved) {
         assert_eq!(native, tools);
     }

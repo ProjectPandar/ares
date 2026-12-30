@@ -4,10 +4,14 @@ use super::Project;
 use crate::SliceError;
 use crate::calibration::CalibrationPresetEdits;
 use crate::calibration::edits::{scalar_token, vector_tokens};
+use crate::calibration::pa_pattern_config::{
+    PaPatternPlacement, merge_pattern_gcodes, pattern_starting_point,
+};
 use crate::options::{
     GCodeFlavor, Nullable, OrcaFloatsNullable, ProcessBrimType, ProcessPrintSequence,
 };
 use crate::project::raw_settings::RawConfigValue;
+use crate::{CalibMode, CalibParams, CustomGCodeInfo};
 
 fn float_or_percent_token(key: &str, value: f64) -> Result<serde_json::Value, SliceError> {
     let typed = serde_json::json!({"value": value, "percent": false}).to_string();
@@ -208,5 +212,56 @@ impl Project {
             );
         }
         Ok(edits)
+    }
+}
+
+impl Project {
+    /// `Plater::_calib_pa_pattern_gen_gcode` (`Plater.cpp:17142-17175`) over the
+    /// selected plate: regenerates each pattern object's custom G-code from the
+    /// final settings and the object/volume overrides, then merges per layer.
+    pub(crate) fn refresh_pa_pattern_custom_gcodes(
+        &self,
+        objects: &[usize],
+        origin: [f64; 2],
+        plate_index: i32,
+        params: &CalibParams,
+    ) -> Result<std::collections::BTreeMap<i32, CustomGCodeInfo>, SliceError> {
+        let mut map = self.plates_custom_gcodes().clone();
+        if params.mode != CalibMode::PaPattern {
+            return Ok(map);
+        }
+        let is_bbl = self.calibration_is_bbl()?;
+        let mut merged: Option<CustomGCodeInfo> = None;
+        for &index in objects {
+            let object = &self.objects()[index];
+            let mut settings = self.settings.clone();
+            object
+                .object_overrides()
+                .apply_to_process(&mut settings.process.object);
+            object
+                .region_overrides()
+                .apply_to_process(&mut settings.process.region);
+            if let Some(volume) = object.volumes().first() {
+                volume
+                    .region_overrides()
+                    .apply_to_process(&mut settings.process.region);
+            }
+            let start = pattern_starting_point(self, index);
+            let config = crate::calibration::pa_pattern::PaPatternConfig::from_settings(
+                &settings,
+                is_bbl,
+                params,
+                PaPatternPlacement {
+                    starting_point: start,
+                    xy_offset: origin,
+                    speed_accel: None,
+                },
+            );
+            merge_pattern_gcodes(&mut merged, config.generate_custom_gcodes());
+        }
+        if let Some(info) = merged {
+            map.insert(plate_index, info);
+        }
+        Ok(map)
     }
 }

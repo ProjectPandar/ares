@@ -252,10 +252,10 @@ fn add_primitive_saved_projects_slice_like_native() {
             .add_primitive(shape, &size_for(shape, 1), false)
             .unwrap();
         let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-        let reopened = PlaterSession::load(saved.clone()).unwrap();
+        let mut reopened = PlaterSession::load(saved.clone()).unwrap();
         assert_oracle_like_native(
             &format!("add-primitive-{}", shape.name().to_lowercase()),
-            &reopened,
+            &mut reopened,
             saved,
             1,
         );

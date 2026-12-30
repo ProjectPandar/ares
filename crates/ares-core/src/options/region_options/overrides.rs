@@ -46,6 +46,12 @@ macro_rules! declare_region_option_overrides {
         }
 
         impl RegionOptionOverrides {
+            pub(crate) fn apply_to_process(&self, target: &mut crate::options::ProcessRegionSourceOptions) {
+                $(if let Some(value) = &self.$field {
+                    target.$field = value.clone();
+                })*
+            }
+
             pub(crate) fn deserialize_known_field(
                 &mut self,
                 key: &str,

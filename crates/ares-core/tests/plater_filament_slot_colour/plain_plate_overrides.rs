@@ -30,7 +30,7 @@ async fn a_recolour_replayed_over_palette_overrides_reaches_the_plain_plater_gco
         .edit_filament_slots(colour(2, &["#00C1AE", "#0055FF"], true))
         .unwrap();
     let sliced = slice_plater_plate(
-        &session,
+        &mut session,
         PlaterSlice {
             plate: None,
             overrides: &overrides,

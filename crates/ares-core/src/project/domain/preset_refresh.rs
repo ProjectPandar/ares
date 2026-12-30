@@ -42,6 +42,15 @@ impl Project {
         Ok(())
     }
 
+    /// Applies raw project overrides onto this project's current settings.
+    pub(crate) fn apply_overrides(
+        &mut self,
+        overrides: &ConfigOverrides,
+    ) -> Result<(), SliceError> {
+        let raw = self.documents.project_settings_raw.clone();
+        self.apply_project_config(raw, overrides, false)
+    }
+
     pub(crate) fn apply_project_config(
         &mut self,
         raw: ProjectSettingsRaw,

@@ -41,8 +41,8 @@ fn stl(center: [f32; 3], size: [f32; 3]) -> Vec<u8> {
 
 fn saved_and_slice_like_native(label: &str, session: &PlaterSession) {
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-    let reopened = PlaterSession::load(saved.clone()).unwrap();
-    assert_oracle_like_native(label, &reopened, saved, 1);
+    let mut reopened = PlaterSession::load(saved.clone()).unwrap();
+    assert_oracle_like_native(label, &mut reopened, saved, 1);
 }
 
 #[test]

@@ -51,6 +51,12 @@ macro_rules! implement_object_option_overrides {
                 }
                 true
             }
+
+            pub(crate) fn apply_to_process(&self, target: &mut crate::options::ProcessObjectSourceOptions) {
+                $(if let Some(value) = &self.$field {
+                    target.$field = value.clone();
+                })*
+            }
         }
     };
 }

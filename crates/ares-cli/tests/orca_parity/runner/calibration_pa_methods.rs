@@ -82,13 +82,13 @@ fn check_offsets(session: &PlaterSession, expected: &Value, label: &str) {
     }
 }
 
-fn check_custom_gcodes(session: &PlaterSession, expected: &Value, label: &str) {
+fn check_custom_gcode_map(
+    map: &std::collections::BTreeMap<i32, ares_core::CustomGCodeInfo>,
+    expected: &Value,
+    label: &str,
+) {
     let expected = expected.as_array().unwrap();
-    let actual = session
-        .project()
-        .plates_custom_gcodes()
-        .get(&0)
-        .expect("plate 0 custom gcodes");
+    let actual = map.get(&0).expect("plate 0 custom gcodes");
     assert_eq!(
         actual.gcodes.len(),
         expected.len(),
@@ -107,6 +107,10 @@ fn check_custom_gcodes(session: &PlaterSession, expected: &Value, label: &str) {
             "{label}: custom gcode {index} payload"
         );
     }
+}
+
+fn check_custom_gcodes(session: &PlaterSession, expected: &Value, label: &str) {
+    check_custom_gcode_map(session.project().plates_custom_gcodes(), expected, label);
 }
 
 #[test]
@@ -144,7 +148,7 @@ fn pressure_advance_line_preparation_and_gcode_match_probe() {
         print_numbers: true,
         ..CalibParams::default()
     };
-    let (session, edits) = runtime
+    let (mut session, edits) = runtime
         .block_on(PlaterSession::calibrate_pressure_advance(
             drc,
             request(&presets, &base_overrides, "pressure_advance_test.drc"),
@@ -162,7 +166,7 @@ fn pressure_advance_line_preparation_and_gcode_match_probe() {
     let overrides = edits.with_overrides(colour_overrides(&session)).unwrap();
     let actual = runtime
         .block_on(ares_core::slice_plater_with_profiles(
-            &session,
+            &mut session,
             request(&presets, &overrides, "pressure_advance_test.drc"),
             true,
             GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0),
@@ -212,7 +216,7 @@ fn pressure_advance_pattern_preparation_and_gcode_match_probe() {
         print_numbers: true,
         ..CalibParams::default()
     };
-    let (session, edits) = runtime
+    let (mut session, edits) = runtime
         .block_on(PlaterSession::calibrate_pressure_advance(
             drc,
             request(&presets, &base_overrides, "pressure_advance_test.drc"),
@@ -236,7 +240,7 @@ fn pressure_advance_pattern_preparation_and_gcode_match_probe() {
     let overrides = edits.with_overrides(colour_overrides(&session)).unwrap();
     let actual = runtime
         .block_on(ares_core::slice_plater_with_profiles(
-            &session,
+            &mut session,
             request(&presets, &overrides, "pressure_advance_test.drc"),
             true,
             GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0),
@@ -248,5 +252,84 @@ fn pressure_advance_pattern_preparation_and_gcode_match_probe() {
     {
         let _ = std::fs::write(root.join("actual.gcode"), &actual.gcode);
         panic!("pa-pattern: G-code diff: {diff}\nartifacts: {root:?}");
+    }
+}
+
+#[test]
+fn pressure_advance_pattern_reslice_regenerates_custom_gcode_match_probe() {
+    let Some(probe) = crate::native_environment::binary("ARES_CALIBRATION_BIN") else {
+        return;
+    };
+    let drc_path = resources().join("calib/pressure_advance/pressure_advance_test.drc");
+    if !drc_path.is_file() {
+        return;
+    }
+    let drc = std::fs::read(&drc_path).unwrap();
+    let presets = presets("Creality", "Creality Ender-3 0.4 nozzle");
+    let root = tempfile::Builder::new()
+        .prefix("calibration-pa-pattern-reslice-")
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let base = root.join("base.3mf");
+    std::fs::write(&base, base_project(&presets)).unwrap();
+    let base_text = base.to_str().unwrap().to_owned();
+    let args = ["0", "0.02", base_text.as_str()];
+    let (probe_result, expected_gcode) = run_probe_args(
+        &probe,
+        "pa_pattern_reslice",
+        &args,
+        &["0.005", "0.5"],
+        &root,
+    );
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let base_overrides = ConfigOverrides::default();
+    let params = CalibParams {
+        mode: CalibMode::PaPattern,
+        start: 0.0,
+        end: 0.02,
+        step: 0.005,
+        print_numbers: true,
+        ..CalibParams::default()
+    };
+    let (mut session, edits) = runtime
+        .block_on(PlaterSession::calibrate_pressure_advance(
+            drc,
+            request(&presets, &base_overrides, "pressure_advance_test.drc"),
+            params,
+        ))
+        .unwrap();
+    let mut changed_edits = edits.clone();
+    changed_edits
+        .process
+        .as_mut()
+        .expect("process calibration edits")
+        .values
+        .insert("line_width".to_owned(), serde_json::json!("0.5"));
+    let overrides = changed_edits
+        .with_overrides(colour_overrides(&session))
+        .unwrap();
+    let actual = runtime
+        .block_on(ares_core::slice_plater_with_profiles(
+            &mut session,
+            request(&presets, &overrides, "pressure_advance_test.drc"),
+            true,
+            GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0),
+            SlicerContext::new(0),
+        ))
+        .unwrap();
+    check_custom_gcode_map(
+        session.project().plates_custom_gcodes(),
+        &probe_result["resliced"]["custom_gcodes"],
+        "pa-pattern-reslice",
+    );
+    if let Err(diff) =
+        crate::golden::compare_ordered_bytes_generator_only(&expected_gcode, &actual.gcode)
+    {
+        let _ = std::fs::write(root.join("actual.gcode"), &actual.gcode);
+        panic!("pa-pattern-reslice: G-code diff: {diff}\nartifacts: {root:?}");
     }
 }

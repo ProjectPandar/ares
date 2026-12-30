@@ -3,6 +3,7 @@
 
 use super::super::selection;
 use crate::calibration::CalibrationPresetEdits;
+use crate::calibration::pa_pattern_config::{merge_pattern_gcodes, pattern_starting_point};
 use crate::{CalibParams, PlaterSession, SliceError};
 
 impl PlaterSession {
@@ -161,22 +162,4 @@ impl PlaterSession {
         self.finish_pressure_advance_calibration(Some(params))?;
         Ok(edits)
     }
-}
-
-fn merge_pattern_gcodes(merged: &mut Option<crate::CustomGCodeInfo>, info: crate::CustomGCodeInfo) {
-    let Some(first) = merged.as_mut() else {
-        *merged = Some(info);
-        return;
-    };
-    for (target, extra) in first.gcodes.iter_mut().zip(info.gcodes) {
-        target.extra.push_str(&extra.extra);
-    }
-}
-
-fn pattern_starting_point(project: &crate::Project, object: usize) -> [f64; 3] {
-    let (min, max) = selection::instance_bounding_box(project, (object, 0));
-    let mut start = [min[0], max[1], 0.0];
-    start[0] -= crate::calibration::pa_pattern::PaPatternConfig::handle_spacing();
-    start[1] -= (90.0_f64 / 2.0).to_radians().sin() * 30.0 + (max[1] - min[1]) / 2.0;
-    start
 }

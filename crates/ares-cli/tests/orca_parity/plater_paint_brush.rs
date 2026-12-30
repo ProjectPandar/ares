@@ -276,7 +276,7 @@ fn support_brush_paints_every_triangle_like_triangle_selector() {
             let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
             assert_oracle_like_native(
                 &format!("paint-brush-support-{case_index}"),
-                &session,
+                &mut session,
                 oracle,
                 1,
             );
