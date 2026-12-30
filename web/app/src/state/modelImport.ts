@@ -1,6 +1,7 @@
 import type { ModelFileDecisions, ModelFileInfo, PlaterSession, ProfileSliceOptions, Scene } from "@ares-slicer/wasm";
 import { loadArrangeSettings, readArrangeSettings } from "./arrange";
-import { beginSessionImport, handOffPreviousSession, invalidValuesWarning } from "./importSession";
+import { beginSessionImport, handOffPreviousSession } from "./importSession";
+import { invalidValuesWarning } from "./loadText";
 import { askModelFilePrompt } from "./modelPrompt";
 import { presetCatalog } from "./presetCatalog";
 import { filamentPicksCommitted, installVendors, sessionRestored, updateCompatible } from "./presets";
@@ -45,7 +46,13 @@ async function modelProfileRequest(selection: PresetSelection) {
 /** `Plater::load_files` for a named model file (OBJ, AMF, DRC, OLTP or STL). */
 export async function importModelFile(file: File, savedDecisions?: ModelFileDecisions) {
   const isCurrent = beginSessionImport();
-  useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
+  useApp.setState({
+    loadingFile: true,
+    loadError: undefined,
+    loadWarning: undefined,
+    invalidValues: undefined,
+    saveError: undefined,
+  });
   let handleId: number | null = null;
   let candidate: PlaterSession | null = null;
   try {
@@ -99,13 +106,8 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
     }
     if (!isCurrent()) return;
     const scene: Scene = { ...finished, settings: null };
-    const loadWarning =
-      [
-        info.colorsDropped ? "The colours were left out of this model." : undefined,
-        plater && invalidValuesWarning(await plater.invalidValues()),
-      ]
-        .filter(Boolean)
-        .join("\n\n") || undefined;
+    const loadWarning = info.colorsDropped ? "The colours were left out of this model." : undefined;
+    const invalidValues = plater ? invalidValuesWarning(await plater.invalidValues()) : undefined;
     const arrange = plater ? await readArrangeSettings(plater) : null;
     if (!isCurrent()) return;
     const previous = useApp.getState().plater;
@@ -131,6 +133,7 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
       overrides: {},
       slice: { status: "idle" },
       loadWarning,
+      invalidValues,
       wipeTowerNotices: [],
     });
     if (plater && nextSelection) {

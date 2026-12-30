@@ -1,10 +1,12 @@
 import type { SlicingWarning, WarningTarget } from "@ares-slicer/wasm";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { sliceCheckMessages } from "../state/sliceCheck";
+import { openPlateGroupingDialog } from "../state/plateGrouping";
+import { sliceCheckNotices } from "../state/sliceCheck";
 import { useApp } from "../state/store";
 import { jumpToWarning, warningLinkText } from "../state/warningLinks";
 import { type NotificationInput, type NotificationLevel, notifications } from "./center";
+import { useColumnNotices } from "./column";
 
 type SliceNotice = {
   key: string;
@@ -54,26 +56,36 @@ function buildSliceNotices(slice: SliceResult): SliceNotice[] {
   return notices;
 }
 
-function useLoadWarning() {
+function useLoadNotices() {
   const warning = useApp((state) => state.loadWarning);
+  const invalidValues = useApp((state) => state.invalidValues);
   useEffect(() => {
-    notifications.syncSource(
-      "load-warning",
-      warning
-        ? [
-            {
-              type: "load-warning",
-              level: "warning",
-              text: warning,
-              role: "alert",
-              testId: "load-warning",
-              closable: true,
-              onClose: () => useApp.setState({ loadWarning: undefined }),
-            },
-          ]
-        : [],
-    );
-  }, [warning]);
+    const inputs: NotificationInput[] = [];
+    if (warning)
+      inputs.push({
+        type: "load-warning",
+        key: "load-warning",
+        level: "warning",
+        text: warning,
+        role: "alert",
+        testId: "load-warning",
+        closable: true,
+        onClose: () => useApp.setState({ loadWarning: undefined }),
+      });
+    if (invalidValues)
+      inputs.push({
+        type: "invalid-values",
+        key: "invalid-values",
+        level: "error",
+        text: invalidValues,
+        role: "alert",
+        testId: "load-warning",
+        closable: true,
+        attrs: { "data-level": "error" },
+        onClose: () => useApp.setState({ invalidValues: undefined }),
+      });
+    notifications.syncSource("load-warning", inputs);
+  }, [warning, invalidValues]);
 }
 
 function useTowerNotices() {
@@ -168,29 +180,86 @@ function useSliceNotices() {
         });
       }
 
-      if (slice.status === "done" && slice.pathConflict) {
-        const [first, second] = slice.pathConflict.objectNames;
+      if (slice.status === "done" && slice.pathConflict && !hidden.has("conflict")) {
+        const conflict = slice.pathConflict;
+        const [first, second] = conflict.objectNames;
+        const targetName = second || first;
+        const targetObject = conflict.objectIds[1] ?? conflict.objectIds[0];
+        const targetInstance = conflict.instanceIds[1] ?? conflict.instanceIds[0];
+        const target =
+          targetObject === null || targetObject === undefined
+            ? undefined
+            : {
+                objectId: targetObject,
+                objectName: targetName,
+                ...(targetInstance === null || targetInstance === undefined ? {} : { instanceId: targetInstance }),
+              };
         inputs.push({
           type: "slice-conflict",
           key: "conflict",
-          level: "warning",
-          text: `Path conflict between “${first}” and “${second}” at ${slice.pathConflict.bottomZMm.toFixed(3)} mm.`,
+          level: "serious",
+          text: `Serious warning:\nConflicts of G-code paths have been found at layer ${conflict.layer}, Z = ${conflict.bottomZMm.toFixed(2)}mm. Please separate the conflicted objects farther (${first} <-> ${second}).`,
           role: "status",
-          closable: false,
+          testId: "slice-warning",
+          closable: true,
+          attrs: { "data-kind": "path-conflict", "data-level": "serious" },
+          link: target
+            ? {
+                label: `Jump to [${targetName}]`,
+                onClick: () => {
+                  jumpToWarning(target, false);
+                  void router.navigate({ to: "/prepare" });
+                },
+              }
+            : undefined,
+          onClose: () => setDismissed({ slice, keys: new Set([...hidden, "conflict"]) }),
         });
       }
 
       if (slice.status === "done") {
-        const messages = sliceCheckMessages(slice.gcodeCheckResult, isBblVendor);
-        if (messages.length > 0) {
+        for (const notice of sliceCheckNotices(slice.gcodeCheckResult, isBblVendor)) {
+          const key = `check:${notice.kind}`;
+          if (hidden.has(key)) continue;
           inputs.push({
-            type: "slice-check",
-            key: "check",
+            type: `slice-check-${notice.kind}`,
+            key,
             level: "error",
-            text: messages.join("\n"),
+            text: notice.text,
             role: "alert",
             testId: "slice-check-notice",
-            closable: false,
+            closable: true,
+            attrs: { "data-kind": `check-${notice.kind}`, "data-level": "error" },
+            link:
+              notice.link === "wiki"
+                ? {
+                    label: "Click for more.",
+                    onClick: () =>
+                      window.open(
+                        "https://wiki.bambulab.com/en/general/filament-guide-material-table",
+                        "_blank",
+                        "noopener,noreferrer",
+                      ),
+                  }
+                : notice.link === "regroup"
+                  ? {
+                      label: "Click here to regroup",
+                      onClick: () => {
+                        void openPlateGroupingDialog(useApp.getState().currentPlate).catch((error: unknown) => {
+                          const message = error instanceof Error ? error.message : String(error);
+                          notifications.publish({
+                            type: "dialog-error",
+                            level: "error",
+                            text: `Error:\n${message}`,
+                            role: "alert",
+                            testId: "slice-warning",
+                            closable: true,
+                            attrs: { "data-kind": "error", "data-level": "error" },
+                          });
+                        });
+                      },
+                    }
+                  : undefined,
+            onClose: () => setDismissed({ slice, keys: new Set([...hidden, key]) }),
           });
         }
       }
@@ -200,7 +269,8 @@ function useSliceNotices() {
 }
 
 export function useNotificationSources() {
-  useLoadWarning();
+  useLoadNotices();
   useTowerNotices();
   useSliceNotices();
+  useColumnNotices();
 }

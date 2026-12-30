@@ -181,9 +181,15 @@ export async function updateCompatible(
 
 /** MainFrame::load_config_file: adds the files' presets as user presets. */
 export async function importPresetFiles(files: File[]) {
+  let parsing = "";
   try {
     const inputs = await Promise.all(files.map(async (file) => new Uint8Array(await file.arrayBuffer())));
-    const parsed = await Promise.all(files.map((file, index) => slicer.parsePresetBundle(inputs[index], file.name)));
+    const parsed: Awaited<ReturnType<typeof slicer.parsePresetBundle>>[] = [];
+    for (let index = 0; index < files.length; index++) {
+      parsing = files[index].name;
+      parsed.push(await slicer.parsePresetBundle(inputs[index], parsing));
+    }
+    parsing = "";
     const collision = collidingSavedProcess(parsed);
     if (collision !== undefined) throw new Error(`Import conflicts with saved Process preset "${collision}".`);
     const keys = await saveImports(files.map((file, index) => ({ filename: file.name, bytes: inputs[index] })));
@@ -197,7 +203,12 @@ export async function importPresetFiles(files: File[]) {
     );
     useApp.setState(({ presetImports }) => ({ presetImports: [...presetImports, ...parsed], loadError: undefined }));
   } catch (error) {
-    useApp.setState({ loadError: (error as Error).message });
+    if (parsing) {
+      useApp.setState({
+        loadError: undefined,
+        loadWarning: `Failed loading file "${parsing}". An invalid configuration was found.\n${(error as Error).message}`,
+      });
+    } else useApp.setState({ loadError: (error as Error).message });
     return;
   }
   await filamentPicksCommitted();

@@ -130,7 +130,7 @@ pub(in crate::project_slice) fn emit_to_sink(
             && !process.print.spiral_mode.0,
     );
     simplify_plugin::observe(traversal, prepared, context)?;
-    let path_conflict = conflict::check_print(
+    let mut path_conflict = conflict::check_print(
         traversal,
         &prepared.objects,
         &prepared.support_layers,
@@ -380,6 +380,9 @@ pub(in crate::project_slice) fn emit_to_sink(
         (limits, &processor_config, precomputed, &hybrid),
         ((record_moves, tower_statistics), context, sink),
     )?;
+    if let Some(conflict) = path_conflict.as_mut() {
+        conflict.layer = viewer_layer_id_at(&result.result.moves, conflict.bottom_z_mm);
+    }
     result.result.path_conflict = path_conflict;
     result.result.traditional_timelapse_unsupported = state.traditional_timelapse_unsupported;
     archive::attach_result_archive(
@@ -392,4 +395,23 @@ pub(in crate::project_slice) fn emit_to_sink(
     saved_diagnostics.append(&mut state.saved_diagnostics);
     result.saved_diagnostics = saved_diagnostics;
     Ok(result)
+}
+
+/// `libvgcode Layers::get_layer_id_at`: count of viewer layers whose extrusion Z is
+/// at or below `z`. The conversion skips the dummy first move and updates a layer's
+/// Z on each non-custom extrusion vertex (`ares-vgcode convert.rs`, `layers.rs`).
+fn viewer_layer_id_at(moves: &crate::gcode_processor::ChunkedMoves, z: f32) -> u32 {
+    let mut layers: Vec<f32> = Vec::new();
+    for vertex in moves.iter().skip(1) {
+        let id = vertex.layer_id as usize;
+        if id >= layers.len() {
+            layers.resize(id + 1, 0.0);
+        }
+        if vertex.move_type == crate::gcode_processor::EMoveType::Extrude
+            && vertex.extrusion_role != crate::ExtrusionRole::Custom
+        {
+            layers[id] = vertex.position[2];
+        }
+    }
+    layers.iter().filter(|&&layer_z| layer_z <= z).count() as u32
 }

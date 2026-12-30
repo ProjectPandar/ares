@@ -92,7 +92,7 @@ pub(super) fn check_print(
         return Ok(None);
     }
     let mode = context.path_conflict_mode;
-    let Some((names, bottom_z_mm)) = check(
+    let Some((names, bottom_z_mm, owners)) = check(
         traversal,
         objects,
         support,
@@ -102,10 +102,15 @@ pub(super) fn check_print(
         return Ok(None);
     };
     let object_names = names.map(str::to_owned);
+    let object_ids = owners.map(|(object_id, _)| object_id);
+    let instance_ids = owners.map(|(_, instance_id)| instance_id);
     match mode {
         PathConflictMode::Gui if schedule.tower.is_none() => Ok(Some(PathConflict {
             object_names,
             bottom_z_mm,
+            layer: 0,
+            object_ids,
+            instance_ids,
         })),
         PathConflictMode::Cli => Err(SliceError::GcodePathConflict(object_names)),
         _ => Err(SliceError::InvalidInput(
@@ -114,16 +119,19 @@ pub(super) fn check_print(
     }
 }
 
+type OwnerIdentity = (Option<u32>, Option<u32>);
+
 fn check<'a>(
     traversal: &'a PreparedPostClassicTraversal,
     objects: &[Vec<OrderedExtrusionLayer>],
     support: &[Vec<InstalledSupportLayer>],
     schedule: &Schedule,
     check_without_tower: bool,
-) -> Option<([&'a str; 2], f32)> {
+) -> Option<([&'a str; 2], f32, [OwnerIdentity; 2])> {
     let mut sources = Vec::new();
     let mut buckets = Vec::new();
     let mut names = Vec::new();
+    let mut owners: Vec<OwnerIdentity> = Vec::new();
     if let Some(tower) = &schedule.tower {
         sources.push(tower.fake_layers(
             &traversal.resolved.views.full,
@@ -132,6 +140,7 @@ fn check<'a>(
         ));
         buckets.push(Bucket::new(0, 0, Point::new(0, 0)));
         names.push("WipeTower");
+        owners.push((None, None));
     } else if !check_without_tower || schedule.instances.iter().map(Vec::len).sum::<usize>() <= 1 {
         // ConflictChecker.cpp:241–246: no pair can conflict with fewer than two owners.
         return None;
@@ -148,9 +157,15 @@ fn check<'a>(
             .object
             .identity()
             .0;
+        let object = &traversal.project.objects()[source_index];
         for copy in copies {
             let owner = names.len();
-            names.push(traversal.project.objects()[source_index].name());
+            names.push(object.name());
+            let instance_id = object
+                .instances()
+                .get(copy.source_instance)
+                .map(|instance| instance.instance_id());
+            owners.push((Some(object.id()), instance_id));
             buckets.push(Bucket::new(source, owner, copy.shift));
             buckets.push(Bucket::new(source + 1, owner, copy.shift));
         }
@@ -181,7 +196,11 @@ fn check<'a>(
         }
         let any_overlap = compute_other_boxes(&step.owner_boxes, &mut step.other_boxes);
         if any_overlap && let Some(hit) = step.check_step(&buckets, &sources) {
-            return Some(([names[hit.0], names[hit.1]], minimum));
+            return Some((
+                [names[hit.0], names[hit.1]],
+                minimum,
+                [owners[hit.0], owners[hit.1]],
+            ));
         }
         for bucket in &mut buckets {
             if bucket.queued && f64::from((bucket.bottom - minimum).abs()) < 1e-4 {

@@ -1,0 +1,245 @@
+import type { ObjectInfoResult, ObjectInfoSelection, Scene } from "@ares-slicer/wasm";
+import { useEffect, useMemo, useState } from "react";
+import { fixModel, type FixModelTarget } from "../state/fixModel";
+import { openSimplify, simplifyNoticeObjects } from "../state/simplify";
+import { useApp } from "../state/store";
+import { type NotificationInput, notifications } from "./center";
+
+function useToolErrorNotice() {
+  const error = useApp((state) => state.toolError);
+  useEffect(() => {
+    notifications.syncSource(
+      "tool-error",
+      error
+        ? [
+            {
+              type: "tool-error",
+              key: "tool-error",
+              level: "error",
+              text: error,
+              role: "alert",
+              testId: "tool-error-notice",
+              closable: true,
+              onClose: () => useApp.setState({ toolError: undefined }),
+            },
+          ]
+        : [],
+    );
+  }, [error]);
+}
+
+function objectInfoItems(
+  scene: Scene,
+  selection: readonly { object: number; instance?: number; volume?: number }[],
+  loadObject: number | null,
+): ObjectInfoSelection[] | null {
+  const objectIndex = (id: number) => scene.objects.findIndex(({ id: candidate }) => candidate === id);
+  const volumeIndex = (object: number, id: number) =>
+    scene.objects[object]?.volumes.findIndex(({ id: candidate }) => candidate === id) ?? -1;
+  const items: ObjectInfoSelection[] = [];
+  if (selection.length > 0) {
+    for (const target of selection) {
+      const object = objectIndex(target.object);
+      if (object < 0) return null;
+      const item: ObjectInfoSelection = { object };
+      if (target.instance !== undefined) item.instance = target.instance;
+      if (target.volume !== undefined) {
+        const volume = volumeIndex(object, target.volume);
+        if (volume < 0) return null;
+        item.volume = volume;
+      }
+      items.push(item);
+    }
+  } else if (loadObject !== null) {
+    const object = objectIndex(loadObject);
+    if (object < 0) return null;
+    items.push({ object });
+  } else return null;
+  return items;
+}
+
+function useObjectInfoNotice() {
+  const scene = useApp((state) => state.scene);
+  const plater = useApp((state) => state.plater);
+  const selection = useApp((state) => state.filamentSelection);
+  const loadObject = useApp((state) => state.objectInfoLoad);
+  const items = useMemo(
+    () => (scene ? objectInfoItems(scene, selection, loadObject) : null),
+    [scene, selection, loadObject],
+  );
+  const key = items ? JSON.stringify(items) : "";
+  const [loaded, setLoaded] = useState<{ key: string; result: ObjectInfoResult | null }>({ key: "", result: null });
+  useEffect(() => {
+    if (!plater || !items) return;
+    let stale = false;
+    void plater.objectInfo(items).then(
+      (result) => {
+        if (!stale) setLoaded({ key, result });
+      },
+      () => {
+        if (!stale) setLoaded({ key, result: null });
+      },
+    );
+    return () => {
+      stale = true;
+    };
+  }, [plater, key, items]);
+  const result = loaded.key === key ? loaded.result : null;
+  useEffect(() => {
+    if (!result?.text) {
+      notifications.syncSource("object-info", []);
+      return;
+    }
+    const repair: FixModelTarget | null =
+      result.warning && result.repair
+        ? result.repair.volume === null
+          ? { kind: "objects", objects: [result.repair.object] }
+          : { kind: "volumes", object: result.repair.object, volumes: [result.repair.volume] }
+        : null;
+    notifications.syncSource("object-info", [
+      {
+        type: "object-info",
+        key: "object-info",
+        level: result.warning ? "warning" : "print-info",
+        text: result.text,
+        role: result.warning ? "alert" : "status",
+        testId: "object-info-notice",
+        closable: false,
+        attrs: { "data-warning": String(result.warning) },
+        link:
+          result.warning && repair
+            ? { label: " (Repair)", testId: "object-info-repair", onClick: () => void fixModel(repair) }
+            : undefined,
+      },
+    ]);
+  }, [result]);
+}
+
+function useFixModelNotices() {
+  const notices = useApp((state) => state.fixModelNotices);
+  useEffect(() => {
+    notifications.syncSource(
+      "fix-model",
+      notices.map((notice) => ({
+        type: "fix-model",
+        key: `fix-${notice.id}`,
+        level: notice.level === "warning" ? "print-info" : "print-info-short",
+        text: notice.text,
+        role: notice.level === "warning" ? "alert" : "status",
+        testId: "fix-model-notice",
+        closable: true,
+        onClose: () =>
+          useApp.setState(({ fixModelNotices }) => ({
+            fixModelNotices: fixModelNotices.filter((item) => item.id !== notice.id),
+          })),
+      })),
+    );
+  }, [notices]);
+}
+
+function useSimplifyNotices() {
+  const scene = useApp((state) => state.scene);
+  const dismissed = useApp((state) => state.dismissedSimplifyNotices);
+  const message = useApp((state) => state.simplifyMessage);
+  const notice = useApp((state) => state.simplifyNotice);
+  const objects = useMemo(
+    () => simplifyNoticeObjects(scene).filter(({ id }) => !dismissed.includes(id)),
+    [scene, dismissed],
+  );
+  useEffect(() => {
+    const inputs: NotificationInput[] = [];
+    if (message)
+      inputs.push({
+        type: "simplify-message",
+        key: "message",
+        level: "warning",
+        text: message,
+        role: "alert",
+        closable: true,
+        onClose: () => useApp.setState({ simplifyMessage: null }),
+      });
+    if (notice)
+      inputs.push({
+        type: "simplify-painting-notice",
+        key: "painting",
+        level: "regular",
+        text: notice.text,
+        role: "status",
+        testId: "simplify-painting-notice",
+        closable: true,
+        onClose: () => useApp.setState({ simplifyNotice: null }),
+      });
+    for (const object of objects) {
+      const volume = object.volumes[0];
+      inputs.push({
+        type: "simplify-suggestion",
+        key: `simplify-${object.id}`,
+        level: "regular",
+        text: `Processing model '${object.name}' with more than 1M triangles could be slow. It is highly recommended to simplify the model.`,
+        role: "status",
+        testId: "simplify-notice",
+        closable: true,
+        link: { label: "Simplify model", onClick: () => openSimplify(object.id, volume.id) },
+        onClose: () =>
+          useApp.setState((state) => ({
+            dismissedSimplifyNotices: [...new Set([...state.dismissedSimplifyNotices, object.id])],
+          })),
+      });
+    }
+    notifications.syncSource("simplify", inputs);
+  }, [message, notice, objects]);
+}
+
+function useExportNotice() {
+  const notices = useApp((state) => state.exportNotices);
+  useEffect(() => {
+    notifications.syncSource(
+      "export-notice",
+      notices?.length
+        ? [
+            {
+              type: "export-notice",
+              key: "export",
+              level: "warning",
+              text: notices.join("\n"),
+              role: "alert",
+              testId: "export-notice",
+              closable: true,
+              onClose: () => useApp.setState({ exportNotices: undefined }),
+            },
+          ]
+        : [],
+    );
+  }, [notices]);
+}
+
+function usePresetLoadNotice() {
+  const notice = useApp((state) => state.presetLoadNotice);
+  useEffect(() => {
+    notifications.syncSource(
+      "preset-load-notice",
+      notice
+        ? [
+            {
+              type: "preset-load-notice",
+              key: "preset-load",
+              level: "error",
+              text: notice,
+              role: "alert",
+              testId: "preset-load-notice",
+              closable: false,
+            },
+          ]
+        : [],
+    );
+  }, [notice]);
+}
+
+export function useColumnNotices() {
+  useToolErrorNotice();
+  useObjectInfoNotice();
+  useFixModelNotices();
+  useSimplifyNotices();
+  useExportNotice();
+  usePresetLoadNotice();
+}

@@ -31,7 +31,7 @@ struct SceneMetadata<'a> {
     plates: Vec<ScenePlate>,
     settings: Option<SceneSettings<'a>>,
     #[serde(rename = "substitutedSettings", skip_serializing_if = "Vec::is_empty")]
-    substituted_settings: Vec<&'a str>,
+    substituted_settings: Vec<&'a ares_core::ConfigSubstitution>,
     #[serde(rename = "filamentSlots", skip_serializing_if = "Option::is_none")]
     filament_slots: Option<ares_core::FilamentSlots>,
     #[serde(rename = "modelFile", skip_serializing_if = "Option::is_none")]
@@ -324,11 +324,7 @@ pub(super) fn pack_project_scene(
     let settings = project.settings();
     let metadata = SceneMetadata {
         format,
-        substituted_settings: project
-            .config_substitutions()
-            .iter()
-            .map(|substitution| substitution.key.as_str())
-            .collect(),
+        substituted_settings: project.config_substitutions().iter().collect(),
         filament_slots,
         objects,
         plates,

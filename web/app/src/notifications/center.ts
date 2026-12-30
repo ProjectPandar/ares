@@ -40,6 +40,7 @@ export function normalizedNotificationText(text: string): string {
 
 export interface NotificationLink {
   label: string;
+  testId?: string;
   onClick: () => void;
 }
 

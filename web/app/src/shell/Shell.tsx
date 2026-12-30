@@ -16,10 +16,6 @@ import { DevicesPage } from "../devices/DevicesPage";
 import { useApp } from "../state/store";
 import { usePlacedScene } from "../viewport/usePlacedScene";
 import { AboutDialog } from "./AboutDialog";
-import { FixModelNotices } from "./FixModelNotices";
-import { ObjectInfoNotice } from "./ObjectInfoNotice";
-import { SimplifyNotices } from "./SimplifyNotices";
-import { ToolErrorNotice } from "./ToolErrorNotice";
 import { MultipartDialog } from "./MultipartDialog";
 import { ModelFilePromptDialog } from "./ModelFilePromptDialog";
 import { CloudSignInDialog, PrintHostSendDialog } from "./PrintHostDialogs";
@@ -28,9 +24,7 @@ import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
 import { PreferencesDialog } from "./PreferencesDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
-import { ExportNotice } from "./ExportNotice";
 import { NotificationHost } from "./NotificationHost";
-import { PresetLoadNotice } from "./PresetLoadNotice";
 import { SpiralVaseDialog } from "./SpiralVaseDialog";
 import { MixedSublayerDialog } from "./MixedSublayerDialog";
 import { ObjectTableDialog } from "./ObjectTableDialog";
@@ -174,14 +168,7 @@ export function Shell() {
           <PreviewPage shown={preview} placed={placed} />
         </div>
         {pathname === "/devices" && <DevicesPage />}
-        <NotificationHost>
-          <ToolErrorNotice />
-          <ObjectInfoNotice />
-          <FixModelNotices />
-          <SimplifyNotices />
-          <ExportNotice />
-          <PresetLoadNotice />
-        </NotificationHost>
+        <NotificationHost />
         {dragging && (
           <div className="drop-overlay" data-testid="drop-overlay">
             Drop a 3MF project or model file to import

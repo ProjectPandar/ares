@@ -167,7 +167,13 @@ export const checks = [
       {
         gcode: Uint8Array<ArrayBuffer>;
         toolpaths: Toolpaths | null;
-        pathConflict?: { objectNames: [string, string]; bottomZMm: number };
+        pathConflict?: {
+          objectNames: [string, string];
+          bottomZMm: number;
+          layer: number;
+          objectIds: [number | null, number | null];
+          instanceIds: [number | null, number | null];
+        };
         gcodeCheckResult: GCodeCheckResult;
         primeTowerOutside: boolean;
         warnings: SlicingWarning[];

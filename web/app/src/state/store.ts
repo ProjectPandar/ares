@@ -232,6 +232,8 @@ export interface AppState {
   objectInfoLoad: number | null;
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
+  /** Invalid values found in the 3MF (`Plater.cpp:9466-9481`), an Error notice. */
+  invalidValues?: string;
   /** Window STL export notifications (`Plater::export_stl`). */
   exportNotices?: string[];
   /** The mixed-colour sublayer warning shown by layers_editing (GUI_ObjectList.cpp:3461-3478). */

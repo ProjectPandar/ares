@@ -338,7 +338,7 @@ export interface Scene {
   plateRuleValues?: Record<string, string>;
   settings: ProjectSettings | null;
   /** Embedded 3MF settings replaced during load, omitted when none were replaced. */
-  substitutedSettings?: string[];
+  substitutedSettings?: { key: string; oldValue: string; newValue: string }[];
   filamentSlots?: FilamentSlots;
   filamentSettings?: OptionMap;
   /** xyz triples for every volume, addressed by `vertexOffset`. */

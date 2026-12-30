@@ -23,13 +23,8 @@ import {
 import { overrideTokens, presetEdits, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
-import {
-  beginSessionImport,
-  cancelSessionImports,
-  handOffPreviousSession,
-  invalidValuesWarning,
-  substitutionsWarning,
-} from "./importSession";
+import { beginSessionImport, cancelSessionImports, handOffPreviousSession } from "./importSession";
+import { invalidValuesWarning, substitutionDialog } from "./loadText";
 import { openStepFile } from "./stepImport";
 import { seedNozzleCount } from "./nozzleCount";
 import { updatePrinterPanel } from "./printer";
@@ -38,6 +33,7 @@ import { recoverSession } from "./engineRecovery";
 import { decodeSettings } from "./typedSettings";
 import { allPlatesState } from "./allPlatesState";
 import { setSliceResult } from "./gcodeExport";
+import { showNotice } from "./unsavedChanges";
 import { liveValidationFromSlice, liveValidationHasError } from "./liveValidation";
 import { type SlicedPlate, useApp } from "./store";
 export { setMode, setTheme, showFieldError } from "./appearance";
@@ -105,6 +101,7 @@ export function importPathFiles(items: readonly { path: string; file: File }[]) 
     loadingFile: true,
     loadError: undefined,
     loadWarning: undefined,
+    invalidValues: undefined,
     saveError: undefined,
     exportError: undefined,
   });
@@ -130,6 +127,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     loadingFile: true,
     loadError: undefined,
     loadWarning: undefined,
+    invalidValues: undefined,
     saveError: undefined,
     exportError: undefined,
   });
@@ -151,10 +149,8 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     }
     if (plater) await installVendors(plater);
     const scene = plater ? await plater.scene() : await slicer.loadScene(bytes, file.name);
-    const loadWarning =
-      [substitutionsWarning(scene.substitutedSettings), plater && invalidValuesWarning(await plater.invalidValues())]
-        .filter(Boolean)
-        .join("\n\n") || undefined;
+    const invalidValues = plater ? invalidValuesWarning(await plater.invalidValues()) : undefined;
+    const substitutions = scene.substitutedSettings ?? [];
     const typedSettings = scene.settings && (await decodeSettings(await configDefs, scene.settings));
     const arrange = plater ? await readArrangeSettings(plater) : null;
     // A 3MF's config replaces the current presets (Plater.cpp:9514-9515, :9623).
@@ -202,12 +198,18 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       optionJump: null,
       overrides: geometry ? useApp.getState().overrides : {},
       slice: { status: "idle" },
-      loadWarning,
+      loadWarning: undefined,
+      invalidValues,
       wipeTowerNotices: [],
       fixModelNotices: [],
       objectInfoLoad: scene?.objects[0]?.id ?? null,
     });
     pending = null;
+    if (substitutions.length > 0) {
+      const labels = new Map([...(await configDefs)].map(([key, def]) => [key, def.label]));
+      const dialog = substitutionDialog(file.name, substitutions, labels);
+      void showNotice(dialog.title, dialog.text);
+    }
     if (strategy === 30) void addRecentProject(file.name, bytes).catch(recentError);
     // Any other file keeps the edited printer's nozzle stats.
     await handOffPreviousSession(plater, previous, Boolean(selection && !projectPresets));
@@ -282,6 +284,7 @@ export async function newProject() {
     saveError: undefined,
     exportError: undefined,
     loadWarning: undefined,
+    invalidValues: undefined,
     fixModelNotices: [],
     objectInfoLoad: null,
   });

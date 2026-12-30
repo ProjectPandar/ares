@@ -349,6 +349,10 @@ export type ConfigOverrides = Record<string, OptionValue>;
 export interface PathConflict {
   objectNames: [string, string];
   bottomZMm: number;
+  /** Viewer layer index at bottom Z (`libvgcode Layers::get_layer_id_at`). */
+  layer: number;
+  objectIds: [number | null, number | null];
+  instanceIds: [number | null, number | null];
 }
 
 /** Native warning link target (`Jump to [objectName] (optionKey)`). */
