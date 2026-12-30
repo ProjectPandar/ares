@@ -5,23 +5,27 @@
 use ares_core::plater::TextVolumeSettings;
 use ares_core::{ConfigOverrides, PlaterSession, ProjectVolumeType, Transform3d};
 
+use super::super::plater_archive::rewrite_archive;
 use super::assert_oracle_like_native;
 use crate::gcode_regression_cases::auto_lift_plate_local_shifts::build_two_plate_overhang_3mf;
 use crate::runner::repo_root;
 
 const FONT_PATH: &str = "HarmonyOS_Sans_SC_Regular.ttf";
 
-#[test]
-fn emboss_text_delete_on_plate_one_keeps_shared_mesh_plate_two_like_native() {
-    let mut session = PlaterSession::load(build_two_plate_overhang_3mf()).unwrap();
-    let font = std::fs::read(
+fn font() -> Vec<u8> {
+    std::fs::read(
         repo_root()
             .join("OrcaSlicer/resources/fonts")
             .join(FONT_PATH),
     )
-    .unwrap();
-    session.register_text_font(FONT_PATH, &font).unwrap();
-    let text = session
+    .unwrap()
+}
+
+/// The two-plate shared-mesh fixture with a text part and a 3.5 mm offset on plate 1's box.
+fn two_plate_text_project() -> Vec<u8> {
+    let mut setup = PlaterSession::load(build_two_plate_overhang_3mf()).unwrap();
+    setup.register_text_font(FONT_PATH, &font()).unwrap();
+    setup
         .add_text_volume(
             0,
             ProjectVolumeType::ModelPart,
@@ -29,13 +33,44 @@ fn emboss_text_delete_on_plate_one_keeps_shared_mesh_plate_two_like_native() {
             Some(Transform3d::IDENTITY),
         )
         .unwrap();
+    let saved = setup.save_project(&ConfigOverrides::default()).unwrap();
+    rewrite_archive(&saved, |name, text| {
+        (name == "Metadata/model_settings.config").then(|| {
+            let object_start = text.find("<object id=").unwrap();
+            let matrix_key = r#"<metadata key="matrix" value=""#;
+            let start = text[object_start..].find(matrix_key).unwrap() + object_start;
+            let value_start = start + matrix_key.len();
+            let value_end = value_start + text[value_start..].find('"').unwrap();
+            format!(
+                "{}1 0 0 3.5 0 1 0 0 0 0 1 0 0 0 0 1{}",
+                &text[..value_start],
+                &text[value_end..]
+            )
+        })
+    })
+}
+
+#[test]
+fn emboss_text_delete_on_plate_one_keeps_shared_mesh_plate_two_like_native() {
+    let mut session = PlaterSession::load(two_plate_text_project()).unwrap();
+    let text = (0..session.project().objects()[0].volumes().len())
+        .find(|&volume| session.text_volume_settings(0, volume).unwrap().is_some())
+        .unwrap();
     assert_eq!(session.project().objects()[0].volumes().len(), 2);
     session.close_text_volume(0, text, "").unwrap();
     assert_eq!(session.project().objects()[0].volumes().len(), 1);
+    let matrix = session.project().objects()[0].instances()[0]
+        .transform()
+        .to_column_major();
+    assert!(
+        (matrix[12] - 131.5).abs() < 1e-6 && (matrix[13] - 128.0).abs() < 1e-6,
+        "{matrix:?}"
+    );
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    let reloaded = PlaterSession::load(saved.clone()).unwrap();
     assert_oracle_like_native(
         "emboss-text-delete-shared-mesh-plate-two",
-        &session,
+        &reloaded,
         saved,
         2,
     );
