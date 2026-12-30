@@ -181,6 +181,12 @@ pub struct SliceOptions {
     values: std::collections::BTreeMap<String, serde_json::Value>,
 }
 impl SliceOptions {
+    pub(crate) fn from_values(
+        values: std::collections::BTreeMap<String, serde_json::Value>,
+    ) -> Self {
+        Self { values }
+    }
+
     pub fn values(&self) -> &std::collections::BTreeMap<String, serde_json::Value> {
         &self.values
     }
