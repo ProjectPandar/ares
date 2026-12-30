@@ -137,7 +137,7 @@ struct IniSection {
 
 fn finish_ini_section(
     current: &mut Option<IniSection>,
-    entries: &mut Vec<(Vec<u8>, Vec<u8>)>,
+    entries: &mut Vec<IniEntry>,
     kept_sections: &mut BTreeSet<Vec<u8>>,
 ) -> Result<(), String> {
     let Some(section) = current.take() else {
@@ -221,8 +221,10 @@ fn legacy_ini_json(bytes: &[u8]) -> Result<Option<Vec<u8>>, String> {
         .map_err(|error| error.to_string())
 }
 
+type IniEntry = (Vec<u8>, Vec<u8>);
+
 /// `boost::property_tree::read_ini` syntax and root entries in text order.
-pub(super) fn legacy_ini_entries(bytes: &[u8]) -> Result<Vec<(Vec<u8>, Vec<u8>)>, String> {
+pub(super) fn legacy_ini_entries(bytes: &[u8]) -> Result<Vec<IniEntry>, String> {
     let mut entries = Vec::new();
     let mut root_names = BTreeSet::new();
     let mut kept_sections = BTreeSet::new();

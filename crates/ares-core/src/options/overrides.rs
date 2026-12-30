@@ -186,8 +186,6 @@ impl ConfigOverrides {
         }
     }
 
-    /// Merges another validated override set, later keys winning.
-
     pub(crate) fn is_empty(&self) -> bool {
         self.values.is_empty() && self.printer_technology_state.is_none()
     }

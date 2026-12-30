@@ -143,6 +143,27 @@ pub(crate) fn resolved_column_raw(config: &ConfigMap, slot: usize) -> PublishRes
     out
 }
 
+fn normalized_key(
+    key: &str,
+    resolved: &PublishResolvedColumn,
+    columns: &[usize],
+) -> Option<String> {
+    let base = publish_base_key(key);
+    if !crate::filament_options_with_variant().contains(&base) {
+        return Some(key.to_owned());
+    }
+    let supplied = publish_key_index(key);
+    if supplied.is_some_and(|column| !columns.contains(&column)) {
+        return None;
+    }
+    if supplied.is_none() {
+        return resolved
+            .file_column
+            .map(|column| format!("{base}#{column}"));
+    }
+    Some(key.to_owned())
+}
+
 fn normalized_keys(
     entry: &PublishedMaterialEntry,
     resolved: &PublishResolvedColumn,
@@ -151,20 +172,9 @@ fn normalized_keys(
     let mut keys = Vec::with_capacity(entry.keys.len());
     let mut seen = std::collections::BTreeSet::new();
     for key in &entry.keys {
-        let base = publish_base_key(key);
-        let mut normalized = key.clone();
-        if crate::filament_options_with_variant().contains(&base) {
-            let supplied = publish_key_index(key);
-            if supplied.is_some_and(|column| !columns.contains(&column)) {
-                continue;
-            }
-            if supplied.is_none() {
-                let Some(column) = resolved.file_column else {
-                    continue;
-                };
-                normalized = format!("{base}#{column}");
-            }
-        }
+        let Some(normalized) = normalized_key(key, resolved, columns) else {
+            continue;
+        };
         if seen.insert(normalized.clone()) {
             keys.push(normalized);
         }

@@ -32,13 +32,11 @@ impl ConfigOverrides {
         }
         fn raw_entry(value: &RawConfigValue) -> Option<OverrideEntry> {
             match value {
-                RawConfigValue::List(items) => {
-                    let Some(tokens) = items.iter().map(raw_token).collect::<Option<Vec<_>>>()
-                    else {
-                        return None;
-                    };
-                    Some(OverrideEntry::List(tokens))
-                }
+                RawConfigValue::List(items) => items
+                    .iter()
+                    .map(raw_token)
+                    .collect::<Option<Vec<_>>>()
+                    .map(OverrideEntry::List),
                 other => raw_token(other).map(OverrideEntry::Text),
             }
         }
