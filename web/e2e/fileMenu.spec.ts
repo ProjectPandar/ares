@@ -18,7 +18,7 @@ const FILE_ROWS: Row[] = [
   ["New Window", "", ""],
   ["New Project", "", ""],
   ["Open Project…", "O", ""],
-  ["Recent files", "", "Recent files are not kept in the browser yet."],
+  ["Recent files", "", "No recent files."],
   ["Save Project", "", "Open or import a model to save a project."],
   ["Save Project as…", "", "Open or import a model to save a project."],
   "-",
