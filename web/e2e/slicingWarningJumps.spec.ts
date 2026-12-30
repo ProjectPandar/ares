@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { chooseProjectDrop } from "./projectDrop";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
@@ -224,7 +225,7 @@ test("loading another project clears the old jump", async ({ page }) => {
     .click();
   await expect(page.getByTestId("object-process-settings").locator('[data-option="brim_type"]')).toBeFocused();
   await page.getByTestId("import-input").setInputFiles(CANTILEVER);
-  await page.getByRole("button", { name: "Open as project", exact: true }).click();
+  await chooseProjectDrop(page, "Open as project");
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await page.getByTestId("object-list").locator('[data-object-id="2"]').click();
   await expect(page.getByTestId("object-process-settings")).toHaveCount(0);

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { chooseProjectDrop, pickProjectDrop, projectDropDialog } from "./projectDrop";
 import { browserGcodeForHeadlessComparison } from "./browserHeadlessGcode";
 import { test } from "./failureDiagnostics";
 import { withoutCliGroups } from "./platerExport";
@@ -154,8 +155,11 @@ test("drag-drop import, object list, camera views", async ({ page }) => {
   // Multi-object 3MF by drag-drop, dropped on the Preview page.
   await page.getByRole("link", { name: "Preview" }).click();
   await dropFiles(page, [{ name: "default-prisms.3mf", bytes: readFileSync(prisms) }]);
-  const dropDialog = page.getByRole("dialog", { name: "Load 3MF" });
-  await dropDialog.getByRole("button", { name: "Open as project", exact: true }).click();
+  const dropDialog = projectDropDialog(page);
+  await pickProjectDrop(dropDialog, "Open as project");
+  const question = page.getByRole("alertdialog", { name: "Ares - Save" });
+  await expect(question).toBeVisible();
+  await question.getByRole("button", { name: "No", exact: true }).click();
   await expect(page).toHaveURL(/#\/prepare$/);
   await expect(status).toHaveText("Ready to slice");
   // ObjectList::reload_all_plates: the plate node, then its objects.
@@ -328,10 +332,7 @@ test("geometry-only 3MF slicing keeps full_fff_config group lines", async ({ pag
   await page.getByTestId("import-input").setInputFiles(model);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await dropFiles(page, [{ name: "baseline.3mf", bytes: readFileSync(model) }]);
-  await page
-    .getByRole("dialog", { name: "Load 3MF" })
-    .getByRole("button", { name: "Import geometry only", exact: true })
-    .click();
+  await chooseProjectDrop(page, "Import geometry only");
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await page.getByRole("button", { name: "Slice plate" }).click();
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 180_000 });

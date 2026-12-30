@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { chooseProjectDrop } from "./projectDrop";
 import { test as diagnostics } from "./failureDiagnostics";
 import { choose, PRESETS } from "./lhPresets";
 
@@ -267,7 +268,7 @@ test("single STL and 3MF imports keep their single-file entry", async ({ page },
     fileURLToPath(new URL("../../tests/parity/arachne/default-prisms.3mf", import.meta.url)),
   );
   await page.getByTestId("import-input").setInputFiles({ name: "prisms.3mf", buffer: project, mimeType: "model/3mf" });
-  await page.getByRole("button", { name: "Open as project", exact: true }).click();
+  await chooseProjectDrop(page, "Open as project");
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
   await expect(page.getByTestId("object-count")).toHaveText("3");
   await expect(page.getByRole("dialog")).toHaveCount(0);
