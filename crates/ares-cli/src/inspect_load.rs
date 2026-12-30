@@ -34,6 +34,11 @@ pub(super) fn load_with_upward(
     let report = output.join("result.json");
     let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     let presets = load_presets(args, &report)?;
+    if args.uptodate {
+        let settings = as_load_settings_files(&presets.settings);
+        args.diagnostics
+            .variant_misses(None, (&settings, Some(&presets.sources)));
+    }
     let (models, saved_refreshed, _upward_machines) = if admission
         .project()
         .is_some_and(|project| !project.is_plain_3mf())
@@ -188,11 +193,6 @@ fn load_models_inner(
         ));
     }
     crate::failure::technology_without_presets(args, report)?;
-    if args.uptodate {
-        let settings = as_load_settings_files(&presets.settings);
-        args.diagnostics
-            .variant_misses(None, (&settings, Some(&presets.sources)));
-    }
     if !saved_refreshed {
         let settings = as_load_settings_files(&presets.settings);
         args.diagnostics.bed_default_warning(
