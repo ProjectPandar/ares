@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { DialogHeader } from "./DialogHeader";
 import { useApp } from "../state/store";
 
 /** `MessageDialog` Yes/No questions and the multi-file Auto-Drop choice. */
 export function ModelFileQuestionDialog() {
   const prompt = useApp((state) => state.modelFileQuestion);
   if (!prompt) return null;
-  return <Dialog key={`${prompt.title}:${prompt.message}`} prompt={prompt} />;
+  return <Dialog key={prompt.id} prompt={prompt} />;
 }
 
 function Dialog({ prompt }: { prompt: NonNullable<ReturnType<typeof useApp.getState>["modelFileQuestion"]> }) {
@@ -24,17 +25,31 @@ function Dialog({ prompt }: { prompt: NonNullable<ReturnType<typeof useApp.getSt
       ref={dialog}
       className="dialog"
       aria-labelledby="model-file-question-title"
+      aria-describedby="model-file-question-message"
       onCancel={(event) => {
         event.preventDefault();
         finish(null);
       }}
       onClose={() => finish(null)}
+      onKeyDown={(event: KeyboardEvent<HTMLDialogElement>) => {
+        if (event.key !== "Tab") return;
+        const controls = event.currentTarget.querySelectorAll<HTMLElement>("button, input");
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+        if (event.target === (event.shiftKey ? first : last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        }
+      }}
     >
-      <header className="shortcuts-header">
-        <h2 id="model-file-question-title">{prompt.title}</h2>
-      </header>
+      <DialogHeader
+        id="model-file-question-title"
+        title={prompt.title}
+        description={prompt.message}
+        descriptionId="model-file-question-message"
+        close={() => finish(null)}
+      />
       <div className="dialog-body">
-        <p>{prompt.message}</p>
         {prompt.showAutoDrop && (
           <label className="check">
             <input type="checkbox" checked={autoDrop} onChange={(event) => setAutoDrop(event.target.checked)} />
