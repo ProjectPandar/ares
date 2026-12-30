@@ -22,6 +22,9 @@ export interface ProbeVolume {
   splittable: boolean;
   filament: number | null;
   effectiveFilament: number;
+  preciseSeam: SceneVolume["preciseSeam"] | null;
+  isText: boolean;
+  isSvg: boolean;
   digest: string;
 }
 

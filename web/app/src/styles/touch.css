@@ -67,8 +67,12 @@
     inset: -8px -20px;
   }
   .process-tab,
-  .process > .link-button {
+  .process > .link-button,
+  .side-section-extra .link-button {
     min-width: 44px;
+    min-height: 44px;
+  }
+  .settings-search-trigger {
     min-height: 44px;
   }
   .object-row.plate-row {

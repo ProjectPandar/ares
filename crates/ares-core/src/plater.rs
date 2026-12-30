@@ -73,6 +73,7 @@ pub(crate) use physical_slots::{NewSlot, SlotChange};
 mod flushing_volumes;
 mod mixed_slot;
 mod slot_colour;
+mod slot_selection;
 pub(crate) use flushing_volumes::FlushEdit;
 pub use flushing_volumes::{FlushData, FlushNozzle, FlushingVolumes, recalculate_flushing_volumes};
 pub(crate) use mixed_slot::MixedEdit;

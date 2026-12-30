@@ -4,7 +4,7 @@ import type { SliceResult, ValidationOutcome } from "./toolpaths.js";
 import type {
   CompatiblePresets,
   CurrentPrinter,
-  FlushingVolumes,
+  FlushData,
   GuideFilament,
   InstalledPrinters,
   OptionMap,
@@ -480,14 +480,14 @@ export class PresetCatalog extends PresetCatalogBase {
     selection: ProfileSelection,
     options: ProfileSliceOptions,
     slot?: number,
-  ): Promise<FlushingVolumes["stored"]> {
+  ): Promise<FlushData> {
     return (await this.call({
       kind: "recalculateFlushingVolumes",
       catalogId: this.catalogId,
       selection: JSON.stringify(selection),
       options: JSON.stringify(options),
       slot,
-    })) as FlushingVolumes["stored"];
+    })) as FlushData;
   }
 
   /** Releases the worker's catalog. */
