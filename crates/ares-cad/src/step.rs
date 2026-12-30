@@ -12,65 +12,45 @@ use cadmpeg_ir::{
 };
 
 use crate::{
-    InputFormat, Model, Project, SliceError,
+    Error,
     cad::{self, CadImportOptions, NamedMesh},
 };
 
 /// Alias for [`CadImportOptions`] for STEP-specific callers (`STEP.hpp:57-61`).
 pub type StepImportOptions = CadImportOptions;
 
-pub(crate) fn looks_like_step(input: &[u8]) -> bool {
+pub fn looks_like_step(input: &[u8]) -> bool {
     strip_utf8_bom(input)
         .trim_ascii_start()
         .starts_with(b"ISO-10303-21;")
 }
 
-pub fn load_step_project(
-    input: &[u8],
-    filename: &str,
-    options: CadImportOptions,
-) -> Result<Project, SliceError> {
-    let meshes = decode_and_tessellate(input, options)?;
-    cad::named_meshes_to_project(filename, meshes)
-}
-
-pub fn load_step_model(input: &[u8], options: CadImportOptions) -> Result<Model, SliceError> {
-    let meshes = decode_and_tessellate(input, options)?;
-    Ok(cad::named_meshes_to_model(InputFormat::Step, meshes))
-}
-
 /// Facet-count preview matching `Step::get_triangle_num` (`STEP.cpp:884-912`).
-pub fn step_triangle_count(input: &[u8], options: CadImportOptions) -> Result<usize, SliceError> {
+pub fn step_triangle_count(input: &[u8], options: CadImportOptions) -> Result<usize, Error> {
     options.validate()?;
     let input_is_utf8 = std::str::from_utf8(strip_utf8_bom(input)).is_ok();
     let ir = decode_step_ir(input)?;
     cad::count_ir_triangles(&ir, options, |raw| normalize_step_name(raw, input_is_utf8))
 }
 
-pub(crate) fn load_step_meshes(
-    input: &[u8],
-    options: CadImportOptions,
-) -> Result<Vec<NamedMesh>, SliceError> {
+pub fn load_step_meshes(input: &[u8], options: CadImportOptions) -> Result<Vec<NamedMesh>, Error> {
     decode_and_tessellate(input, options)
 }
 
-fn decode_and_tessellate(
-    input: &[u8],
-    options: CadImportOptions,
-) -> Result<Vec<NamedMesh>, SliceError> {
+fn decode_and_tessellate(input: &[u8], options: CadImportOptions) -> Result<Vec<NamedMesh>, Error> {
     options.validate()?;
     let input_is_utf8 = std::str::from_utf8(strip_utf8_bom(input)).is_ok();
     let ir = decode_step_ir(input)?;
     cad::ir_to_named_meshes(&ir, options, |raw| normalize_step_name(raw, input_is_utf8))
 }
 
-fn decode_step_ir(input: &[u8]) -> Result<CadIr, SliceError> {
+fn decode_step_ir(input: &[u8]) -> Result<CadIr, Error> {
     if input.is_empty() {
-        return Err(SliceError::EmptyInput);
+        return Err(Error::Empty);
     }
     let clean = strip_utf8_bom(input).trim_ascii_start();
     if !clean.starts_with(b"ISO-10303-21;") {
-        return Err(SliceError::InvalidInput(
+        return Err(Error::Invalid(
             "Loading of a model file failed: missing ISO-10303-21 header".to_owned(),
         ));
     }
@@ -81,7 +61,7 @@ fn decode_step_ir(input: &[u8]) -> Result<CadIr, SliceError> {
     };
     let decoded = codec
         .decode(&mut Cursor::new(clean), &opts)
-        .map_err(|err| SliceError::InvalidInput(format!("STEP decode failed: {err}")))?;
+        .map_err(|err| Error::Invalid(format!("STEP decode failed: {err}")))?;
     Ok(decoded.into_parts().0)
 }
 

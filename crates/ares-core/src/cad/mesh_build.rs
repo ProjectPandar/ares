@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use crate::{Point3d, ProjectMesh, ProjectVolume, ProjectVolumeType, SliceError, Transform3d};
 
-use super::NamedMesh;
+use ares_cad::NamedMesh;
 
 pub(super) fn build_volumes(
     source_path: &str,

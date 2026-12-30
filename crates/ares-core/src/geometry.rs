@@ -30,9 +30,7 @@ mod region_expansion;
 mod rotation_scaling;
 pub(crate) mod simplification;
 pub(crate) mod support_grid;
-mod tessellation;
 pub(crate) mod voronoi;
-pub(crate) use tessellation::{triangulate_contours_2d, triangulate_expolygon_3d};
 
 pub(crate) use bbox_clip::{
     clip_clipper_expolygons_with_subject_bbox, clip_clipper_expolygons_with_subject_bbox_mode,
@@ -73,6 +71,25 @@ pub(crate) use clipper2::EndType;
 pub(crate) use convex_hull::convex_hull;
 pub use coord::Point;
 pub(crate) use coord::{Coord, CoordinateScale};
+
+pub(crate) fn triangulate_expolygon_3d(
+    expolygon: &ExPolygon,
+    z: f64,
+    flip: bool,
+    scale: CoordinateScale,
+) -> Vec<[f64; 3]> {
+    let contours: Vec<_> = std::iter::once(expolygon.contour())
+        .chain(expolygon.holes())
+        .map(|polygon| {
+            polygon
+                .points()
+                .iter()
+                .map(|point| [scale.unscale(point.x()), scale.unscale(point.y()), 0.0])
+                .collect()
+        })
+        .collect();
+    ares_cad::tessellation::tessellate(&contours, z, flip)
+}
 pub(crate) use edge_grid::{ClosestPointResult, EdgeGrid, GridEdge};
 pub use expolygon::ExPolygon;
 pub(crate) use expolygon::keep_largest_contour_only;

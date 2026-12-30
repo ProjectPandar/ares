@@ -1,0 +1,23 @@
+[package]
+name = "ares-cad"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+autotests = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+wasm-bridge = ["dep:wasm-bindgen", "dep:js-sys"]
+
+[dependencies]
+cadmpeg-codec-step = { workspace = true }
+cadmpeg-core = { workspace = true }
+cadmpeg-ir = { workspace = true }
+cadmpeg-tessellate = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+wasm-bindgen = { workspace = true, optional = true }
+js-sys = { workspace = true, optional = true }

@@ -19,7 +19,8 @@ impl PlaterSession {
         filename: &str,
         options: CadImportOptions,
     ) -> Result<Self, SliceError> {
-        let project = crate::step::load_step_project(input, filename, options)?;
+        let meshes = crate::step::read_step(input, options)?;
+        let project = crate::cad::named_meshes_to_project(filename, meshes)?;
         Ok(Self::with_cad_model(project))
     }
 
@@ -29,7 +30,8 @@ impl PlaterSession {
         options: CadImportOptions,
         request: impl ProfileRequest<'a>,
     ) -> Result<Self, SliceError> {
-        let model = crate::step::load_step_project(input, filename, options)?;
+        let meshes = crate::step::read_step(input, options)?;
+        let model = crate::cad::named_meshes_to_project(filename, meshes)?;
         Self::load_cad_model_with_profiles(model, request)
     }
 

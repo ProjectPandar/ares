@@ -38,7 +38,7 @@ mod step;
 mod stl;
 mod stod;
 
-pub use cad::CadImportOptions;
+pub use ares_cad::CadImportOptions;
 pub use step::{StepImportOptions, load_step_model, load_step_project, step_triangle_count};
 
 pub use geometry::{ConvexHull3d, convex_hull_3d};
@@ -279,7 +279,10 @@ pub fn load_model(input: impl AsRef<[u8]>) -> Result<Model, SliceError> {
         return Err(SliceError::EmptyInput);
     }
     match InputFormat::detect(bytes) {
-        InputFormat::Step => step::load_step_model(bytes, CadImportOptions::default()),
+        InputFormat::Step => {
+            let meshes = step::read_step(bytes, CadImportOptions::default())?;
+            Ok(cad::named_meshes_to_model(InputFormat::Step, meshes))
+        }
         _ => load_stl_model(bytes).map(|loaded| loaded.model),
     }
 }
