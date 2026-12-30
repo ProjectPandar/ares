@@ -20,6 +20,11 @@ import { profilePayload } from "./workerClient.js";
 import type {
   CloneFilamentPresetsRequest,
   ClonePresetsResult,
+  CreatePrinterPresetsRequest,
+  PrinterCreateChoices,
+  PrinterCreateInput,
+  PrinterCreateOptions,
+  PrinterCreatePlan,
   CustomFilament,
   FilamentCreateChoices,
   FilamentCreateInput,
@@ -29,6 +34,13 @@ import type {
 export type {
   CloneFilamentPresetsRequest,
   ClonePresetsResult,
+  CreatePrinterPresetsRequest,
+  GeneratedPreset,
+  PrinterCreateChoice,
+  PrinterCreateChoices,
+  PrinterCreateInput,
+  PrinterCreateOptions,
+  PrinterCreatePlan,
   CustomFilament,
   FilamentBaseChoice,
   FilamentCloneRow,
@@ -547,6 +559,36 @@ export class PresetCatalog extends PresetCatalogBase {
     })) as string | null;
     if (!second) throw new Error("Could not allocate a unique filament id.");
     return second;
+  }
+
+  async printerCreateOptions(): Promise<PrinterCreateOptions> {
+    return (await this.call({
+      kind: "catalogPrinterCreateOptions",
+      catalogId: this.catalogId,
+    })) as PrinterCreateOptions;
+  }
+
+  async printerCreateChoices(): Promise<PrinterCreateChoices> {
+    return (await this.call({
+      kind: "catalogPrinterCreateChoices",
+      catalogId: this.catalogId,
+    })) as PrinterCreateChoices;
+  }
+
+  async printerCreatePlan(input: PrinterCreateInput): Promise<PrinterCreatePlan> {
+    return (await this.call({
+      kind: "catalogPrinterCreatePlan",
+      catalogId: this.catalogId,
+      request: JSON.stringify(input),
+    })) as PrinterCreatePlan;
+  }
+
+  async createPrinterPresets(request: CreatePrinterPresetsRequest): Promise<ClonePresetsResult> {
+    return (await this.call({
+      kind: "catalogCreatePrinterPresets",
+      catalogId: this.catalogId,
+      request: JSON.stringify(request),
+    })) as ClonePresetsResult;
   }
 
   async cloneFilamentPresets(request: CloneFilamentPresetsRequest): Promise<ClonePresetsResult> {

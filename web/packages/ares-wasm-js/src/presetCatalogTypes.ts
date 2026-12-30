@@ -118,3 +118,64 @@ export interface CustomFilament {
   name: string;
   id: string;
 }
+
+export interface PrinterCreateOptions {
+  vendors: string[];
+  models: Record<string, string[]>;
+  nozzles: string[];
+  bed_x: string;
+  bed_y: string;
+  origin_x: string;
+  origin_y: string;
+  max_height: string;
+}
+export interface PrinterCreateChoice {
+  name: string;
+  model: string;
+  variant: string;
+  nozzles: string[];
+  root: boolean;
+}
+export interface PrinterCreateChoices {
+  printers: PrinterCreateChoice[];
+  template_filaments: string[];
+  template_processes: string[];
+}
+export interface PrinterCreateInput {
+  create_nozzle: boolean;
+  vendor: string;
+  model: string;
+  source_printer: string;
+  nozzle: string;
+  bed_x: string;
+  bed_y: string;
+  origin_x: string;
+  origin_y: string;
+  max_height: string;
+}
+export interface PrinterCreatePlan {
+  model_name: string;
+  nozzle: string;
+  printer_name: string;
+  nozzle_diameter: number;
+  source_printer: string;
+  printable_area: string[] | null;
+  printable_height: number | null;
+}
+export interface CreatePrinterPresetsRequest {
+  input: PrinterCreateInput;
+  filament_sources: string[];
+  process_sources: string[];
+  process_template: boolean;
+  force_rewritten: boolean;
+  timestamp: string;
+}
+export interface GeneratedPreset {
+  kind: "process" | "machine" | "filament";
+  name: string;
+  document: Record<string, unknown>;
+}
+export interface ClonePresetsResult {
+  presets: GeneratedPreset[];
+  failures: string[];
+}

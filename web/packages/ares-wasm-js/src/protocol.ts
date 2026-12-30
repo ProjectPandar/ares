@@ -236,6 +236,10 @@ export type WorkerRequest =
     }
   | { id: number; kind: "catalogCloneFilamentPresets"; catalogId: number; request: string }
   | { id: number; kind: "catalogCustomFilaments"; catalogId: number }
+  | { id: number; kind: "catalogPrinterCreateOptions"; catalogId: number }
+  | { id: number; kind: "catalogPrinterCreateChoices"; catalogId: number }
+  | { id: number; kind: "catalogPrinterCreatePlan"; catalogId: number; request: string }
+  | { id: number; kind: "catalogCreatePrinterPresets"; catalogId: number; request: string }
   | {
       id: number;
       kind: "catalogPresetValues";
