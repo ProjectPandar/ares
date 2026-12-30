@@ -20,7 +20,6 @@ import { ObjectInfoNotice } from "./ObjectInfoNotice";
 import { SimplifyNotices } from "./SimplifyNotices";
 import { TowerNotices } from "./TowerNotices";
 import { ToolErrorNotice } from "./ToolErrorNotice";
-import { MultipartDialog } from "./MultipartDialog";
 import { ModelFilePromptDialog } from "./ModelFilePromptDialog";
 import { CloudSignInDialog, PrintHostSendDialog } from "./PrintHostDialogs";
 import { DiscardProcessDialog } from "./DiscardProcessDialog";
@@ -56,7 +55,6 @@ export function Shell() {
   const engine = useApp((state) => state.engine);
   const importing = useApp((state) => state.loadingFile);
   const wizard = useApp((state) => state.wizard);
-  const stlImport = useApp((state) => state.stlImport);
   const stepImport = useApp((state) => state.stepImport);
   const pendingImportFile = useApp((state) => state.pendingImportFile);
   const primitiveMessage = useApp((state) => state.primitiveMessage);
@@ -204,14 +202,6 @@ export function Shell() {
         />
       )}
       <StatusBar />
-      {stlImport && (
-        // A replaced dialog's late close event must not clear the import that replaced it.
-        <MultipartDialog
-          key={stlImport.id}
-          files={stlImport.files}
-          onClose={() => useApp.setState((state) => (state.stlImport?.id === stlImport.id ? { stlImport: null } : {}))}
-        />
-      )}
       <ModelFilePromptDialog />
       {stepImport && (
         <StepMeshDialog

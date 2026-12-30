@@ -5,11 +5,9 @@
  * the geometry add path (`load_model_objects` via prepare/addGeometryFiles).
  */
 import { importFile } from "./actions";
-import { openStepImport } from "./importSession";
-import { isStepFile, isThreeMfFile, modelFileStem, unnamedProject } from "./modelFiles";
+import { isStepFile, isThreeMfFile, unnamedProject } from "./modelFiles";
 import { addGeometryBatch, errorText, loadJobs, type GeometryInput, type LoadOptions } from "./loadGeometry";
-import { importModelFile } from "./modelImport";
-import { importStepFile, savedStepImportOptions } from "./stepImport";
+import { savedStepImportOptions } from "./stepImport";
 import { currentPreferences, threeMfLoadAction } from "./preferenceActions";
 import { withUnsavedProjectConfirm } from "./projectClose";
 import { slicer } from "./slicer";
@@ -286,11 +284,7 @@ function otherInputs(files: readonly File[]): GeometryInput[] {
 async function addOtherFiles(files: File[], snapshot: string | null, askMulti: boolean, options: LoadOptions) {
   if (!files.length) return;
   const state = useApp.getState();
-  if (!state.plater || !state.scene) {
-    await importOtherIntoEmpty(files, snapshot, askMulti, options);
-    return;
-  }
-  const previous = new Set(state.scene.objects.map(({ id }) => id));
+  const previous = state.scene ? new Set(state.scene.objects.map(({ id }) => id)) : null;
   await addGeometryBatch(
     otherInputs(files),
     false,
@@ -300,79 +294,6 @@ async function addOtherFiles(files: File[], snapshot: string | null, askMulti: b
     previous,
     state.currentPlate,
     options,
-    askMulti,
-  );
-}
-
-/** Empty project: the first file creates the session, the rest add to it with the same questions. */
-async function importOtherIntoEmpty(files: File[], snapshot: string | null, askMulti: boolean, options: LoadOptions) {
-  const beforeName = useApp.getState().projectName;
-  const finishName = (first: File, loaded: boolean) => {
-    if (!loaded) return;
-    if (options.nameProject) {
-      if (unnamedProject(beforeName)) useApp.setState({ projectName: modelFileStem(options.nameFrom ?? first.name) });
-    } else if (unnamedProject(beforeName)) {
-      useApp.setState({ projectName: beforeName });
-    }
-  };
-  if (files.length === 1) {
-    const file = files[0];
-    if (isThreeMfFile(file.name)) {
-      await openThreeMf(file, true);
-      return;
-    }
-    let loaded = false;
-    try {
-      if (isStepFile(file.name)) {
-        const opts = currentPreferences().enableStepMeshSetting ? await openStepImport(file) : savedStepImportOptions();
-        if (opts) {
-          const bytes = new Uint8Array(await file.arrayBuffer());
-          await importStepFile({ name: file.name, bytes }, opts);
-          loaded = Boolean(useApp.getState().plater);
-        }
-      } else {
-        await importModelFile(file);
-        loaded = Boolean(useApp.getState().plater);
-      }
-    } catch (error) {
-      useApp.setState({ loadError: errorText(error) });
-    }
-    finishName(file, loaded);
-    return;
-  }
-  let start = 0;
-  let loaded = false;
-  for (; start < files.length && !loaded; start += 1) {
-    const file = files[start];
-    try {
-      if (isStepFile(file.name)) {
-        const opts = currentPreferences().enableStepMeshSetting ? await openStepImport(file) : savedStepImportOptions();
-        if (!opts) continue;
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        await importStepFile({ name: file.name, bytes }, opts);
-      } else {
-        await importModelFile(file);
-      }
-      loaded = Boolean(useApp.getState().plater && useApp.getState().scene);
-    } catch (error) {
-      useApp.setState({ loadError: errorText(error) });
-    }
-  }
-  if (!loaded) return;
-  finishName(files[start - 1], true);
-  const rest = files.slice(start);
-  if (!rest.length) return;
-  const state = useApp.getState();
-  const previous = new Set(state.scene!.objects.map(({ id }) => id));
-  await addGeometryBatch(
-    otherInputs(rest),
-    false,
-    true,
-    snapshot,
-    state.plater!,
-    previous,
-    state.currentPlate,
-    askMulti ? { ...options, mergeAllExisting: true, existingObjects: previous.size } : options,
     askMulti,
   );
 }

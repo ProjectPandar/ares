@@ -1,12 +1,25 @@
-import type { CadImportOptions, ModelFileDecisions, ModelFileInfo, PlaterLayout } from "@ares-slicer/wasm";
+import type {
+  CadImportOptions,
+  ModelFileDecisions,
+  ModelFileInfo,
+  PlaterLayout,
+  PlaterSession,
+  ProfileSliceOptions,
+  Scene,
+} from "@ares-slicer/wasm";
+import { loadArrangeSettings } from "./arrange";
 import { openStepImport } from "./importSession";
 import { answerTooLarge, askFileDecisions, askMultiFileQuestion } from "./modelFileQuestions";
 import { modelFileStem, unnamedProject } from "./modelFiles";
 import { importStepFile, savedStepImportOptions } from "./stepImport";
 import { applyRefreshed } from "./platerOps";
+import { presetCatalog } from "./presetCatalog";
+import { installVendors } from "./presets";
+import { overrideTokens } from "./presetSlice";
 import { currentThreeMfRequest, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
+import { rememberOpenedModelSession } from "./stlSession";
 import { slicer } from "./slicer";
-import { useApp } from "./store";
+import { type ModelFile, type PresetSelection, useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
 type GeometryKind = "model" | "step" | "threeMf";
@@ -20,8 +33,6 @@ export type GeometryInput = {
 export type LoadOptions = {
   nameProject: boolean;
   nameFrom?: string;
-  mergeAllExisting?: boolean;
-  existingObjects?: number;
 };
 export function errorText(error: unknown) {
   return (error instanceof Error ? error.message : String(error)).replace(
@@ -48,27 +59,76 @@ async function readGeometryHandle(input: GeometryInput): Promise<{ handleId: num
   );
 }
 
+function sceneFormat(inputs: readonly GeometryInput[]): Scene["format"] {
+  const names = inputs.map(({ file }) => file.name);
+  if (names.every((name) => /\.(step|stp)$/i.test(name))) return "step";
+  if (names.some((name) => /\.3mf$/i.test(name))) return "3mf";
+  const first = names[0]?.toLowerCase() ?? "";
+  if (first.endsWith(".obj")) return "obj";
+  if (first.endsWith(".amf")) return "amf";
+  if (first.endsWith(".drc")) return "drc";
+  return "stl";
+}
+
+async function readBatchFiles(inputs: readonly GeometryInput[]) {
+  return Promise.all(
+    inputs.map(async ({ file }) => ({
+      name: file.name,
+      bytes: file instanceof File ? new Uint8Array(await file.arrayBuffer()) : file.bytes,
+    })),
+  );
+}
+
+async function emptyProfileRequest(selection: PresetSelection | null) {
+  if (!selection?.process || selection.filaments.length === 0 || selection.filaments.some((filament) => !filament)) {
+    throw new Error("3MF geometry import requires explicit current profile selection");
+  }
+  const options: ProfileSliceOptions = {
+    plate: 1,
+    seed: 0,
+    placement: "center",
+    overrides: selection.filamentProject ? await overrideTokens(selection.filamentProject) : undefined,
+  };
+  return {
+    catalog: await presetCatalog(),
+    profiles: { machine: selection.printer, process: selection.process, filaments: selection.filaments },
+    options,
+  };
+}
+
 export async function addGeometryBatch(
   inputs: readonly GeometryInput[],
   mergeFiles: boolean,
   autoDrop: boolean,
   snapshot: string | null,
-  plater: NonNullable<ReturnType<typeof useApp.getState>["plater"]>,
-  previous: ReadonlySet<number>,
-  currentPlate: number,
+  initialPlater: PlaterSession | null,
+  initialPrevious: ReadonlySet<number> | null,
+  initialPlate: number,
   options: LoadOptions,
   askMulti = false,
 ) {
   const job = ++loadJobs.current;
-  const snapshotTaken = snapshot !== null;
+  const before = useApp.getState();
+  let plater = initialPlater;
+  let previous = initialPrevious ?? new Set<number>();
+  let currentPlate = initialPlate;
+  let candidate: PlaterSession | null = null;
+  let candidateFile: ModelFile | null = null;
+  let stateSet = false;
   let added = false;
-  if (snapshotTaken) takeSnapshot(snapshot);
+  let snapshotTaken = false;
+  const takeSnapshotIfNeeded = () => {
+    if (snapshot === null) return;
+    takeSnapshot(snapshot);
+    snapshotTaken = true;
+  };
+  if (plater) takeSnapshotIfNeeded();
   useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
   const handles: { handleId: number; decisions: ModelFileDecisions }[] = [];
   let discardHandles = true;
   let colorsDropped = false;
   let lastError: string | null = null;
-  let objectCount = options.existingObjects ?? 0;
+  let objectCount = 0;
   try {
     for (const input of inputs) {
       let resolved = input;
@@ -98,62 +158,118 @@ export async function addGeometryBatch(
     }
     let merged = mergeFiles;
     let auto = autoDrop;
-    let mergeAll = false;
     if (askMulti && objectCount > 1) {
       const answer = await askMultiFileQuestion();
       merged = answer?.yes === true;
       auto = answer?.autoDrop ?? true;
-      if (merged && options.mergeAllExisting) {
-        merged = false;
-        mergeAll = true;
-      }
     }
+    if (!plater) {
+      const { catalog, profiles, options: profileOptions } = await emptyProfileRequest(before.presetSelection);
+      const opened = await slicer.createPlaterSessionEmptyWithProfiles(catalog, profiles, profileOptions);
+      candidate = opened;
+      await installVendors(opened);
+      const scene = await opened.scene();
+      if (job !== loadJobs.current) return;
+      const files = await readBatchFiles(inputs);
+      candidateFile = {
+        kind: "stl-batch",
+        name: files[0].name,
+        files,
+        choices: { asMultipart: merged, autoDrop: auto },
+      };
+      useApp.setState({
+        plater: opened,
+        scene: { ...scene, format: sceneFormat(inputs), settings: null },
+        currentPlate: 0,
+        arrange: null,
+        arrangeError: undefined,
+        plateTicksError: undefined,
+        plateSlices: {},
+        plateErrors: {},
+        allPlatesStats: false,
+        typedSettings: null,
+        selectedObject: null,
+        selectedInstance: null,
+        filamentSelection: [],
+        optionJump: null,
+        overrides: {},
+        slice: { status: "idle" },
+        loadWarning: undefined,
+        wipeTowerNotices: [],
+        openingStlSession: false,
+      });
+      stateSet = true;
+      plater = opened;
+      previous = new Set();
+      currentPlate = 0;
+      takeSnapshotIfNeeded();
+    }
+    const activePlater = plater;
+    if (!activePlater) return;
     let layout: PlaterLayout | null = null;
     if (handles.length > 1 && inputs.some(({ kind }) => kind === "threeMf")) {
       for (const handle of handles) {
-        const prepared = await plater.prepareGeometryFiles([handle], false, true);
-        layout = await plater.addGeometryFiles(prepared, await answerTooLarge(prepared.questions));
+        const prepared = await activePlater.prepareGeometryFiles([handle], false, true);
+        layout = await activePlater.addGeometryFiles(prepared, await answerTooLarge(prepared.questions));
       }
       discardHandles = false;
     } else {
-      const prepared = await plater.prepareGeometryFiles(handles, merged, auto);
+      const prepared = await activePlater.prepareGeometryFiles(handles, merged, auto);
       discardHandles = false;
       try {
-        layout = await plater.addGeometryFiles(prepared, await answerTooLarge(prepared.questions));
+        layout = await activePlater.addGeometryFiles(prepared, await answerTooLarge(prepared.questions));
       } catch (error) {
-        await plater.discardGeometryFiles(prepared);
+        await activePlater.discardGeometryFiles(prepared);
         throw error;
       }
     }
-    if (!layout || useApp.getState().plater !== plater) return;
-    let refreshed = await applyRefreshed(plater, layout, currentPlate);
+    if (!layout || useApp.getState().plater !== activePlater) return;
+    const refreshed = await applyRefreshed(activePlater, layout, currentPlate);
     if (!refreshed) return;
-    if (mergeAll) {
-      const mergedLayout = await plater.assemble(
-        refreshed.objects.map((_, index) => index),
-        [],
-      );
-      refreshed = await applyRefreshed(plater, mergedLayout, currentPlate);
-      if (!refreshed) return;
+    if (candidate && candidateFile) {
+      const state = useApp.getState();
+      if (state.presetSelection) {
+        rememberOpenedModelSession(
+          candidateFile,
+          state.presetSelection,
+          { vendors: state.vendors, presetImports: state.presetImports },
+          candidate,
+          refreshed,
+        );
+      }
+      await loadArrangeSettings(candidate);
     }
     const created = refreshed.objects.filter(({ id }) => !previous.has(id));
     const current = useApp.getState();
     useApp.setState({
+      ...(candidateFile ? { file: candidateFile } : {}),
       selectedObject: created[0]?.id ?? null,
       selectedInstance: null,
       filamentSelection: created.map(({ id }) => ({ object: id })),
       loadWarning: colorsDropped ? "The colours were left out of this model." : undefined,
       loadError: lastError ?? undefined,
       ...(options.nameProject && unnamedProject(current.projectName)
-        ? { projectName: modelFileStem(options.nameFrom ?? "") || current.projectName }
+        ? { projectName: modelFileStem(options.nameFrom ?? inputs[0]?.file.name ?? "") || current.projectName }
         : {}),
     });
+    candidate = null;
     added = true;
   } catch (error) {
-    if (useApp.getState().plater === plater) useApp.setState({ loadError: errorText(error) });
+    if (job === loadJobs.current) useApp.setState({ loadError: errorText(error) });
   } finally {
     if (snapshotTaken && !added) await discardSnapshot();
     if (discardHandles) await Promise.all(handles.map(({ handleId }) => slicer.discardModelFile(handleId)));
+    if (candidate) {
+      if (stateSet && job === loadJobs.current) {
+        useApp.setState({
+          plater: before.plater,
+          scene: before.scene,
+          file: before.file,
+          currentPlate: before.currentPlate,
+        });
+      }
+      void candidate.free();
+    }
     if (job === loadJobs.current) useApp.setState({ loadingFile: false });
   }
 }

@@ -325,6 +325,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "platerCreate":
     case "platerCreateWithProfiles":
     case "platerCreateFromModelFileWithProfiles":
+    case "platerCreateEmptyWithProfiles":
     case "platerCreateFromModelFiles":
     case "platerCreateFromModelFilesWithProfiles":
     case "platerCreateFromStlFiles":

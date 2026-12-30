@@ -132,6 +132,22 @@ export class AresSlicer extends ConfigMethods {
     return { handleId, info };
   }
 
+  /** Opens an empty plater session with selected presets for one geometry load on an empty page. */
+  createPlaterSessionEmptyWithProfiles(
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+  ): Promise<PlaterSession> {
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    return this.#openSession((sessionId) => ({
+      kind: "platerCreateEmptyWithProfiles",
+      sessionId,
+      catalog: ref,
+      selection: JSON.stringify(selection),
+      options: JSON.stringify(options),
+    }));
+  }
+
   /** Reads a 3MF geometry (`LoadStrategy::LoadModel`) for adding to the open plater. */
   async readThreeMfGeometry(
     input: Uint8Array,

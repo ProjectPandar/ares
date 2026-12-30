@@ -3,7 +3,6 @@ import { importModelFile } from "./modelImport";
 import { saveRecovery, takeRecovery } from "./persistence";
 import { selectPrinter } from "./presets";
 import { importStepFile } from "./stepImport";
-import { importStlFiles } from "./stlImport";
 import { useApp } from "./store";
 
 // Upstream asks for an application restart after a HardCrash (BackgroundSlicingProcess.cpp:110-112);
@@ -29,10 +28,15 @@ export async function recoverSession() {
   else if (file.kind === "model")
     await importModelFile(new File([file.bytes as Uint8Array<ArrayBuffer>], file.name), file.decisions);
   else if (file.kind === "step") await importStepFile({ name: file.name, bytes: file.bytes }, file.options);
-  else
-    await importStlFiles(
-      file.files.map(({ name, bytes }) => new File([bytes as Uint8Array<ArrayBuffer>], name)),
-      file.choices,
+  else {
+    const { importPathFiles } = await import("./loadFiles");
+    await importPathFiles(
+      file.files.map(({ name, bytes }) => ({
+        path: name,
+        file: new File([bytes as Uint8Array<ArrayBuffer>], name),
+      })),
+      "import",
     );
+  }
   if (printer !== null && useApp.getState().presetSelection?.printer !== printer) await selectPrinter(printer);
 }
