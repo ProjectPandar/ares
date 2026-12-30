@@ -322,6 +322,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "catalogFilamentCreatePlan":
     case "catalogFilamentCreateId":
     case "catalogCloneFilamentPresets":
+    case "catalogCustomFilaments":
     case "catalogProcessConfig":
     case "catalogProcessNameTaken":
     case "catalogProcessDirtyOptions":

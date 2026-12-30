@@ -224,6 +224,18 @@ export type WorkerRequest =
       variant: string;
       current: CurrentPrinter;
     }
+  | { id: number; kind: "catalogFilamentCreateChoices"; catalogId: number; filamentType: string; installed?: string[] }
+  | { id: number; kind: "catalogFilamentCreatePlan"; catalogId: number; request: string }
+  | {
+      id: number;
+      kind: "catalogFilamentCreateId";
+      catalogId: number;
+      presetName: string;
+      tableJson: string;
+      timestamp?: string;
+    }
+  | { id: number; kind: "catalogCloneFilamentPresets"; catalogId: number; request: string }
+  | { id: number; kind: "catalogCustomFilaments"; catalogId: number }
   | {
       id: number;
       kind: "catalogPresetValues";

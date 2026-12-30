@@ -17,8 +17,27 @@ import type {
   SelectablePrinter,
 } from "./types.js";
 import { profilePayload } from "./workerClient.js";
-import type { PresetSaveOptions } from "./presetCatalogTypes.js";
+import type {
+  CloneFilamentPresetsRequest,
+  ClonePresetsResult,
+  CustomFilament,
+  FilamentCreateChoices,
+  FilamentCreateInput,
+  FilamentCreatePlan,
+  PresetSaveOptions,
+} from "./presetCatalogTypes.js";
 export type {
+  CloneFilamentPresetsRequest,
+  ClonePresetsResult,
+  CustomFilament,
+  FilamentBaseChoice,
+  FilamentCloneRow,
+  FilamentCloneRowResult,
+  FilamentCreateChoices,
+  FilamentCreateInput,
+  FilamentCreatePlan,
+  PrinterFilamentChoice,
+  PrinterPresetRow,
   PresetChangeRow,
   PresetInfo,
   PresetNameCheck,
@@ -490,29 +509,44 @@ export class PresetCatalog extends PresetCatalogBase {
     })) as FlushingVolumes["stored"];
   }
 
-  async filamentCreateChoices(filamentType: string): Promise<FilamentCreateChoices> {
+  async filamentCreateChoices(filamentType: string, installed: string[] = []): Promise<FilamentCreateChoices> {
     return (await this.call({
       kind: "catalogFilamentCreateChoices",
       catalogId: this.catalogId,
       filamentType,
+      installed,
     })) as FilamentCreateChoices;
+  }
+
+  async customFilaments(): Promise<CustomFilament[]> {
+    return (await this.call({ kind: "catalogCustomFilaments", catalogId: this.catalogId })) as CustomFilament[];
   }
 
   async filamentCreatePlan(input: FilamentCreateInput): Promise<FilamentCreatePlan> {
     return (await this.call({
       kind: "catalogFilamentCreatePlan",
       catalogId: this.catalogId,
-      input: JSON.stringify(input),
+      request: JSON.stringify(input),
     })) as FilamentCreatePlan;
   }
 
-  async filamentCreateId(presetName: string, timestamp: string): Promise<string> {
-    return (await this.call({
+  async filamentCreateId(presetName: string, tableJson: string, timestamp: string): Promise<string> {
+    const first = (await this.call({
       kind: "catalogFilamentCreateId",
       catalogId: this.catalogId,
       presetName,
+      tableJson,
+    })) as string | null;
+    if (first) return first;
+    const second = (await this.call({
+      kind: "catalogFilamentCreateId",
+      catalogId: this.catalogId,
+      presetName,
+      tableJson,
       timestamp,
-    })) as string;
+    })) as string | null;
+    if (!second) throw new Error("Could not allocate a unique filament id.");
+    return second;
   }
 
   async cloneFilamentPresets(request: CloneFilamentPresetsRequest): Promise<ClonePresetsResult> {

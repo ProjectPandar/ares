@@ -39,6 +39,7 @@ export type CatalogRequest = Extract<
       | "catalogFilamentCreatePlan"
       | "catalogFilamentCreateId"
       | "catalogCloneFilamentPresets"
+      | "catalogCustomFilaments"
       | "catalogProcessConfig"
       | "catalogProcessNameTaken"
       | "catalogProcessDirtyOptions"
@@ -139,6 +140,19 @@ export function handleCatalog(
         JSON.parse(catalog.presetCheckName(request.presetKind, request.name, request.selected, request.context)),
         [],
       ];
+    case "catalogFilamentCreateChoices":
+      return [
+        JSON.parse(catalog.filamentCreateChoices(request.filamentType, JSON.stringify(request.installed ?? []))),
+        [],
+      ];
+    case "catalogFilamentCreatePlan":
+      return [JSON.parse(catalog.filamentCreatePlan(request.request)), []];
+    case "catalogFilamentCreateId":
+      return [catalog.filamentCreateId(request.presetName, request.tableJson, request.timestamp), []];
+    case "catalogCloneFilamentPresets":
+      return [JSON.parse(catalog.cloneFilamentPresets(request.request)), []];
+    case "catalogCustomFilaments":
+      return [JSON.parse(catalog.customFilaments()), []];
     case "catalogPresetInfo":
       return [JSON.parse(catalog.presetInfo(request.presetKind, request.name)), []];
     case "catalogPresetCanDelete":

@@ -21,9 +21,6 @@ const ColourPickerDialog = lazy(() =>
   import("./ColourPickerDialog").then((module) => ({ default: module.ColourPickerDialog })),
 );
 const FilamentDialog = lazy(() => import("./FilamentDialog").then((module) => ({ default: module.FilamentDialog })));
-const CreateFilamentDialog = lazy(() =>
-  import("./CreateFilamentDialog").then((module) => ({ default: module.CreateFilamentDialog })),
-);
 
 export function FilamentSection({ settings, openTab }: { settings: ProjectSettings | null; openTab: OpenTab }) {
   const imports = useApp((state) => state.presetImports);
@@ -34,7 +31,6 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
   const scene = useApp((state) => state.scene);
   const slicing = useApp((state) => state.arranging || state.slice.status === "slicing");
   const [dialog, setDialog] = useState(false);
-  const [creating, setCreating] = useState(false);
   const [picker, setPicker] = useState<number | null>(null);
   const [working, setWorking] = useState(false);
   // A filament pick works the section, as an Add does, until it commits with its recalculation.
@@ -123,15 +119,6 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
               +
             </button>
           )}
-          <button
-            type="button"
-            className="preset-edit"
-            title="Create Filament"
-            aria-label="Create Filament"
-            onClick={() => setCreating(true)}
-          >
-            +
-          </button>
           {selection && <EditButton icon="settings" label="Set filaments to use" onClick={() => setDialog(true)} />}
         </>
       }
@@ -203,11 +190,6 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
       {dialog && selection && (
         <Suspense>
           <FilamentDialog printer={selection.printer} onClose={() => setDialog(false)} />
-        </Suspense>
-      )}
-      {creating && (
-        <Suspense>
-          <CreateFilamentDialog onClose={() => setCreating(false)} />
         </Suspense>
       )}
     </Section>

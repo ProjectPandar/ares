@@ -4,40 +4,22 @@ import { DialogHeader } from "../shell/DialogHeader";
 const SUCCESS_TEXT =
   "Please go to filament settings to edit your presets if you need to.\nPlease note that nozzle temperature, hot bed temperature, and maximum volumetric speed each have a significant impact on printing quality. Please set them carefully.";
 
-export function localTimestamp() {
-  const now = new Date();
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${now.getFullYear()}_${pad(now.getMonth() + 1)}_${pad(now.getDate())}_${pad(now.getHours())}_${pad(now.getMinutes())}_${pad(now.getSeconds())}`;
-}
-
-export function FilamentCreatedDialog({ onClose, onCreated }: { onClose: () => void; onCreated?: () => void }) {
+export function FilamentCreatedDialog({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => dialog.current!.showModal(), []);
+  const finish = () => {
+    dialog.current?.close();
+    onClose();
+  };
   return (
     <dialog ref={dialog} className="dialog" aria-labelledby="create-filament-success-title">
-      <DialogHeader
-        id="create-filament-success-title"
-        title="Filament Created Successfully"
-        close={() => {
-          dialog.current?.close();
-          onCreated?.();
-          onClose();
-        }}
-      />
+      <DialogHeader id="create-filament-success-title" title="Filament Created Successfully" close={finish} />
       <div className="dialog-body">
-        <p style={{ fontWeight: 600 }}>Filament Created</p>
-        <p style={{ whiteSpace: "pre-line" }}>{SUCCESS_TEXT}</p>
+        <p className="success-title">Filament Created</p>
+        <p className="success-text">{SUCCESS_TEXT}</p>
       </div>
       <footer className="dialog-footer">
-        <button
-          type="button"
-          className="button primary"
-          onClick={() => {
-            dialog.current?.close();
-            onCreated?.();
-            onClose();
-          }}
-        >
+        <button type="button" className="button primary" onClick={finish}>
           OK
         </button>
       </footer>

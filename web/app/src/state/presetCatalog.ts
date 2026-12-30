@@ -136,46 +136,6 @@ async function removeImportedPreset(kind: SavedPresetKind, name: string): Promis
   return true;
 }
 
-function bundleBytes(profiles: readonly unknown[], bundle: unknown): Uint8Array {
-  const members: Record<string, Uint8Array> = {};
-  profiles.forEach((profile, index) => {
-    members[`preset_${index}.json`] = strToU8(JSON.stringify(profile));
-  });
-  if (bundle) members["bundle_structure.json"] = strToU8(JSON.stringify(bundle));
-  return zipSync(members);
-}
-
-function findImportedPreset(kind: SavedPresetKind, name: string): ImportFile | undefined {
-  return importFiles.find((entry) =>
-    entry.parsed.profiles.some((profile) => profile.type === kind && profile.name === name),
-  );
-}
-
-async function removeImportedPreset(kind: SavedPresetKind, name: string): Promise<boolean> {
-  const entry = findImportedPreset(kind, name);
-  if (!entry) return false;
-  const oldParsed = entry.parsed;
-  const remaining = oldParsed.profiles.filter((profile) => !(profile.type === kind && profile.name === name));
-  let replacement: ParsedPresetBundle | undefined;
-  if (remaining.length === 0) {
-    importFiles.splice(importFiles.indexOf(entry), 1);
-    if (entry.key !== undefined) await deleteImport(entry.key);
-  } else {
-    const bytes = bundleBytes(remaining, oldParsed.bundle);
-    replacement = await slicer.parsePresetBundle(bytes, entry.filename);
-    entry.input = bytes;
-    entry.parsed = replacement;
-    if (!entry.filename.endsWith(".orca_bundle"))
-      entry.filename = `${entry.filename.replace(/\.json$/i, "")}.orca_bundle`;
-    if (entry.key !== undefined) await putImport(entry.key, { filename: entry.filename, bytes });
-  }
-  useApp.setState(({ presetImports }) => ({
-    presetImports: [...presetImports.filter((parsed) => parsed !== oldParsed), ...(replacement ? [replacement] : [])],
-  }));
-  if (synced) synced.imports = importFiles.length;
-  return true;
-}
-
 /**
  * The engine catalog (PresetBundle) of the installed vendors and imported
  * presets: rebuilt when the vendors change, imports added as they arrive, and
@@ -281,6 +241,20 @@ export function publishPreset(
       savingPreset = undefined;
     }
   });
+}
+
+export type CreatedSavedPreset = SavedPreset;
+
+/** Batch commit from presetBatch.ts: keeps W1's in-memory store aligned after generated documents are stored. */
+export function adoptCreatedPresets(entries: readonly CreatedSavedPreset[]) {
+  for (const entry of entries) {
+    const index = savedPresets.findIndex((saved) => saved.kind === entry.kind && saved.name === entry.name);
+    if (index >= 0) savedPresets.splice(index, 1, entry);
+    else savedPresets.push(entry);
+    const admitted = (admittedPresets.get(entry.kind) ?? []).filter((parsed) => parsed.profiles[0].name !== entry.name);
+    publishSavedPresetImports(entry.kind, [...admitted, entry.parsed]);
+  }
+  markPresetCatalogChanged();
 }
 
 export function publishProcess(

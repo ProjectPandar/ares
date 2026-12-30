@@ -61,3 +61,10 @@ not a valid total order, so the original's result depends on hash order. Ares
 therefore keeps capital-nozzle names before lower-case nozzle names, then sorts
 by name; the parity test compares such mixed lists as sets and every other
 printer list in exact order.
+
+## Slice 2 review corrections
+
+- Vendors and blocked key codes come from core `filamentCreateChoices`; the dialog only renders them. Changing the type or base choice clears the previous rows, and copy mode starts each printer with an empty selection: a ticked box without a chosen preset is not a selection.
+- `createFilamentFlow.ts` is the single flow (`createFilament`): alias question, one id calculation (`FILAMENT_ID_TABLE` plus timestamp retry), then each row is cloned and its own overwrite question answered before the next row; all generated documents commit together at the end and the success dialog follows even when every row was declined.
+- The entry point is the Custom Filaments tab of the filament guide dialog (`FilamentDialog`), which lists own filaments from core `update_custom_filaments` and opens Create Filament through Create New; the sidebar title row no longer has the extra "+".
+- Custom vendor and serial inputs filter the core blocked key codes on keydown (Tab stays normal navigation; pasted text is kept). `localTimestamp` lives beside the create flow, and the plan request field is named `request` like the clone request.
