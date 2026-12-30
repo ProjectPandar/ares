@@ -13,11 +13,8 @@ parallel = ["dep:rayon"]
 crc32fast = "=1.5.0"
 miniz_oxide = "=0.8.9"
 num-traits = "=0.2.19"
+ares-cad = { workspace = true }
 boostvoronoi = { workspace = true }
-cadmpeg-codec-step = { workspace = true }
-cadmpeg-core = { workspace = true }
-cadmpeg-ir = { workspace = true }
-cadmpeg-tessellate = { workspace = true }
 draco-core = { workspace = true }
 quick-xml = { workspace = true }
 regex = { workspace = true }

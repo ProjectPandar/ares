@@ -5,9 +5,10 @@ use super::{
     PlateMetadata, Point3d, Project, ProjectDocuments, ProjectInstance, ProjectModel,
     ProjectObject, ProjectVolume, SelectedProfile, Transform3d, object_id::ObjectIdCounter,
 };
+use ares_cad::{CadImportOptions, NamedMesh};
+
 use crate::{
-    ConfigOverrides, SliceError, SliceOptions,
-    cad::{self, CadImportOptions, NamedMesh},
+    ConfigOverrides, SliceError, SliceOptions, cad,
     options::flush_matrix::PreparationContext,
     project::{
         filament_sequence::FilamentSequences, model_settings::ModelSettings,
@@ -137,7 +138,7 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &ConfigOverrides,
     ) -> Result<(Self, PreparationContext), SliceError> {
-        let meshes = crate::step::load_step_meshes(input, options)?;
+        let meshes = crate::step::read_step(input, options)?;
         Self::from_cad_meshes_with_profiles(filename, meshes, profile, overrides)
     }
 }

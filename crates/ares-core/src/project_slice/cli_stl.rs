@@ -349,7 +349,7 @@ fn precheck(
                     ));
                 },
             )?;
-            Ok((id, state))
+            Ok::<_, SliceError>((id, state))
         })
         .collect::<Result<_, _>>()?;
     Ok((states, upward, arranged_layout))

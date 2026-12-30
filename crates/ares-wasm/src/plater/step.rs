@@ -50,40 +50,67 @@ impl PlaterSession {
     }
 }
 
-/// Loads a STEP file with `StepMeshDialog` deflection/compound options into a plater session.
+/// Loads STEP solid meshes from the STEP module with `StepMeshDialog` options
+/// into a plater session.
 #[wasm_bindgen(js_name = createPlaterSessionFromStep)]
 pub fn create_plater_session_from_step(
-    input: Vec<u8>,
+    names_json: String,
+    points: Vec<f64>,
+    triangle_counts: Vec<u32>,
     import_json: String,
-) -> Result<PlaterSession, JsValue> {
-    PlaterSession::from_step_json(&input, &import_json).map_err(js_error)
-}
-
-/// Loads a STEP file with `StepMeshDialog` options and selected presets onto the printer's bed.
-#[wasm_bindgen(js_name = createPlaterSessionFromStepWithProfiles)]
-pub fn create_plater_session_from_step_with_profiles(
-    input: Vec<u8>,
-    import_json: String,
-    catalog: &PresetCatalog,
-    selection_json: String,
-    options_json: String,
 ) -> Result<PlaterSession, JsValue> {
     let (filename, cad_options) = StepImportJson::parse(&import_json).map_err(js_error)?;
-    let options = ProfileSliceOptions::parse(&options_json).map_err(js_error)?;
+    cad_options
+        .validate()
+        .map_err(ares_core::SliceError::from)
+        .map_err(js_error)?;
+    let meshes =
+        crate::step_data::step_meshes(&names_json, &points, &triangle_counts).map_err(js_error)?;
+    let session =
+        ares_core::PlaterSession::load_step_meshes(meshes, &filename).map_err(js_error)?;
+    Ok(PlaterSession { session, filename })
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StepProfilesJson {
+    step_import: String,
+    selection: String,
+    options: String,
+}
+
+/// Loads STEP solid meshes from the STEP module with `StepMeshDialog` options
+/// and selected presets onto the printer's bed.
+#[wasm_bindgen(js_name = createPlaterSessionFromStepWithProfiles)]
+pub fn create_plater_session_from_step_with_profiles(
+    names_json: String,
+    points: Vec<f64>,
+    triangle_counts: Vec<u32>,
+    request_json: String,
+    catalog: &PresetCatalog,
+) -> Result<PlaterSession, JsValue> {
+    let parsed: StepProfilesJson = serde_json::from_str(&request_json)
+        .map_err(|error| SliceError::InvalidInput(format!("invalid STEP profile request: {error}")))
+        .map_err(js_error)?;
+    let (filename, cad_options) = StepImportJson::parse(&parsed.step_import).map_err(js_error)?;
+    cad_options
+        .validate()
+        .map_err(ares_core::SliceError::from)
+        .map_err(js_error)?;
+    let options = ProfileSliceOptions::parse(&parsed.options).map_err(js_error)?;
     let overrides = options.overrides();
     let request = ares_core::GuiProfileSliceRequest(ProfileSliceRequest {
         filename: &filename,
         catalog_json: catalog.catalog_json(),
-        selection_json: &selection_json,
+        selection_json: &parsed.selection,
         plate: options.plate,
         overrides: &overrides,
         placement: options.placement(),
     });
-    let session = crate::poll_ready(ares_core::PlaterSession::load_step_with_profiles(
-        &input,
-        &filename,
-        cad_options,
-        request,
+    let meshes =
+        crate::step_data::step_meshes(&names_json, &points, &triangle_counts).map_err(js_error)?;
+    let session = crate::poll_ready(ares_core::PlaterSession::load_step_meshes_with_profiles(
+        meshes, &filename, request,
     ))
     .map_err(js_error)?
     .map_err(js_error)?;
