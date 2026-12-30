@@ -76,6 +76,21 @@ pub(super) fn publish(output: &Path, bytes: &[u8], log: &mut DiagnosticLog) -> b
     false
 }
 
+pub(super) fn report_staging_open_failure(output: &Path, log: &mut DiagnosticLog) -> bool {
+    let mut name = output.as_os_str().to_owned();
+    name.push(".tmp");
+    let staged = Path::new(&name);
+    if fs::File::create_new(staged).is_err() {
+        log.error(format_args!(
+            "_save_model_to_file:6460, Unable to open the file"
+        ));
+        log.error(format_args!("Unable to open the file{}", staged.display()));
+        return true;
+    }
+    let _ = fs::remove_file(staged);
+    false
+}
+
 // OrcaSlicer.cpp:8081–8086,8410 reports index zero even after a plate completed.
 pub(super) fn failure(
     output: &Path,
