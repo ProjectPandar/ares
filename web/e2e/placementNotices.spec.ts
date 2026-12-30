@@ -114,11 +114,34 @@ test("IDEX reserved-zone placement blocks Slice plate and clears when moved back
   await expect(slicePlate(page)).toBeEnabled();
 });
 
-test("PrimeTowerOutside shows the Native Warning notice", async ({ page }) => {
+test("PrimeTowerOutside appears only after the plate has a slice result", async ({ page }) => {
   test.setTimeout(300_000);
-  const project = patched(TWO_EXTRUDER, { print_sequence: "by layer" }, "prime-tower-outside.3mf");
+  mkdirSync(artifacts, { recursive: true });
+  const entries = unzipSync(readFileSync(TWO_EXTRUDER));
+  const config = JSON.parse(strFromU8(entries["Metadata/project_settings.config"])) as Record<string, unknown>;
+  Object.assign(config, {
+    print_sequence: "by layer",
+    wipe_tower_x: ["200"],
+    wipe_tower_y: ["50"],
+    wipe_tower_rotation_angle: "0",
+    extruder_printable_area: ["0x0,10x0"],
+    extruder_printable_height: ["200"],
+  });
+  entries["Metadata/project_settings.config"] = strToU8(JSON.stringify(config));
+  const model = strFromU8(entries["3D/3dmodel.model"]).replace(/\s*<item objectid="2" p:UUID="0000000f[^>]*\/>/, "");
+  entries["3D/3dmodel.model"] = strToU8(model);
+  const settings = strFromU8(entries["Metadata/model_settings.config"]).replace(
+    /\s*<model_instance>\s*<metadata key="object_id" value="2"\/>\s*<metadata key="instance_id" value="1"\/>[\s\S]*?<\/model_instance>/,
+    "",
+  );
+  entries["Metadata/model_settings.config"] = strToU8(settings);
+  const project = `${artifacts}prime-tower-outside.3mf`;
+  writeFileSync(project, zipSync(entries));
   await open(page, project);
   const warning = warnings(page).filter({ hasText: "The prime tower extends beyond the plate boundary." });
+  await expect(warning).toHaveCount(0);
+  await slicePlate(page).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 180_000 });
   await expect(warning).toHaveCount(1);
   await expect(warning.locator("p")).toHaveText("Warning:\nThe prime tower extends beyond the plate boundary.");
   await expect(warning).toHaveAttribute("data-level", "warning");

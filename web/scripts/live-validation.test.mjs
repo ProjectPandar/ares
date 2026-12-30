@@ -318,7 +318,7 @@ test("slice result or failure builds one live validation state", () => {
 test("placement errors block slicing while the tower warning alone does not", () => {
   expect(liveValidationHasError(undefined)).toBe(false);
   expect(liveValidationHasError({ warnings: [] })).toBe(false);
-  expect(liveValidationHasError({ warnings: [], placement: { primeTowerOutside: true } })).toBe(false);
+  expect(liveValidationHasError({ warnings: [], placement: {} })).toBe(false);
   expect(liveValidationHasError({ warnings: [], placement: { objectClashed: "clash" } })).toBe(true);
   expect(liveValidationHasError({ warnings: [], placement: { leftExtruder: "left" } })).toBe(true);
   expect(liveValidationHasError({ warnings: [], placement: { rightExtruder: "right" } })).toBe(true);

@@ -103,6 +103,7 @@ fn marker_time_transport_preserves_native_bits_after_buffer_transfer() {
         },
         print_statistics: Default::default(),
         archive: None,
+        prime_tower_outside: false,
     });
     let vertices = output.take_vertices();
     vertices.values_range(0, vertices.count() as u32).unwrap();

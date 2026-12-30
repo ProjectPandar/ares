@@ -161,6 +161,7 @@ export const checks = [
         toolpaths: Toolpaths | null;
         pathConflict?: { objectNames: [string, string]; bottomZMm: number };
         gcodeCheckResult: GCodeCheckResult;
+        primeTowerOutside: boolean;
         warnings: SlicingWarning[];
       }
     >
