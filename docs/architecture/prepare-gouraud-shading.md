@@ -81,3 +81,17 @@ Tests in `web/e2e/gouraudShading.spec.ts` cover all three effects alongside the 
 pixel table.
 
 Deferred to slice 3: gizmo handle `gouraud_light`.
+
+## Gizmo handles
+
+`GLGizmoBase::render_grabbers` (`GLGizmoBase.cpp:428-446`) draws the Move and Scale
+grabbers with `gouraud_light` (`resources/shaders/140/gouraud_light.vs/.fs`) and
+`emission_factor = 0.1`; `GLGizmoScale.cpp:366-370` uses the same shader for its scale
+cubes. `gouraudLightMaterial` keeps the eye-space lights, raw display-space colour and adds
+the emission term to `intensity.x`. The Move arrows and Scale cubes use it in both single
+and group placements; the rotate rings and connection lines stay unlit as the original's
+flat/dashed lines.
+
+On the official 2.5.5 plate view the scale cubes' visible top faces measure
+`(235,55,84)` for X, `(92,184,22)` for Y, `(43,125,215)` for Z and `(0,235,235)` for the
+uniform grabber. The E2E test reads those four grabber faces in the Ares plate view.
