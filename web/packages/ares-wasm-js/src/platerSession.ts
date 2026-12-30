@@ -53,6 +53,22 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return (await this.request({ kind: "parseLayerRangeBound", text })) as number;
   }
 
+  /** `Plater::on_config_change`: keep this session, take over composed presets/drafts; returns bedChanged. */
+  async applyConfigChange(
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+  ): Promise<boolean> {
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    return (await this.request({
+      kind: "platerApplyConfigChange",
+      sessionId: this.sessionId,
+      catalog: ref,
+      selection: JSON.stringify(selection),
+      options: JSON.stringify(options),
+    })) as boolean;
+  }
+
   /** The edited project as `loadScene` returns it, with every plate's `origin`. */
   async scene(): Promise<Scene> {
     return (await this.request({ kind: "platerScene", sessionId: this.sessionId })) as Scene;

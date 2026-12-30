@@ -59,6 +59,13 @@ export async function updatePrinterPanel(stillSelected = () => true) {
       options: selection ? values : undefined,
     },
   });
+  // Plater.cpp:3907-3912: a printer without a plate combo always takes its default
+  // plate type, including when a project is opened without a preset selection.
+  if (!selection && !showsBedTypes(panel)) {
+    const stored = firstString(scene?.settings?.project, "curr_bed_type");
+    if (panel.defaultBedType && stored !== panel.defaultBedType)
+      setOverride("curr_bed_type", panel.defaultBedType, stored);
+  }
 }
 
 /**

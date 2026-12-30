@@ -52,6 +52,7 @@ pub(crate) struct OpenedSelection {
     pub(super) raw: ProjectSettingsRaw,
     pub(super) selection: PresetSelection,
     retained_thumbnails: bool,
+    grown_columns: usize,
 }
 
 /// PresetBundle::load_config_model (Plater.cpp:9622) selects presets at open.
@@ -69,12 +70,33 @@ pub(crate) fn select_imported_project_presets(
         filename,
         Some(file_version),
     )?;
-    let opened = OpenedSelection {
+    let mut opened = OpenedSelection {
         raw,
         selection,
         retained_thumbnails,
+        grown_columns: 1,
     };
+    let original_names = crate::profiles::project_refresh::preset::strings(
+        &project.documents().project_settings_raw,
+        "filament_settings_id",
+    );
     opened.apply(project, &ConfigOverrides::default())?;
+    if let Some(columns) = crate::project::grow_opened_project_filaments(project, &original_names)?
+    {
+        let slots = crate::profiles::project_refresh::preset::strings(
+            &project.documents().project_settings_raw,
+            "filament_settings_id",
+        )
+        .len();
+        if let Some(last) = opened.selection.filaments.last().cloned() {
+            opened.selection.filaments.resize(slots, last);
+        }
+        if let Some(first) = opened.selection.filaments.first() {
+            opened.selection.filament = first.clone();
+        }
+        opened.grown_columns = columns;
+        opened.raw = project.documents().project_settings_raw.clone();
+    }
     Ok(opened)
 }
 
@@ -116,6 +138,13 @@ impl OpenedSelection {
             &selection.printer,
             &selection.filaments,
         )?;
+        if self.grown_columns > 1 {
+            crate::project::expand_filament_options(
+                &mut raw,
+                selection.filaments.len(),
+                self.grown_columns,
+            );
+        }
         project.apply_project_preset_selection(raw, selection, overrides, self.retained_thumbnails)
     }
 }

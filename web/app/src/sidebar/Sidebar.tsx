@@ -19,8 +19,9 @@ const SettingsDialog = lazy(() => import("./SettingsDialog").then((module) => ({
 
 export function Sidebar() {
   const scene = useApp((state) => state.scene);
-  const settings = scene?.settings ?? null;
+  const sessionSettings = useApp((state) => state.sessionSettings);
   const selection = useApp((state) => state.presetSelection);
+  const settings = scene?.settings ?? (selection ? sessionSettings : null);
   const [tab, setTab] = useState<SettingsTab | null>(null);
   const optionJump = useApp((state) => state.optionJump);
   // Phones show the sidebar as a drawer over the viewport; wider layouts always show it.

@@ -25,8 +25,9 @@ pub(in crate::project_slice) fn prepare_loaded_project_plate_with_validation(
         project.prepare_import_scope(Some(plate));
     }
     let project = crate::plater::initialize_slice_plates(project);
+    let fit_preparation = validation.cli.then_some(preparation).flatten();
     let mut project = if fit_tower {
-        crate::plater::fit_slice_wipe_tower(project, plate, preparation)?
+        crate::plater::fit_slice_wipe_tower(project, plate, fit_preparation)?
     } else {
         project
     };
