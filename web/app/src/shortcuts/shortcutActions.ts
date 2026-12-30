@@ -14,7 +14,7 @@ import { canSelectAll, selectAllPlates, selectCurrentPlateAll } from "../state/s
 import { autoOrient, changeInstances, deleteAllObjects, rotateInstances, translateInstances } from "../state/plates";
 import { toggleAutoDrop, togglePrintableSelection } from "../state/printable";
 import { toggleGcodeWindow, toggleOneLayer } from "../state/previewActions";
-import { saveProject, saveProjectBlocker } from "../state/saveProject";
+import { promptSaveProjectAs, saveProject, saveProjectBlocker } from "../state/saveProject";
 import { sliceReadyForPrint } from "../state/sliceCheck";
 import { useApp } from "../state/store";
 import { canRedo, canUndo, redo, undo } from "../state/undoRedo";
@@ -421,12 +421,12 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
   RotateSelectionLeft: rotateAction(Math.PI / 4),
   RotateSelectionRight: rotateAction(-Math.PI / 4),
   SaveProject: action({
-    available: () => saveProjectBlocker(state()) === undefined,
+    available: () => saveProjectBlocker(state()) === undefined && state().projectDirty,
     run: () => void saveProject(),
   }),
   SaveProjectAs: action({
     available: () => saveProjectBlocker(state()) === undefined,
-    run: () => void saveProject(),
+    run: () => void promptSaveProjectAs(),
   }),
   GizmoMmuSegmentation: gizmo("GizmoMmuSegmentation"),
   ToggleAutoDrop: action({

@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { downloadProjectFile } from "./projectDownload";
 import { test } from "./failureDiagnostics";
 import { oraclePath, runParityNextest } from "./oracleEnv";
 import { savedGuiConfigLines } from "./platerOracle";
@@ -52,13 +53,8 @@ async function sliceAndSave(page: Page, work: string, records: "recorded" | "unr
   await gcodeDownload.saveAs(capture);
 
   await page.getByRole("link", { name: "Prepare" }).click();
-  await page.getByRole("button", { name: "File", exact: true }).click();
-  const [projectDownload] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("menuitem", { name: "Save Project", exact: true }).click(),
-  ]);
   const saved = `${work}saved.3mf`;
-  await projectDownload.saveAs(saved);
+  await downloadProjectFile(page, saved);
   return { capture, saved };
 }
 

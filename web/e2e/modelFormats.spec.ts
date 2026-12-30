@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { downloadProjectFile } from "./projectDownload";
 import { browserGcodeForHeadlessComparison } from "./browserHeadlessGcode";
 import { test } from "./failureDiagnostics";
 import { nativeEnv, oraclePath, runParityNextest } from "./oracleEnv";
@@ -274,17 +275,13 @@ test("a named model file imports as geometry into an existing project and keeps 
   await expect(page.locator(".titlebar-title")).toHaveText("onto-project.obj - Ares");
 });
 
-test("saved project and exported G-code names drop the new endings", async ({ page }) => {
+test("saved project and exported G-code names drop the new endings", async ({ page }, info) => {
   await openPage(page);
   await page
     .getByTestId("import-input")
     .setInputFiles({ name: "my.model.obj", mimeType: "model/obj", buffer: CUBE_OBJ });
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-  await page.getByRole("button", { name: "File", exact: true }).click();
-  const [project] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("menuitem", { name: "Save Project", exact: true }).click(),
-  ]);
+  const project = await downloadProjectFile(page, info.outputPath("my.model.3mf"));
   expect(project.suggestedFilename()).toBe("my.model.3mf");
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 180_000 });

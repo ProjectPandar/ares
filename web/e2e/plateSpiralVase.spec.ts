@@ -3,6 +3,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { choose, PRESETS } from "./lhPresets";
@@ -78,12 +79,7 @@ const openPlateSettings = async (page: Page, id = 1) => {
 const okPlate = (page: Page) => settingsDialog(page).getByRole("button", { name: "OK", exact: true }).click();
 
 async function saveProject(page: Page, path: string) {
-  await page.getByRole("button", { name: "File", exact: true }).click();
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("menuitem", { name: "Save Project", exact: true }).click(),
-  ]);
-  await download.saveAs(path);
+  await downloadProjectFile(page, path);
   return strFromU8(unzipSync(readFileSync(path))["Metadata/model_settings.config"]);
 }
 

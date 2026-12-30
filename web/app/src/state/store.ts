@@ -133,6 +133,8 @@ export type CompatibleState =
   | { status: "done"; presets: CompatiblePresets; filamentInfo: ReadonlyMap<string, FilamentInfo> }
   | { status: "error"; error: string };
 
+export type CloseProjectAnswer = "save" | "discard" | "cancel";
+
 export interface AppState {
   theme: Theme;
   engine: "loading" | "ready" | "error";
@@ -148,6 +150,22 @@ export interface AppState {
   /** Last `Field::show_error` message, at the field that raised it. */
   fieldError: { key: string; message: string } | null;
   file: ModelFile | null;
+  /** The project's title/name; the opened file name or the Save As name (`FileHistory`). */
+  projectName: string | null;
+  /** The project's 3MF file stem (`get_project_filename`): null for a new project. */
+  projectFile: string | null;
+  /** ProjectDirtyStateManager's current dirty flag, for the title `*` and Save enablement. */
+  projectDirty: boolean;
+  /** The undo stack differs from its saved position (`isUndoStackModified`). */
+  undoModified: boolean;
+  /** The open `close_with_confirm` prompt and its answer callback. */
+  closeProjectPrompt: ((answer: CloseProjectAnswer, remember: boolean) => void) | null;
+  /** The open Save As name prompt; null cancels. */
+  saveAsPrompt: ((name: string | null) => void) | null;
+  /** Recent project copies (metadata; bytes live in IndexedDB). */
+  recentFiles: { id: number; filename: string; savedAt: number }[];
+  /** Missing recent copy error (`The project is no longer available.`). */
+  recentError: string | null;
   scene: Scene | null;
   /** The editable plater of a loaded 3MF (`Plater` with its `PartPlateList`); STL input has none. */
   plater: PlaterSession | null;
@@ -333,6 +351,14 @@ export const useApp = create<AppState>(() => ({
   mode: storedConfig.mode,
   fieldError: null,
   file: null,
+  projectName: null,
+  projectFile: null,
+  projectDirty: false,
+  undoModified: false,
+  closeProjectPrompt: null,
+  saveAsPrompt: null,
+  recentFiles: [],
+  recentError: null,
   scene: null,
   plater: null,
   currentPlate: 0,
