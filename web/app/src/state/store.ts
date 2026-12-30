@@ -7,6 +7,7 @@ import type {
   ConfigOverrides,
   CoordinateType,
   FilamentSlotState,
+  FlushingVolumes,
   InstanceKey,
   InstalledPrinters,
   NozzleCountState,
@@ -177,6 +178,8 @@ export interface AppState {
   liveValidation?: LiveValidationState;
   /** The Filament grouping dialog opened from a placement notice's regroup link. */
   plateGroupingDialog: GroupingInput | null;
+  /** The flushing volumes dialog opened from the zero-flush notice's link. */
+  flushingVolumesDialog: FlushingVolumes | null;
   filamentSelection: FilamentSelection[];
   /** The worker clipboard holds a copied object selection (`Plater::can_paste_from_clipboard`). */
   clipboardFilled: boolean;
@@ -276,6 +279,7 @@ export const useApp = create<AppState>(() => ({
   plateGrouping: null,
   plateGroupingRevision: 0,
   plateGroupingDialog: null,
+  flushingVolumesDialog: null,
   typedSettings: null,
   loadingFile: false,
   openingStlSession: false,

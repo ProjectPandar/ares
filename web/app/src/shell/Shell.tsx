@@ -6,6 +6,7 @@ import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
 import { Sidebar } from "../sidebar/Sidebar";
 import { PlateGroupingDialog } from "../sidebar/PlateGroupingDialog";
+import { FlushingVolumesDialog } from "../sidebar/FlushingVolumesDialog";
 import { DevicesPage } from "../devices/DevicesPage";
 import { useApp } from "../state/store";
 import { usePlacedScene } from "../viewport/usePlacedScene";
@@ -38,6 +39,7 @@ export function Shell() {
   const stepImport = useApp((state) => state.stepImport);
   const pendingImportFile = useApp((state) => state.pendingImportFile);
   const plateGroupingDialog = useApp((state) => state.plateGroupingDialog);
+  const flushingVolumesDialog = useApp((state) => state.flushingVolumesDialog);
   const [dragging, setDragging] = useState(false);
   const [dropFile, setDropFile] = useState<File | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -183,6 +185,12 @@ export function Shell() {
         <PlateGroupingDialog
           input={plateGroupingDialog}
           onClose={() => useApp.setState({ plateGroupingDialog: null })}
+        />
+      )}
+      {flushingVolumesDialog && (
+        <FlushingVolumesDialog
+          data={flushingVolumesDialog}
+          onClose={() => useApp.setState({ flushingVolumesDialog: null })}
         />
       )}
       <SplitAutoDropDialog />

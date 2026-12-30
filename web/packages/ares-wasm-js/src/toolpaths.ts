@@ -322,12 +322,22 @@ export interface ValidationErrorInfo {
   validation?: boolean;
 }
 
+/** Window-only PartPlate pre-slice notices (`PartPlate.cpp:3702-3888`). */
+export interface PlateNotices {
+  filamentPrintable?: string;
+  plaPetgMixed?: string;
+  mixtureFilamentIncompatible?: string;
+  singleExtruderMixedFilament?: string;
+  flushingVolumeZero?: string;
+}
+
 /** Window-only placement notices (`GLCanvas3D.cpp:3780-3848`). */
 export interface PlacementNotices {
   objectClashed?: string;
   leftExtruder?: string;
   rightExtruder?: string;
   regroup?: boolean;
+  plate?: PlateNotices;
 }
 
 export interface ValidationOutcome {
