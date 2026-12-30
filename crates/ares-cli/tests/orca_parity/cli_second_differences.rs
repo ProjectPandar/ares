@@ -3,8 +3,11 @@
 
 use std::path::Path;
 
-use super::cli_random_differences::harness::{Case, Observed, compare, normalize_text, run_side};
-use crate::{artifacts, native_wall_clock::result_comparison_bytes, runner::OrcaRunner};
+use super::cli_random_differences::harness::{Case, compare, normalize_text, run_side};
+use crate::{
+    artifacts, case_support::export_3mf::compare_archive_members,
+    native_wall_clock::result_comparison_bytes, runner::OrcaRunner,
+};
 
 const EXTRA_SLOT_FIXTURES: [(usize, &str); 3] = [
     (1, "placeholder-rounding-results/floor.3mf"),
@@ -248,37 +251,44 @@ fn compare_extra_slot_export(case: Case<'_>, extra_slot: bool) {
         "{}: 3mf members; {root:?}",
         case.label
     );
-    for (name, bytes) in &native_members {
-        let other = &ares_members[name];
-        if name == "Metadata/project_settings.config" && extra_slot {
-            let native_config: serde_json::Value = serde_json::from_slice(bytes).unwrap();
-            let ares_config: serde_json::Value = serde_json::from_slice(other).unwrap();
+    if extra_slot {
+        let native_config: serde_json::Value =
+            serde_json::from_slice(&native_members["Metadata/project_settings.config"]).unwrap();
+        let ares_config: serde_json::Value =
+            serde_json::from_slice(&ares_members["Metadata/project_settings.config"]).unwrap();
+        assert_eq!(
+            ares_config.as_object().unwrap().keys().collect::<Vec<_>>(),
+            native_config
+                .as_object()
+                .unwrap()
+                .keys()
+                .collect::<Vec<_>>(),
+            "{}: settings keys; {root:?}",
+            case.label
+        );
+        for key in [
+            "filament_settings_id",
+            "filament_ids",
+            "filament_colour",
+            "filament_diameter",
+        ] {
             assert_eq!(
-                ares_config.as_object().unwrap().keys().collect::<Vec<_>>(),
-                native_config
-                    .as_object()
-                    .unwrap()
-                    .keys()
-                    .collect::<Vec<_>>(),
-                "{}: settings keys; {root:?}",
+                ares_config[key], native_config[key],
+                "{}: settings {key}; {root:?}",
                 case.label
             );
-            for key in [
-                "filament_settings_id",
-                "filament_ids",
-                "filament_colour",
-                "filament_diameter",
-            ] {
-                assert_eq!(
-                    ares_config[key], native_config[key],
-                    "{}: settings {key}; {root:?}",
-                    case.label
-                );
-            }
-        } else {
-            assert_eq!(other, bytes, "{}: {name}; {root:?}", case.label);
         }
     }
+    let skip_settings = extra_slot;
+    let expected: Vec<_> = native_members
+        .into_iter()
+        .filter(|(name, _)| !(skip_settings && name == "Metadata/project_settings.config"))
+        .collect();
+    let actual: Vec<_> = ares_members
+        .into_iter()
+        .filter(|(name, _)| !(skip_settings && name == "Metadata/project_settings.config"))
+        .collect();
+    compare_archive_members(&expected, &actual, &root.join("ares/cwd/exported.3mf"));
 }
 
 fn archive_members(bytes: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
