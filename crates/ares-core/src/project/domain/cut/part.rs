@@ -46,7 +46,7 @@ impl CutPart {
             volume_transform,
             (name, kind, overrides, Transform3d::IDENTITY),
         );
-        volume.set_mesh_init_shift(center);
+        volume.paint_origin = Some(center);
         Self {
             volume,
             uncentered_min_z: min_z,

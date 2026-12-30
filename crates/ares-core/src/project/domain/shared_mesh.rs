@@ -50,14 +50,6 @@ impl MeshPreparation {
 }
 
 impl ProjectVolume {
-    pub(crate) fn mesh_init_shift(&self) -> Point3d {
-        self.mesh_preparation.init_shift
-    }
-
-    pub(crate) fn set_mesh_init_shift(&mut self, shift: Point3d) {
-        self.mesh_preparation.init_shift = shift;
-    }
-
     pub(in crate::project) fn local_mesh_center_shift(&self) -> [f64; 3] {
         let Point3d { x, y, z } = self.mesh_preparation.source_shift;
         [x, y, z]

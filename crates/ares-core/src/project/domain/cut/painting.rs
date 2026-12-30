@@ -62,7 +62,10 @@ pub(super) fn restore_volume_paintings(
     volume: &mut ProjectVolume,
     saved: &[SavedPainting],
 ) -> Result<(), SliceError> {
-    let target_transform = Transform3d::IDENTITY.pretranslated(volume.mesh_init_shift());
+    let shift = volume
+        .paint_origin
+        .unwrap_or_else(|| Point3d::new(0.0, 0.0, 0.0));
+    let target_transform = Transform3d::IDENTITY.pretranslated(shift);
     let target_vertices = transform_its(volume.mesh.vertices(), target_transform);
     let target_triangles = volume.mesh.triangles().to_vec();
     for painting in saved {

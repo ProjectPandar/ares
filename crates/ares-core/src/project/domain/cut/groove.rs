@@ -139,7 +139,7 @@ impl ProjectObject {
                 let center = rotation.transform_point(center);
                 part.volume
                     .set_transform_and_preparation(Transform3d::IDENTITY);
-                part.volume.set_mesh_init_shift(center);
+                part.volume.paint_origin = Some(center);
                 let min_z = placed_min_z(&part.volume, rotation);
                 let mut result = self.cut_object(
                     instance,

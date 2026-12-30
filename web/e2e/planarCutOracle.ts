@@ -212,7 +212,7 @@ export function nativeCut(
 
 export function nativeEmptyFirstLayer(project: string, lane: "official" | "seeded", info: TestInfo) {
   const work = info.outputPath("native", lane);
-  mkdirSync(work);
+  mkdirSync(work, { recursive: true });
   let status = 0;
   try {
     runOrcaPlate(project, 1, lane, work);
