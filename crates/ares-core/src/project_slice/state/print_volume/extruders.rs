@@ -5,9 +5,10 @@
 use super::bounds::{extents, placement_bounds};
 use super::circle::fit_circle;
 use super::convex::is_scaled_rectangle;
-use super::{BedShape, Circle, ObjectState, PrintVolume, SCENE_EPSILON};
+use super::object_state::ObjectStateOptions;
+use super::{BedShape, Circle, ObjectState, PrintVolume, SCENE_EPSILON, object_state};
 use crate::Nullable;
-use crate::{Point2d, Point3d, ProjectSettings, ProjectVolume, Transform3d};
+use crate::{Point2d, ProjectSettings, ProjectVolume, Transform3d};
 
 pub(super) enum ExtruderShape {
     Rectangle { min: [f64; 2], max: [f64; 2] },
@@ -94,18 +95,20 @@ impl PrintVolume {
     /// The `BuildVolume::volume_state_bbox` / `object_state` placement state,
     /// including `Below` and the sinking volume's above-bed bounds.
     pub(crate) fn volume_state(&self, volume: &ProjectVolume, matrix: Transform3d) -> ObjectState {
-        let (min, max, _) = placement_bounds(volume, matrix);
+        let (min, max, sinking) = placement_bounds(volume, matrix);
         if max[2] < 0.0 {
             return ObjectState::Below;
         }
-        self.hull_state(min, max, || {
-            volume
-                .mesh()
-                .vertices()
-                .iter()
-                .map(|vertex| matrix.transform_point(*vertex))
-                .collect()
-        })
+        self.mesh_state(
+            volume,
+            matrix,
+            (min, max),
+            ObjectStateOptions {
+                use_hull: !sinking,
+                may_be_below_bed: sinking,
+                convex: false,
+            },
+        )
     }
 
     /// The `inside_extruders` vector of
@@ -120,71 +123,88 @@ impl PrintVolume {
         if self.extruders.is_empty() {
             return None;
         }
-        let (min, max, _) = placement_bounds(volume, matrix);
-        let rectangle_bed = matches!(self.shape, BedShape::Rectangle { .. });
-        let vertices: Vec<Point3d> = volume
-            .mesh()
-            .vertices()
-            .iter()
-            .map(|vertex| matrix.transform_point(*vertex))
-            .collect();
+        let (min, max, sinking) = placement_bounds(volume, matrix);
+        if matches!(self.shape, BedShape::Rectangle { .. }) {
+            return Some(
+                self.extruders
+                    .iter()
+                    .map(|extruder| extruder_bbox_contains(extruder, (min, max)))
+                    .collect(),
+            );
+        }
         Some(
             self.extruders
                 .iter()
                 .map(|extruder| {
-                    extruder_contains(extruder, rectangle_bed, self.max_z, (min, max), &vertices)
+                    extruder_object_contains(extruder, volume, matrix, !sinking, self.max_z)
                 })
                 .collect(),
         )
     }
 }
 
-fn extruder_contains(
+fn extruder_bbox_contains(extruder: &ExtruderVolume, (min, max): ([f64; 3], [f64; 3])) -> bool {
+    if extruder.same_with_bed {
+        return true;
+    }
+    let eps = SCENE_EPSILON;
+    min[0] >= extruder.min[0] - eps
+        && min[1] >= extruder.min[1] - eps
+        && max[0] <= extruder.max[0] + eps
+        && max[1] <= extruder.max[1] + eps
+        && max[2] <= extruder.height + eps
+}
+
+fn extruder_object_contains(
     extruder: &ExtruderVolume,
-    rectangle_bed: bool,
+    volume: &ProjectVolume,
+    matrix: Transform3d,
+    use_hull: bool,
     bed_max_z: f64,
-    (min, max): ([f64; 3], [f64; 3]),
-    vertices: &[Point3d],
 ) -> bool {
     if extruder.same_with_bed {
         return true;
     }
-    let bed_height_zero = bed_max_z == f64::MAX;
-    if rectangle_bed {
-        let eps = SCENE_EPSILON;
-        return min[0] >= extruder.min[0] - eps
-            && min[1] >= extruder.min[1] - eps
-            && max[0] <= extruder.max[0] + eps
-            && max[1] <= extruder.max[1] + eps
-            && max[2] <= extruder.height + eps;
-    }
     match &extruder.shape {
-        ExtruderShape::Rectangle { min, max } => {
-            let eps = SCENE_EPSILON;
-            let upper = if bed_height_zero {
-                f64::MAX
-            } else {
-                extruder.height
-            };
-            vertices.iter().all(|vertex| {
-                vertex.x >= min[0] - eps
-                    && vertex.y >= min[1] - eps
-                    && vertex.x <= max[0] + eps
-                    && vertex.y <= max[1] + eps
-                    && vertex.z <= upper + eps
-            })
-        }
-        ExtruderShape::Circle(circle) => circle_contains(circle, bed_max_z, vertices),
         ExtruderShape::Invalid => true,
+        ExtruderShape::Rectangle { min, max } => {
+            let max_z = if bed_max_z == f64::MAX {
+                f32::INFINITY
+            } else {
+                (extruder.height + SCENE_EPSILON) as f32
+            };
+            let min_x = (min[0] - SCENE_EPSILON) as f32;
+            let min_y = (min[1] - SCENE_EPSILON) as f32;
+            let max_x = (max[0] + SCENE_EPSILON) as f32;
+            let max_y = (max[1] + SCENE_EPSILON) as f32;
+            object_state::object_state(
+                volume,
+                matrix,
+                ObjectStateOptions {
+                    use_hull,
+                    may_be_below_bed: false,
+                    convex: true,
+                },
+                |point| {
+                    point[0] >= min_x
+                        && point[1] >= min_y
+                        && point[0] <= max_x
+                        && point[1] <= max_y
+                        && point[2] <= max_z
+                },
+            ) == ObjectState::Inside
+        }
+        ExtruderShape::Circle(circle) => {
+            object_state::object_state(
+                volume,
+                matrix,
+                ObjectStateOptions {
+                    use_hull,
+                    may_be_below_bed: false,
+                    convex: true,
+                },
+                |point| object_state::circle_contains(circle, bed_max_z, point),
+            ) == ObjectState::Inside
+        }
     }
-}
-
-fn circle_contains(circle: &Circle, bed_max_z: f64, vertices: &[Point3d]) -> bool {
-    let radius = circle.radius + SCENE_EPSILON;
-    vertices.iter().all(|vertex| {
-        let dx = vertex.x - circle.center[0];
-        let dy = vertex.y - circle.center[1];
-        let z_ok = bed_max_z == f64::MAX || vertex.z < bed_max_z + SCENE_EPSILON;
-        dx * dx + dy * dy <= radius * radius && z_ok
-    })
 }
