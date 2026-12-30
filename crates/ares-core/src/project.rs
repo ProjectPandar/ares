@@ -6,8 +6,9 @@ mod cut_information;
 
 mod domain;
 pub(crate) use domain::assembly;
+pub(crate) use domain::placement::instance_convex_hull_bbox;
 pub(crate) use domain::split::SplitPreview;
-pub(crate) use domain::{ConfigComposer, ProjectPreset, ProjectPresetKind};
+pub(crate) use domain::{ConfigComposer, MappingOutcome, ProjectPreset, ProjectPresetKind};
 pub(crate) mod amf;
 pub(crate) mod drc;
 pub(crate) mod effective_config;
@@ -29,7 +30,9 @@ pub(crate) mod obj;
 pub(crate) use model_settings::Metadata;
 mod model_xml;
 mod numeric;
-pub(crate) use numeric::atof_decimal_point;
+pub(crate) use numeric::{
+    atof_decimal_point, parse_decimal_prefix_bytes, string_to_double_decimal_point,
+};
 mod official_attributes;
 mod paint_summary;
 pub(crate) mod plate_bounds;
@@ -77,16 +80,16 @@ pub(crate) use domain::{
 };
 pub(crate) use domain::{compute_colum_count, plate_dimensions, plate_origin_at};
 pub use export::{
-    AssembleExportRequest, CliAssembleExportRequest, CliSavedSlicedProject, CliUnsliced3mf,
-    SavedSlicedReplacement, WindowStlExport, WindowStlFile, WindowStlTarget, export_3mf,
-    export_arranged_sliced_3mf, export_assembled_project_3mf, export_cli_assemble_3mf,
+    AssembleArchiveAssets, AssembleExportRequest, CliAssembleExportRequest, CliSavedSlicedProject,
+    CliUnsliced3mf, SavedSlicedReplacement, WindowStlExport, WindowStlFile, WindowStlTarget,
+    export_3mf, export_arranged_sliced_3mf, export_assembled_project_3mf, export_cli_assemble_3mf,
     export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
     export_imported_stl_3mf_with_orientation, export_imported_stl_3mf_with_overrides,
     export_imported_stl_3mf_with_refresh, export_imported_stl_models_3mf,
     export_imported_stl_models_3mf_with_arrange_options,
     export_imported_stl_models_3mf_with_custom_gcodes, export_project_3mf, export_saved_sliced_3mf,
     export_saved_sliced_3mf_with_gcode, export_sliced_3mf, print_object_id,
-    validate_stl_preset_stages,
+    print_object_id_for_project, validate_stl_preset_stages,
 };
 pub use export_stl::{
     SavedStlExportOptions, StlArrangeOptions, StlExport, export_project_stls,

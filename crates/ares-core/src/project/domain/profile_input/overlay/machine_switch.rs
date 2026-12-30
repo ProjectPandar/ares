@@ -62,10 +62,15 @@ pub(crate) fn machine_switch(
     }
     // `OrcaSlicer.cpp:2941`: the embedded process must be compatible with the
     // loaded machine via `is_compatible_with_printer`, not just by name.
+    let active_inherits = load_names
+        .and_then(|names| names.machine.as_ref())
+        .and_then(|machine| machine.inherits.as_deref())
+        .unwrap_or_default();
     if crate::project_slice::compatibility::retained_process_compatible(
         embedded_raw,
         profile_raw,
         system_name,
+        active_inherits,
     )? {
         return Ok(None);
     }

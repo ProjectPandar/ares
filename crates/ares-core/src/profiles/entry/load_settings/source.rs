@@ -33,7 +33,7 @@ pub(crate) fn with_load_settings_source<T>(
         sliced_plate,
     } = request;
     // Model input carries its own geometry; byte loaders need the filename.
-    if filename.is_empty() && !matches!(&input, ProjectInput::Model(_)) {
+    if filename.is_empty() && !matches!(&input, ProjectInput::Model(..)) {
         return Err(SliceError::InvalidInput(
             "model filename is required".to_owned(),
         ));
@@ -78,6 +78,8 @@ pub(crate) fn with_load_settings_source<T>(
             filament_raws: &composed.filament_raws,
             full_fff_config: None,
             load_names: Some(&load_names),
+            default_bed_type: load_names.machine_default_bed_type,
+            process_sets_bed_type: load_names.process_sets_bed_type,
             retained_refresh: refresh.or_else(|| {
                 catalog
                     .as_ref()

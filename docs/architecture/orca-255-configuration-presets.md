@@ -69,12 +69,13 @@ them and is shared by the CLI, WASM and plater callers.
   `print_compatible_printers`; a stored list is applied. If the kept list excludes the selected
   project printer, the edited process's list is cleared after the printer loads.
 - **Device option value boundaries (`f397dfb7`)**: `filament_dev_value_count` is written whenever
-  filament configs are joined (`full_fff_config` and `set_filament_dev_options`) with
-  `key:count1,count2,...` entries; empty device vectors contribute their default instead of
-  shifting the next filament. Loading splits joined vectors by saved counts, then installed local
-  preset lengths, then an even split, then one value per filament; the count key is erased from the
-  loaded config and excluded from the G-code config block. The CLI and plater refresh paths preserve
-  project keys already present.
+  the configs of two or more filaments are joined (`full_fff_config` and
+  `set_filament_dev_options`) with `key:count1,count2,...` entries; empty device vectors contribute
+  their default instead of shifting the next filament. A single filament is applied as it is and
+  writes no count (`PresetBundle.cpp:5921-5953`). Loading splits joined vectors by saved counts,
+  then installed local preset lengths, then an even split, then one value per filament; the count
+  key is erased from the loaded config and excluded from the G-code config block. The CLI and
+  plater refresh paths preserve project keys already present.
 - **Adding a filament (`f83adfea`)**: a new physical slot copies the last physical filament's
   preset and per-filament values, skipping trailing mixed slots (`NewSlot::source`).
 - **Nozzle variant pick (`2c8b6cd2`)**: `PresetCatalogHandle::printer_preset_variant` returns a

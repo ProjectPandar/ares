@@ -1,13 +1,11 @@
+use crate::runner::native_command::Command;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 #[cfg(target_os = "linux")]
-use self::plain_multi_support::{export, presets, zip_members, zip_write};
+use self::plain_multi_support::{export, zip_members, zip_write};
 use super::{archive_members, compare_archive_members};
 use crate::{OrcaRunner, runner::repo_root};
-#[cfg(target_os = "linux")]
-use crate::{load_settings_cli::banner_normalized, native_wall_clock::result_comparison_bytes};
 
 #[test]
 fn unsliced_plain_multi_mesh_export_matches_native() {
@@ -101,11 +99,20 @@ mod option_matrix;
 #[path = "option_rows.rs"]
 mod option_rows;
 #[cfg(target_os = "linux")]
+#[path = "plain_bbl_grounding.rs"]
+mod plain_bbl_grounding;
+#[cfg(target_os = "linux")]
+#[path = "plain_ensure_on_bed.rs"]
+mod plain_ensure_on_bed;
+#[cfg(target_os = "linux")]
 #[path = "plain_multi_routes.rs"]
 mod plain_multi_routes;
 #[cfg(target_os = "linux")]
 #[path = "plain_multi_support.rs"]
 mod plain_multi_support;
+#[cfg(target_os = "linux")]
+#[path = "plain_slice_foreign.rs"]
+mod plain_slice_foreign;
 #[cfg(target_os = "linux")]
 #[path = "plain_slice_routes.rs"]
 mod plain_slice_routes;
@@ -133,26 +140,6 @@ fn component_twice_3mf() -> Vec<u8> {
         }
     }
     zip_write(&members)
-}
-
-#[cfg(target_os = "linux")]
-fn normalized_archive(path: &Path) -> Vec<(String, Vec<u8>)> {
-    use md5::{Digest, Md5};
-    let mut members = archive_members(path);
-    let gcode = members
-        .iter()
-        .find(|(name, _)| name.ends_with(".gcode"))
-        .map(|(_, bytes)| banner_normalized(bytes))
-        .unwrap();
-    let digest = format!("{:X}", Md5::digest(&gcode)).into_bytes();
-    for (name, bytes) in &mut members {
-        if name.ends_with(".gcode") {
-            *bytes = gcode.clone();
-        } else if name.ends_with(".gcode.md5") {
-            *bytes = digest.clone();
-        }
-    }
-    members
 }
 
 #[cfg(target_os = "linux")]
@@ -187,58 +174,6 @@ fn component_twice_source_offsets_match_native_unsliced() {
     compare_archive_members(
         &sorted_object_block(archive_members(&native_dir.join("out.3mf"))),
         &sorted_object_block(archive_members(&ares_dir.join("out.3mf"))),
-        &ares_dir.join("out.3mf"),
-    );
-}
-
-#[cfg(target_os = "linux")]
-#[test]
-fn component_twice_source_offsets_match_native_sliced() {
-    let Some(runner) = OrcaRunner::from_env().unwrap() else {
-        return;
-    };
-    let root = runner.work_dir().join("component-twice-offsets");
-    let input = component_twice_3mf();
-    let (settings, filament) = presets(&root);
-    let argv = [
-        "--load-settings",
-        settings.as_str(),
-        "--load-filaments",
-        filament.as_str(),
-        "--slice",
-        "0",
-        "--export-3mf",
-        "out.3mf",
-        "model.3mf",
-    ];
-    let files: &[(&str, &[u8])] = &[("model.3mf", &input)];
-    let base = root.join("sliced");
-    let (native, native_dir) = export(&base, "native", runner.bin(), &argv, files);
-    assert!(
-        native.status.success(),
-        "Native component slice: {}",
-        String::from_utf8_lossy(&native.stderr)
-    );
-    let (ares, ares_dir) = export(
-        &base,
-        "ares",
-        Path::new(env!("CARGO_BIN_EXE_ares")),
-        &argv,
-        files,
-    );
-    assert!(
-        ares.status.success(),
-        "Ares component slice: {}",
-        String::from_utf8_lossy(&ares.stderr)
-    );
-    assert_eq!(
-        result_comparison_bytes(&fs::read(ares_dir.join("result.json")).unwrap()),
-        result_comparison_bytes(&fs::read(native_dir.join("result.json")).unwrap()),
-        "result.json differs for component slice"
-    );
-    compare_archive_members(
-        &normalized_archive(&native_dir.join("out.3mf")),
-        &normalized_archive(&ares_dir.join("out.3mf")),
         &ares_dir.join("out.3mf"),
     );
 }

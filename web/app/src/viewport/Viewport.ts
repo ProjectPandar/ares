@@ -4,7 +4,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
 import { BrimEarsTool } from "./brimEars/tool";
 import type { BedShape } from "./bedShape";
-import { clampCameraZoom, rotateOnSphere, selectView, type ViewPreset, zoomToBox, type ZoomTarget } from "./camera";
+import * as camera from "./camera";
 import { attachCameraNavigation } from "./cameraNavigation";
 import { viewerProbesEnabled } from "./viewerProbe";
 import { disposeGeometries } from "./dispose";
@@ -25,6 +25,7 @@ import { PaintOverlay } from "./paintOverlay";
 import { ViewportMeasure } from "./viewportMeasure";
 import { PaintedVolumes } from "./paintedVolumes";
 import { attachPicking } from "./picking";
+import { PlatePickProbe } from "./platePick";
 import { plateThumbnails } from "./plateThumbnails";
 import { capturePlatePictures, type PlatePictureKind } from "./platePictures";
 import { type SharedGl, sharedGl } from "./sharedGl";
@@ -62,7 +63,7 @@ export class Viewport {
   #listeners: AbortController | null = null;
   #attached = false;
   /** A zoom requested while hidden, applied with the shown size (`Camera::requires_zoom_to_*`). */
-  #pendingZoom: ZoomTarget | null = null;
+  #pendingZoom: camera.ZoomTarget | null = null;
   /** Delivers the render after the requesting task. */
   readonly #renderTask = new MessageChannel();
   #dirty = false;
@@ -74,6 +75,7 @@ export class Viewport {
   readonly #flatten: FlattenPlanes;
   readonly #paintOverlay: PaintOverlay;
   onPick?: (objectId: number | null) => void;
+  onPickPlate?: (plate: number) => void;
   /** A right click without a drag where instances can be edited. */
   onContextPick?: (target: { object: number; volume: number } | null, at: [number, number]) => void;
   /** Where one instance can be edited. */
@@ -93,6 +95,8 @@ export class Viewport {
   readonly #drawListeners = new Set<() => void>();
   #preferences: PreferencesConfig = useApp.getState().preferences;
   #preview = false;
+  readonly #platePicks = new PlatePickProbe();
+  #layerEditing = false;
   constructor(
     readonly container: HTMLElement,
     colors: ViewportColors,
@@ -240,9 +244,12 @@ export class Viewport {
       canvas,
       this.#camera,
       this.#models,
+      () => (this.onPickPlate ? this.#bed : null),
       {
         onPick: (objectId) => this.onPick?.(objectId),
+        onPickPlate: (plate) => this.onPickPlate?.(plate),
         onContextPick: (target, at) => this.#edit && this.onContextPick?.(target, at),
+        layerEditing: () => this.#layerEditing,
       },
       signal,
     );
@@ -422,6 +429,8 @@ export class Viewport {
     this.#controls.target.copy(center);
     this.#camera.lookAt(center);
     this.#camera.updateMatrixWorld();
+    this.#controls.update();
+    this.render();
   }
 
   /** Camera local axes in world space (view rotation inverse): shortcut camera-space movement. */
@@ -565,16 +574,16 @@ export class Viewport {
     this.render();
   }
 
-  setView(preset: ViewPreset) {
+  setView(preset: camera.ViewPreset) {
     this.#camera.up.set(0, 0, 1);
-    selectView(this.#camera, this.#controls.target, preset);
+    camera.selectView(this.#camera, this.#controls.target, preset);
     this.#camera.updateMatrixWorld();
     this.render();
   }
   /** A view cube drag of `dx`, `dy` pixels orbits like a canvas drag: a turn per canvas height. */
   orbit(dx: number, dy: number) {
     const turn = (2 * Math.PI) / this.container.clientHeight;
-    rotateOnSphere(this.#camera, this.#controls.target, -dx * turn, -dy * turn);
+    camera.rotateOnSphere(this.#camera, this.#controls.target, -dx * turn, -dy * turn);
     this.#controls.update();
     this.onOrbit?.();
     this.render();
@@ -590,26 +599,22 @@ export class Viewport {
     return () => void this.#drawListeners.delete(listener);
   }
   get turn(): readonly number[] {
-    return (this.#turn ??= this.#cameraTurn());
-  }
-  #cameraTurn() {
-    this.#camera.updateMatrixWorld();
-    const e = this.#camera.matrixWorldInverse.elements;
-    return [e[0], e[1], e[2], e[4], e[5], e[6], e[8], e[9], e[10]];
+    return (this.#turn ??= camera.cameraTurn(this.#camera));
   }
   /** Camera::update_zoom: each step scales the zoom by 1 / (1 - 0.1 * delta), delta clamped to ±4. */
   zoomBy(delta: number) {
-    const target = this.#controls.target;
-    const scale = 1 - Math.max(-4, Math.min(4, delta)) * 0.1;
-    this.#camera.zoom /= scale;
-    clampCameraZoom(this.#camera, target, this.#sceneBox(), this.container.clientWidth, this.container.clientHeight);
-    this.#camera.updateProjectionMatrix();
-    this.#camera.lookAt(target);
-    this.#camera.updateMatrixWorld();
+    camera.zoomByStep(
+      this.#camera,
+      this.#controls,
+      delta,
+      this.#sceneBox(),
+      this.container.clientWidth,
+      this.container.clientHeight,
+    );
     this.render();
   }
   /** GLCanvas3D::zoom_to_volumes / zoom_to_plate / zoom_to_bed. */
-  zoomTo(target: ZoomTarget) {
+  zoomTo(target: camera.ZoomTarget) {
     if (!this.#attached) {
       this.#pendingZoom = target;
       return;
@@ -617,23 +622,17 @@ export class Viewport {
     this.#zoom(target);
     this.render();
   }
-  #zoom(target: ZoomTarget) {
-    const box = new THREE.Box3();
-    if (target === "objects") {
-      box.setFromObject(this.#models);
-      const toolpathBox = this.#toolpaths.boundingBox();
-      if (toolpathBox) box.union(toolpathBox);
-    } else {
-      const origins = target === "plates" ? this.#plateOrigins : [this.#origin];
-      for (const [ox, oy] of origins) {
-        for (const [x, y] of this.#bedShape.polygon) box.expandByPoint(new THREE.Vector3(x + ox, y + oy, 0));
-      }
-    }
-    const center = zoomToBox(this.#camera, box, target);
-    if (!center) return;
-    this.#controls.target.copy(center);
-    this.#camera.lookAt(center);
-    this.#camera.updateMatrixWorld();
+  #zoom(target: camera.ZoomTarget) {
+    camera.zoomToTarget(
+      this.#camera,
+      this.#controls,
+      target,
+      this.#models,
+      this.#toolpaths,
+      this.#bedShape,
+      this.#plateOrigins,
+      this.#origin,
+    );
   }
 
   /** The raw bottom-up RGBA pictures of every plate for a 3MF export. */
@@ -665,11 +664,18 @@ export class Viewport {
     this.container.dataset.drawing = "";
     this.#renderTask.port2.postMessage(null);
   }
+
+  /** `is_layers_editing_enabled` (`GLCanvas3D.hpp:1087`): the layer-height tool keeps its clicks. */
+  setLayerEditing(enabled: boolean) {
+    this.#layerEditing = enabled;
+  }
+
   #draw() {
     this.#dirty = false;
     this.#layerRangeHints.updateCamera(this.#camera);
     this.#renderer.render(this.#scene, this.#camera);
     this.#camera.updateMatrixWorld();
+    this.#platePicks.update(this.container, this.#camera, this.#bedShape, this.#plateOrigins);
     delete this.container.dataset.drawing;
     if (viewerProbesEnabled())
       this.container.dataset.camera = JSON.stringify({
@@ -681,7 +687,7 @@ export class Viewport {
         distance: this.#camera.position.distanceTo(this.#controls.target) / this.#camera.zoom,
       });
     else delete this.container.dataset.camera;
-    const turn = this.#cameraTurn();
+    const turn = camera.cameraTurn(this.#camera);
     if (turn.some((value, index) => value !== this.#turn?.[index])) {
       this.#turn = turn;
       for (const listener of this.#turnListeners) listener();

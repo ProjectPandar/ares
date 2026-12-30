@@ -2,7 +2,8 @@
 
 use crate::{Project, project::model_file::ModelTooLarge};
 
-use super::transform::{center_raw_volumes, scale_shared_volume};
+use super::super::shared_mesh::scale_shared_volume;
+use super::transform::center_raw_volumes;
 
 /// `Plater::priv::load_model_objects` `Object too large` answers for the
 /// current build volume size minus 2 mm (`Plater.cpp:10341,10377-10403`).
@@ -42,7 +43,7 @@ pub(crate) fn scale_object_mesh(project: &mut Project, object: usize, factor: f3
         volume.detach_mesh_geometry();
     }
     for volume_index in 0..project.objects[object].volumes.len() {
-        scale_shared_volume(project, object, volume_index, factor);
+        scale_shared_volume(&mut project.objects, object, volume_index, factor);
     }
     center_raw_volumes(&mut project.objects[object].volumes);
 }

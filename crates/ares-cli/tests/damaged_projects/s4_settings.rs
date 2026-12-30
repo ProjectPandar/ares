@@ -96,6 +96,30 @@ fn model_settings_numeric_and_missing_attributes_match_native() {
     }
 }
 
+// bbs_3mf.cpp:539-543,4578-4612: a missing value is an empty value.
+#[test]
+fn object_options_without_a_value_match_native() {
+    let Some(runner) = Runner::from_env("s4-option-value") else {
+        return;
+    };
+    let extruder = "<metadata key=\"extruder\" value=\"1\"/>";
+    for (key, code) in [
+        ("extruder", 250),
+        ("layer_height", 250),
+        ("brim_type", 0),
+        ("enable_support", 0),
+        ("module", 0),
+        ("unknown", 0),
+    ] {
+        let edit = edit_settings(SIMPLE, |text| {
+            text.replacen(extruder, &format!("{extruder}<metadata key=\"{key}\"/>"), 1)
+        });
+        let args = ["--export-3mf", "out.3mf"];
+        let (native, _) = compare(&runner, key, ("saved.3mf", &edit), &args, |_| {});
+        assert_eq!(native.code, Some(code), "{key}");
+    }
+}
+
 #[test]
 fn empty_model_settings_fails_like_native() {
     let Some(runner) = Runner::from_env("s4-empty-settings") else {

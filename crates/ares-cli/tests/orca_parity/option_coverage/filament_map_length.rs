@@ -1,6 +1,7 @@
 //! `OrcaSlicer.cpp:6973-6980`: grow short maps and reset only logical slots.
 
-use std::{fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{fs, path::Path};
 
 use crate::{artifacts, runner::OrcaRunner, runner::native_stream_case::check};
 

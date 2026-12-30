@@ -8,6 +8,15 @@ impl Project {
         !self.cli_assembled_plate_entries.is_empty()
     }
 
+    pub(crate) fn cli_assembled_plate_contained(&self, plate: usize) -> bool {
+        self.is_cli_assembled()
+            && self
+                .cli_assembled_plate_contained
+                .get(plate)
+                .copied()
+                .unwrap_or(false)
+    }
+
     pub(crate) fn assemble_cli(&mut self) -> Result<(), SliceError> {
         if self.objects.is_empty() {
             return Err(SliceError::InvalidInput(
@@ -17,10 +26,9 @@ impl Project {
         self.assemble_loaded_archive()
     }
 
-    /// Mirrors `bbs_3mf.cpp:2360-2374` for saved BBL 3MF inputs before `--assemble`:
-    /// fills empty `source_file`/`source_object_id`/`source_volume_id` only on `ModelPart`
-    /// volumes so modifier/negative volumes do not gain fabricated provenance.
-    pub(in crate::project) fn normalize_saved_3mf_for_assemble(&mut self, filename: &str) {
+    /// `bbs_3mf.cpp:2361-2375`: fills empty `source_file`/`source_object_id`/`source_volume_id`
+    /// only on `ModelPart` volumes so modifier/negative volumes do not gain fabricated provenance.
+    pub(crate) fn seed_missing_part_sources(&mut self, filename: &str) {
         for (object_index, object) in self.objects.iter_mut().enumerate() {
             normalize_saved_object(object, filename, object_index);
         }
@@ -42,28 +50,30 @@ impl Project {
         let assembled_label = ObjectIdCounter::loaded(self.cli_loaded_object_id)
             .assemble_label(self.cli_saved_plate_count);
         let plate_count = self.plates.len().max(1);
-        let owner_plate = match self.import_scope {
-            super::super::ImportScope::Plate(id) if (1..=plate_count as u32).contains(&id) => id,
-            _ => 1,
+        let owner_index = match self.import_scope {
+            super::super::ImportScope::Plate(id) if (1..=plate_count as u32).contains(&id) => {
+                Some((id - 1) as usize)
+            }
+            _ => super::super::placement::geometric_plate_index(self, 0, 0)
+                .filter(|&index| index < plate_count),
         };
+        let owner_plate = owner_index.map(|index| index as u32 + 1);
         // `OrcaSlicer.cpp:4911-4935` keeps `partplate_list`'s pre-assemble
         // `obj_to_instance_set`, which `PartPlate::duplicate_all_instance`
         // (`PartPlate.cpp:4785-4821`) iterates under `--repetitions`.
-        self.cli_assembled_plate_entries = self.plate_entries((owner_plate - 1) as usize);
+        self.cli_assembled_plate_entries = owner_index
+            .map(|index| self.plate_entries(index))
+            .unwrap_or_default();
+        self.cli_assembled_plate_contained = crate::plater::pre_assemble_plate_containment(self)?;
         let mut volumes = Vec::new();
         for source in std::mem::take(&mut self.objects) {
             let extruder = source.region_overrides.extruder.map_or(0, |value| value.0);
             for mut volume in source.volumes {
                 volume.id = volumes.len() as u32;
-                volume.mesh_preparation.key = volume.id as i32;
+                volume.reset_live_mesh_preparation();
                 set_volume_extruder(&mut volume, extruder);
                 volumes.push(volume);
             }
-        }
-        if volumes.is_empty() {
-            return Err(SliceError::InvalidInput(
-                "--assemble needs at least one input model".into(),
-            ));
         }
         let identity = [1, 0, assembled_label];
         self.objects.push(ProjectObject::new(
@@ -90,7 +100,7 @@ impl Project {
             .map(|id| {
                 super::super::PlateMetadata::new(
                     id,
-                    if id == owner_plate {
+                    if Some(id) == owner_plate {
                         vec![identity]
                     } else {
                         Vec::new()

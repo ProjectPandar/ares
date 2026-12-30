@@ -28,7 +28,7 @@ export type NozzleCountOperation =
   | { op: "state"; volumeTypes: string }
   | { op: "dialog"; extruder: number; volumeTypes: string }
   | { op: "set"; dialog: string; volumeTypes: string }
-  | { op: "switch"; extruder: number; volumeTypes: string };
+  | { op: "switch"; extruder: number; volumeTypes: string; recalculate: boolean };
 
 export type NozzleCountRequest =
   | { id: number; kind: "platerNozzleCount"; sessionId: number; operation: NozzleCountOperation }

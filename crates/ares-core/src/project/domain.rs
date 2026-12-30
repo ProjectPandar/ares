@@ -30,7 +30,7 @@ mod mixed_slot;
 mod multipart;
 mod paint_channel;
 pub(crate) mod painting;
-mod placement;
+pub(crate) mod placement;
 mod repair;
 mod shared_mesh;
 mod sharing;
@@ -53,12 +53,17 @@ pub(crate) use model_snapshot::ModelSnapshot;
 mod object;
 mod object_config;
 pub(super) mod object_id;
+mod object_table;
 mod plate_selection;
 mod plater_edits;
+mod point3d;
+mod saved_load;
 use import_scope::ImportScope;
 pub(crate) use plate_selection::{
     CliPlatePlacement, compute_colum_count, plate_dimensions, plate_origin_at,
 };
+pub use point3d::Point3d;
+use saved_load::SavedLoadState;
 mod mesh_keys;
 mod precise_seam;
 pub use precise_seam::PreciseSeamType;
@@ -66,7 +71,7 @@ mod preset_refresh;
 mod primitive_object;
 mod print_info;
 mod profile_input;
-pub(crate) use profile_input::SavedCliBed;
+pub(crate) use profile_input::{MappingOutcome, SavedCliBed};
 mod purge_mode;
 pub(crate) mod stl_units;
 mod volume_config;
@@ -83,23 +88,14 @@ use super::model_settings::{EmbossShape, TextConfiguration};
 use super::transform::Transform3d;
 use crate::{ProjectSettings, options::RegionOptionOverrides};
 pub use documents::PlateMetadata;
-pub(crate) use documents::{ConfigComposer, ProjectDocuments, ProjectPreset, ProjectPresetKind};
+pub(crate) use documents::{
+    ConfigComposer, ProjectDocuments, ProjectPreset, ProjectPresetKind, SliceInfoPlate,
+};
 pub use object::{ProjectModel, ProjectObject};
 pub use paint_channel::PaintChannel;
 pub(crate) use profile_input::SelectedProfile;
 pub(crate) use volume_offsets::normalize_volume_offsets;
 pub use wipe_tower_positions::pad_wipe_tower_positions;
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Point3d {
-    pub x: f64,
-    pub y: f64,
-    pub z: f64,
-}
-impl Point3d {
-    pub fn new(x: f64, y: f64, z: f64) -> Self {
-        Self { x, y, z }
-    }
-}
 #[derive(Clone, Debug)]
 pub struct Project {
     models: Vec<ProjectModel>,
@@ -115,8 +111,15 @@ pub struct Project {
     /// Final CLI copy count decision when repetitions were arranged (`OrcaSlicer.cpp:8130`).
     pub(crate) cli_sliced_count: Option<u32>,
     pub(crate) cli_repetitions_arranged: bool,
+    /// Copy IDs allocated by failed repetition arrange attempts (`OrcaSlicer.cpp:6100-6140`).
+    pub(crate) cli_arrange_retry_ids: u32,
+    /// Saved plate-list reloads after failed repetition arrange attempts (`OrcaSlicer.cpp:6100-6140`).
+    pub(crate) cli_arranged_plate_reloads: u32,
     pub(crate) pending_bed_reduction: Option<([i32; 3], [i32; 3])>,
+    saved_load: SavedLoadState,
     pub(crate) cli_saved_bed: Option<SavedCliBed>,
+    /// `OrcaSlicer.cpp:1638-1640`: the CLI `enable_timelapse` flag, gating smooth-timelapse towers.
+    pub(crate) cli_enable_timelapse: bool,
     /// `OrcaSlicer.cpp:1782-1788`: `!config.empty()` before CLI defaults are seeded.
     pub(in crate::project) embedded_config_nonempty: bool,
     /// The load turned off the file's wrapping detection.
@@ -132,6 +135,7 @@ pub struct Project {
     /// `duplicate_plate_instances` mirrors `PartPlate::duplicate_all_instance`
     /// (`PartPlate.cpp:4785-4821`).
     pub(in crate::project) cli_assembled_plate_entries: Vec<(usize, usize)>,
+    pub(in crate::project) cli_assembled_plate_contained: Vec<bool>,
     pub(crate) import_skipped_ids: Vec<u32>,
     /// Selected plate's grid origin in project-global space (`PartPlate.cpp:3914-3962`).
     plate_origin: (f64, f64),
@@ -180,8 +184,12 @@ impl Project {
             cli_clearance_changed: false,
             cli_sliced_count: None,
             cli_repetitions_arranged: false,
+            cli_arrange_retry_ids: 0,
+            cli_arranged_plate_reloads: 0,
             pending_bed_reduction: None,
+            saved_load: SavedLoadState::default(),
             cli_saved_bed: None,
+            cli_enable_timelapse: false,
             embedded_config_nonempty: false,
             wrapping_removed: false,
             merged_saved_first: false,
@@ -192,6 +200,7 @@ impl Project {
             cli_orient_marks: None,
             cli_repair_id_offset: 0,
             cli_assembled_plate_entries: Vec::new(),
+            cli_assembled_plate_contained: Vec::new(),
             import_skipped_ids: Vec::new(),
             plate_origin: (0.0, 0.0),
             plates_custom_gcodes: Default::default(),

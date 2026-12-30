@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useCallback, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { OrcaIcon } from "../shell/icons";
 import { importFiles } from "../state/loadFiles";
 import { MODEL_FILE_ACCEPT } from "../state/modelFiles";
@@ -112,12 +112,14 @@ export function PlaterToolbar({
   onGizmo,
   brushWidth,
   layerHeightControls,
+  onLayerHeightOpenChange,
 }: {
   gizmo: GizmoMode | null;
   viewport: Viewport | null;
   brushWidth: RefObject<number>;
   layerHeightControls: LayerHeightControls;
   onGizmo: (mode: GizmoMode | null) => void;
+  onLayerHeightOpenChange?: (open: boolean) => void;
 }) {
   const scene = useApp((state) => state.scene);
   const selected = useApp((state) => state.selectedObject);
@@ -146,6 +148,8 @@ export function PlaterToolbar({
   const input = useRef<HTMLInputElement>(null);
   const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
   const canEditLayerHeight = index >= 0 && !slicing && !layerHeightBlocked;
+  const layerHeightOpen = popup === "layerHeight" && canEditLayerHeight;
+  useEffect(() => onLayerHeightOpenChange?.(layerHeightOpen), [layerHeightOpen, onLayerHeightOpenChange]);
   const canFlatten = index >= 0 && scene!.objects[index].instances.length === 1;
   const selectedObject = index >= 0 ? scene!.objects[index] : undefined;
   const splitTargets =
@@ -257,7 +261,7 @@ export function PlaterToolbar({
             const transform = mode === "move" || mode === "rotate" || mode === "scale";
             const measure = mode === "measure";
             const assemble = mode === "assemble";
-            // GLGizmoMove3D / Rotate3D / Scale3D / BrimEars::on_get_name without a selection.
+            // GLGizmoMove3D / Rotate3D / Scale3D / BrimEars / Assembly::on_get_name without a selection.
             const title =
               transform && index < 0
                 ? `${name}:\nPlease select at least one object. [${key}]`
@@ -266,7 +270,7 @@ export function PlaterToolbar({
                   : measure && measured.length === 0
                     ? `${name}:\nPlease select at least one object. [${key}]`
                     : assemble && measured.length < 2
-                      ? `${name}:\nPlease select at least two volumes.`
+                      ? `${name}:\nPlease select at least two volumes. [${key}]`
                       : `${name} [${key}]`;
             // GLToolbar::render picks the `_dark` icons in the dark theme; Texture displacement has one.
             const themePair = file !== "toolbar_texture_displacement";

@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use ares_core::{
     ConfigOverrides, OptionDefinition, OptionMetadata, OptionValueKind, cli_scalar_uses_legacy,
-    option_cli_spellings, option_definition, option_metadata_table,
+    option_cli_spellings, option_definition, option_definitions, option_metadata_table,
 };
 use clap::{
     Arg, ArgAction, ArgMatches, Command, Error,
@@ -38,7 +38,8 @@ fn allows_empty_vector(key: &str) -> bool {
                 | OptionValueKind::Points
                 | OptionValueKind::Enums
                 | OptionValueKind::EnumsNullable
-        )
+        ) || (definition.kind == OptionValueKind::FloatsOrPercents
+            && key != "internal_bridge_speed")
     })
 }
 
@@ -70,7 +71,29 @@ pub(super) fn command() -> Command {
         .map(str::to_owned)
         .collect();
 
-    for metadata in option_metadata_table() {
+    let metadata_keys: HashSet<&str> = option_metadata_table()
+        .iter()
+        .map(|metadata| metadata.key)
+        .collect();
+    let extra_metadata: Vec<OptionMetadata> = option_definitions()
+        .iter()
+        .filter(|definition| !metadata_keys.contains(definition.key))
+        .map(|definition| OptionMetadata {
+            key: definition.key,
+            enum_values: definition.enum_type_keys.unwrap_or(&[]),
+            min: None,
+            max: None,
+            nullable: matches!(
+                definition.kind,
+                OptionValueKind::FloatsNullable
+                    | OptionValueKind::IntsNullable
+                    | OptionValueKind::BoolsNullable
+                    | OptionValueKind::EnumsNullable
+                    | OptionValueKind::PercentsNullable
+            ),
+        })
+        .collect();
+    for metadata in option_metadata_table().iter().chain(extra_metadata.iter()) {
         let Some(definition) = option_definition(metadata.key) else {
             continue;
         };
@@ -120,19 +143,31 @@ pub(super) fn command() -> Command {
             OptionValueKind::BoolsNullable => ValueParser::new(parse_bool_nullable_operand),
             OptionValueKind::Enum => {
                 let keys = enum_keys(definition, metadata);
-                legacy_scalar_parser(
-                    metadata.key,
-                    definition.kind,
-                    PossibleValuesParser::new(keys.iter().copied()),
-                )
+                if keys.is_empty() {
+                    ValueParser::new(parse_scalar_string_operand)
+                } else {
+                    legacy_scalar_parser(
+                        metadata.key,
+                        definition.kind,
+                        PossibleValuesParser::new(keys.iter().copied()),
+                    )
+                }
             }
             OptionValueKind::EnumsNullable => {
                 let keys = enum_keys(definition, metadata);
-                ValueParser::new(move |operand: &str| parse_enum_nullable_operand(operand, keys))
+                if keys.is_empty() {
+                    ValueParser::new(parse_scalar_string_operand)
+                } else {
+                    nullable_enum_parser(keys)
+                }
             }
             OptionValueKind::Enums => {
                 let keys = enum_keys(definition, metadata);
-                ValueParser::new(move |operand: &str| parse_enum_operand(operand, keys))
+                if keys.is_empty() {
+                    ValueParser::new(parse_scalar_string_operand)
+                } else {
+                    ValueParser::new(move |operand: &str| parse_enum_operand(operand, keys))
+                }
             }
             OptionValueKind::Points => ValueParser::new(points_groups::parse_points_operand),
             OptionValueKind::PointsGroups => ValueParser::new(points_groups::parse_operand),
@@ -160,6 +195,10 @@ pub(super) fn command() -> Command {
 
 fn enum_keys(definition: &OptionDefinition, metadata: &OptionMetadata) -> &'static [&'static str] {
     definition.enum_type_keys.unwrap_or(metadata.enum_values)
+}
+
+fn nullable_enum_parser(keys: &'static [&'static str]) -> ValueParser {
+    ValueParser::new(move |operand: &str| parse_enum_nullable_operand(operand, keys))
 }
 
 pub(super) fn resolve(cli: &Cli, matches: &ArgMatches) -> ConfigOverrides {

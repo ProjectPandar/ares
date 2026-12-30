@@ -67,7 +67,7 @@ pub(super) fn apply_if_needed(
             .map(|plate| project.imported_plate_bbox(plate, None))
             .collect();
         let (next, towers) =
-            cli_shrink_tower_bounds(project, old_grid, &objects, enable_timelapse)?;
+            cli_shrink_tower_bounds(project, (old_grid, old_shape), &objects, enable_timelapse)?;
         project = next;
         Some(PreTranslatedBounds { objects, towers })
     } else {

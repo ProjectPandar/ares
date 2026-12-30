@@ -18,10 +18,8 @@ pub(super) fn stl_volume(
     id: u32,
 ) -> Result<(ProjectVolume, Option<f32>), SliceError> {
     let loaded = crate::load_stl_model(input)?;
-    if loaded.has_non_finite_vertex() {
-        return Err(SliceError::NonFiniteStlGeometry);
-    }
-    let volume = stl_model_volume(loaded.vertices, loaded.triangles, name, id);
+    let mut volume = stl_model_volume(loaded.vertices, loaded.triangles, name, id);
+    volume.set_stats_volume(loaded.volume);
     Ok((volume, Some(loaded.volume)))
 }
 
@@ -31,10 +29,8 @@ pub(super) fn stl_oltp_volume(
     id: u32,
 ) -> Result<(ProjectVolume, Option<f32>), SliceError> {
     let loaded = crate::stl::load_oltp(input)?;
-    if loaded.has_non_finite_vertex() {
-        return Err(SliceError::NonFiniteStlGeometry);
-    }
-    let volume = stl_model_volume(loaded.vertices, loaded.triangles, name, id);
+    let mut volume = stl_model_volume(loaded.vertices, loaded.triangles, name, id);
+    volume.set_stats_volume(loaded.volume);
     Ok((volume, Some(loaded.volume)))
 }
 
@@ -217,11 +213,13 @@ impl Project {
                 has_painted_layer_height_profile: false,
                 bbl_family_3mf: false,
                 cli_bbl_3mf: false,
+                amf_inches_seen: false,
                 preset_file_version: None,
                 model_metadata: Default::default(),
                 preset_selection: None,
                 config_composer: crate::project::domain::ConfigComposer::CliRun,
                 project_presets: Vec::new(),
+                slice_plates: Vec::new(),
             },
         )
     }
@@ -238,6 +236,7 @@ impl Project {
         project
             .cli_used_filaments
             .clone_from(&self.cli_used_filaments);
+        project.import_scope = self.import_scope;
         project.has_plate_records = self.has_plate_records;
         project.cli_loaded_object_id = self.cli_loaded_object_id;
         project.cli_saved_plate_count = self.cli_saved_plate_count;
@@ -247,6 +246,9 @@ impl Project {
         project
             .cli_assembled_plate_entries
             .clone_from(&self.cli_assembled_plate_entries);
+        project
+            .cli_assembled_plate_contained
+            .clone_from(&self.cli_assembled_plate_contained);
         project
     }
 

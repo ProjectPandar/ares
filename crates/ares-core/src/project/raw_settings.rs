@@ -36,11 +36,34 @@ pub(crate) struct ProjectSettingsRaw(
     Option<String>,
     // Config.cpp:1055,1065: values of a wrong JSON type for the CLI log.
     Vec<String>,
+    // The CLI override supplied filament_colour without a project palette.
+    bool,
+    // The nozzles the presets loaded, if the CLI override replaced nozzle_diameter.
+    Option<usize>,
 );
 
 impl ProjectSettingsRaw {
     pub(crate) fn embedded_type_errors(&self) -> &[String] {
         &self.4
+    }
+
+    pub(crate) fn cli_palette_only(&self) -> bool {
+        self.5
+    }
+
+    pub(crate) fn note_cli_palette_only(&mut self) {
+        self.5 = true;
+    }
+
+    /// `new_extruder_count` (`OrcaSlicer.cpp:3397-3402`), read before the command line
+    /// applies its own `nozzle_diameter` (`:4168`).
+    pub(crate) fn loaded_nozzle_count(&self) -> usize {
+        self.6
+            .unwrap_or_else(|| self.decoded_vector_len("nozzle_diameter"))
+    }
+
+    pub(crate) fn note_loaded_nozzle_count(&mut self) {
+        self.6 = Some(self.loaded_nozzle_count().max(1));
     }
 
     pub(crate) fn embedded_parse_error(&self) -> Option<&str> {

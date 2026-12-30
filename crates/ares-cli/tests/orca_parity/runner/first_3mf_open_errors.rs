@@ -1,12 +1,13 @@
 #![cfg(target_os = "linux")]
 //! First positional 3MF open failures across direct CLI routes
 //! (`OrcaSlicer.cpp:1736-1760`, `:2020-2026`; `bbs_3mf.cpp:2806-2810`).
+use crate::runner::native_command::Command;
+use std::process::Output;
 use std::{
     collections::BTreeMap,
     fs,
     io::{Cursor, Read},
     path::Path,
-    process::{Command, Output},
 };
 
 use serde_json::Value;
@@ -246,20 +247,16 @@ pub(crate) fn observe_inputs(
     let input = inputs.first().copied().unwrap_or_else(|| Path::new(""));
     let cwd = root.join("run").join(fixture).join(route).join(lane);
     fs::create_dir_all(cwd.join("out")).unwrap();
-    let mut command = Command::new(bin);
-    command
+    let output = Command::new(bin)
         .current_dir(&cwd)
         .env("ORCA_JOB_APPDIR", job)
         .env("ORCA_250_JOB_APPDIR", job)
         .arg("--debug")
         .arg("0")
         .args(args)
-        .args(inputs);
-    let output = if crate::runner::native_command::is_native(bin) {
-        crate::runner::native_command::run(&mut command, &cwd.with_extension("oracle"))
-    } else {
-        command.output().unwrap()
-    };
+        .args(inputs)
+        .output()
+        .unwrap();
     observation(&cwd, (root, input), &output)
 }
 

@@ -3,9 +3,9 @@ import type { PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/was
 import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { importModelFile } from "./modelImport";
-import { isThreeMfFile, modelFileStem } from "./modelFiles";
+import { isThreeMfFile } from "./modelFiles";
+import { projectStem } from "./fileNames";
 import { resetLayerRangeState, selectObjectState } from "./layerRanges";
-import { saveConfig } from "./persistence";
 import { currentPreferences } from "./preferenceActions";
 import { presetCatalog } from "./presetCatalog";
 import { addRecentProject, recentError } from "./recentFiles";
@@ -19,7 +19,7 @@ import {
   updateCompatible,
 } from "./presets";
 import { mayReplaceProcess } from "./processDraft";
-import { overrideTokens, sliceWithPresets } from "./presetSlice";
+import { overrideTokens, presetEdits, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
 import {
@@ -36,7 +36,8 @@ import { recoverSession } from "./engineRecovery";
 import { decodeSettings } from "./typedSettings";
 import { allPlatesState } from "./allPlatesState";
 import { setSliceResult } from "./gcodeExport";
-import { type SlicedPlate, type Theme, useApp, type ViewMode } from "./store";
+import { type SlicedPlate, useApp } from "./store";
+export { setMode, setTheme, showFieldError } from "./appearance";
 
 const configDefs = slicer.printConfigDef().then(({ options }) => {
   const defs = new Map(options.map((def) => [def.key, def]));
@@ -62,32 +63,22 @@ Promise.all([configDefs, optionScopes])
     (error: Error) => useApp.setState({ engine: "error", engineError: error.message }),
   );
 
-export function setTheme(theme: Theme) {
-  saveConfig({ theme });
-  useApp.setState({ theme });
-}
-
-export function setMode(mode: ViewMode) {
-  saveConfig({ mode });
-  useApp.setState({ mode });
-}
-
-export function showFieldError(fieldError: { key: string; message: string } | null) {
-  useApp.setState({ fieldError });
-}
-
 const OPEN_AS_PROJECT = 30;
 
-/**
- * Loads a 3MF with the strategy picked by `openThreeMf` or the project question.
- */
+/** Loads a 3MF with the chosen strategy (project or geometry) without reading Load behavior again. */
 export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
   if (!isThreeMfFile(file.name)) {
     await importModelFile(file);
     return;
   }
   const isCurrent = beginSessionImport();
-  useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
+  useApp.setState({
+    loadingFile: true,
+    loadError: undefined,
+    loadWarning: undefined,
+    saveError: undefined,
+    exportError: undefined,
+  });
   let pending: PlaterSession | null = null;
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -133,7 +124,9 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
         : selection && replacesProject && !geometry
           ? { ...selection, filamentProject: undefined }
           : selection,
-      ...(projectPresets ? { compatible: null, printerPanel: null, processDraft: {} } : {}),
+      ...(projectPresets
+        ? { compatible: null, printerPanel: null, processDraft: {}, printerDraft: {}, filamentDrafts: {} }
+        : {}),
       file: { kind: "single", name: file.name, bytes },
       scene,
       plater,
@@ -181,7 +174,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       if (isCurrent()) await seedNozzleCount();
     }
     if (isCurrent() && strategy === 30) {
-      useApp.setState({ projectFile: modelFileStem(file.name) });
+      useApp.setState({ projectFile: projectStem(file.name, "Untitled") });
       markProjectClean();
     }
   } catch (error) {
@@ -233,6 +226,7 @@ export async function newProject() {
     slice: { status: "idle" },
     loadError: undefined,
     saveError: undefined,
+    exportError: undefined,
     loadWarning: undefined,
     fixModelNotices: [],
     objectInfoLoad: null,
@@ -290,6 +284,8 @@ async function slicePlates(indices: number[]) {
     slice: { status: "slicing", startedAt: firstStartedAt },
     arrangeError: undefined,
     plateTicksError: undefined,
+    exportError: undefined,
+    saveError: undefined,
   });
   const opened = stlSessionOpened();
   await opened;
@@ -328,6 +324,13 @@ async function slicePlates(indices: number[]) {
       );
     try {
       let result: SliceResult;
+      const projectEdits = async () => {
+        const edits = await presetEdits();
+        return {
+          overrides: await overrideTokens(overrides),
+          ...(edits.length ? { preset_edits: edits } : {}),
+        };
+      };
       if (presetSelection) {
         result = await sliceWithPresets(file, scene, presetSelection, processDraft, plate, onStatus);
       } else if (file.kind === "stl-batch" || file.kind === "step" || file.kind === "model") {
@@ -335,7 +338,7 @@ async function slicePlates(indices: number[]) {
           allowMixTemp: currentPreferences().enableHighLowTempMixedPrinting,
         });
       } else if (plater) {
-        const tokens = await overrideTokens(overrides);
+        const scoped = await projectEdits();
         result = await plater.sliceWithProfiles(
           await presetCatalog(),
           FROM_PROJECT,
@@ -343,7 +346,7 @@ async function slicePlates(indices: number[]) {
             plate,
             seed: 0,
             placement: "none",
-            overrides: tokens,
+            ...scoped,
             render_thumbnails: true,
             allow_mix_temp: currentPreferences().enableHighLowTempMixedPrinting,
           },

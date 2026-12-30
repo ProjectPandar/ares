@@ -9,8 +9,6 @@ import init, {
   type ZipArchiveHandle,
   allPlatesStats,
   cadTriangleCount,
-  decodeConfigValuesJson,
-  encodeConfigValuesJson,
   exportPlateSlicedFile,
   filamentTypeDisplay,
   guideModels,
@@ -39,21 +37,25 @@ import init, {
 } from "./wasm/ares_wasm.js";
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
-import { freeSnapshots, handlePlaterEdit, handlePlaterMisc, sessionFor } from "./platerEdit.js";
+import { handlePlaterEdit, handlePlaterMisc, sessionFor } from "./platerEdit.js";
 import { handlePlaterFixModel } from "./platerFixModel.js";
 import { handleBrimEars } from "./workerBrimEars.js";
 import { handleModelFile } from "./modelFileWorker.js";
 import { handleLayerRangePlan } from "./layerRangesWorker.js";
-import type { WorkerRequest, WorkerResponse } from "./protocol.js";
+import { handleObjectTable } from "./objectTableWorker.js";
+import { handleConfigValues } from "./workerConfigValues.js";
+import { handlePlaterQueries } from "./workerPlaterQueries.js";
+import { sceneResult } from "./workerScene.js";
+import type { ObjectTableWorkerRequest } from "./objectTableProtocol.js";
+import type { WorkerRequest } from "./protocol.js";
+import { startWorker } from "./workerQueue.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
-import { crash, trapped } from "./workerCrash.js";
-import { errorMessage, failureOf, postResponse, reportStatus } from "./workerErrors.js";
+import { reportStatus } from "./workerErrors.js";
 import { bytesResult, exportStlResult, picturePayload } from "./workerExport.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { paintStep, paintedFacets } from "./workerPaint.js";
 import { sliceStlResult } from "./workerSlice.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
-import { sceneResult } from "./workerScene.js";
 import { handlePlaterSimplify } from "./workerSimplify.js";
 import { handleSpiralVase } from "./workerSpiralVase.js";
 import { handleProjectOption } from "./workerProjectOptions.js";
@@ -71,7 +73,6 @@ import {
   processedResult,
   replaceViewer,
 } from "./workerViewer.js";
-declare const self: DedicatedWorkerGlobalScope;
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
 const modelFiles = new Map<number, ModelFileHandle>();
@@ -88,8 +89,9 @@ function takeModelFile(handleId: number): ModelFileHandle {
 let clipboard: PlaterClipboard | undefined;
 const platerClipboard = () => (clipboard ??= new PlaterClipboard());
 let jsRunnerUrl: string | undefined;
-async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]> {
-  const measured = handleMeasure(request, sessions);
+type AnyWorkerRequest = WorkerRequest | ObjectTableWorkerRequest;
+async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable[]]> {
+  const measured = handleMeasure(request as WorkerRequest, sessions);
   if (measured) return measured;
   switch (request.kind) {
     case "init":
@@ -306,6 +308,18 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "catalogProcessNameTaken":
     case "catalogProcessDirtyOptions":
     case "catalogProcessSaveAs":
+    case "catalogPresetConfig":
+    case "catalogPresetNameTaken":
+    case "catalogPresetDirtyOptions":
+    case "catalogPresetSaveAs":
+    case "catalogPresetCheckName":
+    case "catalogPresetInfo":
+    case "catalogPresetCanDelete":
+    case "catalogDeletePreset":
+    case "catalogPresetDeletePrompt":
+    case "catalogPresetDeleteReplacement":
+    case "catalogPresetTemperatureWarning":
+    case "catalogReplaceImport":
     case "catalogPrinterModelInfo":
     case "catalogInstalledFilaments":
     case "catalogSelectCompatibleFilaments":
@@ -334,18 +348,20 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "platerCreateFromStepWithProfiles":
     case "platerProfileSettings":
       return [handlePlaterSource(request, sessions, catalogs), []];
+    case "platerTakeSnapshot":
+    case "platerLoadSnapshot":
+    case "platerDropSnapshots":
     case "platerScene":
-      return sceneResult(session(request.sessionId).scene());
     case "platerLayOnFacePlanes":
-      return [JSON.parse(session(request.sessionId).layOnFacePlanes(request.object, request.instance)), []];
     case "platerInvalidValues":
-      return [JSON.parse(session(request.sessionId).invalidValues()), []];
+    case "platerArrangeSettings":
+      return handlePlaterQueries(request, sessions);
+    case "platerPlateTicks":
+      return plateTicksResult(request, sessions, catalogs);
     case "platerBrimEars":
       return handleBrimEars(request, sessions);
     case "platerUsesPlateName":
       return [session(request.sessionId).usesPlateName(), []];
-    case "platerPlateTicks":
-      return plateTicksResult(request, sessions, catalogs);
     case "platerEdit":
       return handlePlaterEdit(request, sessions, platerClipboard);
     case "platerApplySimplifiedMesh":
@@ -362,10 +378,12 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return handleModelFile(request, sessions, modelFiles, preparedGeometry);
     case "platerPrimitiveSizeFields":
     case "platerSetPartType":
-    case "platerTakeSnapshot":
-    case "platerLoadSnapshot":
-    case "platerDropSnapshots":
-    case "platerArrangeSettings":
+      return handlePlaterMisc(request, sessions);
+    case "platerObjectTable":
+    case "platerObjectTableSidePanel":
+    case "platerObjectTableEdit":
+    case "platerObjectTablePastePlan":
+      return handleObjectTable(request, sessions);
     case "platerShownArrangeSettings":
       return handlePlaterMisc(request, sessions);
     case "platerSetInstalledVendors":
@@ -520,64 +538,21 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
           preparedGeometry.delete(id);
         }
       }
-      dropPlateViewers(request.sessionId);
-      freeSnapshots(request.sessionId);
-      sessions.get(request.sessionId)?.free();
-      sessions.delete(request.sessionId);
-      return [undefined, []];
+      return handlePlaterQueries(request, sessions);
     case "decodeConfigValues":
-      try {
-        return [JSON.parse(decodeConfigValuesJson(JSON.stringify(request.entries))), []];
-      } catch (error) {
-        throw new Error(errorMessage(error), { cause: error });
-      }
-    case "encodeConfigValues": {
-      for (const [key, value] of request.entries) {
-        if (value === undefined) throw new Error(`${key} = undefined: expected a config value`);
-      }
-      try {
-        return [JSON.parse(encodeConfigValuesJson(JSON.stringify(request.entries))), []];
-      } catch (error) {
-        throw new Error(errorMessage(error), { cause: error });
-      }
-    }
+    case "encodeConfigValues":
+      return handleConfigValues(request);
+    case "canExportToolpaths":
     case "viewRange":
     case "viewColors":
     case "prepareViewerTextures":
     case "movesSlider":
     case "movesHigher":
       return handleViewer(request);
+    case "exportToolpathsObj":
+      return handleViewer(request, (chunk) => self.postMessage({ id: request.id, chunk }, [chunk.buffer]));
     default:
       return [undefined, []];
   }
 }
-let messageQueue = Promise.resolve();
-async function processMessage(request: WorkerRequest): Promise<void> {
-  if (crash !== undefined) {
-    postResponse(self, request.id, { id: request.id, ok: false, error: crash }, []);
-    return;
-  }
-  let response: WorkerResponse;
-  let transfer: Transferable[] = [];
-  try {
-    const [value, buffers] = await handle(request);
-    response = { id: request.id, ok: true, value };
-    transfer = buffers;
-  } catch (error) {
-    if (trapped(error)) return;
-    const failure = failureOf(error);
-    response = {
-      id: request.id,
-      ok: false,
-      error: errorMessage(error),
-      ...(failure === undefined ? {} : { failure }),
-    };
-  }
-  postResponse(self, request.id, response, transfer);
-}
-self.onmessage = ({ data: request }: MessageEvent<WorkerRequest>) => {
-  // After a trap the earlier promise never settles; answer the new request directly.
-  messageQueue = crash === undefined ? messageQueue.then(() => processMessage(request)) : processMessage(request);
-};
-
-export default self;
+startWorker(handle);

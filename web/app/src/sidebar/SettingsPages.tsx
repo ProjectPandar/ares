@@ -118,6 +118,21 @@ function Row({
       const options = row.options.filter(
         ({ key }) => key in context.values && defs.has(key) && (!context.keys || context.keys.has(key)),
       );
+      if (row.custom && options.length === 0) {
+        const key = row.options[0]?.key;
+        return (
+          <div className="option-row option-line" data-testid={`line-${row.label}`} data-option={key}>
+            <span className="option-label">{row.label}</span>
+            <span className="option-line-fields">
+              {key === "imex_pre_slice_warnings" ? (
+                <input type="checkbox" disabled defaultChecked readOnly aria-label={row.label} />
+              ) : (
+                <span>{row.label}</span>
+              )}
+            </span>
+          </div>
+        );
+      }
       return (
         <div className="option-row option-line" data-testid={`line-${row.label}`}>
           <span className="option-label">{row.label}</span>
@@ -140,6 +155,7 @@ function Row({
                       rules &&
                       ((value, original) => rules.editOption(key, value, original, context.ruleEditWriter?.(key)))
                     }
+                    onWrite={context.onWrite && ((value) => context.onWrite!(key, value))}
                     supportReset={context.supportReset}
                     modelTarget={modelTarget}
                   />
@@ -181,6 +197,7 @@ function Row({
             rules &&
             ((value, original) => rules.editOption(def.key, value, original, context.ruleEditWriter?.(def.key)))
           }
+          onWrite={context.onWrite && ((value) => context.onWrite!(def.key, value))}
           supportReset={context.supportReset}
           modelTarget={modelTarget}
         />
@@ -218,12 +235,11 @@ function Group({
   const rows = group.rows.filter(
     (row) =>
       row.kind === "separator" ||
-      (!row.custom &&
-        ((lineVisible(defs, row, mode) &&
-          rowKeys(row).every((key) => filamentOptionVisible(key, values)) &&
-          !rowKeys(row).some((key) => rules?.fields[key]?.visible === false)) ||
-          (focusKey !== undefined && rowKeys(row).includes(focusKey))) &&
-        rowKeys(row).some((key) => key in context.values && (!context.keys || context.keys.has(key)))),
+      (((lineVisible(defs, row, mode) &&
+        rowKeys(row).every((key) => filamentOptionVisible(key, values)) &&
+        (row.custom || !rowKeys(row).some((key) => rules?.fields[key]?.visible === false))) ||
+        (focusKey !== undefined && rowKeys(row).includes(focusKey))) &&
+        (row.custom || rowKeys(row).some((key) => key in context.values && (!context.keys || context.keys.has(key))))),
   );
   if (!rows.some((row) => row.kind !== "separator")) return null;
   return (

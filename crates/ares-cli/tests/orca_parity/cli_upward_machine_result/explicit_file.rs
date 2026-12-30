@@ -1,7 +1,8 @@
 //! OrcaSlicer.cpp:2118–2155,2205–2275,2539–2558: explicit machine-file context.
 //! Failure modes: printer-only rejection, empty-inherits misrouting, or
 //! mistaking CLI selection/compatibility for API admission.
-use std::{fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{fs, path::Path};
 
 use ares_core::{LoadSettingsFile, UpwardMachineInput, UpwardMachineSource};
 use serde_json::{Value, json};

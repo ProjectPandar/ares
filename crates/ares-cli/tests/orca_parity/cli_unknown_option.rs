@@ -2,11 +2,11 @@
 //! diagnostic, print help to stdout, and write no report or log files.
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
 use std::{
     collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use crate::runner::{OrcaRunner, repo_root};

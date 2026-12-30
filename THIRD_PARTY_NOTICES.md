@@ -169,3 +169,32 @@ for the browser OpenSCAD worker from pinned upstream snapshots:
 - **BOSL2** (`BelfrySCAD/BOSL2` at `8158a70535ac09fd6d84235a168610f941e10217`),
   Copyright (c) 2017-2026 Revar Desmera and contributors, licensed under the
   BSD 2-Clause License (`BSD-2-Clause`).
+
+## FilamentMixer polynomial coefficient tables
+
+`crates/ares-core/src/filament_mixer/data/poly_coefficients.txt.deflate`
+compresses the 330-feature degree-4 polynomial tables generated from
+`OrcaSlicer/src/libslic3r/FilamentMixerModel.hpp:55-730` at commit
+`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`. The tables are MIT-licensed:
+
+MIT License
+
+Copyright (c) 2026 Justin Hayes
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

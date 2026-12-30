@@ -68,20 +68,61 @@ pub(crate) struct ProfileSliceOptions {
     /// `Print::set_check_multi_filaments_compatibility(!allow)` (`Print.hpp:1360`).
     #[serde(default)]
     pub(crate) allow_mix_temp: bool,
+    /// Named preset drafts applied to that preset's resolved config before slots compose.
+    #[serde(default)]
+    preset_edits: Vec<serde_json::Value>,
+    #[serde(skip)]
+    parsed_edits: Vec<ares_core::PresetEdit>,
 }
 
 impl ProfileSliceOptions {
     pub(crate) fn parse(options_json: &str) -> Result<Self, String> {
-        let options: ProfileSliceOptions = serde_json::from_str(options_json)
+        let mut options: ProfileSliceOptions = serde_json::from_str(options_json)
             .map_err(|error| format!("invalid profile slice options JSON: {error}"))?;
         if let Some(placement) = &options.placement {
             ares_core::Placement::parse(placement).map_err(|error| error.to_string())?;
         }
+        options.parsed_edits = options.parse_edits()?;
         Ok(options)
     }
 
+    fn parse_edits(&self) -> Result<Vec<ares_core::PresetEdit>, String> {
+        self.preset_edits
+            .iter()
+            .map(|entry| {
+                let kind = match entry.get("kind").and_then(|v| v.as_str()) {
+                    Some("filament") => ares_core::ProfileKind::Filament,
+                    Some("process") => ares_core::ProfileKind::Process,
+                    Some("machine") => ares_core::ProfileKind::Machine,
+                    other => return Err(format!("invalid preset edit kind: {other:?}")),
+                };
+                let name = entry
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| "preset edit name is required".to_owned())?
+                    .to_owned();
+                let overrides = entry
+                    .get("overrides")
+                    .ok_or_else(|| "preset edit overrides are required".to_owned())?;
+                let overrides =
+                    ares_core::ConfigOverrides::from_json(overrides.to_string().as_bytes())
+                        .map_err(|error| error.to_string())?;
+                Ok(ares_core::PresetEdit {
+                    kind,
+                    name,
+                    overrides,
+                })
+            })
+            .collect()
+    }
+
     pub(crate) fn overrides(&self) -> ares_core::ConfigOverrides {
-        self.overrides.clone().unwrap_or_default()
+        let base = self.overrides.clone().unwrap_or_default();
+        if self.parsed_edits.is_empty() {
+            base
+        } else {
+            base.with_preset_edits(self.parsed_edits.clone())
+        }
     }
 
     pub(crate) fn placement(&self) -> ares_core::Placement {

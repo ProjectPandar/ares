@@ -78,6 +78,14 @@ const openPlateSettings = async (page: Page, id = 1) => {
 };
 const okPlate = (page: Page) => settingsDialog(page).getByRole("button", { name: "OK", exact: true }).click();
 
+/** The process page asks the same question for the global spiral mode (ConfigManipulation.cpp:470-508); Yes keeps it on. */
+async function acceptGlobalSpiral(page: Page) {
+  const question = page.getByTestId("config-rules-dialog");
+  await expect(question).toContainText(NOTICE);
+  await question.getByRole("button", { name: "Yes", exact: true }).click();
+  await expect(question).toHaveCount(0);
+}
+
 async function saveProject(page: Page, path: string) {
   await downloadProjectFile(page, path);
   return strFromU8(unzipSync(readFileSync(path))["Metadata/model_settings.config"]);
@@ -129,6 +137,7 @@ test("effective global spiral mode returns early without a question", async ({ p
   const path = `${artifacts}global-spiral.3mf`;
   writeFileSync(path, zipSync(entries));
   await open(page, path);
+  await acceptGlobalSpiral(page);
   await openPlateSettings(page);
   await expect(spiral(page)).toHaveValue("Same as Global");
   await spiral(page).selectOption("Enable");
@@ -155,8 +164,10 @@ async function setGlobalSpiral(page: Page, enabled: boolean) {
   await page.getByRole("tab", { name: "Others" }).click();
   const checkbox = page.getByRole("checkbox", { name: "spiral_mode", exact: true });
   await expect(checkbox).toBeVisible();
-  if (enabled) await checkbox.check();
-  else await checkbox.uncheck();
+  if (enabled) {
+    await checkbox.check();
+    await acceptGlobalSpiral(page);
+  } else await checkbox.uncheck();
 }
 
 test("the plate question uses the edited global spiral mode", async ({ page }) => {
@@ -174,6 +185,7 @@ test("the plate question uses the edited global spiral mode", async ({ page }) =
   await settingsDialog(page).getByRole("button", { name: "Cancel", exact: true }).click();
 
   await open(page, await withGlobalSpiral(project({}, INCOMPATIBLE, false), "1"));
+  await acceptGlobalSpiral(page);
   await setGlobalSpiral(page, false);
   await openPlateSettings(page);
   await expect(spiral(page)).toHaveValue("Same as Global");

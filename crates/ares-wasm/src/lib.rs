@@ -24,6 +24,7 @@ mod scene;
 mod search;
 mod simplify;
 mod status;
+mod toolpaths_obj;
 mod warnings;
 mod zip_archive;
 

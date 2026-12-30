@@ -72,6 +72,11 @@ pub use gcode_thumbnails::{
 pub use generation::{GenerationMetadata, ORCA_SLICER_COMPATIBILITY_VERSION};
 pub use model::{Model, Point3, Triangle, ZBounds};
 pub use options::bed_exclusion;
+pub use options::object_table::categories::{
+    SimpleSettingData, all_visible_options, object_category_settings, object_table_key,
+    part_category_settings, part_table_key, visible_options,
+};
+pub use options::object_table::{ObjectTableColumn, ObjectTableColumnType};
 pub use options::registry::{
     OptionDefinition, OptionGuiType, OptionMetadata, OptionMode, OptionValueKind,
     extruder_option_keys, extruder_retract_keys, filament_option_keys,
@@ -93,23 +98,24 @@ pub use options::{
     NullableNozzleTypes, NullablePrinterTechnologies, ObjectOptionOverrides, ObjectOptions,
     OrcaBool, OrcaBools, OrcaFloat, OrcaFloatOrPercents, OrcaFloats, OrcaInt, OrcaInts,
     OrcaPercents, OrcaString, OrcaStrings, OrcaUInt, Percent, Point2d, Point2dGroups, Point2dList,
-    PowerLossRecoveryMode, PresetMetadata, PrintHostType, PrinterExtruderMultipleFilamentUpdate,
-    PrinterExtruderUpdate, PrinterGCodeSourceOptions, PrinterModel, PrinterNotes, PrinterOptions,
-    PrinterRemainingOptions, PrinterStructure, PrinterTechnologies, PrinterTechnology,
-    ProcessBrimType, ProcessCounterboreHoleBridging, ProcessDraftShield,
-    ProcessEnsureVerticalShellThickness, ProcessExtraBridgeLayer, ProcessFuzzySkinMode,
-    ProcessFuzzySkinType, ProcessGCodeSourceOptions, ProcessGapFillTarget, ProcessInfillPattern,
-    ProcessInternalBridgeFilter, ProcessIroningType, ProcessNoiseType, ProcessObjectSourceOptions,
-    ProcessOptions, ProcessPerimeterGenerator, ProcessPrintOrder, ProcessPrintSequence,
-    ProcessPrintSourceOptions, ProcessRegionSourceOptions, ProcessSeamPosition,
-    ProcessSeamScarfType, ProcessSkirtType, ProcessSlicingMode, ProcessSupportBasePattern,
-    ProcessSupportInterfacePattern, ProcessSupportStyle, ProcessSupportType, ProcessTimelapseType,
-    ProcessTopSurfaceExpansionDirection, ProcessWallDirection, ProcessWallSequence,
-    ProcessWipeTowerWallType, ProjectBedType, ProjectFilamentMapMode, ProjectGCodeSourceOptions,
-    ProjectPresetSourceOptions, ProjectPrimeVolumeMode, ProjectPrintSourceOptions,
-    ProjectRuntimeOptions, ProjectSettings, RammingParameters, RawOverhangFanThreshold,
-    RegionOptionOverrides, RegionOptions, RetractLiftEnforce, RetractLiftEnforces, SliceOptions,
-    SpaceTuple, ThumbnailDefinitions, VariantStride, WipeTowerType, ZHopType, ZHopTypes,
+    PowerLossRecoveryMode, PresetEdit, PresetMetadata, PrintHostType,
+    PrinterExtruderMultipleFilamentUpdate, PrinterExtruderUpdate, PrinterGCodeSourceOptions,
+    PrinterModel, PrinterNotes, PrinterOptions, PrinterRemainingOptions, PrinterStructure,
+    PrinterTechnologies, PrinterTechnology, ProcessBrimType, ProcessCounterboreHoleBridging,
+    ProcessDraftShield, ProcessEnsureVerticalShellThickness, ProcessExtraBridgeLayer,
+    ProcessFuzzySkinMode, ProcessFuzzySkinType, ProcessGCodeSourceOptions, ProcessGapFillTarget,
+    ProcessInfillPattern, ProcessInternalBridgeFilter, ProcessIroningType, ProcessNoiseType,
+    ProcessObjectSourceOptions, ProcessOptions, ProcessPerimeterGenerator, ProcessPrintOrder,
+    ProcessPrintSequence, ProcessPrintSourceOptions, ProcessRegionSourceOptions,
+    ProcessSeamPosition, ProcessSeamScarfType, ProcessSkirtType, ProcessSlicingMode,
+    ProcessSupportBasePattern, ProcessSupportInterfacePattern, ProcessSupportStyle,
+    ProcessSupportType, ProcessTimelapseType, ProcessTopSurfaceExpansionDirection,
+    ProcessWallDirection, ProcessWallSequence, ProcessWipeTowerWallType, ProjectBedType,
+    ProjectFilamentMapMode, ProjectGCodeSourceOptions, ProjectPresetSourceOptions,
+    ProjectPrimeVolumeMode, ProjectPrintSourceOptions, ProjectRuntimeOptions, ProjectSettings,
+    RammingParameters, RawOverhangFanThreshold, RegionOptionOverrides, RegionOptions,
+    RetractLiftEnforce, RetractLiftEnforces, SliceOptions, SpaceTuple, ThumbnailDefinitions,
+    VariantStride, WipeTowerType, ZHopType, ZHopTypes,
 };
 pub use options::{
     BeltRotationAxis, FanDirection, FilamentPresetSourceOptions, ImexVizTheme,
@@ -131,6 +137,11 @@ pub use plater::{
     FlushData, FlushNozzle, FlushingVolumes, InstanceFrame, LayOnFacePlane, LayerHeightProfileEdit,
     LayerSequence, LayerSliderMode, NozzleCountDialog, NozzleCountPrinter, NozzleCountRow,
     NozzleCountState, ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection, ObjectOrder,
+    ObjectTableCell, ObjectTableColumnDef, ObjectTableOptionEdit, ObjectTableOutcome,
+    ObjectTablePasteCell, ObjectTablePasteInput, ObjectTablePastePlan, ObjectTableRequest,
+    ObjectTableRow, ObjectTableRowRef, ObjectTableRowType, ObjectTableSideCategory,
+    ObjectTableSideOption, ObjectTableSidePanel, ObjectTableSnapshot, ObjectTableSort,
+    ObjectTableSortColumn, ObjectTableValue, PASTE_MULTI_CELL_WARNING, PASTE_SAME_COLUMN_WARNING,
     PaintBrushPress, PaintSample, PaintStep, PaintTool, PaintedFacets, PartType,
     PlateFilamentGrouping, PlateGrouping, PlateSequences, PlateSpiralMode, PlateSpiralModeChoice,
     PlaterEdits, PlaterPlate, PlaterSession, PlaterSlice, PlaterSnapshot, PositionEdit,
@@ -199,12 +210,20 @@ pub use profiles::{
     validate_stl_export_presets, validate_with_profiles,
 };
 pub use profiles::{LoadedPresetSources, PresetVendorMiss, ProjectPresetLookup};
-pub use profiles::{NativeRefreshFile, NativeRefreshPresets, slice_with_load_settings_and_refresh};
 pub use profiles::{
-    PresetCollectionState, PresetConfig, PresetOutcome, PresetRecord, PresetSelection,
-    add_process_columns_for_new_tools, load_preset_bundle, process_config, process_dirty_options,
-    process_save_as,
+    NO_TRANSFER_VARIANT_MESSAGE, PROJECT_UNSAVED_QUESTION, PresetChangeRow, PresetCollectionState,
+    PresetConfig, PresetDeletePrompt, PresetInfo, PresetNameCheck, PresetNameContext,
+    PresetNameStatus, PresetOutcome, PresetRecord, PresetRef, PresetSaveOptions, PresetSelection,
+    PresetTransfer, ProjectPresetPrompt, SAVE_PRESET_CHOICE_KEY, SAVE_PROJECT_CHOICE_KEY,
+    TransferTarget, UnsavedAction, UnsavedLeave, load_preset_bundle, preset_can_delete,
+    preset_change_rows, preset_check_name, preset_config, preset_delete_prompt,
+    preset_dirty_options, preset_dirty_options_deep, preset_dirty_options_with_count, preset_info,
+    preset_keep_config, preset_name_taken, preset_save_as, preset_save_as_with_options,
+    preset_saved_config, preset_temperature_warning, preset_transfer, process_config,
+    process_dirty_options, process_save_as, process_save_as_with_options, project_preset_prompt,
+    remembered_preset_action, save_needs_name_dialog, unsaved_header,
 };
+pub use profiles::{NativeRefreshFile, NativeRefreshPresets, slice_with_load_settings_and_refresh};
 pub use profiles::{
     slice_cli_with_profiles_validated, slice_with_profiles_processed_validated,
     slice_with_profiles_processed_validated_with_custom_gcodes, slice_with_profiles_validated,
@@ -213,11 +232,11 @@ pub use project::BrimPoint;
 pub use project::is_bbl_family_3mf_input;
 pub use project::pretty_json_with_nlohmann_floats;
 pub use project::{
-    AmfLoadError, AssembleExportRequest, CliAssembleExportRequest, CliModel, CliModelLoad,
-    CliSavedSlicedProject, CliTransformTarget, CliUnsliced3mf, ConfigSubstitution, CustomGCodeInfo,
-    CustomGCodeMode, ImportedStl, LayerConfigRange, LayerRangeBoundSide, LoadStrategy,
-    LoadedModelFile, MeshHealth, ModelFileDecisions, ModelFileFormat, ModelFileInfo, ModelUnitHint,
-    ModelUnitScale, PaintChannel, PlateMetadata, Point3d, PreciseSeamType, Project,
+    AmfLoadError, AssembleArchiveAssets, AssembleExportRequest, CliAssembleExportRequest, CliModel,
+    CliModelLoad, CliSavedSlicedProject, CliTransformTarget, CliUnsliced3mf, ConfigSubstitution,
+    CustomGCodeInfo, CustomGCodeMode, ImportedStl, LayerConfigRange, LayerRangeBoundSide,
+    LoadStrategy, LoadedModelFile, MeshHealth, ModelFileDecisions, ModelFileFormat, ModelFileInfo,
+    ModelUnitHint, ModelUnitScale, PaintChannel, PlateMetadata, Point3d, PreciseSeamType, Project,
     ProjectInstance, ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType,
     SavedPrinterIdentity, SavedSlicedReplacement, SavedStlExportOptions, SettingsArrange,
     StlArrangeOptions, StlExport, StlUnit, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo,
@@ -235,10 +254,10 @@ pub use project::{
     export_stls_arranged_cli_with_source_paths, export_stls_arranged_from_imported,
     export_stls_with_presets, export_stls_with_source_paths, finish_model_file, import_three_mf,
     is_saved_project_input, leaf_name, load_project, pad_wipe_tower_positions, paint_summary,
-    paint_summary_json, parse_layer_range_bound, print_object_id, project_config_substitutions,
-    read_model_file, read_model_file_geometry, read_step_geometry, read_three_mf_geometry,
-    replace_invalid_utf8, saved_project_is_bbl_family, saved_project_is_empty, uses_model_file,
-    validate_project_version, validate_stl_preset_stages,
+    paint_summary_json, parse_layer_range_bound, print_object_id, print_object_id_for_project,
+    project_config_substitutions, read_model_file, read_model_file_geometry, read_step_geometry,
+    read_three_mf_geometry, replace_invalid_utf8, saved_project_is_bbl_family,
+    saved_project_is_empty, uses_model_file, validate_project_version, validate_stl_preset_stages,
 };
 pub use project::{ArchiveBrowseEntry, ZipArchiveReader};
 pub use project_slice::{
@@ -265,8 +284,8 @@ pub use slice_error::{
     PresetOptionFailure, PrintValidationKind, SliceError, ValidationData,
 };
 pub use slicer_context::{
-    CancelToken, CliArrangeMode, CliSavedProjectTransform, GCodeDiagnostic, SliceDataFallback,
-    SlicerContext, SlicingStatus, TreeSupportDiagnostic,
+    CancelToken, CliArrangeMode, CliSavedProjectTransform, GCodeDiagnostic, SavedProjectDiagnostic,
+    SliceDataFallback, SlicerContext, SlicingStatus, TreeSupportDiagnostic,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

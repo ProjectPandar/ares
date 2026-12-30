@@ -100,8 +100,10 @@ if ! command -v setarch >/dev/null 2>&1; then
     exit 127
 fi
 
+source "$(dirname "$0")/orca-backup-guard.sh"
+
 # setarch itself must load system libraries, so it runs with LD_LIBRARY_PATH
 # stripped; the inner env restores the AppImage path for orca-slicer only.
 exec env -u LD_LIBRARY_PATH taskset -c "$ORCA_REPLAY_CPU" setarch -R \
-    env LD_LIBRARY_PATH="$native_library_path" LC_ALL=C APPDIR="$APPDIR" \
+    env LD_LIBRARY_PATH="$native_library_path" LD_PRELOAD="$backup_guard" LC_ALL=C APPDIR="$APPDIR" \
     "$APPDIR/bin/orca-slicer" "$@"

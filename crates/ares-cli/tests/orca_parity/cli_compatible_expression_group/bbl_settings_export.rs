@@ -12,6 +12,9 @@ use super::{OrcaRunner, Stage, run_installed_pair, stage_installed_cli, stages};
 #[path = "bbl_malformed_settings.rs"]
 mod malformed;
 
+#[path = "malformed_support.rs"]
+mod malformed_support;
+
 const CUBE: &[u8] = include_bytes!("../../../../../tests/parity/cube10.stl");
 const MACHINE_PROCESS: &str = "machine.json;process.json";
 const REPEATED_PLA: &str = "pla.json;pla.json";

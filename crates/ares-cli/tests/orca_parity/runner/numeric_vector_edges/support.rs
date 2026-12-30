@@ -1,4 +1,5 @@
-use std::{fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{fs, path::Path};
 
 use serde_json::Value;
 
@@ -15,6 +16,7 @@ pub(super) const FIXTURE1: &str = "tests/parity/interface-shells/two-region-pris
 pub(super) const FIXTURE2: &str = "tests/parity/bbl-type1-tower/two-categories.3mf";
 pub(super) const SENTINEL: &str =
     "has an integer element equal to the nil sentinel; Native aborts serializing (Serializing NaN)";
+pub(super) const EXPORT_FAILED: &str = "Project export to out/x.3mf failed";
 pub(super) const EMPTY: &str =
     "has an empty numeric element; Native reads an uninitialized value (undefined behaviour)";
 

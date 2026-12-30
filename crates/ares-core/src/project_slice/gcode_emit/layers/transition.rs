@@ -130,6 +130,7 @@ fn restart_object(
             state.total_layer_count,
             state.writer_temperatures,
             state.initial_filaments.non_support(),
+            state.filament_map_layers,
         ),
     )?;
     motion::refresh_writer_state(&mut config, state);
@@ -203,7 +204,7 @@ fn restart_object(
                 multiple_extruders.then_some(initial_extruder),
             );
         } else {
-            for &tool in state.extruders.ids() {
+            for tool in state.extruders.ids().to_vec() {
                 let fi =
                     motion::tool_selection::active_filament_config_index(state, traversal, tool);
                 let temperature = ooze_adjusted(

@@ -1,6 +1,7 @@
 #![cfg(target_os = "linux")]
 
-use std::{fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{fs, path::Path};
 
 use serde_json::{Value, json};
 
@@ -156,7 +157,6 @@ fn run(bin: &Path, root: &Path, engine: &str, args: &[&str]) -> Artifacts {
     let appdir = crate::orca_job_appdir::job_appdir(work.join("app"));
     let result = Command::new(bin)
         .current_dir(&cwd)
-        .env("TMPDIR", tmp)
         .env("ORCA_250_JOB_APPDIR", &appdir)
         .env("ORCA_JOB_APPDIR", &appdir)
         .args(args)

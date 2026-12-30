@@ -1,5 +1,5 @@
 import type { NozzleCountDialog, NozzleCountOperation, NozzleCountState, NozzleVolumeType } from "./nozzleCount.js";
-import { PlaterObjectConfigMethods } from "./platerObjectConfig.js";
+import { PlaterObjectTableMethods } from "./platerObjectTable.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PlaterSession } from "./platerSession.js";
 import type { OptionMap } from "./types.js";
@@ -8,7 +8,7 @@ import type { OptionMap } from "./types.js";
  * A plater session's sidebar nozzle count, the edited printer's `extruder_nozzle_stats`
  * (Widgets/MultiNozzleSync.cpp). `volumeTypes` is each extruder's current `nozzle_volume_type`.
  */
-export class PlaterNozzleCountMethods extends PlaterObjectConfigMethods {
+export class PlaterNozzleCountMethods extends PlaterObjectTableMethods {
   protected constructor(...args: ConstructorParameters<typeof PlaterSessionHandle>) {
     super(...args);
   }
@@ -54,11 +54,16 @@ export class PlaterNozzleCountMethods extends PlaterObjectConfigMethods {
   }
 
   /** The count carry-over after `extruder`'s flow switched to its entry of `volumeTypes` (Tab.cpp:8678-8690). */
-  async switchNozzleVolume(extruder: number, volumeTypes: readonly string[]): Promise<NozzleCountState> {
+  async switchNozzleVolume(
+    extruder: number,
+    volumeTypes: readonly string[],
+    recalculate: boolean,
+  ): Promise<NozzleCountState> {
     return (await this.#nozzleCount({
       op: "switch",
       extruder,
       volumeTypes: JSON.stringify(volumeTypes),
+      recalculate,
     })) as NozzleCountState;
   }
 

@@ -1,7 +1,7 @@
+use crate::runner::native_command::Command;
 use std::{
     fs::{self, File},
     path::PathBuf,
-    process::Command,
 };
 
 use ares_core::{
@@ -102,6 +102,9 @@ async fn compare_slice(case: &str) {
     assert!(status.success(), "Native slicing failed: {status}");
     let expected = fs::read(output.join("plate_1.gcode")).unwrap();
     let mut plate = SlicedPlate::default();
+    // The data folder of the original holds no preset bundle (OrcaSlicer.cpp:3374-3380).
+    let mut overrides = ConfigOverrides::default();
+    overrides.set_preset_bundle_error(Some("no preset bundle".to_owned()));
     let actual = slice_with_load_settings(
         &input,
         LoadSettingsSliceRequest {
@@ -128,7 +131,7 @@ async fn compare_slice(case: &str) {
                 source_identity: None,
             }],
             plate: None,
-            overrides: &ConfigOverrides::default(),
+            overrides: &overrides,
             placement: Placement::None,
             sliced_plate: &mut plate,
         },

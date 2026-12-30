@@ -52,29 +52,19 @@ pub(in crate::profiles) struct PrinterRule<'a> {
 }
 
 /// `Preset.cpp:920-952` (v2.5.5): the compatible-printer list or condition rule, shared by
-/// catalog filtering and project preset loading.
+/// catalog filtering and project preset loading. An error in the condition is for the caller,
+/// for whom the preset stays compatible.
 pub(in crate::profiles) fn printer_rule_matches(
-    (diagnostic_kind, condition): (&'static str, &str),
+    condition: &str,
     compatible_printers: Option<&[String]>,
     printer: &PrinterRule<'_>,
     candidate_is_default: bool,
-    diagnostics: &mut Vec<CompatibilityDiagnostic>,
-) -> bool {
+) -> Result<bool, String> {
     let has_list = compatible_printers.is_some_and(|values| !values.is_empty());
     if !has_list && !condition.is_empty() {
-        return match evaluate(condition, printer.config, &mut 0) {
-            Ok(value) => value.as_bool(),
-            Err(message) => {
-                diagnostics.push(CompatibilityDiagnostic {
-                    kind: diagnostic_kind,
-                    name: printer.name.to_owned(),
-                    message,
-                });
-                true
-            }
-        };
+        return evaluate(condition, printer.config, &mut 0).map(|value| value.as_bool());
     }
-    candidate_is_default
+    Ok(candidate_is_default
         || printer.name.is_empty()
         || !has_list
         || compatible_printers.is_some_and(|values| {
@@ -83,7 +73,7 @@ pub(in crate::profiles) fn printer_rule_matches(
                     && printer
                         .inherits
                         .is_some_and(|parent| values.iter().any(|value| value == parent)))
-        })
+        }))
 }
 
 pub(in crate::profiles) fn raw_expression_config(
@@ -238,14 +228,11 @@ pub(super) fn compatible_with_printer(
         }
     }
     printer_rule_matches(
-        (
-            kind_name(candidate.kind),
-            candidate
-                .compatible
-                .compatible_printers_condition
-                .as_deref()
-                .unwrap_or_default(),
-        ),
+        candidate
+            .compatible
+            .compatible_printers_condition
+            .as_deref()
+            .unwrap_or_default(),
         candidate.compatible.compatible_printers.as_deref(),
         &PrinterRule {
             name: &printer.name,
@@ -254,8 +241,15 @@ pub(super) fn compatible_with_printer(
             config: &printer.config,
         },
         false,
-        diagnostics,
     )
+    .unwrap_or_else(|message| {
+        diagnostics.push(CompatibilityDiagnostic {
+            kind: kind_name(candidate.kind),
+            name: candidate.name.clone(),
+            message,
+        });
+        true
+    })
 }
 
 /// `Preset.cpp:771-792` `is_compatible_with_print`; skipped without an active

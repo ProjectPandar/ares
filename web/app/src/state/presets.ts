@@ -59,7 +59,7 @@ async function restoreSession() {
   for (const { key, file } of stored) {
     try {
       const parsed = await slicer.parsePresetBundle(file.bytes, file.filename);
-      addImportFiles([{ input: file.bytes, filename: file.filename }]);
+      addImportFiles([{ input: file.bytes, filename: file.filename, parsed, key }]);
       useApp.setState(({ presetImports }) => ({ presetImports: [...presetImports, parsed] }));
     } catch {
       await deleteImport(key);
@@ -98,7 +98,11 @@ function filtered({ printer, process }: PresetSelection) {
  * preset (PresetBundle.cpp:8650-8673), then the slots padded to the printer's minimum
  * (update_multi_material_filament_presets, 8611-8617). `project` replaces the selection's palette and flush data.
  */
-export async function updateCompatible(project?: Partial<FilamentSlotState>, stillSelected = () => true) {
+export async function updateCompatible(
+  project?: Partial<FilamentSlotState>,
+  stillSelected = () => true,
+  mode: "always" | "never" = "always",
+) {
   const selection = useApp.getState().presetSelection;
   if (!selection) {
     useApp.setState({ compatible: null });
@@ -130,6 +134,12 @@ export async function updateCompatible(project?: Partial<FilamentSlotState>, sti
         ];
       }),
     );
+    if (mode === "never") {
+      if (stillSelected() && filtered(selection)) {
+        useApp.setState({ compatible: { status: "done", presets, filamentInfo } });
+      }
+      return;
+    }
     const { scene, installedFilaments } = useApp.getState();
     const selected = await catalog.selectCompatibleFilaments(
       selection.printer,
@@ -168,9 +178,16 @@ export async function importPresetFiles(files: File[]) {
     const parsed = await Promise.all(files.map((file, index) => slicer.parsePresetBundle(inputs[index], file.name)));
     const collision = collidingSavedProcess(parsed);
     if (collision !== undefined) throw new Error(`Import conflicts with saved Process preset "${collision}".`);
-    addImportFiles(files.map((file, index) => ({ input: inputs[index], filename: file.name })));
+    const keys = await saveImports(files.map((file, index) => ({ filename: file.name, bytes: inputs[index] })));
+    addImportFiles(
+      files.map((file, index) => ({
+        input: inputs[index],
+        filename: file.name,
+        parsed: parsed[index],
+        key: keys[index],
+      })),
+    );
     useApp.setState(({ presetImports }) => ({ presetImports: [...presetImports, ...parsed], loadError: undefined }));
-    await saveImports(files.map((file, index) => ({ filename: file.name, bytes: inputs[index] })));
   } catch (error) {
     useApp.setState({ loadError: (error as Error).message });
     return;
@@ -191,6 +208,15 @@ export function selectPrinter(printer: string | null, stored?: PrinterSettings, 
   return requestPrinterSelection(() => printer, stored, chosen);
 }
 
+/** `Tab::select_preset("", true)` after deleting the selected printer; no combo flush recalculation. */
+export function selectPrinterAfterDelete(printer: string | null) {
+  return requestPrinterSelection(() => printer, undefined, false, false);
+}
+
+async function printerBaseName(printer: string): Promise<string> {
+  return (await (await presetCatalog()).presetInfo("machine", printer).catch(() => null))?.base ?? printer;
+}
+
 /**
  * `chosen`: the plater combo chose the printer (Plater::priv::on_select_preset), which recalculates every slot's
  * flushing volumes when the printer changes (Plater.cpp:13035-13036); loading the selections does not.
@@ -199,6 +225,7 @@ async function requestPrinterSelection(
   resolve: () => string | null | Promise<string>,
   stored?: PrinterSettings,
   chosen = false,
+  prompt = true,
 ) {
   const request = ++printerSelectionRequest;
   // Show filtering in the selection event without replacing the previous compatibility result. A pending filament
@@ -240,7 +267,7 @@ async function requestPrinterSelection(
       printer && remembered
         ? ((await (await presetCatalog()).compatiblePrint(printer, remembered.process).catch(() => null)) ?? undefined)
         : undefined;
-    if (!stillChoosing() || !(await mayReplaceProcess(process)) || !stillChoosing()) return;
+    if (!stillChoosing() || (prompt && !(await mayReplaceProcess(process))) || !stillChoosing()) return;
 
     acceptedPrinterSelection = request;
     // A later choice can be cancelled without replacing the accepted selection.
@@ -278,6 +305,7 @@ async function applyPrinterSelection(
     presetSelection: printer && remembered ? { printer, process, filaments: remembered.filaments } : null,
     compatible: printer && remembered ? { status: "filtering" } : null,
     ...(presetSelection?.process === process ? {} : { processDraft: {} }),
+    ...(presetSelection?.printer === printer ? {} : { printerDraft: {} }),
     ...invalidatedSlices(slice),
   }));
   // Keep filtering visible until the selected printer has its effective plate type.
@@ -285,11 +313,14 @@ async function applyPrinterSelection(
   const { presetSelection: selection, printerPanel } = useApp.getState();
   if (!stillSelected()) return;
   if (selection) {
+    const base = await printerBaseName(selection.printer);
+    if (!stillSelected()) return;
     useApp.setState({
       presetSelection: {
         ...selection,
+        printerBase: base,
         bedType: printerBedType(bedType),
-        ...selectionExtruders(selection.printer, printerPanel),
+        ...selectionExtruders(selection.printer, printerPanel, base),
       },
     });
   }
@@ -339,16 +370,31 @@ export async function selectProcess(process: string) {
   await activateProcess(process);
 }
 
-async function activateProcess(process: string, remember = true) {
+async function activateProcess(process: string, remember = true, mode: "always" | "never" = "always") {
   await filamentPicksCommitted();
   const { presetSelection, slice } = useApp.getState();
   if (!presetSelection) return;
-  useApp.setState({ presetSelection: { ...presetSelection, process }, processDraft: {}, ...invalidatedSlices(slice) });
-  await updateCompatible();
+  useApp.setState({
+    presetSelection: { ...presetSelection, process },
+    processDraft: {},
+    ...invalidatedSlices(slice),
+  });
+  await updateCompatible(undefined, () => true, mode);
   if (remember && useApp.getState().presetSelection?.process === process) saveSelection();
 }
 
-export async function saveProcessAs(source: string, name: string) {
+export async function saveProcessAs(
+  source: string,
+  name: string,
+  options: {
+    overwrite?: boolean;
+    detach?: boolean;
+    save_to_project?: boolean;
+    active_printer?: string;
+    active_process?: string;
+    installed_filaments?: string[];
+  } = {},
+) {
   const { presetSelection, processDraft, vendors } = useApp.getState();
   const current = () => {
     const state = useApp.getState();
@@ -360,12 +406,20 @@ export async function saveProcessAs(source: string, name: string) {
       state.processDraft === processDraft
     );
   };
-  await publishProcess(source, name, await overrideTokens(processDraft), () => {
-    if (!current()) throw new Error("The process selection or edits changed. Try again.");
-    saveSelection({ ...useApp.getState().presetSelection!, process: name });
-  });
-  if (current()) await activateProcess(name, false);
+  await publishProcess(
+    source,
+    name,
+    await overrideTokens(processDraft),
+    () => {
+      if (!current()) throw new Error("The process selection or edits changed. Try again.");
+      saveSelection({ ...useApp.getState().presetSelection!, process: name });
+    },
+    options,
+  );
+  if (current()) await activateProcess(name, false, "never");
 }
+
+export { deleteFilamentPreset, saveFilamentPreset } from "./filamentPresetActions";
 
 let filamentPicks: Promise<void> = Promise.resolve();
 
@@ -408,7 +462,7 @@ async function commitFilamentPick(slot: number, filament: string) {
   picked[slot] = filament;
   const committed = { ...current, filaments: picked, filamentProject: project };
   const recorded = recalculate && !failure ? recordRecalculation(slot + 1) : undefined;
-  useApp.setState({ presetSelection: committed });
+  useApp.setState({ presetSelection: committed, filamentDrafts: {} });
   saveSelection(committed);
   if (failure) throw failure;
   await recorded;

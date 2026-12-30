@@ -16,8 +16,40 @@ pub(super) fn full_fff_config(
     printer: &PresetCollectionState,
     filaments: &[PresetCollectionState],
 ) -> Result<(), SliceError> {
-    for state in [process, printer] {
-        for (key, value) in state.edited.config.0.entries() {
+    let presets = filament_presets(filaments);
+    apply_preset_values(result, &process.edited, &printer.edited, &presets.to_vec())?;
+    groups(process, printer, filaments)?.apply(result);
+    // PresetBundle.cpp:6121-6123: selected preset names are written once at the end.
+    result.insert(
+        "print_settings_id".to_owned(),
+        RawConfigValue::Text(process.selected.name.clone()),
+    );
+    result.insert(
+        "printer_settings_id".to_owned(),
+        RawConfigValue::Text(printer.selected.name.clone()),
+    );
+    result.insert_strings(
+        "filament_settings_id",
+        &filaments
+            .iter()
+            .map(|state| state.selected.name.clone())
+            .collect::<Vec<_>>(),
+    );
+    // PresetBundle.cpp:5799-5818: clamp GUI selector values to the slot count.
+    crate::options::clamp_raw_filament_selectors(result, presets.len());
+    Ok(())
+}
+
+/// full_fff_config's preset values: process/printer options and the joined filament vectors
+/// (`PresetBundle.cpp:5536-5774`). The groups and names are written by the callers.
+pub(super) fn apply_preset_values(
+    result: &mut ProjectSettingsRaw,
+    process: &PresetRecord,
+    printer: &PresetRecord,
+    filaments: &[&PresetRecord],
+) -> Result<(), SliceError> {
+    for preset in [process, printer] {
+        for (key, value) in preset.config.0.entries() {
             if matches!(
                 key.as_str(),
                 "inherits"
@@ -34,12 +66,7 @@ pub(super) fn full_fff_config(
             result.insert(key.clone(), value.clone());
         }
     }
-    let presets = filament_presets(filaments);
-    compose_filaments(result, &presets)?;
-    groups(process, printer, filaments, &presets)?.apply(result);
-    // PresetBundle.cpp:5799-5818: clamp GUI selector values to the slot count.
-    crate::options::clamp_raw_filament_selectors(result, presets.len());
-    Ok(())
+    compose_filaments(result, filaments)
 }
 
 /// The groups of the selected states (PresetBundle.cpp:5571-5595, 5628-5712, 5778-5788).
@@ -47,7 +74,6 @@ fn groups(
     process: &PresetCollectionState,
     printer: &PresetCollectionState,
     filaments: &[PresetCollectionState],
-    presets: &[&PresetRecord],
 ) -> Result<FullFffGroups, SliceError> {
     let selected = |state: &PresetCollectionState| {
         let parent = selected_parent(&state.selected, &state.edited, &state.records, |name| {
@@ -55,18 +81,18 @@ fn groups(
         });
         dirty_options(parent.map(|parent| &parent.config), &state.edited.config)
     };
-    let first = &filaments[0];
     let filament_groups = if let [only] = filaments {
         vec![Selected {
             preset: &only.edited,
             different: selected(only)?,
         }]
     } else {
-        presets
+        filaments
             .iter()
-            .map(|preset| {
-                let parent = filament_parent(preset, &first.selected, |name| {
-                    first.records.iter().find(|record| record.name == name)
+            .map(|state| {
+                let preset = &state.edited;
+                let parent = filament_parent(preset, &state.selected, |name| {
+                    state.records.iter().find(|record| record.name == name)
                 });
                 Ok(Selected {
                     preset,
@@ -90,21 +116,7 @@ fn groups(
 
 /// Each filament as find_preset(name, true) returns it: the edited copy for the selected preset.
 fn filament_presets(states: &[PresetCollectionState]) -> Vec<&PresetRecord> {
-    let selected = &states[0];
-    states
-        .iter()
-        .map(|state| {
-            if state.selected.name == selected.selected.name {
-                &selected.edited
-            } else {
-                selected
-                    .records
-                    .iter()
-                    .find(|record| record.name == state.selected.name)
-                    .expect("loaded filament preset")
-            }
-        })
-        .collect()
+    states.iter().map(|state| &state.edited).collect()
 }
 
 // PresetBundle::full_fff_config(false) (PresetBundle.cpp:5621-5774), the project config the
@@ -137,7 +149,9 @@ fn compose_filaments(
             continue;
         }
         let value = match value {
-            RawConfigValue::List(_) if super::project_refresh::filament_dev::dev_key(key) => {
+            RawConfigValue::List(_)
+                if presets.len() > 1 && super::project_refresh::filament_dev::dev_key(key) =>
+            {
                 let mut joined = Vec::new();
                 for preset in presets {
                     joined.extend(super::project_refresh::filament_dev::filled_list(
@@ -174,8 +188,11 @@ fn compose_filaments(
             .map(|preset| preset.filament_id.clone())
             .collect::<Vec<_>>(),
     );
-    let raw_presets: Vec<&ProjectSettingsRaw> =
-        presets.iter().map(|preset| &preset.config.0).collect();
-    super::project_refresh::filament_dev::store_counts(result, &raw_presets)?;
+    // PresetBundle.cpp:5973-6000, 6076: a single filament is applied as it is, without counts.
+    if presets.len() > 1 {
+        let raw_presets: Vec<&ProjectSettingsRaw> =
+            presets.iter().map(|preset| &preset.config.0).collect();
+        super::project_refresh::filament_dev::store_counts(result, &raw_presets)?;
+    }
     Ok(())
 }

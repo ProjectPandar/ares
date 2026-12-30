@@ -114,6 +114,8 @@ export type ModelFile =
 
 export interface PresetSelection {
   printer: string;
+  /** `get_preset_base` of the selected printer, the AppConfig key of its flow types. */
+  printerBase?: string;
   process?: string;
   /** Filament preset by slot; unset slots keep the project's. */
   filaments: string[];
@@ -200,6 +202,10 @@ export interface AppState {
   openingStlSession: boolean;
   loadError?: string;
   saveError?: string;
+  /** Why the last toolpath OBJ export failed. */
+  exportError?: string;
+  /** The open Object/Part Parameter Table, with its initial object/volume selection. */
+  objectTable: { object?: number; volume?: number } | null;
   /** The STEP file awaiting its tessellation parameters (`StepMeshDialog`, Plater.cpp:9817-9824). */
   stepImport: { id: number; name: string; bytes: Uint8Array; add?: boolean; snapshot?: string } | null;
   /** A model-file question awaiting its answer (`Plater.cpp:9908-9964`). */
@@ -254,6 +260,12 @@ export interface AppState {
   /** Process option edits on top of the project config. */
   overrides: ConfigOverrides;
   processDraft: ConfigOverrides;
+  /** Printer option edits on top of the selected printer preset. */
+  printerDraft: ConfigOverrides;
+  /** Filament option edits keyed by the edited preset name. */
+  filamentDrafts: Record<string, ConfigOverrides>;
+  /** Notice for skipped stored preset documents. */
+  presetLoadNotice: string | null;
   /** The chosen process preset's composed values shown by `ProcessSettings`. */
   processBaseValues: { process: string; values: OptionMap } | null;
   confirmProcessDiscard: ((discard: boolean) => void) | null;
@@ -387,8 +399,12 @@ export const useApp = create<AppState>(() => ({
   renameDialog: null,
   plateNameDialog: null,
   renameMessage: null,
+  objectTable: null,
   overrides: {},
   processDraft: {},
+  printerDraft: {},
+  filamentDrafts: {},
+  presetLoadNotice: null,
   processBaseValues: null,
   confirmProcessDiscard: null,
   splitAutoDropPrompt: null,

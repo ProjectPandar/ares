@@ -46,7 +46,6 @@ pub(crate) fn run_models(run: ModelRun<'_>) -> Result<Result<Vec<u8>, SliceError
         ));
     }
     technology?;
-    repetitions::admit(args, outputs.version_report)?;
     if args.uptodate {
         args.diagnostics
             .variant_misses(None, (presets.settings, presets.loaded_sources));
@@ -105,6 +104,33 @@ pub(crate) fn run_models(run: ModelRun<'_>) -> Result<Result<Vec<u8>, SliceError
         };
         cli_models.push(model);
     }
+    let bbl_like = matches!(
+        cli_models.last(),
+        Some(CliModel::Amf {
+            use_inches: true,
+            ..
+        })
+    );
+    repetitions::admit_model(
+        args,
+        outputs.version_report,
+        bbl_like && args.selection == Some(1),
+    )?;
+    let single_amf_inches = inputs.len() == 1
+        && matches!(
+            cli_models.first(),
+            Some(CliModel::Amf {
+                use_inches: true,
+                ..
+            })
+        );
+    let placement = if single_amf_inches && repetitions::active(args.repetitions) {
+        ares_core::Placement::Arrange
+    } else if single_amf_inches && !args.arrange.forced() {
+        ares_core::Placement::None
+    } else {
+        placement
+    };
     let SliceOutputs {
         sliced_plate,
         completed,
@@ -127,6 +153,7 @@ pub(crate) fn run_models(run: ModelRun<'_>) -> Result<Result<Vec<u8>, SliceError
         catalog: catalog.as_ref(),
         model_metadata: &metadata,
         pipe,
+        cli_repetitions: args.repetitions.unwrap_or(1),
     };
     let gate = PlateGate {
         directory: args.outputdir.as_deref(),

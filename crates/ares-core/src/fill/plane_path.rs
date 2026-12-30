@@ -140,6 +140,7 @@ fn fill_component(
         min_y,
         max_x,
         max_y,
+        resolution,
         CornerSmoothing {
             factor: params.smooth_factor,
             tolerance: {

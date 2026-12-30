@@ -104,29 +104,16 @@ impl ProjectObject {
         let mut clone = self.clone();
         clone.instances.clear();
         clone.import_instances.clear();
+        // Model.cpp:649-655 (Model::add_object(const ModelObject&)).
+        if clone
+            .region_overrides
+            .extruder
+            .as_ref()
+            .is_none_or(|extruder| extruder.0 == 0)
+        {
+            clone.region_overrides.extruder = Some(crate::OrcaInt(1));
+        }
         clone
-    }
-
-    /// bbs_3mf.cpp:2362-2376: a model-part volume without source provenance
-    /// gets the loaded archive filename and its one-based object/volume ordinals.
-    pub(crate) fn seed_missing_model_part_source(&mut self, filename: &str, object_index: usize) {
-        if filename.is_empty() {
-            return;
-        }
-        for (volume_index, volume) in self.volumes.iter_mut().enumerate() {
-            if volume.volume_type() != super::ProjectVolumeType::ModelPart
-                || !volume.source_provenance.input_file.is_empty()
-            {
-                continue;
-            }
-            volume.source_provenance.input_file = filename.to_owned();
-            if volume.source_provenance.object_index < 0 {
-                volume.source_provenance.object_index = object_index as i32;
-            }
-            if volume.source_provenance.volume_index < 0 {
-                volume.source_provenance.volume_index = volume_index as i32;
-            }
-        }
     }
 
     pub fn id(&self) -> u32 {

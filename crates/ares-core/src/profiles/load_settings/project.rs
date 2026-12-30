@@ -40,10 +40,12 @@ pub(crate) fn project_for_3mf_export_with_plate(
             None,
             LoadedPresetNames {
                 machine: None,
+                machine_file_present: false,
                 printer_model: String::new(),
                 machine_different: None,
                 machine_listed: None,
                 process: None,
+                process_file_present: false,
                 process_different: None,
                 process_listed: None,
                 embedded: Some(match &embedded_raw {
@@ -52,8 +54,10 @@ pub(crate) fn project_for_3mf_export_with_plate(
                 }),
                 direct_stl_machine: None,
                 machine_default_bed_type: None,
+                process_sets_bed_type: false,
                 filament_indices: Vec::new(),
                 filament_different: Vec::new(),
+                loaded_filament_names: Vec::new(),
             },
         )
     } else {
@@ -104,6 +108,8 @@ pub(crate) fn project_for_3mf_export_with_plate(
             load_names: Some(&names),
             retained_refresh,
             full_fff_config: None,
+            default_bed_type: names.machine_default_bed_type,
+            process_sets_bed_type: names.process_sets_bed_type,
         },
         None => SelectedProfile {
             settings: &default_settings,
@@ -114,6 +120,8 @@ pub(crate) fn project_for_3mf_export_with_plate(
             load_names: Some(&names),
             retained_refresh,
             full_fff_config: None,
+            default_bed_type: names.machine_default_bed_type,
+            process_sets_bed_type: names.process_sets_bed_type,
         },
     };
     let (project, preparation) = Project::from_3mf_with_profiles(

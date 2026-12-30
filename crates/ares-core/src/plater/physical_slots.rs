@@ -269,10 +269,12 @@ impl PlaterSession {
             can_add_mixed: physical >= 2 && slots.len() < MAX_SLOTS,
             can_remove: editable && physical > 1,
             // A recalculation writes only the flush matrix (`Plater.cpp:7127`), not the slots.
-            edited: self
-                .slot_changes
-                .iter()
-                .any(|edit| !matches!(edit, super::SlotEdit::Recalculate(_))),
+            edited: self.slot_changes.iter().any(|edit| {
+                !matches!(
+                    edit,
+                    super::SlotEdit::Recalculate(_) | super::SlotEdit::NozzleFlush { .. }
+                )
+            }),
             slots,
             palette: SlotPalette {
                 filament_colour: settings.filament.gcode.filament_colour.0.clone(),

@@ -3,7 +3,6 @@ use std::{fs, path::Path};
 use super::{parent::run, saved_template::artifact_dir};
 use crate::{
     case_support::{cli_no_check::inventory, export_3mf_sliced::invoke},
-    golden::compare_ordered_bytes_generator_only,
     native_wall_clock::result_comparison_bytes,
     runner::{OrcaRunner, repo_root},
 };
@@ -11,6 +10,8 @@ use crate::{
 const AUTO: &str = "h2c-auto-flush-hybrid/alternate-maxima.3mf";
 const GROUPED: &str = "filament-group-flush-mechanisms/h2c_manual_multi_nozzle_hybrid.3mf";
 const WARNING: &str = "get_extruder_variant_string, unsupported NozzleVolumeType=2\n";
+const TWO_WARNINGS: &str = "get_extruder_variant_string, unsupported NozzleVolumeType=2\nget_extruder_variant_string, unsupported NozzleVolumeType=2\n";
+const PLAIN: &str = "found slicing or export error for partplate 1\n";
 const CREATED: &str = "[WARNING]: the parent path out is not there, create it!\n";
 const SLICE: &[&str] = &["--slice", "1", "--outputdir", "out"];
 
@@ -24,34 +25,44 @@ fn slice(source: &str, flags: &[&str], expected: &str) {
     );
 }
 
+fn refused_slice(source: &str, flags: &[&str], expected: &str) {
+    run(
+        ("hybrid-lookup-", source),
+        &[],
+        &[SLICE, flags].concat(),
+        true,
+        (156, expected),
+    );
+}
+
 #[test]
 fn multi_nozzle_reports_each_lookup() {
-    slice(GROUPED, &[], &WARNING.repeat(19));
+    refused_slice(GROUPED, &[], &format!("{TWO_WARNINGS}{PLAIN}"));
 }
 
 #[test]
 fn automatic_head_uses_a_physical_volume_at_export() {
-    slice(AUTO, &[], WARNING);
+    slice(AUTO, &[], TWO_WARNINGS);
 }
 
 #[test]
 fn left_hybrid_head_logs_at_load() {
-    slice("h2c-auto-flush-hybrid/left-hybrid.3mf", &[], WARNING);
+    slice("h2c-auto-flush-hybrid/left-hybrid.3mf", &[], TWO_WARNINGS);
 }
 
 #[test]
 fn right_hybrid_with_high_flow_nozzles() {
-    slice("h2c-auto-flush-hybrid/right-0-3.3mf", &[], WARNING);
+    slice("h2c-auto-flush-hybrid/right-0-3.3mf", &[], TWO_WARNINGS);
 }
 
 #[test]
 fn right_hybrid_with_both_volumes() {
-    slice("h2c-auto-flush-hybrid/right-3-3.3mf", &[], WARNING);
+    slice("h2c-auto-flush-hybrid/right-3-3.3mf", &[], TWO_WARNINGS);
 }
 
 #[test]
 fn manual_standard_assignment_logs_only_at_load() {
-    slice("h2c-manual-hybrid/mixed-standard.3mf", &[], WARNING);
+    slice("h2c-manual-hybrid/mixed-standard.3mf", &[], TWO_WARNINGS);
 }
 
 #[test]
@@ -60,7 +71,7 @@ fn manual_high_flow_assignment_logs_only_at_load() {
         "h2c-manual-hybrid/mixed-high-flow.3mf",
         &[],
         SLICE,
-        &format!("{WARNING}{CREATED}"),
+        (0, &format!("{TWO_WARNINGS}{CREATED}")),
     );
 }
 
@@ -88,7 +99,7 @@ fn load_precedes_vendor_lookup_and_directory_creation() {
         (
             0,
             &format!(
-                "{WARNING}find_preset_vendor Could not find vendor for preset Routing PLA 1\n{CREATED}"
+                "{WARNING}find_preset_vendor Could not find vendor for preset Routing PLA 1\n{WARNING}{CREATED}"
             ),
         ),
     );
@@ -96,7 +107,7 @@ fn load_precedes_vendor_lookup_and_directory_creation() {
 
 #[test]
 fn fatal_only_suppresses_load_and_export() {
-    slice(
+    refused_slice(
         GROUPED,
         &["--debug", "0", "--logfile", "nested/hybrid.log"],
         "",
@@ -105,10 +116,10 @@ fn fatal_only_suppresses_load_and_export() {
 
 #[test]
 fn explicit_file_receives_load_and_export() {
-    slice(
+    refused_slice(
         GROUPED,
         &["--debug", "1", "--logfile", "nested/hybrid.log"],
-        &WARNING.repeat(19),
+        &format!("{TWO_WARNINGS}{PLAIN}"),
     );
 }
 
@@ -118,7 +129,7 @@ fn all_plates_create_the_parent_between_load_and_export() {
         GROUPED,
         &[],
         &["--slice", "0", "--outputdir", "out"],
-        &format!("{WARNING}{CREATED}{}", WARNING.repeat(18)),
+        (156, &format!("{TWO_WARNINGS}{PLAIN}")),
     );
 }
 
@@ -128,7 +139,7 @@ fn more_layers_change_the_number_of_lookups() {
         GROUPED,
         &["--layer-height", "0.10"],
         SLICE,
-        &format!("{WARNING}{CREATED}{}", WARNING.repeat(25)),
+        (156, &format!("{TWO_WARNINGS}{PLAIN}")),
     );
 }
 
@@ -138,10 +149,7 @@ fn tool_errors_bracket_layer_lookups() {
         GROUPED,
         &["--machine-start-gcode", "T7", "--machine-end-gcode", "T9"],
         SLICE,
-        &format!(
-            "{WARNING}{CREATED}{WARNING}Invalid T command (T7).\n{}Invalid T command (T9).\n",
-            WARNING.repeat(17)
-        ),
+        (156, &format!("{TWO_WARNINGS}{PLAIN}")),
     );
 }
 
@@ -151,13 +159,18 @@ fn settings_export_checks_each_saved_head() {
         AUTO,
         &["--nozzle-volume-type", "Hybrid,Hybrid"],
         &["--export-settings", "settings.json"],
-        &WARNING.repeat(2),
+        (0, &TWO_WARNINGS.repeat(2)),
     );
 }
 
 #[test]
 fn saved_export_logs_before_thumbnails() {
-    action(AUTO, &[], &["--export-3mf", "export.3mf"], WARNING);
+    action(
+        AUTO,
+        &[],
+        &["--export-3mf", "export.3mf"],
+        (0, TWO_WARNINGS),
+    );
 }
 
 #[test]
@@ -166,11 +179,11 @@ fn sliced_export_uses_the_resolved_volume() {
         AUTO,
         &[],
         &["--slice", "1", "--export-3mf", "export.3mf"],
-        WARNING,
+        (0, TWO_WARNINGS),
     );
 }
 
-fn action(source: &str, save_flags: &[&str], flags: &[&str], expected: &str) {
+fn action(source: &str, save_flags: &[&str], flags: &[&str], (exit, expected): (i32, &str)) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -195,7 +208,7 @@ fn action(source: &str, save_flags: &[&str], flags: &[&str], expected: &str) {
     ] {
         fs::create_dir_all(cwd).unwrap();
         fs::write(cwd.join("input.3mf"), &input).unwrap();
-        assert_eq!(invoke(bin, cwd, &args), Some(0), "{cwd:?}");
+        assert_eq!(invoke(bin, cwd, &args), Some(exit), "{cwd:?}");
         assert_eq!(fs::read(cwd.join("input.3mf")).unwrap(), input);
     }
     for channel in ["stdout.log", "stderr.log"] {
@@ -212,7 +225,7 @@ fn action(source: &str, save_flags: &[&str], flags: &[&str], expected: &str) {
             read(&ares, "settings.json"),
             "{root:?}"
         );
-    } else {
+    } else if exit == 0 {
         let report = if flags.contains(&"--outputdir") {
             "out/result.json"
         } else {
@@ -221,13 +234,8 @@ fn action(source: &str, save_flags: &[&str], flags: &[&str], expected: &str) {
         let stable = |dir: &Path| result_comparison_bytes(&read(dir, report));
         assert_eq!(stable(&native), stable(&ares), "{root:?}");
     }
-    if flags.contains(&"--outputdir") {
+    if exit == 0 && flags.contains(&"--outputdir") {
         let file = "out/plate_1.gcode";
-        // The high-flow selector and custom scripts have separate G-code differences.
-        if source == GROUPED && save_flags.is_empty() {
-            compare_ordered_bytes_generator_only(&read(&native, file), &read(&ares, file))
-                .unwrap_or_else(|e| panic!("{root:?}: {e}"));
-        }
         for dir in [&native, &ares] {
             assert!(fs::metadata(dir.join(file)).unwrap().len() > 0);
         }

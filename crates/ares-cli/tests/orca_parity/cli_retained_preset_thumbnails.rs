@@ -1,11 +1,11 @@
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
 use std::{
     fs,
     io::{Cursor, Write},
     os::unix::fs::symlink,
     path::Path,
-    process::Command,
 };
 
 use serde_json::{Map, Value, json};

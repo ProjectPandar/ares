@@ -35,6 +35,7 @@ mod primitives;
 pub use extruder_switch::process_extruder_switch;
 mod nozzle_count;
 pub use nozzle_count::{choose_nozzle_count, printer_nozzle_count};
+mod object_table;
 mod purge_mode;
 pub use purge_mode::printer_purge_mode;
 mod error;

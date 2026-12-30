@@ -3,10 +3,10 @@
 //! `--load-assemble-list` both keep the legacy exclusion rule of the CLI plate list.
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use serde_json::json;

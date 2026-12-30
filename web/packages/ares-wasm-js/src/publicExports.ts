@@ -13,6 +13,7 @@ export type {
 export { PlaterSequenceMethods, type LayerSequence, type PlateFilamentSequences } from "./platerSequences.js";
 export { PlaterSpiralVaseMethods } from "./platerSpiralVase.js";
 export { PresetCatalog } from "./presetCatalog.js";
+export type { PresetInfo, PresetNameCheck, PresetSaveOptions } from "./presetCatalog.js";
 export {
   type AmsNoticeCode,
   type AmsSyncProject,
@@ -35,6 +36,7 @@ export type * from "./configDef.js";
 export type * from "./settingsSearch.js";
 export type * from "./filamentSlots.js";
 export type * from "./layerTicks.js";
+export type * from "./objectTable.js";
 export type * from "./types.js";
 export type {
   FixModelOutcome,

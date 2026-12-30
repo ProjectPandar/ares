@@ -1,7 +1,8 @@
 //! Broadcasted per-filament / per-extruder option vector lookups with
 //! empty-vector fallbacks (`ConfigOptionVector::get_at`, `Config.hpp:676-682`).
 
-use crate::{OrcaBool, OrcaFloat, OrcaInt};
+use crate::options::OrcaFloatOrPercentsNullable;
+use crate::{FloatOrPercent, Nullable, OrcaBool, OrcaFloat, OrcaInt, Percent};
 
 /// Broadcast `values[index]` -> `values[0]`, returning `None` when empty.
 pub(crate) fn opt<T>(values: &[T], index: usize) -> Option<&T> {
@@ -62,4 +63,48 @@ fn default_float(key: &str) -> f64 {
     default_str(key)
         .parse()
         .unwrap_or_else(|_| panic!("non-float option default for `{key}`"))
+}
+
+/// Read a nullable float-or-percent vector at `index`, falling back to the
+/// registered option default when the vector is empty (`Config.hpp:676-682`,
+/// empty CLI vector cleared before its first access).
+pub(crate) fn fop_at(
+    values: &OrcaFloatOrPercentsNullable,
+    index: usize,
+    key: &str,
+) -> FloatOrPercent {
+    match opt(&values.0, index) {
+        Some(Nullable::Value(value)) => *value,
+        Some(Nullable::Nil) => FloatOrPercent::Float(f64::NAN),
+        None => default_float_or_percent(key),
+    }
+}
+
+/// Like `fop_at`, but preserves `nil`/missing semantics as `None`; an empty
+/// vector still reads the registered default.
+pub(crate) fn fop_value_at(
+    values: &OrcaFloatOrPercentsNullable,
+    index: usize,
+    key: &str,
+) -> Option<FloatOrPercent> {
+    if values.0.is_empty() {
+        return Some(default_float_or_percent(key));
+    }
+    values.value_at(index)
+}
+
+fn default_float_or_percent(key: &str) -> FloatOrPercent {
+    let text = default_str(key);
+    let (number, percent) = match text.strip_suffix('%') {
+        Some(number) => (number, true),
+        None => (text, false),
+    };
+    let number = number
+        .parse::<f64>()
+        .unwrap_or_else(|_| panic!("non-float-or-percent option default `{text}` for `{key}`"));
+    if percent {
+        FloatOrPercent::Percent(Percent(number))
+    } else {
+        FloatOrPercent::Float(number)
+    }
 }

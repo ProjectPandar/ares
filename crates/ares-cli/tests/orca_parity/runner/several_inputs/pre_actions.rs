@@ -1,10 +1,10 @@
 //! Pre-action preset ordering for `--info --slice`, non-slice bed-reduction
 //! diagnostics, and `--export-settings` on OBJ / mixed STL+OBJ inputs
 //! (`OrcaSlicer.cpp:2280-3004,4414-4425,6326-6340`).
+use crate::runner::native_command::Command;
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use super::first_3mf_open_errors::{Observation, observation, observe_inputs};
@@ -156,7 +156,7 @@ impl Fixtures {
 }
 
 #[test]
-fn info_before_slice_omits_stdout_when_presets_fail() {
+fn info_before_slice_prints_stdout_after_preset_load() {
     let runner = OrcaRunner::from_env().unwrap().unwrap();
     let fx = Fixtures::create("pre-info-slice-order-");
     let cases: &[(&str, PresetRegime, Vec<&Path>, i32)] = &[
@@ -174,8 +174,9 @@ fn info_before_slice_omits_stdout_when_presets_fail() {
             vec![&fx.bbl, &fx.stl],
             240,
         ),
-        ("two-stl", PresetRegime::TwoFilaments, vec![&fx.stl], 251),
-        ("two-obj", PresetRegime::TwoFilaments, vec![&fx.obj], 251),
+        // 2.5.5 OrcaSlicer.cpp:3984-3987 pads filament_is_support, so --info prints before slicing.
+        ("two-stl", PresetRegime::TwoFilaments, vec![&fx.stl], 0),
+        ("two-obj", PresetRegime::TwoFilaments, vec![&fx.obj], 0),
     ];
     for (label, regime, inputs, expected_rc) in cases {
         let (native, _) = fx.compare(
@@ -185,9 +186,11 @@ fn info_before_slice_omits_stdout_when_presets_fail() {
             inputs,
         );
         assert_eq!(native.rc, Some(*expected_rc), "{label}");
-        assert!(
-            !native.stdout.contains("number_of_facets"),
-            "{label}: unexpected info stdout {:?}",
+        let expect_info = matches!(*regime, PresetRegime::TwoFilaments);
+        assert_eq!(
+            native.stdout.contains("number_of_facets"),
+            expect_info,
+            "{label}: info stdout {:?}",
             native.stdout
         );
     }
@@ -265,12 +268,12 @@ fn export_settings_accepts_obj_and_mixed_stl_obj_inputs() {
             vec![&fx.stl, &fx.obj],
             239,
         ),
-        ("two-obj", PresetRegime::TwoFilaments, vec![&fx.obj], 251),
+        ("two-obj", PresetRegime::TwoFilaments, vec![&fx.obj], 0),
         (
             "two-stl-obj",
             PresetRegime::TwoFilaments,
             vec![&fx.stl, &fx.obj],
-            251,
+            0,
         ),
         ("ok-obj", PresetRegime::Valid, vec![&fx.obj], 0),
         ("ok-stl-obj", PresetRegime::Valid, vec![&fx.stl, &fx.obj], 0),

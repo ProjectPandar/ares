@@ -5,11 +5,35 @@ mod external;
 pub(super) use external::filament_name_conversion;
 mod groups;
 mod loaded;
-mod process_editor;
+mod preset_delete_replacement;
+pub(in crate::profiles) mod preset_editor;
+mod preset_name;
+mod preset_save;
+mod preset_temperature;
+mod preset_transfer;
 mod project_options;
-pub use process_editor::{
-    add_process_columns_for_new_tools, process_config, process_dirty_options, process_save_as,
+mod project_presets;
+pub use preset_editor::{
+    PresetRef, preset_can_delete, preset_config, preset_dirty_options, preset_dirty_options_deep,
+    preset_dirty_options_with_count, preset_name_taken, process_config, process_dirty_options,
 };
+pub use preset_name::{
+    PresetDeletePrompt, PresetInfo, PresetNameCheck, PresetNameContext, PresetNameStatus,
+    preset_check_name, preset_delete_prompt, preset_info,
+};
+pub use preset_save::{
+    PresetSaveOptions, preset_save_as, preset_save_as_with_options, process_save_as,
+    process_save_as_with_options,
+};
+pub use preset_temperature::preset_temperature_warning;
+pub use preset_transfer::{
+    NO_TRANSFER_VARIANT_MESSAGE, PROJECT_UNSAVED_QUESTION, PresetChangeRow, PresetTransfer,
+    ProjectPresetPrompt, SAVE_PRESET_CHOICE_KEY, SAVE_PROJECT_CHOICE_KEY, TransferTarget,
+    UnsavedAction, UnsavedLeave, preset_change_rows, preset_keep_config, preset_saved_config,
+    preset_transfer, project_preset_prompt, remembered_preset_action, save_needs_name_dialog,
+    unsaved_header,
+};
+pub(crate) use project_presets::project_embedded_presets;
 mod typed;
 pub(super) mod variants;
 
@@ -35,6 +59,8 @@ pub struct PresetSelection {
     pub process: PresetCollectionState,
     pub printer: PresetCollectionState,
     pub filament: PresetCollectionState,
+    #[serde(skip)]
+    pub filaments: Vec<PresetCollectionState>,
 }
 
 impl PresetSelection {
@@ -218,6 +244,7 @@ pub(super) fn refresh(
         process,
         printer,
         filament: filament_states[0].clone(),
+        filaments: filament_states.clone(),
     };
     let mut result = raw.clone();
     // full_fff_config starts from FullPrintConfig::defaults() (PresetBundle.cpp:5535-5536): a stored key
@@ -252,22 +279,6 @@ pub(super) fn refresh(
         &mut result,
         &selection.printer.edited.config,
         filament_states.len(),
-    );
-    for (kind, state) in [
-        (ProfileKind::Process, &selection.process),
-        (ProfileKind::Machine, &selection.printer),
-    ] {
-        result.insert(
-            collection::identity(kind).to_owned(),
-            RawConfigValue::Text(state.selected.name.clone()),
-        );
-    }
-    result.insert_strings(
-        "filament_settings_id",
-        &filament_states
-            .iter()
-            .map(|state| state.selected.name.clone())
-            .collect::<Vec<_>>(),
     );
     // sync_loaded_project_filament_config (Plater.cpp:8927-8937), which the plater runs on the
     // loaded project config (Plater.cpp:9755).
@@ -320,9 +331,8 @@ fn process_compatible_with_printer(process: &PresetConfig, printer: &PresetRecor
     if let Some(Value::List(diameters)) = printer_config.get("nozzle_diameter") {
         printer_config.insert("num_extruders", Value::Integer(diameters.len() as i64));
     }
-    let mut diagnostics = Vec::new();
     crate::profiles::compatible::printer_rule_matches(
-        ("process", &condition),
+        &condition,
         Some(&list),
         &crate::profiles::compatible::PrinterRule {
             name: &printer.name,
@@ -331,6 +341,6 @@ fn process_compatible_with_printer(process: &PresetConfig, printer: &PresetRecor
             config: &printer_config,
         },
         false,
-        &mut diagnostics,
     )
+    .unwrap_or(true)
 }

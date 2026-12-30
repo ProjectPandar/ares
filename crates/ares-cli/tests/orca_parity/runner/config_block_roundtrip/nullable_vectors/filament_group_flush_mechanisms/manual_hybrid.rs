@@ -10,18 +10,19 @@ fn h2c_manual_hybrid_slice0_legacy_ares_uses_existing_limit_column() {
     let project = load("filament-group-flush-mechanisms/h2c_manual_multi_nozzle_hybrid.3mf");
     fs::write(root.join("input.3mf"), &project).unwrap();
     let (api, cli) = run_ares(&root, &project);
-    let api = api.unwrap_or_else(|error| panic!("{root:?}: {error}"));
-    assert!(cli.status.success(), "{root:?}");
+    // 2.5.5 ToolOrdering.cpp:1949 rejects this manual hybrid fixture.
+    let error = api.expect_err("2.5.5 rejects the manual hybrid grouping");
     assert!(
-        api == fs::read(root.join("ares.cli.gcode")).unwrap(),
+        error
+            .to_string()
+            .contains("Group error in manual mode. Please check nozzle count or regroup."),
+        "{root:?}: {error}"
+    );
+    assert_eq!(cli.status.code(), Some(156), "{root:?}");
+    assert_eq!(
+        cli.stderr, b"Group error in manual mode. Please check nozzle count or regroup.\n",
         "{root:?}"
     );
-    let output = String::from_utf8(api).unwrap();
-    assert!(output.contains("\n; filament_map = 1,2,1\n"));
-    assert!(output.contains("\n; filament_nozzle_map = 0,1,0\n"));
-    assert!(output.contains("\n; filament_volume_map = 0,2,0\n"));
-    assert!(output.contains("\n; machine_max_speed_e = 30,30\n"));
-    assert!(output.contains("\nM203 X1000 Y1000 Z20 E30\n"));
 }
 
 #[test]

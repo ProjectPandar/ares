@@ -117,14 +117,12 @@ pub(super) fn append_limits(
         && close_fan_layers(close_fan, initial_extruder_id) != 0
     {
         let comments = settings.process.print.gcode_comments.0;
-        let fan_comment = if comments { " ; disable fan" } else { "" };
-        let aux_comment = if comments {
-            " ; disable additional fan "
-        } else {
-            ""
-        };
-        output.extend_from_slice(
-            format!("M106 S0{fan_comment}\nM106 P2 S0{aux_comment}\n").as_bytes(),
+        super::fan::append_off(
+            output,
+            flavor,
+            comments,
+            settings.printer.gcode.part_cooling_fan_min_pwm.0.max(0) as u32,
+            true,
         );
     }
     Ok(())
@@ -134,7 +132,7 @@ pub(super) fn append_limits(
 pub(super) fn append_second_layer_transition(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
-    state: &motion::EmitState,
+    state: &mut motion::EmitState,
     bed_cache: &mut i32,
     layer_tools: &LayerTools,
 ) {
@@ -203,7 +201,7 @@ pub(super) fn append_second_layer_transition(
 fn append_ordinary_layer_two(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
-    state: &motion::EmitState,
+    state: &mut motion::EmitState,
 ) {
     let settings = &traversal.resolved.views.full;
     let single_extruder_multi_material = traversal
@@ -214,7 +212,7 @@ fn append_ordinary_layer_two(
         .0;
     let multiple_extruders = state.extruders.multiple() && !single_extruder_multi_material;
     let ooze_prevention = settings.process.print.ooze_prevention.0;
-    for &tool in state.extruders.ids() {
+    for tool in state.extruders.ids().to_vec() {
         if (single_extruder_multi_material || ooze_prevention)
             && tool != state.extruders.active_id()
         {
@@ -320,7 +318,7 @@ pub(super) fn append_start(
 pub(super) fn append_start_temperature_wait(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
-    state: &motion::EmitState,
+    state: &mut motion::EmitState,
 ) {
     temperature::append_nozzle_temperatures(
         output,
@@ -334,7 +332,7 @@ pub(super) fn append_start_temperature_wait(
 pub(super) fn append_completion_controls(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
-    state: &motion::EmitState,
+    state: &mut motion::EmitState,
 ) {
     temperature::append_chamber_shutdown(output, traversal, state.extruders.ids());
     exhaust_fan::append_print_end(output, traversal, state);
@@ -350,7 +348,9 @@ pub(super) fn append_exhaust_and_preamble(
     use crate::options::GCodeFlavor;
     exhaust_fan::append_print_start(output, traversal, state);
     let gcode = &traversal.resolved.views;
-    output.extend_from_slice(b"G90\nG21\n");
+    if gcode.full.printer.gcode.gcode_flavor != GCodeFlavor::MakerWare {
+        output.extend_from_slice(b"G90\nG21\n");
+    }
     let marlin_family = matches!(
         gcode.full.printer.gcode.gcode_flavor,
         GCodeFlavor::MarlinLegacy
@@ -359,6 +359,7 @@ pub(super) fn append_exhaust_and_preamble(
             | GCodeFlavor::RepRapSprinter
             | GCodeFlavor::RepRapFirmware
             | GCodeFlavor::Repetier
+            | GCodeFlavor::Smoothie
             | GCodeFlavor::Teacup
     );
     if marlin_family {

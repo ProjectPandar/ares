@@ -74,12 +74,10 @@ outside this slice.
 
 ## Verification
 
-Native `00000.log` on H2D runs starts with
-`get_extruder_variant_string, unsupported NozzleVolumeType=21840\n`. Following
-`docs/architecture/cli-slicing-refusal-log.md`, the tests assert that Native's
-log bytes equal that prefix followed by Ares's log bytes, and that Ares has no
-`00000.log` when the prefix is Native's only line. Ares does not write the
-prefix.
+OrcaSlicer 2.5.5 holds one nozzle volume type for each nozzle
+(`nozzle_volume_types_per_nozzle`, `OrcaSlicer.cpp:488-500`), so it no longer
+logs the garbage type that 2.5.0 read behind the end of the list. The tests
+compare the list of written files and the bytes of `00000.log`.
 
 Add direct-override parity tests on a Native-resaved H2D project for exclusion
 recentering, printable-area reduction, height reduction, a height-count

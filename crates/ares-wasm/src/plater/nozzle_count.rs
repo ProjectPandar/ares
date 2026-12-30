@@ -81,11 +81,12 @@ impl PlaterSession {
         &mut self,
         extruder: usize,
         types: &str,
+        recalculate: bool,
     ) -> Result<String, JsValue> {
         json(
             &self
                 .session
-                .switch_nozzle_volume(extruder, &volume_types(types)?),
+                .switch_nozzle_volume(extruder, &volume_types(types)?, recalculate),
         )
     }
 }

@@ -51,6 +51,7 @@ pub(super) fn records() -> Vec<Record> {
                 preserve_default_thumbnails: false,
                 legacy_normalized: false,
                 source_label: String::new(),
+                from_bundle: false,
                 fields,
             },
             source_identity: None,

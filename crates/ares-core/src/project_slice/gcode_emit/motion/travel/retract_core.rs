@@ -18,6 +18,7 @@ pub(in crate::project_slice::gcode_emit::motion) fn plain_retract(
     }
     if state.options.use_firmware_retraction {
         firmware_retract(output, state);
+        makerware_extruder_off(output, state);
         return;
     }
     let remaining = (state.options.retraction_length - state.extruder.retracted_amount).max(0.0);
@@ -26,6 +27,7 @@ pub(in crate::project_slice::gcode_emit::motion) fn plain_retract(
         state.extruder.e_position = 0.0;
     }
     if remaining <= 0.0 {
+        makerware_extruder_off(output, state);
         return;
     }
     // `coordinate` always accumulates `m_retracted`; `_retract` emits
@@ -65,6 +67,16 @@ pub(in crate::project_slice::gcode_emit::motion) fn plain_retract(
             state.extruder.e_position = 0.0;
         }
         state.current_feedrate = state.options.retraction_feedrate;
+    }
+    makerware_extruder_off(output, state);
+}
+
+pub(in crate::project_slice::gcode_emit) fn makerware_extruder_off(
+    output: &mut Vec<u8>,
+    state: &EmitState,
+) {
+    if state.options.gcode_flavor == crate::GCodeFlavor::MakerWare {
+        output.extend_from_slice(b"M103 ; extruder off\n");
     }
 }
 

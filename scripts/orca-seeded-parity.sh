@@ -23,4 +23,5 @@ if ! command -v setarch >/dev/null 2>&1; then
     echo "setarch (util-linux) is required to disable ASLR for the Native oracle; install util-linux" >&2
     exit 127
 fi
-exec taskset -c "$ORCA_REPLAY_CPU" setarch -R "$ORCA_REPLAY_BIN" "$@"
+source "$(dirname "$0")/orca-backup-guard.sh"
+LD_PRELOAD="$backup_guard" exec taskset -c "$ORCA_REPLAY_CPU" setarch -R "$ORCA_REPLAY_BIN" "$@"

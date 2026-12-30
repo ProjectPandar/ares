@@ -7,7 +7,7 @@ pub(super) fn should_fit_tower(
     let direct_geometry = match &source.input {
         ProjectInput::ImportedStl(_)
         | ProjectInput::ImportedObj(_)
-        | ProjectInput::Model(_)
+        | ProjectInput::Model(..)
         | ProjectInput::LoadedModel(..) => true,
         ProjectInput::Bytes(bytes) => {
             crate::InputFormat::detect(bytes) != crate::InputFormat::ThreeMf

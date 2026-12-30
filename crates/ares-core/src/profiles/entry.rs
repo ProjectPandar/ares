@@ -338,10 +338,34 @@ pub(crate) fn with_edited_profile_source<T>(
     let (composed, full_fff_config) = match composition {
         Composition::Cli => (catalog.catalog.compose(&selection)?, None),
         Composition::Gui => {
-            let (composed, groups) = super::project_selection::explicit(&catalog, &selection)?;
+            let (composed, groups) =
+                super::project_selection::explicit(&catalog, &selection, overrides.preset_edits())?;
             (composed, Some(groups))
         }
     };
+    let default_bed_type = Some(
+        crate::DefaultBedType(
+            composed
+                .profile
+                .settings()
+                .printer
+                .remaining
+                .default_bed_type
+                .0
+                .clone(),
+        )
+        .resolve(
+            &catalog.catalog.model_id_for_printer_model(
+                &composed
+                    .profile
+                    .settings()
+                    .printer
+                    .remaining
+                    .printer_model
+                    .0,
+            ),
+        ),
+    );
     body(ProjectSource {
         filename,
         loaded: None,
@@ -353,6 +377,8 @@ pub(crate) fn with_edited_profile_source<T>(
             raw: &composed.raw,
             filament_raws: &composed.filament_raws,
             full_fff_config: full_fff_config.as_ref(),
+            default_bed_type,
+            process_sets_bed_type: composed.profile.process_sets_bed_type(),
             load_names: None,
             retained_refresh: None,
             placement,

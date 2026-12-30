@@ -197,3 +197,26 @@ fn spiral_vase_lifted_travel_descends_after_xy() {
     );
     assert_eq!(normalized(&ares), normalized(&native));
 }
+
+#[test]
+fn belt_timelapse_unclear_position_uses_single_remapped_move() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::tempdir().unwrap();
+    let input = mutate_settings(
+        "belt-placement/ir3-v2-two-slots-outer-wall.3mf",
+        &[
+            ("z_hop", json!(["0.4"])),
+            ("time_lapse_gcode", json!(";TIMELAPSE\nG4 P100")),
+        ],
+    );
+    let native = slice_bytes(runner.bin(), root.path(), &input, "belt-timelapse-native");
+    let ares = slice_bytes(
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        root.path(),
+        &input,
+        "belt-timelapse-ares",
+    );
+    assert_eq!(normalized(&ares), normalized(&native));
+}

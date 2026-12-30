@@ -61,6 +61,16 @@ fn invalid(message: String) -> SliceError {
     SliceError::InvalidInput(message)
 }
 
+/// `OrcaSlicer.cpp:2307`: a loaded machine config creates an empty
+/// `printer_model` when the file omits it, so the machine overlay clears the
+/// embedded project's model.
+pub(super) fn ensure_machine_printer_model(document: &mut ProfileDocument) {
+    document
+        .fields
+        .entry("printer_model".to_owned())
+        .or_insert_with(|| crate::project::raw_settings::RawConfigValue::Text(String::new()));
+}
+
 /// Parses and validates one preset file exactly like the `load_config_file`
 /// lambda (`OrcaSlicer.cpp:2205-2260`): `from` must be `system|User|user`
 /// and `type` must be a known kind. A file without `type` keeps an empty
@@ -76,21 +86,6 @@ fn parse_file(
 pub(super) fn parse_file_typed(
     file: &LoadSettingsFile<'_>,
     sources: Option<&LoadedPresetSources>,
-) -> Result<(String, ProfileDocument, bool), SliceError> {
-    parse_file_typed_with(file, sources, false)
-}
-
-pub(super) fn parse_file_typed_for_downward(
-    file: &LoadSettingsFile<'_>,
-    sources: Option<&LoadedPresetSources>,
-) -> Result<(String, ProfileDocument, bool), SliceError> {
-    parse_file_typed_with(file, sources, true)
-}
-
-fn parse_file_typed_with(
-    file: &LoadSettingsFile<'_>,
-    sources: Option<&LoadedPresetSources>,
-    allow_missing_name: bool,
 ) -> Result<(String, ProfileDocument, bool), SliceError> {
     let preset_error = |error: String| {
         SliceError::InvalidPresetFile(crate::PresetFileFailure::Message(format!(
@@ -113,22 +108,21 @@ fn parse_file_typed_with(
             .map_err(|error| preset_error(error.to_string()))?;
     let fields =
         serde_json::to_value(&raw_fields).map_err(|error| preset_error(error.to_string()))?;
-    let (mut document, typed) = match metadata::parse_fields(fields, allow_missing_name)
-        .map_err(|error| preset_error(error.to_string()))?
-    {
-        metadata::ParsedPreset::Document(document, typed) => (document, typed),
-        metadata::ParsedPreset::UnsupportedFrom(from) => {
-            return Err(SliceError::UnsupportedPresetSource {
-                file: file.label.to_owned(),
-                from,
-            });
-        }
-        metadata::ParsedPreset::InvalidName => {
-            return Err(SliceError::InvalidPresetFile(
-                crate::PresetFileFailure::NoMessage,
-            ));
-        }
-    };
+    let (mut document, typed) =
+        match metadata::parse_fields(fields).map_err(|error| preset_error(error.to_string()))? {
+            metadata::ParsedPreset::Document(document, typed) => (document, typed),
+            metadata::ParsedPreset::UnsupportedFrom(from) => {
+                return Err(SliceError::UnsupportedPresetSource {
+                    file: file.label.to_owned(),
+                    from,
+                });
+            }
+            metadata::ParsedPreset::InvalidName => {
+                return Err(SliceError::InvalidPresetFile(
+                    crate::PresetFileFailure::NoMessage,
+                ));
+            }
+        };
     document.legacy_normalized = true;
     if !typed {
         let system = super::catalog::document_text(&document, "from") == "system";
@@ -191,6 +185,8 @@ pub fn validate_stl_export_presets(request: &LoadSettingsRequest<'_>) -> Result<
     Ok(())
 }
 
+type ComposedLoad = (ComposedSelection, Vec<usize>, Vec<String>, Vec<String>);
+
 pub(crate) fn compose_project_load_settings(
     (format, input, embedded_raw): (InputFormat, &[u8], Option<&ProjectSettingsRaw>),
     request: &LoadSettingsRequest<'_>,
@@ -209,13 +205,15 @@ pub(crate) fn compose_project_load_settings(
     let mut names = load_settings_preset_names(request, &catalog, direct_stl)?;
     names.embedded = project::retained_config((format, input, embedded_raw), request)?;
     let sparse = direct_stl && request.filaments.iter().any(|file| file.label.is_empty());
-    let (mut composed, loaded_indices, filament_different) = compose_with_project(
-        request,
-        names.embedded.as_ref(),
-        catalog,
-        (direct_stl, sparse, stl_slice_overlay),
-    )?;
+    let (mut composed, loaded_indices, filament_different, loaded_filament_names) =
+        compose_with_project(
+            request,
+            names.embedded.as_ref(),
+            catalog,
+            (direct_stl, sparse, stl_slice_overlay),
+        )?;
     names.filament_different = filament_different;
+    names.loaded_filament_names = loaded_filament_names;
     if format == InputFormat::ThreeMf {
         project::decode_filament_string_vectors(&mut composed.filament_raws)?;
     }
@@ -245,7 +243,7 @@ fn compose_with_project(
     embedded: Option<&crate::project::raw_settings::ProjectSettingsRaw>,
     mut catalog: Catalog,
     (direct_stl, sparse, stl_slice_overlay): (bool, bool, bool),
-) -> Result<(ComposedSelection, Vec<usize>, Vec<String>), SliceError> {
+) -> Result<ComposedLoad, SliceError> {
     let mut machine: Option<String> = None;
     let mut process: Option<String> = None;
     let mut flattened = true;
@@ -256,7 +254,7 @@ fn compose_with_project(
             flattened &=
                 !document.kind.is_empty() && document.inherits.as_deref().is_none_or(str::is_empty);
         }
-        let (document, _) =
+        let (mut document, _) =
             catalog.admit_document(profile_kind, document, file.label, file.source_identity)?;
         match kind.as_str() {
             "machine" => {
@@ -268,6 +266,10 @@ fn compose_with_project(
                         )),
                     ));
                 }
+                if document.name.is_empty() {
+                    continue;
+                }
+                ensure_machine_printer_model(&mut document);
                 machine = Some(document.name.clone());
                 catalog.push_import_with_identity(document, file.source_identity, file.label)?;
             }
@@ -279,6 +281,9 @@ fn compose_with_project(
                             file.label
                         )),
                     ));
+                }
+                if document.name.is_empty() {
+                    continue;
                 }
                 process = Some(document.name.clone());
                 catalog.push_import_with_identity(document, file.source_identity, file.label)?;
@@ -293,6 +298,7 @@ fn compose_with_project(
     let mut authored_ids = Vec::new();
     let mut loaded_indices = Vec::new();
     let mut filament_different = Vec::new();
+    let mut loaded_filament_names = Vec::new();
     for (slot, file) in request.filaments.iter().enumerate() {
         if file.json.is_empty() {
             continue;
@@ -304,6 +310,7 @@ fn compose_with_project(
                 file.label
             )));
         }
+        loaded_filament_names.push(document.name.clone());
         // OrcaSlicer.cpp:2238–2255,3616–3622 takes the ID from the explicit file.
         authored_ids.push(super::catalog::document_text(&document, "filament_id"));
         let (document, parent) = catalog.admit_document(
@@ -350,5 +357,10 @@ fn compose_with_project(
     for (index, (slot, authored)) in loaded_indices.iter().zip(authored_ids).enumerate() {
         ids[if sparse { *slot } else { index }] = authored;
     }
-    Ok((composed, loaded_indices, filament_different))
+    Ok((
+        composed,
+        loaded_indices,
+        filament_different,
+        loaded_filament_names,
+    ))
 }

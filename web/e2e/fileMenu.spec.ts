@@ -43,7 +43,7 @@ const EXPORT_ROWS: Row[] = [
   ["Export plate sliced file...", "G", ""],
   ["Export all plate sliced file...", "", ""],
   ["Export G-code...", "", ""],
-  ["Export toolpaths as OBJ…", "", "Toolpath OBJ export is not available yet."],
+  ["Export toolpaths as OBJ…", "", "No toolpaths in the preview."],
   ["Export Preset Bundle…", "", "Preset bundle export is not available yet."],
 ];
 const SUBMENUS = ["Recent files", "Import", "Export"];
@@ -229,6 +229,7 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
         "Export plate sliced file...",
         "Export all plate sliced file...",
         "Export G-code...",
+        "Export toolpaths as OBJ…",
       ],
       mac,
     ),
@@ -243,6 +244,7 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
         "Export plate sliced file...",
         "Export all plate sliced file...",
         "Export G-code...",
+        "Export toolpaths as OBJ…",
       ],
       mac,
     ),

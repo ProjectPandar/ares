@@ -20,7 +20,11 @@ pub(crate) fn compose_project_for_model_with_preparation<T>(
     // profile project applies them to the merged model.
     let has_presets = !request.settings.is_empty() || !request.filaments.is_empty();
     with_load_settings_source(
-        (crate::project_slice::ProjectInput::Model(model), &[], None),
+        (
+            crate::project_slice::ProjectInput::Model(model, 1),
+            &[],
+            None,
+        ),
         request,
         None,
         false,
@@ -39,11 +43,55 @@ pub(crate) fn compose_project_for_model_with_preparation<T>(
     )
 }
 
+pub(crate) fn compose_saved_project_with_preparation<T>(
+    model: &crate::Project,
+    request: LoadSettingsSliceRequest<'_>,
+    body: impl FnOnce(crate::Project, PreparationContext) -> Result<T, SliceError>,
+) -> Result<T, SliceError> {
+    let has_presets = !request.settings.is_empty() || !request.filaments.is_empty();
+    with_load_settings_source(
+        (
+            crate::project_slice::ProjectInput::SavedModel(model),
+            &[],
+            Some(&model.documents().project_settings_raw),
+        ),
+        request,
+        None,
+        false,
+        |source| {
+            let (project, preparation) = if has_presets {
+                crate::project_slice::load_profile_project_with_stages_and_preparation(&source)?
+            } else {
+                let project = crate::project_slice::load_profile_project(&source)?;
+                (
+                    project,
+                    PreparationContext::without_saved_project(source.overrides),
+                )
+            };
+            body(project, preparation)
+        },
+    )
+}
+
+pub(crate) fn compose_export_project_with_preparation<T>(
+    saved_first: bool,
+    model: &crate::Project,
+    request: LoadSettingsSliceRequest<'_>,
+    body: impl FnOnce(crate::Project, PreparationContext) -> Result<T, SliceError>,
+) -> Result<T, SliceError> {
+    if saved_first {
+        compose_saved_project_with_preparation(model, request, body)
+    } else {
+        compose_project_for_model_with_preparation(model, request, body)
+    }
+}
+
 pub(super) fn export_cli_stl_settings_project(
     source: &crate::project_slice::ProjectSource<'_>,
     has_presets: bool,
     arrange: (bool, Option<bool>),
     fit_tower: bool,
+    uptodate: bool,
 ) -> Result<Vec<u8>, SliceError> {
     let profile = source.profile.expect("loaded settings profile");
     let (project, preparation, _) = crate::project_slice::load_and_place_with_preparation(
@@ -54,7 +102,7 @@ pub(super) fn export_cli_stl_settings_project(
         ((source.orient, false), (arrange.0, arrange.1, false, None)),
     )?;
     let project = if profile.placement == crate::profiles::Placement::Arrange
-        && matches!(source.input, crate::project_slice::ProjectInput::Model(_))
+        && matches!(source.input, crate::project_slice::ProjectInput::Model(..))
     {
         crate::plater::arrange_cli_stl_with_options(
             project,
@@ -86,6 +134,9 @@ pub(super) fn export_cli_stl_settings_project(
         source.validate_print,
     )?;
     let mut raw = project.documents().project_settings_raw.clone();
+    if uptodate {
+        raw.resize_refreshed_self_index(project.cli_filament_count());
+    }
     let mut settings = project.settings().clone();
     crate::options::flush_matrix::prepare_stl_settings_export(
         &mut settings,

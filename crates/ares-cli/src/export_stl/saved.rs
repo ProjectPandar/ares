@@ -20,7 +20,12 @@ pub(super) fn export(
     files: &[(Arc<Vec<u8>>, &str)],
     models: Vec<Option<CliModel>>,
     input_path: &str,
-    (admission, report, downward_machines): (&mut Admission, &Path, &mut Vec<String>),
+    (admission, report, downward_machines, saved_events): (
+        &mut Admission,
+        &Path,
+        &mut Vec<String>,
+        &mut Vec<ares_core::SavedProjectDiagnostic>,
+    ),
 ) -> Result<Result<Vec<ares_core::StlExport>, ares_core::SliceError>, CliFailure> {
     let failed = |error| {
         slice_error_to_failure(
@@ -59,7 +64,7 @@ pub(super) fn export(
         Some(project) => project,
         None => CliPresetProject::open_3mf(Arc::clone(input), true, files[0].1).map_err(failed)?,
     };
-    if let Some(selection) = args.selection {
+    if let Some(selection) = args.selection.filter(|_| !followed) {
         let plate = match project.validate_plate_selection(selection) {
             Ok(plate) => plate,
             Err(error) => {
@@ -131,7 +136,7 @@ pub(super) fn export(
         Err(error) if loaded.is_some() => return Ok(Err(error)),
         Err(error) => return Err(failed(error)),
     };
-    let bed_reduction = project.take_pending_bed_reduction();
+    saved_events.extend(project.take_saved_project_load_events());
     let mut later = Vec::with_capacity(files.len() - 1);
     for ((path, (bytes, _)), model) in args.inputs.iter().zip(files).zip(models).skip(1) {
         later.push(match model {
@@ -172,11 +177,6 @@ pub(super) fn export(
         )
     {
         return Err(failed(error.clone()).with_upward_report(upward));
-    }
-    if exported.is_ok()
-        && let Some((old, new)) = bed_reduction
-    {
-        args.diagnostics.bed_reduction(old, new);
     }
     Ok(exported)
 }

@@ -1,4 +1,4 @@
-use std::io::Read;
+use std::{fs, io::Read};
 
 use super::support::{Runner, compare, replace_members};
 
@@ -32,14 +32,27 @@ fn out_of_range_slice_with_stl_export_writes_success_report() {
     let Some(runner) = Runner::from_env("s12-slice-out-of-range") else {
         return;
     };
+    let args = ["--slice", "2", "--export-stl", "--outputdir", "out"];
     let (native, _) = compare(
         &runner,
         "stl-slice-2-export-stl",
         ("cube10.stl", CUBE),
-        &["--slice", "2", "--export-stl", "--outputdir", "out"],
+        &args,
         |_| {},
     );
     assert_eq!(native.code, Some(0));
+    // The report comes last and still holds the warnings from loading.
+    let process = r#"{"type":"process","name":"p","from":"system","brim_type":"foo"}"#;
+    let (native, _) = compare(
+        &runner,
+        "stl-slice-2-export-stl-warning",
+        ("cube10.stl", CUBE),
+        &[&args[..], &["--load-settings", "process.json"]].concat(),
+        |dir| fs::write(dir.join("process.json"), process).unwrap(),
+    );
+    assert_eq!(native.code, Some(0));
+    let report = fs::read_to_string(native.dir.join("out/result.json")).unwrap();
+    assert!(report.contains("config_value_substituted"), "{report}");
 }
 
 #[test]

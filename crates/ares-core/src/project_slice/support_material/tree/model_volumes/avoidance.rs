@@ -41,6 +41,9 @@ impl TreeModelVolumes<'_> {
             .area(radius, layer)
             .is_none()
         {
+            if self.precalculated {
+                self.report(crate::TreeSupportDiagnostic::NotPrecalculatedAvoidance { to_model });
+            }
             self.calculate_avoidance_batch(&[(radius, layer)], !to_model, to_model)?;
         }
         Ok(self

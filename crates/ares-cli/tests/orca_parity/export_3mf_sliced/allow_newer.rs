@@ -31,9 +31,14 @@ fn check(flag: Option<&str>, expected: i32) {
         if name != "3D/3dmodel.model" {
             return xml.to_owned();
         }
-        let version = r#"<metadata name="OrcaSlicer">2.5.0</metadata>"#;
-        assert_eq!(xml.matches(version).count(), 1);
-        xml.replace(version, r#"<metadata name="OrcaSlicer">3.5.0</metadata>"#)
+        // 2.5.5 saved projects carry the 2.5.5 metadata version;
+        // OrcaSlicer.cpp:1821-1825 rejects a newer 3.5.0 version.
+        let tag = r#"<metadata name="OrcaSlicer">"#;
+        let start = xml.find(tag).unwrap() + tag.len();
+        let end = start + xml[start..].find("</metadata>").unwrap();
+        let mut xml = xml.to_owned();
+        xml.replace_range(start..end, "3.5.0");
+        xml
     });
     let mut argv = vec!["--slice", "1", "--export-3mf", "export.3mf"];
     argv.extend(flag);

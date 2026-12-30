@@ -1,7 +1,11 @@
 //! `--center` placement: `Model.cpp:704-722` (`center_instances_around_point`)
 //! and `OrcaSlicer.cpp:4378-4392` (Z ground drop after centering).
 
-use super::{Point3d, Project, ProjectObject, ProjectVolume};
+mod instance_box;
+
+use instance_box::merge_instance_volume_bounds;
+
+use super::{Point3d, Project, ProjectInstance, ProjectObject, ProjectVolume};
 use crate::plater::transformation::{rotation, with_rotation};
 
 /// `libslic3r.h:52`: the no-op threshold for centering shifts.
@@ -139,26 +143,6 @@ impl Project {
             }
         }
         min[0].is_finite().then_some((min, max))
-    }
-
-    /// `PartPlate::translate_all_instance` (`OrcaSlicer.cpp:4037`): shift
-    /// every instance offset by the shrink_to_new_bed plate re-centering
-    /// delta.
-    pub(crate) fn translate_all_instances(&mut self, shift: [f64; 2]) {
-        if shift.iter().all(|value| value.abs() < EPSILON) {
-            return;
-        }
-        for object in &mut self.objects {
-            for instance in object
-                .instances
-                .iter_mut()
-                .chain(&mut object.import_instances)
-            {
-                instance.transform = instance
-                    .transform
-                    .pretranslated(Point3d::new(shift[0], shift[1], 0.0));
-            }
-        }
     }
 
     /// `OrcaSlicer.cpp:4382-4392`: per object, instance 0's world bounding box
@@ -314,6 +298,69 @@ pub(super) fn rotate_volumes_and_recenter(volumes: &mut [ProjectVolume], delta: 
     }
 }
 
+/// `ModelObject::instance_convex_hull_bounding_box` (`Model.cpp:1803-1813`):
+/// the model-part convex-hull box in world coordinates, starting from the
+/// default zero box when no model-part hull exists.
+pub(crate) fn instance_convex_hull_bbox(
+    object: &ProjectObject,
+    instance: &ProjectInstance,
+) -> crate::project::plate_bounds::BoundingBox {
+    let instance = instance.transform();
+    let mut bounds: crate::project::plate_bounds::BoundingBox = ([0.0; 3], [0.0; 3]);
+    let mut any = false;
+    for volume in object
+        .volumes()
+        .iter()
+        .filter(|volume| volume.volume_type() == super::ProjectVolumeType::ModelPart)
+    {
+        let matrix = instance.then(volume.transform());
+        let mut add = |point: Point3d| {
+            if any {
+                merge_bbox_point(&mut bounds.0, &mut bounds.1, point);
+            } else {
+                bounds = ([point.x, point.y, point.z], [point.x, point.y, point.z]);
+                any = true;
+            }
+        };
+        if let Some(hull) = volume.mesh().convex_hull_3d() {
+            for vertex in &hull.vertices {
+                add(matrix.transform_point(Point3d::new(
+                    f64::from(vertex[0]),
+                    f64::from(vertex[1]),
+                    f64::from(vertex[2]),
+                )));
+            }
+        }
+    }
+    bounds
+}
+
+/// First plate whose build volume intersects the instance's convex-hull box
+/// (`PartPlateList::reload_all_objects`, `PartPlate.cpp:7490-7544`).
+pub(crate) fn geometric_plate_index(
+    project: &Project,
+    object_index: usize,
+    instance_index: usize,
+) -> Option<usize> {
+    let object = project.objects().get(object_index)?;
+    let instance = object.instances().get(instance_index)?;
+    let bbox = instance_convex_hull_bbox(object, instance);
+    let plate_count = project.plates().len();
+    if plate_count == 0 {
+        return None;
+    }
+    let settings = project.settings();
+    let shape = crate::project::plate_bounds::shape(settings);
+    let size = crate::project::plate_bounds::dimensions(shape);
+    let cols = crate::project::compute_colum_count(plate_count);
+    let height = settings.printer.remaining.printable_height.0 as i32;
+    (0..plate_count).find(|&index| {
+        let (x, y) = crate::project::plate_origin_at(index, cols, size);
+        let volume = crate::project::plate_bounds::build_volume(shape, [x, y], height);
+        crate::project::plate_bounds::intersects(volume, &bbox)
+    })
+}
+
 /// `Model.cpp:1603-1618 instance_bounding_box`: model-part volume vertices
 /// transformed by the instance × volume matrix.
 fn world_vertices(
@@ -332,17 +379,6 @@ fn world_vertices(
                 .iter()
                 .map(move |vertex| matrix.transform_point(*vertex))
         })
-}
-
-fn merge_instance_volume_bounds(
-    bbox: &mut ([f64; 3], [f64; 3]),
-    transform: crate::Transform3d,
-    volume: &super::ProjectVolume,
-) {
-    let matrix = transform.then(volume.transform());
-    for vertex in volume.mesh().vertices() {
-        merge_bbox_point(&mut bbox.0, &mut bbox.1, matrix.transform_point(*vertex));
-    }
 }
 
 fn merge_bbox_point(min: &mut [f64; 3], max: &mut [f64; 3], point: Point3d) {

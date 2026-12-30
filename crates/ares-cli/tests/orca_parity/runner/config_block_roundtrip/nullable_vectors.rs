@@ -4,6 +4,16 @@ mod auto_brim_volume_groups;
 mod bridge_fan_requests;
 #[path = "nullable_vectors/defaults_nil.rs"]
 mod defaults_nil;
+#[path = "nullable_vectors/filament_group_by_object_check.rs"]
+mod filament_group_by_object_check;
+#[path = "nullable_vectors/filament_group_cli_matrix.rs"]
+mod filament_group_cli_matrix;
+#[path = "nullable_vectors/filament_group_dynamic_export.rs"]
+mod filament_group_dynamic_export;
+#[path = "nullable_vectors/filament_group_dynamic_fallback.rs"]
+mod filament_group_dynamic_fallback;
+#[path = "nullable_vectors/filament_group_empty_ams.rs"]
+mod filament_group_empty_ams;
 #[path = "nullable_vectors/filament_group_flush.rs"]
 mod filament_group_flush;
 #[path = "nullable_vectors/filament_group_flush_context.rs"]
@@ -22,8 +32,14 @@ mod filament_group_flush_restriction_pairs;
 mod filament_group_flush_unused;
 #[path = "nullable_vectors/filament_group_h2c_auto_flush.rs"]
 mod filament_group_h2c_auto_flush;
+#[path = "nullable_vectors/filament_group_manual_empty_heads.rs"]
+mod filament_group_manual_empty_heads;
+#[path = "nullable_vectors/filament_group_manual_plate_map.rs"]
+mod filament_group_manual_plate_map;
 #[path = "nullable_vectors/filament_group_nozzle_carry.rs"]
 mod filament_group_nozzle_carry;
+#[path = "nullable_vectors/filament_group_scoped_sequence.rs"]
+mod filament_group_scoped_sequence;
 #[path = "nullable_vectors/filament_group_sequential.rs"]
 mod filament_group_sequential;
 #[path = "nullable_vectors/filament_variant_members.rs"]
