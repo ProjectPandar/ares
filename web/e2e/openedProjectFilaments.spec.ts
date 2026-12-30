@@ -14,16 +14,9 @@ const repeated = (value: string, count: number, separator = ",") =>
 test("an opened modified U1 project grows its filament list to four and keeps the window's per-slot options", async ({
   page,
 }) => {
-  await page.addInitScript(
-    (config) => {
-      if (localStorage.getItem("ares.config") === null) localStorage.setItem("ares.config", JSON.stringify(config));
-    },
-    {
-      ...FIRST_RUN_CONFIG,
-      installedPrinters: { Snapmaker: { "Snapmaker U1": ["0.4"] }, ...FIRST_RUN_CONFIG.installedPrinters },
-      printer: "Snapmaker U1 (0.4 nozzle)",
-    },
-  );
+  await page.addInitScript((config) => {
+    if (localStorage.getItem("ares.config") === null) localStorage.setItem("ares.config", JSON.stringify(config));
+  }, FIRST_RUN_CONFIG);
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
   await page.getByTestId("import-input").setInputFiles(SINGLE);
@@ -170,16 +163,9 @@ test("an opened two-filament U1 project keeps one value per slot and copies the 
 }, info) => {
   const project = info.outputPath("u1-two.3mf");
   writeFileSync(project, twoFilamentProject());
-  await page.addInitScript(
-    (config) => {
-      if (localStorage.getItem("ares.config") === null) localStorage.setItem("ares.config", JSON.stringify(config));
-    },
-    {
-      ...FIRST_RUN_CONFIG,
-      installedPrinters: { Snapmaker: { "Snapmaker U1": ["0.4"] }, ...FIRST_RUN_CONFIG.installedPrinters },
-      printer: "Snapmaker U1 (0.4 nozzle)",
-    },
-  );
+  await page.addInitScript((config) => {
+    if (localStorage.getItem("ares.config") === null) localStorage.setItem("ares.config", JSON.stringify(config));
+  }, FIRST_RUN_CONFIG);
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
   await page.getByTestId("import-input").setInputFiles(project);
