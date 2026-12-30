@@ -211,7 +211,7 @@ impl PlaterSession {
             .get_plane();
         let displacement = [p1.0[0] - p2.0[0], p1.0[1] - p2.0[1], p1.0[2] - p2.0[2]];
         if displacement.iter().any(|v| v.abs() > 0.0) {
-            let target = Self::target_key(&self.measure.selected[1].as_ref().unwrap())?;
+            let target = Self::target_key(self.measure.selected[1].as_ref().unwrap())?;
             let before = self.worlds();
             let min_zs = self.min_zs();
             self.translate_set_distance(same, target, displacement)?;
