@@ -58,6 +58,7 @@ pub(super) fn prepare_post_closing(
                         fallback: context.cli_slicedata_fallback,
                     },
                     (bed_reduction, report.as_deref_mut()),
+                    context.cli_plate_selection,
                 )?
             };
             if let Some(report) = report {

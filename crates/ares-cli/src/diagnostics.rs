@@ -202,12 +202,9 @@ impl DiagnosticLog {
                     "Invalid params: ground_face_point: no face of any object contains the point"
                 ));
             }
-            SliceError::NoPrintableObjectsAfterSkip { skipped } => {
-                // OrcaSlicer.cpp:6676 logs the per-plate skip failure.
-                self.error(format_args!(
-                    "plate {plate}: Nothing to be sliced, after skipping {skipped} objects."
-                ));
-            }
+            SliceError::NoPrintableObjectsAfterSkip { skipped } => self.error(format_args!(
+                "plate {plate}: Nothing to be sliced, after skipping {skipped} objects."
+            )),
             SliceError::NewMachineNotSupported {
                 printer_name,
                 system_name,
@@ -225,6 +222,7 @@ impl DiagnosticLog {
             SliceError::InvalidPlateSelection { selection, total } => {
                 self.invalid_plate_selection(*selection, *total);
             }
+            SliceError::PrintableSizeExceedsDefault { .. } => self.error(format_args!("{error}")),
             SliceError::FilamentSupportCount {
                 support_count,
                 palette_count,
@@ -318,13 +316,6 @@ impl DiagnosticLog {
     pub(crate) fn invalid_plate_selection(&mut self, selection: i32, total: usize) {
         // OrcaSlicer.cpp:5293
         self.error(format_args!("invalid plate id {selection}, total {total}"));
-    }
-
-    pub(crate) fn repetitions_invalid_plate(&mut self, selection: i32, total: usize) {
-        // OrcaSlicer.cpp:4952
-        self.error(format_args!(
-            "Invalid params:invalid plate {selection} to slice, total {total}"
-        ));
     }
 
     pub(crate) fn warning(&mut self, message: fmt::Arguments<'_>) {

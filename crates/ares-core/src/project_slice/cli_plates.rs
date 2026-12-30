@@ -132,6 +132,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 Some(upward_report),
                 (false, None, false),
                 context.cli_bed_reduction(),
+                context.cli_plate_selection,
             )?
         } else {
             state::load_project_source(
@@ -145,6 +146,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                     ..source_input
                 },
                 context.cli_bed_reduction(),
+                context.cli_plate_selection,
             )?
         };
         if let Some(report) = context.cli_bed_reduction()

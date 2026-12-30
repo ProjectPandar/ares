@@ -49,6 +49,7 @@ pub fn arranged_instance_placements(
             None,
             (arrange_options.0, arrange_options.1, false),
             None,
+            None,
         )?;
         if has_presets {
             crate::project_slice::run_preset_stages(

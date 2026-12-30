@@ -13,6 +13,7 @@ pub(in crate::project_slice) fn prepare_project_source(
     cancel: &crate::CancelToken,
     slicedata_load: super::super::slicedata::load::SliceDataAccess<'_>,
     (bed_reduction, report): (BedReduction<'_>, Option<&mut crate::SlicedPlate>),
+    cli_plate_selection: Option<i32>,
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
     let mut validation = PlateValidation {
@@ -37,7 +38,7 @@ pub(in crate::project_slice) fn prepare_project_source(
         ..Default::default()
     };
     let overrides = source.overrides;
-    let loaded = load_project_source(source, bed_reduction)?;
+    let loaded = load_project_source(source, bed_reduction, cli_plate_selection)?;
     cancel.check()?;
     validation.arranged_without_rotations = loaded.arranged_without_rotations;
     prepare_loaded_project_slice_with_validation(

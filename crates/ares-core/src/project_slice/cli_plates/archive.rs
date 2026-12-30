@@ -55,6 +55,7 @@ pub(crate) fn slice_saved_archive_plates<P>(
                 upward_report,
                 (false, None, false),
                 bed_reduction,
+                context.cli_plate_selection,
             );
             if result.is_ok()
                 && let Some(machine) = upward
@@ -63,7 +64,7 @@ pub(crate) fn slice_saved_archive_plates<P>(
             }
             result?
         }
-        None => state::load_project_source(source, bed_reduction)?,
+        None => state::load_project_source(source, bed_reduction, context.cli_plate_selection)?,
     };
     crate::downward::check_project(&loaded.project, loaded.plate, None);
     if stop_after_validation {
