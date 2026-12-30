@@ -154,6 +154,16 @@ fn export(
         None
     };
     let raw_stl = loaded.is_none();
+    let saved_first = files
+        .first()
+        .is_some_and(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
+    if !saved_first && args.uptodate {
+        let settings = loaded.as_ref().map_or_else(Vec::new, |presets| {
+            as_load_settings_files(&presets.settings)
+        });
+        let sources = loaded.as_ref().map(|presets| &presets.sources);
+        args.diagnostics.variant_misses(None, (&settings, sources));
+    }
     let inputs = files
         .iter()
         .map(|(bytes, filename)| (bytes.as_slice(), *filename))
@@ -173,9 +183,6 @@ fn export(
         .zip(&source_paths)
         .map(|((input, filename), path)| (input, filename, path.as_str()))
         .collect::<Vec<_>>();
-    let saved_first = files
-        .first()
-        .is_some_and(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
     let mut downward_machines = Vec::new();
     let mut saved_project_events = Vec::new();
     let (artifacts, palette_events) = if saved_first {
