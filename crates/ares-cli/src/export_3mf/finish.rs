@@ -2,12 +2,18 @@ use std::path::Path;
 
 use crate::{CliFailure, args::DirectSliceArgs, progress_pipe::ProgressPipe};
 
-use super::{archive, errors, model, options};
+use super::{archive, errors};
 
 pub(super) type Flags = (bool, bool, bool, bool, bool, bool, bool, bool);
 
 pub(super) type MapErrorContext<'a> =
     (&'a Path, &'a Path, bool, bool, bool, bool, bool, bool, bool);
+
+pub(super) type FinishState<'a> = (
+    &'a mut Vec<(u32, ares_core::SlicedPlate)>,
+    ares_core::SlicedPlate,
+    (&'a [String], &'a [String]),
+);
 
 pub(super) fn map_error(
     err: ares_core::SliceError,
@@ -67,21 +73,23 @@ pub(super) fn publish_and_finish(
         stl_selected,
         arranged_stl,
         plain_input,
-        mut unsliced_export,
+        unsliced_export,
         stl_unsliced,
         multi_sliced,
     ): Flags,
-    (completed, sliced_plate, (upward_report, downward_report)): (
-        &mut Vec<(u32, ares_core::SlicedPlate)>,
-        ares_core::SlicedPlate,
-        (&[String], &[String]),
-    ),
+    (completed, sliced_plate, (upward_report, downward_report)): FinishState<'_>,
 ) -> Result<(), CliFailure> {
     pipe.export_milestones();
     #[cfg(target_os = "linux")]
-    if multi_sliced && completed.is_empty() {
-        unsliced_export = true;
-    }
+    let unsliced_export = {
+        let mut unsliced_export = unsliced_export;
+        if multi_sliced && completed.is_empty() {
+            unsliced_export = true;
+        }
+        unsliced_export
+    };
+    #[cfg(not(target_os = "linux"))]
+    let _ = (warnings, unsliced_export, stl_unsliced, multi_sliced);
     if !archive::publish(output, archive_bytes, &mut args.diagnostics) {
         if sliced && !stl_selected && (plain_input || (stl && !arranged_stl)) {
             completed.push((1, sliced_plate));
@@ -93,7 +101,7 @@ pub(super) fn publish_and_finish(
         );
     }
     #[cfg(target_os = "linux")]
-    model::finish_success(
+    super::model::finish_success(
         args,
         version_report,
         warnings,
@@ -104,7 +112,7 @@ pub(super) fn publish_and_finish(
             plain_input,
             unsliced_export,
         ),
-        options::ExportSuccessReports {
+        super::options::ExportSuccessReports {
             upward: upward_report,
             downward: downward_report,
             sliced_plate,
