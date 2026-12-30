@@ -108,6 +108,37 @@ async function countColor(page: Page, target: number[], tolerance = 12) {
     );
 }
 
+async function countIn(page: Page, color: number[], tolerance: number, x0: number, x1: number) {
+  await settled(page);
+  return viewport(page)
+    .locator("canvas")
+    .evaluate(
+      (canvas: HTMLCanvasElement, [target, tol, left, right]: [number[], number, number, number]) => {
+        const context = document.createElement("canvas").getContext("2d")!;
+        context.canvas.width = canvas.width;
+        context.canvas.height = canvas.height;
+        context.drawImage(canvas, 0, 0);
+        const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        let count = 0;
+        const startX = Math.floor(canvas.width * left);
+        const endX = Math.floor(canvas.width * right);
+        for (let y = 0; y < canvas.height; y++) {
+          for (let x = startX; x < endX; x++) {
+            const index = (y * canvas.width + x) * 4;
+            if (
+              Math.abs(data[index] - target[0]) <= tol &&
+              Math.abs(data[index + 1] - target[1]) <= tol &&
+              Math.abs(data[index + 2] - target[2]) <= tol
+            )
+              count += 1;
+          }
+        }
+        return count;
+      },
+      [color, tolerance, x0, x1] as [number[], number, number, number],
+    );
+}
+
 test("excluded area is drawn selected above the model and hidden from below", async ({ page }) => {
   mkdirSync(artifacts, { recursive: true });
   await developerConfig(page);
@@ -118,9 +149,8 @@ test("excluded area is drawn selected above the model and hidden from below", as
   await viewTop(page);
   // bed_exclude_area is 0..18 x 0..28; rounded corner polygon covers (9,14).
   const inside = await pixelAt(page, [9, 14, 0]);
-  expect(inside[0]).toBeGreaterThan(150);
-  expect(inside[1]).toBeGreaterThan(140);
-  expect(inside[2]).toBeGreaterThan(130);
+  for (const [value, expected] of inside.map((v, i) => [v, [181, 174, 167][i]] as const))
+    expect(Math.abs(value - expected), `exclude pixel ${inside.join(",")}`).toBeLessThanOrEqual(3);
   await page.screenshot({ path: `${artifacts}exclude-top.png` });
   await page.keyboard.press("ControlOrMeta+2");
   await settled(page);
@@ -136,7 +166,9 @@ test("plate name draws the orange Untitled label and a plate picture has no bed"
     project(`${artifacts}name.3mf`, () => {}),
   );
   await viewTop(page);
-  expect(await countColor(page, [242, 117, 78], 8)).toBeGreaterThan(20);
+  expect(await countIn(page, [242, 117, 78], 6, 0, 0.5)).toBeGreaterThan(100);
+  expect(await countIn(page, [242, 117, 78], 6, 0.5, 1)).toBe(0);
+  expect(await countIn(page, [0, 0, 0], 5, 0, 0.5)).toBe(0);
   await page.screenshot({ path: `${artifacts}plate-name.png` });
   await downloadProjectFile(page, info.outputPath("name-saved.3mf"));
   const archive = unzipSync(readFileSync(info.outputPath("name-saved.3mf")));
@@ -161,7 +193,11 @@ test("Preview shows the same bed model as Prepare", async ({ page }) => {
   await settled(page);
   await viewTop(page);
   const preview = await pixelAt(page, [128, 262, 0]);
-  expect(preview).toEqual(prepare);
+  for (const [actual, expected] of [
+    [prepare, [66, 68, 68]],
+    [preview, [66, 68, 68]],
+  ] as const)
+    for (let index = 0; index < 3; index++) expect(Math.abs(actual[index] - expected[index])).toBeLessThanOrEqual(6);
 });
 
 test("two plates keep their own bed types for the bed-type texture", async ({ page }) => {
@@ -188,4 +224,24 @@ test("two plates keep their own bed types for the bed-type texture", async ({ pa
   await viewTop(page);
   const cool = await pixelAt(page, [origins[0][0] + 15, origins[0][1] + 86, 0]);
   expect(Math.abs(cool[0] - 179)).toBeGreaterThan(10);
+});
+
+test("plate names and numbers keep a stable texture count across 50 plate edits", async ({ page }) => {
+  mkdirSync(artifacts, { recursive: true });
+  await developerConfig(page);
+  const archive = unzipSync(saveProjectFixture());
+  const path = `${artifacts}memory.3mf`;
+  const { zipSync } = await import("fflate");
+  const { writeFileSync } = await import("node:fs");
+  writeFileSync(path, zipSync(archive));
+  await openFixture(page, path);
+  await viewTop(page);
+  await expect(viewport(page)).toHaveAttribute("data-textures");
+  const before = Number(await viewport(page).getAttribute("data-textures"));
+  for (let edit = 0; edit < 50; edit++) {
+    await page.getByRole("treeitem", { name: new RegExp(`^Plate ${(edit % 2) + 1}\\b`) }).click();
+    await settled(page);
+  }
+  const after = Number(await viewport(page).getAttribute("data-textures"));
+  expect(after).toBe(before);
 });

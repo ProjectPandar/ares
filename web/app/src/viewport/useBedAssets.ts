@@ -37,6 +37,33 @@ const BED_PARTS: Record<string, { left: PartSpec; bottom: PartSpec }> = {
   },
 };
 const CALI: PartSpec = [18, 2, 224, 16, "bbl_cali_lines.svg"];
+/** `init_bed_type_info` (`PartPlate.cpp:8963-8999`): two-nozzle middle + left-bottom parts. */
+const BED_PARTS_DOUBLE: Record<string, { first: PartSpec; second: PartSpec }> = {
+  "Cool Plate": {
+    first: [57, 300, 236.12, 10, "bbl_bed_pc_middle.svg"],
+    second: [45, -14.5, 70, 8, "bbl_bed_pc_left_bottom.svg"],
+  },
+  "Engineering Plate": {
+    first: [57, 300, 236.12, 10, "bbl_bed_ep_middle.svg"],
+    second: [45, -14.5, 260, 8, "bbl_bed_ep_left_bottom.svg"],
+  },
+  "High Temp Plate": {
+    first: [57, 300, 236.12, 10, "bbl_bed_pei_middle.svg"],
+    second: [45, -14.5, 70, 8, "bbl_bed_pei_left_bottom.svg"],
+  },
+  "Textured PEI Plate": {
+    first: [57, 300, 236.12, 10, "bbl_bed_pte_middle.svg"],
+    second: [45, -14.5, 70, 8, "bbl_bed_pte_left_bottom.svg"],
+  },
+  "Textured Cool Plate": {
+    first: [10, 130, 10, 110, "orca_bed_pct_left.svg"],
+    second: [45, -14.5, 70, 8, "bbl_bed_pc_left_bottom.svg"],
+  },
+  "Supertack Plate": {
+    first: [57, 300, 236.12, 10, "bbl_bed_st_middle.svg"],
+    second: [45, -14.5, 260, 8, "bbl_bed_st_left_bottom.svg"],
+  },
+};
 
 function fileKey(file: { kind: "vendor"; vendor: string; file: string } | { kind: "custom"; value: string }) {
   return file.kind === "vendor" ? `vendor:${file.vendor}/${file.file}` : `custom:${file.value}`;
@@ -138,16 +165,19 @@ export function useBedAssets(): { model: BedModelAsset | null; texture: BedTextu
       let nextTextureKey = "";
       if (assets.bedTypeLogo) {
         const specs: PartSpec[] = [];
-        const spec = nozzleCount === 1 ? BED_PARTS[bedType] : undefined;
-        if (spec) specs.push(spec.left, spec.bottom);
+        const double = nozzleCount > 1;
+        const spec = BED_PARTS[bedType];
+        const doubleSpec = BED_PARTS_DOUBLE[bedType];
+        if (double && doubleSpec) specs.push(doubleSpec.first, doubleSpec.second);
+        else if (!double && spec) specs.push(spec.left, spec.bottom);
         if (assets.caliLines) specs.push(CALI);
         nextTextureKey = `bedtype:${bedType}:${assets.caliLines}:${nozzleCount}:${specs.map((part) => part[4]).join(",")}`;
         if (nextTextureKey !== textureRef.current.key) {
           const shape = bedFromSettings(settings);
           const xs = shape.polygon.map(([x]) => x);
           const ys = shape.polygon.map(([, y]) => y);
-          const xRate = (Math.max(...xs) - Math.min(...xs)) / 256;
-          const yRate = (Math.max(...ys) - Math.min(...ys)) / 256;
+          const xRate = double ? 1 : (Math.max(...xs) - Math.min(...xs)) / 256;
+          const yRate = double ? 1 : (Math.max(...ys) - Math.min(...ys)) / 256;
           const parts: BedTexturePart[] = [];
           for (const [x, y, w, h, file] of specs) {
             const data = await loadBytes(bytes.current, `image:${file}`, () => loadBedTypeAsset(file));
