@@ -83,16 +83,8 @@ pub(super) fn check(project: &Project, new_extruder_count: usize) -> Result<(), 
             let Some(mask) = masks.get(slot) else {
                 return false;
             };
-            let Some(extruder) = map_values.get(slot) else {
-                return true;
-            };
-            // Invalid map entries are handled by the existing map validation.
-            (1..=physical_count as i32).contains(&extruder.0)
-                && (mask.0 as u32)
-                    .checked_shr(extruder.0 as u32 - 1)
-                    .unwrap_or(0)
-                    & 1
-                    == 0
+            let head = map_values.get(slot).map_or(1, |extruder| clamp(extruder.0));
+            (mask.0 as u32).checked_shr(head as u32 - 1).unwrap_or(0) & 1 == 0
         });
     if rejected {
         return Err(SliceError::FilamentNotSupportedByMappedExtruder { plate_index });
