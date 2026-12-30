@@ -209,13 +209,7 @@ impl PlaterSession {
                                 filaments: scene::volume_filaments(object, volume),
                                 matrix: column_major(volume.transform()),
                                 options: project.volume_options(index, volume_index),
-                                partly_inside: shading.partly_inside.get(index).is_some_and(
-                                    |instances| {
-                                        instances.iter().any(|parts| {
-                                            parts.get(volume_index).copied().unwrap_or(false)
-                                        })
-                                    },
-                                ),
+                                partly_inside: volume_partly_inside(&shading, index, volume_index),
                             })
                             .collect(),
                         used_filaments: scene::used_filaments(self.session.project(), object),
@@ -236,4 +230,17 @@ impl PlaterSession {
         };
         Ok(serde_json::to_string(&layout).expect("plater layout serializes"))
     }
+}
+
+fn volume_partly_inside(
+    shading: &ares_core::PrintVolumeShading,
+    object: usize,
+    volume: usize,
+) -> bool {
+    let Some(instances) = shading.partly_inside.get(object) else {
+        return false;
+    };
+    instances
+        .iter()
+        .any(|parts| parts.get(volume).copied().unwrap_or(false))
 }
