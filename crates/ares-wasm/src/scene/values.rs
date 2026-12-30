@@ -32,6 +32,9 @@ pub(crate) struct SceneInstance {
     pub(super) printable: bool,
     pub(super) auto_drop: bool,
     pub(super) matrix: [f64; 16],
+    pub(super) assemble_transform: [f64; 16],
+    pub(super) assemble_offset: [f64; 3],
+    pub(super) assemble_initialized: bool,
 }
 
 #[derive(Serialize)]

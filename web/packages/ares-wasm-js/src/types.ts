@@ -152,6 +152,11 @@ export interface SceneInstance {
   printable: boolean;
   auto_drop: boolean;
   matrix: Matrix4;
+  /** `ModelInstance::get_assemble_transformation()` matrix (identity when uninitialized). */
+  assembleTransform: Matrix4;
+  /** `ModelInstance::get_offset_to_assembly()` (zero when unset). */
+  assembleOffset: [number, number, number];
+  assembleInitialized: boolean;
 }
 
 export interface LayerConfigRange {
@@ -330,6 +335,8 @@ export interface ProjectSettings {
 
 export interface Scene {
   format: "3mf" | "stl" | "step" | "obj" | "amf" | "drc";
+  /** `Plater::priv::has_assmeble_view()`: any initialized instance or multi-part object. */
+  hasAssembleView?: boolean;
   objects: SceneObject[];
   plates: ScenePlate[];
   /** A plater session's tower positions (`PlaterLayout.wipeTower`) once an edit returned them. */

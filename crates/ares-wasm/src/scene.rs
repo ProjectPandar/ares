@@ -38,6 +38,8 @@ struct SceneMetadata<'a> {
     model_file: Option<ModelFileInfo>,
     #[serde(rename = "plateRuleValues")]
     plate_rule_values: BTreeMap<String, String>,
+    #[serde(rename = "hasAssembleView")]
+    has_assemble_view: bool,
 }
 
 #[derive(Serialize)]
@@ -104,6 +106,12 @@ pub(crate) struct SceneInstance {
     printable: bool,
     auto_drop: bool,
     matrix: [f64; 16],
+    #[serde(rename = "assembleTransform")]
+    assemble_transform: [f64; 16],
+    #[serde(rename = "assembleOffset")]
+    assemble_offset: [f64; 3],
+    #[serde(rename = "assembleInitialized")]
+    assemble_initialized: bool,
 }
 
 #[derive(Serialize)]
@@ -334,6 +342,20 @@ pub(super) fn pack_project_scene(
         plates,
         model_file,
         plate_rule_values,
+        has_assemble_view: project.objects().iter().any(|object| {
+            object
+                .instances()
+                .iter()
+                .any(|instance| instance.assemble().is_some())
+                || object
+                    .volumes()
+                    .iter()
+                    .filter(|volume| {
+                        volume.volume_type() == ares_core::ProjectVolumeType::ModelPart
+                    })
+                    .count()
+                    > 1
+        }),
         settings: include_settings.then_some(SceneSettings {
             printer: &settings.printer,
             process: &settings.process,
@@ -359,6 +381,12 @@ pub(crate) fn scene_instances(object: &ProjectObject) -> Vec<SceneInstance> {
             printable: instance.printable(),
             auto_drop: instance.auto_drop(),
             matrix: column_major(instance.transform()),
+            assemble_transform: instance
+                .assemble()
+                .map(|(transform, _)| column_major(transform))
+                .unwrap_or_else(|| column_major(Transform3d::IDENTITY)),
+            assemble_offset: instance.assemble().map_or([0.0; 3], |(_, offset)| offset),
+            assemble_initialized: instance.assemble().is_some(),
         })
         .collect()
 }
@@ -381,6 +409,7 @@ pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
         substituted_settings: Vec::new(),
         filament_slots: None,
         plate_rule_values: BTreeMap::new(),
+        has_assemble_view: false,
         objects: vec![SceneObject {
             id: 1,
             name: object_name,
@@ -415,6 +444,9 @@ pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
                 printable: true,
                 auto_drop: true,
                 matrix: identity,
+                assemble_transform: identity,
+                assemble_offset: [0.0; 3],
+                assemble_initialized: false,
             }],
             used_filaments: vec![1],
             painted: PaintedChannels::default(),
