@@ -1,6 +1,7 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { uiProbe } from "./platerOpsOracle";
 import { openPainted } from "./colourPaintingProject";
@@ -11,6 +12,9 @@ test.use({ firstRunConfig: false });
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const CUBE = `${root}tests/parity/cube10.stl`;
 const STEP = `${root}crates/ares-core/tests/fixtures/cad/step/security_classification.step`;
+const DUAL = `${root}tests/parity/master-extruder-id/stock-right-only.3mf`;
+const PROJECT_CONFIG = "Metadata/project_settings.config";
+const MODEL_CONFIG = "Metadata/model_settings.config";
 const PRINTERS = {
   BBL: {
     "Bambu Lab P1S": ["0.4"],
@@ -238,4 +242,41 @@ test("a printer draft bed change moves an object to Outside and reverting brings
   );
   await expect(objects.getByText("Outside", { exact: true })).toHaveCount(0, { timeout: 60_000 });
   await expect.poll(async () => (await objectsOf(page)).length).toBe(2);
+});
+
+test("choosing a printer on an opened project keeps its filament slots, colours, flush matrix and extruder", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await seed(page);
+  const entries = unzipSync(readFileSync(DUAL));
+  entries[PROJECT_CONFIG] = strToU8(
+    JSON.stringify({ ...JSON.parse(strFromU8(entries[PROJECT_CONFIG])), master_extruder_id: "2" }),
+  );
+  const project = testInfo.outputPath("dual.3mf");
+  writeFileSync(project, zipSync(entries));
+  await page.getByTestId("import-input").setInputFiles(project);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const before = testInfo.outputPath("before.3mf");
+  await downloadProjectFile(page, before);
+  const extruders = (path: string) =>
+    [...strFromU8(unzipSync(readFileSync(path))[MODEL_CONFIG]).matchAll(/key="extruder" value="([^"]*)"/g)].map(
+      (match) => match[1],
+    );
+  const keptExtruders = extruders(before);
+
+  await pickPrinter(page, "Bambu Lab P1S");
+  const after = testInfo.outputPath("after.3mf");
+  await downloadProjectFile(page, after);
+  const saved = unzipSync(readFileSync(after));
+  const settings = JSON.parse(strFromU8(saved[PROJECT_CONFIG]));
+  expect(settings.filament_settings_id).toHaveLength(2);
+  expect(settings.filament_colour).toEqual(["#F2754E", "#0000FF"]);
+  const matrix = settings.flush_volumes_matrix.map(Number);
+  expect(matrix).toHaveLength(4);
+  expect(matrix[0]).toBe(0);
+  expect(matrix[3]).toBe(0);
+  expect(matrix[1]).toBeGreaterThan(0);
+  expect(matrix[2]).toBeGreaterThan(0);
+  expect(extruders(after)).toEqual(keptExtruders);
 });
