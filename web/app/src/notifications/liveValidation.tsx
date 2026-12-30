@@ -256,7 +256,18 @@ export function useLiveValidationNotices() {
             ? {
                 label: "Click here to regroup",
                 onClick: () => {
-                  void openPlateGroupingDialog(currentPlate).catch(() => undefined);
+                  void openPlateGroupingDialog(currentPlate).catch((error: unknown) => {
+                    const message = error instanceof Error ? error.message : String(error);
+                    notifications.publish({
+                      type: "grouping-error",
+                      level: "error",
+                      text: `Error:\n${message}`,
+                      role: "alert",
+                      testId: "slice-warning",
+                      closable: true,
+                      attrs: { "data-kind": "error", "data-level": "error" },
+                    });
+                  });
                 },
               }
             : undefined;
@@ -268,14 +279,6 @@ export function useLiveValidationNotices() {
         }
         if (placement.rightExtruder) {
           push("right-extruder", "right-extruder", "error", `Error:\n${placement.rightExtruder}`, regroup);
-        }
-        if (placement.primeTowerOutside) {
-          push(
-            "prime-tower-outside",
-            "prime-tower-outside",
-            "warning",
-            "Warning:\nThe prime tower extends beyond the plate boundary.",
-          );
         }
       }
     }

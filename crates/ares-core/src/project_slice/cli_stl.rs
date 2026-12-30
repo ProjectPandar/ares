@@ -307,6 +307,7 @@ fn precheck(
                 (
                     selected_printer,
                     super::slicedata::load::SliceDataAccess::none(),
+                    None,
                 ),
                 state::PlateValidation {
                     print: source.validate_print,

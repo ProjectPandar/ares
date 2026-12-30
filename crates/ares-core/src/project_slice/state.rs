@@ -9,6 +9,7 @@ use crate::{
 mod applied;
 mod entry;
 mod manual_filament;
+pub(crate) use manual_filament::used_slots;
 mod mixed_filament;
 mod placement;
 pub(super) use placement::prints_by_object;
@@ -218,6 +219,7 @@ pub(crate) struct AppliedPlate {
     validation_warnings: Vec<crate::ValidationWarning>,
     placement: crate::plater::PlacementNotices,
     report_config: ReportConfig,
+    blocking_error: Option<SliceError>,
 }
 
 impl AppliedPlate {
@@ -231,21 +233,30 @@ impl AppliedPlate {
 
 pub(super) fn apply_plate(
     mut project: Project,
-    (selected_printer, slicedata_load): (Option<&str>, super::slicedata::load::SliceDataAccess<'_>),
+    (selected_printer, slicedata_load, scene): (
+        Option<&str>,
+        super::slicedata::load::SliceDataAccess<'_>,
+        Option<&Project>,
+    ),
     validation: PlateValidation,
     preparation: Option<(&Preparation, &crate::ConfigOverrides)>,
     after_volume_checks: impl FnOnce(&Project),
 ) -> Result<AppliedPlate, SliceError> {
+    let mut after_volume_checks = Some(after_volume_checks);
     let plate_id = project.first_plate_id();
-    // `OrcaSlicer.cpp:6562-6573`: unconditional — if no model-part instance
-    // is fully inside the plate's print volume, reject with the upstream
-    // -50 family (`Model.cpp:839–852`). Only this pre-apply check uses arrange provenance.
-    print_volume::check_volume_gate(&mut project, &validation)?;
-    let triangle_count = print_volume::check_instances(
-        &mut project,
-        validation.max_triangle_count,
-        &validation.skip_objects,
-    )?;
+    let placement_checks = validation.placement_checks;
+    let mut early_triangle_count = None;
+    if !placement_checks {
+        // `OrcaSlicer.cpp:6562-6573`: unconditional — if no model-part instance
+        // is fully inside the plate's print volume, reject with the upstream
+        // -50 family (`Model.cpp:839–852`). Only this pre-apply check uses arrange provenance.
+        print_volume::check_volume_gate(&mut project, &validation)?;
+        early_triangle_count = Some(print_volume::check_instances(
+            &mut project,
+            validation.max_triangle_count,
+            &validation.skip_objects,
+        )?);
+    }
     let sliced_count = if project.cli_repetitions_arranged {
         project.cli_sliced_count
     } else {
@@ -261,7 +272,8 @@ pub(super) fn apply_plate(
         .default_nozzle_volume_type
         .0
         .clone();
-    let base_report_config = ReportConfig::from_project(&project, triangle_count, sliced_count);
+    let base_report_config = early_triangle_count
+        .map(|triangle_count| ReportConfig::from_project(&project, triangle_count, sliced_count));
     project.apply_assembly_plate_settings(preparation.map(|(_, overrides)| overrides))?;
     let new_extruder_count = preparation.map_or_else(
         || project.settings().project.print.nozzle_diameter.0.len(),
@@ -284,7 +296,9 @@ pub(super) fn apply_plate(
     if validation.cli_manual_filament_check {
         manual_filament::check(&project, new_extruder_count)?;
     }
-    after_volume_checks(&project);
+    if !placement_checks {
+        (after_volume_checks.take().expect("volume callback"))(&project);
+    }
     if !validation.cli {
         project.clamp_filament_selectors();
     }
@@ -293,6 +307,53 @@ pub(super) fn apply_plate(
         None => resolve_bounded_project_config(&project)?,
     };
     super::belt::admit(&project, &resolved)?;
+    let (placement, report_config) = if placement_checks {
+        let placement =
+            crate::plater::validate_placement(scene.unwrap_or(&project), &project, &resolved)?;
+        let checked = (|| -> Result<usize, SliceError> {
+            print_volume::check_volume_gate_with_settings(
+                &mut project,
+                &validation,
+                &resolved.views.full,
+            )?;
+            print_volume::check_instances(
+                &mut project,
+                validation.max_triangle_count,
+                &validation.skip_objects,
+            )
+        })();
+        match checked {
+            Ok(triangle_count) => {
+                (after_volume_checks.take().expect("volume callback"))(&project);
+                (
+                    placement,
+                    ReportConfig::from_project(&project, triangle_count, sliced_count),
+                )
+            }
+            Err(error)
+                if placement.object_clashed.is_some()
+                    && matches!(
+                        error,
+                        SliceError::PartlyOutside(_) | SliceError::EmptyVolumeBeforeApply
+                    ) =>
+            {
+                return Ok(AppliedPlate {
+                    report_config: ReportConfig::from_project(&project, 0, sliced_count),
+                    project,
+                    resolved,
+                    validation_warnings: Vec::new(),
+                    placement,
+                    blocking_error: Some(error),
+                });
+            }
+            Err(error) => return Err(error),
+        }
+    } else {
+        (
+            crate::plater::PlacementNotices::default(),
+            base_report_config.expect("non-placement volume checks ran"),
+        )
+    };
     // OrcaSlicer.cpp:6564-6573: an empty plate is rejected before Print::validate
     // (the after-validate check at 7047-7055 remains as well).
     if resolved
@@ -304,7 +365,6 @@ pub(super) fn apply_plate(
             SliceError::EMPTY_PLATE_REASON.to_owned(),
         ));
     }
-    let placement = crate::plater::validate_placement(&project, &resolved)?;
     let validation_result = if validation.print {
         crate::print::validate::validate_applied_project(
             &project,
@@ -349,6 +409,7 @@ pub(super) fn apply_plate(
         resolved,
         validation_warnings,
         placement,
-        report_config: base_report_config,
+        report_config,
+        blocking_error: None,
     })
 }

@@ -154,6 +154,20 @@ function useSliceNotices() {
         });
       }
 
+      if (slice.status === "done" && slice.primeTowerOutside && !hidden.has("prime-tower-outside")) {
+        inputs.push({
+          type: "slice-prime-tower-outside",
+          key: "prime-tower-outside",
+          level: "warning",
+          text: "Warning:\nThe prime tower extends beyond the plate boundary.",
+          role: "status",
+          testId: "slice-warning",
+          closable: true,
+          attrs: { "data-kind": "prime-tower-outside", "data-level": "warning" },
+          onClose: () => setDismissed({ slice, keys: new Set([...hidden, "prime-tower-outside"]) }),
+        });
+      }
+
       if (slice.status === "done" && slice.pathConflict) {
         const [first, second] = slice.pathConflict.objectNames;
         inputs.push({

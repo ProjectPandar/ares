@@ -1,8 +1,8 @@
-//! Prime-tower footprint and reserved-zone/outside checks
-//! (`PartPlate.cpp:1170-1264`, `3DScene.cpp:1408-1440`).
+//! Prime-tower footprint and reserved-zone checks
+//! (`PartPlate.cpp:1170-1264`).
 
 use super::text;
-use crate::geometry::{Point, Polygon, difference_polygons_paths, union_polygons_paths};
+use crate::geometry::{Point, Polygon};
 use crate::options::ProcessPrintSequence;
 use crate::plater::selection::instance_bounding_box;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::{DynamicPrintConfig, get_at};
@@ -19,26 +19,18 @@ fn scaled(value: f64) -> i64 {
 
 fn tower_is_printed(
     project: &Project,
+    settings: &ProjectSettings,
     config: &DynamicPrintConfig,
     plate_keys: &[(usize, usize)],
+    source: usize,
 ) -> bool {
-    if !config.option("enable_prime_tower").bool() {
-        return false;
-    }
-    let used = config.option("filament_colour").strings().len();
-    if used == 0 {
-        return true;
-    }
-    let smooth = config.option("timelapse_type").key() == "1";
-    if smooth || config.option("enable_wrapping_detection").bool() {
-        return true;
-    }
     let mixed = config
         .option("filament_is_mixed")
         .bools()
         .iter()
         .any(|&value| value);
-    let printable = plate_keys
+    let used = crate::project_slice::used_slots(project).len();
+    let instances = plate_keys
         .iter()
         .filter(|&&(object, instance)| {
             project.objects()[object]
@@ -47,13 +39,24 @@ fn tower_is_printed(
                 .is_some_and(|placed| placed.printable())
         })
         .count();
-    let by_object =
-        project.settings().process.print.print_sequence == ProcessPrintSequence::ByObject;
-    !((used == 1 && !mixed) || (by_object && printable > 1))
+    let sequence = project
+        .saved_plate_sequence(source)
+        .unwrap_or(settings.process.print.print_sequence);
+    crate::options::project_fdm_normalization::prime_tower_is_printed(
+        crate::options::project_fdm_normalization::PrimeTowerPrinted {
+            enable_prime_tower: config.option("enable_prime_tower").bool(),
+            timelapse_is_smooth: config.option("timelapse_type").key() == "1",
+            wrapping_detection_enabled: config.option("enable_wrapping_detection").bool(),
+            print_sequence_is_by_object: sequence == ProcessPrintSequence::ByObject,
+            used_filaments: used,
+            num_instances: instances,
+            has_mixed_filament: mixed,
+        },
+    )
 }
 
-/// `PartPlate::imex_wipe_tower_hull` (`PartPlate.cpp:1170-1246`) / the
-/// scene tower footprint: the tower polygon in plate-list/world coordinates.
+/// `PartPlate::imex_wipe_tower_hull` (`PartPlate.cpp:1170-1246`): the
+/// estimated tower polygon in plate-list/world coordinates.
 pub(super) struct TowerContext<'a> {
     pub(super) project: &'a Project,
     pub(super) settings: &'a ProjectSettings,
@@ -77,7 +80,7 @@ pub(super) fn tower_hull(context: &TowerContext<'_>) -> Result<Option<Polygon>, 
         origin,
         ..
     } = *context;
-    if !tower_is_printed(project, config, plate_keys) {
+    if !tower_is_printed(project, settings, config, plate_keys, source) {
         return Ok(None);
     }
     let mut slots: Vec<u32> = used_filaments.iter().map(|&slot| slot as u32).collect();
@@ -141,44 +144,17 @@ pub(super) fn tower_hull(context: &TowerContext<'_>) -> Result<Option<Polygon>, 
     Ok(Some(hull))
 }
 
-pub(super) fn tower_imex_or_outside(
+pub(super) fn tower_imex(
     context: &TowerContext<'_>,
     zones: &crate::arrangement::imex_zones::ImexZoneLayout,
-) -> Result<(Option<&'static str>, bool), SliceError> {
+) -> Result<Option<&'static str>, SliceError> {
     let Some(hull) = tower_hull(context)? else {
-        return Ok((None, false));
+        return Ok(None);
     };
     if crate::arrangement::imex_zones::imex_hull_violates_zones(&zones.secondary_zone_boxes, &hull)
         || crate::arrangement::imex_zones::imex_hull_violates_zones(&zones.collision_zones, &hull)
     {
-        return Ok((Some(text::IMEX_TOWER), false));
+        return Ok(Some(text::IMEX_TOWER));
     }
-    let (origin_x, origin_y) = context.origin;
-    let translate = |points: &[crate::Point2d]| -> Vec<Point> {
-        points
-            .iter()
-            .map(|point| Point::new(scaled(point.x + origin_x), scaled(point.y + origin_y)))
-            .collect()
-    };
-    let remaining = &context.settings.printer.remaining;
-    let extruder_polys: Vec<Polygon> = remaining
-        .extruder_printable_area
-        .0
-        .iter()
-        .filter(|area| !area.is_empty())
-        .map(|area| Polygon::new(translate(area)))
-        .collect();
-    let printable = if extruder_polys.is_empty() {
-        Polygon::new(translate(&remaining.printable_area.0))
-    } else {
-        let union = union_polygons_paths(&extruder_polys)
-            .map_err(|_| SliceError::InvalidInput("placement polygon clip failed".to_owned()))?;
-        let Some(first) = union.into_iter().next() else {
-            return Ok((None, false));
-        };
-        first
-    };
-    let remaining_parts = difference_polygons_paths(&[hull], &[printable])
-        .map_err(|_| SliceError::InvalidInput("placement polygon clip failed".to_owned()))?;
-    Ok((None, !remaining_parts.is_empty()))
+    Ok(None)
 }

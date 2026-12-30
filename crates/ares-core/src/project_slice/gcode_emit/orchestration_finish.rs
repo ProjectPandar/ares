@@ -5,13 +5,16 @@ pub(in crate::project_slice) struct FinalAnalysis {
     limits: processor::ProcessorLimits,
     settings: Box<crate::ProjectSettings>,
     record_moves: bool,
+    prime_tower_outside: bool,
 }
 
 impl FinalAnalysis {
     pub(in crate::project_slice) fn process(&self, text: String) -> crate::ProcessedGCode {
         let mut result = analyze_replacement(&text, self.limits, &self.settings, self.record_moves);
         result.result.extruder_colors = processor::extruder_colors(&self.settings.filament.gcode);
-        result.into_processed(text.into_bytes())
+        let mut output = result.into_processed(text.into_bytes());
+        output.prime_tower_outside = self.prime_tower_outside;
+        output
     }
 }
 
@@ -205,12 +208,17 @@ pub(super) fn finish_to_sink<'a>(
             traversal,
         ));
     }
+    let prime_tower_outside = match state.wipe_tower.as_ref() {
+        Some(tower) => tower.outside_printable(traversal)?,
+        None => false,
+    };
     let step = SlicingPipelineStep::GCodePostProcess;
     if let Some(capture) = context.export_capture.as_deref_mut() {
         capture.analysis = Some(FinalAnalysis {
             limits,
             settings: Box::new(settings.clone()),
             record_moves,
+            prime_tower_outside,
         });
     }
     let mut result = if context.export_capture.is_none() && context.uses_plugin_step(step) {
@@ -259,6 +267,7 @@ pub(super) fn finish_to_sink<'a>(
         )?
     };
     result.result.extruder_colors = processor::extruder_colors(&settings.filament.gcode);
+    result.prime_tower_outside = prime_tower_outside;
     if let Some(warning) = processor::exclusion_volume_result::export_warning(&result.result) {
         context.record_export_warning(warning);
     }

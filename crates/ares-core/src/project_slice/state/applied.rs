@@ -29,7 +29,11 @@ impl AppliedPlate {
             validation_warnings,
             placement: _,
             report_config,
+            blocking_error,
         } = self;
+        if let Some(error) = blocking_error {
+            return Err(error);
+        }
         // OrcaSlicer writes the config block into every sliced G-code and uses it
         // as the machine/layer template placeholder source (`GCode.cpp` config
         // export), not only for Bambu Lab printers.

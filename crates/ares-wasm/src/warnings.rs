@@ -217,9 +217,6 @@ fn placement_json(placement: &PlacementNotices) -> Value {
             fields.insert(key.to_owned(), Value::String(text.clone()));
         }
     }
-    if placement.prime_tower_outside {
-        fields.insert("primeTowerOutside".to_owned(), Value::Bool(true));
-    }
     if placement.regroup {
         fields.insert("regroup".to_owned(), Value::Bool(true));
     }

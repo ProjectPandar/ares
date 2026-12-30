@@ -1,4 +1,4 @@
-use super::{FdmStore, ProjectFdmNormalizationKey};
+use super::{FdmStore, PrimeTowerPrinted, ProjectFdmNormalizationKey, prime_tower_is_printed};
 
 /// `DynamicPrintConfig::normalize_fdm_2` (`PrintConfig.cpp:10478–10539`): the
 /// prime-tower block. With no used filaments the whole block is inert, which is
@@ -12,10 +12,15 @@ pub(super) fn normalize<S: FdmStore>(
         return Vec::new();
     }
 
-    let disable_tower = !store.timelapse_is_smooth()
-        && !store.wrapping_detection_enabled()
-        && ((used_filaments == 1 && !store.has_mixed_filament())
-            || (store.print_sequence_is_by_object() && num_objects > 1));
+    let disable_tower = !prime_tower_is_printed(PrimeTowerPrinted {
+        enable_prime_tower: true,
+        timelapse_is_smooth: store.timelapse_is_smooth(),
+        wrapping_detection_enabled: store.wrapping_detection_enabled(),
+        print_sequence_is_by_object: store.print_sequence_is_by_object(),
+        used_filaments,
+        num_instances: num_objects,
+        has_mixed_filament: store.has_mixed_filament(),
+    });
 
     if disable_tower && store.enable_prime_tower() {
         store.set_enable_prime_tower(false);

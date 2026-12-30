@@ -1,5 +1,6 @@
 //! Printable-area bounding-box helpers used by the print-volume checks.
 
+use crate::plater::SINKING_Z_THRESHOLD;
 use crate::{Point3d, Transform3d, geometry::ConvexHull3d};
 
 use super::{BedShape, ObjectState, PrintVolume, SCENE_EPSILON};
@@ -82,4 +83,112 @@ impl PrintVolume {
             }
         }
     }
+}
+
+/// The transformed bounds used by the placement checks: the convex-hull box
+/// normally, or `TriangleMesh::transformed_bounding_box(trafo, 0.0)` for a
+/// sinking volume (`3DScene.cpp:1454-1462`). The bool reports whether the
+/// volume is sinking.
+pub(super) fn placement_bounds(
+    volume: &crate::ProjectVolume,
+    matrix: Transform3d,
+) -> ([f64; 3], [f64; 3], bool) {
+    let hull_bounds = hull_or_vertices_bounds(volume, matrix);
+    let sinking = hull_bounds.0[2] < SINKING_Z_THRESHOLD && hull_bounds.1[2] >= SINKING_Z_THRESHOLD;
+    if !sinking {
+        return (hull_bounds.0, hull_bounds.1, false);
+    }
+    let bounds = above_bed_bounds(volume, matrix);
+    if bounds.0[0] == f64::INFINITY {
+        return (hull_bounds.0, hull_bounds.1, true);
+    }
+    (bounds.0, bounds.1, true)
+}
+
+fn hull_or_vertices_bounds(
+    volume: &crate::ProjectVolume,
+    matrix: Transform3d,
+) -> ([f64; 3], [f64; 3]) {
+    if let Some(hull) = volume.mesh().convex_hull_3d() {
+        return transformed_hull_bounds(hull, matrix);
+    }
+    let mut bounds = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for point in volume.mesh().vertices() {
+        let point = matrix.transform_point(*point);
+        extend_bounds(
+            &mut bounds,
+            [point.x as f32, point.y as f32, point.z as f32],
+        );
+    }
+    bounds
+}
+
+fn extend_bounds(bounds: &mut ([f64; 3], [f64; 3]), point: [f32; 3]) {
+    for (axis, value) in point.into_iter().enumerate() {
+        let value = f64::from(value);
+        bounds.0[axis] = bounds.0[axis].min(value);
+        bounds.1[axis] = bounds.1[axis].max(value);
+    }
+}
+
+fn edge_crossing(p1: [f32; 3], p2: [f32; 3]) -> [f32; 3] {
+    let t = -p1[2] / (p2[2] - p1[2]);
+    [
+        p1[0] + (p2[0] - p1[0]) * t,
+        p1[1] + (p2[1] - p1[1]) * t,
+        0.0,
+    ]
+}
+
+fn extend_crossings(
+    bounds: &mut ([f64; 3], [f64; 3]),
+    (vertices, sides): (&[[f32; 3]], &[i8]),
+    triangles: &[[u32; 3]],
+) {
+    for triangle in triangles {
+        let s = triangle.map(|index| sides[index as usize]);
+        let crosses =
+            s.iter().copied().min().unwrap_or(0) < 0 && s.iter().copied().max().unwrap_or(0) > 0;
+        if !crosses {
+            continue;
+        }
+        for edge in [(0, 1), (1, 2), (2, 0)] {
+            if s[edge.0] * s[edge.1] == -1 {
+                let p1 = vertices[triangle[edge.0] as usize];
+                let p2 = vertices[triangle[edge.1] as usize];
+                extend_bounds(bounds, edge_crossing(p1, p2));
+            }
+        }
+    }
+}
+
+fn above_bed_bounds(volume: &crate::ProjectVolume, matrix: Transform3d) -> ([f64; 3], [f64; 3]) {
+    let mesh = volume.mesh();
+    let vertices: Vec<[f32; 3]> = mesh
+        .vertices()
+        .iter()
+        .map(|vertex| matrix.transform_point_f32(*vertex))
+        .collect();
+    let sides: Vec<i8> = vertices
+        .iter()
+        .map(|point| {
+            if point[2] > 0.0 {
+                1
+            } else if point[2] < 0.0 {
+                -1
+            } else {
+                0
+            }
+        })
+        .collect();
+    let mut bounds = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for (point, &side) in vertices.iter().zip(&sides) {
+        if side >= 0 {
+            extend_bounds(&mut bounds, *point);
+        }
+    }
+    if sides.iter().any(|&side| side < 0) {
+        extend_crossings(&mut bounds, (&vertices, &sides), mesh.triangles());
+    }
+    bounds
 }

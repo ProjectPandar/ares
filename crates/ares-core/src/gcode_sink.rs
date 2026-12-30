@@ -171,6 +171,9 @@ pub struct StreamedGCode {
     /// `Print::print_statistics()` after export.
     pub print_statistics: crate::PrintStatistics,
     pub archive: Option<crate::SlicedArchive>,
+    /// The generated tower's real footprint leaves the printable area
+    /// (`GLVolumeCollection::check_wipe_tower_outside_state`, `3DScene.cpp:1408-1440`).
+    pub prime_tower_outside: bool,
 }
 
 impl StreamedGCode {
@@ -182,6 +185,7 @@ impl StreamedGCode {
             result: self.result,
             print_statistics: self.print_statistics,
             archive: self.archive,
+            prime_tower_outside: self.prime_tower_outside,
         }
     }
 }

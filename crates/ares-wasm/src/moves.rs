@@ -17,6 +17,7 @@ pub struct SliceOutput {
     print_statistics: Option<PrintEstimatedStatistics>,
     path_conflict: Option<PathConflict>,
     gcode_check_result: GCodeCheckResult,
+    prime_tower_outside: bool,
     estimation: crate::estimation::Estimation,
     pub(crate) custom_gcode_overview: Vec<CustomGCodeOverviewRow>,
 }
@@ -64,6 +65,12 @@ impl SliceOutput {
     #[wasm_bindgen(getter, js_name = gcodeCheckResult)]
     pub fn gcode_check_result(&self) -> String {
         serde_json::to_string(&self.gcode_check_result).expect("GCodeCheckResult serializes")
+    }
+
+    /// `PrimeTowerOutside`'s real generated-tower footprint check.
+    #[wasm_bindgen(getter, js_name = primeTowerOutside)]
+    pub fn prime_tower_outside(&self) -> bool {
+        self.prime_tower_outside
     }
 
     /// Core slicing and validation warnings as JSON.

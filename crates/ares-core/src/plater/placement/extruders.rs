@@ -13,6 +13,7 @@ use crate::{Project, ProjectSettings};
 
 pub(super) struct ExtruderInputs<'a> {
     pub(super) project: &'a Project,
+    pub(super) scene: &'a Project,
     pub(super) settings: &'a ProjectSettings,
     pub(super) is_bbl: bool,
     pub(super) config: &'a DynamicPrintConfig,
@@ -26,6 +27,7 @@ pub(super) struct ExtruderInputs<'a> {
 pub(super) fn apply(inputs: ExtruderInputs<'_>) {
     let ExtruderInputs {
         project,
+        scene,
         settings,
         is_bbl,
         config,
@@ -37,10 +39,10 @@ pub(super) fn apply(inputs: ExtruderInputs<'_>) {
     } = inputs;
     let (mode, maps) = real_filament_maps(project, settings, is_bbl, source);
     let (left, right, any) = if is_auto_filament_map_mode(mode) {
-        auto_unprintable_names(project, objects_unprintable, unprintable_by_extruder)
+        auto_unprintable_names(scene, objects_unprintable, unprintable_by_extruder)
     } else {
         manual_unprintable_names(
-            project,
+            scene,
             UnprintableMapInputs {
                 resolved_bbl: is_bbl,
                 config,

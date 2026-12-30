@@ -94,7 +94,7 @@ export function stlResult(gcode: Uint8Array<ArrayBuffer>): [SliceResult, Transfe
     toolHeightOutside: false,
     filamentPrintableConflict: [],
   };
-  return [{ gcode, toolpaths: null, gcodeCheckResult, warnings: [] }, [gcode.buffer]];
+  return [{ gcode, toolpaths: null, gcodeCheckResult, primeTowerOutside: false, warnings: [] }, [gcode.buffer]];
 }
 
 export function processedResult(output: SliceOutput): [SliceResult, Transferable[]] {
@@ -104,6 +104,7 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
     let gcode: Uint8Array<ArrayBuffer>;
     let estimation: Toolpaths["estimation"];
     let conflictJson: string | undefined;
+    let primeTowerOutside: boolean;
     let checkJson: string;
     let warnings: SlicingWarning[];
     let customGcodeOverview: Toolpaths["customGcodeOverview"];
@@ -112,6 +113,7 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
       vertices = output.takeVertices();
       estimation = JSON.parse(output.estimation);
       conflictJson = output.pathConflict;
+      primeTowerOutside = output.primeTowerOutside;
       checkJson = output.gcodeCheckResult;
       warnings = JSON.parse(output.warnings) as SlicingWarning[];
       customGcodeOverview = JSON.parse(output.customGcodeOverview());
@@ -169,7 +171,7 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
       ? [heightsWidths.buffer, segmentPositions.buffer, segmentAngles.buffer]
       : [];
     const result: [SliceResult, Transferable[]] = [
-      { gcode, toolpaths, pathConflict, gcodeCheckResult, warnings },
+      { gcode, toolpaths, pathConflict, gcodeCheckResult, primeTowerOutside, warnings },
       [
         gcode.buffer,
         values.buffer,

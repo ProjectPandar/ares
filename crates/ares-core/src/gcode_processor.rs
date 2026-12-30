@@ -329,4 +329,7 @@ pub struct ProcessedGCode {
     /// `Print::print_statistics()` after export.
     pub print_statistics: PrintStatistics,
     pub archive: Option<SlicedArchive>,
+    /// The generated tower's real footprint leaves the printable area
+    /// (`GLVolumeCollection::check_wipe_tower_outside_state`, `3DScene.cpp:1408-1440`).
+    pub prime_tower_outside: bool,
 }

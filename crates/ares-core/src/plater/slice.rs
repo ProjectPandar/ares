@@ -4,8 +4,8 @@
 //! (`BackgroundSlicingProcess.cpp:726-734`), a session slice runs `Print::validate` only: the
 //! CLI's `DynamicPrintConfig::validate` (`OrcaSlicer.cpp:4277-4282`) is not run.
 
+use super::PlateValidationOutcome;
 use super::PlaterSession;
-use super::{PlacementNotices, PlateValidationOutcome};
 use crate::project_slice::{ProjectSource, slice_source};
 use crate::{
     ConfigOverrides, GenerationMetadata, ProcessedGCode, ProfileSliceRequest, SliceError,
@@ -83,10 +83,7 @@ pub async fn validate_plater_plate(
         },
         &mut context,
     );
-    match result {
-        Ok(applied) => Ok(applied.validation_outcome()),
-        Err(error) => session_error(session, validation.plate, error),
-    }
+    result.map(|applied| applied.validation_outcome())
 }
 
 /// Validates a session plate with selected presets through the same profile composition as
@@ -119,52 +116,7 @@ pub async fn validate_plater_with_profiles<'a>(
             crate::project_slice::validate_source(source, &mut context)
         },
     );
-    match result {
-        Ok(applied) => Ok(applied.validation_outcome()),
-        Err(error) => session_error(session, plate, error),
-    }
-}
-
-fn session_error(
-    session: &PlaterSession,
-    plate: Option<u32>,
-    error: SliceError,
-) -> Result<PlateValidationOutcome, SliceError> {
-    let placement = session_placement(session, plate).unwrap_or_default();
-    if placement.object_clashed.is_some()
-        && matches!(
-            error,
-            SliceError::PartlyOutside(_) | SliceError::EmptyVolumeBeforeApply
-        )
-    {
-        return Ok(PlateValidationOutcome {
-            warnings: error.validation_warnings().to_vec(),
-            placement,
-        });
-    }
-    if error.is_validation_error() {
-        if error.validation_placement().is_some() {
-            return Err(error);
-        }
-        return Err(error.with_validation_placement(placement));
-    }
-    Err(error)
-}
-
-fn session_placement(
-    session: &PlaterSession,
-    plate: Option<u32>,
-) -> Result<PlacementNotices, SliceError> {
-    let index = plate.map_or(session.current_plate, |id| id.saturating_sub(1) as usize);
-    let project = session.project();
-    let settings = project.settings();
-    let is_bbl = crate::print::validate::project_is_bbl(
-        settings,
-        &project.documents().project_settings_raw,
-        None,
-    )?;
-    let used: Vec<usize> = (0..settings.filament.gcode.filament_colour.0.len()).collect();
-    crate::plater::validate_full_project_placement(project, settings, is_bbl, &used, index)
+    result.map(|applied| applied.validation_outcome())
 }
 
 /// Slices a session plate with the project's own presets.

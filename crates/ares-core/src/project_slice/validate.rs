@@ -33,7 +33,7 @@ pub(crate) fn validate_source(
         let cli_precheck = context.cli_precheck_enabled();
         state::prepare_project_plate(
             source,
-            (false, cli_precheck),
+            (false, cli_precheck, context.gui_toolpath_outside_ok),
             &cancel,
             super::slicedata::load::SliceDataAccess {
                 load: context.slicedata_load.as_mut(),

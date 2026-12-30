@@ -327,7 +327,6 @@ export interface PlacementNotices {
   objectClashed?: string;
   leftExtruder?: string;
   rightExtruder?: string;
-  primeTowerOutside?: boolean;
   regroup?: boolean;
 }
 
@@ -405,6 +404,8 @@ export interface SliceResult {
   pathConflict?: PathConflict;
   /** G-code printable-area/height/mass check result (`GCodeProcessorResult::gcode_check_result`). */
   gcodeCheckResult: GCodeCheckResult;
+  /** The generated prime tower's real footprint leaves the printable area. */
+  primeTowerOutside: boolean;
   /** Core slicing and validation warnings for this plate, in report order. */
   warnings: SlicingWarning[];
 }

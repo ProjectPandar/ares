@@ -229,6 +229,7 @@ pub(super) fn prepare_profile_plate(
             cli_precheck,
             cli_selected_import: profile.full_fff_config.is_none()
                 && plate.is_some_and(|plate| plate > 0),
+            placement_checks: context.gui_toolpath_outside_ok,
         },
         // The CLI prepares the loaded config before Print::apply (OrcaSlicer.cpp:3851-4023); the
         // plater applies full_fff_config as it holds it.

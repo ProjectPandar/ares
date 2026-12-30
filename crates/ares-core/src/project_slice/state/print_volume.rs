@@ -29,6 +29,7 @@ pub(crate) enum ObjectState {
     Colliding,
     Outside,
     Below,
+    Limited,
 }
 
 /// RANSAC-fitted circle in fixed coordinates (`BuildVolume.cpp:38-63`).
@@ -75,6 +76,10 @@ impl PrintVolume {
     /// `BuildVolume::type()`.
     pub(crate) fn shape(&self) -> &BedShape {
         &self.shape
+    }
+
+    pub(crate) fn extruder_count(&self) -> usize {
+        self.extruders.len()
     }
 
     /// The print volume of the plate at `origin`.
@@ -128,7 +133,7 @@ impl PrintVolume {
                 BedShape::Custom { hull }
             }
         };
-        let extruders = extruders::extruder_volumes(settings, origin, area, max_z);
+        let extruders = extruders::extruder_volumes(settings, origin, area, &shape);
         Ok(Self {
             shape,
             max_z,
@@ -253,6 +258,13 @@ fn classify(inside: bool, outside: bool) -> ObjectState {
 /// `calc_print_volume_state`, and the inside ones are counted.
 pub(crate) fn update_print_volume_state(project: &mut Project) -> Result<usize, SliceError> {
     let volume = PrintVolume::new(project)?;
+    update_print_volume_state_with(project, &volume)
+}
+
+fn update_print_volume_state_with(
+    project: &mut Project,
+    volume: &PrintVolume,
+) -> Result<usize, SliceError> {
     let states: Vec<Vec<InstancePvs>> = project
         .objects()
         .iter()
@@ -261,7 +273,7 @@ pub(crate) fn update_print_volume_state(project: &mut Project) -> Result<usize, 
             object
                 .instances()
                 .iter()
-                .map(|instance| calc_print_volume_state(&parts, instance.transform(), &volume))
+                .map(|instance| calc_print_volume_state(&parts, instance.transform(), volume))
                 .collect()
         })
         .collect();
@@ -279,8 +291,27 @@ pub(super) fn check_volume_gate(
     project: &mut Project,
     validation: &super::PlateValidation,
 ) -> Result<(), SliceError> {
-    let plate_id = project.first_plate_id();
     let inside_count = update_print_volume_state(project)?;
+    check_volume_inside(project, validation, inside_count)
+}
+
+pub(super) fn check_volume_gate_with_settings(
+    project: &mut Project,
+    validation: &super::PlateValidation,
+    settings: &crate::ProjectSettings,
+) -> Result<(), SliceError> {
+    let edge = crate::project_slice::bed_open_edge::infinite_axis_edge(&settings.printer.remaining);
+    let volume = PrintVolume::from_settings(settings, project.plate_origin(), edge)?;
+    let inside_count = update_print_volume_state_with(project, &volume)?;
+    check_volume_inside(project, validation, inside_count)
+}
+
+fn check_volume_inside(
+    project: &Project,
+    validation: &super::PlateValidation,
+    inside_count: usize,
+) -> Result<(), SliceError> {
+    let plate_id = project.first_plate_id();
     if inside_count == 0 {
         return Err(if validation.arranged_without_rotations {
             SliceError::EmptyVolumeAfterUnrotatedArrange {
@@ -363,7 +394,7 @@ fn calc_print_volume_state(
                 .collect()
         });
         match state {
-            ObjectState::Inside => has_inside = true,
+            ObjectState::Inside | ObjectState::Limited => has_inside = true,
             ObjectState::Outside => has_outside = true,
             // Below does not prevent Inside (`Model.cpp:4021–4023`).
             ObjectState::Below => {}

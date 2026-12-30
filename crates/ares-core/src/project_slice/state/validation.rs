@@ -39,7 +39,11 @@ pub(in crate::project_slice) fn prepare_loaded_project_plate_with_validation(
     };
     apply_plate(
         selected,
-        (selected_printer, slicedata_load),
+        (
+            selected_printer,
+            slicedata_load,
+            validation.placement_checks.then_some(&project),
+        ),
         validation,
         preparation,
         |project| {
@@ -65,4 +69,5 @@ pub(in crate::project_slice) struct PlateValidation {
     pub(in crate::project_slice) sliced_count: Option<u32>,
     pub(in crate::project_slice) cli_precheck: bool,
     pub(in crate::project_slice) cli_selected_import: bool,
+    pub(in crate::project_slice) placement_checks: bool,
 }
