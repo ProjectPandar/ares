@@ -329,6 +329,8 @@ export interface PlateNotices {
   mixtureFilamentIncompatible?: string;
   singleExtruderMixedFilament?: string;
   flushingVolumeZero?: string;
+  nozzleFilamentIncompatible?: string;
+  mixedFilamentBroken?: string;
 }
 
 /** Window-only placement notices (`GLCanvas3D.cpp:3780-3848`). */

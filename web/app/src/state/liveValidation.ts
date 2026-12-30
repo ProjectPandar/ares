@@ -179,7 +179,8 @@ export function liveValidationHasError(result: ValidationOutcome | undefined): b
     placement?.objectClashed ||
     placement?.leftExtruder ||
     placement?.rightExtruder ||
-    placement?.plate?.filamentPrintable,
+    placement?.plate?.filamentPrintable ||
+    placement?.plate?.mixedFilamentBroken,
   );
 }
 
