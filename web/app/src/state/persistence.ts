@@ -80,12 +80,9 @@ export interface StoredConfig {
   showCenterOfMass?: boolean;
   show3dNavigator?: boolean;
   showCanvasZoomButton?: boolean;
-  showOutline?: boolean;
   showPlateGridlines?: boolean;
   focusMode?: boolean;
   showAxes?: boolean;
-  showLabels?: boolean;
-  showOverhang?: boolean;
   /** `primitive_size` per shape: space separated values (`GUI_ObjectList.cpp:2566-2582,2600-2601`). */
   primitiveSize?: Record<string, string>;
   /** `enable_primitive_size_dialog`, seeded true (`AppConfig.cpp:708-710`). */

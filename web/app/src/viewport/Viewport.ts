@@ -762,7 +762,7 @@ export class Viewport {
   }
 
   /** View-menu effects: gridlines and the world axes are rebuilt into every plate. */
-  setViewEffects(state: { wireframe: boolean; xray: boolean; axes: boolean; gridlines: boolean }) {
+  setViewEffects(state: { axes: boolean; gridlines: boolean }) {
     this.#bed.traverse((object) => {
       if (object.userData.grid === true) object.visible = state.gridlines;
       if (object.userData.axes === true) object.visible = state.axes;

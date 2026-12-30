@@ -445,12 +445,10 @@ export function ViewportView({
   const viewMenu = useViewMenu();
   useEffect(() => {
     viewport?.setViewEffects({
-      wireframe: viewMenu.wireframe,
-      xray: viewMenu.xray,
       axes: viewMenu.axes,
       gridlines: viewMenu.gridlines,
     });
-  }, [viewport, viewMenu.wireframe, viewMenu.xray, viewMenu.axes, viewMenu.gridlines]);
+  }, [viewport, viewMenu.axes, viewMenu.gridlines]);
   const instances = useMemo(() => instancesProbe(scene), [scene]);
 
   return (
