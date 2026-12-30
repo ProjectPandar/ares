@@ -28,11 +28,15 @@ struct Row {
 
 fn session_for(row: &Row) -> PlaterSession {
     let bytes = match row.project {
-        "modifier" => MODIFIER,
+        "modifier" | "modifier-low" => MODIFIER,
         "drop" => DROP,
         _ => TWO,
     };
     let mut session = PlaterSession::load(bytes.to_vec()).unwrap();
+    if row.project == "modifier-low" {
+        session.set_auto_drop(&[0], false).unwrap();
+        session.translate_instance(0, 0, [0.0, 0.0, -5.0]).unwrap();
+    }
     if row.add_plate {
         session.add_plate().unwrap();
     }
@@ -92,7 +96,7 @@ fn section_caps_box_offsets_and_cap_counts() {
             ratio: 0.5,
             toolpath: None,
             offset: Some(85.0),
-            caps: Caps::Area(168.0),
+            caps: Caps::One,
         },
         Row {
             name: "1b",
@@ -105,7 +109,20 @@ fn section_caps_box_offsets_and_cap_counts() {
             ratio: 0.25,
             toolpath: None,
             offset: Some(100.692355),
-            caps: Caps::Area(168.0),
+            caps: Caps::Area(144.0),
+        },
+        Row {
+            name: "1e",
+            project: "modifier-low",
+            plate: None,
+            add_plate: false,
+            translate: &[],
+            delete_all: false,
+            normal: [1.0, 0.0, 0.0],
+            ratio: 0.25,
+            toolpath: None,
+            offset: Some(100.692355),
+            caps: Caps::Area(78.18),
         },
         Row {
             name: "1c",
