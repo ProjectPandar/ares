@@ -35,6 +35,11 @@ async fn geometry_keeps_current_profiles_and_last_write_user_overrides() {
 }
 
 #[tokio::test]
+async fn an_opened_project_keeps_its_settings_over_the_edits_of_the_previous_one() {
+    support::opened_project_keeps_its_settings().await;
+}
+
+#[tokio::test]
 async fn imported_model_slices_without_project_reload() {
     support::imported_model_slices_without_project_reload().await;
 }

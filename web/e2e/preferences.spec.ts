@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { projectDropDialog } from "./projectDrop";
 import { test } from "./failureDiagnostics";
 
 const fixture = (path: string) => fileURLToPath(new URL(`../../tests/parity/${path}`, import.meta.url));
@@ -181,7 +182,7 @@ test("Load behavior Always Ask, Load All and Load Geometry Only control 3MF open
   };
   const importPath = fixture("arachne/default-prisms.3mf");
   const status = page.getByTestId("status");
-  const dialog3mf = page.getByRole("dialog", { name: "Load 3MF" });
+  const dialog3mf = projectDropDialog(page);
   await setLoadBehavior("Always Ask");
   await page.getByTestId("import-input").setInputFiles(importPath);
   await expect(dialog3mf).toBeVisible();
@@ -199,10 +200,6 @@ test("Load behavior Always Ask, Load All and Load Geometry Only control 3MF open
   await expect(page.getByTestId("object-count")).toHaveText("3");
   await page.getByRole("button", { name: "File", exact: true }).click();
   await page.getByRole("menuitem", { name: "New Project", exact: true }).click();
-  await page
-    .getByRole("alertdialog", { name: "Discard the current project?" })
-    .getByRole("button", { name: "Discard", exact: true })
-    .click();
   await expect(page.getByTestId("object-count")).toHaveCount(0);
   await page.getByRole("button", { name: "Printer preset", exact: true }).click();
   await page.getByRole("option", { name: "Generic Klipper Printer", exact: true }).click();
@@ -221,11 +218,13 @@ test("Remove mixed temperature restriction lets a mixed-temperature project slic
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
   await page.getByTestId("import-input").setInputFiles(fixture("validation/allow-mix-temp/mixed.3mf"));
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
-  const error = page.getByTestId("slice-warning").filter({ hasText: "Selected nozzle temperatures are incompatible" });
-  await expect(error).toContainText("Preferences / Control / Slicing / Remove mixed temperature restriction", {
+  const notice = page.getByTestId("slice-warning").filter({ hasText: "Selected nozzle temperatures are incompatible" });
+  await expect(notice).toContainText("Preferences / Control / Slicing / Remove mixed temperature restriction", {
     timeout: 60_000,
   });
+  await expect(notice).toHaveAttribute("data-kind", "error");
+  const slicePlate = page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true });
+  await expect(slicePlate).toBeDisabled();
   const dialog = await openPreferences(page);
   await dialog.getByRole("tab", { name: "Control", exact: true }).click();
   const mixed = dialog.getByRole("checkbox", { name: "Remove mixed temperature restriction" });
@@ -233,11 +232,10 @@ test("Remove mixed temperature restriction lets a mixed-temperature project slic
   await mixed.check();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(notice).toHaveAttribute("data-kind", "validation");
+  await slicePlate.click();
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
-  await expect(
-    page.getByTestId("slice-warning").filter({ hasText: "Selected nozzle temperatures are incompatible" }),
-  ).toHaveAttribute("data-kind", "validation");
+  await expect(notice).toHaveAttribute("data-kind", "validation");
 });
 
 test("Preview Default view type opens the sliced preview in that view", async ({ page }) => {

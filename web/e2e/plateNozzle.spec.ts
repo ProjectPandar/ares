@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { chooseProjectDrop, discardProject } from "./projectDrop";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
@@ -218,10 +219,8 @@ test("plate type and nozzle offer the selected printer's options and reach the s
   // The plate edit slices as the project file holding that plate type.
   const edited = editedProject({ curr_bed_type: BED_TYPE });
   await page.getByTestId("import-input").setInputFiles(edited);
-  await page
-    .getByRole("dialog", { name: "Load 3MF" })
-    .getByRole("button", { name: "Open as project", exact: true })
-    .click();
+  await chooseProjectDrop(page, "Open as project");
+  await discardProject(page);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
   expect(normalize(web, "Ares"), "the plate edit equals the edited project").toBe(
     normalize(await sliceAndExport(page, "edited.gcode"), "Ares"),
@@ -272,10 +271,7 @@ test("opening a project applies its printer edits without renaming the installed
   const notes = "embedded project profile";
   const reopened = withNotes(notes, "reopened.3mf");
   await page.getByTestId("import-input").setInputFiles(reopened);
-  await page
-    .getByRole("dialog", { name: "Load 3MF" })
-    .getByRole("button", { name: "Open as project", exact: true })
-    .click();
+  await chooseProjectDrop(page, "Open as project");
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
   await expect(page.getByTestId("preset-error")).toHaveCount(0);
 

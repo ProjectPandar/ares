@@ -69,9 +69,10 @@ default-filter = '''
 [profile.parity-official.junit]
 path = "junit.xml"
 
+# The seeded build reads XML with the Expat of nixpkgs; damaged_projects checks the one pinned by the release.
 [profile.parity-seeded]
 default-filter = '''
-!(binary_id(=ares-cli::orca_parity) & (
+!binary_id(=ares-cli::damaged_projects) & !(binary_id(=ares-cli::orca_parity) & (
     test(=object_emission_cases::fuzzy_allwalls_rng_order::official_fuzzy_allwalls_oracle_is_explicitly_unstable) |
     test(=smoke::printer_sweep) |
     test(=stock_presets::sweep::tests::stock_printer_sweep)

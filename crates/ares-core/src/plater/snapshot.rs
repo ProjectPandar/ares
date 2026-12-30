@@ -47,7 +47,16 @@ impl PlaterSession {
         self.paint_edits.clone_from(&snapshot.paint);
         self.paint_selectors.clear();
         self.slot_remaps.clone_from(&snapshot.slot_remaps);
+        let shape = self.plates.shape_bounds();
         self.plates.clone_from(&snapshot.plates);
+        self.plates.keep_shape(shape);
+        if let Ok(config) =
+            crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig::new(
+                self.project.settings(),
+            )
+        {
+            let _ = self.plates.recheck_outside(&self.project, &config);
+        }
         self.arrange_orders.clone_from(&snapshot.arrange_orders);
         self.wipe_tower.clone_from(&snapshot.wipe_tower);
         self.cut_plane.clone_from(&snapshot.cut_plane);

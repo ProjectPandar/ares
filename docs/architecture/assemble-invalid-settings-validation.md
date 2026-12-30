@@ -2,12 +2,12 @@
 
 ## Upstream source boundary
 
-OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`):
+OrcaSlicer v2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`):
 
-- `src/OrcaSlicer.cpp:7009-7043`: `Print::validate` failures map to
+- `src/OrcaSlicer.cpp:7075-7109`: `Print::validate` failures map to
   `CLI_VALIDATE_ERROR` (`Utils.hpp:72`, exit code 238 on Unix) and stop
   before writing an output archive; `no_check` records the same failure.
-- `src/OrcaSlicer.cpp:4911-4936,7340-7405`: the assemble/export route runs
+- `src/OrcaSlicer.cpp:4974-4999,7406-7471`: the assemble/export route runs
   validation on the loaded project settings before packaging unsliced
   output or refusing a multi-object/multi-plate assemble without
   `--arrange 1`.

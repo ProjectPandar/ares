@@ -100,6 +100,13 @@ impl PlaterSession {
                 sequences: plate.sequences.clone(),
                 spiral_mode: plate.spiral_mode,
                 locked: plate.locked,
+                size: (
+                    self.plates.size_width(),
+                    self.plates.size_depth(),
+                    self.plates.size_height(),
+                ),
+                shape: self.plates.shape_bounds(),
+                outside: plate.outside.iter().copied().collect(),
             })
             .collect()
     }

@@ -81,7 +81,8 @@ export function handleShortcutEvent(event: KeyboardEvent): boolean {
     if (context === "Plater" && gizmo && PAINTING_GIZMOS.has(gizmo) && tryAction("Painting", chord, event)) return true;
     if (tryAction(context, chord, event)) return true;
   }
-  if (!chord.ctrl && !chord.shift && !chord.alt && !chord.rawCtrl && chord.key === "Esc") {
+  // wxKeyboardState::HasModifiers() excludes Shift (wx/kbdstate.h:62-65): Shift+Esc deselects too.
+  if (!chord.ctrl && !chord.alt && !chord.rawCtrl && chord.key === "Esc") {
     selectObject(null);
     return true;
   }

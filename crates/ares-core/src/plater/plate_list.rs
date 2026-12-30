@@ -11,6 +11,7 @@ use crate::project::{compute_colum_count, plate_origin_at};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 #[path = "plate_list/arrange.rs"]
 mod arrange;
+mod bed_change;
 mod exclusion_filaments;
 #[path = "plate_list/extruders.rs"]
 mod extruders;
@@ -58,6 +59,28 @@ pub(super) struct PlateList {
     command_line: bool,
 }
 impl PlateList {
+    pub(super) fn size_width(&self) -> i32 {
+        self.size.0
+    }
+
+    pub(super) fn size_depth(&self) -> i32 {
+        self.size.1
+    }
+
+    pub(super) fn size_height(&self) -> i32 {
+        self.height
+    }
+
+    pub(super) fn shape_bounds(&self) -> Shape {
+        self.shape
+    }
+
+    /// `PartPlateList::rebuild_plates_after_deserialize` (`PartPlate.cpp:8370-8392`): the
+    /// snapshot does not store `m_shape`, so the current printer's shape stays selected.
+    pub(super) fn keep_shape(&mut self, shape: Shape) {
+        self.shape = shape;
+    }
+
     pub(super) fn new(
         plates: Vec<BTreeSet<InstanceKey>>,
         size: (i32, i32),

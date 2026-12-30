@@ -107,6 +107,11 @@ pub(in crate::profiles) fn compose(
             )
         });
     composed.raw.insert("nozzle_volume_type".to_owned(), types);
+    // PresetBundle.cpp:6145: the plater's sidebar keeps two empty AMS count tables.
+    let ams_counts = super::super::window_ams_counts();
+    composed
+        .raw
+        .insert_strings("extruder_ams_count", &ams_counts);
     Ok((composed, groups))
 }
 

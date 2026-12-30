@@ -1,4 +1,4 @@
-use std::sync::LazyLock;
+use std::{borrow::Cow, sync::LazyLock};
 
 use regex::Regex;
 
@@ -25,19 +25,23 @@ fn parent_position_with(
         .system_preset_renames(record.kind)
         .filter_map(Result::ok)
         .find_map(|(position, names)| names.iter().any(|old| old == name).then_some(position));
-    if renamed.is_some() || !auto_match || !name.contains("Generic") {
+    if renamed.is_some() || !auto_match {
         return renamed;
     }
-    // Preset.cpp:3912–3932: one Generic library fallback. Upstream std::regex
-    // works on bytes, so \b, \w and \s are ASCII only.
+    parent_position_with(catalog, record, &generic_library_name(name)?, false)
+}
+
+/// Preset.cpp:3912–3932: one Generic library fallback. Upstream std::regex
+/// works on bytes, so \b, \w and \s are ASCII only.
+pub(in crate::profiles) fn generic_library_name(name: &str) -> Option<Cow<'_, str>> {
     static GENERIC: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
             r"^(?:.*?(?-u:\b)(?:(?-u:\w)+_)?)(Generic)(?-u:\b)[\t-\r ]+([^@]+?)[\t-\r ]*(?:@.*)?$",
         )
         .unwrap()
     });
-    let altered = GENERIC.replace(name, "Generic ${2} @System");
-    parent_position_with(catalog, record, &altered, false)
+    name.contains("Generic")
+        .then(|| GENERIC.replace(name, "Generic ${2} @System"))
 }
 
 /// Preset.cpp:1892–1898; Semver.hpp:64–71; deps_src/semver/semver.c:142–219.
