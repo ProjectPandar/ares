@@ -1,6 +1,6 @@
 import { type ReactNode, type RefObject, useCallback, useRef, useState } from "react";
 import { OrcaIcon } from "../shell/icons";
-import { importFiles } from "../state/actions";
+import { importFiles } from "../state/loadFiles";
 import { MODEL_FILE_ACCEPT } from "../state/modelFiles";
 import { addPlate, autoOrient, changeInstances, MAX_PLATES } from "../state/plates";
 import { cutAvailability } from "../state/cutOps";

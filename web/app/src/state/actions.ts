@@ -3,10 +3,10 @@ import type { PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/was
 import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { importModelFile } from "./modelImport";
-import { isNamedModelFile, isStepFile, isThreeMfFile, modelFileStem } from "./modelFiles";
+import { isThreeMfFile, modelFileStem } from "./modelFiles";
 import { resetLayerRangeState, selectObjectState } from "./layerRanges";
 import { saveConfig } from "./persistence";
-import { currentPreferences, threeMfLoadAction } from "./preferenceActions";
+import { currentPreferences } from "./preferenceActions";
 import { presetCatalog } from "./presetCatalog";
 import { addRecentProject, recentError } from "./recentFiles";
 import { markProjectClean } from "./projectDirty";
@@ -29,7 +29,6 @@ import {
   invalidValuesWarning,
   substitutionsWarning,
 } from "./importSession";
-import { openStepFile } from "./stepImport";
 import { seedNozzleCount } from "./nozzleCount";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
@@ -77,52 +76,10 @@ export function showFieldError(fieldError: { key: string; message: string } | nu
   useApp.setState({ fieldError });
 }
 
-const LOAD_GEOMETRY_ONLY = 4;
 const OPEN_AS_PROJECT = 30;
 
-/** Opens a 3MF by Load behavior (Plater.cpp:18977-19040): asks or imports with the decided strategy. */
-export function openThreeMf(file: File, importing: boolean) {
-  const action = threeMfLoadAction(importing);
-  if (action === "ask") {
-    useApp.setState({ loadingFile: false, pendingImportFile: file });
-    return;
-  }
-  void importFile(file, action === "geometry" ? LOAD_GEOMETRY_ONLY : OPEN_AS_PROJECT);
-}
-
-let stlImports = 0;
-
-function dispatchModelFiles(files: File[]) {
-  if (files.length === 1) {
-    const file = files[0];
-    if (isStepFile(file.name)) {
-      useApp.setState({ loadingFile: false });
-      void openStepFile(file);
-    } else if (isThreeMfFile(file.name)) {
-      openThreeMf(file, true);
-    } else if (isNamedModelFile(file.name)) void importFile(file);
-    else void importModelFile(file);
-  } else if (files.every((file) => isNamedModelFile(file.name)))
-    useApp.setState({ loadingFile: false, stlImport: { id: ++stlImports, files }, loadError: undefined });
-  else useApp.setState({ loadingFile: false, loadError: "multiple inputs must all be model files" });
-}
-
-/** Shared picker/drop entry (`Plater::add_model`, Plater.cpp:16670–16692), with lazy OpenSCAD transpile. */
-export function importPathFiles(items: readonly { path: string; file: File }[]) {
-  if (!items.length) return;
-  if (!items.some(({ path }) => /\.(scad|zip)$/i.test(path))) return dispatchModelFiles(items.map((i) => i.file));
-  useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
-  void import("./scadImport")
-    .then(({ resolveScadProjectInputs }) => resolveScadProjectInputs(items))
-    .then(dispatchModelFiles, (error: Error) => useApp.setState({ loadingFile: false, loadError: error.message }));
-}
-
-export const importFiles = (files: File[]) =>
-  importPathFiles(files.map((file) => ({ path: file.webkitRelativePath || file.name, file })));
-
 /**
- * Applies a picked 3MF strategy from `ThreeMfImportDialog`; `importFile` itself is the strategy choice and does
- * not re-read Load behavior.
+ * Loads a 3MF with the strategy picked by `openThreeMf` or the project question.
  */
 export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
   if (!isThreeMfFile(file.name)) {

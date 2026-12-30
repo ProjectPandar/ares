@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import type { CadImportOptions } from "@ares-slicer/wasm";
 import { slicer } from "../state/slicer";
 import {
   importStepFile,
@@ -31,7 +32,15 @@ const toSlider = (value: number, step: number) => Math.max(1, Math.min(100, Math
  * OrcaSlicer `StepMeshDialog` (`OrcaSlicer/src/slic3r/GUI/StepMeshDialog.{hpp,cpp}`):
  * deflection sliders/inputs, split-compound toggle, live facet count preview, and default saving.
  */
-export function StepMeshDialog({ file, onClose }: { file: { name: string; bytes: Uint8Array }; onClose: () => void }) {
+export function StepMeshDialog({
+  file,
+  onClose,
+  onConfirm,
+}: {
+  file: { name: string; bytes: Uint8Array };
+  onClose: () => void;
+  onConfirm?: (file: { name: string; bytes: Uint8Array }, options: CadImportOptions) => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [initial] = useState(savedStepImportOptions);
 
@@ -110,7 +119,7 @@ export function StepMeshDialog({ file, onClose }: { file: { name: string; bytes:
     if (saveDefault) saveStepImportDefaults(options);
     dialog.current!.close();
     onClose();
-    void importStepFile(file, options);
+    void (onConfirm ?? importStepFile)(file, options);
   };
 
   const close = () => dialog.current!.close();

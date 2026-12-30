@@ -95,6 +95,64 @@ export class AresSlicer extends ConfigMethods {
     return { handleId, info };
   }
 
+  /** Reads a named model file as geometry for adding to the open plater. */
+  async readModelFileGeometry(input: Uint8Array, filename: string): Promise<{ handleId: number; info: ModelFileInfo }> {
+    await this.#client.ready();
+    const handleId = this.#nextModelFileId++;
+    const info = await this.#client.send<ModelFileInfo>({
+      kind: "geometryFileRead",
+      handleId,
+      geometry: "model",
+      input: input.slice(),
+      filename,
+    });
+    return { handleId, info };
+  }
+
+  /** Reads a STEP file as geometry for adding to the open plater. */
+  async readStepGeometry(
+    input: Uint8Array,
+    filename: string,
+    options: CadImportOptions,
+  ): Promise<{ handleId: number; info: ModelFileInfo }> {
+    await this.#client.ready();
+    const handleId = this.#nextModelFileId++;
+    const info = await this.#client.send<ModelFileInfo>({
+      kind: "geometryFileRead",
+      handleId,
+      geometry: "step",
+      input: input.slice(),
+      filename,
+      linearDeflection: options.linearDeflection,
+      angleDeflection: options.angleDeflection,
+      splitCompound: options.splitCompound,
+    });
+    return { handleId, info };
+  }
+
+  /** Reads a 3MF geometry (`LoadStrategy::LoadModel`) for adding to the open plater. */
+  async readThreeMfGeometry(
+    input: Uint8Array,
+    filename: string,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+  ): Promise<{ handleId: number; info: ModelFileInfo }> {
+    await this.#client.ready();
+    const handleId = this.#nextModelFileId++;
+    const info = await this.#client.send<ModelFileInfo>({
+      kind: "geometryFileRead",
+      handleId,
+      geometry: "threeMf",
+      input: input.slice(),
+      filename,
+      catalog: typeof catalog === "string" ? catalog : catalog.workerId,
+      selection: JSON.stringify(selection),
+      options: JSON.stringify({ ...options, seed: options.seed ?? 0 }),
+    });
+    return { handleId, info };
+  }
+
   /** Finishes a read model file into scene data without reading the bytes again. */
   finishModelFile(
     handleId: number,

@@ -29,10 +29,10 @@ export async function handOffPreviousSession(
   }
 }
 
-export async function openStepImport(file: File) {
+export async function openStepImport(file: File, add = false, snapshot?: string) {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    useApp.setState({ stepImport: { id: ++stepImports, name: file.name, bytes }, loadError: undefined });
+    useApp.setState({ stepImport: { id: ++stepImports, name: file.name, bytes, add, snapshot }, loadError: undefined });
   } catch (error) {
     useApp.setState({ loadError: (error as Error).message });
   }

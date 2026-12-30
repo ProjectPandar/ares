@@ -1,16 +1,8 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import {
-  exportAllGcode,
-  exportGcode,
-  importFiles,
-  openThreeMf,
-  setTheme,
-  sliceAllPlates,
-  slicePlate,
-} from "../state/actions";
+import { exportAllGcode, exportGcode, setTheme, sliceAllPlates, slicePlate } from "../state/actions";
+import { importFiles, openProjectFile } from "../state/loadFiles";
 import { importPresetFiles, presetSliceBlocker } from "../state/presets";
-import { withUnsavedProjectConfirm } from "../state/projectClose";
 import { sliceReadyForPrint } from "../state/sliceCheck";
 import { useApp } from "../state/store";
 import { MODEL_FILE_ACCEPT } from "../state/modelFiles";
@@ -72,7 +64,7 @@ export function TitleBar({
           data-testid="project-input"
           onChange={(event) => {
             const picked = event.target.files?.[0];
-            if (picked) void withUnsavedProjectConfirm(() => openThreeMf(picked, false));
+            if (picked) openProjectFile(picked);
             event.target.value = "";
           }}
         />

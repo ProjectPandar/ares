@@ -5,6 +5,7 @@ import init, {
   type ModelFileHandle,
   type PlaterSession,
   type PresetCatalog,
+  type PreparedGeometry,
   allPlatesStats,
   cadTriangleCount,
   decodeConfigValuesJson,
@@ -21,6 +22,9 @@ import init, {
   printConfigDef,
   processExtruderSwitch,
   readModelFile,
+  readModelFileGeometry,
+  readStepGeometry,
+  readThreeMfGeometry,
   profileSettings,
   recalculateFlushingVolumes,
   resolveDefaultBedType,
@@ -69,6 +73,7 @@ declare const self: DedicatedWorkerGlobalScope;
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
 const modelFiles = new Map<number, ModelFileHandle>();
+const preparedGeometry = new Map<string, PreparedGeometry>();
 const session = (id: number) => sessionFor(id, sessions);
 
 function takeModelFile(handleId: number): ModelFileHandle {
@@ -153,6 +158,38 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
         }
       } finally {
         modelHandle.free();
+      }
+    }
+    case "geometryFileRead": {
+      const modelHandle =
+        request.geometry === "model"
+          ? readModelFileGeometry(request.input, request.filename)
+          : request.geometry === "step"
+            ? readStepGeometry(
+                request.input,
+                JSON.stringify({
+                  filename: request.filename,
+                  linearDeflection: request.linearDeflection,
+                  angleDeflection: request.angleDeflection,
+                  splitCompound: request.splitCompound,
+                }),
+              )
+            : readThreeMfGeometry(
+                request.input,
+                catalogHandleFor(request.catalog!, catalogs),
+                JSON.stringify({
+                  filename: request.filename,
+                  selectionJson: request.selection,
+                  optionsJson: request.options,
+                }),
+              );
+      try {
+        const info = JSON.parse(modelHandle.info());
+        modelFiles.set(request.handleId, modelHandle);
+        return [info, []];
+      } catch (error) {
+        modelHandle.free();
+        throw error;
       }
     }
     case "modelFileDiscard":
@@ -294,7 +331,10 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(session(request.sessionId).selectionInfo(JSON.stringify(request.selection))), []];
     case "platerAddModelFile":
     case "platerLoadPartFile":
-      return handleModelFile(request, sessions, modelFiles);
+    case "platerPrepareGeometryFiles":
+    case "platerAddGeometryFiles":
+    case "platerDiscardGeometryFiles":
+      return handleModelFile(request, sessions, modelFiles, preparedGeometry);
     case "platerPrimitiveSizeFields":
     case "platerSetPartType":
     case "platerTakeSnapshot":
@@ -449,6 +489,12 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "platerSetPlateSpiralMode":
       return handleSpiralVase(request, sessions, dropPlateViewer);
     case "platerFree":
+      for (const [id, geometry] of preparedGeometry) {
+        if (id.startsWith(`${request.sessionId}:`)) {
+          geometry.free();
+          preparedGeometry.delete(id);
+        }
+      }
       dropPlateViewers(request.sessionId);
       freeSnapshots(request.sessionId);
       sessions.get(request.sessionId)?.free();

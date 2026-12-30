@@ -22,6 +22,21 @@ export type SetPartTypeRequest = {
   check?: boolean;
 };
 
+export type GeometryFileReadRequest = {
+  id: number;
+  kind: "geometryFileRead";
+  handleId: number;
+  geometry: "model" | "step" | "threeMf";
+  input: Uint8Array;
+  filename: string;
+  catalog?: string | number;
+  selection?: string;
+  options?: string;
+  linearDeflection?: number;
+  angleDeflection?: number;
+  splitCompound?: boolean;
+};
+
 export type ModelFileRequest =
   | {
       id: number;
@@ -31,6 +46,23 @@ export type ModelFileRequest =
       mergeFiles: boolean;
       autoDrop: boolean;
     }
+  | {
+      id: number;
+      kind: "platerPrepareGeometryFiles";
+      sessionId: number;
+      preparedId: number;
+      handles: { handleId: number; decisions: ModelFileDecisions }[];
+      mergeFiles: boolean;
+      autoDrop: boolean;
+    }
+  | {
+      id: number;
+      kind: "platerAddGeometryFiles";
+      sessionId: number;
+      preparedId: number;
+      answers: boolean[];
+    }
+  | { id: number; kind: "platerDiscardGeometryFiles"; sessionId: number; preparedId: number }
   | {
       id: number;
       kind: "platerLoadPartFile";

@@ -1,10 +1,9 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { importFile, importPathFiles, openThreeMf } from "../state/actions";
+import { addStepGeometryFile, cancelPendingImport, importPathFiles, resolvePendingImport } from "../state/loadFiles";
 import { attachShortcutDispatcher } from "../shortcuts/dispatcher";
 import { registerShortcutHost } from "../shortcuts/host";
 import { isProjectUpToDate } from "../state/projectDirty";
-import { withUnsavedProjectConfirm } from "../state/projectClose";
 import { refreshRecentFiles } from "../state/recentFiles";
 import { extractDroppedPathFiles } from "./dropEntries";
 import { PreparePage } from "../prepare/PreparePage";
@@ -43,7 +42,7 @@ import { ModelFileQuestionDialog } from "./ModelFileQuestionDialog";
 import { RenameDialog } from "./RenameDialog";
 import { PlateNameDialog } from "./PlateNameDialog";
 import { CloseProjectDialog, SaveProjectAsDialog } from "./ProjectDialogs";
-import { ThreeMfImportDialog } from "./ThreeMfImportDialog";
+import { ProjectDropDialog } from "./ProjectDropDialog";
 import { TabBar, TitleBar } from "./TopBar";
 
 const SetupWizard = lazy(() => import("../wizard/SetupWizard").then((module) => ({ default: module.SetupWizard })));
@@ -160,9 +159,7 @@ export function Shell() {
           if (!hasFiles(event) || engine !== "ready") return;
           event.preventDefault();
           setDragging(false);
-          const files = [...event.dataTransfer.files];
-          if (files.length === 1 && /\.3mf$/i.test(files[0].name)) openThreeMf(files[0], true);
-          else void extractDroppedPathFiles(event.dataTransfer).then(importPathFiles);
+          void extractDroppedPathFiles(event.dataTransfer).then((items) => importPathFiles(items, "drop"));
         }}
       >
         <div className="page" hidden={pathname === "/devices"}>
@@ -192,14 +189,13 @@ export function Shell() {
       <CloseProjectDialog />
       <SaveProjectAsDialog />
       {pendingImportFile && (
-        <ThreeMfImportDialog
+        <ProjectDropDialog
+          key={pendingImportFile.name}
           filename={pendingImportFile.name}
-          onClose={() => useApp.setState({ pendingImportFile: null })}
+          onClose={() => cancelPendingImport()}
           onPick={(strategy) => {
-            useApp.setState({ pendingImportFile: null });
             void router.navigate({ to: "/prepare" });
-            if (strategy === 30) void withUnsavedProjectConfirm(() => importFile(pendingImportFile, strategy));
-            else void importFile(pendingImportFile, strategy);
+            resolvePendingImport(strategy);
           }}
         />
       )}
@@ -217,6 +213,9 @@ export function Shell() {
         <StepMeshDialog
           key={stepImport.id}
           file={stepImport}
+          onConfirm={
+            stepImport.add ? (file, options) => void addStepGeometryFile(file, options, stepImport.snapshot) : undefined
+          }
           onClose={() =>
             useApp.setState((state) => (state.stepImport?.id === stepImport.id ? { stepImport: null } : {}))
           }

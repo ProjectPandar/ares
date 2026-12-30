@@ -38,6 +38,20 @@ export interface ModelFileDecisions {
   mergeMultipart?: boolean;
 }
 
+/** One `Object too large` question (`ModelTooLarge`, `Plater.cpp:10377-10403`). */
+export interface GeometryQuestion {
+  object: number;
+  instance: number;
+  ratio: number;
+  scaleMesh: boolean;
+}
+
+/** A prepared geometry add with its size questions; pass the same object to `addGeometryFiles`. */
+export interface PreparedGeometry {
+  preparedId: number;
+  questions: GeometryQuestion[];
+}
+
 /** STEP tessellation and compound-splitting options (`OrcaSlicer/src/libslic3r/Format/STEP.hpp:57-61`). */
 export interface CadImportOptions {
   /** Maximum chordal deflection in mm (`0.001`..`0.1`, default `0.003`). */

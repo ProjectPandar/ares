@@ -202,7 +202,7 @@ export interface AppState {
   /** The STL batch awaiting its multi-part answer; every import has its own id and dialog (Plater.cpp:10097-10102). */
   stlImport: { id: number; files: File[] } | null;
   /** The STEP file awaiting its tessellation parameters (`StepMeshDialog`, Plater.cpp:9817-9824). */
-  stepImport: { id: number; name: string; bytes: Uint8Array } | null;
+  stepImport: { id: number; name: string; bytes: Uint8Array; add?: boolean; snapshot?: string } | null;
   /** A model-file question awaiting its answer (`Plater.cpp:9908-9964`). */
   modelFilePrompt?: ModelFilePrompt | null;
   /** A single 3MF from File > Import awaiting the project/geometry choice on an occupied plate. */
