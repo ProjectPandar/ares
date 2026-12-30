@@ -264,6 +264,7 @@ async function applyPrinterSelection(
     presetSelection: printer && remembered ? { printer, process, filaments: remembered.filaments } : null,
     compatible: printer && remembered ? { status: "filtering" } : null,
     ...(presetSelection?.process === process ? {} : { processDraft: {} }),
+    ...(presetSelection?.printer === printer ? {} : { printerDraft: {} }),
     ...invalidatedSlices(slice),
   }));
   // Keep filtering visible until the selected printer has its effective plate type.
