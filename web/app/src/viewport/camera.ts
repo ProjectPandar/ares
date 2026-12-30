@@ -86,3 +86,10 @@ export function rotateOnSphere(
     .add(target);
   camera.lookAt(target);
 }
+
+/** The camera's world-to-view rotation as last drawn (camera turn / ViewCube). */
+export function cameraTurn(camera: THREE.PerspectiveCamera) {
+  camera.updateMatrixWorld();
+  const e = camera.matrixWorldInverse.elements;
+  return [e[0], e[1], e[2], e[4], e[5], e[6], e[8], e[9], e[10]];
+}

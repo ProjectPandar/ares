@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
 import type { BedShape } from "./bedShape";
-import { rotateOnSphere, selectView, type ViewPreset, zoomToBox, type ZoomTarget } from "./camera";
+import { cameraTurn, rotateOnSphere, selectView, type ViewPreset, zoomToBox, type ZoomTarget } from "./camera";
 import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
@@ -13,6 +13,7 @@ import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTextu
 import { applySelectionMaterials, buildInstances, type ModelMaterials, updateInstances } from "./models";
 import { PaintedVolumes } from "./paintedVolumes";
 import { attachPicking } from "./picking";
+import { PlatePickProbe } from "./platePick";
 import { plateThumbnails } from "./plateThumbnails";
 import { type SharedGl, sharedGl } from "./sharedGl";
 import type { ToolpathFilter } from "./toolpathMesh";
@@ -49,30 +50,26 @@ export class Viewport {
   readonly #modelMaterials: ModelMaterials;
   #listeners: AbortController | null = null;
   #attached = false;
-  /** A zoom requested while hidden, applied with the shown size (`Camera::requires_zoom_to_*`). */
   #pendingZoom: ZoomTarget | null = null;
-  /** Delivers the render after the requesting task. */
   readonly #renderTask = new MessageChannel();
   #dirty = false;
-  /** The last fitted container size. */
   #size: [number, number] = [0, 0];
   readonly #selection = new SelectionState(this.#models);
   readonly #layerHeight = new LayerHeightMaterial();
   readonly #flatten: FlattenPlanes;
   onPick?: (objectId: number | null) => void;
-  /** A right click without a drag where instances can be edited. */
+  onPickPlate?: (plate: number) => void;
   onContextPick?: (target: { object: number; volume: number } | null, at: [number, number]) => void;
-  /** Where one instance can be edited. */
   #edit?: EditHandlers;
   readonly #gizmos: Gizmos;
   readonly painted = new PaintedVolumes(() => this.setSelected(this.#selection.object));
-  /** Mesh data of the drawn scene. */
   #positions: Float32Array | null = null;
-  /** The user started orbiting away from a preset view. */
   onOrbit?: () => void;
-  /** The camera's world-to-view rotation as last drawn. */
   #turn: readonly number[] | null = null;
   readonly #turnListeners = new Set<() => void>();
+  readonly #platePicks = new PlatePickProbe();
+  #platePicking = false;
+  #layerEditing = false;
 
   constructor(
     readonly container: HTMLElement,
@@ -121,9 +118,12 @@ export class Viewport {
       canvas,
       this.#camera,
       this.#models,
+      () => (this.#platePicking ? this.#bed : null),
       {
         onPick: (objectId) => this.onPick?.(objectId),
+        onPickPlate: (plate) => this.onPickPlate?.(plate),
         onContextPick: (target, at) => this.#edit && this.onContextPick?.(target, at),
+        layerEditing: () => this.#layerEditing,
       },
       signal,
     );
@@ -295,13 +295,7 @@ export class Viewport {
   };
 
   get turn(): readonly number[] {
-    return (this.#turn ??= this.#cameraTurn());
-  }
-
-  #cameraTurn() {
-    this.#camera.updateMatrixWorld();
-    const e = this.#camera.matrixWorldInverse.elements;
-    return [e[0], e[1], e[2], e[4], e[5], e[6], e[8], e[9], e[10]];
+    return (this.#turn ??= cameraTurn(this.#camera));
   }
 
   /** Camera::update_zoom: each step scales the zoom by 1 / (1 - 0.1 * delta), delta clamped to ±4. */
@@ -312,7 +306,6 @@ export class Viewport {
     this.#controls.update();
     this.render();
   }
-
   /** GLCanvas3D::zoom_to_volumes / zoom_to_plate / zoom_to_bed. */
   zoomTo(target: ZoomTarget) {
     if (!this.#attached) {
@@ -340,7 +333,6 @@ export class Viewport {
     this.#controls.target.copy(center);
     this.#controls.update();
   }
-
   /** The plate toolbar thumbnails of every plate (`plateThumbnails`). */
   plateThumbnails(size: number): string[] {
     return plateThumbnails(this.#renderer, this.#scene, this.#bedShape, this.#plateOrigins, size);
@@ -358,11 +350,19 @@ export class Viewport {
     this.#renderTask.port2.postMessage(null);
   }
 
+  setPlatePicking(enabled: boolean) {
+    this.#platePicking = enabled;
+  }
+
+  setLayerEditing(enabled: boolean) {
+    this.#layerEditing = enabled;
+  }
   #draw() {
     this.#dirty = false;
     this.#renderer.render(this.#scene, this.#camera);
+    this.#platePicks.update(this.container, this.#camera, this.#bedShape, this.#plateOrigins);
     delete this.container.dataset.drawing;
-    const turn = this.#cameraTurn();
+    const turn = cameraTurn(this.#camera);
     if (turn.some((value, index) => value !== this.#turn?.[index])) {
       this.#turn = turn;
       for (const listener of this.#turnListeners) listener();
@@ -381,7 +381,6 @@ export class Viewport {
     this.#layerHeight.dispose();
     this.#toolpaths.dispose();
   }
-
   #fitCanvas() {
     const { clientWidth: width, clientHeight: height } = this.container;
     // GLCanvas3D::_resize returns on an unchanged size (GLCanvas3D.cpp:7895-7902).

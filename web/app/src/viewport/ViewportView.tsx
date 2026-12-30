@@ -5,7 +5,7 @@ import type { ToolpathFilter } from "./toolpathMesh";
 import { cutAvailability } from "../state/cutOps";
 import { selectObject } from "../state/actions";
 import { objectInstanceKeys, selectedInstanceKeys } from "../state/clipboard";
-import { autoOrient, layOnFaceInstance } from "../state/plates";
+import { autoOrient, layOnFaceInstance, selectPlate } from "../state/plates";
 import { togglePrintableSelection } from "../state/printable";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
@@ -101,6 +101,7 @@ export function ViewportView({
   const selectedInstance = useApp((state) => state.selectedInstance);
   const coordinates = useApp((state) => state.coordinates);
   const layerHeightOverlay = useApp((state) => state.layerHeightOverlay);
+  const [layerHeightOpen, setLayerHeightOpen] = useState(false);
   const currentPlate = useApp((state) => state.currentPlate);
   const plater = useApp((state) => state.plater);
   // GLCanvas3D::deselect_all closes the open gizmo (GLCanvas3D.cpp:3063-3071), and so does switching
@@ -124,6 +125,14 @@ export function ViewportView({
       if (disposed) return;
       instance = new ViewportClass(host.current!, themeColors());
       instance.onPick = selectObject;
+      instance.setPlatePicking(editable);
+      if (editable) {
+        // GLCanvas3D.cpp:5532-5539: the plate click selects the plate and deselects objects.
+        instance.onPickPlate = (plate) => {
+          selectObject(null);
+          void selectPlate(plate);
+        };
+      }
       // A right click on an object selects it and, while no gizmo is open, shows the object menu at the
       // cursor; elsewhere it deselects (GLCanvas3D::on_mouse RightUp, GLCanvas3D.cpp:5411-5471;
       // Plater::priv::on_right_click, Plater.cpp:14201-14263).
@@ -147,7 +156,11 @@ export function ViewportView({
       disposed = true;
       instance?.dispose();
     };
-  }, []);
+  }, [editable]);
+
+  useEffect(() => {
+    viewport?.setLayerEditing(editable && shown && layerHeightOpen);
+  }, [viewport, editable, shown, layerHeightOpen]);
 
   // set_current_panel binds the shown canvas's events and unbinds the hidden one's
   // (GLCanvas3D::bind_event_handlers / unbind_event_handlers, Plater.cpp:12740-12787).
@@ -355,6 +368,7 @@ export function ViewportView({
           onGizmo={setGizmo}
           brushWidth={brushWidth}
           layerHeightControls={layerHeightControls}
+          onLayerHeightOpenChange={setLayerHeightOpen}
         />
       )}
       {menu && (
