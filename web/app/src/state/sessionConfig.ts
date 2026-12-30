@@ -4,7 +4,7 @@ import { applyLayoutKeepingSlices } from "./plates";
 import { presetCatalog } from "./presetCatalog";
 import { profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
-import { invalidatedSlices, type PresetSelection, useApp } from "./store";
+import { type PresetSelection, useApp } from "./store";
 
 const appliedPrinters = new WeakMap<PlaterSession, string>();
 /** Sessions told to hold the settings of a selection instead of the opened project's own. */
@@ -16,12 +16,33 @@ function printerOf(settings: ProjectSettings | null | undefined): string {
   return String(settings?.printer?.printer_settings_id ?? settings?.project?.printer_settings_id ?? "");
 }
 
+let applying: Promise<void> = Promise.resolve();
+
+/** Settles once the open session holds the settings of the latest selection. */
+export async function sessionConfigApplied(): Promise<void> {
+  const latest = applying;
+  await latest;
+  if (latest !== applying) await sessionConfigApplied();
+}
+
 /**
  * `Plater::on_config_change` for an open session: compose the selected presets and drafts once, or
  * without a selection the opened project's own, take over the settings, and refresh the whole scene
- * only when a bed key changed.
+ * only when a bed key changed. The change itself invalidated the older slices; one started since is
+ * of the new settings and stays.
  */
-export async function applySessionConfig(
+export function applySessionConfig(
+  plater: PlaterSession,
+  scene: Scene,
+  selection: PresetSelection | null,
+  isCurrent: () => boolean,
+): Promise<void> {
+  const applied = applyConfig(plater, scene, selection, isCurrent);
+  applying = applied.catch(() => undefined);
+  return applied;
+}
+
+async function applyConfig(
   plater: PlaterSession,
   scene: Scene,
   selection: PresetSelection | null,
@@ -45,11 +66,10 @@ export async function applySessionConfig(
   if (unshownBeds.has(plater)) {
     const refreshed = await plater.scene();
     if (!isCurrent()) return;
-    useApp.setState(({ slice, currentPlate }) => ({
+    useApp.setState(({ currentPlate }) => ({
       scene: { ...refreshed, format: scene.format, settings: scene.settings },
       sessionSettings: refreshed.settings ?? null,
       currentPlate: Math.min(currentPlate, Math.max(0, refreshed.plates.length - 1)),
-      ...invalidatedSlices(slice),
     }));
     unshownBeds.delete(plater);
   } else applyLayoutKeepingSlices(layout, useApp.getState().currentPlate);
