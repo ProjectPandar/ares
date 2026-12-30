@@ -149,7 +149,6 @@ pub(crate) fn normalized3(value: [f64; 3]) -> [f64; 3] {
     }
 }
 
-/// Eigen 5.0.1 `QuaternionBase::setFromTwoVectors` (`Quaternion.h:692-725`).
 fn householder(x: [f64; 3]) -> ([f64; 2], f64) {
     let tail2 = x[1] * x[1] + x[2] * x[2];
     let c0 = x[0];
@@ -203,6 +202,7 @@ fn two_vector_third_axis(v0: [f64; 3], v1: [f64; 3]) -> [f64; 3] {
     q
 }
 
+/// Eigen 5.0.1 `QuaternionBase::setFromTwoVectors` (`Quaternion.h:692-725`).
 fn quaternion_from_two_vectors(from: [f64; 3], to: [f64; 3]) -> Quaternion {
     let a = normalized3(from);
     let b = normalized3(to);
