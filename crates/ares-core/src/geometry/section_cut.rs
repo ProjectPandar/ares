@@ -2,8 +2,10 @@
 //! by one plane, with its cut islands and triangulated caps.
 
 use crate::mesh_slicer::{
-    chain_lines_by_triangle_connectivity, index_mesh_edges, make_loops, slice_mesh_on_planes,
+    chain_lines_by_triangle_connectivity, coplanar_edges, index_mesh_edges, make_loops,
+    slice_mesh_on_planes,
 };
+use crate::plater::eigen::two_vector_transform;
 use crate::{CancelToken, Point3d, SliceError, Transform3d};
 
 use super::{
@@ -88,42 +90,56 @@ pub fn cut_mesh<V: SectionVertex>(
     limiting_plane: Option<ClippingPlane>,
     fill: bool,
 ) -> Result<SectionCut, SliceError> {
-    // World plane n · (M v) = offset -> local plane up · v = height_mesh.
-    let (up, height_mesh) = local_plane(&plane, &trafo)?;
-    let rotation = rotation_to_z(up)?;
-    let slicing: Vec<[f32; 3]> = vertices
-        .iter()
-        .map(|&point| {
-            let p = point.position();
-            let v = rotate(rotation, p);
-            let reciprocal = 1.0 / SCALE.factor();
-            [
-                (v[0] * reciprocal) as f32,
-                (v[1] * reciprocal) as f32,
-                v[2] as f32,
-            ]
-        })
-        .collect();
+    // World plane n · (M v) = offset -> local plane up · v = height_mesh (float in the original).
+    let (up, height_mesh_f64) = local_plane(&plane, &trafo)?;
+    let height_mesh = height_mesh_f64 as f32;
+    let slice_trafo = two_vector_transform(up, [0.0, 0.0, 1.0]);
+    let result_trafo = two_vector_transform([0.0, 0.0, 1.0], up);
+    let matrix = Transform3d::from_rows(trafo);
+    let plane_trafo = matrix.then(result_trafo);
+    let plane_rows = *plane_trafo.as_matrix();
+    let mut slicing = Vec::with_capacity(vertices.len());
+    let mut rotated = Vec::with_capacity(vertices.len());
+    for &point in vertices {
+        let p = point.position();
+        let p = [
+            f64::from(p[0] as f32),
+            f64::from(p[1] as f32),
+            f64::from(p[2] as f32),
+        ];
+        let q = slice_trafo.transform_point(Point3d::new(p[0], p[1], p[2]));
+        rotated.push([q.x, q.y, q.z]);
+        let s = if slice_trafo == Transform3d::IDENTITY {
+            [p[0] as f32 / 1e-6_f32, p[1] as f32 / 1e-6_f32, p[2] as f32]
+        } else {
+            slice_trafo
+                .prescaled_xy(SCALE.factor())
+                .transform_point_f32(Point3d::new(p[0], p[1], p[2]))
+        };
+        slicing.push(s);
+    }
     let topology = index_mesh_edges(triangles)
         .map_err(|_| SliceError::InvalidInput("section polygon out of range".into()))?;
+    let coplanar = coplanar_edges(&rotated, triangles, &topology, SCALE.factor());
     let cancel = CancelToken::new();
-    let lines = slice_mesh_on_planes(
-        &slicing,
-        triangles,
-        &[height_mesh as f32],
-        &topology,
-        &cancel,
-    )?;
+    let lines = slice_mesh_on_planes(&slicing, triangles, &[height_mesh], &topology, &cancel)?;
     let layer = lines.into_iter().next().unwrap_or_default();
-    let loops = make_loops(chain_lines_by_triangle_connectivity(layer, &[]), 2_000_000);
+    let loops = make_loops(
+        chain_lines_by_triangle_connectivity(layer, &coplanar),
+        2_000_000,
+    );
     let mut expolys = union_ex(loops.polygons(), FillRule::NonZero)
         .map_err(|_| SliceError::InvalidInput("section polygon out of range".into()))?;
-    // Inverse rotation: slicing frame (x,y,height_mesh) -> mesh coordinates.
-    let plane_trafo = multiply(&trafo, &rotation_matrix(transpose(rotation)));
     if let Some(limiting) = limiting_plane {
-        expolys = limit_expolys(expolys, &limiting, &plane_trafo, height_mesh, &plane)?;
+        expolys = limit_expolys(
+            expolys,
+            &limiting,
+            &plane_rows,
+            f64::from(height_mesh),
+            &plane,
+        )?;
     }
-    let lifted = lift_matrix(&plane_trafo, plane.normal(), 0.001);
+    let lifted = lift_matrix(&plane_rows, plane.normal(), 0.001);
     let flip = determinant(&trafo) < 0.0;
     let mut islands = Vec::new();
     for exp in expolys {
@@ -145,10 +161,15 @@ pub fn cut_mesh<V: SectionVertex>(
             .collect();
         let mut cap_triangles = Vec::new();
         if fill {
-            let cap = triangulate_expolygon_3d(&exp, height_mesh, flip, SCALE);
+            let cap = triangulate_expolygon_3d(&exp, 0.0, flip, SCALE);
             for tri in cap.as_chunks::<3>().0 {
                 let pts = tri.map(|p| {
-                    let w = transform_point(lifted, [p[0], p[1], height_mesh]);
+                    let x = p[0] as f32;
+                    let y = p[1] as f32;
+                    let w = transform_point(
+                        lifted,
+                        [f64::from(x), f64::from(y), f64::from(height_mesh)],
+                    );
                     [w[0] as f32, w[1] as f32, w[2] as f32]
                 });
                 cap_triangles.push(pts);
@@ -161,7 +182,7 @@ pub fn cut_mesh<V: SectionVertex>(
         });
     }
     Ok(SectionCut {
-        matrix: plane_trafo,
+        matrix: plane_rows,
         islands,
     })
 }
@@ -250,7 +271,7 @@ fn limit_expolys(
     }
     let factor = SCALE.factor();
     let max_coord = i64::MAX as f64 / 2.0;
-    let size = ((max_coord - (e * a).abs().max((e * b).abs()) / factor) / 4.0).round() as i64;
+    let size = ((max_coord - (e * a).abs().max((e * b).abs()) / factor) / 4.0) as i64;
     let mut pg = Polygon::new(vec![
         Point::new(-size, 0),
         Point::new(size, 0),
@@ -258,8 +279,8 @@ fn limit_expolys(
         Point::new(-size, 2 * size),
     ]);
     pg.rotate(angle.cos(), angle.sin());
-    let tx = (-e * a / factor).round() as i64;
-    let ty = (-e * b / factor).round() as i64;
+    let tx = (-e * a / factor) as i64;
+    let ty = (-e * b / factor) as i64;
     let points: Vec<Point> = pg
         .points()
         .iter()
@@ -268,85 +289,6 @@ fn limit_expolys(
     let ep = vec![ExPolygon::new(Polygon::new(points), Vec::new())];
     Ok(difference_ex(&expolys, &ep)
         .map_err(|_| SliceError::InvalidInput("section polygon out of range".into()))?)
-}
-
-fn rotation_to_z(up: [f64; 3]) -> Result<[[f64; 3]; 3], SliceError> {
-    let a = normalize(up);
-    let b = [0.0, 0.0, 1.0];
-    let v = [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ];
-    let c = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    let s2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
-    if c < -1.0 + 1e-12 {
-        // Eigen's JacobiSVD null axis, a half turn about a horizontal axis (maps up -> +Z).
-        let helper = if a[0].abs() <= a[1].abs() && a[0].abs() <= a[2].abs() {
-            [1.0, 0.0, 0.0]
-        } else if a[1].abs() <= a[2].abs() {
-            [0.0, 1.0, 0.0]
-        } else {
-            [0.0, 0.0, 1.0]
-        };
-        let d = a[0] * helper[0] + a[1] * helper[1] + a[2] * helper[2];
-        let axis = normalize([
-            helper[0] - a[0] * d,
-            helper[1] - a[1] * d,
-            helper[2] - a[2] * d,
-        ]);
-        let mut r = identity3();
-        for i in 0..3 {
-            for j in 0..3 {
-                r[i][j] = 2.0 * axis[i] * axis[j] - if i == j { 1.0 } else { 0.0 };
-            }
-        }
-        return Ok(r);
-    }
-    if s2 == 0.0 {
-        return Ok(identity3());
-    }
-    let k = [[0.0, -v[2], v[1]], [v[2], 0.0, -v[0]], [-v[1], v[0], 0.0]];
-    let mut r = identity3();
-    for i in 0..3 {
-        for j in 0..3 {
-            let k2 = k[i][0] * k[0][j] + k[i][1] * k[1][j] + k[i][2] * k[2][j];
-            r[i][j] += k[i][j] + k2 * ((1.0 - c) / s2);
-        }
-    }
-    Ok(r)
-}
-
-fn rotate(r: [[f64; 3]; 3], p: [f64; 3]) -> [f64; 3] {
-    [
-        r[0][0] * p[0] + r[0][1] * p[1] + r[0][2] * p[2],
-        r[1][0] * p[0] + r[1][1] * p[1] + r[1][2] * p[2],
-        r[2][0] * p[0] + r[2][1] * p[1] + r[2][2] * p[2],
-    ]
-}
-
-fn transpose(r: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
-    std::array::from_fn(|i| std::array::from_fn(|j| r[j][i]))
-}
-
-fn rotation_matrix(r: [[f64; 3]; 3]) -> [[f64; 4]; 4] {
-    let mut m = identity4();
-    for i in 0..3 {
-        for j in 0..3 {
-            m[i][j] = r[i][j];
-        }
-    }
-    m
-}
-
-fn multiply(a: &[[f64; 4]; 4], b: &[[f64; 4]; 4]) -> [[f64; 4]; 4] {
-    let mut out = [[0.0; 4]; 4];
-    for i in 0..4 {
-        for j in 0..4 {
-            out[i][j] = (0..4).map(|k| a[i][k] * b[k][j]).sum();
-        }
-    }
-    out
 }
 
 fn lift_matrix(m: &[[f64; 4]; 4], normal: [f64; 3], distance: f64) -> [[f64; 4]; 4] {
@@ -370,19 +312,6 @@ fn determinant(m: &[[f64; 4]; 4]) -> f64 {
     let b = m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]);
     let c = m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
     a - b + c
-}
-
-fn identity3() -> [[f64; 3]; 3] {
-    [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
-}
-
-fn identity4() -> [[f64; 4]; 4] {
-    [
-        [1.0, 0.0, 0.0, 0.0],
-        [0.0, 1.0, 0.0, 0.0],
-        [0.0, 0.0, 1.0, 0.0],
-        [0.0, 0.0, 0.0, 1.0],
-    ]
 }
 
 fn normalize(v: [f64; 3]) -> [f64; 3] {

@@ -181,7 +181,7 @@ fn quaternion_from_two_vectors(from: [f64; 3], to: [f64; 3]) -> Quaternion {
     }
 }
 
-pub(super) fn two_vector_transform(from: [f64; 3], to: [f64; 3]) -> Transform3d {
+pub(crate) fn two_vector_transform(from: [f64; 3], to: [f64; 3]) -> Transform3d {
     let [x, y, z] = quaternion_from_two_vectors(from, to).to_rotation_matrix();
     Transform3d::from_rows([
         [x[0], x[1], x[2], 0.],
