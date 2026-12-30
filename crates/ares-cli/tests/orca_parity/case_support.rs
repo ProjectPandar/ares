@@ -386,6 +386,9 @@ include!("case_support_more.rs");
 #[path = "sweep_parity.rs"]
 mod sweep_parity;
 
+#[path = "cli_plugin_values.rs"]
+mod cli_plugin_values;
+
 #[cfg(target_os = "linux")]
 #[path = "case_support/cli_cases.rs"]
 mod cli_cases;

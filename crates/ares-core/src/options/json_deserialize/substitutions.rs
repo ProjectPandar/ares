@@ -9,14 +9,14 @@ use crate::project::raw_settings::RawConfigValue;
 
 mod error;
 mod interrupted;
+mod metadata;
 mod nested;
 mod nil_vector;
 pub(crate) use error::EmbeddedLoadError;
-use interrupted::{interrupted_numeric_value, interrupted_vector_value};
-use nested::{
-    apply_nested_outcome_value, has_mixed_element_types, nested_array_outcome,
-    normalize_valid_vector, valid_str_array,
+use interrupted::{
+    interrupted_floats_or_percents_value, interrupted_numeric_value, interrupted_vector_value,
 };
+use nested::{NestedOutcome, nested_array_outcome, normalize_valid_vector, valid_str_array};
 pub(crate) use nil_vector::non_nullable_vector_nil_error;
 
 pub(crate) struct EmbeddedLoad {
@@ -26,24 +26,34 @@ pub(crate) struct EmbeddedLoad {
     pub(crate) type_errors: Vec<String>,
 }
 
-/// Config.cpp:875–1171 reads in key order. Only mixed arrays and broken
-/// string vectors use the per-option recovery in ard-project-settings-malformed-reset.
+/// Config.cpp:875–1171 reads in sorted key order. Rejected arrays end the load
+/// at that key with no substitution (same for project settings and presets);
+/// only malformed coStrings wires use per-option recovery.
 pub(crate) fn load_embedded_values(
     values: &mut BTreeMap<String, RawConfigValue>,
-    reset_mixed: bool,
 ) -> Result<EmbeddedLoad, EmbeddedLoadError> {
     let mut substitutions = Vec::new();
     let mut interrupted_at = None;
     let mut invalid_array_at: Option<String> = None;
     let mut remove_keys: Vec<String> = Vec::new();
     let mut type_errors = Vec::new();
+    let mut metadata_cutoff: Option<(String, &'static str)> = None;
     for (key, value) in values.iter_mut() {
+        if metadata::is_skipped(key) {
+            continue;
+        }
+        if let Some(canonical) = metadata::canonical_key(key) {
+            if !matches!(value, RawConfigValue::Text(_)) {
+                metadata_cutoff = Some((key.clone(), canonical));
+                break;
+            }
+            continue;
+        }
         let Some(definition) = option_definition(key) else {
             continue;
         };
         match value {
             RawConfigValue::Text(_) => {}
-            RawConfigValue::List(items) if reset_mixed && has_mixed_element_types(items) => {}
             RawConfigValue::List(items) if !valid_str_array(items) => {
                 type_errors.push(format!("invalid json array for {key}"));
                 invalid_array_at = Some(key.clone());
@@ -56,13 +66,13 @@ pub(crate) fn load_embedded_values(
             {
                 let outcome =
                     nested_array_outcome(definition, items).map_err(EmbeddedLoadError::Parse)?;
-                let (aborted, remove) = apply_nested_outcome_value(value, outcome);
-                if remove {
-                    remove_keys.push(key.clone());
-                }
-                if aborted {
-                    interrupted_at = Some(definition.key);
-                    break;
+                match outcome {
+                    NestedOutcome::Decoded(decoded) => *value = decoded,
+                    NestedOutcome::StringsPartial(partial) => {
+                        *value = partial;
+                        interrupted_at = Some(definition.key);
+                        break;
+                    }
                 }
             }
             RawConfigValue::List(_) => {}
@@ -88,10 +98,6 @@ pub(crate) fn load_embedded_values(
             break;
         }
         let old_wire = match value {
-            RawConfigValue::List(items) if has_mixed_element_types(items) => {
-                serde_json::to_string(value)
-                    .map_err(|error| EmbeddedLoadError::Parse(error.to_string()))?
-            }
             RawConfigValue::Text(text)
                 if definition.kind == OptionValueKind::Strings
                     && decode(definition.kind, text).is_err() =>
@@ -127,7 +133,10 @@ pub(crate) fn load_embedded_values(
     for key in remove_keys {
         values.remove(&key);
     }
-    if let Some(last) = invalid_array_at {
+    if let Some((cutoff, canonical)) = metadata_cutoff {
+        values.retain(|key, _| key.as_str() < cutoff.as_str());
+        interrupted_at = Some(canonical);
+    } else if let Some(last) = invalid_array_at {
         values.retain(|key, _| key.as_str() < last.as_str());
     } else if let Some(last) = interrupted_at {
         values.retain(|key, _| key.as_str() <= last);
@@ -140,45 +149,6 @@ pub(crate) fn load_embedded_values(
         interrupted_at,
         type_errors,
     })
-}
-
-fn interrupted_floats_or_percents_value(
-    definition: &OptionDefinition,
-    value: &RawConfigValue,
-) -> Result<Option<RawConfigValue>, EmbeddedLoadError> {
-    use OptionValueKind as Kind;
-    if definition.kind != Kind::FloatsOrPercents
-        || option_metadata(definition.key).is_none_or(|metadata| metadata.nullable)
-    {
-        return Ok(None);
-    }
-    let token = match value {
-        RawConfigValue::Text(text) => Cow::Borrowed(text.as_str()),
-        RawConfigValue::List(items) if is_string_array(items) => Cow::Owned(
-            encode_array(definition.kind, items)
-                .map_err(|error| EmbeddedLoadError::Parse(error.to_owned()))?,
-        ),
-        _ => return Ok(None),
-    };
-    if token.contains('%')
-        && crate::options::legacy::erases_percentage_for_absolute_keys(definition.key)
-    {
-        return Ok(None);
-    }
-    let mut offset = 0;
-    for item in token.split_terminator(',') {
-        if item.trim() == "nil" {
-            return if offset == 0 {
-                Ok(Some(RawConfigValue::List(Vec::new())))
-            } else {
-                decode(definition.kind, &token[..offset - 1])
-                    .map(Some)
-                    .map_err(EmbeddedLoadError::Parse)
-            };
-        }
-        offset += item.len() + 1;
-    }
-    Ok(None)
 }
 
 /// `ConfigOptionBoolsTempl::deserialize_with_substitutions` (`Config.hpp:2016-2043`):

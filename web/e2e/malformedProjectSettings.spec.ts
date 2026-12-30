@@ -9,7 +9,7 @@ test("loadScene exposes the option default and keeps later saved-project setting
   const archive = unzipSync(readFileSync(fixture));
   const member = "Metadata/project_settings.config";
   const config = JSON.parse(strFromU8(archive[member]));
-  config.upward_compatible_machine = ["ok", 1];
+  config.support_ironing_pattern = "cross-zag";
   config.wall_loops = "7";
   archive[member] = strToU8(JSON.stringify(config));
   const inputBytes = Buffer.from(zipSync(archive));
@@ -40,9 +40,9 @@ test("loadScene exposes the option default and keeps later saved-project setting
       scene.free();
     }
   }, "/ares_wasm.js");
-  expect(settings.printer.upward_compatible_machine).toEqual([]);
+  expect(settings.process.support_ironing_pattern).toBe("rectilinear");
   expect(settings.process.wall_loops).toBe("7");
   expect(substitutedSettings, "public loadScene should report the replaced setting key").toContain(
-    "upward_compatible_machine",
+    "support_ironing_pattern",
   );
 });
