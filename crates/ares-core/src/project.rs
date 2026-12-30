@@ -77,7 +77,9 @@ pub(crate) use domain::{
     CliPlatePlacement, FixSelection, InstancePvs, ModelSnapshot, ProjectFix, SelectedProfile,
     uses_plate_name,
 };
-pub(crate) use domain::{compute_colum_count, plate_dimensions, plate_origin_at};
+pub(crate) use domain::{
+    compute_colum_count, plate_dimensions, plate_origin_at, raw_stl_mesh_vertices,
+};
 pub use export::{
     AssembleArchiveAssets, AssembleExportRequest, CliAssembleExportRequest, CliSavedSlicedProject,
     CliUnsliced3mf, SavedSlicedReplacement, WindowStlExport, WindowStlFile, WindowStlTarget,

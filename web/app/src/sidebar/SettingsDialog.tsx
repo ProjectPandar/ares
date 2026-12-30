@@ -1,46 +1,23 @@
-import type { OptionMap, OptionValue, ProjectSettings } from "@ares-slicer/wasm";
+import type { BedShapeAccept, OptionMap, OptionValue, ProjectSettings } from "@ares-slicer/wasm";
 import { useEffect, useRef, useState } from "react";
 import { deleteFilamentPreset, importedNames, presetCatalog } from "../state/presets";
 import { resetFilamentDraft, setFilamentOverride } from "../state/filamentDraft";
-import { resetPrinterDraft, setPrinterOverride } from "../state/printerDraft";
+import { resetPrinterDraft, setPrinterOverride, setPrinterOverrides } from "../state/printerDraft";
 import { deletePrinterPreset } from "../state/printerPresetActions";
-import type { LayoutGroup, LayoutPage } from "./layoutTypes";
 import { useApp } from "../state/store";
 import { decodeOptions, tabValues } from "../state/typedSettings";
 import { ModeSwitch } from "./ModeSwitch";
 import { SettingsPages } from "./SettingsPages";
 import { FILAMENT_PAGES, PRINTER_PAGES } from "./presetLayout";
+import { printerPages } from "./printerPages";
+import { bedShapeEdits, bedShapeValues } from "./bedShapeSettings";
+import { BedShapeDialog } from "../shell/BedShapeDialog";
+import type { DeletePrompt } from "./deletePrompt";
 import { SaveFilamentDialog } from "./SaveFilamentDialog";
 import { SaveProcessDialog } from "./SaveProcessDialog";
 import { DialogHeader } from "../shell/DialogHeader";
 
 export type SettingsTab = { kind: "printer" } | { kind: "filament"; slot: number };
-
-// Tab.cpp:4930-4931 `is_marlin_flavor`, by `GCodeFlavor` serialization (PrintConfig.cpp:164-168).
-const MARLIN_FLAVORS = new Set(["marlin", "marlin2", "klipper", "reprapfirmware", "repetier"]);
-
-const atExtruder = (groups: LayoutGroup[], index: number): LayoutGroup[] =>
-  groups.map((group) => ({
-    ...group,
-    rows: group.rows.map((row) => (row.kind === "option" ? { ...row, index } : row)),
-  }));
-
-/**
- * TabPrinter page order after build_unregular_pages (Tab.cpp:4927-5080): "Motion ability"
- * only for Marlin-like flavours, "Multimaterial" in front of one page per extruder.
- */
-function printerPages(values: OptionMap): LayoutPage[] {
-  const [basic, gcode, multimaterial, extruder, motion, notes] = PRINTER_PAGES;
-  const nozzles = values.nozzle_diameter;
-  const count = Array.isArray(nozzles) ? nozzles.length : 1;
-  const extruders = Array.from({ length: count }, (_, index) => ({
-    title: count > 1 ? `Extruder ${index + 1}` : extruder.title,
-    groups: atExtruder(extruder.groups, index),
-  }));
-  return MARLIN_FLAVORS.has(String(values.gcode_flavor))
-    ? [basic, gcode, multimaterial, ...extruders, motion, notes]
-    : [basic, multimaterial, ...extruders, gcode, notes];
-}
 
 /** Plater.cpp:3752-3758 opens the toolchanger's selected filament tab directly;
  * Tab.cpp:7233-7267 loads its edited preset, independently of a project file. */
@@ -84,16 +61,8 @@ export function SettingsDialog({
   const imports = useApp((state) => state.presetImports);
   const vendors = useApp((state) => state.vendors);
   const [saving, setSaving] = useState<string | null>(null);
-  const [deletePrompt, setDeletePrompt] = useState<{
-    kind: "machine" | "filament";
-    name: string;
-    allowed: boolean;
-    message: string;
-    title: string;
-    mode: "plain" | "special" | "error";
-    childMessage?: string;
-    attached?: { kind: "process" | "filament"; name: string }[];
-  } | null>(null);
+  const [bedShape, setBedShape] = useState<ReturnType<typeof bedShapeValues> | null>(null);
+  const [deletePrompt, setDeletePrompt] = useState<DeletePrompt | null>(null);
   const slot = tab.kind === "filament" ? tab.slot : 0;
   const selectedName = selection ? (printer ? selection.printer : selection.filaments[slot]) : undefined;
   const confirmDelete = useRef<HTMLDialogElement>(null);
@@ -301,6 +270,7 @@ export function SettingsDialog({
                           values[key],
                         );
                       },
+                      ...(printer ? { onOpenBedShape: () => setBedShape(bedShapeValues(values, draft)) } : {}),
                     }
                   : printer
                     ? {}
@@ -330,6 +300,23 @@ export function SettingsDialog({
           ) : (
             <SaveFilamentDialog source={name} slot={slot} onClose={() => setSaving(null)} />
           ))}
+        {bedShape && values && (
+          <BedShapeDialog
+            points={bedShape.points}
+            texture={bedShape.texture}
+            model={bedShape.model}
+            onAccept={(accepted: BedShapeAccept | null) => {
+              setBedShape(null);
+              if (!accepted) return;
+              setPrinterOverrides(bedShapeEdits(accepted), {
+                printable_area: values.printable_area,
+                bed_custom_texture: values.bed_custom_texture,
+                bed_custom_model: values.bed_custom_model,
+              });
+            }}
+            onClose={() => setBedShape(null)}
+          />
+        )}
         {deletePrompt && deletePrompt.name === selectedName && (
           <dialog
             ref={confirmDelete}

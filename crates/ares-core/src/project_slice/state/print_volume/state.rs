@@ -1,7 +1,7 @@
 use super::super::PlateValidation;
 use super::bounds::transformed_hull_bounds;
-use super::convex::point_in_convex;
 use super::{Circle, ObjectState, PrintVolume, SCENE_EPSILON};
+use crate::bed_shape::classify::point_in_convex;
 use crate::{
     Point3d, Project, ProjectObject, ProjectVolume, ProjectVolumeType, SliceError, Transform3d,
     geometry::CoordinateScale, project::InstancePvs,

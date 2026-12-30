@@ -1,5 +1,6 @@
 mod actual_speed_profile;
 mod all_plates_stats;
+mod bed_shape;
 mod center_of_mass;
 mod colors;
 mod config_rules;
@@ -29,6 +30,7 @@ mod toolpaths_obj;
 mod warnings;
 
 pub use all_plates_stats::all_plates_stats;
+pub use bed_shape::BedShapeSession;
 pub use center_of_mass::CenterOfMassBuffers;
 pub use colors::{option_colors, role_colors, view_types};
 pub use config_rules::config_rules_text;
