@@ -240,7 +240,6 @@ export async function addGeometryBatch(
       await loadArrangeSettings(candidate);
     }
     const created = refreshed.objects.filter(({ id }) => !previous.has(id));
-    const current = useApp.getState();
     useApp.setState({
       ...(candidateFile ? { file: candidateFile } : {}),
       selectedObject: created[0]?.id ?? null,
@@ -248,10 +247,13 @@ export async function addGeometryBatch(
       filamentSelection: created.map(({ id }) => ({ object: id })),
       loadWarning: colorsDropped ? "The colours were left out of this model." : undefined,
       loadError: lastError ?? undefined,
-      ...(options.nameProject && unnamedProject(current.projectName)
-        ? { projectName: modelFileStem(options.nameFrom ?? inputs[0]?.file.name ?? "") || current.projectName }
-        : {}),
     });
+    if (unnamedProject(before.projectName)) {
+      const wantedName = options.nameProject
+        ? modelFileStem(options.nameFrom ?? inputs[0]?.file.name ?? "") || before.projectName
+        : before.projectName;
+      useApp.setState({ projectName: wantedName });
+    }
     candidate = null;
     added = true;
   } catch (error) {
