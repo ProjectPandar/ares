@@ -121,7 +121,7 @@ fn real_model(path: &str) -> (Vec<CaseMesh>, Vec<CaseMesh>) {
 }
 
 fn cases() -> Vec<Case> {
-    let mut cases = Vec::new();
+    let mut cases = Vec::with_capacity(13);
     cases.push(Case {
         name: "one_part".into(),
         solids: vec![box_case_mesh(
