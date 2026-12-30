@@ -2,14 +2,14 @@
 
 ## Upstream source boundary
 
-OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`):
+OrcaSlicer v2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`):
 
-- `src/libslic3r/Format/bbs_3mf.cpp:5160-5165`:
+- `src/libslic3r/Format/bbs_3mf.cpp:5168-5173`:
   `_handle_start_relationship` records `cover-thumbnail-middle` and
   `cover-thumbnail-small` root relationships.
-- `src/libslic3r/Format/bbs_3mf.cpp:1969-1970`: those paths populate
+- `src/libslic3r/Format/bbs_3mf.cpp:1970-1971`: those paths populate
   `Thumbnail_Small` and `Thumbnail_Middle` metadata items.
-- `src/libslic3r/Format/bbs_3mf.cpp:6337-6339`: the metadata items are
+- `src/libslic3r/Format/bbs_3mf.cpp:6346-6348`: the metadata items are
   written back as cover thumbnails on export.
 
 ## Ares destination boundary

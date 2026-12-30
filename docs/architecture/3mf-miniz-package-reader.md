@@ -1,6 +1,6 @@
 # 3MF package reading follows miniz, not extra container rules
 
-OrcaSlicer 2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) opens 3MF files
+OrcaSlicer 2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`) opens 3MF files
 through miniz (`deps_src/miniz/miniz.c`: `mz_zip_reader_locate_header_sig`,
 `mz_zip_reader_read_central_dir`, `mz_zip_reader_file_stat`,
 `mz_zip_reader_extract_to_mem_no_alloc`). Ares currently re-implements a
@@ -34,17 +34,17 @@ header or extraction-only metadata differs.
   bound, then checks CRC and (for deflate) the exact uncompressed size. Thus an
   unknown method/encryption/wrong CRC only affects a member that is actually
   extracted.
-- `bbs_3mf.cpp:1991-2135` walks every central entry by index and dispatches
+- `bbs_3mf.cpp:1992-2136` walks every central entry by index and dispatches
   every case-insensitive match of a known member name (`iequals` / prefix
   matches), after skipping `..` path-traversal names. The name used there is
   the `file_stat` filename with `\` replaced by `/` (no percent decoding, no
   dot normalization, no leading-slash normalization). Failures in optional
   sidecar extractors are recorded but do not fail the model load; model and
   model-settings failures do. Named model and relationship lookup goes through
-  `mz_zip_reader_locate_file_v2` (`miniz.c:4248-4257,4316-4387`), which compares
+  `mz_zip_reader_locate_file_v2` (`miniz.c:4249-4258,4317-4388`), which compares
   the full raw central filename ASCII case-insensitively using a heap-sorted
   index and binary search. Relationship targets are therefore literal raw
-  text after one leading `/` is stripped (`bbs_3mf.cpp:2533-2545,5153-5159`).
+  text after one leading `/` is stripped (`bbs_3mf.cpp:2534-2546,5161-5167`).
 - Ares member names must become one simple raw `PackagePath` rule: UTF-8 raw
   text, no percent decoding, no validation/normalization, with only the
   loop-visible `\` -> `/` and the 511-byte/NUL `file_stat` truncation. Lookup

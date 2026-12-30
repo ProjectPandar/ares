@@ -2,21 +2,25 @@
 
 ## Upstream source boundary
 
-OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`):
+OrcaSlicer v2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`):
 
-- `src/libslic3r/Format/bbs_3mf.cpp:5368`: component transforms are
+- `src/libslic3r/Format/bbs_3mf.cpp:5376`: component transforms are
   composed as `comp_transformation * volume->get_transformation()`; with a
   non-finite input Eigen propagates NaN/Inf instead of rejecting the
   project.
-- `src/libslic3r/Format/bbs_3mf.cpp:5346-5375` and `:5446-5451`: mesh
-  transforms and saved part metadata keep the composed transform.
-- `src/libslic3r/Model.cpp:2572-2573`: mesh print-info bounds derive from
+- `src/libslic3r/Format/bbs_3mf.cpp:5353-5383` and `:5455-5460`: mesh
+  transforms and saved part metadata keep the composed transform. 2.5.5 also
+  applies `init_shift` through the component's linear part
+  (`comp_transformatino.get_matrix_no_offset() * shift`, `:5382`); Ares
+  `project/domain/shared_mesh.rs:106` still uses the old unrotated
+  `component.translated(init_shift)` (finding to report before changing code).
+- `src/libslic3r/Model.cpp:2585-2586`: mesh print-info bounds derive from
   the first vertex and min/max comparisons, so NaN stays NaN rather than
   becoming an infinity sentinel.
-- `src/libslic3r/Model.cpp:1803-1813`: instance convex-hull bounds use the
+- `src/libslic3r/Model.cpp:1816-1826`: instance convex-hull bounds use the
   same first-vertex min/max behavior.
-- `src/libslic3r/Format/bbs_3mf.cpp:5160-5165` cover metadata and
-  `src/OrcaSlicer.cpp:7009-7043` validation behavior remain unchanged.
+- `src/libslic3r/Format/bbs_3mf.cpp:5168-5173` cover metadata and
+  `src/OrcaSlicer.cpp:7075-7109` validation behavior remain unchanged.
 
 ## Ares destination boundary
 
