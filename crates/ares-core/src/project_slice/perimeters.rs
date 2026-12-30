@@ -45,7 +45,7 @@ fn classic_infill_boundary(
     context: &mut crate::SlicerContext,
 ) -> Result<classic::PreparedPostClassicInfillBoundary, SliceError> {
     let cancel = context.cancel_token();
-    let calibration = context.calibration;
+    let calibration = context.calibration.clone();
     let has_classic = prelude.objects.iter().any(|object| {
         object
             .object

@@ -397,7 +397,7 @@ export class AresSlicer extends ConfigMethods {
     }));
   }
 
-  /** Starts `Plater::calib_pa` PA Tower: prepared tower bytes with active calibration params. */
+  /** Starts `Plater::calib_pa` PA Tower/Line/Pattern: prepared bytes with active calibration params. */
   createPressureAdvanceCalibrationSession(
     input: Uint8Array,
     filename: string,
@@ -407,6 +407,10 @@ export class AresSlicer extends ConfigMethods {
     start: number,
     end: number,
     step: number,
+    mode: "tower" | "line" | "pattern",
+    printNumbers: boolean,
+    accelerations: number[],
+    speeds: number[],
   ): Promise<PlaterSession> {
     const ref = typeof catalog === "string" ? catalog : catalog.workerId;
     return this.#openSession((sessionId) => ({
@@ -416,6 +420,10 @@ export class AresSlicer extends ConfigMethods {
       start,
       end,
       step,
+      mode,
+      printNumbers,
+      accelerations,
+      speeds,
     }));
   }
 

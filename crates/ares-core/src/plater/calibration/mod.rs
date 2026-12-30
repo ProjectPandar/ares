@@ -1,6 +1,7 @@
 //! Calibration preparation (`Plater::calib_*`).
 
 mod pa;
+mod pa_pattern;
 mod temperature;
 
 use crate::SliceError;

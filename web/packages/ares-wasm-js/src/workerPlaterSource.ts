@@ -117,7 +117,21 @@ export function handlePlaterSource(
       return;
     }
     case "platerCreatePressureAdvanceCalibration": {
-      const { sessionId, input, filename, catalog, selection, options, start, end, step } = request;
+      const {
+        sessionId,
+        input,
+        filename,
+        catalog,
+        selection,
+        options,
+        start,
+        end,
+        step,
+        mode,
+        printNumbers,
+        accelerations,
+        speeds,
+      } = request;
       replaceSession(
         sessions,
         sessionId,
@@ -131,6 +145,10 @@ export function handlePlaterSource(
             start,
             end,
             step,
+            mode,
+            print_numbers: printNumbers,
+            accelerations,
+            speeds,
           }),
         ),
       );

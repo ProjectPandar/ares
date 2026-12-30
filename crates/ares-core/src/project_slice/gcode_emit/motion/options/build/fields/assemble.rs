@@ -29,7 +29,7 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
         adaptive_pa: crate::project_slice::gcode_emit::adaptive_pa::Options::new(
             full,
             fi,
-            traversal.calibration,
+            traversal.calibration.clone(),
         ),
         nozzle_config_index: heads.process,
         filament_config_index: fi,

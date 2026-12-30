@@ -1,4 +1,11 @@
-import type { PlaterSession, PresetCatalog, ProfileSelection, ProfileSliceOptions } from "@ares-slicer/wasm";
+import type {
+  ConfigOverrides,
+  OptionMap,
+  PlaterSession,
+  PresetCatalog,
+  ProfileSelection,
+  ProfileSliceOptions,
+} from "@ares-slicer/wasm";
 import { loadArrangeSettings } from "./arrange";
 import { extruderOverrides } from "./extruders";
 import { beginSessionImport, invalidValuesWarning } from "./importSession";
@@ -16,9 +23,13 @@ export interface TemperatureCalibrationParams {
 }
 
 export interface PressureAdvanceCalibrationParams {
+  mode: "tower" | "line" | "pattern";
   start: number;
   end: number;
   step: number;
+  printNumbers: boolean;
+  accelerations: number[];
+  speeds: number[];
 }
 
 interface CalibrationMode<Params> {
@@ -80,8 +91,11 @@ async function startCalibration<Params>(params: Params, mode: CalibrationMode<Pa
     const edits = await plater.takeCalibrationEdits();
     const defs = useApp.getState().configDefs;
     const typedSettings = scene.settings && defs ? await decodeSettings(defs, scene.settings) : null;
-    const decodeEdit = async (edit: { values: Record<string, unknown> } | undefined) =>
-      edit && defs ? await decodeOptions(defs, edit.values) : {};
+    const decodeEdit = async (edit: { values: OptionMap } | undefined): Promise<ConfigOverrides> => {
+      if (!edit) return {};
+      const decoded = defs ? await decodeOptions(defs, edit.values) : {};
+      return { ...(edit.values as ConfigOverrides), ...decoded };
+    };
     const processDraft = await decodeEdit(edits?.process);
     const printerDraft = await decodeEdit(edits?.printer);
     const filamentDraft = await decodeEdit(edits?.filament);
@@ -156,11 +170,11 @@ export function startTemperatureCalibration(params: TemperatureCalibrationParams
   });
 }
 
-/** `PA_Calibration_Dlg::on_start` → `Plater::calib_pa` PA Tower path. */
+/** `PA_Calibration_Dlg::on_start` → `Plater::calib_pa` Tower/Line/Pattern paths. */
 export function startPressureAdvanceCalibration(params: PressureAdvanceCalibrationParams) {
   return startCalibration(params, {
     title: "Pressure Advance Test",
-    filename: () => "tower_with_seam.drc",
+    filename: (modeParams) => (modeParams.mode === "tower" ? "tower_with_seam.drc" : "pressure_advance_test.drc"),
     directory: "pressure_advance",
     missing: (_params, filename) => `Could not load calibration model ${filename}`,
     create: (model, filename, catalog, profiles, options, modeParams) =>
@@ -173,6 +187,10 @@ export function startPressureAdvanceCalibration(params: PressureAdvanceCalibrati
         modeParams.start,
         modeParams.end,
         modeParams.step,
+        modeParams.mode,
+        modeParams.printNumbers,
+        modeParams.accelerations,
+        modeParams.speeds,
       ),
   });
 }

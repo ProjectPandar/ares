@@ -179,15 +179,17 @@ pub(in crate::project_slice) fn emit_to_sink(
     } else {
         sliced_layer_count
     };
-    let first_layer_hull = observed_hull.unwrap_or_else(|| {
-        footprint::first_layer_convex_hull(
-            traversal,
-            skirt.as_ref(),
-            &brim,
-            &tower_corners,
-            &islands.plate,
-        )
-    });
+    let first_layer_hull = super::calibration::pa_first_layer_hull(traversal)
+        .or(observed_hull)
+        .unwrap_or_else(|| {
+            footprint::first_layer_convex_hull(
+                traversal,
+                skirt.as_ref(),
+                &brim,
+                &tower_corners,
+                &islands.plate,
+            )
+        });
     let first_layer_bounds = footprint::first_layer_bounds(&first_layer_hull, traversal.scale);
     let initial_filaments = machine::first_filaments::resolve(traversal, &schedule)?;
     let nozzle_groups = std::mem::take(&mut schedule.tool_ordering.nozzle_groups);

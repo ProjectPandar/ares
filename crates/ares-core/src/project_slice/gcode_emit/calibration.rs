@@ -10,6 +10,7 @@ use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTra
 pub(super) fn mode(traversal: &PreparedPostClassicTraversal) -> CalibMode {
     traversal
         .calibration
+        .as_ref()
         .map_or(CalibMode::None, |params| params.mode)
 }
 
@@ -33,7 +34,7 @@ pub(super) fn append_layer(
     traversal: &PreparedPostClassicTraversal,
     layer: CalibrationLayer,
 ) {
-    let Some(params) = traversal.calibration else {
+    let Some(params) = traversal.calibration.as_ref() else {
         return;
     };
     if params.mode != CalibMode::PaTower && params.mode != CalibMode::TempTower {
@@ -187,6 +188,82 @@ pub(crate) fn interpolate_value_across_layers(
     }
     let ratio = (layer_index as f32) / ((layer_count as f32) - 1.0);
     band_value(start_value, end_value, step, ratio)
+}
+
+/// `GCode.cpp:3916-3945`: the PA placeholder bounds are the bed inset by 25
+/// mm; PA Line narrows X to the generated pattern extents.
+pub(super) fn pa_first_layer_hull(
+    traversal: &PreparedPostClassicTraversal,
+) -> Option<Vec<crate::geometry::Point>> {
+    let params = traversal.calibration.as_ref()?;
+    if !matches!(params.mode, CalibMode::PaLine | CalibMode::PaPattern) {
+        return None;
+    }
+    let settings = &traversal.resolved.views.full;
+    let points: Vec<[f64; 2]> = settings
+        .printer
+        .remaining
+        .printable_area
+        .0
+        .iter()
+        .map(|point| [point.x, point.y])
+        .collect();
+    if points.is_empty() {
+        return None;
+    }
+    let mut min = [f64::INFINITY; 2];
+    let mut max = [f64::NEG_INFINITY; 2];
+    for point in &points {
+        for axis in 0..2 {
+            min[axis] = min[axis].min(point[axis]);
+            max[axis] = max[axis].max(point[axis]);
+        }
+    }
+    let mut bbox = [
+        [min[0] + 25.0, min[1] + 25.0],
+        [max[0] - 25.0, max[1] - 25.0],
+    ];
+    if params.mode == CalibMode::PaLine {
+        let nozzle = settings
+            .project
+            .print
+            .nozzle_diameter
+            .0
+            .get(params.extruder_id.max(0) as usize)
+            .or_else(|| settings.project.print.nozzle_diameter.0.first())
+            .map_or(0.4, |value| value.0);
+        let config = crate::calibration::pa_line::PaLineConfig::new(
+            nozzle,
+            settings.process.print.initial_layer_print_height.0,
+            0.0,
+            crate::calibration::pa_line::PaLineMaterial {
+                print_flow_ratio: 1.0,
+                filament_diameter: 1.75,
+                filament_flow_ratio: 1.0,
+            },
+            crate::calibration::pa_line::PaLineEnvironment {
+                bed_points: points,
+                bbl_tags: super::tags::Tags::of(traversal).is_bbl(),
+                draw_numbers: true,
+            },
+        );
+        let (extent_min, extent_max) = config.print_extents();
+        bbox[0][0] = bbox[0][0].max(extent_min[0]);
+        bbox[1][0] = bbox[1][0].min(extent_max[0]);
+    }
+    let scale = traversal.scale;
+    let point = |value: [f64; 2]| {
+        Some(crate::geometry::Point::new(
+            scale.checked_scale(value[0])?,
+            scale.checked_scale(value[1])?,
+        ))
+    };
+    Some(vec![
+        point([bbox[0][0], bbox[0][1]])?,
+        point([bbox[1][0], bbox[0][1]])?,
+        point([bbox[1][0], bbox[1][1]])?,
+        point([bbox[0][0], bbox[1][1]])?,
+    ])
 }
 
 #[cfg(test)]

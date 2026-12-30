@@ -17,6 +17,7 @@
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/TriangleMesh.hpp"
 #include "libslic3r/Utils.hpp"
+#include "libslic3r/Arrange.hpp"
 #include "libslic3r/calib.hpp"
 #include "libslic3r/GCode/GCodeProcessor.hpp"
 #include <boost/filesystem.hpp>
@@ -37,8 +38,19 @@ using Json = nlohmann::json;
 
 struct wxWindow {};
 struct wxBusyCursor {};
-using wxString = std::string;
-#define _L(text) std::string(text)
+struct WxString : std::string {
+    using std::string::string;
+    WxString(const std::string &text) : std::string(text) {}
+    WxString utf8_string() const { return *this; }
+};
+inline WxString operator+(const WxString &a, const char *b) {
+    return WxString(static_cast<const std::string &>(a) + b);
+}
+inline WxString operator+(const WxString &a, const WxString &b) {
+    return WxString(static_cast<const std::string &>(a) + static_cast<const std::string &>(b));
+}
+using wxString = WxString;
+#define _L(text) WxString(text)
 #ifndef wxCHECK_RET
 #define wxCHECK_RET(condition, message) do { if (!(condition)) return; } while (0)
 #endif
@@ -52,8 +64,8 @@ inline constexpr int TAB_ID_PREPARE = 0;
 inline constexpr const char *wxEmptyString = "";
 
 template <typename... Args>
-static std::string format_wxstr(const std::string &text, Args &&...) {
-    return text;
+static wxString format_wxstr(const std::string &text, Args &&...) {
+    return wxString(text);
 }
 
 struct MessageDialog {
@@ -75,11 +87,14 @@ struct TabStub {
 };
 
 struct ObjListStub {
+    Model *model = nullptr;
     void delete_object_from_list(size_t) {}
     void update_info_items(size_t) {}
     void update_selections() {}
     void add_object_to_list(size_t) {}
     void add_objects_to_list(const std::vector<size_t> &, bool = false) {}
+    void update_name_for_items() {}
+    void load_generic_subobject(const std::string &type_name, ModelVolumeType, bool);
 };
 
 struct SidebarStub {
@@ -114,16 +129,54 @@ struct View3DStub {
 };
 
 struct PlateStub {
-    Vec3d get_origin() { return Vec3d::Zero(); }
+    Vec3d origin = Vec3d::Zero();
+    std::vector<size_t> objects;
+    Model *model = nullptr;
+    Vec3d get_origin() { return origin; }
+    bool empty() const { return objects.empty(); }
+    std::vector<ModelObject *> get_objects_on_this_plate() {
+        std::vector<ModelObject *> result;
+        if (model == nullptr) return result;
+        for (size_t index : objects)
+            if (index < model->objects.size()) result.push_back(model->objects[index]);
+        return result;
+    }
 };
 
 struct PartPlateListStub {
-    int get_curr_plate_index() const { return 0; }
+    Model *model = nullptr;
+    PlateStub plate;
+    std::vector<PlateStub> plates{PlateStub()};
+    int curr = 0;
+    int get_curr_plate_index() const { return curr; }
     void notify_instance_removed(size_t, int) {}
     void invalidate_exclusion_volume_previews() {}
-    PlateStub *get_plate(int) { return &plate; }
-    PlateStub plate;
+    PlateStub *get_plate(int index) {
+        if (index < 0) return nullptr;
+        if (static_cast<size_t>(index) >= plates.size()) plates.resize(index + 1);
+        plates[index].model = model;
+        return &plates[index];
+    }
+    PlateStub *get_curr_plate() { return get_plate(curr); }
+    int create_plate() {
+        plates.emplace_back();
+        return static_cast<int>(plates.size()) - 1;
+    }
+    void add_to_plate(size_t object_idx, int, int plate_idx) {
+        PlateStub *p = get_plate(plate_idx);
+        if (p != nullptr && std::find(p->objects.begin(), p->objects.end(), object_idx) == p->objects.end())
+            p->objects.push_back(object_idx);
+    }
 };
+
+struct NotificationManagerStub {
+    void push_notification(const std::string &) {}
+};
+
+inline NotificationManagerStub *get_notification_manager() {
+    static NotificationManagerStub manager;
+    return &manager;
+}
 
 struct CalibrationSink {
     Calib_Params params;
@@ -175,6 +228,26 @@ static BoundingBoxf bed_extents(const DynamicPrintConfig &config) {
                              : get_extents(points->values);
 }
 
+void ObjListStub::load_generic_subobject(const std::string &type_name, ModelVolumeType, bool) {
+    if (type_name != "Cube" || model == nullptr) return;
+    const DynamicPrintConfig &full = wxGetApp().preset_bundle->full_config();
+    BoundingBoxf bed = bed_extents(full);
+    double side = 0.1 * std::max(bed.size().x(), bed.size().y());
+    ModelObject *object = model->add_object();
+    object->name = "Cube";
+    object->add_instance();
+    TriangleMesh mesh = make_cube(side, side, side);
+    ModelVolume *volume = object->add_volume(mesh);
+    volume->name = "Cube";
+    object->config.set_key_value("extruder", new ConfigOptionInt(1));
+    object->invalidate_bounding_box();
+    object->translate(-mesh.bounding_box().center());
+    object->instances[0]->set_offset(Vec3d(bed.center().x(), bed.center().y(), 0.0));
+    object->ensure_on_bed();
+    Geometry::Transformation t = object->instances[0]->get_transformation();
+    object->instances[0]->set_assemble_transformation(t);
+}
+
 class Plater {
 public:
     struct priv {
@@ -213,6 +286,7 @@ public:
     void calib_pa(const Calib_Params &params);
     void _calib_pa_tower(const Calib_Params &params);
     void _calib_pa_pattern(const Calib_Params &params);
+    void _calib_pa_pattern_gen_gcode();
     void _calib_pa_select_added_objects();
     void cut_horizontal(size_t obj_idx, size_t instance_idx, double z,
                         ModelObjectCutAttributes attributes);
@@ -283,11 +357,6 @@ bool Plater::add_model(bool imperial_units, std::string fname) {
         return false;
     p->load_model_objects(loaded.objects, false, false, true);
     return true;
-}
-
-// Slice 3 replaces this branch with the extracted Plater::_calib_pa_pattern.
-void Plater::_calib_pa_pattern(const Calib_Params &) {
-    throw std::runtime_error("PA pattern preparation is not enabled yet");
 }
 
 #include "calibration-extracted.inc"
@@ -409,7 +478,15 @@ static Json config_tokens(const DynamicPrintConfig &config) {
     for (const char *key : {"enable_wrapping_detection", "slow_down_layer_time",
                             "max_volumetric_extrusion_rate_slope", "outer_wall_speed",
                             "inner_wall_speed", "wipe_inward", "overhang_reverse",
-                            "precise_z_height", "resonance_avoidance"}) {
+                            "precise_z_height", "resonance_avoidance",
+                            "filament_retract_when_changing_layer", "filament_wipe",
+                            "wipe", "retract_when_changing_layer", "print_sequence",
+                            "outer_wall_acceleration", "default_jerk", "outer_wall_jerk",
+                            "inner_wall_jerk", "top_surface_jerk", "infill_jerk",
+                            "travel_jerk", "default_junction_deviation",
+                            "initial_layer_speed", "line_width",
+                            "initial_layer_line_width", "skirt_loops", "wall_loops",
+                            "brim_type"}) {
         if (config.has(key))
             out[key] = config.opt_serialize(key);
     }
@@ -424,7 +501,8 @@ static Json object_config_json(const ModelObject &object) {
                             "brim_ears_max_angle", "seam_slope_type", "overhang_reverse",
                             "precise_z_height", "enable_support", "support_type",
                             "support_style", "support_on_build_plate_only",
-                            "support_base_pattern"}) {
+                            "support_base_pattern", "outer_wall_speed",
+                            "outer_wall_acceleration"}) {
         if (object.config.has(key))
             out[key] = object.config.opt_serialize(key);
     }
@@ -485,8 +563,8 @@ static void select_presets(PresetBundle &bundle, const DynamicPrintConfig &saved
 // The input is the same 3MF the CLIs load; the parameters enter only the live
 // Print, never the project settings.
 int main(int argc, char **argv) {
-    if (argc < 9 || argc > 10) {
-        std::cerr << "usage: calibration-probe none|temp_tower|temp_prepare|belt_standard|belt_overhang|pa_prepare|pa_tower start end input.3mf resources data-dir output.gcode result.json [resize|step]\n";
+    if (argc < 9 || argc > 13) {
+        std::cerr << "usage: calibration-probe none|temp_tower|temp_prepare|belt_standard|belt_overhang|pa_prepare|pa_line_prepare|pa_pattern_prepare|pa_tower start end input.3mf resources data-dir output.gcode result.json [resize|step] [print_numbers] [accelerations] [speeds]\n";
         return 2;
     }
     const tbb::global_control lanes(tbb::global_control::max_allowed_parallelism, 4);
@@ -498,7 +576,7 @@ int main(int argc, char **argv) {
     try {
         if (mode != "none" && mode != "temp_tower" && mode != "temp_prepare" &&
             mode != "belt_standard" && mode != "belt_overhang" && mode != "pa_prepare" &&
-            mode != "pa_tower")
+            mode != "pa_line_prepare" && mode != "pa_pattern_prepare" && mode != "pa_tower")
             throw std::runtime_error("unsupported calibration mode: " + mode);
         set_resources_dir(argv[5]);
         set_data_dir(argv[6]);
@@ -507,7 +585,7 @@ int main(int argc, char **argv) {
         DynamicPrintConfig saved;
         Model model = load_model(argv[4], saved);
         if (mode == "temp_prepare" || mode == "belt_standard" || mode == "belt_overhang" ||
-            mode == "pa_prepare") {
+            mode == "pa_prepare" || mode == "pa_line_prepare" || mode == "pa_pattern_prepare") {
             const boost::filesystem::path profiles =
                 boost::filesystem::path(argv[5]) / "profiles";
             const boost::filesystem::path data_dir(argv[6]);
@@ -578,13 +656,35 @@ int main(int argc, char **argv) {
             wxGetApp().plater_ptr = &plater;
 
             priv.sidebar = &plater.sidebar_stub;
+            plater.sidebar_stub.list.model = &priv.model;
+            priv.partplate_list.model = &priv.model;
+            priv.partplate_list.plates[0].model = &priv.model;
             Calib_Params params;
-            if (mode == "pa_prepare") {
-                params.mode = CalibMode::Calib_PA_Tower;
+            if (mode == "pa_prepare" || mode == "pa_line_prepare" || mode == "pa_pattern_prepare") {
+                if (mode == "pa_prepare") params.mode = CalibMode::Calib_PA_Tower;
+                else if (mode == "pa_line_prepare") params.mode = CalibMode::Calib_PA_Line;
+                else params.mode = CalibMode::Calib_PA_Pattern;
                 params.start = start;
                 params.end = end;
                 params.step = argc >= 10 ? std::stod(argv[9]) : 0.1;
+                if (mode == "pa_line_prepare")
+                    params.print_numbers = argc >= 11 ? std::stoi(argv[10]) != 0 : true;
+                if (mode == "pa_pattern_prepare") {
+                    auto parse = [](const std::string &text) {
+                        std::vector<double> values;
+                        std::string replaced = text;
+                        std::replace(replaced.begin(), replaced.end(), ',', ' ');
+                        std::istringstream stream(replaced);
+                        double value;
+                        while (stream >> value)
+                            if (value > 0) values.push_back(value);
+                        return values;
+                    };
+                    params.accelerations = argc >= 12 ? parse(argv[11]) : std::vector<double>{};
+                    params.speeds = argc >= 13 ? parse(argv[12]) : std::vector<double>{};
+                }
                 plater.calib_pa(params);
+                if (mode == "pa_pattern_prepare") plater._calib_pa_pattern_gen_gcode();
             } else {
                 const bool resize =
                     mode != "temp_prepare" || argc < 10 || std::stoi(argv[9]) != 0;

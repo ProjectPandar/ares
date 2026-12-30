@@ -71,6 +71,12 @@ struct PressureAdvanceCalibrationRequest {
     start: f64,
     end: f64,
     step: f64,
+    mode: String,
+    print_numbers: bool,
+    #[serde(default)]
+    accelerations: Vec<f64>,
+    #[serde(default)]
+    speeds: Vec<f64>,
 }
 
 /// `Plater::calib_pa` (`Plater.cpp:16902-17262`) PA Tower method: prepared
@@ -88,6 +94,10 @@ pub fn create_pressure_advance_calibration_session(
         start,
         end,
         step,
+        mode,
+        print_numbers,
+        accelerations,
+        speeds,
     } = serde_json::from_str(&request_json).map_err(js_error)?;
     let options = ProfileSliceOptions::parse(&options_json).map_err(js_error)?;
     let overrides = options.overrides();
@@ -99,11 +109,24 @@ pub fn create_pressure_advance_calibration_session(
         overrides: &overrides,
         placement: ares_core::Placement::None,
     });
+    let mode = match mode.as_str() {
+        "tower" => CalibMode::PaTower,
+        "line" => CalibMode::PaLine,
+        "pattern" => CalibMode::PaPattern,
+        _ => {
+            return Err(js_error(format!(
+                "unknown pressure advance calibration method: {mode}"
+            )));
+        }
+    };
     let params = CalibParams {
-        mode: CalibMode::PaTower,
+        mode,
         start,
         end,
         step,
+        print_numbers,
+        accelerations,
+        speeds,
         ..CalibParams::default()
     };
     let (session, calibration_edits) = crate::poll_ready(

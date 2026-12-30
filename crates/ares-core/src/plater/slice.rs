@@ -28,7 +28,7 @@ fn with_session_calibration<'a>(
     mut context: SlicerContext<'a>,
 ) -> SlicerContext<'a> {
     if context.calibration.is_none()
-        && let Some(params) = session.calibration
+        && let Some(params) = session.calibration.clone()
     {
         context = context.with_calibration_params(params);
     }

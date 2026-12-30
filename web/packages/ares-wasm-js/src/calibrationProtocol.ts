@@ -25,4 +25,8 @@ export interface PressureAdvanceCalibrationRequest {
   start: number;
   end: number;
   step: number;
+  mode: "tower" | "line" | "pattern";
+  printNumbers: boolean;
+  accelerations: number[];
+  speeds: number[];
 }

@@ -11,6 +11,7 @@ mod clone_object;
 mod cut;
 mod import_slice;
 mod pressure_advance_calibration;
+mod pressure_advance_pattern;
 pub(crate) use archive_import::finish_bambu_import;
 mod documents;
 mod facet_paint;

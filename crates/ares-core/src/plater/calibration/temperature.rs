@@ -28,7 +28,7 @@ impl PlaterSession {
             ..base
         });
         let mut session = Self::load_with_profiles(input, placed).await?;
-        let edits = session.prepare_temperature(params)?;
+        let edits = session.prepare_temperature(params.clone())?;
         if params.mode == CalibMode::TempTower {
             session.project.refresh_calibration_settings()?;
             session.refresh_calibration_input();

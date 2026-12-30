@@ -54,7 +54,7 @@ impl EmitState {
                 current: None,
                 wipe_travel_speed,
                 nozzle: self.options.nozzle_diameter,
-                calibration: traversal.calibration,
+                calibration: traversal.calibration.clone(),
             },
         );
         self.current_seam_gap = full.process.region.seam_gap;
@@ -82,7 +82,7 @@ impl EmitState {
                 current: Some(region),
                 wipe_travel_speed,
                 nozzle: self.options.nozzle_diameter,
-                calibration: traversal.calibration,
+                calibration: traversal.calibration.clone(),
             },
         );
         self.current_seam_gap = region.seam_gap;

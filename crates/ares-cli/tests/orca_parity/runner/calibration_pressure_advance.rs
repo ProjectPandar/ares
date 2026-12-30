@@ -141,7 +141,7 @@ fn with_filaments(presets: &Presets, filaments: &[&str]) -> Presets {
     }
 }
 
-fn check_pa_settings(
+pub(super) fn check_pa_settings(
     session: &PlaterSession,
     edits: &ares_core::CalibrationPresetEdits,
     expected: &serde_json::Value,
@@ -180,24 +180,31 @@ fn check_pa_settings(
     for (key, expected) in expected.as_object().unwrap() {
         let expected = expected.as_str().unwrap();
         let actual = token(&actual[key]);
-        let expected_values: Vec<f64> = expected
-            .split(',')
-            .map(|value| value.trim().parse().unwrap())
-            .collect();
-        let actual_values: Vec<f64> = actual
-            .split(',')
-            .map(|value| value.trim().parse().unwrap())
-            .collect();
-        assert_eq!(
-            actual_values.len(),
-            expected_values.len(),
-            "{label}: {key} len {actual} vs {expected}"
-        );
-        for (at, (left, right)) in actual_values.iter().zip(&expected_values).enumerate() {
-            assert!(
-                (left - right).abs() <= 1e-3,
-                "{label}: {key}[{at}] {left} vs {right}"
+        let expected_parts: Vec<&str> = expected.split(',').map(str::trim).collect();
+        let actual_parts: Vec<&str> = actual.split(',').map(str::trim).collect();
+        if let (Some(expected_values), Some(actual_values)) = (
+            expected_parts
+                .iter()
+                .map(|value| value.parse::<f64>().ok())
+                .collect::<Option<Vec<_>>>(),
+            actual_parts
+                .iter()
+                .map(|value| value.parse::<f64>().ok())
+                .collect::<Option<Vec<_>>>(),
+        ) {
+            assert_eq!(
+                actual_values.len(),
+                expected_values.len(),
+                "{label}: {key} len {actual} vs {expected}"
             );
+            for (at, (left, right)) in actual_values.iter().zip(&expected_values).enumerate() {
+                assert!(
+                    (left - right).abs() <= 1e-3,
+                    "{label}: {key}[{at}] {left} vs {right}"
+                );
+            }
+        } else {
+            assert_eq!(actual, expected, "{label}: {key}");
         }
     }
 }

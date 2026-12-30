@@ -161,9 +161,8 @@ impl Project {
         Ok(Some(edits))
     }
 
-    /// `Plater::calib_pa` + `_calib_pa_tower` setting writes
-    /// (`Plater.cpp:16903-16940,17200-17249`).
-    pub(crate) fn apply_pressure_advance_calibration_settings(
+    /// The shared `Plater::calib_pa` writes (`Plater.cpp:16917-16924`).
+    pub(crate) fn apply_pressure_advance_common_settings(
         &mut self,
     ) -> Result<CalibrationPresetEdits, SliceError> {
         let mut edits = CalibrationPresetEdits::default();
@@ -184,15 +183,27 @@ impl Project {
                 self.settings.process.object.precise_z_height.0,
             ),
             ("wipe_inward", self.settings.process.region.wipe_inward.0),
-            (
-                "enable_wrapping_detection",
-                self.settings.process.gcode.enable_wrapping_detection.0,
-            ),
         ];
         for (key, old) in process_flags {
             if old {
                 edits.process_scalar(self, key, scalar_token(key, &false)?);
             }
+        }
+        Ok(edits)
+    }
+
+    /// `Plater::calib_pa` + `_calib_pa_tower` setting writes
+    /// (`Plater.cpp:16903-16940,17200-17249`).
+    pub(crate) fn apply_pressure_advance_calibration_settings(
+        &mut self,
+    ) -> Result<CalibrationPresetEdits, SliceError> {
+        let mut edits = self.apply_pressure_advance_common_settings()?;
+        if self.settings.process.gcode.enable_wrapping_detection.0 {
+            edits.process_scalar(
+                self,
+                "enable_wrapping_detection",
+                scalar_token("enable_wrapping_detection", &false)?,
+            );
         }
         if self
             .settings
@@ -287,5 +298,43 @@ impl Project {
             edits.process_scalar(self, "skirt_loops", scalar_token("skirt_loops", &0)?);
         }
         Ok(edits)
+    }
+}
+
+impl Project {
+    /// A copy of the prepared project with calibration preset edits applied
+    /// as raw settings overrides, used to generate the pattern custom G-code
+    /// with the same configuration the following slice will see.
+    pub(crate) fn project_with_calibration_edits(
+        &self,
+        edits: &CalibrationPresetEdits,
+    ) -> Result<Project, SliceError> {
+        let mut map = serde_json::Map::new();
+        for edit in [&edits.printer, &edits.process, &edits.filament]
+            .into_iter()
+            .flatten()
+        {
+            for (key, value) in &edit.values {
+                map.insert(key.clone(), value.clone());
+            }
+        }
+        if map.is_empty() {
+            return Ok(self.clone());
+        }
+        let json = serde_json::to_vec(&serde_json::Value::Object(map))
+            .map_err(|error| SliceError::InvalidInput(error.to_string()))?;
+        let overrides = crate::ConfigOverrides::from_json(&json)?;
+        let mut project = self.clone();
+        let raw = project.documents.project_settings_raw.clone();
+        project.apply_project_config(raw, &overrides, false)?;
+        Ok(project)
+    }
+
+    pub(crate) fn calibration_is_bbl(&self) -> Result<bool, SliceError> {
+        crate::print::validate::project_is_bbl(
+            &self.settings,
+            &self.documents.project_settings_raw,
+            None,
+        )
     }
 }

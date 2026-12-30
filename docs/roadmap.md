@@ -132,6 +132,7 @@ Remaining gaps keep the future-milestone gate: spec first with the named upstrea
 - **Ares destination:** `crates/ares-core/src/calibration/`, `crates/ares-core/src/project_slice/gcode_emit/calibration/`, `crates/ares-core/src/plater/calibration.rs`, `crates/ares-wasm/src/plater/calibration.rs`, the web menu/dialogs and lazily loaded model files, and `tools/chain-probe/calibration.nix`.
 - **Order:** shared state/probe + temperature tower (upright, then belt sectioned/overhang) → pressure advance tower → pattern → line → flow ratio → max volumetric speed → retraction → VFA → input shaping frequency and damping → cornering. Device/`Auto_PA_Line` workflows are deferred.
 - **Exit criteria:** each slice has an architecture record, prepared settings/placement compared with original-derived values, complete-G-code parity in official and seeded lanes, browser e2e for its menu/dialog, no output change without calibration, and all Tier-1 checks pass.
+- **Settled slices:** temperature tower (slice 1), pressure-advance tower (slice 2), and pressure-advance Line/Pattern (slice 3, `docs/architecture/calibration-pa-line-pattern.md`).
 
 ### Global acceptance exit
 - **Upstream boundary:** all source-owned domains across OrcaSlicer v2.5.0 (`40ecc66f7`).
