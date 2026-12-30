@@ -114,7 +114,7 @@ fn preset(
         .collect();
     OpenedPreset {
         name: state.edited.name.clone(),
-        dirty: state.dirty,
+        dirty: state.dirty || state.selected.project_local,
         dirty_options,
         values,
         origin: origin(&state.selected),
@@ -137,13 +137,17 @@ impl OpenedSelection {
             }
             _ => Vec::new(),
         };
-        let filaments = self
-            .selection
-            .filaments
-            .iter()
-            .enumerate()
-            .map(|(slot, state)| preset(state, colours.get(slot).cloned()))
-            .collect();
+        let unknown_printer = origin(&self.selection.printer.selected) == OpenedOrigin::External;
+        let filaments = if unknown_printer {
+            Vec::new()
+        } else {
+            self.selection
+                .filaments
+                .iter()
+                .enumerate()
+                .map(|(slot, state)| preset(state, colours.get(slot).cloned()))
+                .collect()
+        };
         OpenedPresets {
             printer: preset(&self.selection.printer, None),
             process: preset(&self.selection.process, None),
