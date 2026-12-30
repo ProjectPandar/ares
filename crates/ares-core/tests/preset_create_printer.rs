@@ -363,3 +363,103 @@ fn page2_presets_and_messages_match_upstream() {
     assert_eq!(current.filaments, ["Own PLA @Acme M 0.4 nozzle"]);
     assert_eq!(current.processes, ["0.20mm @Acme M 0.4 nozzle"]);
 }
+
+#[test]
+fn page2_sort_uses_f32_threshold_and_installed_nozzle_count() {
+    let machines = [
+        ("Acme M 0.2 nozzle", "Acme M", "0.2", json!(["0.2"])),
+        ("Acme M 0.6 nozzle", "Acme M", "0.6", json!(["0.6"])),
+        ("Zeta 0.4 nozzle", "Zeta", "0.4", json!(["0.4"])),
+        ("Alpha 0.4 nozzle", "Alpha", "0.4", json!(["0.4"])),
+        ("Dual 0.4 nozzle", "Dual", "0.4", json!(["0.4", "0.4"])),
+    ];
+    let mut files = serde_json::Map::new();
+    let mut list = Vec::new();
+    for (name, model, variant, nozzles) in machines {
+        let path = format!("machine/{name}.json");
+        list.push(json!({"name": name, "sub_path": path}));
+        files.insert(
+            path,
+            json!({
+                "type": "machine", "name": name, "printer_settings_id": name,
+                "version": "2.5.5.0", "from": "system", "inherits": "",
+                "printer_model": model, "printer_variant": variant, "nozzle_diameter": nozzles,
+                "instantiation": "true"
+            }),
+        );
+    }
+    let mut model_list = Vec::new();
+    for (model, id) in [
+        ("Acme M", "AM"),
+        ("Zeta", "Z"),
+        ("Alpha", "A"),
+        ("Dual", "D"),
+    ] {
+        let path = format!("machine/{model}.json");
+        model_list.push(json!({"name": model, "sub_path": path}));
+        files.insert(path, json!({"type": "machine_model", "name": model, "nozzle_diameter": "0.2;0.4;0.6", "model_id": id}));
+    }
+    let catalog = json!({"vendors": [{
+        "id": "Sys", "index": {"name": "Sys", "version": "1", "machine_model_list": model_list, "process_list": [], "filament_list": [], "machine_list": list},
+        "files": files
+    }], "imports": []}).to_string();
+    // :3168-3240 f32: for chosen 0.4, 0.2 is nearer than 0.6.
+    let f32_order = ares_core::printer_page2_choices_installed(
+        &catalog,
+        Some("Sys"),
+        Some("Acme M 0.2 nozzle"),
+        0.4,
+        &["Acme M".to_owned()],
+    )
+    .unwrap();
+    // Acme M is installed with 1 nozzle; 0.2 comes before 0.6 by f32 diff.
+    assert_eq!(
+        f32_order
+            .models
+            .iter()
+            .map(|m| m.label.as_str())
+            .collect::<Vec<_>>(),
+        ["Acme M @ 0.2 nozzle", "Acme M @ 0.6 nozzle"]
+    );
+    // :3204 diff starts at 1: target 2.0 has no nearer entry, all entries ascend.
+    let far = ares_core::printer_page2_choices_installed(
+        &catalog,
+        Some("Sys"),
+        Some("Acme M 0.2 nozzle"),
+        2.0,
+        &["Acme M".to_owned()],
+    )
+    .unwrap();
+    assert_eq!(
+        far.models
+            .iter()
+            .map(|m| m.label.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "Acme M @ 0.2 nozzle",
+            "Acme M @ 0.4 nozzle",
+            "Acme M @ 0.4 nozzle",
+            "Acme M @ 0.6 nozzle"
+        ]
+    );
+    // Equal diameters keep profile order; a two-nozzle model not installed counts as 1 nozzle.
+    let all = ares_core::printer_page2_choices_installed(
+        &catalog,
+        Some("Sys"),
+        Some("Acme M 0.2 nozzle"),
+        0.4,
+        &["Acme M".to_owned(), "Zeta".to_owned(), "Alpha".to_owned()],
+    )
+    .unwrap();
+    let labels: Vec<_> = all.models.iter().map(|m| m.label.as_str()).collect();
+    assert_eq!(
+        labels,
+        [
+            "Zeta @ 0.4 nozzle",
+            "Alpha @ 0.4 nozzle",
+            "Dual @ 0.4 nozzle",
+            "Acme M @ 0.2 nozzle",
+            "Acme M @ 0.6 nozzle"
+        ]
+    );
+}
