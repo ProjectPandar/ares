@@ -271,20 +271,21 @@ test("bed/filament mismatch builds the window text from the core parameters", ()
 });
 
 test("slice result or failure builds one live validation state", () => {
-  const previous = { id: 4 };
-  expect(liveValidationFromSlice(previous, { warnings: [] })).toBeUndefined();
+  expect(liveValidationFromSlice({ plate: 1, warnings: [] })).toBeUndefined();
   expect(
-    liveValidationFromSlice(previous, {
+    liveValidationFromSlice({
+      plate: 1,
       warnings: [{ kind: "slicing", level: "non_critical", messageType: "default", message: "ignored" }],
     }),
   ).toBeUndefined();
   const warning = { kind: "validation", message: "W" };
-  expect(liveValidationFromSlice(previous, { warnings: [warning] })).toEqual({
-    id: 5,
+  expect(liveValidationFromSlice({ plate: 1, warnings: [warning] })).toEqual({
+    plate: 1,
     result: { warnings: [warning] },
   });
   expect(
-    liveValidationFromSlice(previous, {
+    liveValidationFromSlice({
+      plate: 2,
       warnings: [warning],
       failure: {
         message: "Error",
@@ -294,7 +295,7 @@ test("slice result or failure builds one live validation state", () => {
       },
     }),
   ).toEqual({
-    id: 5,
+    plate: 2,
     result: {
       warnings: [warning],
       error: {
@@ -305,15 +306,15 @@ test("slice result or failure builds one live validation state", () => {
       },
     },
   });
-  // A non-validation failure keeps the current validation state untouched.
+  // A non-validation failure with no placement keeps the current validation state untouched.
   expect(
-    liveValidationFromSlice(previous, {
+    liveValidationFromSlice({
+      plate: 1,
       warnings: [],
       failure: { message: "gcode error", validation: false },
     }),
   ).toBeUndefined();
 });
-
 test("placement errors block slicing while the tower warning alone does not", () => {
   expect(liveValidationHasError(undefined)).toBe(false);
   expect(liveValidationHasError({ warnings: [] })).toBe(false);

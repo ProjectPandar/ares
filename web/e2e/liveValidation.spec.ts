@@ -122,3 +122,51 @@ test("Slice all stays available while Slice plate is disabled by a validation er
   await page.getByRole("menuitemradio", { name: "Slice all" }).click();
   await expect(nav.getByRole("button", { name: "Slice all", exact: true })).toBeEnabled();
 });
+
+test("a closed validation notice returns after the plate is repaired and broken again", async ({ page }) => {
+  test.setTimeout(300_000);
+  const project = patched(CANTILEVER, { layer_height: "0.9" }, "layer-height-repeat.3mf");
+  await open(page, project);
+  const error = errors(page);
+  const jump = error.getByRole("button", {
+    name: "Jump to [cantilever-with-gap] (layer_height)",
+    exact: true,
+  });
+  await expect(error).toHaveCount(1);
+  await jump.click();
+  const field = page.getByTestId("object-process-settings").locator('[data-option="layer_height"]');
+  await expect(field).toBeFocused();
+  await error.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(error).toHaveCount(0);
+  await field.fill("0.2");
+  await field.press("Enter");
+  await expect(error).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await field.fill("0.9");
+  await field.press("Enter");
+  await expect(error).toHaveCount(1);
+});
+
+test("a plate's error does not disable Slice plate on another plate", async ({ page }) => {
+  test.setTimeout(300_000);
+  await open(page, `${root}tests/parity/custom-gcode-overview/two-plates.3mf`);
+  const tree = page.getByTestId("object-list");
+  // Plate 1, its cube, Plate 2, its cube.
+  await tree.getByRole("treeitem").nth(1).click();
+  const positionX = page.getByRole("textbox", { name: "Position X", exact: true });
+  await positionX.fill("220");
+  await positionX.press("Enter");
+  const error = errors(page).filter({ hasText: "Following objects are laid over the boundary" });
+  await expect(error).toHaveCount(1);
+  const slicePlate = page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true });
+  await expect(slicePlate).toBeDisabled();
+  await tree
+    .getByRole("treeitem", { name: /^Plate 2\b/ })
+    .locator(".object-name")
+    .click();
+  await expect(slicePlate).toBeEnabled({ timeout: 150 });
+  await expect(error).toHaveCount(0, { timeout: 150 });
+  await page.waitForTimeout(500);
+  await expect(error).toHaveCount(0);
+  await expect(slicePlate).toBeEnabled();
+});
