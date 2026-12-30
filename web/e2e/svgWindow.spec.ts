@@ -379,7 +379,7 @@ test("svg saves the SVG inside the 3MF, reopens it and slices like OrcaSlicer", 
   test.setTimeout(600_000);
   const work = fresh("svg-window", "slice");
   await openPrism(page);
-  await addSvgObject(page, "star.svg", STAR);
+  await addSvgPart(page, "Add Negative Part", "star.svg", STAR);
   await page.keyboard.press("Escape");
   await expect(panel(page)).toHaveCount(0);
   const saved = `${work}saved.3mf`;

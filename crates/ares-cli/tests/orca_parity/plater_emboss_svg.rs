@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-use ares_core::plater::{SvgMirrorAxis, SvgVolumeUpdate};
+use ares_core::plater::{SvgMirrorAxis, SvgSource, SvgVolumeUpdate};
 use ares_core::{ConfigOverrides, PlaterSession, ProjectVolumeType};
 use zip::ZipArchive;
 
@@ -19,7 +19,7 @@ const EMPTY: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="20mm" heig
 fn svg_warnings_use_original_messages_and_clear_on_change() {
     let mut session = PlaterSession::load(fs::read(repo_root().join(BASE)).unwrap()).unwrap();
     let object = session
-        .add_svg_object(WARN.as_bytes(), "warning.svg", None)
+        .add_svg_object(SvgSource::new(WARN.as_bytes(), "warning.svg"), None)
         .unwrap();
     let settings = session.svg_volume_settings(object, 0).unwrap().unwrap();
     let joined = settings.warnings.join("\n");
@@ -33,7 +33,7 @@ fn svg_warnings_use_original_messages_and_clear_on_change() {
     );
     assert!(
         session
-            .change_svg_file(object, 0, STAR.as_bytes(), "star.svg")
+            .change_svg_file(object, 0, SvgSource::new(STAR.as_bytes(), "star.svg"))
             .unwrap()
     );
     assert!(
@@ -56,14 +56,14 @@ fn svg_volume_lifecycle_saves_and_round_trips_with_native() {
     let mut session = PlaterSession::load(base).unwrap();
 
     let bad = session
-        .add_svg_object(STAR.as_bytes(), "star.png", None)
+        .add_svg_object(SvgSource::new(STAR.as_bytes(), "star.png"), None)
         .unwrap_err();
     assert_eq!(
         bad.to_string(),
         "Filename has to end with \".svg\" but you selected star.png"
     );
     let empty = session
-        .add_svg_object(EMPTY.as_bytes(), "empty.svg", None)
+        .add_svg_object(SvgSource::new(EMPTY.as_bytes(), "empty.svg"), None)
         .unwrap_err();
     assert_eq!(
         empty.to_string(),
@@ -71,7 +71,10 @@ fn svg_volume_lifecycle_saves_and_round_trips_with_native() {
     );
 
     let object = session
-        .add_svg_object(STAR.as_bytes(), "star.svg", Some([60.0, 60.0]))
+        .add_svg_object(
+            SvgSource::new(STAR.as_bytes(), "star.svg"),
+            Some([60.0, 60.0]),
+        )
         .unwrap();
     let first = session.svg_volume_settings(object, 0).unwrap().unwrap();
     assert_eq!(first.depth, 10.0);
@@ -126,8 +129,7 @@ fn svg_volume_lifecycle_saves_and_round_trips_with_native() {
         .add_svg_volume(
             0,
             ProjectVolumeType::NegativeVolume,
-            STAR.as_bytes(),
-            "/other/star.svg",
+            SvgSource::new(STAR.as_bytes(), "/other/star.svg"),
             None,
         )
         .unwrap();
@@ -139,7 +141,7 @@ fn svg_volume_lifecycle_saves_and_round_trips_with_native() {
     );
     assert!(
         session
-            .change_svg_file(0, volume, WARN.as_bytes(), "warning.svg")
+            .change_svg_file(0, volume, SvgSource::new(WARN.as_bytes(), "warning.svg"))
             .unwrap()
     );
     let changed = session.svg_volume_settings(0, volume).unwrap().unwrap();
