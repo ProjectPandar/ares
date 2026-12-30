@@ -17,7 +17,10 @@ export function meshXml(id: number, vertices: Vec3[], triangles: [number, number
 }
 
 /** D-prism: semicircle radius 5 (x >= 0), chord x = 0 from y=-5 to y=5, thickness z -1..1 (probe arc_d). */
-export function dPrism(): { vertices: Vec3[]; triangles: [number, number, number][] } {
+export function dPrism(): {
+  vertices: Vec3[];
+  triangles: [number, number, number][];
+} {
   const arc: [number, number][] = Array.from({ length: 13 }, (_, i) => {
     const a = ((-90 + (180 * i) / 12) * Math.PI) / 180;
     return [5 * Math.cos(a), 5 * Math.sin(a)];
@@ -40,7 +43,10 @@ export function dPrism(): { vertices: Vec3[]; triangles: [number, number, number
 }
 
 /** Cube side 10 centred on the origin (probe cube scaled by 5). */
-export function cube(): { vertices: Vec3[]; triangles: [number, number, number][] } {
+export function cube(): {
+  vertices: Vec3[];
+  triangles: [number, number, number][];
+} {
   const vertices: Vec3[] = [
     [-5, -5, -5],
     [5, -5, -5],
@@ -69,8 +75,16 @@ export function cube(): { vertices: Vec3[]; triangles: [number, number, number][
 }
 
 /** The two-plates project with a known D-prism (object 2) and cube (object 3) side by side on plate 1. */
+export function templateEntries() {
+  return unzipSync(readFileSync(TEMPLATE));
+}
+
+export function packEntries(entries: Record<string, Uint8Array>): Buffer {
+  return Buffer.from(zipSync(entries));
+}
+
 export function fixture(): Buffer {
-  const entries = unzipSync(readFileSync(TEMPLATE));
+  const entries = templateEntries();
   const d = dPrism();
   const c = cube();
   const model = `<?xml version="1.0" encoding="UTF-8"?>
@@ -127,6 +141,7 @@ export const BOX_MAX: Vec3 = [145, 115, 10];
 export const EYE = {
   top: [0, -1e-4, 1] as Vec3,
   bottom: [0, -1e-4, -1] as Vec3,
+  front: [0, -1, 0] as Vec3,
 };
 export let currentView: keyof typeof EYE = "top";
 
@@ -141,7 +156,9 @@ export const cross = (a: Vec3, b: Vec3): Vec3 => [
 export const norm = (a: Vec3) => Math.hypot(...a);
 export const unit = (a: Vec3): Vec3 => mul(a, 1 / norm(a));
 
-export function basis(eye: Vec3, aspect: number) {
+export function basis(eye: Vec3, aspect: number, box = { min: BOX_MIN, max: BOX_MAX }) {
+  const center = mul(sub(box.max, box.min), 0.5);
+  const centre = [box.min[0] + center[0], box.min[1] + center[1], box.min[2] + center[2]] as Vec3;
   const z = unit(eye);
   const right = unit(cross([0, 0, 1], z));
   const up = cross(z, right);
@@ -149,10 +166,10 @@ export function basis(eye: Vec3, aspect: number) {
   const tanY = Math.tan((35 * Math.PI) / 360);
   const tanX = tanY * aspect;
   let distance = 0;
-  for (const x of [BOX_MIN[0], BOX_MAX[0]]) {
-    for (const y of [BOX_MIN[1], BOX_MAX[1]]) {
-      for (const zz of [BOX_MIN[2], BOX_MAX[2]]) {
-        const corner = sub([x, y, zz], CENTER);
+  for (const x of [box.min[0], box.max[0]]) {
+    for (const y of [box.min[1], box.max[1]]) {
+      for (const zz of [box.min[2], box.max[2]]) {
+        const corner = sub([x, y, zz], centre);
         const depth = dot(corner, forward) * 1.25;
         distance = Math.max(
           distance,
@@ -162,15 +179,19 @@ export function basis(eye: Vec3, aspect: number) {
       }
     }
   }
-  return { right, up, forward, tanX, tanY, distance };
+  return { right, up, forward, tanX, tanY, distance, centre };
 }
 
-export async function screenPoint(page: Page, point: Vec3): Promise<[number, number]> {
+export async function screenPoint(
+  page: Page,
+  point: Vec3,
+  bounds = { min: BOX_MIN, max: BOX_MAX },
+): Promise<[number, number]> {
   await settled(page);
   const canvas = viewport(page).locator("canvas");
   const box = (await canvas.boundingBox())!;
-  const camera = basis(EYE[currentView], box.width / box.height);
-  const relative = sub(point, CENTER);
+  const camera = basis(EYE[currentView], box.width / box.height, bounds);
+  const relative = sub(point, camera.centre);
   const depth = camera.distance + dot(relative, camera.forward);
   const ndcX = dot(relative, camera.right) / (depth * camera.tanX);
   const ndcY = dot(relative, camera.up) / (depth * camera.tanY);
@@ -191,6 +212,12 @@ export async function shiftClickWorld(page: Page, point: Vec3) {
   await page.mouse.down();
   await page.mouse.up();
   await page.keyboard.up("Shift");
+}
+
+export async function frontView(page: Page) {
+  await page.keyboard.press("ControlOrMeta+3");
+  currentView = "front";
+  await settled(page);
 }
 
 export async function view(page: Page, name: "Top" | "Bottom") {
