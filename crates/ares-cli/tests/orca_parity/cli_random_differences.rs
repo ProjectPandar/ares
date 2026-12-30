@@ -2,7 +2,7 @@
 //! Shortest commands from the 31 Dec random CLI comparison (TODO 768).
 
 #[path = "cli_random_differences/harness.rs"]
-mod harness;
+pub(crate) mod harness;
 use harness::{Case, compare, compare_help};
 
 const TRANSFORM_OPTIONS: [&[&str]; 14] = [

@@ -9,11 +9,11 @@ use regex::Regex;
 
 use crate::{artifacts, native_wall_clock::result_comparison_bytes, runner::OrcaRunner};
 
-pub(super) struct Case {
-    pub(super) label: &'static str,
-    pub(super) fixture: &'static str,
-    pub(super) args: &'static [&'static str],
-    pub(super) input: bool,
+pub(crate) struct Case<'a> {
+    pub(crate) label: &'static str,
+    pub(crate) fixture: &'static str,
+    pub(crate) args: &'a [&'a str],
+    pub(crate) input: bool,
 }
 
 pub(super) struct Observed {
@@ -23,7 +23,7 @@ pub(super) struct Observed {
     pub(super) files: BTreeMap<String, Vec<u8>>,
 }
 
-pub(super) fn compare(case: Case) -> Option<PathBuf> {
+pub(crate) fn compare(case: Case<'_>) -> Option<PathBuf> {
     let runner = OrcaRunner::from_env().unwrap()?;
     let root = tempfile::Builder::new()
         .prefix(&format!("cli-random-{}-", case.label))
@@ -41,12 +41,14 @@ pub(super) fn compare(case: Case) -> Option<PathBuf> {
         String::from_utf8_lossy(&ares.stderr)
     );
     assert_eq!(
-        ares.stderr, native.stderr,
+        normalize_text(&ares.stderr, &root.join("ares/cwd")),
+        normalize_text(&native.stderr, &root.join("native/cwd")),
         "{}: stderr differs; {root:?}",
         case.label
     );
     assert_eq!(
-        ares.stdout, native.stdout,
+        normalize_text(&ares.stdout, &root.join("ares/cwd")),
+        normalize_text(&native.stdout, &root.join("native/cwd")),
         "{}: stdout differs; {root:?}",
         case.label
     );
@@ -67,7 +69,8 @@ pub(super) fn compare_help(case: Case) {
     let ares = run_side(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &case);
     assert_eq!(ares.code, native.code, "{}: exit; {root:?}", case.label);
     assert_eq!(
-        ares.stderr, native.stderr,
+        normalize_text(&ares.stderr, &root.join("ares/cwd")),
+        normalize_text(&native.stderr, &root.join("native/cwd")),
         "{}: stderr differs; {root:?}",
         case.label
     );
@@ -87,7 +90,7 @@ pub(super) fn compare_help(case: Case) {
 }
 
 fn assert_files_equal(
-    case: &Case,
+    case: &Case<'_>,
     root: &Path,
     native: &BTreeMap<String, Vec<u8>>,
     ares: &BTreeMap<String, Vec<u8>>,
@@ -107,6 +110,8 @@ fn assert_files_equal(
                 "{}: {path} differs; {root:?}",
                 case.label
             );
+        } else if path.ends_with(".3mf") {
+            compare_3mf(case, root, path, bytes, other);
         } else if path.ends_with(".gcode") {
             let lines = |bytes: &[u8]| -> Vec<String> {
                 String::from_utf8_lossy(bytes)
@@ -135,7 +140,43 @@ fn assert_files_equal(
     }
 }
 
-fn run_side(bin: &Path, root: &Path, engine: &str, case: &Case) -> Observed {
+fn compare_3mf(case: &Case, root: &Path, path: &str, native: &[u8], ares: &[u8]) {
+    let mut left = zip::ZipArchive::new(std::io::Cursor::new(native)).unwrap();
+    let mut right = zip::ZipArchive::new(std::io::Cursor::new(ares)).unwrap();
+    let mut names = |archive: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>| {
+        let mut names: Vec<String> = (0..archive.len())
+            .map(|index| archive.by_index(index).unwrap().name().to_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    let left_names = names(&mut left);
+    let right_names = names(&mut right);
+    assert_eq!(
+        right_names, left_names,
+        "{}: {path} members; {root:?}",
+        case.label
+    );
+    for name in left_names {
+        let mut a = Vec::new();
+        std::io::Read::read_to_end(&mut left.by_name(&name).unwrap(), &mut a).unwrap();
+        let mut b = Vec::new();
+        std::io::Read::read_to_end(&mut right.by_name(&name).unwrap(), &mut b).unwrap();
+        let text = |bytes: &[u8]| {
+            std::str::from_utf8(bytes)
+                .ok()
+                .map(|s| s.lines().map(str::to_owned).collect::<Vec<_>>())
+        };
+        match (text(&a), text(&b)) {
+            (Some(a), Some(b)) => {
+                assert_eq!(b, a, "{}: {path}::{name} differs; {root:?}", case.label)
+            }
+            _ => assert_eq!(b, a, "{}: {path}::{name} differs; {root:?}", case.label),
+        }
+    }
+}
+
+fn run_side(bin: &Path, root: &Path, engine: &str, case: &Case<'_>) -> Observed {
     let run = root.join(engine);
     let cwd = run.join("cwd");
     fs::create_dir_all(&cwd).unwrap();
@@ -191,6 +232,18 @@ fn visit(root: &Path, dir: &Path, files: &mut BTreeMap<String, Vec<u8>>, input: 
             files.insert(relative, fs::read(&path).unwrap());
         }
     }
+}
+
+fn normalize_text(bytes: &[u8], cwd: &Path) -> Vec<String> {
+    let text = String::from_utf8_lossy(bytes);
+    let text = text.replace(cwd.to_string_lossy().as_ref(), "<CWD>");
+    let resources =
+        Regex::new(r"(?i)[^\s]*?(?:[\\/]resources[\\/]|[\\/]share[\\/]OrcaSlicer[\\/])").unwrap();
+    resources
+        .replace_all(&text, "<RESOURCES>/")
+        .lines()
+        .map(str::to_owned)
+        .collect()
 }
 
 fn normalize_log(bytes: &[u8], cwd: &Path) -> Vec<String> {
