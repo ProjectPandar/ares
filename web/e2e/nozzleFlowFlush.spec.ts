@@ -40,6 +40,22 @@ async function savedMatrix(page: Page, path: string): Promise<number[]> {
   return (settings.flush_volumes_matrix as string[]).map(Number);
 }
 
+async function sliceMatrix(page: Page): Promise<number[]> {
+  await page.getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Export G-code file", exact: true }).click(),
+  ]);
+  const stream = await download.createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+  const gcode = Buffer.concat(chunks).toString("utf8");
+  const line = /^; flush_volumes_matrix = (.+)$/m.exec(gcode);
+  expect(line, "G-code header has flush_volumes_matrix").not.toBeNull();
+  return line![1].split(",").map(Number);
+}
+
 const cell = (dialog: Locator, from: number, to: number) =>
   dialog.getByRole("spinbutton", { name: `Flushing volume from filament ${from} to filament ${to}`, exact: true });
 
@@ -78,7 +94,7 @@ test("switching High Flow and back to Standard recalculates twice", async ({ pag
 });
 
 test("auto flush off keeps the flushing matrix on a flow switch", async ({ page }, info) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   await page.goto("/");
   await page.evaluate(() => {
     localStorage.setItem(
@@ -111,6 +127,26 @@ test("auto flush off keeps the flushing matrix on a flow switch", async ({ page 
   await expect(filamentStep).toHaveCount(0, { timeout: 60_000 });
   await page.getByTestId("import-input").setInputFiles(legalProject(info.outputPath("legal-off.3mf")));
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Printer preset", exact: true }).click();
+  await page.getByRole("option", { name: "Bambu Lab H2D", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toHaveAttribute(
+    "title",
+    "Bambu Lab H2D 0.4 nozzle",
+    { timeout: 60_000 },
+  );
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
   await flow(page).selectOption("High Flow");
-  expect(await savedMatrix(page, info.outputPath("off.3mf"))).toEqual([0, 140, 140, 0, 0, 140, 140, 0]);
+  await expect(flow(page)).toHaveValue("High Flow");
+  const saved = await savedMatrix(page, info.outputPath("off.3mf"));
+  expect(saved).toEqual([0, 0]);
+  expect(await sliceMatrix(page)).toEqual(saved);
+});
+
+test("auto flush on writes the recalculated matrix to the saved project and the slice", async ({ page }, info) => {
+  test.setTimeout(240_000);
+  await openProject(page, legalProject(info.outputPath("legal-on.3mf")));
+  await flow(page).selectOption("High Flow");
+  const saved = await savedMatrix(page, info.outputPath("on.3mf"));
+  expect(saved).toEqual([0, 140, 140, 0, 0, 395, 677, 0]);
+  expect(await sliceMatrix(page)).toEqual(saved);
 });
