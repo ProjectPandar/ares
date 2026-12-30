@@ -212,6 +212,8 @@ export interface ScenePlate {
   id: number;
   /** `PartPlate::get_plate_name`; empty when unset. */
   name?: string;
+  /** The plate's own `bed_type` metadata, else undefined (project bed type). */
+  bedType?: string;
   /** The plate's origin in the plater scene (`PartPlateList` grid); plater session scenes only. */
   origin?: [number, number];
   /** Whether the plate is locked (`PartPlate::is_locked`); plater session scenes only. */

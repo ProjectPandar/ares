@@ -101,6 +101,7 @@ pub(super) fn project_scene(project: &Project) -> Result<SceneData, SliceError> 
         .map(|(index, plate)| ScenePlate {
             id: plate.id(),
             name: project.plate_name(index).to_owned(),
+            bed_type: project.plate_bed_type(index).map(str::to_owned),
             origin: None,
             locked: None,
             instances: plate.instances().to_vec(),
