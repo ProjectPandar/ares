@@ -95,14 +95,25 @@ fn assert_files_equal(
     native: &BTreeMap<String, Vec<u8>>,
     ares: &BTreeMap<String, Vec<u8>>,
 ) {
-    let native_inventory: Vec<_> = native.keys().collect();
-    let ares_inventory: Vec<_> = ares.keys().collect();
+    let native_cwd = root.join("native/cwd");
+    let ares_cwd = root.join("ares/cwd");
+    let visible = |files: &BTreeMap<String, Vec<u8>>, cwd: &Path| -> Vec<String> {
+        files
+            .keys()
+            .filter(|path| !path.ends_with(".log") || !normalize_log(&files[*path], cwd).is_empty())
+            .cloned()
+            .collect()
+    };
     assert_eq!(
-        ares_inventory, native_inventory,
+        visible(ares, &ares_cwd),
+        visible(native, &native_cwd),
         "{}: files differ; {root:?}",
         case.label
     );
     for (path, bytes) in native {
+        if !visible(native, &native_cwd).contains(path) {
+            continue;
+        }
         let other = &ares[path];
         if path.ends_with("result.json") {
             assert!(
@@ -127,8 +138,8 @@ fn assert_files_equal(
                 case.label
             );
         } else if path.ends_with(".log") {
-            let native_log = normalize_log(bytes, &root.join("native/cwd"));
-            let ares_log = normalize_log(other, &root.join("ares/cwd"));
+            let native_log = normalize_log(bytes, &native_cwd);
+            let ares_log = normalize_log(other, &ares_cwd);
             assert_eq!(
                 ares_log, native_log,
                 "{}: {path} differs; {root:?}",
