@@ -111,25 +111,6 @@ pub struct ModelFileInfo {
     pub multipart: bool,
     pub colors_dropped: bool,
     pub must_not_center: bool,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub too_large: Vec<ModelTooLarge>,
-}
-
-/// Answers to the geometry-add questions: the named model decisions plus the
-/// `Object too large` yes/no answers in `ModelFileInfo::too_large` order.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct GeometryDecisions {
-    pub model: ModelFileDecisions,
-    pub scale_too_large: Vec<bool>,
-}
-
-impl From<ModelFileDecisions> for GeometryDecisions {
-    fn from(model: ModelFileDecisions) -> Self {
-        Self {
-            model,
-            scale_too_large: Vec::new(),
-        }
-    }
 }
 
 /// Parsed model held between the read and finish calls.

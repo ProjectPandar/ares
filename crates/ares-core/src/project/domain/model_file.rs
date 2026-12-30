@@ -253,7 +253,6 @@ pub(crate) fn read(filename: &str, bytes: &[u8]) -> Result<LoadedModelFile, Slic
         multipart,
         colors_dropped,
         must_not_center: format == ModelFileFormat::Amf,
-        too_large: Vec::new(),
     };
     Ok(LoadedModelFile { project, info })
 }
@@ -305,6 +304,11 @@ impl Project {
             new_object.volumes = std::mem::take(&mut object.volumes);
             new_object.instances = instances;
             new_object.import_instances = new_object.instances.clone();
+            if new_object.volumes.len() > 1 {
+                new_object
+                    .volumes
+                    .sort_by_key(super::assemble::merge::volume_sort_key);
+            }
             let index = self.objects.len();
             self.objects.push(new_object);
             if let Some(model) = self.models.first_mut() {

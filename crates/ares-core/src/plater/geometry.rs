@@ -5,83 +5,97 @@ use std::collections::BTreeSet;
 
 use crate::project::LoadedModelFile;
 use crate::project::model_file::{
-    GeometryDecisions, ModelFileFormat, ModelTooLarge, center_raw_volumes, measure_too_large,
+    ModelFileDecisions, ModelFileFormat, ModelTooLarge, center_raw_volumes, measure_too_large,
     merge_multipart, prepare_raw, scale_object_mesh,
 };
 use crate::{Point3d, Project, ProjectInstance, ProjectObject, SliceError, Transform3d};
 
 use super::{PlaterSession, clipboard_grid};
 
-struct PreparedFile {
+struct PreparedBatch {
     objects: Vec<ProjectObject>,
-    too_large: Vec<ModelTooLarge>,
-    answers: Vec<bool>,
+    new_flags: Vec<bool>,
+    questions: Vec<ModelTooLarge>,
+    auto_drop: bool,
+    keep_relative: bool,
 }
 
-type TooLargeMapping = (usize, Vec<ModelTooLarge>, Vec<bool>);
+/// Objects prepared with the unit/multi-part answers and merge/auto-drop, plus
+/// the `Object too large` questions for exactly these final objects.
+pub struct PreparedGeometry {
+    batches: Vec<PreparedBatch>,
+    questions: Vec<ModelTooLarge>,
+}
+
+impl PreparedGeometry {
+    /// Questions in `load_model_objects` order; each answer is one yes/no.
+    pub fn questions(&self) -> &[ModelTooLarge] {
+        &self.questions
+    }
+}
 
 impl PlaterSession {
-    /// Adds one already-read geometry file to the open plater and returns the
-    /// new object indices.
-    pub fn add_geometry_file(
-        &mut self,
+    /// Prepares one geometry file; its questions must be answered before add.
+    pub fn prepare_geometry_file(
+        &self,
         loaded: LoadedModelFile,
-        decisions: GeometryDecisions,
+        decisions: ModelFileDecisions,
         auto_drop: bool,
-    ) -> Result<Vec<usize>, SliceError> {
-        self.add_geometry_files(vec![(loaded, decisions)], false, auto_drop)
+    ) -> Result<PreparedGeometry, SliceError> {
+        self.prepare_geometry_files(vec![(loaded, decisions)], false, auto_drop)
     }
 
-    /// Adds geometry files to the open plater: `LoadModel`-only 3MF geometry,
-    /// STEP and named model files. Current settings, presets, plates and the
-    /// current plate stay; new objects get fresh ids and are placed on the
-    /// current plate. `merge_files`/`auto_drop` follow the multi-file question.
-    pub fn add_geometry_files(
-        &mut self,
-        files: Vec<(LoadedModelFile, GeometryDecisions)>,
+    /// Step (a): `load_files` preparation after the unit/multi-part answers and
+    /// the multi-file merge/auto-drop choice, producing final objects and the
+    /// size questions they raise on the current bed.
+    pub fn prepare_geometry_files(
+        &self,
+        files: Vec<(LoadedModelFile, ModelFileDecisions)>,
         merge_files: bool,
         auto_drop: bool,
-    ) -> Result<Vec<usize>, SliceError> {
+    ) -> Result<PreparedGeometry, SliceError> {
         if files.is_empty() {
-            return Ok(Vec::new());
+            return Ok(PreparedGeometry {
+                batches: Vec::new(),
+                questions: Vec::new(),
+            });
         }
-        // `load_files` sets `one_by_one` when any bundle format is present
-        // (`Plater.cpp:9008-9015`): a 3MF batch adds each file separately.
+        // `load_files` sets `one_by_one` when a 3MF is present (`Plater.cpp:9008-9015`):
+        // each file is its own load, and merge/auto-drop have no meaning there.
         if files.len() > 1
             && files
                 .iter()
                 .any(|(file, _)| file.info().format == ModelFileFormat::ThreeMf)
         {
-            let mut added = Vec::new();
+            let mut batches = Vec::new();
+            let mut questions = Vec::new();
             for (loaded, decisions) in files {
-                added.extend(self.add_geometry_files(
-                    vec![(loaded, decisions)],
-                    false,
-                    auto_drop,
-                )?);
+                let batch = self.prepare_batch(vec![(loaded, decisions)], false, true)?;
+                questions.extend(batch.questions.iter().cloned());
+                batches.push(batch);
             }
-            return Ok(added);
+            return Ok(PreparedGeometry { batches, questions });
         }
-        self.add_geometry_batch(files, merge_files, auto_drop)
+        let batch = self.prepare_batch(files, merge_files, auto_drop)?;
+        let questions = batch.questions.clone();
+        Ok(PreparedGeometry {
+            batches: vec![batch],
+            questions,
+        })
     }
 
-    fn add_geometry_batch(
-        &mut self,
-        files: Vec<(LoadedModelFile, GeometryDecisions)>,
+    fn prepare_batch(
+        &self,
+        files: Vec<(LoadedModelFile, ModelFileDecisions)>,
         merge_files: bool,
         auto_drop: bool,
-    ) -> Result<Vec<usize>, SliceError> {
+    ) -> Result<PreparedBatch, SliceError> {
         let build_volume = clipboard_grid::build_volume(self);
         let center = clipboard_grid::center(&build_volume);
         let bed_size = [
             build_volume.1[0] - build_volume.0[0],
             build_volume.1[1] - build_volume.0[1],
         ];
-        let plate_empty = self
-            .plates
-            .plates
-            .get(self.current_plate)
-            .is_none_or(|plate| plate.instances.is_empty());
         let preferred = self
             .project
             .settings()
@@ -91,23 +105,91 @@ impl PlaterSession {
             .0;
         let keep_relative = files.len() > 1 && !merge_files && !auto_drop;
         let merge = files.len() > 1 && (merge_files || keep_relative);
-        let prepared: Vec<PreparedFile> = files
+        let prepared: Vec<Vec<ProjectObject>> = files
             .into_iter()
             .map(|(loaded, decisions)| {
                 prepare_geometry_file(loaded, decisions, preferred, [center[0], center[1]])
             })
             .collect();
-        let (mut all_objects, mappings) = assemble_files(prepared, merge, bed_size);
-        let new_flags = add_missing_instances(&mut all_objects, center);
+        let mut objects = assemble_files(prepared, merge);
+        let new_flags = add_missing_instances(&mut objects);
+        let project = Project::from_stl_objects("combined", objects);
+        let questions = measure_too_large(&project, bed_size);
+        Ok(PreparedBatch {
+            objects: project.into_objects(),
+            new_flags,
+            questions,
+            auto_drop,
+            keep_relative,
+        })
+    }
 
+    /// Step (b): append the prepared objects with one answer per
+    /// `PreparedGeometry::questions()` entry. A wrong count is a caller error.
+    pub fn add_geometry_files(
+        &mut self,
+        prepared: PreparedGeometry,
+        answers: Vec<bool>,
+    ) -> Result<Vec<usize>, SliceError> {
+        let expected = prepared.questions.len();
+        if answers.len() != expected {
+            return Err(SliceError::InvalidInput(format!(
+                "Object too large answers: expected {expected}, got {}",
+                answers.len()
+            )));
+        }
+        let mut answer_index = 0;
+        let mut added = Vec::new();
+        for batch in prepared.batches {
+            let count = batch.questions.len();
+            let batch_answers = answers[answer_index..answer_index + count].to_vec();
+            answer_index += count;
+            added.extend(self.add_geometry_batch(batch, batch_answers)?);
+        }
+        Ok(added)
+    }
+
+    pub(crate) fn add_geometry_without_questions(
+        &mut self,
+        prepared: PreparedGeometry,
+    ) -> Result<Vec<usize>, SliceError> {
+        if !prepared.questions().is_empty() {
+            return Err(SliceError::InvalidInput(
+                "Object too large questions require answers".to_owned(),
+            ));
+        }
+        self.add_geometry_files(prepared, Vec::new())
+    }
+
+    fn add_geometry_batch(
+        &mut self,
+        batch: PreparedBatch,
+        answers: Vec<bool>,
+    ) -> Result<Vec<usize>, SliceError> {
+        let PreparedBatch {
+            objects,
+            new_flags,
+            questions,
+            auto_drop,
+            keep_relative,
+        } = batch;
+        let build_volume = clipboard_grid::build_volume(self);
+        let center = clipboard_grid::center(&build_volume);
+        let plate_empty = self
+            .plates
+            .plates
+            .get(self.current_plate)
+            .is_none_or(|plate| plate.instances.is_empty());
         let start = self.project.objects().len();
         let mut next_label = self.next_identify_id();
         let added_instances =
             self.project
-                .append_finished_model_objects(all_objects, auto_drop, &mut next_label);
+                .append_finished_model_objects(objects, auto_drop, &mut next_label);
         let object_count = new_flags.len();
         let added_objects: Vec<usize> = (start..start + object_count).collect();
-        self.apply_too_large(start, mappings);
+        for (entry, answer) in questions.into_iter().zip(answers) {
+            self.apply_too_large_entry(start + entry.object, entry, answer);
+        }
         self.settle_added_objects(&added_objects, auto_drop);
         self.initialize_assemble();
 
@@ -125,15 +207,6 @@ impl PlaterSession {
             return self.split_kept_relative(added_objects);
         }
         Ok(added_objects)
-    }
-
-    fn apply_too_large(&mut self, start: usize, mappings: Vec<TooLargeMapping>) {
-        for (file_start, too_large, answers) in mappings {
-            for (index, entry) in too_large.into_iter().enumerate() {
-                let answer = answers.get(index).copied().unwrap_or(false);
-                self.apply_too_large_entry(start + file_start + entry.object, entry, answer);
-            }
-        }
     }
 
     fn apply_too_large_entry(&mut self, object: usize, entry: ModelTooLarge, answer: bool) {
@@ -270,13 +343,13 @@ impl PlaterSession {
 
 fn prepare_geometry_file(
     loaded: LoadedModelFile,
-    decisions: GeometryDecisions,
+    decisions: ModelFileDecisions,
     preferred: f64,
     center: [f64; 2],
-) -> PreparedFile {
+) -> Vec<ProjectObject> {
     let info = loaded.info().clone();
     let format = info.format;
-    let mut project = prepare_raw(loaded.project, &info, decisions.model, preferred);
+    let mut project = prepare_raw(loaded.project, &info, decisions, preferred);
     if format == ModelFileFormat::ThreeMf {
         project.ensure_import_objects_on_bed();
         project.center_instances_around_point(center);
@@ -288,58 +361,30 @@ fn prepare_geometry_file(
         }
         project.ensure_import_objects_on_bed();
     }
-    PreparedFile {
-        objects: project.into_objects(),
-        too_large: info.too_large,
-        answers: decisions.scale_too_large,
-    }
+    project.into_objects()
 }
 
-fn assemble_files(
-    prepared: Vec<PreparedFile>,
-    merge: bool,
-    bed_size: [f64; 2],
-) -> (Vec<ProjectObject>, Vec<TooLargeMapping>) {
-    let mut all_objects = Vec::new();
-    let mut mappings = Vec::new();
+fn assemble_files(prepared: Vec<Vec<ProjectObject>>, merge: bool) -> Vec<ProjectObject> {
+    let mut objects = Vec::new();
+    for batch in prepared {
+        objects.extend(batch);
+    }
     if !merge {
-        for file in prepared {
-            let start = all_objects.len();
-            mappings.push((start, file.too_large, file.answers));
-            all_objects.extend(file.objects);
-        }
-        return (all_objects, mappings);
+        return objects;
     }
-    let mut all_answers = Vec::new();
-    for file in prepared {
-        all_objects.extend(file.objects);
-        all_answers.extend(file.answers);
-    }
-    let mut combined = Project::from_stl_objects("combined", all_objects);
+    let mut combined = Project::from_stl_objects("combined", objects);
     merge_multipart(&mut combined);
-    let too_large = measure_too_large(&combined, bed_size);
-    let answers = if all_answers.len() == too_large.len() {
-        all_answers
-    } else {
-        vec![false; too_large.len()]
-    };
-    mappings.push((0, too_large, answers));
-    (combined.into_objects(), mappings)
+    combined.into_objects()
 }
 
-fn add_missing_instances(objects: &mut [ProjectObject], center: [f64; 3]) -> Vec<bool> {
+fn add_missing_instances(objects: &mut [ProjectObject]) -> Vec<bool> {
     objects
         .iter_mut()
         .map(|object| {
             let no_instances = object.instances.is_empty();
             if no_instances {
                 center_raw_volumes(&mut object.volumes);
-                let instance = ProjectInstance::new(
-                    [0, 0, 0],
-                    true,
-                    true,
-                    Transform3d::IDENTITY.pretranslated(Point3d::new(center[0], center[1], 0.0)),
-                );
+                let instance = ProjectInstance::new([0, 0, 0], true, true, Transform3d::IDENTITY);
                 object.instances.push(instance.clone());
                 object.import_instances.push(instance);
             }
