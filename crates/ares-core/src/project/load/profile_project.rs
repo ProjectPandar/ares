@@ -1,7 +1,6 @@
 use super::{
-    ConfigSubstitution, MODEL_RELATIONSHIP_TYPE, PackagePath, Project, ProjectArchive,
-    ProjectSettingsRaw, ROOT_RELATIONSHIPS_PATH, Relationships, SliceError, XmlRole,
-    deserialize_xml, load_project_from_archive, load_project_raw, settings,
+    ConfigSubstitution, PackagePath, Project, ProjectArchive, ProjectSettingsRaw,
+    ROOT_RELATIONSHIPS_PATH, SliceError, load_project_from_archive, load_project_raw, settings,
 };
 use crate::{profiles::RetainedConnectionFields, project::UpwardMachineSource};
 
@@ -18,20 +17,10 @@ pub(super) struct LoadedProjectData {
 pub(super) fn prefetch_root(
     archive: &mut ProjectArchive<'_>,
 ) -> Result<Option<Vec<u8>>, SliceError> {
-    let root = PackagePath::root();
-    let Ok(rels_bytes) = root
+    Ok(PackagePath::root()
         .resolve(ROOT_RELATIONSHIPS_PATH)
         .and_then(|path| archive.read(&path))
-    else {
-        return Ok(None);
-    };
-    let Ok(rels) = deserialize_xml::<Relationships>(&rels_bytes, XmlRole::Relationships) else {
-        return Ok(Some(rels_bytes));
-    };
-    let Ok(_model_path) = rels.resolve_required(&root, MODEL_RELATIONSHIP_TYPE) else {
-        return Ok(Some(rels_bytes));
-    };
-    Ok(Some(rels_bytes))
+        .ok())
 }
 
 pub(crate) struct LoadedProfileProject {
