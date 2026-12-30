@@ -40,7 +40,7 @@ pub struct PublishedExtruderLayout {
 
 /// The opened-window result of a published file (`Plater.cpp:9519-9530,
 /// 9656-9690, 16204-16330`): consumed metadata, overlay notices, pending
-/// Publish selection and the new-project title/filename/recent policy.
+/// Publish selection and slot relocations.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct PublishedOpenReport {
     pub pending_published_keys: Vec<String>,
@@ -49,10 +49,6 @@ pub struct PublishedOpenReport {
     pub skipped_keys: Vec<String>,
     pub material_replacements: Vec<String>,
     pub mixed_slot_relocations: std::collections::BTreeMap<usize, usize>,
-    pub project_name: String,
-    pub project_filename: Option<String>,
-    pub recent_entry: Option<String>,
-    pub metadata_stripped: bool,
 }
 
 impl PublishedOpenReport {

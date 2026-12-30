@@ -282,22 +282,19 @@ fn published_filament_field(
     position: usize,
     key: &str,
 ) -> Result<String, SliceError> {
-    let mut result = String::new();
+    let mut found = None;
     for layer in catalog.resolved_layers(position)? {
-        if let Some(value) = layer.fields.get(key)
-            && let Some(text) = first_token(value)
-            && !text.is_empty()
-        {
-            result = text;
+        if let Some(value) = layer.fields.get(key) {
+            found = Some(first_token(value).unwrap_or_default());
         }
     }
-    if result.is_empty()
-        && let Some(value) = crate::profiles::project_refresh::keys::default_value(key)?
-        && let Some(text) = first_token(&value)
-    {
-        result = text;
+    if let Some(value) = found {
+        return Ok(value);
     }
-    Ok(result)
+    Ok(crate::profiles::project_refresh::keys::default_value(key)?
+        .as_ref()
+        .and_then(first_token)
+        .unwrap_or_default())
 }
 
 fn candidate_own_text(catalog: &Catalog, position: usize, key: &str) -> String {

@@ -26,7 +26,9 @@ impl PlaterSession {
             .clone()
             .filter(|config| config.published && !config.config.is_empty());
         // Slice the original config with the actual request overrides and plater edits.
-        let original = (!published.is_some()).then(|| Box::new(imported.model.copy_for_slice()));
+        let original = published
+            .is_none()
+            .then(|| Box::new(imported.model.copy_for_slice()));
         let mut opened = crate::profiles::select_imported_project_presets(
             &mut imported.model,
             filename,
@@ -57,14 +59,11 @@ impl PlaterSession {
                 skipped_keys: output.skipped_keys,
                 material_replacements: output.material_replacements,
                 mixed_slot_relocations: output.mixed_slot_relocations,
-                project_name: "Untitled".to_owned(),
-                project_filename: None,
-                recent_entry: (!filename.is_empty()).then(|| filename.to_owned()),
-                metadata_stripped: true,
             });
         }
         let original = original.unwrap_or_else(|| Box::new(imported.model.copy_for_slice()));
         let mut session = Self::hold_import(imported, SessionInput::Model(original));
+        session.source_filename = filename.to_owned();
         session.opened_selection = Some(opened);
         session.published_open = report;
         let volume_types = session

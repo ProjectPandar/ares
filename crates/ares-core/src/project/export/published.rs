@@ -62,14 +62,6 @@ pub(crate) fn export_published_3mf(
     }
 
     let mut metadata = request.project.documents().model_metadata.clone();
-    for key in [
-        "Application",
-        "OrcaSlicer",
-        "BambuStudio:3mfVersion",
-        "bamboo_slicer:Version3mf",
-    ] {
-        metadata.remove(key);
-    }
     metadata.insert("orca_published".to_owned(), "1".to_owned());
     metadata.insert(
         "orca_published_keys".to_owned(),
@@ -113,11 +105,10 @@ pub(crate) fn export_published_3mf(
         request.raw,
         None,
         ProjectExtras {
-            mode: ProjectExportMode::Project,
+            mode: ProjectExportMode::Published(&metadata),
             pictures: request.pictures,
             auxiliary: request.auxiliary,
             presets: &[],
-            minimal_published: Some(&metadata),
         },
     )?;
     Ok(PublishedExport {

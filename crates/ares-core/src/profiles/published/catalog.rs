@@ -71,31 +71,22 @@ pub(super) fn resolve_preset2(
     name: &str,
     auto_match: bool,
 ) -> Option<String> {
-    let mut current = name.to_owned();
-    let mut seen = std::collections::BTreeSet::new();
-    while seen.insert(current.clone()) {
-        if let Some(candidate) = candidates
+    let find = |query: &str| {
+        candidates
             .iter()
-            .find(|candidate| candidate.name == current)
-        {
-            return Some(candidate.name.clone());
-        }
-        let Some(candidate) = candidates
-            .iter()
-            .find(|candidate| candidate.renamed_from.iter().any(|old| old == &current))
-        else {
-            break;
-        };
-        current = candidate.name.clone();
+            .find(|candidate| {
+                candidate.name == query || candidate.renamed_from.iter().any(|old| old == query)
+            })
+            .map(|candidate| candidate.name.clone())
+    };
+    if let Some(found) = find(name) {
+        return Some(found);
     }
     if !auto_match {
         return None;
     }
     let altered = generic_library_name(name)?;
-    candidates
-        .iter()
-        .find(|candidate| candidate.name == altered.as_ref())
-        .map(|candidate| candidate.name.clone())
+    find(altered.as_ref())
 }
 
 pub(super) fn candidate_score(

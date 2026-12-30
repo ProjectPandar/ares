@@ -8,7 +8,7 @@ use crate::{PlatePictures, Point3d, Project, SliceError};
 
 use super::{
     MeshResources, ObjectEntry, geometry, invalid, project_settings, saved_assets::PlateImages,
-    write_package_with, xml,
+    write_package, xml,
 };
 
 mod plates;
@@ -36,22 +36,20 @@ pub(super) struct SceneLayout<'a> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ProjectExportMode {
+pub(crate) enum ProjectExportMode<'a> {
     Project,
     Generic,
+    Published(&'a BTreeMap<String, String>),
 }
 
 /// What a session adds to the project it writes.
 pub(crate) struct ProjectExtras<'a> {
-    pub(crate) mode: ProjectExportMode,
+    pub(crate) mode: ProjectExportMode<'a>,
     pub(crate) pictures: Option<&'a PlatePictures>,
     /// Auxiliary archive files carried from the opened project.
     pub(crate) auxiliary: &'a [(String, Vec<u8>)],
     /// `PresetBundle::get_current_project_embedded_presets`.
     pub(crate) presets: &'a [crate::project::ProjectPreset],
-    /// `MinimalPublished`: metadata map written in place of the project's own,
-    /// omitting project settings, embedded presets and slicer tags.
-    pub(crate) minimal_published: Option<&'a std::collections::BTreeMap<String, String>>,
 }
 
 /// Writes an unsliced project from the model and project options already in memory.
@@ -65,7 +63,6 @@ pub fn export_project_3mf(project: &Project) -> Result<Vec<u8>, SliceError> {
             pictures: None,
             auxiliary: &[],
             presets: &project.documents().project_presets,
-            minimal_published: None,
         },
     )
 }
@@ -76,7 +73,11 @@ pub(crate) fn write(
     plates: Option<&[crate::PlaterPlate]>,
     extras: ProjectExtras<'_>,
 ) -> Result<Vec<u8>, SliceError> {
-    let generic = extras.mode == ProjectExportMode::Generic;
+    let generic = matches!(extras.mode, ProjectExportMode::Generic);
+    let minimal_published = match extras.mode {
+        ProjectExportMode::Published(metadata) => Some(metadata),
+        ProjectExportMode::Project | ProjectExportMode::Generic => None,
+    };
     let docs = &project.documents().model_settings;
     let objects = project
         .objects()
@@ -169,19 +170,17 @@ pub(crate) fn write(
         })
         .collect::<Result<Vec<_>, SliceError>>()?;
     let scene = SceneLayout::new(project, plates, raw);
-    let settings = if extras.minimal_published.is_some() {
+    let settings = if minimal_published.is_some() {
         Vec::new()
     } else {
         project_settings::write_secure(raw)?
     };
-    let loaded_metadata = extras
-        .minimal_published
-        .unwrap_or(&project.documents().model_metadata);
+    let loaded_metadata = minimal_published.unwrap_or(&project.documents().model_metadata);
     let previews = extras
         .pictures
         .map(|pictures| PlateImages::from_pictures(pictures, None))
         .transpose()?;
-    write_package_with(
+    write_package(
         &objects,
         (settings, &[]),
         None,
@@ -201,12 +200,7 @@ pub(crate) fn write(
             extras.presets.to_vec(),
             scene.cut_information()?,
         ),
-        (
-            Some(&scene),
-            false,
-            !generic,
-            extras.minimal_published.is_some(),
-        ),
+        (Some(&scene), false, !generic, extras.mode),
     )
 }
 

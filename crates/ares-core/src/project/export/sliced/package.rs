@@ -114,6 +114,11 @@ pub(super) fn write_sliced_3mf_package(
             project_presets,
             model.cut_information,
         ),
-        (None, false, true),
+        (
+            None,
+            false,
+            true,
+            crate::project::export::ProjectExportMode::Project,
+        ),
     )
 }

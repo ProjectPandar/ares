@@ -118,7 +118,7 @@ fn apply_slot_values<'a>(
     entry: &PublishedMaterialEntry,
     slot: usize,
     label: &str,
-) {
+) -> Result<(), SliceError> {
     let mixed_keys = publish_mixed_keys();
     let mut preset_keys = Vec::new();
     for key in &entry.keys {
@@ -148,15 +148,12 @@ fn apply_slot_values<'a>(
         }
     }
     if preset_keys.is_empty() {
-        return;
+        return Ok(());
     }
     let target_name = state.slots[slot].clone();
     let use_edited = state.edited_survives_load && target_name == state.edited_name;
-    if !use_edited
-        && !state.configs.contains_key(&target_name)
-        && state.ensure_config(&target_name).is_err()
-    {
-        return;
+    if !use_edited {
+        state.ensure_config(&target_name)?;
     }
     let mut target_config = if use_edited {
         std::mem::take(&mut state.edited_config)
@@ -177,6 +174,7 @@ fn apply_slot_values<'a>(
     } else {
         state.configs.insert(target_name, target_config);
     }
+    Ok(())
 }
 
 pub(super) fn apply_entries(state: &mut MaterialState<'_>) -> Result<(), SliceError> {
@@ -223,7 +221,7 @@ pub(super) fn apply_entries(state: &mut MaterialState<'_>) -> Result<(), SliceEr
         let apply_slot = apply_type_gate(state, entry, slot, &label, is_payload_mix)?;
         apply_colour(state, entry, slot);
         if apply_slot {
-            apply_slot_values(state, entry, slot, &label);
+            apply_slot_values(state, entry, slot, &label)?;
         }
     }
     let gaps = state.virtual_gaps.clone();

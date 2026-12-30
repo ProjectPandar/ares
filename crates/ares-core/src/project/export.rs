@@ -5,10 +5,8 @@ pub(crate) mod geometry;
 mod members;
 mod mesh_resources;
 mod package;
-mod package_call;
 pub(crate) use package::json_bed_type;
 use package::{EffectivePlate, SavedPlate};
-use package_call::write_package;
 mod project_settings;
 mod published;
 mod saved_assets;
@@ -155,7 +153,7 @@ type PackageMetadata<'a> = (
     Option<(String, Vec<u8>)>,
 );
 
-fn write_package_with(
+fn write_package(
     objects: &[geometry::Object],
     (settings, mesh_metadata): (Vec<u8>, &[(String, String)]),
     mut sliced: Option<Sliced>,
@@ -171,13 +169,14 @@ fn write_package_with(
         project_presets,
         cut_information,
     ): PackageMetadata<'_>,
-    (scene, skip_model, split_model, minimal_published): (
+    (scene, skip_model, split_model, mode): (
         Option<&scene::SceneLayout<'_>>,
         bool,
         bool,
-        bool,
+        ProjectExportMode<'_>,
     ),
 ) -> Result<Vec<u8>, SliceError> {
+    let minimal_published = matches!(mode, ProjectExportMode::Published(_));
     let sharing = sliced
         .as_mut()
         .and_then(|s| s.mesh_resources.take())

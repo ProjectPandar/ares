@@ -198,7 +198,6 @@ impl PlaterSession {
                 pictures,
                 auxiliary: self.auxiliary(),
                 presets: &project.documents().project_presets,
-                minimal_published: None,
             },
         )
     }
@@ -271,15 +270,6 @@ impl PlaterSession {
     /// `Plater::export_published_3mf` (`Plater.cpp:19816-19986`): writes a
     /// `MinimalPublished` archive from the session's current full config.
     pub fn export_published_3mf(
-        &self,
-        overrides: &ConfigOverrides,
-        published_keys: &[String],
-        material_entries: &[crate::PublishedMaterialEntry],
-    ) -> Result<crate::PublishedExport, SliceError> {
-        self.export_published_3mf_with_pictures(overrides, published_keys, material_entries, None)
-    }
-
-    pub fn export_published_3mf_with_pictures(
         &self,
         overrides: &ConfigOverrides,
         published_keys: &[String],

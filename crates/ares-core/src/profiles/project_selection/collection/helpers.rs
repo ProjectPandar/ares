@@ -81,7 +81,7 @@ pub(super) fn loaded_record(
     }))
 }
 
-pub(crate) fn version(value: &str) -> Result<String, SliceError> {
+pub(super) fn version(value: &str) -> Result<String, SliceError> {
     crate::project::preset_version::parse(value)
         .ok_or_else(|| SliceError::InvalidInput(format!("invalid preset version: {value}")))
 }

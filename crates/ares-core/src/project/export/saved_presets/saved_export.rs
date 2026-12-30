@@ -88,6 +88,11 @@ pub(super) fn export_saved(
             project.documents().project_presets.clone(),
             saved.cut_information,
         ),
-        (None, context.min_save, true),
+        (
+            None,
+            context.min_save,
+            true,
+            crate::project::export::ProjectExportMode::Project,
+        ),
     )
 }

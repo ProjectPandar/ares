@@ -234,7 +234,12 @@ pub fn export_arranged_sliced_3mf(
             Vec::new(),
             model.cut_information,
         ),
-        (None, min_save, true),
+        (
+            None,
+            min_save,
+            true,
+            crate::project::export::ProjectExportMode::Project,
+        ),
     )
 }
 
