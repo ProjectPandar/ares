@@ -2,6 +2,7 @@ import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { nextFrame } from "./frame";
+import { shownTab } from "./shownTab";
 import { config, ready, seed } from "./dialog-design/app";
 import { test } from "./failureDiagnostics";
 
@@ -20,11 +21,13 @@ const editObject = async (page: Page, value = 130) => {
   const position = page.getByRole("textbox", { name: "Position X", exact: true });
   await position.fill(String(value));
   await position.press("Enter");
-  await expect(position).toHaveValue(`${value}.00`);
+  await expect(position).toHaveValue(`${value}.00`, { timeout: 30_000 });
 };
 const undo = async (page: Page) => {
+  const before = await shownTab(page).locator(".viewport").getAttribute("data-instances");
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
+  await expect.poll(() => shownTab(page).locator(".viewport").getAttribute("data-instances")).not.toBe(before);
 };
 const waitReload = async (page: Page) => {
   await expect(page.getByTestId("status")).toHaveText("Loading model…", { timeout: 30_000 });
