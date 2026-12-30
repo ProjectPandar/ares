@@ -212,8 +212,11 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   await page.screenshot({ path: `${artifacts}export-menu.png` });
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
+  const slicedRows = FILE_ROWS.map((row) =>
+    row !== "-" && row[0] === "Save Project" ? (["Save Project", "", "No unsaved changes."] as Row) : row,
+  );
   expect(sliced).toEqual({
-    file: expected(FILE_ROWS, [...ENABLED, "Save Project", "Save Project as…", "Export G-code…"], mac),
+    file: expected(slicedRows, [...ENABLED, "Save Project as…", "Export G-code…"], mac),
     import: expected(IMPORT_ROWS, ENABLED, mac),
     export: expected(EXPORT_ROWS, [...ENABLED, "Export G-code…"], mac),
   });
@@ -262,7 +265,7 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   // presets and shows Prepare.
   await page.getByRole("link", { name: "Preview" }).click();
   await expect(page).toHaveURL(/#\/preview$/);
-  const discard = page.getByRole("alertdialog", { name: "Discard the current project?" });
+  const discard = page.getByRole("alertdialog", { name: "Ares - Save" });
   await pick(["New Project"]);
   await expect(discard).toBeVisible();
   await discard.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -270,7 +273,7 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   expect((await loaded(page)).objects).toEqual(project.objects);
   await expect(page.locator(".titlebar-title")).toHaveText(project.title!);
   await pick(["New Project"]);
-  await discard.getByRole("button", { name: "Discard", exact: true }).click();
+  await discard.getByRole("button", { name: "No", exact: true }).click();
   await expect(discard).toHaveCount(0);
   await expect(page).toHaveURL(/#\/prepare$/);
   await expect(page.locator(".titlebar-title")).toHaveText("Ares");
@@ -295,7 +298,7 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
 
   // Import 3MF/STL… opens the import input.
   await pick(["New Project"]);
-  await discard.getByRole("button", { name: "Discard", exact: true }).click();
+  await discard.getByRole("button", { name: "No", exact: true }).click();
   await expect(page.getByText("No objects", { exact: true })).toBeVisible();
   const imported = await chooser(["Import", "Import 3MF/STL…"]);
   expect(await imported.element().getAttribute("data-testid")).toBe("import-input");
