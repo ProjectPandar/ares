@@ -106,10 +106,6 @@ pub(super) fn render(
         config.insert("input_filename", Value::String(format!("{base}.gcode")));
         config.insert("input_filename_base", Value::String(base.clone()));
     }
-    match statistics {
-        Statistics::Placeholders => insert_placeholder_statistics(&mut config),
-        Statistics::Finished(stats) => insert_finished_statistics(&mut config, stats),
-    }
     let format = &start
         .traversal
         .resolved
@@ -119,20 +115,39 @@ pub(super) fn render(
         .print
         .filename_format
         .0;
+    render_template(
+        format,
+        &mut config,
+        &mut template::ExportContext::new(start.traversal),
+        base,
+        statistics,
+        (input.default_extension, input.fold),
+    )
+}
+
+fn render_template(
+    format: &str,
+    config: &mut value::Config,
+    context: &mut template::ExportContext,
+    base: String,
+    statistics: Statistics<'_>,
+    (default_extension, fold): (bool, bool),
+) -> Result<String, String> {
+    match statistics {
+        Statistics::Placeholders => insert_placeholder_statistics(config),
+        Statistics::Finished(stats) => insert_finished_statistics(config, stats),
+    }
     let mut rendered = if format.is_empty() {
         format!("{base}.gcode")
     } else {
-        template::render(
-            format,
-            &mut config,
-            &mut template::ExportContext::new(start.traversal),
-        )
-        .map_err(|reason| format!("Processing of the filename_format template failed.\n{reason}"))?
+        template::render(format, config, context).map_err(|reason| {
+            format!("Processing of the filename_format template failed.\n{reason}")
+        })?
     };
-    if input.default_extension {
+    if default_extension {
         rendered = with_default_extension(rendered);
     }
-    if input.fold {
+    if fold {
         rendered = crate::options::search::fold_utf8_to_ascii(&rendered);
     }
     Ok(rendered)

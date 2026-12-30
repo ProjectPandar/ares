@@ -362,9 +362,6 @@ pub(super) fn finish_export(
             total_toolchanges,
         }),
     );
-    if let Some((_, name)) = context.gcode_filename {
-        name.replace(Some(finished.clone()));
-    }
     match finished {
         Ok(name) => {
             result.result.finished_sliced_filename = filename::sliced_name(&name);
