@@ -31,6 +31,7 @@ import { useSimplifyPreview } from "./useSimplifyPreview";
 import { registerShortcutHost } from "../shortcuts/host";
 import { showToolError } from "../state/toolError";
 import { setSectionNormal, setSectionRatio, useSectionView } from "./sectionViewState";
+import { useViewMenu } from "./viewMenuState";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
 import { THUMBNAIL_SIZE, currentPlateScene } from "./viewportViewSupport";
@@ -441,28 +442,39 @@ export function ViewportView({
     };
   }, [viewport, editable, sectionRatio, sectionNormal, plater, scene]);
 
+  const viewMenu = useViewMenu();
+  useEffect(() => {
+    viewport?.setViewEffects({
+      wireframe: viewMenu.wireframe,
+      xray: viewMenu.xray,
+      axes: viewMenu.axes,
+      gridlines: viewMenu.gridlines,
+    });
+  }, [viewport, viewMenu.wireframe, viewMenu.xray, viewMenu.axes, viewMenu.gridlines]);
   const instances = useMemo(() => instancesProbe(scene), [scene]);
 
   return (
     <div className="viewport" data-instances={instances}>
       <div className="viewport-canvas" ref={host} data-testid="viewport" />
-      <ViewCube
-        viewport={viewport}
-        active={active}
-        onView={(preset) => {
-          viewport?.setView(preset);
-          setActive(preset);
-        }}
-        onFit={(target) => {
-          if (target === "plate") {
-            viewport?.setView("plate");
-            setActive("plate");
-          }
-          viewport?.zoomTo(target);
-        }}
-        canFitObjects={scene !== null}
-      />
-      {editable && scene && <CanvasToolbar viewport={viewport} />}
+      {viewMenu.navigator && (
+        <ViewCube
+          viewport={viewport}
+          active={active}
+          onView={(preset) => {
+            viewport?.setView(preset);
+            setActive(preset);
+          }}
+          onFit={(target) => {
+            if (target === "plate") {
+              viewport?.setView("plate");
+              setActive("plate");
+            }
+            viewport?.zoomTo(target);
+          }}
+          canFitObjects={scene !== null}
+        />
+      )}
+      {scene && <CanvasToolbar viewport={viewport} canvas={editable ? "prepare" : "preview"} />}
       {editable && plater && (
         <PlaterToolbar
           gizmo={gizmo}

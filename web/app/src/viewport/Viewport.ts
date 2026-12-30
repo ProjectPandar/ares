@@ -761,6 +761,36 @@ export class Viewport {
     this.#layerEditing = enabled;
   }
 
+  /** View-menu effects: wireframe/X-ray on model materials, gridlines and axes overlays. */
+  setViewEffects(state: { wireframe: boolean; xray: boolean; axes: boolean; gridlines: boolean }) {
+    this.#models.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        const m = material as THREE.MeshStandardMaterial;
+        if (m.wireframe !== state.wireframe) {
+          m.wireframe = state.wireframe;
+          m.needsUpdate = true;
+        }
+        const opacity = state.xray ? 0.35 : (m.userData.baseOpacity ?? 1);
+        if (m.opacity !== opacity || m.transparent !== state.xray) {
+          m.userData.baseOpacity ??= m.opacity;
+          m.opacity = opacity;
+          m.transparent = state.xray;
+          m.depthWrite = !state.xray;
+          m.needsUpdate = true;
+        }
+      }
+    });
+    this.#bed.traverse((object) => {
+      if (object.userData.grid === true) object.visible = state.gridlines;
+      if (object.userData.axes === true) object.visible = state.axes;
+    });
+    this.container.dataset.wireframe = String(state.wireframe);
+    this.container.dataset.xray = String(state.xray);
+    this.render();
+  }
+
   #draw() {
     this.#dirty = false;
     this.#layerRangeHints.updateCamera(this.#camera);

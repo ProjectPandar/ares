@@ -28,9 +28,12 @@ export function buildPlates(
     plate.position.set(x, y, 0);
     group.add(plate);
   });
-  group.add(
-    buildAxes(0.1 * Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), materials.axes),
+  const axes = buildAxes(
+    0.1 * Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)),
+    materials.axes,
   );
+  axes.userData.axes = true;
+  group.add(axes);
   return group;
 }
 
@@ -167,6 +170,8 @@ function buildBed(
   const minorLines = lines(minor, materials.gridMinor);
   const majorLines = lines(major, materials.gridMajor);
   minorLines.renderOrder = -100;
+  minorLines.userData.grid = true;
+  majorLines.userData.grid = true;
   majorLines.renderOrder = -100;
   group.add(minorLines, majorLines);
 
@@ -175,6 +180,7 @@ function buildBed(
     outlineMaterial,
   );
   outline.renderOrder = -100;
+  outline.userData.grid = true;
   group.add(outline);
   return group;
 }

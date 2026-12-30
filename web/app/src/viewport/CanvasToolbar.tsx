@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Viewport } from "./Viewport";
+import { toggleCenterOfMass } from "../state/centerOfMass";
+import { useApp } from "../state/store";
+import { toggleViewMenu, useViewMenu, type ViewMenuKey } from "./viewMenuState";
 import {
   alignSectionView,
   setSectionPanelOpen,
@@ -46,7 +49,13 @@ function RatioField() {
 }
 
 /** GLCanvas3D canvas toolbar: Section view button and its panel (slice 1). */
-export function CanvasToolbar({ viewport }: { viewport: Viewport | null }) {
+export function CanvasToolbar({
+  viewport,
+  canvas = "prepare",
+}: {
+  viewport: Viewport | null;
+  canvas?: "prepare" | "preview" | "assembly";
+}) {
   const ratio = useSectionView((state) => state.ratio);
   const panelOpen = useSectionView((state) => state.panelOpen);
   const wheelButton = useRef<HTMLButtonElement | null>(null);
@@ -74,8 +83,49 @@ export function CanvasToolbar({ viewport }: { viewport: Viewport | null }) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [panelOpen]);
 
+  const [menuOpen, setMenuOpen] = useState(false);
+  const view = useViewMenu();
+  const showCenterOfMass = useApp((state) => state.showCenterOfMass);
+  const prepare = canvas === "prepare";
+  const notPreview = canvas !== "preview";
+  const notAssembly = canvas !== "assembly";
+  const rows: { key: ViewMenuKey | "centerOfMass"; label: string; enabled: boolean; checked: boolean }[] = [
+    { key: "navigator", label: "3D Navigator", enabled: notAssembly, checked: view.navigator },
+    { key: "zoomButton", label: "Zoom button", enabled: true, checked: view.zoomButton },
+    { key: "overhang", label: "Overhangs", enabled: prepare, checked: view.overhang },
+    { key: "outline", label: "Outline", enabled: notPreview, checked: view.outline },
+    { key: "wireframe", label: "Wireframe", enabled: notPreview, checked: view.wireframe },
+    { key: "xray", label: "X-Ray", enabled: notPreview, checked: view.xray },
+    { key: "axes", label: "Axes", enabled: notAssembly, checked: view.axes },
+    { key: "gridlines", label: "Gridlines", enabled: notAssembly, checked: view.gridlines },
+    { key: "focusMode", label: "Focus mode", enabled: prepare, checked: view.focusMode },
+    { key: "labels", label: "Labels", enabled: prepare, checked: view.labels },
+    { key: "centerOfMass", label: "Center of mass", enabled: notAssembly, checked: showCenterOfMass },
+  ];
   return (
     <div className="canvas-toolbar" role="toolbar" aria-label="Canvas toolbar">
+      {menuOpen && (
+        <div className="popup view-menu" role="menu" aria-label="View menu">
+          {rows.map((row) => (
+            <button
+              key={row.key}
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={row.checked}
+              disabled={!row.enabled}
+              onClick={() => {
+                if (row.key === "centerOfMass") toggleCenterOfMass();
+                else {
+                  toggleViewMenu(row.key);
+                  if (row.key === "focusMode" && !view.focusMode) viewport?.zoomTo("plate");
+                }
+              }}
+            >
+              {row.label}
+            </button>
+          ))}
+        </div>
+      )}
       {panelOpen && (
         <section className="popup section-panel" aria-label="Section view">
           <details className="section-tips">
@@ -114,6 +164,15 @@ export function CanvasToolbar({ viewport }: { viewport: Viewport | null }) {
           </div>
         </section>
       )}
+      <button
+        type="button"
+        className="button canvas-toolbar-button"
+        aria-label="View menu"
+        aria-expanded={menuOpen}
+        onClick={() => setMenuOpen(!menuOpen)}
+      >
+        View
+      </button>
       <button
         type="button"
         className="button canvas-toolbar-button"
