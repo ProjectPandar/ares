@@ -175,7 +175,7 @@ fn published_overlay_slots_capacity_and_mixed_move_match_source() {
     overlay_case(
         single_receiver(
             json!({"layer_height": "0.2"}),
-            json!({"nozzle_diameter": ["0.4"], "extruder_type": ["Direct Drive"], "single_extruder_multi_material": "0"}),
+            json!({"nozzle_diameter": ["0.4"], "extruder_type": ["Direct Drive"], "single_extruder_multi_material": "1"}),
         ),
         metadata(
             json!([]),
