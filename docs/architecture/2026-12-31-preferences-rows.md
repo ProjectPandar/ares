@@ -42,10 +42,10 @@ have no browser effect and are not added).
 | Visible plugin pages (1865) | Number of plugin pages shown as fixed tabs before the remaining pages collapse into a dropdown on the last tab. | `plugin_pages_visible_count` | `5` pages | `AppConfig.hpp:54`; `AppConfig.cpp:1751-1765` | belongs to another task — plugin tab pages are absent |
 | Auto flush after changing... (1893) | Auto calculate flushing volumes when selected values changed | `auto_calculate_flush` | `all` | `Plater.cpp:6473,6476`; `state/flushingVolumes.ts` | has it — `PreferencesDialog.tsx:230`; `state/presets.ts`; `state/filamentColours.ts` |
 | Auto arrange plate after cloning (1896) | (empty) | `auto_arrange` | true | `CloneDialog.cpp:58`; `Plater.cpp:19390` | has it — `PreferencesDialog.tsx:250`; `sidebar/CloneDialog.tsx:12-19` |
-| Show options when adding a primitive (1899) | If enabled, a dialog asks for the dimensions of a primitive shape before it is added. | `enable_primitive_size_dialog` | true | `GUI_ObjectList.cpp:2591-2596`; `state/primitiveSize.ts:96` | has it — `PreferencesDialog.tsx:255-267`; `shell/PrimitiveSizeDialog.tsx`; `state/primitiveSize.ts:96` |
-| Auto slice after changes (1906) | If enabled, OrcaSlicer will re-slice automatically whenever slicing-related settings change. / Delay in seconds... Use 0 to slice immediately. | `auto_slice_after_change`, `auto_slice_change_delay_seconds` | false, `1` sec | `Plater.cpp:11164-11238`; `state/autoReslice.ts` | has it — `PreferencesDialog.tsx:266-302`; `state/autoReslice.ts`; `shell/Shell.tsx` |
+| Show options when adding a primitive (1899) | If enabled, a dialog asks for the dimensions of a primitive shape before it is added. | `enable_primitive_size_dialog` | true | `GUI_ObjectList.cpp:2591-2596`; `state/primitiveSize.ts:96` | has it — `PreferencesDialog.tsx:272-282`; `shell/PrimitiveSizeDialog.tsx`; `state/primitiveSize.ts:96` |
+| Auto slice after changes (1906) | If enabled, OrcaSlicer will re-slice automatically whenever slicing-related settings change. / Delay in seconds... Use 0 to slice immediately. | `auto_slice_after_change`, `auto_slice_change_delay_seconds` | false, `1` sec | `Plater.cpp:11164-11238`; `state/autoReslice.ts` | has it — `PreferencesDialog.tsx:280-312`; `state/autoReslice.ts`; `shell/Shell.tsx` |
 | Remove mixed temperature restriction (1912) | With this option enabled, you can print materials with a large temperature difference together. | `enable_high_low_temp_mixed_printing` | false | `Plater.cpp:11466,22973`; `print/validate/mixed_temperature.rs` | has it — `PreferencesDialog.tsx:261`; `state/actions.ts` slice option `allow_mix_temp` |
-| Remember last print action (1915) | If enabled, OrcaSlicer will remember the last selected option in the print button's dropdown... and use it as the default on next startup. | `remember_print_action`, `last_print_action` | false, empty | `MainFrame.cpp:2288-2311`; `shell/TopBar.tsx`; `shell/SplitAction.tsx` | has it — `PreferencesDialog.tsx:305-314`; `shell/TopBar.tsx`; `shell/SplitAction.tsx` |
+| Remember last print action (1915) | If enabled, OrcaSlicer will remember the last selected option in the print button's dropdown... and use it as the default on next startup. | `remember_print_action`, `last_print_action` | false, empty | `MainFrame.cpp:2288-2311`; `shell/TopBar.tsx`; `shell/SplitAction.tsx` | has it — `PreferencesDialog.tsx:318-328`; `shell/TopBar.tsx`; `shell/SplitAction.tsx` |
 | Camera style (1922) | Select camera navigation style. Default: LMB+move for rotation, RMB/MMB+move for panning. Touchpad: Alt+move for rotation, Shift+move for panning. | `camera_navigation_style` | `0` Default | `GLCanvas3D.cpp:5694`; `viewport/cameraNavigation.ts:69` | has it — `PreferencesDialog.tsx:267`; `viewport/cameraNavigation.ts:69` |
 | Orbit speed multiplier (camera_orbit_mult) | Multiplies the orbit speed for finer or coarser camera movement. | `camera_orbit_mult` | `1.0` (0.05-2.0) | `GLCanvas3D.cpp:5395`; `Preferences.cpp:791-838` | has it — `PreferencesDialog.tsx:279`; `viewport/cameraNavigation.ts:39` |
 | Zoom to mouse position (1928) | Zoom in towards the mouse pointer's position in the 3D view, rather than the 2D window center. | `zoom_to_mouse` | false | `GLCanvas3D.cpp:4649`; `viewport/camera.ts:282` | has it — `PreferencesDialog.tsx:299`; `viewport/cameraNavigation.ts:169` |
@@ -93,7 +93,9 @@ they are not browser preferences here.
 - Auto backup (`backup_switch`, `backup_interval`, default true/10 s).
 - Maximum recent files (`max_recent_count`, default 18).
 - Add STL/STEP files to recent files list (`recent_models`, default false).
-- Show options when adding a primitive (`enable_primitive_size_dialog`, default true) — slice b.
-- Auto slice after changes (`auto_slice_after_change`, `auto_slice_change_delay_seconds`, default false/1 s) — slice a.
-- Remember last print action (`remember_print_action`, default false) — slice d.
 - Keyboard shortcuts Preferences row (opens the existing read-only dialog).
+
+Already added in slices a, b and d: Auto slice after changes
+(`auto_slice_after_change`, `auto_slice_change_delay_seconds`), Show options
+when adding a primitive (`enable_primitive_size_dialog`), Remember last print
+action (`remember_print_action`, `last_print_action`).
