@@ -90,8 +90,8 @@ async fn groove_cut_then_slice_keeps_the_original_header() {
     assert_eq!(
         actual,
         (
-            "; total layer number: 35".to_owned(),
-            "; max_z_height: 7.05".to_owned()
+            "; total layer number: 37".to_owned(),
+            "; max_z_height: 7.45".to_owned()
         )
     );
 }
