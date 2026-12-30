@@ -65,3 +65,7 @@ path = "tests/stock_project_whole_file.rs"
 [[test]]
 name = "cli_loaded_filaments_refusal"
 path = "tests/cli_loaded_filaments_refusal.rs"
+
+[[test]]
+name = "texture_bake"
+path = "tests/texture_bake.rs"

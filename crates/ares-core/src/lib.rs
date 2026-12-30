@@ -21,6 +21,7 @@ mod its_volume;
 pub mod measure;
 mod mesh_slicer;
 mod model;
+pub mod texture_bake;
 
 pub mod nlohmann_json;
 mod options;
