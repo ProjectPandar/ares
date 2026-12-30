@@ -1,4 +1,4 @@
-# Runtime probe for the pinned Orca Cut::perform_with_groove entry.
+# Runtime probe for the pinned Orca MeshClipper::recalculate_triangles entry.
 let
   nixpkgs = builtins.getEnv "ORCA_PROCGCODE_NIXPKGS";
   pkgs = import nixpkgs {};

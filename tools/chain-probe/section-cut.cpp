@@ -1,22 +1,39 @@
-#define private public
-#include "libslic3r/Point.hpp"
-#include "libslic3r/Geometry.hpp"
-#include "libslic3r/TriangleMesh.hpp"
-#include "libslic3r/AABBMesh.hpp"
-#include "libslic3r/CSGMesh/TriangleMeshAdapter.hpp"
-#include "libslic3r/CSGMesh/CSGMeshCopy.hpp"
-#include "admesh/stl.h"
-#include "libslic3r/AnyPtr.hpp"
-#include "libslic3r/libslic3r.h"
-#include "libslic3r/Color.hpp"
-#include "libslic3r/CSGMesh/CSGMesh.hpp"
-#include "libslic3r/ExPolygon.hpp"
-#include <nlohmann/json.hpp>
 #include <algorithm>
+#include <array>
+#include <cassert>
+#include <cfloat>
+#include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <fstream>
 #include <iostream>
+#include <iterator>
+#include <limits>
+#include <memory>
+#include <optional>
+#include <utility>
 #include <vector>
+#include <Eigen/Core>
+#include <Eigen/Geometry>
+#include <nlohmann/json.hpp>
+#include "admesh/stl.h"
+#include "libslic3r/libslic3r.h"
+#include "libslic3r/AnyPtr.hpp"
+#include "libslic3r/ClipperUtils.hpp"
+#include "libslic3r/Color.hpp"
+#include "libslic3r/CSGMesh/CSGMesh.hpp"
+#include "libslic3r/CSGMesh/CSGMeshCopy.hpp"
+#include "libslic3r/CSGMesh/SliceCSGMesh.hpp"
+#include "libslic3r/CSGMesh/TriangleMeshAdapter.hpp"
+#include "libslic3r/ExPolygon.hpp"
+#include "libslic3r/Geometry.hpp"
+#include "libslic3r/Point.hpp"
+#include "libslic3r/Polygon.hpp"
+#include "libslic3r/Tesselate.hpp"
+#include "libslic3r/TriangleMesh.hpp"
+#include "libslic3r/TriangleMeshSlicer.hpp"
+
+// Stands in for slic3r/GUI/GLModel.hpp: stores what recalculate_triangles() hands over.
 namespace Slic3r { namespace GUI {
 class GLModel {
 public:
@@ -38,8 +55,10 @@ public:
     void init_from(Geometry&& g) { models.push_back(std::move(g)); }
 };
 }}
-namespace Slic3r { namespace csg { struct CSGPart {}; } }
+// MeshClipper keeps its result private.
+#define private public
 #include "section-cut-original.inc"
+#undef private
 using namespace Slic3r;
 using namespace Slic3r::GUI;
 using Json = nlohmann::json;

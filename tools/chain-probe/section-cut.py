@@ -51,9 +51,9 @@ def definition_span(text, marker):
 def main():
     header = pathlib.Path(sys.argv[1]).read_text()
     cpp = pathlib.Path(sys.argv[2]).read_text()
-    parts = ["// Generated verbatim by section-cut.py; do not edit.\n"]
+    parts = ["// Generated verbatim by section-cut.py; do not edit.\nnamespace Slic3r { namespace GUI {\n"]
     for marker in ["class ClippingPlane", "class MeshClipper"]:
-        parts.append("\n// MeshUtils.hpp " + marker + "\n" + definition_span(header, marker) + "\n")
+        parts.append("\n// MeshUtils.hpp " + marker + "\n" + definition_span(header, marker) + ";\n")
     for marker in [
         "void MeshClipper::set_behaviour(bool fill_cut, double contour_width)",
         "void MeshClipper::set_plane(const ClippingPlane& plane)",
@@ -64,5 +64,6 @@ def main():
         "void MeshClipper::recalculate_triangles()",
     ]:
         parts.append("\n// MeshUtils.cpp " + marker + "\n" + definition_span(cpp, marker) + "\n")
+    parts.append("\n}}\n")
     pathlib.Path(sys.argv[3]).write_text("".join(parts))
 if __name__ == "__main__": main()
