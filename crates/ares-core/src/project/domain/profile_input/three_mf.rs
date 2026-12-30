@@ -87,6 +87,7 @@ impl Project {
             full_fff_config,
             ..
         } = profile;
+        project.cli_enable_timelapse = profile.enable_timelapse;
         let cli_bbl_3mf = project.documents.cli_bbl_3mf;
         project.documents.config_composer = if full_fff_config.is_some() {
             super::super::ConfigComposer::FullFffConfig

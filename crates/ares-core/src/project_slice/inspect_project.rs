@@ -201,6 +201,7 @@ fn build_inspect_project(
             Ok,
         )?
     };
+    project.cli_enable_timelapse = options.enable_timelapse;
     if project.cli_saved_bed.is_none() {
         project.cli_saved_bed = saved_bed;
     }

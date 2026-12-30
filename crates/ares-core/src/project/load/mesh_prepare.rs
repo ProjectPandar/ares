@@ -63,7 +63,7 @@ pub(super) fn prepare(
     if let Some(raw_vertices) = raw_vertices {
         mesh.set_raw_vertices(raw_vertices);
     }
-    mesh.set_stats_volume(pre_center_volume);
+    mesh.stats_volume = Some(pre_center_volume);
     mesh.supported_facets = crate::project::facets_annotation::FacetsAnnotation::from_triangles(
         source
             .triangles

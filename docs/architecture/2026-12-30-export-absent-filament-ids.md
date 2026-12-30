@@ -3,7 +3,7 @@
 ## Upstream boundary
 
 `PrintConfig.cpp:3669-3671` declares `filament_ids` with an empty
-`ConfigOptionStrings()` default. `OrcaSlicer.cpp:3593-3622,3670-3680`
+`ConfigOptionStrings()` default. `OrcaSlicer.cpp:3650,3675-3680`
 populates `filament_ids` only while iterating loaded/refreshed filament
 profiles; a saved project that embeds neither `filament_ids` nor a loaded
 filament profile keeps the key absent, and the full-config export serializes

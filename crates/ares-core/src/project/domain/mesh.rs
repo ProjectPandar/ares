@@ -62,10 +62,6 @@ impl ProjectMesh {
         Arc::make_mut(&mut self.geometry).set_raw_vertices(vertices);
     }
 
-    pub(crate) fn set_stats_volume(&mut self, volume: f32) {
-        self.stats_volume = Some(volume);
-    }
-
     pub(crate) fn set_pre_center_hull(&mut self, vertices: Vec<[f32; 3]>, shift: [f32; 3]) {
         Arc::make_mut(&mut self.geometry).set_pre_center_hull(vertices, shift);
     }
