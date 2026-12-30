@@ -85,7 +85,7 @@ export async function importStepFile(file: { name: string; bytes: Uint8Array }, 
     const plater = candidate;
     useApp.setState({
       file: { kind: "step", name: file.name, bytes: file.bytes, options },
-      scene: { ...scene, format: "step", settings: scene.settings ?? null },
+      scene: { ...scene, format: "step", settings: null },
       sessionSettings: scene.settings ?? null,
       plater,
       currentPlate: 0,
