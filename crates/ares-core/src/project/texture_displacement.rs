@@ -52,33 +52,7 @@ impl TextureDisplacement {
         }
         for object in objects.iter_mut() {
             for volume in object.volumes.iter_mut() {
-                let Some(json_path) = volume.take_texture_displacement_path() else {
-                    continue;
-                };
-                let json_bytes = files.get(&json_path).ok_or_else(|| {
-                    invalid(format!("Missing texture displacement data: {json_path}"))
-                })?;
-                let json: Value = serde_json::from_slice(json_bytes).map_err(|_| {
-                    invalid(format!("Malformed texture displacement data: {json_path}"))
-                })?;
-                let layers = validate_layers(&json, &json_path)?;
-                let mut images = Vec::with_capacity(layers.len());
-                for layer in layers {
-                    let path = layer
-                        .get("path_in_3mf")
-                        .and_then(Value::as_str)
-                        .unwrap_or("");
-                    if path.is_empty() {
-                        images.push(None);
-                    } else if let Some(bytes) = files.get(path) {
-                        images.push(Some(bytes.clone()));
-                    } else {
-                        return Err(invalid(format!(
-                            "Missing texture displacement image: {path}"
-                        )));
-                    }
-                }
-                volume.set_texture_displacement(TextureDisplacement { json, images });
+                attach_volume(volume, &files)?;
             }
         }
         Ok(())
@@ -115,6 +89,39 @@ impl TextureDisplacement {
         ));
         (json_path, members)
     }
+}
+
+fn attach_volume(
+    volume: &mut super::ProjectVolume,
+    files: &std::collections::BTreeMap<String, Vec<u8>>,
+) -> Result<(), SliceError> {
+    let Some(json_path) = volume.take_texture_displacement_path() else {
+        return Ok(());
+    };
+    let json_bytes = files
+        .get(&json_path)
+        .ok_or_else(|| invalid(format!("Missing texture displacement data: {json_path}")))?;
+    let json: Value = serde_json::from_slice(json_bytes)
+        .map_err(|_| invalid(format!("Malformed texture displacement data: {json_path}")))?;
+    let layers = validate_layers(&json, &json_path)?;
+    let mut images = Vec::with_capacity(layers.len());
+    for layer in layers {
+        let path = layer
+            .get("path_in_3mf")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        if path.is_empty() {
+            images.push(None);
+        } else if let Some(bytes) = files.get(path) {
+            images.push(Some(bytes.clone()));
+        } else {
+            return Err(invalid(format!(
+                "Missing texture displacement image: {path}"
+            )));
+        }
+    }
+    volume.set_texture_displacement(TextureDisplacement { json, images });
+    Ok(())
 }
 
 fn validate_layers<'a>(json: &'a Value, json_path: &str) -> Result<&'a [Value], SliceError> {

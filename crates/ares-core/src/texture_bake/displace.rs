@@ -45,6 +45,10 @@ fn norm_v3f(v: Vec3f) -> f32 {
 }
 
 /// `apply_displacement` (`TextureBakeDisplace.cpp:20-292`).
+#[expect(
+    clippy::excessive_nesting,
+    reason = "port of the nested falloff grid and Jacobi loops in TextureBakeDisplace.cpp"
+)]
 pub fn apply_displacement(
     geometry: &TriSoup,
     sample: impl Fn(Vec3f, Vec3f, Vec3f) -> f32,
@@ -311,10 +315,9 @@ pub fn apply_displacement(
     }
     let mut grey = vec![0.0f64; unique_count];
     let mut representative = vec![-1i32; unique_count];
-    for i in 0..count {
-        let vid = vertex_id[i] as usize;
-        if representative[vid] < 0 {
-            representative[vid] = i as i32;
+    for (i, &vid) in vertex_id.iter().enumerate() {
+        if representative[vid as usize] < 0 {
+            representative[vid as usize] = i as i32;
         }
     }
     for vid in 0..unique_count {

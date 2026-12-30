@@ -56,7 +56,7 @@ pub fn to_soup(its: &IndexedTriangleSet, face_excluded: &[u8]) -> TriSoup {
 #[must_use]
 pub fn to_indexed_triangle_set(
     soup: &TriSoup,
-    mut face_color: Option<&mut Vec<i32>>,
+    face_color: Option<&mut Vec<i32>>,
 ) -> IndexedTriangleSet {
     let n = soup.pos.len();
     let mut out = IndexedTriangleSet {
@@ -95,7 +95,7 @@ pub fn to_indexed_triangle_set(
             kept_color.push(color);
         }
     }
-    if track_color && let Some(colors) = face_color.as_deref_mut() {
+    if track_color && let Some(colors) = face_color {
         *colors = kept_color;
     }
     out
