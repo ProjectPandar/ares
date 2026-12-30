@@ -76,7 +76,7 @@ mod vector_resize;
 pub(crate) use bed_temperature::first_layer_bed_temperature_key_for;
 pub(crate) use config_types::{
     canonical_point, canonical_point_group, canonical_scalar_point, format_number,
-    format_number_precision,
+    format_number_precision, nonfinite_number,
 };
 pub(crate) use validation::slot_is_mixed;
 mod arc_fitting;
@@ -89,11 +89,11 @@ pub use decode::{
 };
 use defaults::*;
 pub use encode::{encode_config_value, encode_config_value_by_key};
+pub use extruder_count::{effective_physical_extruder_map, has_multi_nozzle_extruder};
 pub use model_config_deserialize::wire::{
     decode_float_or_percent_vector, decode_numeric_vector, decode_string_vector,
 };
 
-pub use extruder_count::{effective_physical_extruder_map, has_multi_nozzle_extruder};
 pub(crate) use infill::ExtraSolidInfills;
 pub(crate) use legacy::handle_legacy;
 pub use legacy::{cli_scalar_uses_legacy, normalize_cli_scalar_operand};

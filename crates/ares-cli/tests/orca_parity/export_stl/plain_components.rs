@@ -1,4 +1,5 @@
-use std::{fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{fs, path::Path};
 
 use super::default_placement::{inventory, report};
 use crate::runner::repo_root;
@@ -54,7 +55,6 @@ fn compare_route(native_bin: &Path, root: &Path, fixture: &Path, plural: bool, a
         let mut command = Command::new(bin);
         command
             .current_dir(&cwd)
-            .env("TMPDIR", &temp)
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
             .args(["--outputdir", "out"])

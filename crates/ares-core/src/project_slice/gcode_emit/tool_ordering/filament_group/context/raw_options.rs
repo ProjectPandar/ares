@@ -13,7 +13,6 @@ pub(in crate::project_slice::gcode_emit::tool_ordering::recommend::filament_grou
         .map_err(SliceError::InvalidInput)?;
     for key in [
         "enable_filament_dynamic_map",
-        "has_filament_switcher",
         "filament_is_mixed",
         "extruder_max_nozzle_count",
         "extruder_nozzle_stats",

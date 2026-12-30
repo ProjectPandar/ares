@@ -3,10 +3,11 @@
 //! (`254` / `-2`) across direct CLI actions (`OrcaSlicer.cpp:1453-1467,1762-1766,4938-4960`).
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
+use std::process::Output;
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::{Command, Output},
 };
 
 use crate::{OrcaRunner, artifacts, native_wall_clock::result_comparison_bytes, runner::repo_root};
@@ -22,7 +23,6 @@ fn run_side(base: &Path, side: &str, bin: &Path, args: &[&str]) -> (Output, Path
     fs::create_dir_all(cwd.join("out")).unwrap();
     let output = Command::new(bin)
         .current_dir(&cwd)
-        .env("TMPDIR", &tmp)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
         .env("ORCA_250_JOB_APPDIR", &appdir)

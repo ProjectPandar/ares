@@ -1,4 +1,5 @@
-use std::{ffi::OsString, fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{ffi::OsString, fs, path::Path};
 
 use serde_json::json;
 

@@ -1,7 +1,7 @@
+use crate::runner::native_command::Command;
 use std::{
     fs::{self, File},
     path::PathBuf,
-    process::Command,
 };
 
 use ares_core::{

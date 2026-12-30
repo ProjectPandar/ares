@@ -20,7 +20,9 @@ pub(super) fn packed_size(item: &ArrangePolygon, inflation: Coord, rotation: f64
     let mut outline = outline.unwrap_or_else(|| item.poly.contour().clone());
     let (sin, cos) = rotation.sin_cos();
     outline.rotate(cos, sin);
-    let bounds = BoundingBox::from_polygon(&outline).expect("an item outline");
+    let Some(bounds) = BoundingBox::from_polygon(&outline) else {
+        return [0, 0];
+    };
     [
         bounds.max().x() - bounds.min().x(),
         bounds.max().y() - bounds.min().y(),

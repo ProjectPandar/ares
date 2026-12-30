@@ -5,11 +5,11 @@
 //! and reuse index 0 via `get_at`.
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
 use std::{
     fs,
     io::{Cursor, Read, Write},
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use ares_core::{ArrangeScope, Clipboard, ConfigOverrides, PlaterSession};

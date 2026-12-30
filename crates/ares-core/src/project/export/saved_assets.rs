@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::super::{
-    PackagePath, ProjectArchive, cut_information,
+    ArchiveLimits, PackagePath, ProjectArchive, cut_information,
     relationships::{
         COVER_THUMBNAIL_MIDDLE_RELATIONSHIP_TYPE, COVER_THUMBNAIL_SMALL_RELATIONSHIP_TYPE,
         Relationships,
@@ -89,7 +89,7 @@ pub(super) fn cover_targets(
     archive: &mut ProjectArchive<'_>,
 ) -> Result<[Option<String>; 2], SliceError> {
     // bbs_3mf.cpp:5163–5166,1969–1970: copy cover relationship targets into model metadata.
-    let root = archive.read(&PackagePath::entry(b"_rels/.rels")?)?;
+    let root = archive.read_relationship(&PackagePath::entry(b"_rels/.rels"))?;
     let rels: Relationships = deserialize_xml(&root, XmlRole::Relationships)?;
     Ok([
         COVER_THUMBNAIL_MIDDLE_RELATIONSHIP_TYPE,
@@ -132,12 +132,20 @@ pub(super) fn load(
     let mut auxiliary = Vec::new();
     let mut group_order = [None; 3];
     for path in additional {
-        let name = archive.entry_name(&path)?;
+        let index = archive.entry_index(&path);
+        // Native normalizes backslashes before archive member dispatch
+        // (`bbs_3mf.cpp:1681-1683,2002-2004`); a raw backslash name is not a preview member.
+        if archive.raw_entry_name(index).contains('\\') {
+            continue;
+        }
+        let name = path.as_str();
         if owners
             .iter()
             .any(|(_, paths)| paths.iter().flatten().any(|expected| *expected == name))
         {
-            images.insert(name, read_nonempty(archive, &path)?);
+            if let Some(bytes) = asset_bytes(archive, &path) {
+                images.insert(name.to_owned(), bytes);
+            }
         } else if preview_index(&name.replace("_small.png", ".png")).is_some() {
             // Extracted but never read back (bbs_3mf.cpp:2124–2127,2452–2462): images without a
             // plate record, and small images, which the export makes from the primary
@@ -145,22 +153,28 @@ pub(super) fn load(
         } else if name.eq_ignore_ascii_case("Metadata/custom_gcode_per_layer.xml") {
             // Regenerated from loaded/modified plate custom G-codes on export
             // (`bbs_3mf.cpp:9079-9132`).
-        } else if is_regenerated_metadata(&name) {
+        } else if is_regenerated_metadata(name) {
             // Already loaded case-insensitively (`bbs_3mf.cpp:2015-2027`);
             // regenerated canonically on export (`:6687-6718`).
-        } else if crate::project::load::is_member(&name) {
+        } else if crate::project::load::is_member(name) {
             // Parsed into `ProjectDocuments::project_presets` and rewritten
             // through `save_to_json` (`bbs_3mf.cpp:2824-2918,8208-8245`);
             // invalid, empty and nameless members are skipped like Native.
         } else if name.eq_ignore_ascii_case(cut_information::PATH) {
             // Regenerated from loaded cut identity/connectors on export
             // (`bbs_3mf.cpp:7883-7944`).
-        } else if let Some(group) = auxiliary_group(&name) {
+        } else if let Some(group) = auxiliary_group(name) {
             // bbs_3mf.cpp:9136–9189 walks directories breadth first. These picture
             // paths have equal depth; first appearance orders sibling directories.
-            let first = *group_order[group].get_or_insert_with(|| archive.entry_index(&path));
-            auxiliary.push((first, (name, read_nonempty(archive, &path)?)));
-        } else if is_unported_extracted_member(&name) {
+            // Temporary extraction uses the raw name and needs the literal prefix
+            // (`:2936-2940`); a renamed spelling is parsed but produces no file.
+            if archive.raw_entry_name(index).contains("Auxiliaries/")
+                && let Some(bytes) = asset_bytes(archive, &path)
+            {
+                let first = *group_order[group].get_or_insert(index);
+                auxiliary.push((first, (name.to_owned(), bytes)));
+            }
+        } else if is_unported_extracted_member(name) {
             return Err(unsupported());
         } else {
             // Unknown / unsupported archive members are skipped on load
@@ -186,15 +200,9 @@ pub(super) fn load(
     })
 }
 
-fn read_nonempty(
-    archive: &mut ProjectArchive<'_>,
-    path: &PackagePath,
-) -> Result<Vec<u8>, SliceError> {
-    let bytes = archive.read(path)?;
-    if bytes.is_empty() {
-        return Err(deferred("empty saved image"));
-    }
-    Ok(bytes)
+fn asset_bytes(archive: &mut ProjectArchive<'_>, path: &PackagePath) -> Option<Vec<u8>> {
+    let bytes = archive.read_asset(path).ok()?;
+    (!bytes.is_empty()).then_some(bytes)
 }
 
 fn auxiliary_group(name: &str) -> Option<usize> {
@@ -208,12 +216,7 @@ fn auxiliary_group(name: &str) -> Option<usize> {
         {
             Some(0)
         }
-        "Model Pictures" | "Profile Pictures"
-            if !file.contains('/')
-                && file
-                    .strip_suffix(".webp")
-                    .is_some_and(|stem| !stem.is_empty()) =>
-        {
+        "Model Pictures" | "Profile Pictures" if !file.is_empty() && !file.contains('/') => {
             Some(if group == "Model Pictures" { 1 } else { 2 })
         }
         _ => None,
@@ -239,4 +242,26 @@ fn is_unported_extracted_member(name: &str) -> bool {
             && (lower.ends_with(".gcode")
                 || lower.ends_with(".gcode.md5")
                 || lower.ends_with(".json")))
+}
+
+pub(crate) fn is_auxiliary_member(name: &str) -> bool {
+    name.starts_with("Auxiliaries/")
+}
+
+pub(crate) fn archive_auxiliaries(input: &[u8]) -> Result<Vec<(String, Vec<u8>)>, SliceError> {
+    let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
+    let mut paths: Vec<_> = archive.paths().cloned().collect();
+    paths.sort_unstable_by_key(|path| archive.entry_index(path));
+    let mut auxiliary = Vec::new();
+    for path in paths {
+        let index = archive.entry_index(&path);
+        let name = archive.raw_entry_name(index);
+        if !is_auxiliary_member(&name) {
+            continue;
+        }
+        if let Some(bytes) = asset_bytes(&mut archive, &path) {
+            auxiliary.push((name, bytes));
+        }
+    }
+    Ok(auxiliary)
 }

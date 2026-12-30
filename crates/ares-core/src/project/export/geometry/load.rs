@@ -4,6 +4,7 @@ use super::*;
 
 mod build;
 mod cli_input;
+mod mesh;
 pub(super) use build::FinishPlainLoad;
 pub(super) use build::finish_plain_load;
 pub(crate) use build::plain_loaded_object;
@@ -33,6 +34,7 @@ pub(crate) fn load_with_presets(
             mesh_resources: None,
             plates: Vec::new(),
             project_presets: Vec::new(),
+            writer_members: super::plain_labels::PlainWriterMembers::default(),
         });
     }
     if filename.to_ascii_lowercase().ends_with(".obj") {
@@ -99,9 +101,6 @@ pub(super) fn composed_settings(
 
 fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
     let loaded = crate::stl::load(input)?;
-    if loaded.has_non_finite_vertex() {
-        return Err(SliceError::NonFiniteStlGeometry);
-    }
     let mut mesh = Mesh {
         name: filename.to_owned(),
         vertices: loaded.vertices,
@@ -147,11 +146,11 @@ pub(crate) fn prepare_plain(
 ) -> Result<PreparedPlain, SliceError> {
     let mut archive =
         ProjectArchive::open(input, ArchiveLimits::PROJECT).map_err(SliceError::model_read)?;
-    let has_model_settings = archive
-        .locate(&PackagePath::entry(b"Metadata/model_settings.config")?)
-        .is_some();
+    let has_model_settings = !archive
+        .matching_entries("Metadata/model_settings.config")
+        .is_empty();
     let relationships = archive
-        .read(&PackagePath::entry(b"_rels/.rels")?)
+        .read_relationship(&PackagePath::entry(b"_rels/.rels"))
         .map_err(SliceError::model_read)?;
     let relationships: super::super::super::relationships::Relationships =
         crate::project::xml::deserialize_xml(
@@ -194,11 +193,12 @@ pub(crate) fn prepare_plain(
     if doc.build.items.iter().any(|item| item.path.is_some()) {
         return Err(SliceError::model_read(invalid("build item path")));
     }
-    let metadata: std::collections::BTreeMap<String, String> = doc
+    let mut metadata: std::collections::BTreeMap<String, String> = doc
         .metadata
         .iter()
         .map(|entry| (entry.name.clone(), entry.value.clone()))
         .collect();
+    relationships.fill_cover_metadata(&mut metadata);
     let embedded = if let Some(bytes) = crate::project::load::read_optional(&mut archive, SETTINGS)?
     {
         // bbs_3mf.cpp:2806-2810: a failed load_from_json records the error
@@ -286,6 +286,7 @@ fn obj(
         obj_offsets: true,
         source_origins: None,
         saved_count: 0,
+        ground_from: 0,
     })
 }
 
@@ -296,7 +297,7 @@ fn amf(
     presets: &crate::LoadSettingsRequest<'_>,
     overrides: &crate::ConfigOverrides,
 ) -> Result<PlainLoad, SliceError> {
-    let (model, _) = crate::CliModel::amf(input, filename)?;
+    let (model, use_inches) = crate::CliModel::amf(input, filename)?;
     let model = cli_input(model, &options, 0);
     let project = crate::Project::from_cli_models(vec![model]);
     finish_plain_load(FinishPlainLoad {
@@ -306,12 +307,13 @@ fn amf(
         presets,
         overrides,
         embedded: None,
-        ground: true,
+        ground: !use_inches,
         published: false,
         fresh: None,
         obj_offsets: true,
         source_origins: None,
         saved_count: 0,
+        ground_from: 0,
     })
 }
 
@@ -337,6 +339,7 @@ fn drc(
         obj_offsets: true,
         source_origins: None,
         saved_count: 0,
+        ground_from: 0,
     })
 }
 
@@ -367,32 +370,6 @@ fn plain(
         obj_offsets: false,
         source_origins: None,
         saved_count: 0,
+        ground_from: 0,
     })
-}
-
-impl Mesh {
-    fn center(&mut self) -> Result<[f64; 3], SliceError> {
-        let Some(&first) = self.vertices.first() else {
-            return Err(invalid("empty mesh"));
-        };
-        if self.triangles.is_empty() {
-            return Err(invalid("empty mesh"));
-        }
-        let mut offset = [0.0; 3];
-        for (axis, offset) in offset.iter_mut().enumerate() {
-            let (min, max) = self
-                .vertices
-                .iter()
-                .fold((first[axis], first[axis]), |(min, max), p| {
-                    (min.min(p[axis]), max.max(p[axis]))
-                });
-            let center = (f64::from(min) + f64::from(max)) * 0.5;
-            let shift = center as f32;
-            for vertex in &mut self.vertices {
-                vertex[axis] -= shift;
-            }
-            *offset = center;
-        }
-        Ok(offset)
-    }
 }

@@ -21,11 +21,17 @@ fn travel_acceleration(settings: &ProjectSettings, slot: usize, first_layer: boo
         let values = &object.travel_acceleration;
         return values.0.get(slot).map_or(0.0, |_| values.get_at(slot));
     }
-    if slot >= gcode.initial_layer_travel_acceleration.0.len() {
+    if slot >= gcode.initial_layer_travel_acceleration.0.len()
+        && !gcode.initial_layer_travel_acceleration.0.is_empty()
+    {
         return 0.0;
     }
     let base = object.travel_acceleration.get_at(slot);
-    match gcode.initial_layer_travel_acceleration.get_at(slot) {
+    match crate::options::vector_at::fop_at(
+        &gcode.initial_layer_travel_acceleration,
+        slot,
+        "initial_layer_travel_acceleration",
+    ) {
         FloatOrPercent::Float(value) => value,
         FloatOrPercent::Percent(value) => base * value.0 / 100.0,
     }

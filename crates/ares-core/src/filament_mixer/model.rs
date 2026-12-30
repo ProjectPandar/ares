@@ -1,5 +1,8 @@
 //! `filament_mixer::lerp` (`FilamentMixerModel.hpp:732-804`), a degree-4 polynomial over both colours and the
-//! ratio, with the header's tables in `data/poly_coefficients.txt`.
+//! ratio, with the header's tables in `data/poly_coefficients.txt.deflate`.
+//! Source OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19:
+//! src/libslic3r/FilamentMixerModel.hpp:55-730; inflated text SHA-256
+//! 706c1232744464b429beffeb9278ef4df515935de9ad18424947c7b674aefce9.
 
 use std::sync::LazyLock;
 
@@ -10,7 +13,14 @@ struct Model {
 }
 
 static MODEL: LazyLock<Model> = LazyLock::new(|| {
-    let mut rows = include_str!("data/poly_coefficients.txt")
+    let coefficients = String::from_utf8(
+        miniz_oxide::inflate::decompress_to_vec(include_bytes!(
+            "data/poly_coefficients.txt.deflate"
+        ))
+        .expect("bundled poly coefficient deflate stream is valid"),
+    )
+    .expect("bundled poly coefficients are UTF-8");
+    let mut rows = coefficients
         .lines()
         .filter(|line| !line.starts_with('#'))
         .map(|line| line.split_ascii_whitespace().collect::<Vec<_>>());

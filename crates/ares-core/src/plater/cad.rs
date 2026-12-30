@@ -7,6 +7,11 @@ impl PlaterSession {
     pub(super) fn load_detected(input: Vec<u8>) -> Result<Self, SliceError> {
         match InputFormat::detect(&input) {
             InputFormat::Step => Self::load_step(&input, "input.step", CadImportOptions::default()),
+            crate::InputFormat::ThreeMf => {
+                let auxiliary = crate::project::export::archive_auxiliaries(&input)?;
+                let project = crate::load_project(&input)?;
+                Ok(Self::with_project(input, project).with_auxiliary(auxiliary))
+            }
             _ => {
                 let mut project = crate::load_project(&input)?;
                 project.ensure_window_on_bed(true);
@@ -82,7 +87,7 @@ impl PlaterSession {
         request: impl ProfileRequest<'a>,
     ) -> Result<Self, SliceError> {
         let project = crate::profiles::with_edited_profile_source(
-            crate::project_slice::ProjectInput::Model(&model),
+            crate::project_slice::ProjectInput::Model(&model, 1),
             (request.request(), request.composition()),
             &super::NO_EDITS,
             |source| crate::project_slice::load_and_place(&source, source.profile.unwrap()),

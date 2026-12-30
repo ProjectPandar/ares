@@ -219,6 +219,7 @@ pub(super) async fn export_stl(
     let context = crate::progress_pipe::with_callback(
         stl_context(arrange, slice_options, &gate, custom_gcodes)
             .with_enable_timelapse(enable_timelapse)
+            .with_cli_repetitions(slice_options.cli_repetitions)
             .with_cli_slicedata_fallback(&log_slicedata)
             .with_validation_warning(&mut log_warning)
             .with_orientation_diagnostic(&crate::orientation::print),

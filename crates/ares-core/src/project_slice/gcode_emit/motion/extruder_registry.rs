@@ -23,6 +23,10 @@ struct SharedAxis {
     retracted_flag: bool,
 }
 
+fn physical_slot(physical: usize, count: usize) -> usize {
+    if physical < count { physical } else { 0 }
+}
+
 impl From<&ExtruderState> for SharedAxis {
     fn from(active: &ExtruderState) -> Self {
         Self {
@@ -174,14 +178,16 @@ impl ExtruderRegistry {
     ) {
         let old = self.active_physical();
         for &id in &self.ids {
-            if let Some(nozzle) = group.nozzle_for_filament(id, layer_id) {
-                self.physical[id] = nozzle.extruder;
-            }
+            self.physical[id] = group
+                .nozzle_for_filament(id, layer_id)
+                .map_or(0, |nozzle| nozzle.extruder);
         }
         let new = self.active_physical();
         if sharing && new != old {
-            self.shared[old] = SharedAxis::from(&*active);
-            let axis = self.shared[new];
+            let old_slot = physical_slot(old, self.shared.len());
+            let new_slot = physical_slot(new, self.shared.len());
+            self.shared[old_slot] = SharedAxis::from(&*active);
+            let axis = self.shared[new_slot];
             active.e_position = axis.position;
             active.retracted_amount = axis.retracted;
             active.retracted = axis.retracted_flag;
@@ -237,7 +243,7 @@ impl ExtruderRegistry {
         if physical == self.active_physical() {
             active.retracted_amount
         } else {
-            self.shared[physical].retracted
+            self.shared[physical_slot(physical, self.shared.len())].retracted
         }
     }
 
@@ -292,17 +298,18 @@ impl ExtruderRegistry {
         active: &mut ExtruderState,
         sharing: bool,
     ) {
-        self.loaded[self.physical[id]] = Some(id);
+        self.loaded[physical_slot(self.physical[id], self.shared.len())] = Some(id);
         if id == self.active_id {
             return;
         }
         self.private[self.active_id] = self.read(self.active_id, active, sharing);
         if sharing {
-            self.shared[self.physical[self.active_id]] = SharedAxis::from(&*active);
+            let active_slot = physical_slot(self.physical[self.active_id], self.shared.len());
+            self.shared[active_slot] = SharedAxis::from(&*active);
         }
         let next = self.private[id];
         let axis = if sharing {
-            self.shared[self.physical[id]]
+            self.shared[physical_slot(self.physical[id], self.shared.len())]
         } else {
             SharedAxis {
                 position: next.position,

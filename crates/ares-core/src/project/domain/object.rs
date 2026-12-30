@@ -104,6 +104,15 @@ impl ProjectObject {
         let mut clone = self.clone();
         clone.instances.clear();
         clone.import_instances.clear();
+        // Model.cpp:649-655 (Model::add_object(const ModelObject&)).
+        if clone
+            .region_overrides
+            .extruder
+            .as_ref()
+            .is_none_or(|extruder| extruder.0 == 0)
+        {
+            clone.region_overrides.extruder = Some(crate::OrcaInt(1));
+        }
         clone
     }
 

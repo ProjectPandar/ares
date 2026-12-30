@@ -24,6 +24,7 @@ pub(super) struct LineMotion {
 }
 
 pub(super) fn set_fan_line(
+    flavor: GCodeFlavor,
     percent: i16,
     gcode_comments: bool,
     part_cooling_fan_min_pwm: i32,
@@ -31,21 +32,12 @@ pub(super) fn set_fan_line(
     // `GCodeWriter::set_fan` (GCodeWriter.cpp:1114) terminates the command
     // with a newline; a buffered kickstart line then flushes as `raw + "\n"`
     // leaving a blank line after the command, matching upstream.
-    let mut percent = percent;
-    if percent > 0 && part_cooling_fan_min_pwm > 0 && i32::from(percent) < part_cooling_fan_min_pwm
-    {
-        percent = part_cooling_fan_min_pwm.min(i32::from(i16::MAX)) as i16;
-    }
-    let comment = match (gcode_comments, percent == 0) {
-        (true, true) => " ; disable fan",
-        (true, false) => " ; enable fan",
-        (false, _) => "",
-    };
-    format!("M106 S{}{comment}\n", fan_pwm(percent))
-}
-
-pub(super) fn fan_pwm(percent: i16) -> u32 {
-    (255.5 * f32::from(percent) / 100.0) as u32
+    super::super::fan::command(
+        flavor,
+        percent.max(0) as u32,
+        gcode_comments,
+        part_cooling_fan_min_pwm.max(0) as u32,
+    )
 }
 
 pub(super) fn read_fan_speed(code: &str, flavor: GCodeFlavor) -> i16 {

@@ -56,14 +56,18 @@ fn cli_export_stl_plain_3mf_all_single_object_routes_match_native() {
                 runner.bin(),
                 &runner.work_dir().join(format!("{fixture}-{route}")),
                 &fixtures.join(fixture),
-                *plural,
-                args,
+                (*plural, args, None),
             );
         }
     }
 }
 
-fn compare_route(native_bin: &Path, root: &Path, fixture: &Path, plural: bool, args: &[&str]) {
+fn compare_route(
+    native_bin: &Path,
+    root: &Path,
+    fixture: &Path,
+    (plural, args, presets): (bool, &[&str], Option<(&str, &str)>),
+) {
     let label = root.file_name().unwrap().to_string_lossy();
     fs::create_dir_all(root).unwrap();
     fs::copy(fixture, root.join("input.3mf")).unwrap();
@@ -80,6 +84,9 @@ fn compare_route(native_bin: &Path, root: &Path, fixture: &Path, plural: bool, a
             .env_remove("WAYLAND_DISPLAY")
             .args(["--outputdir", "out"])
             .args(args);
+        if let Some((settings, filament)) = presets {
+            command.args(["--load-settings", settings, "--load-filaments", filament]);
+        }
         if plural {
             command.args(["--export-stls", "out/meshes"]);
         } else {
@@ -163,4 +170,38 @@ fn normalize_log(cwd: &Path, log: &str) -> String {
         );
     }
     normalized
+}
+
+#[test]
+fn cli_export_stl_bbl_plain_loaded_presets_matches_native() {
+    let Some(runner) = crate::OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let fixtures = repo_root().join("tests/parity/three-mf-geometry-import");
+    let presets = repo_root().join("tests/parity/arachne");
+    let settings = format!(
+        "{};{}",
+        presets.join("machine.json").display(),
+        presets.join("process.json").display()
+    );
+    let filament = presets.join("filament.json").display().to_string();
+    for fixture in [
+        "bambu-boundary-absent.3mf",
+        "tagged-orca-absent.3mf",
+        "bambu-future-format.3mf",
+        "bambu-versioned-components.3mf",
+    ] {
+        for (route, plural, args) in [
+            ("graphics-plain", false, &[][..]),
+            ("graphics-plural", true, &[][..]),
+            ("graphics-arrange", false, &["--arrange", "1"][..]),
+        ] {
+            compare_route(
+                runner.bin(),
+                &runner.work_dir().join(format!("{fixture}-{route}")),
+                &fixtures.join(fixture),
+                (plural, args, Some((settings.as_str(), filament.as_str()))),
+            );
+        }
+    }
 }

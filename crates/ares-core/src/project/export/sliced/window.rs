@@ -79,7 +79,7 @@ pub(crate) fn export_window_sliced_3mf(
             &model.metadata,
             Vec::new(),
             previews,
-            Vec::new(),
+            &[],
             stored_members,
             None,
             None,

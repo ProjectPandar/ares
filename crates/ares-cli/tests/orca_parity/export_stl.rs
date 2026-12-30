@@ -59,6 +59,8 @@ mod plain_build_fallback;
 mod plain_components;
 #[path = "export_stl/plain_convert_unit.rs"]
 mod plain_convert_unit;
+#[path = "export_stl/plain_empty_mesh.rs"]
+mod plain_empty_mesh;
 #[path = "export_stl/plain_instances.rs"]
 mod plain_instances;
 #[path = "export_stl/plain_loader_routes.rs"]
@@ -350,7 +352,6 @@ pub(super) fn synthetic_stl() -> Vec<u8> {
     }
     model
 }
-
 pub(super) fn synthetic_3mf(dirty: bool, open: bool) -> Vec<u8> {
     let mut xml = String::from(
         r#"<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources>"#,
@@ -379,7 +380,6 @@ pub(super) fn synthetic_3mf(dirty: bool, open: bool) -> Vec<u8> {
     xml += r#"</resources><build><item objectid="1" transform="1 0 0 0 1 0 0 0 1 32 44 0"/><item objectid="2" transform="1 0 0 0 1 0 0 0 1 96 55 0"/></build></model>"#;
     model_archive(&xml)
 }
-
 fn model_archive(xml: &str) -> Vec<u8> {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     for (name, body) in [

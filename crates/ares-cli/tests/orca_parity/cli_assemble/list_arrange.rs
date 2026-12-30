@@ -3,7 +3,8 @@ use super::list_overflow::compare_failure_reports;
 use super::{
     OrcaRunner, artifacts, fixture, fs, json, normalized_gcode, presets, square_stl, success,
 };
-use std::{path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::path::Path;
 
 #[test]
 fn cli_assemble_list_fixed_single_filament() {

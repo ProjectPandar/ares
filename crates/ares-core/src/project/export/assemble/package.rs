@@ -55,7 +55,18 @@ pub(super) fn unsliced_settings(
 ) -> Result<Vec<u8>, SliceError> {
     if request.saved_project || request.mixed_saved_project {
         let mut raw = project.documents().project_settings_raw.clone();
-        crate::project::write_flush(&mut raw, project.settings(), project.settings());
+        let preparation = crate::options::flush_matrix::PreparationContext::capture(
+            &raw,
+            request.overrides,
+            project.documents().bbl_family_3mf,
+        )?;
+        crate::project::settings_export::prepare_flush(
+            project,
+            &mut raw,
+            &preparation,
+            request.overrides,
+            project.cli_filament_count(),
+        )?;
         raw.complete_filament_variant_defaults(false)?;
         project_settings::normalize_export_settings(&mut raw);
         write_project_settings_raw(&raw)
@@ -67,6 +78,7 @@ pub(super) fn unsliced_settings(
 }
 
 pub(super) fn build_objects(project: &Project) -> Result<Vec<geometry::Object>, SliceError> {
+    let assembled = project.is_cli_assembled();
     project
         .objects()
         .iter()
@@ -91,7 +103,7 @@ pub(super) fn build_objects(project: &Project) -> Result<Vec<geometry::Object>, 
             let parts = object
                 .volumes()
                 .iter()
-                .map(|volume| build_part(volume, object.name()))
+                .map(|volume| build_part(volume, object.name(), assembled))
                 .collect::<Result<Vec<_>, SliceError>>()?;
             Ok(geometry::Object {
                 name: object.name().to_owned(),
@@ -115,7 +127,11 @@ pub(super) fn build_objects(project: &Project) -> Result<Vec<geometry::Object>, 
         .collect()
 }
 
-fn build_part(volume: &ProjectVolume, fallback_name: &str) -> Result<geometry::Part, SliceError> {
+fn build_part(
+    volume: &ProjectVolume,
+    fallback_name: &str,
+    assembled: bool,
+) -> Result<geometry::Part, SliceError> {
     let mut part = geometry::model_part(volume);
     part.apply_loaded_source(&volume.source_provenance);
     part.strip_source_directory();
@@ -141,7 +157,19 @@ fn build_part(volume: &ProjectVolume, fallback_name: &str) -> Result<geometry::P
             part.source_volume = 0;
         }
     }
-    if let [Some(x), Some(y), Some(z)] = volume.source_provenance.offset {
+    if assembled {
+        if volume.volume_type() == crate::ProjectVolumeType::ModelPart {
+            part.mesh.source_offset = volume.local_mesh_center_shift();
+        }
+        for (offset, loaded) in part
+            .mesh
+            .source_offset
+            .iter_mut()
+            .zip(volume.source_provenance.offset)
+        {
+            *offset = loaded.unwrap_or(*offset);
+        }
+    } else if let [Some(x), Some(y), Some(z)] = volume.source_provenance.offset {
         part.mesh.source_offset = [x, y, z];
     } else {
         part.mesh.source_offset = volume.stl_source_offset().map(f64::from);
@@ -243,6 +271,31 @@ pub(super) fn collect_plate_records(project: &Project) -> Vec<SavedPlate> {
         records.push(SavedPlate::from_metadata(instances, &[]));
     }
     records
+}
+
+pub(super) fn saved_plates_for_unsliced(
+    project: &Project,
+    plate_records: Vec<SavedPlate>,
+    overrides: &crate::ConfigOverrides,
+) -> Vec<SavedPlate> {
+    let effective = super::super::EffectivePlate::for_project(project, overrides);
+    plate_records
+        .into_iter()
+        .enumerate()
+        .map(|(index, mut plate)| {
+            if let Some(effective) = effective.get(index) {
+                plate.bed_type.clone_from(&effective.bed_type);
+                if plate.name.is_empty() {
+                    plate.name.clone_from(&effective.name);
+                }
+                plate.locked = effective.locked;
+                plate.maps.clone_from(&effective.maps);
+                plate.options.clone_from(&effective.options);
+                plate.map_mode = effective.map_mode;
+            }
+            plate
+        })
+        .collect()
 }
 
 pub(super) fn arrange_project(

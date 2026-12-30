@@ -27,14 +27,9 @@ pub(super) enum ParsedPreset {
 }
 
 /// The document and whether the file names its type.
-/// `OrcaSlicer.cpp:2228` checks `from` before reading `name`.
-/// Parses metadata from the fields left after the `Config.cpp:939-1058`
-/// post-stop pass. An untyped preset missing `name` reaches the caller's
-/// `Preset type could not be resolved` check before any name error.
-pub(super) fn parse_fields(
-    fields: serde_json::Value,
-    allow_missing_name: bool,
-) -> serde_json::Result<ParsedPreset> {
+/// The document and whether the file names its type.
+/// `OrcaSlicer.cpp:2205-2275` reads a missing `name` as an empty string.
+pub(super) fn parse_fields(fields: serde_json::Value) -> serde_json::Result<ParsedPreset> {
     let serde_json::Value::Object(fields) = fields else {
         return Ok(ParsedPreset::UnsupportedFrom(Some(String::new())));
     };
@@ -63,10 +58,9 @@ pub(super) fn parse_fields(
     match canonical.get("name") {
         Some(serde_json::Value::String(_)) => {}
         Some(_) => return Ok(ParsedPreset::InvalidName),
-        None if allow_missing_name => {
+        None => {
             canonical.insert("name".to_owned(), serde_json::Value::String(String::new()));
         }
-        None => {}
     }
     let typed = canonical.contains_key("type");
     let document =

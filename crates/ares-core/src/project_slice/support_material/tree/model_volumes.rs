@@ -144,6 +144,9 @@ impl<'a> TreeModelVolumes<'a> {
     ) -> Result<&[Polygon], ClipperError> {
         let radius = self.radii.ceil(radius, minimum_xy);
         if self.collision_cache.area(radius, layer).is_none() {
+            if self.precalculated {
+                self.report(TreeSupportDiagnostic::NotPrecalculatedCollision);
+            }
             self.calculate_collision(radius, layer)?;
         }
         Ok(self

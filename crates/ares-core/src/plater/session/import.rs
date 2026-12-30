@@ -53,8 +53,9 @@ impl PlaterSession {
         Ok(session)
     }
 
-    fn hold_import(imported: ThreeMfImport, input: SessionInput) -> Self {
-        let mut session = Self::from_source(input, imported.model);
+    fn hold_import(mut imported: ThreeMfImport, input: SessionInput) -> Self {
+        let auxiliary = std::mem::take(&mut imported.auxiliary);
+        let mut session = Self::from_source(input, imported.model).with_auxiliary(auxiliary);
         session.import_info = Some(imported.info);
         session.apply_on_project_load();
         // `PartPlateList::load_from_3mf_structure` -> `reload_all_objects` (`PartPlate.cpp:7490-7537,8690`).

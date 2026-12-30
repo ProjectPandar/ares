@@ -297,7 +297,7 @@ pub(super) fn load_models(
             models.as_slice(),
             [ares_core::CliModel::Obj(..)
                 | ares_core::CliModel::Drc(..)
-                | ares_core::CliModel::Amf(..)
+                | ares_core::CliModel::Amf { .. }
                 | ares_core::CliModel::Plain(..)
                 | ares_core::CliModel::Prepared(..)]
         ),

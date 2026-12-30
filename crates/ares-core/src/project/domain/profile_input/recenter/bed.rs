@@ -46,6 +46,7 @@ impl Project {
             return Ok(self);
         }
         self.cli_clearance_changed = bed.clearance_changed(&self);
+        self.capture_wipe_tower_lengths();
         self = bed.recenter(self, plate, enable_timelapse)?;
         Ok(self)
     }

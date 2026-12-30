@@ -96,17 +96,18 @@ pub(in crate::project_slice::gcode_emit) fn build(
     } else {
         Vec::new()
     };
-    let (mut tool_ordering, scoped_orderings) = super::super::tool_ordering::build_recommended(
-        &mut original
-            .predecessor
-            .predecessor
-            .predecessor
-            .predecessor
-            .predecessor,
-        objects,
-        support,
-        (&belt_brim, &instances),
-    )?;
+    let (mut tool_ordering, scoped_orderings, needs_sequential_listing) =
+        super::super::tool_ordering::build_recommended(
+            &mut original
+                .predecessor
+                .predecessor
+                .predecessor
+                .predecessor
+                .predecessor,
+            objects,
+            support,
+            (&belt_brim, &instances),
+        )?;
     let belt_purge = tool_ordering.plan_belt_purge(original, objects, support)?;
     let traversal = &original
         .predecessor
@@ -260,6 +261,29 @@ pub(in crate::project_slice::gcode_emit) fn build(
         tower.validate_compacted_clearance(traversal)?;
     }
     let sequential = settings.process.print.print_sequence == crate::ProcessPrintSequence::ByObject;
+    let scoped_orderings = if needs_sequential_listing {
+        super::super::tool_ordering::process_sequential_grouping(
+            &mut original
+                .predecessor
+                .predecessor
+                .predecessor
+                .predecessor
+                .predecessor,
+            objects,
+            support,
+            (&belt_brim, &instances),
+            &mut tool_ordering,
+        )?
+    } else {
+        scoped_orderings
+    };
+    let traversal = &original
+        .predecessor
+        .predecessor
+        .predecessor
+        .predecessor
+        .predecessor
+        .predecessor;
     let cached = !scoped_orderings.is_empty();
     let scoped_orderings = if sequential && !cached {
         super::super::tool_ordering::build_sequential(

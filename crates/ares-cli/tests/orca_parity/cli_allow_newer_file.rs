@@ -4,11 +4,11 @@
 #[path = "cli_allow_newer_file/positional.rs"]
 mod positional;
 
+use crate::runner::native_command::Command;
 use std::{
     fs,
     io::Cursor,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use crate::{
@@ -142,7 +142,11 @@ fn run_native(runner: &OrcaRunner, project: &Path, output: &Path, allow: bool) -
         args.push("--allow-newer-file=1");
     }
     args.push(project.to_str().unwrap());
-    let process = Command::new(runner.bin()).args(args).output().unwrap();
+    let process = Command::new(runner.bin())
+        .current_dir(output)
+        .args(args)
+        .output()
+        .unwrap();
     read_output(
         process.status.code(),
         process.stdout,

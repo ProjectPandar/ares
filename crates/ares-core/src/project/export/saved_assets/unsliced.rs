@@ -6,16 +6,6 @@ use crate::SliceError;
 use crate::project::export::deferred;
 use quick_xml::{Reader, events::Event};
 
-// Unsliced CLI export reuses loaded plate previews (OrcaSlicer.cpp:7877-7915,
-// :8081, :8383-8405): admit them and the inert cut record through the shared
-// saved-assets loader. The small companion is regenerated from the primary
-// and plate_1.json is slice-result metadata the unsliced writer omits.
-// Members the unsliced writer never produces are dropped instead of
-// refused: unknown members the importer skips (`bbs_3mf.cpp:2133`) and
-// the stale sliced-package members only a sliced export writes
-// (`saved_assets::is_saved_sliced_member`). Recognized auxiliary members
-// reach the shared loader, which validates their paths and source order;
-// upstream re-emits them from the extracted directory (`bbs_3mf.cpp:9136-9193`).
 pub(in crate::project::export) fn unsliced_admitted<'a>(
     additional: impl Iterator<Item = &'a PackagePath>,
 ) -> Result<Vec<PackagePath>, SliceError> {
@@ -71,7 +61,7 @@ pub(in crate::project::export) fn drop_unreachable_splits(
         let name = path.as_str();
         let explained = name.starts_with("3D/Objects/")
             && name.ends_with(".model")
-            && has_no_mesh(&archive.read(&path)?)
+            && has_no_mesh(&archive.read_member(&path)?)
             && explains(project, name);
         let unreachable = name.ends_with(".model") && !reachable.contains(name);
         if !explained && !unreachable {

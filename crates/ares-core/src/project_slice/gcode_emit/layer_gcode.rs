@@ -77,6 +77,7 @@ pub(super) fn append_before_layer_change_gcode(
             state.total_layer_count,
             state.writer_temperatures,
             state.initial_filaments.non_support(),
+            state.filament_map_layers,
         ),
     )?;
     // `ppi.update_from_gcodewriter(m_writer)` refreshes `position`/
@@ -153,6 +154,7 @@ pub(super) fn append_layer_change(
                 state.total_layer_count,
                 state.writer_temperatures,
                 state.initial_filaments.non_support(),
+                state.filament_map_layers,
             ),
         )?;
         super::motion::refresh_writer_state(&mut config, state);

@@ -43,6 +43,7 @@ pub struct ThreeMfImportInfo {
 pub struct ThreeMfImport {
     pub model: Project,
     pub info: ThreeMfImportInfo,
+    pub(crate) auxiliary: Vec<(String, Vec<u8>)>,
 }
 
 /// Import a 3MF archive using Native request bits and project or current presets.
@@ -57,6 +58,9 @@ pub async fn import_three_mf(
         ));
     }
     let mut imported = super::load::import_archive(input.as_ref(), strategy, request)?;
+    if strategy.contains(LoadStrategy::LOAD_AUXILIARY) {
+        imported.auxiliary = super::export::archive_auxiliaries(input.as_ref())?;
+    }
     if request.placement == crate::Placement::Center {
         crate::project_slice::center_profile_project(&mut imported.model);
     }

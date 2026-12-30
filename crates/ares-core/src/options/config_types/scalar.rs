@@ -318,7 +318,28 @@ pub(crate) fn format_number(value: f64) -> String {
     format_number_precision(value, 6)
 }
 
+pub(crate) fn nonfinite_number(value: f64) -> Option<&'static str> {
+    if value.is_nan() {
+        return Some(if value.is_sign_negative() {
+            "-nan"
+        } else {
+            "nan"
+        });
+    }
+    if value.is_infinite() {
+        return Some(if value.is_sign_negative() {
+            "-inf"
+        } else {
+            "inf"
+        });
+    }
+    None
+}
+
 pub(crate) fn format_number_precision(value: f64, digits: usize) -> String {
+    if let Some(text) = nonfinite_number(value) {
+        return text.to_owned();
+    }
     if value == 0.0 {
         return if value.is_sign_negative() {
             "-0".to_owned()
