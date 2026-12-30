@@ -196,8 +196,7 @@ impl<'a> CliUnsliced3mf<'a> {
             presets,
             refresh,
             catalog,
-            flags,
-            &mut diagnostics,
+            (flags.0, flags.1, flags.2, flags.3, &mut diagnostics),
         )
     }
 
@@ -206,13 +205,13 @@ impl<'a> CliUnsliced3mf<'a> {
         (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
         refresh: Option<&NativeRefreshPresets>,
         catalog: Option<&PresetCatalogHandle>,
-        (uptodate, skip_modified_gcodes, orient, arrange): (
+        (uptodate, skip_modified_gcodes, orient, arrange, diagnostics): (
             bool,
             bool,
             Option<crate::OrientationDiagnostic<'_>>,
             orient::ArrangeFlags,
+            &mut Vec<crate::SavedProjectDiagnostic>,
         ),
-        diagnostics: &mut Vec<crate::SavedProjectDiagnostic>,
     ) -> Result<Vec<u8>, SliceError> {
         let catalog = catalog.filter(|_| {
             refresh.is_none() && presets.settings.is_empty() && presets.filaments.is_empty()
@@ -257,9 +256,8 @@ impl<'a> CliUnsliced3mf<'a> {
                 return self.finish_single_saved(
                     (archive, project, is_bbl_family),
                     &preparation,
-                    (overrides, loaded_filament_count),
+                    (overrides, loaded_filament_count, diagnostics),
                     (orient, arrange, recoloured, regenerate_thumbnails),
-                    diagnostics,
                 );
             }
             // OrcaSlicer.cpp:1767-1896,3167-3200: a leading saved 3MF supplies
@@ -351,14 +349,17 @@ impl<'a> CliUnsliced3mf<'a> {
         &self,
         (archive, mut project, is_bbl_family): (ProjectArchive<'a>, crate::Project, bool),
         preparation: &crate::options::flush_matrix::PreparationContext,
-        (overrides, loaded_filament_count): (&ConfigOverrides, usize),
+        (overrides, loaded_filament_count, diagnostics): (
+            &ConfigOverrides,
+            usize,
+            &mut Vec<crate::SavedProjectDiagnostic>,
+        ),
         (orient, arrange, recoloured, regenerate_thumbnails): (
             Option<crate::OrientationDiagnostic<'_>>,
             orient::ArrangeFlags,
             bool,
             bool,
         ),
-        diagnostics: &mut Vec<crate::SavedProjectDiagnostic>,
     ) -> Result<Vec<u8>, SliceError> {
         if !is_bbl_family {
             // OrcaSlicer.cpp:1978 grounds non-BBL 3MF objects onto the bed at load.

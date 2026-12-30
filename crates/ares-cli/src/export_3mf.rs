@@ -320,8 +320,8 @@ pub(super) async fn run_direct(
                     args.arrange.allow_multicolor_oneplate,
                     args.arrange.align_to_y_axis,
                 ),
+                &mut events,
             ),
-            &mut events,
         );
         args.diagnostics.saved_project_diagnostics(events);
         exported

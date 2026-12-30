@@ -17,7 +17,6 @@ use super::project_preset_support::{
 
 const TWO_CATEGORIES: &str = "bbl-type1-tower/two-categories.3mf";
 const CANTILEVER: &str = "ordered-slicing-warnings/cantilever-with-gap.3mf";
-const ARD_0123_ERR: &str = "Error: loaded filament selection has 2 slots but the project embeds 1; load at most 1 files or add the filament to the project first\n";
 const ARD_0123_TRIPLE_ERR: &str = "Error: loaded filament selection has 3 slots but the project embeds 1; load at most 1 files or add the filament to the project first\n";
 
 #[test]
