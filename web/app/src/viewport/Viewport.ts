@@ -42,6 +42,8 @@ export class Viewport {
   readonly #controls: OrbitControls;
   readonly #resize: ResizeObserver;
   readonly #models = new THREE.Group();
+  readonly #wireframe = new THREE.Group();
+  readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
   #bed = new THREE.Group();
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
@@ -116,7 +118,7 @@ export class Viewport {
     key.position.set(-0.6, -1, 1.4);
     const fill = new THREE.DirectionalLight(0xffffff, 0.5);
     fill.position.set(1, 0.8, 0.6);
-    this.#scene.add(hemisphere, key, fill, this.#models, this.#bed);
+    this.#scene.add(hemisphere, key, fill, this.#models, this.#bed, this.#wireframe);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
@@ -521,6 +523,19 @@ export class Viewport {
     this.#placeGizmo();
     this.render();
   }
+
+  /** The Simplify tool's Show wireframe overlay in world coordinates. */
+  setWireframe(positions: Float32Array | null) {
+    disposeGeometries(this.#wireframe);
+    this.#wireframe.clear();
+    if (positions?.length) {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      this.#wireframe.add(new THREE.LineSegments(geometry, this.#wireframeMaterial));
+    }
+    this.render();
+  }
+
   setView(preset: ViewPreset) {
     this.#camera.up.set(0, 0, 1);
     selectView(this.#camera, this.#controls.target, preset);

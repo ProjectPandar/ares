@@ -175,6 +175,16 @@ impl ProjectMesh {
         self.own_hull = None;
     }
 
+    /// `Plater::clear_before_change_mesh`: resets support, seam, colour and fuzzy-skin painting.
+    pub(crate) fn clear_painting(&mut self) -> bool {
+        let removed = self.has_painted_facets();
+        self.supported_facets = Default::default();
+        self.seam_facets = Default::default();
+        self.mmu_segmentation_facets = Default::default();
+        self.fuzzy_skin_facets = Default::default();
+        removed
+    }
+
     pub(crate) fn has_painted_facets(&self) -> bool {
         [
             &self.supported_facets,

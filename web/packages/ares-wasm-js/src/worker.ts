@@ -48,6 +48,7 @@ import { paintStep, paintedFacets } from "./workerPaint.js";
 import { sliceStlResult } from "./workerSlice.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
 import { sceneResult } from "./workerScene.js";
+import { handlePlaterSimplify } from "./workerSimplify.js";
 import { handleSpiralVase } from "./workerSpiralVase.js";
 import { handleProjectOption } from "./workerProjectOptions.js";
 import { handleProjectSession } from "./workerProjectSession.js";
@@ -285,6 +286,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return plateTicksResult(request, sessions, catalogs);
     case "platerEdit":
       return handlePlaterEdit(request, sessions, platerClipboard);
+    case "platerApplySimplifiedMesh":
+      return handlePlaterSimplify(request, session(request.sessionId));
     case "platerFixModel":
       return [handlePlaterFixModel(request, session(request.sessionId)), []];
     case "platerObjectInfo":

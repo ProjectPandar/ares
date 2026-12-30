@@ -22,6 +22,7 @@ mod resident_project;
 mod role_times;
 mod scene;
 mod search;
+mod simplify;
 mod status;
 mod warnings;
 
@@ -58,6 +59,7 @@ pub use profiles::{
 };
 pub use scene::{SceneData, load_scene, scene_from_bytes, scene_from_bytes_named};
 pub use search::{search_settings, search_settings_text};
+pub use simplify::{SimplifiedMeshData, simplify_mesh};
 
 /// Preview facet count for a STEP CAD file (`Step::get_triangle_num`).
 #[wasm_bindgen(js_name = cadTriangleCount)]

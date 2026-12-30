@@ -25,7 +25,7 @@ import { DropItem, VolumeDropItems, useDropMenu } from "./ObjectMenuDrop";
 import { ObjectMenuSplit } from "./ObjectMenuSplit";
 import { ObjectMenuVolumes } from "./ObjectMenuVolumes";
 import { FixModelMenuItem } from "./FixModelMenu";
-
+import { SimplifyMenuItem } from "./SimplifyMenuItem";
 /** MenuFactory::append_menu_item_transform's mirror items (GUI_Factories.cpp:1353-1363). */
 const MIRROR = [
   { label: "Along X Axis", tooltip: "Mirror along the X axis" },
@@ -354,7 +354,12 @@ export function ObjectMenu({
       {parts && multiObjects.length <= 1 && (
         <ObjectMenuAlignDistribute parts={parts} slicing={busy} onClose={onClose} />
       )}
-      {singleTarget && <ObjectMenuSplit target={singleTarget} disabled={busy} onClose={onClose} />}
+      {singleTarget && (
+        <>
+          <ObjectMenuSplit target={singleTarget} disabled={busy} onClose={onClose} />
+          <SimplifyMenuItem objectId={objectId} volume={volume} disabled={busy} onClose={onClose} />
+        </>
+      )}
       <FixModelMenuItem
         objectId={objectId}
         volume={volume}

@@ -97,6 +97,9 @@ export class WorkerClient {
     if ("pictures" in request && request.pictures) {
       transfer.push(request.pictures.pixels.buffer);
     }
+    if (request.kind === "platerApplySimplifiedMesh") {
+      transfer.push(request.vertices.buffer, request.indices.buffer);
+    }
     return new Promise<T>((resolve, reject) => {
       this.#pending.set(id, { resolve: resolve as (value: unknown) => void, reject, onStatus });
       try {

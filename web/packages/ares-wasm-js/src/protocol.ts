@@ -25,6 +25,7 @@ import type { ConfigRuleWorkerRequest } from "./configRuleProtocol.js";
 import type { LayerRangeWorkerRequest } from "./layerRangesProtocol.js";
 import type { MeasureWorkerRequest } from "./measureProtocol.js";
 import type { PlaterFixModelRequest } from "./fixModelProtocol.js";
+import type { PlaterApplySimplifiedMeshRequest } from "./simplifyProtocol.js";
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
 export type { PlaterAlignEdit } from "./alignProtocol.js";
@@ -387,6 +388,7 @@ export type WorkerRequest =
   | { id: number; kind: "platerPrimitiveSizeFields"; sessionId: number; shape: PrimitiveShape }
   | SetPartTypeRequest
   | ModelFileRequest
+  | PlaterApplySimplifiedMeshRequest
   | { id: number; kind: "platerLayOnFacePlanes"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
   | BrimEarsWorkerRequest
