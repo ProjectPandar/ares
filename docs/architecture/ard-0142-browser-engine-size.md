@@ -228,21 +228,27 @@ projects plus `cube.step` through `cadTriangleCount`.
 | B | 23,496,691 | -451,133 | 1,079 / 614 / 569 / 9,270 / 1,094 | 1,362 / 678 / 622 / 10,222 / 1,253 |
 | C | 23,188,260 | -759,564 | 1,069 / 614 / 572 / 8,896 / 1,110 | 1,315 / 695 / 623 / 10,360 / 1,207 |
 
-B and C differ by 308,431 bytes, less than 0.5 MB, so **B is the chosen
-profile**. Against A's minimum, B is -2.9 % small, +4.1 % support (a repeated
-support-only 15-round run gave +3.7 %, 26 ms; median +0.3 %), -1.0 % multi,
-+2.0 % large and -0.3 % step; medians are +0.2 / -0.6 / -3.1 / +0.2 / +1.0 %.
-Every row's 15-round median is within 3 % of A; the support minimum is the one
-borderline row above, 26 ms on a 614 ms slice, while every measured G-code
-SHA-256 is identical across A, B and C. B's STEP median is 1,253 ms vs 1,241 ms
-for A (+1.0 %), inside the 5 % STEP limit.
+B and C differ by 308,431 bytes, less than 0.5 MB, so B was initially chosen.
+The review then removed the nine `opt-level = "s"` entries: of the 451,133
+bytes between A and B the compressed tables alone are about 307 KB (338 KB of
+text to 31 KB), while the `s` crates bring only about 144 KB and the support
+minimum paid 3.7-4.1 % (26 ms) for them. With 2.5 MB of headroom and TODO 741
+taking another 4.1 MB out, speed wins: `wasm-release` is now only
+`inherits = "release"` + `codegen-units = 1`, the engine is A plus the
+compressed tables, and no `s` package override remains. The measured rows
+above stay as the comparison basis. Every measured G-code SHA-256 is identical
+across A, B, C and the final table-only build, and B's STEP median 1,253 ms vs
+1,241 ms for A (+1.0 %) is inside the 5 % limit.
 
 The earlier profile variants measured on `fbd2780b63` are retained in the
 review history: true thin LTO on one unit was 27,898,209 bytes and 1,615 s
 (larger and slower, rejected); the global-`z` profile was 23,188,260 bytes but
 the STEP-only comparison showed `cadmpeg*` at `s`/`z` adds 23-30 % to
 `cube.step`; keeping `cadmpeg*` at 3 is required. C's slicing hashes were also
-byte-identical.
+byte-identical. The final profile is `[profile.wasm-release] inherits = "release"`
+with only `codegen-units = 1`; no package has a lowered opt-level. Native builds
+keep the release profile unchanged. The build scripts name the profile and no
+longer set a `CARGO_PROFILE_RELEASE_CODEGEN_UNITS` environment variable.
 
 ## Compressed table originals
 
@@ -276,7 +282,7 @@ for source, target in pairs:
 ## Evidence
 
 - Baseline names build: `CARGO_PROFILE_RELEASE_STRIP=none`, link map at
-  `/tmp/ares725-link.map`; code 24,612,337 bytes, data 1,697,356 bytes.
+  the names-build link map (kept outside the repository); code 24,612,337 bytes, data 1,697,356 bytes.
 - Reference builds on `f662538068` (4 CPUs): units 16/opt 3 both crate
   types 26,111,454; flat units 1/opt 3 23,948,672; units 1/opt 2 22,885,542;
   cdylib-only thin LTO units 16/opt 3 30,930,546 (LTO on but 16 units).
