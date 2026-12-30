@@ -124,9 +124,8 @@ export function ViewportView({
     void viewportModule.then(({ Viewport: ViewportClass }) => {
       if (disposed) return;
       instance = new ViewportClass(host.current!, themeColors());
-      instance.onPick = selectObject;
-      instance.setPlatePicking(editable);
       if (editable) {
+        instance.onPick = selectObject;
         // GLCanvas3D.cpp:5532-5539: the plate click selects the plate and deselects objects.
         instance.onPickPlate = (plate) => {
           selectObject(null);

@@ -3,7 +3,11 @@ import type { BedShape } from "./bedShape";
 
 /** Projected empty-bed corners of every plate for browser tests; rewritten only when camera/plates change. */
 export class PlatePickProbe {
-  #key = "";
+  #width = 0;
+  #height = 0;
+  #shape: BedShape | null = null;
+  #origins: readonly (readonly [number, number])[] | null = null;
+  readonly #matrix = new THREE.Matrix4();
 
   update(
     container: HTMLElement,
@@ -14,9 +18,20 @@ export class PlatePickProbe {
     const width = container.clientWidth;
     const height = container.clientHeight;
     camera.updateMatrixWorld();
-    const key = `${width}x${height}:${camera.matrixWorld.elements.join(",")}:${JSON.stringify(shape.polygon)}:${JSON.stringify(origins)}`;
-    if (key === this.#key) return;
-    this.#key = key;
+    if (
+      this.#width === width &&
+      this.#height === height &&
+      this.#shape === shape &&
+      this.#origins === origins &&
+      this.#matrix.equals(camera.matrixWorld)
+    ) {
+      return;
+    }
+    this.#width = width;
+    this.#height = height;
+    this.#shape = shape;
+    this.#origins = origins;
+    this.#matrix.copy(camera.matrixWorld);
     const xs = shape.polygon.map(([x]) => x);
     const ys = shape.polygon.map(([, y]) => y);
     const inset = 0.05 * Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));

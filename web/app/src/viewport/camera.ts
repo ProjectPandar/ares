@@ -37,7 +37,7 @@ export function selectView(camera: THREE.PerspectiveCamera, target: THREE.Vector
  * extent on the camera plane; with this perspective camera each corner's depth
  * is included so near corners do not leave the frame. Returns the new target.
  */
-export function zoomToBox(camera: THREE.PerspectiveCamera, box: THREE.Box3, target: ZoomTarget): THREE.Vector3 | null {
+function zoomToBox(camera: THREE.PerspectiveCamera, box: THREE.Box3, target: ZoomTarget): THREE.Vector3 | null {
   const size = box.getSize(new THREE.Vector3());
   if (box.isEmpty() || Math.max(size.x, size.y, size.z) === 0) return null;
   const center = box.getCenter(new THREE.Vector3());
@@ -92,4 +92,44 @@ export function cameraTurn(camera: THREE.PerspectiveCamera) {
   camera.updateMatrixWorld();
   const e = camera.matrixWorldInverse.elements;
   return [e[0], e[1], e[2], e[4], e[5], e[6], e[8], e[9], e[10]];
+}
+
+/** GLCanvas3D::zoom_to_volumes / zoom_to_plate / zoom_to_bed, framing the targets in `box`. */
+export function zoomToTarget(
+  camera: THREE.PerspectiveCamera,
+  controls: { target: THREE.Vector3; update(): void },
+  target: ZoomTarget,
+  models: THREE.Object3D,
+  toolpaths: { boundingBox(): THREE.Box3 | null },
+  shape: { polygon: readonly (readonly [number, number])[] },
+  origins: readonly (readonly [number, number])[],
+  origin: readonly [number, number],
+) {
+  const box = new THREE.Box3();
+  if (target === "objects") {
+    box.setFromObject(models);
+    const toolpathBox = toolpaths.boundingBox();
+    if (toolpathBox) box.union(toolpathBox);
+  } else {
+    const chosen = target === "plates" ? origins : [origin];
+    for (const [ox, oy] of chosen) {
+      for (const [x, y] of shape.polygon) box.expandByPoint(new THREE.Vector3(x + ox, y + oy, 0));
+    }
+  }
+  const center = zoomToBox(camera, box, target);
+  if (!center) return;
+  controls.target.copy(center);
+  controls.update();
+}
+
+/** Camera::update_zoom: each step scales the zoom by 1 / (1 - 0.1 * delta), delta clamped to ±4. */
+export function zoomByStep(
+  camera: THREE.PerspectiveCamera,
+  controls: { target: THREE.Vector3; update(): void },
+  delta: number,
+) {
+  const target = controls.target;
+  const scale = 1 - Math.max(-4, Math.min(4, delta)) * 0.1;
+  camera.position.sub(target).multiplyScalar(scale).add(target);
+  controls.update();
 }
