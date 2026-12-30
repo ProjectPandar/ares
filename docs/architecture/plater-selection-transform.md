@@ -85,3 +85,49 @@ and compares every instance and volume transform; the WASM binding is compared w
 saved project for every entry. The saved native 3MFs and panel pictures are in
 `~/ares-evidence/worker25/todo749/reference/` and the last-digit differences are in the slice
 report.
+
+## Browser drags and the layout
+
+The Prepare canvas drives the same entry for every multi-selection (a selection that is not one
+full instance in Instance mode):
+
+- `state/selectionTransform.ts` expands the object-list/canvas targets into sorted flat
+  `(object, part, instance)` keys and the explicit mode. A single full instance keeps the
+  existing single-instance drag path; every other selection uses the selection path in
+  `viewport/instanceDrag.ts`.
+- On pointer down the gizmo hit is resolved against `Gizmos.placeSelection(geometry, ...)`; the
+  geometry comes from the WASM `selectionGeometry(keys)` query, which calls
+  `Selection::get_bounding_box` / `get_bounding_sphere`. Move and Rotate use the common box centre
+  (Rotate the bounding-sphere centre; its rings use the bounding-sphere radius); Scale exposes
+  only the uniform corner handles for a multi-selection, and the axis handles only for one
+  selected volume.
+- While the button is down `viewport/selectionDrag.ts` previews all selected groups or volumes
+  and the unselected copies in the page from the press's baseline matrices; no worker call is
+  made. Escape or `pointercancel` restores the baseline preview without an edit or undo step.
+- On release `objectEditHandlers.ts` takes one snapshot and calls `plater.transformSelection`
+  once with the drag's total world operation; the core response is one `PlaterLayout`.
+  `ObjectManipulation` reads the resulting scene state, so its Position / Rotate / Scale / Size
+  fields follow the committed group transform.
+- `PlaterLayout` volumes now carry `matrix` (the part transform, `SceneVolume.matrix`), so a
+  Volume-mode drag reaches the viewport meshes and the scene probe; before this the layout only
+  carried volume ids, filaments and options and the previewed parts snapped back on commit.
+
+The object list's instance and part rows select the instanced target (`{ object, volume?,
+instance }`) and mark rows from the whole `filamentSelection`; clicking a part row uses the
+active instance, as in the original object list.
+
+## Browser reference test
+
+`web/e2e/groupTransform.spec.ts` uses `multi-selection.3mf` and the same 20 native entries of
+`reference.json`: for each of the five selections it drags Move (X +10 then Y +5), Rotate Z 30°,
+Rotate X 20° and Scale 150 % with the real canvas pointer path, downloads the saved 3MF and
+compares every instance and volume transform with the table (tolerance `1e-3` mm, the pointer
+and faceted gizmo precision; the core table itself compares at `1e-5`). During each drag the
+worker probe must see no message; the release must send one `platerTakeSnapshot` and one
+`platerEdit` with `transformSelection` and no single-instance translate/rotate/scale. Each drag
+undoes and redoes as one step, the `two-objects` panel shows the native Position, absolute
+rotation, Scale and Size values, and a separate test cancels with Escape and `pointercancel`.
+Because the default plate view projects the Y and Z arrows onto the same screen line for small
+boxes and the right view looks along the scale plane, the test selects the Iso view for Move,
+Top for Z rotation, Right for X rotation and Top for Scale; the app handles themselves are not
+special-cased.
