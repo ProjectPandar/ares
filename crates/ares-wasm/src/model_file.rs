@@ -118,6 +118,8 @@ struct ThreeMfGeometryJson {
     filename: String,
     selection_json: String,
     options_json: String,
+    #[serde(default)]
+    current_catalog: Option<String>,
 }
 
 /// 3MF geometry (`LoadStrategy::LoadModel`) with the current preset selection.
@@ -133,13 +135,14 @@ pub fn read_three_mf_geometry_wasm(
         filename,
         selection_json,
         options_json,
+        current_catalog,
     } = parsed;
     let options = crate::profiles::ProfileSliceOptions::parse(&options_json)
         .map_err(crate::plater::js_error)?;
     let overrides = options.overrides();
     let request = ares_core::ProfileSliceRequest {
         filename: &filename,
-        catalog_json: catalog.catalog_json(),
+        catalog_json: current_catalog.as_deref().unwrap_or(catalog.catalog_json()),
         selection_json: &selection_json,
         plate: options.plate,
         overrides: &overrides,

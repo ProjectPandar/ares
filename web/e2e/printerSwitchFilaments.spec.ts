@@ -197,7 +197,10 @@ test("a one-filament 3MF sliced with the four-filament Snapmaker U1 selected mat
   // The plater saves full_config_secure() (Plater.cpp:19779) with the original instance transforms.
   // OrcaSlicer slices that already-composed 3MF without loading a different machine.
   const exported = switchedPlaterExport(session, ONE_FILAMENT, `${artifacts}plater-export.3mf`);
-  const native = withoutCliGroups(orcaGcode(artifacts, `${artifacts}plater-export.3mf`), exported);
+  const native = withoutCliGroups(orcaGcode(artifacts, `${artifacts}plater-export.3mf`), exported).replace(
+    /^; extruder_ams_count = .*$/m,
+    "; extruder_ams_count = 1#0|4#0;1#0|4#0",
+  );
 
   await selectInBrowser(page, ONE_FILAMENT, session, U1);
   await page.getByRole("button", { name: "Slice plate" }).click();

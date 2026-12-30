@@ -36,6 +36,8 @@ mod shared_mesh;
 mod sharing;
 mod simplify;
 mod slot_colour;
+mod slot_grow;
+pub(crate) use slot_grow::{expand_filament_options, grow_opened_project_filaments};
 mod slot_options;
 mod slot_references;
 mod slot_view;
@@ -242,6 +244,17 @@ impl Project {
     }
 
     pub(super) fn set_embedded_settings(
+        &mut self,
+        raw: super::raw_settings::ProjectSettingsRaw,
+        settings: ProjectSettings,
+    ) {
+        self.documents.project_settings_raw = raw;
+        self.settings = settings;
+        self.apply_legacy_bbl_wrapping_disable();
+    }
+    /// Replaces the composed settings after a preset or draft change, keeping the live model,
+    /// plates and per-plate documents.
+    pub(crate) fn replace_composed_settings(
         &mut self,
         raw: super::raw_settings::ProjectSettingsRaw,
         settings: ProjectSettings,

@@ -2,6 +2,11 @@ mod central;
 mod limits;
 mod path;
 
+use std::{io::Cursor, io::Read};
+
+use serde::Serialize;
+use zip::ZipArchive;
+
 use crate::SliceError;
 
 use central::{CentralEntry, read_central_directory};
@@ -360,4 +365,78 @@ fn invalid_archive(reason: impl Into<String>) -> SliceError {
 
 fn invalid_entry(path: &PackagePath, reason: &str) -> SliceError {
     invalid_archive(format!("entry {:?} {reason}", path.as_str()))
+}
+
+/// One entry shown by `FileArchiveDialog`'s archive listing.
+#[derive(Clone, Debug, Serialize)]
+pub struct ArchiveBrowseEntry {
+    pub index: usize,
+    pub name: String,
+    pub size: u64,
+}
+
+/// Keeps an opened ZIP's central directory and bytes for reading chosen entries later.
+pub struct ZipArchiveReader {
+    archive: ZipArchive<Cursor<Vec<u8>>>,
+    entries: Vec<ArchiveBrowseEntry>,
+}
+
+impl ZipArchiveReader {
+    /// Lists names and uncompressed sizes after the project archive preflight, without expanding entries.
+    pub fn open(input: Vec<u8>) -> Result<(Self, Vec<ArchiveBrowseEntry>), SliceError> {
+        read_central_directory(&input, ArchiveLimits::PROJECT)?;
+        let mut archive = ZipArchive::new(Cursor::new(input))
+            .map_err(|error| invalid_archive(format!("ZIP metadata is malformed: {error}")))?;
+        let mut entries = Vec::with_capacity(archive.len());
+        for index in 0..archive.len() {
+            let file = archive.by_index_raw(index).map_err(|error| {
+                invalid_archive(format!("entry {index} metadata is unreadable: {error}"))
+            })?;
+            entries.push(ArchiveBrowseEntry {
+                index,
+                name: file.name().to_owned(),
+                size: file.size(),
+            });
+        }
+        Ok((
+            Self {
+                archive,
+                entries: entries.clone(),
+            },
+            entries,
+        ))
+    }
+
+    pub fn read(&mut self, index: usize) -> Result<Vec<u8>, SliceError> {
+        let entry = self
+            .entries
+            .get(index)
+            .ok_or_else(|| invalid_archive(format!("entry {index} is missing")))?;
+        let file = self
+            .archive
+            .by_index(index)
+            .map_err(|error| invalid_entry(&PackagePath::root(), &error.to_string()))?;
+        let limit = entry
+            .size
+            .checked_add(1)
+            .ok_or_else(|| invalid_archive(format!("entry {index} has an overflowing size")))?;
+        let capacity = usize::try_from(entry.size).map_err(|_| {
+            invalid_archive(format!("entry {index} is too large for this platform"))
+        })?;
+        let mut bytes = Vec::new();
+        bytes.try_reserve_exact(capacity).map_err(|error| {
+            invalid_archive(format!("cannot allocate entry {index} buffer: {error}"))
+        })?;
+        file.take(limit).read_to_end(&mut bytes).map_err(|error| {
+            invalid_archive(format!(
+                "entry {index} failed CRC-checked expansion: {error}"
+            ))
+        })?;
+        if bytes.len() as u64 != entry.size {
+            return Err(invalid_archive(format!(
+                "entry {index} expanded size differs from metadata"
+            )));
+        }
+        Ok(bytes)
+    }
 }

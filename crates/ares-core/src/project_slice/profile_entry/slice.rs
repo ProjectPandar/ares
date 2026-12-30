@@ -51,7 +51,7 @@ pub(crate) fn load_profile_slice(
             &[],
         )?;
     }
-    if profile.full_fff_config.is_none() {
+    if project.cli && profile.full_fff_config.is_none() {
         // OrcaSlicer.cpp:3851-4023 checks the palette before anything is arranged or sliced.
         crate::project::effective_config::prepared_source(
             &loaded,
