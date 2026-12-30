@@ -15,7 +15,7 @@ import {
   updateCompatible,
 } from "./presets";
 import { mayReplaceProcess } from "./processDraft";
-import { filamentPresetEdits, overrideTokens, sliceWithPresets } from "./presetSlice";
+import { overrideTokens, presetEdits, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
 import {
@@ -348,7 +348,7 @@ async function slicePlates(indices: number[]) {
     try {
       let result: SliceResult;
       const projectEdits = async () => {
-        const edits = await filamentPresetEdits(useApp.getState().filamentDrafts);
+        const edits = await presetEdits();
         return {
           overrides: await overrideTokens(overrides),
           ...(edits.length ? { preset_edits: edits } : {}),
