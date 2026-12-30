@@ -3,7 +3,7 @@
 
 use crate::{
     ProfileKind, SliceError, SliceOptions,
-    options::{json_deserialize, registry},
+    options::{find_variant_index, json_deserialize, registry},
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
@@ -68,7 +68,7 @@ pub(in crate::profiles) fn merge_inherited_preset(
     };
     if target_count == 0 {
         if cur_count > 0 {
-            let from_ids: Vec<i64> = if cur_ids.is_empty() {
+            let from_ids: Vec<i32> = if cur_ids.is_empty() {
                 Vec::new()
             } else {
                 vec![cur_ids[0]]
@@ -121,13 +121,8 @@ pub(in crate::profiles) fn merge_inherited_preset(
         let mut mapped = parent_items.clone();
         let keep_nil = super::project_refresh::keys::is_filament_extruder_override_key(key);
         for (slot, &target) in variant_index.iter().enumerate() {
-            if target >= 0 {
-                copy_variant_slot(
-                    &mut mapped,
-                    child_items,
-                    (slot, target as usize),
-                    (stride, keep_nil),
-                );
+            if let Ok(target) = usize::try_from(target) {
+                copy_variant_slot(&mut mapped, child_items, (slot, target), (stride, keep_nil));
             }
         }
         updates.push((key.clone(), RawConfigValue::List(mapped)));
@@ -208,10 +203,12 @@ fn set_num_extruders(raw: &mut ProjectSettingsRaw, num_extruders: usize) -> Resu
     Ok(())
 }
 
-fn int_list(raw: &ProjectSettingsRaw, key: &str) -> Vec<i64> {
+fn int_list(raw: &ProjectSettingsRaw, key: &str) -> Vec<i32> {
     let item = |value: &RawConfigValue| match value {
-        RawConfigValue::Number(number) => number.as_i64(),
-        RawConfigValue::Text(text) => text.parse::<i64>().ok(),
+        RawConfigValue::Number(number) => {
+            number.as_i64().and_then(|value| i32::try_from(value).ok())
+        }
+        RawConfigValue::Text(text) => text.parse::<i32>().ok(),
         _ => None,
     };
     match raw.get(key) {
@@ -243,44 +240,12 @@ fn is_nil(value: Option<&RawConfigValue>) -> bool {
     }
 }
 
-fn find_variant_index(
-    variant: &str,
-    variant_id: i64,
-    variant_list: &[String],
-    variant_ids: &[i64],
-) -> i64 {
-    let count = if variant_list.is_empty() {
-        variant_ids.len()
-    } else {
-        variant_list.len()
-    };
-    if count == 0 {
-        return 0;
-    }
-    let same_id = |index: usize| {
-        variant_id < 0
-            || variant_ids.is_empty()
-            || (index < variant_ids.len() && variant_ids[index] == variant_id)
-    };
-    for (index, name) in variant_list.iter().enumerate() {
-        if name == variant && same_id(index) {
-            return index as i64;
-        }
-    }
-    for index in 0..count {
-        if same_id(index) {
-            return index as i64;
-        }
-    }
-    -1
-}
-
 fn map_variant_indices(
     variants: &[String],
-    ids: &[i64],
+    ids: &[i32],
     from_variants: &[String],
-    from_ids: &[i64],
-) -> Vec<i64> {
+    from_ids: &[i32],
+) -> Vec<i32> {
     let count = if variants.is_empty() {
         ids.len()
     } else {
@@ -292,9 +257,9 @@ fn map_variant_indices(
             *slot = -1;
             continue;
         }
-        let variant = variants.get(index).map(String::as_str).unwrap_or("");
+        let variant = variants.get(index).map_or("", String::as_str);
         let variant_id = ids.get(index).copied().unwrap_or(-1);
-        *slot = find_variant_index(variant, variant_id, from_variants, from_ids);
+        *slot = find_variant_index(variant, variant_id, from_variants, from_ids, |id| id);
     }
     variant_index
 }

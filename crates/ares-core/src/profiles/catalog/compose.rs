@@ -207,15 +207,6 @@ impl Catalog {
             .get(&(kind, name.to_owned()))
             .ok_or_else(|| invalid(format!("selectable profile '{name}' was not found")))?;
         // Typed sparse files bypass preset resolution (OrcaSlicer.cpp:2121-2123).
-        let scoped_layers: Vec<(super::Scope, Cow<'_, super::ProfileDocument>)> =
-            if self.records[position].direct {
-                vec![(
-                    self.records[position].scope,
-                    Cow::Borrowed(self.document(position)),
-                )]
-            } else {
-                self.resolved_layers_with_scope(position)?
-            };
         let user_inherited = !self.records[position].direct
             && self.is_user_scope(position)
             && self
@@ -223,6 +214,21 @@ impl Catalog {
                 .inherits
                 .as_deref()
                 .is_some_and(|parent| !parent.is_empty());
+        let layers: Vec<Cow<'_, super::ProfileDocument>> = if self.records[position].direct {
+            vec![Cow::Borrowed(self.document(position))]
+        } else if user_inherited {
+            let mut resolved = self.document(position).clone();
+            resolved.fields = resolved_fields(self, position, kind)?.into_entries();
+            resolved.legacy_normalized = true;
+            resolved.preserve_default_thumbnails = kind == ProfileKind::Machine
+                && super::source_records::keeps_default_thumbnails(
+                    kind,
+                    &self.resolved_layers(position)?,
+                );
+            vec![Cow::Owned(resolved)]
+        } else {
+            self.resolved_layers(position)?
+        };
         // Preset.cpp:1925–1944 / PresetBundle.cpp:7827–7839 carry collection defaults
         // through resolved user and vendor presets.
         let completed_vendor = matches!(self.records[position].scope, super::Scope::Vendor(_))
@@ -236,7 +242,7 @@ impl Catalog {
                         .filter(|(key, _)| super::raw::applies(kind, key))
                         .map(|(key, value)| (key.clone(), value.clone())),
                 );
-                if scoped_layers.is_empty() {
+                if layers.is_empty() {
                     Default::default()
                 } else {
                     cached.clone()
@@ -244,8 +250,8 @@ impl Catalog {
             } else {
                 Default::default()
             };
-        let mut fragments = Vec::with_capacity(scoped_layers.len());
-        for (_scope, layer) in scoped_layers {
+        let mut fragments = Vec::with_capacity(layers.len());
+        for layer in layers {
             let (fragment, project) = ProfileFragment::from_catalog_values(
                 layer.values(),
                 std::mem::take(&mut defaults),
@@ -258,10 +264,6 @@ impl Catalog {
                 &layer.source_label,
             )?;
             runtime.overlay(project);
-            if user_inherited {
-                fragments.push(fragment);
-                continue;
-            }
             let mut authored = ProjectSettingsRaw::default();
             authored.extend(
                 layer
@@ -304,25 +306,14 @@ impl Catalog {
             }
             fragments.push(fragment);
         }
-        if user_inherited {
-            let resolved = resolved_fields(self, position, kind)?;
-            raw.extend(
-                resolved
-                    .into_entries()
-                    .into_iter()
-                    .filter(|(key, _)| super::raw::applies(kind, key)),
-            );
-        }
-        let mut merged = if self.records[position].direct {
+        let mut merged = if self.records[position].direct || user_inherited {
             merge_direct_profile_fragment(&fragments, kind, &self.document(position).name)?
         } else {
             merge_profile_fragments_parts(&fragments, kind, &self.document(position).name)?
         };
         if kind == ProfileKind::Process && !self.direct_imports && self.is_user_scope(position) {
             // Preset.cpp:1925–1944: user process completion precedes CLI variant selection.
-            if !user_inherited {
-                super::super::preset_normalization::complete_process_variants(raw)?;
-            }
+            super::super::preset_normalization::complete_process_variants(raw)?;
             let (printer, process, _, _) =
                 crate::options::json_deserialize::deserialize_config_values_ref(raw.as_map())
                     .map_err(SliceError::InvalidInput)?
@@ -330,11 +321,7 @@ impl Catalog {
             merged.printer = printer;
             merged.process = process;
         }
-        if kind == ProfileKind::Machine
-            && !self.direct_imports
-            && self.is_user_scope(position)
-            && !user_inherited
-        {
+        if kind == ProfileKind::Machine && !self.direct_imports && self.is_user_scope(position) {
             super::super::preset_normalization::complete_machine_variants(
                 raw,
                 self.document(position)
@@ -353,26 +340,6 @@ impl Catalog {
                 crate::options::json_deserialize::deserialize_config_values_ref(raw.as_map())
                     .map_err(SliceError::InvalidInput)?
                     .into_profile_parts();
-            merged.printer = printer;
-            merged.process = process;
-            runtime.overlay(project);
-        }
-        if kind == ProfileKind::Filament
-            && !self.direct_imports
-            && self.is_user_scope(position)
-            && user_inherited
-        {
-            let (printer, process, filament, project) =
-                crate::options::json_deserialize::deserialize_config_values_ref(raw.as_map())
-                    .map_err(SliceError::InvalidInput)?
-                    .into_profile_parts();
-            let MergedProfile::Filament { metadata, .. } = merged.profile else {
-                unreachable!("filament merge changed profile kind")
-            };
-            merged.profile = MergedProfile::Filament {
-                metadata,
-                options: Box::new(filament.resolve()),
-            };
             merged.printer = printer;
             merged.process = process;
             runtime.overlay(project);

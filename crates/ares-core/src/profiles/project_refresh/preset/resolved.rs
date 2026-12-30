@@ -2,7 +2,11 @@ use std::collections::BTreeSet;
 
 use super::super::{ProfileKind, keys};
 use super::{normalize_authored_thumbnails, preset_normalization};
-use crate::{SliceError, profiles::catalog::Catalog, project::raw_settings::ProjectSettingsRaw};
+use crate::{
+    SliceError,
+    profiles::catalog::{Catalog, resolved_fields},
+    project::raw_settings::ProjectSettingsRaw,
+};
 
 pub(in crate::profiles) fn system_config(
     catalog: &Catalog,
@@ -27,6 +31,19 @@ pub(in crate::profiles) fn resolved_preset_config(
     position: usize,
 ) -> Result<ProjectSettingsRaw, SliceError> {
     let membership = keys::names(kind).collect::<BTreeSet<_>>();
+    if catalog.is_user_scope(position) && catalog.leaf_inherits(position).is_some() {
+        let resolved = resolved_fields(catalog, position, kind)?;
+        let mut raw = ProjectSettingsRaw::default();
+        raw.extend(
+            resolved
+                .into_entries()
+                .into_iter()
+                .filter(|(key, _)| membership.contains(key.as_str())),
+        );
+        raw.normalize_wire_vector_shapes()
+            .map_err(SliceError::InvalidInput)?;
+        return Ok(raw);
+    }
     let mut raw = ProjectSettingsRaw::default();
     raw.extend(super::super::default_preset_fields(kind)?);
     let vendor = !catalog.is_default(position);

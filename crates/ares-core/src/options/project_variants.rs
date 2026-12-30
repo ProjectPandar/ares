@@ -10,7 +10,7 @@ mod index;
 mod nozzle;
 mod nozzle_inventory;
 pub(crate) use nozzle::{
-    ProcessNozzle, filament_config_index_in, printer_machine_config_index,
+    ProcessNozzle, filament_config_index_in, find_variant_index, printer_machine_config_index,
     process_filament_config_index, process_nozzle_config_index,
 };
 pub(in crate::options) use nozzle_inventory::volume_variant;

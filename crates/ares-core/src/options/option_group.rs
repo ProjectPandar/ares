@@ -146,7 +146,7 @@ pub(crate) fn apply_variant_slots<T: Clone>(
     source: &mut Vec<T>,
     child: &[T],
     mapping: &[Option<usize>],
-    _key: &'static str,
+    key: &'static str,
     (equal, replace): (impl FnOnce(&[T], &[T]) -> bool, impl Fn(&T) -> bool),
 ) -> Result<(), SliceError> {
     if equal(source, child) {
@@ -162,9 +162,9 @@ pub(crate) fn apply_variant_slots<T: Clone>(
         .zip(mapping)
         .filter_map(|(source, index)| index.map(|index| (source, index)))
     {
-        let Some(child) = child.get(child_index) else {
-            continue;
-        };
+        let child = child.get(child_index).ok_or_else(|| {
+            SliceError::InvalidInput(format!("{key} is missing variant slot {child_index}"))
+        })?;
         if replace(child) {
             source.clone_from(child);
         }
