@@ -134,8 +134,12 @@ fn decode_step(
         pending.push(DecodeWork::Child(index, neighbors, triangle.splits()));
         return;
     }
-    selector.triangles[index].state =
-        super::leaf_state(code, codes, cursor).expect("validated facet state");
+    let state = super::leaf_state(code, codes, cursor).expect("validated facet state");
+    selector.triangles[index].state = if state > super::SELECTOR_MAX_STATE {
+        0
+    } else {
+        state
+    };
 }
 
 fn export_step(
