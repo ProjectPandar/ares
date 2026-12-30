@@ -82,13 +82,50 @@ fn check_offsets(session: &PlaterSession, expected: &Value, label: &str) {
     }
 }
 
-fn check_custom_gcode_map(
+/// The browser plater keeps two zero-count AMS tables (`Plater.cpp:1526-1535`,
+/// `PresetBundle.cpp:6145`); the headless probe leaves them empty, as the base
+/// preset-merge browser comparison normalizes too.
+fn normalize_ams_counts(gcode: &[u8]) -> Vec<u8> {
+    let tower_disabled = gcode
+        .split(|&byte| byte == b'\n')
+        .any(|line| line == b"; enable_prime_tower = 0");
+    let mut normalized = Vec::with_capacity(gcode.len());
+    for line in gcode.split_inclusive(|&byte| byte == b'\n') {
+        if line.starts_with(b"; extruder_ams_count = ") {
+            normalized.extend_from_slice(b"; extruder_ams_count = 1#0|4#0;1#0|4#0\n");
+        } else if tower_disabled
+            && (line.starts_with(b"; wipe_tower_x = ") || line.starts_with(b"; wipe_tower_y = "))
+        {
+        } else {
+            normalized.extend_from_slice(line);
+        }
+    }
+    normalized
+}
+
+pub(super) fn compare_pa_gcode(
+    expected: &[u8],
+    actual: &[u8],
+    root: &std::path::Path,
+    label: &str,
+) {
+    let expected = normalize_ams_counts(expected);
+    let actual = normalize_ams_counts(actual);
+    if let Err(diff) = crate::golden::compare_ordered_bytes_generator_only(&expected, &actual) {
+        let _ = std::fs::write(root.join("actual.gcode"), actual);
+        let _ = std::fs::write(root.join("expected.gcode"), expected);
+        panic!("{label}: G-code diff: {diff}\nartifacts: {root:?}");
+    }
+}
+
+pub(super) fn check_custom_gcode_map(
     map: &std::collections::BTreeMap<i32, ares_core::CustomGCodeInfo>,
+    plate: i32,
     expected: &Value,
     label: &str,
 ) {
     let expected = expected.as_array().unwrap();
-    let actual = map.get(&0).expect("plate 0 custom gcodes");
+    let actual = map.get(&plate).expect("plate custom gcodes");
     assert_eq!(
         actual.gcodes.len(),
         expected.len(),
@@ -101,16 +138,33 @@ fn check_custom_gcode_map(
             "{label}: custom gcode {index} z {} vs {expected_z}",
             item.print_z
         );
-        assert_eq!(
-            item.extra,
-            expected["extra"].as_str().unwrap(),
-            "{label}: custom gcode {index} payload"
-        );
+        let expected_extra = expected["extra"].as_str().unwrap();
+        if item.extra != expected_extra {
+            let actual_lines: Vec<&str> = item.extra.lines().collect();
+            let expected_lines: Vec<&str> = expected_extra.lines().collect();
+            let at = actual_lines
+                .iter()
+                .zip(&expected_lines)
+                .position(|(left, right)| left != right)
+                .unwrap_or(actual_lines.len().min(expected_lines.len()));
+            let near = |lines: &[&str]| {
+                let start = at.saturating_sub(2);
+                let end = (at + 3).min(lines.len());
+                lines[start..end].join("\n")
+            };
+            panic!(
+                "{label}: custom gcode {index} payload differs at line {at} ({} vs {} lines)\nactual:\n{}\nexpected:\n{}",
+                actual_lines.len(),
+                expected_lines.len(),
+                near(&actual_lines),
+                near(&expected_lines)
+            );
+        }
     }
 }
 
 fn check_custom_gcodes(session: &PlaterSession, expected: &Value, label: &str) {
-    check_custom_gcode_map(session.project().plates_custom_gcodes(), expected, label);
+    check_custom_gcode_map(session.project().plates_custom_gcodes(), 0, expected, label);
 }
 
 #[test]
@@ -173,12 +227,7 @@ fn pressure_advance_line_preparation_and_gcode_match_probe() {
             SlicerContext::new(0),
         ))
         .unwrap();
-    if let Err(diff) =
-        crate::golden::compare_ordered_bytes_generator_only(&expected_gcode, &actual.gcode)
-    {
-        let _ = std::fs::write(root.join("actual.gcode"), &actual.gcode);
-        panic!("pa-line: G-code diff: {diff}\nartifacts: {root:?}");
-    }
+    compare_pa_gcode(&expected_gcode, &actual.gcode, &root, "pa-line");
 }
 
 #[test]
@@ -247,12 +296,7 @@ fn pressure_advance_pattern_preparation_and_gcode_match_probe() {
             SlicerContext::new(0),
         ))
         .unwrap();
-    if let Err(diff) =
-        crate::golden::compare_ordered_bytes_generator_only(&expected_gcode, &actual.gcode)
-    {
-        let _ = std::fs::write(root.join("actual.gcode"), &actual.gcode);
-        panic!("pa-pattern: G-code diff: {diff}\nartifacts: {root:?}");
-    }
+    compare_pa_gcode(&expected_gcode, &actual.gcode, &root, "pa-pattern");
 }
 
 #[test]
@@ -323,13 +367,9 @@ fn pressure_advance_pattern_reslice_regenerates_custom_gcode_match_probe() {
         .unwrap();
     check_custom_gcode_map(
         session.project().plates_custom_gcodes(),
+        0,
         &probe_result["resliced"]["custom_gcodes"],
         "pa-pattern-reslice",
     );
-    if let Err(diff) =
-        crate::golden::compare_ordered_bytes_generator_only(&expected_gcode, &actual.gcode)
-    {
-        let _ = std::fs::write(root.join("actual.gcode"), &actual.gcode);
-        panic!("pa-pattern-reslice: G-code diff: {diff}\nartifacts: {root:?}");
-    }
+    compare_pa_gcode(&expected_gcode, &actual.gcode, &root, "pa-pattern-reslice");
 }

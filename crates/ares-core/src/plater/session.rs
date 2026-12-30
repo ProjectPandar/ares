@@ -89,9 +89,9 @@ pub struct PlaterSession {
     /// Auxiliary archive files carried from the opened project.
     pub(super) auxiliary: Vec<(String, Vec<u8>)>,
     pub(super) center_of_mass: crate::project_slice::center_of_mass::CenterOfMassCache,
-    /// `Print::m_calib_params` (`Print.hpp:1588`, `Print.cpp:661-663`): the
-    /// execution-local calibration of this session's next slice.
+    /// `Print::m_calib_params`: the session's execution-local calibration for its next slice.
     pub(super) calibration: Option<crate::CalibParams>,
+    pub(super) calibration_notices: Vec<String>,
 }
 
 /// One plate of the session: its grid origin and instances.
@@ -264,6 +264,7 @@ impl PlaterSession {
             auxiliary: Vec::new(),
             center_of_mass: crate::project_slice::center_of_mass::CenterOfMassCache::new(),
             calibration: None,
+            calibration_notices: Vec::new(),
         }
     }
 

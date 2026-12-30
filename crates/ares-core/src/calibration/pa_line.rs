@@ -3,6 +3,7 @@
 use super::pa_digits::{PaGlyph, PaNumber};
 use super::pa_draw::{DrawBoxOptArgs, PaBox, PaDraw, PaMaterial, PaMove};
 use super::pa_gcode::PaWriter;
+use crate::project_slice::gcode_emit::tags::Tags;
 
 const SPACE_Y: f64 = 3.5;
 const LENGTH_SHORT: f64 = 20.0;
@@ -99,11 +100,10 @@ impl PaLineConfig {
             return ([0.0, 0.0], [200.0, 200.0]);
         }
         if self.bed_points.len() > 4 {
-            let factor = std::f64::consts::FRAC_1_SQRT_2;
-            let center = [(min[0] + max[0]) / 2.0, (min[1] + max[1]) / 2.0];
+            let factor = f64::from(1.0_f32 / f32::from_bits(0x3fb5_04d5));
             for axis in 0..2 {
-                min[axis] = center[axis] + (min[axis] - center[axis]) * factor;
-                max[axis] = center[axis] + (max[axis] - center[axis]) * factor;
+                min[axis] *= factor;
+                max[axis] *= factor;
             }
         }
         (min, max)
@@ -187,17 +187,17 @@ impl PaLineConfig {
             self.print_flow_ratio,
             self.filament_flow_ratio,
         );
+        let tags = Tags::from_bbl(self.bbl_tags);
         let fast = PaDraw::speed_adjust(self.fast_speed);
         let slow = PaDraw::speed_adjust(self.slow_speed);
         let mut gcode = String::new();
         let height = self.layer_height + self.z_offset;
         gcode += &writer.travel_to_z(height, "");
-        gcode += &height_line(self.bbl_tags, height);
+        gcode += &tags.height(&crate::ostream::ostream(height));
+        gcode.push('\n');
         let y_pos = start_y;
-        gcode += &format!(
-            ";{}Custom\n",
-            if self.bbl_tags { " FEATURE: " } else { "TYPE:" }
-        );
+        gcode += &tags.feature("Custom");
+        gcode.push('\n');
         gcode += &writer.set_pressure_advance(0.0, None);
         let prime_x = start_x;
         gcode += &draw.move_to(
@@ -214,27 +214,21 @@ impl PaLineConfig {
             let y = y_pos + f64::from(i) * SPACE_Y;
             gcode += &writer.set_pressure_advance(start_pa + f64::from(i) * step_pa, None);
             gcode += &draw.move_to(writer, PaMove::xy([start_x, y], ""));
-            gcode += &format!(
-                ";{}Custom\n",
-                if self.bbl_tags { " FEATURE: " } else { "TYPE:" }
-            );
+            gcode += &tags.feature("Custom");
+            gcode.push('\n');
             gcode += &writer.set_speed(slow);
             gcode +=
                 &writer.extrude_to_xy([start_x + LENGTH_SHORT, y], e_per_mm * LENGTH_SHORT, "");
-            gcode += &format!(
-                ";{}Outer wall\n",
-                if self.bbl_tags { " FEATURE: " } else { "TYPE:" }
-            );
+            gcode += &tags.feature("Outer wall");
+            gcode.push('\n');
             gcode += &writer.set_speed(fast);
             gcode += &writer.extrude_to_xy(
                 [start_x + LENGTH_SHORT + long_length, y],
                 e_per_mm * long_length,
                 "",
             );
-            gcode += &format!(
-                ";{}Custom\n",
-                if self.bbl_tags { " FEATURE: " } else { "TYPE:" }
-            );
+            gcode += &tags.feature("Custom");
+            gcode.push('\n');
             gcode += &writer.set_speed(slow);
             gcode += &writer.extrude_to_xy(
                 [start_x + LENGTH_SHORT + long_length + LENGTH_SHORT, y],
@@ -259,10 +253,8 @@ impl PaLineConfig {
             let mut opt = DrawBoxOptArgs::new(2, self.layer_height, self.line_width, fast);
             opt.is_filled = true;
             opt.e_per_mm = e_per_mm;
-            gcode += &format!(
-                ";{}Bottom surface\n",
-                if self.bbl_tags { " FEATURE: " } else { "TYPE:" }
-            );
+            gcode += &tags.feature("Bottom surface");
+            gcode.push('\n');
             gcode += &draw.draw_box(
                 writer,
                 PaBox {
@@ -278,19 +270,14 @@ impl PaLineConfig {
                     flow_ratio: ratio,
                 },
             );
-            gcode += &format!(
-                ";{}\n",
-                if self.bbl_tags {
-                    " CHANGE_LAYER"
-                } else {
-                    "LAYER_CHANGE"
-                }
-            );
-            gcode += &height_line(self.bbl_tags, self.layer_height * 2.0 + self.z_offset);
-            gcode += &format!(
-                ";{}Top surface\n",
-                if self.bbl_tags { " FEATURE: " } else { "TYPE:" }
-            );
+            gcode += tags.layer_change();
+            gcode.push('\n');
+            gcode += &tags.height(&crate::ostream::ostream(
+                self.layer_height * 2.0 + self.z_offset,
+            ));
+            gcode.push('\n');
+            gcode += &tags.feature("Top surface");
+            gcode.push('\n');
             gcode += &writer.travel_to_z(self.layer_height * 2.0 + self.z_offset, "");
             let mut i = 0;
             while i < num {
@@ -317,18 +304,6 @@ impl PaLineConfig {
     }
 }
 
-fn height_line(bbl: bool, value: f64) -> String {
-    if bbl {
-        format!("; LAYER_HEIGHT: {}\n", format_number(value))
-    } else {
-        format!(";HEIGHT:{}\n", format_number(value))
-    }
-}
-
-fn format_number(value: f64) -> String {
-    format!("{value}")
-}
-
 /// `CalibPressureAdvance::find_optimal_PA_speed` (`calib.cpp:31-57`).
 pub(crate) fn find_optimal_pa_speed(
     line_width: f64,
@@ -338,11 +313,11 @@ pub(crate) fn find_optimal_pa_speed(
     outer_wall_speed: Option<f64>,
 ) -> f64 {
     let width = if line_width <= 0.0 {
-        1.125 * nozzle_diameter
+        crate::project_slice::calibration_auto_width(nozzle_diameter)
     } else {
         line_width
     };
-    let volume = flow_volume(width, layer_height);
+    let volume = crate::project_slice::calibration_flow_volume(width, layer_height).unwrap_or(0.0);
     let cap = if volume > 0.0 {
         filament_max_volumetric_speed / volume
     } else {
@@ -352,13 +327,6 @@ pub(crate) fn find_optimal_pa_speed(
     speed.floor()
 }
 
-pub(crate) fn flow_volume(line_width: f64, layer_height: f64) -> f64 {
-    let width = line_width as f32;
-    let height = layer_height as f32;
-    let factor = 1.0 - 0.25 * std::f64::consts::PI;
-    f64::from((f64::from(height) * (f64::from(width) - f64::from(height) * factor)) as f32)
-}
-
 pub(crate) fn line_e_per_mm(
     line_width: f64,
     layer_height: f64,
@@ -366,7 +334,8 @@ pub(crate) fn line_e_per_mm(
     print_flow_ratio: f64,
     filament_flow_ratio: f64,
 ) -> f64 {
-    let flow = flow_volume(line_width, layer_height);
+    let flow =
+        crate::project_slice::calibration_flow_volume(line_width, layer_height).unwrap_or(0.0);
     let cross_section = filament_diameter * filament_diameter * 0.25 * std::f64::consts::PI;
     flow * print_flow_ratio * (filament_flow_ratio / cross_section)
 }

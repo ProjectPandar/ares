@@ -6,6 +6,9 @@ use super::pa_pattern::{
     GLYPH_PADDING_VERTICAL, HANDLE_SPACING, HANDLE_XY_SIZE, NUM_LAYERS, PaPatternConfig,
 };
 use crate::options::{OrcaFloat, OrcaFloatsNullable};
+use crate::project_slice::gcode_emit::motion::options::{
+    extruder_limit_float, machine_acceleration_limit, use_mach_limits,
+};
 use crate::{CustomGCodeInfo, FloatOrPercent, Nullable, ProjectSettings};
 
 fn nullable_float(values: &OrcaFloatsNullable, index: usize) -> f64 {
@@ -31,6 +34,22 @@ pub(crate) struct PaPatternPlacement {
     pub starting_point: [f64; 3],
     pub xy_offset: [f64; 2],
     pub speed_accel: Option<(f64, f64)>,
+    pub writer_index: usize,
+}
+
+pub(crate) fn object_extruder_id(object: &crate::ProjectObject) -> usize {
+    let volume = object
+        .volumes()
+        .first()
+        .and_then(|volume| volume.region_overrides().extruder)
+        .map(|value| value.0)
+        .filter(|&value| value != 0);
+    let object_id = object
+        .region_overrides()
+        .extruder
+        .map(|value| value.0)
+        .filter(|&value| value != 0);
+    volume.or(object_id).unwrap_or(1) as usize
 }
 
 impl PaPatternConfig {
@@ -44,48 +63,62 @@ impl PaPatternConfig {
             starting_point,
             xy_offset,
             speed_accel,
+            writer_index,
         } = placement;
         let (start, end, step, extruder_id) =
             (params.start, params.end, params.step, params.extruder_id);
         let idx = extruder_id.max(0) as usize;
-        let travel = nullable_float(&settings.process.gcode.travel_speed, idx);
+        let at = |values: &[OrcaFloat]| {
+            values
+                .get(writer_index)
+                .or_else(|| values.first())
+                .map_or(0.0, |value| value.0)
+        };
+        let travel = nullable_float(&settings.process.gcode.travel_speed, writer_index);
         let initial_travel = match settings
             .process
             .gcode
             .initial_layer_travel_speed
-            .value_at(idx)
+            .value_at(writer_index)
         {
             Some(value) => absolute(value, travel),
             None => travel,
         };
-        let travel_z = nullable_float(&settings.process.gcode.travel_speed_z, idx);
-        let retraction_speed = settings
-            .project
-            .gcode
-            .retraction_speed
-            .0
-            .first()
-            .map_or(30.0, |value| value.0);
-        let deretraction_speed = settings
-            .project
-            .gcode
-            .deretraction_speed
-            .0
-            .first()
-            .map_or(0.0, |value| value.0);
+        let travel_z = nullable_float(&settings.process.gcode.travel_speed_z, writer_index);
+        let retraction_speed = at(&settings.project.gcode.retraction_speed.0);
+        let deretraction_speed = at(&settings.project.gcode.deretraction_speed.0);
         let deretraction_speed = if deretraction_speed > 0.0 {
             deretraction_speed
         } else {
             retraction_speed
         };
-        let max_accel = settings
-            .printer
-            .machine
-            .machine_max_acceleration_extruding
+        let flavor = settings.printer.gcode.gcode_flavor;
+        let use_limits = use_mach_limits(flavor);
+        let physical = settings
+            .project
+            .gcode
+            .filament_map
             .0
-            .first()
-            .map_or(0, |value| value.0.round() as u32);
-        let first = |values: &[OrcaFloat]| values.first().map_or(0.0, |value| value.0);
+            .get(writer_index)
+            .or_else(|| settings.project.gcode.filament_map.0.first())
+            .map_or(0, |value| (value.0 - 1).max(0) as usize);
+        let max_acceleration = use_limits
+            .then(|| machine_acceleration_limit(settings, physical))
+            .filter(|value| *value > 0);
+        let max_jerk_x = if use_limits {
+            extruder_limit_float(&settings.printer.machine.machine_max_jerk_x, physical).round()
+        } else {
+            0.0
+        };
+        let max_jerk_y = if use_limits {
+            extruder_limit_float(&settings.printer.machine.machine_max_jerk_y, physical).round()
+        } else {
+            0.0
+        };
+        let max_jerk_z =
+            extruder_limit_float(&settings.printer.machine.machine_max_jerk_z, physical);
+        let max_jerk_e =
+            extruder_limit_float(&settings.printer.machine.machine_max_jerk_e, physical);
         let writer = PaWriterConfig {
             flavor: settings.printer.gcode.gcode_flavor,
             is_bbl,
@@ -102,27 +135,36 @@ impl PaPatternConfig {
                 .gcode
                 .retraction_length
                 .0
-                .first()
+                .get(writer_index)
+                .or_else(|| settings.project.gcode.retraction_length.0.first())
                 .map_or(0.8, |value| value.0),
             retract_restart_extra: settings
                 .project
                 .gcode
                 .retract_restart_extra
                 .0
-                .first()
+                .get(writer_index)
+                .or_else(|| settings.project.gcode.retract_restart_extra.0.first())
                 .map_or(0.0, |value| value.0),
             retraction_speed,
             deretraction_speed,
             use_firmware_retraction: settings.printer.gcode.use_firmware_retraction.0,
             accel_to_decel_enable: settings.process.gcode.accel_to_decel_enable.0,
             accel_to_decel_factor: settings.process.gcode.accel_to_decel_factor.0,
-            max_acceleration: (max_accel > 0).then_some(max_accel),
-            max_jerk_x: first(&settings.printer.machine.machine_max_jerk_x.0),
-            max_jerk_y: first(&settings.printer.machine.machine_max_jerk_y.0),
-            max_jerk_z: first(&settings.printer.machine.machine_max_jerk_z.0),
-            max_jerk_e: first(&settings.printer.machine.machine_max_jerk_e.0),
+            max_acceleration,
+            max_jerk_x,
+            max_jerk_y,
+            max_jerk_z,
+            max_jerk_e,
         };
         let nozzle_diameter = settings
+            .project
+            .print
+            .nozzle_diameter
+            .0
+            .first()
+            .map_or(0.4, |value| value.0);
+        let nozzle_diameter_first_layer = settings
             .project
             .print
             .nozzle_diameter
@@ -146,6 +188,7 @@ impl PaPatternConfig {
             end,
             step,
             nozzle_diameter,
+            nozzle_diameter_first_layer,
             line_width: settings.process.object.line_width,
             initial_layer_line_width: settings.process.print.initial_layer_line_width,
             layer_height: settings.process.object.layer_height.0,

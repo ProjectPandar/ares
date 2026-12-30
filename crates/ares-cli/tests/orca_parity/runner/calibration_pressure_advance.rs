@@ -141,6 +141,41 @@ fn with_filaments(presets: &Presets, filaments: &[&str]) -> Presets {
     }
 }
 
+fn numeric_tokens(parts: &[&str]) -> bool {
+    parts
+        .iter()
+        .all(|part| *part == "nil" || part.parse::<f64>().is_ok())
+}
+
+fn same_token(left: &str, right: &str) -> bool {
+    match (left.parse::<f64>(), right.parse::<f64>()) {
+        (Ok(left), Ok(right)) => (left - right).abs() <= 1e-3,
+        _ => left == right,
+    }
+}
+
+fn assert_numeric_tokens(actual: &str, expected: &str, label: &str, key: &str) {
+    let actual_parts: Vec<&str> = actual.split(',').map(str::trim).collect();
+    let expected_parts: Vec<&str> = expected.split(',').map(str::trim).collect();
+    if actual_parts.len() != expected_parts.len() {
+        // Raw profile settings keep every nozzle variant; the probe's full config
+        // carries only the active variant per extruder.
+        for right in &expected_parts {
+            assert!(
+                actual_parts.iter().any(|left| same_token(left, right)),
+                "{label}: {key} {actual} misses {right} from {expected}"
+            );
+        }
+        return;
+    }
+    for (at, (left, right)) in actual_parts.iter().zip(&expected_parts).enumerate() {
+        assert!(
+            same_token(left, right),
+            "{label}: {key}[{at}] {left} vs {right}"
+        );
+    }
+}
+
 pub(super) fn check_pa_settings(
     session: &PlaterSession,
     edits: &ares_core::CalibrationPresetEdits,
@@ -182,27 +217,8 @@ pub(super) fn check_pa_settings(
         let actual = token(&actual[key]);
         let expected_parts: Vec<&str> = expected.split(',').map(str::trim).collect();
         let actual_parts: Vec<&str> = actual.split(',').map(str::trim).collect();
-        if let (Some(expected_values), Some(actual_values)) = (
-            expected_parts
-                .iter()
-                .map(|value| value.parse::<f64>().ok())
-                .collect::<Option<Vec<_>>>(),
-            actual_parts
-                .iter()
-                .map(|value| value.parse::<f64>().ok())
-                .collect::<Option<Vec<_>>>(),
-        ) {
-            assert_eq!(
-                actual_values.len(),
-                expected_values.len(),
-                "{label}: {key} len {actual} vs {expected}"
-            );
-            for (at, (left, right)) in actual_values.iter().zip(&expected_values).enumerate() {
-                assert!(
-                    (left - right).abs() <= 1e-3,
-                    "{label}: {key}[{at}] {left} vs {right}"
-                );
-            }
+        if numeric_tokens(&expected_parts) && numeric_tokens(&actual_parts) {
+            assert_numeric_tokens(&actual, expected, label, key);
         } else {
             assert_eq!(actual, expected, "{label}: {key}");
         }

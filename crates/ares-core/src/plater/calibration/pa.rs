@@ -194,6 +194,10 @@ impl PlaterSession {
         Ok(())
     }
 
+    pub fn take_calibration_notices(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.calibration_notices)
+    }
+
     pub(super) fn finish_pressure_advance_calibration(
         &mut self,
         params: Option<CalibParams>,

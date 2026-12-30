@@ -26,6 +26,7 @@
 #include <tbb/global_control.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -559,12 +560,63 @@ static void select_presets(PresetBundle &bundle, const DynamicPrintConfig &saved
     }
 }
 
+static void apply_calibration_overrides(PresetBundle &bundle) {
+    const char *path = std::getenv("ORCA_CALIBRATION_OVERRIDES");
+    if (path == nullptr || *path == '\0') return;
+    std::ifstream input(path);
+    if (!input) throw std::runtime_error(std::string("cannot read overrides: ") + path);
+    Json overrides;
+    input >> overrides;
+    if (!overrides.is_object()) throw std::runtime_error("overrides must be an object");
+    auto scalar = [](const Json &value) -> std::string {
+        if (value.is_string()) return value.get<std::string>();
+        if (value.is_boolean()) return value.get<bool>() ? "1" : "0";
+        if (value.is_number_integer()) return std::to_string(value.get<long long>());
+        if (value.is_number_unsigned()) return std::to_string(value.get<unsigned long long>());
+        return value.dump();
+    };
+    auto token = [&](const Json &value) -> std::string {
+        if (!value.is_array()) return scalar(value);
+        std::string joined;
+        bool first = true;
+        for (const auto &entry : value) {
+            if (!first) joined.push_back(',');
+            first = false;
+            if (!entry.is_array()) {
+                joined += scalar(entry);
+                continue;
+            }
+            bool nested_first = true;
+            for (const auto &inner : entry) {
+                if (!nested_first) joined.push_back(',');
+                nested_first = false;
+                joined += scalar(inner);
+            }
+        }
+        return joined;
+    };
+    auto apply = [&](DynamicPrintConfig &config, const std::string &key, const std::string &value) {
+        if (config.option(key) == nullptr) return false;
+        ConfigSubstitutionContext substitutions{ForwardCompatibilitySubstitutionRule::Enable};
+        config.set_deserialize(key, value, substitutions);
+        return true;
+    };
+    for (const auto &item : overrides.items()) {
+        const std::string value = token(item.value());
+        if (apply(bundle.printers.get_edited_preset().config, item.key(), value)) continue;
+        if (apply(bundle.prints.get_edited_preset().config, item.key(), value)) continue;
+        if (apply(bundle.filaments.get_edited_preset().config, item.key(), value)) continue;
+        if (!apply(bundle.project_config, item.key(), value))
+            throw std::runtime_error("unknown override option: " + item.key());
+    }
+}
+
 // Headless Print::set_calib_params + Print::apply/validate/process/export_gcode.
 // The input is the same 3MF the CLIs load; the parameters enter only the live
 // Print, never the project settings.
 int main(int argc, char **argv) {
     if (argc < 9 || argc > 13) {
-        std::cerr << "usage: calibration-probe none|temp_tower|temp_prepare|belt_standard|belt_overhang|pa_prepare|pa_line_prepare|pa_pattern_prepare|pa_pattern_reslice|pa_tower start end input.3mf resources data-dir output.gcode result.json [resize|step] [print_numbers] [accelerations] [speeds]\n";
+        std::cerr << "usage: calibration-probe none|temp_tower|temp_prepare|belt_standard|belt_overhang|pa_prepare|pa_line_prepare|pa_pattern_prepare|pa_pattern_reslice|pa_pattern_object_edit|pa_pattern_plate|pa_tower start end input.3mf resources data-dir output.gcode result.json [resize|step] [print_numbers] [accelerations] [speeds]\n";
         return 2;
     }
     const tbb::global_control lanes(tbb::global_control::max_allowed_parallelism, 4);
@@ -577,7 +629,8 @@ int main(int argc, char **argv) {
         if (mode != "none" && mode != "temp_tower" && mode != "temp_prepare" &&
             mode != "belt_standard" && mode != "belt_overhang" && mode != "pa_prepare" &&
             mode != "pa_line_prepare" && mode != "pa_pattern_prepare" &&
-            mode != "pa_pattern_reslice" && mode != "pa_tower")
+            mode != "pa_pattern_reslice" && mode != "pa_pattern_object_edit" &&
+            mode != "pa_pattern_plate" && mode != "pa_tower")
             throw std::runtime_error("unsupported calibration mode: " + mode);
         set_resources_dir(argv[5]);
         set_data_dir(argv[6]);
@@ -587,7 +640,8 @@ int main(int argc, char **argv) {
         Model model = load_model(argv[4], saved);
         if (mode == "temp_prepare" || mode == "belt_standard" || mode == "belt_overhang" ||
             mode == "pa_prepare" || mode == "pa_line_prepare" ||
-            mode == "pa_pattern_prepare" || mode == "pa_pattern_reslice") {
+            mode == "pa_pattern_prepare" || mode == "pa_pattern_reslice" ||
+            mode == "pa_pattern_object_edit" || mode == "pa_pattern_plate") {
             const boost::filesystem::path profiles =
                 boost::filesystem::path(argv[5]) / "profiles";
             const boost::filesystem::path data_dir(argv[6]);
@@ -646,6 +700,7 @@ int main(int argc, char **argv) {
                     multi->values = colours->values;
             }
             select_presets(bundle, saved);
+            apply_calibration_overrides(bundle);
             MainFrameStub mainframe;
             View3DStub view3d;
             Plater plater;
@@ -663,7 +718,8 @@ int main(int argc, char **argv) {
             priv.partplate_list.plates[0].model = &priv.model;
             Calib_Params params;
             if (mode == "pa_prepare" || mode == "pa_line_prepare" ||
-                mode == "pa_pattern_prepare" || mode == "pa_pattern_reslice") {
+                mode == "pa_pattern_prepare" || mode == "pa_pattern_reslice" ||
+            mode == "pa_pattern_object_edit" || mode == "pa_pattern_plate") {
                 if (mode == "pa_prepare") params.mode = CalibMode::Calib_PA_Tower;
                 else if (mode == "pa_line_prepare") params.mode = CalibMode::Calib_PA_Line;
                 else params.mode = CalibMode::Calib_PA_Pattern;
@@ -672,7 +728,8 @@ int main(int argc, char **argv) {
                 params.step = argc >= 10 ? std::stod(argv[9]) : 0.1;
                 if (mode == "pa_line_prepare")
                     params.print_numbers = argc >= 11 ? std::stoi(argv[10]) != 0 : true;
-                if (mode == "pa_pattern_prepare" || mode == "pa_pattern_reslice") {
+                if (mode == "pa_pattern_prepare" || mode == "pa_pattern_reslice" ||
+                    mode == "pa_pattern_object_edit" || mode == "pa_pattern_plate") {
                     auto parse = [](const std::string &text) {
                         std::vector<double> values;
                         std::string replaced = text;
@@ -687,7 +744,8 @@ int main(int argc, char **argv) {
                     params.speeds = argc >= 13 ? parse(argv[12]) : std::vector<double>{};
                 }
                 plater.calib_pa(params);
-                if (mode == "pa_pattern_prepare" || mode == "pa_pattern_reslice")
+                if (mode == "pa_pattern_prepare" || mode == "pa_pattern_reslice" ||
+                    mode == "pa_pattern_object_edit" || mode == "pa_pattern_plate")
                     plater._calib_pa_pattern_gen_gcode();
             } else {
                 const bool resize =
@@ -709,6 +767,26 @@ int main(int argc, char **argv) {
                 plater._calib_pa_pattern_gen_gcode();
                 full_config = bundle.full_config();
                 result["resliced"] = prepare_result(priv.model, full_config);
+            } else if (mode == "pa_pattern_object_edit") {
+                if (!priv.model.objects.empty())
+                    priv.model.objects.front()->config.set_key_value("wall_loops", new ConfigOptionInt(4));
+                plater._calib_pa_pattern_gen_gcode();
+                result["resliced"] = prepare_result(priv.model, full_config);
+            } else if (mode == "pa_pattern_plate") {
+                const int plate = argc >= 11 ? std::stoi(argv[10]) : 1;
+                const int index = plate > 0 ? plate - 1 : 0;
+                priv.partplate_list.curr = index;
+                priv.model.curr_plate_index = index;
+                plater._calib_pa_pattern_gen_gcode();
+                result["resliced"] = prepare_result(priv.model, full_config);
+                const auto *target = priv.partplate_list.get_plate(index);
+                for (size_t object_index = 0; object_index < priv.model.objects.size(); ++object_index) {
+                    const bool on_plate = target != nullptr &&
+                        std::find(target->objects.begin(), target->objects.end(), object_index) != target->objects.end();
+                    if (on_plate) continue;
+                    for (ModelInstance *instance : priv.model.objects[object_index]->instances)
+                        instance->printable = false;
+                }
             }
 
             Print print;

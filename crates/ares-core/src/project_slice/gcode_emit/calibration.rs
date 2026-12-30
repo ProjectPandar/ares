@@ -229,8 +229,7 @@ pub(super) fn pa_first_layer_hull(
             .print
             .nozzle_diameter
             .0
-            .get(params.extruder_id.max(0) as usize)
-            .or_else(|| settings.project.print.nozzle_diameter.0.first())
+            .first()
             .map_or(0.4, |value| value.0);
         let config = crate::calibration::pa_line::PaLineConfig::new(
             nozzle,

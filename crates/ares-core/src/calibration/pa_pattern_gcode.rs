@@ -57,10 +57,19 @@ impl WallMove<'_> {
 }
 
 impl PaPatternConfig {
-    pub(crate) fn generate_custom_gcodes(&self) -> CustomGCodeInfo {
+    /// The pattern generator keeps one writer across all objects of a plate
+    /// (`Plater::_calib_pa_pattern_gen_gcode` reuses `model().calib_pa_pattern`);
+    /// its last acceleration and jerk therefore carry from one object to the next.
+    pub(crate) fn generate_custom_gcodes_from(
+        &self,
+        last_acceleration: u32,
+        last_jerk: f64,
+    ) -> (CustomGCodeInfo, u32, f64) {
         let mut draw = self.draw.clone();
         draw.mode = DigitMode::BottomToTop;
         let mut writer = PaWriter::new(self.writer.clone(), self.xy_offset);
+        writer.last_acceleration = last_acceleration;
+        writer.last_jerk = last_jerk;
         let material = PaMaterial {
             nozzle_diameter: self.nozzle_diameter,
             filament_diameter: self.filament_diameter,
@@ -151,10 +160,14 @@ impl PaPatternConfig {
         gcode += &writer.set_pressure_advance(self.start, None);
         gcode.push_str("; end pressure advance pattern for layer\n");
         items.push(self.custom_item(self.max_layer_z(), gcode));
-        CustomGCodeInfo {
-            mode: CustomGCodeMode::SingleExtruder,
-            gcodes: items,
-        }
+        (
+            CustomGCodeInfo {
+                mode: CustomGCodeMode::SingleExtruder,
+                gcodes: items,
+            },
+            writer.last_acceleration,
+            writer.last_jerk,
+        )
     }
 
     fn custom_item(&self, print_z: f64, extra: String) -> CustomGCodeItem {

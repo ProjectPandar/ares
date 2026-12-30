@@ -176,9 +176,8 @@ impl PaDraw {
         let max_y = min_y + size_y;
         let spacing = opt.line_width - opt.height * (1.0 - std::f64::consts::PI / 4.0);
         let sin45 = (45.0_f64).to_radians().sin();
-        let max_perimeters = (size_x * sin45 / (spacing / sin45))
-            .floor()
-            .min((size_y * sin45 / (spacing / sin45)).floor()) as i32;
+        let max_perimeters = ((size_x * sin45).floor() / (spacing / sin45))
+            .min((size_y * sin45).floor() / (spacing / sin45)) as i32;
         opt.num_perimeters = opt.num_perimeters.min(max_perimeters);
         gcode.push_str(&self.move_to(writer, PaMove::xy([min_x, min_y], "Move to box start")));
         let style = |comment| PaLineStyle {

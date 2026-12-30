@@ -207,7 +207,9 @@ pub async fn slice_plater_plate(
         Some(ArchiveSource::saved(SavedArchiveConfig::Secure)),
     )?;
     if let Some(map) = refreshed {
-        session.project.set_plate_custom_gcodes_map(map);
+        for (index, info) in map {
+            session.project.set_plate_custom_gcodes(index, info);
+        }
     }
     Ok(output)
 }
@@ -289,7 +291,9 @@ pub async fn slice_plater_with_profiles<'a>(
         },
     )?;
     if let Some(map) = refreshed {
-        session.project.set_plate_custom_gcodes_map(map);
+        for (index, info) in map {
+            session.project.set_plate_custom_gcodes(index, info);
+        }
     }
     Ok(result)
 }

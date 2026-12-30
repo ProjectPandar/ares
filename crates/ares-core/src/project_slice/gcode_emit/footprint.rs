@@ -85,6 +85,39 @@ struct KlipperOutline {
     tolerance_mm: f64,
 }
 
+fn pattern_polygon(points: &[crate::Point2d]) -> Option<String> {
+    if points.len() < 3 {
+        return None;
+    }
+    let mut min = [f64::INFINITY; 2];
+    let mut max = [f64::NEG_INFINITY; 2];
+    for point in points {
+        min[0] = min[0].min(point.x);
+        min[1] = min[1].min(point.y);
+        max[0] = max[0].max(point.x);
+        max[1] = max[1].max(point.y);
+    }
+    let corners = [
+        [min[0] + 25.0, min[1] + 25.0],
+        [max[0] - 25.0, min[1] + 25.0],
+        [max[0] - 25.0, max[1] - 25.0],
+        [min[0] + 25.0, max[1] - 25.0],
+    ];
+    let mut polygon = String::from("[");
+    for (index, [x, y]) in corners.iter().chain(corners.first()).enumerate() {
+        if index != 0 {
+            polygon.push(',');
+        }
+        polygon.push('[');
+        polygon.push_str(&super::format_processor_float(*x));
+        polygon.push(',');
+        polygon.push_str(&super::format_processor_float(*y));
+        polygon.push(']');
+    }
+    polygon.push(']');
+    Some(polygon)
+}
+
 pub(super) fn definitions(
     traversal: &PreparedPostClassicTraversal,
     print_origin: (f64, f64),
@@ -106,6 +139,19 @@ pub(super) fn definitions(
         tolerance_mm,
     };
     // Model.cpp:2811-2815 caches each ModelVolume's convex hull once and reuses it.
+    let pattern_polygon = if super::calibration::mode(traversal) == crate::CalibMode::PaPattern {
+        let points = &traversal
+            .resolved
+            .views
+            .full
+            .printer
+            .remaining
+            .printable_area
+            .0;
+        pattern_polygon(points)
+    } else {
+        None
+    };
     let mut object_hulls = vec![None::<Vec<Vec<[f32; 3]>>>; traversal.project.objects().len()];
     for object_index in 0..traversal.objects.len() {
         let (resolved, group) = traversal.print_object_config(object_index);
@@ -117,7 +163,13 @@ pub(super) fn definitions(
             output.push(InstanceDefinition {
                 name: instance_name(object.name(), object_index as u32, instance_index as u32),
                 unique_id,
-                klipper_body: klipper_body(object, hulls, instance, &outline),
+                klipper_body: klipper_body(
+                    object,
+                    hulls,
+                    instance,
+                    &outline,
+                    pattern_polygon.as_deref(),
+                ),
             });
             unique_id += 1;
         }
@@ -203,6 +255,7 @@ fn klipper_body(
     volume_hulls: &[Vec<[f32; 3]>],
     instance: &ProjectInstance,
     outline: &KlipperOutline,
+    pattern_polygon: Option<&str>,
 ) -> Option<String> {
     let scale = outline.scale;
     let print_origin = outline.print_origin;
@@ -280,14 +333,20 @@ fn klipper_body(
             format_processor_float(y - print_origin.1)
         )
     };
-    let polygon = hull
-        .iter()
-        .chain(hull.first())
-        .map(coordinate)
-        .collect::<Vec<_>>()
-        .join(",");
+    let polygon = pattern_polygon.map_or_else(
+        || {
+            let polygon = hull
+                .iter()
+                .chain(hull.first())
+                .map(coordinate)
+                .collect::<Vec<_>>()
+                .join(",");
+            format!("[{polygon}]")
+        },
+        str::to_owned,
+    );
     Some(format!(
-        "CENTER={},{} POLYGON=[{polygon}]",
+        "CENTER={},{} POLYGON={polygon}",
         format_processor_float((min[0] + max[0]) * 0.5 - print_origin.0),
         format_processor_float((min[1] + max[1]) * 0.5 - print_origin.1),
     ))

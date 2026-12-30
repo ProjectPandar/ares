@@ -37,6 +37,7 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
         // `filament_crossection` (Extruder.hpp:61): `diameter*diameter*0.25*PI`
         // — the multiplication order matters for f64 parity with upstream.
         filament_area: filament_diameter * filament_diameter * 0.25 * std::f64::consts::PI,
+        filament_diameter,
         filament_density: gcode
             .filament_density
             .0

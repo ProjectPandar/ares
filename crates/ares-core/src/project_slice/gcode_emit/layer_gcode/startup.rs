@@ -225,7 +225,9 @@ pub(in crate::project_slice::gcode_emit) fn append_print_preamble(
                 first_layer_bounds,
             )?;
         }
-        output.extend_from_slice(b"M981 S1 P20000 ;open spaghetti detector\n");
+        if super::super::calibration::mode(traversal) != crate::CalibMode::PaLine {
+            output.extend_from_slice(b"M981 S1 P20000 ;open spaghetti detector\n");
+        }
     }
     super::super::pressure_advance::append_secondary_heads(output, state, traversal, initial);
     Ok(())

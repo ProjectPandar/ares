@@ -9,6 +9,8 @@ type QueryRequest = Extract<
   {
     kind:
       | "platerScene"
+      | "platerTakeCalibrationEdits"
+      | "platerTakeCalibrationNotices"
       | "platerLayOnFacePlanes"
       | "platerInvalidValues"
       | "platerPlateTicks"
@@ -42,6 +44,10 @@ export function handlePlaterQueries(
   switch (request.kind) {
     case "platerScene":
       return sceneResult(active.scene());
+    case "platerTakeCalibrationEdits":
+      return [JSON.parse(active.takeCalibrationEdits()), []];
+    case "platerTakeCalibrationNotices":
+      return [JSON.parse(active.takeCalibrationNotices()), []];
     case "platerLayOnFacePlanes":
       return [JSON.parse(active.layOnFacePlanes(request.object, request.instance)), []];
     case "platerInvalidValues":

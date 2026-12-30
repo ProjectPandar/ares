@@ -42,11 +42,17 @@ mod cache_contract_tests;
 #[path = "calibration_flowrate_special_order.rs"]
 mod calibration_flowrate_special_order;
 #[cfg(test)]
+#[path = "calibration_pa_cases.rs"]
+mod calibration_pa_cases;
+#[path = "calibration_pa_helpers.rs"]
+mod calibration_pa_helpers;
 #[path = "calibration_pa_methods.rs"]
 mod calibration_pa_methods;
 #[cfg(test)]
 #[path = "calibration_pa_pattern_custom_gcode.rs"]
 mod calibration_pa_pattern_custom_gcode;
+#[path = "calibration_pa_runners.rs"]
+mod calibration_pa_runners;
 #[cfg(test)]
 #[path = "calibration_pressure_advance.rs"]
 mod calibration_pressure_advance;

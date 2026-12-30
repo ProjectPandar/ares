@@ -9,9 +9,10 @@ import type {
 import { loadArrangeSettings } from "./arrange";
 import { extruderOverrides } from "./extruders";
 import { beginSessionImport, invalidValuesWarning } from "./importSession";
-import { overrideTokens } from "./presetSlice";
+import { overrideTokens, presetEdits } from "./presetSlice";
 import { installVendors, presetCatalog, sessionRestored, updateCompatible, filamentPicksCommitted } from "./presets";
 import { slicer } from "./slicer";
+import { notifications } from "../notifications/center";
 import { decodeOptions, decodeSettings } from "./typedSettings";
 import { invalidatedSlices, useApp } from "./store";
 
@@ -79,7 +80,24 @@ async function startCalibration<Params>(params: Params, mode: CalibrationMode<Pa
       ...extruderOverrides(selection, selection.filaments.length),
     };
     const overrides = await overrideTokens({ ...initial.processDraft, ...project });
-    plater = await mode.create(model, filename, catalog, profiles, { seed: 0, placement: "none", overrides }, params);
+    const preset_edits = await presetEdits(
+      useApp.getState().filamentDrafts,
+      useApp.getState().printerDraft,
+      selection.printer,
+    );
+    plater = await mode.create(
+      model,
+      filename,
+      catalog,
+      profiles,
+      {
+        seed: 0,
+        placement: "none",
+        overrides,
+        ...(preset_edits.length ? { preset_edits } : {}),
+      },
+      params,
+    );
     if (!isCurrent()) {
       void plater.free();
       plater = null;
@@ -89,6 +107,10 @@ async function startCalibration<Params>(params: Params, mode: CalibrationMode<Pa
     const scene = await plater.scene();
     const invalid = await plater.invalidValues();
     const edits = await plater.takeCalibrationEdits();
+    const calibrationNotices = await plater.takeCalibrationNotices();
+    for (const text of calibrationNotices) {
+      notifications.publish({ type: "calibration", level: "regular", text });
+    }
     const defs = useApp.getState().configDefs;
     const typedSettings = scene.settings && defs ? await decodeSettings(defs, scene.settings) : null;
     const decodeEdit = async (edit: { values: OptionMap } | undefined): Promise<ConfigOverrides> => {

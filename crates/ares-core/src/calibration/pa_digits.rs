@@ -186,41 +186,12 @@ pub(crate) fn draw_number(
 
 pub(crate) fn convert_number_to_string(num: f64, precision: usize) -> String {
     if precision == 0 {
-        return format_default_float(num, 6);
+        return crate::ostream::ostream_with_precision(num, 6);
     }
     let significant = if num >= 1000.0 {
         precision
     } else {
         precision.saturating_sub(1)
     };
-    format_default_float(num, significant.max(1))
-}
-
-/// C++ `std::ostream` defaultfloat with `precision` significant digits.
-fn format_default_float(value: f64, precision: usize) -> String {
-    if value == 0.0 {
-        return "0".to_owned();
-    }
-    let sci = format!("{value:.*e}", precision.saturating_sub(1));
-    let (mantissa, exponent) = sci.split_once('e').expect("scientific notation");
-    let exponent: i32 = exponent.parse().expect("formatted exponent");
-    if (-4..precision as i32).contains(&exponent) {
-        let decimals = (precision as i32 - 1 - exponent).max(0) as usize;
-        let fixed = format!("{value:.decimals$}");
-        if fixed.contains('.') {
-            let trimmed = fixed.trim_end_matches('0').trim_end_matches('.');
-            if trimmed.is_empty() || trimmed == "-" {
-                "0".to_owned()
-            } else {
-                trimmed.to_owned()
-            }
-        } else {
-            fixed
-        }
-    } else {
-        let trimmed = mantissa.trim_end_matches('0').trim_end_matches('.');
-        let sign = if exponent < 0 { '-' } else { '+' };
-        let magnitude = exponent.unsigned_abs();
-        format!("{trimmed}e{sign}{magnitude:02}")
-    }
+    crate::ostream::ostream_with_precision(num, significant.max(1))
 }

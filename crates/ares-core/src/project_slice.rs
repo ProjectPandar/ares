@@ -55,7 +55,8 @@ pub(crate) mod inspect_project;
 pub(crate) mod option_stl;
 mod perimeters;
 pub(crate) use perimeters::flow::{
-    calibration_flow_volume, skirt_flow_width_spacing, support_and_interface_widths,
+    calibration_auto_width, calibration_flow_volume, skirt_flow_width_spacing,
+    support_and_interface_widths,
 };
 mod validate;
 pub(crate) use validate::validate_source;

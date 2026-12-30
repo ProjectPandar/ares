@@ -2,7 +2,6 @@
 
 use super::pa_draw::PaDraw;
 use super::pa_gcode::PaWriterConfig;
-use super::pa_line::flow_volume;
 use crate::{FloatOrPercent, Percent};
 
 pub(super) const NUM_LAYERS: i32 = 4;
@@ -23,6 +22,7 @@ pub(crate) struct PaPatternConfig {
     pub end: f64,
     pub step: f64,
     pub nozzle_diameter: f64,
+    pub nozzle_diameter_first_layer: f64,
     pub line_width: FloatOrPercent,
     pub initial_layer_line_width: FloatOrPercent,
     pub layer_height: f64,
@@ -49,9 +49,12 @@ impl PaPatternConfig {
     }
 
     pub(super) fn line_width_first_layer(&self) -> f64 {
-        let width = resolve_float_or_percent(self.initial_layer_line_width, self.nozzle_diameter);
+        let width = resolve_float_or_percent(
+            self.initial_layer_line_width,
+            self.nozzle_diameter_first_layer,
+        );
         if width <= 0.0 {
-            1.125 * self.nozzle_diameter
+            crate::project_slice::calibration_auto_width(self.nozzle_diameter_first_layer)
         } else {
             width
         }
@@ -60,7 +63,7 @@ impl PaPatternConfig {
     pub(super) fn line_width(&self) -> f64 {
         let width = resolve_float_or_percent(self.line_width, self.nozzle_diameter);
         if width <= 0.0 {
-            1.125 * self.nozzle_diameter
+            crate::project_slice::calibration_auto_width(self.nozzle_diameter)
         } else {
             width
         }
@@ -147,21 +150,21 @@ impl PaPatternConfig {
     }
 
     pub(super) fn speed_adjust(speed: f64) -> f64 {
-        speed * 60.0
+        PaDraw::speed_adjust(speed)
     }
 
     pub(super) fn flow_val(&self) -> f64 {
         self.outer_wall_speed
-            * flow_volume(self.line_width(), self.height_layer())
+            * crate::project_slice::calibration_flow_volume(self.line_width(), self.height_layer())
+                .unwrap_or(0.0)
             * self.filament_flow_ratio
     }
 
     pub(super) fn role_tag(&self, role: &str) -> String {
-        if self.bbl_tags {
-            format!("; FEATURE: {role}\n")
-        } else {
-            format!(";TYPE:{role}\n")
-        }
+        let tags = crate::project_slice::gcode_emit::tags::Tags::from_bbl(self.bbl_tags);
+        let mut line = tags.feature(role);
+        line.push('\n');
+        line
     }
 }
 

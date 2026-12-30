@@ -181,7 +181,7 @@ async fn bed_mismatch_carries_raw_cli_text_and_window_parameters() {
 
 #[tokio::test]
 async fn default_plate_error_has_no_bed_filament_parameters() {
-    let mut session = PlaterSession::load(CANTILEVER.to_vec()).unwrap();
+    let session = PlaterSession::load(CANTILEVER.to_vec()).unwrap();
     let overrides =
         ConfigOverrides::from_json(
         br#"{"curr_bed_type":"Default Plate","default_bed_type":"Textured PEI Plate","printer_model":"BL-P001","support_multi_bed_types":"1"}"#,

@@ -5,7 +5,7 @@ use crate::SliceError;
 use crate::calibration::CalibrationPresetEdits;
 use crate::calibration::edits::{scalar_token, vector_tokens};
 use crate::calibration::pa_pattern_config::{
-    PaPatternPlacement, merge_pattern_gcodes, pattern_starting_point,
+    PaPatternPlacement, merge_pattern_gcodes, object_extruder_id, pattern_starting_point,
 };
 use crate::options::{
     GCodeFlavor, Nullable, OrcaFloatsNullable, ProcessBrimType, ProcessPrintSequence,
@@ -194,7 +194,7 @@ impl Project {
                 max_volumetric,
                 Some(nullable_at(
                     &self.settings.process.region.outer_wall_speed,
-                    extruder_id,
+                    0,
                 )),
             );
             Some(speed)
@@ -232,6 +232,8 @@ impl Project {
         }
         let is_bbl = self.calibration_is_bbl()?;
         let mut merged: Option<CustomGCodeInfo> = None;
+        let mut last_acceleration = 0;
+        let mut last_jerk = 0.0;
         for &index in objects {
             let object = &self.objects()[index];
             let mut settings = self.settings.clone();
@@ -255,9 +257,14 @@ impl Project {
                     starting_point: start,
                     xy_offset: origin,
                     speed_accel: None,
+                    writer_index: object_extruder_id(object),
                 },
             );
-            merge_pattern_gcodes(&mut merged, config.generate_custom_gcodes());
+            let (info, acceleration, jerk) =
+                config.generate_custom_gcodes_from(last_acceleration, last_jerk);
+            last_acceleration = acceleration;
+            last_jerk = jerk;
+            merge_pattern_gcodes(&mut merged, info);
         }
         if let Some(info) = merged {
             map.insert(plate_index, info);

@@ -90,7 +90,8 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
-        let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides, false, false)?;
+        let (settings, raw, preparation) =
+            super::stl_settings::compose(profile, overrides, false, false)?;
         let volume = crate::project::drc::read(input, filename).map_err(SliceError::model_read)?;
         let transform = volume.on_bed_transform();
         Ok((

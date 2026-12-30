@@ -2,10 +2,11 @@
 //! generators (`GCodeWriter.cpp:58-65,428-560,599-645,728-780,854-925,
 //! 1155-1205,1288-1545`).
 
-use super::pa_format::{
-    axis_word, float_string, format_pa, format_precision2, is_approx, jerk_command, quantize,
-};
+use super::pa_format::{axis_word, is_approx, quantize};
 use crate::GCodeFlavor;
+use crate::project_slice::gcode_emit::klipper_acceleration::append_klipper_accel_to_decel;
+use crate::project_slice::gcode_emit::motion::jerk;
+use crate::project_slice::gcode_emit::pressure_advance;
 
 const EPSILON: f64 = 1e-4;
 
@@ -66,11 +67,11 @@ pub(crate) struct PaWriter {
     pub pos: [f64; 3],
     pub e: f64,
     pub filament_used: f64,
-    retracted: f64,
-    restart_extra: f64,
-    last_acceleration: u32,
-    last_jerk: f64,
-    e_carry: f64,
+    pub(crate) retracted: f64,
+    pub(crate) restart_extra: f64,
+    pub(crate) last_acceleration: u32,
+    pub(crate) last_jerk: f64,
+    pub(crate) e_carry: f64,
     pub is_first_layer: bool,
     pub xy_offset: [f64; 2],
 }
@@ -132,36 +133,7 @@ impl PaWriter {
     }
 
     pub(crate) fn set_pressure_advance(&self, pa: f64, head: Option<i32>) -> String {
-        if pa < 0.0 {
-            return String::new();
-        }
-        let value = format_pa(pa);
-        match self.config.flavor {
-            _ if self.config.is_bbl => {
-                format!("M900 K{value} L1000 M10 ; Override pressure advance value\n")
-            }
-            GCodeFlavor::Klipper => {
-                let extruder = match head {
-                    None => String::new(),
-                    Some(0) => " EXTRUDER=extruder".to_owned(),
-                    Some(head) => format!(" EXTRUDER=extruder{head}"),
-                };
-                format!(
-                    "SET_PRESSURE_ADVANCE ADVANCE={value}{extruder} ; Override pressure advance value\n"
-                )
-            }
-            GCodeFlavor::RepRapFirmware => {
-                let head = head.unwrap_or(0);
-                format!("M572 D{head} S{value}; Override pressure advance value\n")
-            }
-            GCodeFlavor::MarlinFirmware if let Some(head) = head => {
-                format!("M900 K{value} T{head}; Override pressure advance value\n")
-            }
-            GCodeFlavor::Repetier => {
-                format!("M233 X{value} Y{value} ; Override pressure advance value\n")
-            }
-            _ => format!("M900 K{value}; Override pressure advance value\n"),
-        }
+        pressure_advance::command(pa, self.config.flavor, self.config.is_bbl, head)
     }
 
     pub(crate) fn set_print_acceleration(&mut self, acceleration: u32) -> String {
@@ -177,21 +149,6 @@ impl PaWriter {
         }
         self.last_acceleration = acceleration;
         let value = acceleration.to_string();
-        let klipper_extra = if self.config.accel_to_decel_enable {
-            let factor = self.config.accel_to_decel_factor;
-            let comment = if self.config.comments {
-                " ; adjust ACCEL_TO_DECEL"
-            } else {
-                ""
-            };
-            format!(
-                " ACCEL_TO_DECEL={} MINIMUM_CRUISE_RATIO={}{comment}",
-                float_string(acceleration as f64 * factor / 100.0),
-                float_string(1.0 - factor / 100.0)
-            )
-        } else {
-            String::new()
-        };
         let mut gcode = String::new();
         match self.config.flavor {
             GCodeFlavor::Repetier => {
@@ -204,11 +161,13 @@ impl PaWriter {
                 gcode.push_str("M204 P");
                 gcode.push_str(&value);
             }
-            GCodeFlavor::Klipper => {
-                gcode.push_str("SET_VELOCITY_LIMIT ACCEL=");
-                gcode.push_str(&value);
-                gcode.push_str(&klipper_extra);
-            }
+            GCodeFlavor::Klipper => klipper_acceleration(
+                &mut gcode,
+                acceleration,
+                self.config.accel_to_decel_enable,
+                self.config.accel_to_decel_factor,
+                self.config.comments,
+            ),
             _ => {
                 gcode.push_str("M204 S");
                 gcode.push_str(&value);
@@ -226,19 +185,17 @@ impl PaWriter {
             return String::new();
         }
         self.last_jerk = jerk;
-        let mut gcode = jerk_command(
+        let mut gcode = jerk::command(
             self.config.flavor,
             jerk,
-            self.config.max_jerk_x,
-            self.config.max_jerk_y,
+            (
+                self.config.max_jerk_x,
+                self.config.max_jerk_y,
+                self.config.max_jerk_z,
+                self.config.max_jerk_e,
+            ),
+            self.config.is_bbl,
         );
-        if self.config.is_bbl {
-            gcode.push_str(&format!(
-                " Z{} E{}",
-                format_precision2(self.config.max_jerk_z),
-                format_precision2(self.config.max_jerk_e)
-            ));
-        }
         if self.config.comments {
             gcode.push_str(" ; adjust jerk");
         }
@@ -395,5 +352,22 @@ impl PaWriter {
             axis_word('F', speed * 60.0, 3),
             self.emit_comment(" ; unretract")
         )
+    }
+}
+
+fn klipper_acceleration(
+    gcode: &mut String,
+    acceleration: u32,
+    accel_to_decel_enable: bool,
+    accel_to_decel_factor: f64,
+    comments: bool,
+) {
+    gcode.push_str("SET_VELOCITY_LIMIT ACCEL=");
+    gcode.push_str(&acceleration.to_string());
+    if accel_to_decel_enable {
+        append_klipper_accel_to_decel(gcode, acceleration, accel_to_decel_factor);
+        if comments {
+            gcode.push_str(" ; adjust ACCEL_TO_DECEL");
+        }
     }
 }

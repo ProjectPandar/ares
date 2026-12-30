@@ -50,6 +50,12 @@ pub(super) fn emit(
         },
     );
     writer.pos = [state.x, state.y, state.writer_z.unwrap_or(0.0)];
+    writer.e = state.extruder.e_position;
+    writer.retracted = state.extruder.retracted_amount;
+    writer.restart_extra = state.extruder.restart_extra;
+    writer.last_acceleration = state.last_acceleration.unwrap_or(0);
+    writer.last_jerk = state.last_jerk.unwrap_or(0.0);
+    writer.e_carry = state.extruder.e_rounding_carry;
     let layer_height = settings.process.print.initial_layer_print_height.0;
     let bed_points: Vec<[f64; 2]> = settings
         .printer
@@ -65,7 +71,7 @@ pub(super) fn emit(
         options.z_offset,
         PaLineMaterial {
             print_flow_ratio: options.print_flow_ratio,
-            filament_diameter: (options.filament_area * 4.0 / std::f64::consts::PI).sqrt(),
+            filament_diameter: options.filament_diameter,
             filament_flow_ratio: options.filament_flow_ratio,
         },
         PaLineEnvironment {
@@ -74,12 +80,32 @@ pub(super) fn emit(
             draw_numbers: params.print_numbers,
         },
     );
+    let outer_wall_speed = settings
+        .process
+        .region
+        .outer_wall_speed
+        .get_at(state.extruders.active_physical());
+    let max_volumetric_speed = settings
+        .filament
+        .gcode
+        .filament_max_volumetric_speed
+        .0
+        .get(options.filament_config_index)
+        .or_else(|| {
+            settings
+                .filament
+                .gcode
+                .filament_max_volumetric_speed
+                .0
+                .first()
+        })
+        .map_or(0.0, |value| value.0);
     let fast = find_optimal_pa_speed(
         config.line_width,
         config.layer_height,
         config.nozzle_diameter,
-        options.max_volumetric_speed,
-        Some(options.outer_wall_speed),
+        max_volumetric_speed,
+        Some(outer_wall_speed),
     );
     let slow = (fast / 10.0).max(10.0);
     let fast = if fast < slow + 5.0 { slow + 5.0 } else { fast };
@@ -112,6 +138,14 @@ pub(super) fn emit(
     state.y = writer.pos[1];
     state.writer_z = Some(writer.pos[2]);
     state.layer_z = writer.pos[2];
+    state.extruder.e_position = writer.e;
+    state.extruder.private_e_position = writer.e;
+    state.extruder.retracted_amount = writer.retracted;
+    state.extruder.retracted = writer.retracted > 0.0;
+    state.extruder.restart_extra = writer.restart_extra;
+    state.extruder.e_rounding_carry = writer.e_carry;
+    state.last_acceleration = (writer.last_acceleration != 0).then_some(writer.last_acceleration);
+    state.last_jerk = (writer.last_jerk > 0.0).then_some(writer.last_jerk);
     state.extruder.filament_used += writer.filament_used;
     Ok(())
 }

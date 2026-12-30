@@ -270,15 +270,12 @@ pub(super) fn append(
             bytes: std::mem::take(&mut startup),
             filter_fan: false,
         });
-        sink.send(Stage1Msg::BeginFanWindow);
         let mut pattern = Vec::new();
         super::calibration_pa_line::emit(&mut pattern, state, traversal)?;
         sink.send(Stage1Msg::Direct {
             bytes: pattern,
             filter_fan: false,
         });
-        sink.send(Stage1Msg::FinishCooling { flush_fan: false });
-        sink.send(Stage1Msg::EndFanWindow);
         return Ok(0.0);
     }
 

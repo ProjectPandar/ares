@@ -3,7 +3,7 @@
 
 use super::super::selection;
 use crate::calibration::CalibrationPresetEdits;
-use crate::calibration::pa_pattern_config::{merge_pattern_gcodes, pattern_starting_point};
+use crate::calibration::pa_pattern_config::{object_extruder_id, pattern_starting_point};
 use crate::{CalibParams, PlaterSession, SliceError};
 
 impl PlaterSession {
@@ -26,17 +26,27 @@ impl PlaterSession {
             params.speeds.clone()
         };
         let accels = if params.accelerations.is_empty() {
-            vec![
-                edited
-                    .settings()
-                    .process
-                    .object
-                    .outer_wall_acceleration
-                    .get_at(0),
-            ]
+            let accel = edited
+                .settings()
+                .process
+                .object
+                .outer_wall_acceleration
+                .get_at(0);
+            self.calibration_notices.push(format!(
+                "INFO:\nNo accelerations provided for calibration. Use default acceleration value {}mm/s²",
+                accel as i64
+            ));
+            vec![accel]
         } else {
             params.accelerations.clone()
         };
+        if params.speeds.is_empty() {
+            let speed = edited.settings().process.region.outer_wall_speed.get_at(0);
+            self.calibration_notices.push(format!(
+                "INFO:\nNo speeds provided for calibration. Use default optimal speed {}mm/s",
+                speed as i64
+            ));
+        }
         let side = self.primitive_size_fields(crate::PrimitiveShape::Cube)[0].value;
         let cube = self
             .add_primitive(crate::PrimitiveShape::Cube, &[side; 3], false)?
@@ -52,6 +62,7 @@ impl PlaterSession {
                 starting_point: start,
                 xy_offset,
                 speed_accel: None,
+                writer_index: object_extruder_id(self.project.objects().get(cube).unwrap()),
             },
         );
         let (min, max) = selection::instance_bounding_box(&self.project, (cube, 0));
@@ -88,6 +99,7 @@ impl PlaterSession {
                 base.max_layer_z() / size[2],
             ],
         );
+        let handle_offset = base.handle_pos_offset();
         let mut objects = Vec::new();
         let mut next_label = self.next_identify_id();
         for (test_idx, item) in arranged.iter().enumerate() {
@@ -115,25 +127,14 @@ impl PlaterSession {
                 self.add_plate()?;
             }
             let plate_origin = self.plates.plate_origin(plate_idx);
-            let offset = crate::calibration::pa_pattern::PaPatternConfig::from_settings(
-                edited.settings(),
-                is_bbl,
-                &params,
-                crate::calibration::pa_pattern_config::PaPatternPlacement {
-                    starting_point: start,
-                    xy_offset,
-                    speed_accel: Some((tspd, tacc)),
-                },
-            )
-            .handle_pos_offset();
             let translation = crate::Point3d::new(
                 plate_origin[0]
                     + item.translation.x() as f64 * crate::arrangement::SCALING_FACTOR
-                    + offset[0],
+                    + handle_offset[0],
                 plate_origin[1]
                     + item.translation.y() as f64 * crate::arrangement::SCALING_FACTOR
-                    + offset[1],
-                offset[2],
+                    + handle_offset[1],
+                handle_offset[2],
             );
             let transform = crate::Transform3d::IDENTITY.pretranslated(translation);
             self.project.set_instance_transform(object, 0, transform);
@@ -141,23 +142,22 @@ impl PlaterSession {
             self.notify_instance_update((object, 0), true);
             objects.push((object, tspd, tacc, plate_origin));
         }
-        let mut merged: Option<crate::CustomGCodeInfo> = None;
-        for (object, tspd, tacc, plate_origin) in objects {
-            let start = pattern_starting_point(&self.project, object);
-            let config = crate::calibration::pa_pattern::PaPatternConfig::from_settings(
-                edited.settings(),
-                is_bbl,
+        let edited_after = self.project.project_with_calibration_edits(&edits)?;
+        let plates = self.plates();
+        if let Some(plate) = plates.first() {
+            let mut plate_objects: Vec<usize> =
+                plate.instances.iter().map(|&(object, _)| object).collect();
+            plate_objects.sort_unstable();
+            plate_objects.dedup();
+            let map = edited_after.refresh_pa_pattern_custom_gcodes(
+                &plate_objects,
+                plate.origin,
+                0,
                 &params,
-                crate::calibration::pa_pattern_config::PaPatternPlacement {
-                    starting_point: start,
-                    xy_offset: plate_origin,
-                    speed_accel: Some((tspd, tacc)),
-                },
-            );
-            merge_pattern_gcodes(&mut merged, config.generate_custom_gcodes());
-        }
-        if let Some(info) = merged {
-            self.project.set_plate_custom_gcodes(0, info);
+            )?;
+            if let Some(info) = map.get(&0) {
+                self.project.set_plate_custom_gcodes(0, info.clone());
+            }
         }
         self.finish_pressure_advance_calibration(Some(params))?;
         Ok(edits)

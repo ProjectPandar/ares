@@ -76,6 +76,13 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   }
 
   /** The calibration preset edits of the prepared session, handed out once. */
+  async takeCalibrationNotices(): Promise<string[]> {
+    return (await this.request({
+      kind: "platerTakeCalibrationNotices",
+      sessionId: this.sessionId,
+    })) as string[];
+  }
+
   async takeCalibrationEdits(): Promise<CalibrationPresetEdits | null> {
     return (await this.request({
       kind: "platerTakeCalibrationEdits",

@@ -114,7 +114,7 @@ impl PaDraw {
     }
 
     pub(crate) fn speed_adjust(speed: f64) -> f64 {
-        speed * 60.0
+        f64::from(speed as i32) * 60.0
     }
 
     pub(crate) fn e_per_mm(
@@ -124,14 +124,11 @@ impl PaDraw {
         filament_diameter: f64,
         print_flow_ratio: f64,
     ) -> f64 {
-        let width = line_width as f32;
-        let height = layer_height as f32;
-        let spacing_factor = 1.0 - 0.25 * std::f64::consts::PI;
-        let flow = f64::from(
-            (f64::from(height) * (f64::from(width) - f64::from(height) * spacing_factor)) as f32,
-        );
+        let flow =
+            crate::project_slice::calibration_flow_volume(line_width, layer_height).unwrap_or(0.0);
+        let filament_diameter = f64::from(filament_diameter as f32);
         let filament_area = std::f64::consts::PI * (filament_diameter / 2.0).powi(2);
-        flow * print_flow_ratio / filament_area
+        flow * f64::from(print_flow_ratio as f32) / filament_area
     }
 
     pub(crate) fn move_to(&mut self, writer: &mut PaWriter, target: PaMove<'_>) -> String {

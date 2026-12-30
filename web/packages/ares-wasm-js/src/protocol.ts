@@ -519,6 +519,7 @@ export type WorkerRequest =
     }
   | { id: number; kind: "platerScene"; sessionId: number }
   | { id: number; kind: "platerTakeCalibrationEdits"; sessionId: number }
+  | { id: number; kind: "platerTakeCalibrationNotices"; sessionId: number }
   | { id: number; kind: "platerCenterOfMass"; sessionId: number; densities: number[] }
   | {
       id: number;

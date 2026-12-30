@@ -167,6 +167,12 @@ impl PlaterSession {
         serde_json::to_string(&edits).map_err(js_error)
     }
 
+    /// The calibration notifications of the last preparation, handed out once.
+    #[wasm_bindgen(js_name = takeCalibrationNotices)]
+    pub fn take_calibration_notices(&mut self) -> Result<String, JsValue> {
+        serde_json::to_string(&self.session.take_calibration_notices()).map_err(js_error)
+    }
+
     /// The installed system vendors (`PresetBundle::vendors`) the arrange job's vendor test reads.
     /// Call it after creating the session and after every change of the installed vendors.
     #[wasm_bindgen(js_name = setInstalledVendors)]
