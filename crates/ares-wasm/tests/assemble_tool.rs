@@ -1,5 +1,5 @@
 use ares_core::PlaterSession;
-use ares_core::plater::SelectionScaleMode;
+use ares_core::plater::SelectionMode;
 use serde_json::Value;
 
 const CUBES: &[u8] = include_bytes!("../../../tests/parity/bbl-type1-tower/whole-cubes-off.3mf");
@@ -24,7 +24,7 @@ fn assemble_activation_mode_warning_and_actions() {
     let mut session = PlaterSession::load(CUBES.to_vec()).unwrap();
     let state: Value = serde_json::from_str(
         &session
-            .assemble_open(&[0, 0, 0, 1, 0, 0], false, SelectionScaleMode::Instance)
+            .assemble_open(&[0, 0, 0, 1, 0, 0], false, SelectionMode::Instance)
             .unwrap(),
     )
     .unwrap();

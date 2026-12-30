@@ -61,7 +61,7 @@ pub(super) fn relative_factor(
 /// around the selection box centre and follows with `synchronize_unselected_instances(GENERAL)`;
 /// Volume mode scales each selected volume around the box centre, or around its own offset when
 /// it is the single selected volume/modifier.
-pub(in crate::plater::selection) fn scale_relative(
+pub(in crate::plater) fn scale_relative(
     project: &mut Project,
     mode: SelectionMode,
     keys: &[SelectionKey],

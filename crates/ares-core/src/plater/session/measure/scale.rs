@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use crate::measure::{SurfaceFeature, SurfaceFeatureType, Vec3};
+use crate::plater::SelectionKey;
 use crate::{Point3d, SliceError, Transform3d};
 
 use super::super::PlaterSession;
@@ -136,14 +137,24 @@ impl PlaterSession {
         for (_, min_z) in &mut min_zs {
             *min_z = crate::plater::selection::SINKING_Z_THRESHOLD;
         }
-        crate::plater::selection::scale_selection(
+        let selection_keys: Vec<SelectionKey> = keys
+            .iter()
+            .map(|&(object, instance, volume)| SelectionKey {
+                object,
+                volume,
+                instance,
+            })
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        crate::plater::selection::scale_relative(
             &mut self.project,
             self.measure.selection_mode,
-            &keys,
+            &selection_keys,
             [ratio; 3],
         )?;
         let objects: BTreeSet<usize> = keys.iter().map(|&(object, _, _)| object).collect();
-        if self.measure.selection_mode == crate::plater::SelectionScaleMode::Volume {
+        if self.measure.selection_mode == crate::plater::SelectionMode::Volume {
             for &object in &objects {
                 self.finish_parts_edit(object);
             }

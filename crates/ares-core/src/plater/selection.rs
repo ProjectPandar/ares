@@ -20,12 +20,10 @@ pub(crate) const SINKING_Z_THRESHOLD: f64 = -0.001_f32 as f64;
 /// `Plater::priv::split_object` (`Plater.cpp:11016`).
 pub(crate) const SINKING_MIN_Z_THRESHOLD: f64 = 0.05;
 
-mod scale;
 mod transform;
+pub(in crate::plater) use transform::scale_relative;
 pub(super) use transform::selection_keys_of_instances;
 pub use transform::{SelectionKey, SelectionMode, SelectionOperation};
-pub type SelectionScaleMode = SelectionMode;
-pub(super) use scale::scale_selection;
 
 pub(super) fn instance_transform(
     project: &Project,

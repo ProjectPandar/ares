@@ -13,10 +13,10 @@ use crate::plater::{CoordinateType, PlaterSession};
 mod info;
 mod scale;
 mod volume;
+pub(in crate::plater) use scale::scale_relative;
 
 pub(crate) use info::selection_keys_of_instances;
 use info::{SelectionInfo, instance_keys, selected_instances, selected_objects, selection_info};
-pub(in crate::plater::selection) use scale::scale_relative;
 
 /// One selected `GLVolume`: object, volume (part) and instance indices, ordered by object,
 /// part and instance as the selection hits are.
