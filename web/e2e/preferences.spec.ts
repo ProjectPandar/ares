@@ -218,11 +218,13 @@ test("Remove mixed temperature restriction lets a mixed-temperature project slic
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
   await page.getByTestId("import-input").setInputFiles(fixture("validation/allow-mix-temp/mixed.3mf"));
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
-  const error = page.getByTestId("slice-warning").filter({ hasText: "Selected nozzle temperatures are incompatible" });
-  await expect(error).toContainText("Preferences / Control / Slicing / Remove mixed temperature restriction", {
+  const notice = page.getByTestId("slice-warning").filter({ hasText: "Selected nozzle temperatures are incompatible" });
+  await expect(notice).toContainText("Preferences / Control / Slicing / Remove mixed temperature restriction", {
     timeout: 60_000,
   });
+  await expect(notice).toHaveAttribute("data-kind", "error");
+  const slicePlate = page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true });
+  await expect(slicePlate).toBeDisabled();
   const dialog = await openPreferences(page);
   await dialog.getByRole("tab", { name: "Control", exact: true }).click();
   const mixed = dialog.getByRole("checkbox", { name: "Remove mixed temperature restriction" });
@@ -230,11 +232,10 @@ test("Remove mixed temperature restriction lets a mixed-temperature project slic
   await mixed.check();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(notice).toHaveAttribute("data-kind", "validation");
+  await slicePlate.click();
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
-  await expect(
-    page.getByTestId("slice-warning").filter({ hasText: "Selected nozzle temperatures are incompatible" }),
-  ).toHaveAttribute("data-kind", "validation");
+  await expect(notice).toHaveAttribute("data-kind", "validation");
 });
 
 test("Preview Default view type opens the sliced preview in that view", async ({ page }) => {
