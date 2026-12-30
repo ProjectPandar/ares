@@ -171,7 +171,6 @@ fn bed_shape_core_matches_the_real_probe() {
         [40.0, 100.0],
         [0.0, 100.0],
     ];
-    let clockwise = vec![[0.0, 0.0], [0.0, 200.0], [200.0, 200.0], [200.0, 0.0]];
     let mut closed = rectangle(200.0, 200.0);
     closed.insert(1, [100.0, 0.0]);
     let rounded = vec![
@@ -182,7 +181,7 @@ fn bed_shape_core_matches_the_real_probe() {
     ];
     let diamond = vec![[0.0, -5.0], [10.0, 0.0], [0.0, 5.0], [-10.0, 0.0]];
 
-    let classify = vec![
+    let classify = [
         ("rect", rectangle(200.0, 200.0)),
         ("closed", closed),
         ("circle", circle_points(200.0)),
