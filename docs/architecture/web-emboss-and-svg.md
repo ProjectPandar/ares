@@ -97,9 +97,10 @@ the embedded SVG bytes.
 The original takes `HarmonyOS_Sans_SC_Regular.ttf` when the system offers no valid font
 (`GLGizmoEmboss.cpp:1075-1130`, `:1104-1122`). The browser is that no-system-font case, so the
 web default is **HarmonyOS_Sans_SC_Regular.ttf** (the original's exact fallback file, including
-Chinese text); the other five files are also in the list. Fonts are static files loaded when the
-Emboss dialog opens or a project needs them: nothing of them goes into the WASM engine (size
-limit) or the first page load. Opened user fonts are **not written into the 3MF** (the original
+Chinese text); the other five files are also in the list. Fonts are copied from `OrcaSlicer/resources/fonts` into git-ignored
+`web/app/public/fonts/` at web build time and loaded lazily when the Emboss dialog opens or a
+project needs them: nothing of them goes into git, the WASM engine (size limit) or the first
+page load. Opened user fonts are **not written into the 3MF** (the original
 stores only the font description; embedding a font would change the format and raise licence
 issues); keep opened font files in browser IndexedDB so they survive a reload.
 
