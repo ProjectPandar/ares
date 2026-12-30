@@ -47,9 +47,9 @@ async function densityValue(page: Page, slot: number): Promise<string> {
 }
 
 async function editBoth(page: Page) {
-  await layerHeight(page).fill("0.3");
+  await layerHeight(page).fill("0.24");
   await layerHeight(page).press("Enter");
-  await expect(layerHeight(page)).toHaveValue("0.3");
+  await expect(layerHeight(page)).toHaveValue("0.24");
   await openFilament(page, 1);
   const dialog = page.getByRole("dialog", { name: "Filament settings", exact: true });
   await filamentTab(dialog);
@@ -86,7 +86,7 @@ test("printer change asks for process and filament; Cancel keeps both values", a
   await expect(first).toHaveCount(0);
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
   await expect(printer(page)).toHaveAttribute("title", "Bambu Lab H2D 0.4 nozzle");
-  await expect(layerHeight(page)).toHaveValue("0.3");
+  await expect(layerHeight(page)).toHaveValue("0.24");
   expect(await densityValue(page, 1)).toBe("1.41");
 });
 
@@ -103,7 +103,7 @@ test("printer change Discard resets a changed process and filament on a never us
   await second.getByRole("button", { name: "Discard", exact: true }).click();
   await expect(prompt(page)).toHaveCount(0);
   await expect(printer(page)).toHaveAttribute("title", /Bambu Lab P1S/, { timeout: 60_000 });
-  await expect(layerHeight(page)).not.toHaveValue("0.3");
+  await expect(layerHeight(page)).not.toHaveValue("0.24");
   expect(await densityValue(page, 1)).not.toBe("1.41");
 });
 
@@ -134,7 +134,7 @@ test("printer change Transfer writes both values onto a never used printer", asy
   await expect(prompt(page)).toHaveCount(0);
   await expect(printer(page)).toHaveAttribute("title", /LH Stinger MMU/, { timeout: 60_000 });
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
-  await expect(layerHeight(page)).toHaveValue("0.3");
+  await expect(layerHeight(page)).toHaveValue("0.24");
   expect(await densityValue(page, 1)).toBe("1.41");
 });
 
@@ -237,9 +237,9 @@ test("printer change Cancel keeps a compatible process and completes the switch"
     .click();
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
   await expert(page);
-  await layerHeight(page).fill("0.3");
+  await layerHeight(page).fill("0.24");
   await layerHeight(page).press("Enter");
-  await expect(layerHeight(page)).toHaveValue("0.3");
+  await expect(layerHeight(page)).toHaveValue("0.24");
   await pickPrinter(page, "Bambu Lab X1 Carbon");
   const processQuestion = prompt(page);
   await expect(processQuestion).toBeVisible();
@@ -248,5 +248,5 @@ test("printer change Cancel keeps a compatible process and completes the switch"
   await expect(prompt(page)).toHaveCount(0);
   await expect(printer(page)).toHaveAttribute("title", /Bambu Lab X1 Carbon/, { timeout: 60_000 });
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
-  await expect(layerHeight(page)).toHaveValue("0.3");
+  await expect(layerHeight(page)).toHaveValue("0.24");
 });

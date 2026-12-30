@@ -1,3 +1,4 @@
+mod embedded;
 mod selection;
 
 pub(super) use selection::SelectionArgs;
@@ -61,7 +62,8 @@ fn serialize_records<S: serde::Serializer>(
 pub(super) struct Collection {
     pub(super) kind: ProfileKind,
     pub(super) records: Arc<Vec<PresetRecord>>,
-    renamed: Vec<(String, usize)>,
+    /// `m_map_system_profile_renamed`: an old system preset name and the present one.
+    renamed: Vec<(String, String)>,
 }
 fn copy_compatible(from: &PresetConfig, to: &mut PresetConfig) {
     for key in ["compatible_printers", "compatible_prints"] {
@@ -101,11 +103,7 @@ impl Collection {
         for entry in catalog.system_preset_renames(kind) {
             let (position, names) = entry?;
             let name = &catalog.document(position).name;
-            let index = records
-                .iter()
-                .position(|record| &record.name == name)
-                .expect("loaded renamed system preset");
-            renamed.extend(names.into_iter().map(|old| (old, index)));
+            renamed.extend(names.into_iter().map(|old| (old, name.clone())));
         }
         Ok(Self {
             kind,
@@ -122,95 +120,6 @@ impl Collection {
                 == serde_json::to_value(other.records.as_slice()).ok()
     }
 
-    pub(super) fn add_project_presets(
-        &mut self,
-        presets: &[crate::project::ProjectPreset],
-    ) -> Result<(), SliceError> {
-        use crate::project::ProjectPresetKind;
-        let mut added = Vec::new();
-        for preset in presets {
-            let matches = matches!(
-                (self.kind, preset.kind),
-                (ProfileKind::Process, ProjectPresetKind::Print)
-                    | (ProfileKind::Filament, ProjectPresetKind::Filament)
-                    | (ProfileKind::Machine, ProjectPresetKind::Printer)
-            );
-            if !matches
-                || self
-                    .records
-                    .iter()
-                    .skip(1)
-                    .any(|entry| entry.name == preset.name)
-            {
-                continue;
-            }
-            let Ok(raw) =
-                crate::project::raw_settings::ProjectSettingsRaw::from_embedded_preset_json(
-                    &preset.bytes,
-                )
-            else {
-                continue;
-            };
-            let inherits = raw
-                .get("inherits")
-                .and_then(|value| value.token())
-                .unwrap_or_default();
-            let parent = if inherits.is_empty() {
-                None
-            } else {
-                let Some(index) = self.find(&inherits) else {
-                    continue;
-                };
-                Some(index)
-            };
-            if parent.is_none()
-                && !(self.kind == ProfileKind::Filament
-                    && raw.contains_key("filament_extruder_variant"))
-            {
-                continue;
-            }
-            let mut config = match parent {
-                Some(index) => self.records[index].config.clone(),
-                None => PresetConfig::defaults(self.kind)?,
-            };
-            crate::profiles::preset_merge::merge_inherited_preset(&mut config.0, &raw, self.kind)?;
-            config
-                .0
-                .normalize_wire_vector_shapes()
-                .map_err(SliceError::InvalidInput)?;
-            crate::profiles::preset_normalization::normalize(&mut config.0, self.kind)?;
-            let version = raw
-                .get("version")
-                .and_then(|value| value.token())
-                .unwrap_or_else(|| "0.0.0.0".to_owned());
-            let filament_id = parent
-                .map(|index| self.records[index].filament_id.clone())
-                .unwrap_or_default();
-            added.push(PresetRecord {
-                name: preset.name.clone(),
-                version,
-                default: false,
-                system: false,
-                external: false,
-                project_local: true,
-                visible: true,
-                dirty: false,
-                filament_id,
-                config,
-            });
-        }
-        if added.is_empty() {
-            return Ok(());
-        }
-        let records = Arc::make_mut(&mut self.records);
-        for record in added {
-            let at = 1 + records[1..].partition_point(|entry| entry.name < record.name);
-            records.insert(at, record);
-        }
-        records[0].visible = !records[1..].iter().any(|record| record.visible);
-        Ok(())
-    }
-
     /// One user preset added, replaced or removed without rebuilding the vendor catalog.
     pub(super) fn apply_catalog_change(
         &mut self,
@@ -222,15 +131,6 @@ impl Collection {
         if kind != self.kind {
             return Ok(());
         }
-        let renamed_names: Vec<(String, String)> = self
-            .renamed
-            .iter()
-            .filter_map(|(old, index)| {
-                self.records
-                    .get(*index)
-                    .map(|record| (old.clone(), record.name.clone()))
-            })
-            .collect();
         let mut affected = affected_names(&self.records, name);
         for candidate in catalog_affected(catalog, kind, name) {
             if !affected.contains(&candidate) {
@@ -269,15 +169,6 @@ impl Collection {
             }
         }
         records[0].visible = !records[1..].iter().any(|record| record.visible);
-        self.renamed = renamed_names
-            .into_iter()
-            .filter_map(|(old, name)| {
-                records
-                    .iter()
-                    .position(|record| record.name == name)
-                    .map(|index| (old, index))
-            })
-            .collect();
         Ok(())
     }
 
@@ -317,7 +208,7 @@ impl Collection {
             self.renamed
                 .iter()
                 .find(|(old, _)| old == name)
-                .map(|(_, index)| *index)
+                .and_then(|(_, present)| self.exact(present))
         })
     }
 

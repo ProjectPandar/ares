@@ -134,33 +134,21 @@ pub(super) fn refresh(
     let version = file_version
         .or(project.documents().preset_file_version.as_deref())
         .unwrap_or("0.0.0.0");
-    let slot_presets =
-        external::filament_slot_presets(catalog, &combined, inherited.group(), filament_count)?;
+    let mut collections = catalog.collections()?.clone();
+    for collection in &mut collections {
+        collection.load_project_embedded_presets(&project.documents().project_presets)?;
+    }
+    let slot_presets = external::filament_slot_presets(
+        &collections[ProfileKind::Filament as usize],
+        &combined,
+        inherited.group(),
+        filament_count,
+    );
     let splitter = crate::profiles::project_refresh::FilamentDevValueSplitter::new(
         &mut combined,
         &slot_presets,
     )?;
     drop(slot_presets);
-    let embedded = project.documents().project_presets();
-    let mut enriched: [Option<collection::Collection>; 3] = [None, None, None];
-    for kind in [
-        ProfileKind::Process,
-        ProfileKind::Filament,
-        ProfileKind::Machine,
-    ] {
-        if embedded.is_empty() {
-            continue;
-        }
-        let mut collection = catalog.collection(kind)?.clone();
-        collection.add_project_presets(embedded)?;
-        enriched[kind as usize] = Some(collection);
-    }
-    let collection_for = |kind: ProfileKind| -> Result<collection::Collection, SliceError> {
-        Ok(match &enriched[kind as usize] {
-            Some(collection) => collection.clone(),
-            None => catalog.collection(kind)?.clone(),
-        })
-    };
     let mut retained_thumbnails = false;
     let mut load = |kind, slot: usize| {
         for (key, values, index) in [
@@ -186,7 +174,7 @@ pub(super) fn refresh(
             combined.remove("compatible_printers");
             combined.remove("compatible_prints");
         }
-        let mut collection = collection_for(kind)?;
+        let mut collection = collections[kind as usize].clone();
         let mut protected = dirty_keys(&differences, slot)?;
         protected.extend(
             [
@@ -242,10 +230,6 @@ pub(super) fn refresh(
             RawConfigValue::List(Vec::new()),
         );
     }
-    let fallback_filament = collection_for(ProfileKind::Filament)?;
-    let filament_collection = enriched[ProfileKind::Filament as usize]
-        .as_ref()
-        .unwrap_or(&fallback_filament);
     let filament_states = if filament_count == 1 {
         let state = load(ProfileKind::Filament, 1)?;
         drop(load);
@@ -253,7 +237,7 @@ pub(super) fn refresh(
     } else {
         drop(load);
         external::load_external_filaments(external::ExternalFilamentArgs {
-            filament_collection,
+            collection: collections[ProfileKind::Filament as usize].clone(),
             source: &combined,
             filament_ids: &filament_ids,
             inherited: inherited.group(),
