@@ -2,7 +2,7 @@ import { SliceFailureError } from "@ares-slicer/wasm";
 import type { OptionValue, PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
 import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
-import { saveConfig } from "./persistence";
+import { saveConfig, storedConfig } from "./persistence";
 import { presetCatalog } from "./presetCatalog";
 import {
   filamentPicksCommitted,
@@ -31,6 +31,7 @@ import { recoverSession } from "./engineRecovery";
 import { decodeSettings } from "./typedSettings";
 import { setSliceResult } from "./gcodeExport";
 import { invalidatedSlices, type SlicedPlate, type Theme, useApp, type ViewMode } from "./store";
+import { firstString, stringList } from "../sidebar/options";
 
 const configDefs = slicer.printConfigDef().then(({ options }) => {
   const defs = new Map(options.map((def) => [def.key, def]));
@@ -134,6 +135,7 @@ export async function importFile(file: File, strategy = 30) {
     }
     const previous = useApp.getState().plater;
     const selection = useApp.getState().presetSelection;
+    const previousPrinterModel = useApp.getState().printerPanel?.printerModel ?? "";
     const geometry = imported?.info.effective_strategy === "geometry";
     // The import replaces the scene; a replaced 3MF's project config, and the palette and flush data the selection
     // took from it, go with that scene as on New project (newProject below).
@@ -180,8 +182,10 @@ export async function importFile(file: File, strategy = 30) {
     }
     if (!isCurrent()) return;
     // A model file keeps the selection, and its filament count can add slots.
-    if (projectPresets) await selectPrinter(null);
-    else if (!geometry && selection) await updateCompatible();
+    if (projectPresets) {
+      await selectPrinter(null);
+      if (isCurrent()) resetProjectNozzleTypes(previousPrinterModel, scene);
+    } else if (!geometry && selection) await updateCompatible();
     else if (!selection) {
       await updatePrinterPanel();
       // Without a selection the open loads the project's own printer.
@@ -373,6 +377,27 @@ export {
   toggleGcodeWindow,
   toggleOneLayer,
 } from "./previewActions";
+
+/**
+ * TabPrinter::on_preset_loaded (Tab.cpp:6509-6521): a printer family change replaces
+ * nozzle_volume_type with the app config's stored types for the new base printer, else with
+ * the printer's default_nozzle_volume_type.
+ */
+function resetProjectNozzleTypes(
+  previousModel: string,
+  scene: NonNullable<ReturnType<typeof useApp.getState>["scene"]>,
+) {
+  if (!scene.settings) return;
+  const values = { ...scene.settings.project, ...scene.settings.printer };
+  const projectModel = firstString(values, "printer_model") ?? "";
+  if (!previousModel || !projectModel || previousModel === projectModel) return;
+  const printer = firstString(values, "printer_settings_id") ?? "";
+  const stored = storedConfig.nozzleVolumeTypes[printer];
+  const types = stored?.length ? stored : stringList(values, "default_nozzle_volume_type");
+  const current = stringList(scene.settings.project, "nozzle_volume_type");
+  if (!types.length || JSON.stringify(types) === JSON.stringify(current)) return;
+  setOverride("nozzle_volume_type", types, current);
+}
 
 /**
  * Edits one process option; `undefined` or the project value drops the edit.
