@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { importAppFixture, openApp, uiProbe } from "./platerOpsOracle";
-import { fixture, fitObjects, poll, viewport, clickWorld } from "./measureFixture";
+import { fixture, fitObjects, poll, viewport } from "./measureFixture";
 
 async function openMenu(page: Page) {
   await page.getByRole("toolbar", { name: "Canvas toolbar" }).getByRole("button", { name: "View menu" }).click();
@@ -53,7 +53,7 @@ test("Zoom button fits the bed with no selection and the selection when one is s
   await zoom.click();
   await poll(async () => viewport(page).getAttribute("data-drawing")).toBe(null);
   const bedTarget = JSON.parse((await viewport(page).getAttribute("data-camera"))!).target as number[];
-  await clickWorld(page, [140, 110, 5]);
+  await page.getByTestId("object-list").locator('[data-object-id="3"]').click();
   await zoom.click();
   await poll(async () => viewport(page).getAttribute("data-drawing")).toBe(null);
   const selectedTarget = JSON.parse((await viewport(page).getAttribute("data-camera"))!).target as number[];
