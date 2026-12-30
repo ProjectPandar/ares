@@ -131,3 +131,31 @@ Because the default plate view projects the Y and Z arrows onto the same screen 
 boxes and the right view looks along the scale plane, the test selects the Iso view for Move,
 Top for Z rotation, Right for X rotation and Top for Scale; the app handles themselves are not
 special-cased.
+
+## Group operations panel
+
+When the selection spans several instances or several volumes (`Selection::update_type` is not a
+single full instance and not a single volume/modifier), the sidebar shows **Group operations**
+(`GizmoObjectManipulation.cpp:185-193, 304-470, 755-900, 1097-1155, 1360-1405`):
+
+- The title is `Group operations`; the Move field is `Translate` and the Scale field is `Scale`.
+  The mode is the explicit `state/selectionMode.ts` value and the keys are the same sorted
+  `(object, part, instance)` list the canvas drags use; nothing is inferred from the targets.
+- The fields start at the reset values (`reset_settings_value`, `:303-318`): Translate 0,
+  Rotate (relative) 0, Rotate (absolute) 0, Scale 100, Size the common box from
+  `selectionGeometry`. MultipleFullObject is World only (`:847-855`); other group selections
+  keep the World/Object choice. Uniform scale is editable and applies the same relative factor
+  on all axes when checked.
+- Each edit takes one snapshot and sends one `transformSelection` call (`Set Position`,
+  `Set orientation`, `set absolute orientation` or `Set scale`). Translate is relative in the
+  chosen frame; both rotation rows are relative for a group; Scale uses `value / 100`; Size uses
+  `value / current_size[axis]`; uniform spreads that axis factor to all three axes.
+- After the edit the fields return to the reset values: Translate/Rotate 0 and Scale 100; Size
+  refreshes from the new common box (`:755-900`). The single-volume/modifier panel keeps its
+  disabled fields and the single full instance keeps Object operations; the Move panel's
+  align/distribute controls stay below the group fields.
+- `web/e2e/groupOperations.spec.ts` drives Translate X 10 + Y 5, Rotate (relative) Z 30,
+  Rotate (absolute) X 20, Scale X 150 and Size X 150 % on all five `multi-selection.3mf` cases,
+  checks one snapshot and one `transformSelection` per edit, the reset values, World-only for
+  two objects, Object coordinates on two parts, and compares every saved 3MF with the native
+  `reference.json` entries at `1e-5` (panel inputs are exact, unlike the canvas pointer drags).
