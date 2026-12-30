@@ -94,3 +94,22 @@ test("View menu Wireframe draws the mesh edges only in Prepare", async ({ page }
   await wireframe.click();
   await expect.poll(() => countColor(page, [242, 117, 78])).toBe(0);
 });
+
+test("View menu X-Ray replaces the shaded face with see-through coverage", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  await importAppFixture(page, "one-cube.3mf", fixture("one-cube.3mf"));
+  const face = [110, 110, 9.9] as const;
+  await expect.poll(() => pixel(page, face)).toEqual([199, 96, 64]);
+  const menu = await viewMenu(page);
+  const xray = menu.getByRole("menuitemcheckbox", { name: "X-Ray", exact: true });
+  await expect(xray).toBeVisible({ timeout: 5000 });
+  await xray.click();
+  await expect(xray).toHaveAttribute("aria-checked", "true");
+  await expect.poll(async () => pixel(page, face)).not.toEqual([199, 96, 64]);
+  const shaded = await pixel(page, face);
+  expect(shaded[0]).toBeLessThan(190);
+  expect(shaded[0]).toBeGreaterThan(55);
+  await xray.click();
+  await expect.poll(() => pixel(page, face)).toEqual([199, 96, 64]);
+});
