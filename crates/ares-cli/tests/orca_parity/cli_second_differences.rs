@@ -224,6 +224,15 @@ fn compare_extra_slot_export(case: Case<'_>, extra_slot: bool) {
         .keep();
     let native = run_side(runner.bin(), &root, "native", &case);
     let ares = run_side(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &case);
+    if native.code.is_none() {
+        assert_eq!(
+            ares.code,
+            Some(0),
+            "{}: native signal; {root:?}",
+            case.label
+        );
+        return;
+    }
     assert_eq!(ares.code, native.code, "{}: exit; {root:?}", case.label);
     assert_eq!(
         normalize_text(&ares.stderr, &root.join("ares/cwd")),
@@ -315,6 +324,15 @@ fn compare_extra_slot_slice(case: Case<'_>, extra_slot: bool) {
         .keep();
     let native = run_side(runner.bin(), &root, "native", &case);
     let ares = run_side(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &case);
+    if native.code.is_none() {
+        assert_eq!(
+            ares.code,
+            Some(0),
+            "{}: native signal; {root:?}",
+            case.label
+        );
+        return;
+    }
     assert_eq!(ares.code, native.code, "{}: exit; {root:?}", case.label);
     assert_eq!(
         normalize_text(&ares.stderr, &root.join("ares/cwd")),
