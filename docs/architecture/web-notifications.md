@@ -168,3 +168,29 @@ keeps its suggestion link and dismissals; Fix Model keeps one closable notice
 per item; Export keeps its warning card; Preset Load stays non-closable; Tool
 Error clears on close. `NotificationHost` still accepts optional children for
 callers that need to place extra content in the stack.
+
+## 6. Sequence, arrange/orient and export notices (N5)
+
+- **Print By Object (V15).** When the effective process `print_sequence` changes to
+  `by object` (`Plater.cpp:21618-21632`, `NotificationManager.cpp:3475-3496`), a
+  closable PrintInfo notification (`seq-print-info-notice`, 10-day duration) shows
+  `Print By Object:\nWe suggest using auto-arrange to avoid collisions when printing.`
+  Changing the sequence away closes it; closing it keeps it closed until the sequence
+  changes away and back. The effective value comes from the process draft, the selected
+  preset's composed values, or project overrides/settings; no per-plate sequence UI is
+  added here.
+- **Arrange/orient warnings (V16).** Core arrange and orient no longer turn locked-plate
+  warnings into errors or drop zero-size/no-arrangeable warnings. They push the native
+  texts (`No arrangeable objects are selected.`, `All the selected objects are on a
+  locked plate.\nCannot auto-arrange these objects.`, `This plate is locked.\nCannot
+  auto-arrange on this plate.`, `Object <name> has zero size and can't be arranged.`,
+  `All the selected objects are on a locked plate.\nCannot auto-orient these objects.`,
+  `This plate is locked.\nCannot auto-orient on this plate.`) into a session notice
+  channel; `PlaterLayout.plateInfoNotices` carries them once. The browser shows the
+  last notice as a closable warning (`plate-info-notice`, 0 s), clears it at the start
+  of the next arrange/orient, and leaves unexpected failures in the status bar.
+- **Export finished (L5).** Local G-code export shows a closable Regular notification
+  (`export-finished-notice`, 20 s) with `Exported successfully\n<filename>`
+  (`Plater.cpp:13539-13546`, `NotificationManager.cpp:2322-2328`). The next export
+  replaces it, the next slice start clears it, and new projects clear it. There is no
+  folder-open or eject action in a browser.
