@@ -1,12 +1,10 @@
 //! `PartPlate.cpp:385-395`, `OrcaSlicer.cpp:6888-6907`: plate filament map shapes.
-use std::fs;
-
 use ares_core::GenerationMetadata;
 use serde_json::{Value, json};
 
 use super::super::super::native_api_cli::NativeCase;
 use crate::OrcaRunner;
-use crate::runner::{application, profile_entry::plater_archive::rewrite_archive, stages};
+use crate::runner::profile_entry::plater_archive::rewrite_archive;
 
 const PROJECT: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
