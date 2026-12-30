@@ -62,6 +62,9 @@ pub struct PlaterSession {
     /// Components computed by the split-to-objects prompt query, reused by the
     /// split that follows when the source object is unchanged.
     pub(super) split_preview: Option<SplitPreview>,
+    /// Runtime font registry for text emboss (`EmbossStyleManager` `FontFileWithCache`);
+    /// not part of the model snapshot or the 3MF.
+    pub(super) text_fonts: BTreeMap<String, crate::emboss::EmbossFont>,
 }
 
 /// One plate of the session: its grid origin and instances.
@@ -244,6 +247,7 @@ impl PlaterSession {
             spiral_vase_notices: Vec::new(),
             tower_move_notices: Vec::new(),
             split_preview: None,
+            text_fonts: BTreeMap::new(),
         }
     }
 

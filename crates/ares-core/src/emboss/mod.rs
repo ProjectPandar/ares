@@ -119,5 +119,13 @@ pub fn text_to_mesh(
     options: &TextMeshOptions,
 ) -> Result<EmbossMesh, EmbossError> {
     let shape = text_shape(text, font, &options.shape)?;
-    mesh::orthographic_mesh(&shape, options)
+    shape_to_mesh(&shape, options)
+}
+
+/// Extrudes an already shaped text with `Emboss::polygons2model`.
+pub fn shape_to_mesh(
+    shape: &EmbossTextShape,
+    options: &TextMeshOptions,
+) -> Result<EmbossMesh, EmbossError> {
+    mesh::orthographic_mesh(shape, options)
 }

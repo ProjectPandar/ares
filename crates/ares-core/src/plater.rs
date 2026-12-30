@@ -38,8 +38,14 @@ pub(crate) use cut::{CutConnectors, CutOutput, CutPlane};
 mod delete_object;
 mod drop;
 mod edits;
+mod emboss_text;
 mod filament;
 mod flush_options;
+pub use crate::project::{
+    EmbossShape, EmbossStyle, EmbossStyleType, FontProp, HorizontalAlign, SvgFile,
+    TextConfiguration, VerticalAlign,
+};
+pub use emboss_text::{TextVolumeSettings, is_text_empty};
 pub use filament::FilamentTarget;
 pub(crate) use filament::{FilamentEdits, PaintEdits};
 mod layer_height;
