@@ -117,6 +117,8 @@ selection and overrides, `resolve_bounded_project_config` resolves the typed con
 `validate_applied_project` runs `Print::validate`. No project XML parsing or new
 project resolve is done when the signature is unchanged.
 
+Window-only placement notices (partly outside objects, extruder printable areas, IDEX/IQEX reserved zones and the prime-tower boundary warning) are described in [web-placement-notices.md](web-placement-notices.md).
+
 ## 5. Verification
 
 - Core/WASM validation tests compare the live validation result against the slice
