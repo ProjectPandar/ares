@@ -22,6 +22,7 @@ import {
   sessionRestored,
   updateCompatible,
 } from "./presets";
+import { saveProjectSelection } from "./presetPersistence";
 import { overrideTokens, presetEdits, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
@@ -177,6 +178,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     if (!isCurrent()) return;
     // A model file keeps the selection, and its filament count can add slots.
     if (projectPresets) {
+      if (scene.settings) saveProjectSelection(scene.settings);
       await selectPrinter(null);
       if (isCurrent()) await resetProjectNozzleTypes(previousPrinterBase, scene);
     } else if (!geometry && selection) await updateCompatible();
