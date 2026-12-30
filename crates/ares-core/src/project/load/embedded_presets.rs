@@ -138,7 +138,7 @@ struct IniSection {
 
 fn finish_ini_section(
     current: &mut Option<IniSection>,
-    entries: &mut Vec<(Vec<u8>, Vec<u8>)>,
+    entries: &mut Vec<IniEntry>,
     kept_sections: &mut BTreeSet<Vec<u8>>,
 ) -> Result<(), String> {
     let Some(section) = current.take() else {
@@ -209,6 +209,23 @@ fn insert_ini_value(
 /// (`Config.cpp:1175-1191`): read syntax first, then apply entries in order
 /// (`Config.cpp:1186-1192`); non-empty sections are entries with empty values.
 fn legacy_ini_json(bytes: &[u8]) -> Result<Option<Vec<u8>>, String> {
+    let entries = legacy_ini_entries(bytes)?;
+    let mut map = serde_json::Map::new();
+    for (key, value) in entries {
+        insert_ini_value(&key, &value, &mut map)?;
+    }
+    if map.is_empty() {
+        return Ok(None);
+    }
+    serde_json::to_vec(&serde_json::Value::Object(map))
+        .map(Some)
+        .map_err(|error| error.to_string())
+}
+
+type IniEntry = (Vec<u8>, Vec<u8>);
+
+/// `boost::property_tree::read_ini` syntax and root entries in text order.
+pub(super) fn legacy_ini_entries(bytes: &[u8]) -> Result<Vec<IniEntry>, String> {
     let mut entries = Vec::new();
     let mut root_names = BTreeSet::new();
     let mut kept_sections = BTreeSet::new();
@@ -263,16 +280,7 @@ fn legacy_ini_json(bytes: &[u8]) -> Result<Option<Vec<u8>>, String> {
         entries.push((key.to_vec(), value.to_vec()));
     }
     finish_ini_section(&mut current, &mut entries, &mut kept_sections)?;
-    let mut map = serde_json::Map::new();
-    for (key, value) in entries {
-        insert_ini_value(&key, &value, &mut map)?;
-    }
-    if map.is_empty() {
-        return Ok(None);
-    }
-    serde_json::to_vec(&serde_json::Value::Object(map))
-        .map(Some)
-        .map_err(|error| error.to_string())
+    Ok(entries)
 }
 
 fn embedded_version(raw: &ProjectSettingsRaw, generator: Option<&str>) -> Option<String> {

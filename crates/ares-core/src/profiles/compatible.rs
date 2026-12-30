@@ -22,7 +22,7 @@ pub(super) use installed::installed_filaments;
 pub(super) use print_selection::compatible_print;
 pub(super) use selection::select_compatible_filaments;
 
-use super::catalog::Catalog;
+use super::catalog::{Catalog, normalize_preset_config};
 use super::fragment::ProfileKind;
 use crate::SliceError;
 use checks::{
@@ -255,4 +255,122 @@ fn push_missing_parent(missing: &mut Vec<MissingParent>, link: &super::catalog::
 
 fn invalid(message: impl Into<String>) -> SliceError {
     SliceError::InvalidInput(message.into())
+}
+
+/// One filament preset candidate for the published 3MF material overlay.
+pub(in crate::profiles) struct PublishedFilamentCandidate {
+    pub name: String,
+    pub alias: String,
+    pub setting_id: String,
+    pub renamed_from: Vec<String>,
+    pub visible: bool,
+    pub compatible: bool,
+    pub filament_id: String,
+    pub config: std::collections::BTreeMap<String, crate::project::raw_settings::RawConfigValue>,
+}
+
+fn candidate_text(catalog: &Catalog, position: usize, key: &str) -> String {
+    catalog
+        .chain_positions(position)
+        .ok()
+        .into_iter()
+        .flatten()
+        .rev()
+        .find_map(|member| {
+            catalog
+                .document(member)
+                .fields
+                .get(key)
+                .and_then(|value| match value {
+                    crate::project::raw_settings::RawConfigValue::Text(text)
+                        if !text.is_empty() =>
+                    {
+                        Some(text.clone())
+                    }
+                    _ => None,
+                })
+        })
+        .unwrap_or_default()
+}
+
+fn candidate_renamed_from(catalog: &Catalog, position: usize) -> Vec<String> {
+    catalog
+        .document(position)
+        .fields
+        .get("renamed_from")
+        .and_then(crate::project::raw_settings::RawConfigValue::token)
+        .and_then(|wire| crate::options::unescape_strings_cstyle(&wire).ok())
+        .unwrap_or_default()
+}
+
+pub(in crate::profiles) fn published_filament_candidates(
+    catalog: &Catalog,
+    printer: Option<&str>,
+    process: Option<&str>,
+) -> Result<Vec<PublishedFilamentCandidate>, SliceError> {
+    let active_printer = printer
+        .and_then(|name| catalog.selectable_position(ProfileKind::Machine, name))
+        .filter(|position| catalog.missing_parent(*position).is_none())
+        .map(|position| active_printer(catalog, position))
+        .transpose()?;
+    let active_process = match process {
+        Some(name)
+            if catalog
+                .selectable_position(ProfileKind::Process, name)
+                .is_some_and(|position| catalog.missing_parent(position).is_none()) =>
+        {
+            Some(active_print(catalog, name)?)
+        }
+        _ => None,
+    };
+    let excluded = library_exclusions(catalog);
+    let mut result = Vec::new();
+    for position in catalog.all_positions(ProfileKind::Filament) {
+        if catalog.is_default(position) || catalog.missing_parent(position).is_some() {
+            continue;
+        }
+        let document = catalog.document(position);
+        // Library bases and non-instantiated system bases only feed inheritance;
+        // they are not presets in the loaded collection (`PresetBundle.cpp:8189-8196`).
+        let from_user = document
+            .fields
+            .get("from")
+            .and_then(crate::project::raw_settings::RawConfigValue::token)
+            .is_some_and(|from| from == "user");
+        if catalog.vendor_name(position) == ORCA_FILAMENT_LIBRARY
+            || (document.instantiation.as_deref() == Some("false") && !from_user)
+        {
+            continue;
+        }
+        let candidate = Candidate::load(catalog, position)?;
+        let mut compatible = true;
+        if let Some(active_printer) = active_printer.as_ref() {
+            let mut diagnostics = Vec::new();
+            compatible =
+                compatible_with_printer(&candidate, active_printer, &excluded, &mut diagnostics);
+            if compatible && let Some(active_process) = active_process.as_ref() {
+                compatible =
+                    compatible_with_print(&candidate, Some(active_process), &mut diagnostics);
+            }
+        }
+        let mut raw = crate::profiles::project_refresh::preset::resolved_preset_config(
+            catalog,
+            ProfileKind::Filament,
+            position,
+        )?;
+        normalize_preset_config(ProfileKind::Filament, &mut raw);
+        let config = raw.into_entries();
+        let filament_id = candidate_text(catalog, position, "filament_id");
+        result.push(PublishedFilamentCandidate {
+            name: candidate.name,
+            alias: candidate.alias,
+            setting_id: candidate_text(catalog, position, "setting_id"),
+            renamed_from: candidate_renamed_from(catalog, position),
+            visible: catalog.document(position).instantiation.as_deref() != Some("false"),
+            compatible,
+            filament_id,
+            config,
+        });
+    }
+    Ok(result)
 }
