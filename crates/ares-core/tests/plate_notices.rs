@@ -354,3 +354,54 @@ async fn mixed_pla_support_filament_is_broken() {
         )
     );
 }
+
+#[tokio::test]
+async fn mixed_broken_blocks_used_mix_without_notice_with_one_physical_filament() {
+    let mut used = PlaterSession::load(TWO_EXTRUDER.to_vec()).unwrap();
+    let object_id = used.project().objects()[0].id();
+    used.set_filament(
+        &[FilamentTarget {
+            object: object_id,
+            volume: None,
+        }],
+        (2, 2),
+    )
+    .unwrap();
+    let overrides = overrides(
+        r##"{"filament_colour":["#F2754E","#0000FF"],"filament_type":["PLA","PLA"],"filament_is_mixed":["0","1"],"filament_mixed_components":["","1,2"],"filament_mixed_sublayer_ratios":["","0.5,0.5"],"filament_settings_id":["Snapmaker J1 PLA","Snapmaker J1 PLA"]}"##,
+    );
+    let outcome = validate(&used, &overrides).await;
+    assert_eq!(outcome.placement.plate.mixed_filament_broken, None);
+    assert!(outcome.placement.plate.mixed_filament_broken_used);
+    let error = slice_plater_plate(
+        &used,
+        PlaterSlice {
+            plate: Some(1),
+            overrides: &overrides,
+            validate_print: true,
+        },
+        GenerationMetadata::default(),
+        SlicerContext::new(0),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("Mixed filament has invalid or mismatched components."),
+        "{error:?}"
+    );
+}
+
+#[tokio::test]
+async fn support_petg_with_project_gfs00_id_is_not_pla_s_for_mixed_consistency() {
+    let session = PlaterSession::load(TWO_EXTRUDER.to_vec()).unwrap();
+    let outcome = validate(
+        &session,
+        &overrides(
+            r##"{"filament_colour":["#F2754E","#0000FF","#00FF00"],"filament_type":["PETG","PETG","PLA"],"filament_is_support":["1","0","0"],"filament_ids":["GFS00","GFS00","GFS00"],"filament_is_mixed":["0","0","1"],"filament_mixed_components":["","","1,2"],"filament_mixed_sublayer_ratios":["","","0.5,0.5"],"filament_settings_id":["Snapmaker J1 PLA","Snapmaker J1 PLA","Snapmaker J1 PLA"]}"##,
+        ),
+    )
+    .await;
+    assert_eq!(outcome.placement.plate.mixed_filament_broken, None);
+}
