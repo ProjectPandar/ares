@@ -15,7 +15,7 @@ mod ops;
 #[path = "emboss_svg/settings.rs"]
 mod settings;
 
-pub use model::{SvgMirrorAxis, SvgVolumeSettings, SvgVolumeUpdate};
+pub use model::{SvgMirrorAxis, SvgSource, SvgVolumeSettings, SvgVolumeUpdate};
 use model::{
     emboss_shape, mesh_bounds, parse_svg_contents, parse_svg_data, project_mesh, svg_file,
     svg_mesh, volume_name,
@@ -23,7 +23,7 @@ use model::{
 use settings::unique_member_path;
 
 fn ratio_valid(ratio: f64) -> bool {
-    ratio.is_finite() && (ratio - 1.0).abs() >= 1e-5 && ratio <= 1e4 && ratio >= 1e-4
+    ratio.is_finite() && (ratio - 1.0).abs() >= 1e-5 && (1e-4..=1e4).contains(&ratio)
 }
 
 fn checked_depth(depth: f64) -> Result<f64, SliceError> {
@@ -72,10 +72,10 @@ impl PlaterSession {
     /// Adds a new SVG object centered at `bed_position` (or the current plate centre).
     pub fn add_svg_object(
         &mut self,
-        data: &[u8],
-        path: &str,
+        source: SvgSource<'_>,
         bed_position: Option<[f64; 2]>,
     ) -> Result<usize, SliceError> {
+        let SvgSource { data, path } = source;
         let shape = parse_svg_data(data, path, 1.0)?;
         let depth = 10.0;
         let mesh = svg_mesh(&shape, depth, ProjectVolumeType::ModelPart)?;
@@ -145,10 +145,10 @@ impl PlaterSession {
         &mut self,
         object: usize,
         volume_type: ProjectVolumeType,
-        data: &[u8],
-        path: &str,
+        source: SvgSource<'_>,
         transform: Option<Transform3d>,
     ) -> Result<usize, SliceError> {
+        let SvgSource { data, path } = source;
         let existing = self
             .project
             .objects()
@@ -289,9 +289,9 @@ impl PlaterSession {
         &mut self,
         object: usize,
         volume: usize,
-        data: &[u8],
-        path: &str,
+        source: SvgSource<'_>,
     ) -> Result<bool, SliceError> {
+        let SvgSource { data, path } = source;
         let (_, _, depth) = self.svg_data(object, volume)?;
         let current = settings::settings(&self.project, object, volume)?.ok_or_else(|| {
             SliceError::InvalidInput("the selected volume is not an SVG volume".into())

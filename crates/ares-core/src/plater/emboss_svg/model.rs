@@ -31,6 +31,19 @@ pub struct SvgVolumeUpdate {
     pub height: Option<f64>,
 }
 
+/// One SVG source: raw file bytes and the name or path they were loaded from.
+#[derive(Clone, Copy, Debug)]
+pub struct SvgSource<'a> {
+    pub data: &'a [u8],
+    pub path: &'a str,
+}
+
+impl<'a> SvgSource<'a> {
+    pub fn new(data: &'a [u8], path: &'a str) -> Self {
+        Self { data, path }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SvgMirrorAxis {
     X,
@@ -176,14 +189,13 @@ pub(super) fn shape_size(shape: &EmbossSvgShape) -> (f64, f64, usize) {
     let mut points = 0usize;
     for glyph in &shape.shapes_with_ids {
         for expolygon in &glyph.expolygons {
-            for polygon in std::iter::once(expolygon.contour()).chain(expolygon.holes()) {
-                for point in polygon.points() {
-                    points += 1;
-                    min[0] = min[0].min(point.x());
-                    min[1] = min[1].min(point.y());
-                    max[0] = max[0].max(point.x());
-                    max[1] = max[1].max(point.y());
-                }
+            let polygons = std::iter::once(expolygon.contour()).chain(expolygon.holes());
+            for point in polygons.flat_map(|polygon| polygon.points()) {
+                points += 1;
+                min[0] = min[0].min(point.x());
+                min[1] = min[1].min(point.y());
+                max[0] = max[0].max(point.x());
+                max[1] = max[1].max(point.y());
             }
         }
     }

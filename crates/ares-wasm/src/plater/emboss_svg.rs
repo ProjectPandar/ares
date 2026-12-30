@@ -3,7 +3,7 @@
 use wasm_bindgen::prelude::*;
 
 use ares_core::ProjectVolumeType;
-use ares_core::plater::{SvgMirrorAxis, SvgVolumeUpdate};
+use ares_core::plater::{SvgMirrorAxis, SvgSource, SvgVolumeUpdate};
 
 use super::{PlaterSession, js_error};
 
@@ -39,7 +39,7 @@ impl PlaterSession {
             _ => None,
         };
         self.session
-            .add_svg_object(&data, path, bed)
+            .add_svg_object(SvgSource::new(&data, path), bed)
             .map(|index| index as u32)
             .map_err(js_error)
     }
@@ -62,8 +62,7 @@ impl PlaterSession {
             .add_svg_volume(
                 object,
                 volume_type(volume_type_name)?,
-                &data,
-                path,
+                SvgSource::new(&data, path),
                 transform,
             )
             .map(|index| index as u32)
@@ -92,7 +91,7 @@ impl PlaterSession {
         path: &str,
     ) -> Result<bool, JsValue> {
         self.session
-            .change_svg_file(object, volume, &data, path)
+            .change_svg_file(object, volume, SvgSource::new(&data, path))
             .map_err(js_error)
     }
 

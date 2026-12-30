@@ -41,11 +41,11 @@ pub(super) fn world_scale(project: &Project, object: usize, volume: usize) -> (f
     (normalize(column(0)), normalize(column(1)))
 }
 
-pub(super) fn svg_file<'a>(
-    volume: &'a ProjectVolume,
+pub(super) fn svg_file(
+    volume: &ProjectVolume,
     object: usize,
     volume_index: usize,
-) -> Result<&'a SvgFile, SliceError> {
+) -> Result<&SvgFile, SliceError> {
     if !volume.is_svg() {
         return Err(SliceError::InvalidInput(
             "the selected volume is not an SVG volume".into(),

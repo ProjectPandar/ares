@@ -50,7 +50,7 @@ pub use crate::project::{
     EmbossShape, EmbossStyle, EmbossStyleType, FontProp, HorizontalAlign, SvgFile,
     TextConfiguration, VerticalAlign,
 };
-pub use emboss_svg::{SvgMirrorAxis, SvgVolumeSettings, SvgVolumeUpdate};
+pub use emboss_svg::{SvgMirrorAxis, SvgSource, SvgVolumeSettings, SvgVolumeUpdate};
 pub use emboss_text::{TextFontMetadata, TextVolumeSettings, is_text_empty};
 pub use filament::FilamentTarget;
 pub(crate) use filament::{FilamentEdits, PaintEdits};
