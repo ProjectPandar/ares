@@ -124,3 +124,24 @@ program, then by unit cases over every option kind.
 `preset-value-text-oracle.test.mjs` compares every option of the three preset types with
 two values plus indexed, empty and nil cases, and `preset-label-oracle.test.mjs` compares
 H2D four-variant, two-nozzle-without-variants and X1C labels.
+
+## Creating or opening a project: the second question
+
+`confirmPresetChanges(leave, projectSaved)` is the second question of new/open project
+(`Plater.cpp:16119-16133`, `:16213-16223`). It lists every changed preset together —
+printer (`printerDraft`), process (`processDraft`) and every changed filament
+(`filamentDrafts`) — and returns `false` only on Cancel. New project offers Keep (stored
+as the remembered action value 1), Discard (2) and, when `projectSaved` is false, Save (3);
+open project offers Discard and Save and is skipped when `projectSaved` is true. The
+remembered choice uses the project key `save_project_choise`, separate from the preset
+switch's `save_preset_choise`. Keep writes the ticked rows back onto each preset through
+`preset_keep_config` and leaves those drafts for the new project; Discard and Save clear
+all drafts after applying the action. Save opens one names dialog with a row per changed
+preset and saves each through `savePrinterAs`, `saveProcessAs` or `saveFilamentPreset`.
+
+An opened project without a chosen printer (`presetSelection === null`) keeps its process
+edits in `overrides`, not in `processDraft`. The desktop treats that edited project preset
+as a changed preset like any other. This page does not include those `overrides` in the
+question yet: `overrides` also holds project configuration keys that are not part of a
+preset collection, so selecting and saving them needs a project-preset boundary that the
+browser selection does not have. The item is reported as missing rather than guessed.
