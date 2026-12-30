@@ -20,8 +20,9 @@ pub(super) fn object_infos(
     }
     let mut project = project.clone();
     if !transforms.is_empty() {
-        let plate = u32::try_from(args.selection.unwrap_or(0))
-            .ok()
+        let plate = matches!(model, CliModel::Saved(_))
+            .then(|| u32::try_from(args.selection.unwrap_or(0)).ok())
+            .flatten()
             .filter(|&plate| plate > 0);
         project.apply_cli_saved_transforms_checked(plate, transforms)?;
     }

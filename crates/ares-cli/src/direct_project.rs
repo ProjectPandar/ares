@@ -163,6 +163,7 @@ pub(super) async fn run(
     if !project.is_bbl_family_3mf()
         && selection > 0
         && selection as usize > project.cli_plate_count()
+        && args.repetitions.unwrap_or(1) <= 1
     {
         return Ok(SliceOutcome::unreported(warnings, Vec::new()));
     }

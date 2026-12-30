@@ -142,10 +142,11 @@ pub(super) fn load_project_source(
                 ..
             }
         );
-    let cli_plate = source.plate;
+    let mut cli_plate = source.plate;
     if plain_cli_input && !project.documents().bbl_family_3mf {
         // OrcaSlicer.cpp:1926,1978,2042–2046: plain inputs load grounded and unscoped.
         source.plate = None;
+        cli_plate = None;
         project.ensure_import_objects_on_bed();
         project.initialize_non_bbl_saved_cli_project_config();
     } else if matches!(

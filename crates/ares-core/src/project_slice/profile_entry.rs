@@ -269,6 +269,9 @@ pub(super) fn load_profile_slice(
         }
     ) && project.input.has_embedded_3mf();
     let bbl_family = loaded.documents().bbl_family_3mf;
+    if plain_cli_input && !bbl_family {
+        project.plate = None;
+    }
     if let Some(sync) = project.hub_ams {
         sync.apply(&mut loaded, &mut preparation)?;
     }
