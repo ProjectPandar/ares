@@ -10,7 +10,7 @@ use crate::{
     SliceError,
 };
 
-use super::domain::model_file::{looks_like_multipart, measure_too_large, object_volume};
+use super::domain::model_file::{looks_like_multipart, object_volume};
 
 const ZERO_VOLUME: f64 = 1e-10;
 
@@ -20,7 +20,6 @@ struct GeometrySource<'a> {
     use_inches: bool,
     colors_dropped: bool,
     must_not_center: bool,
-    bed_size: [f64; 2],
 }
 
 fn loaded_geometry(mut objects: Vec<ProjectObject>, source: GeometrySource<'_>) -> LoadedModelFile {
@@ -30,7 +29,6 @@ fn loaded_geometry(mut objects: Vec<ProjectObject>, source: GeometrySource<'_>) 
         use_inches,
         colors_dropped,
         must_not_center,
-        bed_size,
     } = source;
     let leaf = leaf_name(filename);
     for object in &mut objects {
@@ -59,7 +57,6 @@ fn loaded_geometry(mut objects: Vec<ProjectObject>, source: GeometrySource<'_>) 
     let multipart = looks_like_multipart(&objects);
     let object_names = objects.iter().map(|object| object.name.clone()).collect();
     let project = Project::from_stl_objects(leaf, objects);
-    let too_large = measure_too_large(&project, bed_size);
     LoadedModelFile {
         project,
         info: ModelFileInfo {
@@ -71,21 +68,17 @@ fn loaded_geometry(mut objects: Vec<ProjectObject>, source: GeometrySource<'_>) 
             multipart,
             colors_dropped,
             must_not_center,
-            too_large,
         },
     }
 }
 
-/// Named model file with the `Object too large` answers measured against the
-/// current build volume size (`Plater.cpp:10341,10377-10403`).
+/// Named model file geometry; the `Object too large` questions belong to the
+/// session prepare step after unit and multi-part answers.
 pub fn read_model_file_geometry(
     filename: &str,
     bytes: &[u8],
-    bed_size: [f64; 2],
 ) -> Result<LoadedModelFile, SliceError> {
-    let mut loaded = read_model_file(filename, bytes)?;
-    loaded.info.too_large = measure_too_large(&loaded.project, bed_size);
-    Ok(loaded)
+    read_model_file(filename, bytes)
 }
 
 /// STEP geometry with the same question facts as `Model::read_from_step`
@@ -95,7 +88,6 @@ pub fn read_step_geometry(
     input: &[u8],
     filename: &str,
     options: CadImportOptions,
-    bed_size: [f64; 2],
 ) -> Result<LoadedModelFile, SliceError> {
     let meshes = crate::step::load_step_meshes(input, options)?;
     let (volumes, _ground_z) = crate::cad::build_cad_volumes(filename, meshes)?;
@@ -120,7 +112,6 @@ pub fn read_step_geometry(
             use_inches: false,
             colors_dropped: false,
             must_not_center: false,
-            bed_size,
         },
     ))
 }
@@ -133,7 +124,6 @@ pub async fn read_three_mf_geometry(
     input: impl AsRef<[u8]>,
     filename: &str,
     request: ProfileSliceRequest<'_>,
-    bed_size: [f64; 2],
 ) -> Result<LoadedModelFile, SliceError> {
     let request = ProfileSliceRequest {
         placement: Placement::None,
@@ -149,7 +139,6 @@ pub async fn read_three_mf_geometry(
             use_inches: false,
             colors_dropped: false,
             must_not_center: true,
-            bed_size,
         },
     ))
 }

@@ -3,6 +3,7 @@
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
+use crate::model_file::PreparedGeometry;
 use crate::{GeometryFileBatch, ModelFileBatch};
 
 use super::PlaterSession;
@@ -33,18 +34,36 @@ impl PlaterSession {
         self.layout()
     }
 
-    /// Finish geometry files into this open plater and return the layout JSON
-    /// (`Plater::load_files` + `load_model_objects`).
-    #[wasm_bindgen(js_name = addGeometryFiles)]
-    pub fn add_geometry_files(
-        &mut self,
+    /// Step (a) of geometry add: prepare final objects and the `Object too
+    /// large` questions for the current bed.
+    #[wasm_bindgen(js_name = prepareGeometryFiles)]
+    pub fn prepare_geometry_files(
+        &self,
         batch: &mut GeometryFileBatch,
         merge_files: bool,
         auto_drop: bool,
-    ) -> Result<String, JsValue> {
+    ) -> Result<PreparedGeometry, JsValue> {
         let files = batch.take_files();
+        let prepared = self
+            .session
+            .prepare_geometry_files(files, merge_files, auto_drop)
+            .map_err(super::js_error)?;
+        Ok(PreparedGeometry::new(prepared))
+    }
+
+    /// Step (b): add the prepared objects with one answer per question and
+    /// return the layout JSON (`Plater::load_files` + `load_model_objects`).
+    #[wasm_bindgen(js_name = addGeometryFiles)]
+    pub fn add_geometry_files(
+        &mut self,
+        prepared: &mut PreparedGeometry,
+        answers_json: String,
+    ) -> Result<String, JsValue> {
+        let answers: Vec<bool> = serde_json::from_str(&answers_json)
+            .map_err(|error| JsValue::from_str(&format!("invalid geometry answers: {error}")))?;
+        let prepared = prepared.take()?;
         self.session
-            .add_geometry_files(files, merge_files, auto_drop)
+            .add_geometry_files(prepared, answers)
             .map_err(super::js_error)?;
         self.layout()
     }

@@ -2,8 +2,8 @@
 //! after the window answers the unit/multipart questions.
 
 use ares_core::{
-    GeometryDecisions, LoadedModelFile, ModelFileDecisions, ModelUnitScale, finish_model_file,
-    read_model_file, read_model_file_geometry, read_step_geometry, read_three_mf_geometry,
+    LoadedModelFile, ModelFileDecisions, ModelUnitScale, finish_model_file, read_model_file,
+    read_model_file_geometry, read_step_geometry, read_three_mf_geometry,
 };
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
@@ -46,41 +46,6 @@ pub(crate) fn parse_decisions_json(json: &str) -> Result<ModelFileDecisions, JsV
     DecisionsJson::parse(json)
 }
 
-#[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct GeometryDecisionsJson {
-    #[serde(default)]
-    unit_scale: Option<String>,
-    #[serde(default)]
-    merge_multipart: bool,
-    #[serde(default)]
-    scale_too_large: Vec<bool>,
-}
-
-impl GeometryDecisionsJson {
-    fn parse(json: &str) -> Result<GeometryDecisions, JsValue> {
-        let parsed: Self = serde_json::from_str(json)
-            .map_err(|error| JsValue::from_str(&format!("invalid geometry decisions: {error}")))?;
-        let unit_scale = match parsed.unit_scale.as_deref() {
-            None | Some("none") => None,
-            Some("meters") => Some(ModelUnitScale::Meters),
-            Some("inches") => Some(ModelUnitScale::Inches),
-            Some(other) => {
-                return Err(crate::plater::js_error(format!(
-                    "unknown model unit scale: {other}"
-                )));
-            }
-        };
-        Ok(GeometryDecisions {
-            model: ModelFileDecisions {
-                unit_scale,
-                merge_multipart: parsed.merge_multipart,
-            },
-            scale_too_large: parsed.scale_too_large,
-        })
-    }
-}
-
 #[wasm_bindgen]
 pub struct ModelFileHandle {
     loaded: Option<LoadedModelFile>,
@@ -104,16 +69,13 @@ pub fn read_model_file_wasm(input: Vec<u8>, filename: String) -> Result<ModelFil
     })
 }
 
-/// Named model file with the `Object too large` answers for the current bed.
+/// Named model file geometry; `Object too large` questions come from prepare.
 #[wasm_bindgen(js_name = readModelFileGeometry)]
 pub fn read_model_file_geometry_wasm(
     input: Vec<u8>,
     filename: String,
-    bed_x: f64,
-    bed_y: f64,
 ) -> Result<ModelFileHandle, JsValue> {
-    let loaded = read_model_file_geometry(&filename, &input, [bed_x, bed_y])
-        .map_err(crate::plater::js_error)?;
+    let loaded = read_model_file_geometry(&filename, &input).map_err(crate::plater::js_error)?;
     Ok(ModelFileHandle {
         loaded: Some(loaded),
         filename,
@@ -129,13 +91,11 @@ struct StepGeometryJson {
     split_compound: bool,
 }
 
-/// STEP geometry with `StepMeshDialog` options and the current bed size.
+/// STEP geometry with `StepMeshDialog` options.
 #[wasm_bindgen(js_name = readStepGeometry)]
 pub fn read_step_geometry_wasm(
     input: Vec<u8>,
     import_json: String,
-    bed_x: f64,
-    bed_y: f64,
 ) -> Result<ModelFileHandle, JsValue> {
     let parsed: StepGeometryJson = serde_json::from_str(&import_json)
         .map_err(|error| JsValue::from_str(&format!("invalid STEP import options: {error}")))?;
@@ -144,8 +104,8 @@ pub fn read_step_geometry_wasm(
         angle_deflection: parsed.angle_deflection,
         split_compound: parsed.split_compound,
     };
-    let loaded = read_step_geometry(&input, &parsed.filename, options, [bed_x, bed_y])
-        .map_err(crate::plater::js_error)?;
+    let loaded =
+        read_step_geometry(&input, &parsed.filename, options).map_err(crate::plater::js_error)?;
     Ok(ModelFileHandle {
         loaded: Some(loaded),
         filename: parsed.filename,
@@ -158,12 +118,9 @@ struct ThreeMfGeometryJson {
     filename: String,
     selection_json: String,
     options_json: String,
-    bed_x: f64,
-    bed_y: f64,
 }
 
-/// 3MF geometry (`LoadStrategy::LoadModel`) with current preset selection and
-/// the `Object too large` answers for the current bed.
+/// 3MF geometry (`LoadStrategy::LoadModel`) with the current preset selection.
 #[wasm_bindgen(js_name = readThreeMfGeometry)]
 pub fn read_three_mf_geometry_wasm(
     input: Vec<u8>,
@@ -176,8 +133,6 @@ pub fn read_three_mf_geometry_wasm(
         filename,
         selection_json,
         options_json,
-        bed_x,
-        bed_y,
     } = parsed;
     let options = crate::profiles::ProfileSliceOptions::parse(&options_json)
         .map_err(crate::plater::js_error)?;
@@ -190,14 +145,9 @@ pub fn read_three_mf_geometry_wasm(
         overrides: &overrides,
         placement: options.placement(),
     };
-    let loaded = crate::poll_ready(read_three_mf_geometry(
-        input,
-        &filename,
-        request,
-        [bed_x, bed_y],
-    ))
-    .map_err(crate::plater::js_error)?
-    .map_err(crate::plater::js_error)?;
+    let loaded = crate::poll_ready(read_three_mf_geometry(input, &filename, request))
+        .map_err(crate::plater::js_error)?
+        .map_err(crate::plater::js_error)?;
     Ok(ModelFileHandle {
         loaded: Some(loaded),
         filename,
@@ -314,7 +264,39 @@ impl ModelFileBatch {
 /// Geometry files collected for one add-to-open-plater action.
 #[wasm_bindgen]
 pub struct GeometryFileBatch {
-    files: Vec<(LoadedModelFile, GeometryDecisions)>,
+    files: Vec<(LoadedModelFile, ModelFileDecisions)>,
+}
+
+/// Prepared add batch with its `Object too large` questions.
+#[wasm_bindgen]
+pub struct PreparedGeometry {
+    inner: Option<ares_core::PreparedGeometry>,
+}
+
+impl PreparedGeometry {
+    pub(crate) fn new(inner: ares_core::PreparedGeometry) -> Self {
+        Self { inner: Some(inner) }
+    }
+
+    pub(crate) fn take(&mut self) -> Result<ares_core::PreparedGeometry, JsValue> {
+        self.inner
+            .take()
+            .ok_or_else(|| crate::plater::js_error("prepared geometry already added"))
+    }
+}
+
+#[wasm_bindgen]
+impl PreparedGeometry {
+    /// `ModelTooLarge` JSON array in answer order.
+    pub fn questions(&self) -> String {
+        serde_json::to_string(
+            self.inner
+                .as_ref()
+                .expect("prepared geometry is live")
+                .questions(),
+        )
+        .expect("geometry questions serialize")
+    }
 }
 
 #[wasm_bindgen]
@@ -329,7 +311,7 @@ impl GeometryFileBatch {
         handle: &mut ModelFileHandle,
         decisions_json: String,
     ) -> Result<(), JsValue> {
-        let decisions = GeometryDecisionsJson::parse(&decisions_json)?;
+        let decisions = DecisionsJson::parse(&decisions_json)?;
         self.files.push((handle.take_loaded()?, decisions));
         Ok(())
     }
@@ -342,7 +324,7 @@ impl Default for GeometryFileBatch {
 }
 
 impl GeometryFileBatch {
-    pub(crate) fn take_files(&mut self) -> Vec<(LoadedModelFile, GeometryDecisions)> {
+    pub(crate) fn take_files(&mut self) -> Vec<(LoadedModelFile, ModelFileDecisions)> {
         std::mem::take(&mut self.files)
     }
 }

@@ -17,10 +17,19 @@ the open session instead of replacing it.
   removal, meter/inch hint, multipart merge), rotates objects by
   `preferred_orientation`, centers non-3MF/non-AMF geometry around the origin,
   centers 3MF geometry's instances around the current plate centre, then calls
-  `load_model_objects` (`:10339-10510`). That appends fresh objects, asks
-  `Object too large` from the current build volume minus 2 mm, grounds or keeps
-  auto-drop off, initializes the assemble frame and places objects without
-  instances at the current plate centre or nearest empty cell.
+  `load_model_objects` (`:10339-10510`). The multi-file merge/auto-drop answer
+  is asked before that call; a batch containing a 3MF uses `one_by_one`
+  (`:9008-9015`) so `merge_files`/`auto_drop` have no meaning and each file
+  loads separately with auto-drop on.
+- `load_model_objects` adds fresh objects (`object->sort_volumes(true)` order:
+  part, negative, modifier, support), adds default instances at the ORIGIN,
+  measures `Object too large` on those final objects (after unit answers and
+  merging) against the current build volume minus 2 mm, applies the one answer
+  per question, grounds or keeps auto-drop off, stores the assemble frame
+  BEFORE placement (`(0, 0, z)` for new objects), and only after all objects
+  are appended runs `get_nearest_empty_cell` for the new instances. Since
+  `get_empty_cells` keeps a cell outside ANY hull, the instance at the origin
+  makes the original pick the plate centre for the second STL as well.
 - `Model::add_object` copies object/volume configuration, paint, layer ranges,
   profiles and cut identity; object, volume and identify ids are fresh. The
   current project settings, presets, plates and current plate stay.
@@ -30,19 +39,26 @@ the open session instead of replacing it.
 - `project/geometry_file.rs` adds geometry readers around the existing model
   boundary: `read_model_file_geometry`, `read_step_geometry` and
   `read_three_mf_geometry`. They reuse `read_model_file`, the STEP
-  tessellator/volume builder and `import_three_mf(LoadModel)`, return the same
-  `LoadedModelFile` value and extend `ModelFileInfo` with typed `too_large`
-  answers (`ratio`, `scale_mesh` for the >10000 one-button branch).
-- `PlaterSession::add_geometry_files` / `add_geometry_file` in
-  `plater/geometry.rs` are the one add path. They prepare each file with
-  `prepare_raw`, apply the format-specific centering and `ensure_on_bed`
-  rules, append through `Project::append_finished_model_objects` (which keeps
-  the loaded metadata and allocates fresh ids), apply the size answers, set
-  auto-drop/assemble and place the new instances on the current plate.
+  tessellator/volume builder and `import_three_mf(LoadModel)` and return the
+  same `LoadedModelFile` value; they carry no bed size and no size answers.
+- `plater/geometry.rs` has two steps on the session:
+  `prepare_geometry_file(s)` applies the unit/multipart answers and the
+  merge/auto-drop choice, centers geometry, adds default instances at the
+  ORIGIN, builds the final merged objects and returns `PreparedGeometry` with
+  `questions()` (`ModelTooLarge`: `ratio`, `scale_mesh` for the >10000 branch,
+  measured on those final objects with the session's bed minus 2 mm).
+  `add_geometry_files(prepared, answers)` requires exactly one boolean answer
+  per question (a wrong count is `InvalidInput`), appends through
+  `Project::append_finished_model_objects` (volume sorting, kept metadata,
+  fresh ids), applies the size answers, sets auto-drop, stores the assemble
+  frame before placement and places new instances on the current plate using
+  the origin-in-the-search empty-cell rule.
 - WASM exposes the geometry readers as `ModelFileHandle` values
-  (`readModelFileGeometry`, `readStepGeometry`, `readThreeMfGeometry`) and
-  `PlaterSession.addGeometryFiles` through a `GeometryFileBatch`; the browser
-  only asks the questions described by `ModelFileInfo`.
+  (`readModelFileGeometry`, `readStepGeometry`, `readThreeMfGeometry`),
+  `PlaterSession.prepareGeometryFiles` returning a `PreparedGeometry` handle
+  (`questions()` JSON) and `PlaterSession.addGeometryFiles(prepared,
+  answers_json)` through a `GeometryFileBatch`; the browser only asks the
+  returned questions.
 
 ## Included and deferred
 
