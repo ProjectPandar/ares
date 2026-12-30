@@ -172,7 +172,6 @@ pub(crate) fn prepare_plain(
     // `:4118-4134`); a bare reader parse would miss build-item paths.
     let doc: ModelDocument<Build<PlainBuildTransform>> =
         deserialize_xml(&model_bytes, XmlRole::Model).map_err(SliceError::model_read)?;
-    doc.validate().map_err(SliceError::model_read)?;
     if doc.build.items.is_empty() {
         return Err(SliceError::model_read(invalid("expected one build item")));
     }

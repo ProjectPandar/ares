@@ -13,27 +13,25 @@ pub(super) struct LoadedProjectData {
     pub upward_source: Result<Option<UpwardMachineSource>, String>,
 }
 
-type PrefetchedRoot = (Option<Vec<u8>>, Option<(PackagePath, Vec<u8>)>);
-
-/// Reads `_rels/.rels` and the root model once before full package parsing so
-/// both buffers are reused by the model loader.
+/// Reads `_rels/.rels` once before full package parsing so the package
+/// relationships are not expanded twice.
 pub(super) fn prefetch_root(
     archive: &mut ProjectArchive<'_>,
-) -> Result<PrefetchedRoot, SliceError> {
+) -> Result<Option<Vec<u8>>, SliceError> {
     let root = PackagePath::root();
     let Ok(rels_bytes) = root
         .resolve(ROOT_RELATIONSHIPS_PATH)
         .and_then(|path| archive.read(&path))
     else {
-        return Ok((None, None));
+        return Ok(None);
     };
     let Ok(rels) = deserialize_xml::<Relationships>(&rels_bytes, XmlRole::Relationships) else {
-        return Ok((Some(rels_bytes), None));
+        return Ok(Some(rels_bytes));
     };
     let Ok(_model_path) = rels.resolve_required(&root, MODEL_RELATIONSHIP_TYPE) else {
-        return Ok((Some(rels_bytes), None));
+        return Ok(Some(rels_bytes));
     };
-    Ok((Some(rels_bytes), None))
+    Ok(Some(rels_bytes))
 }
 
 pub(crate) struct LoadedProfileProject {

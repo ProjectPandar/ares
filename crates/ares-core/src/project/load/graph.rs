@@ -154,7 +154,6 @@ pub(super) fn load(
     archive: &mut ProjectArchive<'_>,
     root: PackagePath,
     package_relationships: &Relationships,
-    mut prefetched_root: Option<(PackagePath, Vec<u8>)>,
 ) -> Result<ModelGraph, SliceError> {
     let mut import_paths = BTreeMap::from([(String::new(), root.clone())]);
     let mut queue = VecDeque::from([root.clone()]);
@@ -185,24 +184,10 @@ pub(super) fn load(
                 invalid_xml(XmlRole::Model, reason)
             }
         };
-        let (xml, meshes, stream_warnings) = if let Some((_, cached)) = prefetched_root
-            .as_mut()
-            .filter(|(cached, _)| *cached == path)
-        {
-            let bytes = std::mem::take(cached);
-            stream_model_document(
-                &mut bytes.as_slice(),
-                XmlRole::Model,
-                None,
-                bytes.len() as u64,
-            )
-            .map_err(map_stream)?
-        } else {
-            archive.stream_entry(&path, |reader, size| {
-                let backup_ids = (path == root).then_some(&mut root_backup_ids);
-                stream_model_document(reader, XmlRole::Model, backup_ids, size).map_err(map_stream)
-            })?
-        };
+        let (xml, meshes, stream_warnings) = archive.stream_entry(&path, |reader, size| {
+            let backup_ids = (path == root).then_some(&mut root_backup_ids);
+            stream_model_document(reader, XmlRole::Model, backup_ids, size).map_err(map_stream)
+        })?;
         warnings.extend(stream_warnings);
         let mut document = if path == root {
             deserialize_normalized::<ModelDocument>(&xml, XmlRole::Model)?
@@ -217,7 +202,6 @@ pub(super) fn load(
         for mesh in meshes.iter().flatten() {
             mesh.validate_vertices(document.unit.millimeter_factor())?;
         }
-        document.validate()?;
 
         let mut authorized_targets = BTreeSet::new();
         if path == root {

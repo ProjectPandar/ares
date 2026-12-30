@@ -215,11 +215,6 @@ pub(crate) fn deserialize_u32<'de, D: Deserializer<'de>>(deserializer: D) -> Res
     Ok(attribute_int(Some(&text)) as u32)
 }
 
-pub(crate) fn deserialize_f32<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
-    let text = String::deserialize(deserializer)?;
-    Ok(attribute_float(Some(&text)))
-}
-
 pub(crate) fn deserialize_bool<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<bool, D::Error> {

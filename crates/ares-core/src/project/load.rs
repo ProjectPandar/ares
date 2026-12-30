@@ -139,10 +139,10 @@ fn load_project_from_archive(
     (capture_cli_metadata, check_version): (bool, bool),
     filename: &str,
 ) -> Result<profile_project::LoadedProjectData, SliceError> {
-    let (prefetched_rels, prefetched_root) = if check_version {
+    let prefetched_rels = if check_version {
         profile_project::prefetch_root(archive)?
     } else {
-        (None, None)
+        None
     };
     let archive_paths = archive.paths().cloned().collect::<BTreeSet<_>>();
     let has_painted_layer_height_profile = archive_paths.iter().any(|path| {
@@ -160,8 +160,7 @@ fn load_project_from_archive(
         .map_err(model_read)?;
     previews::validate_root_previews(&root_relationships)?;
 
-    let graph = graph::load(archive, root_model, &root_relationships, prefetched_root)
-        .map_err(model_read)?;
+    let graph = graph::load(archive, root_model, &root_relationships).map_err(model_read)?;
 
     let generator_version = embedded_presets::generator_version(&graph);
     let project_presets =

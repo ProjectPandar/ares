@@ -31,7 +31,7 @@ pub(crate) trait XmlSink {
 
 const WHITESPACE_MARKER: &str = "&#xE000;";
 
-struct StreamNormalizer<'a, 'b> {
+struct StreamNormalizer<'b> {
     role: XmlRole,
     backup_ids: Option<&'b mut BTreeMap<u32, i32>>,
     stack: Vec<Frame>,
@@ -44,10 +44,9 @@ struct StreamNormalizer<'a, 'b> {
     direct_bytes: usize,
     expanded_bytes: usize,
     sink_error: Option<String>,
-    _marker: std::marker::PhantomData<&'a ()>,
 }
 
-impl<'a, 'b> StreamNormalizer<'a, 'b> {
+impl<'b> StreamNormalizer<'b> {
     fn new(
         role: XmlRole,
         backup_ids: Option<&'b mut BTreeMap<u32, i32>>,
@@ -66,7 +65,6 @@ impl<'a, 'b> StreamNormalizer<'a, 'b> {
             direct_bytes,
             expanded_bytes: 0,
             sink_error: None,
-            _marker: std::marker::PhantomData,
         }
     }
 

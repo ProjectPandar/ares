@@ -1,6 +1,5 @@
 //! Model.cpp::FacetsAnnotation and TriangleSelector::TriangleSplittingData.
 
-use serde::{Deserialize, Deserializer};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 mod selector;
@@ -113,13 +112,6 @@ fn first_tree_end(codes: &[u8], start: usize) -> usize {
         }
     }
     cursor
-}
-
-impl<'de> Deserialize<'de> for TriangleCodes {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let text = String::deserialize(deserializer)?;
-        Ok(Self::from_wire(&text).unwrap_or_default())
-    }
 }
 
 // TriangleSelector.cpp:1855–1870: F escapes into the second extension nibble.

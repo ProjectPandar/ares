@@ -2,9 +2,7 @@ use serde::{Deserialize, Deserializer};
 
 use crate::SliceError;
 
-use super::official_attributes::{
-    deserialize_bool, deserialize_f32, deserialize_i32, deserialize_u32,
-};
+use super::official_attributes::{deserialize_bool, deserialize_i32, deserialize_u32};
 use super::transform::Transform3d;
 use build_transform::BuildTransform;
 
@@ -46,15 +44,6 @@ impl<B> ModelDocument<B> {
                 current.clone_from(&item.name);
             }
         }
-    }
-
-    pub(crate) fn validate(&self) -> Result<(), SliceError> {
-        for object in &self.resources.objects {
-            if let Some(mesh) = &object.mesh {
-                mesh.validate_vertices(self.unit.millimeter_factor())?;
-            }
-        }
-        Ok(())
     }
 }
 
@@ -175,8 +164,6 @@ pub(crate) struct ModelObject {
     pub pid: i32,
     #[serde(rename = "@type", default)]
     pub object_type: ModelObjectType,
-    #[serde(default)]
-    pub mesh: Option<Mesh>,
     pub components: Option<Components>,
     #[serde(rename = "metadatagroup", default)]
     pub metadata_groups: Vec<MetadataGroup>,
@@ -189,78 +176,6 @@ pub(crate) enum ModelObjectType {
     #[serde(alias = "")]
     Model,
     Other,
-}
-
-#[derive(Debug, Default, Deserialize, PartialEq)]
-pub(crate) struct Mesh {
-    #[serde(default)]
-    pub vertices: Vertices,
-    #[serde(default)]
-    pub triangles: Triangles,
-}
-
-impl Mesh {
-    pub(crate) fn validate_vertices(&self, millimeter_factor: f32) -> Result<(), SliceError> {
-        if self.vertices.vertices.is_empty() || self.triangles.triangles.is_empty() {
-            return Ok(());
-        }
-        if self
-            .vertices
-            .vertices
-            .iter()
-            .flat_map(|vertex| [vertex.x, vertex.y, vertex.z])
-            .any(|component| !component.is_finite() || !(component * millimeter_factor).is_finite())
-        {
-            return Err(SliceError::InvalidInput(
-                "project mesh vertices must be finite".to_owned(),
-            ));
-        }
-        Ok(())
-    }
-}
-
-#[derive(Debug, Default, Deserialize, PartialEq)]
-pub(crate) struct Vertices {
-    #[serde(rename = "vertex", default)]
-    pub vertices: Vec<Vertex>,
-}
-
-// bbs_3mf.cpp:3772-3782 / :5485-5495: missing x/y/z read as zero (bbs_get_attribute_value_float).
-#[derive(Debug, Deserialize, PartialEq)]
-pub(crate) struct Vertex {
-    #[serde(rename = "@x", default, deserialize_with = "deserialize_f32")]
-    pub x: f32,
-    #[serde(rename = "@y", default, deserialize_with = "deserialize_f32")]
-    pub y: f32,
-    #[serde(rename = "@z", default, deserialize_with = "deserialize_f32")]
-    pub z: f32,
-}
-
-#[derive(Debug, Default, Deserialize, PartialEq)]
-pub(crate) struct Triangles {
-    #[serde(rename = "triangle", default)]
-    pub triangles: Vec<Triangle>,
-}
-
-// bbs_3mf.cpp:508-514 / :3813-3819 / :5526-5532: absent triangle indices read as zero.
-#[derive(Debug, Deserialize, PartialEq)]
-pub(crate) struct Triangle {
-    #[serde(rename = "@v1", default, deserialize_with = "deserialize_u32")]
-    pub v1: u32,
-    #[serde(rename = "@v2", default, deserialize_with = "deserialize_u32")]
-    pub v2: u32,
-    #[serde(rename = "@v3", default, deserialize_with = "deserialize_u32")]
-    pub v3: u32,
-    #[serde(rename = "@paint_supports", default)]
-    pub paint_supports: super::facets_annotation::TriangleCodes,
-    #[serde(rename = "@paint_color", default)]
-    pub paint_color: super::facets_annotation::TriangleCodes,
-    #[serde(rename = "@paint_fuzzy_skin", default)]
-    pub paint_fuzzy_skin: super::facets_annotation::TriangleCodes,
-    #[serde(rename = "@paint_seam", default)]
-    pub paint_seam: super::facets_annotation::TriangleCodes,
-    #[serde(rename = "@face_property", default)]
-    pub face_property: Box<str>,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]

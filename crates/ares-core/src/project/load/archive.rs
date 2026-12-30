@@ -75,8 +75,7 @@ fn read_archive(
         XmlRole::Relationships,
     )?;
     let root = relationships.resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?;
-    let graph =
-        graph::load(&mut archive, root, &relationships, None).map_err(|_| model_failure())?;
+    let graph = graph::load(&mut archive, root, &relationships).map_err(|_| model_failure())?;
     if request.is_none()
         && strategy.contains(LoadStrategy::LOAD_CONFIG)
         && is_bbl_family_metadata(&graph.root().document.metadata)
