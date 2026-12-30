@@ -10,7 +10,7 @@ use crate::{FilamentSlotState, SliceError};
 pub(crate) fn grow_opened_project_filaments(
     project: &mut Project,
     original_names: &[String],
-) -> Result<bool, SliceError> {
+) -> Result<Option<usize>, SliceError> {
     let raw = &project.documents().project_settings_raw;
     let technology = raw
         .get("printer_technology")
@@ -20,7 +20,7 @@ pub(crate) fn grow_opened_project_filaments(
         .and_then(RawConfigValue::token)
         .is_some_and(|value| matches!(value.as_str(), "1" | "true"));
     if technology.as_deref() == Some("SLA") || single_material {
-        return Ok(false);
+        return Ok(None);
     }
     let nozzles = raw
         .get("nozzle_diameter")
@@ -32,7 +32,7 @@ pub(crate) fn grow_opened_project_filaments(
         .count();
     let target = nozzles + mixed;
     if target <= count {
-        return Ok(false);
+        return Ok(None);
     }
     let selected = raw
         .get("filament_settings_id")
@@ -43,7 +43,7 @@ pub(crate) fn grow_opened_project_filaments(
         .is_some_and(|(selected, original)| selected != *original);
     let columns = if modified && count == 1 { nozzles } else { 1 };
     grow_filament_slots(project, target, columns)?;
-    Ok(true)
+    Ok(Some(columns))
 }
 
 fn numbers(raw: &ProjectSettingsRaw, key: &str) -> Vec<f64> {
@@ -57,7 +57,7 @@ fn numbers(raw: &ProjectSettingsRaw, key: &str) -> Vec<f64> {
         .collect()
 }
 
-fn expand_filament_options(raw: &mut ProjectSettingsRaw, target: usize, columns: usize) {
+pub(crate) fn expand_filament_options(raw: &mut ProjectSettingsRaw, target: usize, columns: usize) {
     if columns <= 1 {
         return;
     }

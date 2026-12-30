@@ -37,7 +37,7 @@ mod sharing;
 mod simplify;
 mod slot_colour;
 mod slot_grow;
-pub(crate) use slot_grow::grow_opened_project_filaments;
+pub(crate) use slot_grow::{expand_filament_options, grow_opened_project_filaments};
 mod slot_options;
 mod slot_references;
 mod slot_view;
