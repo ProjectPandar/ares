@@ -80,6 +80,17 @@ pub(crate) fn select_imported_project_presets(
     );
     opened.apply(project, &ConfigOverrides::default())?;
     if crate::project::grow_opened_project_filaments(project, &original_names)? {
+        let slots = crate::profiles::project_refresh::preset::strings(
+            &project.documents().project_settings_raw,
+            "filament_settings_id",
+        )
+        .len();
+        if let Some(last) = opened.selection.filaments.last().cloned() {
+            opened.selection.filaments.resize(slots, last);
+        }
+        if let Some(first) = opened.selection.filaments.first() {
+            opened.selection.filament = first.clone();
+        }
         opened.raw = project.documents().project_settings_raw.clone();
     }
     Ok(opened)
@@ -115,14 +126,6 @@ impl OpenedSelection {
         }
         if let Some(first) = selection.filaments.first() {
             selection.filament = first.clone();
-        }
-        if overrides.preset_edits().is_empty() {
-            return project.apply_project_preset_selection(
-                self.raw.clone(),
-                selection,
-                overrides,
-                self.retained_thumbnails,
-            );
         }
         let mut raw = self.raw.clone();
         super::super::full_fff_config::full_fff_config(
