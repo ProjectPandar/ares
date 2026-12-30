@@ -15,12 +15,12 @@ test("two-part object enables Assembly View; Return restores plater controls", a
   await button.click();
   await expect(page.getByRole("button", { name: "Return", exact: true })).toBeVisible();
   await expect(page.getByTestId("plater-toolbar")).toHaveCount(0);
-  await expect(page.getByTestId("viewport")).toHaveAttribute("data-assemble-view", "on");
-  const assembly = JSON.parse((await page.getByTestId("viewport").getAttribute("data-assembly")) ?? "[]");
+  await expect(page.getByTestId("viewport").first()).toHaveAttribute("data-assemble-view", "on");
+  const assembly = JSON.parse((await page.getByTestId("viewport").first().getAttribute("data-assembly")) ?? "[]");
   expect(assembly.length).toBeGreaterThanOrEqual(3);
   await page.getByRole("button", { name: "Return", exact: true }).click();
   await expect(page.getByTestId("plater-toolbar")).toBeVisible();
-  await expect(page.getByTestId("viewport")).toHaveAttribute("data-assemble-view", "off");
+  await expect(page.getByTestId("viewport").first()).toHaveAttribute("data-assemble-view", "off");
   await expect(page.getByRole("button", { name: "Assembly View", exact: true })).toBeEnabled();
 });
 
@@ -34,10 +34,19 @@ test("a single cube does not enable Assembly View", async ({ page }) => {
 test("New Project switches Assembly View off", async ({ page }) => {
   await openProject(page, MULTI);
   await page.getByRole("button", { name: "Assembly View", exact: true }).click();
-  await expect(page.getByTestId("viewport")).toHaveAttribute("data-assemble-view", "on");
+  await expect(page.getByTestId("viewport").first()).toHaveAttribute("data-assemble-view", "on");
   await page.getByRole("button", { name: "File", exact: true }).click();
   await page.getByRole("menuitem", { name: "New Project", exact: true }).click();
   const local = page.getByRole("dialog", { name: "Discard the current project?", exact: true });
   if (await local.count()) await local.getByRole("button", { name: "Discard", exact: true }).click();
-  await expect(page.getByTestId("viewport")).toHaveAttribute("data-assemble-view", "off");
+  await expect(page.getByTestId("viewport").first()).toHaveAttribute("data-assemble-view", "off");
+});
+
+test("Delete All switches Assembly View off", async ({ page }) => {
+  await openProject(page, MULTI);
+  await page.getByRole("button", { name: "Assembly View", exact: true }).click();
+  await expect(page.getByTestId("viewport").first()).toHaveAttribute("data-assemble-view", "on");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete All", exact: true }).click();
+  await expect(page.getByTestId("viewport").first()).toHaveAttribute("data-assemble-view", "off");
 });
