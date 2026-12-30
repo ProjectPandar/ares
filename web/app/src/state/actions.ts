@@ -5,7 +5,6 @@ import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./three
 import { importModelFile } from "./modelImport";
 import { isNamedModelFile, isStepFile, isThreeMfFile } from "./modelFiles";
 import { resetLayerRangeState, selectObjectState } from "./layerRanges";
-import { saveConfig } from "./persistence";
 import { currentPreferences, threeMfLoadAction } from "./preferenceActions";
 import { presetCatalog } from "./presetCatalog";
 import {
@@ -35,7 +34,8 @@ import { recoverSession } from "./engineRecovery";
 import { decodeSettings } from "./typedSettings";
 import { allPlatesState } from "./allPlatesState";
 import { setSliceResult } from "./gcodeExport";
-import { type SlicedPlate, type Theme, useApp, type ViewMode } from "./store";
+import { type SlicedPlate, useApp } from "./store";
+export { setMode, setTheme, showFieldError } from "./appearance";
 
 const configDefs = slicer.printConfigDef().then(({ options }) => {
   const defs = new Map(options.map((def) => [def.key, def]));
@@ -60,20 +60,6 @@ Promise.all([configDefs, optionScopes])
     },
     (error: Error) => useApp.setState({ engine: "error", engineError: error.message }),
   );
-
-export function setTheme(theme: Theme) {
-  saveConfig({ theme });
-  useApp.setState({ theme });
-}
-
-export function setMode(mode: ViewMode) {
-  saveConfig({ mode });
-  useApp.setState({ mode });
-}
-
-export function showFieldError(fieldError: { key: string; message: string } | null) {
-  useApp.setState({ fieldError });
-}
 
 const LOAD_GEOMETRY_ONLY = 4;
 const OPEN_AS_PROJECT = 30;
@@ -109,7 +95,13 @@ function dispatchModelFiles(files: File[]) {
 export function importPathFiles(items: readonly { path: string; file: File }[]) {
   if (!items.length) return;
   if (!items.some(({ path }) => /\.(scad|zip)$/i.test(path))) return dispatchModelFiles(items.map((i) => i.file));
-  useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
+  useApp.setState({
+    loadingFile: true,
+    loadError: undefined,
+    loadWarning: undefined,
+    saveError: undefined,
+    exportError: undefined,
+  });
   void import("./scadImport")
     .then(({ resolveScadProjectInputs }) => resolveScadProjectInputs(items))
     .then(dispatchModelFiles, (error: Error) => useApp.setState({ loadingFile: false, loadError: error.message }));
@@ -128,7 +120,13 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     return;
   }
   const isCurrent = beginSessionImport();
-  useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
+  useApp.setState({
+    loadingFile: true,
+    loadError: undefined,
+    loadWarning: undefined,
+    saveError: undefined,
+    exportError: undefined,
+  });
   let pending: PlaterSession | null = null;
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -269,6 +267,7 @@ export async function newProject() {
     slice: { status: "idle" },
     loadError: undefined,
     saveError: undefined,
+    exportError: undefined,
     loadWarning: undefined,
     fixModelNotices: [],
     objectInfoLoad: null,
@@ -326,6 +325,8 @@ async function slicePlates(indices: number[]) {
     slice: { status: "slicing", startedAt: firstStartedAt },
     arrangeError: undefined,
     plateTicksError: undefined,
+    exportError: undefined,
+    saveError: undefined,
   });
   const opened = stlSessionOpened();
   await opened;

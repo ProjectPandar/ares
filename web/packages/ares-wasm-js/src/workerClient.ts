@@ -22,6 +22,7 @@ type Pending = {
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
   onStatus?: (status: SlicingStatus) => void;
+  onChunk?: (chunk: Uint8Array<ArrayBuffer>) => void;
 };
 
 /** Request-response transport over the slicer Web Worker. */
@@ -40,6 +41,10 @@ export class WorkerClient {
       // Statuses of a running request arrive before its response.
       if ("status" in data) {
         this.#pending.get(data.id)?.onStatus?.(data.status);
+        return;
+      }
+      if ("chunk" in data) {
+        this.#pending.get(data.id)?.onChunk?.(data.chunk);
         return;
       }
       if ("crash" in data) {
@@ -77,12 +82,20 @@ export class WorkerClient {
     return this.#ready;
   }
 
-  async call<T>(body: RequestBody, onStatus?: (status: SlicingStatus) => void): Promise<T> {
+  async call<T>(
+    body: RequestBody,
+    onStatus?: (status: SlicingStatus) => void,
+    onChunk?: (chunk: Uint8Array<ArrayBuffer>) => void,
+  ): Promise<T> {
     await this.#ready;
-    return this.send<T>(body, onStatus);
+    return this.send<T>(body, onStatus, onChunk);
   }
 
-  send<T = unknown>(body: RequestBody, onStatus?: (status: SlicingStatus) => void): Promise<T> {
+  send<T = unknown>(
+    body: RequestBody,
+    onStatus?: (status: SlicingStatus) => void,
+    onChunk?: (chunk: Uint8Array<ArrayBuffer>) => void,
+  ): Promise<T> {
     if (this.#crash !== undefined) return Promise.reject(new Error(this.#crash));
     const id = this.#nextId++;
     const request = { ...body, id } as WorkerRequest | ObjectTableWorkerRequest;
@@ -102,7 +115,7 @@ export class WorkerClient {
       transfer.push(request.vertices.buffer, request.indices.buffer);
     }
     return new Promise<T>((resolve, reject) => {
-      this.#pending.set(id, { resolve: resolve as (value: unknown) => void, reject, onStatus });
+      this.#pending.set(id, { resolve: resolve as (value: unknown) => void, reject, onStatus, onChunk });
       try {
         this.#worker.postMessage(request, transfer);
       } catch (error) {

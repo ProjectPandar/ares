@@ -200,7 +200,16 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
 
 export type ViewerRequest = Extract<
   WorkerRequest,
-  { kind: "viewRange" | "viewColors" | "prepareViewerTextures" | "movesSlider" | "movesHigher" }
+  {
+    kind:
+      | "canExportToolpaths"
+      | "viewRange"
+      | "viewColors"
+      | "prepareViewerTextures"
+      | "movesSlider"
+      | "movesHigher"
+      | "exportToolpathsObj";
+  }
 >;
 
 export interface WireMovesView extends Omit<MovesView, "colors"> {
@@ -215,8 +224,13 @@ function applyRenderSettings(vertices: VertexBuffers, request: ViewerRequest) {
   vertices.setTranslucentFilaments(request.translucent ?? true);
 }
 
-export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] {
+export function handleViewer(
+  request: ViewerRequest,
+  onChunk?: (chunk: Uint8Array<ArrayBuffer>) => void,
+): [unknown, Transferable[]] {
   switch (request.kind) {
+    case "canExportToolpaths":
+      return [viewer?.canExportToolpaths() ?? false, []];
     case "viewRange": {
       if (!viewer) throw new Error("No toolpaths: slice a project first");
       viewerColorEpoch++;
@@ -251,6 +265,15 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
       const gcodeIds = readRanges(new Uint32Array(count), 1, (first, size) => viewer!.sliderGcodeIdsRange(first, size));
       const value: MovesSlider = { thumbs: [lower, high], gcodeIds };
       return [value, [value.gcodeIds.buffer]];
+    }
+    case "exportToolpathsObj": {
+      if (!viewer) throw new Error("No toolpaths: slice a project first");
+      if (!onChunk) throw new Error("exportToolpathsObj requires a chunk callback");
+      const value = viewer.exportToolpathsObj(request.filename, (chunk: Uint8Array) => onChunk(owned(chunk))) as {
+        names: string[];
+        size: number;
+      };
+      return [value, []];
     }
     case "movesHigher": {
       if (!viewer) throw new Error("No toolpaths: slice a project first");

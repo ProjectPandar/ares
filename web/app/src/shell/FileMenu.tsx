@@ -1,9 +1,10 @@
-import { useRouter } from "@tanstack/react-router";
+import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type KeyboardEvent, type MouseEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { exportGcode, newProject } from "../state/actions";
 import { canExportSlicedFile, exportGeneric3mf, exportSlicedFile, exportStl } from "../state/exports";
 import { saveProject, saveProjectBlocker } from "../state/saveProject";
+import { canExportToolpaths, exportToolpathsObj } from "../state/toolpathExport";
 import { useApp } from "../state/store";
 import { DialogHeader } from "./DialogHeader";
 import { OrcaIcon } from "./icons";
@@ -48,6 +49,8 @@ export function FileMenu({
   const state = useApp();
   const { engine, file, loadingFile, slice } = state;
   const router = useRouter();
+  const previewShown = useRouterState({ select: (route) => route.location.pathname === "/preview" });
+  const [toolpathsExportable, setToolpathsExportable] = useState(false);
   const [open, setOpen] = useState(false);
   const [submenu, setSubmenu] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -62,7 +65,21 @@ export function FileMenu({
   const canExportSliced = canExportSlicedFile(state, false);
   const canExportAllSliced = canExportSlicedFile(state, true);
 
+  const exportQuery = useRef(0);
+  const refreshToolpathsExportable = () => {
+    const request = ++exportQuery.current;
+    setToolpathsExportable(false);
+    void canExportToolpaths().then(
+      (value) => {
+        if (request === exportQuery.current) setToolpathsExportable(value);
+      },
+      () => {
+        if (request === exportQuery.current) setToolpathsExportable(false);
+      },
+    );
+  };
   const close = () => {
+    exportQuery.current++;
     setOpen(false);
     setSubmenu(null);
   };
@@ -121,7 +138,15 @@ export function FileMenu({
           run: canExportAllSliced ? () => void exportSlicedFile(true) : undefined,
         },
         { label: "Export G-code...", run: canExportSliced ? exportGcode : undefined },
-        { label: "Export toolpaths as OBJ…", reason: "Toolpath OBJ export is not available yet." },
+        {
+          label: "Export toolpaths as OBJ…",
+          run:
+            previewShown && slice.status === "done" && toolpathsExportable
+              ? () => void exportToolpathsObj()
+              : undefined,
+          reason:
+            previewShown && slice.status === "done" && toolpathsExportable ? undefined : "No toolpaths in the preview.",
+        },
         { label: "Export Preset Bundle…", reason: "Preset bundle export is not available yet." },
       ],
     },
@@ -140,6 +165,7 @@ export function FileMenu({
   });
 
   const openMenu = () => {
+    refreshToolpathsExportable();
     flushSync(() => setOpen(true));
     focusFirst(root.current!.querySelector<HTMLElement>("[role=menu]")!);
   };
@@ -246,7 +272,10 @@ export function FileMenu({
         onClick={(event) => {
           if (open) close();
           else if (event.detail === 0) openMenu();
-          else setOpen(true);
+          else {
+            refreshToolpathsExportable();
+            setOpen(true);
+          }
         }}
         onKeyDown={(event) => {
           if (event.key !== "ArrowDown" || open) return;
