@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { deleteFilamentPreset, importedNames, presetCatalog } from "../state/presets";
 import { resetFilamentDraft, setFilamentOverride } from "../state/filamentDraft";
 import { resetPrinterDraft, setPrinterOverride } from "../state/printerDraft";
-import { deletePrinterPreset, printerAttachedPresets } from "../state/printerPresetActions";
+import { deletePrinterPreset } from "../state/printerPresetActions";
 import type { LayoutGroup, LayoutPage } from "./layoutTypes";
 import { useApp } from "../state/store";
 import { decodeOptions, tabValues } from "../state/typedSettings";
@@ -85,6 +85,10 @@ export function SettingsDialog({
     name: string;
     allowed: boolean;
     message: string;
+    title: string;
+    mode: "plain" | "special" | "error";
+    childMessage?: string;
+    attached?: { kind: "process" | "filament"; name: string }[];
   } | null>(null);
   const slot = tab.kind === "filament" ? tab.slot : 0;
   const selectedName = selection ? (printer ? selection.printer : selection.filaments[slot]) : undefined;
@@ -204,30 +208,61 @@ export function SettingsDialog({
                 type="button"
                 onClick={() => {
                   const kind = printer ? "machine" : "filament";
-                  void presetCatalog()
-                    .then((catalog) => catalog.presetDeletePrompt(kind, name))
-                    .then((prompt) => {
-                      setDeletePrompt({ kind, name, ...prompt });
-                      if (kind !== "machine" || !prompt.allowed) return;
-                      void printerAttachedPresets(name)
-                        .then((attached) => {
-                          if (!attached.entries.length) return;
-                          const plural = (count: number, unit: string) =>
-                            `${count} ${unit} preset${count === 1 ? "" : "s"}`;
-                          setDeletePrompt((current) =>
-                            current && current.name === name
-                              ? {
-                                  ...current,
-                                  message: `${plural(attached.filaments, "filament")} and ${plural(attached.processes, "process")} are attached to this printer. Those presets would be deleted if the printer is deleted.\n\n${current.message}`,
-                                }
-                              : current,
-                          );
-                        })
-                        .catch(() => undefined);
-                    })
-                    .catch((error: Error) => {
-                      setDeletePrompt({ kind, name, allowed: false, message: error.message });
-                    });
+                  void (async () => {
+                    try {
+                      const catalog = await presetCatalog();
+                      const prompt = await catalog.presetDeletePrompt(kind, name);
+                      if (kind === "filament") {
+                        setDeletePrompt({
+                          kind,
+                          name,
+                          allowed: prompt.allowed,
+                          message: prompt.message,
+                          title: "Delete Preset",
+                          mode: prompt.allowed ? "plain" : "error",
+                        });
+                        return;
+                      }
+                      const info = await catalog.presetInfo("machine", name);
+                      const root = !info.system && info.base === name;
+                      const attached = root ? await catalog.presetUserPresetsForPrinter(name) : [];
+                      if (root && attached.length > 0) {
+                        const plural = (count: number, unit: string) =>
+                          count === 1 ? `1 ${unit} preset` : `${count} ${unit} presets`;
+                        const filaments = attached.filter((entry) => entry.kind === "filament").length;
+                        const processes = attached.filter((entry) => entry.kind === "process").length;
+                        setDeletePrompt({
+                          kind,
+                          name,
+                          allowed: prompt.allowed,
+                          message: `${plural(filaments, "filament")} and ${plural(processes, "process")} are attached to this printer. Those presets would be deleted if the printer is deleted.`,
+                          title: "Ares - Delete",
+                          mode: "special",
+                          childMessage: prompt.message,
+                          attached,
+                        });
+                      } else {
+                        setDeletePrompt({
+                          kind,
+                          name,
+                          allowed: prompt.allowed,
+                          message: prompt.message,
+                          title: "Delete Preset",
+                          mode: prompt.allowed ? "plain" : "error",
+                          attached,
+                        });
+                      }
+                    } catch (error) {
+                      setDeletePrompt({
+                        kind,
+                        name,
+                        allowed: false,
+                        message: (error as Error).message,
+                        title: "Delete Preset",
+                        mode: "error",
+                      });
+                    }
+                  })();
                 }}
               >
                 Delete
@@ -291,12 +326,51 @@ export function SettingsDialog({
               setDeletePrompt(null);
             }}
           >
-            <DialogHeader id="delete-preset-title" title="Delete Preset" close={() => confirmDelete.current?.close()} />
+            <DialogHeader
+              id="delete-preset-title"
+              title={deletePrompt.title}
+              close={() => confirmDelete.current?.close()}
+            />
             <div className="dialog-body">
               <p style={{ whiteSpace: "pre-line" }}>{deletePrompt.message}</p>
             </div>
             <footer className="dialog-footer">
-              {deletePrompt.allowed ? (
+              {deletePrompt.mode === "error" ? (
+                <button
+                  type="button"
+                  className="button primary"
+                  autoFocus
+                  onClick={() => confirmDelete.current?.close()}
+                >
+                  OK
+                </button>
+              ) : deletePrompt.mode === "special" ? (
+                <>
+                  <button type="button" className="button" autoFocus onClick={() => confirmDelete.current?.close()}>
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="button primary"
+                    onClick={() => {
+                      if (!deletePrompt.allowed) {
+                        setDeletePrompt({
+                          ...deletePrompt,
+                          title: "Delete Preset",
+                          mode: "error",
+                          message: deletePrompt.childMessage ?? deletePrompt.message,
+                        });
+                        return;
+                      }
+                      const { name: nameToDelete, attached } = deletePrompt;
+                      confirmDelete.current?.close();
+                      void deletePrinterPreset(nameToDelete, attached);
+                    }}
+                  >
+                    Delete
+                  </button>
+                </>
+              ) : (
                 <>
                   <button
                     type="button"
@@ -310,24 +384,15 @@ export function SettingsDialog({
                     type="button"
                     className="button"
                     onClick={() => {
-                      const { kind, name: nameToDelete } = deletePrompt;
+                      const { kind, name: nameToDelete, attached } = deletePrompt;
                       confirmDelete.current?.close();
-                      if (kind === "machine") void deletePrinterPreset(nameToDelete);
+                      if (kind === "machine") void deletePrinterPreset(nameToDelete, attached);
                       else void deleteFilamentPreset(nameToDelete);
                     }}
                   >
                     Yes
                   </button>
                 </>
-              ) : (
-                <button
-                  type="button"
-                  className="button primary"
-                  autoFocus
-                  onClick={() => confirmDelete.current?.close()}
-                >
-                  OK
-                </button>
               )}
             </footer>
           </dialog>

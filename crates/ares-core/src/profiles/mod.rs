@@ -49,8 +49,9 @@ mod inheritance;
 pub use catalog::LoadedPresetSources;
 pub use catalog::{
     CurrentPrinter, GuideFilament, GuideModel, InstalledPrinters, PresetCatalogHandle,
-    PresetInheritanceSource, PresetValues, PrinterModelInfo, SelectablePrinter, VendorManifest,
-    guide_models, preset_inheritance_source, printer_preset_variant_value,
+    PresetInheritanceSource, PresetValues, PrinterModelInfo, SelectablePrinter,
+    UserPresetForPrinter, VendorManifest, guide_models, preset_inheritance_source,
+    printer_preset_variant_value,
 };
 pub(crate) use catalog::{VendorType, is_print_option};
 pub use compatible::{FilteredPresets, MissingParent, filter_compatible_presets};

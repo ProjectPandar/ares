@@ -370,7 +370,6 @@ export async function deleteProcessPreset(name: string) {
     await deleteSavedPreset("process", name);
     return;
   }
-  if (!(await mayReplaceProcess(undefined))) return;
   const catalog = await presetCatalog();
   const replacement = await catalog.presetDeleteReplacement("process", name, [...state.installedFilaments]);
   await deleteSavedPreset("process", name);

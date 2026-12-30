@@ -1,5 +1,5 @@
 import type { PresetSaveOptions } from "@ares-slicer/wasm";
-import { deleteSavedPreset, importedNames, presetCatalog, publishPreset } from "./presetCatalog";
+import { deleteSavedPreset, presetCatalog, publishPreset } from "./presetCatalog";
 import { mayReplaceProcess } from "./processDraft";
 import { overrideTokens } from "./presetSlice";
 import { saveSelection, selectPrinterAfterDelete, updateCompatible } from "./presets";
@@ -34,58 +34,28 @@ export async function savePrinterAs(source: string, name: string, options: Prese
   await updateCompatible(undefined, () => true, "never");
 }
 
-interface AttachedPreset {
+export interface AttachedPreset {
   kind: "process" | "filament";
   name: string;
 }
 
-/** `PresetCollection::get_user_presets_for_printer`: user presets made for this printer only. */
+/** `PresetCollection::get_user_presets_for_printer`: one core call, user presets only. */
 export async function printerAttachedPresets(printer: string): Promise<{
   entries: AttachedPreset[];
   processes: number;
   filaments: number;
 }> {
-  const state = useApp.getState();
   const catalog = await presetCatalog();
-  const entries: AttachedPreset[] = [];
-  let processes = 0;
-  let filaments = 0;
-  for (const kind of ["process", "filament"] as const) {
-    const imported = [...importedNames(state.presetImports, kind)];
-    const direct = new Set<string>();
-    for (const name of imported) {
-      const config = await catalog.presetConfig(kind, name).catch(() => null);
-      const raw = config?.compatible_printers;
-      const list = Array.isArray(raw)
-        ? raw.map(String)
-        : typeof raw === "string" && raw
-          ? raw
-              .split(/[;,]/)
-              .map((entry) => entry.trim())
-              .filter(Boolean)
-          : [];
-      if (list.length > 0 && list.every((entry) => entry === printer)) direct.add(name);
-    }
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (const name of imported) {
-        if (direct.has(name)) continue;
-        const info = await catalog.presetInfo(kind, name).catch(() => null);
-        if (info && info.inherits && direct.delete(info.inherits)) changed = true;
-      }
-    }
-    for (const name of direct) {
-      entries.push({ kind, name });
-      if (kind === "process") processes += 1;
-      else filaments += 1;
-    }
-  }
-  return { entries, processes, filaments };
+  const entries = await catalog.presetUserPresetsForPrinter(printer);
+  return {
+    entries,
+    processes: entries.filter((entry) => entry.kind === "process").length,
+    filaments: entries.filter((entry) => entry.kind === "filament").length,
+  };
 }
 
 /** Deletes a user printer preset, its attached user presets and selects the core's replacement. */
-export async function deletePrinterPreset(name: string) {
+export async function deletePrinterPreset(name: string, attached?: AttachedPreset[]) {
   const state = useApp.getState();
   if (state.presetSelection?.printer !== name) {
     await deleteSavedPreset("machine", name);
@@ -93,12 +63,32 @@ export async function deletePrinterPreset(name: string) {
   }
   const catalog = await presetCatalog();
   const replacement = await catalog.presetDeleteReplacement("machine", name, [...state.installedFilaments]);
-  const info = await catalog.presetInfo("machine", name).catch(() => null);
-  const attached = info && info.base === name ? await printerAttachedPresets(name) : null;
+  let entries = attached;
+  if (!entries) {
+    const info = await catalog.presetInfo("machine", name).catch(() => null);
+    entries = info && !info.system && info.base === name ? (await printerAttachedPresets(name)).entries : [];
+  }
   if (!(await mayReplaceProcess(undefined))) return;
   await deleteSavedPreset("machine", name);
-  for (const attachedPreset of attached?.entries ?? []) {
-    await deleteSavedPreset(attachedPreset.kind, attachedPreset.name);
+  const remaining = [...entries];
+  const parents = new Map<string, string>();
+  for (const entry of remaining) {
+    const info = await catalog.presetInfo(entry.kind, entry.name).catch(() => null);
+    if (info?.inherits) parents.set(`${entry.kind}:${entry.name}`, info.inherits);
+  }
+  while (remaining.length > 0) {
+    let index = remaining.findIndex(
+      (entry) =>
+        !remaining.some(
+          (other) =>
+            other.kind === entry.kind &&
+            other.name !== entry.name &&
+            parents.get(`${other.kind}:${other.name}`) === entry.name,
+        ),
+    );
+    if (index < 0) index = 0;
+    const [entry] = remaining.splice(index, 1);
+    await deleteSavedPreset(entry.kind, entry.name);
   }
   await selectPrinterAfterDelete(replacement);
 }

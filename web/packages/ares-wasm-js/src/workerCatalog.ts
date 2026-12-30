@@ -49,6 +49,7 @@ export type CatalogRequest = Extract<
       | "catalogDeletePreset"
       | "catalogPresetDeletePrompt"
       | "catalogPresetDeleteReplacement"
+      | "catalogPresetUserPresetsForPrinter"
       | "catalogPresetTemperatureWarning"
       | "catalogReplaceImport"
       | "catalogPrinterModelInfo"
@@ -130,6 +131,9 @@ export function handleCatalog(
       return [JSON.parse(catalog.presetInfo(request.presetKind, request.name)), []];
     case "catalogPresetCanDelete":
       return [catalog.presetCanDelete(request.presetKind, request.name), []];
+    case "catalogPresetUserPresetsForPrinter":
+      return [JSON.parse(catalog.presetUserPresetsForPrinter(request.printer)), []];
+
     case "catalogPresetDeletePrompt":
       return [JSON.parse(catalog.presetDeletePrompt(request.presetKind, request.name)), []];
     case "catalogPresetDeleteReplacement":

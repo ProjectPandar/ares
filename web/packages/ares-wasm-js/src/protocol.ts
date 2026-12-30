@@ -174,6 +174,12 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "catalogPresetUserPresetsForPrinter";
+      catalogId: number;
+      printer: string;
+    }
+  | {
+      id: number;
       kind: "catalogPresetTemperatureWarning";
       catalogId: number;
       name: string;
