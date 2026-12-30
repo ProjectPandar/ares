@@ -22,7 +22,7 @@ mod painting;
 mod part;
 mod snap;
 
-pub use contour::{CutPartSelection, PartSelection};
+pub(crate) use contour::{ContourCut, CutPartSelection, PartSelection};
 use painting::{
     SavedPainting, is_paint_target, restore_volume_paintings, swap_triangle_winding, transform_its,
 };

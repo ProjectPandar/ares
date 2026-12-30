@@ -75,18 +75,20 @@ impl PlaterSession {
             fresh_id: u64::from(object_id),
         };
         let first = self.project.objects().len() - 1;
-        let mut replacements = selection.object.perform_by_contour(
-            &source,
-            instance,
-            &plane,
-            &selection.parts,
-            placement,
-            keep,
-            keep_paint,
-            &oriented,
-            object_id,
-            self.next_identify_id(),
-        )?;
+        let mut replacements = selection
+            .object
+            .perform_by_contour(crate::project::ContourCut {
+                source: &source,
+                instance,
+                plane: &plane,
+                parts: &selection.parts,
+                placement,
+                keep,
+                keep_paint,
+                connectors: &oriented,
+                object_id,
+                label: self.next_identify_id(),
+            })?;
         let mut next_volume = volume_id;
         for replacement in &mut replacements {
             for volume in &mut replacement.volumes {

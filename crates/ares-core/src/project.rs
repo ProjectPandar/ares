@@ -71,7 +71,6 @@ mod xml;
 
 pub use amf::AmfLoadError;
 pub(crate) use archive::{ArchiveLimits, PackagePath, ProjectArchive};
-pub(crate) use domain::PartSelection;
 pub(crate) use domain::connector_unit_bounds;
 pub(crate) use domain::mixed_filament::{
     check_mixed_load, check_mixed_load_raw, embedded_mixed_metadata, inherits_group_warning,
@@ -87,6 +86,7 @@ pub(crate) use domain::{
     CliPlatePlacement, FixSelection, InstancePvs, ModelSnapshot, ProjectFix, SelectedProfile,
     uses_plate_name,
 };
+pub(crate) use domain::{ContourCut, PartSelection};
 pub(crate) use domain::{compute_colum_count, plate_dimensions, plate_origin_at};
 pub use export::{
     AssembleArchiveAssets, AssembleExportRequest, CliAssembleExportRequest, CliSavedSlicedProject,

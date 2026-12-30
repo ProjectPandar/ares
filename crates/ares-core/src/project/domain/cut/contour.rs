@@ -2,11 +2,11 @@
 use super::super::{
     Point3d, ProjectInstance, ProjectObject, ProjectVolume, ProjectVolumeType, Transform3d,
 };
-use super::dowel::DowelProfile;
-use super::part::{center_vertices, centered_mesh, placed_min_z};
-use crate::geometry::cut_mesh::CutMesh;
+use super::multi::distribute_modifiers;
+use super::oriented::ConnectorTools;
+use super::part::{merge_solid_parts, placed_min_z};
 use crate::project::domain::split::split_islands;
-use crate::{CutPlacement, CutPlacementChoice, SliceError, plater::CutPlane};
+use crate::{CutOrientedConnector, CutPlacement, CutPlacementChoice, SliceError, plater::CutPlane};
 
 #[derive(Clone, Copy, Debug)]
 pub struct CutPartSelection {
@@ -180,17 +180,20 @@ impl ProjectObject {
 
     pub(crate) fn perform_by_contour(
         &self,
-        source: &ProjectObject,
-        instance: usize,
-        plane: &CutPlane,
-        parts: &[CutPartSelection],
-        placement: CutPlacement,
-        keep: [bool; 2],
-        keep_paint: bool,
-        connectors: &[crate::CutOrientedConnector],
-        object_id: u32,
-        label: u32,
+        options: ContourCut<'_>,
     ) -> Result<Vec<Self>, SliceError> {
+        let ContourCut {
+            source,
+            instance,
+            plane,
+            parts,
+            placement,
+            keep,
+            keep_paint,
+            connectors,
+            object_id,
+            label,
+        } = options;
         let saved = if keep_paint {
             source.saved_paintings(instance)?
         } else {
@@ -208,168 +211,38 @@ impl ProjectObject {
         let instance_matrix = selected.transform();
         let mut upper = Vec::new();
         let mut lower = Vec::new();
-        let mut modifiers = Vec::new();
-        for (index, part) in parts.iter().enumerate() {
-            let volume = &self.volumes[index];
+        for (volume, part) in self.volumes.iter().zip(parts) {
             if part.is_modifier {
-                modifiers.push((volume, index));
-            } else if part.selected {
+                continue;
+            }
+            if part.selected {
                 upper.push(volume.clone());
             } else {
                 lower.push(volume.clone());
             }
         }
-        let bounds = |volumes: &[ProjectVolume]| -> Option<([f64; 3], [f64; 3])> {
-            let mut min = [f64::INFINITY; 3];
-            let mut max = [f64::NEG_INFINITY; 3];
-            for volume in volumes {
-                let matrix = instance_matrix.then(volume.transform);
-                for vertex in volume.mesh.vertices() {
-                    let point = matrix.transform_point(*vertex);
-                    for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
-                        min[axis] = min[axis].min(value);
-                        max[axis] = max[axis].max(value);
-                    }
-                }
-            }
-            min[0].is_finite().then_some((min, max))
-        };
-        let upper_bounds = bounds(&upper);
-        let lower_bounds = bounds(&lower);
-        let intersects = |bounds: Option<([f64; 3], [f64; 3])>, volume: &ProjectVolume| {
-            let Some((min, max)) = bounds else {
-                return false;
-            };
-            let matrix = instance_matrix.then(volume.transform);
-            let mut vmin = [f64::INFINITY; 3];
-            let mut vmax = [f64::NEG_INFINITY; 3];
-            for vertex in volume.mesh.vertices() {
-                let point = matrix.transform_point(*vertex);
-                for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
-                    vmin[axis] = vmin[axis].min(value);
-                    vmax[axis] = vmax[axis].max(value);
-                }
-            }
-            (0..3).all(|axis| max[axis] > vmin[axis] && min[axis] < vmax[axis])
-        };
-        for (volume, index) in modifiers {
-            let _ = index;
-            if intersects(upper_bounds, volume) {
-                upper.push(volume.clone());
-            }
-            if intersects(lower_bounds, volume) {
-                lower.push(volume.clone());
-            }
-        }
+        distribute_modifiers(
+            &self.volumes,
+            parts,
+            instance_matrix,
+            &mut upper,
+            &mut lower,
+        );
         let offset = instance_matrix.transform_point(Point3d::new(0.0, 0.0, 0.0));
         let (from_cut, to_cut) = plane.in_instance_frame(offset);
-        let mut pins = Vec::new();
-        let mut dowel_count = 0u32;
-        for (index, connector) in connectors.iter().enumerate() {
-            let ordinal = index as u32 + 1;
-            let name = format!("Connector-{ordinal}");
-            let ids = [1 + index as u32, 1 + connectors.len() as u32 + index as u32];
-            let dowel_profile = match connector {
-                crate::CutOrientedConnector::RoundDowel(_) => DowelProfile::Round,
-                crate::CutOrientedConnector::HexagonalDowel(_) => DowelProfile::Hexagon,
-                crate::CutOrientedConnector::TriangularDowel(_) => DowelProfile::Triangle,
-                _ => DowelProfile::Square,
-            };
-            let tools = match connector {
-                crate::CutOrientedConnector::Plug(plug) => {
-                    self.oriented_plug_volumes(*plug, (offset, from_cut, &name, ids))
-                }
-                crate::CutOrientedConnector::Snap(snap) => {
-                    self.oriented_snap_volumes(*snap, (offset, from_cut, &name, ids))
-                }
-                crate::CutOrientedConnector::Dowel(dowel)
-                | crate::CutOrientedConnector::RoundDowel(dowel)
-                | crate::CutOrientedConnector::HexagonalDowel(dowel)
-                | crate::CutOrientedConnector::TriangularDowel(dowel) => {
-                    let pin_id = 1 + 2 * connectors.len() as u32 + dowel_count;
-                    let center = Point3d::new(
-                        dowel.center[0] - offset.x,
-                        dowel.center[1] - offset.y,
-                        dowel.center[2] - offset.z,
-                    );
-                    let (tools, pin) = self.dowel_volumes(
-                        (*dowel, dowel_profile),
-                        (center, from_cut, Some(to_cut)),
-                        &name,
-                        [ids[0], ids[1], pin_id],
-                    )?;
-                    pins.push(self.cut_dowel_pin(
-                        selected,
-                        pin,
-                        (object_id + 2 + dowel_count, label + 2 + dowel_count),
-                        dowel.depth_per_side,
-                    ));
-                    dowel_count += 1;
-                    tools
-                }
-            };
-            upper.push(tools[0].clone());
-            lower.push(tools[1].clone());
+        let ConnectorTools { tools, pins } = self.connector_tools(
+            selected,
+            [1, 1 + connectors.len() as u32],
+            connectors,
+            (offset, from_cut, to_cut),
+            (object_id, label),
+        )?;
+        for [tool_upper, tool_lower] in tools {
+            upper.push(tool_upper);
+            lower.push(tool_lower);
         }
-        let merge_solids = |volumes: Vec<ProjectVolume>| -> Vec<ProjectVolume> {
-            let has_solid = volumes.iter().any(|volume| {
-                volume.volume_type == ProjectVolumeType::ModelPart && volume.cut_connector.is_none()
-            });
-            if !has_solid {
-                return volumes;
-            }
-            let mut mesh = CutMesh::default();
-            let mut others = Vec::new();
-            let mut source_path = String::new();
-            for volume in volumes {
-                if volume.volume_type == ProjectVolumeType::ModelPart
-                    && volume.cut_connector.is_none()
-                {
-                    if source_path.is_empty() {
-                        source_path = volume.source_model_path.clone();
-                    }
-                    let base = mesh.vertices.len() as u32;
-                    for vertex in volume.mesh.vertices() {
-                        let point = volume.transform.transform_point(*vertex);
-                        mesh.vertices
-                            .push([point.x as f32, point.y as f32, point.z as f32]);
-                    }
-                    for [a, b, c] in volume.mesh.triangles() {
-                        mesh.triangles.push([a + base, b + base, c + base]);
-                    }
-                } else {
-                    others.push(volume);
-                }
-            }
-            let (centered, center, _) = centered_mesh(mesh);
-            let mut merged = ProjectVolume::new(
-                source_path,
-                0,
-                centered,
-                Transform3d::IDENTITY.pretranslated(center),
-                (
-                    String::new(),
-                    ProjectVolumeType::ModelPart,
-                    Default::default(),
-                    Transform3d::IDENTITY,
-                ),
-            );
-            let _ = center_vertices;
-            merged.name = String::new();
-            let mut out = others;
-            out.push(merged);
-            let rank = |kind: ProjectVolumeType| match kind {
-                ProjectVolumeType::ModelPart => 0,
-                ProjectVolumeType::NegativeVolume => 1,
-                ProjectVolumeType::ParameterModifier => 2,
-                ProjectVolumeType::SupportBlocker => 3,
-                ProjectVolumeType::SupportEnforcer => 4,
-            };
-            out.sort_by_key(|volume| rank(volume.volume_type));
-            out
-        };
-        let upper = merge_solids(upper);
-        let lower = merge_solids(lower);
+        let upper = merge_solid_parts(upper);
+        let lower = merge_solid_parts(lower);
         let mut results = Vec::new();
         for (side, (volumes, choice)) in [
             (0usize, (upper, placement.upper)),
@@ -379,7 +252,7 @@ impl ProjectObject {
                 continue;
             }
             let rotation = plane.placement(side, choice);
-            let mut min_z = volumes
+            let min_z = volumes
                 .iter()
                 .filter(|volume| {
                     volume.volume_type == ProjectVolumeType::ModelPart
@@ -387,6 +260,7 @@ impl ProjectObject {
                 })
                 .map(|volume| placed_min_z(volume, rotation))
                 .fold(f64::INFINITY, f64::min);
+            let mut min_z = min_z;
             for volume in &volumes {
                 if volume.cut_connector.is_some()
                     && volume.volume_type == ProjectVolumeType::ModelPart
@@ -425,4 +299,17 @@ impl ProjectObject {
         Self::restore_paintings(&mut results, &saved)?;
         Ok(results)
     }
+}
+
+pub(crate) struct ContourCut<'a> {
+    pub(crate) source: &'a ProjectObject,
+    pub(crate) instance: usize,
+    pub(crate) plane: &'a CutPlane,
+    pub(crate) parts: &'a [CutPartSelection],
+    pub(crate) placement: CutPlacement,
+    pub(crate) keep: [bool; 2],
+    pub(crate) keep_paint: bool,
+    pub(crate) connectors: &'a [CutOrientedConnector],
+    pub(crate) object_id: u32,
+    pub(crate) label: u32,
 }
