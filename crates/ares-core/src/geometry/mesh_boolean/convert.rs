@@ -60,7 +60,7 @@ pub(super) fn from_manifold(manifold: &Manifold) -> Result<IndexedTriangleSet, B
     }
     let gl = manifold.get_mesh_gl64(0);
     let num_prop = usize::try_from(gl.num_prop).map_err(|_| BooleanError::Engine)?;
-    if num_prop < 3 || gl.vert_properties.len() % num_prop != 0 {
+    if num_prop < 3 || !gl.vert_properties.len().is_multiple_of(num_prop) {
         return Err(BooleanError::Engine);
     }
     let vertices = gl
@@ -68,11 +68,11 @@ pub(super) fn from_manifold(manifold: &Manifold) -> Result<IndexedTriangleSet, B
         .chunks_exact(num_prop)
         .map(|chunk| [chunk[0], chunk[1], chunk[2]])
         .collect();
-    if gl.tri_verts.len() % 3 != 0 {
+    if !gl.tri_verts.len().is_multiple_of(3) {
         return Err(BooleanError::Engine);
     }
     let mut triangles = Vec::with_capacity(gl.tri_verts.len() / 3);
-    for tri in gl.tri_verts.chunks_exact(3) {
+    for tri in gl.tri_verts.as_chunks::<3>().0 {
         let index = |value: u64| u32::try_from(value).map_err(|_| BooleanError::Engine);
         triangles.push([index(tri[0])?, index(tri[1])?, index(tri[2])?]);
     }
