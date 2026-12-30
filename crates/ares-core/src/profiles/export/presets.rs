@@ -8,38 +8,30 @@ use crate::SliceError;
 use crate::profiles::ProfileKind;
 use crate::profiles::catalog::Catalog;
 
-fn bare(name: &str) -> &str {
-    name.rsplit('/').next().unwrap_or(name)
-}
-
 pub(super) fn printer_bundle(
     (catalog, printer_position, filaments, processes): (&Catalog, usize, &[usize], &[usize]),
     bed_files: &BTreeMap<String, Vec<u8>>,
     (local_time, time): (&str, zip::DateTime),
 ) -> Result<Vec<u8>, SliceError> {
     let printer_name = catalog.document(printer_position).name.clone();
-    let printer_entry = format!("printer/{}.json", bare(&printer_name));
+    let printer_entry = format!("printer/{printer_name}.json");
     let mut entries = vec![(
         printer_entry.clone(),
         printer::complete_document(catalog, printer_position)?,
     )];
-    let mut filament_names = Vec::with_capacity(filaments.len());
+    let mut filament_entries = Vec::with_capacity(filaments.len());
     for &position in filaments {
         let name = catalog.document(position).name.clone();
-        entries.push((
-            format!("filament/{}.json", bare(&name)),
-            stored_document(catalog, position)?,
-        ));
-        filament_names.push(name);
+        let entry = format!("filament/{name}.json");
+        entries.push((entry.clone(), stored_document(catalog, position)?));
+        filament_entries.push(entry);
     }
-    let mut process_names = Vec::with_capacity(processes.len());
+    let mut process_entries = Vec::with_capacity(processes.len());
     for &position in processes {
         let name = catalog.document(position).name.clone();
-        entries.push((
-            format!("process/{}.json", bare(&name)),
-            stored_document(catalog, position)?,
-        ));
-        process_names.push(name);
+        let entry = format!("process/{name}.json");
+        entries.push((entry.clone(), stored_document(catalog, position)?));
+        process_entries.push(entry);
     }
     let raw =
         crate::profiles::catalog::resolved_fields(catalog, printer_position, ProfileKind::Machine)?;
@@ -47,9 +39,9 @@ pub(super) fn printer_bundle(
     entries.extend(bed.entries);
     let structure = manifest::printer_bundle(
         (&printer_name, &printer_entry),
-        (&filament_names, &process_names),
+        (&filament_entries, &process_entries),
         &bed.manifest,
-        (local_time, time),
+        local_time,
     )?;
     entries.push(("bundle_structure.json".to_owned(), structure));
     write_archive(entries, time)
@@ -72,7 +64,7 @@ pub(super) fn filament_bundle(
         if !seen.insert((vendor.to_owned(), name.clone())) {
             continue;
         }
-        let path = format!("{vendor}/{}.json", bare(&name));
+        let path = format!("{vendor}/{name}.json");
         archive_entries.push((path.clone(), stored_document(catalog, position)?));
         if let Some((_, paths)) = vendors.iter_mut().find(|(name, _)| name == vendor) {
             paths.push(path);
@@ -80,7 +72,7 @@ pub(super) fn filament_bundle(
             vendors.push((vendor.to_owned(), vec![path]));
         }
     }
-    let structure = manifest::filament_bundle(group_name, &vendors, (local_time, time))?;
+    let structure = manifest::filament_bundle(group_name, &vendors, local_time)?;
     archive_entries.push(("bundle_structure.json".to_owned(), structure));
     write_archive(archive_entries, time)
 }
@@ -96,7 +88,7 @@ pub(super) fn printer_presets(
             .selectable_position(ProfileKind::Machine, name)
             .ok_or_else(|| invalid(format!("printer preset '{name}' is missing")))?;
         entries.push((
-            format!("{}.json", bare(name)),
+            format!("{name}.json"),
             printer::complete_document(catalog, position)?,
         ));
     }
@@ -115,10 +107,7 @@ pub(super) fn filament_presets(
         if !seen.insert(name.clone()) {
             continue;
         }
-        entries.push((
-            format!("{}.json", bare(&name)),
-            stored_document(catalog, position)?,
-        ));
+        entries.push((format!("{name}.json"), stored_document(catalog, position)?));
     }
     write_archive(entries, time)
 }
@@ -136,10 +125,7 @@ pub(super) fn process_presets(
             if !seen.insert(name.clone()) {
                 continue;
             }
-            entries.push((
-                format!("{}.json", bare(&name)),
-                stored_document(catalog, position)?,
-            ));
+            entries.push((format!("{name}.json"), stored_document(catalog, position)?));
         }
     }
     write_archive(entries, time)

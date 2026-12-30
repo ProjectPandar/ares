@@ -178,6 +178,7 @@ impl Catalog {
     pub(in crate::profiles) fn replace_user_preset(
         &mut self,
         document: ProfileDocument,
+        stored_document: Option<Vec<u8>>,
     ) -> Result<(), SliceError> {
         let kind = ProfileKind::parse(&document.kind)?;
         let name = document.name.clone();
@@ -189,7 +190,7 @@ impl Catalog {
             )));
         }
         self.remove_user_preset(kind, &name)?;
-        self.push_import(document)
+        self.push_import(document, stored_document)
     }
 
     /// `PresetBundle::import_json_presets` holding semantics: imports join

@@ -23,6 +23,7 @@ pub use preset_name::{
     PresetDeletePrompt, PresetInfo, PresetNameCheck, PresetNameContext, PresetNameStatus,
     preset_check_name, preset_delete_prompt, preset_info,
 };
+pub(in crate::profiles) use preset_save::preset_export_document;
 pub use preset_save::{
     PresetSaveOptions, preset_save_as, preset_save_as_with_options, process_save_as,
     process_save_as_with_options,

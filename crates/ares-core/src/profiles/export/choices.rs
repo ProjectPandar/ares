@@ -16,9 +16,10 @@ pub(super) fn choices(catalog: &Catalog) -> Result<PresetExportChoices, SliceErr
             continue;
         }
         let name = catalog.document(position).name.clone();
-        if catalog.is_user_scope(position) {
+        if catalog.is_user_preset(position) {
             printers.push(name);
-        } else if !catalog.is_default(position)
+        } else if !catalog.is_user_scope(position)
+            && !catalog.is_default(position)
             && !user_processes_for_printer(catalog, &name)?.is_empty()
         {
             process_printers.push(name);
@@ -53,7 +54,7 @@ fn user_positions(catalog: &Catalog, kind: ProfileKind, names: &[String]) -> Vec
     names
         .iter()
         .filter_map(|name| catalog.selectable_position(kind, name))
-        .filter(|position| catalog.is_user_scope(*position))
+        .filter(|position| catalog.is_user_preset(*position))
         .collect()
 }
 
@@ -80,21 +81,17 @@ pub(super) fn filament_groups(
 ) -> Result<Vec<(String, usize, String)>, SliceError> {
     let mut out = Vec::new();
     for position in catalog.selectable_positions(ProfileKind::Filament) {
-        if !catalog.is_user_scope(position) || catalog.missing_parent(position).is_some() {
+        if !catalog.is_user_preset(position) || catalog.missing_parent(position).is_some() {
             continue;
         }
         let chain = catalog.chain_positions(position)?;
-        let base = if !catalog.is_user_scope(position) {
-            position
-        } else {
-            chain[..chain.len().saturating_sub(1)]
-                .iter()
-                .rev()
-                .copied()
-                .find(|position| !catalog.is_user_scope(*position))
-                .unwrap_or_else(|| chain.first().copied().unwrap_or(position))
-        };
-        let source = if catalog.is_user_scope(base) {
+        let base = chain[..chain.len().saturating_sub(1)]
+            .iter()
+            .rev()
+            .copied()
+            .find(|position| !catalog.is_user_preset(*position))
+            .unwrap_or_else(|| chain.first().copied().unwrap_or(position));
+        let source = if catalog.is_user_preset(base) {
             catalog.document(base).name.as_str()
         } else {
             catalog.document(position).name.as_str()

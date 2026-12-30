@@ -102,7 +102,7 @@ pub fn parse_preset_bundle(
 /// `ParsedPresetBundle`).
 pub(super) struct ImportedDocument {
     pub(super) document: super::catalog::ProfileDocument,
-    pub(super) stored_document: Option<Vec<u8>>,
+    pub(super) stored_document: Vec<u8>,
 }
 
 pub(super) fn parse_import_documents(
@@ -134,7 +134,7 @@ pub(super) fn parse_import_documents(
             };
             ImportedDocument {
                 document,
-                stored_document: Some(raw.bytes),
+                stored_document: raw.bytes,
             }
         })
         .collect())

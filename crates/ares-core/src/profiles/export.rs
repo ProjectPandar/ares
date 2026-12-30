@@ -204,7 +204,5 @@ pub(super) fn stored_document(
     if let Some(bytes) = catalog.stored_document(position) {
         return Ok(bytes.to_vec());
     }
-    let document = catalog.document(position);
-    let values = document.values();
-    serde_json::to_vec(&values).map_err(|error| invalid(error.to_string()))
+    crate::profiles::project_selection::preset_export_document(catalog, position)
 }

@@ -12,23 +12,15 @@ pub(super) fn printer_bundle(
     (printer, printer_entry): (&str, &str),
     (filaments, processes): (&[String], &[String]),
     assets: &BTreeMap<String, String>,
-    (local_time, _): (&str, zip::DateTime),
+    local_time: &str,
 ) -> Result<Vec<u8>, SliceError> {
-    let filament_entries = filaments
-        .iter()
-        .map(|name| format!("filament/{name}.json"))
-        .collect::<Vec<_>>();
-    let process_entries = processes
-        .iter()
-        .map(|name| format!("process/{name}.json"))
-        .collect::<Vec<_>>();
     let mut structure = json!({
         "bundle_id": format!("offline_{printer}_{local_time}"),
         "bundle_type": "printer config bundle",
         "printer_preset_name": printer,
         "printer_config": [printer_entry],
-        "filament_config": filament_entries,
-        "process_config": process_entries,
+        "filament_config": filaments,
+        "process_config": processes,
         "version": ""
     });
     if !assets.is_empty() {
@@ -43,7 +35,7 @@ pub(super) fn printer_bundle(
 pub(super) fn filament_bundle(
     filament_name: &str,
     vendors: &[(String, Vec<String>)],
-    (local_time, _): (&str, zip::DateTime),
+    local_time: &str,
 ) -> Result<Vec<u8>, SliceError> {
     let printer_vendor = vendors
         .iter()
