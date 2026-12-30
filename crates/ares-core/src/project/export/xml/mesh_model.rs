@@ -35,18 +35,14 @@ pub(in crate::project::export) fn mesh_model(
     for (id, prefix, part) in object.meshes() {
         writeln!(out, "  <object id=\"{id}\" p:UUID=\"{prefix:08x}-81cb-4c03-9d28-80fed5dfa1dc\" type=\"model\">\n   <mesh>\n    <vertices>").unwrap();
         for [x, y, z] in &part.mesh.vertices {
-            if part.mesh.use_f32_vertices {
-                writeln!(
-                    out,
-                    "     <vertex x=\"{}\" y=\"{}\" z=\"{}\"/>",
-                    f32_number(*x),
-                    f32_number(*y),
-                    f32_number(*z)
-                )
-                .unwrap();
-            } else {
-                writeln!(out, "     <vertex x=\"{x}\" y=\"{y}\" z=\"{z}\"/>").unwrap();
-            }
+            writeln!(
+                out,
+                "     <vertex x=\"{}\" y=\"{}\" z=\"{}\"/>",
+                f32_number(*x),
+                f32_number(*y),
+                f32_number(*z)
+            )
+            .unwrap();
         }
         out.push_str("    </vertices>\n    <triangles>\n");
         // bbs_3mf.cpp:7748-7797: each triangle carries its support, seam,

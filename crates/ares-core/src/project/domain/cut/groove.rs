@@ -147,7 +147,6 @@ impl ProjectObject {
                     (object_id + side, label + side),
                     (rotation, min_z),
                 );
-                result.multi_groove = groove.count > 1;
                 let offset = Point3d::new(center.x, center.y, 0.0);
                 for instance in result
                     .instances

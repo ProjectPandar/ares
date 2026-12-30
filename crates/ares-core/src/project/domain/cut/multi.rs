@@ -289,7 +289,6 @@ impl ProjectObject {
             id: object_id,
             backup_id: None,
             cut_identity: None,
-            multi_groove: false,
             volumes,
             import_instances,
             instances,

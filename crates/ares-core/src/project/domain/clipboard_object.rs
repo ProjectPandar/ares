@@ -20,7 +20,6 @@ impl Project {
         copied.module.clear();
         copied.cut_identity = None;
         copied.backup_id = None;
-        copied.multi_groove = false;
         copied.instances = instances
             .iter()
             .map(|&index| {
