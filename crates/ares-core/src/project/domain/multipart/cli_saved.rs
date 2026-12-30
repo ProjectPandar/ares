@@ -52,6 +52,7 @@ pub(super) fn apply_last_plates(
 impl Project {
     pub(crate) fn merge_saved_project(mut project: Self, models: Vec<CliModel>) -> Self {
         if models.is_empty() {
+            project.merged_saved_first = true;
             return project;
         }
         let trailing_plates = last_plain_plates(&models);

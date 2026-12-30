@@ -222,10 +222,11 @@ fn build_inspect_project(
         overrides,
         project.documents().bbl_family_3mf,
     )?;
+    let bbl_family = project.documents().bbl_family_3mf;
     let disable = matches!(options.arrange, Some(crate::CliArrangeMode::Disable));
     let auto =
         options.arrange.is_none() || matches!(options.arrange, Some(crate::CliArrangeMode::Auto));
-    if !disable && (!(saved_first && filenames.len() == 1) || !auto) {
+    if !disable && (!(saved_first && bbl_family && filenames.len() == 1) || !auto) {
         if saved_first {
             project = crate::plater::arrange_cli_saved_project(
                 project,
