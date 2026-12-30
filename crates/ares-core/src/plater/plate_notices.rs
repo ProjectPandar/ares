@@ -42,6 +42,8 @@ impl PlateNotices {
     }
 }
 
+pub(crate) const MIXED_FILAMENT_BROKEN_TEXT: &str = mixed_broken::TEXT;
+
 pub(crate) struct CollectInput<'a> {
     pub(crate) project: &'a Project,
     pub(crate) scene: &'a Project,

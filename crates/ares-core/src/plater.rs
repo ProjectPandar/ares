@@ -77,6 +77,7 @@ mod plate_notices;
 pub use extruder_switch::{ExtruderSwitchTag, ProcessExtruderSwitch};
 pub(crate) use placement::validate_placement;
 pub use placement::{PlacementNotices, PlateValidationOutcome};
+pub(crate) use plate_notices::MIXED_FILAMENT_BROKEN_TEXT;
 pub use plate_notices::{PlateNotices, incompatible_filaments_by_nozzle};
 mod nozzle_stats;
 pub use nozzle_stats::{NozzleCountDialog, NozzleCountPrinter, NozzleCountRow, NozzleCountState};
