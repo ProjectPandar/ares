@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 // @ts-expect-error untyped build script
@@ -22,9 +24,23 @@ const isolationHeaders = {
   "Cross-Origin-Resource-Policy": "same-origin",
 };
 
+function bedAssets(): Plugin {
+  let outDir = "";
+  return {
+    name: "ares-bed-assets",
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      const source = fileURLToPath(new URL("../packages/ares-profiles/dist/files/", import.meta.url));
+      if (existsSync(source)) cpSync(source, `${outDir}/files`, { recursive: true });
+    },
+  };
+}
+
 export default defineConfig({
   base: "./",
-  plugins: [react(), openScadLibraries()],
+  plugins: [react(), openScadLibraries(), bedAssets()],
   define: { ARES_VERSION: JSON.stringify(version) },
   worker: { format: "es" },
   // The lazily loaded Three.js viewport chunk is ~590 kB; the slicer itself ships as .wasm.

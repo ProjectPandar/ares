@@ -54,9 +54,14 @@ test("@ares-slicer/profiles mirrors OrcaSlicer resources/profiles as lazy per-ve
     .sort();
   const data = await import(pathToFileURL(`${installed}dist/index.js`).href);
   expect(data.ORCA_SLICER_COMMIT).toBe(run("git", ["rev-parse", "HEAD"], orca).trim());
+  expect(typeof data.loadVendorAsset).toBe("function");
+  expect(typeof data.loadBedTypeAsset).toBe("function");
   expect(data.vendors.map((vendor: { id: string }) => vendor.id)).toEqual(ids);
   const vendorFiles = packedFiles.filter((path) => path.startsWith("dist/vendors/"));
   expect(vendorFiles).toHaveLength(ids.length);
+  const bedFiles = packedFiles.filter((path) => path.startsWith("dist/files/"));
+  expect(bedFiles).toHaveLength(523);
+  expect(bedFiles.some((path) => path.endsWith("/Snapmaker U1_bed.svg"))).toBe(false);
   let profileCount = 0;
   for (const id of ids) {
     const source = readJson(`${profilesDir}${id}.json`) as VendorIndex;
