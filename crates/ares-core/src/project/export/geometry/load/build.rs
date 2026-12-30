@@ -291,8 +291,16 @@ pub(in crate::project::export) fn finish_plain_load(
     if ground {
         project.ensure_import_objects_on_bed();
     }
+    let plate = options.plate.filter(|_| project.documents().bbl_family_3mf);
     if !options.transforms.is_empty() {
-        project.apply_cli_saved_transforms(None, options.transforms)?;
+        project.apply_cli_saved_transforms_checked(plate, options.transforms)?;
+    }
+    if !options
+        .transforms
+        .iter()
+        .any(|transform| matches!(transform, crate::CliSavedProjectTransform::Repetitions(_)))
+    {
+        project.admit_cli_repetitions(options.repetitions, plate)?;
     }
     let arrange_enabled = !options.arrange_disabled
         && (options.arrange_forced || ground)

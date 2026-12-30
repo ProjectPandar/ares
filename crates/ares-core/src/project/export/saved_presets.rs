@@ -282,6 +282,7 @@ impl<'a> CliUnsliced3mf<'a> {
             transforms: &self.transforms,
             ensure_on_bed: self.ensure_on_bed,
             uptodate,
+            repetitions: self.repetitions,
             plate: self.plate,
             clone_objects: &self.clone_objects,
             load_filament_ids: &self.load_filament_ids,
