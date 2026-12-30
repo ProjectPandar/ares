@@ -233,7 +233,11 @@ fn run_invocation(
     };
     let executed = native_cleanup_abort::run_capped(&config, |plan, _| {
         let mut command = invocation.command(plan);
-        execute(plan, &mut command)
+        let mut result = execute(plan, &mut command);
+        for stream in [&mut result.stdout, &mut result.stderr] {
+            *stream = replace_path(stream, &plan.cwd, &invocation.cwd);
+        }
+        result
     });
     match executed {
         Ok(success) => Output {
@@ -248,6 +252,20 @@ fn run_invocation(
             panic!("native cleanup abort rerun setup failed at attempt {attempt}: {detail}")
         }
     }
+}
+
+/// An attempt runs in its own folder, but its messages name the folder of the command.
+fn replace_path(text: &[u8], from: &Path, to: &Path) -> Vec<u8> {
+    let from = from.as_os_str().as_encoded_bytes();
+    let mut output = Vec::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.windows(from.len()).position(|part| part == from) {
+        output.extend_from_slice(&rest[..at]);
+        output.extend_from_slice(to.as_os_str().as_encoded_bytes());
+        rest = &rest[at + from.len()..];
+    }
+    output.extend_from_slice(rest);
+    output
 }
 
 #[cfg(unix)]
