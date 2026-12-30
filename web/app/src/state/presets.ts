@@ -1,5 +1,5 @@
 import type { CurrentPrinter, FilamentSlotState } from "@ares-slicer/wasm";
-import { filamentNames, firstString } from "../sidebar/options";
+import { firstString } from "../sidebar/options";
 import { selectionExtruders } from "./extruders";
 import {
   deleteImport,
@@ -285,15 +285,6 @@ async function requestPrinterSelection(
         },
       };
     } else remembered = rememberedSelection(stored ?? saved);
-    // An opened project has no selection yet: update_compatible(Always) keeps the project's slots and
-    // palette (`PresetBundle.cpp:8650-8673`) instead of the printer's remembered single slot.
-    if (!previous && scene?.settings && remembered) {
-      remembered = {
-        process: remembered.process,
-        filaments: filamentNames(scene.settings),
-        project: { ...remembered.project, ...projectFilamentState(scene.settings) },
-      };
-    }
     const process =
       printer && remembered
         ? ((await (await presetCatalog()).compatiblePrint(printer, remembered.process).catch(() => null)) ?? undefined)

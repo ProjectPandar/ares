@@ -1,3 +1,4 @@
+mod embedded;
 mod selection;
 
 pub(super) use selection::SelectionArgs;
@@ -61,7 +62,8 @@ fn serialize_records<S: serde::Serializer>(
 pub(super) struct Collection {
     pub(super) kind: ProfileKind,
     pub(super) records: Arc<Vec<PresetRecord>>,
-    renamed: Vec<(String, usize)>,
+    /// `m_map_system_profile_renamed`: an old system preset name and the present one.
+    renamed: Vec<(String, String)>,
 }
 fn copy_compatible(from: &PresetConfig, to: &mut PresetConfig) {
     for key in ["compatible_printers", "compatible_prints"] {
@@ -101,11 +103,7 @@ impl Collection {
         for entry in catalog.system_preset_renames(kind) {
             let (position, names) = entry?;
             let name = &catalog.document(position).name;
-            let index = records
-                .iter()
-                .position(|record| &record.name == name)
-                .expect("loaded renamed system preset");
-            renamed.extend(names.into_iter().map(|old| (old, index)));
+            renamed.extend(names.into_iter().map(|old| (old, name.clone())));
         }
         Ok(Self {
             kind,
@@ -133,15 +131,6 @@ impl Collection {
         if kind != self.kind {
             return Ok(());
         }
-        let renamed_names: Vec<(String, String)> = self
-            .renamed
-            .iter()
-            .filter_map(|(old, index)| {
-                self.records
-                    .get(*index)
-                    .map(|record| (old.clone(), record.name.clone()))
-            })
-            .collect();
         let mut affected = affected_names(&self.records, name);
         for candidate in catalog_affected(catalog, kind, name) {
             if !affected.contains(&candidate) {
@@ -180,15 +169,6 @@ impl Collection {
             }
         }
         records[0].visible = !records[1..].iter().any(|record| record.visible);
-        self.renamed = renamed_names
-            .into_iter()
-            .filter_map(|(old, name)| {
-                records
-                    .iter()
-                    .position(|record| record.name == name)
-                    .map(|index| (old, index))
-            })
-            .collect();
         Ok(())
     }
 
@@ -228,7 +208,7 @@ impl Collection {
             self.renamed
                 .iter()
                 .find(|(old, _)| old == name)
-                .map(|(_, index)| *index)
+                .and_then(|(_, present)| self.exact(present))
         })
     }
 
