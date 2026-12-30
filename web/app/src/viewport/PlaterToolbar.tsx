@@ -122,6 +122,8 @@ export function PlaterToolbar({
   layerHeightControls: LayerHeightControls;
   onGizmo: (mode: GizmoMode | null) => void;
   onLayerHeightOpenChange?: (open: boolean) => void;
+  assembleView: boolean;
+  onAssembleView: (on: boolean) => void;
 }) {
   const scene = useApp((state) => state.scene);
   const selected = useApp((state) => state.selectedObject);

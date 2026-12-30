@@ -129,17 +129,3 @@ impl SceneMetadata<'_> {
         serde_json::to_string(self).expect("scene metadata serializes")
     }
 }
-
-#[derive(Serialize)]
-pub(super) struct SceneSettings<'a> {
-    pub(super) printer: &'a PrinterOptions,
-    pub(super) process: &'a ProcessOptions,
-    pub(super) filament: &'a FilamentOptions,
-    pub(super) project: &'a ProjectRuntimeOptions,
-}
-
-impl SceneMetadata<'_> {
-    pub(super) fn to_json(&self) -> String {
-        serde_json::to_string(self).expect("scene metadata serializes")
-    }
-}

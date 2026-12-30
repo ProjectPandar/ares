@@ -36,7 +36,7 @@ import { type SharedGl, sharedGl } from "./sharedGl";
 import type { ToolpathFilter } from "./toolpathMesh";
 import type { ViewportColors } from "./viewportColors";
 import { ViewportToolpaths } from "./viewportToolpaths";
-import { AssemblyModels } from "./assembly/models";
+import { applyAssemble } from "./assembly/models";
 export type { ViewportColors } from "./viewportColors";
 export type CenterOfMassDragEvent =
   { kind: "preview"; object: number; instance: number; delta: number[] } | { kind: "end"; committed: boolean };
@@ -109,7 +109,7 @@ export class Viewport {
   #preferences: PreferencesConfig = useApp.getState().preferences;
   #preview = false;
   readonly #platePicks = new PlatePickProbe();
-  readonly #assembly = new AssemblyModels(this.#scene);
+  #assembleView = false;
   #layerEditing = false;
   constructor(
     readonly container: HTMLElement,
@@ -531,11 +531,11 @@ export class Viewport {
   }
   setScene(scene: Scene | null, colours: readonly string[]) {
     this.#loadedScene = scene;
-    this.#assembly.set(scene);
     this.#modelMaterials.setFilaments(colours);
     if (scene && scene.positions === this.#positions && updateInstances(this.#models, scene)) {
       this.#measure.applyVisibility();
       this.setSelected(this.#selection.object);
+      this.#updateAssembly();
       return;
     }
     disposeGeometries(this.#models);
@@ -547,25 +547,18 @@ export class Viewport {
     this.#models.updateMatrixWorld(true);
     this.#measure.applyVisibility();
     this.setSelected(this.#selection.object);
+    this.#updateAssembly();
+  }
+  #updateAssembly() {
+    const parts = applyAssemble(this.#models, this.#loadedScene, this.#assembleView);
+    this.container.dataset.assembly = this.#assembleView ? JSON.stringify(parts) : "";
   }
   setAssemblyView(enabled: boolean) {
-    this.#assembly.setVisible(enabled);
+    this.#assembleView = enabled;
     this.#bed.visible = !enabled;
-    this.#models.visible = !enabled;
-    if (enabled) {
-      this.#assembly.set(this.#loadedScene);
-      for (const mesh of this.#assembly.group.children) {
-        mesh.updateMatrixWorld(true);
-      }
-    }
+    if (enabled) this.#models.visible = true;
+    this.#updateAssembly();
     this.container.dataset.assembleView = enabled ? "on" : "off";
-    this.container.dataset.assembly = enabled
-      ? JSON.stringify(
-          this.#assembly.group.children.map((mesh) => ({
-            matrix: (mesh as THREE.Mesh).matrix.toArray(),
-          })),
-        )
-      : "";
     this.render();
   }
   setMeasureSelection(selected: number[] | null) {

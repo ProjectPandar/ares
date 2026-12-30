@@ -432,7 +432,6 @@ export function ViewportView({
         <button
           type="button"
           className="button assemble-return"
-          style={{ position: "absolute", top: 12, left: 12, zIndex: 5 }}
           onClick={() => {
             setGizmo(null);
             useApp.setState({ assembleView: false });

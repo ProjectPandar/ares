@@ -136,7 +136,6 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
           : selection,
       ...(projectPresets
         ? {
-            assembleView: false,
             compatible: null,
             printerPanel: null,
             processDraft: {},
