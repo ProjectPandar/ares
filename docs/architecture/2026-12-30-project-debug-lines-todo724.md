@@ -36,17 +36,18 @@ Native and Ares exit codes matched on every route (0 for (a), (c), (e), (f);
 
 ## Diagnostic lines
 
-`Ares` is `yes` when Ares writes the same normalized line on every route listed
-in the route column, `no` when it is absent, and the listed exception when it
-varies by project or route.
+`Ares` is `yes` when Ares wrote the same normalized line on every route listed
+in the route column, `no` when it was absent, and the listed exception when it
+varied by project or route. This is the state at `1103fa16e` before the TODO 724
+repair; the repair makes the listed `no` lines present.
 
 | Line (normalized) | OrcaSlicer 2.5.5 source place | Route(s) | In Ares |
 |---|---|---|---|
 | `cli mode, Current OrcaSlicer Version 2.5.5` | `OrcaSlicer.cpp:1583` | all (a)-(f) | yes |
 | `run:2864, can not find system preset file: <RESOURCES>/profiles/BBL/machine_full/Bambu Lab X1 Carbon 0.4 nozzle.json ` | `OrcaSlicer.cpp:2864` | (a), (d-Bambu), (e-Bambu), (f-Bambu) | yes |
 | `run:2888, can not find system preset file: <RESOURCES>/profiles/BBL/process_full/0.20mm Standard @BBL X1C.json ` | `OrcaSlicer.cpp:2888` | (a), (d-Bambu), (e-Bambu), (f-Bambu) | yes |
-| `CLI: no preset bundle for curr_bed_type default: boost::filesystem::directory_iterator::construct: No such file or directory [system:2]: "system"` | `OrcaSlicer.cpp:3379` | (c) both saved projects | no |
-| `no filament colors found in projects` | `OrcaSlicer.cpp:4081` | (a), (b), (d), (f), (e-Bambu) | yes on those; **no** on (c) both projects and (e) non-Bambu |
+| `CLI: no preset bundle for curr_bed_type default: boost::filesystem::directory_iterator::construct: No such file or directory [system:2]: "system"` | `OrcaSlicer.cpp:3379` | (c) non-Bambu saved project only (absent with a `--datadir` whose `system` folder is readable) | no |
+| `no filament colors found in projects` | `OrcaSlicer.cpp:4081` | (a), (b), (c-Bambu), (d), (f), (e-Bambu) | yes on those; **no** on (c) non-Bambu and (e) non-Bambu |
 | `load_nozzle_infos_with_compatibility: building nozzle list from filament map and volume types` | `MultiNozzleUtils.cpp:914` | (a), (d-Bambu), (e-Bambu), (f-Bambu) | yes |
 | `4377: disable_wipe_tower_after_mapping: disable prime tower for only one filament!` | `OrcaSlicer.cpp:4377` | (d) Bambu | yes |
 | `update_values_to_printer_extruders_for_multiple_filaments, Line 11909: option filament_retract_after_wipe not found or empty, skipping` | `PrintConfig.cpp:11909` (`gather_option_values`, called from `DynamicPrintConfig::update_values_to_printer_extruders_for_multiple_filaments`) | (d) Bambu | no |
@@ -67,8 +68,9 @@ The saved-project opening routes already reproduce the startup, resource-miss,
 nozzle-fallback, wipe-tower and validation warnings byte-for-byte after path
 normalization. The missing lines fall into four places:
 
-1. `--load-settings` on a saved project loses the `CLI: no preset bundle for
-   curr_bed_type default` warning (`OrcaSlicer.cpp:3379`) and the
+1. `--load-settings` on a saved non-Bambu project loses the `CLI: no preset
+   bundle for curr_bed_type default` warning (`OrcaSlicer.cpp:3379`; absent when
+   a readable `--datadir` `system` folder is supplied) and the
    `no filament colors found in projects` warning (`OrcaSlicer.cpp:4081`).
 2. `--load-filaments` on a saved Bambu project loses the six
    `update_values_to_printer_extruders_for_multiple_filaments` option-missing
@@ -80,4 +82,5 @@ normalization. The missing lines fall into four places:
    no OpenGL renderer and the existing parity tests already filter these
    environment lines.
 
-No Ares code is changed here; this table is the list for the follow-up.
+The follow-up repairs findings 1-3 in this branch; finding 4 remains
+environment-only and is not ported.
