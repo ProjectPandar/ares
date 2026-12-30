@@ -126,8 +126,12 @@ mod published_overlay_fixture;
 mod published_overlay_support;
 #[path = "published_visibility.rs"]
 mod published_visibility;
+#[path = "published_visibility_more.rs"]
+mod published_visibility_more;
 #[path = "published_writer.rs"]
 mod published_writer;
+#[path = "published_writer_open.rs"]
+mod published_writer_open;
 #[path = "timelapse_picker_hole_edge.rs"]
 mod timelapse_picker_hole_edge;
 
