@@ -57,11 +57,6 @@ impl Project {
         }
         true
     }
-
-    /// Sets one volume's name (`update_name_in_model`, `GUI_ObjectList.cpp:1273-1275`).
-    pub(crate) fn set_volume_name(&mut self, object: usize, volume: usize, name: String) {
-        self.objects[object].volumes[volume].name = name;
-    }
 }
 
 fn record_plate_id(record: &PlateSettings) -> Option<u32> {

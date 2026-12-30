@@ -7,8 +7,7 @@ import {
   type ViewerRenderSettings,
 } from "@ares-slicer/wasm";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { cmdDown, isShortcut } from "../shell/keys";
-import { setPreview, slicePlate, stepLayers, stepTopLayer, toggleGcodeWindow, toggleOneLayer } from "../state/actions";
+import { setPreview, slicePlate, stepLayers, stepTopLayer } from "../state/actions";
 import { allPlatesState } from "../state/allPlatesState";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
@@ -25,23 +24,6 @@ const Legend = lazy(loadLegend);
 const LAYER_STEPS: LayerSteps = { stepLayers, stepTopLayer };
 const MovesSlider = lazy(() => import("./MovesSlider").then((module) => ({ default: module.MovesSlider })));
 const GCodeWindow = lazy(() => import("./MovesSlider").then((module) => ({ default: module.GCodeWindow })));
-
-/**
- * Preview keys: C toggles the G-code window (GLCanvas3D::on_char), L one layer
- * mode (Preview::update_layers_slider_from_canvas, no modifiers); the moves
- * slider handles the slider navigation keys.
- */
-function onPreviewKey(event: KeyboardEvent) {
-  if (!isShortcut(event) || event.altKey) return;
-  const key = event.key.toLowerCase();
-  if (key === "c" && !cmdDown(event)) {
-    toggleGcodeWindow();
-    return;
-  }
-  const { slice } = useApp.getState();
-  if (slice.status !== "done" || !slice.toolpaths) return;
-  if (key === "l" && !cmdDown(event) && !event.shiftKey) toggleOneLayer();
-}
 
 const ALL_ROLES = (1 << EXTRUSION_ROLES.length) - 1;
 
@@ -116,11 +98,6 @@ export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene |
   useEffect(() => {
     if (slicing) void loadLegend().catch(() => undefined);
   }, [slicing]);
-  useEffect(() => {
-    if (!shown) return;
-    window.addEventListener("keydown", onPreviewKey);
-    return () => window.removeEventListener("keydown", onPreviewKey);
-  }, [shown]);
   const options = useMemo(() => (toolpaths ? usedOptions(toolpaths) : []), [toolpaths]);
   const colors = useViewColors(toolpaths, view.viewType, view.hiddenRoles, view.visibleOptions, renderSettings);
   const [movesState, setMoves] = useState<MovesState | null>(null);

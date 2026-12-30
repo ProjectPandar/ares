@@ -114,6 +114,15 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "validateWithProfiles";
+      input: Uint8Array;
+      filename: string;
+      catalog: string | number;
+      selection: string;
+      options: string;
+    }
+  | {
+      id: number;
       kind: "placementScene";
       input: Uint8Array;
       filename: string;
@@ -232,19 +241,121 @@ export type WorkerRequest =
       source: string;
       name: string;
       edits: string;
+      options: string;
     }
   | {
       id: number;
-      kind: "catalogPrinterModelInfo";
+      kind: "catalogPresetConfig" | "catalogPresetNameTaken";
       catalogId: number;
-      model: string;
+      presetKind: PresetKind;
+      name: string;
     }
   | {
       id: number;
-      kind: "catalogInstalledFilaments";
+      kind: "catalogPresetCheckName";
       catalogId: number;
-      installed: string[];
+      presetKind: PresetKind;
+      name: string;
+      selected?: string;
+      context?: string;
     }
+  | {
+      id: number;
+      kind: "catalogPresetInfo";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetCanDelete" | "catalogDeletePreset" | "catalogPresetDeletePrompt";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetDeleteReplacement";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      installed: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetUserPresetsForPrinter";
+      catalogId: number;
+      printer: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetTemperatureWarning";
+      catalogId: number;
+      name: string;
+      edits: string;
+    }
+  | { id: number; kind: "catalogReplaceImport"; catalogId: number; input: Uint8Array; filename: string }
+  | {
+      id: number;
+      kind: "catalogPresetDirtyOptions";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      edits: string;
+      deep: boolean;
+      extrudersCount?: number;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetSaveAs";
+      catalogId: number;
+      presetKind: PresetKind;
+      source: string;
+      name: string;
+      edits: string;
+      options: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetChangeRows";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      edits: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetTransfer";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      edits: string;
+      target: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetSavedConfig";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      edits: string;
+      selected: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetKeepConfig";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      edits: string;
+      selected: string;
+    }
+  | { id: number; kind: "catalogProjectPresetPrompt"; catalogId: number; leave: string; projectSaved: boolean }
+  | { id: number; kind: "catalogRememberedPresetAction"; catalogId: number; value?: number; actions: string[] }
+  | { id: number; kind: "catalogSaveNeedsNameDialog"; catalogId: number; info: string }
+  | { id: number; kind: "catalogUnsavedHeader"; catalogId: number; name: string; transfer: boolean }
+  | { id: number; kind: "catalogPrinterModelInfo"; catalogId: number; model: string }
+  | { id: number; kind: "catalogInstalledFilaments"; catalogId: number; installed: string[] }
   | {
       id: number;
       kind: "catalogSelectCompatibleFilaments";
@@ -486,12 +597,30 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "platerValidate";
+      sessionId: number;
+      plate: number | undefined;
+      overrides: string;
+      allowMixTemp?: boolean;
+    }
+  | {
+      id: number;
       kind: "platerSliceWithProfiles";
       sessionId: number;
       plate: number | undefined;
       catalog: string | number;
       selection: string;
       options: string;
+    }
+  | {
+      id: number;
+      kind: "platerValidateWithProfiles";
+      sessionId: number;
+      plate: number | undefined;
+      catalog: string | number;
+      selection: string;
+      options: string;
+      allowMixTemp?: boolean;
     }
   | {
       id: number;
@@ -656,5 +785,7 @@ export type WorkerRequest =
       dimBrightness?: number;
       translucent?: boolean;
     }
+  | { id: number; kind: "canExportToolpaths" }
+  | { id: number; kind: "exportToolpathsObj"; filename: string }
   | MeasureWorkerRequest;
 export type { RequestBody, WorkerResponse } from "./workerMessages.js";

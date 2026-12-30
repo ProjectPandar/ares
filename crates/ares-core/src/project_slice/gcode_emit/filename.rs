@@ -22,6 +22,7 @@ pub(super) fn render(
             start.layer_count,
             state.writer_temperatures,
             state.initial_filaments.non_support(),
+            state.filament_map_layers,
         ),
     )
     .map_err(|error| error.to_string())?;

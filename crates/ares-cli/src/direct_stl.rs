@@ -74,6 +74,9 @@ pub(super) async fn run(
             return Err(failure);
         }
     };
+    if args.inputs.is_empty() && args.export_settings.is_none() {
+        return Ok(None);
+    }
     let multiple = args.inputs.len() > 1;
     let has_loaded_presets = args.load_settings.is_some() || args.load_filaments.is_some();
     // OrcaSlicer.cpp:5084–5152,5268–5286,5343–5357: transform, orient, then arrange.
@@ -93,11 +96,18 @@ pub(super) async fn run(
         filename,
     } = inputs::load_models(args, &output, plate_batch, &filament_ids, admission)?;
     let filename = filename.as_str();
+    let bbl_like = matches!(
+        models.as_slice(),
+        [ares_core::CliModel::Amf {
+            use_inches: true,
+            ..
+        }]
+    );
     crate::failure::technology_without_presets(args, &output)?;
     if args.uptodate && args.load_settings.is_none() {
         args.diagnostics.variant_misses(None, (&[], None));
     }
-    repetitions::admit(args, &output)?;
+    repetitions::admit_model(args, &output, bbl_like && selection == 1)?;
     let mut sliced_plate = SlicedPlate::default();
     let validation_warnings = context::ValidationWarnings::new();
     #[cfg(target_os = "linux")]
@@ -105,6 +115,8 @@ pub(super) async fn run(
     #[cfg(not(target_os = "linux"))]
     let mut log_validation_warning = validation_warnings.callback();
     let log_slicedata = validation_warnings.slicedata_fallback();
+    let gcode = crate::diagnostics::GcodeRecorder::new(args.outputdir.clone());
+    let log_gcode = gcode.callback();
     let ordered_transforms = args.saved_transform.ordered().to_vec();
     let context = crate::custom_gcodes::load_direct_stl(
         context::base(args).with_cli_saved_transforms(&ordered_transforms),
@@ -113,6 +125,7 @@ pub(super) async fn run(
     )?
     .with_validation_warning(&mut log_validation_warning)
     .with_cli_slicedata_fallback(&log_slicedata)
+    .with_gcode_diagnostic(&log_gcode)
     .with_cli_path_conflict_check();
     let mut completed = Vec::new();
     let output_name = std::cell::RefCell::new(None);
@@ -155,6 +168,7 @@ pub(super) async fn run(
             if precheck && matches!(&processed, Err(SliceError::CliPrecheckComplete)) {
                 return Ok(None);
             }
+            gcode.flush(&mut args.diagnostics);
             validation_warnings.flush(&mut args.diagnostics);
             let processed = processed.map_err(|error| {
                 plates::slice_failure(
@@ -176,6 +190,11 @@ pub(super) async fn run(
             inputs::read_presets(args, &output, warnings)?;
         let settings = as_load_settings_files(&settings_files);
         let mut filaments = as_load_settings_files(&filament_files);
+        args.diagnostics.bed_default_warning(
+            &args.print_overrides,
+            !args.print_overrides.has_override("curr_bed_type"),
+            crate::preset_sources::has_named_machine(&settings, &loaded_sources),
+        );
         if args.load_defaultfila && !filaments.is_empty() {
             let first = filaments
                 .iter()
@@ -192,7 +211,7 @@ pub(super) async fn run(
         }
         crate::downward::reject_stl_targets(&args.project_actions, &output, warnings)?;
         if let Some(destination) = args.export_settings.clone() {
-            let placement = args.arrange.placement(true);
+            let placement = args.arrange.placement_for_model(true, bbl_like, false);
             let load_request = LoadSettingsRequest {
                 loaded_sources: Some(&loaded_sources),
                 settings: &settings,
@@ -211,7 +230,7 @@ pub(super) async fn run(
                         (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
                         fit_tower,
                     ),
-                    args.saved_transform.ordered(),
+                    (args.saved_transform.ordered(), args.uptodate),
                 )
             } else {
                 ares_core::export_cli_stl_settings(
@@ -224,7 +243,7 @@ pub(super) async fn run(
                         (args.arrange.allow_rotations, args.arrange.align_to_y_axis),
                         fit_tower,
                     ),
-                    args.saved_transform.ordered(),
+                    (args.saved_transform.ordered(), args.uptodate),
                 )
             }
             .map_err(|error| export_settings::settings_failure(error, args, &output, &destination));
@@ -252,9 +271,11 @@ pub(super) async fn run(
             filaments: &filaments,
             plate: None,
             overrides: &args.print_overrides,
-            placement: args
-                .arrange
-                .placement(multiple || single_loaded_stl_slice || mesh),
+            placement: args.arrange.placement_for_model(
+                multiple || single_loaded_stl_slice || mesh,
+                bbl_like,
+                repetitions::active(args.repetitions),
+            ),
             orient,
             sliced_plate: &mut sliced_plate,
         };
@@ -282,6 +303,7 @@ pub(super) async fn run(
             if precheck && matches!(&processed, Err(SliceError::CliPrecheckComplete)) {
                 return Ok(None);
             }
+            gcode.flush(&mut args.diagnostics);
             validation_warnings.flush(&mut args.diagnostics);
             let processed = processed.map_err(|error| {
                 plates::slice_failure(
@@ -319,6 +341,7 @@ pub(super) async fn run(
                 limit,
                 &mut completed,
             );
+            gcode.flush(&mut args.diagnostics);
             validation_warnings.flush(&mut args.diagnostics);
             arranged?;
             Vec::new()
@@ -348,6 +371,9 @@ pub(super) async fn run(
             })
             .unwrap_or_default()
     };
+    if completed.is_empty() {
+        return Ok(Some(SliceOutcome::unreported(warnings, upward_machines)));
+    }
     #[cfg(target_os = "linux")]
     let outcome_warnings = warnings.take();
     #[cfg(target_os = "linux")]

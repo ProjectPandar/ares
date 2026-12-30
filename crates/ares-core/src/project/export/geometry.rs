@@ -101,7 +101,7 @@ pub(super) fn cut_mesh_center_shift(object: &crate::ProjectObject) -> Option<f64
 impl Object {
     fn from_placed_stl_object(
         object: &crate::ProjectObject,
-        source_offset: Option<[f32; 3]>,
+        source_offset: Option<[f64; 3]>,
         keep_instance_pose: bool,
     ) -> Result<Self, SliceError> {
         let mut options = object.object_overrides().serialized_options()?;
@@ -131,9 +131,8 @@ impl Object {
                     part.source_file = volume.source_model_path().to_owned();
                     part.source_object = 0;
                     part.source_volume = index as i32;
-                    part.mesh.source_offset = source_offset
-                        .unwrap_or_else(|| volume.stl_source_offset())
-                        .map(f64::from);
+                    part.mesh.source_offset =
+                        source_offset.unwrap_or_else(|| volume.local_mesh_center_shift());
                 }
                 part.mesh.loaded = Some(volume.mesh().clone());
                 Ok(part)
@@ -215,11 +214,14 @@ mod many;
 mod part;
 #[path = "saved.rs"]
 mod saved;
+pub(super) use saved::saved_extras_from_input;
 mod saved_part;
 pub(super) use part::Part;
 
+pub(super) use super::saved_presets::saved_plates;
+pub(super) use plain_labels::PlainWriterMembers;
 pub(super) use saved::{
-    backup_id_floor, from_saved_project_with_extras, from_saved_selection, load_saved,
+    backup_id_floor, from_saved_project_with_extras, from_saved_selection, load_saved, saved_model,
 };
 pub(super) use saved_part::{model_part, volume_config_metadata};
 

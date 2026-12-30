@@ -31,8 +31,17 @@ export async function openProject(page: Page, project: string | Buffer) {
 export async function downloadProject(page: Page, label: string, destination: string, filename = "Brackets.3mf") {
   await fileMenu(page).click();
   const save = saveItem(page, label);
-  await expect(save).toBeEnabled({ timeout: 5_000 });
-  const [download] = await Promise.all([page.waitForEvent("download"), save.click()]);
+  await expect(save).toBeVisible({ timeout: 5_000 });
+  await expect(save).toBeEnabled();
+  const downloadEvent = page.waitForEvent("download");
+  await save.click();
+  if (label === "Save Project as…") {
+    const dialog = page.getByRole("dialog", { name: "Save file as" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("textbox", { name: "Project name" }).fill(filename.replace(/\.3mf$/i, ""));
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  }
+  const download = await downloadEvent;
   expect(download.suggestedFilename()).toBe(filename);
   await download.saveAs(destination);
 }
@@ -48,22 +57,21 @@ export async function geometry(page: Page): Promise<Geometry> {
   return { objects, plates };
 }
 
+const PICTURE_MEMBER = /^Metadata\/(?:plate|plate_no_light|top|pick)_\d+(?:_small)?\.png$/;
+/** What names the plate pictures: the browser saves them, the reference project has none. */
+const PICTURE_REFERENCES: Record<string, RegExp> = {
+  "Metadata/model_settings.config":
+    /^\s*<metadata key="(?:thumbnail_file|thumbnail_no_light_file|top_file|pick_file)"[^>]*\/>\r?\n/gm,
+  "_rels/.rels": /^\s*<Relationship Target="\/Metadata\/plate_\d+(?:_small)?\.png"[^>]*\/>\r?\n/gm,
+  "3D/3dmodel.model": /^\s*<metadata name="Thumbnail_(?:Middle|Small)">[^<]*<\/metadata>\r?\n/gm,
+};
+
 export function comparedMembers(path: string, nativeReExport = false) {
-  const PICTURE_MEMBER = /^Metadata\/(?:plate|plate_no_light|top|pick)_\d+(?:_small)?\.png$/;
   const members = Object.entries(unzipSync(readFileSync(path)))
     .filter(([name]) => !(nativeReExport && PICTURE_MEMBER.test(name)))
     .map(([name, contents]) => {
-      let bytes = contents;
-      if (nativeReExport && name === "Metadata/model_settings.config") {
-        bytes = Buffer.from(
-          Buffer.from(contents)
-            .toString("utf8")
-            .replace(
-              /^\s*<metadata key="(?:thumbnail_file|thumbnail_no_light_file|top_file|pick_file)"[^>]*\/>\r?\n/gm,
-              "",
-            ),
-        );
-      }
+      const references = nativeReExport ? PICTURE_REFERENCES[name] : undefined;
+      const bytes = references ? Buffer.from(Buffer.from(contents).toString("utf8").replace(references, "")) : contents;
       const hash = createHash("sha256").update(bytes).digest("hex");
       if (!nativeReExport || name !== "Metadata/model_settings.config") return [name, hash] as const;
 

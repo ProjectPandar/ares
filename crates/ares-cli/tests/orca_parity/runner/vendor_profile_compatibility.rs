@@ -92,7 +92,7 @@ fn compare(vendor: &str, printer: &str, expected: Conclusion) {
                     let native_log = fs::read_to_string(native_work.join("00000.log")).unwrap();
                     assert_eq!(captured.code, Some(239), "Native admission");
                     assert!(
-                        native_log.contains("2652: process not compatible with printer."),
+                        native_log.contains("3039: process not compatible with printer."),
                         "Native admission: {native_log}"
                     );
                     assert!(

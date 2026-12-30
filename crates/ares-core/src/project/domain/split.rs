@@ -263,7 +263,7 @@ impl ProjectVolume {
     /// `ModelVolume::is_splittable` (Model.cpp:2703-2710): the mesh holds a
     /// second disconnected patch (`its_is_splittable`, MeshSplitImpl.hpp:203).
     pub fn is_splittable(&self) -> bool {
-        crate::mesh_slicer::has_second_patch(self.mesh().triangles())
+        self.mesh().is_splittable()
     }
 }
 

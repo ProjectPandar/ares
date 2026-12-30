@@ -16,6 +16,11 @@ pub(crate) enum SlotEdit {
     Flush(super::FlushEdit),
     /// A recalculation after a preset change, of a 0-based slot or of every slot.
     Recalculate(Option<usize>),
+    /// `auto_calc_flushing_volumes(-1, extruder_id)` after a nozzle flow switch.
+    NozzleFlush {
+        matrix: Vec<f64>,
+        volume_types: Vec<crate::NozzleVolumeType>,
+    },
 }
 
 /// A physical slot's colours as `filament_color_picker_result` writes them

@@ -13,12 +13,11 @@ import { deleteAllObjects, duplicatePlate } from "../state/plates";
 import { canDeselect, canSelectAll, deselectAll, selectCurrentPlateAll } from "../state/selection";
 import { useApp } from "../state/store";
 import { canRedo, canUndo, redo, undo } from "../state/undoRedo";
-import { ctrlLabel } from "./keys";
+import { shortcutAria, shortcutDisplay } from "../shortcuts/labels";
 import { useMenuDismiss } from "./useMenuDismiss";
 
 interface Row {
   label: string;
-  key?: string;
   shortcut?: string;
   enabled: boolean;
   run: () => void;
@@ -55,32 +54,32 @@ export function EditMenu() {
 function EditMenuRows({ onClose }: { onClose: () => void }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const state = useApp();
-  const one = (label: string, run: () => void, enabled: boolean, key?: string, shortcut?: string): Row => ({
+  const one = (label: string, run: () => void, enabled: boolean, shortcut?: string): Row => ({
     label,
     run,
     enabled,
-    key,
     shortcut,
   });
   const prepare = pathname === "/prepare";
   const slicing = state.slice.status === "slicing";
   const rows: (Row | "-")[] = [
-    one("Undo", () => void undo(), prepare && canUndo(), "Z"),
-    one("Redo", () => void redo(), prepare && canRedo(), "Y"),
+    one("Undo", () => void undo(), prepare && canUndo(), "Undo"),
+    one("Redo", () => void redo(), prepare && canRedo(), "Redo"),
     "-",
-    one("Cut", () => void cutSelection(), prepare && canCopySelection(state), "X"),
-    one("Copy", () => void copySelection(), prepare && canCopySelection(state), "C"),
-    one("Paste", () => void pasteSelection(), prepare && canPasteSelection(state), "V"),
+    one("Cut", () => void cutSelection(), prepare && canCopySelection(state), "Cut"),
+    one("Copy", () => void copySelection(), prepare && canCopySelection(state), "Copy"),
+    one("Paste", () => void pasteSelection(), prepare && canPasteSelection(state), "Paste"),
     one(
       "Delete Selected",
       () => void (state.layerRangeSelection ? deleteLayerRangeSelection() : deleteSelection()),
       prepare && (state.layerRangeSelection ? true : canDeleteSelection(state)),
+      "DeleteSelected",
     ),
     one(
       "Delete All",
       () => void deleteAllObjects(),
       prepare && !!state.plater && (state.scene?.objects.length ?? 0) > 0 && !slicing,
-      "D",
+      "DeleteAll",
     ),
     "-",
     one(
@@ -90,13 +89,13 @@ function EditMenuRows({ onClose }: { onClose: () => void }) {
         if (selection.length > 0) useApp.setState({ cloneDialog: selection });
       },
       prepare && canCloneObjects(state),
-      "K",
+      "CloneSelected",
     ),
     "-",
     one("Duplicate Current Plate", () => void duplicatePlate(), true),
     "-",
-    one("Select All", () => selectCurrentPlateAll(), prepare && canSelectAll(state), "A"),
-    one("Deselect All", () => deselectAll(), prepare && canDeselect(state), undefined, "Esc"),
+    one("Select All", () => selectCurrentPlateAll(), prepare && canSelectAll(state), "SelectAll"),
+    one("Deselect All", () => deselectAll(), prepare && canDeselect(state)),
   ];
   const pick = (row: Row) => () => {
     onClose();
@@ -113,13 +112,12 @@ function EditMenuRows({ onClose }: { onClose: () => void }) {
             type="button"
             role="menuitem"
             aria-label={row.label}
+            aria-keyshortcuts={row.shortcut ? shortcutAria(row.shortcut) : undefined}
             disabled={!row.enabled}
             onClick={row.enabled ? pick(row) : undefined}
           >
             <span className="menu-label">{row.label}</span>
-            {(row.shortcut || row.key) && (
-              <span className="menu-shortcut">{row.shortcut ?? `${ctrlLabel}${row.key}`}</span>
-            )}
+            {row.shortcut && <span className="menu-shortcut">{shortcutDisplay(row.shortcut)}</span>}
           </button>
         ),
       )}

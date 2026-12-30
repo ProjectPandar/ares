@@ -14,9 +14,9 @@ const OPTION_VALUE: &str = "3";
 // are identical across runs and lanes; zip timestamps are not, so
 // the freeze is over contents, not the archive file bytes.
 const PART_OPTION_INPUT_SHA256: &str =
-    "0bafda0d77b194592969253cd041839106e7a750b28d55fea439c659d767332f";
+    "b6d774dd224b42c8b3dd79530f0803381629ed018e36f438be09c466119279d7";
 const OBJECT_OPTION_INPUT_SHA256: &str =
-    "0f2b845a28d7bf1f7dfe7b4d9ae875588852126b991dfc5f7cfbe02d2d9374ca";
+    "c8973ed0e2424f9c8465aaf5a30e44c54486c0c65ab9491eafc38bcde8e6a396";
 
 /// A rotated single instance whose part carries a print setting
 /// (`wall_loops=3` in the part record): the sliced export writes

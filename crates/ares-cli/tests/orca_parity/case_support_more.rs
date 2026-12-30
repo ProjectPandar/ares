@@ -9,6 +9,8 @@ mod arachne_ioi_proximity;
 mod arachne_outline_collinear_cleanup;
 #[path = "arrange_hull_empty_routes.rs"]
 mod arrange_hull_empty_routes;
+#[path = "by_object_nozzle_grouping.rs"]
+mod by_object_nozzle_grouping;
 #[path = "cyclic_toolchange_ordering.rs"]
 mod cyclic_toolchange_ordering;
 #[path = "empty_int_vector_operands.rs"]
@@ -27,10 +29,19 @@ mod fan_mover_lead_time_endpoint;
 mod fan_mover_split_flush_remainder;
 #[path = "fast_purge_temperature.rs"]
 mod fast_purge_temperature;
+
 #[path = "filament_gap_fill_wall.rs"]
 mod filament_gap_fill_wall;
 #[path = "filament_group_support_bowden_count.rs"]
 mod filament_group_support_bowden_count;
+#[path = "filament_group_switcher_capacity.rs"]
+mod filament_group_switcher_capacity;
+#[path = "filament_map_signed_slots.rs"]
+mod filament_map_signed_slots;
+#[path = "filament_map_value_compat.rs"]
+mod filament_map_value_compat;
+#[path = "filament_variant_retraction.rs"]
+mod filament_variant_retraction;
 #[path = "fill_support_255.rs"]
 mod fill_support_255;
 #[path = "fix_model.rs"]
@@ -65,6 +76,8 @@ mod timelapse_picker_remainder;
 mod timelapse_tower_keepout;
 #[path = "timelapse_type2_tower_keepout.rs"]
 mod timelapse_type2_tower_keepout;
+#[path = "toolpaths_obj.rs"]
+mod toolpaths_obj;
 #[path = "type1_change_travel_start.rs"]
 mod type1_change_travel_start;
 #[path = "type1_empty_change_travel.rs"]
@@ -91,6 +104,10 @@ mod avoid_crossing_top_surface_union;
 #[path = "avoid_crossing_perimeter_spacing.rs"]
 mod avoid_crossing_perimeter_spacing;
 
+#[path = "cli_open_causes.rs"]
+mod cli_open_causes;
+#[path = "cli_slicing_error_warnings.rs"]
+mod cli_slicing_error_warnings;
 #[path = "timelapse_picker_hole_edge.rs"]
 mod timelapse_picker_hole_edge;
 
@@ -102,3 +119,9 @@ mod layer_ranges_keys;
 
 #[path = "quadric_edge_collapse.rs"]
 mod quadric_edge_collapse;
+
+#[path = "../../../../crates/ares-core/tests/simplify_painting_support.rs"]
+pub(crate) mod simplify_painting_support;
+
+#[path = "simplify_paint.rs"]
+mod simplify_paint;

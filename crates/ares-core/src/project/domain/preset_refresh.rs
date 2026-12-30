@@ -84,7 +84,7 @@ impl Project {
     fn store_bound_project_config(
         &mut self,
         raw: ProjectSettingsRaw,
-        materialized_raw: ProjectSettingsRaw,
+        mut materialized_raw: ProjectSettingsRaw,
         legacy_overrides: &ConfigOverrides,
         retained_thumbnails: bool,
     ) -> Result<(), SliceError> {
@@ -98,8 +98,14 @@ impl Project {
         } else {
             crate::project::raw_settings::SelfIndexRule::PresetBundleLoad
         };
-        raw.normalize_preset_filament_config(self_index_rule)?;
-        // CLI:3193 copies the preset scalar after JSON-load composite conversion.
+        if let Some(event) = raw.normalize_preset_filament_config(self_index_rule)? {
+            self.push_saved_load_preset(event);
+        }
+        let variant_filament_count = raw.decoded_vector_len("filament_diameter");
+        if variant_filament_count > 0 {
+            raw.ensure_filament_variant_columns(variant_filament_count);
+            materialized_raw.ensure_filament_variant_columns(variant_filament_count);
+        } // CLI:3193 copies the preset scalar after JSON-load composite conversion.
         let input = materialized_raw.into_object();
         self.settings = if retained_thumbnails {
             deserialize_config_values_with_overrides(input, legacy_overrides)

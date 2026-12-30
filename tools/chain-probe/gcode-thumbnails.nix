@@ -1,10 +1,8 @@
-# Extend the supplied pinned Native derivation with a headless thumbnail observer.
-# ORCA_THUMBNAILS_BASE_RECIPE selects the same source/dependencies as the Native supplier.
+# Extend the pinned Native derivation with a headless thumbnail observer.
 let
-  recipe = builtins.getEnv "ORCA_THUMBNAILS_BASE_RECIPE";
+  pin = "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a";
 in
-assert recipe != "";
-(import (builtins.toPath recipe)).overrideAttrs (old: {
+(import ./merged-oracle.nix).overrideAttrs (old: {
   pname = "orca-slicer-gcode-thumbnail-observer";
   postPatch = (old.postPatch or "") + ''
     cp ${./gcode-thumbnails.cpp} src/gcode-thumbnail-observer.cpp
@@ -18,6 +16,8 @@ assert recipe != "";
   buildFlags = [ "gcode-thumbnail-observer" ];
   installPhase = ''
     cmake --install . --component thumbnail-observer
+    mkdir -p $out/share/gcode-thumbnail-observer
+    printf '%s\n' '${pin}' > $out/share/gcode-thumbnail-observer/source-pin
   '';
   postInstall = "";
   postFixup = "";

@@ -101,8 +101,11 @@ pub(super) fn is_command(command: &str, uppercase: &str) -> bool {
             && command.bytes().all(|byte| !byte.is_ascii_uppercase()))
 }
 
-/// Parse a complete argument word like `GCodeReader.cpp:29-84`.
-/// A leading `+` carries no value: `fast_float::from_chars` rejects it.
+pub(in crate::project_slice::gcode_emit::processor) use super::export_lines::reader::strtod_word;
+
+/// `has_value(std::string_view axis_pos, float&)` / `parse_line` axis rule
+/// (`GCodeReader.cpp:29-84,300-314`): the whole argument must parse with the
+/// `fast_float::from_chars` rule; a leading `+` carries no value.
 pub(super) fn word(code: &str, letter: char) -> Option<f64> {
     precise_word(code, letter).map(|value| f64::from(value as f32))
 }
@@ -147,8 +150,10 @@ pub(super) fn parse_numeric_word(value: &str) -> Option<f64> {
     parse_numeric_word_bytes(value.as_bytes())
 }
 
-pub(super) fn clamped_word(code: &str, letter: char, current: f64, maximum: f64) -> f64 {
-    word(code, letter).map_or(current, |value| clamp(value, maximum))
+/// `GCodeLine::has(char axis)` (`GCodeReader.cpp:272-290`): raw word-name
+/// presence without numeric validation.
+pub(super) fn has_word(code: &str, letter: char) -> bool {
+    argument_words(code).any(|token| token.starts_with(letter))
 }
 
 /// `GCodeProcessor.cpp:41`: the feed-rate conversion multiplies by the f32

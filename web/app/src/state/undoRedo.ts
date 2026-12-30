@@ -35,6 +35,8 @@ type GizmoId = string | null;
 let snapshots: Snapshot[] = [];
 /** The index of the shown state; `snapshots.length` while it is not saved (the topmost state). */
 let active = 0;
+/** The saved stack position (`UndoRedo::Stack::m_saved_snapshot_time`); null = unknown/modified. */
+let savedIndex: number | null = 0;
 let restoring = false;
 /** Index of the first GizmoAction snapshot since the tool opened, or null. */
 let gizmoFloor: number | null = null;
@@ -44,16 +46,35 @@ let restoreGizmo: ((gizmo: GizmoId) => boolean) | undefined;
 let previousGizmo: GizmoId | undefined;
 /** Gizmo a snapshot load is activating: enter/leave effects from that render must not take snapshots. */
 let restoredGizmo: GizmoId | undefined;
+const modifiesProject = (snapshot: Snapshot) => !snapshot.name?.endsWith("!");
+/** `StackImpl::project_modified` (`UndoRedo.cpp:1302-1337`): saved is a state position. */
+export const isUndoStackModified = () => {
+  if (savedIndex === null) return true;
+  if (savedIndex === active) return false;
+  const [begin, end] = savedIndex < active ? [savedIndex, active] : [active, savedIndex];
+  return snapshots.slice(begin, end).some(modifiesProject);
+};
+const changed = () => {
+  const modified = isUndoStackModified();
+  if (useApp.getState().undoModified !== modified) useApp.setState({ undoModified: modified });
+};
+export function markUndoStackSaved() {
+  savedIndex = active;
+  changed();
+}
 
 useApp.subscribe(({ plater }, previous) => {
   if (plater === previous.plater) return;
   snapshots = [];
   active = 0;
+  // A new plater from load_project becomes clean explicitly; imports stay changed.
+  savedIndex = plater ? null : 0;
   restoring = false;
   gizmoFloor = null;
   currentGizmo = null;
   previousGizmo = undefined;
   restoredGizmo = undefined;
+  changed();
 });
 
 function capture(name?: string, gizmoAction = false): Snapshot {
@@ -109,8 +130,16 @@ export function takeSnapshot(name?: string, gizmoAction = false) {
   previousGizmo = undefined;
   const dropped = snapshots.splice(active);
   if (dropped.length) void useApp.getState().plater!.dropSnapshots(dropped.map(({ id }) => id));
+  if (savedIndex !== null && savedIndex >= active) {
+    const at = savedIndex - active;
+    if (at < dropped.length)
+      // `StackImpl::release_snapshots` (`UndoRedo.cpp:1153-1180`): keep the saved state
+      // only when no dropped snapshot before it changes the project.
+      savedIndex = dropped.slice(0, at).some(modifiesProject) ? null : active;
+  }
   snapshots.push(capture(name, gizmoAction));
   active = snapshots.length;
+  changed();
 }
 
 /**
@@ -168,8 +197,6 @@ function blocked() {
   return !plater || restoring || arranging || slice.status === "slicing";
 }
 
-/** A name ending `!` is a selection-only snapshot (`snapshot_modifies_project`, UndoRedo.hpp:96). */
-const modifiesProject = (snapshot: Snapshot) => !snapshot.name?.endsWith("!");
 const before = (index: number) => {
   for (let candidate = index - 1; candidate >= 0; candidate--)
     if (modifiesProject(snapshots[candidate])) return candidate;
@@ -200,6 +227,7 @@ export async function undo() {
     if (pushed && useApp.getState().plater === plater) {
       const extra = snapshots.pop();
       if (extra) void plater.dropSnapshots([extra.id]);
+      changed();
     }
     throw error;
   }
@@ -219,6 +247,8 @@ export async function discardSnapshot() {
   if (!plater || active === 0 || active !== snapshots.length) return;
   const snapshot = snapshots.pop()!;
   active = snapshots.length;
+  if (savedIndex !== null && savedIndex > active) savedIndex = active;
+  changed();
   await plater.dropSnapshots([snapshot.id]);
 }
 
@@ -252,6 +282,7 @@ async function load(plater: NonNullable<ReturnType<typeof useApp.getState>["plat
     applyLayout(layout, currentPlate, scene.objects, scene);
     restoredGizmo = undefined;
     if (restoreGizmo?.(gizmo)) restoredGizmo = gizmo;
+    changed();
   } finally {
     if (useApp.getState().plater === plater) restoring = false;
   }

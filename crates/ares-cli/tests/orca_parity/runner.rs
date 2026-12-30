@@ -307,6 +307,9 @@ pub(crate) mod native_cleanup_abort;
 mod native_cleanup_attempt_rerun_tests;
 #[path = "runner/native_command.rs"]
 pub(crate) mod native_command;
+#[cfg(test)]
+#[path = "runner/native_command_tests.rs"]
+mod native_command_tests;
 #[path = "runner/stages.rs"]
 pub(crate) mod stages;
 #[path = "runner/user_overrides.rs"]

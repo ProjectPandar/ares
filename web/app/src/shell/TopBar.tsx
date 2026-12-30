@@ -10,6 +10,7 @@ import {
   slicePlate,
 } from "../state/actions";
 import { importPresetFiles, presetSliceBlocker } from "../state/presets";
+import { liveValidationHasError } from "../state/liveValidation";
 import { sliceReadyForPrint } from "../state/sliceCheck";
 import { useApp } from "../state/store";
 import { MODEL_FILE_ACCEPT } from "../state/modelFiles";
@@ -19,6 +20,7 @@ import { FileMenu } from "./FileMenu";
 import { MoonIcon, OrcaIcon, SunIcon } from "./icons";
 import { SplitAction, type ToolbarAction } from "./SplitAction";
 import { MainMenu } from "./MainMenu";
+import { shortcutDisplay } from "../shortcuts/labels";
 
 /** BBLTopbar: the File and Cloud menus and the project title. */
 export function TitleBar({
@@ -36,7 +38,7 @@ export function TitleBar({
   onSignIn: () => void;
   onPreferences: () => void;
 }) {
-  const { theme, file } = useApp();
+  const { theme, file, projectName, projectDirty } = useApp();
   const presetInput = useRef<HTMLInputElement>(null);
   return (
     <header className="titlebar">
@@ -70,9 +72,7 @@ export function TitleBar({
           data-testid="project-input"
           onChange={(event) => {
             const picked = event.target.files?.[0];
-            if (picked) {
-              openThreeMf(picked, false);
-            }
+            if (picked) openThreeMf(picked, false);
             event.target.value = "";
           }}
         />
@@ -91,9 +91,11 @@ export function TitleBar({
           }}
         />
       </div>
-      <span className="titlebar-title">{file ? `${file.name} - Ares` : "Ares"}</span>
+      <span className="titlebar-title">
+        {(projectName ?? file?.name) ? `${projectDirty ? "*" : ""}${projectName ?? file!.name} - Ares` : "Ares"}
+      </span>
       <div className="titlebar-right">
-        <HelpMenu onShortcuts={onShortcuts} onAbout={onAbout} />
+        <HelpMenu onShortcuts={onShortcuts} onAbout={onAbout} onPreferences={onPreferences} />
         <button
           className="bar-button"
           title={theme === "dark" ? "Light theme" : "Dark theme"}
@@ -111,7 +113,15 @@ export function TitleBar({
  * as ported: Keyboard Shortcuts (:2907-2909) and About (:2958-2963). Closes on a pick, Escape or a
  * click elsewhere.
  */
-function HelpMenu({ onShortcuts, onAbout }: { onShortcuts: () => void; onAbout: () => void }) {
+function HelpMenu({
+  onShortcuts,
+  onAbout,
+  onPreferences,
+}: {
+  onShortcuts: () => void;
+  onAbout: () => void;
+  onPreferences: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -139,10 +149,14 @@ function HelpMenu({ onShortcuts, onAbout }: { onShortcuts: () => void; onAbout: 
       {open && (
         <div className="context-menu" role="menu" aria-label="Help">
           <button type="button" role="menuitem" onClick={pick(onShortcuts)}>
-            Keyboard Shortcuts
+            <span className="menu-label">Keyboard Shortcuts</span>
+            <span className="menu-shortcut">{shortcutDisplay("KeyboardShortcuts")}</span>
           </button>
           <button type="button" role="menuitem" onClick={pick(onAbout)}>
             About Ares
+          </button>
+          <button type="button" role="menuitem" onClick={pick(onPreferences)}>
+            Preferences
           </button>
         </div>
       )}
@@ -156,7 +170,17 @@ function HelpMenu({ onShortcuts, onAbout }: { onShortcuts: () => void; onAbout: 
  * sliced plate.
  */
 export function TabBar({ onPrint }: { onPrint: () => void }) {
-  const { engine, scene, slice, presetSelection, plateSlices, cloud, printerSelectionPending } = useApp();
+  const {
+    engine,
+    scene,
+    slice,
+    presetSelection,
+    plateSlices,
+    cloud,
+    printerSelectionPending,
+    liveValidation,
+    currentPlate,
+  } = useApp();
   const slicing = slice.status === "slicing";
   const blocker = scene && presetSelection ? presetSliceBlocker(presetSelection, scene) : null;
   const multiPlate = (scene?.plates.length ?? 0) > 1;
@@ -167,6 +191,8 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
     void navigate({ to: "/preview" });
   };
   const sliceDisabled = !scene || slicing || printerSelectionPending || engine !== "ready" || blocker !== null;
+  const slicePlateDisabled =
+    sliceDisabled || (liveValidation?.plate === currentPlate && liveValidationHasError(liveValidation.result));
   const outputActions: [ToolbarAction, ...ToolbarAction[]] = [
     {
       label: "Export G-code file",
@@ -213,7 +239,7 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
               {
                 label: "Slice plate",
                 run: () => sliceAndPreview(slicePlate),
-                disabled: sliceDisabled,
+                disabled: slicePlateDisabled,
               },
               {
                 label: "Slice all",
@@ -227,7 +253,7 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
             type="button"
             className="side-button slice-action"
             onClick={() => sliceAndPreview(slicePlate)}
-            disabled={sliceDisabled}
+            disabled={slicePlateDisabled}
             title={blocker ?? undefined}
           >
             {slicing ? "Slicing…" : "Slice plate"}

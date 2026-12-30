@@ -18,6 +18,8 @@ mod brim_ears_split;
 mod brim_plate_origin;
 #[path = "plater_copy_paste.rs"]
 mod copy_paste;
+#[path = "plater_session/custom_gcodes.rs"]
+mod custom_gcodes;
 #[path = "plater_cut.rs"]
 mod cut;
 #[path = "plater_delete_all.rs"]
@@ -32,6 +34,10 @@ mod delete_object;
 mod drop;
 #[path = "plater_fill_bed.rs"]
 mod fill_bed;
+#[path = "plater_geometry_add.rs"]
+mod geometry_add;
+#[path = "plater_geometry_rules.rs"]
+mod geometry_rules;
 #[path = "plater_instances.rs"]
 mod instances;
 #[path = "plater_menu_commands.rs"]
@@ -295,6 +301,7 @@ fn export(session: &PlaterSession) -> Vec<u8> {
             session,
         )),
         "Metadata/filament_sequence.json" => Some(rewrite_sequences(text, session)),
+        "Metadata/custom_gcode_per_layer.xml" => custom_gcodes::rewrite(session),
         _ => None,
     })
 }

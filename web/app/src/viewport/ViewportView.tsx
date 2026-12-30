@@ -1,12 +1,10 @@
 import type { MovesView, Scene, Toolpaths, ViewColors } from "@ares-slicer/wasm";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { cmdDown, isShortcut } from "../shell/keys";
 import type { ToolpathFilter } from "./toolpathMesh";
 import { cutAvailability } from "../state/cutOps";
 import { selectObject } from "../state/actions";
-import { objectInstanceKeys, selectedInstanceKeys } from "../state/clipboard";
-import { autoOrient, layOnFaceInstance } from "../state/plates";
-import { togglePrintableSelection } from "../state/printable";
+import { objectInstanceKeys } from "../state/clipboard";
+import { layOnFaceInstance, selectPlate } from "../state/plates";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
 import { CloneDialog } from "../sidebar/CloneDialog";
@@ -29,9 +27,10 @@ import { registerPlatePictures } from "./plateCapture";
 import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";
 import { measureTargets } from "./measure/selection";
 import { useSimplifyPreview } from "./useSimplifyPreview";
+import { registerShortcutHost } from "../shortcuts/host";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
-import { GIZMO_KEYS, THUMBNAIL_SIZE, VIEW_KEYS, currentPlateScene } from "./viewportViewSupport";
+import { THUMBNAIL_SIZE, currentPlateScene } from "./viewportViewSupport";
 
 // Three.js lives in this chunk; requesting it with the entry lets the shell render while it downloads.
 const viewportModule = import("./Viewport");
@@ -90,6 +89,7 @@ export function ViewportView({
   const layerHeightOverlay = useApp((state) => state.layerHeightOverlay);
   const layerRangeHint = useApp((state) => state.layerRangeHint);
   const gizmoReset = useApp((state) => state.gizmoReset);
+  const [layerHeightOpen, setLayerHeightOpen] = useState(false);
   const currentPlate = useApp((state) => state.currentPlate);
   const plater = useApp((state) => state.plater);
   // Selecting a range row or focusing Min/Max calls GLCanvas3D::handle_layers_data_focus_event,
@@ -119,9 +119,16 @@ export function ViewportView({
     void viewportModule.then(({ Viewport: ViewportClass }) => {
       if (disposed) return;
       instance = new ViewportClass(host.current!, themeColors());
-      instance.onPick = (objectId) => {
-        if (!measureOpen.current) selectObject(objectId);
-      };
+      if (editable) {
+        instance.onPick = (objectId) => {
+          if (!measureOpen.current) selectObject(objectId);
+        };
+        // GLCanvas3D.cpp:5532-5539: the plate click selects the plate and deselects objects.
+        instance.onPickPlate = (plate) => {
+          selectObject(null);
+          void selectPlate(plate);
+        };
+      }
       // A right click on an object selects it and, while no gizmo is open, shows the object menu at the
       // cursor; elsewhere it deselects (GLCanvas3D::on_mouse RightUp, GLCanvas3D.cpp:5411-5471;
       // Plater::priv::on_right_click, Plater.cpp:14201-14263).
@@ -150,70 +157,50 @@ export function ViewportView({
       disposed = true;
       instance?.dispose();
     };
-  }, []);
+  }, [editable]);
+
+  useEffect(() => {
+    viewport?.setLayerEditing(editable && shown && layerHeightOpen);
+  }, [viewport, editable, shown, layerHeightOpen]);
 
   // set_current_panel binds the shown canvas's events and unbinds the hidden one's
   // (GLCanvas3D::bind_event_handlers / unbind_event_handlers, Plater.cpp:12740-12787).
   useEffect(() => {
     if (!viewport || !shown) return;
     const instance = viewport;
-    const onKey = (event: KeyboardEvent) => {
-      if (!isShortcut(event) || event.altKey) return;
-      const key = event.key.toLowerCase();
-      // GLCanvas3D::on_char without Ctrl: I / O zoom in / out; GLGizmosManager::open_gizmo_by_shortcut
-      // (GLGizmosManager.cpp:548-568): M, R and S open or close a gizmo of the selection.
-      if (!cmdDown(event) && (key === "i" || key === "o")) {
-        instance.zoomBy(key === "i" ? 1 : -1);
-        return;
-      }
-      if (!cmdDown(event) && key === "q") {
-        event.preventDefault();
-        void autoOrient(event.shiftKey);
-        return;
-      }
-      // TogglePrintable (`Shortcuts.cpp:91`): GLCanvas3D posts the object
-      // menu's toggle body (`GLCanvas3D.cpp:4231`, `Plater.cpp:8105`).
-      if (!cmdDown(event) && key === "v") {
-        event.preventDefault();
-        void togglePrintableSelection();
-        return;
-      }
-      // CloneSelected (`Shortcuts.cpp:86`, Ctrl+K): the object menu's Clone
-      // dialog for the selected object (`Plater::clone_selection`).
-      if (cmdDown(event) && key === "k") {
-        event.preventDefault();
-        const chosen = selectedInstanceKeys();
-        if (chosen.length > 0) useApp.setState({ cloneDialog: chosen });
-        return;
-      }
-      const mode = GIZMO_KEYS[key];
-      if (!cmdDown(event) && mode) {
-        const state = useApp.getState();
-        const object = state.scene?.objects.find(({ id }) => id === state.selectedObject);
-        const available =
-          mode === "measure"
-            ? measureTargets(state.scene, state.filamentSelection).length > 0
-            : mode === "assemble"
-              ? measureTargets(state.scene, state.filamentSelection).length >= 2
-              : state.selectedObject !== null &&
-                (mode !== "cut" || cutAvailability(state.scene, state.selectedObject, state.filamentSelection)) &&
-                (mode !== "brimEars" ||
-                  (object !== undefined &&
-                    (state.selectedInstance === null
-                      ? object.instances.length === 1
-                      : state.selectedInstance >= 0 && state.selectedInstance < object.instances.length)));
-        if (available) setGizmo((open) => (open === mode ? null : mode));
-        return;
-      }
-      const preset = VIEW_KEYS[event.key];
-      if (!preset || !cmdDown(event)) return;
-      event.preventDefault();
-      instance.setView(preset);
-      if (preset === "plate") instance.zoomTo("bed");
-      setActive(preset);
+    const canGizmo = (mode: GizmoMode) => {
+      const state = useApp.getState();
+      if (mode === "measure") return measureTargets(state.scene, state.filamentSelection).length > 0;
+      if (mode === "assemble") return measureTargets(state.scene, state.filamentSelection).length >= 2;
+      const object = state.scene?.objects.find(({ id }) => id === state.selectedObject);
+      return (
+        state.selectedObject !== null &&
+        (mode !== "cut" || !!cutAvailability(state.scene, state.selectedObject, state.filamentSelection)) &&
+        (mode !== "brimEars" ||
+          (object !== undefined &&
+            (state.selectedInstance === null
+              ? object.instances.length === 1
+              : state.selectedInstance >= 0 && state.selectedInstance < object.instances.length)))
+      );
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return registerShortcutHost({
+      zoomBy: (delta) => instance.zoomBy(delta),
+      cameraAxes: () => instance.cameraAxes(),
+      viewPlate: () => {
+        instance.viewPlate();
+        setActive("plate");
+      },
+      setView: (preset) => {
+        instance.setView(preset);
+        if (preset === "plate") instance.zoomTo("bed");
+        setActive(preset);
+      },
+      toggleGizmo: (mode) => {
+        if (canGizmo(mode)) setGizmo((open) => (open === mode ? null : mode));
+      },
+      canGizmo,
+      currentGizmo: () => gizmoRef.current,
+    });
   }, [viewport, shown]);
 
   // `theme` switches the CSS variables that themeColors() reads.
@@ -426,6 +413,7 @@ export function ViewportView({
           onGizmo={setGizmo}
           brushWidth={brushWidth}
           layerHeightControls={layerHeightControls}
+          onLayerHeightOpenChange={setLayerHeightOpen}
         />
       )}
       {emptyMenu && <DefaultMenu position={emptyMenu} onClose={() => setEmptyMenu(null)} />}

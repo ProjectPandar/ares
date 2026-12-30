@@ -1,5 +1,8 @@
 //! Model.cpp:2976-3010,3222-3255 / Brim.cpp:477-501: object speed lookup.
 
+#[path = "auto_brim_object_speed/small_speed.rs"]
+mod small_speed;
+
 use crate::{
     OrcaRunner,
     runner::native_api_cli::{NativeCase, sha},

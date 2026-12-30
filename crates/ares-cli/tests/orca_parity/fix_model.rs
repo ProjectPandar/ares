@@ -123,9 +123,7 @@ fn resave(runner: &OrcaRunner, root: &Path, raw: &Path) -> std::path::PathBuf {
 
 #[test]
 fn fix_model_window_rules_match_native_probe() {
-    let Some(probe) = std::env::var_os("ARES_ORCA_FIX_MODEL_BIN").map(std::path::PathBuf::from)
-    else {
-        eprintln!("SKIPPED: ARES_ORCA_FIX_MODEL_BIN is unset; probe comparison not executed");
+    let Some(probe) = crate::native_environment::binary("ARES_ORCA_FIX_MODEL_BIN") else {
         return;
     };
     let fixtures = crate::runner::repo_root().join("tests/parity/fix-model");

@@ -37,7 +37,7 @@ static code differences are hypotheses, never implementation RED.
 | --- | --- |
 | `GCode.cpp::extrude_loop`, 5777–5806,5900–5973 | Eligibility/clipping; average pre-slope non-force-no-extrusion lengths/flows; suppress after each ordinary/sloped `_extrude`. Included residual heterogeneous-flow, mixed-role and ramp interaction. Existing `gcode_emit/motion/loop_paths.rs`, `loop_paths/adaptive_pa.rs`, `motion/state.rs`; reuse scarf geometry unchanged. |
 | `GCode.cpp::extrude_multi_path`, 6038–6066; `extrude_entity`,6091–6100; `extrude_path`,6103–6108 | Standalone entity average excludes force-no-extrusion paths; reset average/suppression once, set suppression after every child; subsequent single path clears both. Included only when live exported geometry actually reaches this entity. Rust `motion/perimeter/multi_path.rs`, `motion/materialized.rs`, `motion/state.rs`, existing loop mean helper if source-compatible. No new synthetic entity pipeline. |
-| `GCode.cpp::_extrude`,6722–6742,6816–6841 | Initial evaluation requires adaptive+PA, excludes Line/Pattern/Tower calibration, suppresses multipath repeats then permits role change; positive multipath average takes precedence over individual flow. Normal-print residual included in `motion/path/adaptive_pa.rs::{tag,marker}`, `motion/path.rs`. Calibration exemption inventoried/deferred pending authentic mode admission below. |
+| `GCode.cpp::_extrude`,6722–6742,6816–6841 | Initial evaluation requires adaptive+PA, excludes Line/Pattern/Tower calibration, suppresses multipath repeats then permits role change; positive multipath average takes precedence over individual flow. Normal-print residual included in `motion/path/adaptive_pa.rs::{tag,marker}`, `motion/path.rs`. Calibration exemption is not reachable from CLI/web: GUI-only callers set `Plater.cpp:12644,13215`; no `OrcaSlicer.cpp` `calib_mode`/`set_calib` entry exists. |
 | `GCode.cpp::_extrude`,6925–6975,7157–7200 | Constant ramps require `!evaluate_adaptive_pa`; variable ramps do not. Both require positive flow and PA/adaptive/overhang activation; variable uses `EXTRUDER_CONFIG`, initial/constant uses `FILAMENT_CONFIG`. Preserve source-inverted variable debug labels, RC/OV fields, tag-before-feedrate ordering and EPSILON. Included normal-print interaction in `motion/path.rs`, `path/variable.rs`, `path/adaptive_pa.rs::ramp`. No blanket calibration-off policy: these sites lack the initial branch's `!is_pa_calib` predicate. |
 | `AdaptivePAProcessor.cpp`,24–42,106–213,214–295; `.hpp:55` | Per-used-tool model activation; feedrate lookahead/rewind; static fallback vs initialized-model branch, debug output, changed-tool/duplicate threshold. Reuse `gcode_emit/adaptive_pa.rs`, `adaptive_pa/scan.rs`, `model.rs`; include reached lookahead boundary semantics and reset state, not line-for-line C++ stream machinery. Do not force scanner rewrites without output RED. |
 | `GCode.cpp`,2816,3717–3721,3748–3755,3817–3821,3846–3853 | Processor constructed with finalized tools. Ordinary pipeline: generator → optional equalizer → cooling → fan → PA → output; spiral branches omit PA entirely. Included activation/order controls in `gcode_emit.rs`, `adaptive_pa.rs`, existing `fan_chunks.rs` / `cooling.rs` call sites only. |
@@ -45,7 +45,7 @@ static code differences are hypotheses, never implementation RED.
 | `GCode.cpp`,1088–1094,1369–1375 | `WipeTowerIntegration` first/second append sites set static PA then reset previous PA; second has valid-tool guard. Type2/second site may be included only via an already supported, actually tower-emitting witness; first/Type1 remains deferred. Rust `gcode_emit/wipe_tower/emit.rs`, `pressure_advance.rs`, `adaptive_pa.rs`. No tower activation/planning/geometry repairs. |
 | `GCode.cpp`,3143–3161 | BBL initial-non-support filament restore: start G-code/VT marker, enabled static PA, reset before layers. Included reached startup case. Rust `layer_gcode/startup.rs`, `machine/first_filaments.rs`, `pressure_advance.rs`, `adaptive_pa.rs`. Not generic "reset all printers at start". |
 | `GCode.cpp::set_extruder`,7710–7748,8047–8053 | Single-writer-extruder branch restores/reset before writer toolchange; multi-tool tail does so after filament-start and ooze-prevention. Included non-tower lifecycle, PA enabled/disabled and repeated-tool visits. Rust `tool_transition.rs`, `pressure_advance.rs`, `motion/state.rs`, `adaptive_pa.rs::Processor::reset`. |
-| `calib.hpp`,17–30,34–49; `Print.hpp`,1087–1089; `Print.cpp`,423–426; `GCode.cpp`,2915,3072,3246,4692–4704 | Actual Print calibration mode/params and calibration output generation. Explicitly deferred API/admission/generator slice, not a model-string or option-toggle proxy. Future Rust target is `ares-core::print` typed source-owned Print calibration context, propagated to `project_slice/gcode_emit/motion/path/adaptive_pa.rs`; no invented JSON/env flag or GUI dependency. Separate slice required. |
+| `calib.hpp`,17–30,34–49; `Print.hpp`,1087–1089; `Print.cpp`,423–426; `GCode.cpp`,2915,3072,3246,4692–4704 | Actual Print calibration mode/params and calibration output generation. Not reachable from CLI or web app: only GUI calibration callers set it (`slic3r/GUI/Plater.cpp:12644,13215`; `OrcaSlicer.cpp` has no `calib_mode`/`set_calib` entry), and the project request carries no calibration mode. No CLI/web parity slice; do not invent a model-string option or test-only bypass. |
 
 ## 3. Included first execution tranche
 
@@ -147,16 +147,14 @@ Debugger scheduling is diagnostic and may perturb ordering; retain uninstrumente
 official outputs as acceptance evidence. If reset effects are inherently
 nondeterministic, stop and report rather than choose favorable schedules.
 
-## 4. Deferred / stop barriers (parent OPEN remains)
+## 4. Remaining stop barriers
 
-- Calibration Line/Pattern/Tower exemption and generation are an **admission
-  blocker**, not closed by normal mode controls. Source GUI callers set actual
-  Print params (`slic3r/GUI/Plater.cpp:12644,13215`); inspection of
-  `OrcaSlicer.cpp` found no corresponding calib_mode/set_calib entry.
-  Current Ares public project request likewise carries no Print calibration
-mode. Need an authentic Native public/API producer and a separate
-  source-owned Rust request/context spec before those E2Es. Never set private
-  mode through GDB, add a test-only bypass or fake a 3MF calibration option.
+- Calibration Line/Pattern/Tower exemption and generation are not reachable
+  from CLI or web app: GUI callers set Print params (`slic3r/GUI/Plater.cpp:12644,13215`)
+  and `OrcaSlicer.cpp` has no `calib_mode`/`set_calib` entry; the project
+  request carries no calibration mode. This is an unreachable GUI-only stub,
+  not an open implementation obligation; never set private mode through GDB,
+  add a test-only bypass or fake a 3MF calibration option.
 - Type1/first append reset `1093`, unsupported tower integration and any tower
   activation/geometry delta; Type2 source-specific PA consumer may be measured,
   but an unrelated tower failure is retained/referred, not fixed in APA-R2.
@@ -197,8 +195,7 @@ rustfmt and WASM.
 Do not edit test trees mid-run, retry until PASS, ignore failures or force push.
 
 Execution: **APA-R2 bounded M→A→R witness-first execution**.
-Calibration-mode/API and first/Type1 tower reset remain
-deferred; production repair still requires genuine RED localization. The M
-producer amendment requires PA-off admission before its active tracer. Parent
-The parent remains open until its separate deferred obligations have admitted
-evidence.
+Calibration-mode/API is unreachable from CLI/web (GUI-only callers; no
+`OrcaSlicer.cpp` entry) and is recorded in the roadmap unreachable list; the
+first/Type1 tower reset remains a reachable deferred item. The M producer
+amendment requires PA-off admission before its active tracer.

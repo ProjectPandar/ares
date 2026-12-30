@@ -27,11 +27,13 @@ fn by_object_copies_of_one_colourful_object_print_together_with_tower() {
         if native.is_empty() {
             return;
         }
+        // 2.5.5 PrintApply.cpp:1384,2264 / Print.cpp:808 count two copies in
+        // normalize_fdm_2, which switches the prime tower off.
         assert!(
-            native.contains("TYPE:Prime tower")
-                || native.contains("; CP TOOLCHANGE START\n")
-                || native.contains("; WIPE_TOWER_START\n"),
-            "{label}: expected a wipe tower in {native:.60}"
+            !native.contains("TYPE:Prime tower")
+                && !native.contains("; CP TOOLCHANGE START\n")
+                && !native.contains("; WIPE_TOWER_START\n"),
+            "{label}: expected no wipe tower in {native:.60}"
         );
     }
 }

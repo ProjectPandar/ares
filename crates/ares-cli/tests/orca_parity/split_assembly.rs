@@ -11,10 +11,7 @@ const ASSEMBLY: &[u8] =
 
 #[test]
 fn split_assembly_matches_native_probe() {
-    let Some(probe) = std::env::var_os("ARES_ORCA_SPLIT_PAINTING_BIN").map(PathBuf::from) else {
-        eprintln!(
-            "SKIPPED: ARES_ORCA_SPLIT_PAINTING_BIN is unset; split assembly probe not executed"
-        );
+    let Some(probe) = crate::native_environment::binary("ARES_ORCA_SPLIT_PAINTING_BIN") else {
         return;
     };
     let resources = std::env::var_os("ARES_ORCA_RESOURCES_DIR")

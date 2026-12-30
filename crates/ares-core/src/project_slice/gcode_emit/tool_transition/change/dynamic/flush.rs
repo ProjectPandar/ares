@@ -17,7 +17,7 @@ use crate::project_slice::{
 };
 
 pub(super) struct FlushContext<'a> {
-    pub state: &'a motion::EmitState,
+    pub state: &'a mut motion::EmitState,
     pub traversal: &'a PreparedPostClassicTraversal,
     pub old: Option<usize>,
     pub filament: usize,
@@ -50,6 +50,7 @@ pub(super) fn insert_flush(config: &mut Config, context: FlushContext<'_>) {
             // and `GCode::set_extruder` (`GCode.cpp:11184-11192`) falls back to
             // `0.f` when `flush_idx >= flush_matrix.size()`.
             let matrix = &full.project.print;
+
             let table = FlushTable::head(
                 &matrix.flush_volumes_matrix.0,
                 matrix.nozzle_diameter.0.len(),

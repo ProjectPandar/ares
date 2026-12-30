@@ -2,8 +2,8 @@
 //! (`ObjectList::load_modifier`) through the named model-file boundary.
 
 use ares_core::{
-    ConfigOverrides, ModelFileDecisions, PartType, PlaterSession, ProjectVolumeType,
-    read_model_file,
+    ArrangeScope, ArrangeSettings, ConfigOverrides, ModelFileDecisions, ModelUnitScale, PartType,
+    PlaterSession, ProjectVolumeType, read_model_file,
 };
 
 use super::{TWO_PLATES, assert_oracle_like_native, load};
@@ -68,6 +68,12 @@ fn add_model_file_appends_on_empty_and_occupied_plate_and_slices_like_native() {
     );
     let matrix = object.instances()[0].transform().to_column_major();
     assert_eq!([matrix[12], matrix[13], matrix[14]], [110.0, 110.0, 2.0]);
+    let assemble = object.instances()[0]
+        .assemble()
+        .unwrap()
+        .0
+        .to_column_major();
+    assert_eq!([assemble[12], assemble[13], assemble[14]], [0.0, 0.0, 2.0]);
     assert!(object.instances()[0].auto_drop());
     saved_and_slice_like_native("add-model-empty", &session);
 
@@ -85,10 +91,8 @@ fn add_model_file_appends_on_empty_and_occupied_plate_and_slices_like_native() {
     let second_matrix = session.project().objects()[1].instances()[0]
         .transform()
         .to_column_major();
-    assert_eq!(
-        [first_matrix[12], first_matrix[13]],
-        [second_matrix[12], second_matrix[13]]
-    );
+    assert_eq!([first_matrix[12], first_matrix[13]], [110.0, 110.0]);
+    assert_eq!([second_matrix[12], second_matrix[13]], [110.0, 110.0]);
     assert!((first_matrix[14] - second_matrix[14]).abs() < 1e-9);
 }
 
@@ -242,4 +246,55 @@ fn load_part_file_negative_and_modifier_extruder_and_refusals() {
             .load_part_file((0, 0), "bad.stl", b"not an stl", PartType::NegativeVolume,)
             .is_err()
     );
+}
+
+fn arrange_settings() -> ArrangeSettings {
+    ArrangeSettings {
+        distance: 0.0,
+        enable_rotation: false,
+        allow_multi_materials_on_same_plate: true,
+        avoid_extrusion_cali_region: false,
+        align_to_y_axis: false,
+    }
+}
+
+fn added_and_arranged(bytes: &[u8], decisions: ModelFileDecisions) -> [f64; 3] {
+    let mut session = load(ENDER3);
+    session.delete_all_objects().unwrap();
+    session
+        .add_model_file(read_model_file("part.stl", bytes).unwrap(), decisions, true)
+        .unwrap();
+    assert!(
+        session.unprintable_instances().is_empty(),
+        "converted instance must stay on the plate"
+    );
+    assert_eq!(session.plates()[0].instances.len(), 1);
+    session
+        .arrange(ArrangeScope::All, arrange_settings())
+        .unwrap();
+    let matrix = session.instance_transform(0, 0).unwrap().to_column_major();
+    [matrix[12], matrix[13], matrix[14]]
+}
+
+#[test]
+fn unit_conversion_keeps_instances_on_the_plate_and_arranges_like_millimeters() {
+    let mm_position = added_and_arranged(
+        &stl([0., 0., 0.], [25.4, 25.4, 25.4]),
+        ModelFileDecisions::default(),
+    );
+    for (name, size, unit) in [
+        ("inches.stl", 1.0_f32, ModelUnitScale::Inches),
+        ("meters.stl", 0.0254_f32, ModelUnitScale::Meters),
+    ] {
+        let position = added_and_arranged(
+            &stl([0., 0., 0.], [size, size, size]),
+            ModelFileDecisions {
+                unit_scale: Some(unit),
+                merge_multipart: false,
+            },
+        );
+        for (actual, expected) in position.iter().zip(mm_position) {
+            assert!((actual - expected).abs() < 1e-3, "{name} arrange position");
+        }
+    }
 }

@@ -60,8 +60,6 @@ pub(super) struct MoveRecorder<'a> {
     moves: crate::gcode_processor::ChunkedMoves,
     custom_gcode_per_print_z: Vec<CustomGCodeItem>,
     last_default_color: usize,
-    color_change_volume: f64,
-    color_change_volumes: Vec<f64>,
     /// The `custom_gcode_per_print_z` item of a pending `set()`.
     pending_option: Option<usize>,
     options_z: Corrector,
@@ -320,7 +318,6 @@ impl<'a> MoveRecorder<'a> {
     /// input lines onto the exported file's 1-based lines
     /// (`ExportLines::synchronize_moves`, `:951-960`).
     pub(super) fn finish(mut self, map_line: impl Fn(u32) -> u32) -> GCodeProcessorResult {
-        self.flush_color_change_volume();
         for vertex in &mut self.moves {
             if vertex.move_type == EMoveType::Wipe {
                 vertex.width = WIPE_WIDTH;
@@ -353,10 +350,7 @@ impl<'a> MoveRecorder<'a> {
             body_masses: self.body_masses,
             support_masses: self.support_masses,
             custom_gcode_per_print_z: self.custom_gcode_per_print_z,
-            print_statistics: crate::PrintEstimatedStatistics {
-                volumes_per_color_change: self.color_change_volumes,
-                ..Default::default()
-            },
+            print_statistics: crate::PrintEstimatedStatistics::default(),
             spiral_vase_mode: self.spiral_vase_mode,
             belt_tilt_angle: self.belt_tilt_angle,
             belt_z_origin: self.belt_z_origin,

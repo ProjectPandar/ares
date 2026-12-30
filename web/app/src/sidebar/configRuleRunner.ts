@@ -243,6 +243,34 @@ export class RuleRunner {
       });
   }
 
+  /** Field states only (`toggle_print_fff_options`), without opening dialogs or applying changes. */
+  openFields(sourceKey: string) {
+    this.cancelAll();
+    this.#latest = { ...this.#latest, sourceKey };
+    this.#pendingDraft.clear();
+    const token: Token = { cancelled: false };
+    this.#openToken = token;
+    const values = this.#latest.values;
+    if (!values) return;
+    const config = { ...values, ...this.#currentDraft() };
+    void this.#evaluate(token, {
+      call: "fields",
+      config,
+      baseValues: values,
+      writer: this.#latest.writer,
+      source: sourceKey,
+    })
+      .then((outcome) => {
+        if (outcome && !token.cancelled) this.#sink.setError(null);
+      })
+      .catch((cause: unknown) => {
+        if (token.cancelled || this.#latest.sourceKey !== sourceKey) return;
+        const message = cause instanceof Error ? cause.message : String(cause);
+        this.#cancel(token);
+        this.#sink.setError(message);
+      });
+  }
+
   editOption(
     key: string,
     value: OptionValue | undefined,
@@ -264,6 +292,8 @@ export class RuleRunner {
           (!modelRule(this.#latest.kind) && JSON.stringify(value) === JSON.stringify(resolvedOriginal))
         )
           delete merged[key];
+        else if (modelRule(this.#latest.kind) && Array.isArray(values[key]) && !Array.isArray(value))
+          merged[key] = (values[key] as unknown[]).map((item, index) => (index === 0 ? value : item)) as OptionValue;
         else merged[key] = value;
         const outcome = await this.#evaluate(token, {
           call: this.#latest.kind === "filament" ? "filament_change" : "change",
@@ -275,7 +305,6 @@ export class RuleRunner {
           source,
         });
         if (!outcome || token.cancelled || this.#latest.sourceKey !== source) return;
-        showFieldError(null);
         this.#sink.setError(null);
       } catch (cause) {
         const current = !token.cancelled && this.#latest.sourceKey === source;

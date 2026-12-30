@@ -16,8 +16,8 @@ use super::{
 };
 use crate::runner::repo_root;
 use support::{
-    EMPTY, FIXTURE0, FIXTURE1, FIXTURE2, INFO, SENTINEL, SETTINGS, SLICE_0, SLICE_1, THREE_MF,
-    assert_preset_refusal, compare_cli_filament_map, compare_preset_slice,
+    EMPTY, EXPORT_FAILED, FIXTURE0, FIXTURE1, FIXTURE2, INFO, SENTINEL, SETTINGS, SLICE_0, SLICE_1,
+    THREE_MF, assert_preset_refusal, compare_cli_filament_map, compare_preset_slice,
 };
 
 #[test]
@@ -171,7 +171,7 @@ fn integer_sentinel_parses_but_refuses_at_serialization() {
             &root,
             &format!("{label}-3mf-refusal"),
             (fixture, &[("filament_map", value.clone())]),
-            (THREE_MF, 243, SENTINEL),
+            (THREE_MF, 243, EXPORT_FAILED),
         );
     }
     refuse_project_code(
@@ -186,7 +186,7 @@ fn integer_sentinel_parses_but_refuses_at_serialization() {
         &root,
         "embedded-overflow-3mf",
         (FIXTURE2, &[("filament_map", json!(["1", "99999999999"]))]),
-        (THREE_MF, 243, SENTINEL),
+        (THREE_MF, 243, EXPORT_FAILED),
     );
     compare_preset_slice(
         &runner,

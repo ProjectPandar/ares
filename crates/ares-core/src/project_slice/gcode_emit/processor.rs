@@ -359,6 +359,8 @@ fn complete_result(
         result: processor_result,
         print_statistics,
         archive: None,
+        saved_diagnostics: Vec::new(),
+        prime_tower_outside: false,
     }
 }
 

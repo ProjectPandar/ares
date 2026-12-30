@@ -46,7 +46,7 @@ impl PlaterSession {
         let single_volume = item.volumes().len() == 1;
         self.project.set_object_name(object, name.to_owned());
         if single_volume {
-            self.project.set_volume_name(object, 0, name.to_owned());
+            self.project.set_volume_name(object, 0, name.to_owned())?;
         }
         Ok(true)
     }
@@ -70,7 +70,7 @@ impl PlaterSession {
             return Ok(false);
         }
         self.project
-            .set_volume_name(object, volume, name.to_owned());
+            .set_volume_name(object, volume, name.to_owned())?;
         Ok(true)
     }
 

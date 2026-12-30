@@ -1,7 +1,8 @@
 #[path = "same_extruder.rs"]
 mod same_extruder;
 
-use std::{fs, io::Write, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{fs, io::Write, path::Path};
 
 use serde_json::{Value, json};
 

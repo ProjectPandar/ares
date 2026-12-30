@@ -340,8 +340,8 @@ export interface MovesView {
   marker: ToolMarker | null;
 }
 
-/** One OrcaSlicer option value as ares-core serializes it. */
-export type OptionValue = string | number | boolean | (string | number | boolean)[];
+/** One OrcaSlicer option value, including nullable/N/A entries and point lists. */
+export type OptionValue = string | number | boolean | null | { value: number; percent: boolean } | OptionValue[];
 
 /** User edits on top of the project config, keyed by option key. */
 export type ConfigOverrides = Record<string, OptionValue>;
@@ -359,8 +359,38 @@ export interface WarningTarget {
   optionKey?: string;
 }
 
+/** Bed/filament `StringObjectException` parameters (`Print.cpp:2848-2870`). */
+export interface BedFilamentMismatch {
+  plate: number;
+  bed: string;
+  /** 1-based filament id. */
+  filament: number;
+  warning: boolean;
+}
+
+export interface ValidationErrorInfo {
+  message: string;
+  target?: WarningTarget;
+  bedFilament?: BedFilamentMismatch;
+  validation?: boolean;
+}
+
+/** Window-only placement notices (`GLCanvas3D.cpp:3780-3848`). */
+export interface PlacementNotices {
+  objectClashed?: string;
+  leftExtruder?: string;
+  rightExtruder?: string;
+  regroup?: boolean;
+}
+
+export interface ValidationOutcome {
+  warnings: Extract<SlicingWarning, { kind: "validation" }>[];
+  error?: ValidationErrorInfo;
+  placement?: PlacementNotices;
+}
+
 export type SlicingWarning =
-  | { kind: "validation"; message: string; target?: WarningTarget }
+  | { kind: "validation"; message: string; target?: WarningTarget; bedFilament?: BedFilamentMismatch }
   | {
       kind: "slicing";
       level: "non_critical" | "critical";
@@ -380,18 +410,27 @@ export interface SliceFailure {
   message: string;
   target?: WarningTarget;
   warnings: SlicingWarning[];
+  bedFilament?: BedFilamentMismatch;
+  placement?: PlacementNotices;
+  validation?: boolean;
 }
 
 /** A worker rejection that preserves the slice failure record. */
 export class SliceFailureError extends Error {
   readonly warnings: SlicingWarning[];
   readonly target?: WarningTarget;
+  readonly bedFilament?: BedFilamentMismatch;
+  readonly placement?: PlacementNotices;
+  readonly validation: boolean;
 
   constructor(message: string, failure?: Partial<SliceFailure>) {
     super(message);
     this.name = "SliceFailureError";
     this.warnings = failure?.warnings ?? [];
     this.target = failure?.target;
+    this.bedFilament = failure?.bedFilament;
+    this.placement = failure?.placement;
+    this.validation = failure?.validation ?? false;
   }
 }
 
@@ -418,6 +457,8 @@ export interface SliceResult {
   pathConflict?: PathConflict;
   /** G-code printable-area/height/mass check result (`GCodeProcessorResult::gcode_check_result`). */
   gcodeCheckResult: GCodeCheckResult;
+  /** The generated prime tower's real footprint leaves the printable area. */
+  primeTowerOutside: boolean;
   /** Core slicing and validation warnings for this plate, in report order. */
   warnings: SlicingWarning[];
 }
@@ -431,4 +472,10 @@ export function emptyGCodeCheckResult(): GCodeCheckResult {
     toolHeightOutside: false,
     filamentPrintableConflict: [],
   };
+}
+
+/** `AresSlicer.exportToolpathsObj` result: streamed ZIP names and compressed byte size; empty when nothing is visible. */
+export interface ToolpathsObjFile {
+  names: readonly string[];
+  size: number;
 }

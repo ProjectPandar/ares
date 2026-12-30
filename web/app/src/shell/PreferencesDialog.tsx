@@ -15,6 +15,7 @@ import {
   STEP_LINEAR_MIN,
   STEP_LINEAR_STEP,
 } from "../state/stepImport";
+import { ClearChoices } from "./ClearChoices";
 import { DialogHeader } from "./DialogHeader";
 
 type Tab = "general" | "control" | "graphics";
@@ -28,9 +29,9 @@ const TABS: [Tab, string][] = [
  * PreferencesDialog (Preferences.cpp:1695 `create_items`): the pages and groups of the 2.5.5 dialog, with only
  * the values the browser stores or has wired. Every control writes `StoredConfig` at once, as AppConfig does.
  */
-export function PreferencesDialog({ onClose }: { onClose: () => void }) {
+export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose: () => void; initialTab?: Tab }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [tab, setTab] = useState<Tab>("general");
+  const [tab, setTab] = useState<Tab>(initialTab);
   const theme = useApp((state) => state.theme);
   const gcodeWindow = useApp((state) => state.gcodeWindow);
   const preferences = useApp((state) => state.preferences);
@@ -334,6 +335,7 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
                   </label>
                 ))}
               </section>
+              <ClearChoices />
             </>
           )}
           {tab === "graphics" && (

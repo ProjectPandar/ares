@@ -1,6 +1,4 @@
-use super::{
-    ArchiveLimits, PROJECT_SETTINGS_PATH, ProjectArchive, ProjectSettingsRaw, read_optional,
-};
+use super::{ArchiveLimits, PROJECT_SETTINGS_PATH, ProjectArchive, ProjectSettingsRaw};
 use crate::{
     ConfigOverrides, ConfigSubstitution, ProjectSettings, SliceError,
     options::{json_deserialize, registry::OptionValueKind},
@@ -218,26 +216,50 @@ fn resolve_parts(
 pub(super) fn read_project_settings(
     archive: &mut ProjectArchive<'_>,
 ) -> Result<Option<(ProjectSettingsRaw, Vec<ConfigSubstitution>)>, SliceError> {
-    // bbs_3mf.cpp:2806-2810: a failed `load_from_json` records the error
-    // and returns; the caller at :2042-2044 continues with the config as
-    // it stands (empty here, completed from defaults downstream at
-    // OrcaSlicer.cpp:4255-4256). The recorded error is only logged
-    // upstream (`log_errors`, bbs_3mf.cpp:9579); it never fails the load.
-    let Some(bytes) = read_optional(archive, PROJECT_SETTINGS_PATH)? else {
+    let indices = archive.matching_entries(PROJECT_SETTINGS_PATH);
+    if indices.is_empty() {
         return Ok(None);
-    };
-    match ProjectSettingsRaw::from_embedded_json(&bytes) {
-        Ok(loaded) => Ok(Some(loaded)),
-        Err(json_deserialize::EmbeddedLoadError::Refusal(message)) => {
-            Err(SliceError::InvalidInput(message))
+    }
+    let mut merged: Option<ProjectSettingsRaw> = None;
+    let mut substitutions = Vec::new();
+    let mut saw_bytes = false;
+    for index in indices {
+        let Ok(bytes) = archive.read_index(index) else {
+            continue;
+        };
+        if bytes.is_empty() {
+            continue;
         }
-        Err(error) => {
-            let reason = format_embedded_parse_error(&bytes, &error);
-            let mut raw = ProjectSettingsRaw::default();
-            raw.set_embedded_parse_error(reason);
-            Ok(Some((raw, Vec::new())))
+        saw_bytes = true;
+        match ProjectSettingsRaw::from_embedded_json(&bytes) {
+            Ok((raw, subs)) => {
+                substitutions.extend(subs);
+                if let Some(existing) = merged.as_mut() {
+                    existing.extend(
+                        raw.entries()
+                            .map(|(key, value)| (key.clone(), value.clone())),
+                    );
+                } else {
+                    merged = Some(raw);
+                }
+            }
+            Err(json_deserialize::EmbeddedLoadError::Refusal(message)) => {
+                return Err(SliceError::InvalidInput(message));
+            }
+            Err(error) => {
+                if merged.is_none() {
+                    let reason = format_embedded_parse_error(&bytes, &error);
+                    let mut raw = ProjectSettingsRaw::default();
+                    raw.set_embedded_parse_error(reason);
+                    merged = Some(raw);
+                }
+            }
         }
     }
+    if !saw_bytes {
+        return Ok(None);
+    }
+    Ok(Some((merged.unwrap_or_default(), substitutions)))
 }
 
 /// Format the nlohmann stream parse error reported by upstream.

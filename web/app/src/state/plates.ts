@@ -199,6 +199,37 @@ export async function rotateInstance(target: InstanceRef, radians: Vec3) {
   await runSnapshottedEdit((plater) => plater.rotate(target.object, target.instance, radians));
 }
 
+/** One undo snapshot for a keyboard selection move (`GLCanvas3D::apply_selection_move`). */
+export async function translateInstances(
+  keys: readonly InstanceKey[],
+  displacement: Vec3,
+  coordinates: CoordinateType = "world",
+) {
+  if (!keys.length) return;
+  await runPlaterEdit(
+    async (plater) => {
+      let layout: PlaterLayout | null = null;
+      for (const [object, instance] of keys)
+        layout = await plater.translate(object, instance, displacement, coordinates);
+      return layout;
+    },
+    { snapshot: "Tool move" },
+  );
+}
+
+/** One undo snapshot for a keyboard selection rotation (`GLCanvas3D::apply_selection_rotate`). */
+export async function rotateInstances(keys: readonly InstanceKey[], radians: Vec3) {
+  if (!keys.length) return;
+  await runPlaterEdit(
+    async (plater) => {
+      let layout: PlaterLayout | null = null;
+      for (const [object, instance] of keys) layout = await plater.rotate(object, instance, radians);
+      return layout;
+    },
+    { snapshot: "Tool Rotate" },
+  );
+}
+
 /** A selected grouped face rotates down and the one instance is placed on the bed. */
 export async function layOnFaceInstance(target: InstanceRef, normal: Vec3) {
   await runPlaterEdit((plater) => plater.layOnFace(target.object, target.instance, normal));

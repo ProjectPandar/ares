@@ -17,13 +17,17 @@ mod recommend;
 pub(in crate::project_slice::gcode_emit) use prescan::slice_filament_sets;
 pub(super) use recommend::build_recommended;
 pub(in crate::project_slice::gcode_emit) use recommend::filament_group::dynamic::NozzleStatusRecorder;
+pub(in crate::project_slice::gcode_emit) use recommend::process_sequential_grouping;
 mod reorder;
 mod sequential;
 mod statistics;
 mod tower_support;
 
 pub(in crate::project_slice::gcode_emit) use sequential::listing;
-pub(super) use sequential::{ExportOrdering, build as build_sequential};
+pub(super) use sequential::{
+    CopyOrdering, CopyPlan, ExportOrdering, build as build_sequential, build_copy_orderings,
+    build_process_orderings, build_startup_orderings,
+};
 
 mod nozzle_group;
 pub(super) use nozzle_group::{NozzleGroup, nozzle_count, nozzle_volume_types_by_nozzle_id};
@@ -106,6 +110,7 @@ pub(super) struct ToolOrdering {
     pub(super) first_extruder: Option<usize>,
     pub(super) tower_type: Option<crate::WipeTowerType>,
     pub(super) layered_group: Option<layered_group::LayeredNozzleGroupResult>,
+    pub(super) saved_diagnostics: Vec<crate::SavedProjectDiagnostic>,
 }
 
 impl ToolOrdering {
@@ -146,22 +151,11 @@ impl ToolOrdering {
         traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
     ) -> usize {
         let views = &traversal.resolved.views.full;
-        let map = &views.project.gcode.filament_map.0;
-        let extruder_of = |filament: usize| -> usize { (map[filament].0 - 1) as usize };
-        let mut counts = vec![0usize; views.project.print.nozzle_diameter.0.len()];
-        let mut distinct = Vec::new();
-        for layer in &self.layers {
-            distinct.clear();
-            distinct.extend(layer.extruders.iter().map(|f| extruder_of(*f)));
-            statistics::count_layer_extruders(&mut distinct, &mut counts);
-        }
-        let mut most_used = 0;
-        for (extruder, count) in counts.iter().enumerate().skip(1) {
-            if *count >= counts[most_used] {
-                most_used = extruder;
-            }
-        }
-        most_used
+        statistics::most_used_extruder(
+            &self.layers,
+            &views.project.gcode.filament_map.0,
+            views.project.print.nozzle_diameter.0.len(),
+        )
     }
 
     pub(super) fn total_toolchanges(&self) -> usize {
@@ -263,14 +257,13 @@ pub(super) fn build(
     support: &[Vec<InstalledSupportLayer>],
     scope: OrderingScope,
 ) -> Result<ToolOrdering, crate::SliceError> {
-    let scoped = !matches!(scope, OrderingScope::All);
     let seeded = match scope {
         OrderingScope::Object { seed_extruder, .. }
         | OrderingScope::ObjectPrescan { seed_extruder, .. } => seed_extruder.is_some(),
         OrderingScope::All => false,
     };
     let collected = collect_layers(traversal, objects, support, &[], scope)?;
-    finish_layers(traversal, collected, (scoped, seeded), None)
+    finish_layers(traversal, collected, seeded, None)
 }
 
 fn collect_layers(

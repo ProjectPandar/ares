@@ -16,6 +16,7 @@ import {
   type ConfigOverrides,
   type CoordinateType,
   type SlicingStatus,
+  type GCodeCheckResult,
   type Rgb,
   type ViewColors,
   type ViewerRenderSettings,
@@ -24,7 +25,6 @@ import {
   EXTRUSION_ROLES,
   type ExtrusionRole,
   type ExtrusionRoleId,
-  type GCodeCheckResult,
   type Matrix4,
   MOVE_TYPES,
   type MoveType,
@@ -97,12 +97,17 @@ export const checks = [
     Equal<
       ProfileSliceOptions,
       {
+        allow_mix_temp?: boolean;
         plate?: number;
         seed: number;
         render_thumbnails?: boolean;
         overrides?: Record<string, string | string[]>;
+        preset_edits?: {
+          kind: "filament" | "process" | "machine";
+          name: string;
+          overrides: Record<string, string | string[]>;
+        }[];
         placement?: "none" | "center";
-        allow_mix_temp?: boolean;
       }
     >
   >(),
@@ -164,6 +169,7 @@ export const checks = [
         toolpaths: Toolpaths | null;
         pathConflict?: { objectNames: [string, string]; bottomZMm: number };
         gcodeCheckResult: GCodeCheckResult;
+        primeTowerOutside: boolean;
         warnings: SlicingWarning[];
       }
     >

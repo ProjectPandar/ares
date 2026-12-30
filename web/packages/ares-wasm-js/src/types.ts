@@ -147,10 +147,8 @@ export interface SceneVolume {
 export interface SceneInstance {
   /** `[object_id, instance_id, loaded_label_id]` plate identity. */
   id: [number, number, number];
-  /** The writer's identify_id for Save Project and sliced-file exports. */
+  /** The instance's identify_id in saved projects, exports, pick pictures and G-code labels. */
   identifyId?: number;
-  /** The writer's runtime identify_id for exports. */
-  runtimeIdentifyId?: number;
   printable: boolean;
   auto_drop: boolean;
   matrix: Matrix4;
@@ -415,6 +413,12 @@ export interface ProfileSliceOptions {
    * string from `encodeConfigValues`, or one string per element of a vector option.
    */
   overrides?: Record<string, string | string[]>;
+  /** Draft edits of a named preset, applied to its resolved config before slots compose. */
+  preset_edits?: {
+    kind: "filament" | "process" | "machine";
+    name: string;
+    overrides: Record<string, string | string[]>;
+  }[];
   /**
    * `"center"` centers the model on the bed center (the `printable_area` bounding-box center) and
    * drops it to the bed, like the OrcaSlicer CLI's `--center`; `"none"` (default) slices it where it is.

@@ -159,12 +159,14 @@ pub(super) fn run(
         diagnostics: &diagnostics,
         pipe,
         directory,
+        load_slicedata: args.load_slicedata.is_some(),
     };
     let mut log_validation_warning = log.validation_warning();
-    let (log_bed, log_gcode, log_slicedata) = (
+    let (log_bed, log_gcode, log_slicedata, log_saved) = (
         log.bed_reduction(),
         log.gcode_diagnostic(),
         log.slicedata_fallback(),
+        log.saved_project_diagnostic(),
     );
     let request = CliPlatesRequest {
         selection,
@@ -184,6 +186,7 @@ pub(super) fn run(
         .with_cli_slicedata_fallback(&log_slicedata)
         .with_cli_bed_reduction(&log_bed)
         .with_gcode_diagnostic(&log_gcode)
+        .with_saved_project_diagnostic(&log_saved)
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
         .with_orientation_diagnostic(&crate::orientation::print)
         .with_validation_warning(&mut log_validation_warning);

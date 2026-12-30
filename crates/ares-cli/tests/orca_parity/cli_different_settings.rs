@@ -52,6 +52,14 @@ impl Case {
         Self { root, data }
     }
 
+    fn add_vendor(&self, vendor: &str) {
+        let profiles = repo_root().join("OrcaSlicer/resources/profiles");
+        let system = self.data.join("system");
+        for name in [vendor.to_string(), format!("{vendor}.json")] {
+            std::os::unix::fs::symlink(profiles.join(&name), system.join(&name)).unwrap();
+        }
+    }
+
     fn file(&self, name: &str) -> PathBuf {
         self.data.join("user/default").join(name)
     }
@@ -287,6 +295,47 @@ fn export_settings_keeps_user_printer_connection_keys() {
     let (settings, filaments) = case.files(true);
     case.export_settings(&settings, &filaments, SAVED);
 }
+
+#[test]
+fn inherited_two_nozzle_printer_reports_padded_hotend_rates() {
+    let case = Case::new("sermoon-two-nozzles");
+    let machine = case.write(
+        "machine/My Sermoon D3 Pro 0.4 nozzle.json",
+        json!({
+            "type": "machine",
+            "inherits": "Creality Sermoon D3 Pro 0.4 nozzle",
+            "printer_settings_id": "My Sermoon D3 Pro 0.4 nozzle"
+        }),
+    );
+    let process = case.write(
+        "process/My Sermoon process.json",
+        json!({
+            "type": "process",
+            "inherits": "0.20mm Standard @Creality Sermoon D3 Pro 0.4 nozzle",
+            "print_settings_id": "My Sermoon process"
+        }),
+    );
+    let filament = case.write(
+        "filament/My Sermoon filament.json",
+        json!({
+            "type": "filament",
+            "inherits": "Hyper PLA @Sermoon D3 Pro-all",
+            "filament_settings_id": ["My Sermoon filament"],
+            "filament_id": "P709"
+        }),
+    );
+    case.slice(&[machine, process], &[filament], STL);
+    let native = String::from_utf8(gcode(&case.root.join("native/cwd"))).unwrap();
+    assert!(
+        native.lines().any(|line| {
+            line == "; different_settings_to_system = ;;\"hotend_cooling_rate;hotend_heating_rate\""
+        }),
+        "expected padded hotend rates in the printer column"
+    );
+}
+
+#[path = "cli_different_settings/inherited_copy_mode.rs"]
+mod inherited_copy_mode;
 
 #[path = "cli_different_settings/normalized_fdm.rs"]
 mod normalized_fdm;

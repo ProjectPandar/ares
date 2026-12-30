@@ -139,6 +139,7 @@ pub struct OptionMetadata {
 mod definitions;
 mod key_lists;
 mod print_config_def;
+mod whole_list;
 
 pub use key_lists::{
     extruder_option_keys, extruder_retract_keys, filament_option_keys,
@@ -149,6 +150,7 @@ pub use key_lists::{
 use definitions::{CLI_SPELLING_OVERRIDES, METADATA, OPTION_DEFINITIONS};
 
 pub use print_config_def::print_config_def_json;
+pub use whole_list::option_edited_as_whole_list;
 
 pub const fn option_definitions() -> &'static [OptionDefinition] {
     OPTION_DEFINITIONS
@@ -186,7 +188,7 @@ pub fn option_cli_spellings(key: &str) -> impl Iterator<Item = String> {
             Ok(index) => (CLI_SPELLING_OVERRIDES[index].1, None),
             Err(_) => (
                 &[][..],
-                option_metadata(key).map(|metadata| metadata.key.replace('_', "-")),
+                option_definition(key).map(|definition| definition.key.replace('_', "-")),
             ),
         };
     explicit.iter().map(|&name| name.to_owned()).chain(default)

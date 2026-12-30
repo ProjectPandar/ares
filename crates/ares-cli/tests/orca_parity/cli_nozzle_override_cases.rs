@@ -13,12 +13,14 @@ use crate::{
 
 const K1: &[u8] =
     include_bytes!("../../../../tests/parity/flush-volumes-matrix-cli/k1-single-pla.3mf");
+const H2C_MIXED_FLOW: &[u8] =
+    include_bytes!("../../../../tests/parity/cli-nozzle-volume-type/h2c-mixed-flow.3mf");
 
 #[test]
 fn stl_load_settings_nozzle_override_slice_matches_native() {
     compare(
         "stl-slice",
-        false,
+        None,
         &[
             "--debug",
             "0",
@@ -43,7 +45,7 @@ fn stl_load_settings_nozzle_override_slice_matches_native() {
 fn stl_load_settings_nozzle_override_export_settings_matches_native() {
     compare(
         "stl-export",
-        false,
+        None,
         &[
             "--debug",
             "0",
@@ -66,7 +68,7 @@ fn stl_load_settings_nozzle_override_export_settings_matches_native() {
 fn saved_project_replacement_printer_nozzle_override_matches_native() {
     compare(
         "saved-replacement",
-        true,
+        Some(K1),
         &[
             "--debug",
             "0",
@@ -87,7 +89,60 @@ fn saved_project_replacement_printer_nozzle_override_matches_native() {
     );
 }
 
-fn compare(label: &str, saved: bool, args: &[&str]) {
+#[test]
+fn saved_project_nozzle_override_export_settings_matches_native() {
+    compare(
+        "saved-export",
+        Some(K1),
+        &[
+            "--debug",
+            "0",
+            "--export-settings",
+            "out/settings.json",
+            "--nozzle-diameter",
+            "0.4,0.4",
+            "input.3mf",
+        ],
+    );
+}
+
+#[test]
+fn saved_project_nozzle_override_sizes_the_volume_type_flag_like_native() {
+    compare(
+        "saved-export-flow",
+        Some(K1),
+        &[
+            "--debug",
+            "0",
+            "--export-settings",
+            "out/settings.json",
+            "--nozzle-diameter",
+            "0.4,0.4",
+            "--nozzle-volume-type",
+            "High Flow",
+            "input.3mf",
+        ],
+    );
+}
+
+#[test]
+fn fewer_nozzles_on_the_command_line_keep_the_loaded_flows_in_an_export() {
+    compare(
+        "fewer-nozzles-export",
+        Some(H2C_MIXED_FLOW),
+        &[
+            "--debug",
+            "0",
+            "--export-settings",
+            "out/settings.json",
+            "--nozzle-diameter",
+            "0.4",
+            "input.3mf",
+        ],
+    );
+}
+
+fn compare(label: &str, project: Option<&[u8]>, args: &[&str]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -96,7 +151,7 @@ fn compare(label: &str, saved: bool, args: &[&str]) {
         .tempdir_in(artifacts::root_from_env().unwrap())
         .unwrap()
         .keep();
-    write_fixture(&root, saved);
+    write_fixture(&root, project);
     let native = root.join("native");
     let ares = root.join("ares");
     for (dir, bin) in [
@@ -105,7 +160,7 @@ fn compare(label: &str, saved: bool, args: &[&str]) {
     ] {
         let cwd = dir.join("cwd");
         fs::create_dir_all(cwd.join("out")).unwrap();
-        for file in fixture_files(saved) {
+        for file in fixture_files(project.is_some()) {
             fs::copy(root.join(file), cwd.join(file)).unwrap();
         }
         let code = super::invoke_cli(bin, &cwd, args);
@@ -179,7 +234,7 @@ fn fixture_files(saved: bool) -> impl Iterator<Item = &'static str> {
     .filter(move |file| *file != "input.3mf" || saved)
 }
 
-fn write_fixture(root: &Path, saved: bool) {
+fn write_fixture(root: &Path, project: Option<&[u8]>) {
     super::cli_mtcpp::write_fixture(root, true);
     let machine: Value =
         serde_json::from_slice(&fs::read(root.join("machine.json")).unwrap()).unwrap();
@@ -215,7 +270,7 @@ fn write_fixture(root: &Path, saved: bool) {
         .unwrap(),
     )
     .unwrap();
-    if saved {
-        fs::write(root.join("input.3mf"), K1).unwrap();
+    if let Some(project) = project {
+        fs::write(root.join("input.3mf"), project).unwrap();
     }
 }

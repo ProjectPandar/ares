@@ -3,7 +3,7 @@ use std::ffi::OsString;
 
 use super::{
     ActionOrder, Cli, Commands, parse_errors, preset_lists, print_options, saved_transform,
-    support, words,
+    strings, support, words,
 };
 
 pub(crate) fn parse() -> Cli {
@@ -35,18 +35,8 @@ pub(crate) fn parse() -> Cli {
     cli.direct.export_stl = given("export_stl");
     cli.direct.assemble = given("assemble");
     cli.direct.convert_unit = given("convert_unit");
-    for values in [
-        &mut cli.direct.load_settings,
-        &mut cli.direct.load_filaments,
-    ]
-    .into_iter()
-    .flatten()
-    {
-        *values = values
-            .iter()
-            .flat_map(|value| crate::split_native_list(value))
-            .collect();
-    }
+    strings::decode_list_operands(&mut cli.direct.load_settings, "load-settings");
+    strings::decode_list_operands(&mut cli.direct.load_filaments, "load-filaments");
     cli.direct.actions = actions;
     for list in [
         &mut cli.direct.load_settings,
@@ -83,6 +73,15 @@ pub(crate) fn parse() -> Cli {
             *input = crate::positional_warnings::resolve_input(input);
         }
         args.actions = cli.direct.actions.clone();
+        // A complete preset catalog stands for the bundle of the data folder.
+        if args.project_preset_catalog.is_none() {
+            let datadir = args
+                .datadir
+                .as_deref()
+                .filter(|path| !path.as_os_str().is_empty());
+            args.print_overrides
+                .set_preset_bundle_error(preset_bundle_error(datadir));
+        }
     }
     if cli.command.is_none() {
         if let Some(failure) = cli.direct.early_admission_failure() {
@@ -98,19 +97,30 @@ pub(crate) fn parse() -> Cli {
         preset_lists::resolve(&mut cli.direct, &matches);
     }
     cli.direct.print_overrides = print_options::resolve(&cli, &matches);
-    let preset_bundle_available = cli.direct.datadir.as_deref().map_or_else(
-        || std::path::Path::new("system").is_dir(),
-        |dir| dir.join("system").is_dir(),
-    );
+    let preset_bundle_error = preset_bundle_error(cli.direct.datadir.as_deref());
     cli.direct
         .print_overrides
-        .set_preset_bundle_available(preset_bundle_available);
+        .set_preset_bundle_error(preset_bundle_error);
     saved_transform::resolve_route(&mut cli, &matches);
     crate::direct_stl::clone_objects::resolve_route(&cli.direct);
     crate::direct_stl::filament_ids::resolve_route(&cli.direct);
-    crate::direct_stl::skip_objects::resolve_route(&cli.direct);
     crate::direct_stl::time_limit::resolve_actions(&mut cli.direct);
     cli
+}
+
+fn preset_bundle_error(datadir: Option<&std::path::Path>) -> Option<String> {
+    let system = datadir.map_or_else(
+        || std::path::PathBuf::from("system"),
+        |dir| dir.join("system"),
+    );
+    let error = std::fs::read_dir(&system).err()?;
+    let code = error.raw_os_error().unwrap_or_default();
+    let message = error.to_string();
+    let description = message.split(" (os error ").next().unwrap_or(&message);
+    Some(format!(
+        "boost::filesystem::directory_iterator::construct: {description} [system:{code}]: \"{}\"",
+        system.display()
+    ))
 }
 
 fn command_matches(command: clap::Command, argv: &[OsString]) -> clap::ArgMatches {

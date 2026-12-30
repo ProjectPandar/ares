@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { prismProject } from "./prismProject";
@@ -216,13 +217,8 @@ test("Brim Ears adds, moves, selects, deletes, warns and persists its points", a
   await expect.poll(async () => (await probe(page)).entries.length).toBe(1);
 
   // Save and reopen: the project keeps the ear point and radius.
-  await page.getByRole("button", { name: "File", exact: true }).click();
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("menuitem", { name: "Save Project", exact: true }).click(),
-  ]);
   const saved = `${work}saved.3mf`;
-  await download.saveAs(saved);
+  await downloadProjectFile(page, saved);
   const entries = unzipSync(readFileSync(saved));
   expect(Object.keys(entries)).toContain("Metadata/brim_ear_points.txt");
   expect(strFromU8(entries["Metadata/brim_ear_points.txt"]).trim().length).toBeGreaterThan(0);

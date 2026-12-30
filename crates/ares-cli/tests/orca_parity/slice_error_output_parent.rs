@@ -1,10 +1,11 @@
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
+use std::process::Output;
 use std::{
     ffi::OsString,
     fs,
     path::{Path, PathBuf},
-    process::{Command, Output},
 };
 
 use crate::native_wall_clock::result_comparison_bytes;
@@ -81,7 +82,6 @@ fn run_engine(executable: &Path, row: &Row<'_>, base: &Path) -> (Output, PathBuf
         .current_dir(&cwd)
         .env("ORCA_JOB_APPDIR", &appdir)
         .env("ORCA_250_JOB_APPDIR", &appdir)
-        .env("TMPDIR", &tmpdir)
         .args(argv)
         .output()
         .unwrap();

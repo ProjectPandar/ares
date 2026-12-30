@@ -30,8 +30,10 @@ import type {
 import type { LayerHeightOverlay } from "../viewport/layerHeightTexture";
 import type { FilamentSelection } from "./filamentAssignment";
 import { create } from "zustand";
+import type { NoticeDialogState, UnsavedDialogState } from "./unsavedChanges";
 import type { FilamentInfo } from "../sidebar/filamentGroups";
 import type { GroupingInput } from "./plateGrouping";
+import type { LiveValidationState } from "./liveValidation";
 import { type CloudSession, storedConfig } from "./persistence";
 import { loadShowCenterOfMass } from "./centerOfMassPersistence";
 import { DEFAULT_PREFERENCES, type PreferencesConfig } from "./preferences";
@@ -61,7 +63,7 @@ export type SliceState =
   // `progress`: the latest status of the running slice (`Plater::priv::on_slicing_update`).
   | { status: "slicing"; startedAt: number; progress?: SlicingStatus }
   | ({ status: "done"; elapsedMs: number } & SliceResult)
-  | { status: "error"; error: string; warnings: SlicingWarning[]; target?: WarningTarget };
+  | { status: "error"; error: string; warnings: SlicingWarning[]; target?: WarningTarget; validation?: boolean };
 
 export type SlicedPlate = Extract<SliceState, { status: "done" }>;
 export type SliceErrorState = Extract<SliceState, { status: "error" }>;
@@ -114,6 +116,8 @@ export type ModelFile =
 
 export interface PresetSelection {
   printer: string;
+  /** `get_preset_base` of the selected printer, the AppConfig key of its flow types. */
+  printerBase?: string;
   process?: string;
   /** Filament preset by slot; unset slots keep the project's. */
   filaments: string[];
@@ -132,6 +136,8 @@ export type CompatibleState =
   | { status: "done"; presets: CompatiblePresets; filamentInfo: ReadonlyMap<string, FilamentInfo> }
   | { status: "error"; error: string };
 
+export type CloseProjectAnswer = "save" | "discard" | "cancel";
+
 export interface AppState {
   theme: Theme;
   engine: "loading" | "ready" | "error";
@@ -147,6 +153,22 @@ export interface AppState {
   /** Last `Field::show_error` message, at the field that raised it. */
   fieldError: { key: string; message: string } | null;
   file: ModelFile | null;
+  /** The project's title/name; the opened file name or the Save As name (`FileHistory`). */
+  projectName: string | null;
+  /** The project's 3MF file stem (`get_project_filename`): null for a new project. */
+  projectFile: string | null;
+  /** ProjectDirtyStateManager's current dirty flag, for the title `*` and Save enablement. */
+  projectDirty: boolean;
+  /** The undo stack differs from its saved position (`isUndoStackModified`). */
+  undoModified: boolean;
+  /** The open `close_with_confirm` prompt and its answer callback. */
+  closeProjectPrompt: ((answer: CloseProjectAnswer, remember: boolean) => void) | null;
+  /** The open Save As name prompt; null cancels. */
+  saveAsPrompt: ((name: string | null) => void) | null;
+  /** Recent project copies (metadata; bytes live in IndexedDB). */
+  recentFiles: { id: number; filename: string; savedAt: number }[];
+  /** Missing recent copy error (`The project is no longer available.`). */
+  recentError: string | null;
   scene: Scene | null;
   /** The editable plater of a loaded 3MF (`Plater` with its `PartPlateList`); STL input has none. */
   plater: PlaterSession | null;
@@ -175,6 +197,8 @@ export interface AppState {
    * (`refreshPlateGrouping`); null without a plate to target.
    */
   plateGrouping: GroupingInput | null;
+  /** Incremented when a plate's grouping is written, to rerun live validation. */
+  plateGroupingRevision: number;
   /** `scene.settings` options decoded for typed fields. */
   typedSettings: TypedSettings | null;
   loadingFile: boolean;
@@ -182,6 +206,8 @@ export interface AppState {
   openingStlSession: boolean;
   loadError?: string;
   saveError?: string;
+  /** Why the last toolpath OBJ export failed. */
+  exportError?: string;
   /** The STL batch awaiting its multi-part answer; every import has its own id and dialog (Plater.cpp:10097-10102). */
   stlImport: { id: number; files: File[] } | null;
   /** The STEP file awaiting its tessellation parameters (`StepMeshDialog`, Plater.cpp:9817-9824). */
@@ -209,6 +235,10 @@ export interface AppState {
   exportNotices?: string[];
   /** The mixed-colour sublayer warning shown by layers_editing (GUI_ObjectList.cpp:3461-3478). */
   mixedSublayerWarning: boolean;
+  /** Latest live `Print::validate` result (`Plater.cpp:11525-11560`). */
+  liveValidation?: LiveValidationState;
+  /** The Filament grouping dialog opened from a placement notice's regroup link. */
+  plateGroupingDialog: GroupingInput | null;
   filamentSelection: FilamentSelection[];
   /** The selected height range item or its Layers root (`itLayer` / `itLayerRoot`). */
   layerRangeSelection: LayerRangeSelection | null;
@@ -226,6 +256,8 @@ export interface AppState {
   plateNameDialog: { plate: number; name: string } | null;
   /** Illegal rename characters warning (`Plater::show_illegal_characters_warning`). */
   renameMessage: string | null;
+  /** The open Object/Part Parameter Table, with its initial object/volume selection. */
+  objectTable: { object?: number; volume?: number } | null;
   importMessage?: string;
   selectedObject: number | null;
   /** World or Object field choice of the Object operations panel, shared with the viewport gizmos. */
@@ -236,9 +268,16 @@ export interface AppState {
   /** Process option edits on top of the project config. */
   overrides: ConfigOverrides;
   processDraft: ConfigOverrides;
+  /** Printer option edits on top of the selected printer preset. */
+  printerDraft: ConfigOverrides;
+  /** Filament option edits keyed by the edited preset name. */
+  filamentDrafts: Record<string, ConfigOverrides>;
+  /** Notice for skipped stored preset documents. */
+  presetLoadNotice: string | null;
   /** The chosen process preset's composed values shown by `ProcessSettings`. */
   processBaseValues: { process: string; values: OptionMap } | null;
-  confirmProcessDiscard: ((discard: boolean) => void) | null;
+  unsavedDialog: UnsavedDialogState | null;
+  noticeDialog: NoticeDialogState | null;
   /** Pending Split to objects Auto Drop question; true is Yes (keep Z), false No/close. */
   splitAutoDropPrompt: ((keepZ: boolean) => void) | null;
   /** A split refusal message (`wxMessageBox` / `warning_catcher`). */
@@ -324,6 +363,14 @@ export const useApp = create<AppState>(() => ({
   mode: storedConfig.mode,
   fieldError: null,
   file: null,
+  projectName: null,
+  projectFile: null,
+  projectDirty: false,
+  undoModified: false,
+  closeProjectPrompt: null,
+  saveAsPrompt: null,
+  recentFiles: [],
+  recentError: null,
   scene: null,
   plater: null,
   currentPlate: 0,
@@ -336,6 +383,8 @@ export const useApp = create<AppState>(() => ({
   optionJump: null,
   plateThumbnails: [],
   plateGrouping: null,
+  plateGroupingRevision: 0,
+  plateGroupingDialog: null,
   typedSettings: null,
   loadingFile: false,
   openingStlSession: false,
@@ -363,10 +412,15 @@ export const useApp = create<AppState>(() => ({
   renameDialog: null,
   plateNameDialog: null,
   renameMessage: null,
+  objectTable: null,
   overrides: {},
   processDraft: {},
+  printerDraft: {},
+  filamentDrafts: {},
+  presetLoadNotice: null,
   processBaseValues: null,
-  confirmProcessDiscard: null,
+  unsavedDialog: null,
+  noticeDialog: null,
   splitAutoDropPrompt: null,
   splitMessage: null,
   primitiveSizePrompt: null,

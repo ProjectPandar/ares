@@ -91,31 +91,9 @@ impl Collection {
             config: PresetConfig::defaults(kind)?,
         }];
         for position in catalog.selectable_positions(kind) {
-            if catalog.missing_parent(position).is_some() {
-                continue;
+            if let Some(record) = loaded_record(catalog, kind, position)? {
+                records.push(record);
             }
-            let system = !catalog.is_user_scope(position);
-            let document = catalog.document(position);
-            let (config, filament_id) = load_config(catalog, kind, position)?;
-            records.push(PresetRecord {
-                name: document.name.clone(),
-                version: version(
-                    document
-                        .fields
-                        .get("version")
-                        .and_then(RawConfigValue::token)
-                        .as_deref()
-                        .unwrap_or("0.0.0.0"),
-                )?,
-                default: false,
-                system,
-                external: false,
-                project_local: false,
-                visible: kind != ProfileKind::Machine || !system,
-                dirty: false,
-                filament_id,
-                config,
-            });
         }
         records[1..].sort_by(|left, right| left.name.cmp(&right.name));
         records[0].visible = !records[1..].iter().any(|record| record.visible);
@@ -134,6 +112,84 @@ impl Collection {
             records: Arc::new(records),
             renamed,
         })
+    }
+
+    #[cfg(test)]
+    pub(super) fn matches(&self, other: &Self) -> bool {
+        self.kind == other.kind
+            && self.renamed == other.renamed
+            && serde_json::to_value(self.records.as_slice()).ok()
+                == serde_json::to_value(other.records.as_slice()).ok()
+    }
+
+    /// One user preset added, replaced or removed without rebuilding the vendor catalog.
+    pub(super) fn apply_catalog_change(
+        &mut self,
+        catalog: &Catalog,
+        kind: ProfileKind,
+        name: &str,
+        removed: bool,
+    ) -> Result<(), SliceError> {
+        if kind != self.kind {
+            return Ok(());
+        }
+        let renamed_names: Vec<(String, String)> = self
+            .renamed
+            .iter()
+            .filter_map(|(old, index)| {
+                self.records
+                    .get(*index)
+                    .map(|record| (old.clone(), record.name.clone()))
+            })
+            .collect();
+        let mut affected = affected_names(&self.records, name);
+        for candidate in catalog_affected(catalog, kind, name) {
+            if !affected.contains(&candidate) {
+                affected.push(candidate);
+            }
+        }
+        if !affected.iter().any(|candidate| candidate == name) {
+            affected.push(name.to_owned());
+        }
+        let records = Arc::make_mut(&mut self.records);
+        for affected_name in affected {
+            let is_removed = affected_name == name && removed;
+            let record = if is_removed {
+                None
+            } else {
+                catalog
+                    .selectable_position(kind, &affected_name)
+                    .map(|position| loaded_record(catalog, kind, position))
+                    .transpose()?
+                    .flatten()
+            };
+            let existing = records
+                .iter()
+                .skip(1)
+                .position(|entry| entry.name == affected_name);
+            match (existing, record) {
+                (Some(index), Some(record)) => records[index + 1] = record,
+                (Some(index), None) => {
+                    records.remove(index + 1);
+                }
+                (None, Some(record)) => {
+                    let at = 1 + records[1..].partition_point(|entry| entry.name < record.name);
+                    records.insert(at, record);
+                }
+                (None, None) => {}
+            }
+        }
+        records[0].visible = !records[1..].iter().any(|record| record.visible);
+        self.renamed = renamed_names
+            .into_iter()
+            .filter_map(|(old, name)| {
+                records
+                    .iter()
+                    .position(|record| record.name == name)
+                    .map(|index| (old, index))
+            })
+            .collect();
+        Ok(())
     }
 
     /// The preset loaded from `project`, and whether its base system preset refreshed the keys `protected`
@@ -387,6 +443,74 @@ impl Collection {
             records,
         })
     }
+}
+
+fn catalog_affected(catalog: &Catalog, kind: ProfileKind, name: &str) -> Vec<String> {
+    catalog
+        .selectable_positions(kind)
+        .into_iter()
+        .filter(|&position| {
+            catalog.chain_positions(position).is_ok_and(|chain| {
+                chain
+                    .iter()
+                    .any(|&member| catalog.document(member).name == name)
+            })
+        })
+        .map(|position| catalog.document(position).name.clone())
+        .collect()
+}
+
+fn affected_names(records: &[PresetRecord], name: &str) -> Vec<String> {
+    let mut affected = vec![name.to_owned()];
+    loop {
+        let before = affected.len();
+        let added: Vec<String> = records
+            .iter()
+            .skip(1)
+            .filter(|record| {
+                !affected.contains(&record.name)
+                    && affected.contains(&record.config.string("inherits"))
+            })
+            .map(|record| record.name.clone())
+            .collect();
+        affected.extend(added);
+        if affected.len() == before {
+            break;
+        }
+    }
+    affected
+}
+
+fn loaded_record(
+    catalog: &Catalog,
+    kind: ProfileKind,
+    position: usize,
+) -> Result<Option<PresetRecord>, SliceError> {
+    if catalog.missing_parent(position).is_some() {
+        return Ok(None);
+    }
+    let document = catalog.document(position);
+    let system = !catalog.is_user_scope(position);
+    let (config, filament_id) = load_config(catalog, kind, position)?;
+    Ok(Some(PresetRecord {
+        name: document.name.clone(),
+        version: version(
+            document
+                .fields
+                .get("version")
+                .and_then(RawConfigValue::token)
+                .as_deref()
+                .unwrap_or("0.0.0.0"),
+        )?,
+        default: false,
+        system,
+        external: false,
+        project_local: false,
+        visible: kind != ProfileKind::Machine || !system,
+        dirty: false,
+        filament_id,
+        config,
+    }))
 }
 
 fn version(value: &str) -> Result<String, SliceError> {

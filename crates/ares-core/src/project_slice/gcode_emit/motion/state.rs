@@ -2,8 +2,10 @@ mod config;
 mod layer;
 pub(in crate::project_slice::gcode_emit) use layer::{LayerBegin, begin_layer};
 mod object_labels;
+mod origin_boundary;
 mod placeholders;
 pub(in crate::project_slice::gcode_emit) use object_labels::*;
+pub(in crate::project_slice::gcode_emit) use origin_boundary::OriginBoundary;
 mod travel;
 pub(in crate::project_slice::gcode_emit) use travel::begin_path_travel;
 
@@ -28,8 +30,6 @@ pub(in crate::project_slice::gcode_emit) struct PendingLift {
     pub(in crate::project_slice::gcode_emit) amount: f64,
 }
 
-use super::shared_reversals::SharedEntityReversals;
-
 #[derive(Default)]
 pub(in crate::project_slice::gcode_emit) struct PathScratch {
     pub(in crate::project_slice::gcode_emit::motion) scaled_points: Vec<(i64, i64)>,
@@ -43,25 +43,6 @@ pub(in crate::project_slice::gcode_emit) struct PathScratch {
         Vec<super::layer::RegionEntities>,
     pub(in crate::project_slice::gcode_emit::motion) overhang: super::overhang::OverhangScratch,
     pub(in crate::project_slice::gcode_emit) containment_cache: super::path::ContainmentCache,
-}
-
-#[derive(Clone)]
-pub(in crate::project_slice::gcode_emit) struct OriginBoundary {
-    pub(in crate::project_slice::gcode_emit) slices: std::rc::Rc<[crate::geometry::ExPolygon]>,
-    pub(in crate::project_slice::gcode_emit) chunk_spacing: f32,
-    pub(in crate::project_slice::gcode_emit) router_spacing: f32,
-    pub(in crate::project_slice::gcode_emit) scale: crate::geometry::CoordinateScale,
-}
-
-impl Default for OriginBoundary {
-    fn default() -> Self {
-        Self {
-            slices: std::rc::Rc::from([]),
-            chunk_spacing: 0.0,
-            router_spacing: 0.0,
-            scale: crate::geometry::CoordinateScale::Normal,
-        }
-    }
 }
 
 #[derive(Default)]
@@ -118,7 +99,12 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
         crate::project_slice::gcode_emit::machine::first_filaments::InitialFilaments,
     pub(in crate::project_slice::gcode_emit) layered_group:
         Option<super::super::tool_ordering::layered_group::LayeredNozzleGroupResult>,
+    pub(in crate::project_slice::gcode_emit) missing_nozzle_group_logged:
+        std::collections::BTreeSet<usize>,
+    pub(in crate::project_slice::gcode_emit) nozzle_group_result_failed: bool,
+    pub(in crate::project_slice::gcode_emit) saved_diagnostics: Vec<crate::SavedProjectDiagnostic>,
     pub(in crate::project_slice::gcode_emit) installed_layer_heads: Option<i32>,
+    pub(in crate::project_slice::gcode_emit) filament_map_layers: bool,
     pub(in crate::project_slice::gcode_emit) offset: (f64, f64),
     /// `GCode::point_to_gcode` (`GCode.cpp:8124-8127`) evaluates
     /// `unscale(point) + m_origin - extruder_offset` strictly left-to-right;
@@ -174,19 +160,6 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) active_layer_print_z: f64,
     pub(in crate::project_slice::gcode_emit) small_area_flow:
         crate::extrusions::SmallAreaInfillFlowCompensation,
-    /// Object-level shared orientation state for chained emission: the port
-    /// of upstream's in-place reversals of the SHARED layer entities
-    /// (`GCode.cpp:6164,6201` over the pointer vector; `ShortestPath.cpp:
-    /// 1040-1052` `out.back()->reverse()`), which later islands/instances
-    /// of the same source object observe. Keyed by
-    /// `(source_object_index, layer)` — never cross-layer, never
-    /// cross-object; deterministic and independent of parallelism.
-    pub(in crate::project_slice::gcode_emit) shared_reversals: SharedEntityReversals,
-    /// Cached `shares_print_toolpaths` representatives per source object
-    /// (`Print.cpp:2240-2251`) — the object whose shared layers later
-    /// identical objects observe.
-    pub(in crate::project_slice::gcode_emit) print_sharing:
-        std::collections::BTreeMap<(usize, usize), (usize, usize)>,
     pub(in crate::project_slice::gcode_emit) small_area_gate: super::super::small_area::Gate,
     /// Active layer id — upstream's `layer->id()`
     /// (`GCode.cpp:5689`, `GCode.hpp:671-676`): raft layers occupy ids

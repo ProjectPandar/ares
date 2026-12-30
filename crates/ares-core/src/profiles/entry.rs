@@ -198,6 +198,28 @@ fn place_profile_source(source: ProjectSource<'_>) -> Result<crate::Project, Sli
     };
     crate::project_slice::load_and_place(&source, profile)
 }
+
+/// Validation-only counterpart of `slice_with_profiles_processed_validated`: same profile
+/// composition and load/apply/validate preparation, no geometry planning.
+pub fn validate_with_profiles_processed<'a>(
+    input: impl AsRef<[u8]>,
+    request: impl ProfileRequest<'a>,
+    mut context: SlicerContext<'_>,
+) -> Result<crate::PlateValidationOutcome, SliceError> {
+    with_profile_source(
+        input.as_ref(),
+        request.request(),
+        request.composition(),
+        |mut source| {
+            source.validate_print = true;
+            source.validate_post_process = source.input.has_embedded_3mf();
+            source.validate_config = false;
+            crate::project_slice::validate_source(source, &mut context)
+                .map(|applied| applied.validation_outcome())
+        },
+    )
+}
+
 pub fn validate_with_profiles<'a>(
     input: impl AsRef<[u8]>,
     request: impl ProfileRequest<'a>,
@@ -338,10 +360,34 @@ pub(crate) fn with_edited_profile_source<T>(
     let (composed, full_fff_config) = match composition {
         Composition::Cli => (catalog.catalog.compose(&selection)?, None),
         Composition::Gui => {
-            let (composed, groups) = super::project_selection::explicit(&catalog, &selection)?;
+            let (composed, groups) =
+                super::project_selection::explicit(&catalog, &selection, overrides.preset_edits())?;
             (composed, Some(groups))
         }
     };
+    let default_bed_type = Some(
+        crate::DefaultBedType(
+            composed
+                .profile
+                .settings()
+                .printer
+                .remaining
+                .default_bed_type
+                .0
+                .clone(),
+        )
+        .resolve(
+            &catalog.catalog.model_id_for_printer_model(
+                &composed
+                    .profile
+                    .settings()
+                    .printer
+                    .remaining
+                    .printer_model
+                    .0,
+            ),
+        ),
+    );
     body(ProjectSource {
         filename,
         loaded: None,
@@ -353,6 +399,8 @@ pub(crate) fn with_edited_profile_source<T>(
             raw: &composed.raw,
             filament_raws: &composed.filament_raws,
             full_fff_config: full_fff_config.as_ref(),
+            default_bed_type,
+            process_sets_bed_type: composed.profile.process_sets_bed_type(),
             load_names: None,
             retained_refresh: None,
             placement,

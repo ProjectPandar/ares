@@ -4,7 +4,7 @@
 //! whether the line was consumed (no motion block produced).
 use super::MotionState;
 use crate::project_slice::gcode_emit::processor::motion_util::{
-    clamp, clamped_word, command_word, is_command, word,
+    clamp, command_word, is_command, strtod_word, word,
 };
 
 impl MotionState {
@@ -21,35 +21,7 @@ impl MotionState {
             return true;
         }
         if is_command(command, "M204") {
-            if self.gcode_flavor == crate::GCodeFlavor::Klipper {
-                self.klipper_m204(code);
-                return true;
-            }
-            if let Some(value) = word(code, 'S') {
-                self.acceleration = clamp(value, self.max_print_acceleration);
-                self.travel_acceleration = clamp(value, self.max_travel_acceleration);
-                self.retract_acceleration = clamped_word(
-                    code,
-                    'T',
-                    self.retract_acceleration,
-                    self.max_retract_acceleration,
-                );
-            } else {
-                self.acceleration =
-                    clamped_word(code, 'P', self.acceleration, self.max_print_acceleration);
-                self.retract_acceleration = clamped_word(
-                    code,
-                    'R',
-                    self.retract_acceleration,
-                    self.max_retract_acceleration,
-                );
-                self.travel_acceleration = clamped_word(
-                    code,
-                    'T',
-                    self.travel_acceleration,
-                    self.max_travel_acceleration,
-                );
-            }
+            self.m204(code);
             return true;
         }
         if is_command(command, "M205") {
@@ -67,7 +39,7 @@ impl MotionState {
                 (&mut self.min_travel_rate, 'T'),
                 (&mut self.junction_deviation, 'J'),
             ] {
-                *limit = word(code, letter).unwrap_or(*limit);
+                *limit = strtod_word(code, letter).unwrap_or(*limit);
             }
             return true;
         }
@@ -77,8 +49,10 @@ impl MotionState {
             // feedrate. Upstream's parser reads a BARE `S` word as 0
             // (empirically verified: BBL start gcode `M221 S;` zeroes the
             // factor for the rest of the stream).
-            if code.contains('S') && !code.contains('T') {
-                self.extrude_factor = word(code, 'S').unwrap_or(0.0) * 0.01;
+            if let Some(value) = strtod_word(code, 'S')
+                && strtod_word(code, 'T').is_none()
+            {
+                self.extrude_factor = value * 0.01;
             }
             return true;
         }
@@ -96,5 +70,29 @@ impl MotionState {
             return true;
         }
         false
+    }
+
+    fn m204(&mut self, code: &str) {
+        if self.gcode_flavor == crate::GCodeFlavor::Klipper {
+            self.klipper_m204(code);
+            return;
+        }
+        if let Some(value) = strtod_word(code, 'S') {
+            self.acceleration = clamp(value, self.max_print_acceleration);
+            self.travel_acceleration = clamp(value, self.max_travel_acceleration);
+            if let Some(value) = strtod_word(code, 'T') {
+                self.retract_acceleration = clamp(value, self.max_retract_acceleration);
+            }
+        } else {
+            if let Some(value) = strtod_word(code, 'P') {
+                self.acceleration = clamp(value, self.max_print_acceleration);
+            }
+            if let Some(value) = strtod_word(code, 'R') {
+                self.retract_acceleration = clamp(value, self.max_retract_acceleration);
+            }
+            if let Some(value) = strtod_word(code, 'T') {
+                self.travel_acceleration = clamp(value, self.max_travel_acceleration);
+            }
+        }
     }
 }

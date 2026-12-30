@@ -5,6 +5,10 @@ use serde::Serialize;
 
 use crate::{Project, SliceError};
 
+pub(crate) use super::domain::model_file::{
+    center_raw_volumes, measure_too_large, merge_multipart, prepare_raw, scale_object_mesh,
+};
+
 /// File formats handled by the named model boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -14,6 +18,8 @@ pub enum ModelFileFormat {
     Obj,
     Amf,
     Drc,
+    ThreeMf,
+    Step,
 }
 
 impl ModelFileFormat {
@@ -42,6 +48,8 @@ impl ModelFileFormat {
             Self::Obj => "obj",
             Self::Amf => "amf",
             Self::Drc => "drc",
+            Self::ThreeMf => "3mf",
+            Self::Step => "step",
         }
     }
 }
@@ -76,6 +84,19 @@ pub enum ModelUnitScale {
 pub struct ModelFileDecisions {
     pub unit_scale: Option<ModelUnitScale>,
     pub merge_multipart: bool,
+}
+
+/// One `Object too large` answer: the instance's XY size against the current
+/// build volume minus 2 mm (`Plater.cpp:10341,10377-10403`). `scale_mesh` is
+/// the `max_ratio > 10000` one-button branch, which always scales the mesh;
+/// otherwise the caller's yes/no answer scales the instance.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelTooLarge {
+    pub object: usize,
+    pub instance: usize,
+    pub ratio: f64,
+    pub scale_mesh: bool,
 }
 
 /// Typed facts reported by [`read_model_file`]; no window text lives in core.
@@ -131,46 +152,4 @@ pub fn finish_model_file(
 /// STL keeps its existing byte route in the browser profile path).
 pub fn uses_model_file(filename: &str) -> bool {
     ModelFileFormat::from_filename(filename).is_some_and(|format| format != ModelFileFormat::Stl)
-}
-
-/// Finishes several already-read model files together (`Plater::add_file`
-/// multi-file path): each file keeps its own unit/multipart decisions, then
-/// the combined model is optionally merged to one multipart object and
-/// centered/grounded/instanced like one file.
-pub(crate) fn finish_model_files(
-    files: Vec<(LoadedModelFile, ModelFileDecisions)>,
-    merge_files: bool,
-    preferred_orientation_deg: f64,
-) -> Result<Project, SliceError> {
-    let mut objects = Vec::new();
-    for (loaded, decisions) in files {
-        let info = loaded.info.clone();
-        let project = super::domain::model_file::prepare_raw(
-            loaded.project,
-            &info,
-            decisions,
-            preferred_orientation_deg,
-        );
-        objects.extend(project.into_objects());
-    }
-    let mut project = Project::from_stl_objects("combined", objects);
-    if merge_files {
-        super::domain::model_file::merge_multipart(&mut project);
-    }
-    let info = ModelFileInfo {
-        format: ModelFileFormat::Stl,
-        object_names: Vec::new(),
-        use_inches: false,
-        zero_volume_removed: 0,
-        unit_hint: None,
-        multipart: false,
-        colors_dropped: false,
-        must_not_center: false,
-    };
-    finish_model_file(
-        LoadedModelFile { project, info },
-        ModelFileDecisions::default(),
-        0.0,
-        [0.0, 0.0],
-    )
 }

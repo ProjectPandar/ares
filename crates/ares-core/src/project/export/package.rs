@@ -86,7 +86,7 @@ pub(super) fn plate_options(metadata: &[crate::project::model_settings::Metadata
 /// (the lookup `saved_presets.rs` uses for the unsliced route) with
 /// the project values as fallbacks.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct EffectivePlate {
+pub(crate) struct EffectivePlate {
     pub(super) plate_id: u32,
     pub(super) name: String,
     pub(super) locked: bool,

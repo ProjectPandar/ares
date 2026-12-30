@@ -13,6 +13,8 @@ pub struct LoadedPresetSources {
     catalog: Catalog,
     bindings: Vec<(usize, SourceIdentity)>,
     loaded: Vec<SourceRecord>,
+    model_ids: std::collections::BTreeMap<String, String>,
+    data_bundle: Option<Box<LoadedPresetSources>>,
 }
 
 #[derive(Clone)]
@@ -23,11 +25,47 @@ pub(super) struct SourceRecord {
 }
 
 impl LoadedPresetSources {
+    /// The data-folder printer preset with this name, resolved like
+    /// `PresetBundle::printers.find_preset2(name, true)` (`Preset.cpp:1147`).
+    pub(crate) fn printer_preset(&self, name: &str) -> Option<ProjectSettingsRaw> {
+        let bundle = self.data_bundle.as_deref()?;
+        if let Some(source) = bundle.loaded.iter().find(|source| {
+            source.record.kind == ProfileKind::Machine && source.record.document.name == name
+        }) {
+            let mut raw = ProjectSettingsRaw::default();
+            raw.extend(source.record.document.fields.clone());
+            return Some(raw);
+        }
+        let position = bundle.catalog.records.iter().position(|record| {
+            record.kind == ProfileKind::Machine && record.document.name == name
+        })?;
+        let document = resolved::binding_document(&bundle.catalog, position).ok()?;
+        let mut raw = ProjectSettingsRaw::default();
+        raw.extend(document.fields);
+        Some(raw)
+    }
+
+    fn own_model_id(&self, printer_model: &str) -> String {
+        self.model_ids
+            .get(printer_model)
+            .cloned()
+            .unwrap_or_else(|| self.catalog.model_id_for_printer_model(printer_model))
+    }
+
+    /// `Preset::get_current_printer_type` (`Preset.cpp:1030-1043`): the
+    /// `model_id` of a vendor model loaded from the data-folder bundle.
+    pub(crate) fn model_id_for_printer_model(&self, printer_model: &str) -> String {
+        self.data_bundle
+            .as_deref()
+            .map_or_else(String::new, |bundle| bundle.own_model_id(printer_model))
+    }
     pub fn new() -> Self {
         Self {
             catalog: Catalog::empty(),
             bindings: Vec::new(),
             loaded: Vec::new(),
+            model_ids: std::collections::BTreeMap::new(),
+            data_bundle: None,
         }
     }
 
@@ -56,7 +94,25 @@ impl LoadedPresetSources {
     /// `OrcaSlicer.cpp:2084-2135`: absorb resolved user records from an isolated
     /// `--datadir` bundle without merging its vendor catalog into the system resolver.
     pub fn extend_loaded(&mut self, other: Self) {
-        self.loaded.extend(other.loaded);
+        self.loaded.extend(other.loaded.clone());
+        self.data_bundle = Some(Box::new(other));
+    }
+
+    pub(crate) fn has_data_bundle(&self) -> bool {
+        self.data_bundle.is_some()
+    }
+
+    pub(crate) fn builtin_model_id_for_printer_model(&self, printer_model: &str) -> String {
+        self.catalog.model_id_for_printer_model(printer_model)
+    }
+
+    /// Data-folder vendor model ids without loading every preset file.
+    pub fn set_bundle_model_ids(&mut self, model_ids: impl IntoIterator<Item = (String, String)>) {
+        let mut bundle = LoadedPresetSources::new();
+        for (name, model_id) in model_ids {
+            bundle.model_ids.entry(name).or_insert(model_id);
+        }
+        self.data_bundle = Some(Box::new(bundle));
     }
 
     /// Manifest entries bind by their manifest locator, not external preset names.
@@ -138,7 +194,21 @@ impl LoadedPresetSources {
                 bindings.push((kind, document.name.clone(), identity.clone()));
             }
         }
+        let models: Vec<_> = vendor
+            .index
+            .machine_model_list
+            .iter()
+            .filter_map(|entry| {
+                vendor
+                    .files
+                    .get(&entry.sub_path)
+                    .and_then(|document| super::vendor_models::printer_model(entry, document))
+            })
+            .collect();
         self.catalog.push_vendor(vendor)?;
+        for model in models {
+            self.model_ids.insert(model.name, model.model_id);
+        }
         for (kind, name, identity) in bindings {
             let position = self.catalog.index[&(scope, kind, name)];
             self.bindings.push((position, identity));
@@ -201,24 +271,39 @@ pub(super) fn keeps_default_thumbnails(
             .any(|layer| layer.fields.contains_key("thumbnails"))
 }
 
-fn resolved_fields(
+pub(in crate::profiles) fn resolved_fields(
     catalog: &Catalog,
     position: usize,
     kind: ProfileKind,
 ) -> Result<ProjectSettingsRaw, SliceError> {
+    let layers = catalog.resolved_layers_with_scope(position)?;
     let mut raw = ProjectSettingsRaw::default();
     raw.extend(super::super::project_refresh::default_preset_fields(kind)?);
-    for layer in catalog.resolved_layers(position)? {
+    for (scope, layer) in layers {
+        let inherited_user = scope == Scope::User
+            && layer
+                .inherits
+                .as_deref()
+                .is_some_and(|parent| !parent.is_empty());
         let mut authored = ProjectSettingsRaw::default();
         authored.extend(layer.fields.clone());
         authored.handle_legacy();
+        authored
+            .normalize_authored_preset_vectors()
+            .map_err(SliceError::InvalidInput)?;
+        if inherited_user {
+            super::super::preset_merge::merge_inherited_preset(&mut raw, &authored, kind)?;
+            super::super::preset_normalization::normalize(&mut raw, kind)?;
+            continue;
+        }
         super::super::preset_normalization::replace_nil_from_defaults(&mut authored, &raw)?;
         raw.extend_raw(&authored);
         super::super::preset_normalization::extend_default_config_length(&mut raw)?;
+        if kind == ProfileKind::Machine && layer.instantiation.as_deref() != Some("false") {
+            super::super::preset_normalization::normalize_machine(&mut raw)?;
+        }
     }
-    if kind == ProfileKind::Machine {
-        super::super::preset_normalization::normalize_machine(&mut raw)?;
-    }
+    super::super::preset_normalization::normalize(&mut raw, kind)?;
     let default_keys = super::super::project_refresh::default_preset_fields_ref(kind)?;
     let invalid: Vec<String> = raw
         .entries()

@@ -4,6 +4,7 @@ import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { strFromU8, unzipSync } from "fflate";
 import { oraclePath } from "./oracleEnv";
+import { windowNozzleTypes } from "./orcaGcode";
 import { nativeConfigDef } from "./settingsOracle";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -28,7 +29,10 @@ export interface NativeSelection {
   filament: NativeCollection;
   filament_presets: string[];
   project_config: Record<string, { serialized: string }>;
-  /** The project config the plater slices and saves: full_fff_config(false) as save_to_json writes it. */
+  /**
+   * The project config the plater slices and saves: full_fff_config(false) as save_to_json writes it, with the
+   * nozzle volume types of the window.
+   */
   full_fff_config: string;
 }
 
@@ -117,7 +121,9 @@ export function nativeSelection(
   if (steps.filament_slot_edits && replay.filament_slot_edits_applied !== steps.filament_slot_edits.length) {
     throw new Error("The OrcaSlicer preset-select probe did not apply the requested filament slot edits");
   }
-  return replay.result;
+  const config = JSON.parse(replay.result.full_fff_config);
+  config.nozzle_volume_type = windowNozzleTypes(config.nozzle_diameter, config.nozzle_volume_type);
+  return { ...replay.result, full_fff_config: JSON.stringify(config) };
 }
 
 /**

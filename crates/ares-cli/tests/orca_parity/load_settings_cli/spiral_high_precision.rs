@@ -11,6 +11,7 @@ fn loaded_spiral_high_precision_gcode_matches_native() {
         "tests/parity/seam-paint-spiral/k1-plain.3mf",
         &[("high_precision_gcode", json!("1"))],
         &process,
-        &["G1 Z0.8000 X110.225 Y107.8456 E0.031460"],
+        // 2.5.5 GCodeWriter.cpp:1120 emits four-decimal XYZ for high-precision travel.
+        &["G1 Z0.6448 X110.225 Y91.225 E0.126018"],
     );
 }

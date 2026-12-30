@@ -13,7 +13,7 @@ mod assembly;
 mod compose;
 mod source;
 pub use assembly::{export_assembly_3mf, export_assembly_stls, slice_assembly};
-pub(crate) use compose::{compose_project_for_model, compose_project_for_model_with_preparation};
+pub(crate) use compose::{compose_export_project_with_preparation, compose_project_for_model};
 pub(crate) use source::with_load_settings_source;
 
 /// Model identity and preset files supplied by the native
@@ -76,7 +76,7 @@ pub fn export_stl_settings(
             let (model, _) = crate::CliModel::amf(input, filename)?;
             let project = crate::Project::from_cli_models(vec![model]);
             with_load_settings_source(
-                (ProjectInput::Model(&project), &[], None),
+                (ProjectInput::Model(&project, 1), &[], None),
                 request,
                 None,
                 false,
@@ -103,14 +103,14 @@ pub fn export_cli_stl_settings(
     filename: &str,
     presets: LoadSettingsRequest<'_>,
     (placement, orient, arrange, fit_tower): (Placement, bool, (bool, Option<bool>), bool),
-    transforms: &[crate::CliSavedProjectTransform],
+    (transforms, uptodate): (&[crate::CliSavedProjectTransform], bool),
 ) -> Result<Vec<u8>, SliceError> {
     let has_presets = !presets.settings.is_empty() || !presets.filaments.is_empty();
     let request = LoadSettingsSliceRequest {
         filename,
         catalog_json: None,
         loaded_sources: presets.loaded_sources,
-        uptodate: false,
+        uptodate,
         settings: presets.settings,
         filaments: presets.filaments,
         plate: None,
@@ -121,13 +121,19 @@ pub fn export_cli_stl_settings(
     };
     let project = crate::Project::from_cli_models(models);
     with_load_settings_source(
-        (ProjectInput::Model(&project), &[], None),
+        (ProjectInput::Model(&project, 1), &[], None),
         request,
         None,
         false,
         |mut source| {
             source.transforms = transforms.to_vec();
-            compose::export_cli_stl_settings_project(&source, has_presets, arrange, fit_tower)
+            compose::export_cli_stl_settings_project(
+                &source,
+                has_presets,
+                arrange,
+                fit_tower,
+                uptodate,
+            )
         },
     )
 }

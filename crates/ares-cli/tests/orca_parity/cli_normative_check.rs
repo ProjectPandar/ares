@@ -6,11 +6,11 @@ mod export_routes;
 #[path = "cli_normative_check/input_order.rs"]
 mod input_order;
 
+use crate::runner::native_command::Command;
 use std::{
     fs,
     io::{Cursor, Write},
     path::Path,
-    process::Command,
 };
 
 use crate::{

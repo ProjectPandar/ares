@@ -66,7 +66,7 @@ function collectSources(options: PlatePictureSource): VolumeSource[] {
         box: base.boundingBox!.clone().applyMatrix4(matrix),
         objectId,
         instanceId: instance.id[1],
-        identifyId: instance.runtimeIdentifyId ?? instance.identifyId ?? 0,
+        identifyId: instance.identifyId ?? 0,
         filament: Number(child.userData.filament ?? 1) || 1,
         base,
         painted: painted.geometry(child),

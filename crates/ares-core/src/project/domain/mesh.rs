@@ -23,13 +23,15 @@ pub struct ProjectMesh {
 
 impl ProjectVolume {
     pub(crate) fn on_bed_transform(&self) -> Transform3d {
-        let min_z = self
-            .mesh
-            .vertices()
-            .iter()
-            .map(|vertex| vertex.z)
-            .fold(f64::INFINITY, f64::min);
-        let ground_z = -(min_z + self.transform.to_column_major()[14]);
+        let [a, b, c, shift] = self.transform.as_matrix()[2];
+        let mut min_z = f64::MAX;
+        for vertex in self.mesh.vertices() {
+            let z = a * vertex.x + b * vertex.y + c * vertex.z;
+            if z < min_z {
+                min_z = z;
+            }
+        }
+        let ground_z = -(min_z + shift);
         Transform3d::IDENTITY.pretranslated(Point3d::new(0., 0., ground_z))
     }
 }
@@ -282,6 +284,13 @@ impl ProjectMesh {
 
     pub fn triangles(&self) -> &[[u32; 3]] {
         &self.geometry.triangles
+    }
+    /// `ModelVolume::is_splittable` (`Model.cpp:2703-2710`), cached on the shared geometry.
+    pub fn is_splittable(&self) -> bool {
+        self.geometry.is_splittable()
+    }
+    pub(crate) fn local_bounds(&self) -> Option<([f64; 3], [f64; 3])> {
+        self.geometry.local_bounds()
     }
     pub(crate) fn repair_statistics(&self) -> &MeshStatistics {
         self.geometry.repair_statistics()

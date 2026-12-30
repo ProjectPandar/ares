@@ -96,8 +96,6 @@ impl<'a> MoveRecorder<'a> {
             },
             custom_gcode_per_print_z: Vec::new(),
             last_default_color: 0,
-            color_change_volume: 0.0,
-            color_change_volumes: Vec::new(),
             pending_option: None,
             options_z: if mode == RecordMode::StatsOnly {
                 Corrector::empty()

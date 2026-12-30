@@ -1,36 +1,38 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { importFile, importPathFiles, openThreeMf, slicePlate } from "../state/actions";
-import { exportSlicedFile } from "../state/exports";
+import { importFile, importPathFiles, openThreeMf } from "../state/actions";
+import { attachShortcutDispatcher } from "../shortcuts/dispatcher";
+import { registerShortcutHost } from "../shortcuts/host";
+import { isProjectUpToDate } from "../state/projectDirty";
+import { withUnsavedProjectConfirm } from "../state/projectClose";
+import { refreshRecentFiles } from "../state/recentFiles";
 import { extractDroppedPathFiles } from "./dropEntries";
 import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
 import { Sidebar } from "../sidebar/Sidebar";
+import { PlateGroupingDialog } from "../sidebar/PlateGroupingDialog";
 import { DevicesPage } from "../devices/DevicesPage";
-import { deselectAll } from "../state/selection";
 import { useApp } from "../state/store";
 import { usePlacedScene } from "../viewport/usePlacedScene";
 import { AboutDialog } from "./AboutDialog";
-import { cmdDown, isShortcut, preferencesChord } from "./keys";
-import { LoadWarning } from "./LoadWarning";
 import { FixModelNotices } from "./FixModelNotices";
 import { ObjectInfoNotice } from "./ObjectInfoNotice";
 import { SimplifyNotices } from "./SimplifyNotices";
-import { TowerNotices } from "./TowerNotices";
 import { ToolErrorNotice } from "./ToolErrorNotice";
 import { MultipartDialog } from "./MultipartDialog";
 import { ModelFilePromptDialog } from "./ModelFilePromptDialog";
 import { CloudSignInDialog, PrintHostSendDialog } from "./PrintHostDialogs";
-import { DiscardProcessDialog } from "./DiscardProcessDialog";
+import { NoticeDialog } from "./NoticeDialog";
+import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
 import { PreferencesDialog } from "./PreferencesDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
-import { SliceConflictNotice } from "./SliceConflictNotice";
 import { ExportNotice } from "./ExportNotice";
-import { SliceCheckNotice } from "./SliceCheckNotice";
+import { NotificationHost } from "./NotificationHost";
+import { PresetLoadNotice } from "./PresetLoadNotice";
 import { SpiralVaseDialog } from "./SpiralVaseDialog";
 import { MixedSublayerDialog } from "./MixedSublayerDialog";
-import { SliceWarnings } from "./SliceWarnings";
+import { ObjectTableDialog } from "./ObjectTableDialog";
 import { StatusBar } from "./StatusBar";
 import { SplitAutoDropDialog } from "./SplitAutoDropDialog";
 import { SplitMessageDialog } from "./SplitMessageDialog";
@@ -40,6 +42,7 @@ import { PrimitiveSizeDialog } from "./PrimitiveSizeDialog";
 import { ModelFileQuestionDialog } from "./ModelFileQuestionDialog";
 import { RenameDialog } from "./RenameDialog";
 import { PlateNameDialog } from "./PlateNameDialog";
+import { CloseProjectDialog, SaveProjectAsDialog } from "./ProjectDialogs";
 import { ThreeMfImportDialog } from "./ThreeMfImportDialog";
 import { TabBar, TitleBar } from "./TopBar";
 
@@ -58,10 +61,14 @@ export function Shell() {
   const primitiveMessage = useApp((state) => state.primitiveMessage);
   const partMessage = useApp((state) => state.partMessage);
   const renameMessage = useApp((state) => state.renameMessage);
+  const recentError = useApp((state) => state.recentError);
+  const plateGroupingDialog = useApp((state) => state.plateGroupingDialog);
   const [dragging, setDragging] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [shortcutsPage, setShortcutsPage] = useState<import("../shortcuts/registry").ShortcutContext | undefined>();
   const [aboutOpen, setAboutOpen] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const [preferencesTab, setPreferencesTab] = useState<"general" | "control" | "graphics">("general");
   const [cloudDialog, setCloudDialog] = useState<"sign-in" | "sign-in-to-send" | "send" | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const projectInput = useRef<HTMLInputElement>(null);
@@ -81,59 +88,61 @@ export function Shell() {
   useEffect(() => {
     if (!preview && useApp.getState().allPlatesStats) useApp.setState({ allPlatesStats: false });
   }, [preview]);
+
+  useEffect(() => {
+    void refreshRecentFiles();
+  }, []);
+
+  // Only the browser's own beforeunload question, and only while the project is dirty.
+  useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (isProjectUpToDate()) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
   // GUI_App::request_user_logout drops the Device tab (MainFrame::show_device(false)): leave it first.
   useEffect(() => {
     if (!signedIn && pathname === "/devices") void router.navigate({ to: "/prepare" });
   }, [signedIn, pathname, router]);
 
-  // MainFrame key handler (Ctrl+O/I/R/G) and plater keys: ? list, Esc deselect, Tab switches tabs.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (cmdDown(event) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "f") {
-        event.preventDefault();
-        if (pathname !== "/preview" && pathname !== "/devices")
-          window.dispatchEvent(new Event("ares:open-settings-search"));
-        return;
-      }
-      if (!isShortcut(event) || event.altKey) return;
-      const { engine: status, loadingFile, scene, slice } = useApp.getState();
-      if (preferencesChord(event)) {
-        event.preventDefault();
-        setPreferencesOpen(true);
-        return;
-      }
-      if (cmdDown(event)) {
-        const key = event.key.toLowerCase();
-        if (event.shiftKey || !["o", "i", "r", "g"].includes(key)) return;
-        event.preventDefault();
-        if (key === "o" && status === "ready" && !loadingFile && slice.status !== "slicing")
-          projectInput.current!.click();
-        else if (key === "i" && status === "ready" && !loadingFile) importInput.current!.click();
-        else if (key === "r" && status === "ready" && scene) {
-          void slicePlate();
-          void router.navigate({ to: "/preview" });
-        } else if (key === "g") void exportSlicedFile(false);
-      } else if (event.key === "?") setShortcutsOpen(true);
-      else if (event.key === "Escape") deselectAll();
-      // GLCanvas3D::on_key: plain Tab on the canvas, i.e. while no control has focus.
-      else if (event.key === "Tab" && !event.shiftKey && event.target === document.body) {
-        event.preventDefault();
-        void router.navigate({ to: router.state.location.pathname === "/preview" ? "/prepare" : "/preview" });
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [router, pathname]);
+  useEffect(
+    () =>
+      registerShortcutHost({
+        openPreferences: () => {
+          setPreferencesTab("general");
+          setPreferencesOpen(true);
+        },
+        openShortcuts: (page) => {
+          setShortcutsPage(page);
+          setShortcutsOpen(true);
+        },
+        openProjectDialog: () => projectInput.current?.click(),
+        openImportDialog: () => importInput.current?.click(),
+        sendToPrinter: () => setCloudDialog(useApp.getState().cloud ? "send" : "sign-in-to-send"),
+        navigate: (target) => void router.navigate({ to: target }),
+      }),
+    [router],
+  );
+  useEffect(() => attachShortcutDispatcher(), []);
 
   return (
     <div className="shell">
       <TitleBar
         importInput={importInput}
         projectInput={projectInput}
-        onShortcuts={() => setShortcutsOpen(true)}
+        onShortcuts={() => {
+          setShortcutsPage(undefined);
+          setShortcutsOpen(true);
+        }}
         onAbout={() => setAboutOpen(true)}
         onSignIn={() => setCloudDialog("sign-in")}
-        onPreferences={() => setPreferencesOpen(true)}
+        onPreferences={() => {
+          setPreferencesTab("general");
+          setPreferencesOpen(true);
+        }}
       />
       <TabBar onPrint={() => setCloudDialog(useApp.getState().cloud ? "send" : "sign-in-to-send")} />
       <main
@@ -163,24 +172,22 @@ export function Shell() {
           <PreviewPage shown={preview} placed={placed} />
         </div>
         {pathname === "/devices" && <DevicesPage />}
-        <div className="notifications">
+        <NotificationHost>
           <ToolErrorNotice />
-          <LoadWarning />
           <ObjectInfoNotice />
           <FixModelNotices />
-          <TowerNotices />
           <SimplifyNotices />
-          <SliceWarnings />
-          <SliceConflictNotice />
-          <SliceCheckNotice />
           <ExportNotice />
-        </div>
+          <PresetLoadNotice />
+        </NotificationHost>
         {dragging && (
           <div className="drop-overlay" data-testid="drop-overlay">
             Drop a 3MF project or model file to import
           </div>
         )}
       </main>
+      <CloseProjectDialog />
+      <SaveProjectAsDialog />
       {pendingImportFile && (
         <ThreeMfImportDialog
           filename={pendingImportFile.name}
@@ -188,7 +195,8 @@ export function Shell() {
           onPick={(strategy) => {
             useApp.setState({ pendingImportFile: null });
             void router.navigate({ to: "/prepare" });
-            void importFile(pendingImportFile, strategy);
+            if (strategy === 30) void withUnsavedProjectConfirm(() => importFile(pendingImportFile, strategy));
+            else void importFile(pendingImportFile, strategy);
           }}
         />
       )}
@@ -211,12 +219,30 @@ export function Shell() {
           }
         />
       )}
-      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-      {preferencesOpen && <PreferencesDialog onClose={() => setPreferencesOpen(false)} />}
+      {shortcutsOpen && (
+        <ShortcutsDialog
+          onClose={() => setShortcutsOpen(false)}
+          initialPage={shortcutsPage}
+          onPreferences={(tab) => {
+            setShortcutsOpen(false);
+            setPreferencesTab(tab);
+            setPreferencesOpen(true);
+          }}
+        />
+      )}
+      {preferencesOpen && <PreferencesDialog initialTab={preferencesTab} onClose={() => setPreferencesOpen(false)} />}
       <EngineCrashDialog />
-      <DiscardProcessDialog />
+      <UnsavedChangesDialog />
+      <NoticeDialog />
       <SpiralVaseDialog />
       <MixedSublayerDialog />
+      <ObjectTableDialog />
+      {plateGroupingDialog && (
+        <PlateGroupingDialog
+          input={plateGroupingDialog}
+          onClose={() => useApp.setState({ plateGroupingDialog: null })}
+        />
+      )}
       <SplitAutoDropDialog />
       <SplitMessageDialog />
       <PrimitiveSizeDialog />
@@ -234,6 +260,7 @@ export function Shell() {
       <RenameDialog />
       <PlateNameDialog />
       <MessageDialog label="Error" message={renameMessage} onClose={() => useApp.setState({ renameMessage: null })} />
+      <MessageDialog label="Error" message={recentError} onClose={() => useApp.setState({ recentError: null })} />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
       {(cloudDialog === "sign-in" || cloudDialog === "sign-in-to-send") && (
         <CloudSignInDialog

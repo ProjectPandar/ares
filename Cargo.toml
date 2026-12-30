@@ -9,7 +9,7 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "0.1.117"
+version = "0.1.118"
 rust-version = "1.99.0"
 
 [workspace.dependencies]
@@ -63,6 +63,10 @@ lto = "thin"
 codegen-units = 16
 opt-level = 3
 strip = "symbols"
+
+[profile.wasm-release]
+inherits = "release"
+codegen-units = 1
 
 [patch.crates-io]
 boostvoronoi = { path = "vendor/boostvoronoi" }

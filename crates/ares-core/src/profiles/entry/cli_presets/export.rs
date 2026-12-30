@@ -7,7 +7,7 @@ use super::{
 };
 use crate::options::flush_matrix::PreparationContext;
 
-type BedReduction = ([i32; 3], [i32; 3]);
+type SettingsExport = (Vec<u8>, Vec<crate::SavedProjectDiagnostic>);
 
 impl CliPresetProject {
     /// Compose the already-loaded project with the installed system presets
@@ -115,7 +115,7 @@ impl CliPresetProject {
         refresh: Option<&NativeRefreshPresets>,
         catalog: Option<&PresetCatalogHandle>,
         (uptodate, skip_modified_gcodes): (bool, bool),
-    ) -> Result<(Vec<u8>, Option<BedReduction>), SliceError> {
+    ) -> Result<SettingsExport, SliceError> {
         let Self {
             input,
             loaded,
@@ -149,7 +149,8 @@ impl CliPresetProject {
             overrides,
             project.cli_filament_count(),
         )?;
-        Ok((json, project.take_pending_bed_reduction()))
+        let events = project.take_saved_project_load_events();
+        Ok((json, events))
     }
 
     /// Recompose and validate a loaded 3MF with the CLI preset request.
@@ -225,6 +226,8 @@ impl CliPresetProject {
             load_names: Some(&names),
             retained_refresh,
             full_fff_config: None,
+            default_bed_type: names.machine_default_bed_type,
+            process_sets_bed_type: composed.profile.process_sets_bed_type(),
         };
         let (project, preparation) = Project::from_3mf_with_profiles(
             (input.as_slice(), "", loaded),
@@ -243,7 +246,7 @@ impl CliPresetProject {
         enable_timelapse: bool,
         retained: (Option<&NativeRefreshPresets>, Option<&PresetCatalogHandle>),
         flags: (bool, bool),
-    ) -> Result<(Vec<u8>, Option<BedReduction>), SliceError> {
+    ) -> Result<SettingsExport, SliceError> {
         let (mut project, preparation, arrange) = self.project_and_preparation_with_load_settings(
             (request, overrides),
             enable_timelapse,
@@ -265,7 +268,8 @@ impl CliPresetProject {
             overrides,
             project.cli_filament_count(),
         )?;
-        Ok((json, project.take_pending_bed_reduction()))
+        let events = project.take_saved_project_load_events();
+        Ok((json, events))
     }
 
     /// Capture the placed model and the same print as the loose G-code

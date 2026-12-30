@@ -3,6 +3,8 @@ mod export_parent;
 mod preset;
 mod refresh;
 mod reports;
+mod saved;
+mod startup;
 mod vendor;
 
 use reports::LoadingReports;
@@ -30,11 +32,62 @@ pub(crate) struct DiagnosticLog {
     #[arg(skip)]
     bed_reduction_logged: bool,
     #[arg(skip)]
+    saved_load_bed_reduced: bool,
+    #[arg(skip)]
+    load_slicedata_shrink_logged: bool,
+    #[arg(skip)]
     embedded_settings_parse_error_logged: bool,
     #[arg(skip)]
     startup_version_logged: bool,
     #[arg(skip)]
     loading_reports: LoadingReports,
+}
+
+/// Records G-code processor diagnostics until the route's log is available.
+pub(crate) struct GcodeRecorder {
+    directory: Option<std::path::PathBuf>,
+    events: std::cell::RefCell<Vec<RecordedGCode>>,
+}
+
+enum RecordedGCode {
+    InvalidTool(String),
+    HybridNozzle,
+}
+
+impl GcodeRecorder {
+    pub(crate) fn new(directory: Option<std::path::PathBuf>) -> Self {
+        Self {
+            directory,
+            events: Default::default(),
+        }
+    }
+
+    pub(crate) fn callback(&self) -> impl Fn(ares_core::GCodeDiagnostic<'_>) + '_ {
+        move |event| {
+            let event = match event {
+                ares_core::GCodeDiagnostic::InvalidTool(command) => {
+                    RecordedGCode::InvalidTool(command.to_owned())
+                }
+                ares_core::GCodeDiagnostic::HybridNozzle => RecordedGCode::HybridNozzle,
+            };
+            self.events.borrow_mut().push(event);
+        }
+    }
+
+    pub(crate) fn flush(&self, log: &mut DiagnosticLog) {
+        for event in self.events.borrow_mut().drain(..) {
+            match event {
+                RecordedGCode::InvalidTool(command) => log.gcode_diagnostic(
+                    self.directory.as_deref(),
+                    ares_core::GCodeDiagnostic::InvalidTool(&command),
+                ),
+                RecordedGCode::HybridNozzle => log.gcode_diagnostic(
+                    self.directory.as_deref(),
+                    ares_core::GCodeDiagnostic::HybridNozzle,
+                ),
+            }
+        }
+    }
 }
 
 impl DiagnosticLog {
@@ -44,6 +97,8 @@ impl DiagnosticLog {
             logfile: None,
             file: RefCell::new(None),
             bed_reduction_logged: false,
+            saved_load_bed_reduced: false,
+            load_slicedata_shrink_logged: false,
             embedded_settings_parse_error_logged: false,
             startup_version_logged: false,
             loading_reports: LoadingReports::Nothing,
@@ -55,22 +110,6 @@ impl DiagnosticLog {
             debug: 1,
             ..Self::silent()
         }
-    }
-
-    pub(crate) fn debug_level(&self) -> i32 {
-        self.debug
-    }
-
-    pub(crate) fn startup_version(&mut self) {
-        if self.startup_version_logged {
-            return;
-        }
-        self.startup_version_logged = true;
-        // OrcaSlicer.cpp:1524–1538: a warning after CLI log setup, before input loading.
-        self.warning(format_args!(
-            "cli mode, Current OrcaSlicer Version {}",
-            ares_core::ORCA_SLICER_COMPATIBILITY_VERSION
-        ));
     }
 
     pub(crate) fn slicedata_load_fallback(&mut self, event: ares_core::SliceDataFallback) {
@@ -170,7 +209,7 @@ impl DiagnosticLog {
             SliceError::NozzleManualAdmission => {
                 // OrcaSlicer.cpp:6829–6835 logs the source line when a Nozzle Manual map is missing.
                 self.error(format_args!(
-                    "6833, can not find filament_volume_map/filament_nozzle_map/filament_map under Nozzle Manual mode"
+                    "6897, can not find filament_volume_map/filament_nozzle_map/filament_map under Nozzle Manual mode"
                 ));
             }
             SliceError::ToolpathOutsidePrintableArea { error_code, .. } => {
@@ -192,6 +231,9 @@ impl DiagnosticLog {
                 self.error(format_args!(
                     "plate {plate}: triangle count {count} exceeds the limit:{limit}"
                 ));
+            }
+            SliceError::InvalidScaleRatio(_) => {
+                self.error(format_args!("Invalid params:{error}"));
             }
             SliceError::GroundFacePointMiss => {
                 // OrcaSlicer.cpp:5119-5128 logs the point miss before returning CLI_INVALID_PARAMS.
@@ -238,16 +280,16 @@ impl DiagnosticLog {
     }
 
     pub(crate) fn new_machine_not_supported(&mut self, printer_name: &str, system_name: &str) {
-        // OrcaSlicer.cpp:2988 logs before recording CLI_3MF_NEW_MACHINE_NOT_SUPPORTED.
+        // OrcaSlicer.cpp:3026 logs before recording CLI_3MF_NEW_MACHINE_NOT_SUPPORTED.
         self.error(format_args!(
-            "run 2988 : current 3mf file not support the new printer {printer_name}, new_printer_system_name {system_name}"
+            "run 3026 : current 3mf file not support the new printer {printer_name}, new_printer_system_name {system_name}"
         ));
     }
 
     pub(crate) fn process_not_compatible(&mut self) {
-        // OrcaSlicer.cpp:3001 logs before recording CLI_PROCESS_NOT_COMPATIBLE.
+        // OrcaSlicer.cpp:3039 logs before recording CLI_PROCESS_NOT_COMPATIBLE.
         self.error(format_args!(
-            "run 3001: process not compatible with printer."
+            "run 3039: process not compatible with printer."
         ));
     }
 

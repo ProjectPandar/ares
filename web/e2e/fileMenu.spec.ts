@@ -17,9 +17,9 @@ const FILE_ROWS: Row[] = [
   ["New Window", "", ""],
   ["New Project", "", ""],
   ["Open Project…", "O", ""],
-  ["Recent files", "", "Recent files are not kept in the browser yet."],
-  ["Save Project", "", "Open or import a model to save a project."],
-  ["Save Project as…", "", "Open or import a model to save a project."],
+  ["Recent files", "", "No recent files."],
+  ["Save Project", "S", "Open or import a model to save a project."],
+  ["Save Project as…", "Shift+S", "Open or import a model to save a project."],
   "-",
   ["Import", "", ""],
   ["Export", "", ""],
@@ -43,7 +43,7 @@ const EXPORT_ROWS: Row[] = [
   ["Export plate sliced file...", "G", ""],
   ["Export all plate sliced file...", "", ""],
   ["Export G-code...", "", ""],
-  ["Export toolpaths as OBJ…", "", "Toolpath OBJ export is not available yet."],
+  ["Export toolpaths as OBJ…", "", "No toolpaths in the preview."],
   ["Export Preset Bundle…", "", "Preset bundle export is not available yet."],
 ];
 const SUBMENUS = ["Recent files", "Import", "Export"];
@@ -210,12 +210,18 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   await page.screenshot({ path: `${artifacts}export-menu.png` });
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
+  const slicedRows = FILE_ROWS.map((row) => {
+    if (row === "-") return row;
+    if (row[0] === "Save Project") return ["Save Project", "S", "No unsaved changes."] as Row;
+    if (row[0] === "Recent files") return ["Recent files", "", ""] as Row;
+    return row;
+  });
   expect(sliced).toEqual({
     file: expected(
-      FILE_ROWS,
+      slicedRows,
       [
         ...ENABLED,
-        "Save Project",
+        "Recent files",
         "Save Project as…",
         "Export all objects as one STL...",
         "Export all objects as STLs...",
@@ -223,6 +229,7 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
         "Export plate sliced file...",
         "Export all plate sliced file...",
         "Export G-code...",
+        "Export toolpaths as OBJ…",
       ],
       mac,
     ),
@@ -237,6 +244,7 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
         "Export plate sliced file...",
         "Export all plate sliced file...",
         "Export G-code...",
+        "Export toolpaths as OBJ…",
       ],
       mac,
     ),
@@ -286,15 +294,15 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   // presets and shows Prepare.
   await page.getByRole("link", { name: "Preview" }).click();
   await expect(page).toHaveURL(/#\/preview$/);
-  const discard = page.getByRole("alertdialog", { name: "Discard the current project?" });
+  const discard = page.getByRole("alertdialog", { name: "Ares - Save" });
   await pick(["New Project"]);
   await expect(discard).toBeVisible();
   await discard.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(discard).toHaveCount(0);
   expect((await loaded(page)).objects).toEqual(project.objects);
-  await expect(page.locator(".titlebar-title")).toHaveText(project.title!);
+  await expect(page.locator(".titlebar-title")).toHaveText(`*${project.title}`);
   await pick(["New Project"]);
-  await discard.getByRole("button", { name: "Discard", exact: true }).click();
+  await discard.getByRole("button", { name: "No", exact: true }).click();
   await expect(discard).toHaveCount(0);
   await expect(page).toHaveURL(/#\/prepare$/);
   await expect(page.locator(".titlebar-title")).toHaveText("Ares");
@@ -319,7 +327,6 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
 
   // Import 3MF/STL… opens the import input.
   await pick(["New Project"]);
-  await discard.getByRole("button", { name: "Discard", exact: true }).click();
   await expect(page.getByText("No objects", { exact: true })).toBeVisible();
   const imported = await chooser(["Import", "Import 3MF/STL…"]);
   expect(await imported.element().getAttribute("data-testid")).toBe("import-input");

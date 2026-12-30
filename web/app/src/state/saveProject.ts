@@ -1,11 +1,13 @@
 import { download } from "./actions";
+import { projectStem } from "./fileNames";
 import { presetCatalog } from "./presetCatalog";
-import { overrideTokens, profileSliceRequest } from "./presetSlice";
+import { overrideTokens, presetEdits, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { presetSliceBlocker } from "./presets";
-import { modelFileStem } from "./modelFiles";
 import { stlSessionOpened } from "./stlSession";
 import { captureExportPlatePictures } from "../viewport/plateCapture";
+import { markProjectSaved } from "./projectDirty";
+import { addRecentProject, recentError } from "./recentFiles";
 import { useApp } from "./store";
 
 export function saveProjectBlocker({
@@ -20,7 +22,7 @@ export function saveProjectBlocker({
 }: ReturnType<typeof useApp.getState>) {
   if (loadingFile || printerSelectionPending || arranging || slice.status === "slicing")
     return "Wait for the current plater operation to finish.";
-  if (!file || !scene || !scene.objects.length) return "Open or import a model to save a project.";
+  if (!file || !scene) return "Open or import a model to save a project.";
   if (
     scene.format !== "3mf" &&
     (file.kind === "single" || file.kind === "model") &&
@@ -54,6 +56,7 @@ export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; 
     bytes = await plater!.saveProjectWithProfiles(await presetCatalog(), profiles, request, pictures);
   } else {
     const tokens = await overrideTokens(overrides);
+    const preset_edits = await presetEdits();
     if (!stillOpen()) return;
     bytes =
       file!.kind === "stl-batch" || file!.kind === "step" || file!.kind === "model"
@@ -61,23 +64,61 @@ export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; 
         : await plater!.saveProjectWithProfiles(
             await presetCatalog(),
             FROM_PROJECT,
-            { seed: 0, placement: "none", overrides: tokens },
+            {
+              seed: 0,
+              placement: "none",
+              overrides: tokens,
+              ...(preset_edits.length ? { preset_edits } : {}),
+            },
             pictures,
           );
   }
   if (!stillOpen()) return undefined;
-  const stem = modelFileStem(file!.name).replace(/[/\\\0]/g, "_");
-  return { bytes, stem: stem || "Untitled" };
+  return { bytes, stem: projectStem(file!.name, "Untitled") };
 }
 
-/** Browser equivalent of Plater::save_project: both menu commands download the current scene. */
-export async function saveProject() {
+async function saveProjectNamed(name?: string) {
   const file = useApp.getState().file;
   useApp.setState({ saveError: undefined });
   try {
     const project = await projectBytes();
-    if (project) download(project.bytes, `${project.stem}.3mf`, "model/3mf");
+    if (!project) return false;
+    const stem = projectStem(name ?? useApp.getState().projectName, "Untitled");
+    download(project.bytes, `${stem}.3mf`, "model/3mf");
+    useApp.setState({ projectFile: stem, ...(name !== undefined ? { projectName: stem } : {}) });
+    markProjectSaved();
+    void addRecentProject(`${stem}.3mf`, project.bytes).catch(recentError);
+    return true;
   } catch (error) {
     if (useApp.getState().file === file) useApp.setState({ saveError: (error as Error).message });
+    return false;
   }
+}
+
+/** Save Project as… asks for the name first (`Plater::save_project(true)`). */
+export function promptSaveProjectAs(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (useApp.getState().saveAsPrompt) {
+      resolve(false);
+      return;
+    }
+    useApp.setState({
+      saveAsPrompt: (name) => {
+        useApp.setState({ saveAsPrompt: null });
+        if (name === null) resolve(false);
+        else void saveProjectAs(name).then(resolve);
+      },
+    });
+  });
+}
+
+/** `Plater::save_project(false)`: without a project file name it behaves as Save As. */
+export async function saveProject() {
+  if (!useApp.getState().projectFile) return promptSaveProjectAs();
+  return saveProjectNamed();
+}
+
+/** `Plater::save_project(true)`: the chosen name becomes the project name. */
+export async function saveProjectAs(name: string) {
+  return saveProjectNamed(name);
 }

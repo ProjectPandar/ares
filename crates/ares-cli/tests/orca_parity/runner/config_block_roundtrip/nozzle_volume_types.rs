@@ -273,6 +273,6 @@ fn native_settings(keys: &[&str], values: &[&str]) -> Option<(OrcaRunner, Vec<u8
     )
     .unwrap_or_else(|error| panic!("{error}"));
     let native: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-    assert_eq!(native["version"], "2.5.0", "{:?}", runner.work);
+    assert_eq!(native["version"], "2.5.5", "{:?}", runner.work);
     Some((runner, input, native))
 }

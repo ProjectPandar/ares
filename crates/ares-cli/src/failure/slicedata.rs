@@ -29,14 +29,17 @@ impl SliceOutcome {
         )
     }
 
-    pub(crate) fn unreported(warnings: &mut crate::PositionalWarnings) -> Self {
+    pub(crate) fn unreported(
+        warnings: &mut crate::PositionalWarnings,
+        upward_machines: Vec<String>,
+    ) -> Self {
         #[cfg(not(target_os = "linux"))]
         let _ = warnings;
         let mut outcome = Self::new(
             Vec::new(),
             #[cfg(target_os = "linux")]
             warnings.take(),
-            Vec::new(),
+            upward_machines,
             Vec::new(),
         );
         outcome.report_written = false;

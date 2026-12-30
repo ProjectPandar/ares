@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+mod bundle;
 mod export;
 mod several_inputs;
 
@@ -110,6 +111,8 @@ impl CliPresetProject {
             .map(LoadedProfileProject::project_mut)
     }
 
+    /// `OrcaSlicer.cpp:3374`: the CLI defaults `curr_bed_type` only when the
+    /// loaded project has neither a printer nor a bed type of its own.
     pub fn apply_cli_transforms(
         &mut self,
         transforms: &[crate::CliSavedProjectTransform],
@@ -160,6 +163,16 @@ impl CliPresetProject {
         self.loaded
             .as_deref()
             .and_then(LoadedProfileProject::mixed_load_warning)
+    }
+
+    /// Saved-project warning events in Native log order.
+    pub fn saved_project_load_diagnostics(
+        &self,
+        overrides: &ConfigOverrides,
+    ) -> Vec<crate::SavedProjectDiagnostic> {
+        self.loaded.as_deref().map_or_else(Vec::new, |loaded| {
+            loaded.saved_project_load_diagnostics(overrides)
+        })
     }
 
     /// Consume the loaded project for routes that merge it with other models.
@@ -321,10 +334,12 @@ impl CliPresetProject {
     }
 
     /// Plain 3MF inputs without saved configuration or plate records, including
-    /// Bambu/Orca-tagged archives without `Metadata/model_settings.config`.
+    /// Bambu/Orca-tagged archives without `Metadata/model_settings.config` and
+    /// non-BBL archives carrying only a foreign `Metadata/project_settings.config`.
     pub fn is_plain_model_3mf(&self) -> bool {
         self.loaded.as_deref().is_some_and(|loaded| {
-            loaded.embedded_raw().is_none() && loaded.project().plates().is_empty()
+            (!loaded.is_bbl_family_3mf() || loaded.embedded_raw().is_none())
+                && loaded.project().plates().is_empty()
         })
     }
 
