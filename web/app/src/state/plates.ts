@@ -205,6 +205,16 @@ export async function transformSelection(
   await runSnapshottedEdit((plater) => plater.transformSelection(mode, keys, operation));
 }
 
+/** A Group operations field edit: one snapshot and one `transformSelection` call (`GizmoObjectManipulation.cpp:317-470`). */
+export async function editSelectionTransform(
+  mode: SelectionMode,
+  keys: readonly number[],
+  operation: SelectionTransformOperation,
+  snapshot: string,
+) {
+  await runPlaterEdit((plater) => plater.transformSelection(mode, keys, operation), { snapshot });
+}
+
 /** A canvas drag or move gizmo drag's total (Selection::translate, then GLCanvas3D::do_move). */
 export async function moveInstance(target: InstanceRef, displacement: Vec3, coordinates: CoordinateType = "world") {
   await runSnapshottedEdit((plater) => plater.translate(target.object, target.instance, displacement, coordinates));
