@@ -48,6 +48,7 @@ export type * from "./layerTicks.js";
 export type * from "./objectTable.js";
 export type * from "./types.js";
 export type * from "./textVolume.js";
+export type * from "./svgVolume.js";
 export type {
   FixModelOutcome,
   FixModelResult,

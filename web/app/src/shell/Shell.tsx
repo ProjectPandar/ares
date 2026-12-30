@@ -7,6 +7,9 @@ import { isProjectUpToDate } from "../state/projectDirty";
 import { withUnsavedProjectConfirm } from "../state/projectClose";
 import { refreshRecentFiles } from "../state/recentFiles";
 import { extractDroppedPathFiles } from "./dropEntries";
+import { addSvgObject } from "../state/svgText";
+import { requestSvgOpen } from "../state/svgController";
+import { showToolError } from "../state/toolError";
 import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
 import { Sidebar } from "../sidebar/Sidebar";
@@ -163,7 +166,13 @@ export function Shell() {
           setDragging(false);
           const files = [...event.dataTransfer.files];
           if (files.length === 1 && /\.3mf$/i.test(files[0].name)) openThreeMf(files[0], true);
-          else void extractDroppedPathFiles(event.dataTransfer).then(importPathFiles);
+          else if (files.length === 1 && /\.svg$/i.test(files[0].name)) {
+            void addSvgObject(files[0])
+              .then((target) => {
+                if (target) requestSvgOpen();
+              })
+              .catch(showToolError);
+          } else void extractDroppedPathFiles(event.dataTransfer).then(importPathFiles);
         }}
       >
         <div className="page" hidden={pathname === "/devices"}>

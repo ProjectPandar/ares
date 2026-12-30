@@ -27,7 +27,8 @@ export type GizmoMode =
   | "brimEars"
   | "measure"
   | "assemble"
-  | "emboss";
+  | "emboss"
+  | "svg";
 
 /** A press on a gizmo: a move arrow, a rotate ring, or a scale grabber. */
 export type GizmoHit =

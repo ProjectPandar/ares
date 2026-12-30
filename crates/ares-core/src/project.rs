@@ -71,6 +71,7 @@ pub(crate) use domain::mixed_filament::{
     check_mixed_load, check_mixed_load_raw, embedded_mixed_metadata, inherits_group_warning,
 };
 pub(crate) use domain::stl_units::PlainInstance;
+pub(crate) use domain::svg::SvgVolumeData;
 pub(crate) use domain::text::TextVolumeData;
 pub use domain::{
     CliModel, CliModelLoad, CliTransformTarget, ImportedStl, MeshHealth, PaintChannel,

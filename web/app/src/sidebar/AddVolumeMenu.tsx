@@ -3,6 +3,10 @@ import { useRef, useState } from "react";
 import { addPart, addPartFiles, PRIMITIVE_SHAPES } from "../state/parts";
 import { requestEmbossOpen } from "../state/embossController";
 import { addEmbossVolumeFromMenu } from "../state/embossText";
+import { addSvgVolume } from "../state/svgText";
+import { requestSvgOpen } from "../state/svgController";
+import { showToolError } from "../state/toolError";
+import type { SvgVolumeType } from "@ares-slicer/wasm";
 
 /** One Object menu "Add ..." submenu (`GUI_Factories.cpp:790-828`, `append_submenu_add_generic`). */
 export function AddVolumeMenu({
@@ -23,6 +27,7 @@ export function AddVolumeMenu({
   const [submenu, setSubmenu] = useState<{ left: number; top: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const svgInput = useRef<HTMLInputElement>(null);
   const open = () => {
     const rect = button.current!.getBoundingClientRect();
     setSubmenu({ left: rect.right, top: rect.top });
@@ -74,6 +79,19 @@ export function AddVolumeMenu({
               Text
             </button>
           )}
+          {(volumeType === "ModelPart" || volumeType === "NegativeVolume" || volumeType === "ParameterModifier") && (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={disabled}
+              onClick={() => {
+                setSubmenu(null);
+                svgInput.current?.click();
+              }}
+            >
+              SVG
+            </button>
+          )}
           {PRIMITIVE_SHAPES.map((shape: PrimitiveShape) => (
             <button
               key={shape}
@@ -91,6 +109,23 @@ export function AddVolumeMenu({
           ))}
         </div>
       )}
+      <input
+        ref={svgInput}
+        type="file"
+        accept=".svg"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (!file) return;
+          onClose();
+          void addSvgVolume(objectId, volumeType as SvgVolumeType, file)
+            .then((target) => {
+              if (target) requestSvgOpen();
+            })
+            .catch(showToolError);
+        }}
+      />
       <input
         ref={fileInput}
         type="file"

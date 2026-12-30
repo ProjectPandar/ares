@@ -85,6 +85,8 @@ export class Viewport {
   onPickPlate?: (plate: number) => void;
   /** A right click without a drag where instances can be edited. */
   onContextPick?: (target: { object: number; volume: number } | null, at: [number, number]) => void;
+  /** A double click without a drag on an object volume (`GLCanvas3D.cpp:5622-5655`). */
+  onDoublePick?: (target: { object: number; volume: number } | null) => void;
   /** Where one instance can be edited. */
   #edit?: EditHandlers;
   readonly #gizmos: Gizmos;
@@ -290,6 +292,7 @@ export class Viewport {
         onPick: (target) => this.onPick?.(target),
         onPickPlate: (plate) => this.onPickPlate?.(plate),
         onContextPick: (target, at) => this.#edit && this.onContextPick?.(target, at),
+        onDoublePick: (target) => this.#edit && this.onDoublePick?.(target),
         layerEditing: () => this.#layerEditing,
       },
       signal,

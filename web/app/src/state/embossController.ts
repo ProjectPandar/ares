@@ -1,4 +1,5 @@
 import type { TextVolumeSettings } from "@ares-slicer/wasm";
+import { flushSvg } from "./svgController";
 
 /** The mounted Emboss window's pending edit and outside-click handling. */
 export interface EmbossController {
@@ -34,4 +35,5 @@ export function requestEmbossOpen() {
 /** `.flush()` for Done, T, another gizmo, Preview and slicing. */
 export async function flushEmbossText(): Promise<void> {
   await active?.flush();
+  await flushSvg();
 }

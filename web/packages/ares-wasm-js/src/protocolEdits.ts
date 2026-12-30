@@ -9,6 +9,7 @@ import type { MeasureEdit } from "./measureProtocol.js";
 import type { PrimitiveEdit } from "./primitiveProtocol.js";
 import type { LayerRangesEdit } from "./layerRangesProtocol.js";
 import type { TextVolumeSettings, TextVolumeType } from "./textVolume.js";
+import type { SvgMirrorAxis, SvgVolumeType, SvgVolumeUpdate } from "./svgVolume.js";
 
 type Vec3 = [number, number, number];
 
@@ -84,4 +85,20 @@ export type PlaterEdit =
     }
   | { op: "updateTextVolume"; object: number; volume: number; settings: TextVolumeSettings }
   | { op: "setTextVolumeType"; object: number; volume: number; volumeType: TextVolumeType }
-  | { op: "closeTextVolume"; object: number; volume: number; text: string };
+  | { op: "closeTextVolume"; object: number; volume: number; text: string }
+  | { op: "addSvgObject"; data: Uint8Array; path: string; bed?: readonly [number, number] }
+  | {
+      op: "addSvgVolume";
+      object: number;
+      volumeType: SvgVolumeType;
+      data: Uint8Array;
+      path: string;
+      transform?: string;
+    }
+  | { op: "updateSvgVolume"; object: number; volume: number; update: SvgVolumeUpdate }
+  | { op: "changeSvgFile"; object: number; volume: number; data: Uint8Array; path: string }
+  | { op: "saveSvgAs"; object: number; volume: number; path: string }
+  | { op: "forgetSvgPath"; object: number; volume: number }
+  | { op: "bakeSvgVolume"; object: number; volume: number }
+  | { op: "mirrorSvgVolume"; object: number; volume: number; axis: SvgMirrorAxis }
+  | { op: "setSvgVolumeType"; object: number; volume: number; volumeType: SvgVolumeType };

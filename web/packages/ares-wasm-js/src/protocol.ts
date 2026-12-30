@@ -19,6 +19,7 @@ import type { PlaterProjectOptionRequest } from "./purgeMode.js";
 import type { BrimEarsWorkerRequest } from "./brimEarsProtocol.js";
 import type { PlaterEdit } from "./protocolEdits.js";
 export type { TextVolumeSettings, TextVolumeType } from "./textVolume.js";
+export type { SvgMirrorAxis, SvgVolumeSettings, SvgVolumeType, SvgVolumeUpdate } from "./svgVolume.js";
 import type { ModelFileRequest, SetPartTypeRequest } from "./primitiveProtocol.js";
 import type { PaintPress } from "./platerPaint.js";
 import type { AllPlatesInput } from "./toolpaths.js";
@@ -791,5 +792,7 @@ export type WorkerRequest =
   | MeasureWorkerRequest
   | { id: number; kind: "platerTextVolumeSettings"; sessionId: number; object: number; volume: number }
   | { id: number; kind: "platerTextFontMetadata"; sessionId: number; path: string; collection: number }
-  | { id: number; kind: "platerTextMissingGlyphs"; sessionId: number; path: string; collection: number; text: string };
+  | { id: number; kind: "platerTextMissingGlyphs"; sessionId: number; path: string; collection: number; text: string }
+  | { id: number; kind: "platerSvgVolumeSettings"; sessionId: number; object: number; volume: number }
+  | { id: number; kind: "platerSvgVolumeFile"; sessionId: number; object: number; volume: number };
 export type { RequestBody, WorkerResponse } from "./workerMessages.js";

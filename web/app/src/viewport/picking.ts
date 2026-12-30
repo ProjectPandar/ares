@@ -8,7 +8,7 @@ function pick(
   camera: THREE.Camera,
   models: THREE.Object3D,
   plates: () => THREE.Object3D | null,
-  event: PointerEvent,
+  event: { clientX: number; clientY: number },
 ): PickTarget {
   const rect = canvas.getBoundingClientRect();
   const pointer = new THREE.Vector2(
@@ -47,6 +47,7 @@ export function attachPicking(
     onPick: (target: { object: number; volume: number } | null) => void;
     onPickPlate?: (plate: number) => void;
     onContextPick: (target: { object: number; volume: number } | null, at: [number, number]) => void;
+    onDoublePick?: (target: { object: number; volume: number } | null) => void;
     layerEditing?: () => boolean;
   },
   signal: AbortSignal,
@@ -78,6 +79,15 @@ export function attachPicking(
           event.clientY,
         ]);
       }
+    },
+    { signal },
+  );
+  canvas.addEventListener(
+    "dblclick",
+    (event) => {
+      if (!handlers.onDoublePick) return;
+      const target = pick(canvas, camera, models, plates, event);
+      handlers.onDoublePick(target && "object" in target ? { object: target.object, volume: target.volume } : null);
     },
     { signal },
   );
