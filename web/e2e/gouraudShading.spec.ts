@@ -63,7 +63,7 @@ test("the Prepare volumes follow the 140 gouraud light in eye space", async ({ p
   // One-cube sits at z 4.9 (bottom -0.1) so the bottom face is not hidden by the bed plane (bed is W29's).
   const top = [110, 110, 9.9] as const;
   const front = [110, 105, 4.9] as const;
-  const bottom = [110, 110, -0.1] as const;
+  const bottom = [107, 107, -0.1] as const;
 
   // Default plate view: top face (199,96,64), front face (115,56,37).
   await expectPixel(page, top, [199, 96, 64], "plate top unselected");
@@ -187,7 +187,7 @@ test("the overhang highlight is in the gouraud shader", async ({ page }) => {
     field.dispatchEvent(new Event("input", { bubbles: true }));
     field.dispatchEvent(new Event("change", { bubbles: true }));
   });
-  const face = [110, 110, -0.3] as const;
+  const face = [107, 107, -0.3] as const;
   // Selected brightened base (0.983,0.822,0.772); normal_z=-1 < -cos(30): base*0.5 + LightRed(0.78,0,0)*0.5;
   // bottom eye normal +Z -> intensity .7917279; the opaque pass ignores alpha 0.8.
   await expectPixel(page, face, [178, 83, 78], "overhang");

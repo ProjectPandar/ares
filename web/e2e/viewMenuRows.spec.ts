@@ -4,6 +4,7 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { canvas } from "./groupTransformSupport";
 import { importAppFixture, openApp } from "./platerOpsOracle";
+import { project, setView } from "./groupTransformPointer";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const fixture = (name: string) => readFileSync(`${root}tests/parity/plater-shading/${name}`);
@@ -43,4 +44,38 @@ test("View menu Outline toggles the 252 outline pixels", async ({ page }) => {
   await expect.poll(() => countColor(page, [252, 252, 252])).toBeGreaterThan(80);
   await outline.click();
   await expect.poll(() => countColor(page, [252, 252, 252])).toBeLessThan(20);
+});
+
+async function pixel(page: Page, world: readonly [number, number, number]) {
+  const at = await project(page, world);
+  return canvas(page).evaluate((node, point) => {
+    const source = node as HTMLCanvasElement;
+    const rect = source.getBoundingClientRect();
+    const copy = document.createElement("canvas");
+    copy.width = source.width;
+    copy.height = source.height;
+    const context = copy.getContext("2d")!;
+    context.drawImage(source, 0, 0);
+    const x = Math.round((point[0] / rect.width) * source.width);
+    const y = Math.round((point[1] / rect.height) * source.height);
+    const data = context.getImageData(x, y, 1, 1).data;
+    return [data[0], data[1], data[2]] as [number, number, number];
+  }, at);
+}
+
+test("View menu Overhangs toggles the slope highlight on model parts", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  await importAppFixture(page, "overhang-cube.3mf", fixture("overhang-cube.3mf"));
+  await setView(page, "Bottom");
+  const face = [107, 107, -0.3] as const;
+  await expect.poll(() => pixel(page, face)).toEqual([192, 93, 62]);
+  const menu = await viewMenu(page);
+  const overhangs = menu.getByRole("menuitemcheckbox", { name: "Overhangs", exact: true });
+  await expect(overhangs).toBeVisible({ timeout: 5000 });
+  await overhangs.click();
+  await expect(overhangs).toHaveAttribute("aria-checked", "true");
+  await expect.poll(async () => pixel(page, face)).toEqual([175, 46, 31]);
+  await overhangs.click();
+  await expect.poll(async () => pixel(page, face)).toEqual([192, 93, 62]);
 });
