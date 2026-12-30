@@ -15,6 +15,7 @@ export const GOURAUD_VERTEX = `
 
 uniform mat3 worldNormalMatrix;
 varying vec2 vIntensity;
+#include <clipping_planes_pars_vertex>
 varying vec3 vWorldPos;
 varying float vWorldNormalZ;
 
@@ -30,6 +31,7 @@ void main() {
   vWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;
   vWorldNormalZ = dot(normalize(worldNormalMatrix * normal), vec3(0.0, 0.0, 1.0));
   gl_Position = projectionMatrix * viewPosition;
+  #include <clipping_planes_vertex>
 }
 `;
 
@@ -37,6 +39,7 @@ void main() {
 export const GOURAUD_FRAGMENT = `
 uniform vec4 uniformColor;
 uniform bool slopeActive;
+#include <clipping_planes_pars_fragment>
 uniform float slopeNormalZ;
 uniform int printVolumeType;
 uniform vec4 printVolumeXY;
@@ -50,6 +53,7 @@ const vec3 LightBlue = vec3(0.73, 1.0, 1.0);
 const float EPSILON = 0.0001;
 
 void main() {
+  #include <clipping_planes_fragment>
   vec4 color = uniformColor;
   if (slopeActive) {
     if (vWorldPos.z < 0.1 && vWorldPos.z > -0.1) {
@@ -152,6 +156,7 @@ export function gouraudMaterial(color: Rgba, transparent: boolean) {
       printVolumeEnabled: { value: false },
     },
     transparent,
+    clipping: true,
     blending: transparent ? THREE.NormalBlending : THREE.NoBlending,
     depthWrite: true,
     depthFunc: THREE.LessEqualDepth,
