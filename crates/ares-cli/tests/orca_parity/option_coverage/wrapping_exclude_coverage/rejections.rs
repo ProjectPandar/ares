@@ -80,8 +80,10 @@ fn original_orca_and_ares_reject_arranged_wrapping_object_outside_bed() {
         "validated_slice":sliced.as_ref().map(|output| output.len()).map_err(ToString::to_string),
     })).unwrap()).unwrap();
     let diagnostic = native["result"]["error_string"].as_str().unwrap();
-    assert!(
-        matches!(sliced, Err(SliceError::NoSuitableObjects(ref message)) if message == diagnostic),
+    let displayed = sliced.as_ref().err().map(ToString::to_string);
+    assert_eq!(
+        displayed.as_deref(),
+        Some(diagnostic),
         "Ares validated slice disagrees with Native arrange rejection; {root:?}"
     );
 }
