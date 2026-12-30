@@ -131,7 +131,15 @@ pub(crate) fn load_input_model(
         _ => return Ok(None),
     };
     match model {
-        Ok(model) => Ok(Some(model)),
+        Ok(model) => {
+            if let CliModel::Obj(volume, _) = &model
+                && volume.convex_hull_failed()
+                && let Some(diagnostics) = diagnostics.as_deref_mut()
+            {
+                diagnostics.convex_hull_failed();
+            }
+            Ok(Some(model))
+        }
         Err(SliceError::FileListInvalidOrder) => Err(CliFailure::invalid_file_list_order(report)),
         Err(error @ SliceError::EmptySelectedPlate) => {
             Err(CliFailure::empty_selected_import(path, report, error))
