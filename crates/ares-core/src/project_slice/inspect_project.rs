@@ -214,15 +214,16 @@ fn build_inspect_project(
         &project.documents().project_settings_raw,
         true,
     )?;
+    let plate = options.plate.filter(|_| project.documents().bbl_family_3mf);
     if !options.transforms.is_empty() {
-        project.apply_cli_saved_transforms_checked(options.plate, options.transforms)?;
+        project.apply_cli_saved_transforms_checked(plate, options.transforms)?;
     }
     if !options
         .transforms
         .iter()
         .any(|transform| matches!(transform, crate::CliSavedProjectTransform::Repetitions(_)))
     {
-        project.admit_cli_repetitions(options.repetitions, options.plate)?;
+        project.admit_cli_repetitions(options.repetitions, plate)?;
     }
     if options.orient.is_some() {
         crate::plater::apply_cli_orientation(&mut project, None, options.orient)?;
