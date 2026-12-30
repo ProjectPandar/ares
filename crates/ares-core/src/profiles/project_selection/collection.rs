@@ -127,26 +127,30 @@ impl Collection {
         presets: &[crate::project::ProjectPreset],
     ) -> Result<(), SliceError> {
         use crate::project::ProjectPresetKind;
-        let records = Arc::make_mut(&mut self.records);
+        let mut added = Vec::new();
         for preset in presets {
             let matches = matches!(
-                (self.kind, preset.kind()),
+                (self.kind, preset.kind),
                 (ProfileKind::Process, ProjectPresetKind::Print)
                     | (ProfileKind::Filament, ProjectPresetKind::Filament)
                     | (ProfileKind::Machine, ProjectPresetKind::Printer)
             );
             if !matches
-                || records
+                || self
+                    .records
                     .iter()
                     .skip(1)
-                    .any(|entry| entry.name == preset.name())
+                    .any(|entry| entry.name == preset.name)
             {
                 continue;
             }
-            let raw = crate::project::raw_settings::ProjectSettingsRaw::from_embedded_preset_json(
-                preset.bytes(),
-            )
-            .map_err(|_| SliceError::InvalidInput("invalid project embedded preset".to_owned()))?;
+            let Ok(raw) =
+                crate::project::raw_settings::ProjectSettingsRaw::from_embedded_preset_json(
+                    &preset.bytes,
+                )
+            else {
+                continue;
+            };
             let inherits = raw
                 .get("inherits")
                 .and_then(|value| value.token())
@@ -154,7 +158,7 @@ impl Collection {
             let parent = if inherits.is_empty() {
                 None
             } else {
-                let Some(index) = records.iter().position(|entry| entry.name == inherits) else {
+                let Some(index) = self.find(&inherits) else {
                     continue;
                 };
                 Some(index)
@@ -166,28 +170,24 @@ impl Collection {
                 continue;
             }
             let mut config = match parent {
-                Some(index) => records[index].config.clone(),
+                Some(index) => self.records[index].config.clone(),
                 None => PresetConfig::defaults(self.kind)?,
             };
-            for (key, value) in raw.entries() {
-                if config.0.contains_key(key) {
-                    config.0.insert(key.clone(), value.clone());
-                }
-            }
-            config.set_string("inherits", inherits);
+            crate::profiles::preset_merge::merge_inherited_preset(&mut config.0, &raw, self.kind)?;
             config
                 .0
                 .normalize_wire_vector_shapes()
                 .map_err(SliceError::InvalidInput)?;
+            crate::profiles::preset_normalization::normalize(&mut config.0, self.kind)?;
             let version = raw
                 .get("version")
                 .and_then(|value| value.token())
                 .unwrap_or_else(|| "0.0.0.0".to_owned());
             let filament_id = parent
-                .map(|index| records[index].filament_id.clone())
+                .map(|index| self.records[index].filament_id.clone())
                 .unwrap_or_default();
-            let record = PresetRecord {
-                name: preset.name().to_owned(),
+            added.push(PresetRecord {
+                name: preset.name.clone(),
                 version,
                 default: false,
                 system: false,
@@ -197,7 +197,13 @@ impl Collection {
                 dirty: false,
                 filament_id,
                 config,
-            };
+            });
+        }
+        if added.is_empty() {
+            return Ok(());
+        }
+        let records = Arc::make_mut(&mut self.records);
+        for record in added {
             let at = 1 + records[1..].partition_point(|entry| entry.name < record.name);
             records.insert(at, record);
         }

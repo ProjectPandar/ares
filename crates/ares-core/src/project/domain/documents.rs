@@ -16,17 +16,6 @@ pub(crate) struct ProjectPreset {
     pub(crate) name: String,
     pub(crate) bytes: Vec<u8>,
 }
-impl ProjectPreset {
-    pub(crate) fn kind(&self) -> ProjectPresetKind {
-        self.kind
-    }
-    pub(crate) fn name(&self) -> &str {
-        &self.name
-    }
-    pub(crate) fn bytes(&self) -> &[u8] {
-        &self.bytes
-    }
-}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlateMetadata {

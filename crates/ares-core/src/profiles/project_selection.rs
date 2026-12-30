@@ -141,14 +141,26 @@ pub(super) fn refresh(
         &slot_presets,
     )?;
     drop(slot_presets);
-    let mut collections = [
-        catalog.collection(ProfileKind::Process)?.clone(),
-        catalog.collection(ProfileKind::Filament)?.clone(),
-        catalog.collection(ProfileKind::Machine)?.clone(),
-    ];
-    for collection in &mut collections {
-        collection.add_project_presets(project.documents().project_presets())?;
+    let embedded = project.documents().project_presets();
+    let mut enriched: [Option<collection::Collection>; 3] = [None, None, None];
+    for kind in [
+        ProfileKind::Process,
+        ProfileKind::Filament,
+        ProfileKind::Machine,
+    ] {
+        if embedded.is_empty() {
+            continue;
+        }
+        let mut collection = catalog.collection(kind)?.clone();
+        collection.add_project_presets(embedded)?;
+        enriched[kind as usize] = Some(collection);
     }
+    let collection_for = |kind: ProfileKind| -> Result<collection::Collection, SliceError> {
+        Ok(match &enriched[kind as usize] {
+            Some(collection) => collection.clone(),
+            None => catalog.collection(kind)?.clone(),
+        })
+    };
     let mut retained_thumbnails = false;
     let mut load = |kind, slot: usize| {
         for (key, values, index) in [
@@ -174,7 +186,7 @@ pub(super) fn refresh(
             combined.remove("compatible_printers");
             combined.remove("compatible_prints");
         }
-        let mut collection = collections[kind as usize].clone();
+        let mut collection = collection_for(kind)?;
         let mut protected = dirty_keys(&differences, slot)?;
         protected.extend(
             [
@@ -230,6 +242,10 @@ pub(super) fn refresh(
             RawConfigValue::List(Vec::new()),
         );
     }
+    let fallback_filament = collection_for(ProfileKind::Filament)?;
+    let filament_collection = enriched[ProfileKind::Filament as usize]
+        .as_ref()
+        .unwrap_or(&fallback_filament);
     let filament_states = if filament_count == 1 {
         let state = load(ProfileKind::Filament, 1)?;
         drop(load);
@@ -237,7 +253,7 @@ pub(super) fn refresh(
     } else {
         drop(load);
         external::load_external_filaments(external::ExternalFilamentArgs {
-            filament_collection: &collections[ProfileKind::Filament as usize],
+            filament_collection,
             source: &combined,
             filament_ids: &filament_ids,
             inherited: inherited.group(),
