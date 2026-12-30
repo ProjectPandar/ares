@@ -46,7 +46,12 @@ function Dialog({
   };
   const render = (nodes: ArchiveNode[], depth = 0) =>
     nodes.map((node) => (
-      <div key={node.path} className="archive-row" role="treeitem" aria-level={depth + 1}>
+      <div
+        key={node.entry ? node.entry.index : node.path}
+        className="archive-row"
+        role="treeitem"
+        aria-level={depth + 1}
+      >
         <label className="check" style={{ paddingLeft: `${depth * 18}px` }}>
           <input
             type="checkbox"

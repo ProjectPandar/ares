@@ -14,7 +14,7 @@ const a2lPreset = `${a2l} 0.4 nozzle`;
 const h2cPreset = `${h2c} 0.4 nozzle`;
 const p1sPreset = `${p1s} 0.4 nozzle`;
 const a2lPla = "Bambu PLA Basic @BBL A2L 0.4 nozzle";
-const h2cPla = "Bambu PLA Basic @BBL H2C 0.4 nozzle";
+const h2cPla = "Bambu PLA Basic @BBL H2C";
 const p1sPla = "Bambu PLA Basic @BBL P1S 0.4 nozzle";
 const cube = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
 const printer = (page: Page) => page.getByRole("button", { name: "Printer preset", exact: true });
