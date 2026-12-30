@@ -106,7 +106,7 @@ pub(super) fn place_materials(
             slots.swap(slot, dest);
         }
         relocations.insert(slot, dest);
-        replacements.push(format!("slot {slot} -> {dest}: mixed filament"));
+        replacements.push(format!("slot {slot} -> slot {dest}: mixed filament"));
         any_mixed_relocated = true;
     }
     let mut placeholders = BTreeSet::new();
@@ -159,7 +159,7 @@ pub(super) fn place_materials(
                     move_cell(&mut payload, key, slot, dest);
                 }
                 relocations.insert(slot, dest);
-                replacements.push(format!("slot {slot} -> {dest}: mixed filament"));
+                replacements.push(format!("slot {slot} -> slot {dest}: mixed filament"));
                 any_mixed_relocated = true;
             }
         } else {
@@ -167,7 +167,7 @@ pub(super) fn place_materials(
             placeholders.insert(dest);
             relocations.insert(slot, dest);
             replacements.push(if dest != slot {
-                format!("slot {slot} -> {dest}: unassigned mixed filament (the printer's filament limit is {physical_capacity})")
+                format!("slot {slot} -> slot {dest}: unassigned mixed filament (the printer's filament limit is {physical_capacity})")
             } else {
                 format!("slot {dest}: unassigned mixed filament (the printer's filament limit is {physical_capacity})")
             });
