@@ -55,13 +55,14 @@ export class PresetCatalogBase {
 
   /** Export the checked names of one dialog radio as `{fileName, bytes}` archives. */
   async exportPresetBundle(request: PresetExportRequest): Promise<PresetExportArchive[]> {
-    const bedFiles = Object.fromEntries(
-      Object.entries(request.bedFiles).map(([key, bytes]) => [key, Array.from(bytes)]),
-    );
     return (await this.call({
       kind: "catalogExportPresetBundle",
       catalogId: this.catalogId,
-      request: { ...request, bedFiles },
+      request: { kind: request.kind, selected: request.selected, localTime: request.localTime },
+      bedFiles: Object.entries(request.bedFiles).map(([name, bytes]) => ({
+        name,
+        bytes: bytes as Uint8Array<ArrayBuffer>,
+      })),
     })) as PresetExportArchive[];
   }
 

@@ -321,12 +321,8 @@ export type WorkerRequest =
       id: number;
       kind: "catalogExportPresetBundle";
       catalogId: number;
-      request: {
-        kind: string;
-        selected: string[];
-        bedFiles: Record<string, number[]>;
-        localTime: string;
-      };
+      request: { kind: string; selected: string[]; localTime: string };
+      bedFiles: { name: string; bytes: Uint8Array<ArrayBuffer> }[];
     }
   | { id: number; kind: "catalogReplaceImport"; catalogId: number; input: Uint8Array; filename: string }
   | {

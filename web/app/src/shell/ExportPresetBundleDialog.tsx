@@ -137,7 +137,7 @@ function ExportPresetBundleDialogOpen() {
           <div className="stack" role="radiogroup" aria-label="Preset type">
             {KINDS.map((item) => (
               <div key={item.kind} className="stack">
-                <label className="field">
+                <label className="row" style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <input
                     type="radio"
                     name="preset-export-kind"
@@ -149,7 +149,7 @@ function ExportPresetBundleDialogOpen() {
                 </label>
                 {item.description && <span className="muted">{item.description}</span>}
                 {item.kind === "printer_bundle" && (
-                  <label className="field">
+                  <label className="row" style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <input
                       type="checkbox"
                       checked={includeBed}
@@ -165,7 +165,7 @@ function ExportPresetBundleDialogOpen() {
           <p>{kind === null ? "Please select a preset type you want to export" : KIND_TEXT[kind]}</p>
           <div className="stack" aria-label="Presets">
             {names.map((name) => (
-              <label key={name} className="field">
+              <label key={name} className="row" style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <input type="checkbox" checked={selected.has(name)} onChange={() => toggle(name)} />
                 <span>{name}</span>
               </label>

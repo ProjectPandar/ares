@@ -24,8 +24,8 @@ export function buildPlates(
   options: BedBuildOptions = {},
 ): THREE.Group {
   const group = new THREE.Group();
-  const texts = options.texts ?? new PlateTextCache();
-  texts.begin();
+  const texts = options.texts;
+  texts?.begin();
   const xs = shape.polygon.map(([x]) => x);
   const ys = shape.polygon.map(([, y]) => y);
   origins.forEach(([x, y], index) => {
@@ -39,13 +39,15 @@ export function buildPlates(
       options.excludeAreas ?? [],
       options.showGrid ?? true,
     );
-    if (origins.length > 1) {
-      const number = buildPlateNumber(index + 1, xs, ys, outline.color.getHex(), texts);
-      if (number) plate.add(number);
+    if (texts) {
+      if (origins.length > 1) {
+        const number = buildPlateNumber(index + 1, xs, ys, outline.color.getHex(), texts);
+        if (number) plate.add(number);
+      }
+      const name = options.names?.[index] || "Untitled";
+      const nameMesh = buildPlateName(name, xs, ys, texts);
+      if (nameMesh) plate.add(nameMesh);
     }
-    const name = options.names?.[index] || "Untitled";
-    const nameMesh = buildPlateName(name, xs, ys, texts);
-    if (nameMesh) plate.add(nameMesh);
     plate.position.set(x, y, 0);
     group.add(plate);
   });
@@ -53,7 +55,7 @@ export function buildPlates(
     group.add(
       buildAxes(0.1 * Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), materials.axes),
     );
-  texts.end();
+  texts?.end();
   return group;
 }
 
@@ -286,7 +288,6 @@ function buildPlateName(text: string, xs: number[], ys: number[], texts: PlateTe
   const depth = Math.max(...ys) - Math.min(...ys);
   const factor = Math.min(depth / 200, (width * 0.2) / (16 + 2 * 3));
   if (!(factor > 0)) return null;
-  if (typeof document === "undefined") return null;
   const iconSize = factor * 9;
   const probe = document.createElement("canvas").getContext("2d")!;
   probe.font = "bold 64px sans-serif";

@@ -163,7 +163,14 @@ export function handleCatalog(
     case "catalogPresetExportChoices":
       return [JSON.parse(catalog.presetExportChoices()), []];
     case "catalogExportPresetBundle":
-      return [catalog.exportPresetBundle(JSON.stringify(request.request)), []];
+      return [
+        catalog.exportPresetBundle(
+          JSON.stringify(request.request),
+          request.bedFiles.map((file) => file.name),
+          request.bedFiles.map((file) => file.bytes),
+        ),
+        [],
+      ];
     case "catalogReplaceImport":
       catalog.replaceImport(request.input, request.filename);
       return [undefined, []];
