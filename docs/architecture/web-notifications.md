@@ -223,3 +223,20 @@ callers that need to place extra content in the stack.
   differences are listed in the step report: imperial `use_inches` formatting
   is not wired into core (always mm/mm³), and the browser only shows the notice
   on Prepare rather than hiding it when the 3D panel is not current.
+
+## 8. Fix Model result and painting-removed notices (N7)
+
+`fixModelNotices` is replaced by two host notices built from the existing core
+`FixModelReport` fields, with no second message beside them:
+
+- **CgalFinished (S14).** `FixModelReport::message()` (`GUI_ObjectList.cpp:6555-6589`)
+  is shown as one closable PrintInfoShort notice (`fix-model-notice`,
+  `data-level="print-info-short"`, 5 s): repaired objects, failed objects with
+  reasons, unchanged objects, or `Repairing was canceled` when no block exists.
+- **Painting removed (S15).** `FixModelReport::painting_notice()`
+  (`Plater.cpp:22354-22360`) is a separate closable PrintInfo notice
+  (`painting-removed-notice`, `data-level="print-info"`, 10 s) with
+  `Custom supports and color painting were removed before repairing.` It is
+  shown beside the CgalFinished result, not instead of it. Both use distinct
+  notification types, so replacing one never drops the other; each close button
+  clears only its own state field.
