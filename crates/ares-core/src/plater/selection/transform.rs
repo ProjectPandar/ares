@@ -60,6 +60,17 @@ pub enum SelectionOperation {
     },
 }
 
+/// The world-space selection box and bounding sphere used to place the group handles
+/// (`Selection::get_bounding_box`, `Selection::get_bounding_sphere`, `Selection.cpp:998-1010,
+/// 1207-1236`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SelectionGeometry {
+    pub center: [f64; 3],
+    pub size: [f64; 3],
+    pub sphere_center: [f64; 3],
+    pub sphere_radius: f64,
+}
+
 /// The validated selection of one `transform_selection` call.
 pub(super) struct SelectionRequest<'a> {
     pub(super) mode: SelectionMode,
@@ -77,6 +88,33 @@ impl PlaterSession {
         keys: &[SelectionKey],
         operation: SelectionOperation,
     ) -> Result<(), SliceError> {
+        let keys = self.validate_selection_keys(keys)?;
+        let info = selection_info(&self.project, &keys);
+        let request = SelectionRequest {
+            mode,
+            keys: &keys,
+            info: &info,
+        };
+        match operation {
+            SelectionOperation::Translate {
+                displacement,
+                coordinates,
+            } => self.translate_selection_operation(&request, displacement, coordinates),
+            SelectionOperation::Rotate { radians } => {
+                self.rotate_selection_operation(&request, radians)
+            }
+            SelectionOperation::Scale {
+                factor,
+                coordinates,
+                absolute,
+            } => self.scale_selection_operation(&request, factor, coordinates, absolute),
+        }
+    }
+
+    fn validate_selection_keys(
+        &self,
+        keys: &[SelectionKey],
+    ) -> Result<Vec<SelectionKey>, SliceError> {
         if keys.is_empty() {
             return Err(SliceError::InvalidInput("no volumes selected".into()));
         }
@@ -99,27 +137,26 @@ impl PlaterSession {
             }
             sorted.insert(key);
         }
-        let keys: Vec<SelectionKey> = sorted.into_iter().collect();
-        let info = selection_info(&self.project, &keys);
-        let request = SelectionRequest {
-            mode,
-            keys: &keys,
-            info: &info,
-        };
-        match operation {
-            SelectionOperation::Translate {
-                displacement,
-                coordinates,
-            } => self.translate_selection_operation(&request, displacement, coordinates),
-            SelectionOperation::Rotate { radians } => {
-                self.rotate_selection_operation(&request, radians)
-            }
-            SelectionOperation::Scale {
-                factor,
-                coordinates,
-                absolute,
-            } => self.scale_selection_operation(&request, factor, coordinates, absolute),
-        }
+        Ok(sorted.into_iter().collect())
+    }
+
+    /// The world-space box and bounding sphere of the selected volumes (`Selection::get_bounding_box`
+    /// and `Selection::get_bounding_sphere`) for the group handles and panel.
+    pub fn selection_geometry(
+        &self,
+        keys: &[SelectionKey],
+    ) -> Result<SelectionGeometry, SliceError> {
+        let keys = self.validate_selection_keys(keys)?;
+        let bbox = volume::selection_box(&self.project, &keys);
+        let size = std::array::from_fn(|axis| bbox.1[axis] - bbox.0[axis]);
+        let center = std::array::from_fn(|axis| 0.5 * (bbox.0[axis] + bbox.1[axis]));
+        let (sphere_center, sphere_radius) = volume::selection_sphere(&self.project, &keys);
+        Ok(SelectionGeometry {
+            center,
+            size,
+            sphere_center,
+            sphere_radius,
+        })
     }
 
     fn notify_volume_move(&mut self, keys: &[SelectionKey]) {
@@ -206,7 +243,7 @@ impl PlaterSession {
                 super::rotate(&mut self.project, &selected, radians);
             }
             SelectionMode::Volume => {
-                let pivot = volume::selection_sphere(&self.project, keys);
+                let (pivot, _) = volume::selection_sphere(&self.project, keys);
                 let updates = volume::volume_transforms(
                     &self.project,
                     keys,

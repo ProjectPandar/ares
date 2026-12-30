@@ -46,8 +46,8 @@ pub(super) fn selection_box_center(project: &Project, keys: &[SelectionKey]) -> 
     std::array::from_fn(|axis| 0.5 * (bbox.0[axis] + bbox.1[axis]))
 }
 
-/// `Selection::get_bounding_sphere().first` (`Selection.cpp:1207-1236`, `m_cache.rotation_pivot`).
-pub(super) fn selection_sphere(project: &Project, keys: &[SelectionKey]) -> [f64; 3] {
+/// `Selection::get_bounding_sphere()` (`Selection.cpp:1207-1236`, `m_cache.rotation_pivot`).
+pub(super) fn selection_sphere(project: &Project, keys: &[SelectionKey]) -> ([f64; 3], f64) {
     let mut points = Vec::new();
     for &key in keys {
         let Some(object) = project.objects().get(key.object) else {
@@ -65,7 +65,7 @@ pub(super) fn selection_sphere(project: &Project, keys: &[SelectionKey]) -> [f64
             [p.x as f32, p.y as f32, p.z as f32]
         }));
     }
-    crate::plater::min_sphere::bounding_sphere(&points).0
+    crate::plater::min_sphere::bounding_sphere(&points)
 }
 
 /// `Selection::transform_volume_relative` (`Selection.cpp:3389-3418`) for a world transform.
