@@ -12,6 +12,7 @@ export interface SvgVolumeSettings {
   pathIn3mf: string;
   warnings: string[];
   shapePoints: number;
+  fromSurface: number | null;
 }
 
 export interface SvgVolumeUpdate {

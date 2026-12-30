@@ -1,6 +1,13 @@
 import type { SvgMirrorAxis, SvgVolumeSettings, SvgVolumeType } from "@ares-slicer/wasm";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { changeSvgOperation, mirrorSvgVolume, svgFileName, updateSvgVolume, type SvgTarget } from "../state/svgText";
+import {
+  changeSvgOperation,
+  mirrorSvgVolume,
+  setSvgFromSurface,
+  svgFileName,
+  updateSvgVolume,
+  type SvgTarget,
+} from "../state/svgText";
 import { setSvgController } from "../state/svgController";
 import { useApp } from "../state/store";
 import { OPERATIONS, findInitialTarget, messageOf, type Operation } from "./embossEditorHelpers";
@@ -283,6 +290,18 @@ export function useSvgEditor(onClose: () => void) {
     }
   };
 
+  const setFromSurface = async (value: number | null) => {
+    if (!targetRef.current) return;
+    try {
+      await flush();
+      await setSvgFromSurface(targetRef.current, value);
+      await loadStored(targetRef.current, false);
+      setError(null);
+    } catch (failure) {
+      setError(messageOf(failure));
+    }
+  };
+
   const changeType = async (nextType: Operation) => {
     if (!target || !settings || changingType) return;
     await flushRef.current();
@@ -337,6 +356,7 @@ export function useSvgEditor(onClose: () => void) {
     saveAs,
     bake,
     mirror,
+    setFromSurface,
     changeType,
     flush,
   };

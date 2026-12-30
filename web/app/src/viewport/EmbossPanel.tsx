@@ -86,6 +86,26 @@ export function EmbossPanel({ onClose }: { onClose: () => void }) {
             onCommit={(value) => value !== null && editor.update({ depth: value })}
           />
         </div>
+        <label className="emboss-field emboss-check">
+          <span>Per glyph</span>
+          <input
+            type="checkbox"
+            aria-label="Per glyph"
+            checked={prop?.perGlyph ?? false}
+            disabled={disabled || !prop || (editor.onlyPart && !prop?.perGlyph)}
+            onChange={(event) => editor.updateProp({ perGlyph: event.target.checked })}
+          />
+        </label>
+        <CommitNumberField
+          label="From surface"
+          value={settings?.fromSurface ?? null}
+          min={-(settings?.depth ?? 1) * 2}
+          max={(settings?.depth ?? 1) * 2}
+          step={0.1}
+          unit="mm"
+          disabled={disabled || !settings || editor.onlyPart}
+          onCommit={(value) => void editor.setFromSurface(value)}
+        />
         <details className="emboss-advanced">
           <summary>Advanced</summary>
           {prop && (

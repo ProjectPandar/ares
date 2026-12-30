@@ -3,13 +3,37 @@
 use crate::SliceError;
 use crate::project::ProjectVolumeType;
 
-use super::super::PlaterSession;
+use super::super::{PlaterSession, emboss_surface};
 use super::model::{
     SvgMirrorAxis, SvgVolumeSettings, emboss_shape, parse_svg_data, project_mesh, svg_mesh,
 };
 use super::settings;
 
 impl PlaterSession {
+    /// Moves the SVG along its local Z (`GLGizmoSVG::draw_distance`, `:1870-1925`); the
+    /// mesh stays unchanged and the window's snapshot is `SVG move`.
+    pub fn set_svg_volume_from_surface(
+        &mut self,
+        object: usize,
+        volume: usize,
+        distance: Option<f32>,
+    ) -> Result<(), SliceError> {
+        let target = self.svg_volume(object, volume)?;
+        if !target.is_svg() {
+            return Err(SliceError::InvalidInput(
+                "the selected volume is not an SVG volume".into(),
+            ));
+        }
+        let current = emboss_surface::distance_to_surface(&self.project, object, volume);
+        let delta = f64::from(distance.unwrap_or(0.0)) - f64::from(current.unwrap_or(0.0));
+        emboss_surface::move_local_z(&mut self.project, object, volume, delta);
+        let id = self.project.objects()[object].id();
+        if !self.split_objects.contains(&id) {
+            self.split_objects.push(id);
+        }
+        Ok(())
+    }
+
     /// Mirror X/Y (`GLGizmoSVG.cpp:1989-2028`), snapshot `Set Mirror` in the window.
     pub fn mirror_svg_volume(
         &mut self,

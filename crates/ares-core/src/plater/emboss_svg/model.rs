@@ -20,6 +20,8 @@ pub struct SvgVolumeSettings {
     pub path_in_3mf: String,
     pub warnings: Vec<String>,
     pub shape_points: usize,
+    #[serde(default)]
+    pub from_surface: Option<f32>,
 }
 
 /// One SVG edit: depth and optional absolute width/height (the window sends the changed axes).

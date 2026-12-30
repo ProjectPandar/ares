@@ -41,6 +41,7 @@ pub(crate) use cut::{CutConnectors, CutOutput, CutPlane};
 mod delete_object;
 mod drop;
 mod edits;
+mod emboss_surface;
 mod emboss_svg;
 mod emboss_text;
 mod export;
@@ -85,7 +86,7 @@ pub use flushing_volumes::{FlushData, FlushNozzle, FlushingVolumes, recalculate_
 pub(crate) use mixed_slot::MixedEdit;
 pub use physical_slots::{FilamentSlot, FilamentSlotEdit, FilamentSlots, SlotPalette};
 pub(crate) use slot_colour::{SlotColour, SlotEdit};
-mod eigen;
+pub(crate) mod eigen;
 mod extruder_switch;
 mod initial_plate;
 mod instances;

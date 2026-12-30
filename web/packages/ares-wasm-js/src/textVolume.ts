@@ -29,6 +29,7 @@ export interface TextVolumeSettings {
   text: string;
   style: TextEmbossStyle;
   depth: number;
+  fromSurface?: number | null;
 }
 
 export type TextVolumeType = "ModelPart" | "NegativeVolume" | "ParameterModifier";

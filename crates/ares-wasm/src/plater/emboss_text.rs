@@ -82,6 +82,18 @@ impl PlaterSession {
             .map_err(js_error)
     }
 
+    #[wasm_bindgen(js_name = setTextVolumeFromSurface)]
+    pub fn set_text_volume_from_surface(
+        &mut self,
+        object: usize,
+        volume: usize,
+        distance: Option<f32>,
+    ) -> Result<(), JsValue> {
+        self.session
+            .set_text_volume_from_surface(object, volume, distance)
+            .map_err(js_error)
+    }
+
     #[wasm_bindgen(js_name = closeTextVolume)]
     pub fn close_text_volume(
         &mut self,

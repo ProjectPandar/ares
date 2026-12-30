@@ -3,6 +3,7 @@
 use crate::project::{Project, ProjectVolume, SvgFile};
 use crate::{Point3d, SliceError};
 
+use super::super::emboss_surface;
 use super::model::{SvgVolumeSettings, file_stem, parse_svg_contents, shape_size, warnings};
 
 /// World scale of the volume on X/Y, removing the stored 3MF fix transform like
@@ -101,6 +102,7 @@ pub(super) fn settings(
         path_in_3mf: svg.path_in_3mf.clone(),
         warnings: warnings(&parsed, tolerance_scale),
         shape_points,
+        from_surface: emboss_surface::distance_to_surface(project, object, volume),
     }))
 }
 

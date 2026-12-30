@@ -5,6 +5,7 @@ import {
   defaultEmbossSettings,
   deleteEmptyEmbossVolume,
   isEmbossTextEmpty,
+  setEmbossFromSurface,
   updateEmbossVolume,
   withFontStyle,
   type EmbossTarget,
@@ -349,6 +350,21 @@ export function useEmbossEditor(onClose: () => void) {
   const onlyPart = sceneType === "ModelPart" && modelParts <= 1;
   const operations = mode === "simple" ? OPERATIONS.slice(0, 2) : OPERATIONS;
   const multiline = (settings?.text.match(/\n/g)?.length ?? 0) > 0;
+  const setFromSurface = async (value: number | null) => {
+    const base = settingsRef.current;
+    if (!plater || !targetRef.current || !base) return;
+    const next = { ...base, fromSurface: value };
+    appliedRef.current = JSON.stringify(next);
+    putSettings(next);
+    try {
+      await setEmbossFromSurface(targetRef.current, value);
+      setError(null);
+    } catch (failure) {
+      appliedRef.current = JSON.stringify(base);
+      putSettings(base);
+      setError(messageOf(failure));
+    }
+  };
   const update = (change: Partial<TextVolumeSettings>) => {
     if (settings) putSettings({ ...settings, ...change });
   };
@@ -376,6 +392,7 @@ export function useEmbossEditor(onClose: () => void) {
     multiline,
     update,
     updateProp,
+    setFromSurface,
     selectFont,
     addFont,
     applyPending,

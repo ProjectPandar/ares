@@ -20,6 +20,14 @@
   width: 100%;
   box-sizing: border-box;
 }
+.emboss-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.emboss-check input {
+  width: auto;
+}
 .emboss-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

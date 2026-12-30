@@ -63,6 +63,16 @@ export function SvgPanel({ onClose }: { onClose: () => void }) {
               onHeight={(height) => editor.setSize(null, height)}
               onReset={editor.resetScale}
             />
+            <CommitNumberField
+              label="From surface"
+              value={settings.fromSurface ?? null}
+              min={-settings.depth * 2}
+              max={settings.depth * 2}
+              step={0.1}
+              unit="mm"
+              disabled={disabled || editor.onlyPart}
+              onCommit={(value) => void editor.setFromSurface(value)}
+            />
             <div className="svg-mirror-row">
               <span className="svg-row-label">Mirror</span>
               <button

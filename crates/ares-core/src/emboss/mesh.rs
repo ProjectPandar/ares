@@ -1,12 +1,40 @@
-//! Flat orthographic emboss mesh (`Emboss.cpp:1592-1728`, `EmbossJob.cpp:958-980`).
+//! Emboss extrusion through a 2D-to-3D projection (`Emboss.cpp:1592-1728`,
+//! `EmbossJob.cpp:866-980`).
 
 use super::{EmbossError, EmbossTextShape, TextMeshOptions};
-use crate::geometry::Point;
+use crate::geometry::{ExPolygon, Point};
+use crate::plater::eigen::{scale_transform, translation_transform};
+use crate::{Point3d, Transform3d};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct EmbossMesh {
     pub vertices: Vec<[f32; 3]>,
     pub indices: Vec<[u32; 3]>,
+}
+
+/// `Emboss::IProjection` (`Emboss.hpp:286-308,344-405`): `ProjectZ` for flat text and
+/// `ProjectTransform` wrapping it for a glyph transform.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Projection {
+    Z { depth: f64 },
+    Transform { transform: Transform3d, depth: f64 },
+}
+
+impl Projection {
+    fn front_back(&self, point: Point) -> (Point3d, Point3d) {
+        let (x, y, z) = (point.x() as f64, point.y() as f64, 0.0);
+        match self {
+            Self::Z { depth } => (Point3d::new(x, y, z), Point3d::new(x, y, *depth)),
+            Self::Transform { transform, depth } => {
+                let core = Self::Z { depth: *depth };
+                let (front, back) = core.front_back(point);
+                (
+                    transform.transform_point(front),
+                    transform.transform_point(back),
+                )
+            }
+        }
+    }
 }
 
 fn add_quad(i1: u32, i2: u32, count_point: u32, indices: &mut Vec<[u32; 3]>) {
@@ -16,23 +44,25 @@ fn add_quad(i1: u32, i2: u32, count_point: u32, indices: &mut Vec<[u32; 3]>) {
     indices.push([i1_back, i1, i2_back]);
 }
 
-pub(crate) fn orthographic_mesh(
-    shape: &EmbossTextShape,
-    options: &TextMeshOptions,
+/// `Emboss::polygons2model` (`Emboss.cpp:1592-1729`): triangulates the 2D shape and
+/// projects front/back points, top/bottom triangles and side quads through `projection`.
+pub(crate) fn polygons2model(
+    shape2d: &[ExPolygon],
+    projection: &Projection,
 ) -> Result<EmbossMesh, EmbossError> {
-    if shape.final_expolygons.is_empty() {
-        return Ok(EmbossMesh {
-            vertices: Vec::new(),
-            indices: Vec::new(),
-        });
-    }
     let mut points: Vec<Point> = Vec::new();
     let mut polygon_sizes: Vec<usize> = Vec::new();
-    for expolygon in &shape.final_expolygons {
+    for expolygon in shape2d {
         for polygon in std::iter::once(expolygon.contour()).chain(expolygon.holes()) {
             points.extend_from_slice(polygon.points());
             polygon_sizes.push(polygon.points().len());
         }
+    }
+    if points.is_empty() {
+        return Ok(EmbossMesh {
+            vertices: Vec::new(),
+            indices: Vec::new(),
+        });
     }
     let mut rings = Vec::with_capacity(polygon_sizes.len());
     let mut offset = 0usize;
@@ -50,22 +80,13 @@ pub(crate) fn orthographic_mesh(
         .into_iter()
         .map(|triangle| [triangle[0] as u32, triangle[1] as u32, triangle[2] as u32])
         .collect();
-    let scale = shape.scale;
-    let depth = options.depth;
-    let offset = if options.is_outside {
-        -0.015f32
-    } else {
-        0.015f32 - depth as f32
-    } + options.from_surface.unwrap_or(0.0);
-    let offset = f64::from(offset);
     let count_point = points.len() as u32;
     let mut vertices = Vec::with_capacity(points.len() * 2);
     let mut back = Vec::with_capacity(points.len());
     for point in &points {
-        let x = point.x() as f64 * scale;
-        let y = point.y() as f64 * scale;
-        vertices.push([x as f32, y as f32, offset as f32]);
-        back.push([x as f32, y as f32, (offset + depth) as f32]);
+        let (front, rear) = projection.front_back(*point);
+        vertices.push([front.x as f32, front.y as f32, front.z as f32]);
+        back.push([rear.x as f32, rear.y as f32, rear.z as f32]);
     }
     vertices.extend(back);
     let mut indices = Vec::with_capacity(shape_triangles.len() * 2 + points.len() * 2);
@@ -91,4 +112,27 @@ pub(crate) fn orthographic_mesh(
         polygon_offset += size;
     }
     Ok(EmbossMesh { vertices, indices })
+}
+
+pub(crate) fn orthographic_mesh(
+    shape: &EmbossTextShape,
+    options: &TextMeshOptions,
+) -> Result<EmbossMesh, EmbossError> {
+    if shape.final_expolygons.is_empty() {
+        return Ok(EmbossMesh {
+            vertices: Vec::new(),
+            indices: Vec::new(),
+        });
+    }
+    let scale = shape.scale;
+    let depth = options.depth / scale;
+    let offset = if options.is_outside {
+        -0.015f32
+    } else {
+        0.015f32 - options.depth as f32
+    } + options.from_surface.unwrap_or(0.0);
+    let transform =
+        translation_transform([0.0, 0.0, f64::from(offset)]).then(scale_transform([scale; 3]));
+    let projection = Projection::Transform { transform, depth };
+    polygons2model(&shape.final_expolygons, &projection)
 }

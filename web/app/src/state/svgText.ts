@@ -201,6 +201,24 @@ export async function mirrorSvgVolume(target: SvgTarget, axis: SvgMirrorAxis) {
   }
 }
 
+/** `draw_distance` (`GLGizmoSVG.cpp:1870-1925`): snapshot `SVG move`. */
+export async function setSvgFromSurface(target: SvgTarget, distance: number | null) {
+  const { plater } = useApp.getState();
+  if (!plater) return false;
+  takeSnapshot("SVG move");
+  try {
+    const layout = await plater.setSvgVolumeFromSurface(target.object, target.volume, distance);
+    if (!(await refresh(plater, layout))) {
+      await discardSnapshot();
+      return false;
+    }
+    return true;
+  } catch (error) {
+    await discardSnapshot();
+    throw error;
+  }
+}
+
 /** `draw_model_type` (`GLGizmoSVG.cpp:2030-2113`): snapshot `Change SVG Type`, same volume. */
 export async function changeSvgOperation(target: SvgTarget, volumeType: SvgVolumeType): Promise<SvgTarget | null> {
   const { plater } = useApp.getState();

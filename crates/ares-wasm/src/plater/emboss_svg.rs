@@ -110,6 +110,18 @@ impl PlaterSession {
             .map_err(js_error)
     }
 
+    #[wasm_bindgen(js_name = setSvgVolumeFromSurface)]
+    pub fn set_svg_volume_from_surface(
+        &mut self,
+        object: usize,
+        volume: usize,
+        distance: Option<f32>,
+    ) -> Result<(), JsValue> {
+        self.session
+            .set_svg_volume_from_surface(object, volume, distance)
+            .map_err(js_error)
+    }
+
     #[wasm_bindgen(js_name = mirrorSvgVolume)]
     pub fn mirror_svg_volume(
         &mut self,

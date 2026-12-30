@@ -2,12 +2,12 @@
 //! `GLGizmoEmboss.cpp:371-405,1438-1485`): object/part/negative/modifier, edit, empty close
 //! deletion, save/load and undo.
 
-use crate::emboss::EmbossFont;
+use crate::emboss::{EmbossFont, SurfacePart};
 use crate::geometry::{Point, Polygon};
 use crate::project::{ProjectMesh, ProjectVolumeType, TextVolumeData, Transform3d};
 use crate::{Point3d, SliceError};
 
-use super::{PlaterSession, selection};
+use super::{PlaterSession, emboss_surface, selection};
 
 #[path = "emboss_text/metadata.rs"]
 mod metadata;
@@ -47,6 +47,8 @@ impl PlaterSession {
         &mut self,
         settings: &TextVolumeSettings,
         volume_type: ProjectVolumeType,
+        parts: &[SurfacePart],
+        text_transform: Option<Transform3d>,
     ) -> Result<TextMesh, SliceError> {
         if is_text_empty(&settings.text) {
             return Err(SliceError::InvalidInput(
@@ -59,7 +61,30 @@ impl PlaterSession {
             .ok_or_else(|| {
                 SliceError::InvalidInput(format!("UnknownFont: {}", settings.style.path))
             })?;
-        mesh_from_text(font, settings, volume_type)
+        mesh_from_text(font, settings, volume_type, parts, text_transform)
+    }
+
+    fn surface_parts(&self, object: usize, exclude: Option<usize>) -> Vec<SurfacePart> {
+        let Some(item) = self.project.objects().get(object) else {
+            return Vec::new();
+        };
+        item.volumes()
+            .iter()
+            .enumerate()
+            .filter(|(index, volume)| {
+                volume.volume_type() == ProjectVolumeType::ModelPart && Some(*index) != exclude
+            })
+            .map(|(_, volume)| SurfacePart {
+                vertices: volume
+                    .mesh()
+                    .vertices()
+                    .iter()
+                    .map(|point| [point.x as f32, point.y as f32, point.z as f32])
+                    .collect(),
+                triangles: volume.mesh().triangles().to_vec(),
+                transform: volume.transform(),
+            })
+            .collect()
     }
 
     /// Adds a new text object centered at `bed_position` (or the current plate centre).
@@ -69,7 +94,8 @@ impl PlaterSession {
         settings: &TextVolumeSettings,
         bed_position: Option<[f64; 2]>,
     ) -> Result<usize, SliceError> {
-        let text_mesh = self.text_font_and_mesh(settings, ProjectVolumeType::ModelPart)?;
+        let text_mesh =
+            self.text_font_and_mesh(settings, ProjectVolumeType::ModelPart, &[], None)?;
         let (min, max) = mesh_bounds(&text_mesh.mesh);
         let center = Point3d::new(
             (min.x + max.x) * 0.5,
@@ -156,7 +182,8 @@ impl PlaterSession {
                 "the object has no instance".into(),
             ));
         }
-        let text_mesh = self.text_font_and_mesh(settings, volume_type)?;
+        let parts = self.surface_parts(object, None);
+        let mut text_mesh = self.text_font_and_mesh(settings, volume_type, &[], None)?;
         let volume_transform = if let Some(transform) = transform {
             transform
         } else {
@@ -182,6 +209,10 @@ impl PlaterSession {
             ));
             no_offset.then(offset)
         };
+        if settings.style.prop.per_glyph && !parts.is_empty() {
+            text_mesh =
+                self.text_font_and_mesh(settings, volume_type, &parts, Some(volume_transform))?;
+        }
         let volume = self.project.add_text_volume(
             object,
             volume_type,
@@ -231,7 +262,16 @@ impl PlaterSession {
             return Ok(false);
         }
         let volume_type = existing.volume_type();
-        let text_mesh = self.text_font_and_mesh(settings, volume_type)?;
+        let mut text_transform = existing.transform();
+        if let Some(fix) = existing.emboss_shape().and_then(|shape| shape.fix_3mf_tr) {
+            let inverse = fix.try_inverse_affine().ok_or_else(|| {
+                SliceError::InvalidInput("emboss 3mf transform is not invertible".into())
+            })?;
+            text_transform = text_transform.then(inverse);
+        }
+        let parts = self.surface_parts(object, Some(volume));
+        let text_mesh =
+            self.text_font_and_mesh(settings, volume_type, &parts, Some(text_transform))?;
         self.project.update_text_volume(
             object,
             volume,
@@ -338,13 +378,15 @@ impl PlaterSession {
         Ok(())
     }
 
-    /// The stored text settings of a text volume, or `None` for a non-text volume.
-    pub fn text_volume_settings(
-        &self,
+    /// Moves the text along its local Z (`GLGizmoEmboss.cpp:3024-3068`): a flat text
+    /// translates the volume, per-glyph text re-projects with the new `from_surface`.
+    pub fn set_text_volume_from_surface(
+        &mut self,
         object: usize,
         volume: usize,
-    ) -> Result<Option<TextVolumeSettings>, SliceError> {
-        let volume = self
+        distance: Option<f32>,
+    ) -> Result<(), SliceError> {
+        let target = self
             .project
             .objects()
             .get(object)
@@ -352,13 +394,54 @@ impl PlaterSession {
             .ok_or_else(|| {
                 SliceError::InvalidInput(format!("there is no volume {volume} of object {object}"))
             })?;
-        let (Some(shape), Some(text)) = (volume.emboss_shape(), volume.text_configuration()) else {
+        if !target.is_text() {
+            return Err(SliceError::InvalidInput(
+                "the selected volume is not a text volume".into(),
+            ));
+        }
+        let per_glyph = target
+            .text_configuration()
+            .is_some_and(|text| text.style.prop.per_glyph);
+        if per_glyph {
+            let mut settings = self
+                .text_volume_settings(object, volume)?
+                .ok_or_else(|| SliceError::InvalidInput("Missing text configuration".into()))?;
+            settings.from_surface = distance;
+            self.update_text_volume(object, volume, &settings)?;
+            return Ok(());
+        }
+        let current = emboss_surface::distance_to_surface(&self.project, object, volume);
+        let delta = f64::from(distance.unwrap_or(0.0)) - f64::from(current.unwrap_or(0.0));
+        emboss_surface::move_local_z(&mut self.project, object, volume, delta);
+        let id = self.project.objects()[object].id();
+        if !self.split_objects.contains(&id) {
+            self.split_objects.push(id);
+        }
+        Ok(())
+    }
+
+    /// The stored text settings of a text volume, or `None` for a non-text volume.
+    pub fn text_volume_settings(
+        &self,
+        object: usize,
+        volume: usize,
+    ) -> Result<Option<TextVolumeSettings>, SliceError> {
+        let target = self
+            .project
+            .objects()
+            .get(object)
+            .and_then(|item| item.volumes().get(volume))
+            .ok_or_else(|| {
+                SliceError::InvalidInput(format!("there is no volume {volume} of object {object}"))
+            })?;
+        let (Some(shape), Some(text)) = (target.emboss_shape(), target.text_configuration()) else {
             return Ok(None);
         };
         Ok(Some(TextVolumeSettings {
             text: text.text.clone(),
             style: text.style.clone(),
             depth: shape.depth,
+            from_surface: emboss_surface::distance_to_surface(&self.project, object, volume),
         }))
     }
 }

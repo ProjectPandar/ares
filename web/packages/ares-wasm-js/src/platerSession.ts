@@ -386,6 +386,11 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return this.edit({ op: "updateTextVolume", object, volume, settings });
   }
 
+  /** Moves a text volume along its local Z or re-projects per glyph with the new distance. */
+  setTextVolumeFromSurface(object: number, volume: number, distance: number | null): Promise<PlaterLayout> {
+    return this.edit({ op: "setTextVolumeFromSurface", object, volume, distance });
+  }
+
   /** Changes the text volume operation; a switch from or into a part re-embosses it. */
   setTextVolumeType(object: number, volume: number, volumeType: TextVolumeType): Promise<PlaterLayout> {
     return this.edit({ op: "setTextVolumeType", object, volume, volumeType });
@@ -433,6 +438,10 @@ export class PlaterSession extends PlaterPrimitiveMethods {
 
   mirrorSvgVolume(object: number, volume: number, axis: SvgMirrorAxis): Promise<PlaterLayout> {
     return this.edit({ op: "mirrorSvgVolume", object, volume, axis });
+  }
+
+  setSvgVolumeFromSurface(object: number, volume: number, distance: number | null): Promise<PlaterLayout> {
+    return this.edit({ op: "setSvgVolumeFromSurface", object, volume, distance });
   }
 
   setSvgVolumeType(object: number, volume: number, volumeType: SvgVolumeType): Promise<PlaterLayout> {
