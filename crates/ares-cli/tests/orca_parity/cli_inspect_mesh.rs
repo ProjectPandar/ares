@@ -33,6 +33,7 @@ const MALFORMED: &[u8] = include_bytes!(
 );
 const OTHER_NONEMPTY: &[u8] =
     include_bytes!("../../../../tests/parity/three-mf-geometry-import/other-nonempty.3mf");
+const FA_N2SUP: &[u8] = include_bytes!("../../../../tests/parity/cli-arrange-copies/fa-n2sup.3mf");
 
 #[test]
 fn cli_inspect_mesh_reports_irregular_tetrahedron_summary() {
@@ -179,6 +180,11 @@ fn cli_inspect_paint_grounds_non_bambu_geometry_import() {
         "prusa-nonempty.3mf",
         PRUSA_NONEMPTY,
     );
+}
+
+#[test]
+fn cli_inspect_mesh_arranges_non_bambu_saved_project_like_native() {
+    compare_summary("fa-n2sup", "fa-n2sup.3mf", FA_N2SUP, 2, None);
 }
 
 fn compare_flag_summary(name: &str, flag: &str, filename: &str, input: &[u8]) {
