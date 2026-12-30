@@ -116,38 +116,46 @@ pub(super) fn render(
         .filename_format
         .0;
     render_template(
-        format,
         &mut config,
         &mut template::ExportContext::new(start.traversal),
-        base,
+        TemplateRequest {
+            format,
+            base,
+            default_extension: input.default_extension,
+            fold: input.fold,
+        },
         statistics,
-        (input.default_extension, input.fold),
     )
 }
 
+struct TemplateRequest<'a> {
+    format: &'a str,
+    base: String,
+    default_extension: bool,
+    fold: bool,
+}
+
 fn render_template(
-    format: &str,
     config: &mut value::Config,
     context: &mut template::ExportContext,
-    base: String,
+    request: TemplateRequest<'_>,
     statistics: Statistics<'_>,
-    (default_extension, fold): (bool, bool),
 ) -> Result<String, String> {
     match statistics {
         Statistics::Placeholders => insert_placeholder_statistics(config),
         Statistics::Finished(stats) => insert_finished_statistics(config, stats),
     }
-    let mut rendered = if format.is_empty() {
-        format!("{base}.gcode")
+    let mut rendered = if request.format.is_empty() {
+        format!("{}.gcode", request.base)
     } else {
-        template::render(format, config, context).map_err(|reason| {
+        template::render(request.format, config, context).map_err(|reason| {
             format!("Processing of the filename_format template failed.\n{reason}")
         })?
     };
-    if default_extension {
+    if request.default_extension {
         rendered = with_default_extension(rendered);
     }
-    if fold {
+    if request.fold {
         rendered = crate::options::search::fold_utf8_to_ascii(&rendered);
     }
     Ok(rendered)
@@ -285,12 +293,15 @@ mod tests {
         };
         let mut context = template::ExportContext::default();
         render_template(
-            format,
             &mut config,
             &mut context,
-            base.to_owned(),
+            TemplateRequest {
+                format,
+                base: base.to_owned(),
+                default_extension: true,
+                fold: true,
+            },
             Statistics::Finished(statistics),
-            (true, true),
         )
         .unwrap()
     }
