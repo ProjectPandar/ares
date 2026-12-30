@@ -325,7 +325,6 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
 
   // Import 3MF/STL… opens the import input.
   await pick(["New Project"]);
-  await discard.getByRole("button", { name: "No", exact: true }).click();
   await expect(page.getByText("No objects", { exact: true })).toBeVisible();
   const imported = await chooser(["Import", "Import 3MF/STL…"]);
   expect(await imported.element().getAttribute("data-testid")).toBe("import-input");
