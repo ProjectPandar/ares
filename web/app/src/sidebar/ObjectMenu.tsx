@@ -6,6 +6,7 @@ import {
   changeInstances,
   deleteInstance,
   deleteObject,
+  deleteObjects,
   mirrorInstance,
   scaleToFit,
 } from "../state/plates";
@@ -455,6 +456,18 @@ export function ObjectMenu({
             slicing={slicing}
             onClose={onClose}
           />
+          <button
+            type="button"
+            role="menuitem"
+            title="Delete the selected objects"
+            disabled={slicing}
+            onClick={() => {
+              onClose();
+              void deleteObjects(multiObjects);
+            }}
+          >
+            Delete
+          </button>
         </>
       )}
       {volume === undefined && (
