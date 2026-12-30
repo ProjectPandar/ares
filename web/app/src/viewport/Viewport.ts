@@ -429,6 +429,8 @@ export class Viewport {
     this.#controls.target.copy(center);
     this.#camera.lookAt(center);
     this.#camera.updateMatrixWorld();
+    this.#controls.update();
+    this.render();
   }
 
   /** Camera local axes in world space (view rotation inverse): shortcut camera-space movement. */
