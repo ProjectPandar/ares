@@ -1,0 +1,165 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { expect, type Page } from "@playwright/test";
+import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
+
+test.use({ firstRunConfig: false });
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const X1C_PROJECT = `${root}tests/parity/adaptive-octree-spacing/baseline.3mf`;
+
+const x1cConfig = {
+  ...FIRST_RUN_CONFIG,
+  installedPrinters: { BBL: { "Bambu Lab X1 Carbon": ["0.4"] } },
+  installedFilaments: ["Bambu PLA Basic @BBL X1C"],
+  printer: "Bambu Lab X1 Carbon 0.4 nozzle",
+  printers: {
+    "Bambu Lab X1 Carbon 0.4 nozzle": {
+      filaments: ["Bambu PLA Basic @BBL X1C"],
+      process: "0.20mm Standard @BBL X1C",
+    },
+  },
+};
+
+const crealityConfig = {
+  ...FIRST_RUN_CONFIG,
+  installedPrinters: { Creality: { "Creality Ender-3": ["0.4"] } },
+  installedFilaments: ["Creality Generic PLA"],
+  printer: "Creality Ender-3 0.4 nozzle",
+  printers: {
+    "Creality Ender-3 0.4 nozzle": {
+      filaments: ["Creality Generic PLA"],
+      process: "0.20mm Standard @Creality Ender3 0.4",
+    },
+  },
+};
+
+async function seed(page: Page, config: object) {
+  await page.addInitScript((record) => localStorage.setItem("ares.config", JSON.stringify(record)), config);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+}
+
+test("an X1C project with only Creality installed asks the Customized Preset question", async ({ page }) => {
+  await seed(page, crealityConfig);
+  await page.getByTestId("project-input").setInputFiles(X1C_PROJECT);
+  const dialog = page.getByRole("dialog", { name: "Customized Preset", exact: true });
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await expect(dialog).toContainText("The 3MF has the following customized filament or printer presets:");
+  await expect(dialog).toContainText(
+    "Please confirm that the G-code within these presets is safe to prevent any damage to the machine!",
+  );
+  const body = (await dialog.textContent()) ?? "";
+  expect(body.indexOf("-Bambu Lab X1 Carbon 0.4 nozzle")).toBeGreaterThanOrEqual(0);
+  expect(body.indexOf("-Bambu PLA Basic @BBL X1C")).toBeGreaterThan(body.indexOf("-Bambu Lab X1 Carbon 0.4 nozzle"));
+  await expect(dialog.getByRole("checkbox", { name: "Don't show again", exact: true })).not.toBeChecked();
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+});
+
+test("a project with modified filament G-code asks the Modified G-code question before loading", async ({
+  page,
+}, info) => {
+  const entries = unzipSync(readFileSync(X1C_PROJECT));
+  const path = "Metadata/project_settings.config";
+  const config = JSON.parse(strFromU8(entries[path])) as Record<string, unknown>;
+  config.filament_settings_id = ["Bambu PLA Basic @BBL X1C", "Bambu PLA Basic @BBL X1C"];
+  config.filament_diameter = ["1.75", "1.75"];
+  config.inherits_group = ["0.20mm Standard @BBL X1C", "", "", ""];
+  config.different_settings_to_system = ["", "filament_start_gcode", "", ""];
+  entries[path] = strToU8(JSON.stringify(config));
+  const project = info.outputPath("modified-gcode.3mf");
+  const { writeFileSync } = await import("node:fs");
+  writeFileSync(project, zipSync(entries));
+  await seed(page, x1cConfig);
+  await page.getByTestId("project-input").setInputFiles(project);
+  const dialog = page.getByRole("dialog", { name: "Modified G-code", exact: true });
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await expect(dialog).toContainText("The 3MF has the following modified G-code in filament or printer presets:");
+  await expect(dialog).toContainText(
+    "Please confirm that all modified G-code is safe to prevent any damage to the machine!",
+  );
+  await expect(dialog).toContainText("-filament_start_gcode");
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+});
+
+test("closing the warning still loads the project", async ({ page }, info) => {
+  const entries = unzipSync(readFileSync(X1C_PROJECT));
+  const path = "Metadata/project_settings.config";
+  const config = JSON.parse(strFromU8(entries[path])) as Record<string, unknown>;
+  config.filament_settings_id = ["Bambu PLA Basic @BBL X1C", "Bambu PLA Basic @BBL X1C"];
+  config.filament_diameter = ["1.75", "1.75"];
+  config.inherits_group = ["0.20mm Standard @BBL X1C", "", "", ""];
+  config.different_settings_to_system = ["", "filament_start_gcode", "", ""];
+  entries[path] = strToU8(JSON.stringify(config));
+  const project = info.outputPath("closed-warning.3mf");
+  const { writeFileSync } = await import("node:fs");
+  writeFileSync(project, zipSync(entries));
+  await seed(page, x1cConfig);
+  await page.getByTestId("project-input").setInputFiles(project);
+  const dialog = page.getByRole("dialog", { name: "Modified G-code", exact: true });
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+});
+
+test("an ordinary project with its presets installed asks nothing", async ({ page }) => {
+  await seed(page, x1cConfig);
+  await page.getByTestId("project-input").setInputFiles(X1C_PROJECT);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.getByRole("dialog", { name: "Customized Preset", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Modified G-code", exact: true })).toHaveCount(0);
+});
+
+test("Don't show again survives a reload", async ({ page }) => {
+  await seed(page, crealityConfig);
+  await page.getByTestId("project-input").setInputFiles(X1C_PROJECT);
+  const dialog = page.getByRole("dialog", { name: "Customized Preset", exact: true });
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await dialog.getByRole("checkbox", { name: "Don't show again", exact: true }).check();
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  expect(
+    await page.evaluate(() => {
+      const config = JSON.parse(localStorage.getItem("ares.config")!) as {
+        preferences?: { noWarnWhenModifiedGcodes?: boolean };
+      };
+      return config.preferences?.noWarnWhenModifiedGcodes;
+    }),
+  ).toBe(true);
+  await page.reload();
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("project-input").setInputFiles(X1C_PROJECT);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(dialog).toHaveCount(0);
+});
+
+test("the Preferences row switches the warning back on", async ({ page }) => {
+  await seed(page, {
+    ...crealityConfig,
+    preferences: { noWarnWhenModifiedGcodes: true },
+  });
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Preferences", exact: true }).click();
+  const preferences = page.getByRole("dialog", { name: "Preferences", exact: true });
+  await expect(preferences).toBeVisible();
+  const row = preferences.getByRole("checkbox", {
+    name: "Don't warn when loading 3MF with modified G-code",
+    exact: true,
+  });
+  await expect(row).toBeChecked();
+  await row.uncheck();
+  await expect(row).not.toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(preferences).toBeHidden();
+  await page.getByTestId("project-input").setInputFiles(X1C_PROJECT);
+  const dialog = page.getByRole("dialog", { name: "Customized Preset", exact: true });
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+});
