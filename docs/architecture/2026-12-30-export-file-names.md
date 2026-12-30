@@ -2,7 +2,7 @@
 
 Status: table for the window export names; target upstream OrcaSlicer v2.5.5
 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`). The core/page slices that make
-Ares use the finished name follow this table.
+Ares use the finished name are recorded at the end of this table.
 
 ## The original rule
 
@@ -101,3 +101,24 @@ are under `~/ares-evidence/w35/todo752/runs/<run>/screenshots/`.
 The template datadir has only the BBL bundle; the Kobra run proves the
 non-BBL format with `{print_time}` and `{layer_height}`. The X1C project
 proves the BBL format with `{print_time}` and the umlaut/Chinese folding.
+
+## Implemented core/session slices
+
+- `crates/ares-core/src/project_slice/gcode_emit/filename.rs::render_finished`
+  renders `filename_format` with the finished `PrintStatistics` values and the
+  plate/object placeholders, applies `PrintBase::output_filename`'s default
+  extension, and folds Latin accents like `Plater::export_gcode`; the old
+  early placeholder render remains for the pre-emission CLI path.
+- `crates/ares-core/src/project_slice/gcode_emit/orchestration_finish.rs::finish_export`
+  attaches `finished_filename` and `finished_sliced_filename` to
+  `GCodeProcessorResult`; `GCodeProcessorResult` carries both fields, and
+  `ares_core::sliced_export_filename` exposes the `.gcode.3mf` name rule.
+- `PlaterSession`'s wasm slice methods pass the source filename and return
+  `SliceOutput.filename` / `SliceOutput.slicedFilename`; the JS `SliceResult`
+  carries both. `web/app/src/state/gcodeExport.ts`, `exports.ts` and
+  `printHost.ts` use those fields for downloads and the print host instead of
+  constructing `<stem>_plate_<n>` names.
+- Tests: `crates/ares-core/tests/window_export_filename.rs` (real statistics,
+  custom format, folding); `web/e2e/exportFileNames.spec.ts` (download and
+  sliced-file names, umlaut/Chinese fold); existing e2e name assertions now
+  expect the finished names.

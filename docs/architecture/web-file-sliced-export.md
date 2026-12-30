@@ -102,12 +102,13 @@ project, then calls the existing `write_package` with `skip_model: true` and
   the files loaded from the project archive and retained by the session, the
   same set Save Project writes (`plater/save.rs::save_with_config`).
 
-The requested names follow the browser Export G-code name plus `.gcode.3mf`:
-current plate `<project-stem>_plate_<plate-id>.gcode.3mf`;
-all plates `<project-stem>.gcode.3mf`. The download is one `.gcode.3mf` archive
-for both rows. `Export G-code...` keeps its own download, `Ctrl+G` now runs
-`ExportSlicedFile` (current plate), and the legacy print-host upload path
-(`exportPlateSlicedFile`) is unchanged.
+The requested names come from the core's finished `Print::output_filename`
+with `Plater::export_gcode_3mf`'s `.gcode.3mf` replacement: the session slice
+returns `filename` and `slicedFilename` in `SliceResult`, and both sliced rows
+download the current plate's `slicedFilename`. The download is one `.gcode.3mf`
+archive for both rows. `Export G-code...` uses the same finished `filename`,
+`Ctrl+G` runs `ExportSlicedFile` (current plate), and the legacy print-host
+upload path (`exportPlateSlicedFile`) uses the finished names as well.
 
 ## Tests
 
