@@ -76,6 +76,10 @@ name = "window_sliced_auxiliaries"
 path = "tests/window_sliced_auxiliaries.rs"
 
 [[test]]
+name = "window_export_filename"
+path = "tests/window_export_filename.rs"
+
+[[test]]
 name = "settings_search"
 path = "tests/settings_search.rs"
 
