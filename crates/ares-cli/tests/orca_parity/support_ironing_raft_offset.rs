@@ -29,6 +29,50 @@ fn sha(bytes: &[u8]) -> String {
         .collect()
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn support_ironing_concentric_repetitions_match_native() {
+    for (label, input) in [
+        ("concentric-no-raft-repetitions", CONCENTRIC_NO_RAFT),
+        ("concentric-raft-repetitions", CONCENTRIC_RAFT),
+    ] {
+        compare_repetitions(label, input);
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn compare_repetitions(label: &str, input: &[u8]) {
+    use crate::runner::native_api_cli::NativeCase;
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let case = NativeCase::slice_live_with_selector_args(
+        &runner,
+        input,
+        &format!("support-ironing-{label}-"),
+        "1",
+        &["--repetitions", "2"],
+    );
+    let output_dir = case.root.join("ares-out");
+    fs::create_dir(&output_dir).unwrap();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_ares"))
+        .args(["--slice", "1", "--repetitions", "2", "--outputdir"])
+        .arg(&output_dir)
+        .arg(case.root.join("input.3mf"))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{label}: {output:?}; {:?}",
+        case.root
+    );
+    golden::compare_ordered_bytes_generator_only(
+        case.native.as_bytes(),
+        &fs::read(output_dir.join("plate_1.gcode")).unwrap(),
+    )
+    .unwrap_or_else(|error| panic!("{label}: {error}; {:?}", case.root));
+}
+
 fn strict_case(label: &str, input: &[u8], expected_sha: &str) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
