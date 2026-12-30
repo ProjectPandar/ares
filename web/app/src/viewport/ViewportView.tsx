@@ -85,6 +85,7 @@ export function ViewportView({
   const selection = useApp((state) => state.presetSelection);
   const selected = useApp((state) => state.selectedObject);
   const selectedInstance = useApp((state) => state.selectedInstance);
+  const selectedTargets = useApp((state) => state.filamentSelection);
   const coordinates = useApp((state) => state.coordinates);
   const layerHeightOverlay = useApp((state) => state.layerHeightOverlay);
   const layerRangeHint = useApp((state) => state.layerRangeHint);
@@ -351,8 +352,9 @@ export function ViewportView({
         editable && shown ? (layerHeightOverlay ?? null) : null,
         selectedInstance,
         coordinates,
+        selectedTargets,
       ),
-    [viewport, selected, selectedInstance, coordinates, layerHeightOverlay, editable, shown],
+    [viewport, selected, selectedInstance, coordinates, layerHeightOverlay, editable, shown, selectedTargets],
   );
   // The Preview canvas (not editable) compiles the toolpath programs on mount, before a result arrives.
   useEffect(() => {

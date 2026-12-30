@@ -16,6 +16,7 @@ import { CenterOfMassOverlay, type CenterOfMassView } from "./centerOfMass";
 import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTexture";
 import { LayerRangeHints, type LayerRangeHint } from "./layerRangeHints";
 import { applySelectionMaterials, buildInstances, type ModelMaterials, updateInstances } from "./models";
+import type { FilamentSelection } from "../state/filamentAssignment";
 import type { PreferencesConfig } from "../state/preferences";
 import { useApp } from "../state/store";
 import { useSupportBrush } from "../state/supportPainting";
@@ -72,6 +73,7 @@ export class Viewport {
   /** The last fitted container size. */
   #size: [number, number] = [0, 0];
   readonly #selection = new SelectionState(this.#models);
+  #selectionTargets: readonly FilamentSelection[] = [];
   readonly #layerHeight = new LayerHeightMaterial();
   readonly #layerRangeHints: LayerRangeHints;
   readonly #flatten: FlattenPlanes;
@@ -528,10 +530,19 @@ export class Viewport {
     overlay: LayerHeightOverlay | null = this.#layerHeight.overlay ?? null,
     instance: number | null = this.#selection.instance,
     coordinates: CoordinateType = this.#selection.coordinates,
+    targets?: readonly FilamentSelection[],
   ) {
+    if (targets !== undefined) this.#selectionTargets = targets;
     this.#selection.select(objectId, instance, coordinates);
     const material = this.#layerHeight.select(objectId, overlay ?? undefined);
-    applySelectionMaterials(this.#models, this.#modelMaterials, objectId, material, this.painted);
+    applySelectionMaterials(
+      this.#models,
+      this.#modelMaterials,
+      this.#selectionTargets,
+      objectId,
+      material,
+      this.painted,
+    );
     this.#centerOfMass.setLayerHeightEditing(overlay !== null);
     this.#selection.refresh(this.#gizmos, this.#edit);
     this.#placeGizmo();
