@@ -52,6 +52,13 @@ The CLI returns exit 1, writes the message to stderr with empty stdout, and
 creates no output file. Projects with `N` embedded filaments and `1..=N+1`
 loaded files keep Native parity (including the extra slot written by the
 overlay); `N+2` or more keeps the typed refusal instead of Native's UB crash.
+For the `N+1` case Native's per-variant arrays and `filament_self_index` read
+past `old_start_indice`/`old_variant_counts` (e.g. 1 embedded + 2 files writes
+21841-entry variant arrays; 2 embedded + 3 files writes 4-entry variant arrays),
+the slice G-code header keeps the embedded `filament_self_index` and Native
+logs `get_config_index, Line 5218` for the extra filament; Ares writes the
+deterministic extra slot (`filament_settings_id`, `filament_ids`,
+`filament_diameter`) without the UB arrays.
 
 Ares also refuses `master_extruder_id out of range` when one nozzle is
 configured (`extruder_max_nozzle_count` has no value above 1 and one
