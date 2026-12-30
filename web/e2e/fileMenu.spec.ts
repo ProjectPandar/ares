@@ -44,7 +44,7 @@ const EXPORT_ROWS: Row[] = [
   ["Export all plate sliced file...", "", ""],
   ["Export G-code...", "", ""],
   ["Export toolpaths as OBJ…", "", "No toolpaths in the preview."],
-  ["Export Preset Bundle…", "", "Preset bundle export is not available yet."],
+  ["Export Preset Bundle…", "", ""],
 ];
 const SUBMENUS = ["Recent files", "Import", "Export"];
 /** Items enabled with the engine ready and nothing sliced. */
@@ -57,6 +57,7 @@ const ENABLED = [
   "Import 3MF/STL…",
   "Import ZIP Archive…",
   "Import Configs…",
+  "Export Preset Bundle…",
 ];
 
 /** The rows a menu should show, with the platform's Ctrl label and `aria-keyshortcuts` modifier. */
