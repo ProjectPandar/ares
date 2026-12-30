@@ -21,7 +21,7 @@ mod plates;
 mod transform;
 use super::arrange_job;
 mod input;
-mod measure;
+pub(crate) mod measure;
 pub(super) use input::SessionInput;
 
 pub struct PlaterSession {
