@@ -97,3 +97,5 @@ hk run pre-push
    - `Require pull request before merging`
    - `Require status checks to pass before merging` with ONLY the two stable checks: `tier1-gate` and `pages-build`
    - `Require merge queue` (Rebase/Squash, build concurrency `1` on the 20-job public tier, min `1`, max `3`, timeout `90m`).
+     With Rebase, GitHub takes at most 100 commits per pull request and removes a longer one from the queue as `merge_conflict`
+     (`rebaseable: false` in `gh api repos/<owner>/<repo>/pulls/<number>`). `fast-checks` fails above 100 commits.
