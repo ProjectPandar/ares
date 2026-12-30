@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PREVIEW_VIEW_TYPE_CHOICES } from "../preview/viewTypes";
 import { setTheme } from "../state/actions";
+import { saveConfig, storedConfig } from "../state/persistence";
 import { setPreference, setUseInches } from "../state/preferenceActions";
 import { setGcodeWindow } from "../state/previewActions";
 import { useApp } from "../state/store";
@@ -38,6 +39,7 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
   const useInches = useApp((state) => state.useInches);
   const [orbitText, setOrbitText] = useState(preferences.cameraOrbitMult);
   const [autoSliceDelayText, setAutoSliceDelayText] = useState(String(preferences.autoSliceChangeDelaySeconds));
+  const [primitiveDialog, setPrimitiveDialog] = useState(storedConfig.enablePrimitiveSizeDialog !== false);
   const [step, setStep] = useState(savedStepImportOptions);
   const [stepText, setStepText] = useState(() => ({
     linear: String(savedStepImportOptions().linearDeflection),
@@ -256,6 +258,18 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
                     onChange={(event) => setPreference({ autoArrange: event.target.checked })}
                   />
                   <span>Auto arrange plate after cloning</span>
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    title="If enabled, a dialog asks for the dimensions of a primitive shape before it is added."
+                    checked={primitiveDialog}
+                    onChange={(event) => {
+                      setPrimitiveDialog(event.target.checked);
+                      saveConfig({ enablePrimitiveSizeDialog: event.target.checked });
+                    }}
+                  />
+                  <span>Show options when adding a primitive</span>
                 </label>
               </section>
               <section className="preferences-group">
