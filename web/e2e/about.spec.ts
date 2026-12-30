@@ -15,7 +15,8 @@ const orca = /ORCA_SLICER_COMPATIBILITY_VERSION: &str = "([^"]+)"/.exec(
 async function openFromHelp(page: Page, item: string) {
   await page.getByRole("button", { name: "Help" }).click();
   const menu = page.getByRole("menu", { name: "Help" });
-  await expect(menu.getByRole("menuitem")).toHaveText(["Keyboard Shortcuts?", "About Ares"]);
+  // MainFrame.cpp:3615 appends Preferences to the top menu with the Help entries.
+  await expect(menu.getByRole("menuitem")).toHaveText(["Keyboard Shortcuts?", "About Ares", "Preferences"]);
   await menu.getByRole("menuitem", { name: item }).click();
   await expect(menu).toHaveCount(0);
 }
