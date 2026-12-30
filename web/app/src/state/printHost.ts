@@ -37,6 +37,7 @@ export async function sendPlate(printer: HubPrinter, options: PrintOptions) {
   if (slice.status !== "done") throw new Error("Slice the plate first.");
   if (!sliceReadyForPrint(slice.gcodeCheckResult))
     throw new Error("The generated G-code cannot be printed. Export the G-code file instead.");
+  if (slice.filenameError) throw new Error(slice.filenameError);
   let file: Blob;
   let filename: string;
   let plateId: number;

@@ -455,6 +455,8 @@ export interface SliceResult {
   filename: string;
   /** The finished sliced-file name (`Plater.cpp:19666-19749`). */
   slicedFilename: string;
+  /** `Processing of the filename_format template failed.` when the finished name failed. */
+  filenameError?: string;
   /** Preview data; `null` for `sliceStl`, which the engine does not record moves for yet. */
   toolpaths: Toolpaths | null;
   /** The non-fatal conflict found during path preparation, if any. */

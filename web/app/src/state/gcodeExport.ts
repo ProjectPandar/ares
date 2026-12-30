@@ -18,13 +18,25 @@ export function download(bytes: Uint8Array<ArrayBuffer>, name: string, type = "t
 
 export function exportGcode() {
   const { slice } = useApp.getState();
-  if (slice.status === "done" && slice.filename) download(slice.gcode, slice.filename);
+  if (slice.status !== "done") return;
+  if (slice.filenameError) {
+    useApp.setState({ exportNotices: [slice.filenameError] });
+    return;
+  }
+  useApp.setState({ exportNotices: undefined });
+  if (slice.filename) download(slice.gcode, slice.filename);
 }
 
 /** Saves every sliced plate's G-code, one file per plate. */
 export function exportAllGcode() {
-  for (const sliced of Object.values(useApp.getState().plateSlices))
-    if (sliced.filename) download(sliced.gcode, sliced.filename);
+  const slices = Object.values(useApp.getState().plateSlices);
+  const errors = slices.flatMap((sliced) => (sliced.filenameError ? [sliced.filenameError] : []));
+  if (errors.length > 0) {
+    useApp.setState({ exportNotices: errors });
+    return;
+  }
+  useApp.setState({ exportNotices: undefined });
+  for (const sliced of slices) if (sliced.filename) download(sliced.gcode, sliced.filename);
 }
 
 let appliedDefaultViewTypeKey = "";

@@ -116,10 +116,12 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
     let customGcodeOverview: Toolpaths["customGcodeOverview"];
     let filename: string;
     let slicedFilename: string;
+    let filenameError: string | undefined;
     try {
       gcode = owned(output.takeGcode());
       filename = output.filename;
       slicedFilename = output.slicedFilename;
+      filenameError = output.filenameError;
       vertices = output.takeVertices();
       estimation = JSON.parse(output.estimation);
       conflictJson = output.pathConflict;
@@ -199,6 +201,7 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
         gcode,
         filename,
         slicedFilename,
+        ...(filenameError === undefined ? {} : { filenameError }),
         toolpaths,
         pathConflict,
         gcodeCheckResult,
