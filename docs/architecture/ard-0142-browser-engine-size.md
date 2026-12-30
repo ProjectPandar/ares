@@ -209,45 +209,40 @@ engine fails with one line naming the file, its size and the limit instead of
 surfacing only in `pages-build`. The app build runs the same checker over
 `web/app/dist` for non-WASM assets. The number has no second literal copy.
 
-## Profile variants measured on `fbd2780b63`
+## Profile variants measured on `b1cca52e21`
 
-All builds used four pinned CPUs and `RUSTFLAGS=-C target-feature=+simd128`. The
-Chromium column is the median of five real-worker slices of four saved
-projects (small `x1c-stock.3mf`, support `two-overhangs.3mf`, multi-colour
-`grid-4-whole.3mf`, large `multi-filament-bridge-anchor-narrowed.3mf`); every
-variant produced the same SHA-256 G-code bytes as the baseline in all four
-projects.
+`A` is `b1cca52e21` as built by `build-wasm.mjs` (release, environment one
+codegen unit, opt 3). `B` is `A` plus the compressed tables and
+`opt-level = "s"` only for `quick-xml`, `regex`, `regex-automata`,
+`regex-syntax`, `aho-corasick`, `wasmparser`, `wasm-encoder`, `ruzstd` and
+`encoding_rs`; every other crate stays at release opt 3. `C` is the earlier
+global-`z` profile with `ares-core`, `ares-vgcode`, `boostvoronoi`, `hashbrown`
+and the five `cadmpeg*` crates at 3. Sizes are `ares_wasm_bg.wasm` after
+`wasm-bindgen`; the Node timing used one pinned CPU, modules loaded alternately
+A B C A B C for 15 rounds per project, `process.cpuUsage().user`, and the four
+projects plus `cube.step` through `cadTriangleCount`.
 
-| Variant | `ares_wasm_bg.wasm` bytes | 4-CPU build | Chromium small / support / multi / large ms | Outcome |
+| Engine | Bytes | vs A | Node minimum CPU ms: small / support / multi / large / step | Node median CPU ms: small / support / multi / large / step |
 |---|---:|---:|---|---|
-| baseline: 16 units, opt 3, inherited LTO ignored | 26,349,641 (0.1.118: 26,296,291) | 1,082 s cold | 1,335 / 688 / 624 / 13,275 | reference |
-| cdylib-only, one unit, real thin LTO, opt 3 | 27,898,209 | 1,615 s cold | not run: larger and over the +5 min budget | rejected |
-| one unit, opt 3, per-package `s`, compressed data (`cand`) | 22,689,543 | 1,193 s cold | 1,162 / 646 / 541 / 13,957 | 1m51s over baseline; data + package `s` saves 3.66 MB |
-| one unit, global `s`, hot crates opt 3, compressed data | 22,425,071 | warm-target rebuild | not run | saves only 264 KB more |
-| one unit, global `z`, hot crates opt 3, `hashbrown` 3, `cadmpeg*` `s` | 22,353,517 | 1,046 s incremental | 1,167 / 568 / 520 / 10,846 | slicing fine and hashes equal, but STEP open median 1,940 ms vs 1,490 ms (+30%) |
-| final: one unit, global `z`, hot crates opt 3, `cadmpeg*` 3, compressed data | 23,188,933 | 1,448 s (warm target, loaded machine; one-unit profile 1,193 s cold) | 1,349 / 679 / 621 / 13,795 vs same-window baseline 1,263 / 666 / 553 / 12,595; all G-code hashes equal | STEP paired median 2,114 ms vs 2,385 ms baseline; keeps STEP speed and bytes |
+| A | 23,947,824 | 0 | 1,111 / 589 / 574 / 9,084 / 1,097 | 1,359 / 683 / 642 / 10,201 / 1,241 |
+| B | 23,496,691 | -451,133 | 1,079 / 614 / 569 / 9,270 / 1,094 | 1,362 / 678 / 622 / 10,222 / 1,253 |
+| C | 23,188,260 | -759,564 | 1,069 / 614 / 572 / 8,896 / 1,110 | 1,315 / 695 / 623 / 10,360 / 1,207 |
 
-The final profile is `[profile.wasm-release] inherits = "release"` with
-`codegen-units = 1`, default `opt-level = "z"`, `ares-core`, `ares-vgcode`,
-`boostvoronoi`, `hashbrown` and the five `cadmpeg*` crates at 3 (the STEP
-readers must stay at 3: `s` measured 23 % slower on `cube.step`, over the 5 %
-limit), and `opt-level = "s"` for `quick-xml`, `regex*`, `aho-corasick`,
-`wasmparser`, `wasm-encoder`, `zip`, `zlib-rs`, `miniz_oxide`, `ruzstd` and
-`encoding_rs`. `serde_json`, `serde` and `serde_core` inherit the global `z`
-which keeps project-open times in the same benchmark faster than baseline; the
-large project still hashes byte-identically. Native builds keep the release
-profile unchanged.
+B and C differ by 308,431 bytes, less than 0.5 MB, so **B is the chosen
+profile**. Against A's minimum, B is -2.9 % small, +4.1 % support (a repeated
+support-only 15-round run gave +3.7 %, 26 ms; median +0.3 %), -1.0 % multi,
++2.0 % large and -0.3 % step; medians are +0.2 / -0.6 / -3.1 / +0.2 / +1.0 %.
+Every row's 15-round median is within 3 % of A; the support minimum is the one
+borderline row above, 26 ms on a 614 ms slice, while every measured G-code
+SHA-256 is identical across A, B and C. B's STEP median is 1,253 ms vs 1,241 ms
+for A (+1.0 %), inside the 5 % STEP limit.
 
-The data reductions (standard colour recipes 253,854 to 11,914 bytes,
-poly coefficients 30,705 to 14,225, BBL CLI config 37,836 to 1,131, flush
-tables 15,509 to 3,351; 308 KB total) are decoded once through `LazyLock`
-using the existing `miniz_oxide` inflater. The exact duplicate symbols in the
-names table (1.16 MB in the 16-unit build) are already removed by
-`codegen-units = 1`; the remaining large generic families are distinct
-element types (`sort` closures in cadmpeg/ares-core and generated drop glue),
-where non-generic factoring would replace typed sorts with type-erased
-comparators and lose both speed and the byte-identical output guarantee, so no
-source rewrite was committed.
+The earlier profile variants measured on `fbd2780b63` are retained in the
+review history: true thin LTO on one unit was 27,898,209 bytes and 1,615 s
+(larger and slower, rejected); the global-`z` profile was 23,188,260 bytes but
+the STEP-only comparison showed `cadmpeg*` at `s`/`z` adds 23-30 % to
+`cube.step`; keeping `cadmpeg*` at 3 is required. C's slicing hashes were also
+byte-identical.
 
 ## Compressed table originals
 
