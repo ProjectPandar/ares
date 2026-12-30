@@ -57,7 +57,7 @@ fn session_for(row: &Row) -> PlaterSession {
 fn area_and_plane(points: &[f32], normal: [f64; 3], offset: f64) -> (f64, f64) {
     let mut area: f64 = 0.0;
     let mut worst: f64 = 0.0;
-    for tri in points.chunks_exact(9) {
+    for tri in points.as_chunks::<9>().0 {
         let p = |i: usize| {
             [
                 f64::from(tri[i]),
@@ -294,7 +294,7 @@ fn section_caps_box_offsets_and_cap_counts() {
                     row.name,
                     out.len()
                 );
-                println!("{} offset expected - got {}", row.name, "-");
+                println!("{} offset expected - got -", row.name);
             }
             (Some(expected), caps) => {
                 assert!(!out.is_empty(), "{}: expected plane", row.name);
