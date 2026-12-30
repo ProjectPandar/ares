@@ -7,6 +7,8 @@
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/Config.hpp"
+#include "libslic3r/Utils.hpp"
+#include "libslic3r/AppConfig.hpp"
 #include "nlohmann/json.hpp"
 #include <boost/algorithm/string/join.hpp>
 #include <fstream>
@@ -185,8 +187,22 @@ static Json keys_mode(const Json &request)
     Json printer_keys = Json::array();
     for (const std::string &key : publishable_printer_keys())
         printer_keys.push_back(key);
+    const std::vector<std::string>& printer_options = Preset::printer_options();
+    const std::set<std::string> printer_option_set(printer_options.begin(), printer_options.end());
+    const std::set<std::string>& structural_set = publish_structural_keys();
+    const std::set<std::string>& mixed_set = publish_mixed_keys();
+    const std::set<std::string>& publishable_set = publishable_printer_keys();
+    Json classes = Json::object();
+    for (const std::string &key : print_config_def.keys()) {
+        classes[key] = Json{{"structural", structural_set.count(key) != 0},
+                            {"publishable", publishable_set.count(key) != 0},
+                            {"mixed", mixed_set.count(key) != 0},
+                            {"printer", printer_option_set.count(key) != 0}};
+    }
     return Json{{"structural", structural}, {"mixed", mixed},
                 {"printer_keys", printer_keys},
+                {"printer_options", printer_options},
+                {"classes", classes},
                 {"retraction", option_list(publishable_printer_retraction_options())},
                 {"z_hop", option_list(publishable_printer_z_hop_options())},
                 {"types", types}, {"bases", bases}, {"indices", indices}};
@@ -277,6 +293,19 @@ static Json overlay_mode(const Json &request)
     const Json receiver = request.value("receiver", Json::object());
     const Json metadata = request.value("metadata", Json::object());
     PresetBundle bundle;
+    if (request.value("real", false)) {
+        set_data_dir(request.value("data_dir", std::string()));
+        AppConfig app_config;
+        bundle.load_presets(app_config, ForwardCompatibilitySubstitutionRule::EnableSilent, PresetBundle::PresetPreferences(), nullptr, true);
+        for (Preset &preset : bundle.filaments) preset.is_visible = true;
+        for (Preset &preset : bundle.printers) preset.is_visible = true;
+        for (Preset &preset : bundle.prints) preset.is_visible = true;
+        bundle.printers.select_preset_by_name(request.value("printer_preset", std::string()), true);
+        const std::string process_preset = request.value("process_preset", std::string());
+        if (!process_preset.empty())
+            bundle.prints.select_preset_by_name(process_preset, true);
+        bundle.update_compatible(PresetSelectCompatibleType::Never);
+    }
     DynamicPrintConfig process_before = config_from(receiver.value("process_config", Json::object()),
                                                     bundle.prints.get_edited_preset().config);
     DynamicPrintConfig printer_before = config_from(receiver.value("printer_config", Json::object()),
@@ -292,9 +321,26 @@ static Json overlay_mode(const Json &request)
                                              bundle.filaments.default_preset().config);
         Preset &preset = bundle.filaments.load_preset(std::string(), name, cfg, false);
         preset.filament_id = record.value("filament_id", std::string());
+        preset.setting_id = record.value("setting_id", std::string());
+        preset.alias = record.value("alias", std::string());
+        if (record.contains("renamed_from"))
+            preset.renamed_from = record["renamed_from"].get<std::vector<std::string>>();
         preset.is_visible = record.value("visible", true);
         preset.is_system = record.value("system", false);
         filament_before[name] = cfg;
+    }
+    for (const Json &record : request.value("extra_filaments", Json::array())) {
+        const std::string name = record.value("name", std::string());
+        DynamicPrintConfig cfg = config_from(record.value("config", Json::object()),
+                                             bundle.filaments.default_preset().config);
+        Preset &preset = bundle.filaments.load_preset(std::string(), name, cfg, false);
+        preset.filament_id = record.value("filament_id", std::string());
+        preset.setting_id = record.value("setting_id", std::string());
+        preset.alias = record.value("alias", std::string());
+        if (record.contains("renamed_from"))
+            preset.renamed_from = record["renamed_from"].get<std::vector<std::string>>();
+        preset.is_visible = record.value("visible", true);
+        preset.is_system = false;
     }
     bundle.filament_presets = slot_names;
     if (!slot_names.empty() && bundle.filaments.find_preset(slot_names[0], false, true) != nullptr)
@@ -313,16 +359,12 @@ static Json overlay_mode(const Json &request)
 
     Json filaments = Json::array();
     for (const std::string &name : bundle.filament_presets) {
-        Preset *preset = bundle.filaments.find_preset(name, false, true);
+        Preset *preset = bundle.filaments.find_preset(name, false, false);
         if (preset == nullptr) {
             filaments.push_back(Json::object());
             continue;
         }
-        const auto before_it = filament_before.find(name);
-        if (before_it != filament_before.end())
-            filaments.push_back(diff_settings(before_it->second, preset->config));
-        else
-            filaments.push_back(settings(preset->config));
+        filaments.push_back(settings(preset->config));
     }
     Json relocations = Json::object();
     for (const auto &[from, to] : published_config.mixed_slot_relocations)

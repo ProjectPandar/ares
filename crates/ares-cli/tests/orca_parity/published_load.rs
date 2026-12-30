@@ -12,7 +12,7 @@ use ares_core::{
     publishable_printer_keys, publishable_printer_retraction_options,
     publishable_printer_z_hop_options, resolve_published_extruder_slot,
 };
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 pub(super) fn probe(request: &Value) -> Option<Value> {
     let binary = crate::native_environment::binary("ARES_ORCA_PUBLISHED_LOAD_BIN")?;
@@ -141,17 +141,58 @@ fn published_key_sets_and_helpers_match_source() {
     let Some(expected) = probe(&json!({"mode": "keys", "types": types, "keys": keys})) else {
         return;
     };
+    let mut classes = Map::new();
+    let mut printer_options = Vec::new();
+    for definition in ares_core::option_definitions() {
+        let key = definition.key;
+        let printer = ares_core::is_printer_option_key(key);
+        if printer {
+            printer_options.push(key);
+        }
+        classes.insert(
+            key.to_owned(),
+            json!({
+                "structural": publish_structural_keys().contains(&key),
+                "publishable": publishable_printer_keys().contains(&key),
+                "mixed": publish_mixed_keys().contains(&key),
+                "printer": printer
+            }),
+        );
+    }
+    printer_options.sort_unstable();
+    let mut expected_printer_options = expected["printer_options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|value| value.as_str().unwrap().to_owned())
+        .collect::<Vec<_>>();
+    expected_printer_options.sort_unstable();
+    expected_printer_options.dedup();
+    assert_eq!(
+        json!(printer_options),
+        json!(expected_printer_options),
+        "Preset::printer_options()"
+    );
     let actual = json!({
         "structural": publish_structural_keys(),
         "mixed": publish_mixed_keys(),
         "printer_keys": publishable_printer_keys(),
+        "classes": classes,
         "retraction": publishable_printer_retraction_options().iter().map(|option| json!({"key": option.key, "icon": option.icon})).collect::<Vec<_>>(),
         "z_hop": publishable_printer_z_hop_options().iter().map(|option| json!({"key": option.key, "icon": option.icon})).collect::<Vec<_>>(),
         "types": types.iter().map(|value| normalize_filament_type(value)).collect::<Vec<_>>(),
         "bases": keys.iter().map(|key| publish_base_key(key)).collect::<Vec<_>>(),
         "indices": keys.iter().map(|key| publish_key_index(key).map_or(-1, |index| index as i64)).collect::<Vec<_>>(),
     });
-    assert_eq!(actual, expected);
+    assert_eq!(actual["structural"], expected["structural"]);
+    assert_eq!(actual["mixed"], expected["mixed"]);
+    assert_eq!(actual["printer_keys"], expected["printer_keys"]);
+    assert_eq!(actual["classes"], expected["classes"]);
+    assert_eq!(actual["retraction"], expected["retraction"]);
+    assert_eq!(actual["z_hop"], expected["z_hop"]);
+    assert_eq!(actual["types"], expected["types"]);
+    assert_eq!(actual["bases"], expected["bases"]);
+    assert_eq!(actual["indices"], expected["indices"]);
 }
 
 #[test]

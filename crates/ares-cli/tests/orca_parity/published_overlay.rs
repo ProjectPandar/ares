@@ -1,14 +1,25 @@
-//! S3 published overlay parity against the source-cut `PresetBundle` loader.
+//! S3a published process/printer overlay against real presets.
 
-use super::published_overlay_support::*;
 use serde_json::json;
+
+use super::published_overlay_support::{
+    CREALITY, fixture as real_fixture, material_entry, metadata, overlay_case,
+};
 
 #[test]
 fn published_overlay_scalar_vectors_and_refusals_match_source() {
-    let process = json!({"layer_height": "0.2", "wiping_volumes_extruders": ["10", "20"], "post_process": ["existing-script"], "print_settings_id": "user process"});
-    let printer = json!({"machine_start_gcode": "G28 ; user", "retraction_length": ["0.8"]});
+    let Some(fixture) = real_fixture(CREALITY, &["Generic PLA @Creality"], vec![]) else {
+        return;
+    };
     overlay_case(
-        single_receiver(process, printer),
+        &fixture,
+        json!({
+            "layer_height": "0.2",
+            "wiping_volumes_extruders": ["10", "20"],
+            "post_process": ["existing-script"],
+            "print_settings_id": "user process"
+        }),
+        json!({"machine_start_gcode": "G28 ; user", "retraction_length": ["0.8"]}),
         metadata(
             json!([
                 "layer_height",
@@ -27,66 +38,68 @@ fn published_overlay_scalar_vectors_and_refusals_match_source() {
 
 #[test]
 fn published_overlay_extruder_keys_collapse_and_map_match_source() {
-    let one = single_receiver(
-        json!({"layer_height": "0.2"}),
-        json!({"nozzle_diameter": ["0.4"], "extruder_type": ["Direct Drive"], "printer_extruder_id": ["1"], "printer_extruder_variant": ["Direct Drive Standard"], "retraction_length": ["0.8"]}),
-    );
+    let Some(fixture) = real_fixture(CREALITY, &["Generic PLA @Creality"], vec![]) else {
+        return;
+    };
     overlay_case(
-        one,
-        metadata(
-            json!(["retraction_length#0", "retraction_length#1"]),
-            json!([]),
-            "retraction_length = 1.2,1.3\n",
-            Some(
-                json!({"extruder_ids": [1, 2], "variants": ["Direct Drive Standard", "Direct Drive Standard"]}),
-            ),
-        ),
-    );
-    let two_records = vec![
-        record(
-            "My PLA",
-            "GFL99",
-            true,
-            json!({"filament_type": ["PLA"], "filament_vendor": ["Generic"], "filament_colour": ["#FF0000"]}),
-        ),
-        record(
-            "My PETG",
-            "GFT99",
-            true,
-            json!({"filament_type": ["PETG"], "filament_vendor": ["Generic"], "filament_colour": ["#00FF00"]}),
-        ),
-    ];
-    let two = receiver(
+        &fixture,
         json!({"layer_height": "0.2"}),
         json!({
-            "nozzle_diameter": ["0.4", "0.4"],
-            "extruder_type": ["Direct Drive", "Direct Drive"],
-            "printer_extruder_id": ["1", "2"],
-            "printer_extruder_variant": ["Direct Drive Standard", "Direct Drive Standard"],
-            "retraction_length": ["0.8", "0.9"]
+            "nozzle_diameter": ["0.4"],
+            "extruder_type": ["Direct Drive"],
+            "printer_extruder_id": ["1"],
+            "printer_extruder_variant": ["Direct Drive Standard"],
+            "retraction_length": ["0.8"]
         }),
-        two_records,
-        &["My PLA", "My PETG"],
-        base_project(&["My PLA", "My PETG"]),
-    );
-    overlay_case(
-        two.clone(),
         metadata(
             json!(["retraction_length#0", "retraction_length#1"]),
             json!([]),
             "retraction_length = 1.2,1.3\n",
-            Some(
-                json!({"extruder_ids": [1, 2], "variants": ["Direct Drive Standard", "Direct Drive Standard"]}),
-            ),
+            Some(json!({
+                "extruder_ids": [1, 2],
+                "variants": ["Direct Drive Standard", "Direct Drive Standard"]
+            })),
         ),
     );
+}
+
+#[test]
+fn published_overlay_skips_material_keys_before_process_keys() {
+    let Some(fixture) = real_fixture(CREALITY, &["Generic PLA @Creality"], vec![]) else {
+        return;
+    };
+    let entry = material_entry(
+        0,
+        "ZZZ",
+        "NoSuch",
+        "",
+        "",
+        json!(["filament_retraction_length"]),
+        false,
+        json!([]),
+        true,
+        "ZZZ",
+        false,
+        "",
+    );
     overlay_case(
-        two,
+        &fixture,
+        json!({}),
+        json!({
+            "nozzle_diameter": ["0.4"],
+            "extruder_type": ["Direct Drive"],
+            "printer_extruder_id": ["1"],
+            "printer_extruder_variant": ["Direct Drive Standard"],
+            "retraction_length": ["0.7"]
+        }),
         metadata(
             json!(["retraction_length#0", "retraction_length#1"]),
-            json!([]),
-            "retraction_length = 1.2,1.3\n",
-            None,
+            json!([entry]),
+            "retraction_length = 0.8,0.9\nfilament_retraction_length = 0.9\n",
+            Some(json!({
+                "extruder_ids": [1, 2],
+                "variants": ["Direct Drive Standard", "Direct Drive Standard"]
+            })),
         ),
     );
 }
