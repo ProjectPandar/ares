@@ -42,14 +42,6 @@ impl PlaterSession {
     pub fn selection_info(
         &self,
         selection: &[ObjectInfoSelection],
-    ) -> Result<ObjectInfoReport, SliceError> {
-        self.selection_info_inches(selection, false)
-    }
-
-    /// `Plater::show_object_info` with `use_inches` formatting.
-    pub fn selection_info_inches(
-        &self,
-        selection: &[ObjectInfoSelection],
         use_inches: bool,
     ) -> Result<ObjectInfoReport, SliceError> {
         let state = self.selection_state(selection)?;
@@ -101,28 +93,13 @@ impl PlaterSession {
         instance: usize,
         volume: Option<usize>,
     ) -> Result<ObjectInfoReport, SliceError> {
-        self.selection_info(&[ObjectInfoSelection {
-            object,
-            instance: Some(instance),
-            volume,
-        }])
-    }
-
-    /// `Plater::show_object_info` for one object/instance/volume with `use_inches`.
-    pub fn object_info_inches(
-        &self,
-        object: usize,
-        instance: usize,
-        volume: Option<usize>,
-        use_inches: bool,
-    ) -> Result<ObjectInfoReport, SliceError> {
-        self.selection_info_inches(
+        self.selection_info(
             &[ObjectInfoSelection {
                 object,
                 instance: Some(instance),
                 volume,
             }],
-            use_inches,
+            false,
         )
     }
 

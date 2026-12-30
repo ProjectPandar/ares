@@ -126,7 +126,7 @@ impl PlaterSession {
             .collect();
         let report = self
             .session
-            .selection_info_inches(&selection, use_inches)
+            .selection_info(&selection, use_inches)
             .map_err(js_error)?;
         info_json(report)
     }

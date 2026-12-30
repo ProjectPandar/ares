@@ -111,7 +111,10 @@ fn item(object: usize, instance: Option<usize>, volume: Option<usize>) -> Object
 #[test]
 fn selection_info_formats_numbers_and_selection_counts_like_show_object_info() {
     let session = PlaterSession::load(NON_ROUND.to_vec()).unwrap();
-    let text = session.selection_info(&[item(0, None, None)]).unwrap().text;
+    let text = session
+        .selection_info(&[item(0, None, None)], false)
+        .unwrap()
+        .text;
     assert!(text.starts_with("Object name: "));
     assert!(
         text.contains("Size: 12.345 x 12.345 x 12.345 mm\n"),
@@ -121,17 +124,19 @@ fn selection_info_formats_numbers_and_selection_counts_like_show_object_info() {
     assert!(text.contains("Triangles: 12\n"), "{text}");
     assert!(!text.contains("<Error>"));
 
-    assert_eq!(session.selection_info(&[]).unwrap().text, "");
+    assert_eq!(session.selection_info(&[], false).unwrap().text, "");
     let instances = PlaterSession::load(TWO_INSTANCES.to_vec()).unwrap();
     assert_eq!(
         instances
-            .selection_info(&[item(0, None, None)])
+            .selection_info(&[item(0, None, None)], false)
             .unwrap()
             .text,
         "",
         "whole multi-instance object shows no line"
     );
-    let second = instances.selection_info(&[item(0, Some(1), None)]).unwrap();
+    let second = instances
+        .selection_info(&[item(0, Some(1), None)], false)
+        .unwrap();
     assert!(
         second.text.contains("Size: 50 x 14 x 12 mm\n"),
         "{}",
@@ -150,7 +155,7 @@ fn selection_info_derives_type_mode_and_counts_like_update_type() {
         let session = PlaterSession::load(bytes.to_vec()).unwrap();
         assert_eq!(
             session
-                .selection_info(&[item(0, Some(0), Some(1))])
+                .selection_info(&[item(0, Some(0), Some(1))], false)
                 .unwrap()
                 .text,
             "",
@@ -159,7 +164,7 @@ fn selection_info_derives_type_mode_and_counts_like_update_type() {
     }
     let session = PlaterSession::load(MODIFIER.to_vec()).unwrap();
     let part = session
-        .selection_info(&[item(0, Some(0), Some(0))])
+        .selection_info(&[item(0, Some(0), Some(0))], false)
         .unwrap();
     assert!(
         part.text.starts_with("Part name: cut-prism.stl\n"),
@@ -177,7 +182,7 @@ fn selection_info_derives_type_mode_and_counts_like_update_type() {
     let multi = PlaterSession::load(MULTI_INSTANCE_VOLUMES.to_vec()).unwrap();
     assert_eq!(
         multi
-            .selection_info(&[item(0, Some(0), None)])
+            .selection_info(&[item(0, Some(0), None)], false)
             .unwrap()
             .text,
         "Number of currently selected objects: 1\n"
@@ -186,28 +191,37 @@ fn selection_info_derives_type_mode_and_counts_like_update_type() {
     let three = PlaterSession::load(THREE_INSTANCE.to_vec()).unwrap();
     assert_eq!(
         three
-            .selection_info(&[item(0, Some(0), None), item(0, Some(1), None)])
+            .selection_info(&[item(0, Some(0), None), item(0, Some(1), None)], false)
             .unwrap()
             .text,
         "Number of currently selected objects: 1\n"
     );
     assert_eq!(
         three
-            .selection_info(&[
-                item(0, Some(0), None),
-                item(0, Some(1), None),
-                item(0, Some(2), None),
-            ])
+            .selection_info(
+                &[
+                    item(0, Some(0), None),
+                    item(0, Some(1), None),
+                    item(0, Some(2), None),
+                ],
+                false,
+            )
             .unwrap()
             .text,
         ""
     );
 
     let loaded = PlaterSession::load(MODIFIER.to_vec()).unwrap();
-    let object_line = loaded.selection_info(&[item(0, None, None)]).unwrap().text;
+    let object_line = loaded
+        .selection_info(&[item(0, None, None)], false)
+        .unwrap()
+        .text;
     assert!(
         loaded
-            .selection_info(&[item(0, Some(0), Some(0)), item(0, Some(0), Some(1))])
+            .selection_info(
+                &[item(0, Some(0), Some(0)), item(0, Some(0), Some(1))],
+                false
+            )
             .unwrap()
             .text
             == object_line,
@@ -217,14 +231,17 @@ fn selection_info_derives_type_mode_and_counts_like_update_type() {
     let objects = PlaterSession::load(TWO_OBJECTS.to_vec()).unwrap();
     assert_eq!(
         objects
-            .selection_info(&[item(0, None, None), item(1, Some(0), Some(0))])
+            .selection_info(&[item(0, None, None), item(1, Some(0), Some(0))], false)
             .unwrap()
             .text,
         "Number of currently selected objects: 2\n"
     );
     assert_eq!(
         objects
-            .selection_info(&[item(0, Some(0), Some(0)), item(1, Some(0), Some(0))])
+            .selection_info(
+                &[item(0, Some(0), Some(0)), item(1, Some(0), Some(0))],
+                false
+            )
             .unwrap()
             .text,
         "Number of currently selected parts: 2\n"
@@ -235,7 +252,7 @@ fn selection_info_derives_type_mode_and_counts_like_update_type() {
 fn selection_info_formats_inches_like_show_object_info() {
     let session = PlaterSession::load(NON_ROUND.to_vec()).unwrap();
     let inches = session
-        .selection_info_inches(&[item(0, None, None)], true)
+        .selection_info(&[item(0, None, None)], true)
         .unwrap()
         .text;
     assert!(
@@ -245,7 +262,7 @@ fn selection_info_formats_inches_like_show_object_info() {
     assert!(inches.contains("Volume: 0.114808 in³\n"), "{inches}");
     assert!(!inches.contains(" mm"));
     let millimetres = session
-        .selection_info_inches(&[item(0, None, None)], false)
+        .selection_info(&[item(0, None, None)], false)
         .unwrap()
         .text;
     assert!(millimetres.contains("Size: 12.345 x 12.345 x 12.345 mm\n"));
