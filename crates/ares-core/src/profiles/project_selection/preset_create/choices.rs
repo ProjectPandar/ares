@@ -6,7 +6,7 @@ use crate::project::raw_settings::RawConfigValue;
 use crate::{ProfileKind, SliceError};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
-fn raw_strings(v: Option<&RawConfigValue>) -> Vec<String> {
+pub(super) fn raw_strings(v: Option<&RawConfigValue>) -> Vec<String> {
     match v {
         Some(RawConfigValue::List(a)) => a
             .iter()

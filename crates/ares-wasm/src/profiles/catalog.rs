@@ -177,6 +177,13 @@ impl PresetCatalog {
         serde_json::to_string(&result).map_err(|error| JsValue::from_str(&error.to_string()))
     }
 
+    #[wasm_bindgen(js_name = customFilaments)]
+    pub fn custom_filaments(&self) -> Result<String, JsValue> {
+        let rows = ares_core::update_custom_filaments(self.catalog_json())
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&rows).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
     #[wasm_bindgen(js_name = presetConfig)]
     pub fn preset_config(&self, kind: &str, name: &str) -> Result<String, JsValue> {
         let config = ares_core::preset_config(self.catalog_json(), kind, name)

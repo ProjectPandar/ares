@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 mod choices;
 mod clone;
+mod custom;
 mod edit;
 mod options;
 mod printer;
@@ -23,6 +24,7 @@ pub use clone::{
     CloneFilamentPresetsRequest, CloneFilamentPresetsResult, FilamentCloneRow,
     FilamentCloneRowResult, clone_presets_for_filament,
 };
+pub use custom::{CustomFilament, update_custom_filaments};
 pub use edit::{FilamentEditGroup, FilamentEditInfo, filament_edit_groups};
 pub use options::{filament_blocked_keys, filament_vendors_sorted};
 pub use printer::{
