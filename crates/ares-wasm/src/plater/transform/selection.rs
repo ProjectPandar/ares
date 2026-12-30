@@ -4,11 +4,20 @@
 //! original volume order.
 
 use ares_core::plater::{SelectionKey, SelectionMode, SelectionOperation};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 use super::coordinates::coordinate_type;
 use super::{PlaterSession, js_error};
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GeometryJson {
+    center: [f64; 3],
+    size: [f64; 3],
+    sphere_center: [f64; 3],
+    sphere_radius: f64,
+}
 
 fn world() -> String {
     "world".to_owned()
@@ -92,6 +101,23 @@ impl PlaterSession {
     /// `{"kind":"translate","displacement":[10,5,0],"coordinates":"world"}`,
     /// `{"kind":"rotate","radians":[0,0,0.5235987755982988]}` or
     /// `{"kind":"scale","factor":[1.5,1.5,1.5],"coordinates":"world","absolute":false}`).
+    /// The world-space selection box and bounding sphere of `keys` (flat `(object, part,
+    /// instance)` triples), JSON `{center, size, sphereCenter, sphereRadius}`.
+    #[wasm_bindgen(js_name = selectionGeometry)]
+    pub fn selection_geometry(&self, keys: Vec<u32>) -> Result<String, JsValue> {
+        let geometry = self
+            .session
+            .selection_geometry(&selection_keys(&keys)?)
+            .map_err(js_error)?;
+        serde_json::to_string(&GeometryJson {
+            center: geometry.center,
+            size: geometry.size,
+            sphere_center: geometry.sphere_center,
+            sphere_radius: geometry.sphere_radius,
+        })
+        .map_err(js_error)
+    }
+
     #[wasm_bindgen(js_name = transformSelection)]
     pub fn transform_selection(
         &mut self,
