@@ -42,6 +42,10 @@ fn decode_step_ir(input: &[u8]) -> Result<CadIr, Error> {
         return Err(Error::Empty);
     }
     let clean = strip_utf8_bom(input).trim_ascii_start();
+    #[cfg(feature = "trap-probe")]
+    if clean.starts_with(b"ISO-10303-21;\n/* ARES_STEP_TRAP_PROBE */") {
+        panic!("STEP reader probe trap");
+    }
     if !clean.starts_with(b"ISO-10303-21;") {
         return Err(Error::Invalid(
             "Loading of a model file failed: missing ISO-10303-21 header".to_owned(),

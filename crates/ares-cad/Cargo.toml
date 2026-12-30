@@ -11,6 +11,7 @@ crate-type = ["cdylib", "rlib"]
 [features]
 default = []
 wasm-bridge = ["dep:wasm-bindgen", "dep:js-sys"]
+trap-probe = []
 
 [dependencies]
 cadmpeg-codec-step = { workspace = true }
