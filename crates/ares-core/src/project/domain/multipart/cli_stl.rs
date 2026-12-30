@@ -86,9 +86,6 @@ impl CliModel {
         if !project.documents().bbl_family_3mf {
             project.ensure_import_objects_on_bed();
             objects::seed_plain_source_provenance(&mut project, name);
-            for object in &mut project.objects {
-                object.source_model_path = name.to_owned();
-            }
         }
         Self::Saved(Box::new(project))
     }
