@@ -24,13 +24,8 @@ import type { Viewport } from "./Viewport";
 import { useColorPainting } from "./useColorPainting";
 import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";
 import { measureTargets } from "./measure/selection";
-import {
-  sectionPlaneFor,
-  sectionSceneBounds,
-  setSectionNormal,
-  setSectionRatio,
-  useSectionView,
-} from "./sectionViewState";
+import { showToolError } from "../state/toolError";
+import { setSectionNormal, setSectionRatio, useSectionView } from "./sectionViewState";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
 import { GIZMO_KEYS, THUMBNAIL_SIZE, VIEW_KEYS, currentPlateScene } from "./viewportViewSupport";
@@ -354,7 +349,7 @@ export function ViewportView({
     if (!viewport || !editable) return;
     if (sectionRatio === 0) {
       viewport.section.setPlane(null);
-      viewport.section.setCaps([]);
+      viewport.section.setCaps(null);
       viewport.render();
       return;
     }
@@ -365,50 +360,23 @@ export function ViewportView({
       setSectionNormal(normal);
       return;
     }
-    const bounds =
-      (scene ? sectionSceneBounds(scene, currentPlate) : null) ?? (drawn ? sectionSceneBounds(drawn, 0) : null);
-    if (!bounds) {
-      viewport.section.setPlane(null);
-      return;
-    }
-    const plane = sectionPlaneFor(normal, sectionRatio, bounds);
-    viewport.section.setPlane(plane);
     const token = ++sectionToken.current;
     let cancelled = false;
     void (async () => {
       if (!plater) return;
-      const cuts = [];
-      for (const object of drawn?.objects ?? []) {
-        const objectIndex = scene?.objects.findIndex(({ id }) => id === object.id) ?? -1;
-        if (!scene || objectIndex < 0) continue;
-        for (const [instanceIndex] of object.instances.entries()) {
-          for (const [volumeIndex, volume] of object.volumes.entries()) {
-            if (volume.type !== "ModelPart") continue;
-            const cut = await plater.sectionCut(objectIndex, instanceIndex, volumeIndex, normal, plane.offset, token);
-            if (cancelled || token !== sectionToken.current) return;
-            if (!cut) continue;
-            for (const island of cut.islands) {
-              if (island.triangles.length === 0) continue;
-              const positions = new Float32Array(island.triangles.length * 9);
-              island.triangles.forEach((tri, i) => {
-                positions.set(tri[0], i * 9);
-                positions.set(tri[1], i * 9 + 3);
-                positions.set(tri[2], i * 9 + 6);
-              });
-              cuts.push({ positions });
-            }
-          }
-        }
-      }
-      if (!cancelled) {
-        viewport.section.setCaps(cuts);
-        viewport.render();
-      }
-    })().catch(() => undefined);
+      const output = await plater.sectionCaps(normal, sectionRatio, token);
+      if (cancelled || token !== sectionToken.current || !output || output.length < 2) return;
+      const offset = output[0];
+      viewport.section.setPlane({ normal, offset });
+      viewport.section.setCaps(output.subarray(1));
+      viewport.render();
+    })().catch((reason: unknown) => {
+      if (!cancelled) showToolError(reason);
+    });
     return () => {
       cancelled = true;
     };
-  }, [viewport, editable, drawn, scene, currentPlate, sectionRatio, sectionNormal, plater]);
+  }, [viewport, editable, sectionRatio, sectionNormal, plater]);
 
   const instances = useMemo(() => instancesProbe(scene), [scene]);
 

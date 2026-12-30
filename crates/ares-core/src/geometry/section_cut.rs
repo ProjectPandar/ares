@@ -46,10 +46,6 @@ impl ClippingPlane {
         -self.normal[0] * point[0] - self.normal[1] * point[1] - self.normal[2] * point[2]
             + self.offset
     }
-
-    pub fn is_point_clipped(&self, point: [f64; 3]) -> bool {
-        self.distance(point) < 0.0
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -88,7 +84,12 @@ pub fn cut_mesh(
                 rotation,
                 [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])],
             );
-            [v[0] as f32, v[1] as f32, v[2] as f32]
+            let reciprocal = 1.0 / SCALE.factor();
+            [
+                (v[0] * reciprocal) as f32,
+                (v[1] * reciprocal) as f32,
+                v[2] as f32,
+            ]
         })
         .collect();
     let topology = index_mesh_edges(triangles)
@@ -267,11 +268,31 @@ fn rotation_to_z(up: [f64; 3]) -> Result<[[f64; 3]; 3], SliceError> {
     ];
     let c = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     let s2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
-    if s2 < 1e-24 {
-        if c > 0.0 {
-            return Ok(identity3());
+    if c < -1.0 + 1e-12 {
+        // Eigen's JacobiSVD null axis, a half turn about a horizontal axis (maps up -> +Z).
+        let helper = if a[0].abs() <= a[1].abs() && a[0].abs() <= a[2].abs() {
+            [1.0, 0.0, 0.0]
+        } else if a[1].abs() <= a[2].abs() {
+            [0.0, 1.0, 0.0]
+        } else {
+            [0.0, 0.0, 1.0]
+        };
+        let d = a[0] * helper[0] + a[1] * helper[1] + a[2] * helper[2];
+        let axis = normalize([
+            helper[0] - a[0] * d,
+            helper[1] - a[1] * d,
+            helper[2] - a[2] * d,
+        ]);
+        let mut r = identity3();
+        for i in 0..3 {
+            for j in 0..3 {
+                r[i][j] = 2.0 * axis[i] * axis[j] - if i == j { 1.0 } else { 0.0 };
+            }
         }
-        return Ok([[-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]]);
+        return Ok(r);
+    }
+    if s2 == 0.0 {
+        return Ok(identity3());
     }
     let k = [[0.0, -v[2], v[1]], [v[2], 0.0, -v[0]], [-v[1], v[0], 0.0]];
     let mut r = identity3();
@@ -356,3 +377,6 @@ fn normalize(v: [f64; 3]) -> [f64; 3] {
     let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
     [v[0] / l, v[1] / l, v[2] / l]
 }
+
+#[cfg(test)]
+mod tests;

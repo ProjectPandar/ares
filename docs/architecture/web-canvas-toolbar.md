@@ -10,9 +10,8 @@ ObjectClipper ratio/plane rules and `GLGizmosManager.cpp:480-520,635-660`.
 Slice 1 implements the shared section plane state, the lower-left canvas toolbar with
 the Section view button and its click/wheel/right/middle actions, the section panel
 (slider 0..1, %.2f number, Set viewing angle, Reset, tips), Alt+wheel, the plane formula
-from the owner volumes bounding box (toolpath fallback in Preview), arbitrary-plane cap
-triangles in `ares-core` (`geometry::cut_mesh::cut_closed_mesh_with_plane`, built from the
-existing z-cut triangulation), and a single picking filter helper.
+from the owner volumes bounding box (toolpath fallback in Preview), cap triangles in `ares-core` (`geometry::section_cut::cut_mesh`, the
+`MeshClipper::recalculate_triangles` port), and a single picking filter helper.
 
 ## Table clarifications / gaps
 
@@ -32,5 +31,5 @@ existing z-cut triangulation), and a single picking filter helper.
   are offered as one function per action for W42 TODO 722.
 
 Stubs/differences for slice 1: browser rendering uses Three.js local clipping planes for
-the volumes; caps are core triangles rendered with the volume colour (volume colour comes
-from the active filament/selection material). Preview does not clip yet (slice 3).
+the volumes; caps are core `MeshClipper` triangles in one grey face (0.25, 0.25, 0.25), computed in the
+worker per plane with one `Float32Array` and cached per volume. Preview does not clip yet (slice 3).

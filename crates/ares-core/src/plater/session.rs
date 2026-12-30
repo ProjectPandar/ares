@@ -62,7 +62,7 @@ pub struct PlaterSession {
     pub(super) spiral_vase_notices: Vec<super::SpiralVaseNotice>,
     /// Prime-tower relocation notices waiting for the next layout snapshot.
     pub(super) tower_move_notices: Vec<TowerMoveNotice>,
-    section_cuts: BTreeMap<(usize, usize, usize), section_cut::SectionCutCache>,
+    section_cuts: BTreeMap<(usize, usize, usize), section_cut::SectionVolumeCache>,
     /// Components computed by the split-to-objects prompt query, reused by the
     /// split that follows when the source object is unchanged.
     pub(super) split_preview: Option<SplitPreview>,

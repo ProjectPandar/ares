@@ -99,7 +99,7 @@ export class Viewport {
     const fill = new THREE.DirectionalLight(0xffffff, 0.5);
     fill.position.set(1, 0.8, 0.6);
     this.#scene.add(hemisphere, key, fill, this.#models, this.#bed);
-    this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials, this.#models);
+    this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
     this.flatten = new FlattenPlanes(this.#scene, this.#camera, () => this.render());

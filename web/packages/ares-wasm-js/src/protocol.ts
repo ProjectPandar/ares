@@ -85,13 +85,10 @@ export type WorkerRequest =
   | { id: number; kind: "cadTriangleCount"; input: Uint8Array; linearDeflection?: number; angleDeflection?: number }
   | {
       id: number;
-      kind: "platerSectionCut";
+      kind: "platerSectionCaps";
       sessionId: number;
-      object: number;
-      instance: number;
-      volume: number;
       normal: [number, number, number];
-      offset: number;
+      ratio: number;
       token: number;
     }
   | { id: number; kind: "loadScene"; input: Uint8Array }

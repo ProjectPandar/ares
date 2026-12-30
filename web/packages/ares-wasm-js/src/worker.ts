@@ -89,18 +89,11 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [orcaSlicerVersion(), []];
     case "cadTriangleCount":
       return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
-    case "platerSectionCut": {
+    case "platerSectionCaps": {
       const latest = sectionTokens.get(request.sessionId) ?? 0;
       if (request.token < latest) return [null, []];
       sectionTokens.set(request.sessionId, request.token);
-      const result = session(request.sessionId).sectionCut(
-        request.object,
-        request.instance,
-        request.volume,
-        Float64Array.from(request.normal),
-        request.offset,
-      );
-      return [JSON.parse(result), []];
+      return [session(request.sessionId).sectionCaps(Float64Array.from(request.normal), request.ratio), []];
     }
     case "loadScene":
       return sceneResult(loadScene(request.input));
