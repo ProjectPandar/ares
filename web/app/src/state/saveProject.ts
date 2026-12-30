@@ -6,6 +6,7 @@ import { presetSliceBlocker } from "./presets";
 import { modelFileStem } from "./modelFiles";
 import { stlSessionOpened } from "./stlSession";
 import { captureExportPlatePictures } from "../viewport/plateCapture";
+import { markProjectSaved } from "./projectDirty";
 import { useApp } from "./store";
 
 export function saveProjectBlocker({
@@ -20,7 +21,7 @@ export function saveProjectBlocker({
 }: ReturnType<typeof useApp.getState>) {
   if (loadingFile || printerSelectionPending || arranging || slice.status === "slicing")
     return "Wait for the current plater operation to finish.";
-  if (!file || !scene || !scene.objects.length) return "Open or import a model to save a project.";
+  if (!file || !scene) return "Open or import a model to save a project.";
   if (
     scene.format !== "3mf" &&
     (file.kind === "single" || file.kind === "model") &&
@@ -70,14 +71,36 @@ export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; 
   return { bytes, stem: stem || "Untitled" };
 }
 
-/** Browser equivalent of Plater::save_project: both menu commands download the current scene. */
-export async function saveProject() {
+/** The project name without a `.3mf` ending; Save writes `<project name>.3mf`. */
+export function projectStem(name: string | null | undefined) {
+  if (!name) return "Untitled";
+  const stem = modelFileStem(name).replace(/[/\\\0]/g, "_");
+  return stem || "Untitled";
+}
+
+async function saveProjectNamed(name?: string) {
   const file = useApp.getState().file;
   useApp.setState({ saveError: undefined });
   try {
     const project = await projectBytes();
-    if (project) download(project.bytes, `${project.stem}.3mf`, "model/3mf");
+    if (!project) return false;
+    const stem = projectStem(name ?? useApp.getState().projectName);
+    download(project.bytes, `${stem}.3mf`, "model/3mf");
+    useApp.setState({ projectFile: stem, ...(name !== undefined ? { projectName: stem } : {}) });
+    markProjectSaved();
+    return true;
   } catch (error) {
     if (useApp.getState().file === file) useApp.setState({ saveError: (error as Error).message });
+    return false;
   }
+}
+
+/** `Plater::save_project(false)`: writes `<project name>.3mf`; only enabled while dirty. */
+export async function saveProject() {
+  return saveProjectNamed();
+}
+
+/** `Plater::save_project(true)`: the chosen name becomes the project name. */
+export async function saveProjectAs(name: string) {
+  return saveProjectNamed(name);
 }

@@ -3,6 +3,8 @@ import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, use
 import { importFile, importPathFiles, openThreeMf } from "../state/actions";
 import { attachShortcutDispatcher } from "../shortcuts/dispatcher";
 import { registerShortcutHost } from "../shortcuts/host";
+import { isProjectDirty } from "../state/projectDirty";
+import { withUnsavedProjectConfirm } from "../state/projectClose";
 import { extractDroppedPathFiles } from "./dropEntries";
 import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
@@ -39,6 +41,7 @@ import { PrimitiveSizeDialog } from "./PrimitiveSizeDialog";
 import { ModelFileQuestionDialog } from "./ModelFileQuestionDialog";
 import { RenameDialog } from "./RenameDialog";
 import { PlateNameDialog } from "./PlateNameDialog";
+import { CloseProjectDialog } from "./ProjectDialogs";
 import { ThreeMfImportDialog } from "./ThreeMfImportDialog";
 import { TabBar, TitleBar } from "./TopBar";
 
@@ -82,6 +85,17 @@ export function Shell() {
   useEffect(() => {
     if (!preview && useApp.getState().allPlatesStats) useApp.setState({ allPlatesStats: false });
   }, [preview]);
+
+  // Only the browser's own beforeunload question, and only while the project is dirty.
+  useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!isProjectDirty()) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
   // GUI_App::request_user_logout drops the Device tab (MainFrame::show_device(false)): leave it first.
   useEffect(() => {
     if (!signedIn && pathname === "/devices") void router.navigate({ to: "/prepare" });
@@ -169,6 +183,7 @@ export function Shell() {
           </div>
         )}
       </main>
+      <CloseProjectDialog />
       {pendingImportFile && (
         <ThreeMfImportDialog
           filename={pendingImportFile.name}
@@ -176,7 +191,8 @@ export function Shell() {
           onPick={(strategy) => {
             useApp.setState({ pendingImportFile: null });
             void router.navigate({ to: "/prepare" });
-            void importFile(pendingImportFile, strategy);
+            if (strategy === 30) void withUnsavedProjectConfirm(() => importFile(pendingImportFile, strategy));
+            else void importFile(pendingImportFile, strategy);
           }}
         />
       )}

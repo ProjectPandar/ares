@@ -33,6 +33,8 @@ type GizmoId = string | null;
 let snapshots: Snapshot[] = [];
 /** The index of the shown state; `snapshots.length` while it is not saved (the topmost state). */
 let active = 0;
+/** The meaningful stack index recorded by the last Save or load (`UndoRedo::Stack::m_saved`). */
+let savedIndex = -1;
 let restoring = false;
 /** Index of the first GizmoAction snapshot since the tool opened, or null. */
 let gizmoFloor: number | null = null;
@@ -42,16 +44,37 @@ let restoreGizmo: ((gizmo: GizmoId) => boolean) | undefined;
 let previousGizmo: GizmoId | undefined;
 /** Gizmo a snapshot load is activating: enter/leave effects from that render must not take snapshots. */
 let restoredGizmo: GizmoId | undefined;
+let dirtyListener: (() => void) | null = null;
+
+/** Registers the ProjectDirtyStateManager refresh callback. */
+export function onUndoStackChange(listener: () => void) {
+  dirtyListener = listener;
+}
+
+const changed = () => dirtyListener?.();
+const modifiesProject = (snapshot: Snapshot) => !snapshot.name?.endsWith("!");
+const meaningful = (index: number) => {
+  let candidate = Math.min(index, snapshots.length - 1);
+  while (candidate >= 0 && !modifiesProject(snapshots[candidate])) candidate -= 1;
+  return candidate;
+};
+export const isUndoStackModified = () => meaningful(active) !== savedIndex;
+export function markUndoStackSaved() {
+  savedIndex = meaningful(active);
+  changed();
+}
 
 useApp.subscribe(({ plater }, previous) => {
   if (plater === previous.plater) return;
   snapshots = [];
   active = 0;
+  savedIndex = -1;
   restoring = false;
   gizmoFloor = null;
   currentGizmo = null;
   previousGizmo = undefined;
   restoredGizmo = undefined;
+  changed();
 });
 
 function capture(name?: string, gizmoAction = false): Snapshot {
@@ -108,6 +131,7 @@ export function takeSnapshot(name?: string, gizmoAction = false) {
   if (dropped.length) void useApp.getState().plater!.dropSnapshots(dropped.map(({ id }) => id));
   snapshots.push(capture(name, gizmoAction));
   active = snapshots.length;
+  changed();
 }
 
 /**
@@ -165,8 +189,6 @@ function blocked() {
   return !plater || restoring || arranging || slice.status === "slicing";
 }
 
-/** A name ending `!` is a selection-only snapshot (`snapshot_modifies_project`, UndoRedo.hpp:96). */
-const modifiesProject = (snapshot: Snapshot) => !snapshot.name?.endsWith("!");
 const before = (index: number) => {
   for (let candidate = index - 1; candidate >= 0; candidate--)
     if (modifiesProject(snapshots[candidate])) return candidate;
@@ -197,6 +219,7 @@ export async function undo() {
     if (pushed && useApp.getState().plater === plater) {
       const extra = snapshots.pop();
       if (extra) void plater.dropSnapshots([extra.id]);
+      changed();
     }
     throw error;
   }
@@ -216,6 +239,7 @@ export async function discardSnapshot() {
   if (!plater || active === 0 || active !== snapshots.length) return;
   const snapshot = snapshots.pop()!;
   active = snapshots.length;
+  changed();
   await plater.dropSnapshots([snapshot.id]);
 }
 
@@ -247,6 +271,7 @@ async function load(plater: NonNullable<ReturnType<typeof useApp.getState>["plat
     applyLayout(layout, currentPlate, scene.objects, scene);
     restoredGizmo = undefined;
     if (restoreGizmo?.(gizmo)) restoredGizmo = gizmo;
+    changed();
   } finally {
     if (useApp.getState().plater === plater) restoring = false;
   }
