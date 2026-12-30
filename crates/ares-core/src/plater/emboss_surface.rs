@@ -26,55 +26,58 @@ fn world_bbox_size_z(project: &Project, object: usize, volume: usize, world: Tra
     (max - min).max(0.0)
 }
 
-fn closest_hit(
-    project: &Project,
+struct Raycaster<'a> {
+    project: &'a Project,
     object: usize,
     volume: usize,
     instance: Transform3d,
-    point: Point3d,
-    direction: [f64; 3],
-) -> Option<(Point3d, [f64; 3])> {
-    let item = project.objects().get(object)?;
-    let mut closest: Option<(f64, Point3d)> = None;
-    for (index, part) in item.volumes().iter().enumerate() {
-        if index == volume || part.volume_type() != ProjectVolumeType::ModelPart {
-            continue;
-        }
-        let world = instance.then(part.transform());
-        let Some(inverse) = world.try_inverse_affine() else {
-            continue;
-        };
-        let local_point = inverse.transform_point(point);
-        let local_direction = transform_direction(inverse, direction);
-        let mesh = part.mesh();
-        let vertices = mesh.vertices();
-        let origin = [local_point.x, local_point.y, local_point.z];
-        for triangle in mesh.triangles() {
-            let corners = triangle.map(|vertex| {
-                let point = vertices[vertex as usize];
-                [point.x, point.y, point.z]
-            });
-            let Some(t) = intersect_triangle(origin, local_direction, corners, 1e-12) else {
-                continue;
-            };
-            let local_hit = [
-                origin[0] + local_direction[0] * t,
-                origin[1] + local_direction[1] * t,
-                origin[2] + local_direction[2] * t,
-            ];
-            let distance = (local_hit[0] - origin[0]).powi(2)
-                + (local_hit[1] - origin[1]).powi(2)
-                + (local_hit[2] - origin[2]).powi(2);
-            if let Some((previous, _)) = closest
-                && previous < distance
-            {
+}
+
+impl Raycaster<'_> {
+    fn closest_hit(&self, point: Point3d, direction: [f64; 3]) -> Option<Point3d> {
+        let item = self.project.objects().get(self.object)?;
+        let mut closest: Option<(f64, Point3d)> = None;
+        for (index, part) in item.volumes().iter().enumerate() {
+            if index == self.volume || part.volume_type() != ProjectVolumeType::ModelPart {
                 continue;
             }
-            let hit = world.transform_point(Point3d::new(local_hit[0], local_hit[1], local_hit[2]));
-            closest = Some((distance, hit));
+            let world = self.instance.then(part.transform());
+            let Some(inverse) = world.try_inverse_affine() else {
+                continue;
+            };
+            let local_point = inverse.transform_point(point);
+            let local_direction = transform_direction(inverse, direction);
+            let mesh = part.mesh();
+            let vertices = mesh.vertices();
+            let origin = [local_point.x, local_point.y, local_point.z];
+            for triangle in mesh.triangles() {
+                let corners = triangle.map(|vertex| {
+                    let point = vertices[vertex as usize];
+                    [point.x, point.y, point.z]
+                });
+                let Some(t) = intersect_triangle(origin, local_direction, corners, 1e-12) else {
+                    continue;
+                };
+                let local_hit = [
+                    origin[0] + local_direction[0] * t,
+                    origin[1] + local_direction[1] * t,
+                    origin[2] + local_direction[2] * t,
+                ];
+                let distance = (local_hit[0] - origin[0]).powi(2)
+                    + (local_hit[1] - origin[1]).powi(2)
+                    + (local_hit[2] - origin[2]).powi(2);
+                if let Some((previous, _)) = closest
+                    && previous < distance
+                {
+                    continue;
+                }
+                let hit =
+                    world.transform_point(Point3d::new(local_hit[0], local_hit[1], local_hit[2]));
+                closest = Some((distance, hit));
+            }
         }
+        closest.map(|(_, hit)| hit)
     }
-    closest.map(|(_, hit)| (hit, direction))
 }
 
 /// `calc_distance` (`SurfaceDrag.cpp:223-257`): signed distance of the volume center to the
@@ -98,7 +101,13 @@ pub(super) fn distance_to_surface(project: &Project, object: usize, volume: usiz
     }
     let height = world_bbox_size_z(project, object, volume, world);
     let max_squared = (2.0 * height).powi(2).max(10.0);
-    let (hit, _) = closest_hit(project, object, volume, instance, point, direction)?;
+    let raycaster = Raycaster {
+        project,
+        object,
+        volume,
+        instance,
+    };
+    let hit = raycaster.closest_hit(point, direction)?;
     let diff: Vec3 = [hit.x - point.x, hit.y - point.y, hit.z - point.z];
     let distance_squared = diff[0] * diff[0] + diff[1] * diff[1] + diff[2] * diff[2];
     if distance_squared > max_squared || distance_squared < 1e-4 {
