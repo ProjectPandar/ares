@@ -124,15 +124,19 @@ pub(super) async fn run(
                     let downward = project
                         .project()
                         .map_or_else(Vec::new, |p| p.check_downward(*selection, &targets));
+                    let orient = args.effective_orient();
                     let upward = presets::admit_invalid_plate(
                         (project, presets),
                         make_refresh(),
                         files,
                         (
-                            &mut args.diagnostics,
-                            &output,
-                            &overrides,
-                            replacement_refresh_settings,
+                            (
+                                &mut args.diagnostics,
+                                &output,
+                                &overrides,
+                                replacement_refresh_settings,
+                            ),
+                            crate::orientation::diagnostic(orient),
                         ),
                         ((*selection, *total), args.repetitions.unwrap_or(1) > 1),
                     )?;
