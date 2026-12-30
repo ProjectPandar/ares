@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 import { bedTypeLabel, formatBedFilamentMessage } from "../app/src/state/bedFilament.ts";
-import { LiveValidationScheduler, liveValidationFromSlice } from "../app/src/state/liveValidation.ts";
+import {
+  LiveValidationScheduler,
+  liveValidationFromSlice,
+  liveValidationHasError,
+} from "../app/src/state/liveValidation.ts";
 
 function fakeTimers() {
   let next = 1;
@@ -308,4 +312,14 @@ test("slice result or failure builds one live validation state", () => {
       failure: { message: "gcode error", validation: false },
     }),
   ).toBeUndefined();
+});
+
+test("placement errors block slicing while the tower warning alone does not", () => {
+  expect(liveValidationHasError(undefined)).toBe(false);
+  expect(liveValidationHasError({ warnings: [] })).toBe(false);
+  expect(liveValidationHasError({ warnings: [], placement: { primeTowerOutside: true } })).toBe(false);
+  expect(liveValidationHasError({ warnings: [], placement: { objectClashed: "clash" } })).toBe(true);
+  expect(liveValidationHasError({ warnings: [], placement: { leftExtruder: "left" } })).toBe(true);
+  expect(liveValidationHasError({ warnings: [], placement: { rightExtruder: "right" } })).toBe(true);
+  expect(liveValidationHasError({ warnings: [], error: { message: "Error" } })).toBe(true);
 });

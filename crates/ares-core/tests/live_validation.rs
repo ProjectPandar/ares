@@ -25,7 +25,7 @@ async fn live_validation_returns_the_slice_validation_warning() {
     )
     .await
     .unwrap();
-    assert!(!live.is_empty());
+    assert!(!live.warnings.is_empty());
     let sliced = slice_plater_plate(
         &session,
         PlaterSlice {
@@ -38,7 +38,7 @@ async fn live_validation_returns_the_slice_validation_warning() {
     )
     .await
     .unwrap();
-    assert_eq!(live, sliced.validation_warnings);
+    assert_eq!(live.warnings, sliced.validation_warnings);
 }
 
 #[tokio::test]
@@ -102,7 +102,8 @@ async fn empty_plate_has_no_live_validation_result() {
     )
     .await
     .unwrap();
-    assert!(live.is_empty());
+    assert!(live.warnings.is_empty());
+    assert!(live.placement.is_empty());
 }
 
 #[tokio::test]
@@ -157,7 +158,8 @@ async fn bed_mismatch_carries_raw_cli_text_and_window_parameters() {
         SlicerContext::new(0),
     )
     .await
-    .unwrap();
+    .unwrap()
+    .warnings;
     let warning = warnings
         .iter()
         .find(|warning| warning.bed_filament.is_some())
