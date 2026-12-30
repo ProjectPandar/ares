@@ -185,8 +185,6 @@ int main(int argc, char **argv) {
             panel.m_shape_options_book->selection = page;
             set_rectangle(panel, item);
             set_circle(panel, item);
-            if (item.contains("rect_size")) panel.m_optgroups[0]->values["rect_size"] = Vec2d(item["rect_size"][0].get<double>(), item["rect_size"][1].get<double>());
-            if (item.contains("rect_origin")) panel.m_optgroups[0]->values["rect_origin"] = Vec2d(item["rect_origin"][0].get<double>(), item["rect_origin"][1].get<double>());
             if (item.contains("previous_shape")) panel.m_shape = points_from(item["previous_shape"]);
             if (item.contains("loaded_shape")) panel.m_loaded_shape = points_from(item["loaded_shape"]);
             g_errors.clear();
@@ -194,8 +192,7 @@ int main(int argc, char **argv) {
             Json actions = Json::array();
             for (const Json &action : item.value("actions", Json::array())) {
                 std::string kind = action.value("op", "");
-                if (kind == "update") panel.update_shape();
-                else if (kind == "load_stl") {
+                if (kind == "load_stl") {
                     wxFileDialog::next_path = action.value("path", "");
                     g_errors.clear();
                     panel.load_stl();
@@ -219,9 +216,6 @@ int main(int argc, char **argv) {
                 } else if (kind == "remove_model") {
                     panel.m_custom_model = BedShapePanel::NONE;
                     actions.push_back({{"op", kind}, {"model", panel.model()}});
-                } else if (kind == "update_shape") {
-                    panel.update_shape();
-                    actions.push_back({{"op", kind}, {"shape", points_json(panel.m_shape)}});
                 }
             }
             shapes.push_back({

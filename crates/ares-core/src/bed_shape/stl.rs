@@ -47,7 +47,8 @@ pub fn bed_stl_contour(bytes: &[u8]) -> Result<Vec<[f64; 2]>, BedShapeFileError>
     if loaded.triangles.is_empty() || loaded.vertices.is_empty() {
         return Err(BedShapeFileError::InvalidModel);
     }
-    let expolygons = horizontal_projection(&loaded.vertices, &loaded.triangles)?;
+    let raw_vertices = crate::project::raw_stl_mesh_vertices(&loaded.vertices);
+    let expolygons = horizontal_projection(&raw_vertices, &loaded.triangles)?;
     if expolygons.is_empty() {
         return Err(BedShapeFileError::NoGeometry);
     }

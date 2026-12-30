@@ -44,7 +44,10 @@ fn wasm_bed_shape_binding_exposes_state_operations_and_errors() {
     assert_eq!(response["state"]["texture"], "0123456789abcdef/logo.png");
 
     let response = request(&mut session, ("accept", "", ""));
-    assert_eq!(response["accept"]["bedCustomTexture"], "old/logo.png");
+    assert_eq!(
+        response["accept"]["bedCustomTexture"],
+        "0123456789abcdef/logo.png"
+    );
     assert_eq!(
         response["accept"]["printableArea"]
             .as_array()

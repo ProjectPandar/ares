@@ -58,6 +58,15 @@ pub(super) fn parse_decimal(text: &str) -> Option<f64> {
     normalized.parse::<f64>().ok()
 }
 
+fn decimal_prefix(text: &str) -> Option<f64> {
+    let start = text.find(|character: char| !character.is_whitespace())?;
+    let rest = &text[start..];
+    (1..=rest.len())
+        .rev()
+        .filter(|&end| rest.is_char_boundary(end))
+        .find_map(|end| rest[..end].parse::<f64>().ok())
+}
+
 fn is_approx(value: f64, boundary: f64, precision: f64) -> bool {
     (value - boundary).abs() < precision
 }
@@ -141,10 +150,13 @@ pub(super) fn parse_diameter_field(
         return (None, normalized, 0.0);
     }
     let Some(mut value) = parse_decimal(&normalized) else {
+        // `wxString::ToDouble` returns false but still stores the leading number;
+        // without one the original reads an uninitialised stack value (kept at 0 here).
+        let value = decimal_prefix(&normalized).unwrap_or(0.0);
         return (
             Some(BedShapeFieldError::InvalidNumeric),
-            format_double(0.0),
-            0.0,
+            format_double(value),
+            value,
         );
     };
     if !value_valid(value, -FLOAT_LIMIT, FLOAT_LIMIT) {

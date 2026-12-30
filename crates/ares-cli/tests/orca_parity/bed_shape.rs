@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use std::fs;
 use std::process::Command;
 
+#[path = "bed_shape/review.rs"]
 mod review;
 
 fn rectangle(w: f64, h: f64) -> Vec<[f64; 2]> {
