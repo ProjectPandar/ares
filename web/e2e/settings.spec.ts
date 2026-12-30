@@ -20,6 +20,7 @@ import {
   pageVisible,
   projectConfig,
 } from "./settingsOracle";
+import { coreConfigRules } from "./configRulesOracle";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/settings/", import.meta.url));
@@ -36,6 +37,74 @@ const TYPED: Record<keyof typeof EXPERT_TITLES, Decoded> = {
   printer: { ...decoded.project, ...decoded.printer },
   filament: { ...decoded.project, ...decoded.filament },
 };
+
+interface HiddenRules {
+  rows: ReadonlySet<string>;
+  reasons: ReadonlyMap<string, string>;
+}
+const hiddenCache = new Map<string, Promise<HiddenRules>>();
+/** Lines and disabled-field reasons the 2.5.5 print toggle rules produce for the fixture (parity-tested). */
+function hiddenLines(
+  name: keyof typeof EXPERT_TITLES,
+  mode: (typeof MODES)[number],
+  title: string,
+): Promise<HiddenRules> {
+  if (name === "printer") return Promise.resolve({ rows: new Set(), reasons: new Map() });
+  const filamentPage =
+    title === "Cooling"
+      ? "cooling"
+      : title === "Setting Overrides"
+        ? "setting_overrides"
+        : title === "Multimaterial"
+          ? "multimaterial"
+          : "filament";
+  const cacheKey = `${name}:${mode}:${filamentPage}`;
+  let cached = hiddenCache.get(cacheKey);
+  if (!cached) {
+    const known = (values: Record<string, unknown>) =>
+      Object.fromEntries(Object.entries(values).filter(([key]) => defs.has(key)));
+    const effective = known({ ...config, ...TYPED[name] });
+    const printer = known({ ...config, ...TYPED.printer });
+    const filamentType = Array.isArray(effective.filament_type) ? effective.filament_type[0] : effective.filament_type;
+    cached = coreConfigRules({
+      call: name === "filament" ? "filament_update" : "open",
+      config: effective,
+      facts: {
+        printer,
+        page: "global",
+        filamentPage,
+        bedType: typeof effective.curr_bed_type === "string" ? effective.curr_bed_type : null,
+        mode,
+        variantIndex: -1,
+        isBblPrinter: false,
+        filaments: [{ filamentType: String(filamentType ?? "PLA"), filamentSoluble: false, filamentIsSupport: false }],
+        mixedFilaments: [false],
+        modelMaterials: [],
+        hasVariableLayer: false,
+        noWarnMixedSublayerVariableLayer: false,
+        plateFilamentIds: {},
+      },
+      state: {
+        supportMaterialOverhangsQueried: false,
+        mixedSublayerWarned: false,
+        lastSparseInfillRotateTemplateValue: "",
+      },
+    }).then((result) => ({
+      rows: new Set(
+        Object.entries(result.fields)
+          .filter(([, state]) => state.visible === false)
+          .map(([optionKey]) => optionKey),
+      ),
+      reasons: new Map(
+        Object.entries(result.fields)
+          .filter(([, state]) => state.enabled === false && state.reason)
+          .map(([optionKey, state]) => [optionKey, state.reason!]),
+      ),
+    }));
+    hiddenCache.set(cacheKey, cached);
+  }
+  return cached;
+}
 
 // Expert-mode page order of OrcaSlicer src/slic3r/GUI/Tab.cpp (pin 8500fcdc):
 // TabPrint::build 2311-2800, TabFilament::build 3892-4243 (+ add_filament_overrides_page 3620),
@@ -65,7 +134,7 @@ async function fullShot(page: Page, target: Locator, scroller: Locator, path: st
 
 /** Every rendered option of the active page: its control kind and the metadata it displays. */
 const renderedFields = (scope: Locator) =>
-  scope.locator("[data-option]").evaluateAll((elements) =>
+  scope.locator(".option-value [data-option]").evaluateAll((elements) =>
     elements.map((element) => {
       // PointCtrl (Field.cpp:2123): an x and a y TextInput.
       if (element.classList.contains("option-point")) {
@@ -169,16 +238,19 @@ async function checkTab(
             })),
           }
         : layout;
-      const expected = expectedPage(defs, indexed, mode, config, TYPED[name], slot);
+      const rules = await hiddenLines(name, mode, layout.title);
+      const expected = expectedPage(defs, indexed, mode, config, TYPED[name], slot, rules.rows, rules.reasons);
       await expect(scope.locator(".optgroup-title")).toHaveText(expected.groups);
-      const fields = await renderedFields(scope);
-      // Values are checked where the oracle knows them (all but untyped whole-vector texts).
-      const comparable = fields.map((field, at) =>
-        expected.fields[at]?.value === undefined ? { ...field, value: undefined } : field,
-      );
-      expect(comparable, `${name} / ${mode} / ${layout.title}`).toEqual(
-        expected.fields.map((field) => ({ value: undefined, ...field })),
-      );
+      let fields = await renderedFields(scope);
+      // Rules run in the worker after the tab changes; wait for the page's field list to settle.
+      await expect
+        .poll(async () => {
+          fields = await renderedFields(scope);
+          return fields.map((field, at) =>
+            expected.fields[at]?.value === undefined ? { ...field, value: undefined } : field,
+          );
+        })
+        .toEqual(expected.fields.map((field) => ({ value: undefined, ...field })));
       coverage[mode][layout.title] = fields.length;
       await fullShot(
         page,
@@ -237,17 +309,32 @@ test("OrcaSlicer settings tabs render PrintConfigDef metadata per mode; unedited
   // Field::get_value_by_opt_type (Field.cpp:313-450) when a value is committed: parse, clamp, show_error.
   await process.getByRole("tab", { name: "Quality", exact: true }).click();
   const layerHeight = process.getByRole("textbox", { name: "layer_height", exact: true });
+  const layerHeightDialog = page.getByTestId("config-rules-dialog");
+  const acceptLayerHeightMinimum = async () => {
+    // Tab.cpp:2539-2542 -> ConfigManipulation.cpp:295-312: zero layer height prompts and clamps to min.
+    await expect(layerHeightDialog).toBeVisible();
+    await expect(layerHeightDialog.locator(".notice")).toHaveText(
+      "Layer height is too small. It will be set to the minimum (0.08 mm).",
+    );
+    await layerHeightDialog.getByRole("button", { name: "OK" }).click();
+    await expect(layerHeightDialog).toHaveCount(0);
+    await expect(layerHeight).toHaveValue("0.08");
+  };
   await commit(layerHeight, "abc");
   await expect(process.getByRole("alert")).toHaveText("Invalid numeric.");
   await expect(layerHeight).toHaveValue("0");
+  await acceptLayerHeightMinimum();
   await commit(layerHeight, "0.3");
   await expect(process.getByRole("alert")).toHaveCount(0);
+  await expect(layerHeight).toHaveValue("0.3");
   await commit(layerHeight, "0.3%");
   await expect(process.getByRole("alert")).toHaveText("Layer height can't be a percentage");
   await expect(layerHeight).toHaveValue("0");
+  await acceptLayerHeightMinimum();
   await commit(layerHeight, "-1");
   await expect(process.getByRole("alert")).toHaveText("Value is out of range.");
   await expect(layerHeight).toHaveValue("0");
+  await acceptLayerHeightMinimum();
   const generator = process.locator("select[data-option=wall_generator]");
   await generator.selectOption("classic");
   await expect(generator).toHaveValue("classic");
