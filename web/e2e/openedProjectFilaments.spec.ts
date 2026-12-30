@@ -1,8 +1,10 @@
 import { readFileSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
+import { downloadProject } from "./saveProjectSupport";
 
 test.use({ firstRunConfig: false });
 
@@ -147,11 +149,7 @@ function twoFilamentProject(): Uint8Array {
 }
 
 async function savedConfig(page: Page, path: string) {
-  await page.getByRole("button", { name: "File", exact: true }).click();
-  const item = page.getByRole("menuitem", { name: "Save Project", exact: true });
-  await expect(item).toBeEnabled();
-  const [download] = await Promise.all([page.waitForEvent("download"), item.click()]);
-  await download.saveAs(path);
+  await downloadProject(page, "Save Project as…", path, basename(path));
   return JSON.parse(strFromU8(unzipSync(readFileSync(path))["Metadata/project_settings.config"])) as Record<
     string,
     unknown

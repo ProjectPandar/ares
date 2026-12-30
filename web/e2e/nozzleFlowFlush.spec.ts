@@ -1,9 +1,11 @@
 import { readFileSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { PROJECT_CONFIG } from "./presetSelectOracle";
+import { downloadProject } from "./saveProjectSupport";
 
 const fixture = (path: string) => fileURLToPath(new URL(`../../tests/parity/${path}`, import.meta.url));
 const flow = (page: Page) => page.getByRole("combobox", { name: "Right Nozzle flow", exact: true });
@@ -31,11 +33,7 @@ async function openProject(page: Page, path: string) {
 }
 
 async function savedMatrix(page: Page, path: string): Promise<number[]> {
-  await page.getByRole("button", { name: "File", exact: true }).click();
-  const save = page.getByRole("menuitem", { name: "Save Project", exact: true });
-  await expect(save).toBeEnabled({ timeout: 5_000 });
-  const [download] = await Promise.all([page.waitForEvent("download"), save.click()]);
-  await download.saveAs(path);
+  await downloadProject(page, "Save Project as…", path, basename(path));
   const settings = JSON.parse(strFromU8(unzipSync(readFileSync(path))[PROJECT_CONFIG]));
   return (settings.flush_volumes_matrix as string[]).map(Number);
 }
