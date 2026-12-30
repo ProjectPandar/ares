@@ -215,6 +215,8 @@ test("calibration edits reset on A -> B -> A and on another printer", async ({ p
   expect(back("slow_down_layer_time")).toBe(originalSlowDown);
   expect(back("nozzle_temperature")).toBe(originalTemperature);
   expect(Number(back("outer_wall_speed"))).toBeGreaterThan(100);
+  // The tower stays cut at 26 mm (130 layers of 0.2 mm), not the 60 mm DRC.
+  expect(readFileSync(`${artifacts}back-to-a.gcode`, "utf8")).toContain("; total layers count = 130");
 
   // Another printer drops the calibration drafts; the selected presets' own values count.
   await page.getByRole("button", { name: "Printer preset", exact: true }).click();
@@ -237,4 +239,33 @@ test("calibration edits reset on A -> B -> A and on another printer", async ({ p
   const other = await sliceConfig(page, "other-printer.gcode");
   expect(other("slow_down_layer_time")).not.toBe("1");
   expect(Number(other("outer_wall_speed"))).toBeLessThan(100);
+});
+
+test("starting a PA tower keeps an edited process value the tower does not touch", async ({ page }) => {
+  test.setTimeout(420_000);
+  rmSync(artifacts, { recursive: true, force: true });
+  mkdirSync(artifacts, { recursive: true });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await installCreality(page);
+  const layerHeight = page.getByRole("textbox", { name: "layer_height", exact: true });
+  await layerHeight.fill("0.3");
+  await layerHeight.press("Enter");
+  await expect(layerHeight).toHaveValue("0.3");
+  await expect(page.getByTestId("process-edited")).toContainText("1 modified option");
+
+  await page.getByRole("button", { name: "Calibration", exact: true }).click();
+  await page.getByRole("menu", { name: "Calibration" }).getByRole("menuitem", { name: "Pressure advance" }).click();
+  const pa = page.getByRole("dialog", { name: "PA Calibration" });
+  await expect(pa).toBeVisible();
+  await pa.getByLabel("End PA:").fill("0.05");
+  await pa.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(pa).toBeHidden({ timeout: 60_000 });
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", {
+    timeout: 120_000,
+  });
+  await expect(page.getByTestId("process-edited")).toContainText("modified option");
+  const tower = await sliceConfig(page, "tower-edited-process.gcode");
+  expect(tower("layer_height")).toBe("0.3");
+  expect(errors).toEqual([]);
 });

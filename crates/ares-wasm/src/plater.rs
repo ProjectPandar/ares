@@ -117,13 +117,21 @@ impl PlaterSession {
     pub fn scene(&self) -> SceneData {
         let format = ares_core::ModelFileFormat::from_filename(&self.filename)
             .map_or("3mf", |format| format.word());
-        scene::project_scene_with_calibration(
+        scene::project_scene_with_plates(
             self.session.project(),
             self.plates(),
             Some(self.session.filament_slots()),
             format,
-            self.calibration_edits.as_ref(),
         )
+    }
+
+    /// The calibration preset edits of the prepared session, handed out once.
+    #[wasm_bindgen(js_name = takeCalibrationEdits)]
+    pub fn take_calibration_edits(&mut self) -> Result<String, JsValue> {
+        let Some(edits) = self.calibration_edits.take() else {
+            return Ok("null".to_owned());
+        };
+        serde_json::to_string(&edits).map_err(js_error)
     }
 
     /// The installed system vendors (`PresetBundle::vendors`) the arrange job's vendor test reads.

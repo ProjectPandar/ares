@@ -15,10 +15,7 @@ import { decodeOptions } from "./typedSettings";
 import { type ModelFile, type PresetSelection, useApp } from "./store";
 
 /** Installed vendors and imported presets of the engine catalog. */
-export type CatalogSources = {
-  vendors: readonly string[];
-  presetImports: readonly ParsedPresetBundle[];
-};
+export type CatalogSources = { vendors: readonly string[]; presetImports: readonly ParsedPresetBundle[] };
 
 /** The `sliceWithProfiles` / `profileSettings` arguments of a complete selection. */
 export async function profileRequest(
@@ -35,16 +32,10 @@ export async function profileRequest(
     placement: scene.format === "3mf" ? "none" : "center",
     ...(preset_edits.length ? { preset_edits } : {}),
     overrides: includeOverrides
-      ? await overrideTokens({
-          ...filamentProject,
-          ...useApp.getState().processDraft,
-        })
+      ? await overrideTokens({ ...filamentProject, ...useApp.getState().processDraft })
       : undefined,
   };
-  return {
-    selection: { machine: printer, process: process!, filaments },
-    options,
-  };
+  return { selection: { machine: printer, process: process!, filaments }, options };
 }
 
 export type PresetEdit = {
@@ -74,11 +65,7 @@ export async function presetEdits(
       })),
   );
   if (selectedPrinter && Object.keys(printerDraft).length > 0) {
-    edits.push({
-      kind: "machine",
-      name: selectedPrinter,
-      overrides: await overrideTokens(printerDraft),
-    });
+    edits.push({ kind: "machine", name: selectedPrinter, overrides: await overrideTokens(printerDraft) });
   }
   return edits;
 }
@@ -135,13 +122,7 @@ export async function profileSliceRequest(
     ...selection.filamentProject,
     ...extruderOverrides(selection, selection.filaments.length),
   };
-  return {
-    profiles,
-    request: {
-      ...options,
-      overrides: await overrideTokens({ ...overrides, ...project }),
-    },
-  };
+  return { profiles, request: { ...options, overrides: await overrideTokens({ ...overrides, ...project }) } };
 }
 
 export async function sliceWithPresets(
@@ -175,10 +156,7 @@ export async function presetValues(file: ModelFile, scene: Scene, selection: Pre
     file.kind === "stl-batch" || file.kind === "step" || file.kind === "model" || (plater && scene.format === "3mf")
       ? await plater!.profileSettings(catalog, profiles, options)
       : await catalog.profileSettings(file.bytes, file.name, profiles, options);
-  return {
-    ...settings,
-    ...(await decodeOptions(useApp.getState().configDefs!, settings)),
-  };
+  return { ...settings, ...(await decodeOptions(useApp.getState().configDefs!, settings)) };
 }
 
 /**

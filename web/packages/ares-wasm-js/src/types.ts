@@ -311,6 +311,13 @@ export interface ProjectSettings {
   project: OptionMap;
 }
 
+/** Preset edits returned once by calibration preparation for the browser drafts. */
+export interface CalibrationPresetEdits {
+  printer?: { name: string; values: OptionMap };
+  process?: { name: string; values: OptionMap };
+  filament?: { name: string; values: OptionMap };
+}
+
 export interface Scene {
   format: "3mf" | "stl" | "step" | "obj" | "amf" | "drc";
   objects: SceneObject[];
@@ -322,12 +329,6 @@ export interface Scene {
   substitutedSettings?: string[];
   filamentSlots?: FilamentSlots;
   filamentSettings?: OptionMap;
-  /** Preset edits returned by calibration preparation for the browser drafts. */
-  calibrationEdits?: {
-    printer?: { name: string; values: OptionMap };
-    process?: { name: string; values: OptionMap };
-    filament?: { name: string; values: OptionMap };
-  };
   /** xyz triples for every volume, addressed by `vertexOffset`. */
   positions: Float32Array<ArrayBuffer>;
   /** Triangle indices relative to each volume's `vertexOffset`. */

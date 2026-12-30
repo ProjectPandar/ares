@@ -278,6 +278,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(session(request.sessionId).layOnFacePlanes(request.object, request.instance)), []];
     case "platerInvalidValues":
       return [JSON.parse(session(request.sessionId).invalidValues()), []];
+    case "platerTakeCalibrationEdits":
+      return [JSON.parse(session(request.sessionId).takeCalibrationEdits()), []];
     case "platerBrimEars":
       return handleBrimEars(request, sessions);
     case "platerUsesPlateName":

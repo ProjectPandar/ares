@@ -24,7 +24,6 @@ pub(crate) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
         format: "stl",
         substituted_settings: Vec::new(),
         filament_slots: None,
-        calibration_edits: None,
         objects: vec![SceneObject {
             id: 1,
             name: object_name,

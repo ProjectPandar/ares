@@ -77,9 +77,9 @@ async function startCalibration<Params>(params: Params, mode: CalibrationMode<Pa
     await installVendors(plater);
     const scene = await plater.scene();
     const invalid = await plater.invalidValues();
+    const edits = await plater.takeCalibrationEdits();
     const defs = useApp.getState().configDefs;
     const typedSettings = scene.settings && defs ? await decodeSettings(defs, scene.settings) : null;
-    const edits = scene.calibrationEdits;
     const decodeEdit = async (edit: { values: Record<string, unknown> } | undefined) =>
       edit && defs ? await decodeOptions(defs, edit.values) : {};
     const processDraft = await decodeEdit(edits?.process);
@@ -98,9 +98,14 @@ async function startCalibration<Params>(params: Params, mode: CalibrationMode<Pa
       arrangeError: undefined,
       orienting: false,
       orientError: undefined,
-      processDraft,
-      printerDraft,
-      filamentDrafts: edits?.filament ? { [edits.filament.name]: filamentDraft } : {},
+      processDraft: { ...initial.processDraft, ...processDraft },
+      printerDraft: { ...initial.printerDraft, ...printerDraft },
+      filamentDrafts: edits?.filament
+        ? {
+            ...initial.filamentDrafts,
+            [edits.filament.name]: { ...(initial.filamentDrafts[edits.filament.name] ?? {}), ...filamentDraft },
+          }
+        : initial.filamentDrafts,
       typedSettings,
       loadWarning: invalidValuesWarning(invalid),
       selectedObject: null,

@@ -39,8 +39,6 @@ struct SceneMetadata<'a> {
     filament_slots: Option<ares_core::FilamentSlots>,
     #[serde(rename = "modelFile", skip_serializing_if = "Option::is_none")]
     model_file: Option<ModelFileInfo>,
-    #[serde(rename = "calibrationEdits", skip_serializing_if = "Option::is_none")]
-    calibration_edits: Option<&'a ares_core::CalibrationPresetEdits>,
 }
 
 #[derive(Serialize)]
@@ -186,7 +184,7 @@ pub(crate) fn project_scene_data(project: &Project) -> SceneData {
 }
 
 pub(super) fn cad_scene(project: &Project, format: &'static str) -> SceneData {
-    pack_project_scene(project, format, Vec::new(), (None, None, None))
+    pack_project_scene(project, format, Vec::new(), None, None)
 }
 
 pub(super) fn project_scene(project: &Project) -> SceneData {
@@ -212,33 +210,15 @@ pub(crate) fn project_scene_with_plates(
     filament_slots: Option<ares_core::FilamentSlots>,
     format: &'static str,
 ) -> SceneData {
-    pack_project_scene(project, format, plates, (filament_slots, None, None))
-}
-
-pub(crate) fn project_scene_with_calibration(
-    project: &Project,
-    plates: Vec<ScenePlate>,
-    filament_slots: Option<ares_core::FilamentSlots>,
-    format: &'static str,
-    calibration_edits: Option<&ares_core::CalibrationPresetEdits>,
-) -> SceneData {
-    pack_project_scene(
-        project,
-        format,
-        plates,
-        (filament_slots, None, calibration_edits),
-    )
+    pack_project_scene(project, format, plates, filament_slots, None)
 }
 
 pub(super) fn pack_project_scene(
     project: &Project,
     format: &'static str,
     plates: Vec<ScenePlate>,
-    (filament_slots, model_file, calibration_edits): (
-        Option<ares_core::FilamentSlots>,
-        Option<ModelFileInfo>,
-        Option<&ares_core::CalibrationPresetEdits>,
-    ),
+    filament_slots: Option<ares_core::FilamentSlots>,
+    model_file: Option<ModelFileInfo>,
 ) -> SceneData {
     let include_settings = format == "3mf";
     let (total_vertices, total_triangles) = project
@@ -321,7 +301,6 @@ pub(super) fn pack_project_scene(
         objects,
         plates,
         model_file,
-        calibration_edits,
         settings: include_settings.then_some(SceneSettings {
             printer: &settings.printer,
             process: &settings.process,

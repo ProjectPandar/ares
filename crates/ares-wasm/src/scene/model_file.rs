@@ -34,7 +34,8 @@ pub fn scene_from_bytes_named(filename: &str, input: &[u8]) -> Result<SceneData,
             &project,
             format.word(),
             Vec::new(),
-            (None, Some(info), None),
+            None,
+            Some(info),
         ));
     }
     let loaded = read_model_file(filename, input)?;
@@ -44,6 +45,7 @@ pub fn scene_from_bytes_named(filename: &str, input: &[u8]) -> Result<SceneData,
         &project,
         info.format.word(),
         Vec::new(),
-        (None, Some(info), None),
+        None,
+        Some(info),
     ))
 }

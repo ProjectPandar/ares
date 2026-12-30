@@ -193,8 +193,7 @@
                 first_layer_bounds,
             },
             boundary::LayerBoundary {
-                layer_index: chunk_index,
-                object_index: layer_object,
+                layer_index: chunk_index, object_index: layer_object,
                 layer_z,
                 layer_height,
                 first_layer,
