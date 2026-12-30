@@ -137,7 +137,7 @@ impl OpenedSelection {
             }
             _ => Vec::new(),
         };
-        let unknown_printer = origin(&self.selection.printer.selected) == OpenedOrigin::External;
+        let unknown_printer = self.selection.printer.selected.external;
         let filaments = if unknown_printer {
             Vec::new()
         } else {
