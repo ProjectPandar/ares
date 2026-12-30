@@ -90,6 +90,7 @@ export function ViewportView({
   const assembleSelectionMode = useApp((state) => state.assembleSelectionMode);
   const selectedInstance = useApp((state) => state.selectedInstance);
   const selectedTargets = useApp((state) => state.filamentSelection);
+  const assembleObject = scene?.objects.find(({ id }) => id === selected) ?? null;
   const coordinates = useApp((state) => state.coordinates);
   const layerHeightOverlay = useApp((state) => state.layerHeightOverlay);
   const layerRangeHint = useApp((state) => state.layerRangeHint);
@@ -475,18 +476,9 @@ export function ViewportView({
           onAssembleView={(on) => useApp.setState({ assembleView: on })}
         />
       )}
-      {editable &&
-        assembleView &&
-        gizmo === "mmuSegmentation" &&
-        scene &&
-        selected !== null &&
-        scene.objects.some(({ id }) => id === selected) && (
-          <ColorPaintingPanel
-            key={scene.objects.find(({ id }) => id === selected)!.id}
-            object={scene.objects.find(({ id }) => id === selected)!}
-            onClose={() => setGizmo(null)}
-          />
-        )}
+      {editable && assembleView && gizmo === "mmuSegmentation" && assembleObject && (
+        <ColorPaintingPanel key={assembleObject.id} object={assembleObject} onClose={() => setGizmo(null)} />
+      )}
       {editable && assembleView && gizmo === null && (
         <label className="assemble-mode">
           <span>Selection Mode:</span>
