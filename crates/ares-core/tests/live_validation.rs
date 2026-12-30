@@ -176,3 +176,38 @@ async fn bed_mismatch_carries_raw_cli_text_and_window_parameters() {
         "Plate 1: Cool Plate does not support filament 1\n"
     );
 }
+
+#[tokio::test]
+async fn default_plate_error_has_no_bed_filament_parameters() {
+    let session = PlaterSession::load(CANTILEVER.to_vec()).unwrap();
+    let overrides =
+        ConfigOverrides::from_json(
+        br#"{"curr_bed_type":"Default Plate","default_bed_type":"Textured PEI Plate","printer_model":"BL-P001","support_multi_bed_types":"1"}"#,
+    )
+    .unwrap();
+    let error = validate_plater_plate(
+        &session,
+        PlaterValidation {
+            plate: None,
+            overrides: &overrides,
+        },
+        SlicerContext::new(0),
+    )
+    .await
+    .unwrap_err();
+    let SliceError::Validate {
+        kind,
+        message,
+        validation,
+        ..
+    } = &error
+    else {
+        panic!("expected validation error: {error:?}");
+    };
+    assert_eq!(*kind, PrintValidationKind::Generic);
+    assert_eq!(
+        message,
+        "curr_bed_type Default Plate has no first-layer temperature"
+    );
+    assert_eq!(validation.bed_filament(), None);
+}

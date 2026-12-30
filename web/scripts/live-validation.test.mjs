@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { formatBedFilamentMessage } from "../app/src/state/bedFilament.ts";
-import { LiveValidationScheduler } from "../app/src/state/liveValidation.ts";
+import { bedTypeLabel, formatBedFilamentMessage } from "../app/src/state/bedFilament.ts";
+import { LiveValidationScheduler, liveValidationFromSlice } from "../app/src/state/liveValidation.ts";
 
 function fakeTimers() {
   let next = 1;
@@ -116,6 +116,10 @@ test("waits while another worker call is pending and retries on idle", async () 
 
   state.busy = false;
   idle.notify();
+  expect(timers.timers.size).toBe(1);
+  await flush();
+  expect(calls).toEqual([]);
+  timers.runNext();
   await flush();
   expect(calls).toEqual([1]);
   expect(results).toEqual(["busy-result"]);
@@ -227,24 +231,81 @@ test("empty or inactive state clears notices without running validation", async 
 });
 
 test("bed/filament mismatch builds the window text from the core parameters", () => {
+  const def = /** @type {import("@ares-slicer/wasm").ConfigOptionDef} */ ({
+    enum_values: ["Cool Plate", "High Temp Plate", "Supertack Plate"],
+    enum_labels: ["Smooth Cool Plate", "Smooth High Temp Plate", "Cool Plate (SuperTack)"],
+  });
+  expect(bedTypeLabel(def, "Cool Plate")).toBe("Smooth Cool Plate");
+  expect(bedTypeLabel(def, "Textured PEI Plate")).toBe("Textured PEI Plate");
+  // The error keeps the raw value; the warning uses the option label.
   expect(
     formatBedFilamentMessage(
       { plate: 1, bed: "High Temp Plate", filament: 2, warning: false },
       "Bambu PLA Basic @BBL X2D 0.4 nozzle",
+      bedTypeLabel(def, "High Temp Plate"),
     ),
   ).toBe(
     "Plate 1: High Temp Plate is not suggested for use printing filament 2 (Bambu PLA Basic). If you still want to do this print job, please set this filament's bed temperature to a number that is not zero.\n",
   );
   expect(
     formatBedFilamentMessage(
-      { plate: 2, bed: "Textured PEI Plate", filament: 1, warning: true },
+      { plate: 2, bed: "Supertack Plate", filament: 1, warning: true },
       "Bambu PLA Matte @BBL A1M",
+      bedTypeLabel(def, "Supertack Plate"),
     ),
   ).toBe(
-    "Plate 2: filament 1 (Bambu PLA Matte) has a bed temperature of 0 on the Textured PEI Plate. Filament presets use 0 for plates that do not suit the filament; if you did not set it on purpose, choose another plate.\n",
+    "Plate 2: filament 1 (Bambu PLA Matte) has a bed temperature of 0 on the Cool Plate (SuperTack). Filament presets use 0 for plates that do not suit the filament; if you did not set it on purpose, choose another plate.\n",
   );
   // An explicit alias (no @ suffix) is kept as the display name.
   expect(
-    formatBedFilamentMessage({ plate: 1, bed: "Cool Plate", filament: 1, warning: true }, "My custom filament"),
-  ).toContain("filament 1 (My custom filament)");
+    formatBedFilamentMessage(
+      { plate: 1, bed: "Cool Plate", filament: 1, warning: true },
+      "My custom filament",
+      "Smooth Cool Plate",
+    ),
+  ).toContain("on the Smooth Cool Plate.");
+});
+
+test("slice result or failure builds one live validation state", () => {
+  const previous = { id: 4 };
+  expect(liveValidationFromSlice(previous, { warnings: [] })).toBeUndefined();
+  expect(
+    liveValidationFromSlice(previous, {
+      warnings: [{ kind: "slicing", level: "non_critical", messageType: "default", message: "ignored" }],
+    }),
+  ).toBeUndefined();
+  const warning = { kind: "validation", message: "W" };
+  expect(liveValidationFromSlice(previous, { warnings: [warning] })).toEqual({
+    id: 5,
+    result: { warnings: [warning] },
+  });
+  expect(
+    liveValidationFromSlice(previous, {
+      warnings: [warning],
+      failure: {
+        message: "Error",
+        validation: true,
+        target: { optionKey: "layer_height" },
+        bedFilament: { plate: 1, bed: "Cool Plate", filament: 1, warning: false },
+      },
+    }),
+  ).toEqual({
+    id: 5,
+    result: {
+      warnings: [warning],
+      error: {
+        message: "Error",
+        target: { optionKey: "layer_height" },
+        bedFilament: { plate: 1, bed: "Cool Plate", filament: 1, warning: false },
+        validation: true,
+      },
+    },
+  });
+  // A non-validation failure keeps the current validation state untouched.
+  expect(
+    liveValidationFromSlice(previous, {
+      warnings: [],
+      failure: { message: "gcode error", validation: false },
+    }),
+  ).toBeUndefined();
 });

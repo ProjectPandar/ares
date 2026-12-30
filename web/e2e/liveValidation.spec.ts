@@ -35,15 +35,18 @@ test("a validation error appears before Slice and clears after the setting is fi
   const project = patched(CANTILEVER, { layer_height: "0.9" }, "layer-height-live.3mf");
   await open(page, project);
   const error = errors(page);
+  const slicePlate = page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true });
   await expect(error).toHaveCount(1);
   await expect(error.locator("p")).toHaveText("Error:\nLayer height cannot exceed nozzle diameter.");
   await expect(error).toHaveAttribute("data-level", "error");
+  await expect(slicePlate).toBeDisabled();
   await error.getByRole("button", { name: "Jump to [cantilever-with-gap] (layer_height)", exact: true }).click();
   const field = page.getByTestId("object-process-settings").locator('[data-option="layer_height"]');
   await expect(field).toBeFocused();
   await field.fill("0.2");
   await field.press("Enter");
   await expect(error).toHaveCount(0);
+  await expect(slicePlate).toBeEnabled();
 });
 
 test("bed/filament mismatch shows the window text built from the validation parameters", async ({ page }) => {
@@ -55,4 +58,67 @@ test("bed/filament mismatch shows the window text built from the validation para
   await expect(error.locator("p")).toHaveText(
     "Error:\nPlate 1: High Temp Plate is not suggested for use printing filament 2 (Bambu PLA Basic). If you still want to do this print job, please set this filament's bed temperature to a number that is not zero.",
   );
+});
+
+test("a non-BBL bed warning uses the curr_bed_type option label", async ({ page }) => {
+  test.setTimeout(300_000);
+  const project = patched(
+    CANTILEVER,
+    { cool_plate_temp: ["0"], support_multi_bed_types: "1" },
+    "bed-warning-label.3mf",
+  );
+  await open(page, project);
+  const warning = warnings(page).filter({ hasText: "Smooth Cool Plate" });
+  await expect(warning).toHaveCount(1);
+  await expect(warning.locator("p")).toHaveText(
+    "WARNING:\nPlate 1: filament 1 (Creality Generic PLA(bed-warning-label.3mf)) has a bed temperature of 0 on the Smooth Cool Plate. Filament presets use 0 for plates that do not suit the filament; if you did not set it on purpose, choose another plate.",
+  );
+  await expect(warning).toHaveAttribute("data-kind", "validation");
+});
+
+test("a Default Plate validation error keeps its raw message", async ({ page }) => {
+  test.setTimeout(300_000);
+  const project = patched(
+    CANTILEVER,
+    {
+      curr_bed_type: "Default Plate",
+      default_bed_type: "Textured PEI Plate",
+      printer_model: "BL-P001",
+      support_multi_bed_types: "1",
+    },
+    "default-plate-live.3mf",
+  );
+  await open(page, project);
+  const error = errors(page);
+  await expect(error).toHaveCount(1);
+  await expect(error.locator("p")).toHaveText("Error:\ncurr_bed_type Default Plate has no first-layer temperature");
+});
+
+test("an empty plate shows no live validation notice", async ({ page }) => {
+  test.setTimeout(300_000);
+  const project = patched(CANTILEVER, { layer_height: "0.9" }, "layer-height-empty.3mf");
+  await open(page, project);
+  const error = errors(page);
+  await expect(error).toHaveCount(1);
+  await page.keyboard.press("ControlOrMeta+d");
+  await expect(page.getByTestId("object-list").getByRole("treeitem", { name: /cantilever-with-gap/ })).toHaveCount(0);
+  await expect(error).toHaveCount(0);
+  await page.waitForTimeout(400);
+  await expect(warnings(page)).toHaveCount(0);
+});
+
+test("Slice all stays available while Slice plate is disabled by a validation error", async ({ page }) => {
+  test.setTimeout(300_000);
+  const project = patched(
+    `${root}tests/parity/custom-gcode-overview/two-plates.3mf`,
+    { layer_height: "0.9" },
+    "multi-plate-error.3mf",
+  );
+  await open(page, project);
+  await expect(errors(page)).toHaveCount(1);
+  const nav = page.getByRole("navigation");
+  await expect(nav.getByRole("button", { name: "Slice plate", exact: true })).toBeDisabled();
+  await nav.getByRole("button", { name: "Slicing options" }).click();
+  await page.getByRole("menuitemradio", { name: "Slice all" }).click();
+  await expect(nav.getByRole("button", { name: "Slice all", exact: true })).toBeEnabled();
 });
