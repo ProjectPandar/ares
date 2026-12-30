@@ -222,10 +222,14 @@ fn printer_plan_reports_each_upstream_refusal() {
     // CreatePresetsDialog.cpp:3392, 3416, 3443 are exercised in printer_plan_checks_names_nozzle_and_printable_area.
     let system = json!({"vendors": [{
         "id": "Sys",
-        "index": {"name": "Sys", "version": "1", "machine_model_list": [], "process_list": [], "filament_list": [], "machine_list": [
+        "index": {"name": "Sys", "version": "1", "machine_model_list": [
+            {"name": "New Printer", "sub_path": "machine/Model.json"}
+        ], "process_list": [], "filament_list": [], "machine_list": [
             {"name": "New Printer 0.6 nozzle", "sub_path": "machine/M.json"}
         ]},
-        "files": {"machine/M.json": {
+        "files": {"machine/Model.json": {
+            "type": "machine_model", "name": "New Printer", "nozzle_diameter": "0.6", "model_id": "NP1"
+        }, "machine/M.json": {
             "type": "machine", "name": "New Printer 0.6 nozzle", "printer_settings_id": "New Printer 0.6 nozzle",
             "version": "2.5.5.0", "from": "system", "inherits": "", "printer_model": "New Printer",
             "printer_variant": "0.6", "nozzle_diameter": ["0.6"], "instantiation": "true"
@@ -237,7 +241,10 @@ fn printer_plan_reports_each_upstream_refusal() {
     let message = printer_create_plan(&system, &nozzle_input())
         .unwrap_err()
         .to_string();
-    assert!(message.starts_with("The system preset does not allow creation."));
+    assert!(
+        message.starts_with("The system preset does not allow creation."),
+        "{message}"
+    );
     assert!(message.contains("Available nozzle profiles for this printer:"));
     assert!(message.contains("0.6  "));
     assert!(message.ends_with("Choose YES to switch existing preset:\nNew Printer 0.6 nozzle"));
