@@ -119,6 +119,10 @@ compute_tag() {
           tools/chain-probe/measure-probe.nix \
           tools/chain-probe/measure-probe.cpp \
           tools/chain-probe/measure-probe-cut.py \
+          tools/chain-probe/toolpaths-obj.nix \
+          tools/chain-probe/toolpaths-obj.cpp \
+          tools/chain-probe/toolpaths-obj-3dscene.hpp \
+          tools/chain-probe/toolpaths-obj-headless.py \
           tools/chain-probe/procgcode.patch \
           tools/chain-probe/procgcode-dynamics.patch \
           scripts/ci/fetch-orca-appimage.sh \
@@ -199,7 +203,7 @@ spec = json.loads(Path(variants_path).read_text())
 
 roots = []
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-            "segment-colors", "preset-select", "three-mf-import", "triangle-paint", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "align-to-plate", "align-to-plate-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded", "brim-ears", "gcode-thumbnails", "config-rules", "measure-probe", "export-stl", "export-stl-seeded", "export-3mf", "export-3mf-seeded",
+            "segment-colors", "preset-select", "three-mf-import", "triangle-paint", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "align-to-plate", "align-to-plate-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded", "brim-ears", "gcode-thumbnails", "config-rules", "measure-probe", "toolpaths-obj", "export-stl", "export-stl-seeded", "export-3mf", "export-3mf-seeded",
             "gdb", "patchelf", "glibcLocales"):
     if key in spec["variants"]:
         roots.append(spec["variants"][key])
@@ -332,6 +336,13 @@ for key, store_path in sorted(spec["variants"].items()):
             raise SystemExit(f"incomplete measure-probe observer package: {base}")
         checksums[f"{store_path}/bin/measure-probe"] = sha256_file(probe)
         checksums[f"{store_path}/share/measure-probe/source-pin"] = sha256_file(pin)
+    if key == "toolpaths-obj":
+        probe = base / "bin/toolpaths-obj-actions"
+        pin = base / "share/toolpaths-obj-actions/source-pin"
+        if not probe.is_file() or not os.access(probe, os.X_OK) or not pin.is_file():
+            raise SystemExit(f"incomplete toolpaths-obj observer package: {base}")
+        checksums[f"{store_path}/bin/toolpaths-obj-actions"] = sha256_file(probe)
+        checksums[f"{store_path}/share/toolpaths-obj-actions/source-pin"] = sha256_file(pin)
     if key == "cut-groove":
         probe = base / "bin/cut-groove"
         support = base / "share/cut-groove"
