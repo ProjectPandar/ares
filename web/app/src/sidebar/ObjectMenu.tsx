@@ -26,6 +26,7 @@ import { ObjectMenuSplit } from "./ObjectMenuSplit";
 import { ObjectMenuVolumes } from "./ObjectMenuVolumes";
 import { FixModelMenuItem } from "./FixModelMenu";
 import { SimplifyMenuItem } from "./SimplifyMenuItem";
+import { shortcutAria } from "../shortcuts/labels";
 /** MenuFactory::append_menu_item_transform's mirror items (GUI_Factories.cpp:1353-1363). */
 const MIRROR = [
   { label: "Along X Axis", tooltip: "Mirror along the X axis" },
@@ -35,8 +36,18 @@ const MIRROR = [
 
 /** The instance items (GUI_Factories.cpp:2310-2315), with their shortcuts. */
 const INSTANCE_ITEMS = [
-  { label: "Add instance", shortcut: "+", tooltip: "Add one more instance of the selected object", more: true },
-  { label: "Remove instance", shortcut: "-", tooltip: "Remove one instance of the selected object", more: false },
+  {
+    label: "Add instance",
+    shortcut: "AddInstance",
+    tooltip: "Add one more instance of the selected object",
+    more: true,
+  },
+  {
+    label: "Remove instance",
+    shortcut: "RemoveInstance",
+    tooltip: "Remove one instance of the selected object",
+    more: false,
+  },
 ] as const;
 
 /**
@@ -205,7 +216,7 @@ export function ObjectMenu({
             type="button"
             role="menuitem"
             title={instance === undefined ? "Clone the selected object" : "Clone the selected instance"}
-            aria-keyshortcuts="Control+K"
+            aria-keyshortcuts={shortcutAria("CloneSelected")}
             disabled={slicing || object < 0}
             onClick={() => {
               onClose();
@@ -219,7 +230,7 @@ export function ObjectMenu({
             type="button"
             role="menuitem"
             title="Delete the selected object"
-            aria-keyshortcuts="Delete Backspace"
+            aria-keyshortcuts={shortcutAria("DeleteSelected")}
             disabled={slicing || object < 0}
             onClick={() => {
               onClose();
@@ -234,7 +245,7 @@ export function ObjectMenu({
               type="button"
               role="menuitem"
               title={tooltip}
-              aria-keyshortcuts={shortcut}
+              aria-keyshortcuts={shortcut ? shortcutAria(shortcut) : undefined}
               disabled={slicing || !(more ? edits.add : edits.remove)}
               onClick={() => {
                 onClose();
@@ -315,7 +326,7 @@ export function ObjectMenu({
             type="button"
             role="menuitemcheckbox"
             aria-checked={sceneObjects?.[object]?.instances[instance ?? 0]?.printable ?? false}
-            aria-keyshortcuts="V"
+            aria-keyshortcuts={shortcutAria("TogglePrintable")}
             title="Toggle printable for the selected object"
             disabled={slicing || object < 0 || !sceneObjects?.[object]?.instances[instance ?? 0]}
             onClick={() => {
@@ -330,6 +341,7 @@ export function ObjectMenu({
             type="button"
             role="menuitemcheckbox"
             aria-checked={sceneObjects?.[object]?.instances[0]?.auto_drop ?? true}
+            aria-keyshortcuts={shortcutAria("ToggleAutoDrop")}
             title="Automatically drops the selected object to the build plate"
             disabled={slicing || object < 0 || !sceneObjects?.[object]?.instances[0]}
             onClick={() => {

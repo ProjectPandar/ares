@@ -6,6 +6,7 @@
  */
 import type { CadImportOptions, InstalledPrinters } from "@ares-slicer/wasm";
 import { cleanPreferencesConfig, type PreferencesConfig } from "./preferences";
+import { cleanShortcutOverrides } from "../shortcuts/overrides";
 import type { ModelFile, Theme, ViewMode } from "./store";
 
 const CONFIG_KEY = "ares.config";
@@ -53,6 +54,8 @@ export interface StoredConfig {
   gcodeWindow: boolean;
   /** Wired Preferences dialog values in AppConfig; missing keys use `DEFAULT_PREFERENCES`. */
   preferences?: Partial<PreferencesConfig>;
+  /** AppConfig `[shortcuts]` overrides by config key; absent key = default, `none` = unbound. */
+  shortcuts?: Partial<Record<string, string>>;
   /** Section `vendors` (`AppConfig::VendorMap`): the setup wizard's installed printer models and nozzles. */
   installedPrinters: InstalledPrinters;
   /** Section `presets`: the selected printer, if a preset printer is selected. */
@@ -168,6 +171,8 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
       (isRecord(value.primitiveSize) &&
         Object.values(value.primitiveSize).every((item) => typeof item === "string"))) &&
     (value.enablePrimitiveSizeDialog === undefined || typeof value.enablePrimitiveSizeDialog === "boolean") &&
+    (value.shortcuts === undefined ||
+      (isRecord(value.shortcuts) && Object.values(value.shortcuts).every((item) => typeof item === "string"))) &&
     (value.cloud === undefined || isCloudConfig(value.cloud)) &&
     (value.noWarnMixedSublayerVariableLayer === undefined ||
       typeof value.noWarnMixedSublayerVariableLayer === "boolean")
@@ -189,6 +194,7 @@ function loadConfig(): StoredConfig | null {
       delete config.printHost;
       config.installedPrinters ??= {};
       if ("preferences" in config) config.preferences = cleanPreferencesConfig(config.preferences);
+      if ("shortcuts" in config) config.shortcuts = cleanShortcutOverrides(config.shortcuts);
       if (version === VERSION && isStoredConfig(config)) return config as unknown as StoredConfig;
     } catch {
       // Not JSON: dropped below.

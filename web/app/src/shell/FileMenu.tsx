@@ -7,7 +7,7 @@ import { saveProject, saveProjectBlocker } from "../state/saveProject";
 import { useApp } from "../state/store";
 import { DialogHeader } from "./DialogHeader";
 import { OrcaIcon } from "./icons";
-import { ctrlLabel, mac } from "./keys";
+import { shortcutAria, shortcutDisplay } from "../shortcuts/labels";
 import { useMenuDismiss } from "./useMenuDismiss";
 
 /** A row: runs `run` when enabled, or shows why the web cannot perform it yet. */
@@ -15,8 +15,8 @@ interface Item {
   label: string;
   run?: () => void;
   reason?: string;
-  /** The Ctrl key bound to `run`. */
-  key?: string;
+  /** The registry shortcut bound to `run`. */
+  shortcut?: string;
   submenu?: Row[];
 }
 type Row = Item | "-";
@@ -75,19 +75,19 @@ export function FileMenu({
     { label: "New Project", run: slicing ? undefined : () => (file ? setConfirming(true) : startNewProject()) },
     {
       label: "Open Project…",
-      key: "O",
+      shortcut: "OpenProject",
       run: ready && !loadingFile && !slicing ? () => projectInput.current!.click() : undefined,
     },
     { label: "Recent files", reason: "Recent files are not kept in the browser yet.", submenu: [] },
-    { label: "Save Project", run: save, reason: saveReason },
-    { label: "Save Project as…", run: save, reason: saveReason },
+    { label: "Save Project", shortcut: "SaveProject", run: save, reason: saveReason },
+    { label: "Save Project as…", shortcut: "SaveProjectAs", run: save, reason: saveReason },
     "-",
     {
       label: "Import",
       submenu: [
         {
           label: "Import 3MF/STL…",
-          key: "I",
+          shortcut: "ImportModel",
           run: ready && !loadingFile ? () => importInput.current!.click() : undefined,
         },
         { label: "Import ZIP Archive…", reason: "ZIP archives cannot be imported yet." },
@@ -113,7 +113,7 @@ export function FileMenu({
         },
         {
           label: "Export plate sliced file...",
-          key: "G",
+          shortcut: "ExportSlicedFile",
           run: canExportSliced ? () => void exportSlicedFile(false) : undefined,
         },
         {
@@ -203,14 +203,14 @@ export function FileMenu({
           aria-describedby={reasonId}
           aria-haspopup={row.submenu ? "menu" : undefined}
           aria-expanded={row.submenu ? expanded : undefined}
-          aria-keyshortcuts={row.key && `${mac ? "Meta" : "Control"}+${row.key}`}
+          aria-keyshortcuts={row.shortcut ? shortcutAria(row.shortcut) : undefined}
           onClick={onClick}
           onPointerEnter={(event) => {
             if (!nested && event.pointerType === "mouse") setSubmenu(row.submenu && enabled ? row.label : null);
           }}
         >
           <span className="menu-label">{row.label}</span>
-          {row.key && <span className="menu-shortcut">{`${ctrlLabel}${row.key}`}</span>}
+          {row.shortcut && <span className="menu-shortcut">{shortcutDisplay(row.shortcut)}</span>}
           {row.submenu && (
             <span className="menu-arrow" aria-hidden>
               ›

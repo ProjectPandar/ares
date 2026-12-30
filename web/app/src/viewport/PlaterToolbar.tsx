@@ -1,6 +1,5 @@
 import { type ReactNode, type RefObject, useCallback, useRef, useState } from "react";
 import { OrcaIcon } from "../shell/icons";
-import { ctrlLabel } from "../shell/keys";
 import { importFiles } from "../state/actions";
 import { MODEL_FILE_ACCEPT } from "../state/modelFiles";
 import { addPlate, autoOrient, changeInstances, MAX_PLATES } from "../state/plates";
@@ -9,6 +8,7 @@ import { splitToObjects, splitToParts } from "../state/platerOps";
 import { splitAvailability } from "../state/split";
 import { useApp } from "../state/store";
 import { instanceEdits } from "../sidebar/instanceEdits";
+import { withShortcut } from "../shortcuts/labels";
 import { filamentNames } from "../sidebar/options";
 import { ArrangeButton, ArrangePopup } from "./ArrangeMenu";
 import { ColorPaintingPanel } from "./ColorPaintingPanel";
@@ -172,7 +172,7 @@ export function PlaterToolbar({
         <Bar name="Main toolbar">
           <Item
             name="Add"
-            title={`Add [${ctrlLabel}I]`}
+            title={withShortcut("Add", "ImportModel")}
             icon="toolbar_open"
             themePair
             enabled={!slicing}
@@ -202,14 +202,14 @@ export function PlaterToolbar({
             icon="toolbar_orient"
             themePair
             enabled={canAutoOrient}
-            title={"Auto orient all/selected objects [Q]\nAuto orient all objects on current plate [Shift+Q]"}
+            title={`${withShortcut("Auto orient all/selected objects", "Orient")}\n${withShortcut("Auto orient all objects on current plate", "OrientPlate")}`}
             onClick={() => void autoOrient()}
           />
           <ArrangeButton open={popup === "arrange"} onToggle={(open) => setPopup(open ? "arrange" : null)} />
           <span className="toolbar-separator" />
           <Item
             name="Add instance"
-            title="Add instance [+]"
+            title={withShortcut("Add instance", "AddInstance")}
             icon="instance_add"
             themePair
             enabled={!slicing && edits.add}
@@ -217,7 +217,7 @@ export function PlaterToolbar({
           />
           <Item
             name="Remove instance"
-            title="Remove instance [-]"
+            title={withShortcut("Remove instance", "RemoveInstance")}
             icon="instance_remove"
             themePair
             enabled={!slicing && edits.remove}
