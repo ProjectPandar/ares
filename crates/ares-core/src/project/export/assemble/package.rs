@@ -28,7 +28,7 @@ pub(super) fn load_cli_models(
                         CliModel::Plain(project, None)
                     }
                     CliModel::Saved(mut project) => {
-                        project.normalize_saved_3mf_for_assemble(filename);
+                        project.seed_missing_part_sources(filename);
                         CliModel::Saved(project)
                     }
                     other => other,

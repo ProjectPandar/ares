@@ -170,6 +170,7 @@ impl PlaterSession {
         match crate::InputFormat::detect(&input) {
             crate::InputFormat::ThreeMf => {
                 project.ensure_window_on_bed(false);
+                project.seed_missing_part_sources(request.request().filename);
                 auxiliary = crate::project::export::archive_auxiliaries(&input)?;
             }
             crate::InputFormat::Step | crate::InputFormat::Stl | crate::InputFormat::Unknown => {
