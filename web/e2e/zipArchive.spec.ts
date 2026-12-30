@@ -241,3 +241,85 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
   await expect(list).toContainText("dup.stl");
   await expect(list).toContainText("dup(1).stl");
 });
+
+test("the archive tree keeps the dialog's folder rules for dotted and empty folders", async ({ page }) => {
+  test.setTimeout(120_000);
+  const zip = zipOf({
+    "v1.2/a.stl": bytes(STL),
+    "docs/readme.txt": new TextEncoder().encode("notes"),
+    "sub/x/b.stl": bytes(STL),
+    "c.stl": bytes(STL),
+  });
+  await openReady(page);
+  await page
+    .getByTestId("zip-import-input")
+    .setInputFiles({ name: "tree.zip", mimeType: "application/zip", buffer: zip });
+  const dialog = archiveDialog(page);
+  await expect(dialog).toBeVisible();
+  const rows = await treeRows(page).evaluateAll((items) =>
+    items.map((item) => ({
+      text: item.querySelector(".check span")?.textContent ?? "",
+      level: Number(item.getAttribute("aria-level") ?? "0"),
+    })),
+  );
+  expect(rows).toEqual([
+    { text: "c.stl", level: 1 },
+    { text: "docs", level: 1 },
+    { text: "sub", level: 1 },
+    { text: "x", level: 2 },
+    { text: "b.stl", level: 3 },
+    { text: "a.stl", level: 1 },
+  ]);
+});
+
+test("a ZIP with other files loads the ZIP first, the rest in one load, and undo removes the whole import once", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const zip = zipOf({ "zip.stl": bytes(STL) });
+  await openReady(page);
+  await page.getByTestId("import-input").setInputFiles([
+    { name: "a.stl", mimeType: "model/stl", buffer: Buffer.from(bytes(STL)) },
+    { name: "b.zip", mimeType: "application/zip", buffer: zip },
+    { name: "c.stl", mimeType: "model/stl", buffer: Buffer.from(bytes(STL)) },
+  ]);
+  const dialog = archiveDialog(page);
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Open", exact: true }).click();
+  const multiple = page.getByRole("dialog", { name: "An object with multiple parts was detected" });
+  await expect(multiple).toBeVisible({ timeout: 60_000 });
+  await multiple.getByRole("button", { name: "No", exact: true }).click();
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.getByTestId("object-count")).toHaveText("3");
+  const names = await page
+    .getByTestId("object-list")
+    .getByRole("treeitem")
+    .evaluateAll((items) => items.map((item) => item.textContent ?? ""));
+  expect(names.findIndex((name) => name.includes("zip.stl"))).toBeLessThan(
+    names.findIndex((name) => name.includes("a.stl")),
+  );
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.getByTestId("object-count")).toHaveText("0", { timeout: 60_000 });
+});
+
+test("two projects from one ZIP are a single undo step", async ({ page }) => {
+  test.setTimeout(150_000);
+  const twoProjects = zipOf({
+    "first.3mf": bytes(PROJECT),
+    "second.3mf": bytes(PROJECT),
+  });
+  await openPrisms(page);
+  await page.getByTestId("zip-import-input").setInputFiles({
+    name: "two-projects-undo.zip",
+    mimeType: "application/zip",
+    buffer: twoProjects,
+  });
+  const dialog = archiveDialog(page);
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "All", exact: true }).click();
+  await dialog.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.getByTestId("object-count")).toHaveText("5");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.getByTestId("object-count")).toHaveText("3", { timeout: 60_000 });
+});
