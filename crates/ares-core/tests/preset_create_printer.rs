@@ -309,3 +309,57 @@ fn page2_printer_choices_follow_sort_with_nozzle_diameter() {
         ["Acme M @ 0.4 nozzle", "Acme M @ 0.6 nozzle"]
     );
 }
+
+#[test]
+fn page2_presets_and_messages_match_upstream() {
+    // CreatePresetsDialog.cpp:2580-2600: both lists stay empty until a model is chosen.
+    let empty = ares_core::printer_page2_presets(&catalog(), None, true).unwrap();
+    assert!(empty.filaments.is_empty() && empty.processes.is_empty());
+    // CreatePresetsDialog.cpp:2835-2990 messages.
+    assert_eq!(
+        ares_core::printer_create_missing_filament_message(),
+        "You need to select at least one filament preset."
+    );
+    assert_eq!(
+        ares_core::printer_create_missing_process_message(),
+        "You need to select at least one process preset."
+    );
+    assert!(ares_core::printer_create_name_exists(&catalog(), "Acme M 0.4 nozzle").unwrap());
+    assert!(!ares_core::printer_create_name_exists(&catalog(), "Missing Printer").unwrap());
+    assert_eq!(
+        ares_core::printer_create_filament_failed_message(&["A @P".to_owned(), "B @P".to_owned()]),
+        "Create filament presets failed. As follows:\n\tA @P\n\tB @P\n\nDo you want to rewrite it?"
+    );
+    assert_eq!(
+        ares_core::printer_create_process_failed_message(&["C @P".to_owned()]),
+        "Create process presets failed. As follows:\n\tC @P\n\nDo you want to rewrite it?"
+    );
+    assert_eq!(
+        ares_core::PRINTER_NAME_EXISTS_MESSAGE,
+        "The printer preset you created already has a preset with the same name. Do you want to overwrite it?\n\tYes: Overwrite the printer preset with the same name, and filament and process presets with the same preset name will be recreated and filament and process presets without the same preset name will be reserved.\n\tCancel: Do not create a preset; return to the creation interface."
+    );
+    let with_template = json!({"vendors": [{
+        "id": "Template",
+        "index": {"name": "Template", "version": "1", "machine_model_list": [], "machine_list": [], "process_list": [
+            {"name": "process template", "sub_path": "process/p.json"}
+        ], "filament_list": [
+            {"name": "Generic PLA template", "sub_path": "filament/f.json"}
+        ]},
+        "files": {
+            "process/p.json": {"type": "process", "name": "process template", "instantiation": "false", "version": "2.5.5.0", "from": "system", "inherits": ""},
+            "filament/f.json": {"type": "filament", "name": "Generic PLA template", "instantiation": "false", "version": "2.5.5.0", "from": "system", "inherits": ""}
+        }
+    }], "imports": [{"profiles": [
+        {"type": "machine", "name": "Acme M 0.4 nozzle", "printer_settings_id": "Acme M 0.4 nozzle", "version": "2.5.5.0", "from": "User", "inherits": "", "printer_model": "Acme M", "printer_variant": "0.4", "nozzle_diameter": ["0.4"]},
+        {"type": "filament", "name": "Own PLA @Acme M 0.4 nozzle", "filament_settings_id": ["Own PLA @Acme M 0.4 nozzle"], "version": "2.5.5.0", "from": "User", "inherits": "", "filament_id": "GF1", "filament_vendor": ["Acme"], "filament_type": ["PLA"], "compatible_printers": ["Acme M 0.4 nozzle"]},
+        {"type": "process", "name": "0.20mm @Acme M 0.4 nozzle", "print_settings_id": "0.20mm @Acme M 0.4 nozzle", "version": "2.5.5.0", "from": "User", "inherits": "", "compatible_printers": ["Acme M 0.4 nozzle"]}
+    ]}]}).to_string();
+    let template =
+        ares_core::printer_page2_presets(&with_template, Some("Acme M 0.4 nozzle"), true).unwrap();
+    assert_eq!(template.filaments, ["Generic PLA template"]);
+    assert_eq!(template.processes, ["process template"]);
+    let current =
+        ares_core::printer_page2_presets(&with_template, Some("Acme M 0.4 nozzle"), false).unwrap();
+    assert_eq!(current.filaments, ["Own PLA @Acme M 0.4 nozzle"]);
+    assert_eq!(current.processes, ["0.20mm @Acme M 0.4 nozzle"]);
+}
