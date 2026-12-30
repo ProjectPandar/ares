@@ -32,6 +32,8 @@ mod drop;
 mod fill_bed;
 #[path = "plater_geometry_add.rs"]
 mod geometry_add;
+#[path = "plater_geometry_rules.rs"]
+mod geometry_rules;
 #[path = "plater_instances.rs"]
 mod instances;
 #[path = "plater_menu_commands.rs"]
