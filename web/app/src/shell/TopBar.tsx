@@ -10,6 +10,7 @@ import {
   slicePlate,
 } from "../state/actions";
 import { importPresetFiles, presetSliceBlocker } from "../state/presets";
+import { withUnsavedProjectConfirm } from "../state/projectClose";
 import { sliceReadyForPrint } from "../state/sliceCheck";
 import { useApp } from "../state/store";
 import { MODEL_FILE_ACCEPT } from "../state/modelFiles";
@@ -33,7 +34,7 @@ export function TitleBar({
   onAbout: () => void;
   onSignIn: () => void;
 }) {
-  const { theme, file } = useApp();
+  const { theme, file, projectName, projectDirty } = useApp();
   const presetInput = useRef<HTMLInputElement>(null);
   return (
     <header className="titlebar">
@@ -66,7 +67,7 @@ export function TitleBar({
           data-testid="project-input"
           onChange={(event) => {
             const picked = event.target.files?.[0];
-            if (picked) void importFile(picked);
+            if (picked) void withUnsavedProjectConfirm(() => importFile(picked));
             event.target.value = "";
           }}
         />
@@ -85,7 +86,9 @@ export function TitleBar({
           }}
         />
       </div>
-      <span className="titlebar-title">{file ? `${file.name} - Ares` : "Ares"}</span>
+      <span className="titlebar-title">
+        {(projectName ?? file?.name) ? `${projectDirty ? "*" : ""}${projectName ?? file!.name} - Ares` : "Ares"}
+      </span>
       <div className="titlebar-right">
         <HelpMenu onShortcuts={onShortcuts} onAbout={onAbout} />
         <button

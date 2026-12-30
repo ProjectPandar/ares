@@ -1,6 +1,8 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { exportGcode, importFile, importPathFiles, slicePlate } from "../state/actions";
+import { isProjectDirty } from "../state/projectDirty";
+import { withUnsavedProjectConfirm } from "../state/projectClose";
 import { extractDroppedPathFiles } from "./dropEntries";
 import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
@@ -32,6 +34,7 @@ import { PrimitiveSizeDialog } from "./PrimitiveSizeDialog";
 import { ModelFileQuestionDialog } from "./ModelFileQuestionDialog";
 import { RenameDialog } from "./RenameDialog";
 import { PlateNameDialog } from "./PlateNameDialog";
+import { CloseProjectDialog } from "./ProjectDialogs";
 import { ThreeMfImportDialog } from "./ThreeMfImportDialog";
 import { TabBar, TitleBar } from "./TopBar";
 
@@ -68,6 +71,17 @@ export function Shell() {
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  // Only the browser's own beforeunload question, and only while the project is dirty.
+  useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!isProjectDirty()) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
 
   // GUI_App::request_user_logout drops the Device tab (MainFrame::show_device(false)): leave it first.
   useEffect(() => {
@@ -153,13 +167,15 @@ export function Shell() {
           </div>
         )}
       </main>
+      <CloseProjectDialog />
       {pendingImportFile && (
         <ThreeMfImportDialog
           filename={pendingImportFile.name}
           onClose={() => useApp.setState({ pendingImportFile: null })}
           onPick={(strategy) => {
             useApp.setState({ pendingImportFile: null });
-            void importFile(pendingImportFile, strategy);
+            if (strategy === 30) void withUnsavedProjectConfirm(() => importFile(pendingImportFile, strategy));
+            else void importFile(pendingImportFile, strategy);
           }}
         />
       )}
@@ -171,7 +187,8 @@ export function Shell() {
             setDropFile(null);
             // Plater.cpp:18936–18942 selects Prepare after confirmation, before loading.
             void router.navigate({ to: "/prepare" });
-            void importFile(dropFile, strategy);
+            if (strategy === 30) void withUnsavedProjectConfirm(() => importFile(dropFile, strategy));
+            else void importFile(dropFile, strategy);
           }}
         />
       )}

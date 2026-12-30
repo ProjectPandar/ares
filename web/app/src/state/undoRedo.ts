@@ -25,13 +25,36 @@ interface Snapshot {
 let snapshots: Snapshot[] = [];
 /** The index of the shown state; `snapshots.length` while it is not saved (the topmost state). */
 let active = 0;
+/** The meaningful stack index recorded by the last Save or load (`UndoRedo::Stack::m_saved`). */
+let savedIndex = -1;
 let restoring = false;
+let dirtyListener: (() => void) | null = null;
+
+/** Registers the ProjectDirtyStateManager refresh callback. */
+export function onUndoStackChange(listener: () => void) {
+  dirtyListener = listener;
+}
+
+const changed = () => dirtyListener?.();
+const modifiesProject = (snapshot: Snapshot) => !snapshot.name?.endsWith("!");
+const meaningful = (index: number) => {
+  let candidate = Math.min(index, snapshots.length - 1);
+  while (candidate >= 0 && !modifiesProject(snapshots[candidate])) candidate -= 1;
+  return candidate;
+};
+export const isUndoStackModified = () => meaningful(active) !== savedIndex;
+export function markUndoStackSaved() {
+  savedIndex = meaningful(active);
+  changed();
+}
 
 useApp.subscribe(({ plater }, previous) => {
   if (plater === previous.plater) return;
   snapshots = [];
   active = 0;
+  savedIndex = -1;
   restoring = false;
+  changed();
 });
 
 function capture(name?: string): Snapshot {
@@ -53,6 +76,7 @@ export function takeSnapshot(name?: string) {
   if (dropped.length) void useApp.getState().plater!.dropSnapshots(dropped.map(({ id }) => id));
   snapshots.push(capture(name));
   active = snapshots.length;
+  changed();
 }
 
 /** Undo and redo wait for a running arrange (`undo_redo_blocked_by_job`), restore, and slice. */
@@ -61,8 +85,6 @@ function blocked() {
   return !plater || restoring || arranging || slice.status === "slicing";
 }
 
-/** A name ending `!` is a selection-only snapshot (`snapshot_modifies_project`, UndoRedo.hpp:96). */
-const modifiesProject = (snapshot: Snapshot) => !snapshot.name?.endsWith("!");
 const before = (index: number) => {
   for (let candidate = index - 1; candidate >= 0; candidate--)
     if (modifiesProject(snapshots[candidate])) return candidate;
@@ -91,6 +113,7 @@ export async function undo() {
     if (pushed && useApp.getState().plater === plater) {
       const extra = snapshots.pop();
       if (extra) void plater.dropSnapshots([extra.id]);
+      changed();
     }
     throw error;
   }
@@ -110,6 +133,7 @@ export async function discardSnapshot() {
   if (!plater || active === 0 || active !== snapshots.length) return;
   const snapshot = snapshots.pop()!;
   active = snapshots.length;
+  changed();
   await plater.dropSnapshots([snapshot.id]);
 }
 
@@ -122,6 +146,7 @@ async function load(plater: NonNullable<ReturnType<typeof useApp.getState>["plat
     active = index;
     useApp.setState({ selectedObject, selectedInstance, filamentSelection, spiralVasePrompt: null });
     applyLayout(layout, currentPlate, scene.objects, scene);
+    changed();
   } finally {
     if (useApp.getState().plater === plater) restoring = false;
   }

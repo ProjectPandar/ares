@@ -1,12 +1,13 @@
 import { useRouter } from "@tanstack/react-router";
-import { type KeyboardEvent, type MouseEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, type RefObject, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { exportGcode, newProject } from "../state/actions";
+import { exportGcode } from "../state/actions";
+import { newProjectWithConfirm } from "../state/projectClose";
 import { saveProject, saveProjectBlocker } from "../state/saveProject";
 import { useApp } from "../state/store";
-import { DialogHeader } from "./DialogHeader";
 import { OrcaIcon } from "./icons";
 import { ctrlLabel, mac } from "./keys";
+import { SaveProjectAsDialog } from "./ProjectDialogs";
 import { useMenuDismiss } from "./useMenuDismiss";
 
 /** A row: runs `run` when enabled, or shows why the web cannot perform it yet. */
@@ -47,38 +48,40 @@ export function FileMenu({
   presetInput: RefObject<HTMLInputElement | null>;
 }) {
   const state = useApp();
-  const { engine, file, loadingFile, slice } = state;
+  const { engine, loadingFile, slice, projectDirty } = state;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [submenu, setSubmenu] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
+  const [saveAsOpen, setSaveAsOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menuId = useId();
   const ready = engine === "ready";
   const slicing = slice.status === "slicing";
   const saveReason = saveProjectBlocker(state);
-  const save = saveReason ? undefined : () => void saveProject();
+  const save = saveReason || !projectDirty ? undefined : () => void saveProject();
+  const saveAs = saveReason ? undefined : () => setSaveAsOpen(true);
 
   const close = () => {
     setOpen(false);
     setSubmenu(null);
   };
   const startNewProject = () => {
-    void newProject();
-    void router.navigate({ to: "/prepare" });
+    void newProjectWithConfirm().then((proceed) => {
+      if (proceed) void router.navigate({ to: "/prepare" });
+    });
   };
   const rows: Row[] = [
     { label: "New Window", run: () => window.open(location.origin + location.pathname, "_blank", "noopener") },
-    { label: "New Project", run: slicing ? undefined : () => (file ? setConfirming(true) : startNewProject()) },
+    { label: "New Project", run: slicing ? undefined : startNewProject },
     {
       label: "Open Project…",
       key: "O",
       run: ready && !loadingFile && !slicing ? () => projectInput.current!.click() : undefined,
     },
     { label: "Recent files", reason: "Recent files are not kept in the browser yet.", submenu: [] },
-    { label: "Save Project", run: save, reason: saveReason },
-    { label: "Save Project as…", run: save, reason: saveReason },
+    { label: "Save Project", run: save, reason: saveReason ?? (projectDirty ? undefined : "No unsaved changes.") },
+    { label: "Save Project as…", run: saveAs, reason: saveReason },
     "-",
     {
       label: "Import",
@@ -244,47 +247,7 @@ export function FileMenu({
           {renderRows(rows, false)}
         </div>
       )}
-      {confirming && (
-        <NewProjectDialog
-          onClose={(discard) => {
-            setConfirming(false);
-            if (discard) startNewProject();
-          }}
-        />
-      )}
+      {saveAsOpen && <SaveProjectAsDialog onClose={() => setSaveAsOpen(false)} />}
     </div>
-  );
-}
-
-/** Plater::close_with_confirm before `new_project` (Plater.cpp:16064), without Save until there is a project writer. */
-function NewProjectDialog({ onClose }: { onClose: (discard: boolean) => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const discard = useRef(false);
-  useEffect(() => dialog.current!.showModal(), []);
-  const answer = (value: boolean) => {
-    discard.current = value;
-    dialog.current!.close();
-  };
-  return (
-    <dialog
-      ref={dialog}
-      className="dialog"
-      role="alertdialog"
-      aria-labelledby="new-project-title"
-      onClose={() => onClose(discard.current)}
-    >
-      <DialogHeader id="new-project-title" title="Discard the current project?" />
-      <div className="dialog-body">
-        <p>The model, its plates and slice results are closed. The selected presets stay.</p>
-      </div>
-      <footer className="dialog-footer">
-        <button className="button" onClick={() => answer(false)}>
-          Cancel
-        </button>
-        <button className="button danger" onClick={() => answer(true)}>
-          Discard
-        </button>
-      </footer>
-    </dialog>
   );
 }
