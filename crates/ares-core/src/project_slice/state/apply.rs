@@ -1,5 +1,7 @@
 use super::{AppliedPlate, PlateValidation, Preparation, ReportConfig, print_volume};
-use crate::project::effective_config::{phases, resolve_bounded_project_config};
+use crate::project::effective_config::{
+    phases, resolve_bounded_project_config, resolve_session_bounded_project_config,
+};
 use crate::{Project, SliceError};
 
 pub(in crate::project_slice) fn apply_plate(
@@ -63,6 +65,9 @@ pub(in crate::project_slice) fn apply_plate(
         )?;
         project.apply_cli_filament_maps(overrides, new_extruder_count)?;
     }
+    if validation.cli {
+        project.prepare_cli_extruder_ams_counts(new_extruder_count);
+    }
     if validation.cli_manual_filament_check {
         super::manual_filament::check(&project, new_extruder_count)?;
     }
@@ -71,9 +76,15 @@ pub(in crate::project_slice) fn apply_plate(
         project.clamp_filament_selectors();
     }
     let checked = if placement_checks {
-        let prepared = match preparation {
-            Some((context, overrides)) => phases::prepared_source(&project, context, overrides)?,
-            None => project.settings().clone(),
+        let prepared = if validation.cli {
+            match preparation {
+                Some((context, overrides)) => {
+                    phases::prepared_source(&project, context, overrides)?
+                }
+                None => project.settings().clone(),
+            }
+        } else {
+            crate::project::effective_config::session_source(&project)?
         };
         Some(
             print_volume::check_volume_gate_with_settings(&mut project, &validation, &prepared)
@@ -88,15 +99,12 @@ pub(in crate::project_slice) fn apply_plate(
     } else {
         None
     };
-    let resolved = match preparation {
-        Some((context, overrides)) => {
-            crate::project::effective_config::phases::resolve_bounded_project_config_with_preparation(
-                &project,
-                context,
-                overrides,
-            )?
+    let resolved = match (validation.cli, preparation) {
+        (true, Some((context, overrides))) => {
+            phases::resolve_bounded_project_config_with_preparation(&project, context, overrides)?
         }
-        None => resolve_bounded_project_config(&project)?,
+        (true, None) => resolve_bounded_project_config(&project)?,
+        (false, _) => resolve_session_bounded_project_config(&project)?,
     };
     for event in &resolved.saved_diagnostics {
         project.push_saved_project_diagnostic(event.clone());

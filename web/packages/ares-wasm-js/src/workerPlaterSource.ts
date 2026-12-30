@@ -7,6 +7,7 @@ import {
   createPlaterSessionFromStlFiles,
   createPlaterSessionFromStlFilesWithProfiles,
   createPlaterSessionFromModelFileWithProfiles,
+  createPlaterSessionEmptyWithProfiles,
   createPlaterSessionFromModelFiles,
   createPlaterSessionFromModelFilesWithProfiles,
 } from "./wasm/ares_wasm.js";
@@ -31,6 +32,7 @@ type Request = Extract<
       | "platerCreate"
       | "platerCreateWithProfiles"
       | "platerCreateFromModelFileWithProfiles"
+      | "platerCreateEmptyWithProfiles"
       | "platerCreateFromModelFiles"
       | "platerCreateFromModelFilesWithProfiles"
       | "platerCreateFromStlFiles"
@@ -70,6 +72,15 @@ export function handlePlaterSource(
           catalogHandleFor(catalog, catalogs),
           selection,
         ),
+      );
+      return;
+    }
+    case "platerCreateEmptyWithProfiles": {
+      const { sessionId, catalog, selection, options } = request;
+      replaceSession(
+        sessions,
+        sessionId,
+        createPlaterSessionEmptyWithProfiles(catalogHandleFor(catalog, catalogs), selection, options),
       );
       return;
     }

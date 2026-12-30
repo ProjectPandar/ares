@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { chooseProjectDrop } from "./projectDrop";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 
@@ -270,7 +271,7 @@ test("two plates keep their own warnings and a cancelled slice leaves none", asy
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
   await expect.poll(() => relayResults(page)).toBe(1);
   await page.getByTestId("import-input").setInputFiles(BELT_BRIM);
-  await page.getByRole("button", { name: "Open as project", exact: true }).click();
+  await chooseProjectDrop(page, "Open as project");
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await expect(warnings(page)).toHaveCount(0);
   await deliverRelay(page);

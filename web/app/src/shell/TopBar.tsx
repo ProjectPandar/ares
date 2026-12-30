@@ -1,14 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import {
-  exportAllGcode,
-  exportGcode,
-  importFiles,
-  openThreeMf,
-  setTheme,
-  sliceAllPlates,
-  slicePlate,
-} from "../state/actions";
+import { exportAllGcode, exportGcode, setTheme, sliceAllPlates, slicePlate } from "../state/actions";
+import { importFiles, importZipFiles, openProjectFile } from "../state/loadFiles";
 import { importPresetFiles, presetSliceBlocker } from "../state/presets";
 import { liveValidationHasError } from "../state/liveValidation";
 import { sliceReadyForPrint } from "../state/sliceCheck";
@@ -25,6 +18,7 @@ import { shortcutDisplay } from "../shortcuts/labels";
 /** BBLTopbar: the File and Cloud menus and the project title. */
 export function TitleBar({
   importInput: input,
+  zipInput,
   projectInput,
   onShortcuts,
   onAbout,
@@ -32,6 +26,7 @@ export function TitleBar({
   onPreferences,
 }: {
   importInput: RefObject<HTMLInputElement | null>;
+  zipInput: RefObject<HTMLInputElement | null>;
   projectInput: RefObject<HTMLInputElement | null>;
   onShortcuts: () => void;
   onAbout: () => void;
@@ -47,7 +42,7 @@ export function TitleBar({
           <span className="brand-mark">A</span>
           Ares
         </span>
-        <FileMenu importInput={input} projectInput={projectInput} presetInput={presetInput} />
+        <FileMenu importInput={input} zipInput={zipInput} projectInput={projectInput} presetInput={presetInput} />
         <EditMenu />
         <MainMenu onPreferences={onPreferences} />
         <CloudMenu onSignIn={onSignIn} />
@@ -63,6 +58,19 @@ export function TitleBar({
             event.target.value = "";
           }}
         />
+        {/* Plater::import_zip_archive (File > Import > Import ZIP Archive). */}
+        <input
+          ref={zipInput}
+          type="file"
+          accept=".zip"
+          hidden
+          data-testid="zip-import-input"
+          onChange={(event) => {
+            const picked = [...(event.target.files ?? [])];
+            if (picked.length) void importZipFiles(picked, "import");
+            event.target.value = "";
+          }}
+        />
         {/* Plater::load_project (File > Open Project). */}
         <input
           ref={projectInput}
@@ -72,7 +80,7 @@ export function TitleBar({
           data-testid="project-input"
           onChange={(event) => {
             const picked = event.target.files?.[0];
-            if (picked) openThreeMf(picked, false);
+            if (picked) openProjectFile(picked);
             event.target.value = "";
           }}
         />

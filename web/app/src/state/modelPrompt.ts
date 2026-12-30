@@ -1,6 +1,6 @@
 import { useApp } from "./store";
 
-export type ModelFilePromptKind = "zeroVolume" | "unit" | "multipart";
+export type ModelFilePromptKind = "zeroVolume" | "unit" | "multipart" | "tooLarge" | "tooLargeMesh";
 
 /** A model-file window question (`Plater.cpp:9908-9964`). */
 export interface ModelFilePrompt {

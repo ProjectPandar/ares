@@ -4,7 +4,7 @@
 
 use ares_core::{
     ConfigOverrides, PaintBrushPress, PaintChannel, PaintTool, PlaterSession, Point3d,
-    ProjectVolumeType,
+    ProjectVolumeType, Transform3d,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -35,6 +35,22 @@ fn target_ids(session: &PlaterSession) -> (u32, u32) {
         .find(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
         .unwrap();
     (object.id(), part.id())
+}
+
+/// Mesh to world as the session holds it: the window drops a loaded object to the bed.
+fn placement(session: &PlaterSession, (object, volume): (u32, u32)) -> Transform3d {
+    let object = session
+        .project()
+        .objects()
+        .iter()
+        .find(|candidate| candidate.id() == object)
+        .unwrap();
+    let volume = object
+        .volumes()
+        .iter()
+        .find(|candidate| candidate.id() == volume)
+        .unwrap();
+    object.instances()[0].transform().then(volume.transform())
 }
 
 fn string_map(strings: Vec<String>) -> BTreeMap<String, String> {
@@ -145,6 +161,19 @@ fn support_brush_paints_every_triangle_like_triangle_selector() {
             });
         }
     }
+    let mut sessions = Vec::with_capacity(cases.len());
+    for case in &mut cases {
+        let session = PlaterSession::load(project_bytes(
+            case.template,
+            &case.mesh,
+            case.instance_transform,
+            case.part_transform,
+            case.support,
+        ))
+        .unwrap();
+        case.transform = placement(&session, target_ids(&session));
+        sessions.push(session);
+    }
     let case_count = cases.len();
     let input: String = cases
         .iter()
@@ -169,7 +198,9 @@ fn support_brush_paints_every_triangle_like_triangle_selector() {
         .lines()
         .collect();
     assert_eq!(lines.len(), case_count);
-    for (case_index, (case, line)) in cases.iter().zip(lines).enumerate() {
+    for (case_index, ((case, mut session), line)) in
+        cases.iter().zip(sessions).zip(lines).enumerate()
+    {
         let response: Value = serde_json::from_str(line).unwrap();
         assert!(
             response.get("error").is_none(),
@@ -177,14 +208,6 @@ fn support_brush_paints_every_triangle_like_triangle_selector() {
         );
         let oracle_states = response["states"].as_array().unwrap();
         assert_eq!(oracle_states.len(), case.actions.len());
-        let mut session = PlaterSession::load(project_bytes(
-            case.template,
-            &case.mesh,
-            case.instance_transform,
-            case.part_transform,
-            case.support,
-        ))
-        .unwrap();
         let target = target_ids(&session);
         for (action_index, action) in case.actions.iter().enumerate() {
             match action.tool {

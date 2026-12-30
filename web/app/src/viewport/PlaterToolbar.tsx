@@ -1,6 +1,6 @@
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { OrcaIcon } from "../shell/icons";
-import { importFiles } from "../state/actions";
+import { importFiles } from "../state/loadFiles";
 import { MODEL_FILE_ACCEPT } from "../state/modelFiles";
 import { addPlate, autoOrient, changeInstances, MAX_PLATES } from "../state/plates";
 import { cutAvailability } from "../state/cutOps";
@@ -191,6 +191,7 @@ export function PlaterToolbar({
             onChange={(event) => {
               importFiles([...(event.target.files ?? [])]);
               event.target.value = "";
+              (event.target.previousElementSibling as HTMLElement | null)?.focus();
             }}
           />
           <Item

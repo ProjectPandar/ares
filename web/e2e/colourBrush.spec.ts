@@ -17,10 +17,8 @@ import {
   usedFilaments,
 } from "./colourPaintingProject";
 import { test } from "./failureDiagnostics";
-import { pixel } from "./pixels";
+import { pixel, type Point } from "./pixels";
 import { shownTab } from "./shownTab";
-
-type Point = [number, number];
 
 const filament = (page: Page, slot: number) =>
   panel(page)
