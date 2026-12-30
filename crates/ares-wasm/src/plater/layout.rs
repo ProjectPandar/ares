@@ -1,5 +1,6 @@
 use super::{PlaterSession, scene};
 use crate::scene::{SceneInstance, ScenePlate};
+use ares_core::Transform3d;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -63,11 +64,19 @@ struct LayoutObject {
     painted: scene::PaintedChannels,
 }
 
+/// Affine matrix in Three.js column-major order (`Geometry::Transformation::get_matrix`,
+/// `Geometry.hpp:477`).
+fn column_major(transform: Transform3d) -> [f64; 16] {
+    transform.to_column_major()
+}
+
 #[derive(Serialize)]
 struct LayoutVolume {
     id: u32,
     #[serde(flatten)]
     filaments: scene::SceneVolumeFilaments,
+    /// The part's transform (`SceneVolume.matrix`), so volume-mode transforms reach the viewport.
+    matrix: [f64; 16],
     options: std::collections::BTreeMap<String, String>,
 }
 
@@ -181,6 +190,7 @@ impl PlaterSession {
                             .map(|(volume_index, volume)| LayoutVolume {
                                 id: volume.id(),
                                 filaments: scene::volume_filaments(object, volume),
+                                matrix: column_major(volume.transform()),
                                 options: project.volume_options(index, volume_index),
                             })
                             .collect(),
