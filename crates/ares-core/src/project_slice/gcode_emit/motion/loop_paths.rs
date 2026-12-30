@@ -13,15 +13,17 @@ use crate::project_slice::perimeters::classic::{
 
 pub(super) fn emit(
     output: &mut Vec<u8>,
-    (loop_, unsupported_distance, wipe_support): (
+    (loop_, unsupported_distance, wipe_support, count_seam): (
         &crate::project_slice::perimeters::classic::chained_loops::ExtrusionLoop,
         Option<f32>,
         Option<&wipe_inward::WipeInwardSupport>,
+        bool,
     ),
     geometry: LayerGeometry<'_>,
     state: &mut EmitState,
     region_perimeters: &[Vec<(i64, i64)>],
 ) -> Result<(), crate::SliceError> {
+    let seam_gap_mm = (state.options.seam_gap / geometry.scale.factor()) * geometry.scale.factor();
     let paths = &loop_.paths;
     let loop_role = loop_.role;
     let small_speed = small_perimeter::speed(paths, &state.options, geometry.scale.factor());
@@ -45,6 +47,10 @@ pub(super) fn emit(
         )
     {
         // `GCode.cpp:8579`: active scarf disables the ordinary loop clip.
+        if count_seam {
+            state.total_seam_gap_distance += seam_gap_mm as f32;
+            state.total_seam_scarf_distance += scarf.seam_distance as f32;
+        }
         wipe_before_external::append(
             output,
             (loop_, paths.len(), 0.0),
@@ -106,6 +112,9 @@ pub(super) fn emit(
     // GCode.cpp:5804-5805 retains the preceding wipe when clipping consumes the loop.
     if path_count == 0 {
         return Ok(());
+    }
+    if count_seam && !state.spiral_vase_layer {
+        state.total_seam_gap_distance += seam_gap_mm as f32;
     }
     wipe_before_external::append(
         output,

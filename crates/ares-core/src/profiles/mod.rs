@@ -12,7 +12,7 @@ mod settings;
 mod source_identity;
 pub use settings::{ProfileSettings, profile_settings};
 pub use source_identity::SourceIdentity;
-mod full_fff_config;
+pub(in crate::profiles) mod full_fff_config;
 mod import;
 pub(crate) use import::project_profile_bundle;
 mod load_settings;
@@ -26,11 +26,19 @@ pub(crate) use project_refresh::{
     loaded_filament_ordinary_values, preset_owns_option, select_imported_project_presets,
     set_filament_dev_options,
 };
-pub(crate) use project_selection::FullFffGroups;
+pub(crate) use project_selection::{FullFffGroups, project_embedded_presets};
 pub use project_selection::{
-    PresetCollectionState, PresetConfig, PresetOutcome, PresetRecord, PresetSelection,
-    add_process_columns_for_new_tools, load_preset_bundle, process_config, process_dirty_options,
-    process_save_as,
+    NO_TRANSFER_VARIANT_MESSAGE, PROJECT_UNSAVED_QUESTION, PresetChangeRow, PresetCollectionState,
+    PresetConfig, PresetDeletePrompt, PresetInfo, PresetNameCheck, PresetNameContext,
+    PresetNameStatus, PresetOutcome, PresetRecord, PresetRef, PresetSaveOptions, PresetSelection,
+    PresetTransfer, ProjectPresetPrompt, SAVE_PRESET_CHOICE_KEY, SAVE_PROJECT_CHOICE_KEY,
+    TransferTarget, UnsavedAction, UnsavedLeave, load_preset_bundle, preset_can_delete,
+    preset_change_rows, preset_check_name, preset_config, preset_delete_prompt,
+    preset_dirty_options, preset_dirty_options_deep, preset_dirty_options_with_count, preset_info,
+    preset_keep_config, preset_name_taken, preset_save_as, preset_save_as_with_options,
+    preset_saved_config, preset_temperature_warning, preset_transfer, process_config,
+    process_dirty_options, process_save_as, process_save_as_with_options, project_preset_prompt,
+    remembered_preset_action, save_needs_name_dialog, unsaved_header,
 };
 
 mod filament_slots;
@@ -51,13 +59,14 @@ pub use composition::{
 };
 pub(crate) use entry::with_edited_profile_source;
 pub use entry::{
-    CliPresetProject, CliProfileSliceRequest, Composition, GuiProfileSliceRequest,
-    LoadSettingsSliceRequest, Placement, ProfileRequest, ProfileSliceRequest,
-    cli_printer_technology, export_cli_stl_settings, export_stl_settings, printer_technology_byte,
-    profile_placed_project, slice_cli_with_profiles_validated,
-    slice_imported_stl_with_load_settings_processed, slice_with_load_settings,
-    slice_with_load_settings_and_refresh, slice_with_load_settings_processed, slice_with_profiles,
-    slice_with_profiles_processed, slice_with_profiles_processed_validated,
+    CliPresetProject, CliProfileSliceRequest, Composition, GuiModelFileRequest,
+    GuiProfileSliceRequest, LoadSettingsSliceRequest, Placement, ProfileRequest,
+    ProfileSliceRequest, cli_printer_technology, export_cli_stl_settings, export_stl_settings,
+    printer_technology_byte, profile_placed_loaded_project, profile_placed_project,
+    slice_cli_with_profiles_validated, slice_imported_stl_with_load_settings_processed,
+    slice_with_load_settings, slice_with_load_settings_and_refresh,
+    slice_with_load_settings_processed, slice_with_profiles, slice_with_profiles_processed,
+    slice_with_profiles_processed_validated,
     slice_with_profiles_processed_validated_with_custom_gcodes, slice_with_profiles_validated,
     validate_with_profiles,
 };

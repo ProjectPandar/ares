@@ -26,6 +26,8 @@ mod placed;
 mod plate_maps;
 mod repetitions;
 mod selection;
+mod window;
+pub(crate) use window::export_window_sliced_3mf;
 
 pub(super) use object_ids::arranged_plate_object_offset;
 use object_ids::{arranges, saved_print_object_id};

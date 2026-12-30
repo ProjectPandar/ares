@@ -117,6 +117,23 @@ impl PlaterSession {
 }
 
 impl PlaterSession {
+    /// `auto_calc_flushing_volumes(-1, extruder_id)` (`Plater.cpp:7004-7134`) after a nozzle flow
+    /// switch: rewrites the switched nozzle's block in project values.
+    pub(super) fn recalculate_nozzle_flush(
+        &mut self,
+        nozzle: usize,
+        volume_types: &[crate::NozzleVolumeType],
+    ) {
+        if let Some((matrix, volume_types)) =
+            self.project.recalculate_nozzle_flush(nozzle, volume_types)
+        {
+            self.slot_changes.push(SlotEdit::NozzleFlush {
+                matrix,
+                volume_types,
+            });
+        }
+    }
+
     /// A recalculation after a preset change, kept in order with the other slot edits. The slot is
     /// one of the selection's, which the session's own project may lack; there it recalculates
     /// nothing.

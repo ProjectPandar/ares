@@ -327,7 +327,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 project_presets,
                 writer_members.cut_information,
             ),
-            (None, self.min_save),
+            (None, self.min_save, true),
         )?;
         Ok((bytes, saved_load_events))
     }

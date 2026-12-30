@@ -1,4 +1,6 @@
-use super::{super::model_settings::MeshStatistics, Point3d, ProjectVolume, Transform3d};
+use super::{
+    super::model_settings::MeshStatistics, PaintChannel, Point3d, ProjectVolume, Transform3d,
+};
 use crate::geometry::{ConvexHull3d, convex_hull_3d};
 use std::sync::Arc;
 
@@ -56,7 +58,7 @@ impl ProjectMesh {
     /// Loader mesh-cache identity (`bbs_3mf.cpp` mesh reuse): volumes
     /// cloned from the same cached mesh compare equal for
     /// `shares_print_toolpaths` (`Print.cpp:2211` `mesh_ptr()`).
-    pub(in crate::project) fn geometry_identity(&self) -> usize {
+    pub(crate) fn geometry_identity(&self) -> usize {
         std::ptr::from_ref(self.geometry.as_ref()) as usize
     }
 
@@ -175,6 +177,16 @@ impl ProjectMesh {
         self.own_hull = None;
     }
 
+    /// `Plater::clear_before_change_mesh`: resets support, seam, colour and fuzzy-skin painting.
+    pub(crate) fn clear_painting(&mut self) -> bool {
+        let removed = self.has_painted_facets();
+        self.supported_facets = Default::default();
+        self.seam_facets = Default::default();
+        self.mmu_segmentation_facets = Default::default();
+        self.fuzzy_skin_facets = Default::default();
+        removed
+    }
+
     pub(crate) fn has_painted_facets(&self) -> bool {
         [
             &self.supported_facets,
@@ -185,6 +197,39 @@ impl ProjectMesh {
         .into_iter()
         .any(|facets| !facets.mapping.is_empty() || !facets.codes.is_empty())
     }
+
+    pub(crate) fn paint_annotation(
+        &self,
+        channel: PaintChannel,
+    ) -> &crate::project::facets_annotation::FacetsAnnotation {
+        match channel {
+            PaintChannel::Color => &self.mmu_segmentation_facets,
+            PaintChannel::Support => &self.supported_facets,
+            PaintChannel::Seam => &self.seam_facets,
+            PaintChannel::Fuzzy => &self.fuzzy_skin_facets,
+        }
+    }
+
+    pub(crate) fn paint_annotation_mut(
+        &mut self,
+        channel: PaintChannel,
+    ) -> &mut crate::project::facets_annotation::FacetsAnnotation {
+        match channel {
+            PaintChannel::Color => &mut self.mmu_segmentation_facets,
+            PaintChannel::Support => &mut self.supported_facets,
+            PaintChannel::Seam => &mut self.seam_facets,
+            PaintChannel::Fuzzy => &mut self.fuzzy_skin_facets,
+        }
+    }
+
+    pub(crate) fn clear_painted_facets(&mut self) {
+        self.supported_facets = crate::project::facets_annotation::FacetsAnnotation::default();
+        self.mmu_segmentation_facets =
+            crate::project::facets_annotation::FacetsAnnotation::default();
+        self.fuzzy_skin_facets = crate::project::facets_annotation::FacetsAnnotation::default();
+        self.seam_facets = crate::project::facets_annotation::FacetsAnnotation::default();
+    }
+
     pub fn triangles(&self) -> &[[u32; 3]] {
         &self.geometry.triangles
     }
@@ -197,6 +242,9 @@ impl ProjectMesh {
     }
     pub(crate) fn repair_statistics(&self) -> &MeshStatistics {
         self.geometry.repair_statistics()
+    }
+    pub(crate) fn open_edges(&self) -> usize {
+        self.geometry.open_edges()
     }
     /// Opaque BBS triangle properties, in source-triangle order.
     pub fn face_properties(&self) -> &[Box<str>] {

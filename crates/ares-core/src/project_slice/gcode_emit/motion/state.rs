@@ -61,6 +61,8 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
         std::collections::BTreeSet<(usize, usize)>,
     pub(in crate::project_slice::gcode_emit) contour_z_too_low: bool,
     pub(in crate::project_slice::gcode_emit) last_path_z_contoured: bool,
+    pub(in crate::project_slice::gcode_emit) total_seam_gap_distance: f32,
+    pub(in crate::project_slice::gcode_emit) total_seam_scarf_distance: f32,
     pub(in crate::project_slice::gcode_emit) total_layer_count: usize,
     pub(in crate::project_slice::gcode_emit) template_rng: super::super::value::TemplateRng,
     pub(in crate::project_slice::gcode_emit) template_context:

@@ -42,7 +42,7 @@ pub(super) fn load_with_profile_preparation(
         default_bed_type: profile.default_bed_type,
         process_sets_bed_type: profile.process_sets_bed_type,
     };
-    let (mut loaded, preparation) = match project.input {
+    let (mut loaded, mut preparation) = match project.input {
         super::ProjectInput::Assembly(assembly) => match &assembly.source {
             crate::project::assembly::AssemblySource::Archive(file) => {
                 let (mut loaded, preparation) = Project::from_3mf_with_profiles(
@@ -89,6 +89,23 @@ pub(super) fn load_with_profile_preparation(
                 loaded.apply_plater_edits(project.edits);
                 (loaded, preparation)
             }),
+        super::ProjectInput::LoadedModel(loaded, decisions) => {
+            let (project, preparation) = loaded
+                .project
+                .with_stl_profiles(selected, project.overrides)?;
+            let orientation = project.settings().printer.remaining.preferred_orientation.0;
+            let bed = super::bed_center(&project.settings().printer.remaining.printable_area);
+            let project = crate::finish_model_file(
+                crate::LoadedModelFile {
+                    project,
+                    info: loaded.info().clone(),
+                },
+                decisions,
+                orientation,
+                bed,
+            )?;
+            Ok((project, preparation))
+        }
         super::ProjectInput::ImportedObj(volume) => {
             Project::from_obj_with_profiles(volume, selected, project.overrides)
         }
@@ -140,6 +157,12 @@ pub(super) fn load_with_profile_preparation(
     loaded.apply_purge_mode(project.edits.purge_mode);
     loaded.apply_nozzle_stats(project.edits.nozzle_stats.clone());
     loaded.replay_slot_options(&project.edits.slot_changes)?;
+    if loaded.documents().bbl_family_3mf {
+        preparation.refresh_current(
+            &loaded.documents().project_settings_raw,
+            loaded.settings().project.print.nozzle_diameter.0.len(),
+        )?;
+    }
     if profile.full_fff_config.is_some() {
         loaded.compose_as_full_fff_config();
     }

@@ -5,7 +5,7 @@ use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 use crate::{NozzleVolumeType, OrcaBool, OrcaFloat, ProjectSettings, SliceError};
 
 use super::PreparationContext;
-use super::calculation::{dataset, initialize_nozzle, minimum_volumes};
+use super::calculation::{dataset, minimum_volumes};
 use crate::options::{
     flush_volume::{calculate, rgba},
     format_number,
@@ -118,27 +118,11 @@ pub(crate) fn rebuild_matrix(
         NozzleVolumeType::Standard,
         new_nozzle_count,
     );
-    let types_changed = context.current_volume_types != new_types;
     let changed = grown
         || context.colour_override
         || context.current_nozzle_count != new_nozzle_count
-        || types_changed;
+        || context.current_volume_types != new_types;
     if colors.is_empty() || (raw.contains_key("flush_volumes_matrix") && !changed) {
-        return Ok(());
-    }
-    if context.plater_flow_calc
-        && types_changed
-        && !grown
-        && !context.colour_override
-        && context.current_nozzle_count == new_nozzle_count
-        && !overrides.contains_key("flush_volumes_matrix")
-    {
-        let mixed = mixed_slots(raw, overrides);
-        for nozzle in 0..new_nozzle_count {
-            if context.current_volume_types.get(nozzle) != new_types.get(nozzle) {
-                initialize_nozzle(settings, raw, nozzle, &mixed);
-            }
-        }
         return Ok(());
     }
     // OrcaSlicer.cpp:3975-3982: standalone filament presets may omit these.
@@ -229,6 +213,7 @@ pub(crate) fn rebuild_matrix(
             palette_count: colors.len(),
         });
     }
+    // OrcaSlicer.cpp:3987 reads m_print_config raw column 0.
     let minima = minimum_volumes(settings, raw, 0);
     if context.sparse_filament_slots && datasets.is_some() && minima.len() < colors.len() {
         return Err(SliceError::InvalidInput(

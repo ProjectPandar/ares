@@ -171,8 +171,17 @@ mod preset_catalog_defaults;
 mod preset_catalog_handle;
 #[path = "preset_catalog_printers.rs"]
 mod preset_catalog_printers;
+#[path = "preset_delete_replacement.rs"]
+mod preset_delete_replacement;
+#[path = "preset_editor_corrections.rs"]
+mod preset_editor_corrections;
+
+#[path = "preset_edits.rs"]
+mod preset_edits;
 #[path = "preset_source_admission.rs"]
 mod preset_source_admission;
+#[path = "preset_transfer.rs"]
+mod preset_transfer;
 #[path = "printer_models.rs"]
 mod printer_models;
 #[path = "process_float_wire.rs"]
@@ -181,6 +190,8 @@ mod process_float_wire;
 mod process_preset_editor;
 #[path = "processed_filament_config.rs"]
 mod processed_filament_config;
+#[path = "processor_legend_totals.rs"]
+mod processor_legend_totals;
 #[path = "profile_bundle_compat.rs"]
 mod profile_bundle_compat;
 #[path = "profile_entry_overrides.rs"]
@@ -199,6 +210,14 @@ mod profile_settings;
 mod prusa_3mf_import;
 #[path = "qhull_qt_facet_repair.rs"]
 mod qhull_qt_facet_repair;
+#[path = "simplify_keep_painting.rs"]
+mod simplify_keep_painting;
+#[path = "simplify_model.rs"]
+mod simplify_model;
+#[path = "simplify_painting_support.rs"]
+pub(crate) mod simplify_painting_support;
+#[path = "simplify_shared_mesh.rs"]
+mod simplify_shared_mesh;
 #[path = "slice_bed_type_default.rs"]
 mod slice_bed_type_default;
 #[path = "slice_bed_type_initialization.rs"]

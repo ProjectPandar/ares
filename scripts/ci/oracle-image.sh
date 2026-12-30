@@ -11,114 +11,12 @@ source "$repo/scripts/ci/oracle-image.env"
 compute_tag() {
   local hash
   hash="$(
+    cd "$repo"
     {
       printf 'orca_ref=%s\nnixpkgs=%s\n' "$ORCA_REF" "$ORCA_NIXPKGS_REV"
-      (
-        cd "$repo"
-        find .github/workflows/oracles-build.yml scripts/ci/build-oracle.sh scripts/ci/oracle-image.sh scripts/ci/setup-moonraker.sh scripts/create-project-preset-catalog.mjs \
-          tools/chain-probe/orca-release \
-          tools/chain-probe/merged-oracle.nix \
-          tools/chain-probe/merged-oracle-extra.patch \
-          tools/chain-probe/seed-replay.nix \
-          tools/chain-probe/plate-custom-gcodes.nix \
-          tools/chain-probe/plate-custom-gcodes.patch \
-          tools/chain-probe/preheat-move-durations.nix \
-          tools/chain-probe/preheat-duration-oracle.patch \
-          tools/chain-probe/segment-colors.nix \
-          tools/chain-probe/segment-colors.patch \
-          tools/chain-probe/segment-colors-oracle.hpp \
-          tools/chain-probe/segment-colors \
-          tools/chain-probe/preset-select.nix \
-          tools/chain-probe/preset-select.patch \
-          tools/chain-probe/preset-select-ams.hpp \
-          tools/chain-probe/preset-select-colour.hpp \
-          tools/chain-probe/preset-select-flush.hpp \
-          tools/chain-probe/three-mf-import.nix \
-          tools/chain-probe/three-mf-import.cpp \
-          tools/chain-probe/cut-groove.nix \
-          tools/chain-probe/cut-groove.cpp \
-          tools/chain-probe/cut-groove.patch \
-          tools/chain-probe/split.nix \
-          tools/chain-probe/split.cpp \
-          tools/chain-probe/split.patch \
-          tools/chain-probe/split-fixture.py \
-          tools/chain-probe/center.nix \
-          tools/chain-probe/center.cpp \
-          tools/chain-probe/center.patch \
-          tools/chain-probe/center-fixture.py \
-          tools/chain-probe/drop.nix \
-          tools/chain-probe/drop.cpp \
-          tools/chain-probe/drop.patch \
-          tools/chain-probe/drop-fixture.py \
-          tools/chain-probe/center-multi.nix \
-          tools/chain-probe/center-multi.cpp \
-          tools/chain-probe/center-multi.patch \
-          tools/chain-probe/center-multi-fixture.py \
-          tools/chain-probe/align-front.nix \
-          tools/chain-probe/align-front.cpp \
-          tools/chain-probe/align-front.patch \
-          tools/chain-probe/align-front-fixture.py \
-          tools/chain-probe/align-back.nix \
-          tools/chain-probe/align-back.cpp \
-          tools/chain-probe/align-back.patch \
-          tools/chain-probe/align-left-right.nix \
-          tools/chain-probe/align-left-right.cpp \
-          tools/chain-probe/align-left-right.patch \
-          tools/chain-probe/align-center.nix \
-          tools/chain-probe/align-center.cpp \
-          tools/chain-probe/align-center.patch \
-          tools/chain-probe/distribute.nix \
-          tools/chain-probe/distribute.cpp \
-          tools/chain-probe/distribute.patch \
-          tools/chain-probe/distribute-fixture.py \
-          tools/chain-probe/align-z.nix \
-          tools/chain-probe/align-z.cpp \
-          tools/chain-probe/align-z.patch \
-          tools/chain-probe/align-z-fixture.py \
-          tools/chain-probe/align-cross-plate.nix \
-          tools/chain-probe/align-cross-plate.cpp \
-          tools/chain-probe/align-cross-plate.patch \
-          tools/chain-probe/align-cross-plate-fixture.py \
-          tools/chain-probe/align-centerz-distributez.nix \
-          tools/chain-probe/align-centerz-distributez.cpp \
-          tools/chain-probe/align-centerz-distributez.patch \
-          tools/chain-probe/align-centerz-distributez-fixture.py \
-          tools/chain-probe/extruder-clip.nix \
-          tools/chain-probe/extruder-clip.cpp \
-          tools/chain-probe/extruder-clip.patch \
-          tools/chain-probe/align-to-plate.nix \
-          tools/chain-probe/align-to-plate.cpp \
-          tools/chain-probe/align-to-plate.patch \
-          tools/chain-probe/align-to-plate-fixture.py \
-          tools/chain-probe/printable-auto-drop.nix \
-          tools/chain-probe/printable-auto-drop.cpp \
-          tools/chain-probe/printable-auto-drop.patch \
-          tools/chain-probe/printable-auto-drop-fixture.py \
-          tools/chain-probe/clone-selection.nix \
-          tools/chain-probe/clone-selection.cpp \
-          tools/chain-probe/clone-selection.patch \
-          tools/chain-probe/clone-selection-fixture.py \
-          tools/chain-probe/gcode-thumbnails.nix \
-          tools/chain-probe/gcode-thumbnails.cpp \
-          tools/chain-probe/procgcode.patch \
-          tools/chain-probe/procgcode-dynamics.patch \
-          scripts/ci/fetch-orca-appimage.sh \
-          tools/chain-probe/marker-time.patch \
-          tools/chain-probe/marker-time-oracle.hpp \
-          tools/chain-probe/marker-time \
-          tools/chain-probe/print-statistics.patch \
-          tools/chain-probe/actual-speed-profile-oracle.hpp \
-          tools/chain-probe/actual-speed-profile \
-          tools/chain-probe/custom-gcode-overview-oracle.hpp \
-          tools/chain-probe/custom-gcode-overview \
-          tools/chain-probe/role-times-oracle.hpp \
-          tools/chain-probe/role-times \
-          tools/chain-probe/segment-hw-oracle.hpp \
-          tools/chain-probe/segment-hw \
-          -type f 2>/dev/null | LC_ALL=C sort | while IFS= read -r rel; do
-            printf '%s  %s\n' "$(sha256sum "$rel" | awk '{print $1}')" "$rel"
-          done
-      )
+      git ls-files -z -- .github/workflows/oracles-build.yml scripts/create-project-preset-catalog.mjs tools/chain-probe \
+        scripts/ci/{build-oracle,fetch-orca-appimage,oracle-image,setup-moonraker}.sh scripts/ci/oracles.tsv \
+        | xargs -0 sha256sum --
     } | sha256sum | cut -c1-12
   )"
   printf 'v2.5.5-%s\n' "$hash"
@@ -170,21 +68,15 @@ stage_rootfs() {
   chmod -R a-w "$out_dir/opt/ares-oracles/source-r3/native"
 
   # Copy deduplicated Nix runtime closure and hardlink identical share/OrcaSlicer files.
-  python3 - "$variants_json" "$out_dir" "$ORCA_REF" "$ORCA_NIXPKGS_REV" "$skip_closure" <<'PYEOF'
+  python3 - "$variants_json" "$out_dir" "$ORCA_REF" "$ORCA_NIXPKGS_REV" "$skip_closure" "$repo/scripts/ci/oracles.tsv" <<'PYEOF'
 import hashlib, json, os, shutil, subprocess, sys
 from pathlib import Path
 
-variants_path, out_root, orca_ref, nixpkgs_rev, skip_closure = sys.argv[1:6]
+variants_path, out_root, orca_ref, nixpkgs_rev, skip_closure, table = sys.argv[1:7]
 out_root = Path(out_root)
 spec = json.loads(Path(variants_path).read_text())
 
-roots = []
-for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-            "segment-colors", "preset-select", "three-mf-import", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "align-to-plate", "align-to-plate-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded", "gcode-thumbnails",
-            "gdb", "patchelf", "glibcLocales"):
-    if key in spec["variants"]:
-        roots.append(spec["variants"][key])
-roots.extend(spec.get("official_libs", []))
+roots = [*spec["variants"].values(), *spec.get("official_libs", [])]
 
 if skip_closure == "1":
     closure = sorted(set(roots))
@@ -207,15 +99,11 @@ for store_path in closure:
     else:
         shutil.copy2(src, dst)
 
-# Hardlink byte-identical files across share/OrcaSlicer trees to cut OCI layer & disk size.
+# Every program carries the resources of OrcaSlicer (about 230 MB): hardlink the identical files.
 seen_resources = {}
 dedup_bytes = 0
-for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-            "segment-colors", "preset-select", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded"):
-    root = spec["variants"].get(key)
-    if not root:
-        continue
-    share_dir = out_root / root.lstrip("/") / "share" / "OrcaSlicer"
+for root in spec["variants"].values():
+    share_dir = out_root / root.lstrip("/") / "share"
     if not share_dir.is_dir():
         continue
     for dirpath, _, filenames in os.walk(share_dir):
@@ -246,94 +134,24 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 checksums = {}
-for key, store_path in sorted(spec["variants"].items()):
+for line in Path(table).read_text().splitlines():
+    if not line or line.startswith("#"):
+        continue
+    name, lanes, program, _ = line.split()
+    if program == "orca-slicer":
+        continue
+    for variant in (name, f"{name}-seeded") if lanes == "two" else (name,):
+        store_path = spec["variants"][variant]
+        base = out_root / store_path.lstrip("/")
+        if not os.access(base / "bin" / program, os.X_OK):
+            raise SystemExit(f"{variant} has no program bin/{program}: {base}")
+        pins = list(base.glob("share/*/source-pin"))
+        if [pin.read_text().strip() for pin in pins] != [orca_ref]:
+            raise SystemExit(f"{variant} is not built from {orca_ref}: {base}")
+        for path in (base / "bin" / program, *pins):
+            checksums[f"/{path.relative_to(out_root)}"] = sha256_file(path)
+for store_path in spec["variants"].values():
     base = out_root / store_path.lstrip("/")
-    observers = (
-        (("three-mf-import",), "three-mf-import", "3MF import"),
-        (("split", "split-seeded"), "split-actions", "split"),
-        (("center", "center-seeded"), "center-actions", "center"),
-        (("drop", "drop-seeded"), "drop-actions", "drop"),
-        (("center-multi", "center-multi-seeded"), "center-multi-actions", "center-multi"),
-        (("align-front", "align-front-seeded"), "align-front-actions", "align-front"),
-        (("align-back", "align-back-seeded"), "align-back-actions", "align-back"),
-        (("align-left-right", "align-left-right-seeded"), "align-left-right-actions", "align-left-right"),
-        (("align-center", "align-center-seeded"), "align-center-actions", "align-center"),
-        (("distribute", "distribute-seeded"), "distribute-actions", "distribute"),
-        (("align-z", "align-z-seeded"), "align-z-actions", "align-z"),
-        (("align-cross-plate", "align-cross-plate-seeded"), "align-cross-plate-actions", "align-cross-plate"),
-        (("align-centerz-distributez", "align-centerz-distributez-seeded"), "align-centerz-distributez-actions", "align-centerz-distributez"),
-        (("extruder-clip", "extruder-clip-seeded"), "extruder-clip-actions", "extruder-clip"),
-        (("align-to-plate", "align-to-plate-seeded"), "align-to-plate-actions", "align-to-plate"),
-        (("printable-auto-drop", "printable-auto-drop-seeded"), "printable-auto-drop-actions", "printable-auto-drop"),
-        (("clone-selection", "clone-selection-seeded"), "clone-selection-actions", "clone-selection"),
-    )
-    for keys, dirname, label in observers:
-        if key not in keys:
-            continue
-        probe = base / "bin" / dirname
-        support = base / "share" / dirname
-        pin = support / "source-pin"
-        if not probe.is_file() or not os.access(probe, os.X_OK) or not (support / "resources").is_dir():
-            raise SystemExit(f"incomplete {label} observer package: {base}")
-        if pin.read_text().strip() != orca_ref:
-            raise SystemExit(f"{label} observer source pin does not match {orca_ref}")
-        checksums[f"{store_path}/bin/{dirname}"] = sha256_file(probe)
-        checksums[f"{store_path}/share/{dirname}/source-pin"] = sha256_file(pin)
-    if key == "gcode-thumbnails":
-        probe = base / "bin/gcode-thumbnail-observer"
-        if not probe.is_file() or not os.access(probe, os.X_OK):
-            raise SystemExit(f"incomplete gcode-thumbnails observer package: {base}")
-        checksums[f"{store_path}/bin/gcode-thumbnail-observer"] = sha256_file(probe)
-    if key == "cut-groove":
-        probe = base / "bin/cut-groove"
-        support = base / "share/cut-groove"
-        pin = support / "source-pin"
-        if not probe.is_file() or not os.access(probe, os.X_OK) or not (support / "resources").is_dir():
-            raise SystemExit(f"incomplete cut-groove observer package: {base}")
-        if pin.read_text().strip() != orca_ref:
-            raise SystemExit(f"cut-groove observer source pin does not match {orca_ref}")
-        checksums[f"{store_path}/bin/cut-groove"] = sha256_file(probe)
-        checksums[f"{store_path}/share/cut-groove/source-pin"] = sha256_file(pin)
-    if key in ("split", "split-seeded"):
-        probe = base / "bin/split-actions"
-        support = base / "share/split-actions"
-        pin = support / "source-pin"
-        if not probe.is_file() or not os.access(probe, os.X_OK) or not (support / "resources").is_dir():
-            raise SystemExit(f"incomplete split observer package: {base}")
-        if pin.read_text().strip() != orca_ref:
-            raise SystemExit(f"split observer source pin does not match {orca_ref}")
-        checksums[f"{store_path}/bin/split-actions"] = sha256_file(probe)
-        checksums[f"{store_path}/share/split-actions/source-pin"] = sha256_file(pin)
-    if key in ("center", "center-seeded"):
-        probe = base / "bin/center-actions"
-        support = base / "share/center-actions"
-        pin = support / "source-pin"
-        if not probe.is_file() or not os.access(probe, os.X_OK) or not (support / "resources").is_dir():
-            raise SystemExit(f"incomplete center observer package: {base}")
-        if pin.read_text().strip() != orca_ref:
-            raise SystemExit(f"center observer source pin does not match {orca_ref}")
-        checksums[f"{store_path}/bin/center-actions"] = sha256_file(probe)
-        checksums[f"{store_path}/share/center-actions/source-pin"] = sha256_file(pin)
-    if key in ("drop", "drop-seeded"):
-        probe = base / "bin/drop-actions"
-        support = base / "share/drop-actions"
-        pin = support / "source-pin"
-        if not probe.is_file() or not os.access(probe, os.X_OK) or not (support / "resources").is_dir():
-            raise SystemExit(f"incomplete drop observer package: {base}")
-        if pin.read_text().strip() != orca_ref:
-            raise SystemExit(f"drop observer source pin does not match {orca_ref}")
-        checksums[f"{store_path}/bin/drop-actions"] = sha256_file(probe)
-        checksums[f"{store_path}/share/drop-actions/source-pin"] = sha256_file(pin)
-    if key in ("center-multi", "center-multi-seeded"):
-        probe = base / "bin/center-multi-actions"
-        support = base / "share/center-multi-actions"
-        pin = support / "source-pin"
-        if not probe.is_file() or not os.access(probe, os.X_OK) or not (support / "resources").is_dir():
-            raise SystemExit(f"incomplete center-multi observer package: {base}")
-        if pin.read_text().strip() != orca_ref:
-            raise SystemExit(f"center-multi observer source pin does not match {orca_ref}")
-        checksums[f"{store_path}/bin/center-multi-actions"] = sha256_file(probe)
-        checksums[f"{store_path}/share/center-multi-actions/source-pin"] = sha256_file(pin)
     for rel in ("bin/orca-slicer", "bin/.orca-slicer-wrapped", "bin/gdb", "bin/patchelf"):
         candidate = base / rel
         if candidate.is_file() and not candidate.is_symlink():

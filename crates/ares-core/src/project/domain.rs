@@ -11,19 +11,30 @@ mod import_slice;
 pub(crate) use archive_import::finish_bambu_import;
 mod documents;
 mod facet_paint;
+mod fix_model;
+pub(crate) use fix_model::{FixSelection, ProjectFix};
 mod filament;
 mod filament_remap;
 mod filament_selectors;
 mod flushing_volumes;
 mod layer_height_profile;
+mod menu_commands;
+pub(crate) use menu_commands::uses_plate_name;
+mod layer_range_clipboard;
+mod layer_ranges;
 mod mesh;
+mod mesh_health;
+pub use mesh_health::MeshHealth;
 pub(crate) mod mixed_filament;
 mod mixed_slot;
 mod multipart;
+mod paint_channel;
+pub(crate) mod painting;
 pub(crate) mod placement;
 mod repair;
 mod shared_mesh;
 mod sharing;
+mod simplify;
 mod slot_colour;
 mod slot_options;
 mod slot_references;
@@ -33,6 +44,7 @@ pub use mesh::ProjectMesh;
 pub(crate) use shared_mesh::{center_vertices, materialize_meshes};
 mod import_scope;
 mod instance;
+pub(crate) mod model_file;
 pub(crate) use instance::InstancePvs;
 pub use instance::ProjectInstance;
 mod instance_copies;
@@ -41,6 +53,7 @@ pub(crate) use model_snapshot::ModelSnapshot;
 mod object;
 mod object_config;
 pub(super) mod object_id;
+mod object_table;
 mod plate_selection;
 mod plater_edits;
 mod point3d;
@@ -55,12 +68,16 @@ mod mesh_keys;
 mod precise_seam;
 pub use precise_seam::PreciseSeamType;
 mod preset_refresh;
+mod primitive_object;
 mod print_info;
 mod profile_input;
 pub(crate) use profile_input::{MappingOutcome, SavedCliBed};
 mod purge_mode;
 pub(crate) mod stl_units;
+mod volume_config;
 mod volume_offsets;
+mod volume_type;
+mod window_origin;
 mod wipe_tower_positions;
 mod wrapping;
 pub use cli_transform::{CliTransformTarget, apply_cli_transforms};
@@ -75,13 +92,14 @@ pub(crate) use documents::{
     ConfigComposer, ProjectDocuments, ProjectPreset, ProjectPresetKind, SliceInfoPlate,
 };
 pub use object::{ProjectModel, ProjectObject};
+pub use paint_channel::PaintChannel;
 pub(crate) use profile_input::SelectedProfile;
 pub(crate) use volume_offsets::normalize_volume_offsets;
 pub use wipe_tower_positions::pad_wipe_tower_positions;
 #[derive(Clone, Debug)]
 pub struct Project {
     models: Vec<ProjectModel>,
-    objects: Vec<ProjectObject>,
+    pub(crate) objects: Vec<ProjectObject>,
     plates: Vec<PlateMetadata>,
     settings: ProjectSettings,
     documents: ProjectDocuments,
@@ -288,12 +306,16 @@ pub struct ProjectVolume {
     region_overrides: RegionOptionOverrides,
     source_transform: Transform3d,
     mesh_preparation: shared_mesh::MeshPreparation,
+    /// Simplify replaced this volume's mesh; its 3MF `mesh_stat` follows the current mesh.
+    mesh_stat_reset: bool,
     stl_conversion: Option<(StlUnit, [f32; 3])>,
     pub(in crate::project) source_provenance: super::model_settings::SourceProvenance,
     /// Known options that `region_overrides` has no field for, as loaded.
     pub(in crate::project) other_options: Vec<super::model_settings::Metadata>,
     pub(in crate::project) emboss_shape: Option<EmbossShape>,
     pub(in crate::project) text_configuration: Option<TextConfiguration>,
+    /// The part tab's keys the plater set (`Some`) or erased (`None`) since the load.
+    pub(crate) config_edits: std::collections::BTreeMap<String, Option<String>>,
 }
 
 impl ProjectVolume {
@@ -320,6 +342,7 @@ impl ProjectVolume {
             source_model_path,
             id,
             mesh_preparation: shared_mesh::MeshPreparation::new(&mesh, transform, id as i32),
+            mesh_stat_reset: false,
             stl_conversion: None,
             mesh,
             transform,
@@ -333,6 +356,7 @@ impl ProjectVolume {
             other_options: Vec::new(),
             emboss_shape: None,
             text_configuration: None,
+            config_edits: std::collections::BTreeMap::new(),
         }
     }
     pub fn id(&self) -> u32 {
@@ -340,6 +364,10 @@ impl ProjectVolume {
     }
     pub fn source_model_path(&self) -> &str {
         &self.source_model_path
+    }
+
+    pub(in crate::project) fn detach_mesh_geometry(&mut self) {
+        std::sync::Arc::make_mut(&mut self.mesh.geometry);
     }
 
     pub fn mesh(&self) -> &ProjectMesh {
@@ -396,6 +424,8 @@ impl ProjectVolume {
     pub(crate) fn reset_live_mesh_preparation(&mut self) {
         self.mesh_preparation.init_shift = Point3d::new(0.0, 0.0, 0.0);
         self.mesh_preparation.component = self.transform;
+        self.mesh_preparation
+            .set_geometry(self.mesh.geometry.clone());
         self.mesh_preparation.key = self.id as i32;
     }
 }

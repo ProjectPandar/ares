@@ -22,7 +22,9 @@ pub(in crate::project) fn import_archive(
     strategy: LoadStrategy,
     request: ProfileSliceRequest<'_>,
 ) -> Result<ThreeMfImport, SliceError> {
-    read_archive(input, strategy, request.filename, Some(request))
+    let mut imported = read_archive(input, strategy, request.filename, Some(request))?;
+    imported.model.seed_missing_part_sources(request.filename);
+    Ok(imported)
 }
 
 pub(in crate::project) fn read_cli_geometry(

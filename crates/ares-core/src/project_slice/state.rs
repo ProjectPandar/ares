@@ -57,9 +57,6 @@ pub(super) fn load_project_source(
             filename,
         ),
     )?;
-    if !source.cli {
-        preparation.mark_plater_flow_calc();
-    }
     let defer_bed = saved_project_input && saved_diagnostic.is_some();
     if !defer_bed
         && let Some(report) = bed_reduction
@@ -74,6 +71,12 @@ pub(super) fn load_project_source(
     project.apply_purge_mode(source.edits.purge_mode);
     project.apply_nozzle_stats(source.edits.nozzle_stats.clone());
     project.replay_slot_options(&source.edits.slot_changes)?;
+    if project.documents().bbl_family_3mf {
+        preparation.refresh_current(
+            &project.documents().project_settings_raw,
+            project.settings().project.print.nozzle_diameter.0.len(),
+        )?;
+    }
     if let Some(refresh) = source.refresh {
         refresh.place(&mut project);
     }

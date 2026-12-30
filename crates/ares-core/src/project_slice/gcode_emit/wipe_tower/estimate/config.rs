@@ -146,7 +146,7 @@ impl DynamicPrintConfig {
     }
 
     /// The serialized token of `key`, or its registry default when absent.
-    pub(crate) fn token(&self, key: &str) -> Option<&str> {
+    pub fn token(&self, key: &str) -> Option<&str> {
         self.tokens
             .get(key)
             .map(String::as_str)

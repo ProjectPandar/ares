@@ -104,9 +104,10 @@ export function FlushingVolumesDialog({ data, onClose }: { data: FlushingVolumes
         close={() => dialog.current!.close()}
       />
       <div className="dialog-body">
-        {/* BuildTextObjStr's tip without the Preferences sentence: the web has no auto_calculate_flush setting. */}
+        {/* BuildTextObjStr (WipeTowerDialog.cpp:420-421). */}
         <div className="flushing-tip">
-          Orca would re-calculate your flushing volumes everytime the filaments color changed or filaments changed.
+          Orca would re-calculate your flushing volumes everytime the filaments color changed or filaments changed. You
+          could disable the auto-calculate in Orca Slicer &gt; Preferences
         </div>
         <div className="flushing-tools">
           <button type="button" className="button" onClick={() => showTable(nozzle, defaults)}>

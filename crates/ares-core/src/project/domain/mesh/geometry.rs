@@ -18,6 +18,7 @@ pub(in crate::project::domain) struct MeshGeometry {
     /// drops it; `scale` changes the vertices but keeps it, so a sharer without an own hull
     /// keeps the pre-conversion hull state until its own conversion visit.
     convex_hull: OnceLock<Option<ConvexHull3d>>,
+    open_edges: OnceLock<usize>,
     pre_center_hull: Option<PreCenterHull>,
     splittable: OnceLock<bool>,
     local_bounds: OnceLock<Option<([f64; 3], [f64; 3])>>,
@@ -76,6 +77,7 @@ impl MeshGeometry {
             face_properties,
             repair_statistics,
             convex_hull: OnceLock::new(),
+            open_edges: OnceLock::new(),
             pre_center_hull: None,
             splittable: OnceLock::new(),
             local_bounds: OnceLock::new(),
@@ -96,8 +98,10 @@ impl MeshGeometry {
             vertices,
             triangles,
             face_properties,
-            repair_statistics: self.repair_statistics.clone(),
+            // `TriangleMesh(std::move(result))` (MeshRepair.cpp:1218) has fresh stats.
+            repair_statistics: MeshStatistics::default(),
             convex_hull: OnceLock::new(),
+            open_edges: OnceLock::new(),
             pre_center_hull: None,
             splittable: OnceLock::new(),
             local_bounds: OnceLock::new(),
@@ -155,6 +159,12 @@ impl MeshGeometry {
 
     pub(super) fn repair_statistics(&self) -> &MeshStatistics {
         &self.repair_statistics
+    }
+
+    pub(super) fn open_edges(&self) -> usize {
+        *self.open_edges.get_or_init(|| {
+            super::super::print_info::open_edges(&self.triangles, self.vertices.len())
+        })
     }
 
     /// `ModelVolume::is_splittable` (`Model.cpp:2703-2710`): a second disconnected patch in the

@@ -51,7 +51,7 @@ fn without_cli_keys() -> (Vec<u8>, Map<String, Value>) {
 fn browser_save_keeps_project_without_printer_model_unchanged() {
     let (bytes, original) = without_cli_keys();
     let session = ares_wasm::PlaterSession::from_bytes(bytes, "input.3mf".to_owned()).unwrap();
-    let saved = session.save_project(None).unwrap();
+    let saved = session.save_project(None, None, None).unwrap();
     let saved = project_settings(&saved);
     for key in ["print_compatible_printers", "different_settings_to_system"] {
         assert!(
@@ -104,7 +104,7 @@ fn browser_save_keeps_spiral_values_unnormalized() {
     }
     let bytes = output.finish().unwrap().into_inner();
     let session = ares_wasm::PlaterSession::from_bytes(bytes, "input.3mf".to_owned()).unwrap();
-    let saved = project_settings(&session.save_project(None).unwrap());
+    let saved = project_settings(&session.save_project(None, None, None).unwrap());
     for (key, expected) in [
         ("spiral_mode", Value::String("1".into())),
         ("wall_loops", Value::String("3".into())),

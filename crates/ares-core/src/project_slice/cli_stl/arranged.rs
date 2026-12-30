@@ -65,9 +65,6 @@ pub fn arranged_instance_placements(
                 continue;
             }
             let (vertices, faces) = placed_object_geometry(object);
-            if vertices.is_empty() || faces.is_empty() {
-                continue;
-            }
             placements.push(ArrangedInstancePlacement {
                 source_index: object.id() as usize - 1,
                 name: object.name().to_owned(),

@@ -39,7 +39,7 @@ describe("app state snapshot rollback and stale-session guards", () => {
       selectedObject: null,
       selectedInstance: null,
       filamentSelection: [],
-      clipboardFilled: true,
+      clipboardKind: "objects",
       arrange: { settings: { distance: 6 }, model: { key: "", defaults: { distance: 6 } } },
       arranging: false,
       arrangeError: undefined,
@@ -126,7 +126,7 @@ describe("app state snapshot rollback and stale-session guards", () => {
       plater: failingPlater,
       scene: makeScene("orig"),
       filamentSelection: [{ object: 1 }, { object: 2 }],
-      clipboardFilled: true,
+      clipboardKind: "objects",
     });
 
     await arrange(0);

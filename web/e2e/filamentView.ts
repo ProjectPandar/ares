@@ -91,11 +91,22 @@ function expectedLegend(moves: Move[], gcode: string) {
       ...(shown.some(([name]) => name === "Model") ? ["Filament"] : []),
       ...shown.map(([name]) => name),
       ...(total ? ["Total"] : []),
-      "Display",
     ],
     rows,
     total: used.length > 1 ? ["Total", ...[...totals, ...(total ? [grand] : [])].map(cell)] : null,
     colours: used.map((id) => colours[id]),
+    options: (
+      [
+        [8, "Travel"],
+        [9, "Wipe"],
+        [1, "Retract"],
+        [2, "Unretract"],
+        [3, "Seams"],
+        [4, "Filament changes"],
+      ] as const
+    )
+      .filter(([type]) => moves.some((move) => !move.internalOnly && move.type === type))
+      .map(([, label]) => label),
   };
 }
 
@@ -124,6 +135,13 @@ export async function checkFilamentView(page: Page, moves: Move[], gcode: string
   const total = legend.locator("tbody tr.legend-filament-total");
   if (expected.total) expect(await total.locator("td").allTextContents()).toEqual(expected.total);
   else await expect(total).toHaveCount(0);
+  const footer = page.getByTestId("filament-footer");
+  await expect(footer).toBeVisible();
+  await expect(footer.getByTestId("filament-changes")).toHaveText(/^Filament change times: \d+$/);
+  await expect(footer.getByTestId("tool-changes")).toHaveText(/^Tool changes: \d+$/);
+  await expect(footer.getByTestId("filament-cost")).toHaveText(/^Cost: \d+\.\d{2}$/);
+  const colorOptions = page.getByTestId("legend").locator(".legend-options [data-option]");
+  await expect(colorOptions.locator(".legend-label")).toHaveText(expected.options);
   expect(await canvasDigest(page), "Filament must recolor the toolpaths").not.toBe(featureType);
   await page.screenshot({ path: `${artifacts}preview-view-ColorPrint.png` });
   await select.selectOption({ label: "Line Type" });

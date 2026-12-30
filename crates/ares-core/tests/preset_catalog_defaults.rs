@@ -122,6 +122,21 @@ fn source_defined_filament_default_preserves_one_empty_id_and_nil_overrides() {
 }
 
 #[test]
+fn source_defined_boolean_defaults_use_orca_wire_tokens() {
+    let actual = values(
+        &PresetCatalogHandle::new(),
+        ProfileKind::Machine,
+        "Default Printer",
+        &["belt_printer", "support_multi_bed_types"],
+        "printer-boolean-defaults",
+    );
+    assert_eq!(
+        actual,
+        json!([{"belt_printer": "0", "support_multi_bed_types": "0"}])
+    );
+}
+
+#[test]
 fn source_defined_printer_default_retains_definition_defaults_after_constructor_touches() {
     let actual = values(
         &PresetCatalogHandle::new(),

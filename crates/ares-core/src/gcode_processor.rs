@@ -11,7 +11,7 @@ pub(crate) use archive::{
     FilamentInfo, FilamentNozzles, LayerFilaments, MixedFilamentInfo, PlateInstance,
     SliceInfoVectors, SliceNozzle,
 };
-pub use archive::{SlicedArchive, SlicedArchiveObject};
+pub use archive::{SlicedArchive, SlicedArchiveObject, WindowSliceSnapshot};
 pub use chunked_moves::ChunkedMoves;
 pub(crate) use statistics::density;
 pub use statistics::{GCodeStatistics, ObjectMass};
@@ -142,6 +142,13 @@ pub struct PrintEstimatedStatistics {
     pub normal_prepare_time: f32,
     pub total_travel_distance: f32,
     pub total_filament_changes: usize,
+    pub total_extruder_changes: usize,
+    pub total_filament_load_time: f32,
+    pub total_filament_unload_time: f32,
+    pub total_tool_change_time: f32,
+    pub total_travel_moves: usize,
+    pub total_seam_gap_distance: f32,
+    pub total_seam_scarf_distance: f32,
 }
 
 /// `CustomGCode::Type` (`CustomGCode.hpp:14-22`).

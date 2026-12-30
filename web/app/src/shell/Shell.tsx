@@ -1,6 +1,11 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { exportGcode, importFile, importPathFiles, selectObject, slicePlate } from "../state/actions";
+import { importFile, importPathFiles, openThreeMf } from "../state/actions";
+import { attachShortcutDispatcher } from "../shortcuts/dispatcher";
+import { registerShortcutHost } from "../shortcuts/host";
+import { isProjectUpToDate } from "../state/projectDirty";
+import { withUnsavedProjectConfirm } from "../state/projectClose";
+import { refreshRecentFiles } from "../state/recentFiles";
 import { extractDroppedPathFiles } from "./dropEntries";
 import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
@@ -9,22 +14,37 @@ import { DevicesPage } from "../devices/DevicesPage";
 import { useApp } from "../state/store";
 import { usePlacedScene } from "../viewport/usePlacedScene";
 import { AboutDialog } from "./AboutDialog";
-import { cmdDown, isShortcut } from "./keys";
 import { LoadWarning } from "./LoadWarning";
+import { FixModelNotices } from "./FixModelNotices";
+import { ObjectInfoNotice } from "./ObjectInfoNotice";
+import { SimplifyNotices } from "./SimplifyNotices";
 import { TowerNotices } from "./TowerNotices";
+import { ToolErrorNotice } from "./ToolErrorNotice";
 import { MultipartDialog } from "./MultipartDialog";
+import { ModelFilePromptDialog } from "./ModelFilePromptDialog";
 import { CloudSignInDialog, PrintHostSendDialog } from "./PrintHostDialogs";
 import { DiscardProcessDialog } from "./DiscardProcessDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
+import { PreferencesDialog } from "./PreferencesDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { SliceConflictNotice } from "./SliceConflictNotice";
+import { ExportNotice } from "./ExportNotice";
 import { SliceCheckNotice } from "./SliceCheckNotice";
+import { PresetLoadNotice } from "./PresetLoadNotice";
 import { SpiralVaseDialog } from "./SpiralVaseDialog";
+import { MixedSublayerDialog } from "./MixedSublayerDialog";
+import { ObjectTableDialog } from "./ObjectTableDialog";
 import { SliceWarnings } from "./SliceWarnings";
 import { StatusBar } from "./StatusBar";
 import { SplitAutoDropDialog } from "./SplitAutoDropDialog";
 import { SplitMessageDialog } from "./SplitMessageDialog";
 import { StepMeshDialog } from "./StepMeshDialog";
+import { MessageDialog } from "./PartMessageDialog";
+import { PrimitiveSizeDialog } from "./PrimitiveSizeDialog";
+import { ModelFileQuestionDialog } from "./ModelFileQuestionDialog";
+import { RenameDialog } from "./RenameDialog";
+import { PlateNameDialog } from "./PlateNameDialog";
+import { CloseProjectDialog, SaveProjectAsDialog } from "./ProjectDialogs";
 import { ThreeMfImportDialog } from "./ThreeMfImportDialog";
 import { TabBar, TitleBar } from "./TopBar";
 
@@ -40,10 +60,16 @@ export function Shell() {
   const stlImport = useApp((state) => state.stlImport);
   const stepImport = useApp((state) => state.stepImport);
   const pendingImportFile = useApp((state) => state.pendingImportFile);
+  const primitiveMessage = useApp((state) => state.primitiveMessage);
+  const partMessage = useApp((state) => state.partMessage);
+  const renameMessage = useApp((state) => state.renameMessage);
+  const recentError = useApp((state) => state.recentError);
   const [dragging, setDragging] = useState(false);
-  const [dropFile, setDropFile] = useState<File | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [shortcutsPage, setShortcutsPage] = useState<import("../shortcuts/registry").ShortcutContext | undefined>();
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const [preferencesTab, setPreferencesTab] = useState<"general" | "control" | "graphics">("general");
   const [cloudDialog, setCloudDialog] = useState<"sign-in" | "sign-in-to-send" | "send" | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const projectInput = useRef<HTMLInputElement>(null);
@@ -59,47 +85,65 @@ export function Shell() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
+  // Plater::select_view_3D("3D") resets the plate toolbar selection (`Plater.cpp:12729`).
+  useEffect(() => {
+    if (!preview && useApp.getState().allPlatesStats) useApp.setState({ allPlatesStats: false });
+  }, [preview]);
+
+  useEffect(() => {
+    void refreshRecentFiles();
+  }, []);
+
+  // Only the browser's own beforeunload question, and only while the project is dirty.
+  useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (isProjectUpToDate()) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
   // GUI_App::request_user_logout drops the Device tab (MainFrame::show_device(false)): leave it first.
   useEffect(() => {
     if (!signedIn && pathname === "/devices") void router.navigate({ to: "/prepare" });
   }, [signedIn, pathname, router]);
 
-  // MainFrame key handler (Ctrl+O/I/R/G) and plater keys: ? list, Esc deselect, Tab switches tabs.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!isShortcut(event) || event.altKey) return;
-      const { engine: status, loadingFile, scene, slice } = useApp.getState();
-      if (cmdDown(event)) {
-        const key = event.key.toLowerCase();
-        if (event.shiftKey || !["o", "i", "r", "g"].includes(key)) return;
-        event.preventDefault();
-        if (key === "o" && status === "ready" && !loadingFile && slice.status !== "slicing")
-          projectInput.current!.click();
-        else if (key === "i" && status === "ready" && !loadingFile) importInput.current!.click();
-        else if (key === "r" && status === "ready" && scene) {
-          void slicePlate();
-          void router.navigate({ to: "/preview" });
-        } else if (key === "g") exportGcode();
-      } else if (event.key === "?") setShortcutsOpen(true);
-      else if (event.key === "Escape") selectObject(null);
-      // GLCanvas3D::on_key: plain Tab on the canvas, i.e. while no control has focus.
-      else if (event.key === "Tab" && !event.shiftKey && event.target === document.body) {
-        event.preventDefault();
-        void router.navigate({ to: router.state.location.pathname === "/preview" ? "/prepare" : "/preview" });
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [router]);
+  useEffect(
+    () =>
+      registerShortcutHost({
+        openPreferences: () => {
+          setPreferencesTab("general");
+          setPreferencesOpen(true);
+        },
+        openShortcuts: (page) => {
+          setShortcutsPage(page);
+          setShortcutsOpen(true);
+        },
+        openProjectDialog: () => projectInput.current?.click(),
+        openImportDialog: () => importInput.current?.click(),
+        sendToPrinter: () => setCloudDialog(useApp.getState().cloud ? "send" : "sign-in-to-send"),
+        navigate: (target) => void router.navigate({ to: target }),
+      }),
+    [router],
+  );
+  useEffect(() => attachShortcutDispatcher(), []);
 
   return (
     <div className="shell">
       <TitleBar
         importInput={importInput}
         projectInput={projectInput}
-        onShortcuts={() => setShortcutsOpen(true)}
+        onShortcuts={() => {
+          setShortcutsPage(undefined);
+          setShortcutsOpen(true);
+        }}
         onAbout={() => setAboutOpen(true)}
         onSignIn={() => setCloudDialog("sign-in")}
+        onPreferences={() => {
+          setPreferencesTab("general");
+          setPreferencesOpen(true);
+        }}
       />
       <TabBar onPrint={() => setCloudDialog(useApp.getState().cloud ? "send" : "sign-in-to-send")} />
       <main
@@ -119,8 +163,7 @@ export function Shell() {
           event.preventDefault();
           setDragging(false);
           const files = [...event.dataTransfer.files];
-          if (files.length === 1 && /\.3mf$/i.test(files[0].name) && useApp.getState().scene?.objects.length)
-            setDropFile(files[0]);
+          if (files.length === 1 && /\.3mf$/i.test(files[0].name)) openThreeMf(files[0], true);
           else void extractDroppedPathFiles(event.dataTransfer).then(importPathFiles);
         }}
       >
@@ -131,37 +174,35 @@ export function Shell() {
         </div>
         {pathname === "/devices" && <DevicesPage />}
         <div className="notifications">
+          <ToolErrorNotice />
           <LoadWarning />
+          <ObjectInfoNotice />
+          <FixModelNotices />
           <TowerNotices />
+          <SimplifyNotices />
           <SliceWarnings />
           <SliceConflictNotice />
           <SliceCheckNotice />
+          <ExportNotice />
+          <PresetLoadNotice />
         </div>
         {dragging && (
           <div className="drop-overlay" data-testid="drop-overlay">
-            Drop a 3MF project or STL model to import
+            Drop a 3MF project or model file to import
           </div>
         )}
       </main>
+      <CloseProjectDialog />
+      <SaveProjectAsDialog />
       {pendingImportFile && (
         <ThreeMfImportDialog
           filename={pendingImportFile.name}
           onClose={() => useApp.setState({ pendingImportFile: null })}
           onPick={(strategy) => {
             useApp.setState({ pendingImportFile: null });
-            void importFile(pendingImportFile, strategy);
-          }}
-        />
-      )}
-      {dropFile && (
-        <ThreeMfImportDialog
-          filename={dropFile.name}
-          onClose={() => setDropFile(null)}
-          onPick={(strategy) => {
-            setDropFile(null);
-            // Plater.cpp:18936–18942 selects Prepare after confirmation, before loading.
             void router.navigate({ to: "/prepare" });
-            void importFile(dropFile, strategy);
+            if (strategy === 30) void withUnsavedProjectConfirm(() => importFile(pendingImportFile, strategy));
+            else void importFile(pendingImportFile, strategy);
           }}
         />
       )}
@@ -174,6 +215,7 @@ export function Shell() {
           onClose={() => useApp.setState((state) => (state.stlImport?.id === stlImport.id ? { stlImport: null } : {}))}
         />
       )}
+      <ModelFilePromptDialog />
       {stepImport && (
         <StepMeshDialog
           key={stepImport.id}
@@ -183,12 +225,41 @@ export function Shell() {
           }
         />
       )}
-      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      {shortcutsOpen && (
+        <ShortcutsDialog
+          onClose={() => setShortcutsOpen(false)}
+          initialPage={shortcutsPage}
+          onPreferences={(tab) => {
+            setShortcutsOpen(false);
+            setPreferencesTab(tab);
+            setPreferencesOpen(true);
+          }}
+        />
+      )}
+      {preferencesOpen && <PreferencesDialog initialTab={preferencesTab} onClose={() => setPreferencesOpen(false)} />}
       <EngineCrashDialog />
       <DiscardProcessDialog />
       <SpiralVaseDialog />
+      <MixedSublayerDialog />
+      <ObjectTableDialog />
       <SplitAutoDropDialog />
       <SplitMessageDialog />
+      <PrimitiveSizeDialog />
+      <MessageDialog
+        label="Add Primitive"
+        message={primitiveMessage}
+        onClose={() => useApp.setState({ primitiveMessage: null })}
+      />
+      <MessageDialog
+        label="Change part type"
+        message={partMessage}
+        onClose={() => useApp.setState({ partMessage: null })}
+      />
+      <ModelFileQuestionDialog />
+      <RenameDialog />
+      <PlateNameDialog />
+      <MessageDialog label="Error" message={renameMessage} onClose={() => useApp.setState({ renameMessage: null })} />
+      <MessageDialog label="Error" message={recentError} onClose={() => useApp.setState({ recentError: null })} />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
       {(cloudDialog === "sign-in" || cloudDialog === "sign-in-to-send") && (
         <CloudSignInDialog

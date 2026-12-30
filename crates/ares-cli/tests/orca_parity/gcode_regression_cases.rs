@@ -354,12 +354,5 @@ mod scarf_interpolation_lerp;
 #[path = "mixed_sublayer_by_object_toolchange.rs"]
 mod mixed_sublayer_by_object_toolchange;
 
-#[path = "config_presets_255/mod.rs"]
-mod config_presets_255;
-#[path = "gcode_emission_255.rs"]
-mod gcode_emission_255;
-#[path = "gcode_travel_255.rs"]
-mod gcode_travel_255;
-
-#[path = "solid_infill_flow_spacing.rs"]
-mod solid_infill_flow_spacing;
+#[path = "preset_editor_probe/mod.rs"]
+mod preset_editor_probe;

@@ -38,6 +38,7 @@ mod part_cooling_fan;
 option_modules!(layer_change_retraction, pub(crate) legacy, parameter_size);
 mod object_fields;
 mod object_options;
+pub mod object_table;
 pub(crate) mod option_group;
 pub(crate) mod overrides;
 pub(crate) mod parsing;
@@ -50,6 +51,7 @@ pub(crate) use {
     project_runtime_options::ProjectRuntimeOptionsBuilder,
     project_settings::ProjectSettingsBuilder,
 };
+mod membership;
 pub(crate) mod project_config_views;
 mod project_deserialize;
 pub(crate) mod project_fdm_normalization;
@@ -60,6 +62,7 @@ mod region_fields;
 mod region_options;
 
 pub mod registry;
+pub mod search;
 mod support_different_extruders;
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
 mod typed_legacy;
@@ -94,11 +97,13 @@ pub use model_config_deserialize::wire::{
 pub(crate) use infill::ExtraSolidInfills;
 pub(crate) use legacy::handle_legacy;
 pub use legacy::{cli_scalar_uses_legacy, normalize_cli_scalar_operand};
+#[cfg_attr(not(test), allow(unused_imports))]
+pub use membership::{layer_range_accepts, object_accepts, part_accepts};
 pub(crate) use model_config_deserialize::{
     deserialize_object_model_field, deserialize_region_model_field,
 };
 pub use object_options::ObjectOptionOverrides;
-pub use overrides::{CliFilamentMaps, ConfigOverrides};
+pub use overrides::{CliFilamentMaps, ConfigOverrides, PresetEdit};
 use parsing::parse_numeric_vector;
 pub(crate) use part_cooling_fan::{
     InternalBridgeFanSpeed, PartCoolingFanRamp, PartCoolingFanRampConfig,
@@ -113,7 +118,6 @@ pub(crate) use project_variants::{
     update_static_filament_maps,
 };
 pub use region_options::RegionOptionOverrides;
-#[cfg_attr(not(test), allow(unused_imports))]
 pub(crate) use region_options::{RegionBase, RegionOverrideSources, unescape_strings_cstyle};
 pub use support_different_extruders::DifferentExtrudersSupport;
 pub use update_multi_to_multi::{MultiToMulti2Update, MultiToMultiUpdate};

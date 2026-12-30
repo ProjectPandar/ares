@@ -119,6 +119,7 @@ export function ProcessSettings({
   const globalJump = optionJump?.scope === "process" && optionJump.objectId === undefined ? optionJump : undefined;
   const focusKey = globalJump?.optionKey;
   const focusToken = globalJump?.token;
+  const focusPage = globalJump?.page;
   const editedCount = Object.keys(overrides).length;
   const [saving, setSaving] = useState(false);
   const { tags, tag, slot, select } = useExtruderSwitch(values);
@@ -156,6 +157,8 @@ export function ProcessSettings({
         switcher={tags.length > 0 && <ExtruderSwitch tags={tags} tag={tag} select={select} />}
         focusKey={focusKey}
         focusToken={focusToken}
+        ruleKind="process"
+        focusPage={focusPage}
       />
     </div>
   );

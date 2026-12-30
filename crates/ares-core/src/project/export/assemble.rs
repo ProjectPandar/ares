@@ -235,7 +235,7 @@ pub fn export_assembled_project_3mf(
                 Vec::new(),
                 None,
             ),
-            (None, request.min_save),
+            (None, request.min_save, true),
         );
     };
     let plate_count = plate_records.len().max(1);
@@ -380,6 +380,6 @@ pub fn export_assembled_project_3mf(
             Vec::new(),
             None,
         ),
-        (None, request.min_save),
+        (None, request.min_save, true),
     )
 }

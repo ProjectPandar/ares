@@ -92,8 +92,7 @@ impl PlaterSession {
             (edit, scale),
             fields.unscale_size,
             coordinates,
-        );
-        Ok(())
+        )
     }
 
     /// A "Size" edit (`change_size_value`, `:433-460`), relative to the full unscaled instance
@@ -133,8 +132,7 @@ impl PlaterSession {
             (edit, scale),
             fields.unscale_size,
             coordinates,
-        );
-        Ok(())
+        )
     }
 
     /// A scale gizmo drag step (`GLGizmoScale3D::on_mouse`, `GLGizmoScale.cpp:112-133`): the
@@ -169,8 +167,7 @@ impl PlaterSession {
             (object, instance),
             (factor, TransformationType::Relative),
             coordinates,
-        );
-        Ok(())
+        )
     }
 
     /// `GizmoObjectManipulation::do_scale` (`:463-481`) with `limit_scaling_ratio` (`:484-490`),
@@ -183,7 +180,7 @@ impl PlaterSession {
         (edit, scale): (ScaleEdit, [f64; 3]),
         unscale_size: [f64; 3],
         coordinates: CoordinateType,
-    ) {
+    ) -> Result<(), SliceError> {
         let mut scaling_factor = if edit.uniform {
             [scale[edit.axis]; 3]
         } else {
@@ -198,7 +195,7 @@ impl PlaterSession {
             key,
             (scaling_factor, TransformationType::Absolute),
             coordinates,
-        );
+        )
     }
 
     /// `Selection::scale_and_translate`, then the canvas step `GLCanvas3D::do_scale` and `do_mirror`
@@ -210,9 +207,10 @@ impl PlaterSession {
         key: InstanceKey,
         factor: ([f64; 3], TransformationType),
         coordinates: CoordinateType,
-    ) {
+    ) -> Result<(), SliceError> {
         let min_zs = self.min_zs();
-        super::coordinates::scale(&mut self.project, key, factor, coordinates);
+        super::coordinates::scale(&mut self.project, key, factor, coordinates)?;
         self.finish_transform(&BTreeSet::from([key.0]), min_zs);
+        Ok(())
     }
 }

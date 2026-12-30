@@ -14,6 +14,10 @@ pub(super) struct FilamentChange<'a> {
     unload: f32,
     change: f32,
     pub(super) changes: usize,
+    pub(super) extruder_changes: usize,
+    pub(super) total_load_time: f32,
+    pub(super) total_unload_time: f32,
+    pub(super) total_tool_change_time: f32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -36,6 +40,10 @@ impl<'a> FilamentChange<'a> {
             unload: config.settings.printer.gcode.machine_unload_filament_time.0 as f32,
             change: config.settings.printer.gcode.machine_tool_change_time.0 as f32,
             changes: 0,
+            extruder_changes: 0,
+            total_load_time: 0.0,
+            total_unload_time: 0.0,
+            total_tool_change_time: 0.0,
         }
     }
 
@@ -129,9 +137,12 @@ impl<'a> FilamentChange<'a> {
         if self.physical == Some(next_raw) {
             self.changes += 1;
             self.current[next_physical] = Some(filament);
-            extra += self.unload_time();
+            let unload = self.unload_time();
+            extra += unload;
+            self.total_unload_time += unload;
             self.unloaded = false;
             extra += self.load;
+            self.total_load_time += self.load;
         } else {
             let initial = self.physical.is_none();
             self.physical = Some(next_raw);
@@ -139,15 +150,21 @@ impl<'a> FilamentChange<'a> {
                 self.current[next_physical] = Some(filament);
                 self.unloaded = false;
                 extra += self.load;
+                self.total_load_time += self.load;
             } else if self.last[next_physical] != Some(filament) {
                 self.changes += 1;
                 self.current[next_physical] = Some(filament);
-                extra += self.unload_time();
+                let unload = self.unload_time();
+                extra += unload;
+                self.total_unload_time += unload;
                 self.unloaded = false;
                 extra += self.load;
+                self.total_load_time += self.load;
             }
             if !initial {
                 extra += self.change;
+                self.extruder_changes += 1;
+                self.total_tool_change_time += self.change;
             }
         }
         if let Some(diagnostics) = diagnostics {

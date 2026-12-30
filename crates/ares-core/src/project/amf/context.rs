@@ -43,11 +43,12 @@ pub(super) struct Context<'a> {
     current_object: Option<usize>,
     current_instance: Option<(String, usize)>,
     use_inches: bool,
+    add_default_instances: bool,
     line: usize,
 }
 
 impl<'a> Context<'a> {
-    pub(super) fn new(filename: &'a str) -> Self {
+    pub(super) fn new(filename: &'a str, add_default_instances: bool) -> Self {
         Self {
             filename,
             path: Vec::new(),
@@ -60,6 +61,7 @@ impl<'a> Context<'a> {
             current_object: None,
             current_instance: None,
             use_inches: false,
+            add_default_instances,
             line: 1,
         }
     }
@@ -79,7 +81,7 @@ impl<'a> Context<'a> {
             instances: self.instances,
             use_inches: self.use_inches,
         }
-        .into_objects(self.filename)
+        .into_objects(self.filename, self.add_default_instances)
     }
 
     pub(super) fn start_element(

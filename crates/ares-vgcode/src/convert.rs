@@ -212,7 +212,7 @@ pub fn move_type_counts(
     counts
 }
 
-const fn move_type(move_type: EMoveType) -> MoveType {
+pub(crate) const fn move_type(move_type: EMoveType) -> MoveType {
     match move_type {
         EMoveType::Noop => MoveType::Noop,
         EMoveType::Retract => MoveType::Retract,
@@ -228,7 +228,7 @@ const fn move_type(move_type: EMoveType) -> MoveType {
     }
 }
 
-const fn role(role: ExtrusionRole) -> GCodeExtrusionRole {
+pub(crate) const fn role(role: ExtrusionRole) -> GCodeExtrusionRole {
     match role {
         ExtrusionRole::None => GCodeExtrusionRole::None,
         ExtrusionRole::Perimeter => GCodeExtrusionRole::Perimeter,

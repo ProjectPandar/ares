@@ -1,15 +1,17 @@
 import type { Scene, SceneObject, ScenePlate, VolumeType } from "@ares-slicer/wasm";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { selectLayerRange, selectLayerRangeRoot } from "../state/layerRanges";
 import { cmdDown, isShortcut } from "../shell/keys";
 import { CubeSmallIcon, OrcaIcon } from "../shell/icons";
 import { CopiesDialog } from "./CopiesDialog";
-import { instanceEdits, ObjectMenu } from "./ObjectMenu";
+import { ObjectMenu } from "./ObjectMenu";
 import { PlateMenu } from "./PlateMenu";
+import { ObjectWarning } from "./ObjectWarning";
 import { chooseFilamentTarget, sameTarget } from "../state/filamentAssignment";
 import { FilamentCell } from "./FilamentCell";
 import { arrange } from "../state/arrange";
-import { changeInstances, deletePlate, lockPlate, selectPlate } from "../state/plates";
-import { deleteSelection, objectInstanceKeys } from "../state/clipboard";
+import { deletePlate, lockPlate, selectPlate } from "../state/plates";
+import { objectInstanceKeys } from "../state/clipboard";
 import { isDual } from "../state/extruders";
 import { type GroupingInput, openPlateGrouping } from "../state/plateGrouping";
 import { openPlateSequences, type SequenceInput } from "../state/plateSequences";
@@ -42,21 +44,25 @@ function ObjectNode({
   const [menu, setMenu] = useState<{ at: [number, number]; instance?: number; volume?: number } | null>(null);
   const [copies, setCopies] = useState(false);
   const selection = useApp((state) => state.filamentSelection);
+  const layerSelection = useApp((state) => state.layerRangeSelection);
   const selectedRow = (target: { volume?: number; instance?: number } = {}) =>
     selection.some((item) => sameTarget(item, { object: object.id, ...target }));
   const objectSelected = selectedRow() || (selection.length === 0 && selected);
   const index = useApp((state) => state.scene?.objects.findIndex(({ id }) => id === object.id) ?? -1);
   const parts = object.volumes.length > 1 ? object.volumes : [];
   const printable = object.instances.some((instance) => instance.printable);
+  const ranges = object.layerConfigRanges ?? [];
   // ObjectDataViewModel's "Instances" node with an "Instance N" item each, for more than one.
   const instances = object.instances.length > 1 ? object.instances : [];
+  const hasChildren = parts.length > 0 || instances.length > 0 || ranges.length > 0;
+  const open = expanded || layerSelection?.object === object.id;
   return (
     <>
       <div
         role="treeitem"
         aria-selected={objectSelected}
         data-object-id={object.id}
-        aria-expanded={parts.length || instances.length ? expanded : undefined}
+        aria-expanded={hasChildren ? open : undefined}
         className={`object-row${nested ? " object-nested" : ""}${objectSelected ? " selected" : ""}${printable ? "" : " unprintable"}`}
         onClick={(event) =>
           chooseFilamentTarget({ object: object.id }, cmdDown(event) || objectSelected ? "toggle" : "select")
@@ -69,7 +75,7 @@ function ObjectNode({
         }}
       >
         <button
-          className={`object-expander${parts.length || instances.length ? "" : " hidden"}`}
+          className={`object-expander${hasChildren ? "" : " hidden"}`}
           aria-label="Toggle parts"
           tabIndex={-1}
           onClick={(event) => {
@@ -78,7 +84,16 @@ function ObjectNode({
           }}
         />
         <CubeSmallIcon />
-        <span className="object-name">{name}</span>
+        <ObjectWarning objectIndex={index} health={object} />
+        <span
+          className="object-name"
+          onDoubleClick={(event) => {
+            event.stopPropagation();
+            useApp.setState({ renameDialog: { object: index, name: object.name } });
+          }}
+        >
+          {name}
+        </span>
         <FilamentCell name={name} target={{ object: object.id }} slot={object.filament ?? 1} />
         {object.instances.length > 1 && (
           <span className="object-count" title="Instances">
@@ -94,20 +109,32 @@ function ObjectNode({
           position={menu.at}
           onClose={() => setMenu(null)}
           onCopies={() => setCopies(true)}
-          onClone={(cloneIndex) => useApp.setState({ cloneDialog: objectInstanceKeys(cloneIndex) })}
+          onClone={(cloneIndex, instance) =>
+            useApp.setState({
+              cloneDialog: instance === undefined ? objectInstanceKeys(cloneIndex) : [[cloneIndex, instance]],
+            })
+          }
         />
       )}
       {copies && index >= 0 && (
         <CopiesDialog object={index} count={object.instances.length} onClose={() => setCopies(false)} />
       )}
-      {expanded &&
-        parts.map((volume) => (
+      {open &&
+        parts.map((volume, volumeIndex) => (
           <div
             key={volume.id}
             role="treeitem"
             aria-selected={selectedRow({ volume: volume.id })}
             className={`object-row object-part${selectedRow({ volume: volume.id }) ? " selected" : ""}`}
-            title={volume.type}
+            title={
+              volume.preciseSeam ? `Precise Seam (${volume.preciseSeam.replace("precise_seam_", "")})` : volume.type
+            }
+            onDoubleClick={(event) => {
+              event.stopPropagation();
+              useApp.setState({
+                renameDialog: { object: index, volume: volume.id, name: volume.name },
+              });
+            }}
             onClick={(event) =>
               chooseFilamentTarget({ object: object.id, volume: volume.id }, cmdDown(event) ? "toggle" : "select")
             }
@@ -118,6 +145,7 @@ function ObjectNode({
             }}
           >
             <OrcaIcon name={VOLUME_ICON[volume.type]} />
+            <ObjectWarning objectIndex={index} volumeIndex={volumeIndex} health={volume} />
             <span className="object-name">{volume.name || `Part ${volume.id}`}</span>
             {(volume.type === "ModelPart" || volume.type === "ParameterModifier") && (
               <FilamentCell
@@ -129,12 +157,50 @@ function ObjectNode({
             )}
           </div>
         ))}
-      {expanded && instances.length > 0 && (
+      {open && ranges.length > 0 && (
+        <div
+          role="treeitem"
+          aria-selected={layerSelection?.object === object.id && layerSelection.kind === "root"}
+          data-testid="layers-root"
+          className={`object-row object-part object-layer-root${layerSelection?.object === object.id && layerSelection.kind === "root" ? " selected" : ""}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            selectLayerRangeRoot(object.id);
+          }}
+        >
+          <span className="object-name">Layers</span>
+        </div>
+      )}
+      {open &&
+        ranges.map((range) => {
+          const selectedRange =
+            layerSelection?.object === object.id &&
+            layerSelection.kind === "range" &&
+            layerSelection.min === range.minZ &&
+            layerSelection.max === range.maxZ;
+          return (
+            <div
+              key={`${range.minZ}:${range.maxZ}`}
+              role="treeitem"
+              aria-selected={selectedRange}
+              data-testid="layer-range-row"
+              data-range={`${range.minZ}:${range.maxZ}`}
+              className={`object-row object-part object-layer-range${selectedRange ? " selected" : ""}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                selectLayerRange(object.id, range.minZ, range.maxZ);
+              }}
+            >
+              <span className="object-name">{`Range ${range.minZ.toFixed(2)}-${range.maxZ.toFixed(2)} (mm)`}</span>
+            </div>
+          );
+        })}
+      {open && instances.length > 0 && (
         <div role="treeitem" className="object-row object-part">
           <span className="object-name">Instances</span>
         </div>
       )}
-      {expanded &&
+      {open &&
         instances.map((_, instance) => (
           <div
             key={instance}
@@ -185,12 +251,32 @@ function PlateNodes({ scene, object }: { scene: Scene; object: (object: SceneObj
             className={`object-row plate-row${index === current ? " selected" : ""}`}
             onClick={() => void selectPlate(index)}
             onContextMenu={(event) => {
-              // ObjectList shows the plate menu on a plate item's right click (GUI_ObjectList.cpp:1699).
+              // ObjectList's right click selects the plate row, making it current and
+              // clearing the canvas selection before the plate menu opens
+              // (OnContextMenu / list_manipulation, GUI_ObjectList.cpp:1699).
               event.preventDefault();
+              useApp.setState({
+                selectedObject: null,
+                selectedInstance: null,
+                filamentSelection: [],
+                optionJump: null,
+              });
+              void selectPlate(index);
               setPlateMenu({ plate: index, at: [event.clientX, event.clientY] });
             }}
           >
-            <span className="object-name">Plate {plate.id}</span>
+            <span
+              className="object-name"
+              onDoubleClick={(event) => {
+                event.stopPropagation();
+                useApp.setState({
+                  plateNameDialog: { plate: index, name: plate.name ?? "" },
+                });
+              }}
+            >
+              Plate {plate.id}
+              {plate.name ? ` (${plate.name})` : ""}
+            </span>
             {/* PartPlate arrange icon (plate_arrange): makes the plate current and arranges it. */}
             {arrangeable && (
               <button
@@ -279,24 +365,36 @@ export function ObjectList() {
   const selected = useApp((state) => state.selectedObject);
   const fileName = useApp((state) => state.file?.name);
   const isStlBatch = useApp((state) => state.file?.kind === "stl-batch");
-  // The "+" / "-" shortcuts of the instance items and Delete / Backspace of "Delete", on the selected
-  // object.
+  const isModel = useApp((state) => state.file?.kind === "model");
+  // F2 renames the selected object or part; the shortcut dispatcher handles the registry keys.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!isShortcut(event) || cmdDown(event) || event.altKey) return;
-      const { scene: current, selectedObject, slice } = useApp.getState();
-      const index = current?.objects.findIndex(({ id }) => id === selectedObject) ?? -1;
-      if (index < 0 || slice.status === "slicing") return;
-      if (event.key === "Delete" || event.key === "Backspace") {
-        event.preventDefault();
-        void deleteSelection();
+      if (!isShortcut(event) || cmdDown(event) || event.altKey || event.key !== "F2") return;
+      const { scene: current, selectedObject, filamentSelection, layerRangeSelection } = useApp.getState();
+      if (layerRangeSelection) return;
+      const selection = filamentSelection;
+      const target = selection.length === 1 ? selection[0] : null;
+      if (target?.volume !== undefined) {
+        const objectIndex = current?.objects.findIndex(({ id }) => id === target.object) ?? -1;
+        const volumeIndex =
+          objectIndex >= 0 ? current!.objects[objectIndex].volumes.findIndex(({ id }) => id === target.volume) : -1;
+        if (objectIndex >= 0 && volumeIndex >= 0) {
+          event.preventDefault();
+          useApp.setState({
+            renameDialog: {
+              object: objectIndex,
+              volume: target.volume,
+              name: current!.objects[objectIndex].volumes[volumeIndex].name,
+            },
+          });
+        }
         return;
       }
-      if (event.key !== "+" && event.key !== "-") return;
-      const more = event.key === "+";
-      if (!instanceEdits(current!.objects[index])[more ? "add" : "remove"]) return;
-      event.preventDefault();
-      void changeInstances(index, more);
+      const index = current?.objects.findIndex(({ id }) => id === selectedObject) ?? -1;
+      if (selectedObject !== null && index >= 0) {
+        event.preventDefault();
+        useApp.setState({ renameDialog: { object: index, name: current!.objects[index].name } });
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -309,7 +407,7 @@ export function ObjectList() {
       selected={selected === object.id}
       nested={nested}
       // load_stl names the object after the file; single-STL wasm scenes do not carry it, while 3MF and stl-batch do.
-      name={(scene.format !== "3mf" && !isStlBatch ? fileName : object.name) || `Object ${object.id}`}
+      name={(scene.format !== "3mf" && !isStlBatch && !isModel ? fileName : object.name) || `Object ${object.id}`}
     />
   );
   return (

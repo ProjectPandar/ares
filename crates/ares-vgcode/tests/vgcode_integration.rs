@@ -1,9 +1,6 @@
 #[path = "color_print.rs"]
 mod color_print;
 #[cfg(feature = "ares-core-convert")]
-#[path = "color_print_legend.rs"]
-mod color_print_legend;
-#[cfg(feature = "ares-core-convert")]
 #[path = "convert.rs"]
 mod convert;
 #[cfg(feature = "ares-core-convert")]
@@ -23,3 +20,6 @@ mod translucent_and_dim_layers;
 mod viewer_lifecycle_and_queries;
 #[path = "visibility_equivalence.rs"]
 mod visibility_equivalence;
+
+#[path = "toolpaths_obj.rs"]
+mod toolpaths_obj;

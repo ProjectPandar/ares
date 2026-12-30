@@ -233,7 +233,7 @@ export function expectedPage(
         lineVisible(defs, row, mode) && rowOptions(row).every((option) => filamentRowVisible(option.key, effective)),
     );
     if (rows.length) groups.push(group.title);
-    for (const option of rows.flatMap(rowOptions))
+    for (const option of rows.flatMap(rowOptions).filter((entry) => defs.has(entry.key)))
       fields.push(expectedField(defs.get(option.key)!, option, config[option.key], typed[option.key], slot));
   }
   return { groups, fields };

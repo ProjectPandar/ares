@@ -135,6 +135,7 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
       roleColors: owned(roleColors()),
       optionColors: owned(optionColors()),
       layerZs: vertices.takeLayerZs() as Float32Array<ArrayBuffer>,
+      layerTimes: vertices.takeLayerTimes() as Float32Array<ArrayBuffer>,
       spiralVaseMode: vertices.spiralVaseMode,
       filamentLegend: JSON.parse(vertices.filamentLegend()),
       estimation,
@@ -158,6 +159,7 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
       roleColors: roles,
       optionColors: optionRgb,
       layerZs,
+      layerTimes,
       extrusionRoles,
       extrusionRoleTimes,
       heightsWidths,
@@ -181,6 +183,7 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
         roles.buffer,
         optionRgb.buffer,
         layerZs.buffer,
+        layerTimes.buffer,
         extrusionRoles.buffer,
         extrusionRoleTimes.buffer,
         ...rawTransfers,
@@ -197,7 +200,16 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
 
 export type ViewerRequest = Extract<
   WorkerRequest,
-  { kind: "viewRange" | "viewColors" | "prepareViewerTextures" | "movesSlider" | "movesHigher" }
+  {
+    kind:
+      | "canExportToolpaths"
+      | "viewRange"
+      | "viewColors"
+      | "prepareViewerTextures"
+      | "movesSlider"
+      | "movesHigher"
+      | "exportToolpathsObj";
+  }
 >;
 
 export interface WireMovesView extends Omit<MovesView, "colors"> {
@@ -205,8 +217,20 @@ export interface WireMovesView extends Omit<MovesView, "colors"> {
   colors?: Uint8Array<ArrayBuffer>;
 }
 
-export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] {
+function applyRenderSettings(vertices: VertexBuffers, request: ViewerRequest) {
+  if (request.kind !== "viewColors" && request.kind !== "movesHigher") return;
+  vertices.setDimPreviousLayers(request.dimPreviousLayers ?? false);
+  vertices.setDimPreviousLayersBrightness(request.dimBrightness ?? 0.4);
+  vertices.setTranslucentFilaments(request.translucent ?? true);
+}
+
+export function handleViewer(
+  request: ViewerRequest,
+  onChunk?: (chunk: Uint8Array<ArrayBuffer>) => void,
+): [unknown, Transferable[]] {
   switch (request.kind) {
+    case "canExportToolpaths":
+      return [viewer?.canExportToolpaths() ?? false, []];
     case "viewRange": {
       if (!viewer) throw new Error("No toolpaths: slice a project first");
       viewerColorEpoch++;
@@ -216,6 +240,7 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
     case "viewColors": {
       if (!viewer) throw new Error("No toolpaths: slice a project first");
       const { viewType, visibleRoles, visibleOptions } = request;
+      applyRenderSettings(viewer, request);
       const colors = readColors(viewer, viewType, visibleRoles, visibleOptions);
       const value: ViewColors = {
         colors,
@@ -241,9 +266,19 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
       const value: MovesSlider = { thumbs: [lower, high], gcodeIds };
       return [value, [value.gcodeIds.buffer]];
     }
+    case "exportToolpathsObj": {
+      if (!viewer) throw new Error("No toolpaths: slice a project first");
+      if (!onChunk) throw new Error("exportToolpathsObj requires a chunk callback");
+      const value = viewer.exportToolpathsObj(request.filename, (chunk: Uint8Array) => onChunk(owned(chunk))) as {
+        names: string[];
+        size: number;
+      };
+      return [value, []];
+    }
     case "movesHigher": {
       if (!viewer) throw new Error("No toolpaths: slice a project first");
       const { higher, viewType, visibleRoles, visibleOptions, cachedColors } = request;
+      applyRenderSettings(viewer, request);
       const [lower, high] = viewer.setMovesHigher(higher);
       const range = [...viewer.setMovesRange()] as ViewRange;
       viewer.prepareVertexColors(viewType, visibleRoles, visibleOptions);
@@ -252,11 +287,14 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
         sentColorsEpoch = viewerColorEpoch;
         sentMovesColors.clear();
       }
-      const colorKey = `${viewerColorEpoch}:${viewType}:${visibleRoles}:${visibleOptions}:${grayed ? 1 : 0}`;
+      const settingsKey = `${request.dimPreviousLayers ? 1 : 0}:${request.dimBrightness ?? 0.4}:${request.translucent === false ? 0 : 1}`;
+      const colorKey = `${viewerColorEpoch}:${viewType}:${visibleRoles}:${visibleOptions}:${grayed ? 1 : 0}:${settingsKey}`;
       const reuseColors = cachedColors === true && sentMovesColors.has(colorKey);
       const colors = reuseColors
         ? undefined
-        : readRanges(new Uint8Array(3 * viewer.count), 3, (first, count) => viewer!.vertexColorsRange(first, count));
+        : readRanges(new Uint8Array(4 * viewer.count), 4, (first, count) =>
+            viewer!.vertexColorsRgbaRange(first, count),
+          );
       const value: WireMovesView = {
         range,
         thumbs: [lower, high],

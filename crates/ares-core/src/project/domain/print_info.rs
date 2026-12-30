@@ -207,13 +207,25 @@ fn mesh_stats(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> MeshStats {
         max,
         size,
         facets: triangles.len(),
-        open_edges: neighbors
-            .iter()
-            .flat_map(|slots| slots.iter())
-            .filter(|slot| **slot < 0)
-            .count(),
+        open_edges: open_edges_from_neighbors(&neighbors),
         parts: count_patches(&neighbors),
     }
+}
+
+fn open_edges_from_neighbors(neighbors: &[[i32; 3]]) -> usize {
+    neighbors
+        .iter()
+        .flat_map(|slots| slots.iter())
+        .filter(|slot| **slot < 0)
+        .count()
+}
+
+/// `TriangleMesh.cpp:1575-1583` open edges for `mesh_health`.
+pub(crate) fn open_edges(triangles: &[[u32; 3]], vertex_count: usize) -> usize {
+    open_edges_from_neighbors(&crate::mesh_slicer::opposite_face_neighbors(
+        triangles,
+        vertex_count,
+    ))
 }
 
 /// Patch components over the neighbor relation (`its_number_of_patches`).

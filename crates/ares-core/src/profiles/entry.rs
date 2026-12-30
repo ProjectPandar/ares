@@ -15,7 +15,7 @@ pub use load_settings::{
     slice_with_load_settings, slice_with_load_settings_and_refresh,
     slice_with_load_settings_processed,
 };
-pub use request::{Composition, GuiProfileSliceRequest, ProfileRequest};
+pub use request::{Composition, GuiModelFileRequest, GuiProfileSliceRequest, ProfileRequest};
 use validated::slice_validated_profile_source;
 pub use validated::slice_with_profiles_processed_validated_with_custom_gcodes;
 
@@ -165,21 +165,38 @@ pub async fn profile_placed_project<'a>(
         input.as_ref(),
         request.request(),
         request.composition(),
-        |source| {
-            if let Some(refresh) = source.refresh {
-                let mut project = crate::project_slice::load_profile_project(&source)?;
-                project.apply_plater_edits(source.edits);
-                refresh.place(&mut project);
-                return Ok(project);
-            }
-            let Some(profile) = source.profile else {
-                return Err(SliceError::InvalidInput(
-                    "a selected profile is required".to_owned(),
-                ));
-            };
-            crate::project_slice::load_and_place(&source, profile)
-        },
+        place_profile_source,
     )
+}
+
+/// Places an already parsed model file with the selected profiles and its
+/// question answers, without reading the bytes again.
+pub fn profile_placed_loaded_project<'a>(
+    loaded: &crate::LoadedModelFile,
+    request: impl ProfileRequest<'a>,
+) -> Result<crate::Project, SliceError> {
+    let decisions = request.model_file_decisions();
+    with_edited_profile_source(
+        crate::project_slice::ProjectInput::LoadedModel(loaded, decisions),
+        (request.request(), request.composition()),
+        &crate::plater::NO_EDITS,
+        place_profile_source,
+    )
+}
+
+fn place_profile_source(source: ProjectSource<'_>) -> Result<crate::Project, SliceError> {
+    if let Some(refresh) = source.refresh {
+        let mut project = crate::project_slice::load_profile_project(&source)?;
+        project.apply_plater_edits(source.edits);
+        refresh.place(&mut project);
+        return Ok(project);
+    }
+    let Some(profile) = source.profile else {
+        return Err(SliceError::InvalidInput(
+            "a selected profile is required".to_owned(),
+        ));
+    };
+    crate::project_slice::load_and_place(&source, profile)
 }
 pub fn validate_with_profiles<'a>(
     input: impl AsRef<[u8]>,
@@ -238,6 +255,18 @@ pub(crate) fn with_profile_source<T>(
     composition: Composition,
     body: impl FnOnce(ProjectSource<'_>) -> Result<T, SliceError>,
 ) -> Result<T, SliceError> {
+    if crate::project::model_file::uses_model_file(request.filename) {
+        let loaded = crate::read_model_file(request.filename, input)?;
+        return with_edited_profile_source(
+            crate::project_slice::ProjectInput::LoadedModel(
+                &loaded,
+                crate::ModelFileDecisions::default(),
+            ),
+            (request, composition),
+            &crate::plater::NO_EDITS,
+            body,
+        );
+    }
     with_edited_profile_source(
         crate::project_slice::ProjectInput::Bytes(input),
         (request, composition),
@@ -309,7 +338,8 @@ pub(crate) fn with_edited_profile_source<T>(
     let (composed, full_fff_config) = match composition {
         Composition::Cli => (catalog.catalog.compose(&selection)?, None),
         Composition::Gui => {
-            let (composed, groups) = super::project_selection::explicit(&catalog, &selection)?;
+            let (composed, groups) =
+                super::project_selection::explicit(&catalog, &selection, overrides.preset_edits())?;
             (composed, Some(groups))
         }
     };

@@ -331,14 +331,14 @@ fn load_project_from_archive(
     project.plates_custom_gcodes = plates_custom_gcodes;
     // Native seeds these fields for every archive (`bbs_3mf.cpp:2361-2375`), but the plain
     // route fills them itself in `build_plain_load`, so leave `model_settings.config`-less
-    // non-BBL files alone.
+    // non-BBL files alone. A plater session seeds them after its load.
     if !filename.is_empty()
         && (root_is_bbl_family
             || !archive
                 .matching_entries("Metadata/model_settings.config")
                 .is_empty())
     {
-        project.normalize_saved_3mf_for_assemble(filename);
+        project.seed_missing_part_sources(filename);
     }
     Ok(profile_project::LoadedProjectData {
         project,

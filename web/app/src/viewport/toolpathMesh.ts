@@ -35,6 +35,7 @@ export function toolpathMaterial() {
     fragmentShader,
     // Face culling is off while drawing segments (`ViewerImpl.cpp:1929,1942`).
     side: THREE.DoubleSide,
+    transparent: true,
     uniforms: {
       position_tex: { value: null },
       height_width_angle_tex: { value: null },
@@ -103,21 +104,16 @@ export function releaseToolpathMesh(mesh: THREE.Mesh) {
   for (const name of VERTEX_TEXTURES) (uniforms[name].value as THREE.Texture).dispose();
 }
 
-/** Writes per-vertex RGB into the color texture (`TextureData::set_colors`, `ViewerImpl.cpp:490-541`). */
+/** Writes per-vertex RGBA into the color texture (`TextureData::set_colors`, `ViewerImpl.cpp:490-541`). */
 function writeColors(mesh: THREE.Mesh, colors: Uint8Array) {
   const texture = (mesh.material as THREE.ShaderMaterial).uniforms.color_tex.value as THREE.DataTexture;
   const data = texture.image.data as Uint8Array;
-  for (let v = 0; v < colors.length / 3; v++) {
-    data[4 * v] = colors[3 * v];
-    data[4 * v + 1] = colors[3 * v + 1];
-    data[4 * v + 2] = colors[3 * v + 2];
-    data[4 * v + 3] = 255;
-  }
+  data.set(colors);
   texture.needsUpdate = true;
 }
 
 /**
- * Recolors the toolpath mesh and its option markers with per-vertex RGB
+ * Recolors the toolpath mesh and its option markers with per-vertex RGBA
  * (`ViewColors.colors`): template vertices 0..3 of a segment instance take its
  * start vertex color and 4..7 its end vertex color, as libvgcode's ES segment
  * shader colors by `id_a` / `id_b` (`ShadersES.hpp:101,145`).
@@ -131,7 +127,7 @@ export function applyVertexColors(mesh: THREE.Mesh, colors: Uint8Array) {
       "aColor",
     ) as THREE.InstancedBufferAttribute;
     const color = attribute.array as Uint8Array;
-    for (let n = 0; n < vertices.length; n++) color.set(colors.subarray(3 * vertices[n], 3 * vertices[n] + 3), 3 * n);
+    for (let n = 0; n < vertices.length; n++) color.set(colors.subarray(4 * vertices[n], 4 * vertices[n] + 3), 3 * n);
     attribute.needsUpdate = true;
   }
 }

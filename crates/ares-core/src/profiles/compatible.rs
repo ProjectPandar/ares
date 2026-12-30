@@ -74,6 +74,46 @@ pub fn filter_compatible_presets(
     filter_with_catalog(&catalog, printer, process)
 }
 
+/// Compatibility of one named preset with the active printer/process
+/// (`Preset.cpp:771-851`), used by SavePresetDialog's overwrite and alias rules.
+pub(in crate::profiles) fn preset_compatible(
+    catalog: &Catalog,
+    kind: ProfileKind,
+    name: &str,
+    printer: Option<&str>,
+    process: Option<&str>,
+) -> bool {
+    let Some(printer_name) = printer else {
+        return true;
+    };
+    let Ok(printer_position) =
+        selectable_without_missing_parent(catalog, ProfileKind::Machine, printer_name)
+    else {
+        return true;
+    };
+    let Ok(active_printer) = active_printer(catalog, printer_position) else {
+        return true;
+    };
+    let Ok(position) = selectable_without_missing_parent(catalog, kind, name) else {
+        return true;
+    };
+    let Ok(candidate) = Candidate::load(catalog, position) else {
+        return true;
+    };
+    let excluded = library_exclusions(catalog);
+    let mut diagnostics = Vec::new();
+    if !compatible_with_printer(&candidate, &active_printer, &excluded, &mut diagnostics) {
+        return false;
+    }
+    if kind == ProfileKind::Filament
+        && let Some(process_name) = process
+        && let Ok(active_print) = active_print(catalog, process_name)
+    {
+        return compatible_with_print(&candidate, Some(&active_print), &mut diagnostics);
+    }
+    true
+}
+
 pub(super) fn filter_with_catalog(
     catalog: &Catalog,
     printer: &str,

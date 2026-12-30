@@ -4,6 +4,7 @@
 import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { normalize } from "./orcaGcode";
@@ -52,11 +53,8 @@ async function setFields(page: Page, fields: Field[]) {
 
 /** The saved project's object metadata by object name, as Save writes each object's ModelConfig keys. */
 async function savedKeys(page: Page, info: TestInfo, file: string) {
-  await page.getByRole("button", { name: "File", exact: true }).click();
-  const pending = page.waitForEvent("download");
-  await page.getByRole("menuitem", { name: "Save Project", exact: true }).click();
   const path = info.outputPath(`${file}.3mf`);
-  await (await pending).saveAs(path);
+  await downloadProjectFile(page, path);
   const xml = strFromU8(unzipSync(readFileSync(path))[MODEL_SETTINGS]);
   return page.evaluate((text) => {
     const config = new DOMParser().parseFromString(text, "application/xml");

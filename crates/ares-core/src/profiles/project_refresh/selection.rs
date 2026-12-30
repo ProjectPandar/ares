@@ -84,11 +84,66 @@ impl OpenedSelection {
         project: &mut Project,
         overrides: &ConfigOverrides,
     ) -> Result<(), SliceError> {
-        project.apply_project_preset_selection(
-            self.raw.clone(),
-            self.selection.clone(),
-            overrides,
-            self.retained_thumbnails,
-        )
+        let mut selection = self.selection.clone();
+        for edit in overrides.preset_edits() {
+            let spec = super::super::project_selection::preset_editor::spec(match edit.kind {
+                crate::ProfileKind::Process => "process",
+                crate::ProfileKind::Machine => "machine",
+                crate::ProfileKind::Filament => "filament",
+            })?;
+            match edit.kind {
+                crate::ProfileKind::Process if selection.process.selected.name == edit.name => {
+                    selection.process.edited.config =
+                        edit_config(&spec, &selection.process.selected.config, edit)?;
+                }
+                crate::ProfileKind::Machine if selection.printer.selected.name == edit.name => {
+                    selection.printer.edited.config =
+                        edit_config(&spec, &selection.printer.selected.config, edit)?;
+                }
+                crate::ProfileKind::Filament => {
+                    apply_filament_edit(&mut selection.filaments, &spec, edit)?;
+                }
+                _ => {}
+            }
+        }
+        if let Some(first) = selection.filaments.first() {
+            selection.filament = first.clone();
+        }
+        let mut raw = self.raw.clone();
+        super::super::full_fff_config::full_fff_config(
+            &mut raw,
+            &selection.process,
+            &selection.printer,
+            &selection.filaments,
+        )?;
+        project.apply_project_preset_selection(raw, selection, overrides, self.retained_thumbnails)
     }
+}
+
+fn edit_config(
+    spec: &super::super::project_selection::preset_editor::Spec,
+    selected: &super::super::project_selection::PresetConfig,
+    edit: &crate::PresetEdit,
+) -> Result<super::super::project_selection::PresetConfig, SliceError> {
+    let (config, _) = super::super::project_selection::preset_editor::draft(
+        spec,
+        selected,
+        &edit.overrides,
+        None,
+    )?;
+    Ok(config)
+}
+
+fn apply_filament_edit(
+    filaments: &mut [super::super::PresetCollectionState],
+    spec: &super::super::project_selection::preset_editor::Spec,
+    edit: &crate::PresetEdit,
+) -> Result<(), SliceError> {
+    for state in filaments {
+        if state.selected.name != edit.name {
+            continue;
+        }
+        state.edited.config = edit_config(spec, &state.selected.config, edit)?;
+    }
+    Ok(())
 }

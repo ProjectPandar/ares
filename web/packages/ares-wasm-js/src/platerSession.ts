@@ -1,6 +1,8 @@
-import { PlaterNozzleCountMethods } from "./platerNozzleCount.js";
+import { PlaterPrimitiveMethods } from "./platerPrimitiveMethods.js";
 import type { CutArgs, CutEdit } from "./protocol.js";
+import type { FixModelResult, ObjectInfoResult, ObjectInfoSelection, PlaterFixModelEdit } from "./fixModelProtocol.js";
 import type { FilamentSlotEdit } from "./filamentSlots.js";
+import type { ProjectRuleFacts, RuleFilamentSlotFacts, RuleSceneFacts } from "./configRules.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { PurgeMode, PurgeModeOperation, PurgeModeState } from "./purgeMode.js";
@@ -34,7 +36,7 @@ import * as worker from "./workerClient.js";
  * `instances`; coordinates are world (plater scene) millimetres. Each edit resolves to the
  * new layout. Create with `AresSlicer.createPlaterSession`; `free` it when replaced.
  */
-export class PlaterSession extends PlaterNozzleCountMethods {
+export class PlaterSession extends PlaterPrimitiveMethods {
   /** @internal */
   public constructor(...args: ConstructorParameters<typeof PlaterSessionHandle>) {
     super(...args);
@@ -46,9 +48,38 @@ export class PlaterSession extends PlaterNozzleCountMethods {
     return (await this.request(request)) as ParsedPresetBundle;
   }
 
+  /** `LayerRangeEditor::get_value`: parses one height range bound field, rejecting invalid text. */
+  async parseLayerRangeBound(text: string): Promise<number> {
+    return (await this.request({ kind: "parseLayerRangeBound", text })) as number;
+  }
+
   /** The edited project as `loadScene` returns it, with every plate's `origin`. */
   async scene(): Promise<Scene> {
     return (await this.request({ kind: "platerScene", sessionId: this.sessionId })) as Scene;
+  }
+
+  /** Object/instance selection Fix Model (`GUI_ObjectList.cpp:6439-6444`). */
+  fixModel(objects: readonly number[], keepPainting = false): Promise<FixModelResult> {
+    return this.#fixModel({ mode: "objects", objects, keepPainting });
+  }
+  /** Part selection Fix Model on the chosen volumes of one object (0-based indices). */
+  fixModelVolumes(object: number, volumes: readonly number[], keepPainting = false): Promise<FixModelResult> {
+    return this.#fixModel({ mode: "volumes", object, volumes, keepPainting });
+  }
+  /** Plate menu Fix All (current plate) or Fix All Plates. */
+  fixAllModels(allPlates: boolean, keepPainting = false): Promise<FixModelResult> {
+    return this.#fixModel({ mode: "all", allPlates, keepPainting });
+  }
+  #fixModel(edit: PlaterFixModelEdit): Promise<FixModelResult> {
+    return this.request({ kind: "platerFixModel", sessionId: this.sessionId, edit }) as Promise<FixModelResult>;
+  }
+  /** `Plater::show_object_info` for the selected object-list items. */
+  async objectInfo(selection: readonly ObjectInfoSelection[]): Promise<ObjectInfoResult> {
+    return (await this.request({
+      kind: "platerObjectInfo",
+      sessionId: this.sessionId,
+      selection: [...selection],
+    })) as ObjectInfoResult;
   }
 
   /** Auto-orients all or one selected object; pass `currentPlate` for Shift+Q scope. */
@@ -111,6 +142,30 @@ export class PlaterSession extends PlaterNozzleCountMethods {
     return (await this.request({ kind: "platerInvalidValues", sessionId: this.sessionId })) as Record<string, string>;
   }
 
+  /**
+   * Project-derived rule facts: model materials, plater filament selectors and variable layer,
+   * with the selected/edited filament preset facts when presets are selected.
+   */
+  async configRuleProjectFacts(
+    processConfig: Record<string, unknown>,
+    filamentFacts?: readonly RuleFilamentSlotFacts[],
+  ): Promise<ProjectRuleFacts> {
+    return (await this.request({
+      kind: "platerConfigRuleProjectFacts",
+      sessionId: this.sessionId,
+      processConfig: JSON.stringify(processConfig),
+      filamentFacts: filamentFacts ? JSON.stringify(filamentFacts) : "",
+    })) as ProjectRuleFacts;
+  }
+
+  /** Facts the rules read when the scene changes: used filaments, variable layer and slots. */
+  async configRuleSceneFacts(): Promise<RuleSceneFacts> {
+    return (await this.request({
+      kind: "platerConfigRuleSceneFacts",
+      sessionId: this.sessionId,
+    })) as RuleSceneFacts;
+  }
+
   /** Selected-profile settings composed from the session's complete original model. */
   async profileSettings(
     catalog: string | PresetCatalog,
@@ -140,12 +195,12 @@ export class PlaterSession extends PlaterNozzleCountMethods {
    * model and its plates; later objects move up one index.
    */
   deleteObject = (object: number): Promise<PlaterLayout> => this.edit({ op: "deleteObject", object });
-  splitToObjects = (object: number, keepZ = false): Promise<PlaterLayout> =>
-    this.edit({ op: "splitToObjects", object, keepZ });
+  splitToObjects = (object: number, keepZ = false, keepPainting = false): Promise<PlaterLayout> =>
+    this.edit({ op: "splitToObjects", object, keepZ, keepPainting });
   wouldSplitLeaveFloatingParts = async (object: number): Promise<boolean> =>
     (await this.request({ kind: "platerWouldSplitLeaveFloatingParts", sessionId: this.sessionId, object })) as boolean;
-  splitToParts = (object: number, volume: number): Promise<PlaterLayout> =>
-    this.edit({ op: "splitToParts", object, volume });
+  splitToParts = (object: number, volume: number, keepPainting = false): Promise<PlaterLayout> =>
+    this.edit({ op: "splitToParts", object, volume, keepPainting });
   centerObject = (object: number): Promise<PlaterLayout> => this.edit({ op: "centerObject", object });
   centerObjects = (objects: readonly number[]): Promise<PlaterLayout> => this.edit({ op: "centerObjects", objects });
   align = (
@@ -247,6 +302,33 @@ export class PlaterSession extends PlaterNozzleCountMethods {
   addPlate(): Promise<PlaterLayout> {
     return this.edit({ op: "addPlate" });
   }
+  duplicatePlate(): Promise<PlaterLayout> {
+    return this.edit({ op: "duplicatePlate" });
+  }
+  renameObject(object: number, name: string): Promise<PlaterLayout> {
+    return this.edit({ op: "renameObject", object, name });
+  }
+
+  renamePart(object: number, volume: number, name: string): Promise<PlaterLayout> {
+    return this.edit({ op: "renamePart", object, volume, name });
+  }
+
+  renamePlate(plate: number, name: string): Promise<PlaterLayout> {
+    return this.edit({ op: "renamePlate", plate, name });
+  }
+
+  /** Whether the edited config has a template that mentions `plate_name` (`PartPlate.cpp:4372-4382`). */
+  async usesPlateName(): Promise<boolean> {
+    return (await this.request({ kind: "platerUsesPlateName", sessionId: this.sessionId })) as boolean;
+  }
+
+  orderObjects(order: "name" | "filament" | "height" | "size", allPlates: boolean): Promise<PlaterLayout> {
+    return this.edit({ op: "orderObjects", order, allPlates });
+  }
+
+  invalidateCut(object: number): Promise<PlaterLayout> {
+    return this.edit({ op: "invalidateCut", object });
+  }
 
   /**
    * Deletes the plate at 0-based `index` with its instances' assignment; later plates and their
@@ -293,8 +375,12 @@ export class PlaterSession extends PlaterNozzleCountMethods {
     plate?: number,
     overrides: Record<string, string | string[]> = {},
     onStatus?: (status: SlicingStatus) => void,
+    options?: { allowMixTemp?: boolean },
   ): Promise<SliceResult> {
-    return this.request(worker.sliceRequest(this.sessionId, plate, overrides), onStatus) as Promise<SliceResult>;
+    return this.request(
+      worker.sliceRequest(this.sessionId, plate, overrides, options?.allowMixTemp),
+      onStatus,
+    ) as Promise<SliceResult>;
   }
 
   /** Slices `options.plate` like `AresSlicer.sliceWithProfiles` and reports status in order. */
@@ -323,25 +409,32 @@ export class PlaterSession extends PlaterNozzleCountMethods {
     return this.request(request) as Promise<Float64Array<ArrayBuffer>>;
   }
 
-  /** Saves the edited scene with the project's own presets. */
-  async saveProject(overrides: Record<string, string | string[]> = {}): Promise<Uint8Array<ArrayBuffer>> {
-    const request = worker.platerOverridesRequest("platerSaveProject", this.sessionId, overrides);
-    return this.request(request) as Promise<Uint8Array<ArrayBuffer>>;
+  /**
+   * Applies a mesh already simplified by the detached Simplify worker to volume `volume` of object
+   * `object` (scene ids). Clears painting on the object's volumes and returns the applied layout.
+   */
+  async applySimplifiedMesh(
+    object: number,
+    volume: number,
+    vertices: Float32Array,
+    indices: Uint32Array,
+    keepPainting: boolean,
+  ): Promise<{ paintingRemoved: boolean; layout: PlaterLayout }> {
+    const request = {
+      kind: "platerApplySimplifiedMesh",
+      sessionId: this.sessionId,
+      object,
+      volume,
+      vertices: vertices.slice(),
+      indices: indices.slice(),
+      keepPainting,
+    } as const;
+    return (await this.request(request)) as { paintingRemoved: boolean; layout: PlaterLayout };
   }
 
   /** The Flushing volumes dialog's data, composed as the matching save composes the project. */
   async flushingVolumes(route: FlushingVolumesRoute<PresetCatalog>): Promise<FlushingVolumes> {
     return (await this.request(worker.flushingVolumesRequest(this.sessionId, route))) as FlushingVolumes;
-  }
-
-  /** Saves the edited scene with the selected presets and option edits. */
-  async saveProjectWithProfiles(
-    catalog: string | PresetCatalog,
-    selection: ProfileSelection | ProjectPresetSelection,
-    options: ProfileSliceOptions,
-  ): Promise<Uint8Array<ArrayBuffer>> {
-    const request = worker.presetRequest("platerSaveProjectWithProfiles", this.sessionId, catalog, selection, options);
-    return (await this.request(request)) as Uint8Array<ArrayBuffer>;
   }
 
   /**
@@ -363,4 +456,5 @@ export class PlaterSession extends PlaterNozzleCountMethods {
   setFilamentCell(target: FilamentTarget, slot: number, count: number): Promise<PlaterLayout> {
     return this.edit({ op: "setFilamentCell", target, slot, count });
   }
+  /** Opens the Measure tool: clears selections and previously cached volume partitions. */
 }

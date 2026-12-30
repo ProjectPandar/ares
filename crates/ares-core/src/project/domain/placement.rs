@@ -1,11 +1,19 @@
 //! `--center` placement: `Model.cpp:704-722` (`center_instances_around_point`)
 //! and `OrcaSlicer.cpp:4378-4392` (Z ground drop after centering).
 
+mod instance_box;
+
+use instance_box::merge_instance_volume_bounds;
+
 use super::{Point3d, Project, ProjectInstance, ProjectObject, ProjectVolume};
 use crate::plater::transformation::{rotation, with_rotation};
 
 /// `libslic3r.h:52`: the no-op threshold for centering shifts.
 const EPSILON: f64 = 1e-4;
+/// `SINKING_Z_THRESHOLD` (`Model.hpp:1972`, a `float`).
+const SINKING_Z_THRESHOLD: f64 = -0.001_f32 as f64;
+/// `SINKING_MIN_Z_THRESHOLD` (`Model.hpp:1973`).
+const SINKING_MIN_Z_THRESHOLD: f64 = 0.05;
 
 impl Project {
     /// `Model::center_instances_around_point`: shift every instance offset by
@@ -63,6 +71,25 @@ impl Project {
             }
         }
         (min, max)
+    }
+
+    /// `ModelObject::instance_bounding_box` (`Model.cpp:1607-1619`) of one
+    /// instance over the object's model parts.
+    pub(crate) fn instance_bounding_box(
+        &self,
+        object: usize,
+        instance: usize,
+    ) -> ([f64; 3], [f64; 3]) {
+        let transform = self.objects[object].instances[instance].transform();
+        let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
+        for volume in self.objects[object]
+            .volumes
+            .iter()
+            .filter(|volume| volume.volume_type() == super::ProjectVolumeType::ModelPart)
+        {
+            merge_instance_volume_bounds(&mut bbox, transform, volume);
+        }
+        bbox
     }
 
     /// `ModelObject::instance_bounding_box` (`Model.cpp:1607-1619`) merged
@@ -168,10 +195,68 @@ pub(super) fn ground_object(object: &mut super::ProjectObject) {
     }
 }
 
+impl super::Project {
+    /// `ModelObject::ensure_on_bed()` (`Model.cpp:1909-1926`) for one session object.
+    pub(crate) fn ensure_object_on_bed(&mut self, index: usize) {
+        if let Some(object) = self.objects.get_mut(index) {
+            object.ensure_on_bed();
+        }
+    }
+}
+
 impl super::ProjectObject {
-    pub(in crate::project) fn ensure_on_bed(&mut self) {
+    pub(crate) fn ensure_on_bed(&mut self) {
         if self.instances.iter().all(|instance| instance.auto_drop) {
             ground_object(self);
+        }
+    }
+
+    /// `ModelObject::ensure_on_bed(true)` (`Model.cpp:1896-1933`) used by
+    /// `Plater::changed_object` for FFF: keep a floating object when it has
+    /// several model parts, but drop it when its last part is above the bed.
+    pub(in crate::project) fn ensure_on_bed_allow_negative_z(&mut self) {
+        if !self.instances.iter().all(|instance| instance.auto_drop) {
+            return;
+        }
+        let Some(first) = self.instances.first() else {
+            return;
+        };
+        let mut min_z = f64::MAX;
+        let mut max_z = f64::MIN;
+        for volume in self
+            .volumes
+            .iter()
+            .filter(|volume| volume.volume_type() == super::ProjectVolumeType::ModelPart)
+        {
+            let matrix = first.transform.then(volume.transform);
+            for vertex in volume.mesh().vertices() {
+                let z = matrix.transform_point(*vertex).z;
+                min_z = min_z.min(z);
+                max_z = max_z.max(z);
+            }
+        }
+        let parts = self
+            .volumes
+            .iter()
+            .filter(|volume| volume.volume_type() == super::ProjectVolumeType::ModelPart)
+            .count();
+        let z_offset = if parts == 1 {
+            if min_z >= SINKING_Z_THRESHOLD || max_z < 0.0 {
+                -min_z
+            } else {
+                0.0
+            }
+        } else if max_z < SINKING_MIN_Z_THRESHOLD {
+            SINKING_MIN_Z_THRESHOLD - max_z
+        } else {
+            0.0
+        };
+        if z_offset != 0.0 {
+            for instance in self.instances.iter_mut().chain(&mut self.import_instances) {
+                instance.transform = instance
+                    .transform
+                    .pretranslated(Point3d::new(0.0, 0.0, z_offset));
+            }
         }
     }
 }

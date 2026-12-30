@@ -23,6 +23,8 @@ mod clipboard;
 mod clipboard_grid;
 mod clipboard_placement;
 mod clone_sort;
+mod config_rules;
+pub use config_rules::SceneRuleFacts;
 mod coordinates;
 mod current_plate;
 mod custom_gcodes;
@@ -38,14 +40,26 @@ pub(crate) use cut::{CutConnectors, CutOutput, CutPlane};
 mod delete_object;
 mod drop;
 mod edits;
+mod export;
 mod filament;
 mod flush_options;
 pub use filament::FilamentTarget;
 pub(crate) use filament::{FilamentEdits, PaintEdits};
 mod layer_height;
+mod layer_ranges;
 mod paint;
+mod paint_stroke;
+mod volume_config;
 pub use layer_height::LayerHeightProfileEdit;
-pub use paint::{PaintTool, PaintedFacets};
+pub use object_table::{
+    ObjectTableCell, ObjectTableColumnDef, ObjectTableOptionEdit, ObjectTableOutcome,
+    ObjectTablePasteCell, ObjectTablePasteInput, ObjectTablePastePlan, ObjectTableRequest,
+    ObjectTableRow, ObjectTableRowRef, ObjectTableRowType, ObjectTableSideCategory,
+    ObjectTableSideOption, ObjectTableSidePanel, ObjectTableSnapshot, ObjectTableSort,
+    ObjectTableSortColumn, ObjectTableValue, PASTE_MULTI_CELL_WARNING, PASTE_SAME_COLUMN_WARNING,
+};
+pub use paint::{PaintBrushPress, PaintSample, PaintStep, PaintTool, PaintedFacets};
+pub use paint_stroke::closest_facet;
 mod lay_on_face;
 mod printable;
 pub use lay_on_face::{
@@ -69,6 +83,7 @@ mod instances;
 mod min_sphere;
 mod mirror;
 mod object_config;
+mod object_table;
 mod plate_grouping;
 mod plate_list;
 mod plate_lock;
@@ -77,12 +92,20 @@ mod nozzle_stats;
 pub use nozzle_stats::{NozzleCountDialog, NozzleCountPrinter, NozzleCountRow, NozzleCountState};
 mod purge_mode;
 pub use purge_mode::{PurgeModePrinter, PurgeModeState};
+mod geometry;
+pub use geometry::PreparedGeometry;
+mod model_file;
+mod part_file;
 mod plate_sequences;
+mod primitives;
+pub use primitives::{PartType, PrimitiveShape, PrimitiveSizeField, create_primitive_mesh};
 mod save;
 mod scale;
 mod scale_to_fit;
 mod selection;
+pub(crate) use selection::{SINKING_MIN_Z_THRESHOLD, SINKING_Z_THRESHOLD};
 mod session;
+mod simplify;
 mod slice;
 mod slice_tower_fit;
 mod snapshot;
@@ -109,7 +132,13 @@ pub use plate_grouping::{PlateFilamentGrouping, PlateGrouping};
 pub(crate) use plate_list::volume_extruders;
 pub use plate_sequences::{LayerSequence, PlateSequences};
 pub use scale::ScaleEdit;
-pub use session::{PlaterPlate, PlaterSession, TowerMoveNotice};
+pub use selection::SelectionScaleMode;
+pub use session::measure::{AssemblyMode, MeasureMode};
+pub use session::menu_commands::ObjectOrder;
+pub use session::{
+    FixModelFailure, FixModelReport, ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection,
+    PlaterPlate, PlaterSession, TowerMoveNotice,
+};
 pub use slice::{PlaterSlice, slice_plater_plate, slice_plater_with_profiles};
 pub(crate) use slice_tower_fit::{cli_shrink_tower_bounds, fit_slice_wipe_tower};
 pub use snapshot::PlaterSnapshot;
