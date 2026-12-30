@@ -202,6 +202,7 @@ async fn opened_mixed_project_grows_physical_slots_from_the_last_physical_preset
         .lines()
         .find_map(|line| line.strip_prefix("; filament_settings_id = "))
         .expect("filament_settings_id header");
-    assert_eq!(line, EXPECTED.join(";"));
+    let quoted = EXPECTED.map(|name| format!("\"{name}\"")).join(";");
+    assert_eq!(line, quoted);
     assert!(gcode.contains("; layer_height = 0.12\n"));
 }
