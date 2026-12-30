@@ -65,6 +65,12 @@ relevant app change. Its rules:
   client exposes idle notification; when the worker becomes idle the scheduler starts
   the full 200 ms delay again instead of sending at once, so a move followed by a scene
   read is not cut in between);
+- one `validationInputs(state)` list defines both the scheduler signature and the
+  stale-response comparison; future state inputs such as filament/printer drafts belong
+  in that one list;
+- the stored result carries its 0-based `plate`; it is shown and blocks Slice plate
+  only while that plate is current, so switching to another plate makes its own Slice
+  plate available at once without waiting for the new check;
 - an empty plate (no objects, or no instance on the current plate) cancels the timer,
   ignores results, and shows nothing (`Plater.cpp:11284`);
 - the same validation function is chosen as the slice route: project session validation
@@ -72,10 +78,11 @@ relevant app change. Its rules:
   request and overrides as the slice; plain STL without a session uses the STL
   validation path.
 
-The result is stored with an incrementing result id by one helper,
-`liveValidationFromSlice`, used for both a slice result and a slice failure; a successful
-slice with no validation records clears it, and a non-validation slice failure leaves it
-unchanged. `web/app/src/notifications/liveValidation.tsx` publishes `ValidateError`
+The result is stored by one helper, `liveValidationFromSlice`, used for both a slice
+result and a slice failure; a successful slice with no validation records clears it, and
+a non-validation slice failure leaves it unchanged. The stored entry has no id: dismissal
+is keyed by the result object itself (`dismissed.live === live`), so a closed notice is
+shown again after a clean result and a new failure. `web/app/src/notifications/liveValidation.tsx` publishes `ValidateError`
 (single, replace) and `ValidateWarning` (stack by normalized text) with the existing
 `slice-warning` test id, `data-kind="validation"` for warnings, `data-kind="error"` for
 errors, the existing jump links, and close behavior keyed to the result id. A successful

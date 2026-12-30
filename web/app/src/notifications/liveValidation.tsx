@@ -2,7 +2,7 @@ import type { ConfigOptionDef, SlicingWarning, ValidationOutcome } from "@ares-s
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { bedTypeLabel, formatBedFilamentMessage } from "../state/bedFilament";
-import { LiveValidationScheduler, type LiveValidationUpdate } from "../state/liveValidation";
+import { type LiveValidationState, LiveValidationScheduler, type LiveValidationUpdate } from "../state/liveValidation";
 import { openPlateGroupingDialog } from "../state/plateGrouping";
 import { FROM_PROJECT } from "../state/projectPresets";
 import { presetCatalog } from "../state/presetCatalog";
@@ -37,15 +37,24 @@ const validationActive = (state: LiveState): boolean => {
   return true;
 };
 
-const sameInputs = (left: LiveState, right: LiveState): boolean =>
-  left.file === right.file &&
-  left.scene === right.scene &&
-  left.plater === right.plater &&
-  left.currentPlate === right.currentPlate &&
-  left.presetSelection === right.presetSelection &&
-  left.processDraft === right.processDraft &&
-  left.overrides === right.overrides &&
-  left.plateGroupingRevision === right.plateGroupingRevision;
+const validationInputs = (state: LiveState): readonly unknown[] => [
+  state.file,
+  state.scene,
+  state.plater,
+  state.currentPlate,
+  state.presetSelection,
+  state.processDraft,
+  state.overrides,
+  state.plateGroupingRevision,
+];
+
+const sameInputs = (left: LiveState, right: LiveState): boolean => {
+  const leftInputs = validationInputs(left);
+  const rightInputs = validationInputs(right);
+  return (
+    leftInputs.length === rightInputs.length && leftInputs.every((value, index) => Object.is(value, rightInputs[index]))
+  );
+};
 
 async function validateState(state: LiveState): Promise<ValidationOutcome> {
   const file = state.file!;
@@ -96,26 +105,17 @@ function updateFromState(state: LiveState): ValidationUpdate {
   }
   return {
     active: true,
-    signature: [
-      state.file,
-      state.scene,
-      state.plater,
-      state.currentPlate,
-      state.presetSelection,
-      state.processDraft,
-      state.overrides,
-      state.plateGroupingRevision,
-    ],
+    signature: validationInputs(state),
     run: () => validateState(state),
     onResult: (result) =>
-      useApp.setState(({ liveValidation }) => ({
+      useApp.setState({
         liveValidation:
           result.error ||
           result.warnings.length > 0 ||
           (result.placement !== undefined && Object.keys(result.placement).length > 0)
-            ? { id: (liveValidation?.id ?? 0) + 1, result }
+            ? { plate: state.currentPlate, result }
             : undefined,
-      })),
+      }),
   };
 }
 
@@ -163,13 +163,14 @@ function formattedMessage(
 export function useLiveValidationNotices() {
   useLiveValidationRunner();
   const router = useRouter();
-  const live = useApp((state) => state.liveValidation);
+  const liveEntry = useApp((state) => state.liveValidation);
   const presetSelection = useApp((state) => state.presetSelection);
   const scene = useApp((state) => state.scene);
   const bedDef = useApp((state) => state.configDefs.get("curr_bed_type"));
   const currentPlate = useApp((state) => state.currentPlate);
-  const [dismissed, setDismissed] = useState<{ id?: number; keys: Set<string> }>({
-    id: undefined,
+  const live = liveEntry && liveEntry.plate === currentPlate ? liveEntry : undefined;
+  const [dismissed, setDismissed] = useState<{ live?: LiveValidationState; keys: Set<string> }>({
+    live: undefined,
     keys: new Set(),
   });
 
@@ -177,8 +178,8 @@ export function useLiveValidationNotices() {
     const inputs: NotificationInput[] = [];
     if (live) {
       const names = presetSelection ? presetSelection.filaments : filamentNames(scene?.settings ?? null);
-      const hidden = dismissed.id === live.id ? dismissed.keys : new Set<string>();
-      const dismiss = (key: string) => setDismissed({ id: live.id, keys: new Set([...hidden, key]) });
+      const hidden = dismissed.live === live ? dismissed.keys : new Set<string>();
+      const dismiss = (key: string) => setDismissed({ live, keys: new Set([...hidden, key]) });
       const linkFor = (target: ValidationWarningRecord["target"], kind: "error" | "validation") => {
         const label = target ? warningLinkText(target) : null;
         if (!target || !label) return undefined;

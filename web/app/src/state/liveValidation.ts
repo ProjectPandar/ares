@@ -177,11 +177,21 @@ export function liveValidationHasError(result: ValidationOutcome | undefined): b
   return Boolean(result?.error || placement?.objectClashed || placement?.leftExtruder || placement?.rightExtruder);
 }
 
+export interface LiveValidationState {
+  plate: number;
+  result: ValidationOutcome;
+}
+
 /** Builds the stored live-validation state from a slice result or failure. */
-export function liveValidationFromSlice(
-  previous: { id: number } | undefined,
-  { warnings, failure }: { warnings: readonly SlicingWarning[]; failure?: LiveValidationFailure },
-): { id: number; result: ValidationOutcome } | undefined {
+export function liveValidationFromSlice({
+  plate,
+  warnings,
+  failure,
+}: {
+  plate: number;
+  warnings: readonly SlicingWarning[];
+  failure?: LiveValidationFailure;
+}): LiveValidationState | undefined {
   const validationWarnings = warnings.filter(
     (warning): warning is Extract<SlicingWarning, { kind: "validation" }> => warning.kind === "validation",
   );
@@ -197,7 +207,7 @@ export function liveValidationFromSlice(
   if (!error && validationWarnings.length === 0 && (!placement || Object.keys(placement).length === 0))
     return undefined;
   return {
-    id: (previous?.id ?? 0) + 1,
+    plate,
     result: {
       warnings: validationWarnings,
       ...(error === undefined ? {} : { error }),

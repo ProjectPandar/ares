@@ -150,8 +150,17 @@ function HelpMenu({ onShortcuts, onAbout }: { onShortcuts: () => void; onAbout: 
  * sliced plate.
  */
 export function TabBar({ onPrint }: { onPrint: () => void }) {
-  const { engine, scene, slice, presetSelection, plateSlices, cloud, printerSelectionPending, liveValidation } =
-    useApp();
+  const {
+    engine,
+    scene,
+    slice,
+    presetSelection,
+    plateSlices,
+    cloud,
+    printerSelectionPending,
+    liveValidation,
+    currentPlate,
+  } = useApp();
   const slicing = slice.status === "slicing";
   const blocker = scene && presetSelection ? presetSliceBlocker(presetSelection, scene) : null;
   const multiPlate = (scene?.plates.length ?? 0) > 1;
@@ -162,7 +171,8 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
     void navigate({ to: "/preview" });
   };
   const sliceDisabled = !scene || slicing || printerSelectionPending || engine !== "ready" || blocker !== null;
-  const slicePlateDisabled = sliceDisabled || liveValidationHasError(liveValidation?.result);
+  const slicePlateDisabled =
+    sliceDisabled || (liveValidation?.plate === currentPlate && liveValidationHasError(liveValidation.result));
   const outputActions: [ToolbarAction, ...ToolbarAction[]] = [
     {
       label: "Export G-code file",

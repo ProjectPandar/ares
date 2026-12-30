@@ -252,7 +252,7 @@ export function selectObject(id: number | null) {
 /** Slices the current plate ("Slice plate", BackgroundSlicingProcess::start in the worker). */
 export async function slicePlate() {
   const { currentPlate, liveValidation } = useApp.getState();
-  if (liveValidationHasError(liveValidation?.result)) return;
+  if (liveValidation?.plate === currentPlate && liveValidationHasError(liveValidation.result)) return;
   await slicePlates([currentPlate]);
 }
 
@@ -340,9 +340,9 @@ async function slicePlates(indices: number[]) {
         return;
       }
       setSliceResult(result, performance.now() - startedAt);
-      useApp.setState(({ plateSlices, slice: done, liveValidation }) => ({
+      useApp.setState(({ plateSlices, slice: done }) => ({
         plateSlices: { ...plateSlices, [index]: done as SlicedPlate },
-        liveValidation: liveValidationFromSlice(liveValidation, { warnings: result.warnings }),
+        liveValidation: liveValidationFromSlice({ plate: index, warnings: result.warnings }),
       }));
     } catch (error) {
       if (useApp.getState().file === file) {
@@ -358,8 +358,9 @@ async function slicePlates(indices: number[]) {
           ...(failure?.target === undefined ? {} : { target: failure.target }),
           ...(failure?.validation ? { validation: true } : {}),
         };
-        useApp.setState(({ plateErrors, liveValidation }) => {
-          const next = liveValidationFromSlice(liveValidation, {
+        useApp.setState(({ plateErrors }) => {
+          const next = liveValidationFromSlice({
+            plate: index,
             warnings: failure?.warnings ?? [],
             ...(failure === undefined ? {} : { failure }),
           });

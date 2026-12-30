@@ -20,7 +20,6 @@ import type {
   SelectablePrinter,
   SlicingStatus,
   SlicingWarning,
-  ValidationOutcome,
   WarningTarget,
   StlFile,
   StlImportOptions,
@@ -31,6 +30,7 @@ import type { FilamentSelection } from "./filamentAssignment";
 import { create } from "zustand";
 import type { FilamentInfo } from "../sidebar/filamentGroups";
 import type { GroupingInput } from "./plateGrouping";
+import type { LiveValidationState } from "./liveValidation";
 import { type CloudSession, storedConfig } from "./persistence";
 import type { PrinterPanel } from "./printerPanel";
 import type { TypedSettings } from "./typedSettings";
@@ -174,7 +174,7 @@ export interface AppState {
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
   /** Latest live `Print::validate` result (`Plater.cpp:11525-11560`). */
-  liveValidation?: { id: number; result: ValidationOutcome };
+  liveValidation?: LiveValidationState;
   /** The Filament grouping dialog opened from a placement notice's regroup link. */
   plateGroupingDialog: GroupingInput | null;
   filamentSelection: FilamentSelection[];
