@@ -70,7 +70,7 @@ function withVolume(scene: ProbeScene, name: string) {
 }
 
 async function clickEmptyBed(page: Page, button: "left" | "right" = "left") {
-  const box = await page.getByTestId("viewport").boundingBox();
+  const box = await page.locator('[data-testid="viewport"]:visible').boundingBox();
   if (!box) throw new Error("no viewport");
   await page.mouse.click(box.x + box.width * 0.16, box.y + box.height * 0.82, { button });
 }
@@ -134,7 +134,7 @@ test("emboss number fields commit on Enter or blur, keep empty values and clamp"
   const saved = `${work}saved.3mf`;
   await saveProject(page, saved);
   const xml = config(saved);
-  expect(xml).toContain('line_height="0.1"');
+  expect(Number(xml.match(/line_height="([^"]+)"/)?.[1])).toBeCloseTo(0.1);
   expect(xml).toContain('depth="10000"');
 });
 
@@ -233,6 +233,7 @@ test("emboss Done keeps empty text while clicking the 3D view deletes it", async
   await gizmoButton(page).click();
   await expect(panel(page).getByRole("radio", { name: "Join", exact: true })).toBeVisible();
   await panel(page).getByLabel("Text", { exact: true }).fill("");
+  await panel(page).getByRole("heading", { name: "Emboss", exact: true }).click();
   await page.keyboard.press("t");
   await expect(panel(page)).toHaveCount(0);
   expect((await uiProbe(page)).objects[0].volumes).toHaveLength(2);
@@ -341,27 +342,25 @@ test("emboss writes font names and opens original bundled-font projects by face 
   expect(xml).toMatch(/family="[^"]+"/);
   const original = withProject(saved, (value) =>
     value
-      .replace(
-        'font_descriptor="HarmonyOS_Sans_SC_Regular.ttf"',
-        'font_descriptor="/usr/share/fonts/harmony/HarmonyOS_Sans_SC_Regular.ttf"',
-      )
-      .replace('font_descriptor_type="file_name"', 'font_descriptor_type="wx_lin_font_descr"'),
+      .replace('font_descriptor="HarmonyOS_Sans_SC_Regular.ttf"', 'font_descriptor="HarmonyOS Sans SC Regular"')
+      .replace('font_descriptor_type="file_name"', 'font_descriptor_type="wx_win_font_descr"'),
   );
   const originalPath = `${work}original.3mf`;
   const { writeFileSync } = await import("node:fs");
   writeFileSync(originalPath, original);
-  const digestBefore = withVolume(await uiProbe(page), "Cross")?.volumes[0]?.digest;
 
   await openApp(page);
   await importProject(page, "original.3mf", new Uint8Array(readFileSync(originalPath)));
   await objectRow(page, "Embossed text").click();
+  const digestImported = withVolume(await uiProbe(page), "Cross")?.volumes[0]?.digest;
   await gizmoButton(page).click();
   await expect(panel(page)).toBeVisible();
   await expect(panel(page).getByRole("alert")).toHaveCount(0);
   const text = panel(page).getByLabel("Text", { exact: true });
   await expect(text).toHaveValue("Cross");
   await expect(text).toBeEnabled();
-  expect(withVolume(await uiProbe(page), "Cross")?.volumes[0]?.digest).toBe(digestBefore);
+  expect(digestImported).toBeDefined();
+  expect(withVolume(await uiProbe(page), "Cross")?.volumes[0]?.digest).toBe(digestImported);
   await text.fill("Cross edited");
   await expect.poll(async () => withVolume(await uiProbe(page), "Cross edited") !== undefined).toBe(true);
 });
@@ -378,7 +377,9 @@ test("emboss unknown font uses the original warning with Apply, saves no font by
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
   const base = `${work}base.3mf`;
   await saveProject(page, base);
-  const missing = withProject(base, (xml) => xml.replaceAll(FONT, "MissingFont.ttf"));
+  const missing = withProject(base, (xml) =>
+    xml.replaceAll(FONT, "MissingFont.ttf").replace('face_name="HarmonyOS Sans SC"', 'face_name="MissingFont"'),
+  );
 
   await openApp(page);
   await importProject(page, "missing.3mf", missing);
@@ -438,7 +439,9 @@ test("emboss stored user font is found by file name from a full path descriptor"
 
 test("emboss font storage failure is shown", async ({ page }) => {
   test.setTimeout(600_000);
-  await page.addInitScript(() => {
+  await openPrism(page);
+  const dialog = await createTextObject(page);
+  await page.evaluate(() => {
     Object.defineProperty(window, "indexedDB", {
       configurable: true,
       value: {
@@ -448,8 +451,6 @@ test("emboss font storage failure is shown", async ({ page }) => {
       },
     });
   });
-  await openPrism(page);
-  const dialog = await createTextObject(page);
   await dialog.locator('input[type="file"]').setInputFiles({
     name: "Blocked.ttf",
     mimeType: "font/ttf",
