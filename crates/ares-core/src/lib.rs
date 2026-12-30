@@ -235,10 +235,10 @@ pub use profiles::{
     preset_transfer, printer_create_choices, printer_create_filament_failed_message,
     printer_create_missing_filament_message, printer_create_missing_process_message,
     printer_create_name_exists, printer_create_options, printer_create_plan,
-    printer_create_process_failed_message, printer_page2_choices, printer_page2_presets,
-    process_config, process_dirty_options, process_save_as, process_save_as_with_options,
-    project_preset_prompt, remembered_preset_action, remove_special_key, save_needs_name_dialog,
-    unsaved_header, update_custom_filaments,
+    printer_create_process_failed_message, printer_page2_choices, printer_page2_choices_installed,
+    printer_page2_presets, process_config, process_dirty_options, process_save_as,
+    process_save_as_with_options, project_preset_prompt, remembered_preset_action,
+    remove_special_key, save_needs_name_dialog, unsaved_header, update_custom_filaments,
 };
 pub use profiles::{LoadedPresetSources, PresetVendorMiss, ProjectPresetLookup};
 pub use profiles::{NativeRefreshFile, NativeRefreshPresets, slice_with_load_settings_and_refresh};
