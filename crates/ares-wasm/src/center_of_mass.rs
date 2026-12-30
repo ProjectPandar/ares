@@ -49,33 +49,47 @@ fn push_sum(sums: &mut Vec<f64>, sum: &ObjectMassSum) {
     sums.extend_from_slice(&sum.cross);
 }
 
-impl CenterOfMassBuffers {
-    pub(crate) fn from_result(result: &ares_core::GCodeProcessorResult) -> Self {
-        let mut plate = result.plate_mass.clone();
-        let mut objects = result.object_masses.clone();
-        let mut bodies = result.body_masses.clone();
-        let mut supports = result.support_masses.clone();
-        if let Some(transform) = result.belt_view_transform {
-            plate.transform(transform);
-            for mass in objects.iter_mut().chain(&mut bodies).chain(&mut supports) {
-                mass.transform(transform);
-            }
+fn push_drawn_masses(
+    buffers: &mut CenterOfMassBuffers,
+    kind: u32,
+    masses: &[ares_core::gcode_processor::ObjectMass],
+    transform: Option<ares_core::Transform3d>,
+) {
+    for mass in masses {
+        if mass.total().mass > 0.0 {
+            push_one_mass(buffers, kind, mass, transform);
         }
-        let mut buffers = Self::default();
-        push_mass(&mut buffers, 0, &plate);
-        for mass in &objects {
-            push_mass(&mut buffers, 1, mass);
-        }
-        for mass in &supports {
-            push_mass(&mut buffers, 2, mass);
-        }
-        for mass in &bodies {
-            push_mass(&mut buffers, 3, mass);
-        }
-        buffers
     }
 }
 
+fn push_one_mass(
+    buffers: &mut CenterOfMassBuffers,
+    kind: u32,
+    mass: &ares_core::gcode_processor::ObjectMass,
+    transform: Option<ares_core::Transform3d>,
+) {
+    if let Some(transform) = transform {
+        let mut transformed = mass.clone();
+        transformed.transform(transform);
+        push_mass(buffers, kind, &transformed);
+    } else {
+        push_mass(buffers, kind, mass);
+    }
+}
+
+impl CenterOfMassBuffers {
+    pub(crate) fn from_result(result: &ares_core::GCodeProcessorResult) -> Self {
+        let mut buffers = Self::default();
+        let transform = result.belt_view_transform;
+        push_one_mass(&mut buffers, 0, &result.plate_mass, transform);
+        for mass in &result.object_masses {
+            push_one_mass(&mut buffers, 1, mass, transform);
+        }
+        push_drawn_masses(&mut buffers, 2, &result.support_masses, transform);
+        push_drawn_masses(&mut buffers, 3, &result.body_masses, transform);
+        buffers
+    }
+}
 #[wasm_bindgen]
 impl CenterOfMassBuffers {
     /// Number of mass records (plate, objects, bodies, supports).
