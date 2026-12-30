@@ -22,7 +22,7 @@ pub(super) fn map_error(
         plain_sliced,
         multi_sliced,
         unsliced_export,
-    ): (&Path, &Path, ErrorFlags),
+    ): MapErrorContext<'_>,
     downward_failure: &mut Option<CliFailure>,
     (upward_report, downward_report): (&mut Vec<String>, &mut Vec<String>),
 ) -> CliFailure {
