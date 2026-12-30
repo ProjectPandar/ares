@@ -113,6 +113,8 @@ test("Export toolpaths as OBJ is disabled until preview toolpaths exist, then do
   });
   await exportFailure.click();
   await expect(page.getByTestId("status")).toHaveText("Export failed: download blocked");
+  await page.keyboard.press("ControlOrMeta+r");
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
 
   writeFileSync(
     `${artifacts}result.json`,

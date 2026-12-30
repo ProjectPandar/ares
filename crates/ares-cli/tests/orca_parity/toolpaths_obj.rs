@@ -1,7 +1,7 @@
 //! `GCodeViewer::export_toolpaths_to_obj` (`GCodeViewer.cpp:2794-3110`) bytes
 //! against the source-cut native probe over real G-code fixtures.
 
-use std::{fs, path::PathBuf, process::Command};
+use std::{fs, process::Command};
 
 use ares_core::{ProjectSettings, gcode_processor};
 use ares_vgcode::{
@@ -55,8 +55,7 @@ const CASES: &[(&str, &str, &str)] = &[
 
 #[test]
 fn toolpaths_obj_bytes_match_native_probe() {
-    let Some(probe) = std::env::var_os("ARES_ORCA_TOOLPATHS_OBJ_BIN").map(PathBuf::from) else {
-        eprintln!("SKIPPED: ARES_ORCA_TOOLPATHS_OBJ_BIN is unset; toolpath OBJ probe not executed");
+    let Some(probe) = crate::native_environment::binary("ARES_ORCA_TOOLPATHS_OBJ_BIN") else {
         return;
     };
     let repo = crate::runner::repo_root();
