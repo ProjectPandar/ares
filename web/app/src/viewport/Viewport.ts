@@ -1,4 +1,11 @@
-import type { CoordinateType, PlatePictures, Scene, Toolpaths } from "@ares-slicer/wasm";
+import type {
+  CoordinateType,
+  PlatePictures,
+  Scene,
+  SelectionGeometry,
+  SelectionTransformOperation,
+  Toolpaths,
+} from "@ares-slicer/wasm";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
@@ -12,7 +19,10 @@ import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
 import { attachInstanceDrag, instanceDragHit, type DragPreview, type EditHandlers } from "./instanceDrag";
+import type { SelectionDragData, SelectionKey } from "./selectionDrag";
+import { flatSelectionKeys, type SelectionTransformState } from "../state/selectionTransform";
 import { CenterOfMassOverlay, type CenterOfMassView } from "./centerOfMass";
+import { deselectAll } from "../state/selection";
 import { selectByRectangle } from "../state/selectionRectangle";
 import { SelectionRectangleTool } from "./selectionRectangleTool";
 import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTexture";
@@ -50,7 +60,9 @@ export class Viewport {
   readonly #resize: ResizeObserver;
   readonly #models = new THREE.Group();
   readonly #wireframe = new THREE.Group();
-  readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
+  readonly #wireframeMaterial = new THREE.LineBasicMaterial({
+    color: 0xffffff,
+  });
   #bed = new THREE.Group();
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
@@ -77,6 +89,9 @@ export class Viewport {
   #size: [number, number] = [0, 0];
   readonly #selection = new SelectionState(this.#models);
   #selectionTargets: readonly FilamentSelection[] = [];
+  #selectionTransform: SelectionTransformState | null = null;
+  #selectionGeometry: SelectionGeometry | null = null;
+  #selectionGeometryRequest = 0;
   readonly #layerHeight = new LayerHeightMaterial();
   readonly #layerRangeHints: LayerRangeHints;
   readonly #flatten: FlattenPlanes;
@@ -125,7 +140,11 @@ export class Viewport {
     this.#controls = new OrbitControls(this.#camera);
     this.#controls.enableDamping = false;
     // Mouse/wheel navigation is GLCanvas3D's in cameraNavigation.ts; OrbitControls stays for touch.
-    this.#controls.mouseButtons = { LEFT: undefined, MIDDLE: undefined, RIGHT: undefined };
+    this.#controls.mouseButtons = {
+      LEFT: undefined,
+      MIDDLE: undefined,
+      RIGHT: undefined,
+    };
     this.#controls.addEventListener("change", () => this.#placeGizmo());
     this.#controls.addEventListener("start", () => this.onOrbit?.());
     this.#camera.position.set(0, -500, 500);
@@ -170,6 +189,7 @@ export class Viewport {
         },
         blocked: (event) => this.#centerOfMass.detailsContains(event.clientX, event.clientY),
         finalize: (hits, options) => selectByRectangle(hits, options),
+        escape: () => deselectAll(),
       },
     );
     this.setColors(colors);
@@ -227,7 +247,9 @@ export class Viewport {
             useColorBrush.setState({ radius: Math.round(radius * 100) / 100 });
           } else if (brush.tool === "fill" && brush.edgeDetection) {
             event.preventDefault();
-            useColorBrush.setState({ smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)) });
+            useColorBrush.setState({
+              smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)),
+            });
           } else if (brush.tool === "heightRange") {
             event.preventDefault();
             const height = Math.min(8, Math.max(0.1, brush.height + step * 0.2));
@@ -238,10 +260,14 @@ export class Viewport {
           if (brush.tool === "circle" || brush.tool === "sphere") {
             event.preventDefault();
             const radius = Math.min(8, Math.max(0.4, brush.radius + step * 0.2));
-            useSupportBrush.setState({ radius: Math.round(radius * 100) / 100 });
+            useSupportBrush.setState({
+              radius: Math.round(radius * 100) / 100,
+            });
           } else if (brush.tool === "fill") {
             event.preventDefault();
-            useSupportBrush.setState({ smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)) });
+            useSupportBrush.setState({
+              smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)),
+            });
           }
         } else if (this.painted.active === "seam") {
           event.preventDefault();
@@ -255,7 +281,9 @@ export class Viewport {
             useFuzzyBrush.setState({ radius: Math.round(radius * 100) / 100 });
           } else if (brush.tool === "fill") {
             event.preventDefault();
-            useFuzzyBrush.setState({ smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)) });
+            useFuzzyBrush.setState({
+              smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)),
+            });
           }
         }
       },
@@ -308,6 +336,7 @@ export class Viewport {
           this.onCenterOfMassDrag?.({ kind: "end", committed });
         },
         blocked: (event) => this.#centerOfMass.detailsContains(event.clientX, event.clientY),
+        selection: () => this.#selectionDragData(),
       },
       () => this.#edit,
       signal,
@@ -556,11 +585,95 @@ export class Viewport {
   setMeasureOverlay(root: THREE.Object3D | null) {
     this.#measure.setOverlay(root);
   }
-  /** The open gizmo on the selected object's first instance, while instances can be edited. */
+  /** The open gizmo on the selected object's first instance, or on a whole selection. */
   #placeGizmo() {
-    const group = this.#edit && this.#models.visible ? this.#selection.group() : undefined;
+    const visible = this.#edit && this.#models.visible;
+    if (this.#selectionTransform) {
+      const geometry = visible ? this.#selectionGizmoGeometry() : null;
+      if (geometry) this.#gizmos.placeSelection(geometry, this.#scaleAxisEnabled());
+      else this.#gizmos.place(null);
+      this.render();
+      return;
+    }
+    const group = visible ? this.#selection.group() : undefined;
     this.#gizmos.place(group ?? null);
     this.render();
+  }
+  #scaleAxisEnabled() {
+    return this.#selectionTransform?.mode === "volume" && this.#selectionTransform.keys.length === 1;
+  }
+  #selectionMeshes() {
+    const keys = new Set(this.#selectionTransform?.keys.map((key) => key.join(":")));
+    const meshes: THREE.Mesh[] = [];
+    for (const group of this.#models.children) {
+      const ref = group.userData.ref as { object?: number; instance?: number } | undefined;
+      if (ref?.object === undefined || ref.instance === undefined) continue;
+      for (const child of group.children) {
+        if (!(child instanceof THREE.Mesh)) continue;
+        const volume = child.userData.volumeIndex as number | undefined;
+        if (volume !== undefined && keys.has(`${ref.object}:${volume}:${ref.instance}`)) meshes.push(child);
+      }
+    }
+    return meshes;
+  }
+  #selectionGizmoGeometry(): SelectionGeometry | null {
+    const base = this.#selectionGeometry;
+    if (!base) return null;
+    if (this.#gizmos.mode === "rotate") return base;
+    const box = new THREE.Box3();
+    const meshes = this.#selectionMeshes();
+    if (meshes.length === 0) return base;
+    for (const mesh of meshes) {
+      mesh.updateWorldMatrix(true, false);
+      box.expandByObject(mesh, true);
+    }
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    return {
+      center: [center.x, center.y, center.z],
+      size: [size.x, size.y, size.z],
+      sphereCenter: base.sphereCenter,
+      sphereRadius: base.sphereRadius,
+    };
+  }
+  #refreshSelectionGizmo() {
+    const selection = this.#edit?.selection?.state() ?? null;
+    const request = ++this.#selectionGeometryRequest;
+    if (!selection) {
+      this.#selectionTransform = null;
+      this.#selectionGeometry = null;
+      this.#selection.refresh(this.#gizmos, this.#edit);
+      this.#placeGizmo();
+      return;
+    }
+    this.#selectionTransform = selection;
+    this.#selectionGeometry = null;
+    this.#gizmos.refresh(undefined, undefined, undefined, this.#selection.coordinates);
+    this.#placeGizmo();
+    void this.#edit!.selection!.geometry(flatSelectionKeys(selection.keys))
+      .then((geometry) => {
+        if (request !== this.#selectionGeometryRequest) return;
+        this.#selectionGeometry = geometry;
+        this.#placeGizmo();
+      })
+      .catch(() => undefined);
+  }
+  #selectionDragData(): SelectionDragData | null {
+    const selection = this.#edit?.selection;
+    const state = this.#selectionTransform;
+    const geometry = this.#selectionGeometry;
+    if (!selection || !state || !geometry) return null;
+    const { scene } = useApp.getState();
+    const keys: readonly SelectionKey[] = state.keys;
+    return {
+      mode: state.mode,
+      keys,
+      geometry,
+      allGroups: this.#models.children,
+      autoDrop: (object, instance) => scene?.objects[object]?.instances[instance]?.auto_drop ?? true,
+      transform: (operation: SelectionTransformOperation) =>
+        selection.transform(state.mode, flatSelectionKeys(keys), operation),
+    };
   }
   setFlattenPlanes(
     planes: readonly import("@ares-slicer/wasm").LayOnFacePlane[],
@@ -587,8 +700,7 @@ export class Viewport {
             ? "fuzzy"
             : "color",
     );
-    this.#selection.refresh(this.#gizmos, this.#edit);
-    this.#placeGizmo();
+    this.#refreshSelectionGizmo();
     this.#syncCenterOfMass();
   }
   setSelected(
@@ -610,8 +722,7 @@ export class Viewport {
       this.painted,
     );
     this.#centerOfMass.setLayerHeightEditing(overlay !== null);
-    this.#selection.refresh(this.#gizmos, this.#edit);
-    this.#placeGizmo();
+    this.#refreshSelectionGizmo();
   }
   /** Rows of the toolpath textures (`AresSlicer.prepareViewerTextures`). */
   get maxTextureSize() {

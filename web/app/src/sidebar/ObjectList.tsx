@@ -41,7 +41,11 @@ function ObjectNode({
   nested?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const [menu, setMenu] = useState<{ at: [number, number]; instance?: number; volume?: number } | null>(null);
+  const [menu, setMenu] = useState<{
+    at: [number, number];
+    instance?: number;
+    volume?: number;
+  } | null>(null);
   const [copies, setCopies] = useState(false);
   const selection = useApp((state) => state.filamentSelection);
   const layerSelection = useApp((state) => state.layerRangeSelection);
@@ -89,7 +93,9 @@ function ObjectNode({
           className="object-name"
           onDoubleClick={(event) => {
             event.stopPropagation();
-            useApp.setState({ renameDialog: { object: index, name: object.name } });
+            useApp.setState({
+              renameDialog: { object: index, name: object.name },
+            });
           }}
         >
           {name}
@@ -120,43 +126,58 @@ function ObjectNode({
         <CopiesDialog object={index} count={object.instances.length} onClose={() => setCopies(false)} />
       )}
       {open &&
-        parts.map((volume, volumeIndex) => (
-          <div
-            key={volume.id}
-            role="treeitem"
-            aria-selected={selectedRow({ volume: volume.id })}
-            className={`object-row object-part${selectedRow({ volume: volume.id }) ? " selected" : ""}`}
-            title={
-              volume.preciseSeam ? `Precise Seam (${volume.preciseSeam.replace("precise_seam_", "")})` : volume.type
-            }
-            onDoubleClick={(event) => {
-              event.stopPropagation();
-              useApp.setState({
-                renameDialog: { object: index, volume: volume.id, name: volume.name },
-              });
-            }}
-            onClick={(event) =>
-              chooseFilamentTarget({ object: object.id, volume: volume.id }, cmdDown(event) ? "toggle" : "select")
-            }
-            onContextMenu={(event) => {
-              event.preventDefault();
-              chooseFilamentTarget({ object: object.id, volume: volume.id }, "context");
-              setMenu({ at: [event.clientX, event.clientY], volume: volume.id });
-            }}
-          >
-            <OrcaIcon name={VOLUME_ICON[volume.type]} />
-            <ObjectWarning objectIndex={index} volumeIndex={volumeIndex} health={volume} />
-            <span className="object-name">{volume.name || `Part ${volume.id}`}</span>
-            {(volume.type === "ModelPart" || volume.type === "ParameterModifier") && (
-              <FilamentCell
-                name={volume.name || `Part ${volume.id}`}
-                target={{ object: object.id, volume: volume.id }}
-                slot={volume.type === "ModelPart" ? volume.effectiveFilament : (volume.filament ?? 0)}
-                modifier={volume.type === "ParameterModifier"}
-              />
-            )}
-          </div>
-        ))}
+        parts.map((volume, volumeIndex) => {
+          const partSelected = selection.some((item) => item.object === object.id && item.volume === volume.id);
+          const active = useApp.getState().selectedInstance;
+          const instance = active !== null && active < object.instances.length ? active : 0;
+          return (
+            <div
+              key={volume.id}
+              role="treeitem"
+              aria-selected={partSelected}
+              className={`object-row object-part${partSelected ? " selected" : ""}`}
+              title={
+                volume.preciseSeam ? `Precise Seam (${volume.preciseSeam.replace("precise_seam_", "")})` : volume.type
+              }
+              onDoubleClick={(event) => {
+                event.stopPropagation();
+                useApp.setState({
+                  renameDialog: {
+                    object: index,
+                    volume: volume.id,
+                    name: volume.name,
+                  },
+                });
+              }}
+              onClick={(event) =>
+                chooseFilamentTarget(
+                  { object: object.id, volume: volume.id, instance },
+                  cmdDown(event) ? "toggle" : "select",
+                )
+              }
+              onContextMenu={(event) => {
+                event.preventDefault();
+                chooseFilamentTarget({ object: object.id, volume: volume.id, instance }, "context");
+                setMenu({
+                  at: [event.clientX, event.clientY],
+                  volume: volume.id,
+                });
+              }}
+            >
+              <OrcaIcon name={VOLUME_ICON[volume.type]} />
+              <ObjectWarning objectIndex={index} volumeIndex={volumeIndex} health={volume} />
+              <span className="object-name">{volume.name || `Part ${volume.id}`}</span>
+              {(volume.type === "ModelPart" || volume.type === "ParameterModifier") && (
+                <FilamentCell
+                  name={volume.name || `Part ${volume.id}`}
+                  target={{ object: object.id, volume: volume.id }}
+                  slot={volume.type === "ModelPart" ? volume.effectiveFilament : (volume.filament ?? 0)}
+                  modifier={volume.type === "ParameterModifier"}
+                />
+              )}
+            </div>
+          );
+        })}
       {open && ranges.length > 0 && (
         <div
           role="treeitem"
@@ -237,7 +258,10 @@ function PlateNodes({ scene, object }: { scene: Scene; object: (object: SceneObj
   const arranging = useApp((state) => state.arranging);
   const arrangeable = useApp((state) => state.arrange !== null);
   const outside = scene.objects.filter((item) => !scene.plates.some((plate) => onPlate(item, plate)));
-  const [plateMenu, setPlateMenu] = useState<{ plate: number; at: [number, number] } | null>(null);
+  const [plateMenu, setPlateMenu] = useState<{
+    plate: number;
+    at: [number, number];
+  } | null>(null);
   const dual = useApp((state) => isDual(state.printerPanel));
   const [grouping, setGrouping] = useState<GroupingInput | null>(null);
   const [sequences, setSequences] = useState<SequenceInput | null>(null);
@@ -262,7 +286,10 @@ function PlateNodes({ scene, object }: { scene: Scene; object: (object: SceneObj
                 optionJump: null,
               });
               void selectPlate(index);
-              setPlateMenu({ plate: index, at: [event.clientX, event.clientY] });
+              setPlateMenu({
+                plate: index,
+                at: [event.clientX, event.clientY],
+              });
             }}
           >
             <span
@@ -393,7 +420,9 @@ export function ObjectList() {
       const index = current?.objects.findIndex(({ id }) => id === selectedObject) ?? -1;
       if (selectedObject !== null && index >= 0) {
         event.preventDefault();
-        useApp.setState({ renameDialog: { object: index, name: current!.objects[index].name } });
+        useApp.setState({
+          renameDialog: { object: index, name: current!.objects[index].name },
+        });
       }
     };
     window.addEventListener("keydown", onKey);

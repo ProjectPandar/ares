@@ -47,11 +47,28 @@ export type WorkerRequest =
   | { id: number; kind: "optionScopes" }
   | { id: number; kind: "resolveDefaultBedType"; hint: string; modelId: string }
   | { id: number; kind: "orcaSlicerVersion" }
-  | { id: number; kind: "allPlatesStats"; plates: AllPlatesInput[]; useInches?: boolean }
+  | {
+      id: number;
+      kind: "allPlatesStats";
+      plates: AllPlatesInput[];
+      useInches?: boolean;
+    }
   | LayerRangeWorkerRequest
-  | { id: number; kind: "cadTriangleCount"; input: Uint8Array; linearDeflection?: number; angleDeflection?: number }
+  | {
+      id: number;
+      kind: "cadTriangleCount";
+      input: Uint8Array;
+      linearDeflection?: number;
+      angleDeflection?: number;
+    }
   | { id: number; kind: "loadScene"; input: Uint8Array; filename?: string }
-  | { id: number; kind: "modelFileRead"; handleId: number; input: Uint8Array; filename: string }
+  | {
+      id: number;
+      kind: "modelFileRead";
+      handleId: number;
+      input: Uint8Array;
+      filename: string;
+    }
   | {
       id: number;
       kind: "modelFileFinish";
@@ -294,7 +311,13 @@ export type WorkerRequest =
       name: string;
       edits: string;
     }
-  | { id: number; kind: "catalogReplaceImport"; catalogId: number; input: Uint8Array; filename: string }
+  | {
+      id: number;
+      kind: "catalogReplaceImport";
+      catalogId: number;
+      input: Uint8Array;
+      filename: string;
+    }
   | {
       id: number;
       kind: "catalogPresetDirtyOptions";
@@ -350,12 +373,45 @@ export type WorkerRequest =
       edits: string;
       selected: string;
     }
-  | { id: number; kind: "catalogProjectPresetPrompt"; catalogId: number; leave: string; projectSaved: boolean }
-  | { id: number; kind: "catalogRememberedPresetAction"; catalogId: number; value?: number; actions: string[] }
-  | { id: number; kind: "catalogSaveNeedsNameDialog"; catalogId: number; info: string }
-  | { id: number; kind: "catalogUnsavedHeader"; catalogId: number; name: string; transfer: boolean }
-  | { id: number; kind: "catalogPrinterModelInfo"; catalogId: number; model: string }
-  | { id: number; kind: "catalogInstalledFilaments"; catalogId: number; installed: string[] }
+  | {
+      id: number;
+      kind: "catalogProjectPresetPrompt";
+      catalogId: number;
+      leave: string;
+      projectSaved: boolean;
+    }
+  | {
+      id: number;
+      kind: "catalogRememberedPresetAction";
+      catalogId: number;
+      value?: number;
+      actions: string[];
+    }
+  | {
+      id: number;
+      kind: "catalogSaveNeedsNameDialog";
+      catalogId: number;
+      info: string;
+    }
+  | {
+      id: number;
+      kind: "catalogUnsavedHeader";
+      catalogId: number;
+      name: string;
+      transfer: boolean;
+    }
+  | {
+      id: number;
+      kind: "catalogPrinterModelInfo";
+      catalogId: number;
+      model: string;
+    }
+  | {
+      id: number;
+      kind: "catalogInstalledFilaments";
+      catalogId: number;
+      installed: string[];
+    }
   | {
       id: number;
       kind: "catalogSelectCompatibleFilaments";
@@ -432,7 +488,13 @@ export type WorkerRequest =
       selection: string;
       options: string;
     }
-  | { id: number; kind: "platerCreateFromModelFiles"; sessionId: number; inputs: Uint8Array[]; batch: string }
+  | {
+      id: number;
+      kind: "platerCreateFromModelFiles";
+      sessionId: number;
+      inputs: Uint8Array[];
+      batch: string;
+    }
   | {
       id: number;
       kind: "platerCreateFromModelFilesWithProfiles";
@@ -496,7 +558,18 @@ export type WorkerRequest =
       options: string;
     }
   | { id: number; kind: "platerScene"; sessionId: number }
-  | { id: number; kind: "platerCenterOfMass"; sessionId: number; densities: number[] }
+  | {
+      id: number;
+      kind: "platerSelectionGeometry";
+      sessionId: number;
+      keys: number[];
+    }
+  | {
+      id: number;
+      kind: "platerCenterOfMass";
+      sessionId: number;
+      densities: number[];
+    }
   | {
       id: number;
       kind: "platerCenterOfMassTransform";
@@ -506,12 +579,28 @@ export type WorkerRequest =
       instance: number;
       delta: number[];
     }
-  | { id: number; kind: "platerCenterOfMassFree"; sessionId: number; markerId: number }
-  | { id: number; kind: "platerPrimitiveSizeFields"; sessionId: number; shape: PrimitiveShape }
+  | {
+      id: number;
+      kind: "platerCenterOfMassFree";
+      sessionId: number;
+      markerId: number;
+    }
+  | {
+      id: number;
+      kind: "platerPrimitiveSizeFields";
+      sessionId: number;
+      shape: PrimitiveShape;
+    }
   | SetPartTypeRequest
   | ModelFileRequest
   | PlaterApplySimplifiedMeshRequest
-  | { id: number; kind: "platerLayOnFacePlanes"; sessionId: number; object: number; instance: number }
+  | {
+      id: number;
+      kind: "platerLayOnFacePlanes";
+      sessionId: number;
+      object: number;
+      instance: number;
+    }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
   | BrimEarsWorkerRequest
   | { id: number; kind: "platerUsesPlateName"; sessionId: number }
@@ -538,7 +627,12 @@ export type WorkerRequest =
       edit: LayerHeightProfileEdit;
       settings: { overrides: string } | { catalog: number; selection: string; options: string };
     }
-  | { id: number; kind: "platerLayerHeightTexture"; sessionId: number; object: number }
+  | {
+      id: number;
+      kind: "platerLayerHeightTexture";
+      sessionId: number;
+      object: number;
+    }
   | {
       id: number;
       kind: "platerPaintedFacets";
@@ -556,8 +650,20 @@ export type WorkerRequest =
       channel: PaintChannel;
       press: PaintPress;
     }
-  | { id: number; kind: "platerBoundingSphere"; sessionId: number; object: number; instance: number }
-  | { id: number; kind: "platerAbsoluteRotation"; sessionId: number; object: number; instance: number }
+  | {
+      id: number;
+      kind: "platerBoundingSphere";
+      sessionId: number;
+      object: number;
+      instance: number;
+    }
+  | {
+      id: number;
+      kind: "platerAbsoluteRotation";
+      sessionId: number;
+      object: number;
+      instance: number;
+    }
   | {
       id: number;
       kind: "platerInstanceFrame";
