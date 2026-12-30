@@ -1,8 +1,8 @@
 //! Shared fixtures for S3 overlay parity tests.
 
 use ares_core::{
-    ConfigOverrides, PresetSelection, PublishedConfig, PublishedOverlayInput,
-    apply_published_overlay, parse_published_metadata_pairs,
+    ConfigOverrides, PresetSelection, PublishedOverlayInput, apply_published_overlay,
+    parse_published_metadata_pairs,
 };
 use serde_json::{Map, Value, json};
 
