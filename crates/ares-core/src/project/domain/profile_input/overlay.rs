@@ -206,7 +206,9 @@ pub(super) fn merged_profile_raw(
         };
         let len = embedded_len.max(embedded_count).max(loaded_span);
         // OrcaSlicer.cpp:3593-3622 writes these keys per loaded filament only.
-        if len == 0 && !embedded_raw.contains_key(key) {
+        // An absent embedded key with no loaded filename stays absent so the
+        // full-config default (empty `filament_ids` list) survives to export.
+        if len == 0 || (!embedded_raw.contains_key(key) && loaded_span == 0) {
             continue;
         }
         let values = (0..len)
