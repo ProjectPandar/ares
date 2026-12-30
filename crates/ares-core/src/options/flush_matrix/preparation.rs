@@ -159,11 +159,15 @@ pub(crate) fn rebuild_matrix(
             .collect();
         raw.insert_strings("filament_is_support", &values);
     }
-    let support = context
+    let mut support = context
         .loaded_support
-        .as_deref()
-        .unwrap_or(&settings.filament.gcode.filament_is_support.0);
-    // OrcaSlicer.cpp:3925–3934 checks before completing the FFF defaults.
+        .clone()
+        .unwrap_or_else(|| settings.filament.gcode.filament_is_support.0.clone());
+    // OrcaSlicer.cpp:3984-3989 pads the loaded support flags to the palette
+    // size before comparing; only a longer list is refused.
+    if support.len() < colors.len() {
+        support.resize(colors.len(), OrcaBool(false));
+    }
     if context.sparse_filament_slots && support.len() != colors.len() {
         return Err(SliceError::FilamentSupportCount {
             support_count: support.len(),
