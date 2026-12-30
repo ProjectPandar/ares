@@ -13,6 +13,12 @@ mod source_identity;
 pub use settings::{ProfileSettings, profile_settings};
 pub use source_identity::SourceIdentity;
 mod full_fff_config;
+
+/// `Plater.cpp:1526-1535`, `PresetBundle.cpp:6145`: the window's sidebar keeps two empty AMS tables.
+pub(super) fn window_ams_counts() -> [String; 2] {
+    ["1#0|4#0".to_owned(), "1#0|4#0".to_owned()]
+}
+
 mod import;
 pub(crate) use import::project_profile_bundle;
 mod load_settings;
