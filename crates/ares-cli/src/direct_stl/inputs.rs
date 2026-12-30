@@ -210,9 +210,16 @@ pub(super) fn load_models(
         } else if read_obj {
             let model = match loaded_model {
                 Some(model) => model,
-                None => ares_core::CliModel::obj_with_mtl(&bytes, name, |_, mtl| {
-                    crate::preset_sources::resolve_obj_mtl(path, mtl)
-                })
+                None => {
+                    let log = std::cell::RefCell::new(&mut args.diagnostics);
+                    ares_core::CliModel::obj_with_mtl(&bytes, name, |_, mtl| {
+                        crate::preset_sources::resolve_obj_mtl_logged(
+                            path,
+                            mtl,
+                            &mut log.borrow_mut(),
+                        )
+                    })
+                }
                 .map_err(|error| {
                     args.diagnostics.obj_load_error(path, &error);
                     CliFailure::invalid_model_input(

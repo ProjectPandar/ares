@@ -92,7 +92,7 @@ pub(crate) fn load_input_model(
     (path, bytes): (&Path, &[u8]),
     (first, selection): (bool, Option<u32>),
     report: &Path,
-    diagnostics: Option<&mut crate::diagnostics::DiagnosticLog>,
+    mut diagnostics: Option<&mut crate::diagnostics::DiagnosticLog>,
 ) -> Result<Option<CliModel>, CliFailure> {
     let ext = crate::input_extension(path).unwrap_or_default();
     let filename = input_name(path);
@@ -118,9 +118,15 @@ pub(crate) fn load_input_model(
         "stl" | "oltp" => {
             ImportedStl::read(bytes, filename).map(|model| CliModel::Stl(Box::new(model)))
         }
-        "obj" => CliModel::obj_with_mtl(bytes, filename, |_, mtl| {
-            crate::preset_sources::resolve_obj_mtl(path, mtl)
-        }),
+        "obj" => {
+            let log = std::cell::RefCell::new(diagnostics.as_deref_mut());
+            CliModel::obj_with_mtl(bytes, filename, |_, mtl| {
+                match log.borrow_mut().as_deref_mut() {
+                    Some(log) => crate::preset_sources::resolve_obj_mtl_logged(path, mtl, log),
+                    None => crate::preset_sources::resolve_obj_mtl(path, mtl),
+                }
+            })
+        }
         "drc" => CliModel::drc(bytes, filename),
         _ => return Ok(None),
     };

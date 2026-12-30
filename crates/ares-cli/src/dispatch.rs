@@ -273,6 +273,15 @@ pub(super) async fn run(
     let pipe = crate::progress_pipe::ProgressPipe::start_project(&direct);
     *admission = crate::first_3mf::admit_direct(&mut direct, warnings)?;
     admission.record_warnings(&report, warnings);
+    if admission.project().is_none()
+        && let Some(selection) = direct.selection.filter(|&selection| selection < 0)
+    {
+        direct.diagnostics.invalid_plate_selection(selection, 1);
+        return Err(CliFailure::invalid_slice_selection(
+            #[cfg(target_os = "linux")]
+            &report,
+        ));
+    }
     let overrides = if admission.project().is_some()
         && (direct.load_settings.is_some() || direct.load_filaments.is_some())
     {
