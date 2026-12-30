@@ -151,7 +151,9 @@ export async function importFile(file: File, strategy = 30) {
         : selection && replacesProject && !geometry
           ? { ...selection, filamentProject: undefined }
           : selection,
-      ...(projectPresets ? { compatible: null, printerPanel: null, processDraft: {}, filamentDrafts: {} } : {}),
+      ...(projectPresets
+        ? { compatible: null, printerPanel: null, processDraft: {}, printerDraft: {}, filamentDrafts: {} }
+        : {}),
       file: { kind: "single", name: file.name, bytes },
       scene,
       plater,
