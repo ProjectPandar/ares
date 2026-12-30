@@ -36,9 +36,13 @@ async fn check_context(prefix: &str, ctx: &Context) {
             let label = format!("{prefix} {kind} {case}");
             let docs = row_files(ctx, kind, case);
             let row_root = root.join(format!("{kind}-{case}"));
-            let native = run_cli(&tools, &row_root, ctx, &docs, "native");
+            let mut native = run_cli(&tools, &row_root, ctx, &docs, "native");
             let ares = run_cli(&tools, &row_root, ctx, &docs, "ares");
             failures.extend(compare("CLI", &label, &native, &ares, &[]));
+            // The sidebar holds two empty AMS tables (Plater.cpp:1526-1535, PresetBundle.cpp:6145).
+            if let Some(count) = native.output.lines.get_mut("extruder_ams_count") {
+                *count = "1#0|4#0;1#0|4#0".to_owned();
+            }
             let browser = run_browser(&vendors, ctx, &docs, kind).await;
             failures.extend(compare(
                 "BROWSER",
