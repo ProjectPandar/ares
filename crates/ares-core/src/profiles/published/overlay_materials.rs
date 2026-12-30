@@ -14,7 +14,7 @@ use crate::profiles::{PresetCatalogHandle, PresetSelection};
 use super::catalog::candidates;
 use super::{ConfigMap, strings};
 use entry::apply_entries;
-use state::MaterialState;
+use state::{MaterialState, MaterialStateInit};
 
 pub(super) struct MaterialInput<'a> {
     pub catalog: &'a PresetCatalogHandle,
@@ -47,18 +47,18 @@ pub(super) fn apply_materials(input: MaterialInput<'_>) -> Result<(), SliceError
     *slots = slot_names.clone();
     let input_filaments = filaments.clone();
     let resolved_candidates = candidates(catalog, selection);
-    let mut state = MaterialState::new(
+    let mut state = MaterialState::new(MaterialStateInit {
         selection,
         receiver_printer,
         published,
-        slot_names,
-        &input_filaments,
-        project_map,
-        resolved_candidates,
-        std::mem::take(skipped),
-        std::mem::take(replacements),
-        std::mem::take(relocations),
-    );
+        slots: slot_names,
+        filaments: &input_filaments,
+        project: project_map,
+        catalog: resolved_candidates,
+        skipped: std::mem::take(skipped),
+        replacements: std::mem::take(replacements),
+        relocations: std::mem::take(relocations),
+    });
     super::overlay_place::place_materials(&mut state, receiver_printer)?;
     apply_entries(&mut state);
     let (out_slots, out_filaments) = state.finish();

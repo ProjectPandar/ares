@@ -7,7 +7,7 @@ use crate::SliceError;
 use crate::project::raw_settings::RawConfigValue;
 
 use super::catalog::{
-    best_candidate, exact_name_by_slot, first_visible, is_mixed_definition, referenced_elsewhere,
+    CandidateSearch, exact_name_by_slot, first_visible, is_mixed_definition, referenced_elsewhere,
 };
 use super::keys::{normalize_filament_type, publish_base_key, publish_mixed_keys};
 use super::overlay_materials::state::MaterialState;
@@ -167,108 +167,25 @@ pub(super) fn place_materials(
         let mut virtual_gaps = BTreeSet::new();
         let exact = exact_name_by_slot(&state.entries, &state.catalog);
         state.exact_names = exact.clone();
-        let resolved_name = |slot: i32| exact.get(&slot).cloned().unwrap_or_default();
         while state.slots.len() < target_slots {
             let new_slot = state.slots.len();
             if new_slot >= state.physical_capacity && !published_slots.contains(&new_slot) {
                 virtual_gaps.insert(new_slot);
             }
-            let initial = if published_slots.contains(&new_slot) && !state.slots.is_empty() {
-                state.slots.last().cloned().unwrap_or_default()
-            } else if !state.slots.is_empty() {
-                state.slots.last().cloned().unwrap_or_default()
-            } else {
+            let initial = if state.slots.is_empty() {
                 first_visible(&state.catalog, &state.slots, &state.records)
+            } else {
+                state.slots.last().cloned().unwrap_or_default()
             };
             state.slots.push(initial.clone());
             state.ensure_config(&initial);
         }
         for slot in 1..state.slots.len() {
-            if !published_slots.contains(&slot)
-                || !referenced_elsewhere(&state.slots, &state.slots[slot], slot)
+            if published_slots.contains(&slot)
+                && referenced_elsewhere(&state.slots, &state.slots[slot], slot)
             {
-                continue;
+                repoint_slot(state, slot, &exact, mixed_definitions);
             }
-            let writes_preset_keys = state.entries.iter().any(|entry| {
-                entry.slot == slot as i32
-                    && entry
-                        .keys
-                        .iter()
-                        .any(|key| !mixed_definitions.contains(&publish_base_key(key)))
-            });
-            if !writes_preset_keys {
-                continue;
-            }
-            let mut replacement = String::new();
-            for entry in &state.entries {
-                if entry.slot != slot as i32 {
-                    continue;
-                }
-                let name = resolved_name(entry.slot);
-                let (compat_score, compat_name) = best_candidate(
-                    &state.catalog,
-                    entry,
-                    &name,
-                    &state.slots,
-                    usize::MAX,
-                    true,
-                    true,
-                );
-                let (any_score, any_name) = best_candidate(
-                    &state.catalog,
-                    entry,
-                    &name,
-                    &state.slots,
-                    usize::MAX,
-                    false,
-                    true,
-                );
-                if compat_score >= 0 {
-                    replacement = compat_name;
-                } else if any_score >= 0 {
-                    replacement = any_name;
-                }
-                break;
-            }
-            if replacement.is_empty() {
-                let slot_family = state
-                    .entries
-                    .iter()
-                    .find(|entry| entry.slot == slot as i32)
-                    .map(|entry| {
-                        if !entry.publish_type_value.is_empty() {
-                            entry.publish_type_value.clone()
-                        } else {
-                            normalize_filament_type(&entry.filament_type)
-                        }
-                    })
-                    .unwrap_or_default();
-                for candidate in &state.catalog {
-                    if !candidate.visible
-                        || referenced_elsewhere(&state.slots, &candidate.name, usize::MAX)
-                    {
-                        continue;
-                    }
-                    if !slot_family.is_empty() {
-                        let type_ = first_string(&candidate.config, "filament_type");
-                        if normalize_filament_type(&type_) != slot_family {
-                            continue;
-                        }
-                    }
-                    replacement = candidate.name.clone();
-                    break;
-                }
-            }
-            if replacement.is_empty() {
-                continue;
-            }
-            let aliased = state.slots[slot].clone();
-            state.slots[slot] = replacement.clone();
-            state.ensure_config(&replacement);
-            state.material_applied = true;
-            state
-                .replacements
-                .push(format!("slot {slot}: {aliased} -> {replacement}"));
         }
         let old_colour_count = array_len(&state.project, "filament_colour");
         for (key, fill) in [
@@ -349,4 +266,83 @@ pub(super) fn place_materials(
         state.virtual_gaps = virtual_gaps;
     }
     Ok(())
+}
+
+fn repoint_slot(
+    state: &mut MaterialState,
+    slot: usize,
+    exact: &std::collections::BTreeMap<i32, String>,
+    mixed_definitions: &[&str],
+) {
+    let writes_preset_keys = state.entries.iter().any(|entry| {
+        entry.slot == slot as i32
+            && entry
+                .keys
+                .iter()
+                .any(|key| !mixed_definitions.contains(&publish_base_key(key)))
+    });
+    if !writes_preset_keys {
+        return;
+    }
+    let Some(entry) = state.entries.iter().find(|entry| entry.slot == slot as i32) else {
+        return;
+    };
+    let name = exact.get(&entry.slot).cloned().unwrap_or_default();
+    let search = CandidateSearch {
+        candidates: &state.catalog,
+        entry,
+        resolved_name: &name,
+        slots: &state.slots,
+        slot: usize::MAX,
+    };
+    let (compat_score, compat_name) = search.best_unreferenced(true);
+    let (any_score, any_name) = search.best_unreferenced(false);
+    let mut replacement = if compat_score >= 0 {
+        compat_name
+    } else if any_score >= 0 {
+        any_name
+    } else {
+        String::new()
+    };
+    if replacement.is_empty() {
+        replacement = fallback_slot_candidate(state, slot);
+    }
+    if replacement.is_empty() {
+        return;
+    }
+    let aliased = state.slots[slot].clone();
+    state.slots[slot] = replacement.clone();
+    state.ensure_config(&replacement);
+    state.material_applied = true;
+    state
+        .replacements
+        .push(format!("slot {slot}: {aliased} -> {replacement}"));
+}
+
+fn fallback_slot_candidate(state: &MaterialState, slot: usize) -> String {
+    let slot_family = state
+        .entries
+        .iter()
+        .find(|entry| entry.slot == slot as i32)
+        .map(|entry| {
+            if !entry.publish_type_value.is_empty() {
+                entry.publish_type_value.clone()
+            } else {
+                normalize_filament_type(&entry.filament_type)
+            }
+        })
+        .unwrap_or_default();
+    for candidate in &state.catalog {
+        if !candidate.visible || referenced_elsewhere(&state.slots, &candidate.name, usize::MAX) {
+            continue;
+        }
+        if !slot_family.is_empty() {
+            let type_ = first_string(&candidate.config, "filament_type");
+            if normalize_filament_type(&type_) != slot_family {
+                continue;
+            }
+        }
+        return candidate.name.clone();
+    }
+    String::new()
 }

@@ -7,8 +7,100 @@ use super::super::catalog::uniquify;
 use super::super::keys::{is_structural_key, publish_base_key, publish_material_base_name};
 use super::super::overlay_slot::is_vector_key;
 use super::super::variant::publish_filament_columns;
-use super::super::{integers, set_strings, strings};
+use super::super::{ConfigMap, integers, set_strings, strings};
 use super::state::MaterialState;
+
+struct FullCopyContext<'a> {
+    entry: &'a PublishedMaterialEntry,
+    label: &'a str,
+    full_columns: &'a [usize],
+    author_variants: &'a [String],
+    author_layout: bool,
+    copied: &'a mut BTreeSet<String>,
+}
+
+fn copy_full_key(
+    new_cfg: &mut ConfigMap,
+    payload: &ConfigMap,
+    skipped: &mut Vec<String>,
+    key: &str,
+    context: &mut FullCopyContext<'_>,
+) {
+    let base_key = publish_base_key(key);
+    if is_structural_key(base_key)
+        || base_key == "filament_extruder_variant"
+        || base_key == "filament_self_index"
+    {
+        return;
+    }
+    let Some(src) = payload.get(base_key) else {
+        return;
+    };
+    if !is_vector_key(base_key) {
+        return;
+    }
+    let RawConfigValue::List(src_items) = src else {
+        return;
+    };
+    let Some(RawConfigValue::List(dst_items)) = new_cfg.get_mut(base_key) else {
+        skipped.push(format!("material:{} ({base_key})", context.label));
+        return;
+    };
+    if dst_items.is_empty() {
+        skipped.push(format!("material:{} ({base_key})", context.label));
+        return;
+    }
+    if crate::filament_options_with_variant().contains(&base_key) {
+        if !context.author_layout
+            || context
+                .full_columns
+                .iter()
+                .any(|column| *column >= src_items.len())
+        {
+            return;
+        }
+        *dst_items = context
+            .full_columns
+            .iter()
+            .map(|column| src_items[*column].clone())
+            .collect::<Vec<_>>();
+        context.copied.insert(base_key.to_owned());
+        return;
+    }
+    if context.entry.slot < 0 || context.entry.slot as usize >= src_items.len() {
+        return;
+    }
+    dst_items[0] = src_items[context.entry.slot as usize].clone();
+}
+
+fn drop_unaligned_keys(
+    new_cfg: &mut ConfigMap,
+    skipped: &mut Vec<String>,
+    context: &FullCopyContext<'_>,
+) {
+    let receiver_variants = strings(new_cfg, "filament_extruder_variant");
+    let same_layout = receiver_variants.len() <= 1 || receiver_variants == context.author_variants;
+    let keys = new_cfg.keys().cloned().collect::<Vec<_>>();
+    for key in keys {
+        if key == "filament_extruder_variant"
+            || !crate::filament_options_with_variant().contains(&key.as_str())
+            || context.copied.contains(&key)
+        {
+            continue;
+        }
+        let Some(RawConfigValue::List(items)) = new_cfg.get(&key) else {
+            continue;
+        };
+        if same_layout && items.len() == context.full_columns.len() {
+            continue;
+        }
+        skipped.push(format!(
+            "material:{} ({key}, the file carries no value for its variant)",
+            context.label
+        ));
+        new_cfg.remove(&key);
+    }
+}
 
 pub(super) fn apply_full_entry(
     state: &mut MaterialState,
@@ -44,75 +136,21 @@ pub(super) fn apply_full_entry(
     } else {
         let mut new_cfg = state.stored_config(&state.slots[slot]);
         let mut copied_variant_keys = BTreeSet::new();
+        let payload = &state.payload;
+        let skipped = &mut state.skipped;
+        let mut context = FullCopyContext {
+            entry,
+            label,
+            full_columns: &full_columns,
+            author_variants: &author_variants,
+            author_layout,
+            copied: &mut copied_variant_keys,
+        };
         for key in &entry.full_keys {
-            let base_key = publish_base_key(key);
-            if is_structural_key(base_key)
-                || base_key == "filament_extruder_variant"
-                || base_key == "filament_self_index"
-            {
-                continue;
-            }
-            let Some(src) = state.payload.get(base_key) else {
-                continue;
-            };
-            if !is_vector_key(base_key) {
-                continue;
-            }
-            let RawConfigValue::List(src_items) = src else {
-                continue;
-            };
-            let Some(dst) = new_cfg.get_mut(base_key) else {
-                state.skipped.push(format!("material:{label} ({base_key})"));
-                continue;
-            };
-            let RawConfigValue::List(dst_items) = dst else {
-                state.skipped.push(format!("material:{label} ({base_key})"));
-                continue;
-            };
-            if dst_items.is_empty() {
-                state.skipped.push(format!("material:{label} ({base_key})"));
-                continue;
-            }
-            if crate::filament_options_with_variant().contains(&base_key) {
-                if !author_layout || full_columns.iter().any(|column| *column >= src_items.len()) {
-                    continue;
-                }
-                *dst_items = full_columns
-                    .iter()
-                    .map(|column| src_items[*column].clone())
-                    .collect();
-                copied_variant_keys.insert(base_key.to_owned());
-            } else {
-                if entry.slot < 0 || entry.slot as usize >= src_items.len() {
-                    continue;
-                }
-                dst_items[0] = src_items[entry.slot as usize].clone();
-            }
+            copy_full_key(&mut new_cfg, payload, skipped, key, &mut context);
         }
         if author_layout {
-            let receiver_variants = strings(&new_cfg, "filament_extruder_variant");
-            let same_layout = receiver_variants == author_variants || receiver_variants.len() <= 1;
-            let keys = new_cfg.keys().cloned().collect::<Vec<_>>();
-            for key in keys {
-                if key == "filament_extruder_variant"
-                    || !crate::filament_options_with_variant().contains(&key.as_str())
-                    || copied_variant_keys.contains(&key)
-                {
-                    continue;
-                }
-                let drop = match new_cfg.get(&key) {
-                    Some(RawConfigValue::List(items)) => {
-                        !same_layout || items.len() != full_columns.len()
-                    }
-                    _ => false,
-                };
-                if drop {
-                    state.skipped.push(format!(
-                        "material:{label} ({key}, the file carries no value for its variant)"
-                    ));
-                    new_cfg.remove(&key);
-                }
-            }
+            drop_unaligned_keys(&mut new_cfg, skipped, &context);
             set_strings(
                 &mut new_cfg,
                 "filament_extruder_variant",

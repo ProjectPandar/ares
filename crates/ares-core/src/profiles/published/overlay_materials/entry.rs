@@ -1,7 +1,7 @@
 use crate::PublishedMaterialEntry;
 use crate::project::raw_settings::RawConfigValue;
 
-use super::super::catalog::{find_best, is_mixed_definition};
+use super::super::catalog::{CandidateSearch, is_mixed_definition};
 use super::super::keys::{normalize_filament_type, publish_base_key, publish_mixed_keys};
 use super::super::overlay_place::material_label;
 use super::super::overlay_slot::{SlotKeyContext, apply_slot_keys, parse_components};
@@ -71,10 +71,15 @@ fn apply_type_gate(
         .get(&entry.slot)
         .cloned()
         .unwrap_or_default();
-    let (compat_score, compat_name) =
-        find_best(&state.catalog, entry, &resolved, &state.slots, slot, true);
-    let (any_score, any_name) =
-        find_best(&state.catalog, entry, &resolved, &state.slots, slot, false);
+    let search = CandidateSearch {
+        candidates: &state.catalog,
+        entry,
+        resolved_name: &resolved,
+        slots: &state.slots,
+        slot,
+    };
+    let (compat_score, compat_name) = search.find_best(true);
+    let (any_score, any_name) = search.find_best(false);
     let (score, replacement) = if compat_score >= 0 {
         (compat_score, compat_name)
     } else {

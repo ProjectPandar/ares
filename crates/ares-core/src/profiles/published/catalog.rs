@@ -182,67 +182,50 @@ pub(super) fn referenced_elsewhere(
         .any(|(index, slot)| index != except_slot && slot == preset_name)
 }
 
-pub(super) fn best_candidate(
-    candidates: &[Candidate],
-    entry: &PublishedMaterialEntry,
-    resolved_name: &str,
-    slots: &[String],
-    slot: usize,
-    compatible_only: bool,
-    unreferenced_only: bool,
-) -> (i32, String) {
-    let mut best_score = -1;
-    let mut best_name = String::new();
-    for candidate in candidates {
-        if compatible_only && !candidate.compatible {
-            continue;
-        }
-        let score = candidate_score(candidate, entry, resolved_name);
-        if score <= best_score {
-            continue;
-        }
-        if score < 3 && !candidate.visible {
-            continue;
-        }
-        if unreferenced_only && referenced_elsewhere(slots, &candidate.name, slot) {
-            continue;
-        }
-        best_score = score;
-        best_name = candidate.name.clone();
-    }
-    (best_score, best_name)
+pub(super) struct CandidateSearch<'a> {
+    pub candidates: &'a [Candidate],
+    pub entry: &'a PublishedMaterialEntry,
+    pub resolved_name: &'a str,
+    pub slots: &'a [String],
+    pub slot: usize,
 }
 
-pub(super) fn find_best(
-    candidates: &[Candidate],
-    entry: &PublishedMaterialEntry,
-    resolved_name: &str,
-    slots: &[String],
-    slot: usize,
-    compatible_only: bool,
-) -> (i32, String) {
-    let strict = best_candidate(
-        candidates,
-        entry,
-        resolved_name,
-        slots,
-        slot,
-        compatible_only,
-        true,
-    );
-    let relaxed = best_candidate(
-        candidates,
-        entry,
-        resolved_name,
-        slots,
-        slot,
-        compatible_only,
-        false,
-    );
-    if relaxed.0 > strict.0 {
-        relaxed
-    } else {
-        strict
+impl CandidateSearch<'_> {
+    fn best(&self, compatible_only: bool, unreferenced_only: bool) -> (i32, String) {
+        let mut best_score = -1;
+        let mut best_name = String::new();
+        for candidate in self.candidates {
+            if compatible_only && !candidate.compatible {
+                continue;
+            }
+            let score = candidate_score(candidate, self.entry, self.resolved_name);
+            if score <= best_score {
+                continue;
+            }
+            if score < 3 && !candidate.visible {
+                continue;
+            }
+            if unreferenced_only && referenced_elsewhere(self.slots, &candidate.name, self.slot) {
+                continue;
+            }
+            best_score = score;
+            best_name = candidate.name.clone();
+        }
+        (best_score, best_name)
+    }
+
+    pub(super) fn best_unreferenced(&self, compatible_only: bool) -> (i32, String) {
+        self.best(compatible_only, true)
+    }
+
+    pub(super) fn find_best(&self, compatible_only: bool) -> (i32, String) {
+        let strict = self.best(compatible_only, true);
+        let relaxed = self.best(compatible_only, false);
+        if relaxed.0 > strict.0 {
+            relaxed
+        } else {
+            strict
+        }
     }
 }
 

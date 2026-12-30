@@ -22,62 +22,9 @@ impl ConfigOverrides {
     pub(crate) fn from_raw_map(
         map: std::collections::BTreeMap<String, RawConfigValue>,
     ) -> Result<Self, SliceError> {
-        fn raw_token(value: &RawConfigValue) -> Option<String> {
-            match value {
-                RawConfigValue::Text(text) => Some(text.clone()),
-                RawConfigValue::Number(number) => Some(number.to_string()),
-                RawConfigValue::Flag(flag) => Some(u8::from(*flag).to_string()),
-                RawConfigValue::Null => Some("nil".to_owned()),
-                RawConfigValue::List(_) | RawConfigValue::Object(_) => None,
-            }
-        }
-        fn raw_list_value(
-            key: &str,
-            items: &[RawConfigValue],
-        ) -> Result<super::OverrideValue, SliceError> {
-            let tokens = items
-                .iter()
-                .map(raw_token)
-                .collect::<Option<Vec<_>>>()
-                .ok_or_else(|| super::invalid(key, "list contains a non-single value"))?;
-            let Some(definition) = option_definition(key) else {
-                let reason = if crate::options::typed_legacy::transform_obsolete(key).is_some() {
-                    "obsolete Orca option key"
-                } else {
-                    "unknown Orca option key"
-                };
-                return Err(super::invalid(key, reason));
-            };
-            if is_scalar(definition.kind) {
-                return super::validate_entry(key, tokens, false);
-            }
-            let decoded = super::WireValue::Sequence(tokens);
-            let cli_numbers = super::validate_numeric_range(key, definition.kind, &decoded)?;
-            crate::options::model_config_deserialize::validate_decoded_model_config_value(
-                key, &decoded,
-            )?;
-            let tokens = match decoded {
-                super::WireValue::Scalar(value) => vec![value],
-                super::WireValue::Sequence(values) => values,
-            };
-            Ok(super::OverrideValue {
-                tokens,
-                cli_numbers,
-                cli_error: None,
-            })
-        }
         let mut values = std::collections::BTreeMap::new();
         for (key, value) in map {
-            let override_value = match &value {
-                RawConfigValue::List(items) => raw_list_value(&key, items)?,
-                other => {
-                    let Some(token) = raw_token(other) else {
-                        return Err(super::invalid(&key, "list contains a non-single value"));
-                    };
-                    super::validate_entry(&key, vec![token], false)?
-                }
-            };
-            values.insert(key, override_value);
+            values.insert(key.clone(), raw_override_value(&key, &value)?);
         }
         Ok(Self {
             values,
@@ -153,4 +100,66 @@ impl ConfigOverrides {
         }
         Ok(())
     }
+}
+
+fn raw_token(value: &RawConfigValue) -> Option<String> {
+    match value {
+        RawConfigValue::Text(text) => Some(text.clone()),
+        RawConfigValue::Number(number) => Some(number.to_string()),
+        RawConfigValue::Flag(flag) => Some(u8::from(*flag).to_string()),
+        RawConfigValue::Null => Some("nil".to_owned()),
+        RawConfigValue::List(_) | RawConfigValue::Object(_) => None,
+    }
+}
+
+fn raw_override_value(
+    key: &str,
+    value: &RawConfigValue,
+) -> Result<super::OverrideValue, SliceError> {
+    match value {
+        RawConfigValue::List(items) => raw_list_value(key, items),
+        RawConfigValue::Text(_)
+        | RawConfigValue::Number(_)
+        | RawConfigValue::Flag(_)
+        | RawConfigValue::Null => {
+            let token = raw_token(value).unwrap_or_default();
+            super::validate_entry(key, vec![token], false)
+        }
+        RawConfigValue::Object(_) => Err(super::invalid(key, "list contains a non-single value")),
+    }
+}
+
+fn missing_definition(key: &str) -> SliceError {
+    let reason = if crate::options::typed_legacy::transform_obsolete(key).is_some() {
+        "obsolete Orca option key"
+    } else {
+        "unknown Orca option key"
+    };
+    super::invalid(key, reason)
+}
+
+fn raw_list_value(key: &str, items: &[RawConfigValue]) -> Result<super::OverrideValue, SliceError> {
+    let tokens = items
+        .iter()
+        .map(raw_token)
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| super::invalid(key, "list contains a non-single value"))?;
+    let Some(definition) = option_definition(key) else {
+        return Err(missing_definition(key));
+    };
+    if is_scalar(definition.kind) {
+        return super::validate_entry(key, tokens, false);
+    }
+    let decoded = super::WireValue::Sequence(tokens);
+    let cli_numbers = super::validate_numeric_range(key, definition.kind, &decoded)?;
+    crate::options::model_config_deserialize::validate_decoded_model_config_value(key, &decoded)?;
+    let tokens = match decoded {
+        super::WireValue::Scalar(value) => vec![value],
+        super::WireValue::Sequence(values) => values,
+    };
+    Ok(super::OverrideValue {
+        tokens,
+        cli_numbers,
+        cli_error: None,
+    })
 }

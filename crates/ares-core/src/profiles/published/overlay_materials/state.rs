@@ -30,19 +30,33 @@ pub(crate) struct MaterialState {
     pub material_applied: bool,
 }
 
+pub(crate) struct MaterialStateInit<'a> {
+    pub selection: &'a PresetSelection,
+    pub receiver_printer: &'a ConfigMap,
+    pub published: &'a PublishedConfig,
+    pub slots: Vec<String>,
+    pub filaments: &'a [ConfigMap],
+    pub project: ConfigMap,
+    pub catalog: Vec<Candidate>,
+    pub skipped: Vec<String>,
+    pub replacements: Vec<String>,
+    pub relocations: BTreeMap<usize, usize>,
+}
+
 impl MaterialState {
-    pub(crate) fn new(
-        selection: &PresetSelection,
-        receiver_printer: &ConfigMap,
-        published: &PublishedConfig,
-        slots: Vec<String>,
-        filaments: &[ConfigMap],
-        project: ConfigMap,
-        catalog: Vec<Candidate>,
-        skipped: Vec<String>,
-        replacements: Vec<String>,
-        relocations: BTreeMap<usize, usize>,
-    ) -> Self {
+    pub(crate) fn new(input: MaterialStateInit<'_>) -> Self {
+        let MaterialStateInit {
+            selection,
+            receiver_printer,
+            published,
+            slots,
+            filaments,
+            project,
+            catalog,
+            skipped,
+            replacements,
+            relocations,
+        } = input;
         let records = selection.filament.records.as_ref().clone();
         let mut configs = BTreeMap::new();
         for candidate in &catalog {
@@ -170,8 +184,7 @@ impl MaterialState {
         let filaments = self
             .slots
             .iter()
-            .enumerate()
-            .map(|(_, name)| {
+            .map(|name| {
                 if self.edited_survives_load && *name == self.edited_name {
                     self.edited_config.clone()
                 } else {
