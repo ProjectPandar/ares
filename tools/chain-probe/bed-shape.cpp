@@ -149,6 +149,17 @@ int main(int argc, char **argv) {
         Json classifications = Json::array();
         for (const Json &item : request.value("classify", Json::array())) {
             Pointfs points = points_from(item.at("points"));
+            {
+                double area = 0.0;
+                if (points.size() >= 3) {
+                    Vec2d prev = points.back();
+                    for (const Vec2d &cur : points) {
+                        area += prev.x() * cur.y() - prev.y() * cur.x();
+                        prev = cur;
+                    }
+                }
+                if (area < 0.0) std::reverse(points.begin(), points.end());
+            }
             BedShape shape(points);
             BuildVolume volume(points, 0.0, {}, {});
             const char *type = volume.type() == BuildVolume_Type::Rectangle ? "rectangle" :
