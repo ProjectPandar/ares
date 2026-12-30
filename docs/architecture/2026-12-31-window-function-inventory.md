@@ -137,3 +137,83 @@ has no equivalent (native window/menu/multi-window APIs), not an Ares gap.
 | Layer tick dialogs/menu | Add/edit layer ticks | GCodeViewer.cpp; LayerTick | yes: `preview/LayerTickDialogs.tsx`, `LayerTickMenu.tsx` | S | none |
 | Preview notifications/errors | Slice notifications/overlays | NotificationManager.cpp | yes: `notifications/*`, `NotificationHost.tsx` | M | some native notifications |
 | Section view / clipping | Clipping plane view | GCodeViewer.cpp; GLGizmo | in work: TODO 723 | M | section view UI |
+
+## Notifications, dialogs, cloud, print host and devices
+
+| Function | What it does | Source | State in Ares | Size | Missing core part |
+|---|---|---|---|---|---|
+| Notification center | Logs/clears slice/device notifications | NotificationManager.cpp | yes: `notifications/center.ts`, `NotificationHost.tsx` | M | native notification parity gaps |
+| Slice warning/error notices | Shows validation/slice errors and links | NotificationManager.cpp; Plater.cpp | yes: `NoticeDialog.tsx`, `liveValidation.tsx`, `warningLinks.ts` | M | none |
+| Dialogs for object/part messages | Confirms destructive/partial actions | *Dialog.cpp | yes: `NoticeDialog.tsx`, `PartMessageDialog.tsx`, `SplitMessageDialog.tsx` | S | none |
+| Primitive/add-volume/clone/copies | Creates primitives/volumes/copies | Plater.cpp; `*Dialog.cpp` | yes: `AddPrimitiveMenu.tsx`, `AddVolumeMenu.tsx`, `CloneDialog.tsx`, `CopiesDialog.tsx` | M | none |
+| Project unsaved changes | Save/Discard/Cancel before replacing | Plater.cpp | yes: `UnsavedChangesDialog.tsx` | S | full transfer rules |
+| Print host/cloud dialogs | Send/upload/manage cloud | PrintHostDialogs.cpp; CloudMenu | partly: `PrintHostDialogs.tsx`, `CloudMenu.tsx`; browser cannot upload to Octoprint/Klipper hosts | L | print-host/network transport |
+| Preferences dialog | Every row of Preferences.cpp | Preferences.cpp:1695-2150 | partly: `PreferencesDialog.tsx` General/Project/Developer rows; camera/mouse/3Dconnexion/preview/developer subrows incomplete | M | preference row parity |
+| Device page / monitor | Printer status, file list, job control | Plater.cpp monitor page | partly: `devices/DevicesPage.tsx`; no live device monitor controls | L | device API/network |
+| Calibration page/menu | Flow/pressure advance/temperature/retraction calibration | MainFrame.cpp:1647; calib_dlg.cpp:144-384; Plater.cpp:21280 | no: calibration menu absent | L | calibration jobs/dialog |
+| Shortcuts dialog and registry | Lists and edits shortcuts | Shortcuts.cpp; KBShortcutsDialog.cpp | yes/partly: `ShortcutsDialog.tsx`, `implemented.ts`; gap list tracked in `web-shortcuts.md` | M | remaining shortcut actions |
+| Publish dialog | Publishes a minimal 3MF | PublishSettingsDialog.cpp | in work: TODO 738 | L | publish settings core/UI |
+| Preset create/export dialogs | Create printer/filament preset, export bundle | PresetBundle.cpp; Tab.cpp | yes/partly: `SaveProcessDialog.tsx`, `SaveFilamentDialog.tsx`, `SavePresetFields.tsx`; bundle export TODO 746 | M | bundle export/compare |
+| Rename/colour/plate name dialogs | Small text/colour inputs | Plater.cpp | yes: `RenameDialog.tsx`, `ColourPickerDialog.tsx`, `PlateNameDialog.tsx` | S | none |
+
+## File types, drag-and-drop and start/window options
+
+| Function | What it does | Source | State in Ares | Size | Missing core part |
+|---|---|---|---|---|---|
+| Open 3MF projects | Loads BBL/other/plain 3MF | OrcaSlicer.cpp; Model.cpp | yes: `state/loadFiles.ts` + `project/load` | L | none |
+| Open STL/OBJ/AMF | Imports mesh models | Model.cpp; Format/*.cpp | yes: `modelFiles.ts` | M | AMF/OBJ edge cases |
+| Open STEP | Imports STEP with tessellation options | Format/STEP.cpp | yes: `StepMeshDialog.tsx`; STEP reader in WASM | L | none |
+| Open SVG | Converts SVG to mesh | Format/SVG.cpp | yes/partly: model import path; no full SVG dialog | M | SVG shape parity |
+| Open DRC/OLTP | CAD/production formats | Format/*.cpp | partly: DRC read/export in core; no OLTP UI | L | OLTP reader/UI |
+| Open ZIP model archive | Extracts/imports models | Plater.cpp | yes: `FileArchiveDialog.tsx` | S | none |
+| Drag-and-drop files | Drops models/configs/projects | Plater.cpp drop target | yes: `dropEntries.ts`, `ProjectDropDialog.tsx` | S | none |
+| Window title/menu/sidebar layout | Native window chrome/layout | MainFrame.cpp; View menu | not in a browser, because browser tab chrome replaces it; layout panels are web-owned | S | none |
+| Recent files storage | Persists recent project list | MainFrame.cpp:3063 | yes: app local persistence | S | none |
+| Start wizard/first-run | Setup wizard, printer selection, first-run config | GUI_App.cpp; Plater.cpp | yes/partly: `prepare/PreparePage.tsx`, `wizard/*`, first-run config | M | device/cloud pages |
+
+## Preferences rows (Preferences.cpp:1695-2150)
+
+| Function | What it does | Source | State in Ares | Size | Missing core part |
+|---|---|---|---|---|---|
+| General: language/theme/units | UI language/theme/units | Preferences.cpp create_items | partly: `PreferencesDialog.tsx` Units/Theme rows; language row absent | S | i18n language picker |
+| General: load behavior/auto-arrange/recent | Opening/arrangement/recent preferences | Preferences.cpp | partly: load behavior/auto-arrange rows present; recent retention missing | S | recent retention |
+| General: auto-calculate flush | Flush volume automatic update | Preferences.cpp | yes: PreferencesDialog | S | none |
+| General: background slice / preset dirty | Background and preset behavior | Preferences.cpp | partly: some rows present; background slice absent | M | background slice scheduling |
+| Camera/navigation/3Dconnexion | Mouse, trackpad, orbit, 3D mouse | Preferences.cpp | partly: `useFreeCamera`, zoom-to-mouse rows; 3Dconnexion absent | M | camera/3Dconnexion |
+| Preview/appearance | Preview colors/sliders | Preferences.cpp | partly: preview default view type/translucent rows; many preview rows absent | M | preview preference rows |
+| Developer | Developer mode, STEP mesh options | Preferences.cpp:1839-1843 | yes/partly: developer mode, STEP deflection; CAD design preference absent | M | CAD design surface |
+| Network/print host | Host/API settings | Preferences.cpp | no/partly: PrintHostDialogs only; no full network preference rows | M | print-host settings |
+
+## Missing-function lists
+
+### Ten most useful missing things (best first)
+
+1. Calibration menu and dialog (flow, pressure advance, temperature/retraction) — `MainFrame.cpp:1647`, `calib_dlg.cpp:144-384`.
+2. Publish 3MF workflow — in work: TODO 738 (`PublishSettingsDialog.cpp`).
+3. Mesh Boolean — in work: TODO 734 (`GLGizmosManager.cpp:248`).
+4. Emboss text/SVG — in work: TODO 728 (`GLGizmosManager.cpp:255`).
+5. Device monitor and print-host Send — `Plater.cpp` monitor page; `PrintHostDialogs.cpp`.
+6. Cut tool completion — in work: TODO 686 (`GLGizmosManager.cpp:243-260`).
+7. Texture displacement gizmo — `GLGizmosManager.cpp:254`.
+8. Export toolpaths as OBJ — `MainFrame.cpp:3172`.
+9. Full Preferences rows (language, 3Dconnexion, preview/network) — `Preferences.cpp:1695-2150`.
+10. Preset bundle export — in work: TODO 746 (`MainFrame.cpp:3177`).
+
+### Small missing items (S)
+
+- Tooltip/limit parity for custom rows (printer `extruders_count`; source `Tab.cpp:6066-6118`).
+- Recent-files retention preference and Run/Quit native-only notice.
+- Export Generic 3MF/plate sliced menu polish and disabled-reason wording.
+- DRC/OLTP format dispatch after files are selected.
+- Preference rows for recent retention, language and preview toggles.
+- Context-menu entries missing from object/part/instance/plate menus.
+- Dialog validation/label parity (plate name, preset save fields).
+
+### Entries that promise more than they do
+
+- `Export toolpaths as OBJ...` appears in File > Export but has no action (`FileMenu.tsx:168`).
+- `Export Preset Bundle...`, `Sync Presets`, `Preset Bundle` appear disabled/promise cloud bundle work (`FileMenu.tsx:176-182`).
+- `Texture displacement`, `Mesh Boolean`, `Emboss` appear in the gizmo bar but are disabled or partial until their TODOs land (`PlaterToolbar.tsx`).
+- Measure/assembly and object context menus expose basic controls while native menus have more entries (`MeasureTool.tsx`, `ObjectMenu.tsx`).
+- Preferences tabs show rows as controls while several 2.5.5 rows are still absent (`PreferencesDialog.tsx`).
+- Print/Send promises native host printing but only browser print/download is wired (`TopBar.tsx`).
