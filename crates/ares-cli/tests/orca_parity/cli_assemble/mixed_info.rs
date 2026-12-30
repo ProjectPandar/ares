@@ -155,3 +155,33 @@ fn info_volume_matches_native_for_centered_saved_meshes() {
         assert_equal_outputs(fixture, &native, &ares);
     }
 }
+
+#[test]
+fn inspect_mesh_grounds_non_bambu_geometry_imports() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    for fixture in [
+        "three-mf-geometry-import/prusa-nonempty.3mf",
+        "three-mf-geometry-import/prusa-empty.3mf",
+        "three-mf-geometry-import/other-unknown-project-config.3mf",
+        "three-mf-geometry-import/other-empty.3mf",
+        "three-mf-geometry-import/malformed-project-config.3mf",
+        "three-mf-geometry-import/other-nonempty.3mf",
+    ] {
+        let bytes = fs::read(parity_fixture(fixture)).unwrap();
+        let (_tmp, n, a) = pair_dirs("inspect-mesh-ground");
+        write_pair(&n, &a, "input.3mf", &bytes);
+        let args = ["--inspect-mesh", "input.3mf"];
+        let native = run_native(&runner, &n, &args);
+        let ares = run_ares(&a, None, &args);
+        assert_eq!(native.code, Some(0), "{fixture}");
+        assert_eq!(ares.code, native.code, "{fixture}: exit code");
+        assert_eq!(ares.stderr, native.stderr, "{fixture}: stderr");
+        let mut native_json: serde_json::Value = serde_json::from_str(&native.stdout).unwrap();
+        let mut ares_json: serde_json::Value = serde_json::from_str(&ares.stdout).unwrap();
+        native_json.as_object_mut().unwrap().remove("sources");
+        ares_json.as_object_mut().unwrap().remove("sources");
+        assert_eq!(ares_json, native_json, "{fixture}: inspect output");
+    }
+}
