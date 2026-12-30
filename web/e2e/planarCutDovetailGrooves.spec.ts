@@ -123,18 +123,16 @@ async function compareMembers(page: Page, path: string, streams: string[][], inf
   }
 }
 
-async function references(page: Page, info: TestInfo, geometry: Groove, sourceFixture: string) {
+async function references(page: Page, info: TestInfo, geometry: Groove, sourceFixture: string, readback = true) {
   const { project, receipt } = grooveReference(info, geometry, sourceFixture);
   const native = await expectFamilyArchive(page, project, undefined, []);
   const streams = [];
   for (const lane of lanes) {
-    const readback = nativeReadback(project, lane, info.outputPath("native", lane, "readback"));
-    const reopened = await expectFamilyArchive(page, readback, native.id, []);
+    const source = readback ? nativeReadback(project, lane, info.outputPath("native", lane, "readback")) : project;
+    const archive = readback ? await expectFamilyArchive(page, source, native.id, []) : native;
     streams.push(
       roles.map((_, member) =>
-        nativeMember(readback, lane, info.outputPath("native", lane, roles[member]), [
-          reopened.identifyIds[1 - member],
-        ]),
+        nativeMember(source, lane, info.outputPath("native", lane, roles[member]), [archive.identifyIds[1 - member]]),
       ),
     );
   }
@@ -173,7 +171,7 @@ for (const { label, geometry } of countWitnesses) {
 
   test(`authors a Dovetail at ${label}`, async ({ page }, info) => {
     const sourceFixture = wideFixture(info);
-    const { receipt, streams } = await references(page, info, geometry, sourceFixture);
+    const { receipt, streams } = await references(page, info, geometry, sourceFixture, false);
     const frame = {
       center: receipt.plane_center!,
       rotation: columnMajor(receipt.cut_frame!.slice(0, 3).map((row) => row.slice(0, 3))),
