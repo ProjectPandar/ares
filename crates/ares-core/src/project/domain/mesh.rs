@@ -54,8 +54,8 @@ impl ProjectVolume {
 
 impl ProjectMesh {
     /// `TriangleMesh::bounding_box().transformed(trafo)` (`3DScene.cpp:488-493`):
-    /// the local float-vertex box corners through the transform (the box is
-    /// taken before transforming, unlike `transformed_bounding_box`).
+    /// the local float-vertex box corners through the transform, so the box is
+    /// taken before transforming.
     pub(crate) fn transformed_bounding_box(
         &self,
         transform: Transform3d,
