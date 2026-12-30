@@ -21,8 +21,11 @@ pub(crate) const SINKING_Z_THRESHOLD: f64 = -0.001_f32 as f64;
 pub(crate) const SINKING_MIN_Z_THRESHOLD: f64 = 0.05;
 
 mod scale;
-pub use scale::SelectionScaleMode;
-pub(super) use scale::{scale, scale_selection};
+mod transform;
+pub(super) use transform::selection_keys_of_instances;
+pub use transform::{SelectionKey, SelectionMode, SelectionOperation};
+pub type SelectionScaleMode = SelectionMode;
+pub(super) use scale::scale_selection;
 
 pub(super) fn instance_transform(
     project: &Project,

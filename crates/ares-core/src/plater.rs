@@ -123,7 +123,7 @@ pub use plate_grouping::{PlateFilamentGrouping, PlateGrouping};
 pub(crate) use plate_list::volume_extruders;
 pub use plate_sequences::{LayerSequence, PlateSequences};
 pub use scale::ScaleEdit;
-pub use selection::SelectionScaleMode;
+pub use selection::{SelectionKey, SelectionMode, SelectionOperation, SelectionScaleMode};
 pub use session::measure::{AssemblyMode, MeasureMode};
 pub use session::menu_commands::ObjectOrder;
 pub use session::{
