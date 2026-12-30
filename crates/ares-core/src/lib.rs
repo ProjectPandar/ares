@@ -279,10 +279,7 @@ pub fn load_model(input: impl AsRef<[u8]>) -> Result<Model, SliceError> {
         return Err(SliceError::EmptyInput);
     }
     match InputFormat::detect(bytes) {
-        InputFormat::Step => {
-            let meshes = step::read_step(bytes, CadImportOptions::default())?;
-            Ok(cad::named_meshes_to_model(InputFormat::Step, meshes))
-        }
+        InputFormat::Step => step::load_step_model(bytes, CadImportOptions::default()),
         _ => load_stl_model(bytes).map(|loaded| loaded.model),
     }
 }

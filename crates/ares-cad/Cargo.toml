@@ -17,8 +17,6 @@ cadmpeg-codec-step = { workspace = true }
 cadmpeg-core = { workspace = true }
 cadmpeg-ir = { workspace = true }
 cadmpeg-tessellate = { workspace = true }
-serde = { workspace = true }
-serde_json = { workspace = true }
 wasm-bindgen = { workspace = true, optional = true }
 js-sys = { workspace = true, optional = true }
 

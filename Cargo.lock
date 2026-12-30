@@ -112,8 +112,6 @@ dependencies = [
  "cadmpeg-ir",
  "cadmpeg-tessellate",
  "js-sys",
- "serde",
- "serde_json",
  "wasm-bindgen",
 ]
 

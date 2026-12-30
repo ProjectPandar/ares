@@ -16,9 +16,6 @@ use crate::{
     cad::{self, CadImportOptions, NamedMesh},
 };
 
-/// Alias for [`CadImportOptions`] for STEP-specific callers (`STEP.hpp:57-61`).
-pub type StepImportOptions = CadImportOptions;
-
 pub fn looks_like_step(input: &[u8]) -> bool {
     strip_utf8_bom(input)
         .trim_ascii_start()
@@ -34,10 +31,6 @@ pub fn step_triangle_count(input: &[u8], options: CadImportOptions) -> Result<us
 }
 
 pub fn load_step_meshes(input: &[u8], options: CadImportOptions) -> Result<Vec<NamedMesh>, Error> {
-    decode_and_tessellate(input, options)
-}
-
-fn decode_and_tessellate(input: &[u8], options: CadImportOptions) -> Result<Vec<NamedMesh>, Error> {
     options.validate()?;
     let input_is_utf8 = std::str::from_utf8(strip_utf8_bom(input)).is_ok();
     let ir = decode_step_ir(input)?;
