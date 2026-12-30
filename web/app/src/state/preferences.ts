@@ -16,6 +16,8 @@ export interface PreferencesConfig {
   enableHighLowTempMixedPrinting: boolean;
   /** `enable_step_mesh_setting` (`AppConfig.cpp:699-706`), default true. */
   enableStepMeshSetting: boolean;
+  /** `drc_bits` (`AppConfig.cpp:394-395`, `Preferences.cpp:1786-1795`): 0 lossless, 8..30 lossy. */
+  drcBits: number;
   /** `remember_printer_config` (`AppConfig.cpp:544-545`), default true. */
   rememberPrinterConfig: boolean;
   /** `group_filament_presets` (`AppConfig.cpp:548-550`): 0 All, 1 None, 2 By type, 3 By vendor. */
@@ -54,6 +56,7 @@ export const DEFAULT_PREFERENCES: PreferencesConfig = {
   projectLoadBehaviour: "ask_when_relevant",
   enableHighLowTempMixedPrinting: false,
   enableStepMeshSetting: true,
+  drcBits: 0,
   rememberPrinterConfig: true,
   groupFilamentPresets: "1",
   previewDefaultViewType: "auto",
@@ -119,6 +122,13 @@ export function cleanPreferencesConfig(value: unknown): Partial<PreferencesConfi
     if (key in value) {
       if (typeof value[key] === "boolean") clean[key] = value[key] as boolean;
     }
+  if ("drcBits" in value) {
+    const bits = value.drcBits;
+    clean.drcBits =
+      Number.isInteger(bits) && (bits === 0 || ((bits as number) >= 8 && (bits as number) <= 30))
+        ? (bits as number)
+        : DEFAULT_PREFERENCES.drcBits;
+  }
   if ("groupFilamentPresets" in value)
     clean.groupFilamentPresets = ["0", "1", "2", "3"].includes(value.groupFilamentPresets as string)
       ? (value.groupFilamentPresets as PreferencesConfig["groupFilamentPresets"])
