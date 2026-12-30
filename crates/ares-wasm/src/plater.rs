@@ -345,6 +345,16 @@ impl PlaterSession {
                             .map(scene::instance_identity)
                     })
                     .collect(),
+                outside: plate
+                    .outside
+                    .iter()
+                    .filter_map(|&(object, instance)| {
+                        objects[object]
+                            .instances()
+                            .get(instance)
+                            .map(scene::instance_identity)
+                    })
+                    .collect(),
             })
             .collect()
     }

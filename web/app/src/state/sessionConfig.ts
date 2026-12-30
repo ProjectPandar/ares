@@ -5,6 +5,8 @@ import { profileSliceRequest } from "./presetSlice";
 import { invalidatedSlices, type PresetSelection, useApp } from "./store";
 
 const appliedPrinters = new WeakMap<PlaterSession, string>();
+/** Sessions whose applied bed hasn't reached the store yet (a stale answer or a scene refresh). */
+const unshownBeds = new WeakSet<PlaterSession>();
 
 function printerOf(settings: ProjectSettings | null | undefined): string {
   return String(settings?.printer?.printer_settings_id ?? settings?.project?.printer_settings_id ?? "");
@@ -27,15 +29,16 @@ export async function applySessionConfig(
   const previousPrinter = appliedPrinters.get(plater) ?? printerOf(before.sessionSettings ?? scene.settings);
   const previousKey = before.arrange?.model.key;
   const bedChanged = await plater.applyConfigChange(catalog, profiles, request);
+  if (bedChanged) unshownBeds.add(plater);
   if (!isCurrent()) return;
   appliedPrinters.set(plater, selection.printer);
-  if (bedChanged) {
+  if (unshownBeds.has(plater)) {
     const refreshed = await plater.scene();
     if (!isCurrent()) return;
     const next: Scene = {
       ...refreshed,
       format: scene.format,
-      settings: scene.format === "3mf" ? refreshed.settings : null,
+      settings: refreshed.settings ?? null,
     };
     useApp.setState(({ slice, currentPlate }) => ({
       scene: next,
@@ -43,6 +46,7 @@ export async function applySessionConfig(
       currentPlate: Math.min(currentPlate, Math.max(0, refreshed.plates.length - 1)),
       ...invalidatedSlices(slice),
     }));
+    unshownBeds.delete(plater);
   }
   const model = await plater.arrangeSettings();
   if (!isCurrent()) return;

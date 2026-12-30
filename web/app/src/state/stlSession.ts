@@ -92,7 +92,7 @@ async function openSession(
   const previous = useApp.getState().plater;
   useApp.setState(({ slice }) => ({
     plater,
-    scene: { ...placed, format: scene.format, settings: null },
+    scene: { ...placed, format: scene.format, settings: placed.settings ?? null },
     sessionSettings: placed.settings ?? null,
     currentPlate: 0,
     arrange: null,

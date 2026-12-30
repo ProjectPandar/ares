@@ -217,6 +217,8 @@ export interface ScenePlate {
   /** Whether the plate is locked (`PartPlate::is_locked`); plater session scenes only. */
   locked?: boolean;
   instances: [number, number, number][];
+  /** Instances on the plate that are outside it (`instance_outside_set`); plater session scenes only. */
+  outside?: [number, number, number][];
 }
 
 /** A plater session's instance matrices and plates after an edit: its `Scene` without meshes. */

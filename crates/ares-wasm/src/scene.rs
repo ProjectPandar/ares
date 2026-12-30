@@ -118,6 +118,9 @@ pub(crate) struct ScenePlate {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) locked: Option<bool>,
     pub(crate) instances: Vec<[u32; 3]>,
+    /// Instances on the plate that are outside it (`instance_outside_set`); plater sessions only.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) outside: Vec<[u32; 3]>,
 }
 
 #[derive(Serialize)]
@@ -213,6 +216,7 @@ pub(super) fn project_scene(project: &Project) -> Result<SceneData, SliceError> 
             origin: None,
             locked: None,
             instances: plate.instances().to_vec(),
+            outside: Vec::new(),
         })
         .collect();
     project_scene_with_plates(project, plates, None, "3mf", BTreeMap::new())

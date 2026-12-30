@@ -79,7 +79,7 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
       handleId = null;
     }
     if (!isCurrent()) return;
-    const scene: Scene = { ...finished, settings: null };
+    const scene: Scene = { ...finished, settings: finished.settings ?? null };
     const loadWarning =
       [
         info.colorsDropped ? "The colours were left out of this model." : undefined,
