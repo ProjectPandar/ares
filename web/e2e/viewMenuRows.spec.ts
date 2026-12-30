@@ -79,3 +79,18 @@ test("View menu Overhangs toggles the slope highlight on model parts", async ({ 
   await overhangs.click();
   await expect.poll(async () => pixel(page, face)).toEqual([192, 93, 62]);
 });
+
+test("View menu Wireframe draws the mesh edges only in Prepare", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  await importAppFixture(page, "one-cube.3mf", fixture("one-cube.3mf"));
+  await expect.poll(() => countColor(page, [242, 117, 78])).toBe(0);
+  const menu = await viewMenu(page);
+  const wireframe = menu.getByRole("menuitemcheckbox", { name: "Wireframe", exact: true });
+  await expect(wireframe).toBeVisible({ timeout: 5000 });
+  await wireframe.click();
+  await expect(wireframe).toHaveAttribute("aria-checked", "true");
+  await expect.poll(() => countColor(page, [242, 117, 78])).toBeGreaterThan(5);
+  await wireframe.click();
+  await expect.poll(() => countColor(page, [242, 117, 78])).toBe(0);
+});
