@@ -87,9 +87,10 @@ warning object (native selects loaded geometry). `state/fixModel.ts` takes exact
 native does, refreshes the scene for changed meshes, and maps the wasm result to
 the two host notices: `cgalFinishedNotice` (CgalFinished, PrintInfoShort, 5 s)
 and `paintingRemovedNotice` (CustomSupportsAndSeamRemovedAfterRepair, PrintInfo,
-10 s). `web-notifications.md` lists their texts, test ids and close behavior. The browser has no preference row for `keep_painting` yet, so
-menu calls pass the default false; the wasm API accepts the preference value
-for a later settings row. `web/e2e/fixModel.spec.ts` covers the damaged-model
+10 s). `web-notifications.md` lists their texts, test ids and close behavior.
+The browser has no preference row for `keep_painting` yet, so menu calls pass
+the default false; the wasm API accepts the preference value for a later
+settings row. `web/e2e/fixModel.spec.ts` covers the damaged-model
 warning/tooltip, info notice, `(Repair)` click, result message, one undo row,
 object menu Fix Model, plate menu Fix All/Fix All Plates and multi-selection
 Fix Model; fixtures are saved by 2.5.5 under `tests/parity/fix-model/`.
