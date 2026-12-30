@@ -17,6 +17,7 @@ export interface ProbeVolume {
   name: string;
   type: string;
   matrix: number[];
+  paintTimestamps: { color: number; support: number; seam: number; fuzzy: number };
   vertexCount: number;
   indexCount: number;
   splittable: boolean;
@@ -136,6 +137,7 @@ export function probeFromScene(scene: CoreScene): ProbeScene {
         name: volume.name,
         type: volume.type,
         matrix: [...volume.matrix],
+        paintTimestamps: volume.paintTimestamps,
         vertexCount: volume.vertexCount,
         indexCount: volume.indexCount,
         splittable: volume.splittable,
