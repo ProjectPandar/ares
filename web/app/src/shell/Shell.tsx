@@ -3,6 +3,7 @@ import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, use
 import { exportGcode, importFile, importPathFiles, slicePlate } from "../state/actions";
 import { isProjectDirty } from "../state/projectDirty";
 import { withUnsavedProjectConfirm } from "../state/projectClose";
+import { refreshRecentFiles } from "../state/recentFiles";
 import { extractDroppedPathFiles } from "./dropEntries";
 import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
@@ -53,6 +54,7 @@ export function Shell() {
   const primitiveMessage = useApp((state) => state.primitiveMessage);
   const partMessage = useApp((state) => state.partMessage);
   const renameMessage = useApp((state) => state.renameMessage);
+  const recentError = useApp((state) => state.recentError);
   const [dragging, setDragging] = useState(false);
   const [dropFile, setDropFile] = useState<File | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -71,6 +73,10 @@ export function Shell() {
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  useEffect(() => {
+    void refreshRecentFiles();
+  }, []);
 
   // Only the browser's own beforeunload question, and only while the project is dirty.
   useEffect(() => {
@@ -232,6 +238,7 @@ export function Shell() {
       <RenameDialog />
       <PlateNameDialog />
       <MessageDialog label="Error" message={renameMessage} onClose={() => useApp.setState({ renameMessage: null })} />
+      <MessageDialog label="Error" message={recentError} onClose={() => useApp.setState({ recentError: null })} />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
       {(cloudDialog === "sign-in" || cloudDialog === "sign-in-to-send") && (
         <CloudSignInDialog

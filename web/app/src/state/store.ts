@@ -140,6 +140,10 @@ export interface AppState {
   projectDirty: boolean;
   /** The open `close_with_confirm` prompt and its answer callback. */
   closeProjectPrompt: ((answer: CloseProjectAnswer, remember: boolean) => void) | null;
+  /** Recent project copies (metadata; bytes live in IndexedDB). */
+  recentFiles: { id: number; filename: string; savedAt: number }[];
+  /** Missing recent copy error (`The project is no longer available.`). */
+  recentError: string | null;
   scene: Scene | null;
   /** The editable plater of a loaded 3MF (`Plater` with its `PartPlateList`); STL input has none. */
   plater: PlaterSession | null;
@@ -289,6 +293,8 @@ export const useApp = create<AppState>(() => ({
   projectFile: null,
   projectDirty: false,
   closeProjectPrompt: null,
+  recentFiles: [],
+  recentError: null,
   scene: null,
   plater: null,
   currentPlate: 0,

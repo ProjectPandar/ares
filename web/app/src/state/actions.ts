@@ -6,6 +6,7 @@ import { importModelFile } from "./modelImport";
 import { isNamedModelFile, isStepFile, isThreeMfFile } from "./modelFiles";
 import { saveConfig } from "./persistence";
 import { presetCatalog } from "./presetCatalog";
+import { addRecentProject } from "./recentFiles";
 import {
   filamentPicksCommitted,
   installVendors,
@@ -173,6 +174,7 @@ export async function importFile(file: File, strategy = 30) {
       wipeTowerNotices: [],
     });
     pending = null;
+    if (strategy === 30) await addRecentProject(file.name, bytes).catch(() => undefined);
     // Any other file keeps the edited printer's nozzle stats.
     await handOffPreviousSession(plater, previous, Boolean(selection && !projectPresets));
     if (!isCurrent()) return;
