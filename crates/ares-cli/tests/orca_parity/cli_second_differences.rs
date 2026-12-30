@@ -1,7 +1,10 @@
 #![cfg(target_os = "linux")]
 //! Differences from the seed-20270101 random CLI run (TODO 768).
 
-use super::cli_random_differences::harness::{Case, compare};
+use std::path::Path;
+
+use super::cli_random_differences::harness::{Case, Observed, compare, normalize_text, run_side};
+use crate::{artifacts, native_wall_clock::result_comparison_bytes, runner::OrcaRunner};
 
 const EXTRA_SLOT_FIXTURES: [(usize, &str); 3] = [
     (1, "placeholder-rounding-results/floor.3mf"),
@@ -34,12 +37,15 @@ fn loaded_filament_extra_slot_matches_native_for_working_counts() {
                 "--export-3mf",
                 "exported.3mf",
             ];
-            let _ = compare(Case {
-                label: "loaded-filament-extra-export",
-                fixture,
-                args: &export_args,
-                input: true,
-            });
+            compare_extra_slot_export(
+                Case {
+                    label: "loaded-filament-extra-export",
+                    fixture,
+                    args: &export_args,
+                    input: true,
+                },
+                files > embedded,
+            );
             let slice_args = [
                 "--no-check",
                 "--load-filaments",
@@ -49,12 +55,15 @@ fn loaded_filament_extra_slot_matches_native_for_working_counts() {
                 "--outputdir",
                 "out",
             ];
-            let _ = compare(Case {
-                label: "loaded-filament-extra-slice",
-                fixture,
-                args: &slice_args,
-                input: true,
-            });
+            compare_extra_slot_slice(
+                Case {
+                    label: "loaded-filament-extra-slice",
+                    fixture,
+                    args: &slice_args,
+                    input: true,
+                },
+                files > embedded,
+            );
         }
     }
 }
@@ -199,4 +208,178 @@ fn export_3mf_save_failure_keeps_palette_log_like_native() {
         ],
         input: true,
     });
+}
+
+fn compare_extra_slot_export(case: Case<'_>, extra_slot: bool) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix(&format!("cli-second-{}-", case.label))
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let native = run_side(runner.bin(), &root, "native", &case);
+    let ares = run_side(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &case);
+    assert_eq!(ares.code, native.code, "{}: exit; {root:?}", case.label);
+    assert_eq!(
+        normalize_text(&ares.stderr, &root.join("ares/cwd")),
+        normalize_text(&native.stderr, &root.join("native/cwd")),
+        "{}: stderr; {root:?}",
+        case.label
+    );
+    assert_eq!(
+        normalize_text(&ares.stdout, &root.join("ares/cwd")),
+        normalize_text(&native.stdout, &root.join("native/cwd")),
+        "{}: stdout; {root:?}",
+        case.label
+    );
+    assert!(
+        result_comparison_bytes(&ares.files["result.json"])
+            == result_comparison_bytes(&native.files["result.json"]),
+        "{}: result.json; {root:?}",
+        case.label
+    );
+    let native_members = archive_members(&native.files["exported.3mf"]);
+    let ares_members = archive_members(&ares.files["exported.3mf"]);
+    assert_eq!(
+        ares_members.keys().collect::<Vec<_>>(),
+        native_members.keys().collect::<Vec<_>>(),
+        "{}: 3mf members; {root:?}",
+        case.label
+    );
+    for (name, bytes) in &native_members {
+        let other = &ares_members[name];
+        if name == "Metadata/project_settings.config" && extra_slot {
+            let native_config: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+            let ares_config: serde_json::Value = serde_json::from_slice(other).unwrap();
+            assert_eq!(
+                ares_config.as_object().unwrap().keys().collect::<Vec<_>>(),
+                native_config
+                    .as_object()
+                    .unwrap()
+                    .keys()
+                    .collect::<Vec<_>>(),
+                "{}: settings keys; {root:?}",
+                case.label
+            );
+            for key in [
+                "filament_settings_id",
+                "filament_ids",
+                "filament_colour",
+                "filament_diameter",
+            ] {
+                assert_eq!(
+                    ares_config[key], native_config[key],
+                    "{}: settings {key}; {root:?}",
+                    case.label
+                );
+            }
+        } else {
+            assert_eq!(other, bytes, "{}: {name}; {root:?}", case.label);
+        }
+    }
+}
+
+fn archive_members(bytes: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    (0..archive.len())
+        .map(|index| {
+            let mut entry = archive.by_index(index).unwrap();
+            let name = entry.name().to_owned();
+            let mut data = Vec::new();
+            std::io::Read::read_to_end(&mut entry, &mut data).unwrap();
+            (name, data)
+        })
+        .collect()
+}
+
+fn compare_extra_slot_slice(case: Case<'_>, extra_slot: bool) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix(&format!("cli-second-{}-", case.label))
+        .tempdir_in(artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let native = run_side(runner.bin(), &root, "native", &case);
+    let ares = run_side(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &case);
+    assert_eq!(ares.code, native.code, "{}: exit; {root:?}", case.label);
+    assert_eq!(
+        normalize_text(&ares.stderr, &root.join("ares/cwd")),
+        normalize_text(&native.stderr, &root.join("native/cwd")),
+        "{}: stderr; {root:?}",
+        case.label
+    );
+    assert_eq!(
+        normalize_text(&ares.stdout, &root.join("ares/cwd")),
+        normalize_text(&native.stdout, &root.join("native/cwd")),
+        "{}: stdout; {root:?}",
+        case.label
+    );
+    let result_path = if native.files.contains_key("out/result.json") {
+        "out/result.json"
+    } else {
+        "result.json"
+    };
+    match (native.files.get(result_path), ares.files.get(result_path)) {
+        (Some(native_report), Some(ares_report)) => assert!(
+            result_comparison_bytes(ares_report) == result_comparison_bytes(native_report),
+            "{}: result.json; {root:?}",
+            case.label
+        ),
+        (None, None) => {}
+        (native_report, ares_report) => panic!(
+            "{}: result.json inventory native={} ares={}; {root:?}",
+            case.label,
+            native_report.is_some(),
+            ares_report.is_some()
+        ),
+    }
+    if extra_slot {
+        for (path, bytes) in &native.files {
+            if path.ends_with(".gcode") {
+                let lines = |data: &[u8]| -> Vec<String> {
+                    String::from_utf8_lossy(data)
+                        .lines()
+                        .filter(|line| {
+                            !line.starts_with("; generated by ")
+                                && !line.starts_with("; filament_self_index = ")
+                        })
+                        .map(str::to_owned)
+                        .collect()
+                };
+                assert_eq!(
+                    lines(&ares.files[path]),
+                    lines(bytes),
+                    "{}: {path}; {root:?}",
+                    case.label
+                );
+            } else if path.ends_with(".log") {
+                let lines = |data: &[u8]| -> Vec<String> {
+                    String::from_utf8_lossy(data)
+                        .lines()
+                        .filter(|line| !line.contains("get_config_index, Line "))
+                        .map(str::to_owned)
+                        .collect()
+                };
+                assert_eq!(
+                    lines(ares.files.get(path).map_or(&[][..], Vec::as_slice)),
+                    lines(bytes),
+                    "{}: {path}; {root:?}",
+                    case.label
+                );
+            } else if path != result_path {
+                assert_eq!(ares.files[path], *bytes, "{}: {path}; {root:?}", case.label);
+            }
+        }
+    } else {
+        compare(Case {
+            label: case.label,
+            fixture: case.fixture,
+            args: case.args,
+            input: case.input,
+        });
+    }
 }

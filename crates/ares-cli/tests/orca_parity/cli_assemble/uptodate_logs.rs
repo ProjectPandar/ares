@@ -224,7 +224,7 @@ fn assemble_uptodate_keeps_ard0123_loaded_filament_refusal() {
     let (_tmp, _n, a) = pair_dirs("ard0123-loaded-filaments");
     let project = fs::read(parity_fixture("bbl-layer-object-labels/two-object.3mf")).unwrap();
     let (_, filament) = preset_paths();
-    let three_filaments = format!("{filament};{filament};{filament}");
+    let four_filaments = format!("{filament};{filament};{filament};{filament}");
     let path = a.join("in/two-object.3mf");
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(&path, &project).unwrap();
@@ -238,13 +238,13 @@ fn assemble_uptodate_keeps_ard0123_loaded_filament_refusal() {
             "--slice",
             "1",
             "--load-filaments",
-            three_filaments.as_str(),
+            four_filaments.as_str(),
             "in/two-object.3mf",
         ],
     );
     assert_eq!(ares.code, Some(1), "ARD-0123 typed refusal exit code");
     assert!(
-        ares.stderr.contains("3 slots") && ares.stderr.contains("embeds 2"),
+        ares.stderr.contains("4 slots") && ares.stderr.contains("embeds 2"),
         "ARD-0123 typed refusal stderr: {}",
         ares.stderr
     );

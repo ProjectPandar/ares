@@ -16,11 +16,11 @@ pub(crate) struct Case<'a> {
     pub(crate) input: bool,
 }
 
-pub(super) struct Observed {
-    pub(super) code: Option<i32>,
-    pub(super) stdout: Vec<u8>,
-    pub(super) stderr: Vec<u8>,
-    pub(super) files: BTreeMap<String, Vec<u8>>,
+pub(crate) struct Observed {
+    pub(crate) code: Option<i32>,
+    pub(crate) stdout: Vec<u8>,
+    pub(crate) stderr: Vec<u8>,
+    pub(crate) files: BTreeMap<String, Vec<u8>>,
 }
 
 pub(crate) fn compare(case: Case<'_>) -> Option<PathBuf> {
@@ -187,7 +187,7 @@ fn compare_3mf(case: &Case, root: &Path, path: &str, native: &[u8], ares: &[u8])
     }
 }
 
-fn run_side(bin: &Path, root: &Path, engine: &str, case: &Case<'_>) -> Observed {
+pub(crate) fn run_side(bin: &Path, root: &Path, engine: &str, case: &Case<'_>) -> Observed {
     let run = root.join(engine);
     let cwd = run.join("cwd");
     fs::create_dir_all(&cwd).unwrap();
@@ -245,7 +245,7 @@ fn visit(root: &Path, dir: &Path, files: &mut BTreeMap<String, Vec<u8>>, input: 
     }
 }
 
-fn normalize_text(bytes: &[u8], cwd: &Path) -> Vec<String> {
+pub(crate) fn normalize_text(bytes: &[u8], cwd: &Path) -> Vec<String> {
     let text = String::from_utf8_lossy(bytes);
     let text = text.replace(cwd.to_string_lossy().as_ref(), "<CWD>");
     let resources =

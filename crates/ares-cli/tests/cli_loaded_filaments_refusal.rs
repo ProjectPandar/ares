@@ -6,7 +6,7 @@ use std::{
 
 use serde_json::{Value, json};
 
-fn filament_files(root: &Path) -> [PathBuf; 3] {
+fn filament_files(root: &Path) -> [PathBuf; 4] {
     let base: Value = serde_json::from_slice(
         &fs::read(
             Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -52,7 +52,7 @@ fn refuse(root: &Path, input: &Path, list: &str, expected: &str) {
 }
 
 #[test]
-fn loaded_filaments_beyond_embedded_refused_without_output() {
+fn loaded_filaments_more_than_one_extra_refused_without_output() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
     let files = filament_files(root);
@@ -65,17 +65,18 @@ fn loaded_filaments_beyond_embedded_refused_without_output() {
             .collect::<Vec<_>>()
             .join(";")
     };
-    let expected = "Error: loaded filament selection has 3 slots but the project embeds 2; load at most 2 files or add the filament to the project first\n";
+    let expected = "Error: loaded filament selection has 4 slots but the project embeds 2; load at most 2 files or add the filament to the project first\n";
     refuse(
         root,
         &input,
-        &list(&[&files[0], &files[1], &files[2]]),
+        &list(&[&files[0], &files[1], &files[2], &files[3]]),
         expected,
     );
+    let sparse = "Error: loaded filament selection has 3 slots but the project embeds 2; load at most 2 files or add the filament to the project first\n";
     refuse(
         root,
         &input,
         &format!("{};;{}", files[0].display(), files[2].display()),
-        expected,
+        sparse,
     );
 }

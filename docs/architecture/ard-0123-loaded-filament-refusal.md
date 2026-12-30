@@ -1,4 +1,4 @@
-# ARD 0123: refuse more loaded filament files than the project embeds
+# ARD 0123: refuse more than one extra loaded filament file
 
 ## Upstream boundary
 
@@ -26,11 +26,21 @@ files and never rejects.
 The out-of-range reads/writes are undefined behaviour whose output depends
 on allocator state, so it is not ported.
 
+Native 2.5.5 evidence for the boundary (same `--load-filaments` file repeated,
+`--export-3mf` and `--slice 0`): one embedded filament with 2 files exits 0 and
+writes `filament_settings_id`/`filament_ids` with two entries (the second slot
+takes the loaded value; `filament_colour` stays length 1); one embedded with 3
+files crashes with SIGSEGV; two embedded with 2 or 3 files exits 0 (lengths 2/3
+and 2/3 respectively); four embedded with 2 or 3 files exits 0 (lengths 4);
+projects with `N` embedded and `1..=N` loaded files keep parity. The extra slot
+is written by `ConfigOptionVector::set_at` resizing (`Config.hpp:451-459`).
+
 ## Decision
 
 Ares refuses deterministically when:
 
-- loaded filament files exceed the embedded `filament_count`, or
+- loaded filament files exceed the embedded `filament_count + 1` (e.g. 3 files
+  on a 1-filament project or 4 on a 2-filament project), or
 - a gap list's last targeted slot is at or beyond the embedded count.
 
 The refusal is the typed `SliceError::LoadedFilamentsExceedProject { loaded, embedded }`
@@ -39,8 +49,9 @@ with the message:
 `loaded filament selection has <loaded> slots but the project embeds <embedded>; load at most <embedded> files or add the filament to the project first`
 
 The CLI returns exit 1, writes the message to stderr with empty stdout, and
-creates no output file. Projects with `N` embedded filaments and `1..=N`
-loaded files keep Native parity (only in-range overlays).
+creates no output file. Projects with `N` embedded filaments and `1..=N+1`
+loaded files keep Native parity (including the extra slot written by the
+overlay); `N+2` or more keeps the typed refusal instead of Native's UB crash.
 
 Ares also refuses `master_extruder_id out of range` when one nozzle is
 configured (`extruder_max_nozzle_count` has no value above 1 and one

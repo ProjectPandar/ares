@@ -219,7 +219,7 @@ fn orphan_mixed_slot_routes_match_native() {
         return;
     };
     let filament = repo_root().join(FILAMENT);
-    let three_filaments = std::iter::repeat_n(filament.to_string_lossy().into_owned(), 3)
+    let four_filaments = std::iter::repeat_n(filament.to_string_lossy().into_owned(), 4)
         .collect::<Vec<_>>()
         .join(";");
     let cases = [
@@ -266,28 +266,28 @@ fn orphan_mixed_slot_routes_match_native() {
     ];
     let failures = run_table(&runner, &cases);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    // ARD-0123: 3 loaded filament files against 2 embedded slots is the
-    // v2.5.5 out-of-bounds `old_start_indice` input (OrcaSlicer.cpp:3512-3561);
-    // Native runs away, while Ares keeps the typed refusal and writes nothing.
+    // ARD-0123: 4 loaded filament files against 2 embedded slots is two past
+    // the v2.5.5 table (OrcaSlicer.cpp:3512-3561); Ares keeps the typed refusal
+    // and writes nothing while one extra (3 against 2) matches Native.
     let root = tempfile::Builder::new()
         .prefix("mixed-first-3mf-a5-")
         .tempdir_in(crate::artifacts::root_from_env().unwrap())
         .unwrap()
         .keep();
-    let work = root.join("a5_load_filaments_three").join("ares");
+    let work = root.join("a5_load_filaments_four").join("ares");
     let names = write_inputs(&work, Fixture::Orphan);
     fs::create_dir_all(work.join("out")).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_ares"))
         .current_dir(&work)
         .args(["--debug", "0", "--slice", "1", "--outputdir", "out"])
-        .args(["--load-filaments", &three_filaments, names[0]])
+        .args(["--load-filaments", &four_filaments, names[0]])
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(1));
     assert!(output.stdout.is_empty());
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "Error: loaded filament selection has 3 slots but the project embeds 2; load at most 2 files or add the filament to the project first\n"
+        "Error: loaded filament selection has 4 slots but the project embeds 2; load at most 2 files or add the filament to the project first\n"
     );
     assert!(files(&work).is_empty(), "ARD-0123 refusal writes no files");
 }
