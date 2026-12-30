@@ -225,3 +225,28 @@ test("filament pick with several slots asks nothing; the editor asks", async ({ 
   await dialog.locator("button.close").first().click();
   await expect(dialog).toHaveCount(0);
 });
+
+test("printer change Cancel keeps a compatible process and completes the switch", async ({ page }) => {
+  await openProject(page, H2D);
+  await pickPrinter(page, "Bambu Lab P1S");
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await page.getByRole("button", { name: "Process preset", exact: true }).click();
+  await page
+    .getByRole("listbox", { name: "Process preset", exact: true })
+    .getByRole("option", { name: "0.20mm Standard @BBL X1C", exact: true })
+    .click();
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await expert(page);
+  await layerHeight(page).fill("0.3");
+  await layerHeight(page).press("Enter");
+  await expect(layerHeight(page)).toHaveValue("0.3");
+  await pickPrinter(page, "Bambu Lab X1 Carbon");
+  const processQuestion = prompt(page);
+  await expect(processQuestion).toBeVisible();
+  await expect(processQuestion).toContainText("0.20mm Standard @BBL X1C");
+  await processQuestion.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(prompt(page)).toHaveCount(0);
+  await expect(printer(page)).toHaveAttribute("title", /Bambu Lab X1 Carbon/, { timeout: 60_000 });
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await expect(layerHeight(page)).toHaveValue("0.3");
+});
