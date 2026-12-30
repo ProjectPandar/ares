@@ -38,9 +38,7 @@ export function saveProjectBlocker({
  * The current scene as saved-project bytes (Plater::save_project) and the project file stem, or
  * undefined when the project changed meanwhile.
  */
-export async function projectBytes(
-  withPictures = true,
-): Promise<{ bytes: Uint8Array<ArrayBuffer>; stem: string } | undefined> {
+export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; stem: string } | undefined> {
   const opening = stlSessionOpened();
   const selectedFile = useApp.getState().file;
   await opening;
@@ -49,7 +47,7 @@ export async function projectBytes(
   if (file !== selectedFile || saveProjectBlocker(state)) return;
   const stillOpen = () =>
     useApp.getState().file === file && useApp.getState().plater === plater && opening === stlSessionOpened();
-  const pictures = withPictures ? await captureExportPlatePictures("project") : undefined;
+  const pictures = await captureExportPlatePictures("project");
   if (!stillOpen()) return;
   let bytes: Uint8Array<ArrayBuffer>;
   if (presetSelection) {
