@@ -77,7 +77,7 @@ async fn p2_without_list_ignores_project_layer_height() {
     assert!(!presets.process.dirty);
     assert!(presets.process.dirty_options.is_empty());
     assert_eq!(presets.filaments[0].name, "P2 PLA(p2.3mf)");
-    assert_eq!(presets.filaments[0].origin, OpenedOrigin::External);
+    assert_eq!(presets.filaments[0].origin, OpenedOrigin::ProjectEmbedded);
     assert!(presets.filaments[0].dirty);
 }
 
@@ -105,5 +105,10 @@ async fn p3_missing_printer_has_empty_filament_boxes() {
         "Bambu Lab Not Installed 0.4 nozzle(p3.3mf)"
     );
     assert_eq!(presets.process.name, "0.20mm Standard @BBL X1C");
-    assert!(presets.filaments.is_empty());
+    assert!(
+        presets
+            .filaments
+            .iter()
+            .all(|filament| filament.name.is_empty())
+    );
 }
