@@ -165,6 +165,11 @@ impl ProjectInstance {
     pub(crate) fn set_loaded_label(&mut self, id: u32) {
         self.label = InstanceLabel::Loaded(id);
     }
+    /// A repeated saved label takes the fresh constructor allocation instead
+    /// (`ModelInstance::get_labeled_id` runtime id, `Model.hpp:1438-1448`).
+    pub(crate) fn use_fresh_label(&mut self, allocated: u32) {
+        self.label = InstanceLabel::Allocated(allocated, None);
+    }
 
     pub fn printable(&self) -> bool {
         self.printable

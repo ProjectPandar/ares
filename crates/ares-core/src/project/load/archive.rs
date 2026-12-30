@@ -146,7 +146,7 @@ fn read_archive(
     } else {
         ModelSettings::default()
     };
-    let metadata = metadata::index(&model_settings)?;
+    let mut metadata = metadata::index(&model_settings)?;
     let saved_plate_count = metadata.plates.len() as u32;
     let (models, mut objects) = if identity.origin == ThreeMfOrigin::Prusa {
         assemble::prusa_domain(
@@ -159,7 +159,7 @@ fn read_archive(
     } else if strategy.contains(LoadStrategy::LOAD_MODEL) {
         let (models, mut objects) = assemble::project_domain(
             &graph,
-            &metadata,
+            &mut metadata,
             &model_settings,
             (settings::saved_filament_limit(&loaded_raw), filename),
             &mut config_substitutions,

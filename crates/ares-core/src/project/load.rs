@@ -193,7 +193,7 @@ fn load_project_from_archive(
         Err(_) if !root_is_bbl_family => ModelSettings::default(),
         Err(error) => return Err(model_read(error)),
     };
-    let metadata = metadata::index(&model_settings)?;
+    let mut metadata = metadata::index(&model_settings)?;
     let saved_plate_count = metadata.plates.len() as u32;
     let filament_sequences = read_located(archive, FILAMENT_SEQUENCE_PATH)
         .map(|bytes| {
@@ -286,7 +286,7 @@ fn load_project_from_archive(
 
     let (models, mut objects) = assemble::project_domain(
         &graph,
-        &metadata,
+        &mut metadata,
         &model_settings,
         (filament_limit, filename),
         &mut substitutions,

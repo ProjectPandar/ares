@@ -28,11 +28,12 @@ struct ObjectBuilder {
     volumes: Vec<ProjectVolume>,
     component_files: BTreeSet<String>,
     instances: Vec<ProjectInstance>,
+    allocated_labels: Vec<u32>,
 }
 
 pub(super) fn project_domain(
     graph: &ModelGraph,
-    metadata: &MetadataIndex,
+    metadata: &mut MetadataIndex,
     settings: &ModelSettings,
     (filament_limit, filename): (i32, &str),
     substitutions: &mut Vec<ConfigSubstitution>,
@@ -101,6 +102,7 @@ pub(super) fn project_domain(
                 component_files,
                 metadata: object_metadata,
                 instances: Vec::new(),
+                allocated_labels: Vec::new(),
             });
             order.push(identity.clone());
         }
@@ -137,11 +139,41 @@ pub(super) fn project_domain(
                 saved_label.map(|label| label.identify_id),
             ),
         };
-        builders
-            .get_mut(&identity)
-            .unwrap()
-            .instances
-            .push(instance);
+        let builder = builders.get_mut(&identity).unwrap();
+        builder.instances.push(instance);
+        builder.allocated_labels.push(allocated_label_id);
+    }
+
+    let mut used_labels = BTreeSet::new();
+    let mut identify_ids = BTreeMap::new();
+    for identity in &order {
+        let builder = builders.get_mut(identity).unwrap();
+        for (instance, &allocated) in builder.instances.iter_mut().zip(&builder.allocated_labels) {
+            let current = instance.identify_id();
+            if used_labels.insert(current) {
+                identify_ids.insert(
+                    (instance.object_id(), instance.instance_id()),
+                    instance.identify_id(),
+                );
+                continue;
+            }
+            let mut fresh = allocated;
+            while !used_labels.insert(fresh) {
+                fresh = fresh.saturating_add(1);
+            }
+            instance.use_fresh_label(fresh);
+            identify_ids.insert(
+                (instance.object_id(), instance.instance_id()),
+                instance.identify_id(),
+            );
+        }
+    }
+    for plate in &mut metadata.plates {
+        for entry in plate.instances_mut() {
+            if let Some(&identify) = identify_ids.get(&(entry[0], entry[1])) {
+                entry[2] = identify;
+            }
+        }
     }
 
     if let Some(assemble) = settings
