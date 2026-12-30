@@ -1,10 +1,10 @@
-import type { PlaterSession, ProjectSettings, Scene } from "@ares-slicer/wasm";
+import type { ConfigOverrides, PlaterSession, ProjectSettings, Scene } from "@ares-slicer/wasm";
 import { loadArrangeSettings } from "./arrange";
 import { applyLayoutKeepingSlices } from "./plates";
 import { presetCatalog } from "./presetCatalog";
 import { overrideTokens, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
-import type { ConfigOverrides } from "@ares-slicer/wasm";
+
 import { type PresetSelection, useApp } from "./store";
 
 const appliedPrinters = new WeakMap<PlaterSession, string>();
@@ -51,7 +51,11 @@ async function applyConfig(
   overrides: ConfigOverrides,
   isCurrent: () => boolean,
 ): Promise<void> {
-  const openedOverrides = Object.keys(overrides).length > 0 ? await overrideTokens(overrides) : undefined;
+  const openedOverrides = selection
+    ? undefined
+    : Object.keys(overrides).length > 0
+      ? await overrideTokens(overrides)
+      : undefined;
   const { profiles, request } = selection
     ? await profileSliceRequest(scene, selection, useApp.getState().processDraft)
     : {
@@ -60,8 +64,8 @@ async function applyConfig(
       };
   if (!isCurrent()) return;
   const catalog = await presetCatalog();
-  if (selection) composedSessions.add(plater);
-  else if (!composedSessions.delete(plater) && !openedOverrides) return;
+  if (selection || openedOverrides) composedSessions.add(plater);
+  else if (!composedSessions.delete(plater)) return;
   const printer = selection?.printer ?? printerOf(scene.settings);
   const before = useApp.getState();
   const previousPrinter = appliedPrinters.get(plater) ?? printerOf(before.sessionSettings ?? scene.settings);
