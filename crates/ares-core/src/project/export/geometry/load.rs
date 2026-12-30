@@ -180,7 +180,14 @@ pub(crate) fn prepare_plain(
     // `:4361-4392`); the loaded project supplies component expansion.
     let bbl_family = crate::project::load::is_bbl_family_metadata(&doc.metadata);
     let published = crate::project::load::is_published_3mf_metadata(&doc.metadata);
+    let root_model = PackagePath::entry(MODEL.as_bytes());
     for item in &doc.build.items {
+        if let Some(path) = item.path.as_deref() {
+            if PackagePath::entry(path.as_bytes()) == root_model {
+                return Err(SliceError::model_read(invalid("build item path")));
+            }
+            continue;
+        }
         if !doc
             .resources
             .objects
@@ -189,9 +196,6 @@ pub(crate) fn prepare_plain(
         {
             return Err(SliceError::model_read(invalid("expected one object")));
         }
-    }
-    if doc.build.items.iter().any(|item| item.path.is_some()) {
-        return Err(SliceError::model_read(invalid("build item path")));
     }
     let mut metadata: std::collections::BTreeMap<String, String> = doc
         .metadata

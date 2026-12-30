@@ -61,13 +61,10 @@ pub fn arranged_instance_placements(
         // CLI::export_models (`OrcaSlicer.cpp:8332-8370`) writes every model object.
         let mut placements = Vec::new();
         for object in loaded.project.objects() {
-            if object.instances().is_empty() {
+            if object.instances().is_empty() || object.volumes().is_empty() {
                 continue;
             }
             let (vertices, faces) = placed_object_geometry(object);
-            if vertices.is_empty() || faces.is_empty() {
-                continue;
-            }
             placements.push(ArrangedInstancePlacement {
                 source_index: object.id() as usize - 1,
                 name: object.name().to_owned(),
