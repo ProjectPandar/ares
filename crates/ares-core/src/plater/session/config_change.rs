@@ -5,6 +5,7 @@
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{ProfileRequest, SliceError};
 
+use super::super::plate_list::BedChange;
 use super::PlaterSession;
 
 /// The keys `Plater::priv::set_bed_shape` reads (`Plater.cpp:15040-15091`, `on_config_change`).
@@ -65,9 +66,15 @@ impl PlaterSession {
         let size = crate::project::plate_dimensions(self.project.settings());
         let height = self.project.settings().printer.remaining.printable_height.0 as i32;
         let shape = crate::project::plate_bounds::shape(self.project.settings());
-        let (_, size_changed) =
-            self.plates
-                .apply_bed_change(size, height, shape, &mut self.project, &config)?;
+        let (_, size_changed) = self.plates.apply_bed_change(
+            BedChange {
+                size,
+                height,
+                shape,
+            },
+            &mut self.project,
+            &config,
+        )?;
         if size_changed {
             let mut positions = self.tower_positions();
             if positions.0.is_empty() {

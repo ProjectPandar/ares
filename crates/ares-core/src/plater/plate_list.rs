@@ -58,6 +58,13 @@ pub(super) struct PlateList {
     /// config regions and IMEX zones.
     command_line: bool,
 }
+/// The bed values of one `Plater::on_config_change` (`Plater.cpp:21636-21810`).
+pub(in crate::plater) struct BedChange {
+    pub size: (i32, i32),
+    pub height: i32,
+    pub shape: Shape,
+}
+
 impl PlateList {
     pub(super) fn size_width(&self) -> i32 {
         self.size.0
@@ -127,17 +134,15 @@ impl PlateList {
     /// instances reassigned to the first plate they intersect, outside flags refreshed.
     pub(in crate::plater) fn apply_bed_change(
         &mut self,
-        size: (i32, i32),
-        height: i32,
-        shape: Shape,
+        bed: BedChange,
         project: &mut Project,
         config: &DynamicPrintConfig,
     ) -> Result<(bool, bool), SliceError> {
-        let size_changed = self.size != size || self.height != height;
-        let shape_changed = self.shape != shape;
-        self.size = size;
-        self.height = height;
-        self.shape = shape;
+        let size_changed = self.size != bed.size || self.height != bed.height;
+        let shape_changed = self.shape != bed.shape;
+        self.size = bed.size;
+        self.height = bed.height;
+        self.shape = bed.shape;
         if size_changed {
             self.update_all_plates_pos(false, false, &mut Model(project));
             self.reload_all_objects(&Model(project));

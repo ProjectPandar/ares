@@ -110,13 +110,10 @@ pub fn export_cli_assemble_3mf(
             req.refresh
                 .map(|refresh| crate::profiles::ProjectPresetRefresh::native(refresh, false))
                 .or_else(|| {
-                    req.catalog.map(|catalog| {
-                        crate::profiles::ProjectPresetRefresh::saved_catalog(
-                            catalog,
-                            merged.documents().bbl_family_3mf,
-                        )
-                        .with_cli_uptodate(req.uptodate)
-                    })
+                    req.catalog.map(saved_catalog_refresh(
+                        merged.documents().bbl_family_3mf,
+                        req.uptodate,
+                    ))
                 })
         } else {
             None
@@ -407,4 +404,15 @@ pub fn export_assembled_project_3mf(
         ),
         (None, request.min_save, true),
     )
+}
+
+fn saved_catalog_refresh(
+    bbl_family_3mf: bool,
+    uptodate: bool,
+) -> impl for<'a> Fn(&'a crate::profiles::PresetCatalogHandle) -> crate::profiles::ProjectPresetRefresh<'a>
+{
+    move |catalog| {
+        crate::profiles::ProjectPresetRefresh::saved_catalog(catalog, bbl_family_3mf)
+            .with_cli_uptodate(uptodate)
+    }
 }
