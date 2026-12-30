@@ -1,7 +1,8 @@
 use crate::{
     Project, SliceError,
     project::effective_config::{
-        resolve_bounded_project_config, types::BoundedResolvedProjectConfig,
+        resolve_bounded_project_config, resolve_session_bounded_project_config,
+        types::BoundedResolvedProjectConfig,
     },
 };
 
@@ -287,9 +288,10 @@ pub(super) fn apply_plate(
     if !validation.cli {
         project.clamp_filament_selectors();
     }
-    let resolved = match preparation {
-        Some((context, overrides)) => crate::project::effective_config::phases::resolve_bounded_project_config_with_preparation(&project, context, overrides)?,
-        None => resolve_bounded_project_config(&project)?,
+    let resolved = match (validation.cli, preparation) {
+        (true, Some((context, overrides))) => crate::project::effective_config::phases::resolve_bounded_project_config_with_preparation(&project, context, overrides)?,
+        (true, None) => resolve_bounded_project_config(&project)?,
+        (false, _) => resolve_session_bounded_project_config(&project)?,
     };
     for event in &resolved.saved_diagnostics {
         project.push_saved_project_diagnostic(event.clone());

@@ -53,6 +53,18 @@ pub(crate) fn resolve_bounded_project_config_with_preparation(
     )
 }
 
+pub(crate) fn resolve_session_bounded_project_config(
+    project: &Project,
+) -> Result<BoundedResolvedProjectConfig, SliceError> {
+    let new_extruder_count = project.settings().project.print.nozzle_diameter.0.len();
+    resolve_with_observer(
+        project,
+        super::session_source(project)?,
+        new_extruder_count,
+        &mut NoopObserver,
+    )
+}
+
 /// `PrintConfig.cpp:11402-11457` (`normalize_filament_values_to_variants`):
 /// after `normalize_fdm_1` materializes the nullable retract override under
 /// spiral mode, lay its single value out across `filament_self_index` before
