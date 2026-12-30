@@ -205,9 +205,7 @@ impl PlaterSession {
         pictures: Option<&PlatePictures>,
     ) -> Result<Vec<u8>, SliceError> {
         let raw = self.window_project_settings(raw)?;
-        let mut output = self.project.copy_stl_model();
-        output.documents_mut().project_presets = project.documents().project_presets.clone();
-        write_plater_project(&output, &raw, Some(&self.plates()), mode, pictures)
+        write_plater_project(project, &raw, Some(&self.plates()), mode, pictures)
     }
 }
 
@@ -221,6 +219,7 @@ impl PlaterSession {
         let (mut project, _) =
             self.source()
                 .load(overrides, None, None, (false, false, None, ""))?;
+        project.apply_plater_edits(&self.edits_with_reloaded_towers()?);
         project.apply_purge_mode(self.purge_mode);
         project.apply_nozzle_stats(
             self.nozzle_stats
@@ -258,6 +257,7 @@ impl PlaterSession {
                         .retain(|entry| !(entry.kind == preset.kind && entry.name == preset.name));
                     existing.push(preset);
                 }
+                project.apply_plater_edits(&self.edits_with_reloaded_towers()?);
                 project.apply_purge_mode(self.purge_mode);
                 project.apply_nozzle_stats(
                     self.nozzle_stats
