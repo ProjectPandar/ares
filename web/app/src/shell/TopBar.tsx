@@ -10,7 +10,6 @@ import {
   slicePlate,
 } from "../state/actions";
 import { importPresetFiles, presetSliceBlocker } from "../state/presets";
-import { withUnsavedProjectConfirm } from "../state/projectClose";
 import { liveValidationHasError } from "../state/liveValidation";
 import { sliceReadyForPrint } from "../state/sliceCheck";
 import { useApp } from "../state/store";
@@ -29,7 +28,6 @@ export function TitleBar({
   projectInput,
   onShortcuts,
   onAbout,
-  onPreferences,
   onSignIn,
   onPreferences,
 }: {
@@ -37,7 +35,6 @@ export function TitleBar({
   projectInput: RefObject<HTMLInputElement | null>;
   onShortcuts: () => void;
   onAbout: () => void;
-  onPreferences: () => void;
   onSignIn: () => void;
   onPreferences: () => void;
 }) {
@@ -75,7 +72,7 @@ export function TitleBar({
           data-testid="project-input"
           onChange={(event) => {
             const picked = event.target.files?.[0];
-            if (picked) void withUnsavedProjectConfirm(() => openThreeMf(picked, false));
+            if (picked) openThreeMf(picked, false);
             event.target.value = "";
           }}
         />
