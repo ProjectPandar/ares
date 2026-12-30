@@ -247,5 +247,9 @@ test("the selection bar is hidden while a painting tool is open", async ({ page 
   await enterAssembly(page);
   await tree(page).locator('[data-object-id="500"]').click();
   await page.keyboard.press("n");
+  await expect(page.getByRole("heading", { name: "Color Painting", exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Selection Mode", exact: true })).toHaveCount(0);
+  await page.keyboard.press("n");
+  await expect(page.getByRole("heading", { name: "Color Painting", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Selection Mode", exact: true })).toBeVisible();
 });

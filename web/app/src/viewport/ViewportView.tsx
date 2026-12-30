@@ -19,6 +19,7 @@ import type { ViewPreset, ZoomTarget } from "./camera";
 import type { GizmoMode } from "./gizmos";
 import { instanceEditHandlers } from "./objectEditHandlers";
 import { PlaterToolbar } from "./PlaterToolbar";
+import { ColorPaintingPanel } from "./ColorPaintingPanel";
 import { ViewCube } from "./ViewCube";
 import type { Viewport } from "./Viewport";
 import { useBrimEarsTool } from "./brimEars/useBrimEarsTool";
@@ -474,6 +475,18 @@ export function ViewportView({
           onAssembleView={(on) => useApp.setState({ assembleView: on })}
         />
       )}
+      {editable &&
+        assembleView &&
+        gizmo === "mmuSegmentation" &&
+        scene &&
+        selected !== null &&
+        scene.objects.some(({ id }) => id === selected) && (
+          <ColorPaintingPanel
+            key={scene.objects.find(({ id }) => id === selected)!.id}
+            object={scene.objects.find(({ id }) => id === selected)!}
+            onClose={() => setGizmo(null)}
+          />
+        )}
       {editable && assembleView && gizmo === null && (
         <label className="assemble-mode">
           <span>Selection Mode:</span>
