@@ -41,6 +41,25 @@ fn selected_manual_fixed_head_overrides_the_volume() {
 }
 
 #[test]
+fn selected_manual_head_outside_the_nozzles_counts_as_the_first() {
+    for head in ["0", "3"] {
+        compare_selected(
+            MANUAL_HIGH_FLOW,
+            &[
+                "--filament-map",
+                head,
+                "--nozzle-volume-type",
+                "High Flow,Hybrid",
+                "--extruder-nozzle-stats",
+                "High Flow#1;Standard#3|High Flow#3",
+            ],
+            "Manual",
+            (1, 0, 1),
+        );
+    }
+}
+
+#[test]
 fn selected_manual_preserves_explicit_high_flow_on_a_mixed_head() {
     compare_selected(
         MANUAL_HIGH_FLOW,

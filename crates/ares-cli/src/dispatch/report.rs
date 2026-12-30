@@ -46,7 +46,7 @@ pub(super) fn write_deferred_slice_success(
         &report,
         (0, "Success."),
         (plate_index, args.strict_enabled()),
-        &[],
+        outcome.map_or(&[], |outcome| &outcome.upward_machines),
         &warnings,
     );
 }
