@@ -52,6 +52,14 @@ impl Case {
         Self { root, data }
     }
 
+    fn add_vendor(&self, vendor: &str) {
+        let profiles = repo_root().join("OrcaSlicer/resources/profiles");
+        let system = self.data.join("system");
+        for name in [vendor.to_string(), format!("{vendor}.json")] {
+            std::os::unix::fs::symlink(profiles.join(&name), system.join(&name)).unwrap();
+        }
+    }
+
     fn file(&self, name: &str) -> PathBuf {
         self.data.join("user/default").join(name)
     }
@@ -325,6 +333,9 @@ fn inherited_two_nozzle_printer_reports_padded_hotend_rates() {
         "expected padded hotend rates in the printer column"
     );
 }
+
+#[path = "cli_different_settings/inherited_copy_mode.rs"]
+mod inherited_copy_mode;
 
 #[path = "cli_different_settings/normalized_fdm.rs"]
 mod normalized_fdm;
