@@ -136,13 +136,14 @@ to the preset's own value are removed from the draft (no change), and `null` wri
   (`optionFocusKey` in `warningLinks.ts` and `SettingsPages.tsx` maps both keys to that row).
   TODO 715 is not on this base, so the search browser witness is left to W33 after it takes
   this slice.
-- **View, slice, project and Save As.** `usePlacedScene` depends on `printerDraft`, so after OK
-  the 3D plate (`Viewport.setBed`, also exposed as `data-bed` for the browser witness) and the
-  placed scene update immediately; `ObjectList` filters plate membership through
-  `filterPlatesByBed` (`placedBed.ts`) with the drafted `printable_area`, so an object outside
-  the new plate moves to the Outside list and returns on revert. `printerDraft` already flows
-  through `presetEdits` to `sliceWithProfiles`, `placementScene` and `saveProjectWithProfiles`,
-  and Save As publishes the same draft; the unsaved-changes dialog reads the same draft keys.
+- **View, slice, project and Save As.** The 3D plate, plate membership and outside objects
+  follow through the open session's TODO 756 function (the equivalent of `on_config_change` ->
+  `set_bed_shape` -> `PartPlateList::reset_size`): it keeps all objects and edits and returns
+  new plates, membership and warnings. `usePlacedScene` is not rebuilt for printer option
+  changes, so an open STL session keeps its edits (TODO 756). `Viewport.setBed` still exposes
+  `data-bed` for the browser witness. `printerDraft` already flows through `presetEdits` to
+  `sliceWithProfiles`, `placementScene` and `saveProjectWithProfiles`, and Save As publishes
+  the same draft; the unsaved-changes dialog reads the same draft keys.
 - **Slice B review fixes.** Storage transactions reject on `abort`/`error` and close the
   database in every case; a failed write restores the old texture/model and shows the error;
   the file is hashed and checked by the core before it is stored, so a refused file stays out
@@ -151,6 +152,8 @@ to the preset's own value are removed from the draft (no change), and `null` wri
 - **Browser specs.** `web/e2e/bedShapePrinter.spec.ts` covers P1S 200 × 150 with the view
   plate, saved `printable_area` and revert; Cancel; a user printer with a texture after Save
   As, reload and cleared IndexedDB; and an object outside the new plate returning on revert.
+  The bed checks after OK/revert and the outside-object case wait for the TODO 756 session
+  function; the saved-project checks pass through `printerDraft` already.
   `web/e2e/bedShapeDialog.spec.ts` opens the dialog through `Set...` for the page/field/STL,
   invalid OK, texture/model storage abort/refusal/count and preview checks; the temporary
   `web/e2e/bed-shape-page` entry, its `web/tsconfig.json` lines and the Vite build inside the

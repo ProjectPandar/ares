@@ -1,5 +1,5 @@
 import type { Scene, SceneObject, ScenePlate, VolumeType } from "@ares-slicer/wasm";
-import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { cmdDown, isShortcut } from "../shell/keys";
 import { CubeSmallIcon, OrcaIcon } from "../shell/icons";
 import { CopiesDialog } from "./CopiesDialog";
@@ -16,7 +16,6 @@ import { openPlateSequences, type SequenceInput } from "../state/plateSequences"
 import { useApp } from "../state/store";
 import { PlateGroupingDialog } from "./PlateGroupingDialog";
 import { PlateSettingsDialog } from "./PlateSettingsDialog";
-import { filterPlatesByBed } from "../viewport/placedBed";
 
 /** MenuFactory::get_volume_bitmaps, indexed by ModelVolumeType. */
 const VOLUME_ICON: Record<VolumeType, string> = {
@@ -277,14 +276,6 @@ function PlateNodes({ scene, object }: { scene: Scene; object: (object: SceneObj
 
 export function ObjectList() {
   const scene = useApp((state) => state.scene);
-  const printerDraft = useApp((state) => state.printerDraft);
-  const shown = useMemo(
-    () =>
-      scene && printerDraft.printable_area !== undefined
-        ? filterPlatesByBed(scene, printerDraft.printable_area)
-        : scene,
-    [scene, printerDraft.printable_area],
-  );
   const selected = useApp((state) => state.selectedObject);
   const fileName = useApp((state) => state.file?.name);
   const isStlBatch = useApp((state) => state.file?.kind === "stl-batch");
@@ -310,7 +301,7 @@ export function ObjectList() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  if (!shown) return <div className="side-empty">No objects</div>;
+  if (!scene) return <div className="side-empty">No objects</div>;
   const node = (object: SceneObject, nested: boolean) => (
     <ObjectNode
       key={`${nested}-${object.id}`}
@@ -318,15 +309,15 @@ export function ObjectList() {
       selected={selected === object.id}
       nested={nested}
       // load_stl names the object after the file; single-STL wasm scenes do not carry it, while 3MF and stl-batch do.
-      name={(shown.format !== "3mf" && !isStlBatch ? fileName : object.name) || `Object ${object.id}`}
+      name={(scene.format !== "3mf" && !isStlBatch ? fileName : object.name) || `Object ${object.id}`}
     />
   );
   return (
     <div className="object-list" role="tree" data-testid="object-list">
-      {shown.plates.length ? (
-        <PlateNodes scene={shown} object={node} />
+      {scene.plates.length ? (
+        <PlateNodes scene={scene} object={node} />
       ) : (
-        shown.objects.map((object) => node(object, false))
+        scene.objects.map((object) => node(object, false))
       )}
     </div>
   );
