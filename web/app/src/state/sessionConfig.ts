@@ -4,7 +4,6 @@ import { applyLayoutKeepingSlices } from "./plates";
 import { presetCatalog } from "./presetCatalog";
 import { overrideTokens, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
-
 import { type PresetSelection, useApp } from "./store";
 
 const appliedPrinters = new WeakMap<PlaterSession, string>();
@@ -51,11 +50,7 @@ async function applyConfig(
   overrides: ConfigOverrides,
   isCurrent: () => boolean,
 ): Promise<void> {
-  const openedOverrides = selection
-    ? undefined
-    : Object.keys(overrides).length > 0
-      ? await overrideTokens(overrides)
-      : undefined;
+  const openedOverrides = !selection && Object.keys(overrides).length > 0 ? await overrideTokens(overrides) : undefined;
   const { profiles, request } = selection
     ? await profileSliceRequest(scene, selection, useApp.getState().processDraft)
     : {
