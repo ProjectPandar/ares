@@ -53,18 +53,22 @@ pub(super) fn cleaned_stem(name: &str) -> String {
     }
 }
 
-/// Returns the name a successful native `store_stl` creates in an empty
-/// directory. A path separator makes `fopen` fail on the probe platform, so
-/// no file exists and the name is skipped without occupying a collision slot.
-pub(super) fn save_file_name(name: &str, used: &mut BTreeSet<String>) -> Option<String> {
+/// Returns the name a successful native `store_stl`/`store_drc` creates in an
+/// empty directory. A path separator makes `fopen` fail on the probe platform,
+/// so no file exists and the name is skipped without occupying a collision slot.
+pub(super) fn save_file_name_with_extension(
+    name: &str,
+    used: &mut BTreeSet<String>,
+    extension: &str,
+) -> Option<String> {
     let base = cleaned_stem(name);
     if base.contains('/') || base.contains('\0') {
         return None;
     }
-    let mut candidate = format!("{base}.stl");
+    let mut candidate = format!("{base}.{extension}");
     let mut suffix = 1;
     while used.contains(&candidate) {
-        candidate = format!("{base}({suffix}).stl");
+        candidate = format!("{base}({suffix}).{extension}");
         suffix += 1;
     }
     used.insert(candidate.clone());
@@ -107,7 +111,39 @@ pub(super) fn suggested_stl_name(
             output = "Untitled".to_owned();
         }
     }
-    replace_stl_extension(&output)
+    replace_extension(&output, "stl")
+}
+
+/// `Plater::priv::get_export_file_path(FT_DRC)` (`Plater.cpp:10507-10553`):
+/// FT_DRC has no FT_STL single-object special case, so the project name (or
+/// the generic selection/first-object fallback) wins; `get_export_file` then
+/// replaces the extension with `.drc`.
+pub(super) fn suggested_drc_name(
+    project: &Project,
+    project_filename: &str,
+    targets: &[WindowStlTarget],
+) -> String {
+    let project_name = project_stem(project_filename);
+    let object_idx = selection::single_selected_object(project, targets);
+    let mut output = String::new();
+    if output.is_empty() && project_name != "Untitled" {
+        output = format!("{project_name}.3mf");
+    }
+    if output.is_empty() {
+        if let Some(index) = object_idx {
+            output = object_export_filename(&project.objects()[index], project_filename);
+        }
+        if output.is_empty() {
+            output = first_printable_export_filename(project, project_filename);
+        }
+        if output.is_empty() && !project.objects().is_empty() {
+            output = object_export_filename(&project.objects()[0], project_filename);
+        }
+        if output.is_empty() {
+            output = "Untitled".to_owned();
+        }
+    }
+    replace_extension(&output, "drc")
 }
 
 /// Native `m_project_name` after `load_files` is the opened path's stem
@@ -157,13 +193,13 @@ fn first_printable_export_filename(project: &Project, project_filename: &str) ->
     String::new()
 }
 
-/// `boost::filesystem::path::replace_extension("stl")` on the suggested path,
+/// `boost::filesystem::path::replace_extension` on the suggested path,
 /// reduced to the filename the browser can save.
-fn replace_stl_extension(path: &str) -> String {
+fn replace_extension(path: &str, extension: &str) -> String {
     let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
     let stem = match name.rfind('.') {
         Some(index) if index > 0 => &name[..index],
         _ => name,
     };
-    format!("{stem}.stl")
+    format!("{stem}.{extension}")
 }
