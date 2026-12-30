@@ -404,3 +404,32 @@ test("deleting a printer from which another inherits shows an error and deletes 
   expect(printers).toContain("Parent Printer");
   expect(printers).toContain("Child Printer");
 });
+
+test("saving an own preset after the wizard installs another vendor uses the new loaded bundle", async ({ page }) => {
+  mkdirSync(artifacts, { recursive: true });
+  await developerConfig(page);
+  await openFixture(
+    page,
+    project(`${artifacts}vendor.3mf`, () => {}),
+  );
+  const printer = page.getByRole("button", { name: "Printer preset", exact: true });
+  await printer.click();
+  await page.getByRole("option", { name: "Bambu Lab P1S", exact: true }).click();
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await savePrinter(page, "Own Printer");
+  await expect(printer).toHaveAttribute("title", "Own Printer", { timeout: 60_000 });
+
+  await printer.click();
+  await page.getByRole("option", { name: "Select/Remove printers (system presets)" }).click();
+  const wizard = page.getByRole("dialog", { name: "Printer Selection" });
+  await wizard.getByRole("button", { name: "Qidi", exact: true }).click();
+  await wizard.getByRole("checkbox", { name: "Qidi X-Plus 5", exact: true }).check();
+  await wizard.getByRole("button", { name: "Confirm" }).click();
+  await expect(wizard).toHaveCount(0, { timeout: 60_000 });
+  await printer.click();
+  await page.getByRole("option", { name: "Qidi X-Plus 5", exact: true }).click();
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await expect(printer).toHaveAttribute("title", /Qidi X-Plus 5/);
+  await savePrinter(page, "Qidi Copy");
+  await expect(printer).toHaveAttribute("title", "Qidi Copy", { timeout: 60_000 });
+});

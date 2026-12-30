@@ -142,7 +142,15 @@ impl Collection {
                     .map(|record| (old.clone(), record.name.clone()))
             })
             .collect();
-        let affected = affected_names(&self.records, name);
+        let mut affected = affected_names(&self.records, name);
+        for candidate in catalog_affected(catalog, kind, name) {
+            if !affected.contains(&candidate) {
+                affected.push(candidate);
+            }
+        }
+        if !affected.iter().any(|candidate| candidate == name) {
+            affected.push(name.to_owned());
+        }
         let records = Arc::make_mut(&mut self.records);
         for affected_name in affected {
             let is_removed = affected_name == name && removed;
@@ -435,6 +443,21 @@ impl Collection {
             records,
         })
     }
+}
+
+fn catalog_affected(catalog: &Catalog, kind: ProfileKind, name: &str) -> Vec<String> {
+    catalog
+        .selectable_positions(kind)
+        .into_iter()
+        .filter(|&position| {
+            catalog.chain_positions(position).is_ok_and(|chain| {
+                chain
+                    .iter()
+                    .any(|&member| catalog.document(member).name == name)
+            })
+        })
+        .map(|position| catalog.document(position).name.clone())
+        .collect()
 }
 
 fn affected_names(records: &[PresetRecord], name: &str) -> Vec<String> {

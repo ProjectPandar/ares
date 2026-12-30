@@ -15,6 +15,7 @@ impl PresetCatalog {
     }
 
     pub fn add_import_json(&mut self, input: &[u8], filename: &str) -> Result<(), String> {
+        let loaded_before = self.handle.loaded_bundle_is(self.json.as_str());
         let bundle = ares_core::parse_preset_bundle(input, filename).map_err(|e| e.to_string())?;
         let value = serde_json::to_value(&bundle)
             .map_err(|error| format!("preset bundle result cannot serialize: {error}"))?;
@@ -24,14 +25,15 @@ impl PresetCatalog {
             .map_err(|e| e.to_string())?;
         self.json.push_import(&serialized);
         let mut changes = Vec::new();
-        profile_changes(&value, false, &mut changes)?;
+        profile_changes(&value, &mut changes)?;
         self.handle
-            .refresh_loaded_bundle(self.json.as_str(), &changes)
+            .refresh_loaded_bundle(self.json.as_str(), loaded_before, &changes)
             .map_err(|e| e.to_string())?;
         Ok(())
     }
 
     pub fn replace_import_json(&mut self, input: &[u8], filename: &str) -> Result<(), String> {
+        let loaded_before = self.handle.loaded_bundle_is(self.json.as_str());
         let bundle = ares_core::parse_preset_bundle(input, filename).map_err(|e| e.to_string())?;
         let value = serde_json::to_value(&bundle)
             .map_err(|error| format!("preset bundle result cannot serialize: {error}"))?;
@@ -48,9 +50,9 @@ impl PresetCatalog {
             self.json.replace_profile(kind, name, Some(&serialized));
         }
         let mut changes = Vec::new();
-        profile_changes(&value, false, &mut changes)?;
+        profile_changes(&value, &mut changes)?;
         self.handle
-            .refresh_loaded_bundle(self.json.as_str(), &changes)
+            .refresh_loaded_bundle(self.json.as_str(), loaded_before, &changes)
             .map_err(|e| e.to_string())?;
         Ok(())
     }
@@ -62,6 +64,7 @@ impl PresetCatalog {
             "filament" => ares_core::ProfileKind::Filament,
             _ => return Err("unsupported preset kind".to_owned()),
         };
+        let loaded_before = self.handle.loaded_bundle_is(self.json.as_str());
         let deleted = self
             .handle
             .delete_preset(kind_value, name)
@@ -69,7 +72,11 @@ impl PresetCatalog {
         if deleted {
             self.json.replace_profile(kind, name, None);
             self.handle
-                .refresh_loaded_bundle(self.json.as_str(), &[(kind_value, name.to_owned(), true)])
+                .refresh_loaded_bundle(
+                    self.json.as_str(),
+                    loaded_before,
+                    &[(kind_value, name.to_owned(), true)],
+                )
                 .map_err(|error| error.to_string())?;
         }
         Ok(deleted)
@@ -130,7 +137,6 @@ impl PresetCatalog {
 
 fn profile_changes(
     value: &serde_json::Value,
-    removed: bool,
     changes: &mut Vec<(ares_core::ProfileKind, String, bool)>,
 ) -> Result<(), String> {
     for profile in value["profiles"].as_array().into_iter().flatten() {
@@ -143,7 +149,7 @@ fn profile_changes(
         let name = profile["name"]
             .as_str()
             .ok_or_else(|| "preset name is required".to_owned())?;
-        changes.push((kind, name.to_owned(), removed));
+        changes.push((kind, name.to_owned(), false));
     }
     Ok(())
 }
