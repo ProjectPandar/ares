@@ -212,3 +212,32 @@ test("an imported STL is changed, Save asks for the name and New Project asks", 
   await expect(page.locator(".titlebar-title")).toHaveText("Imported Cube - Ares");
   await expect(await menuItem(page)).toHaveAttribute("aria-disabled", "true");
 });
+
+test("Ctrl+S saves only a changed project and Ctrl+Shift+S asks for the name on a clean project", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await openProject(page);
+  const downloads: string[] = [];
+  page.on("download", (download) => downloads.push(download.suggestedFilename()));
+  await page.keyboard.press("Control+s");
+  await page.waitForTimeout(500);
+  expect(downloads).toEqual([]);
+  await expect(page.locator(".titlebar-title")).toHaveText(`${projectName} - Ares`);
+
+  await page.keyboard.press("Control+Shift+s");
+  const dialog = page.getByRole("dialog", { name: "Save file as" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("textbox", { name: "Project name" }).fill("Shortcut Save");
+  const [fromShortcut] = await Promise.all([
+    page.waitForEvent("download"),
+    dialog.getByRole("button", { name: "Save", exact: true }).click(),
+  ]);
+  expect(fromShortcut.suggestedFilename()).toBe("Shortcut Save.3mf");
+  await expect(page.locator(".titlebar-title")).toHaveText("Shortcut Save - Ares");
+
+  await editObject(page);
+  await expect(page.locator(".titlebar-title")).toHaveText("*Shortcut Save - Ares");
+  const [saved] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Control+s")]);
+  expect(saved.suggestedFilename()).toBe("Shortcut Save.3mf");
+  await expect(page.locator(".titlebar-title")).toHaveText("Shortcut Save - Ares");
+});
