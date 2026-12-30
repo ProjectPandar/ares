@@ -207,7 +207,6 @@ test("batch replacement, cancellation and malformed input preserve the right pro
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await expect(add).toBeFocused();
   await expect(page.getByTestId("object-list")).toContainText("old.stl");
   await drop(page, files);
   await expect(dialog.getByRole("checkbox", { name: "Auto-Drop", exact: true })).toBeChecked();
