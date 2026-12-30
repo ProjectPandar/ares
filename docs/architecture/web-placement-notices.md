@@ -64,13 +64,21 @@ pub struct PlacementNotices {
 
 `PlateValidation.placement_checks` is true only for the window session routes
 (`validate_plater_*`, `slice_plater_*`); command-line and plain-file routes keep
-it false and compute nothing for placement. `apply_plate` resolves the selected
-configuration once, then computes placement from the full scene and the resolved
-`ProjectSettings` before the plate can be rejected as partly outside. The
-session validation route returns the placement-only outcome when that rejection
-is `PartlyOutside`/`EmptyVolumeBeforeApply` with `object_clashed` present; slice
-routes still reject on preparation. There is no separate session error/placement
+it false and compute nothing for placement. On the window route `apply_plate`
+runs the print-volume gate before resolving the configuration, using
+`prepared_source(project, context, overrides)` for the edited printer settings;
+this makes object print-volume states correct before `grouping`, `shrinkage` and
+the manual filament map read `is_printable()`. The gate and instance check result
+is kept, placement is computed from the full scene and the resolved config, then
+that result either yields the `object_clashed` blocking error, another error, or
+proceeds. The session validation route returns the placement-only outcome when
+that rejection is `PartlyOutside`/`EmptyVolumeBeforeApply` with `object_clashed`
+present; slice routes still reject on preparation. Command-line routes run the
+gate before the resolve unchanged. There is no separate session error/placement
 recomputation from the raw loaded project and no full-project placement helper.
+
+`after_volume_checks` runs once at the original place, with no `Option`/`take`.
+`state.rs` and `state/print_volume.rs` stay below 400 lines.
 
 The placement walk is bounded as follows:
 
@@ -85,19 +93,24 @@ The placement walk is bounded as follows:
   sequence (`get_real_print_seq`) and its printable instance count; the tower
   estimate is then used only by `imex_error`.
 
-`PrimeTowerOutside` is not part of `PlacementNotices`. A successful slice
-computes it from the real generated tower bottom/brim box against the printable
-bed or union of extruder areas and carries `prime_tower_outside` through
-`ProcessedGCode` / `SliceResult.primeTowerOutside`.
+`PrimeTowerOutside` is not part of `PlacementNotices`. On the window route only
+(`gui_toolpath_outside_ok`), a successful slice computes it from the real
+generated tower bottom/brim box against the printable bed or union of extruder
+areas and carries `prime_tower_outside` through `ProcessedGCode` /
+`SliceResult.primeTowerOutside`; command-line slices do not compute it.
 
 `crates/ares-core/src/plater/placement/{extruders,text,tower,scene}.rs` own the
 extruder text, automatic/manual filament-map conflict selection, tower footprint
 and the all-scene volume walk. `print_volume/extruders.rs` classifies only
-Rectangle/Circle, uses no lower Z bound, no upper bound for a zero bed height,
-and checks sinking volumes with the above-bed box. `PlateValidationOutcome
-{ warnings, placement }` is the live-validation return value; validation errors
-carry placement in `ValidationData.placement` (`SliceFailure.placement` in WASM
-JSON). `imex_error` is a `SliceError::Validate` only on session routes.
+Rectangle/Circle, uses no lower Z bound, checks sinking volumes with the
+above-bed box, and tests all vertices on non-rectangular beds (no sinking
+filter). A rectangular bed always limits every nozzle area by its
+`extruder_height`; the zero-bed-height no-upper-limit exception exists only for
+non-rectangular beds. `scene::classify` runs the nozzle test only when the bed
+state is `Inside`. `PlateValidationOutcome { warnings, placement }` is the
+live-validation return value; validation errors carry placement in
+`ValidationData.placement` (`SliceFailure.placement` in WASM JSON). `imex_error`
+is a `SliceError::Validate` only on session routes.
 
 ## 3. Browser notices and Slice gating
 
