@@ -270,6 +270,7 @@ test("STEP files in a batch ask their own dialog, await it, and Cancel leaves on
     await expect(stepDialog).toBeVisible();
     await expect(stepDialog.getByRole("button", { name: "OK", exact: true })).toBeEnabled({ timeout: 30_000 });
     await stepDialog.getByRole("button", { name: "OK", exact: true }).click();
+    await expect(stepDialog).toHaveCount(0);
   };
   const multiple = page.getByRole("dialog", { name: "An object with multiple parts was detected" });
 
@@ -312,6 +313,7 @@ test("STEP files in a batch ask their own dialog, await it, and Cancel leaves on
   await expect(page.getByTestId("object-list")).toContainText("box.step");
   await expect(page.getByTestId("object-list")).toContainText("cone.step");
 
+  await page.evaluate(() => localStorage.clear());
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
   await page
