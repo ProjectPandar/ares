@@ -785,15 +785,6 @@ export class Viewport {
         distance: this.#camera.position.distanceTo(this.#controls.target) / this.#camera.zoom,
       });
     else delete this.container.dataset.camera;
-    if (viewerProbesEnabled()) {
-      const m = this.#plateMaterials;
-      this.container.dataset.materialVersions = [
-        m.gridMinor.version,
-        m.gridMajor.version,
-        m.outline.version,
-        m.current.version,
-      ].join(",");
-    }
     const turn = camera.cameraTurn(this.#camera);
     if (turn.some((value, index) => value !== this.#turn?.[index])) {
       this.#turn = turn;

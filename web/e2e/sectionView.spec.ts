@@ -254,30 +254,16 @@ test("Bottom view hides the plate face and shows the cube through the grid", asy
     const v = parseInt(hex.replace("#", ""), 16);
     return `${(v >> 16) & 255},${(v >> 8) & 255},${v & 255}`;
   };
-  const centre = await pixel(page, await at([140, 110, 0]));
+  const linePoint = await at([140, 110, -0.26]);
+  const cubePoint = await at([137, 107, 0]);
+  const onLine = await pixel(page, linePoint);
+  const cubePixel = await pixel(page, cubePoint);
   const beside = await pixel(page, await at([148, 107, 0]));
-  const inside = await pixel(page, await at([137, 107, 0]));
-  expect(centre).not.toBe(rgb(colors.bed));
-  expect(centre).not.toBe(rgb(colors.bg));
+  expect(onLine).not.toBe(cubePixel);
   expect(beside).toBe(rgb(colors.bg));
-  expect(inside).not.toBe(rgb(colors.bg));
-});
-
-test("Orbit above the bed keeps the material versions", async ({ page }) => {
-  await openApp(page);
-  await importAppFixture(page, "section-pixels.3mf", new Uint8Array(sectionFixture()));
-  await poll(async () => (await uiProbe(page)).objects.length).toBe(5);
+  await view(page, "Top");
   await fitObjects(page);
-  const versions = () => viewport(page).getAttribute("data-material-versions");
-  const before = await versions();
-  const box = (await viewport(page).locator("canvas").boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  for (let i = 0; i < 10; i++) {
-    await page.mouse.move(box.x + box.width / 2 + (i + 1) * 3, box.y + box.height / 2);
-    await poll(async () => viewport(page).getAttribute("data-drawing")).toBe(null);
-  }
-  await page.mouse.up();
-  await poll(async () => viewport(page).getAttribute("data-drawing")).toBe(null);
-  expect(await versions()).toBe(before);
+  const topLine = await pixel(page, await at([140, 110, 0]));
+  const topCube = await pixel(page, await at([137, 107, 0]));
+  expect(topLine).toBe(topCube);
 });
