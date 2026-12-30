@@ -403,14 +403,14 @@ test("Right click a cut part flips its side; Reset and a moved plane clear the s
   const first = (await plane())!.parts as boolean[];
   await page.mouse.click(...at(center), { button: "right" });
   await expect.poll(async () => (await plane())?.parts).not.toEqual(first);
-  await panel.getByRole("button", { name: "Reset cutting plane", exact: true }).click();
+  await panel.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect.poll(async () => (await plane())?.parts).toBeNull();
+  await page.mouse.click(...at([box.width * 0.2, box.height * 0.8]), { button: "right" });
   await expect.poll(async () => (await plane())?.parts).toBeNull();
   await page.mouse.click(...at(center), { button: "right" });
   await expect.poll(async () => (await plane())?.parts).not.toBeNull();
   const initialZ = (await plane())!.center[2];
   await panel.getByLabel("Cut position", { exact: true }).fill(String(initialZ + 1));
   await expect.poll(async () => (await plane())?.center[2]).toBe(initialZ + 1);
-  await expect.poll(async () => (await plane())?.parts).toBeNull();
-  await page.mouse.click(box.x + 4, box.y + 4, { button: "right" });
   await expect.poll(async () => (await plane())?.parts).toBeNull();
 });
