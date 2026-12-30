@@ -377,6 +377,10 @@ mod semantic;
 
 #[path = "orca_parity/case_support.rs"]
 mod case_support;
+#[path = "orca_parity/nozzle_incompatibles_table.rs"]
+mod nozzle_incompatibles_table;
+#[path = "orca_parity/print_volume_object_state_cli.rs"]
+mod print_volume_object_state_cli;
 
 use std::collections::BTreeMap;
 

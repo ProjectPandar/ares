@@ -1,10 +1,12 @@
 use ares_core::{
-    ConfigOverrides, GenerationMetadata, PlateValidationOutcome, PlaterSession, PlaterSlice,
-    PlaterValidation, SlicerContext, slice_plater_plate, validate_plater_plate,
+    ConfigOverrides, FilamentTarget, GenerationMetadata, PlateValidationOutcome, PlaterSession,
+    PlaterSlice, PlaterValidation, SlicerContext, slice_plater_plate, validate_plater_plate,
 };
 
 const TWO_EXTRUDER: &[u8] =
     include_bytes!("../../../tests/parity/prime-tower-warning/two-extruder.3mf");
+const J1_TWO_TOOLS: &[u8] =
+    include_bytes!("../../../tests/parity/type2-tower-entry-z/j1-two-tools.3mf");
 
 fn overrides(json: &str) -> ConfigOverrides {
     let json = format!(
@@ -45,6 +47,47 @@ async fn pla_and_petg_mixture_warns_unless_the_tool_changer_separates_nozzles() 
     )
     .await;
     assert_eq!(outcome.placement.plate.pla_petg_mixed, None);
+}
+
+#[tokio::test]
+async fn used_filaments_follow_plate_membership_not_the_printable_switch() {
+    let mut unprintable = PlaterSession::load(J1_TWO_TOOLS.to_vec()).unwrap();
+    unprintable.set_printable(&[1], false).unwrap();
+    let outcome = validate(
+        &unprintable,
+        &overrides(r#"{"filament_type":["PLA","PETG"]}"#),
+    )
+    .await;
+    assert!(
+        outcome.placement.plate.pla_petg_mixed.is_some(),
+        "{:?}",
+        outcome.placement
+    );
+
+    let mut outside = PlaterSession::load(J1_TWO_TOOLS.to_vec()).unwrap();
+    outside
+        .translate_instance(1, 0, [1000.0, 0.0, 0.0])
+        .unwrap();
+    let outcome = validate(&outside, &overrides(r#"{"filament_type":["PLA","PETG"]}"#)).await;
+    assert_eq!(outcome.placement.plate.pla_petg_mixed, None);
+}
+
+#[tokio::test]
+async fn single_extruder_mixed_risk_keeps_an_unprintable_object() {
+    let mut session = PlaterSession::load(J1_TWO_TOOLS.to_vec()).unwrap();
+    session.set_printable(&[0], false).unwrap();
+    let outcome = validate(
+        &session,
+        &overrides(r#"{"nozzle_diameter":["0.4"],"filament_is_mixed":["1","0"]}"#),
+    )
+    .await;
+    assert!(
+        outcome
+            .placement
+            .plate
+            .single_extruder_mixed_filament
+            .is_some()
+    );
 }
 
 #[tokio::test]
@@ -216,19 +259,61 @@ async fn nozzle_filament_incompatible_warns_for_the_selected_preset_and_nozzle()
 #[tokio::test]
 async fn mixed_filament_broken_reports_invalid_or_mismatched_components() {
     let session = PlaterSession::load(TWO_EXTRUDER.to_vec()).unwrap();
-    let outcome = validate(
-        &session,
-        &overrides(
-            r##"{"filament_colour":["#F2754E","#0000FF","#00FF00"],"filament_type":["PLA","PLA","PLA"],"filament_is_mixed":["0","0","1"],"filament_mixed_components":["","","1,3"],"filament_mixed_sublayer_ratios":["","","0.5,0.5"],"filament_settings_id":["Snapmaker J1 PLA","Snapmaker J1 PLA","Snapmaker J1 PLA"]}"##,
-        ),
-    )
-    .await;
+    let unused = overrides(
+        r##"{"filament_colour":["#F2754E","#0000FF","#00FF00"],"filament_type":["PLA","PLA","PLA"],"filament_is_mixed":["0","0","1"],"filament_mixed_components":["","","1,3"],"filament_mixed_sublayer_ratios":["","","0.5,0.5"],"filament_settings_id":["Snapmaker J1 PLA","Snapmaker J1 PLA","Snapmaker J1 PLA"]}"##,
+    );
+    let outcome = validate(&session, &unused).await;
     assert_eq!(
         outcome.placement.plate.mixed_filament_broken.as_deref(),
         Some(
             "Mixed filament has invalid or mismatched components. Please re-edit affected entries."
         )
     );
+    assert!(!outcome.placement.plate.mixed_filament_broken_used);
+    slice_plater_plate(
+        &session,
+        PlaterSlice {
+            plate: Some(1),
+            overrides: &unused,
+            validate_print: true,
+        },
+        GenerationMetadata::default(),
+        SlicerContext::new(0),
+    )
+    .await
+    .unwrap();
+
+    let mut used = PlaterSession::load(TWO_EXTRUDER.to_vec()).unwrap();
+    let object_id = used.project().objects()[0].id();
+    used.set_filament(
+        &[FilamentTarget {
+            object: object_id,
+            volume: None,
+        }],
+        (3, 3),
+    )
+    .unwrap();
+    let outcome = validate(&used, &unused).await;
+    assert!(outcome.placement.plate.mixed_filament_broken_used);
+    let error = slice_plater_plate(
+        &used,
+        PlaterSlice {
+            plate: Some(1),
+            overrides: &unused,
+            validate_print: true,
+        },
+        GenerationMetadata::default(),
+        SlicerContext::new(0),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("Mixed filament has invalid or mismatched components."),
+        "{error:?}"
+    );
+
     let outcome = validate(
         &session,
         &overrides(
@@ -250,4 +335,22 @@ async fn mixed_filament_broken_reports_invalid_or_mismatched_components() {
     )
     .await;
     assert_eq!(outcome.placement.plate.mixed_filament_broken, None);
+}
+
+#[tokio::test]
+async fn mixed_pla_support_filament_is_broken() {
+    let session = PlaterSession::load(TWO_EXTRUDER.to_vec()).unwrap();
+    let outcome = validate(
+        &session,
+        &overrides(
+            r##"{"filament_colour":["#F2754E","#0000FF","#00FF00"],"filament_type":["PLA","PLA","PLA"],"filament_is_support":["1","0","0"],"filament_is_mixed":["0","0","1"],"filament_mixed_components":["","","1,2"],"filament_mixed_sublayer_ratios":["","","0.5,0.5"],"filament_settings_id":["Snapmaker J1 PLA","Snapmaker J1 PLA","Snapmaker J1 PLA"]}"##,
+        ),
+    )
+    .await;
+    assert_eq!(
+        outcome.placement.plate.mixed_filament_broken.as_deref(),
+        Some(
+            "Mixed filament has invalid or mismatched components. Please re-edit affected entries."
+        )
+    );
 }
