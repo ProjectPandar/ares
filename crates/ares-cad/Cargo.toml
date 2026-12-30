@@ -21,3 +21,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 wasm-bindgen = { workspace = true, optional = true }
 js-sys = { workspace = true, optional = true }
+
+[[test]]
+name = "tessellation"
+path = "tests/tessellation.rs"
