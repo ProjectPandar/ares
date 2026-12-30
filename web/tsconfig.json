@@ -6,7 +6,8 @@
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["node"]
+    "jsx": "react-jsx",
+    "types": ["node", "vite/client"]
   },
-  "include": ["e2e", "pages", "playwright.config.ts", "playwright.pages.config.ts"]
+  "include": ["e2e", "pages", "playwright.config.ts", "playwright.pages.config.ts", "app/src/openscad-wasm.d.ts"]
 }
