@@ -66,8 +66,22 @@ pub struct SectionCut {
 
 /// The result of cutting `vertices`/`triangles` (in mesh coordinates) transformed to world by
 /// `trafo` with `plane`; optional `limiting_plane` removes caps outside its half-space.
-pub fn cut_mesh(
-    vertices: &[[f32; 3]],
+pub trait SectionVertex: Copy {
+    fn position(self) -> [f64; 3];
+}
+impl SectionVertex for [f32; 3] {
+    fn position(self) -> [f64; 3] {
+        [f64::from(self[0]), f64::from(self[1]), f64::from(self[2])]
+    }
+}
+impl SectionVertex for Point3d {
+    fn position(self) -> [f64; 3] {
+        [self.x, self.y, self.z]
+    }
+}
+
+pub fn cut_mesh<V: SectionVertex>(
+    vertices: &[V],
     triangles: &[[u32; 3]],
     trafo: [[f64; 4]; 4],
     plane: ClippingPlane,
@@ -79,11 +93,9 @@ pub fn cut_mesh(
     let rotation = rotation_to_z(up)?;
     let slicing: Vec<[f32; 3]> = vertices
         .iter()
-        .map(|&p| {
-            let v = rotate(
-                rotation,
-                [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])],
-            );
+        .map(|&point| {
+            let p = point.position();
+            let v = rotate(rotation, p);
             let reciprocal = 1.0 / SCALE.factor();
             [
                 (v[0] * reciprocal) as f32,

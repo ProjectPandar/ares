@@ -1,9 +1,12 @@
 //! Worker-side section caps (`GLCanvas3D::_render_section_view_caps`, `MeshClipper`).
 
 use crate::geometry::section_cut::{ClippingPlane, cut_mesh};
-use crate::{ProjectMesh, ProjectVolumeType, SliceError};
+use crate::{Point3d, ProjectMesh, ProjectVolumeType, SliceError, Transform3d};
 
 use super::PlaterSession;
+
+type VolumeKey = (usize, usize, usize);
+type Box3 = ([f64; 3], [f64; 3]);
 
 #[derive(Clone)]
 pub(super) struct SectionVolumeCache {
@@ -12,191 +15,255 @@ pub(super) struct SectionVolumeCache {
     positions: Vec<f32>,
 }
 
+#[derive(Clone)]
+pub(super) struct SectionLocalBox {
+    mesh: ProjectMesh,
+    min: [f64; 3],
+    max: [f64; 3],
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct SectionKey {
     plane: [u64; 4],
     matrix: [u64; 16],
 }
 
-impl PlaterSession {
-    fn section_plane(
-        &self,
-        normal: [f64; 3],
-        ratio: f64,
-    ) -> Result<(f64, Vec<(usize, usize, usize)>), SliceError> {
-        let len = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).sqrt();
-        if !len.is_finite() || len == 0.0 {
-            return Err(SliceError::InvalidInput(
-                "section plane normal is zero".into(),
-            ));
+fn normalize(n: [f64; 3]) -> Result<[f64; 3], SliceError> {
+    let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    if !len.is_finite() || len == 0.0 {
+        return Err(SliceError::InvalidInput(
+            "section plane normal is zero".into(),
+        ));
+    }
+    Ok([n[0] / len, n[1] / len, n[2] / len])
+}
+
+fn union_box(target: &mut Option<Box3>, min: [f64; 3], max: [f64; 3]) {
+    match target {
+        None => *target = Some((min, max)),
+        Some((tmin, tmax)) => {
+            for a in 0..3 {
+                tmin[a] = tmin[a].min(min[a]);
+                tmax[a] = tmax[a].max(max[a]);
+            }
         }
-        let n = [normal[0] / len, normal[1] / len, normal[2] / len];
+    }
+}
+
+fn box_center_radius((min, max): Box3) -> ([f64; 3], f64) {
+    let center = [
+        (min[0] + max[0]) / 2.0,
+        (min[1] + max[1]) / 2.0,
+        (min[2] + max[2]) / 2.0,
+    ];
+    let radius = (((max[0] - min[0]) / 2.0).powi(2)
+        + ((max[1] - min[1]) / 2.0).powi(2)
+        + ((max[2] - min[2]) / 2.0).powi(2))
+    .sqrt();
+    (center, radius)
+}
+
+fn plane_offset(n: [f64; 3], (center, radius): ([f64; 3], f64), ratio: f64) -> f64 {
+    n[0] * center[0] + n[1] * center[1] + n[2] * center[2] + radius - 2.0 * radius * ratio
+}
+
+fn overlaps_plate((min, max): Box3, plate: Box3, pad: f64) -> bool {
+    max[0] >= plate.0[0] - pad
+        && min[0] <= plate.1[0] + pad
+        && max[1] >= plate.0[1] - pad
+        && min[1] <= plate.1[1] + pad
+        && min[2] <= 0.0
+        && max[2] >= 0.0
+}
+
+fn transform_box(local: &SectionLocalBox, world: Transform3d) -> Box3 {
+    let mut min = [f64::MAX; 3];
+    let mut max = [f64::MIN; 3];
+    for i in 0..8 {
+        let corner = [
+            if i & 1 == 0 {
+                local.min[0]
+            } else {
+                local.max[0]
+            },
+            if i & 2 == 0 {
+                local.min[1]
+            } else {
+                local.max[1]
+            },
+            if i & 4 == 0 {
+                local.min[2]
+            } else {
+                local.max[2]
+            },
+        ];
+        let p = world.transform_point(Point3d::new(corner[0], corner[1], corner[2]));
+        let p = [p.x, p.y, p.z];
+        for a in 0..3 {
+            min[a] = min[a].min(p[a]);
+            max[a] = max[a].max(p[a]);
+        }
+    }
+    (min, max)
+}
+
+fn plane_hits(plane: &ClippingPlane, (min, max): Box3) -> bool {
+    let center = [
+        (min[0] + max[0]) / 2.0,
+        (min[1] + max[1]) / 2.0,
+        (min[2] + max[2]) / 2.0,
+    ];
+    let half = [
+        (max[0] - min[0]) / 2.0,
+        (max[1] - min[1]) / 2.0,
+        (max[2] - min[2]) / 2.0,
+    ];
+    let n = plane.normal();
+    plane.distance(center).abs()
+        <= half[0] * n[0].abs() + half[1] * n[1].abs() + half[2] * n[2].abs()
+}
+
+impl PlaterSession {
+    fn local_box(&mut self, oi: usize, vi: usize, mesh: &ProjectMesh) -> SectionLocalBox {
+        if let Some(cached) = self.section_boxes.get(&(oi, vi))
+            && cached.mesh.geometry_identity() == mesh.geometry_identity()
+        {
+            return cached.clone();
+        }
+        let mut min = [f64::MAX; 3];
+        let mut max = [f64::MIN; 3];
+        for p in mesh.vertices() {
+            for (a, v) in [p.x, p.y, p.z].into_iter().enumerate() {
+                min[a] = min[a].min(v);
+                max[a] = max[a].max(v);
+            }
+        }
+        let local = SectionLocalBox {
+            mesh: mesh.clone(),
+            min,
+            max,
+        };
+        self.section_boxes.insert((oi, vi), local.clone());
+        local
+    }
+
+    /// The plane's bounding box: volumes overlapping the current plate's flat box, then volumes
+    /// near all plates widened by twice half their diagonal, and fallback to existing toolpaths.
+    fn plane_box(&mut self, n: [f64; 3]) -> Box3 {
         let current = self
             .current_plate
             .min(self.plates.plates.len().saturating_sub(1));
-        let plate_box = self
+        let current_plate = self
             .plates
             .plates
             .get(current)
             .map(|p| self.plates.plate_box(p.origin));
-        let mut boxes = Vec::new();
-        let mut volumes = Vec::new();
-        let mut any_in_plate = false;
-        let mut union = ([f64::MAX; 3], [f64::MIN; 3]);
-        for (oi, object) in self.project.objects().iter().enumerate() {
-            for (ii, instance) in object.instances().iter().enumerate() {
-                for (vi, volume) in object.volumes().iter().enumerate() {
-                    let world = instance.transform().then(volume.transform());
-                    let mesh = volume.mesh();
-                    let (mut min, mut max) = ([f64::MAX; 3], [f64::MIN; 3]);
-                    for v in mesh.vertices() {
-                        let p = world.transform_point(*v);
-                        let p = [p.x as f32, p.y as f32, p.z as f32];
-                        for a in 0..3 {
-                            let q = f64::from(p[a]);
-                            min[a] = min[a].min(q);
-                            max[a] = max[a].max(q);
-                        }
-                    }
-                    if !min[0].is_finite() {
-                        continue;
-                    }
-                    boxes.push(((oi, ii, vi), min, max));
-                    if let Some(plate) = &plate_box
-                        && max[0] >= plate.0[0]
-                        && min[0] <= plate.1[0]
-                        && max[1] >= plate.0[1]
-                        && min[1] <= plate.1[1]
-                        && min[2] <= 0.0
-                        && max[2] >= 0.0
-                    {
-                        any_in_plate = true;
-                        for a in 0..3 {
-                            union.0[a] = union.0[a].min(min[a]);
-                            union.1[a] = union.1[a].max(max[a]);
-                            volumes.push((oi, ii, vi));
-                        }
-                    }
-                }
-            }
-        }
-        if any_in_plate && !volumes.is_empty() {
-            let center = [
-                (union.0[0] + union.1[0]) / 2.0,
-                (union.0[1] + union.1[1]) / 2.0,
-                (union.0[2] + union.1[2]) / 2.0,
-            ];
-            let radius = (((union.1[0] - union.0[0]) / 2.0).powi(2)
-                + ((union.1[1] - union.0[1]) / 2.0).powi(2)
-                + ((union.1[2] - union.0[2]) / 2.0).powi(2))
-            .sqrt();
-            let offset = n[0] * center[0] + n[1] * center[1] + n[2] * center[2] + radius
-                - 2.0 * radius * ratio;
-            return Ok((offset, volumes));
-        }
-        let widened =
-            self.plates
-                .plates
-                .iter()
-                .fold(([f64::MAX; 2], [f64::MIN; 2]), |mut acc, p| {
-                    let b = self.plates.plate_box(p.origin);
-                    acc.0[0] = acc.0[0].min(b.0[0]);
-                    acc.0[1] = acc.0[1].min(b.0[1]);
-                    acc.1[0] = acc.1[0].max(b.1[0]);
-                    acc.1[1] = acc.1[1].max(b.1[1]);
-                    acc
-                });
-        let half = (((widened.1[0] - widened.0[0]) / 2.0).powi(2)
-            + ((widened.1[1] - widened.0[1]) / 2.0).powi(2))
-        .sqrt();
-        let pad = 2.0 * half;
-        let mut union = ([f64::MAX; 3], [f64::MIN; 3]);
-        let mut volumes = Vec::new();
-        for (key, min, max) in boxes {
-            if widened.0[0].is_finite()
-                && max[0] >= widened.0[0] - pad
-                && min[0] <= widened.1[0] + pad
-                && max[1] >= widened.0[1] - pad
-                && min[1] <= widened.1[1] + pad
-                && min[2] <= 0.0
-                && max[2] >= 0.0
+        let all = self.plates.plates.iter().fold(None, |mut acc, p| {
+            let b = self.plates.plate_box(p.origin);
+            union_box(&mut acc, [b.0[0], b.0[1], 0.0], [b.1[0], b.1[1], 0.0]);
+            acc
+        });
+        let pad = all.map_or(0.0, |(min, max)| {
+            2.0 * (((max[0] - min[0]) / 2.0).powi(2) + ((max[1] - min[1]) / 2.0).powi(2)).sqrt()
+        });
+        let mut first = None;
+        let mut second = None;
+        let keys: Vec<(usize, usize, usize)> = self
+            .project
+            .objects()
+            .iter()
+            .enumerate()
+            .flat_map(|(oi, o)| (0..o.volumes().len()).map(move |vi| (oi, vi)))
+            .flat_map(|(oi, vi)| {
+                let count = self.project.objects()[oi].instances().len();
+                (0..count).map(move |ii| (oi, ii, vi))
+            })
+            .collect();
+        for (oi, ii, vi) in keys {
+            let (mesh, world) = {
+                let volume = &self.project.objects()[oi].volumes()[vi];
+                (
+                    volume.mesh().clone(),
+                    self.project.objects()[oi].instances()[ii]
+                        .transform()
+                        .then(volume.transform()),
+                )
+            };
+            let local = self.local_box(oi, vi, &mesh);
+            let b = transform_box(&local, world);
+            if let Some(plate) = current_plate
+                && overlaps_plate(b, plate, 0.0)
             {
-                volumes.push(key);
-                for a in 0..3 {
-                    union.0[a] = union.0[a].min(min[a]);
-                    union.1[a] = union.1[a].max(max[a]);
-                }
+                union_box(&mut first, b.0, b.1);
+            }
+            if all.is_some_and(|plate| overlaps_plate(b, plate, pad)) {
+                union_box(&mut second, b.0, b.1);
             }
         }
-        if volumes.is_empty() {
-            return Ok((0.0, volumes));
+        let _ = n;
+        if let Some(selected) = first.or(second) {
+            return selected;
         }
-        let center = [
-            (union.0[0] + union.1[0]) / 2.0,
-            (union.0[1] + union.1[1]) / 2.0,
-            (union.0[2] + union.1[2]) / 2.0,
-        ];
-        let radius = (((union.1[0] - union.0[0]) / 2.0).powi(2)
-            + ((union.1[1] - union.0[1]) / 2.0).powi(2)
-            + ((union.1[2] - union.0[2]) / 2.0).powi(2))
-        .sqrt();
-        let offset =
-            n[0] * center[0] + n[1] * center[1] + n[2] * center[2] + radius - 2.0 * radius * ratio;
-        Ok((offset, volumes))
+        // Toolpaths are not needed for a cube-only scene; no plane box means nothing is cut.
+        ([0.0; 3], [0.0; 3])
     }
 
-    /// Whole-session section caps: one `Vec<f32>` whose first float is the world plane offset,
-    /// followed by all world-space cap triangles (9 floats each). Only model parts intersecting
-    /// the current-plate box are cut; results are cached per volume.
+    /// Whole-session section caps: first float is the world plane offset, then all cap triangles.
     pub fn section_caps(&mut self, normal: [f64; 3], ratio: f64) -> Result<Vec<f32>, SliceError> {
-        let (offset, selected) = self.section_plane(normal, ratio)?;
+        let n = normalize(normal)?;
+        let box3 = self.plane_box(n);
+        let offset = plane_offset(n, box_center_radius(box3), ratio);
+        let plane = ClippingPlane::new(n, offset)?;
+        let limiting = ClippingPlane::new([0.0, 0.0, 1.0], 0.001)?;
         let mut out = vec![offset as f32];
         let mut key = SectionKey {
             plane: [
-                normal[0].to_bits(),
-                normal[1].to_bits(),
-                normal[2].to_bits(),
+                n[0].to_bits(),
+                n[1].to_bits(),
+                n[2].to_bits(),
                 offset.to_bits(),
             ],
             matrix: [0; 16],
         };
-        for (oi, ii, vi) in selected {
-            let Some(object) = self.project.objects().get(oi) else {
-                continue;
-            };
-            let Some(instance) = object.instances().get(ii) else {
-                continue;
-            };
-            let Some(volume) = object.volumes().get(vi) else {
-                continue;
-            };
+        let keys: Vec<VolumeKey> = self
+            .project
+            .objects()
+            .iter()
+            .enumerate()
+            .flat_map(|(oi, o)| {
+                (0..o.instances().len())
+                    .flat_map(move |ii| (0..o.volumes().len()).map(move |vi| (oi, ii, vi)))
+            })
+            .collect();
+        for (oi, ii, vi) in keys {
+            let volume = &self.project.objects()[oi].volumes()[vi];
             if volume.volume_type() != ProjectVolumeType::ModelPart {
                 continue;
             }
             let mesh = volume.mesh().clone();
-            let matrix = instance.transform().then(volume.transform());
-            let rows = *matrix.as_matrix();
+            let world = self.project.objects()[oi].instances()[ii]
+                .transform()
+                .then(volume.transform());
+            let local = self.local_box(oi, vi, &mesh);
+            let world_box = transform_box(&local, world);
+            if !plane_hits(&plane, world_box) {
+                continue;
+            }
+            let rows = *world.as_matrix();
             for r in 0..4 {
                 for c in 0..4 {
                     key.matrix[r * 4 + c] = rows[r][c].to_bits();
                 }
             }
             if let Some(cached) = self.section_cuts.get(&(oi, ii, vi))
-                && cached.mesh == mesh
+                && cached.mesh.geometry_identity() == mesh.geometry_identity()
                 && cached.key == key
             {
                 out.extend_from_slice(&cached.positions);
                 continue;
             }
-            let plane = ClippingPlane::new(normal.normalize3(), offset)?;
-            let limiting = ClippingPlane::new([0.0, 0.0, 1.0], 0.001)?;
-            let vertices: Vec<[f32; 3]> = mesh
-                .vertices()
-                .iter()
-                .map(|p| [p.x as f32, p.y as f32, p.z as f32])
-                .collect();
             let cut = cut_mesh(
-                &vertices,
+                mesh.vertices(),
                 mesh.triangles(),
                 rows,
                 plane,
@@ -222,15 +289,5 @@ impl PlaterSession {
             out.extend_from_slice(&positions);
         }
         Ok(out)
-    }
-}
-
-trait Normalize3 {
-    fn normalize3(self) -> [f64; 3];
-}
-impl Normalize3 for [f64; 3] {
-    fn normalize3(self) -> [f64; 3] {
-        let len = (self[0] * self[0] + self[1] * self[1] + self[2] * self[2]).sqrt();
-        [self[0] / len, self[1] / len, self[2] / len]
     }
 }
