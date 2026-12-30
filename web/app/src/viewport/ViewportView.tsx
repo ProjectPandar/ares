@@ -190,7 +190,6 @@ export function ViewportView({
     };
     return registerShortcutHost({
       isPrepare: () => editable,
-      isPrepareOrAssembly: () => editable,
       zoomBy: (delta) => instance.zoomBy(delta),
       cameraAxes: () => instance.cameraAxes(),
       viewPlate: () => {

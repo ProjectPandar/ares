@@ -22,7 +22,6 @@ export interface ShortcutHost {
   moveSlider: (key: SliderKey, increment: number) => void;
   openGoToLayer: () => void;
   isPrepare: () => boolean;
-  isPrepareOrAssembly: () => boolean;
 }
 
 const host: Partial<ShortcutHost> = {};

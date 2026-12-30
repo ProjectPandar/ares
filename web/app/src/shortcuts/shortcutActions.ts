@@ -351,7 +351,7 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
   ViewRight: view("right"),
   ShowLabels: action({ available: () => host().isPrepare?.() === true, run: () => toggleViewMenu("labels") }),
   ShowWireframe: action({
-    available: () => host().isPrepareOrAssembly?.() === true,
+    available: () => host().isPrepare?.() === true,
     run: () => toggleViewMenu("wireframe"),
   }),
   GizmoMove: gizmo("GizmoMove"),
