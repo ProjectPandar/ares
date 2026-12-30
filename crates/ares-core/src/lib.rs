@@ -40,7 +40,7 @@ mod stl;
 mod stod;
 
 pub use geometry::section_cut::{
-    ClippingPlane, SectionCut, SectionIsland, cut_mesh as cut_section_mesh,
+    ClippingPlane, SectionCut, SectionCutOptions, SectionIsland, cut_mesh as cut_section_mesh,
 };
 
 pub use cad::CadImportOptions;

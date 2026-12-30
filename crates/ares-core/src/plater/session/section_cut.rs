@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::geometry::section_cut::{ClippingPlane, cut_mesh};
+use crate::geometry::section_cut::{ClippingPlane, SectionCutOptions, cut_mesh};
 use crate::{Point3d, ProjectMesh, ProjectVolumeType, SliceError, Transform3d};
 
 use super::PlaterSession;
@@ -96,6 +96,18 @@ fn extended_plate_box(plate: Box3) -> Box3 {
             plate.1[2].max(0.5),
         ],
     )
+}
+
+fn mesh_bounds(vertices: &[Point3d]) -> ([f64; 3], [f64; 3]) {
+    let mut min = [f64::MAX; 3];
+    let mut max = [f64::MIN; 3];
+    for p in vertices {
+        for (a, v) in [p.x, p.y, p.z].into_iter().enumerate() {
+            min[a] = min[a].min(v);
+            max[a] = max[a].max(v);
+        }
+    }
+    (min, max)
 }
 
 fn transform_box(local: &SectionLocalBox, world: Transform3d) -> Box3 {
@@ -197,14 +209,7 @@ impl PlaterSession {
             {
                 cached.clone()
             } else {
-                let mut min = [f64::MAX; 3];
-                let mut max = [f64::MIN; 3];
-                for p in mesh.vertices() {
-                    for (a, v) in [p.x, p.y, p.z].into_iter().enumerate() {
-                        min[a] = min[a].min(v);
-                        max[a] = max[a].max(v);
-                    }
-                }
+                let (min, max) = mesh_bounds(mesh.vertices());
                 SectionLocalBox {
                     mesh: mesh.clone(),
                     min,
@@ -269,10 +274,8 @@ impl PlaterSession {
                 continue;
             }
             let rows = *v.world.as_matrix();
-            for r in 0..4 {
-                for c in 0..4 {
-                    key.matrix[r * 4 + c] = rows[r][c].to_bits();
-                }
+            for (i, value) in rows.iter().flatten().enumerate() {
+                key.matrix[i] = value.to_bits();
             }
             if let Some(cached) = self.section_cuts.get(&v.key)
                 && cached.mesh.geometry_identity() == v.mesh.geometry_identity()
@@ -287,16 +290,19 @@ impl PlaterSession {
                 v.mesh.triangles(),
                 rows,
                 plane,
-                Some(limiting),
-                true,
+                SectionCutOptions {
+                    limiting_plane: Some(limiting),
+                    fill: true,
+                },
             )?;
             let mut positions = Vec::new();
-            for island in cut.islands {
-                for tri in island.triangles {
-                    for p in tri {
-                        positions.extend_from_slice(&p);
-                    }
-                }
+            for p in cut
+                .islands
+                .into_iter()
+                .flat_map(|island| island.triangles)
+                .flatten()
+            {
+                positions.extend_from_slice(&p);
             }
             new_cuts.insert(
                 v.key,

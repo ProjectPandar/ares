@@ -82,14 +82,24 @@ impl SectionVertex for Point3d {
     }
 }
 
+/// The optional limiting plane and whether cut caps are triangulated.
+#[derive(Clone, Copy, Debug)]
+pub struct SectionCutOptions {
+    pub limiting_plane: Option<ClippingPlane>,
+    pub fill: bool,
+}
+
 pub fn cut_mesh<V: SectionVertex>(
     vertices: &[V],
     triangles: &[[u32; 3]],
     trafo: [[f64; 4]; 4],
     plane: ClippingPlane,
-    limiting_plane: Option<ClippingPlane>,
-    fill: bool,
+    options: SectionCutOptions,
 ) -> Result<SectionCut, SliceError> {
+    let SectionCutOptions {
+        limiting_plane,
+        fill,
+    } = options;
     // World plane n · (M v) = offset -> local plane up · v = height_mesh (float in the original).
     let (up, height_mesh) = local_plane(&plane, &trafo)?;
     let slice_trafo = two_vector_transform(up, [0.0, 0.0, 1.0]);
@@ -167,23 +177,7 @@ pub fn cut_mesh<V: SectionVertex>(
                     .collect()
             })
             .collect();
-        let mut cap_triangles = Vec::new();
-        if fill {
-            let cap = triangulate_expolygon_3d(&exp, 0.0, flip, SCALE);
-            for tri in cap.as_chunks::<3>().0 {
-                let pts = tri.map(|p| {
-                    let x = p[0] as f32;
-                    let y = p[1] as f32;
-                    let w = Transform3d::from_rows(lifted).transform_point(Point3d::new(
-                        f64::from(x),
-                        f64::from(y),
-                        f64::from(height_mesh),
-                    ));
-                    [w.x as f32, w.y as f32, w.z as f32]
-                });
-                cap_triangles.push(pts);
-            }
-        }
+        let cap_triangles = cap_triangles(&exp, fill, flip, &lifted, height_mesh);
         scored.push((
             hash,
             SectionIsland {
@@ -199,6 +193,34 @@ pub fn cut_mesh<V: SectionVertex>(
         matrix: plane_rows,
         islands,
     })
+}
+
+fn cap_triangles(
+    exp: &ExPolygon,
+    fill: bool,
+    flip: bool,
+    lifted: &[[f64; 4]; 4],
+    height_mesh: f32,
+) -> Vec<[[f32; 3]; 3]> {
+    if !fill {
+        return Vec::new();
+    }
+    let cap = triangulate_expolygon_3d(exp, 0.0, flip, SCALE);
+    let lifted = Transform3d::from_rows(*lifted);
+    cap.as_chunks::<3>()
+        .0
+        .iter()
+        .map(|tri| {
+            tri.map(|p| {
+                let w = lifted.transform_point(Point3d::new(
+                    f64::from(p[0] as f32),
+                    f64::from(p[1] as f32),
+                    f64::from(height_mesh),
+                ));
+                [w.x as f32, w.y as f32, w.z as f32]
+            })
+        })
+        .collect()
 }
 
 fn local_plane(
@@ -317,8 +339,8 @@ fn limit_expolys(
         .map(|p| Point::new(p.x() + tx, p.y() + ty))
         .collect();
     let ep = vec![ExPolygon::new(Polygon::new(points), Vec::new())];
-    Ok(difference_ex(&expolys, &ep)
-        .map_err(|_| SliceError::InvalidInput("section polygon out of range".into()))?)
+    difference_ex(&expolys, &ep)
+        .map_err(|_| SliceError::InvalidInput("section polygon out of range".into()))
 }
 
 fn lift_matrix(m: &[[f64; 4]; 4], normal: [f64; 3], distance: f64) -> [[f64; 4]; 4] {

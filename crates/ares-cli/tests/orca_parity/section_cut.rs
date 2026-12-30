@@ -1,7 +1,7 @@
 use std::fs;
 use std::process::Command;
 
-use ares_core::{ClippingPlane, cut_section_mesh};
+use ares_core::{ClippingPlane, SectionCutOptions, cut_section_mesh};
 use serde_json::Value;
 
 use crate::native_environment;
@@ -82,8 +82,17 @@ fn section_cut_probe_matches_original_and_core() {
                 .unwrap(),
             )
         };
-        let actual =
-            cut_section_mesh(&vertices, &triangles, matrix, plane, limiting, true).unwrap();
+        let actual = cut_section_mesh(
+            &vertices,
+            &triangles,
+            matrix,
+            plane,
+            SectionCutOptions {
+                limiting_plane: limiting,
+                fill: true,
+            },
+        )
+        .unwrap();
         let mut diffs = Vec::new();
         let exp_islands = expected["islands"].as_array().unwrap();
         if actual.islands.len() != exp_islands.len() {

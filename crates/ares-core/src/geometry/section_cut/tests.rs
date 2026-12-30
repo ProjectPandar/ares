@@ -53,8 +53,10 @@ fn bottom_and_top_planes_cut_at_the_right_height() {
         &t,
         identity4(),
         ClippingPlane::new([0.0, 0.0, 1.0], 0.0).unwrap(),
-        None,
-        true,
+        SectionCutOptions {
+            limiting_plane: None,
+            fill: true,
+        },
     )
     .unwrap();
     assert!((area(&top) - 4.0).abs() < 1e-3, "top area {}", area(&top));
@@ -70,8 +72,10 @@ fn bottom_and_top_planes_cut_at_the_right_height() {
         &t,
         identity4(),
         ClippingPlane::new([0.0, 0.0, -1.0], 0.0).unwrap(),
-        None,
-        true,
+        SectionCutOptions {
+            limiting_plane: None,
+            fill: true,
+        },
     )
     .unwrap();
     assert!(
@@ -98,7 +102,17 @@ fn moved_scaled_mirrored_cube_cut_keeps_world_plane() {
         [0.0, 0.0, 0.0, 1.0],
     ];
     let plane = ClippingPlane::new([0.0, 1.0, 0.0], 23.0).unwrap();
-    let cut = cut_mesh(&v, &t, m, plane, None, true).unwrap();
+    let cut = cut_mesh(
+        &v,
+        &t,
+        m,
+        plane,
+        SectionCutOptions {
+            limiting_plane: None,
+            fill: true,
+        },
+    )
+    .unwrap();
     assert!((area(&cut) - 8.0).abs() < 1e-2, "area {}", area(&cut));
     for island in &cut.islands {
         for tri in &island.triangles {
