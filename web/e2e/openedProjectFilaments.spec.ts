@@ -1,5 +1,7 @@
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -46,4 +48,39 @@ test("an opened modified U1 project grows its filament list to four and keeps th
   }).join(",");
   expect(gcode).toContain(`; flush_volumes_matrix = ${matrix}\n`);
   expect(gcode.match(/^; filament end gcode$/gm)?.length ?? 0).toBeGreaterThan(4);
+});
+
+test("an X2D project opened under another printer family takes the default flow types", async ({ page }, info) => {
+  const entries = unzipSync(readFileSync(`${root}tests/parity/preheat-normal-move-durations/x2d-two-prisms.3mf`));
+  const settings = "Metadata/project_settings.config";
+  entries[settings] = strToU8(
+    JSON.stringify({ ...JSON.parse(strFromU8(entries[settings])), nozzle_volume_type: ["High Flow", "Standard"] }),
+  );
+  const project = info.outputPath("x2d-high-flow.3mf");
+  writeFileSync(project, zipSync(entries));
+  await page.addInitScript(
+    (config) => {
+      if (localStorage.getItem("ares.config") === null) localStorage.setItem("ares.config", JSON.stringify(config));
+    },
+    {
+      ...FIRST_RUN_CONFIG,
+      installedPrinters: { BBL: { "Bambu Lab X2D": ["0.4"], "Bambu Lab P1S": ["0.4"] } },
+      installedFilaments: ["Bambu PLA Basic @BBL X2D 0.4 nozzle", "Bambu PLA Basic @BBL P1S 0.4 nozzle"],
+      printer: "Bambu Lab P1S 0.4 nozzle",
+      printers: { "Bambu Lab P1S 0.4 nozzle": { filaments: [], process: "0.20mm Standard @BBL X1C" } },
+    },
+  );
+  await page.goto("/#/prepare");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(project);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Export G-code file", exact: true }).click(),
+  ]);
+  await download.saveAs(info.outputPath("x2d.gcode"));
+  const gcode = readFileSync(info.outputPath("x2d.gcode"), "utf8");
+  expect(gcode).toContain("; nozzle_volume_type = Standard,Standard\n");
 });
