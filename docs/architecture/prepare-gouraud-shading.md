@@ -48,31 +48,36 @@ itself stays with W29.
 
 The second slice moves the three remaining model-shading effects into the same material:
 
-- Selected volumes draw an outline as in `3DScene.cpp:568-693` (`render_with_outline`): the
-  `is_outline` branch of `gouraud.vs/.fs` expands the mesh by 3 px along the eye-space vertex
-  normal (`gl_Position.xy += dir * (px * 2.0 / screen_size) * gl_Position.w`) and colours the
-  silhouette with the lit fill after `brighten_color`, clamped through
-  `getBackfaceColor` (`smoothstep(0.0,1.0,dot(dir,dir) * 0.5)`). The outline pass depth-tests
-  against the already drawn model so the face interior keeps the selected fill colour.
+- Selected ModelPart volumes get the `render_with_outline` silhouette (`3DScene.cpp:568-693`,
+  `gouraud.fs` `is_outline`): a child mesh expands the geometry by 3 px along the eye-space
+  vertex normal (`gl_Position.xy += dir * (px * 2.0 / screen_size) * gl_Position.w`), using
+  averaged vertex normals for the expansion while the face normals keep the lighting. It is
+  drawn before the base volume without writing depth, so the base face overwrites the
+  interior and the border keeps the backface colour of `getBackfaceColor` (white for this
+  fill). The 2.5.5 selected top view keeps `(199,166,156)` at the face centre with white
+  `(255,255,255)` silhouette pixels.
 - A volume whose bounding box partly lies outside the build plate gets `print_volume` as in
   `GLCanvas3D.cpp:9719-9745` and `3DScene.cpp:1298-1311`: rectangle type 0 with the bed
   bounds inflated by `BuildVolume::SceneEpsilon = 1e-4`, circle type 1, and no darkening for
   custom shapes (`gouraud.fs:273-306`). `partly_inside` is the `BuildVolume::ObjectState::Colliding`
   state of the volume or of any non-modifier volume of its instance; fragments outside the
-  volume mix RGB with 0 by 0.3333.
+  volume mix RGB with 0 by 0.3333. On the 0..220 bed a cube spanning x 212..222 keeps
+  `(192,93,62)` inside and darkens to `(128,62,41)` outside.
 - Overhang highlight moves from `paintOverlay.ts` into the fragment shader
   (`gouraud.fs:254-266`, `GLCanvas3D.hpp:580-588`, `GLGizmoFdmSupports.cpp:99, 229, 445`):
   `slope.normal_z = -cos(highlight_angle)`, computed in world space from the inverse-transpose
-  world normal. Fragments within |z| < 0.1 of the plate use LightBlue `(0.73,1,1)` and alpha
-  0.8; downward faces with `world_normal_z < slope.normal_z - 1e-4` mix half the base colour
-  with LightRed `(0.78,0,0)` and alpha 0.8. The highlight applies to ModelPart volumes only
-  (not modifiers or the wipe tower).
+  world normal. Fragments within |z| < 0.1 of the plate use LightBlue `(0.73,1,1)`; downward
+  faces with `world_normal_z < slope.normal_z - 1e-4` mix half the base colour with LightRed
+  `(0.78,0,0)`. The highlight applies to ModelPart volumes only (not modifiers or the wipe
+  tower). The opaque pass ignores the original alpha 0.8; the shader writes alpha 1 so the
+  premultiplied WebGL canvas keeps the RGB. On the selected bottom face at z -0.3 with
+  highlight 30 this gives `(178,83,78)` after the selected brightening and the `.7917279`
+  bottom light.
+- The shared `ModelMaterials` belong to the one WebGL context (`sharedGl`), so the Preview
+  viewport's inactive support-painting effect no longer clears the Prepare viewport's slope
+  angle.
 
-Tests in `web/e2e/gouraudShading.spec.ts` use the 2.5.5 values: the selected top view keeps
-`(199,166,156)` at face centre with white `(255,255,255)` silhouette pixels; a cube spanning
-x 212..222 on the 0..220 bed keeps `(192,93,62)` inside and darkens to `(128,62,41)` outside;
-a downward face at z -0.3 in the bottom view with highlight 30 mixes to
-`base * 0.5 + LightRed * 0.5`, lights with `.7917279` and blends over the backdrop at alpha
-0.8 (the native expected `(150,48,36)` over the native backdrop `(52,52,57)`).
+Tests in `web/e2e/gouraudShading.spec.ts` cover all three effects alongside the slice 1
+pixel table.
 
 Deferred to slice 3: gizmo handle `gouraud_light`.
