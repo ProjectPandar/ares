@@ -86,8 +86,8 @@ pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> P
             source_offset: [0.0; 3],
             loaded: None,
         },
-        transform: volume.transform(),
-        matrix: volume.transform().then(volume.source_transform()),
+        transform: native_transform(volume.transform()),
+        matrix: native_transform(volume.transform()).then(volume.source_transform()),
         source_file: String::new(),
         source_object: -1,
         source_volume: -1,
@@ -98,4 +98,23 @@ pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> P
         emboss_shape: volume.emboss_shape.clone(),
         text_configuration: volume.text_configuration.clone(),
     }
+}
+
+/// `bbs_3mf.cpp:5368` composes the component transform with an identity
+/// `Transformation`; Eigen's linear multiply turns any non-finite row into NaN.
+fn native_transform(transform: crate::Transform3d) -> crate::Transform3d {
+    if !transform
+        .as_matrix()
+        .iter()
+        .flatten()
+        .any(|value| !value.is_finite())
+    {
+        return transform;
+    }
+    let original = *transform.as_matrix();
+    let mut rows = *transform.then(crate::Transform3d::IDENTITY).as_matrix();
+    for (index, row) in rows.iter_mut().enumerate().take(3) {
+        row[3] = original[index][3];
+    }
+    crate::Transform3d::from_rows(rows)
 }

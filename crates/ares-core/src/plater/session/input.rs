@@ -27,7 +27,7 @@ impl PlaterSession {
         } else {
             match &self.input {
                 SessionInput::Bytes(bytes) => crate::project_slice::ProjectInput::Bytes(bytes),
-                SessionInput::Model(model) => crate::project_slice::ProjectInput::Model(model),
+                SessionInput::Model(model) => crate::project_slice::ProjectInput::Model(model, 1),
             }
         }
     }
@@ -51,6 +51,15 @@ impl PlaterSession {
 
     pub(in crate::plater) fn with_project(input: Vec<u8>, project: Project) -> Self {
         Self::from_source(SessionInput::Bytes(input), project)
+    }
+
+    pub(in crate::plater) fn with_auxiliary(mut self, auxiliary: Vec<(String, Vec<u8>)>) -> Self {
+        self.auxiliary = auxiliary;
+        self
+    }
+
+    pub(in crate::plater) fn auxiliary(&self) -> &[(String, Vec<u8>)] {
+        &self.auxiliary
     }
 
     /// Marks this session's plate list as the CLI `PartPlateList` (`m_plater == nullptr`).

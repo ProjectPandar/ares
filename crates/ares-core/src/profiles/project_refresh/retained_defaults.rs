@@ -10,15 +10,16 @@ pub(crate) enum RetainedConnectionFields {
 
 impl RetainedConnectionFields {
     pub(crate) fn apply_defaults(self, raw: &mut ProjectSettingsRaw) -> Result<(), SliceError> {
-        apply_retained_defaults(raw, None, self)
+        apply_retained_defaults(raw, None, self, (false, false))
     }
 }
 
 pub(crate) fn apply_retained_preset_defaults(
     raw: &mut ProjectSettingsRaw,
     selected: Option<(&ProjectSettings, Option<ProjectPresetRefresh<'_>>)>,
+    loaded_files: (bool, bool),
 ) -> Result<(), SliceError> {
-    apply_retained_defaults(raw, selected, RetainedConnectionFields::Reset)
+    apply_retained_defaults(raw, selected, RetainedConnectionFields::Reset, loaded_files)
 }
 
 /// CLI:3167-3200 applies the collection-default keyset for retained project presets.
@@ -26,6 +27,7 @@ fn apply_retained_defaults(
     raw: &mut ProjectSettingsRaw,
     selected: Option<(&ProjectSettings, Option<ProjectPresetRefresh<'_>>)>,
     connection_fields: RetainedConnectionFields,
+    (machine_file, process_file): (bool, bool),
 ) -> Result<(), SliceError> {
     let inherited = preset::SystemNames::from_raw(raw)?;
     let filament_count = preset::strings(raw, "filament_settings_id").len();
@@ -34,25 +36,28 @@ fn apply_retained_defaults(
         .and_then(|(_, refresh)| refresh)
         .filter(|refresh| matches!(refresh.policy, ProjectPresetPolicy::Cli { uptodate: true }))
         .map(ProjectPresetRefresh::lookup);
-    for (kind, identity, loaded, slot) in [
+    for (kind, identity, loaded, slot, file_present) in [
         (
             ProfileKind::Machine,
             "printer_settings_id",
             selection.map_or("", |preset| preset.printer_settings_id.0.as_str()),
             filament_count + 1,
+            machine_file,
         ),
         (
             ProfileKind::Process,
             "print_settings_id",
             selection.map_or("", |preset| preset.print_settings_id.0.as_str()),
             0,
+            process_file,
         ),
     ] {
         let names = preset::strings(raw, identity);
         let name = names.first().map(String::as_str).unwrap_or("");
         // CLI:3197–3200 bypasses the catalog/default merge for either a
         // replacement or an already staged Native file of this kind.
-        if !loaded.is_empty()
+        if file_present
+            || !loaded.is_empty()
             || staged.is_some_and(|lookup| lookup.native_file_name(kind, slot).is_some())
             || if kind == ProfileKind::Machine {
                 inherited.printer(name)

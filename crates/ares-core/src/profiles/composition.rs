@@ -61,6 +61,18 @@ impl ProfileSelection {
         })
     }
 
+    pub(super) fn from_catalog_names(
+        process: Option<String>,
+        machine: Option<String>,
+        filaments: Vec<String>,
+    ) -> Self {
+        Self {
+            process,
+            machine,
+            filaments,
+        }
+    }
+
     pub(super) fn for_cli_stl_without_filaments(
         process: Option<String>,
         machine: Option<String>,
@@ -299,10 +311,7 @@ fn project_options(
             .map(|metadata| metadata.filament_id().unwrap_or_default().to_owned())
             .collect(),
     );
-    if let Some(compatible_printers) = process
-        .compatible_printers()
-        .filter(|values| !values.is_empty())
-    {
+    if let Some(compatible_printers) = process.compatible_printers() {
         project.preset.print_compatible_printers = OrcaStrings(compatible_printers.to_vec());
     }
     project.preset.filament_self_index = OrcaInts(

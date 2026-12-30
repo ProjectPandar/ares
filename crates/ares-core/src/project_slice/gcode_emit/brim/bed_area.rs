@@ -239,13 +239,22 @@ pub(super) fn clip_plate(
     } else {
         // Print.cpp:getObjectExtruderMap / Brim.cpp:666,697-699: logical wall → physical slot;
         // a physical slot without a configured area entry adds no bed-exterior border.
-        let slot = traversal.resolved.views.full.project.gcode.filament_map.0[logical_filament].0
-            as usize
-            - 1;
+        let slot = traversal
+            .resolved
+            .views
+            .full
+            .project
+            .gcode
+            .filament_map
+            .0
+            .get(logical_filament)
+            .and_then(|id| id.0.checked_sub(1))
+            .and_then(|slot| usize::try_from(slot).ok());
         printer
             .extruder_printable_area
             .0
-            .get(slot)
+            .get(slot.unwrap_or(usize::MAX))
+            .or_else(|| printer.extruder_printable_area.0.first())
             .map(|area| polygon(area.iter().copied(), scale))
             .transpose()?
     };

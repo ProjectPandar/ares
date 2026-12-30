@@ -1,7 +1,7 @@
+use crate::runner::native_command::Command;
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use super::{synthetic_stl, write_native_presets};
@@ -173,8 +173,13 @@ fn compare_arranged_export(inputs: &[&str], extra_args: &[&str], plural: bool) {
                 "../filament.json",
             ])
             .args(&input_args);
-        let (status, stderr) =
-            super::run_inputs(&mut command, &dir, side, &input_args, &dir.join("tmp"));
+        let (status, stderr) = super::run_inputs(
+            command.as_std_mut(),
+            &dir,
+            side,
+            &input_args,
+            &dir.join("tmp"),
+        );
         assert_eq!(
             status,
             Some(0),

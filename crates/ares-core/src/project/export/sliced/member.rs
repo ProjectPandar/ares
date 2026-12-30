@@ -173,6 +173,7 @@ pub fn export_sliced_3mf(
             Some(archive.project_settings.as_slice()),
         )
     });
+    let mesh_resources = super::super::MeshResources::for_clones(&model.objects);
     write_sliced_3mf_package(
         model,
         processed,
@@ -182,7 +183,7 @@ pub fn export_sliced_3mf(
             full_saved_cli_slice: false,
             preserve_saved_plate_metadata: false,
             catalog,
-            mesh_resources: None,
+            mesh_resources,
             image_changes: Default::default(),
             stored_members: Vec::new(),
             model_metadata: model_metadata.to_vec(),

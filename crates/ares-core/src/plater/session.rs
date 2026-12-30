@@ -9,6 +9,8 @@ use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintC
 use crate::{Project, SliceError, Transform3d};
 
 mod auto_orient;
+mod axis;
+pub(super) use axis::check_axis;
 mod brim_ears;
 mod edit_state;
 mod fix_model;
@@ -81,6 +83,8 @@ pub struct PlaterSession {
     pub(super) measure: measure::MeasureState,
     /// `ObjectList::m_clipboard` range cache (GUI_ObjectList.cpp:1340-1396).
     pub(super) layer_range_clipboard: Vec<crate::LayerConfigRange>,
+    /// Auxiliary archive files carried from the opened project.
+    pub(super) auxiliary: Vec<(String, Vec<u8>)>,
 }
 
 /// One plate of the session: its grid origin and instances.
@@ -162,14 +166,19 @@ impl PlaterSession {
         request: impl crate::ProfileRequest<'a>,
     ) -> Result<Self, SliceError> {
         let mut project = crate::profile_placed_project(&input, request).await?;
+        let mut auxiliary = Vec::new();
         match crate::InputFormat::detect(&input) {
-            crate::InputFormat::ThreeMf => project.ensure_window_on_bed(false),
+            crate::InputFormat::ThreeMf => {
+                project.ensure_window_on_bed(false);
+                project.seed_missing_part_sources(request.request().filename);
+                auxiliary = crate::project::export::archive_auxiliaries(&input)?;
+            }
             crate::InputFormat::Step | crate::InputFormat::Stl | crate::InputFormat::Unknown => {
                 project.center_window_volumes();
                 project.ensure_window_on_bed(false);
             }
         }
-        let mut session = Self::with_project(input, project);
+        let mut session = Self::with_project(input, project).with_auxiliary(auxiliary);
         session.reload_wipe_tower_positions()?;
         Ok(session)
     }
@@ -270,6 +279,7 @@ impl PlaterSession {
             brim_ears_prefs: crate::brim_ears::BrimEarsPrefs::default(),
             measure: measure::MeasureState::default(),
             layer_range_clipboard: Vec::new(),
+            auxiliary: Vec::new(),
         }
     }
 
@@ -384,14 +394,6 @@ impl PlaterSession {
             .ok_or_else(|| {
                 SliceError::InvalidInput(format!("no instance {instance} of object {object}"))
             })
-    }
-}
-
-pub(super) fn check_axis(axis: usize) -> Result<usize, SliceError> {
-    if axis < 3 {
-        Ok(axis)
-    } else {
-        Err(SliceError::InvalidInput(format!("no axis {axis}")))
     }
 }
 

@@ -7,6 +7,8 @@ mod cli_several_actions;
 mod amf_export;
 #[path = "cli_assemble/amf_info.rs"]
 mod amf_info;
+#[path = "cli_assemble/archive_details.rs"]
+mod archive_details;
 #[path = "cli_assemble/assemble_arrange_plate.rs"]
 mod assemble_arrange_plate;
 #[path = "cli_assemble/assemble_drc_export.rs"]
@@ -51,6 +53,10 @@ mod list_object_params;
 mod list_overflow;
 #[path = "cli_assemble/list_plate_params.rs"]
 mod list_plate_params;
+#[path = "cli_assemble/locked_plates.rs"]
+mod locked_plates;
+#[path = "cli_assemble/locked_plates_part_c.rs"]
+mod locked_plates_part_c;
 #[path = "cli_assemble/mesh_stat_export.rs"]
 mod mesh_stat_export;
 #[path = "cli_assemble/mixed_info.rs"]
@@ -98,11 +104,9 @@ mod uptodate_export;
 #[path = "cli_assemble/uptodate_logs.rs"]
 mod uptodate_logs;
 
-use std::{
-    fs,
-    path::Path,
-    process::{Command, Output},
-};
+use crate::runner::native_command::Command;
+use std::process::Output;
+use std::{fs, path::Path};
 
 use super::direct_stl_slice::{normalized_gcode, square_stl};
 use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
@@ -110,7 +114,7 @@ use serde_json::{Value, json};
 
 fn native(runner: &OrcaRunner, root: &Path, args: &[&str]) -> Output {
     fs::create_dir(root.join("native")).unwrap();
-    let mut command = std::process::Command::new(runner.bin());
+    let mut command = crate::runner::native_command::Command::new(runner.bin());
     command
         .current_dir(root)
         .args(["--outputdir", "native", "--slice", "0"])
@@ -127,7 +131,7 @@ fn run_maybe_native(command: &mut Command, root: &Path, label: &str) -> Output {
             "{}.{label}.oracle",
             root.file_name().unwrap().to_string_lossy()
         ));
-        crate::runner::native_command::run(command, &capture)
+        crate::runner::native_command::run(command.as_std_mut(), &capture)
     } else {
         command.output().unwrap()
     }
@@ -297,7 +301,6 @@ fn cli_assemble_arranges_two_stl_parts_as_one_object() {
         "G-code differs at {root:?}"
     );
 }
-
 #[test]
 fn cli_assemble_keeps_component_transforms_not_build_transforms() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
@@ -320,7 +323,6 @@ fn cli_assemble_keeps_component_transforms_not_build_transforms() {
     success(ares(&root, "ares.gcode", &args), &root);
     compare_geometry(&root, (1, "ares.gcode"));
 }
-
 #[test]
 fn cli_assemble_list_groups_and_translates_independently_on_each_plate() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
@@ -361,7 +363,6 @@ fn cli_assemble_list_groups_and_translates_independently_on_each_plate() {
         compare_geometry(&root, (plate, output));
     }
 }
-
 #[test]
 fn cli_assemble_rejects_native_invalid_requests() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {

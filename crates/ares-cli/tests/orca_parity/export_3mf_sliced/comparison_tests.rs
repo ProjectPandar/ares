@@ -59,7 +59,7 @@ fn sliced_archive_requires_the_same_parallel_member_names_and_count() {
 }
 
 #[test]
-fn sliced_archive_rejects_duplicate_parallel_member_names() {
+fn sliced_archive_reads_duplicate_parallel_member_names() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("duplicate.3mf");
     let mut entries = archive();
@@ -78,7 +78,15 @@ fn sliced_archive_rejects_duplicate_parallel_member_names() {
         bytes[offset..offset + alias.len()].copy_from_slice(OBJECT_B.as_bytes());
     }
     fs::write(&path, bytes).unwrap();
-    assert!(catch_unwind(|| read_members(&path)).is_err());
+    let members = read_members(&path);
+    assert_eq!(members.len(), archive().len() + 1);
+    assert_eq!(
+        members
+            .iter()
+            .filter(|member| member.name == OBJECT_B)
+            .count(),
+        2
+    );
 }
 
 #[test]

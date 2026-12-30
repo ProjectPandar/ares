@@ -26,12 +26,7 @@ pub(super) enum ProjectPresets<'a> {
 }
 
 impl ProjectPresets<'_> {
-    pub(super) fn invalid_plate(
-        &self,
-        (diagnostics, uptodate): (&mut DiagnosticLog, bool),
-        ((selection, total), repetitions): ((i32, usize), bool),
-        output: &Path,
-    ) -> Result<Vec<String>, CliFailure> {
+    fn log_vendors(&self, diagnostics: &mut DiagnosticLog, uptodate: bool) {
         if let Self::Saved {
             source,
             catalog,
@@ -45,6 +40,18 @@ impl ProjectPresets<'_> {
                 (refresh.as_deref(), catalog.as_deref(), uptodate),
                 None,
             );
+        }
+    }
+
+    pub(super) fn invalid_plate(
+        &self,
+        project: Option<(&CliPresetProject, &ares_core::ConfigOverrides)>,
+        diagnostics: &mut DiagnosticLog,
+        ((selection, total), repetitions): ((i32, usize), bool),
+        output: &Path,
+    ) -> Result<Vec<String>, CliFailure> {
+        if let Some((project, overrides)) = project {
+            diagnostics.saved_project_load_diagnostics(project, overrides);
         }
         let upward_report = self.upward_report(output)?;
         if repetitions {
@@ -187,6 +194,8 @@ pub(super) fn admit_invalid_plate(
     let uptodate = refresh.0;
     let datadir = refresh.1.datadir;
     if files == (None, None) {
+        presets.log_vendors(diagnostics, uptodate);
+        diagnostics.saved_project_load_diagnostics(&project, overrides);
         if let Err(error) = check_embedded(project, &presets, (overrides, uptodate)) {
             let upward = presets.upward_report(output)?;
             return Err(match error {
@@ -202,7 +211,7 @@ pub(super) fn admit_invalid_plate(
                 .with_upward_report(upward),
             });
         }
-        return presets.invalid_plate((diagnostics, uptodate), (invalid, repetitions), output);
+        return presets.invalid_plate(None, diagnostics, (invalid, repetitions), output);
     }
     let loaded = {
         let mut ctx = PresetReadContext::new(datadir, output, Some(diagnostics), None);
@@ -235,21 +244,30 @@ pub(super) fn admit_invalid_plate(
     };
     let upward = crate::compatible_machine::project_upward(&project, native_refresh.as_ref())?;
     let request = loaded.request(&settings, &filaments, overrides);
-    if let Err(error) =
-        project.into_refreshed_project(&request, native_refresh.as_ref(), None, (uptodate, false))
-    {
-        return Err(match error {
-            SliceError::MixedFilamentInvalid { .. } => {
-                mixed_filament_load_failure(error, output, upward)
-            }
-            SliceError::MachineSwitchDefaultProcess { .. } => {
-                preset_stage_failure(error, diagnostics, output).with_upward_report(upward)
-            }
-            error => preset_stage_failure(error, diagnostics, output),
-        });
+    let mut refreshed = match project.into_refreshed_project(
+        &request,
+        native_refresh.as_ref(),
+        None,
+        (uptodate, false),
+    ) {
+        Ok(project) => project,
+        Err(error) => {
+            return Err(match error {
+                ares_core::SliceError::MixedFilamentInvalid { .. } => {
+                    mixed_filament_load_failure(error, output, upward)
+                }
+                ares_core::SliceError::MachineSwitchDefaultProcess { .. } => {
+                    preset_stage_failure(error, diagnostics, output).with_upward_report(upward)
+                }
+                error => preset_stage_failure(error, diagnostics, output),
+            });
+        }
+    };
+    for event in refreshed.take_saved_project_load_events() {
+        diagnostics.saved_project_diagnostic(event);
     }
     let presets = ProjectPresets::Replace(files.0.unwrap_or_default(), files.1);
-    presets.invalid_plate((diagnostics, uptodate), (invalid, repetitions), output)
+    presets.invalid_plate(None, diagnostics, (invalid, repetitions), output)
 }
 
 /// The mixed-slot and value checks of a project without preset files, after its `--uptodate` refresh.

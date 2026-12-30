@@ -19,6 +19,9 @@ impl TreeModelVolumes<'_> {
                     - self.settings.xy_min_distance
         );
         if self.collision_cache_holefree.area(radius, layer).is_none() {
+            if self.precalculated {
+                self.report(crate::TreeSupportDiagnostic::NotPrecalculatedHolefreeCollision);
+            }
             self.calculate_collision_holefree(radius, layer)?;
         }
         Ok(self

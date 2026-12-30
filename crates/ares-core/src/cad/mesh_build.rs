@@ -31,6 +31,11 @@ pub(super) fn build_volumes(
                 overall_max[axis] = overall_max[axis].max(p[axis]);
             }
         }
+        let raw_f32: Vec<[f32; 3]> = vertices
+            .iter()
+            .map(|[x, y, z]| [*x as f32, *y as f32, *z as f32])
+            .collect();
+        let loaded_volume = crate::its_volume::its_volume(&raw_f32, triangles.iter().copied());
         let center: [f64; 3] = std::array::from_fn(|axis| (min[axis] + max[axis]) * 0.5);
         let centered_vertices = vertices
             .into_iter()
@@ -39,10 +44,12 @@ pub(super) fn build_volumes(
         let volume_transform =
             Transform3d::IDENTITY.pretranslated(Point3d::new(center[0], center[1], center[2]));
         let volume_id = volumes.len() as u32;
+        let mut mesh = ProjectMesh::new(centered_vertices, triangles, Vec::new());
+        mesh.stats_volume = Some(loaded_volume);
         volumes.push(ProjectVolume::new(
             source_path.to_owned(),
             volume_id,
-            ProjectMesh::new(centered_vertices, triangles, Vec::new()),
+            mesh,
             volume_transform,
             (
                 named.name,

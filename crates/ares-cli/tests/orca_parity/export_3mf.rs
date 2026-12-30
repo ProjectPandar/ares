@@ -1,9 +1,9 @@
+use crate::runner::native_command::Command;
 use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{Cursor, Read, Write};
 use std::path::Path;
-use std::process::Command;
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use super::export_3mf_model_settings::object_record_permutation;
@@ -32,6 +32,8 @@ mod loaded_config;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/mixed_inputs.rs"]
 mod mixed_inputs;
+#[path = "export_3mf/mixed_saved_metadata.rs"]
+mod mixed_saved_metadata;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/model_load_status.rs"]
 mod model_load_status;
@@ -79,6 +81,8 @@ mod plain_reqext;
 mod plain_slash;
 #[path = "export_3mf/plain_slic3r_pe.rs"]
 mod plain_slic3r_pe;
+#[path = "export_3mf/plain_stored_members.rs"]
+mod plain_stored_members;
 #[path = "export_3mf/plain_type.rs"]
 mod plain_type;
 #[path = "export_3mf/plate_membership.rs"]
@@ -105,6 +109,8 @@ mod saved_affine_single_volume;
 mod saved_arrange;
 #[path = "export_3mf/saved_bbl_absent_project_settings.rs"]
 mod saved_bbl_absent_project_settings;
+#[path = "export_3mf/saved_build_transform.rs"]
+mod saved_build_transform;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_flush.rs"]
 mod saved_flush;
@@ -293,7 +299,6 @@ fn export_matches_native(
         String::from_utf8_lossy(&native.stderr)
     );
     let expected = archive_members(&path);
-
     let mut first = None;
     for _ in 0..2 {
         fs::remove_file(&path).unwrap();
@@ -312,7 +317,6 @@ fn export_matches_native(
         first = Some(bytes);
     }
 }
-
 pub(super) fn compare_archive_members(
     expected: &[(String, Vec<u8>)],
     actual: &[(String, Vec<u8>)],
@@ -348,7 +352,6 @@ pub(super) fn compare_archive_members(
         );
     }
 }
-
 pub(super) fn archive_members(path: &Path) -> Vec<(String, Vec<u8>)> {
     let mut zip = ZipArchive::new(fs::File::open(path).unwrap()).unwrap();
     (0..zip.len())
@@ -360,11 +363,9 @@ pub(super) fn archive_members(path: &Path) -> Vec<(String, Vec<u8>)> {
         })
         .collect()
 }
-
 pub(super) fn synthetic_3mf() -> Vec<u8> {
     tetrahedron_3mf(false)
 }
-
 fn tetrahedron_3mf(rotated: bool) -> Vec<u8> {
     let model = r#"<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources><object id="1" name="Tetrahedron" type="model"><mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="10" y="0" z="0"/><vertex x="0" y="10" z="0"/><vertex x="0" y="0" z="10"/></vertices><triangles><triangle v1="0" v2="2" v3="1"/><triangle v1="0" v2="1" v3="3"/><triangle v1="1" v2="2" v3="3"/><triangle v1="2" v2="0" v3="3"/></triangles></mesh></object></resources><build><item objectid="1" transform="1 0 0 0 1 0 0 0 1 100 100 0"/></build></model>"#;
     if rotated {
@@ -378,7 +379,6 @@ fn tetrahedron_3mf(rotated: bool) -> Vec<u8> {
     }
     geometry_3mf(model)
 }
-
 fn geometry_3mf(model: &str) -> Vec<u8> {
     let members = [
         (

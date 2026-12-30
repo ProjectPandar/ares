@@ -292,18 +292,28 @@ fn applied_filament_maps(
         .has_extra_volumes(settings.project.print.nozzle_diameter.0.len());
     // Print.cpp:4693–4724 derives slots from the applied volume map when
     // the inventory defines extra columns. GCode.cpp:8300–8304 exports them.
+    let signed_at = |physical: i32| usize::try_from(physical).ok();
     let slots = filament_map
         .iter()
         .enumerate()
         .map(|(filament, id)| {
-            let physical = (id.0 - 1) as usize;
-            let extruder = extruders.get(physical).unwrap_or(&extruders[0]);
+            // GCode.cpp:8300-8304 / Print.cpp:4693-4724: `f_maps[index] - 1` is
+            // a signed slot index; negative or past-the-end vector reads use
+            // the first entry (Config.hpp:676-680), and the fallback value
+            // written to `filament_map_2` stays signed.
+            let physical = id.0.wrapping_sub(1);
+            let extruder = signed_at(physical)
+                .and_then(|slot| extruders.get(slot))
+                .unwrap_or(&crate::options::ExtruderType::DirectDrive);
             let variant = if concrete_slots
                 && let Some(volume) = settings.project.gcode.filament_volume_map.0.get(filament)
             {
                 volume_variant(*extruder, volume.0)
             } else {
-                canonical_variant(*extruder, *volumes.get(physical).unwrap_or(&volumes[0]))
+                let volume = signed_at(physical)
+                    .and_then(|slot| volumes.get(slot))
+                    .unwrap_or(&crate::options::NozzleVolumeType::Standard);
+                canonical_variant(*extruder, *volume)
             };
             get_index_for_extruder(
                 (id.0, &variant),
@@ -312,6 +322,7 @@ fn applied_filament_maps(
                 &settings.printer.remaining.extruder_variant_list.0,
                 1,
             )
+            .and_then(|slot| i32::try_from(slot).ok())
             .unwrap_or(physical)
             .to_string()
         })

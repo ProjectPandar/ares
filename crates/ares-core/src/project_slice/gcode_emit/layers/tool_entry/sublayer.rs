@@ -32,7 +32,7 @@ pub(super) struct Context<'a, 'b> {
     pub(super) object_layer: Option<usize>,
     pub(super) support_layer: Option<usize>,
     pub(super) support_role: Option<ExtrusionRole>,
-    pub(super) support_layers: &'a mut [Vec<InstalledSupportLayer>],
+    pub(super) support_layers: &'a [Vec<InstalledSupportLayer>],
     pub(super) labels: Option<&'a ObjectLabels>,
     pub(super) emit_labels: bool,
     pub(super) traditional_interlude: bool,
@@ -142,7 +142,7 @@ pub(super) fn emit(
         result = support_entry::emit(
             output,
             state,
-            &mut support_layers[object_index][support_index],
+            &support_layers[object_index][support_index],
             selected_role,
             traversal,
             object_index,

@@ -6,7 +6,7 @@ use super::super::super::helpers::{
 };
 use super::super::super::nullable_float_at;
 use super::super::context::Prelude;
-use crate::{Nullable, OrcaBool};
+use crate::{Nullable, OrcaBool, options::vector_at::fop_at};
 
 pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
     traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
@@ -61,7 +61,11 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
         travel_feedrate: travel_speed * 60.0,
         z_travel_feedrate: gcode.travel_speed_z.get_at(heads.travel) * 60.0,
         first_layer_travel_feedrate: absolute(
-            gcode.initial_layer_travel_speed.get_at(heads.travel),
+            fop_at(
+                &gcode.initial_layer_travel_speed,
+                heads.travel,
+                "initial_layer_travel_speed",
+            ),
             travel_speed,
         ) * 60.0,
         initial_layer_speed: full.process.print.initial_layer_speed.get_at(heads.process),

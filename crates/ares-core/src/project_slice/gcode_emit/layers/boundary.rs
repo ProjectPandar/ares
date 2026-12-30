@@ -132,6 +132,13 @@ pub(super) fn append<'a>(
             context: layer_change_template,
         },
     )?;
+    super::super::progress::layer(
+        output,
+        state,
+        traversal.resolved.views.full.printer.gcode.disable_m73.0,
+        layer_index,
+        state.total_layer_count,
+    );
     // `GCodeWriter::will_move_z` (`GCodeWriter.cpp:916-929`) reads the
     // LIVE writer Z — a before-layer template `position[2]` assignment
     // (`GCode.cpp:3901-3903`) or a previous role hook must participate,
@@ -225,6 +232,11 @@ pub(super) fn append<'a>(
         layer_retract_pending,
     );
     motion::flush_pending_retract_lift(output, state, live_writer_z, will_move_z);
+    if layer_index == 0 {
+        // GCode.cpp:6733-6746: the layer config refresh runs after the first
+        // before-layer-change template and before layer_change_gcode.
+        state.filament_map_layers = true;
+    }
     if !belt_prologue {
         motion::tool_selection::install_layer_heads(state, traversal); // GCode.cpp:6733
     }

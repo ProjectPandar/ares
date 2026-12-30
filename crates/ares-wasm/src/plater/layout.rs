@@ -155,7 +155,6 @@ impl PlaterSession {
             .collect();
         let plate_rule_values = self.session.plate_rule_values().map_err(super::js_error)?;
         let project = self.session.project();
-        let runtime_ids = project.runtime_identify_ids();
         let layout = Layout {
             objects: project
                 .objects()
@@ -167,7 +166,7 @@ impl PlaterSession {
                             .map_err(super::js_error)?;
                     Ok(LayoutObject {
                         id: object.id(),
-                        instances: scene::scene_instances(object, &runtime_ids[index]),
+                        instances: scene::scene_instances(object),
                         filament: object.filament(),
                         enable_support: object
                             .object_overrides()

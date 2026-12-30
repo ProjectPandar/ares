@@ -38,8 +38,15 @@ pub(super) struct SceneLayout<'a> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ProjectExportMode {
     Project,
-    Window,
     Generic,
+}
+
+/// What a session adds to the project it writes.
+pub(crate) struct ProjectExtras<'a> {
+    pub(crate) mode: ProjectExportMode,
+    pub(crate) pictures: Option<&'a PlatePictures>,
+    /// Auxiliary archive files carried from the opened project.
+    pub(crate) auxiliary: &'a [(String, Vec<u8>)],
 }
 
 /// Writes an unsliced project from the model and project options already in memory.
@@ -48,8 +55,11 @@ pub fn export_project_3mf(project: &Project) -> Result<Vec<u8>, SliceError> {
         project,
         &project.documents().project_settings_raw,
         None,
-        ProjectExportMode::Project,
-        None,
+        ProjectExtras {
+            mode: ProjectExportMode::Project,
+            pictures: None,
+            auxiliary: &[],
+        },
     )
 }
 
@@ -57,11 +67,9 @@ pub(crate) fn write(
     project: &Project,
     raw: &ProjectSettingsRaw,
     plates: Option<&[crate::PlaterPlate]>,
-    mode: ProjectExportMode,
-    pictures: Option<&PlatePictures>,
+    extras: ProjectExtras<'_>,
 ) -> Result<Vec<u8>, SliceError> {
-    let generic = mode == ProjectExportMode::Generic;
-    let runtime_identify = mode != ProjectExportMode::Project;
+    let generic = extras.mode == ProjectExportMode::Generic;
     let docs = &project.documents().model_settings;
     let objects = project
         .objects()
@@ -150,9 +158,10 @@ pub(crate) fn write(
             })
         })
         .collect::<Result<Vec<_>, SliceError>>()?;
-    let scene = SceneLayout::new(project, plates, raw, runtime_identify);
+    let scene = SceneLayout::new(project, plates, raw);
     let settings = project_settings::write_secure(raw)?;
-    let previews = pictures
+    let previews = extras
+        .pictures
         .map(|pictures| PlateImages::from_pictures(pictures, None))
         .transpose()?;
     write_package(
@@ -163,7 +172,7 @@ pub(crate) fn write(
             &project.documents().model_metadata,
             Vec::new(),
             previews,
-            Vec::new(),
+            extras.auxiliary,
             crate::project::layer_height_profiles::stored_members(project.objects())?,
             if generic {
                 None
@@ -223,23 +232,17 @@ impl<'a> SceneLayout<'a> {
         project: &'a Project,
         plater_plates: Option<&[crate::PlaterPlate]>,
         raw: &'a ProjectSettingsRaw,
-        runtime_identify: bool,
     ) -> Self {
         let docs = &project.documents().model_settings;
-        let runtime_ids = runtime_identify.then(|| project.runtime_identify_ids());
         let mut instances = BTreeMap::new();
         for (object, entry) in project.objects().iter().enumerate() {
             for (ordinal, instance) in entry.instances().iter().enumerate() {
-                let identify = match &runtime_ids {
-                    Some(ids) => ids[object][ordinal],
-                    None => instance.identify_id(),
-                };
                 instances.insert(
                     (entry.id(), instance.instance_id()),
                     SceneInstance {
                         object,
                         ordinal,
-                        identify,
+                        identify: instance.identify_id(),
                     },
                 );
             }

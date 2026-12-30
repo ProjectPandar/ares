@@ -39,6 +39,7 @@ pub(in crate::project) fn parse(archive: &mut ProjectArchive) -> Vec<SliceInfoPl
 fn finish(current: &mut Option<(SliceInfoPlate, usize, bool)>, plates: &mut Vec<SliceInfoPlate>) {
     if let Some((mut plate, count, valid)) = current.take() {
         plate.has_valid_filament_info = count > 0 && valid;
+        plate.filament_count = count;
         plates.push(plate);
     }
 }

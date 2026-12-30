@@ -15,6 +15,7 @@ use std::{
 const ENDER: &str = "orca_cli_ender3.3mf";
 const H2C: &str = "nozzle-id-diameters/scalars/h2c-inventory-contexts.3mf";
 const H2C_HYBRID: &str = "filament-group-flush-mechanisms/h2c_manual_multi_nozzle_hybrid.3mf";
+const H2C_MANUAL: &str = "filament-group-flush-mechanisms/h2c_manual_multi_nozzle.3mf";
 
 #[test]
 fn single_head_nozzle_manual_keeps_unresolved_maps_and_exports_resolved_ids() {
@@ -139,6 +140,84 @@ fn plate_nozzle_manual_matches_inventory_to_the_plate_volume_choices() {
     assert!(case.native.contains("; filament_volume_map = 0,1,0\n"));
     assert!(case.native.contains("; filament_nozzle_map = 0,3,1\n"));
     case.compare(metadata());
+}
+
+#[test]
+fn empty_nozzle_manual_group_keeps_config_maps_until_first_layer_change() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let marker = "m={size(filament_map)} v={size(filament_volume_map)} z={size(filament_nozzle_map)} first={if size(filament_map) > 0}{filament_map[0]}{endif}";
+    for sequence in ["by layer", "by object"] {
+        let input = variant(
+            H2C_MANUAL,
+            json!({
+                "filament_map_mode": "Nozzle Manual",
+                "prime_tower_skip_points": "0",
+                "print_sequence": sequence,
+                "machine_start_gcode": format!("; MS {marker}"),
+                "before_layer_change_gcode": format!("; BLC n={{layer_num}} {marker}"),
+                "layer_change_gcode": format!("; LC n={{layer_num}} {marker}"),
+                "change_filament_gcode": format!("; CFM {marker}"),
+                "machine_end_gcode": format!("; ME {marker}"),
+            }),
+            |xml| {
+                replace_once(
+                    xml,
+                    "key=\"filament_map_mode\" value=\"Manual\"",
+                    "key=\"filament_map_mode\" value=\"Nozzle Manual\"",
+                )
+            },
+        );
+        let case = NativeCase::slice_live(
+            &runner,
+            &input,
+            &format!(
+                "empty-nozzle-manual-template-maps-{}-",
+                sequence.replace(' ', "-")
+            ),
+        );
+        for expected in [
+            "; MS m=3 v=3 z=1 first=1",
+            "; BLC n=0 m=3 v=3 z=1 first=1",
+            "; LC n=0 m=0 v=3 z=1 first=",
+            "; BLC n=1 m=0 v=3 z=1 first=",
+            "; CFM m=0 v=3 z=1 first=",
+            "; ME m=0 v=3 z=1 first=",
+        ] {
+            assert!(
+                case.native.lines().any(|line| line == expected),
+                "{sequence}: missing native line {expected:?}"
+            );
+        }
+        let root = tempfile::Builder::new()
+            .prefix("empty-nozzle-manual-template-maps-")
+            .tempdir_in(crate::artifacts::root_from_env().unwrap())
+            .unwrap()
+            .keep();
+        let input_path = root.join("input.3mf");
+        let output = root.join("ares.gcode");
+        fs::write(&input_path, &input).unwrap();
+        let cli = application::cli_command()
+            .args(["slice", "-o"])
+            .arg(&output)
+            .arg(&input_path)
+            .output()
+            .unwrap();
+        assert!(cli.status.success(), "{sequence}: {cli:?}");
+        let ares = fs::read_to_string(&output).unwrap();
+        let markers = |text: &str| -> Vec<String> {
+            text.lines()
+                .filter(|line| {
+                    ["; MS ", "; BLC ", "; LC ", "; CFM ", "; ME "]
+                        .iter()
+                        .any(|prefix| line.starts_with(prefix))
+                })
+                .map(str::to_owned)
+                .collect()
+        };
+        assert_eq!(markers(&ares), markers(&case.native), "{sequence}");
+    }
 }
 
 #[test]

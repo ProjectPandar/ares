@@ -13,6 +13,7 @@ import {
   position,
   clickWorld,
   shiftClickWorld,
+  screenPoint,
   view,
   openMeasure,
   selectBoth,
@@ -26,6 +27,7 @@ import {
   D_CHORD,
   CUBE_TOP,
   CUBE_BOTTOM_EDGE,
+  CUBE_SIDE_EDGE,
   CUBE_A,
   CUBE_B,
 } from "./measureFixture";
@@ -176,6 +178,25 @@ test("Measure selects faces, edges, circles and centres; points, dimensions, uni
   await expect(panel(page)).toBeVisible();
   await page.keyboard.press("u");
   await expect(panel(page)).toHaveCount(0);
+});
+
+// The pointer meets a cylinder of 5 screen pixels round the edge (GLGizmoMeasure.cpp:801-806, 1270-1273).
+test("Measure picks the edge point under the pointer when zoomed in", async ({ page }) => {
+  test.setTimeout(300_000);
+  await openApp(page);
+  await importAppFixture(page, "measure.3mf", new Uint8Array(fixture()));
+  await poll(async () => (await uiProbe(page)).objects.length).toBe(2);
+  await selectBoth(page);
+  await fitObjects(page, "Current plate");
+  await openMeasure(page);
+  await page.mouse.move(...(await screenPoint(page, CUBE_SIDE_EDGE)));
+  await poll(() => panel(page).getAttribute("data-measure-hover")).toContain("Edge");
+  await page.keyboard.down("Shift");
+  await poll(() => panel(page).getAttribute("data-measure-point")).not.toBe("");
+  const [x, y, z] = (await panel(page).getAttribute("data-measure-point"))!.split(",").map(Number);
+  await page.keyboard.up("Shift");
+  expect([x, z]).toEqual([135, 10]);
+  expect(Math.abs(y - 110)).toBeLessThan(0.3);
 });
 
 async function rowDelete(page: Page) {

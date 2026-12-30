@@ -7,7 +7,7 @@ use super::{
     value::{Config, Value},
 };
 
-pub(super) fn pre(output: &mut Vec<u8>, state: &EmitState, context: Context<'_>) {
+pub(super) fn pre(output: &mut Vec<u8>, state: &mut EmitState, context: Context<'_>) {
     let full = &context.traversal.resolved.views.full;
     if !full.process.print.ooze_prevention.0 || state.options.single_extruder_multi_material {
         return;
@@ -65,7 +65,7 @@ pub(super) fn pre(output: &mut Vec<u8>, state: &EmitState, context: Context<'_>)
 
 pub(super) fn preheat_for_tower(
     output: &mut Vec<u8>,
-    state: &EmitState,
+    state: &mut EmitState,
     incoming: usize,
     context: Context<'_>,
 ) {
@@ -103,7 +103,7 @@ pub(super) fn preheat_for_tower(
     }
 }
 
-pub(super) fn post(output: &mut Vec<u8>, state: &EmitState, context: Context<'_>) {
+pub(super) fn post(output: &mut Vec<u8>, state: &mut EmitState, context: Context<'_>) {
     let full = &context.traversal.resolved.views.full;
     let print = &full.process.print;
     if !context.defer_temp_wait
@@ -125,7 +125,7 @@ pub(super) fn post(output: &mut Vec<u8>, state: &EmitState, context: Context<'_>
 /// replaces the incoming filament's entry in the change and start templates.
 pub(super) fn insert_override(
     config: &mut Config,
-    state: &EmitState,
+    state: &mut EmitState,
     incoming: usize,
     context: Context<'_>,
 ) {
@@ -167,7 +167,7 @@ pub(in crate::project_slice::gcode_emit) fn with_interface(
     temperatures: &crate::OrcaInts,
     filaments: usize,
     (incoming, temperature): (usize, i32),
-    config_index: impl Fn(usize) -> usize,
+    mut config_index: impl FnMut(usize) -> usize,
 ) -> Value {
     Value::List(
         (0..filaments)
@@ -182,7 +182,7 @@ pub(in crate::project_slice::gcode_emit) fn with_interface(
     )
 }
 
-fn operating(state: &EmitState, context: Context<'_>) -> i32 {
+fn operating(state: &mut EmitState, context: Context<'_>) -> i32 {
     let filament = &context.traversal.resolved.views.full.filament.print;
     let id = state.extruders.active_id();
     let fi =

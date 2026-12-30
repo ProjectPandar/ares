@@ -260,7 +260,7 @@ export function PlaterToolbar({
             const transform = mode === "move" || mode === "rotate" || mode === "scale";
             const measure = mode === "measure";
             const assemble = mode === "assemble";
-            // GLGizmoMove3D / Rotate3D / Scale3D / BrimEars::on_get_name without a selection.
+            // GLGizmoMove3D / Rotate3D / Scale3D / BrimEars / Assembly::on_get_name without a selection.
             const title =
               transform && index < 0
                 ? `${name}:\nPlease select at least one object. [${key}]`
@@ -269,7 +269,7 @@ export function PlaterToolbar({
                   : measure && measured.length === 0
                     ? `${name}:\nPlease select at least one object. [${key}]`
                     : assemble && measured.length < 2
-                      ? `${name}:\nPlease select at least two volumes.`
+                      ? `${name}:\nPlease select at least two volumes. [${key}]`
                       : `${name} [${key}]`;
             // GLToolbar::render picks the `_dark` icons in the dark theme; Texture displacement has one.
             const themePair = file !== "toolbar_texture_displacement";

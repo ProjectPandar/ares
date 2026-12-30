@@ -46,6 +46,9 @@ mod cli_filament_map_mode;
 #[path = "cli_layered_tower_clearance.rs"]
 mod cli_layered_tower_clearance;
 #[cfg(target_os = "linux")]
+#[path = "cli_model_file_formats.rs"]
+mod cli_model_file_formats;
+#[cfg(target_os = "linux")]
 #[path = "cli_non_bbl_multi_extruder_trivial_map.rs"]
 mod cli_non_bbl_multi_extruder_trivial_map;
 #[path = "cli_normative_check.rs"]
@@ -137,6 +140,9 @@ mod plate_spiral_mode;
 mod print_object_transform_geometry;
 #[path = "sparse_anchor_object_layer.rs"]
 mod sparse_anchor_object_layer;
+#[cfg(target_os = "linux")]
+#[path = "stl_input_fixes.rs"]
+mod stl_input_fixes;
 #[path = "trapezoidal_grid_raft.rs"]
 mod trapezoidal_grid_raft;
 
@@ -384,6 +390,9 @@ include!("case_support_more.rs");
 #[cfg(target_os = "linux")]
 #[path = "sweep_parity.rs"]
 mod sweep_parity;
+
+#[path = "cli_plugin_values.rs"]
+mod cli_plugin_values;
 
 #[cfg(target_os = "linux")]
 #[path = "case_support/cli_cases.rs"]

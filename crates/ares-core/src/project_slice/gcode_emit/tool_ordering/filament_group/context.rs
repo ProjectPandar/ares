@@ -12,9 +12,11 @@ use std::collections::{BTreeMap, BTreeSet};
 mod inventory;
 mod limits;
 mod raw_options;
+mod validate;
 use inventory::Inventory;
 use limits::{declaration_limits, expand_mixed_geometric_limits, remove_intersection};
 pub(super) use raw_options::apply_raw_options;
+pub(crate) use validate::validate_auto_nozzle_inventory;
 
 use crate::project_slice::gcode_emit::tool_ordering::NozzleGroup;
 
@@ -78,13 +80,34 @@ impl Context {
             .iter()
             .map(|count| usize::try_from(*count).expect("validated nozzle count"))
             .collect::<Vec<_>>();
+        let nominal_volumes = std::array::from_fn(|head| {
+            settings
+                .project
+                .gcode
+                .nozzle_volume_type
+                .0
+                .get(head)
+                .copied()
+                .unwrap_or_default()
+        });
+        let inventory = Inventory::resolve(&config, nominal_volumes, &maxima, heads);
+        let volumes = nominal_volumes.map(|volume| volume as i32);
+        let nozzle_groups = inventory.expand(&print.nozzle_diameter);
+        if nozzle_groups.is_empty() {
+            // ToolOrdering.cpp:1712-1713 throws before mixed-slot grouping checks.
+            return Err(SliceError::slicing(
+                settings,
+                input.plate_index,
+                "No valid nozzle found. Please check nozzle count.",
+                super::super::super::export_started(settings),
+            ));
+        }
         // ToolOrdering.cpp:1763–1764 selects the path before resolving inventory.
         let multiple_nozzles = maxima.iter().any(|count| *count > 1);
         let mode = settings.project.gcode.filament_map_mode;
         let manual_multi_nozzle = multiple_nozzles && mode == ProjectFilamentMapMode::Manual;
         let auto_multi_nozzle = multiple_nozzles && !manual_multi_nozzle;
         let mixed = config.option("filament_is_mixed");
-        let has_filament_switcher = config.option("has_filament_switcher").bool();
         let mut used = layers
             .iter()
             .flat_map(|l| l.extruders.iter().copied())
@@ -103,42 +126,6 @@ impl Context {
             && mode == ProjectFilamentMapMode::AutoForFlush
             && heads > 1
             && !used.iter().any(|&id| mixed.bools().get(id) == Some(&true));
-        if multiple_nozzles
-            && mode == ProjectFilamentMapMode::AutoForMatch
-            && (input.is_bbl || heads == 1)
-        {
-            // FilamentGroup.cpp:1112–1127 flattens the usable per-head records.
-            let mut machine_filament_list = input.filaments_by_head.iter().copied().flatten();
-            if machine_filament_list.next().is_none() {
-                return Err(SliceError::slicing(
-                    settings,
-                    input.plate_index,
-                    "Empty ams filament in For-Match mode.",
-                    super::super::super::export_started(settings),
-                ));
-            }
-        }
-        // ToolOrdering.cpp:1828–1841,1846–1855: a no-rack Match request
-        // enters before the multi-nozzle empty-AMS branch and keeps the
-        // automatic fallback without the outer master preference.
-        let supported = manual_multi_nozzle
-            || mode == ProjectFilamentMapMode::AutoForFlush
-            || (mode == ProjectFilamentMapMode::AutoForMatch && !multiple_nozzles);
-        if !supported {
-            return Err(unsupported());
-        }
-        let nominal_volumes = std::array::from_fn(|head| {
-            settings
-                .project
-                .gcode
-                .nozzle_volume_type
-                .0
-                .get(head)
-                .copied()
-                .unwrap_or_default()
-        });
-        let inventory = Inventory::resolve(&config, nominal_volumes, &maxima, heads);
-        let volumes = nominal_volumes.map(|volume| volume as i32);
         let manual_extruders = if manual_multi_nozzle {
             settings
                 .project
@@ -159,15 +146,26 @@ impl Context {
             .iter()
             .map(|volume| volume.0)
             .collect();
-        let nozzle_groups = inventory.expand(&print.nozzle_diameter);
-        if nozzle_groups.is_empty() {
-            // ToolOrdering.cpp:1640–1644 throws immediately after build_nozzle_list.
-            return Err(SliceError::slicing(
-                settings,
-                input.plate_index,
-                "No valid nozzle found. Please check nozzle count.",
-                super::super::super::export_started(settings),
-            ));
+        if multiple_nozzles
+            && mode == ProjectFilamentMapMode::AutoForMatch
+            && (input.is_bbl || heads == 1)
+        {
+            // FilamentGroup.cpp:1112–1127 flattens the usable per-head records.
+            let mut machine_filament_list = input.filaments_by_head.iter().copied().flatten();
+            if machine_filament_list.next().is_none() {
+                return Err(SliceError::slicing(
+                    settings,
+                    input.plate_index,
+                    "Empty ams filament in For-Match mode.",
+                    super::super::super::export_started(settings),
+                ));
+            }
+        }
+        let supported = manual_multi_nozzle
+            || mode == ProjectFilamentMapMode::AutoForFlush
+            || (mode == ProjectFilamentMapMode::AutoForMatch && !multiple_nozzles);
+        if !supported {
+            return Err(unsupported());
         }
         let default_groups =
             crate::project_slice::gcode_emit::tool_ordering::nozzle_group::static_groups(settings);
@@ -232,7 +230,7 @@ impl Context {
             .enumerate()
             .take(2)
         {
-            for entry in wire.split('|') {
+            for entry in wire.split('|').filter(|entry| !entry.is_empty()) {
                 let (size, count) = entry.split_once('#').expect("validated AMS count");
                 capacity[head] += size.parse::<usize>().expect("validated AMS size")
                     * count.parse::<usize>().expect("validated AMS quantity");
@@ -240,11 +238,6 @@ impl Context {
         }
         for value in &mut capacity {
             *value = (*value).max(1);
-        }
-        if has_filament_switcher {
-            for value in &mut capacity {
-                *value = (*value).max(total);
-            }
         }
         let custom = custom_sequences(settings, layers)?;
         let usage_types = (0..total)

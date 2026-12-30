@@ -232,11 +232,11 @@ pub use project::BrimPoint;
 pub use project::is_bbl_family_3mf_input;
 pub use project::pretty_json_with_nlohmann_floats;
 pub use project::{
-    AmfLoadError, AssembleExportRequest, CliAssembleExportRequest, CliModel, CliModelLoad,
-    CliSavedSlicedProject, CliTransformTarget, CliUnsliced3mf, ConfigSubstitution, CustomGCodeInfo,
-    CustomGCodeMode, ImportedStl, LayerConfigRange, LayerRangeBoundSide, LoadStrategy,
-    LoadedModelFile, MeshHealth, ModelFileDecisions, ModelFileFormat, ModelFileInfo, ModelUnitHint,
-    ModelUnitScale, PaintChannel, PlateMetadata, Point3d, PreciseSeamType, Project,
+    AmfLoadError, AssembleArchiveAssets, AssembleExportRequest, CliAssembleExportRequest, CliModel,
+    CliModelLoad, CliSavedSlicedProject, CliTransformTarget, CliUnsliced3mf, ConfigSubstitution,
+    CustomGCodeInfo, CustomGCodeMode, ImportedStl, LayerConfigRange, LayerRangeBoundSide,
+    LoadStrategy, LoadedModelFile, MeshHealth, ModelFileDecisions, ModelFileFormat, ModelFileInfo,
+    ModelUnitHint, ModelUnitScale, PaintChannel, PlateMetadata, Point3d, PreciseSeamType, Project,
     ProjectInstance, ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType,
     SavedPrinterIdentity, SavedSlicedReplacement, SavedStlExportOptions, SettingsArrange,
     StlArrangeOptions, StlExport, StlUnit, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo,
@@ -254,10 +254,10 @@ pub use project::{
     export_stls_arranged_cli_with_source_paths, export_stls_arranged_from_imported,
     export_stls_with_presets, export_stls_with_source_paths, finish_model_file, import_three_mf,
     is_saved_project_input, leaf_name, load_project, pad_wipe_tower_positions, paint_summary,
-    paint_summary_json, parse_layer_range_bound, print_object_id, project_config_substitutions,
-    read_model_file, read_model_file_geometry, read_step_geometry, read_three_mf_geometry,
-    replace_invalid_utf8, saved_project_is_bbl_family, saved_project_is_empty, uses_model_file,
-    validate_project_version, validate_stl_preset_stages,
+    paint_summary_json, parse_layer_range_bound, print_object_id, print_object_id_for_project,
+    project_config_substitutions, read_model_file, read_model_file_geometry, read_step_geometry,
+    read_three_mf_geometry, replace_invalid_utf8, saved_project_is_bbl_family,
+    saved_project_is_empty, uses_model_file, validate_project_version, validate_stl_preset_stages,
 };
 pub use project_slice::{
     CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,
@@ -283,8 +283,8 @@ pub use slice_error::{
     PresetOptionFailure, PrintValidationKind, SliceError, ValidationData,
 };
 pub use slicer_context::{
-    CancelToken, CliArrangeMode, CliSavedProjectTransform, GCodeDiagnostic, SliceDataFallback,
-    SlicerContext, SlicingStatus, TreeSupportDiagnostic,
+    CancelToken, CliArrangeMode, CliSavedProjectTransform, GCodeDiagnostic, SavedProjectDiagnostic,
+    SliceDataFallback, SlicerContext, SlicingStatus, TreeSupportDiagnostic,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

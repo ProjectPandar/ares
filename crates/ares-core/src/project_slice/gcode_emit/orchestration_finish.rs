@@ -104,6 +104,14 @@ pub(super) fn emit_tail(
             position: end_position,
         },
     )?;
+    super::progress::finish(
+        &mut tail,
+        state,
+        traversal.resolved.views.full.printer.gcode.disable_m73.0,
+    );
+    if state.options.gcode_flavor == crate::GCodeFlavor::Machinekit {
+        tail.extend_from_slice(b"M2 ; end of program\n");
+    }
     machine::append_completion_controls(&mut tail, traversal, state);
     tail.extend_from_slice(super::processor::LAST_M73_TAG.as_bytes());
     tail.extend_from_slice(b"\n; EXECUTABLE_BLOCK_END\n\n");

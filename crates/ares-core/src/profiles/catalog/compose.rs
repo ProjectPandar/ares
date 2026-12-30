@@ -166,14 +166,18 @@ impl Catalog {
         super::cli_metadata::filament_conditions(&mut raw, &filaments, sparse_slots);
         // File-slot lookup keys are not exported preset names.
         let source_selection = if self.direct_imports && !selection.filaments().is_empty() {
-            Cow::Owned(ProfileSelection::new_partial(
+            Cow::Owned(ProfileSelection::from_catalog_names(
                 selection.process().map(str::to_owned),
                 selection.machine().map(str::to_owned),
-                selection.filaments().iter().map(|key| {
-                    let position = self.selectable[&(ProfileKind::Filament, key.clone())];
-                    self.document(position).name.clone()
-                }),
-            )?)
+                selection
+                    .filaments()
+                    .iter()
+                    .map(|key| {
+                        let position = self.selectable[&(ProfileKind::Filament, key.clone())];
+                        self.document(position).name.clone()
+                    })
+                    .collect(),
+            ))
         } else {
             Cow::Borrowed(selection)
         };
