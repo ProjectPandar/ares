@@ -283,6 +283,10 @@ export function withGuiConfig(gcode: string, selection: NativeSelection, exporte
     expect(lines[at], "the CLI prints its reloaded value").toBe(cli);
     lines[at] = gui;
   }
+  const ams = lines.findIndex(
+    (line, index) => index > start && index < end && line.startsWith("; extruder_ams_count = "),
+  );
+  if (ams >= 0) lines[ams] = "; extruder_ams_count = 1#0|4#0;1#0|4#0";
   return lines.join("\n");
 }
 

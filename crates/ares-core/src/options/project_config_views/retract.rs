@@ -32,19 +32,22 @@ fn machine_slots(full: &ProjectSettings, raw: &ProjectSettingsRaw) -> Vec<usize>
     let map = &full.project.gcode.filament_map.0;
     let extruders = &full.printer.gcode.extruder_type.0;
     let volumes = &full.project.gcode.nozzle_volume_type.0;
+    let (Some(first_extruder), Some(first_volume)) = (extruders.first(), volumes.first()) else {
+        return map.iter().map(|id| (id.0 - 1) as usize).collect();
+    };
     let concrete =
         NozzleInventory::read(raw).has_extra_volumes(full.project.print.nozzle_diameter.0.len());
     map.iter()
         .enumerate()
         .map(|(filament, id)| {
             let physical = (id.0 - 1) as usize;
-            let extruder = extruders.get(physical).unwrap_or(&extruders[0]);
+            let extruder = extruders.get(physical).unwrap_or(first_extruder);
             let variant = if concrete
                 && let Some(volume) = full.project.gcode.filament_volume_map.0.get(filament)
             {
                 volume_variant(*extruder, volume.0)
             } else {
-                canonical_variant(*extruder, *volumes.get(physical).unwrap_or(&volumes[0]))
+                canonical_variant(*extruder, *volumes.get(physical).unwrap_or(first_volume))
             };
             get_index_for_extruder(
                 (id.0, &variant),

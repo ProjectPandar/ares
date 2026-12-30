@@ -22,7 +22,6 @@ import { attachInstanceDrag, instanceDragHit, type DragPreview, type EditHandler
 import type { SelectionDragData, SelectionKey } from "./selectionDrag";
 import { flatSelectionKeys, type SelectionTransformState } from "../state/selectionTransform";
 import { CenterOfMassOverlay, type CenterOfMassView } from "./centerOfMass";
-import { deselectAll } from "../state/selection";
 import { selectByRectangle } from "../state/selectionRectangle";
 import { SelectionRectangleTool } from "./selectionRectangleTool";
 import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTexture";
@@ -189,7 +188,6 @@ export class Viewport {
         },
         blocked: (event) => this.#centerOfMass.detailsContains(event.clientX, event.clientY),
         finalize: (hits, options) => selectByRectangle(hits, options),
-        escape: () => deselectAll(),
       },
     );
     this.setColors(colors);
@@ -287,7 +285,7 @@ export class Viewport {
           }
         }
       },
-      { signal },
+      { capture: true, passive: false, signal },
     );
     this.#centerOfMass.attach(canvas, signal);
     this.#selectionRectangle.attach(signal);
@@ -299,7 +297,7 @@ export class Viewport {
         preferences: () => this.#preferences,
         enabled: () => this.#controls.enabled,
         onOrbit: () => this.onOrbit?.(),
-        render: () => this.render(),
+        render: () => this.#placeGizmo(),
         sceneBox: () => this.#sceneBox(),
         projectionBox: () => this.#projectionBox(),
         orbitTarget: (control) => this.#orbitTarget(control),
@@ -518,6 +516,7 @@ export class Viewport {
     this.#bed = buildPlates(shape, origins, current, this.#plateMaterials);
     this.#scene.add(this.#bed);
     this.container.dataset.plates = JSON.stringify({ origins, current });
+    this.container.dataset.bed = JSON.stringify(shape);
     this.#toolpaths.place(this.#origin);
     this.render();
   }

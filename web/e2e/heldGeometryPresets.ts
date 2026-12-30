@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { chooseProjectDrop } from "./projectDrop";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -64,11 +65,8 @@ export async function openHeldGeometryWithPresets(page: Page) {
   await expect(page.getByTestId("preset-slice-blocker")).toHaveCount(0);
   const fixture = "tests/parity/three-mf-geometry-import/other-absent.3mf";
   await page.getByTestId("import-input").setInputFiles(`${root}${fixture}`);
-  await page
-    .getByRole("dialog", { name: "Load 3MF" })
-    .getByRole("button", { name: "Import geometry only", exact: true })
-    .click();
-  await expect(page.getByTestId("object-count")).toHaveText("1");
+  await chooseProjectDrop(page, "Import geometry only");
+  await expect(page.getByTestId("object-count")).toHaveText("4");
   await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toHaveText("current-machine");
   const field = page.getByRole("textbox", {
     name: "layer_height",

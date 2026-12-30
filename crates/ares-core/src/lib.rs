@@ -263,6 +263,7 @@ pub use project::{
     read_three_mf_geometry, replace_invalid_utf8, saved_project_is_bbl_family,
     saved_project_is_empty, uses_model_file, validate_project_version, validate_stl_preset_stages,
 };
+pub use project::{ArchiveBrowseEntry, ZipArchiveReader};
 pub use project_slice::{
     CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,
     CliProjectSliceRequest, CliUpwardMachine, DirectProjectSliceRequest, ResidentProjectOutput,

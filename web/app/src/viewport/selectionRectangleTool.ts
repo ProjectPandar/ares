@@ -29,7 +29,6 @@ export class SelectionRectangleTool {
   readonly #canStart: (event: PointerEvent) => boolean;
   readonly #blocked: (event: PointerEvent) => boolean;
   readonly #finalize: SelectionRectangleFinalize;
-  readonly #escape: () => void;
   #rectangle: SelectionRectangle | null = null;
   #volumeMode = false;
   #ignoreLeftUp = false;
@@ -46,7 +45,6 @@ export class SelectionRectangleTool {
       canStart: (event: PointerEvent) => boolean;
       blocked: (event: PointerEvent) => boolean;
       finalize: SelectionRectangleFinalize;
-      escape: () => void;
     },
   ) {
     this.#canvas = canvas;
@@ -59,7 +57,6 @@ export class SelectionRectangleTool {
     this.#canStart = callbacks.canStart;
     this.#blocked = callbacks.blocked;
     this.#finalize = callbacks.finalize;
-    this.#escape = callbacks.escape;
   }
 
   attach(signal: AbortSignal) {
@@ -125,14 +122,6 @@ export class SelectionRectangleTool {
         this.#overlay.set(null, this);
         this.#render();
         event.stopImmediatePropagation();
-      },
-      { capture: true, signal },
-    );
-    window.addEventListener(
-      "keydown",
-      (event) => {
-        if (!this.#rectangle || event.key !== "Escape") return;
-        this.#escape();
       },
       { capture: true, signal },
     );

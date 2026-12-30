@@ -46,6 +46,7 @@ pub(crate) fn compose_project_for_model_with_preparation<T>(
 pub(crate) fn compose_saved_project_with_preparation<T>(
     model: &crate::Project,
     request: LoadSettingsSliceRequest<'_>,
+    refresh: Option<crate::profiles::ProjectPresetRefresh<'_>>,
     body: impl FnOnce(crate::Project, PreparationContext) -> Result<T, SliceError>,
 ) -> Result<T, SliceError> {
     let has_presets = !request.settings.is_empty() || !request.filaments.is_empty();
@@ -56,7 +57,7 @@ pub(crate) fn compose_saved_project_with_preparation<T>(
             Some(&model.documents().project_settings_raw),
         ),
         request,
-        None,
+        refresh,
         false,
         |source| {
             let (project, preparation) = if has_presets {
@@ -77,10 +78,11 @@ pub(crate) fn compose_export_project_with_preparation<T>(
     saved_first: bool,
     model: &crate::Project,
     request: LoadSettingsSliceRequest<'_>,
+    refresh: Option<crate::profiles::ProjectPresetRefresh<'_>>,
     body: impl FnOnce(crate::Project, PreparationContext) -> Result<T, SliceError>,
 ) -> Result<T, SliceError> {
     if saved_first {
-        compose_saved_project_with_preparation(model, request, body)
+        compose_saved_project_with_preparation(model, request, refresh, body)
     } else {
         compose_project_for_model_with_preparation(model, request, body)
     }

@@ -1,22 +1,22 @@
 # Empty Nozzle Manual group publishes an empty layered map
 
-## OrcaSlicer v2.5.0 boundary
+## OrcaSlicer v2.5.5 boundary
 
-Source pin: `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`.
+Source pin: `3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`.
 
-- `src/libslic3r/GCode/ToolOrdering.cpp:3105-3112` stores the grouping result
+- `src/libslic3r/GCode/ToolOrdering.cpp:3183-3190` stores the grouping result
   on the print even when it is the empty `LayeredNozzleGroupResult` returned by
-  `get_recommended_filament_maps` for a mis-sized Nozzle Manual map. `GCode.cpp:3421`
-  and `:10900-10918` copy that result's empty extruder map into the writer at
+  `get_recommended_filament_maps` for a mis-sized Nozzle Manual map. `GCode.cpp:3445`
+  and `:10945-10963` copy that result's empty extruder map into the writer at
   layer 0. `Extruder.cpp:39-46` returns extruder id 0 for every filament whose
   index is beyond the (empty) map, so all shared retraction state lives on one
-  physical head; `Extruder.cpp:48-130` shares the retraction counters through
+  physical head; `Extruder.cpp:47-136` shares the retraction counters through
   `m_share_retracted`.
-- `Print.cpp:5310` passes the same empty layered group to the type-1 wipe
-  tower; `ToolOrdering.cpp:1846-1855,1859-1880` keeps the empty group result
+- `Print.cpp:5400` passes the same empty layered group to the type-1 wipe
+  tower; `ToolOrdering.cpp:1924-1933,1937-1958` keeps the empty group result
   rather than no result when a manual group has no nozzles.
-- `OrcaSlicer.cpp:6809` writes the manual plate map from the input map, and
-  `:7117-7130` writes the engine-resolved map back to the plate only for the
+- `OrcaSlicer.cpp:6867` writes the manual plate map from the input map, and
+  `:7183-7196` writes the engine-resolved map back to the plate only for the
   automatic modes. A Nozzle Manual slice therefore exports the saved short
   `filament_maps` value, not the runtime padded extruder map.
 

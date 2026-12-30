@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { projectDropDialog } from "./projectDrop";
 import { test } from "./failureDiagnostics";
 
 const fixture = (path: string) => fileURLToPath(new URL(`../../tests/parity/${path}`, import.meta.url));
@@ -181,7 +182,7 @@ test("Load behavior Always Ask, Load All and Load Geometry Only control 3MF open
   };
   const importPath = fixture("arachne/default-prisms.3mf");
   const status = page.getByTestId("status");
-  const dialog3mf = page.getByRole("dialog", { name: "Load 3MF" });
+  const dialog3mf = projectDropDialog(page);
   await setLoadBehavior("Always Ask");
   await page.getByTestId("import-input").setInputFiles(importPath);
   await expect(dialog3mf).toBeVisible();
@@ -199,10 +200,6 @@ test("Load behavior Always Ask, Load All and Load Geometry Only control 3MF open
   await expect(page.getByTestId("object-count")).toHaveText("3");
   await page.getByRole("button", { name: "File", exact: true }).click();
   await page.getByRole("menuitem", { name: "New Project", exact: true }).click();
-  await page
-    .getByRole("alertdialog", { name: "Discard the current project?" })
-    .getByRole("button", { name: "Discard", exact: true })
-    .click();
   await expect(page.getByTestId("object-count")).toHaveCount(0);
   await page.getByRole("button", { name: "Printer preset", exact: true }).click();
   await page.getByRole("option", { name: "Generic Klipper Printer", exact: true }).click();
