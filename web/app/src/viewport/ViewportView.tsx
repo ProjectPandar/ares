@@ -347,6 +347,7 @@ export function ViewportView({
   }, [viewport]);
   useEffect(() => {
     if (!viewport || !editable) return;
+    if (!scene) return;
     if (sectionRatio === 0) {
       viewport.section.setPlane(null);
       viewport.section.setCaps(null);
@@ -382,7 +383,7 @@ export function ViewportView({
     return () => {
       cancelled = true;
     };
-  }, [viewport, editable, sectionRatio, sectionNormal, plater]);
+  }, [viewport, editable, sectionRatio, sectionNormal, plater, scene]);
 
   const instances = useMemo(() => instancesProbe(scene), [scene]);
 

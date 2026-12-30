@@ -65,7 +65,7 @@ export class ViewportSection {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
     const material = new THREE.MeshBasicMaterial({
-      color: new THREE.Color().setRGB(0.25, 0.25, 0.25),
+      color: new THREE.Color().setRGB(0.25, 0.25, 0.25, THREE.SRGBColorSpace),
       side: THREE.DoubleSide,
       polygonOffset: true,
       polygonOffsetFactor: -1,
