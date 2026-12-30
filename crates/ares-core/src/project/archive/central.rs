@@ -153,6 +153,11 @@ pub(super) fn read_central_directory(
                 "entry {index} uses an unsupported disk"
             )));
         }
+        if flags & 0x2000 != 0 {
+            return Err(invalid_archive(format!(
+                "entry {index} is masked/encrypted"
+            )));
+        }
         let path = PackagePath::member_stat(&raw_name);
         let is_directory = raw_name.last() == Some(&b'/') || external_attr & 0x10 != 0;
         entries.push(CentralEntry {
