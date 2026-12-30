@@ -178,56 +178,76 @@ impl PrintVolume {
                 PrintVolumeBed::Other
             }
         };
-        let mut partly_inside = Vec::with_capacity(project.objects().len());
-        for object in project.objects() {
-            let mut instances = Vec::with_capacity(object.instances().len());
-            for instance in object.instances() {
-                let instance_matrix = instance.transform();
-                let mut states = Vec::with_capacity(object.volumes().len());
-                let mut has_inside = false;
-                let mut has_outside = false;
-                let mut any_colliding = false;
-                for volume in object.volumes() {
-                    if volume.volume_type() != crate::ProjectVolumeType::ModelPart {
-                        states.push(None);
-                        continue;
-                    }
-                    let state = self.volume_state(volume, instance_matrix.then(volume.transform()));
-                    let below = state == ObjectState::Below;
-                    if !below {
-                        match state {
-                            ObjectState::Colliding => {
-                                any_colliding = true;
-                                has_inside = true;
-                                has_outside = true;
-                            }
-                            ObjectState::Outside => has_outside = true,
-                            ObjectState::Inside | ObjectState::Limited => has_inside = true,
-                            ObjectState::Below => {}
-                        }
-                    }
-                    states.push(Some((below, state == ObjectState::Colliding)));
-                }
-                let instance_partly = any_colliding || (has_inside && has_outside);
-                instances.push(
-                    states
-                        .into_iter()
-                        .map(|state| match state {
-                            Some((below, colliding)) => {
-                                instance.printable() && !below && (colliding || instance_partly)
-                            }
-                            None => false,
-                        })
-                        .collect(),
-                );
-            }
-            partly_inside.push(instances);
-        }
         PrintVolumeShading {
             bed,
             max_z: self.max_z,
-            partly_inside,
+            partly_inside: project
+                .objects()
+                .iter()
+                .map(|object| {
+                    object
+                        .instances()
+                        .iter()
+                        .map(|instance| self.instance_partly_inside(object, instance))
+                        .collect()
+                })
+                .collect(),
         }
+    }
+
+    fn instance_partly_inside(
+        &self,
+        object: &crate::ProjectObject,
+        instance: &crate::ProjectInstance,
+    ) -> Vec<bool> {
+        let matrix = instance.transform();
+        let mut states = Vec::with_capacity(object.volumes().len());
+        let mut flags = (false, false, false);
+        for volume in object.volumes() {
+            let Some(state) = self.volume_shading_state(volume, matrix) else {
+                states.push(None);
+                continue;
+            };
+            let below = state == ObjectState::Below;
+            if !below {
+                record_shading_state(state, &mut flags);
+            }
+            states.push(Some((below, state == ObjectState::Colliding)));
+        }
+        let instance_partly = flags.2 || (flags.0 && flags.1);
+        states
+            .into_iter()
+            .map(|state| match state {
+                Some((below, colliding)) => {
+                    instance.printable() && !below && (colliding || instance_partly)
+                }
+                None => false,
+            })
+            .collect()
+    }
+
+    fn volume_shading_state(
+        &self,
+        volume: &crate::ProjectVolume,
+        instance_matrix: crate::Transform3d,
+    ) -> Option<ObjectState> {
+        if volume.volume_type() != crate::ProjectVolumeType::ModelPart {
+            return None;
+        }
+        Some(self.volume_state(volume, instance_matrix.then(volume.transform())))
+    }
+}
+
+fn record_shading_state(state: ObjectState, flags: &mut (bool, bool, bool)) {
+    match state {
+        ObjectState::Colliding => {
+            flags.0 = true;
+            flags.1 = true;
+            flags.2 = true;
+        }
+        ObjectState::Outside => flags.1 = true,
+        ObjectState::Inside | ObjectState::Limited => flags.0 = true,
+        ObjectState::Below => {}
     }
 }
 
