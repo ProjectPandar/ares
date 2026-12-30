@@ -101,7 +101,7 @@ export function setVolumeType(extruder: number, type: string) {
   const volumeTypes = [...extruderState().volumeTypes];
   volumeTypes[extruder] = type;
   const selection = useApp.getState().presetSelection;
-  const printer = selection?.printer;
+  const printer = selection?.printerBase ?? selection?.printer;
   if (printer) {
     // Tab.cpp:8741-8747: Hybrid depends on the nozzles installed now and is not restored later.
     const stored = volumeTypes.map((volume) => (volume === "Hybrid" ? "Standard" : volume));

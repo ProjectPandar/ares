@@ -213,7 +213,7 @@ export function selectPrinterAfterDelete(printer: string | null) {
   return requestPrinterSelection(() => printer, undefined, false, false);
 }
 
-async function printerBaseName(printer: string): Promise<string> {
+export async function printerBaseName(printer: string): Promise<string> {
   return (await (await presetCatalog()).presetInfo("machine", printer).catch(() => null))?.base ?? printer;
 }
 
