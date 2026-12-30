@@ -84,6 +84,7 @@ export function ViewportView({
   const selection = useApp((state) => state.presetSelection);
   const selected = useApp((state) => state.selectedObject);
   const assembleView = useApp((state) => state.assembleView);
+  const assembleSelectionMode = useApp((state) => state.assembleSelectionMode);
   const selectedInstance = useApp((state) => state.selectedInstance);
   const selectedTargets = useApp((state) => state.filamentSelection);
   const coordinates = useApp((state) => state.coordinates);
@@ -427,6 +428,22 @@ export function ViewportView({
           assembleView={assembleView}
           onAssembleView={(on) => useApp.setState({ assembleView: on })}
         />
+      )}
+      {editable && assembleView && (
+        <label
+          className="assemble-mode"
+          style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)", zIndex: 5 }}
+        >
+          <span>Selection Mode:</span>
+          <select
+            aria-label="Selection Mode"
+            value={assembleSelectionMode}
+            onChange={(event) => useApp.setState({ assembleSelectionMode: event.target.value as "object" | "part" })}
+          >
+            <option value="object">Object</option>
+            <option value="part">Part</option>
+          </select>
+        </label>
       )}
       {editable && assembleView && (
         <button
