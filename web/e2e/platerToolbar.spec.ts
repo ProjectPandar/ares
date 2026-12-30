@@ -49,7 +49,7 @@ const UNSELECTED: Item[] = [
   ["Texture displacement", "Texture displacement [D]", "toolbar_texture_displacement", false, false],
   ["Emboss", "Emboss [T]", "toolbar_text", false, false],
   ["Measure", "Measure:\nPlease select at least one object. [U]", "toolbar_measure", false, false],
-  ["Assemble", "Assemble [Y]", "toolbar_assembly", false, false],
+  ["Assemble", "Assemble:\nPlease select at least two volumes. [Y]", "toolbar_assembly", false, false],
   ["Brim Ears", "Brim Ears:\nPlease select single object. [E]", "toolbar_brimears", false, false],
   "|",
   ["Assembly View", "Assembly View", "toolbar_assemble", false],
