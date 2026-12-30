@@ -37,23 +37,93 @@ refuses a cut object (`GLGizmoEmboss.cpp:500-520`, `:545-566`).
 | Operation (Join / Cut / Modifier) | `GLGizmoEmboss.cpp:2030-2113` | existing `ModelVolumeType` | Join=part, Cut=negative; Modifier hidden in Simple/SLA; last solid part cannot change | changes volume type immediately; takes `Change Text Type` snapshot, re-embosses only for part/negative transitions |
 | Close | `GLGizmoEmboss.cpp:1470-1488` | — | — | empty/whitespace-only text removes the text volume (or whole object if it was the only part) |
 
-### SVG (GLGizmoSVG.cpp)
+### SVG window (`GLGizmoSVG.cpp`, slice D2)
 
-| Field / action | Upstream lines | Default | Limits / UI | Effect on the volume |
-| --- | --- | --- | --- | --- |
-| Add SVG part / negative / modifier; Edit SVG | `GUI_Factories.cpp:397-401,766,786-787,1665-1667` | — | part, negative, modifier; opens SVG | picks an `.svg` file (`GLGizmoSVG.cpp:2246-2317`); rejects missing file, non-`.svg`, unparsable SVG, or no path (`:2260-2291`) |
-| File name / Change file / Save as SVG | `GLGizmoSVG.cpp:1462-1666` | filename from SVG | file must end `.svg`; Save As writes current bytes and clears `path_in_3mf` (`:1604-1633`) | Change file re-parses, regenerates shapes and re-embosses; Save As updates only the source path/bytes |
-| Depth | `GLGizmoSVG.cpp:1668-1705`; `:107,2249` | 10 mm (`select_shape`) | 0.01..1e4 mm (`:107`), input step 1 / 10 (`:1677`) | changes extrusion depth; re-embosses |
-| Size (width × height) | `GLGizmoSVG.cpp:1707-1853`; `:108-111` | SVG bounding box × `shape.scale` (no anisotropy until edited) | 0.01..1e4 mm (`:108`); locked-ratio slider UI 5..100 mm / 0.1..4 in (`:109-110`); ratio guard 1e-5..1e4, reject <1e-4 (`:1729-1740`); lock ratio `m_keep_ratio=true` (`GLGizmoSVG.hpp:177`) | scales the volume and regenerates curve tessellation at the new scale (`:1825-1852`, `get_tessellation_tolerance`) |
-| Use surface | `GLGizmoSVG.cpp:1855-1868`; `EmbossShape.hpp:27` | false | disabled for the only solid part; once true can be unchecked | runs surface cut and re-embosses |
-| From surface (distance) | `GLGizmoSVG.cpp:1870-1923` | absent = 0 mm | ±2·depth mm (`:1877-1878`), disabled Use surface or only part | translates volume (`SVG move` snapshot) |
-| Rotation | `GLGizmoSVG.cpp:1925-1988`; `:113` | absent = 0° | -180..180° (`:113`) | rotates volume around emboss Z (`SVG rotate` snapshot); surface re-embosses |
-| Mirror X / Y | `GLGizmoSVG.cpp:1989-2028` | — | two buttons | mirrors volume (`Set Mirror` snapshot); surface re-embosses |
-| Keep up | `GLGizmoSVG.cpp:1970-1988`; `GLGizmoSVG.hpp:174` | true | lock/unlock | affects face-camera/surface drag orientation |
-| Face the camera | `GLGizmoSVG.cpp:1402-1409` | — | button | reorients volume (transform only) |
-| Operation (Join / Cut / Modifier) | `GLGizmoSVG.cpp:2030-2113` | existing `ModelVolumeType` | same rules as text; snapshot `Change SVG Type` | changes volume type immediately; re-embosses on part/negative transition |
+Upstream v2.5.5. Every row below names its source line. Rows marked **slice E** are
+documented here but are not shown in the D2 window (they need surface cut, the surface
+drag/rotation gizmo, or camera-facing placement; the text slice deferred the same rows).
 
-Both windows show warnings/errors: unknown font (`GLGizmoEmboss.cpp:1308-1325,3306-3355`),
+#### Ways in
+
+| Entry | Source | Behaviour / browser entry |
+| --- | --- | --- |
+| Object menu `Add Part` / `Add Negative Part` / `Add Modifier` > `SVG` | `GUI_Factories.cpp:372-402,610-641,726-788` | `SVG` item under each submenu; `add_volume_with_gizmo(GLGizmosManager::Svg, type)` (`:754-762`); `INVALID` becomes `MODEL_PART` (`:743-745`). Browser: `AddVolumeMenu` `SVG` opens a hidden `<input type=file accept=".svg">` and adds the chosen file as that volume type. |
+| Default menu `Add Primitive` > `SVG` (empty bed) | `GUI_Factories.cpp:1708-1715,610-641,786-787` | Default menu calls `append_submenu_add_generic(&m_default_menu, INVALID)` (`:1710`), which appends `SVG` (`:640`). Browser: `AddPrimitiveMenu` `SVG` picks a file and adds a new `MODEL_PART` object. |
+| Command palette `SVG` / `Add Primitive` | `NativeCommands.cpp:419-428` | `add_primitive_svg` calls `MenuFactory::add_svg_volume(INVALID)`. Browser: same as the default menu entry (no separate command palette entry in D2). |
+| `Edit SVG` on an SVG part (object menu, part context menu, object list, SLA object menu) | `GUI_Factories.cpp:1630-1672,1859-1864,2145,2161`; `Plater.cpp:14300-14304`; `GUI_ObjectList.cpp:1729` | Enabled only when one volume is selected and `volume->is_svg()` (`:1633-1646`); closes/reopens the SVG gizmo (`:1663-1668`). Browser: object/part context menu `Edit SVG` opens the SVG window for that volume. |
+| Double click an SVG part in the 3D view | `GLCanvas3D.cpp:5622-5655` | When the current gizmo is Undefined/Move/Rotate/Scale/Emboss/Svg, a hovered volume with `emboss_shape` selects the volume and opens `GLGizmosManager::Svg` (`:5648-5655`). Browser: double click on a picked SVG volume opens the SVG window. |
+| Drop one `.svg` file on the 3D view | `Plater.cpp:7848-7865,7173-7192`; `GLGizmoSVG.cpp:258-263` | Only when exactly one dropped file ends in `.svg` (case-insensitive); `emboss_svg` calls `create_volume(path, mouse_pos, MODEL_PART)`. Browser: `Shell` drop handler intercepts a single `.svg`, reads it, and adds a new `MODEL_PART` object (at the bed centre in D2 because the browser drop handler has no 3D mouse ray; the original uses the drop point). |
+| Shortcut | `GLGizmoEmboss.cpp:395-409,819`; `GLGizmosManager.cpp:547-567` | Only Emboss sets `m_shortcut = Shortcut::GizmoEmboss` and handles `on_shortcut_key` (T). `GLGizmoSVG` has no `m_shortcut` and no `on_shortcut_key`; the SVG gizmo is reached by the menu, Edit SVG, double click or drop. No SVG shortcut is added in D2. |
+
+#### Window rows
+
+| Row / control | Text, tooltip | Default | Limits / units | Disabled / hidden | Effect / snapshot | Source | D2 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Preview | rasterised `shapes_with_ids` (`init_texture`); warning shapes outlined orange/red | shape image | max texture 256 px (`GuiCfg`) | shown when `svg_file.file_data != nullptr` | read-only preview | `GLGizmoSVG.cpp:1411-1460,975-1024` | shown (browser renders the SVG bytes as an image, warning shapes get an orange outline) |
+| Warning icon + tooltip | icon only; tooltip joins nonempty `m_shape_warnings` with `\n` | none | one tooltip | shown only when `!m_shape_warnings.empty()` | read-only | `GLGizmoSVG.cpp:1479-1495,1140-1205` | shown |
+| Filename + `.svg` | `get_file_name(path or path_in_3mf)`; `Unknown filename` if empty; grey `.svg`; tooltip `SVG file path is "%1%"` | basename without extension | path string | always shown; `draw_window` text if invalid state / no emboss / no svg / no data | read-only; upstream `get_file_name` drops the first character when the path has no `/` or `\` (`:2118-2141`) | `GLGizmoSVG.cpp:1462-1509,2118-2141` | shown; browser uses the basename and shows `Unknown filename` when both paths are empty |
+| Reload button | `Reload SVG file from disk.` | hidden when `path` empty | icon | shown only when `path` nonempty; if file missing clears `path`, else reparses | reparses/re-embosses (`file_changed`) | `GLGizmoSVG.cpp:1513-1525,1655-1665` | **browser proposal: hide** (see file menu table) |
+| File menu button | `Change file…`, `Forget the file path`, `Bake`, `Save as…` | closed | 4 entries | menu always shown; `Forget the file path` grey/disabled when `path` empty | see file menu table | `GLGizmoSVG.cpp:1527-1650` | shown with browser alternatives |
+| Depth | label `Depth`; tooltip `Size in emboss direction.`; format `%.1f mm` (`%.2f in`) | 10 mm (`select_shape`) | 0.01..1e4 mm (`:107`), step 1, fast step 10; `apply(input, limits.depth)`; changed only when `!is_approx(input, value, 1e-4)` | always shown | changes `projection.depth`; re-embosses; snapshot `Emboss attribute change` (`EmbossJob.cpp:1066-1070`) | `GLGizmoSVG.cpp:1668-1705,2246-2250` | shown (number field, unit mm) |
+| Size | label `Size`; tooltip `Scale also changes amount of curve samples (%1%)`; width tooltip `Width of SVG.`; height tooltip `Height of SVG.`; lock tooltip `Lock/unlock the aspect ratio of the SVG.`; reset tooltip `Reset scale` | bbox width × height × `shape.scale`; `m_keep_ratio = true` (`GLGizmoSVG.hpp:177`) | `limits.size` 0.01..1e4 mm defined (`:108`); locked UI slider 5..100 mm or 0.1..4 in (`:109-111,1752-1755`); unlocked width/height inputs `%.1f mm`/`%.2f in`; ratio guard `|ratio-1| >= 1e-5`, `ratio <= 1e4`, `ratio >= 1e-4` (`:1729-1740`); reset only when `scale_width/height` is set (`:1712,1817`) | always shown; locked shows slider, unlocked shows width + height inputs; reset button only when scaled | scales the volume X/Y (`selection.scale(rel_scale, ...)`); re-tessellates at `get_tessellation_tolerance(get_scale_for_tolerance())`; slider release/scale edit snapshots `Emboss attribute change`; reset restores scale 1 (`:1825-1852`) | `GLGizmoSVG.cpp:1707-1853`; `GLGizmoSVG.hpp:177` | shown: locked ratio slider (5..100 mm) + lock button; unlocked Width/Height number fields; Reset scale when scaled; one update at a time, latest wins |
+| Use surface | label `Use surface` | false | checkbox | disabled for the only solid part unless already true (`:1857-1859`) | surface cut; re-embosses | `GLGizmoSVG.cpp:1855-1868` | **slice E** (not shown) |
+| From surface | label `From surface`; tooltip `Distance of the center of the SVG to the model surface.`; reset tooltip `Reset distance` | absent = 0 mm | ±2·depth mm (`:1877-1878`); slider `%.2f mm` / `%.3f in` | disabled when `use_surface` or only solid part (`:1873-1874`); reset only when distance has value | translates volume along Z; snapshot `SVG move` (`:1922`) | `GLGizmoSVG.cpp:1870-1923` | **slice E** (not shown) |
+| Rotation | label `Rotation`; slider `%.2f °`; tooltip `Rotate text Clockwise.`; reset tooltip `Reset rotation` | absent = 0° | -180..180° (`:113`); keep-up lock tooltip `Lock/unlock rotation angle when dragging above the surface.` (`:1983-1984`) | reset only when angle set; keep-up lock only when not only solid part (`:1970-1971`) | rotates volume around emboss Z; snapshot `SVG rotate` (`:1968`) | `GLGizmoSVG.cpp:1925-1988`; `GLGizmoSVG.hpp:174` | **slice E** (not shown) |
+| Mirror | label `Mirror`; X tooltip `Mirror vertically`; Y tooltip `Mirror horizontally` | — | two icon buttons | always shown | mirrors volume around its centre; snapshot `Set Mirror` (`:2016`); updates angle if keep-up | `GLGizmoSVG.cpp:1989-2028` | shown (two buttons, same tooltips) |
+| Face the camera | button `Face the camera` | — | button | always shown | reorients volume toward camera (transform only) | `GLGizmoSVG.cpp:1402-1409` | **slice E** (not shown) |
+| Operation | legend/label `Operation`; radios `Join`, `Cut`, `Modifier`; tooltips `Click to change text into object part.`, `Click to change part type into negative volume.`, `Click to change part type into modifier.`, `You can't change a type of the last solid part of the object.` | existing `ModelVolumeType` | three radio buttons; `Modifier` hidden when printer is SLA or config mode is Simple (`:2058-2059`) | whole row hidden when `m_volume->is_the_only_one_part()` (`:1395-1398`); label grey if last solid part (`:2033-2037`); radios themselves not disabled; clicking when last solid part does nothing (`:2077`) | changes volume type; snapshot `Change SVG Type` (`:2081`); re-embosses only when changing from or to `MODEL_PART` (`:2084-2089`); reorders volumes and keeps the gizmo open on the same volume (`:2090-2107`) | `GLGizmoSVG.cpp:2030-2113,1395-1398` | shown (hidden for only solid part; Modifier hidden in Simple mode; snapshot `Change SVG Type`) |
+| Separator / indent | — | — | — | separator before Operation only when row shown (`:1395-1398`) | layout | `GLGizmoSVG.cpp:1379-1398` | matched |
+
+#### What closes the window
+
+| Action | Source | Effect |
+| --- | --- | --- |
+| `Bake` in the file menu | `GLGizmoSVG.cpp:1589-1591,1339-1346` | `m_volume->emboss_shape.reset()` (mesh and volume stay, now an ordinary part) then `close()` toggles the SVG gizmo off (`open_gizmo(Svg)` on the current type) and `reset_volume()`. |
+| Escape | `GLGizmosManager.cpp:899-910,439-455,457-461` | `reset_all_states()` calls `open_gizmo(current)` to close the current gizmo and `activate_gizmo(Undefined)`. Browser: Esc flushes the pending edit and closes. |
+| Toolbar/gizmo switch, same-type toggle | `GLGizmosManager.cpp:457-461`; `GLGizmoSVG.cpp:552-566` | `on_set_state(Off)` resets the volume; `open_gizmo(Svg)` on the already-current type closes it. Browser: switching gizmo, Preview and slicing flush the pending edit and close. |
+| Selection changes to no valid SVG volume | `GLGizmoSVG.cpp:569-572,1188-1210` | `data_changed` calls `close()` when `m_volume == nullptr`; `set_volume_by_selection` resets when nothing/non-SVG is selected. Browser: clicking empty space or another non-SVG volume closes after flushing; clicking another SVG volume switches to it. |
+| `Bake`/`Save as`/`Change file`/`Forget` | `GLGizmoSVG.cpp:1537-1629` | `Save as`, `Change file` and `Forget` keep the window open; `Bake` closes (above). |
+| `Done` button | — | The SVG window has no `Done` button (unlike `GLGizmoEmboss`); D2 adds none. |
+
+#### 3MF storage of an SVG part (`bbs_3mf.cpp`)
+
+| Stored item | Member / attribute | Source | Behaviour |
+| --- | --- | --- | --- |
+| Shape metadata tag | `<slic3rpe:shape>` | `bbs_3mf.cpp:475-486` (`SHAPE_TAG`, `SVG_FILE_PATH_ATTR="filepath"`, `SVG_FILE_PATH_IN_3MF_ATTR="filepath3mf"`, `SHAPE_SCALE_ATTR="scale"`, `UNHEALED_ATTR="unhealed"`, `DEPTH_ATTR="depth"`, `USE_SURFACE_ATTR="use_surface"`) | Written inside the volume's `<part>` in `Metadata/model_settings.config` (`:8414-8425`); `scale`, optional `unhealed="1"`, `depth`, optional `use_surface="1"`, `transform` (fix matrix) (`:10155-10185`). |
+| SVG local path | `filepath` | `bbs_3mf.cpp:10130-10139`; `Plater.cpp:20443-20526` | Written only when `svg.path` is nonempty and `path_in_3mf` is nonempty; default export writes the basename (`export_full_path` false), full path only with that option. `Forget the file path` clears `path` but keeps `path_in_3mf` (`GLGizmoSVG.cpp:1557-1561`). `Save as` sets `path` to the chosen path and clears `path_in_3mf` (`:1617-1621`). |
+| SVG member path | `filepath3mf` | `bbs_3mf.cpp:10130-10141`; `Plater.cpp:20443-20526` | Empty until publish assigns a unique member: `3D/<file>.svg`, or `_2`, `_3` … for duplicates (`Plater.cpp:20445-20464`); identical local paths reuse one member (`:20466-20478`); no path uses `unknown` (`:20516-20521`). If `path_in_3mf` is empty, shape XML omits both path attrs and no SVG member is written (`bbs_3mf.cpp:10132-10134`). |
+| Embedded SVG bytes | zip member `3D/<file>.svg` | `bbs_3mf.cpp:10142-10152,2097-2098,2530-2532,3389-3412,4328-4358` | `to_xml` writes `svg.file_data` (or reads `svg.path` if file_data is null) into the archive at `filepath3mf`; loader treats every `3D/*.svg` as an SVG shape member (`MODEL_FOLDER="3D/"`, ends with `.svg`), stores it in `m_path_to_emboss_shape_files`, and attaches it to the volume whose `filepath3mf` matches (`:3399-3411,4346-4358`). Existing Ares load/export in `project/model_settings/parametric.rs`, `project/load/assemble/volumes.rs`, `project/export/xml.rs`, `project/export/xml/parametric.rs` and `export_3mf/emboss_shapes.rs` already round-trips these fields and members. |
+| Volume mesh | ordinary 3MF `<mesh>` | `bbs_3mf.cpp:5427-5432,8414-8425` | The computed mesh is saved normally; shape metadata is authoritative when SVG data is available. Browser: session creates/updates mesh and metadata; save assigns `path_in_3mf` and embeds the bytes; loading an SVG part restores bytes and metadata. |
+
+#### Warnings (`create_shape_warnings`, `GLGizmoSVG.cpp:1045-1205`)
+
+| Warning text | Trigger | Source |
+| --- | --- | --- |
+| `Path can't be healed from self-intersection and multiple points.` | `!final_shape.is_healed` and a shape has `!is_healed` | `:1150-1153` |
+| `Final shape contains self-intersection or multiple points with same coordinate.` | `!final_shape.is_healed` (index 0) | `:1155-1157` |
+| `Shape is marked as invisible (%1%).` | `shape.flags` lacks `NSVG_FLAGS_VISIBLE` (e.g. `display:none`) | `:1162-1164` |
+| `Fill of shape (%1%) contains unsupported: %2%.` | visible fill is present and any fill issue: `Opacity (%1%)` when `opacity - 1 + 1e-4 <= 0` (`:1070-1071`); `Color gradient (%1%)` when `fillGradient` is set (`:1074-1076`); `Undefined fill type` (`:1079`); `Linear gradient` / `Radial gradient` without gradient id (`:1080-1088`); `Open filled path` when fill is not `none` and the last path is not closed (`:1092-1094`) | `:1062-1101,1167-1171` |
+| `Stroke of shape (%1%) is too thin (minimal width is %2% mm).` | visible stroke width `<= 1e-3 mm * scale`; then the stroke unsupported check is skipped (`continue`) | `:1173-1176` |
+| `Stroke of shape (%1%) contains unsupported: %2%.` | visible stroke (`type != none`, width > `1e-5`) has `Opacity (%1%)` (`:1110-1111`), `Color gradient (%1%)` (`:1114-1116`), `Undefined stroke type` (`:1119`), `Linear gradient` / `Radial gradient` without gradient id (`:1120-1128`) | `:1103-1136,1178-1180` |
+| File validation messages | `File does NOT exist (%1%).`, `Filename has to end with ".svg" but you selected %1%`, `Nano SVG parser can't load from file (%1%).`, `SVG file does NOT contain a single path to be embossed (%1%).` | `GLGizmoSVG.cpp:2263-2287` |
+
+#### Browser file menu proposal (D2)
+
+A browser has no local filesystem path. The stored `filepath` is a descriptor (from the
+uploaded file name or the 3MF `filepath` attribute), not a readable disk path. D2 proposes:
+
+| Original entry | Source | Browser behaviour (proposed) |
+| --- | --- | --- |
+| Reload button | `GLGizmoSVG.cpp:1513-1525` | Hide the refresh button: there is no local file to re-read; a loaded 3MF already carries `file_data`, and `Change file…` replaces the bytes. (Alternative if the Lead prefers a visible disabled button: show it disabled with the original tooltip.) |
+| `Change file…` | `:1537-1547` | Open a hidden `<input type=file accept=".svg">`; read bytes and `file.name`; reject a non-`.svg` name with `Filename has to end with ".svg" but you selected <name>`; parse and reject empty shapes with the original message; replace `file_data`/`path`, clear `path_in_3mf`, republish a unique `3D/<name>.svg`, regenerate mesh, snapshot `Emboss attribute change`. |
+| `Forget the file path` | `:1549-1565` | Same state change: clear only `path`, keep `path_in_3mf` and bytes; grey/disabled when `path` is empty; tooltip `Do NOT save local path to 3MF file.\nAlso disables 'reload from disk' option.` (the reload row is hidden in the browser). |
+| `Bake` | `:1586-1595` | Same: clear `emboss_shape` (mesh stays, no longer editable), close the window, snapshot. |
+| `Save as…` | `:1597-1629` | Browser cannot show the native save dialog: create a `Blob` from the current `file_data` and click an `<a download="<basename>.svg">` (browser download); set `path` to that downloaded file name and clear `path_in_3mf`, republish a unique member; keep the window open; tooltip `Save as SVG file.` The page cannot know if the user cancels the browser download, so the descriptor is updated when the download is triggered. |
+
+The filename tooltip stays `SVG file path is "<stored path>"`; if both `path` and
+`path_in_3mf` are empty the filename is `Unknown filename`.
+
+Both windows also show warnings/errors: unknown font (`GLGizmoEmboss.cpp:1308-1325,3306-3355`),
 unknown glyph (`:1675-1676`), invalid SVG path/shape (`GLGizmoSVG.cpp:1058-1140,2260-2291`),
 and validate the provider font file before use. All numeric edits are immediately applied
 to the mesh and snapshot names are `Text move`, `Text rotate`, `Set Mirror` / `SVG move`,
