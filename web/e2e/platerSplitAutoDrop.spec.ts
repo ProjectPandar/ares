@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { build, preview, type PreviewServer } from "vite";
-import { normalize } from "./orcaGcode";
+import { normalize, probeGcode } from "./orcaGcode";
 import { test } from "./failureDiagnostics";
 import { type PublicScene } from "./planarCutOracle";
 import { expectSplitScene, runSplitProbe, splitProbeForLane } from "./platerSplitOracle";
@@ -78,7 +78,7 @@ async function expectLane(
   expectSplitScene(after, receipt.after_split.objects);
   for (let index = 0; index < after.objects.length; index += 1) {
     const actual = await isolatedGcode(page, fixture, keepZ, index);
-    const expected = readFileSync(receipt.slices[index].path!, "utf8");
+    const expected = probeGcode(receipt.slices[index].path!);
     expect(normalize(actual, "Ares"), `${lane} ${fixture} ${mode} object ${index}`).toBe(
       normalize(expected, "OrcaSlicer"),
     );

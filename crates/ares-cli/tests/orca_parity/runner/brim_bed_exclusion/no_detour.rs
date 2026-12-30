@@ -3,10 +3,9 @@
 //! A travel crossing a full-width collision band has no detour; Native keeps
 //! the straight travel, slices on, and reports the processor path-conflict warning.
 
-use std::{
-    fs,
-    process::{Command, Output},
-};
+use crate::runner::native_command::Command;
+use std::fs;
+use std::process::Output;
 
 use ares_core::{ConfigOverrides, GenerationMetadata, SlicerContext};
 use serde_json::{Value, json};

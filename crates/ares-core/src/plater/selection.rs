@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use super::eigen::{rotation_transform, scale_transform, translation_transform};
+use super::eigen::{rotation_transform, translation_transform};
 use super::min_sphere;
 use super::plate_list::{BoundingBox, InstanceKey};
 use super::transformation::without_scaling_factor;
@@ -15,10 +15,14 @@ pub(super) use sync::ensure_not_below_bed;
 pub(super) use sync::{SyncRotationType, synchronize_unselected_instances};
 
 /// `SINKING_Z_THRESHOLD` (`Model.hpp:1781`, a `float`).
-pub(super) const SINKING_Z_THRESHOLD: f64 = -0.001_f32 as f64;
+pub(crate) const SINKING_Z_THRESHOLD: f64 = -0.001_f32 as f64;
 /// `SINKING_MIN_Z_THRESHOLD` (`Model.hpp:1968`): the floating-part threshold of
 /// `Plater::priv::split_object` (`Plater.cpp:11016`).
-pub(super) const SINKING_MIN_Z_THRESHOLD: f64 = 0.05;
+pub(crate) const SINKING_MIN_Z_THRESHOLD: f64 = 0.05;
+
+mod scale;
+pub use scale::SelectionScaleMode;
+pub(super) use scale::{scale, scale_selection};
 
 pub(super) fn instance_transform(
     project: &Project,
@@ -102,40 +106,6 @@ pub(super) fn rotate(project: &mut Project, selected: &BTreeSet<InstanceKey>, ro
 pub(super) enum TransformationType {
     Absolute,
     Relative,
-}
-
-/// `Selection::scale_and_translate` for a full instance in world coordinates without a translation
-/// (`Selection.cpp:1627-1650`; `scale` `:1475-1478`, `mirror` `:1708-1712`): an absolute factor is
-/// made relative through the full unscaled instance box, then applied about the dragging centre
-/// (`transform_instance_relative`, `:3364-3372`, `setup_cache`'s centre `:2547`), and the object's
-/// other instances are synchronized (`synchronize_unselected_instances(GENERAL)`, `:1693-1697,
-/// 3045-3095`; a mirror's flipped handedness takes the same linear sync).
-pub(super) fn scale(
-    project: &mut Project,
-    key: InstanceKey,
-    (scale, transformation_type): ([f64; 3], TransformationType),
-) {
-    let relative: [f64; 3] = match transformation_type {
-        TransformationType::Absolute => {
-            let current_size = world_box_size(project, key);
-            let original_size = unscaled_instance_box_size(project, key, false);
-            std::array::from_fn(|axis| {
-                if current_size[axis] > 0.0 {
-                    original_size[axis] * scale[axis] / current_size[axis]
-                } else {
-                    1.0
-                }
-            })
-        }
-        TransformationType::Relative => scale,
-    };
-    let selected = BTreeSet::from([key]);
-    let center = selection_bounding_box_center(project, &selected);
-    let trafo = translation_transform(center)
-        .then(scale_transform(relative))
-        .then(translation_transform(center.map(|value| -value)));
-    let old = pretransform(project, &selected, trafo);
-    synchronize_unselected_instances(project, &old, SyncRotationType::General);
 }
 
 /// The size of `Selection::get_bounding_box_in_reference_system(World)`
@@ -240,24 +210,7 @@ pub(super) fn instance_min_z(project: &Project, key: InstanceKey) -> f64 {
 /// `instance_convex_hull_bounding_box` (`:1628-1638`); the hull's extreme
 /// points are mesh vertices, so both give this box.
 pub(super) fn instance_bounding_box(project: &Project, key: InstanceKey) -> BoundingBox {
-    let transform = instance_transform(project, key);
-    let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
-    for volume in model_parts(project, key.0) {
-        let matrix = transform.then(volume.transform());
-        if let Some(hull) = volume.mesh().convex_hull_3d() {
-            for &[x, y, z] in &hull.vertices {
-                merge(
-                    &mut bbox,
-                    matrix.transform_point(Point3d::new(f64::from(x), f64::from(y), f64::from(z))),
-                );
-            }
-        } else {
-            for vertex in volume.mesh().vertices() {
-                merge(&mut bbox, matrix.transform_point(*vertex));
-            }
-        }
-    }
-    bbox
+    project.instance_bounding_box(key.0, key.1)
 }
 
 fn model_parts(project: &Project, object: usize) -> impl Iterator<Item = &crate::ProjectVolume> {
@@ -290,31 +243,10 @@ pub(super) fn selection_bounding_box(project: &Project, key: InstanceKey) -> Bou
     let transform = instance_transform(project, key);
     let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
     for volume in project.objects()[key.0].volumes() {
-        let mut local = ([f64::MAX; 3], [f64::MIN; 3]);
-        for vertex in volume.mesh().vertices() {
-            let vertex = [vertex.x as f32, vertex.y as f32, vertex.z as f32].map(f64::from);
-            merge(&mut local, Point3d::new(vertex[0], vertex[1], vertex[2]));
-        }
         let world = transform.then(volume.transform());
-        for corner in 0..8 {
-            let point = Point3d::new(
-                if corner & 1 == 0 {
-                    local.0[0]
-                } else {
-                    local.1[0]
-                },
-                if corner & 2 == 0 {
-                    local.0[1]
-                } else {
-                    local.1[1]
-                },
-                if corner & 4 == 0 {
-                    local.0[2]
-                } else {
-                    local.1[2]
-                },
-            );
-            merge(&mut bbox, world.transform_point(point));
+        if let Some((min, max)) = volume.mesh().transformed_bounding_box(world) {
+            merge(&mut bbox, Point3d::new(min[0], min[1], min[2]));
+            merge(&mut bbox, Point3d::new(max[0], max[1], max[2]));
         }
     }
     bbox

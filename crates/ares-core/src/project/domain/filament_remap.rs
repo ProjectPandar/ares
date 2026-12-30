@@ -1,7 +1,7 @@
 //! Color Painting's "Remap filaments" on the model (`GLGizmoMmuSegmentation.cpp` at v2.5.0 `40ecc66f7`):
 //! `update_used_filaments` (`:978-1004`) and `remap_filament_assignments` (`:1097-1184`).
 
-use super::{Project, ProjectObject, ProjectVolumeType};
+use super::{PaintChannel, Project, ProjectObject, ProjectVolumeType};
 use crate::{
     FilamentTarget, OrcaInt,
     plater::{FilamentEdits, PaintEdits},
@@ -70,7 +70,7 @@ impl Project {
         {
             let paint = &mut volume.mesh.mmu_segmentation_facets;
             paint.remap_states(remap);
-            paint_edits.insert((id, volume.id), paint.clone());
+            paint_edits.insert((id, volume.id, PaintChannel::Color), paint.clone());
             // `extruder_id` reads the object's value as this loop leaves it (`:1141-1156`).
             let own = volume.filament().filter(|&slot| slot != 0);
             let current = own
@@ -99,7 +99,7 @@ impl Project {
     }
 
     pub(super) fn replay_paint_edits(&mut self, edits: &PaintEdits) {
-        for (&(object, volume), paint) in edits {
+        for (&(object, volume, channel), paint) in edits {
             if let Some(volume) = self
                 .objects
                 .iter_mut()
@@ -111,7 +111,7 @@ impl Project {
                         .find(|candidate| candidate.id == volume)
                 })
             {
-                volume.mesh.mmu_segmentation_facets.clone_from(paint);
+                volume.mesh.paint_annotation_mut(channel).clone_from(paint);
             }
         }
     }

@@ -43,6 +43,12 @@ pub enum FilamentSlotEdit {
         colours: Vec<String>,
         gradient: bool,
     },
+    /// A colour change when auto flushing volume recalculation is disabled.
+    ColourKeepFlush {
+        slot: i32,
+        colours: Vec<String>,
+        gradient: bool,
+    },
     /// The Flushing volumes dialog's OK: a p x p matrix over the physical slots and a multiplier
     /// per nozzle.
     Flush {
@@ -263,10 +269,12 @@ impl PlaterSession {
             can_add_mixed: physical >= 2 && slots.len() < MAX_SLOTS,
             can_remove: editable && physical > 1,
             // A recalculation writes only the flush matrix (`Plater.cpp:7127`), not the slots.
-            edited: self
-                .slot_changes
-                .iter()
-                .any(|edit| !matches!(edit, super::SlotEdit::Recalculate(_))),
+            edited: self.slot_changes.iter().any(|edit| {
+                !matches!(
+                    edit,
+                    super::SlotEdit::Recalculate(_) | super::SlotEdit::NozzleFlush { .. }
+                )
+            }),
             slots,
             palette: SlotPalette {
                 filament_colour: settings.filament.gcode.filament_colour.0.clone(),
@@ -285,7 +293,12 @@ impl PlaterSession {
                 slot,
                 colours,
                 gradient,
-            } => return self.recolour_slot(slot, colours, gradient),
+            } => return self.recolour_slot(slot, colours, gradient, true),
+            FilamentSlotEdit::ColourKeepFlush {
+                slot,
+                colours,
+                gradient,
+            } => return self.recolour_slot(slot, colours, gradient, false),
             FilamentSlotEdit::Flush {
                 matrices,
                 multipliers,
@@ -381,7 +394,10 @@ impl PlaterSession {
         for slot in self.filament_edits.values_mut().flatten() {
             *slot = change.assignment(*slot, 1);
         }
-        for paint in self.paint_edits.values_mut() {
+        for (key, paint) in &mut self.paint_edits {
+            if key.2 != crate::PaintChannel::Color {
+                continue;
+            }
             paint.remap_states(|state| {
                 u8::try_from(change.assignment(i32::from(state), 0)).unwrap_or_default()
             });

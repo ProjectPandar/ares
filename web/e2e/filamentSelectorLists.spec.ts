@@ -4,6 +4,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { normalize } from "./orcaGcode";
@@ -66,10 +67,7 @@ async function choose(page: Page, key: string, name: string) {
 }
 
 async function saveProject(page: Page, path: string) {
-  await page.getByRole("button", { name: "File", exact: true }).click();
-  const pending = page.waitForEvent("download");
-  await page.getByRole("menuitem", { name: "Save Project", exact: true }).click();
-  await (await pending).saveAs(path);
+  await downloadProjectFile(page, path);
   return JSON.parse(strFromU8(unzipSync(readFileSync(path))[PROJECT_CONFIG]!)) as Record<string, string | string[]>;
 }
 

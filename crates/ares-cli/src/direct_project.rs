@@ -1,10 +1,9 @@
 use crate::{
     args::DirectSliceArgs,
     failure::{CliFailure, slice_error_to_failure, slicedata::SliceOutcome},
-    gcode_file_sink::{AtomicFileSink, PlateSink, open_plate, prepare_parent, with_output},
+    gcode_file_sink::{AtomicFileSink, PlateSink, open_plate, prepare_parent},
     native_refresh::RefreshInputs,
     preset_sources::{apply_default_filament, take_cli_config_overrides},
-    slice_plates::{self, PlateOptions},
 };
 use ares_core::{
     CliPresetProject, CliProjectSliceRequest, CliUpwardMachine, GenerationMetadata, SliceError,
@@ -19,6 +18,7 @@ mod outcome;
 mod presets;
 mod repetitions;
 mod replacement;
+mod selection_zero;
 mod time_limit;
 use presets::ProjectPresets;
 pub(super) async fn run(
@@ -55,56 +55,16 @@ pub(super) async fn run(
         .with_cli_skip_objects(&args.skip_objects)
         .with_cli_repetitions(args.repetitions.unwrap_or(1));
     if selection == 0 {
-        let mut diagnostics = context::take_diagnostics(&mut args.diagnostics);
-        let no_check = args.slice_no_check();
-        let export_slicedata = args.slice_export_slicedata();
-        let output_name = RefCell::new(None);
-        let input_file = input.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        let context = with_output(context, (input_file, &output), &output_name);
-        let result = slice_plates::run(
-            PlateOptions {
-                input,
-                directory,
-                actions: &args.project_actions,
-                datadir: args.datadir.as_deref(),
-                time_limit: args.mstpp.last().copied().unwrap_or_default(),
-                load_settings: files.0.map(<[String]>::to_vec),
-                load_filaments: files.1.map(<[String]>::to_vec),
-                project_preset_catalog: None,
-                resources_dir: None,
-                uptodate: args.uptodate && files.0.is_none() && files.1.is_none(),
-                uptodate_settings: args.uptodate_settings.as_deref(),
-                uptodate_filaments: args.uptodate_filaments.as_deref(),
-                replacement_refresh_settings,
-                orient: args.effective_orient(),
-                allow_newer_file: args.allow_newer_file,
-                no_check,
-                strict: args.strict_enabled(),
-                export_statistics: statistics,
-                export_slicedata,
-                load_slicedata: args.slice_load_slicedata(),
-                diagnostics: Some(&mut diagnostics),
-                #[cfg(target_os = "linux")]
-                report_plate: 1,
-            },
-            (selection, bytes_arc.clone(), preloaded_project),
-            &overrides,
-            (
-                context
-                    .with_cli_saved_transforms(args.saved_transform.ordered())
-                    .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))
-                    .with_cli_arrange_mode(args.arrange.core_mode())
-                    .with_cli_load_placement(true)
-                    .with_no_check(no_check)
-                    .with_cli_path_conflict_check()
-                    .with_enable_timelapse(args.enable_timelapse),
-                warnings,
-                &output_name,
-            ),
+        return selection_zero::run(selection_zero::SelectionZero {
+            args,
+            selection,
+            bytes: bytes_arc,
+            preloaded: preloaded_project,
+            overrides: &overrides,
+            warnings,
             pipe,
-        );
-        args.diagnostics = diagnostics;
-        return result;
+        })
+        .await;
     }
     let map_err = |error| errors::project_load(error, (input, &output), selected_plate);
     let input_filename = input
@@ -198,7 +158,7 @@ pub(super) async fn run(
         && selection > 0
         && selection as usize > project.cli_plate_count()
     {
-        return Ok(SliceOutcome::unreported(warnings));
+        return Ok(SliceOutcome::unreported(warnings, Vec::new()));
     }
     let context = context
         .with_cli_manual_filament_check()
@@ -209,6 +169,7 @@ pub(super) async fn run(
         .with_enable_timelapse(args.enable_timelapse)
         .with_cli_arrange_mode(args.arrange.core_mode())
         .with_cli_load_placement(true);
+    let load_slicedata_active = args.slice_load_slicedata().is_some();
     let load = crate::slice_cache::load_payload(args.slice_load_slicedata());
     let mut downward_machines = Vec::new();
     let context = context
@@ -228,10 +189,20 @@ pub(super) async fn run(
     };
     let log_bed = |old, new| diagnostics.borrow_mut().bed_reduction(old, new);
     let log_slicedata = |event| diagnostics.borrow_mut().slicedata_load_fallback(event);
+    let log_saved = |event| {
+        if matches!(event, ares_core::SavedProjectDiagnostic::LoadGroupDone) {
+            diagnostics
+                .borrow_mut()
+                .saved_project_load_done(load_slicedata_active);
+        } else {
+            diagnostics.borrow_mut().saved_project_diagnostic(event);
+        }
+    };
     let context = context
         .with_cli_slicedata_fallback(&log_slicedata)
         .with_cli_bed_reduction(&log_bed)
         .with_gcode_diagnostic(&log_gcode)
+        .with_saved_project_diagnostic(&log_saved)
         .with_validation_warning(&mut log_validation_warning);
     let mut progress = pipe.begin_selected_project(&project, plate);
     let context = crate::progress_pipe::with_callback(context, &mut progress);

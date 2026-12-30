@@ -134,6 +134,8 @@ mod web_mixed_filament_add;
 mod web_plate_filament_grouping;
 #[path = "runner/web_plate_filament_sequence.rs"]
 mod web_plate_filament_sequence;
+#[path = "runner/web_simplify_model.rs"]
+mod web_simplify_model;
 
 #[path = "runner/web_session_preset_refresh.rs"]
 mod web_session_preset_refresh;
@@ -305,6 +307,9 @@ pub(crate) mod native_cleanup_abort;
 mod native_cleanup_attempt_rerun_tests;
 #[path = "runner/native_command.rs"]
 pub(crate) mod native_command;
+#[cfg(test)]
+#[path = "runner/native_command_tests.rs"]
+mod native_command_tests;
 #[path = "runner/stages.rs"]
 pub(crate) mod stages;
 #[path = "runner/user_overrides.rs"]
@@ -357,3 +362,6 @@ mod old_plate_grid;
 pub(super) mod safc_reference;
 #[path = "runner/spiral_transition_e_precision.rs"]
 mod spiral_transition_e_precision;
+
+#[path = "runner/center_of_mass.rs"]
+mod center_of_mass;

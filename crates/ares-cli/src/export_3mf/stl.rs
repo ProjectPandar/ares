@@ -119,6 +119,10 @@ pub(super) async fn export_stl(
     ),
     slice_options: ExportSliceOptions<'_>,
 ) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
+    let log = std::cell::RefCell::new(log);
+    let directory = gate.directory;
+    let log_gcode =
+        |event: ares_core::GCodeDiagnostic<'_>| log.borrow_mut().gcode_diagnostic(directory, event);
     let min_save = slice_options.min_save;
     let catalog = slice_options.catalog;
     let model_metadata = slice_options.model_metadata;
@@ -131,7 +135,8 @@ pub(super) async fn export_stl(
     if let Some(selection) = selection
         && selection < 0
     {
-        log.invalid_plate_selection(selection, models.len());
+        log.borrow_mut()
+            .invalid_plate_selection(selection, models.len());
         return Ok(Err(SliceError::InvalidPlateSelection {
             selection,
             total: models.len(),
@@ -168,6 +173,7 @@ pub(super) async fn export_stl(
             .cloned()
             .map(|model| ares_core::CliModel::Stl(Box::new(model)))
             .collect();
+        let mut log_guard = log.borrow_mut();
         let run = super::models::SliceRun {
             filename,
             models: cli_models,
@@ -191,7 +197,7 @@ pub(super) async fn export_stl(
             ensure_on_bed: false,
             gate,
             options: slice_options,
-            diagnostics: &mut *log,
+            diagnostics: &mut log_guard,
         };
         let result = super::models::export_sliced_models(run)?;
         return match result {
@@ -214,13 +220,16 @@ pub(super) async fn export_stl(
     let log_slicedata = |event| fallbacks.borrow_mut().push(event);
     let mut progress = slice_options.pipe.begin_slice();
     let mut log_warning = |warning: &ares_core::ValidationWarning| {
-        log.warning(format_args!("got warnings: {}", warning.message));
+        log.borrow_mut()
+            .warning(format_args!("got warnings: {}", warning.message));
     };
     let context = crate::progress_pipe::with_callback(
         stl_context(arrange, slice_options, &gate, custom_gcodes)
             .with_enable_timelapse(enable_timelapse)
+            .with_cli_repetitions(slice_options.cli_repetitions)
             .with_cli_slicedata_fallback(&log_slicedata)
             .with_validation_warning(&mut log_warning)
+            .with_gcode_diagnostic(&log_gcode)
             .with_orientation_diagnostic(&crate::orientation::print),
         &mut progress,
     );
@@ -237,10 +246,10 @@ pub(super) async fn export_stl(
         context,
     )
     .await;
-    flush_fallbacks(fallbacks.into_inner(), log);
+    flush_fallbacks(fallbacks.into_inner(), *log.borrow_mut());
     let processed = processed.and_then(|processed| {
         super::archive::publish_plate(
-            (gate.directory, None, log),
+            (gate.directory, None, *log.borrow_mut()),
             (1, &processed.gcode, sliced_plate),
             (gate.no_check, gate.strict),
         )?;
@@ -250,7 +259,11 @@ pub(super) async fn export_stl(
         Ok(processed) => processed,
         Err(error) => {
             let report = std::mem::take(sliced_plate);
-            return Ok(Err(gate.fail(error, (1, report, completed), log)?));
+            return Ok(Err(gate.fail(
+                error,
+                (1, report, completed),
+                *log.borrow_mut(),
+            )?));
         }
     };
     if slice_options.export_statistics

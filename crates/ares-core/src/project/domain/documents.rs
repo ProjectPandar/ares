@@ -26,10 +26,18 @@ pub struct PlateMetadata {
 
 impl PlateMetadata {
     pub(crate) fn new(id: u32, instances: Vec<[u32; 3]>) -> Self {
+        Self::new_with_assembly_settings(id, instances, ProjectSettingsRaw::default())
+    }
+
+    pub(super) fn new_with_assembly_settings(
+        id: u32,
+        instances: Vec<[u32; 3]>,
+        assembly_settings: ProjectSettingsRaw,
+    ) -> Self {
         Self {
             id,
             instances,
-            assembly_settings: ProjectSettingsRaw::default(),
+            assembly_settings,
         }
     }
 
@@ -132,6 +140,7 @@ pub(crate) struct ProjectDocuments {
     /// positional file (`OrcaSlicer.cpp:1740`): the last input decides it, while
     /// [`Self::bbl_family_3mf`] keeps what this file was.
     pub cli_bbl_3mf: bool,
+    pub amf_inches_seen: bool,
     pub preset_file_version: Option<String>,
     /// The opened file's `ModelInfo::metadata_items` (bbs_3mf.cpp:1967-1970), which Open Project
     /// keeps (Plater.cpp:9488-9496) and Save Project seeds its model metadata from.
@@ -165,6 +174,7 @@ impl ProjectDocuments {
             has_painted_layer_height_profile: self.has_painted_layer_height_profile,
             bbl_family_3mf: self.bbl_family_3mf,
             cli_bbl_3mf: self.cli_bbl_3mf,
+            amf_inches_seen: self.amf_inches_seen,
             preset_file_version: self.preset_file_version.clone(),
             model_metadata: self.model_metadata.clone(),
             preset_selection: self.preset_selection.clone(),

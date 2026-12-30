@@ -149,3 +149,56 @@ fn saved_sliced_repetitions_number_missing_ids_in_write_order() {
         );
     }
 }
+
+fn compare_export_fixture(fixture: &str, args: &[&str]) {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let input = fs::read(
+        repo_root()
+            .join("tests/parity/backup-id-edges")
+            .join(fixture),
+    )
+    .unwrap();
+    let root = runner
+        .work_dir()
+        .join(format!("backup-edge-{fixture}-{}", args.join("-")));
+    let mut argv: Vec<&str> = args.to_vec();
+    argv.extend(["--export-3mf", "export.3mf", "saved.3mf"]);
+    for (name, bin) in [
+        ("native", runner.bin().as_path()),
+        ("ares", Path::new(env!("CARGO_BIN_EXE_ares"))),
+    ] {
+        let cwd = root.join(name).join("cwd");
+        fs::create_dir_all(cwd.join("out")).unwrap();
+        fs::write(cwd.join("saved.3mf"), &input).unwrap();
+        assert_eq!(invoke(bin, &cwd, &argv), Some(0), "{}", cwd.display());
+    }
+    let native = root.join("native/cwd/export.3mf");
+    let ares = root.join("ares/cwd/export.3mf");
+    if args.contains(&"--slice") {
+        compare_sliced_archives(&native, &ares);
+    } else {
+        super::comparator::compare_contents(
+            super::comparator::read_members(&native),
+            super::comparator::read_members(&ares),
+        );
+    }
+}
+
+#[test]
+fn same_backup_id_objects_export_matches_native() {
+    compare_export_fixture("cut3-same.3mf", &[]);
+    compare_export_fixture("cut3-same.3mf", &["--slice", "1"]);
+    compare_export_fixture("cut3-same.3mf", &["--arrange", "1", "--slice", "0"]);
+    compare_export_fixture("cut3-same.3mf", &["--repetitions", "3", "--slice", "1"]);
+}
+
+#[test]
+fn repetitions_export_uses_arranged_copy_count_like_native() {
+    compare_export_fixture("border-asis.3mf", &["--repetitions", "2", "--slice", "2"]);
+    compare_export_fixture("border-mid2.3mf", &["--repetitions", "2", "--slice", "2"]);
+    compare_export_fixture("two-asis.3mf", &["--repetitions", "3", "--slice", "1"]);
+    compare_export_fixture("two-asis.3mf", &["--repetitions", "2", "--slice", "2"]);
+    compare_export_fixture("second-asis.3mf", &["--repetitions", "3", "--slice", "1"]);
+}

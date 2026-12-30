@@ -1,11 +1,11 @@
 //! Retained system printer/process defaults when a saved BBL 3MF is followed by
 //! a second positional input (`OrcaSlicer.cpp:1740,1820-1895,2778,2793,3167-3200`).
+use crate::runner::native_command::Command;
 use std::{
     fs,
     io::{Cursor, Read, Write},
     os::unix::fs::symlink,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use serde_json::{Value, json};

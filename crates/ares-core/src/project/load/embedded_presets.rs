@@ -1,8 +1,8 @@
 //! Project-embedded preset members (`bbs_3mf.cpp:2060-2082,2824-2918,8208-8245`).
 use std::collections::BTreeSet;
 
+use super::ProjectArchive;
 use super::graph::ModelGraph;
-use super::{PackagePath, ProjectArchive};
 use crate::SliceError;
 use crate::project::domain::{ProjectPreset, ProjectPresetKind};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
@@ -52,17 +52,16 @@ fn application_version(entry: &crate::project::model_xml::ModelMetadata) -> Opti
 
 pub(super) fn load(
     archive: &mut ProjectArchive<'_>,
-    paths: &BTreeSet<PackagePath>,
     generator_version: Option<&str>,
 ) -> Result<Vec<ProjectPreset>, SliceError> {
-    let mut ordered: Vec<_> = paths
-        .iter()
-        .filter(|path| is_member(path.as_str()))
+    let ordered: Vec<(usize, String)> = archive
+        .visible_entries()
+        .filter(|(_, path)| is_member(path.as_str()))
+        .map(|(index, path)| (index, path.as_str().to_owned()))
         .collect();
-    ordered.sort_by_key(|path| archive.entry_index(path));
     let mut presets = Vec::new();
-    for path in ordered {
-        let lower = path.as_str().to_ascii_lowercase();
+    for (index, name) in ordered {
+        let lower = name.to_ascii_lowercase();
         let legacy_ini = lower.starts_with("metadata/print_setting_");
         let kind = if lower.starts_with("metadata/process_settings_") || legacy_ini {
             ProjectPresetKind::Print
@@ -71,7 +70,9 @@ pub(super) fn load(
         } else {
             ProjectPresetKind::Printer
         };
-        let bytes = archive.read(path)?;
+        let Ok(bytes) = archive.read_index(index) else {
+            continue;
+        };
         if bytes.is_empty() {
             continue;
         }

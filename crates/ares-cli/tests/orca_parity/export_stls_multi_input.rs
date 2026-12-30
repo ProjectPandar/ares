@@ -1,7 +1,7 @@
+use crate::runner::native_command::Command;
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use super::export_stl::{
@@ -322,9 +322,9 @@ fn compare(
             .args(args)
             .args(inputs);
         let (status, stderr) = if side == "native" {
-            run_inputs(&mut command, &dir, side, inputs, &temp)
+            run_inputs(command.as_std_mut(), &dir, side, inputs, &temp)
         } else {
-            run_process(&mut command, &dir)
+            run_process(command.as_std_mut(), &dir)
         };
         fs::write(dir.with_extension("exit"), format!("{status:?}\n")).unwrap();
         assert_eq!(
@@ -337,9 +337,7 @@ fn compare(
         (dir, files, stderr)
     };
     let mut orca = Command::new(runner.bin());
-    orca.env("TMP", &temp)
-        .env("TEMP", &temp)
-        .arg("--logfile")
+    orca.arg("--logfile")
         .arg(root.join(format!("{case}-native.log")));
     let (native, expected_files, expected_stderr) = run("native", orca);
     assert_eq!(expected_stderr, stderr, "Native stderr");

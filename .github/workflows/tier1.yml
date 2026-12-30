@@ -84,6 +84,11 @@ jobs:
           key: ares-wasm-pkg-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'crates/ares-core/**', 'crates/ares-vgcode/**', 'crates/ares-wasm/**', 'crates/ares-plugin-host/**', 'vendor/**', 'web/packages/ares-wasm-js/scripts/build-wasm.mjs') }}
       - name: Run merged fast checks with strict latency budgets
         run: ARES_PROFILE_TEST_ARTIFACTS="$RUNNER_TEMP/profile-tests" bash scripts/ci/run-fast-checks.sh
+      - name: Refuse a pull request that the merge queue cannot rebase
+        if: "!cancelled() && github.event_name == 'pull_request' && github.event.pull_request.commits > 100"
+        run: |
+          echo "::error::${{ github.event.pull_request.commits }} commits: GitHub rebases at most 100, and the merge queue reports more as a merge conflict. Combine commits."
+          exit 1
   rust-wasm-check:
     needs: [merge-scope, generated-fixtures]
     if: "!cancelled() && (github.event_name != 'merge_group' || (needs.merge-scope.result == 'success' && needs.merge-scope.outputs.reuse_pr_checks != 'true'))"
@@ -258,10 +263,10 @@ jobs:
         with:
           shared-key: "rust-nonparity"
       - uses: ./.github/actions/restore-generated-fixtures
-      - name: Build and archive orca_parity test binary
+      - name: Build and archive the test binaries that run OrcaSlicer
         run: |
           mkdir -p "$RUNNER_TEMP/parity-archive"
-          cargo nextest archive -p ares-cli --test orca_parity --archive-file "$RUNNER_TEMP/parity-archive/orca-parity.tar.zst"
+          cargo nextest archive -p ares-cli --test orca_parity --test damaged_projects --archive-file "$RUNNER_TEMP/parity-archive/orca-parity.tar.zst"
           cp target/debug/ares "$RUNNER_TEMP/parity-archive/ares"
           bash scripts/ci/verify-parity-shards.sh "$RUNNER_TEMP/parity-archive/orca-parity.tar.zst" parity-official 8
           bash scripts/ci/verify-parity-shards.sh "$RUNNER_TEMP/parity-archive/orca-parity.tar.zst" parity-seeded 8

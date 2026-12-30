@@ -13,7 +13,10 @@
 
 use super::super::{MotionOptions, helpers::absolute};
 use super::scarf;
-use crate::options::{Nullable, ProjectSettings};
+use crate::options::{
+    Nullable, ProjectSettings,
+    vector_at::{fop_at, fop_value_at},
+};
 use crate::{FloatOrPercent, Percent, RegionOptions};
 
 /// Region `config()` apply — `full` carries the print-level
@@ -80,17 +83,19 @@ pub(in crate::project_slice::gcode_emit) fn apply(
         || default.outer_wall_speed.get_at(slot),
         |value| value.outer_wall_speed.get_at(slot),
     );
-    options.small_perimeter_speed = region
-        .map_or(&default.small_perimeter_speed, |value| {
+    options.small_perimeter_speed = fop_value_at(
+        region.map_or(&default.small_perimeter_speed, |value| {
             &value.small_perimeter_speed
-        })
-        .value_at(slot)
-        .map(|speed| match speed {
-            FloatOrPercent::Float(0.0) | FloatOrPercent::Percent(Percent(0.0)) => {
-                options.outer_wall_speed * 0.5
-            }
-            _ => absolute(speed, options.outer_wall_speed),
-        });
+        }),
+        slot,
+        "small_perimeter_speed",
+    )
+    .map(|speed| match speed {
+        FloatOrPercent::Float(0.0) | FloatOrPercent::Percent(Percent(0.0)) => {
+            options.outer_wall_speed * 0.5
+        }
+        _ => absolute(speed, options.outer_wall_speed),
+    });
     options.small_perimeter_threshold = region
         .map_or(default.small_perimeter_threshold.get_at(slot), |value| {
             value.small_perimeter_threshold.get_at(slot)
@@ -143,26 +148,34 @@ pub(in crate::project_slice::gcode_emit) fn apply(
         |value| value.slowdown_for_curled_perimeters.get_at(slot),
     );
     options.overhang_speed_bands = [
-        Some(
-            region.map_or(default.overhang_1_4_speed.get_at(slot), |value| {
-                value.overhang_1_4_speed.get_at(slot)
+        Some(fop_at(
+            region.map_or(&default.overhang_1_4_speed, |value| {
+                &value.overhang_1_4_speed
             }),
-        ),
-        Some(
-            region.map_or(default.overhang_2_4_speed.get_at(slot), |value| {
-                value.overhang_2_4_speed.get_at(slot)
+            slot,
+            "overhang_1_4_speed",
+        )),
+        Some(fop_at(
+            region.map_or(&default.overhang_2_4_speed, |value| {
+                &value.overhang_2_4_speed
             }),
-        ),
-        Some(
-            region.map_or(default.overhang_3_4_speed.get_at(slot), |value| {
-                value.overhang_3_4_speed.get_at(slot)
+            slot,
+            "overhang_2_4_speed",
+        )),
+        Some(fop_at(
+            region.map_or(&default.overhang_3_4_speed, |value| {
+                &value.overhang_3_4_speed
             }),
-        ),
-        Some(
-            region.map_or(default.overhang_4_4_speed.get_at(slot), |value| {
-                value.overhang_4_4_speed.get_at(slot)
+            slot,
+            "overhang_3_4_speed",
+        )),
+        Some(fop_at(
+            region.map_or(&default.overhang_4_4_speed, |value| {
+                &value.overhang_4_4_speed
             }),
-        ),
+            slot,
+            "overhang_4_4_speed",
+        )),
     ];
     options.bottom_surface_pattern_hilbert = super::fields::hilbert::is_hilbert(
         region.map_or(default.bottom_surface_pattern, |value| {

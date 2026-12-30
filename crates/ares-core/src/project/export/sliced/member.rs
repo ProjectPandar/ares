@@ -4,7 +4,7 @@ use super::super::{
 };
 use super::plate_maps::plate_maps;
 use super::{PackageOptions, write_sliced_3mf_package};
-use crate::{PresetCatalogHandle, ProcessedGCode, SliceError};
+use crate::{PresetCatalogHandle, ProcessedGCode, SliceError, WindowSliceSnapshot};
 
 pub(super) fn apply_archive_transforms(
     model: &mut crate::project::export::SavedModel,
@@ -83,6 +83,48 @@ pub(in crate::project::export) fn sliced_member(
     (archive.project_settings, sliced)
 }
 
+pub(in crate::project::export) fn sliced_member_snapshot(
+    snapshot: &WindowSliceSnapshot,
+    (plate, first_print_object_id): (u32, u32),
+    plate_setting: Option<&EffectivePlate>,
+    gcode: Vec<u8>,
+) -> SlicedMembers {
+    let archive = &snapshot.archive;
+    let plate_maps = plate_maps(false, DEFAULT_SLICED_FILAMENT_MAP, archive, plate_setting);
+    SlicedMembers {
+        plate,
+        object_ids: archive
+            .plate_instances
+            .iter()
+            .map(|instance| {
+                (
+                    instance.model_index,
+                    instance.instance_index,
+                    instance.identify_id,
+                )
+            })
+            .collect(),
+        plate_json: xml::plate_json(archive, first_print_object_id, plate_setting),
+        slice_info: xml::slice_info_snapshot(
+            archive,
+            snapshot,
+            plate,
+            plate_maps.0.as_deref(),
+            None,
+        )
+        .into_bytes(),
+        plate_maps,
+        filament_map: archive
+            .sequence_map
+            .clone()
+            .unwrap_or_else(|| archive.resolved_filament_map.clone()),
+        filament_sequence: archive.filament_sequence.clone(),
+        enable_filament_dynamic_map: archive.enable_filament_dynamic_map,
+        gcode,
+        statistics: archive.statistics.clone(),
+    }
+}
+
 pub fn export_sliced_3mf(
     input: &[u8],
     filename: &str,
@@ -131,6 +173,7 @@ pub fn export_sliced_3mf(
             Some(archive.project_settings.as_slice()),
         )
     });
+    let mesh_resources = super::super::MeshResources::for_clones(&model.objects);
     write_sliced_3mf_package(
         model,
         processed,
@@ -140,7 +183,7 @@ pub fn export_sliced_3mf(
             full_saved_cli_slice: false,
             preserve_saved_plate_metadata: false,
             catalog,
-            mesh_resources: None,
+            mesh_resources,
             image_changes: Default::default(),
             stored_members: Vec::new(),
             model_metadata: model_metadata.to_vec(),

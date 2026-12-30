@@ -1,5 +1,5 @@
-use super::{OrcaRunner, profile_entry, repo_root, stages};
-use std::{fs, path::Path};
+use super::{OrcaRunner, application::cli_command, profile_entry, repo_root};
+use std::fs;
 
 #[test]
 fn direct_stl_above_bed_matches_native() {
@@ -55,22 +55,22 @@ fn compare(bottom_z: f32) {
         .unwrap();
     assert!(layers(&native) == "50", "Native must retain the full cube");
     let output = runner.work.join("cli.gcode");
-    stages::run_live(
-        Path::new(env!("CARGO_BIN_EXE_ares")),
-        [
-            "slice".into(),
-            "--load-settings".into(),
-            format!("{};{}", machine.display(), process.display()),
-            "--load-filaments".into(),
-            filament.display().to_string(),
-            "-o".into(),
-            output.display().to_string(),
-            input.display().to_string(),
-        ],
-        stages::Stage::Application,
-        &runner.work,
-    )
-    .unwrap_or_else(|error| panic!("Z={bottom_z}: {error}"));
+    let result = cli_command()
+        .current_dir(&runner.work)
+        .args(["slice", "--load-settings"])
+        .arg(format!("{};{}", machine.display(), process.display()))
+        .arg("--load-filaments")
+        .arg(&filament)
+        .arg("-o")
+        .arg(&output)
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "Z={bottom_z}: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
     let cli = fs::read(output).unwrap();
     let difference = crate::golden::compare_ordered_bytes_generator_only(&native, &cli);
     assert!(

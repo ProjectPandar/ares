@@ -123,12 +123,17 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
                     in_head_wrap_detect_zone,
                 ),
                 Some(&template_rng),
-                (sliced_layer_count, writer_temperatures, non_support),
+                (sliced_layer_count, writer_temperatures, non_support, false),
             )
         })
         .transpose()?;
     let initial_nozzle_id = initial_filaments.initial_nozzle_id();
     let initial_hotend = initial_filaments.initial_hotend();
+    let nozzle_group_result_failed = schedule
+        .tool_ordering
+        .saved_diagnostics
+        .iter()
+        .any(|event| matches!(event, crate::SavedProjectDiagnostic::NozzleGroupBuildFailed));
     let mut state = motion::EmitState {
         belt: motion::BeltWriter::new(
             &traversal.resolved.views.full.printer.remaining,
@@ -184,6 +189,7 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         auto_lift: motion::auto_lift::AutoLift::prepare(traversal, cancel)?,
         extruders,
         layered_group,
+        nozzle_group_result_failed,
         installed_layer_heads: None,
         variant_placeholders,
         current_nozzle_id: initial_nozzle_id,

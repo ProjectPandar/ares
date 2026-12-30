@@ -90,11 +90,32 @@ impl DiagnosticLog {
 
 /// Writes tree-support warnings to stdout in native emission order.
 pub(crate) fn tree_support_diagnostic(event: ares_core::TreeSupportDiagnostic) {
-    use ares_core::TreeSupportDiagnostic::{NotPrecalculatedPlaceableAreas, PotentiallyLostBranch};
+    use ares_core::TreeSupportDiagnostic::{
+        NotPrecalculatedAvoidance, NotPrecalculatedCollision, NotPrecalculatedHolefreeCollision,
+        NotPrecalculatedPlaceableAreas, NotPrecalculatedWallRestriction, PotentiallyLostBranch,
+    };
     match event {
         NotPrecalculatedPlaceableAreas { radius, layer } => println!(
             "Error: Not precalculated Placeable areas requested, radius {radius}, layer {layer}, critical: 0"
         ),
+        NotPrecalculatedCollision => {
+            println!("Error: Not precalculated Collision requested., critical: 0")
+        }
+        NotPrecalculatedHolefreeCollision => {
+            println!("Error: Not precalculated Holefree Collision requested., critical: 0")
+        }
+        NotPrecalculatedAvoidance { to_model: true } => {
+            println!("Error: Not precalculated Avoidance(to model) requested., critical: 0")
+        }
+        NotPrecalculatedAvoidance { to_model: false } => {
+            println!("Error: Not precalculated Avoidance(to buildplate) requested., critical: 0")
+        }
+        NotPrecalculatedWallRestriction { minimum_xy: true } => println!(
+            "Error: Not precalculated Wall restriction of minimum xy distance requested )., critical: 0"
+        ),
+        NotPrecalculatedWallRestriction { minimum_xy: false } => {
+            println!("Error: Not precalculated Wall restriction requested )., critical: 0")
+        }
         PotentiallyLostBranch => println!("Error: Potentially lost branch!, critical: 1"),
     }
 }

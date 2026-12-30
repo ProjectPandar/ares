@@ -1,4 +1,5 @@
-use std::{fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{fs, path::Path};
 
 use super::direct_stl_slice::{inventory, normalized_report};
 use crate::{OrcaRunner, golden};
@@ -132,6 +133,16 @@ fn no_rack_bed_two_plates_auto_for_match_matches_native() {
 }
 
 #[test]
+fn nozzle_manual_whole_stream_keeps_stored_ams_counts() {
+    compare_whole_stream_with_flags(
+        MANUAL,
+        "1",
+        "Nozzle Manual",
+        &[HEAD, NOZZLE, VOLUME].concat(),
+    );
+}
+
+#[test]
 fn no_rack_bed_two_plates_auto_for_flush_whole_stream_matches_native() {
     compare_whole_stream(BED_TWO_PLATES_SKIP_POINTS_OFF, "2", "Auto For Flush");
 }
@@ -174,6 +185,10 @@ fn no_rack_bed_two_plates_manual_control_matches_native() {
 }
 
 fn compare_whole_stream(project: &[u8], plate: &str, mode: &str) {
+    compare_whole_stream_with_flags(project, plate, mode, &[]);
+}
+
+fn compare_whole_stream_with_flags(project: &[u8], plate: &str, mode: &str, flags: &[&str]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -194,6 +209,7 @@ fn compare_whole_stream(project: &[u8], plate: &str, mode: &str) {
         let output = Command::new(bin)
             .current_dir(&dir)
             .args(args)
+            .args(flags)
             .arg(root.join("input.3mf"))
             .output()
             .unwrap();

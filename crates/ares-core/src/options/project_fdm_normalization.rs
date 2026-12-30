@@ -94,6 +94,41 @@ fn global_extruder(raw: &ProjectSettingsRaw) -> Option<i32> {
         .filter(|extruder| *extruder != 0)
 }
 
+/// `prime_tower_is_printed` (`GCode/WipeTowerEstimate.cpp:40-62`) and the
+/// `normalize_fdm_2` prime-tower predicate (`PrintConfig.cpp:10478-10539`):
+/// one rule shared by the slicer normalization and the plate's placement check.
+pub(crate) struct PrimeTowerPrinted {
+    pub(crate) enable_prime_tower: bool,
+    pub(crate) timelapse_is_smooth: bool,
+    pub(crate) wrapping_detection_enabled: bool,
+    pub(crate) print_sequence_is_by_object: bool,
+    pub(crate) used_filaments: usize,
+    pub(crate) num_instances: usize,
+    pub(crate) has_mixed_filament: bool,
+}
+
+pub(crate) fn prime_tower_is_printed(input: PrimeTowerPrinted) -> bool {
+    let PrimeTowerPrinted {
+        enable_prime_tower,
+        timelapse_is_smooth,
+        wrapping_detection_enabled,
+        print_sequence_is_by_object,
+        used_filaments,
+        num_instances,
+        has_mixed_filament,
+    } = input;
+    if !enable_prime_tower {
+        return false;
+    }
+    if used_filaments == 0 {
+        return true;
+    }
+    !(!timelapse_is_smooth
+        && !wrapping_detection_enabled
+        && ((used_filaments == 1 && !has_mixed_filament)
+            || (print_sequence_is_by_object && num_instances > 1)))
+}
+
 pub(crate) fn normalize_fdm_2(
     settings: &mut ProjectSettings,
     num_objects: usize,

@@ -1,12 +1,12 @@
 //! CLI mixed-filament gates (`OrcaSlicer.cpp:4229-4240,6680-6721`): exact
 //! exit/stdout/stderr/result.json/output-dir parity with Native.
 
+use crate::runner::native_command::Command;
 use std::{
     collections::BTreeMap,
     fs,
     io::{Cursor, Read, Write},
     path::Path,
-    process::Command,
 };
 
 use serde_json::{Value, json};

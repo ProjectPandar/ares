@@ -9,6 +9,11 @@
     cursor: pointer;
     font-weight: 600;
   }
+  & .paint-notice {
+    margin: 8px 0;
+    color: var(--warning);
+    line-height: 1.35;
+  }
   & .paint-filaments,
   & .paint-tools,
   & .remap-filaments,
@@ -45,4 +50,29 @@
     display: flex;
     gap: 6px;
   }
+  & .paint-slider {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 4px 8px;
+    margin: 10px 0;
+  }
+  & .paint-slider > span:first-child {
+    grid-column: 1 / -1;
+  }
+}
+.fuzzy-warning {
+  margin: 10px 0;
+  color: var(--warning, #f0b429);
+}
+.fuzzy-warning p {
+  margin: 0 0 6px;
+}
+.fuzzy-warning .link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent, #2f88e9);
+  text-decoration: underline;
+  cursor: pointer;
 }

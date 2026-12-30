@@ -15,6 +15,8 @@ mod cad_import_slice;
 mod cli;
 #[path = "cli_export_settings.rs"]
 mod cli_export_settings;
+#[path = "cli_idex_placement.rs"]
+mod cli_idex_placement;
 #[path = "cli_legacy_channels.rs"]
 mod cli_legacy_channels;
 #[path = "cli_load_settings_progress.rs"]

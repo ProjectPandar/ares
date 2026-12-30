@@ -5,6 +5,7 @@ use super::super::{
     package::{EffectivePlate, SavedPlate},
     saved_presets::assign_geometric,
 };
+use super::object_ids::reloaded_plate_object_offset;
 use crate::{
     ConfigOverrides, gcode_processor::PlateInstance, project::CliPlatePlacement,
     project_slice::gcode_emit::instance_name,
@@ -17,6 +18,7 @@ pub(super) struct PlacedPlates {
     members: BTreeMap<u32, Vec<PlateInstance>>,
     object_ids: BTreeMap<u32, usize>,
     pub(super) arranged: bool,
+    pub(super) reload_offset: u32,
 }
 
 impl PlacedPlates {
@@ -123,5 +125,9 @@ pub(super) fn place_model(
         members,
         object_ids,
         arranged: project.cli_plate_placement == CliPlatePlacement::Arranged,
+        reload_offset: project.cli_arrange_retry_ids
+            + reloaded_plate_object_offset(
+                project.cli_arranged_plate_reloads * project.plates().len() as u32,
+            ),
     }
 }

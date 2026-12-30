@@ -30,7 +30,15 @@ impl Catalog {
         &self,
         selection: &ProfileSelection,
     ) -> Result<ComposedSelection, SliceError> {
-        self.compose_with_slots(selection, None, false, None)
+        self.compose_with_slots(selection, (None, false), None, &[])
+    }
+
+    pub(in crate::profiles) fn compose_with_edits(
+        &self,
+        selection: &ProfileSelection,
+        edits: &[crate::PresetEdit],
+    ) -> Result<ComposedSelection, SliceError> {
+        self.compose_with_slots(selection, (None, false), None, edits)
     }
 
     pub(in crate::profiles) fn compose_cli_stl(
@@ -41,21 +49,27 @@ impl Catalog {
     ) -> Result<ComposedSelection, SliceError> {
         self.compose_with_slots(
             selection,
-            sparse_slots,
-            sparse_slots.is_none(),
+            (sparse_slots, sparse_slots.is_none()),
             flattened_pair.then(CliPresetOverlay::default),
+            &[],
         )
     }
 
     fn compose_with_slots(
         &self,
         selection: &ProfileSelection,
-        sparse_slots: Option<(usize, &[usize])>,
-        dense_cli_stl: bool,
+        (sparse_slots, dense_cli_stl): (Option<(usize, &[usize])>, bool),
         mut cli_overlay: Option<CliPresetOverlay>,
+        edits: &[crate::PresetEdit],
     ) -> Result<ComposedSelection, SliceError> {
         let mut raw = ProjectSettingsRaw::default();
         let mut runtime = ProjectRuntimeOptionsBuilder::default();
+        let edit_of = |kind: ProfileKind, name: &str| {
+            edits
+                .iter()
+                .find(|edit| edit.kind == kind && edit.name == name)
+                .map(|edit| &edit.overrides)
+        };
         // OrcaSlicer.cpp:2849-2867,2993-3011 applies machine, then process.
         let machine = match selection.machine() {
             Some(name) => {
@@ -63,7 +77,7 @@ impl Catalog {
                     ProfileKind::Machine,
                     name,
                     (&mut raw, &mut runtime),
-                    cli_overlay.as_mut(),
+                    (cli_overlay.as_mut(), edit_of(ProfileKind::Machine, name)),
                 )?;
                 // `load_default_gcodes_to_config(load_machine_config,
                 // TYPE_PRINTER)` (`OrcaSlicer.cpp:2850,548-586`): every
@@ -85,7 +99,7 @@ impl Catalog {
                 ProfileKind::Process,
                 name,
                 (&mut raw, &mut runtime),
-                cli_overlay.as_mut(),
+                (cli_overlay.as_mut(), edit_of(ProfileKind::Process, name)),
             )?,
             None => MergedProfileParts::from_profile(unselected_profile(UnselectedKind::Process)),
         };
@@ -107,7 +121,7 @@ impl Catalog {
                     ProfileKind::Filament,
                     name,
                     (&mut filament_raw, &mut runtime),
-                    None,
+                    (None, edit_of(ProfileKind::Filament, name)),
                 )?;
                 let MergedProfile::Filament { options, .. } = &mut merged.profile else {
                     unreachable!("filament merge changed profile kind")
@@ -136,14 +150,18 @@ impl Catalog {
         super::cli_metadata::filament_conditions(&mut raw, &filaments, sparse_slots);
         // File-slot lookup keys are not exported preset names.
         let source_selection = if self.direct_imports && !selection.filaments().is_empty() {
-            Cow::Owned(ProfileSelection::new_partial(
+            Cow::Owned(ProfileSelection::from_catalog_names(
                 selection.process().map(str::to_owned),
                 selection.machine().map(str::to_owned),
-                selection.filaments().iter().map(|key| {
-                    let position = self.selectable[&(ProfileKind::Filament, key.clone())];
-                    self.document(position).name.clone()
-                }),
-            )?)
+                selection
+                    .filaments()
+                    .iter()
+                    .map(|key| {
+                        let position = self.selectable[&(ProfileKind::Filament, key.clone())];
+                        self.document(position).name.clone()
+                    })
+                    .collect(),
+            ))
         } else {
             Cow::Borrowed(selection)
         };
@@ -200,7 +218,10 @@ impl Catalog {
         kind: ProfileKind,
         name: &str,
         (raw, runtime): (&mut ProjectSettingsRaw, &mut ProjectRuntimeOptionsBuilder),
-        mut cli_overlay: Option<&mut CliPresetOverlay>,
+        (mut cli_overlay, edit): (
+            Option<&mut CliPresetOverlay>,
+            Option<&crate::ConfigOverrides>,
+        ),
     ) -> Result<MergedProfileParts, SliceError> {
         let position = *self
             .selectable
@@ -214,7 +235,7 @@ impl Catalog {
                 .inherits
                 .as_deref()
                 .is_some_and(|parent| !parent.is_empty());
-        let layers: Vec<Cow<'_, super::ProfileDocument>> = if self.records[position].direct {
+        let mut layers: Vec<Cow<'_, super::ProfileDocument>> = if self.records[position].direct {
             vec![Cow::Borrowed(self.document(position))]
         } else if user_inherited {
             let mut resolved = self.document(position).clone();
@@ -229,6 +250,20 @@ impl Catalog {
         } else {
             self.resolved_layers(position)?
         };
+        if let Some(overrides) = edit {
+            let document = layers
+                .last_mut()
+                .expect("a resolved profile has at least its own layer")
+                .to_mut();
+            for (key, value) in overrides.raw_entries() {
+                document.fields.insert(key.clone(), value.clone());
+            }
+            document.inherits = None;
+            document.includes.clear();
+            document.legacy_normalized = true;
+            document.preserve_default_thumbnails = false;
+            document.source_label.clear();
+        }
         // Preset.cpp:1925–1944 / PresetBundle.cpp:7827–7839 carry collection defaults
         // through resolved user and vendor presets.
         let completed_vendor = matches!(self.records[position].scope, super::Scope::Vendor(_))

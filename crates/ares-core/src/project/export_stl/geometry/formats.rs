@@ -12,11 +12,11 @@ pub(super) fn load_obj(input: &[u8], filename: &str) -> Result<Vec<Mesh>, SliceE
 }
 
 pub(super) fn load_amf(input: &[u8], filename: &str) -> Result<Vec<Mesh>, SliceError> {
-    let objects = crate::project::amf::read(input, filename)
-        .map_err(|error| {
-            SliceError::model_read(SliceError::InvalidInput(error.stderr_message().to_owned()))
-        })?
-        .objects;
+    let loaded = crate::project::amf::read(input, filename).map_err(|error| {
+        SliceError::model_read(SliceError::InvalidInput(error.stderr_message().to_owned()))
+    })?;
+    let use_inches = loaded.use_inches;
+    let objects = loaded.objects;
     Ok(objects
         .iter()
         .map(|object| {
@@ -29,8 +29,12 @@ pub(super) fn load_amf(input: &[u8], filename: &str) -> Result<Vec<Mesh>, SliceE
             if instances.is_empty() {
                 instances.push(Transform3d::IDENTITY);
             }
-            ground(&volumes, &mut instances);
-            build_mesh(object.name(), &volumes, instances)
+            if !use_inches {
+                ground(&volumes, &mut instances);
+            }
+            let mut mesh = build_mesh(object.name(), &volumes, instances);
+            mesh.bbl_family = use_inches;
+            mesh
         })
         .collect())
 }

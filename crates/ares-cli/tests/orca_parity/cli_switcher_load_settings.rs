@@ -1,10 +1,10 @@
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
 use std::{
     fs,
     io::{Cursor, Read, Write},
     path::Path,
-    process::Command,
 };
 
 use serde_json::{Value, json};
@@ -131,7 +131,6 @@ fn run_slice_export(bin: &Path, work: &Path, project: &[u8], args: &[&str]) -> V
     let appdir = crate::orca_job_appdir::job_appdir(work.join("app"));
     let result = Command::new(bin)
         .current_dir(work)
-        .env("TMPDIR", work.join("tmp"))
         .env("ORCA_250_JOB_APPDIR", &appdir)
         .env("ORCA_JOB_APPDIR", &appdir)
         .args(["--debug", "0"])

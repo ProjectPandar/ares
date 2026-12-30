@@ -1,6 +1,7 @@
 import type { CadImportOptions, PlaterSession } from "@ares-slicer/wasm";
 import { loadArrangeSettings } from "./arrange";
-import { beginSessionImport, handOffPreviousSession } from "./importSession";
+import { beginSessionImport, handOffPreviousSession, openStepImport } from "./importSession";
+import { currentPreferences } from "./preferenceActions";
 import { saveConfig, storedConfig } from "./persistence";
 import { filamentPicksCommitted, installVendors, sessionRestored, updateCompatible } from "./presets";
 import { updatePrinterPanel } from "./printer";
@@ -45,6 +46,26 @@ export function saveStepImportDefaults(options: CadImportOptions) {
   });
 }
 
+/** Opens a STEP file: its parameters dialog when enabled, else the saved defaults directly (`Plater.cpp:9837`). */
+export function openStepFile(file: File) {
+  if (currentPreferences().enableStepMeshSetting) {
+    void file.arrayBuffer().then(
+      (buffer) => {
+        const bytes = new Uint8Array(buffer);
+        void openStepImport(file).then((options) => {
+          if (options) void importStepFile({ name: file.name, bytes }, options);
+        });
+      },
+      (error: Error) => useApp.setState({ loadError: error.message }),
+    );
+    return;
+  }
+  void file.arrayBuffer().then(
+    (buffer) => importStepFile({ name: file.name, bytes: new Uint8Array(buffer) }, savedStepImportOptions()),
+    (error: Error) => useApp.setState({ loadError: error.message }),
+  );
+}
+
 /** Replace the loaded project only after the STEP model loads into a plater session with `options`. */
 export async function importStepFile(file: { name: string; bytes: Uint8Array }, options: CadImportOptions) {
   const isCurrent = beginSessionImport();
@@ -65,12 +86,15 @@ export async function importStepFile(file: { name: string; bytes: Uint8Array }, 
     useApp.setState({
       file: { kind: "step", name: file.name, bytes: file.bytes, options },
       scene: { ...scene, format: "step", settings: null },
+      sessionSettings: scene.settings ?? null,
       plater,
       currentPlate: 0,
       arrange: null,
       arrangeError: undefined,
+      plateTicksError: undefined,
       plateSlices: {},
       plateErrors: {},
+      allPlatesStats: false,
       typedSettings: null,
       selectedObject: null,
       selectedInstance: null,

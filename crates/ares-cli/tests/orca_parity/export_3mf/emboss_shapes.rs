@@ -1,7 +1,7 @@
+use crate::runner::native_command::Command;
 use std::fs;
 use std::io::{Cursor, Read, Write};
 use std::path::Path;
-use std::process::Command;
 
 use ares_core::{ConfigOverrides, PlaterSession};
 use zip::write::SimpleFileOptions;
@@ -171,7 +171,7 @@ fn scene_saved_emboss_text_shapes_round_trip_like_native() {
 
         let web = ares_wasm::PlaterSession::from_bytes(input.clone(), "input.3mf".into())
             .unwrap()
-            .save_project(None)
+            .save_project(None, None, None)
             .unwrap();
         fs::write(dir.join("web.3mf"), &web).unwrap();
         compare_archive_members(

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { build, preview, type PreviewServer } from "vite";
-import { normalize } from "./orcaGcode";
+import { normalize, probeGcode } from "./orcaGcode";
 import { test } from "./failureDiagnostics";
 import { type PublicScene } from "./planarCutOracle";
 import { alignFrontProbeForLane, expectAlignFrontScene, runAlignFrontProbe } from "./platerAlignFrontOracle";
@@ -58,7 +58,7 @@ async function expectLane(page: Page, info: TestInfo, lane: Lane) {
   expectAlignFrontScene(after, receipt.after_action);
 
   const actual = await call<string>(page, "slice", 1);
-  const expected = readFileSync(gcode, "utf8");
+  const expected = probeGcode(gcode);
   expect(normalize(actual, "Ares"), `${lane} centered whole G-code`).toBe(normalize(expected, "OrcaSlicer"));
 }
 

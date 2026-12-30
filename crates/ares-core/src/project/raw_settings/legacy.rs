@@ -157,6 +157,10 @@ impl ProjectSettingsRaw {
             {
                 derived.push(assignment);
             }
+            if self.2 == Some(key.as_str()) && key == "different_settings_to_system" {
+                normalized.insert(key, value);
+                continue;
+            }
             let normalized_entry = match value {
                 value if !normalize_bookkeeping && key == "different_settings_to_system" => {
                     Some((key, value))

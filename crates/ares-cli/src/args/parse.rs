@@ -3,7 +3,7 @@ use std::ffi::OsString;
 
 use super::{
     ActionOrder, Cli, Commands, parse_errors, preset_lists, print_options, saved_transform,
-    support, words,
+    strings, support, words,
 };
 
 pub(crate) fn parse() -> Cli {
@@ -35,18 +35,8 @@ pub(crate) fn parse() -> Cli {
     cli.direct.export_stl = given("export_stl");
     cli.direct.assemble = given("assemble");
     cli.direct.convert_unit = given("convert_unit");
-    for values in [
-        &mut cli.direct.load_settings,
-        &mut cli.direct.load_filaments,
-    ]
-    .into_iter()
-    .flatten()
-    {
-        *values = values
-            .iter()
-            .flat_map(|value| crate::split_native_list(value))
-            .collect();
-    }
+    strings::decode_list_operands(&mut cli.direct.load_settings, "load-settings");
+    strings::decode_list_operands(&mut cli.direct.load_filaments, "load-filaments");
     cli.direct.actions = actions;
     for list in [
         &mut cli.direct.load_settings,

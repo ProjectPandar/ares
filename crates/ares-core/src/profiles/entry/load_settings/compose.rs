@@ -20,7 +20,11 @@ pub(crate) fn compose_project_for_model_with_preparation<T>(
     // profile project applies them to the merged model.
     let has_presets = !request.settings.is_empty() || !request.filaments.is_empty();
     with_load_settings_source(
-        (crate::project_slice::ProjectInput::Model(model), &[], None),
+        (
+            crate::project_slice::ProjectInput::Model(model, 1),
+            &[],
+            None,
+        ),
         request,
         None,
         false,
@@ -42,6 +46,7 @@ pub(crate) fn compose_project_for_model_with_preparation<T>(
 pub(crate) fn compose_saved_project_with_preparation<T>(
     model: &crate::Project,
     request: LoadSettingsSliceRequest<'_>,
+    refresh: Option<crate::profiles::ProjectPresetRefresh<'_>>,
     body: impl FnOnce(crate::Project, PreparationContext) -> Result<T, SliceError>,
 ) -> Result<T, SliceError> {
     let has_presets = !request.settings.is_empty() || !request.filaments.is_empty();
@@ -52,7 +57,7 @@ pub(crate) fn compose_saved_project_with_preparation<T>(
             Some(&model.documents().project_settings_raw),
         ),
         request,
-        None,
+        refresh,
         false,
         |source| {
             let (project, preparation) = if has_presets {
@@ -73,10 +78,11 @@ pub(crate) fn compose_export_project_with_preparation<T>(
     saved_first: bool,
     model: &crate::Project,
     request: LoadSettingsSliceRequest<'_>,
+    refresh: Option<crate::profiles::ProjectPresetRefresh<'_>>,
     body: impl FnOnce(crate::Project, PreparationContext) -> Result<T, SliceError>,
 ) -> Result<T, SliceError> {
     if saved_first {
-        compose_saved_project_with_preparation(model, request, body)
+        compose_saved_project_with_preparation(model, request, refresh, body)
     } else {
         compose_project_for_model_with_preparation(model, request, body)
     }
@@ -98,7 +104,7 @@ pub(super) fn export_cli_stl_settings_project(
         ((source.orient, false), (arrange.0, arrange.1, false, None)),
     )?;
     let project = if profile.placement == crate::profiles::Placement::Arrange
-        && matches!(source.input, crate::project_slice::ProjectInput::Model(_))
+        && matches!(source.input, crate::project_slice::ProjectInput::Model(..))
     {
         crate::plater::arrange_cli_stl_with_options(
             project,

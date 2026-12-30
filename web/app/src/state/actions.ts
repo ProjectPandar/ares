@@ -1,19 +1,28 @@
 import { SliceFailureError } from "@ares-slicer/wasm";
-import type { OptionValue, PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
+import type { PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
 import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
-import { saveConfig } from "./persistence";
+import { importModelFile } from "./modelImport";
+import { isThreeMfFile } from "./modelFiles";
+import { projectStem } from "./fileNames";
+import { resetLayerRangeState, selectObjectState } from "./layerRanges";
+import { setSelectionMode } from "./selectionMode";
+import { currentPreferences } from "./preferenceActions";
+import { storedConfig } from "./persistence";
+import { setOverride } from "./overrideEdits";
 import { presetCatalog } from "./presetCatalog";
+import { addRecentProject, recentError } from "./recentFiles";
+import { markProjectClean } from "./projectDirty";
 import {
   filamentPicksCommitted,
   installVendors,
   presetSliceBlocker,
+  printerBaseName,
   selectPrinter,
   sessionRestored,
   updateCompatible,
 } from "./presets";
-import { mayReplaceProcess, setProcessOverride } from "./processDraft";
-import { overrideTokens, sliceWithPresets } from "./presetSlice";
+import { overrideTokens, presetEdits, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
 import {
@@ -21,7 +30,6 @@ import {
   cancelSessionImports,
   handOffPreviousSession,
   invalidValuesWarning,
-  openStepImport,
   substitutionsWarning,
 } from "./importSession";
 import { seedNozzleCount } from "./nozzleCount";
@@ -29,8 +37,12 @@ import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
 import { recoverSession } from "./engineRecovery";
 import { decodeSettings } from "./typedSettings";
+import { allPlatesState } from "./allPlatesState";
 import { setSliceResult } from "./gcodeExport";
-import { invalidatedSlices, type SlicedPlate, type Theme, useApp, type ViewMode } from "./store";
+import { liveValidationFromSlice, liveValidationHasError } from "./liveValidation";
+import { type SlicedPlate, useApp } from "./store";
+import { firstString, stringList } from "../sidebar/options";
+export { setMode, setTheme, showFieldError } from "./appearance";
 
 const configDefs = slicer.printConfigDef().then(({ options }) => {
   const defs = new Map(options.map((def) => [def.key, def]));
@@ -38,11 +50,15 @@ const configDefs = slicer.printConfigDef().then(({ options }) => {
   useApp.setState({ configDefs: defs });
   return defs;
 });
+const optionScopes = slicer.optionScopes().then((scopes) => {
+  useApp.setState({ optionScopes: scopes });
+  return scopes;
+});
 // GUI_App::on_init_inner shows the main frame only after load_presets selected the stored presets
 // (GUI_App.cpp:3713): the app reads ready, which opens files to the user, after the startup selection.
 // presets.ts evaluates after this module (it imports printer.ts, which imports this one), so the
 // restore promise is read once the definitions arrive.
-configDefs
+Promise.all([configDefs, optionScopes])
   .then(() => sessionRestored)
   .then(
     () => {
@@ -52,55 +68,22 @@ configDefs
     (error: Error) => useApp.setState({ engine: "error", engineError: error.message }),
   );
 
-export function setTheme(theme: Theme) {
-  saveConfig({ theme });
-  useApp.setState({ theme });
-}
+const OPEN_AS_PROJECT = 30;
 
-export function setMode(mode: ViewMode) {
-  saveConfig({ mode });
-  useApp.setState({ mode });
-}
-
-export function showFieldError(fieldError: { key: string; message: string } | null) {
-  useApp.setState({ fieldError });
-}
-
-let stlImports = 0;
-
-function dispatchModelFiles(files: File[]) {
-  if (files.length === 1) {
-    if (/\.(step|stp)$/i.test(files[0].name)) {
-      useApp.setState({ loadingFile: false });
-      void openStepImport(files[0]);
-    } else if (/\.3mf$/i.test(files[0].name) && useApp.getState().scene?.objects.length)
-      useApp.setState({ loadingFile: false, pendingImportFile: files[0] });
-    else void importFile(files[0]);
-  } else if (files.every((file) => /\.stl$/i.test(file.name)))
-    useApp.setState({ loadingFile: false, stlImport: { id: ++stlImports, files }, loadError: undefined });
-  else useApp.setState({ loadingFile: false, loadError: "multiple inputs must all be STL files" });
-}
-
-/** Shared picker/drop entry (`Plater::add_model`, Plater.cpp:16670–16692), with lazy OpenSCAD transpile. */
-export function importPathFiles(items: readonly { path: string; file: File }[]) {
-  if (!items.length) return;
-  if (!items.some(({ path }) => /\.(scad|zip)$/i.test(path))) return dispatchModelFiles(items.map((i) => i.file));
-  useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
-  void import("./scadImport")
-    .then(({ resolveScadProjectInputs }) => resolveScadProjectInputs(items))
-    .then(dispatchModelFiles, (error: Error) => useApp.setState({ loadingFile: false, loadError: error.message }));
-}
-
-export const importFiles = (files: File[]) =>
-  importPathFiles(files.map((file) => ({ path: file.webkitRelativePath || file.name, file })));
-
-export async function importFile(file: File, strategy = 30) {
-  if (!/\.(3mf|stl|step|stp)$/i.test(file.name)) {
-    useApp.setState({ loadError: `${file.name} is not a 3MF, STL, or STEP file` });
+/** Loads a 3MF with the chosen strategy (project or geometry) without reading Load behavior again. */
+export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
+  if (!isThreeMfFile(file.name)) {
+    await importModelFile(file);
     return;
   }
   const isCurrent = beginSessionImport();
-  useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
+  useApp.setState({
+    loadingFile: true,
+    loadError: undefined,
+    loadWarning: undefined,
+    saveError: undefined,
+    exportError: undefined,
+  });
   let pending: PlaterSession | null = null;
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -118,7 +101,7 @@ export async function importFile(file: File, strategy = 30) {
       return;
     }
     if (plater) await installVendors(plater);
-    const scene = plater ? await plater.scene() : await slicer.loadScene(bytes);
+    const scene = plater ? await plater.scene() : await slicer.loadScene(bytes, file.name);
     const loadWarning =
       [substitutionsWarning(scene.substitutedSettings), plater && invalidValuesWarning(await plater.invalidValues())]
         .filter(Boolean)
@@ -127,7 +110,11 @@ export async function importFile(file: File, strategy = 30) {
     const arrange = plater ? await readArrangeSettings(plater) : null;
     // A 3MF's config replaces the current presets (Plater.cpp:9514-9515, :9623).
     const projectPresets = imported?.info.effective_strategy === "project";
-    if (!isCurrent() || (projectPresets && !(await mayReplaceProcess(undefined))) || !isCurrent()) {
+    const replacedPrinter = projectPresets ? useApp.getState().presetSelection : null;
+    const previousPrinterBase = replacedPrinter
+      ? (replacedPrinter.printerBase ?? (await printerBaseName(replacedPrinter.printer)))
+      : "";
+    if (!isCurrent()) {
       void plater?.free();
       pending = null;
       return;
@@ -146,29 +133,38 @@ export async function importFile(file: File, strategy = 30) {
         : selection && replacesProject && !geometry
           ? { ...selection, filamentProject: undefined }
           : selection,
-      ...(projectPresets ? { compatible: null, printerPanel: null, processDraft: {} } : {}),
+      ...(projectPresets
+        ? { compatible: null, printerPanel: null, processDraft: {}, printerDraft: {}, filamentDrafts: {} }
+        : {}),
       file: { kind: "single", name: file.name, bytes },
       scene,
+      sessionSettings: scene.settings ?? null,
       plater,
       currentPlate: 0,
       arrange,
       importMessage: imported ? importMessage(imported.info) : undefined,
       arrangeError: undefined,
+      plateTicksError: undefined,
       orienting: false,
       orientError: undefined,
       plateSlices: {},
       plateErrors: {},
+      allPlatesStats: false,
       typedSettings,
       selectedObject: null,
       selectedInstance: null,
       filamentSelection: [],
+      ...resetLayerRangeState,
       optionJump: null,
       overrides: geometry ? useApp.getState().overrides : {},
       slice: { status: "idle" },
       loadWarning,
       wipeTowerNotices: [],
+      fixModelNotices: [],
+      objectInfoLoad: scene?.objects[0]?.id ?? null,
     });
     pending = null;
+    if (strategy === 30) void addRecentProject(file.name, bytes).catch(recentError);
     // Any other file keeps the edited printer's nozzle stats.
     await handOffPreviousSession(plater, previous, Boolean(selection && !projectPresets));
     if (!isCurrent()) return;
@@ -180,12 +176,18 @@ export async function importFile(file: File, strategy = 30) {
     }
     if (!isCurrent()) return;
     // A model file keeps the selection, and its filament count can add slots.
-    if (projectPresets) await selectPrinter(null);
-    else if (!geometry && selection) await updateCompatible();
+    if (projectPresets) {
+      await selectPrinter(null);
+      if (isCurrent()) await resetProjectNozzleTypes(previousPrinterBase, scene);
+    } else if (!geometry && selection) await updateCompatible();
     else if (!selection) {
       await updatePrinterPanel();
       // Without a selection the open loads the project's own printer.
       if (isCurrent()) await seedNozzleCount();
+    }
+    if (isCurrent() && strategy === 30) {
+      useApp.setState({ projectFile: projectStem(file.name, "Untitled") });
+      markProjectClean();
     }
   } catch (error) {
     void pending?.free();
@@ -215,53 +217,72 @@ export async function newProject() {
       : { compatible: null, printerPanel: null }),
     file: null,
     scene: null,
+    sessionSettings: null,
     plater: null,
     loadingFile: false,
     currentPlate: 0,
     arrange: null,
     arrangeError: undefined,
+    plateTicksError: undefined,
     orienting: false,
     orientError: undefined,
     plateSlices: {},
     plateErrors: {},
+    allPlatesStats: false,
     typedSettings: null,
     selectedObject: null,
     selectedInstance: null,
     filamentSelection: [],
+    ...resetLayerRangeState,
     optionJump: null,
     spiralVasePrompt: null,
     slice: { status: "idle" },
     loadError: undefined,
     saveError: undefined,
+    exportError: undefined,
     loadWarning: undefined,
+    fixModelNotices: [],
+    objectInfoLoad: null,
   });
   void plater?.free();
   if (selection) await updateCompatible();
 }
-
 export function selectObject(id: number | null) {
-  useApp.setState({
-    selectedObject: id,
-    selectedInstance: null,
-    filamentSelection: id === null ? [] : [{ object: id }],
-    optionJump: null,
-  });
+  setSelectionMode("instance");
+  useApp.setState(selectObjectState(id));
 }
-
 /** Slices the current plate ("Slice plate", BackgroundSlicingProcess::start in the worker). */
 export async function slicePlate() {
-  await slicePlates([useApp.getState().currentPlate]);
+  const { currentPlate, liveValidation } = useApp.getState();
+  if (liveValidation?.plate === currentPlate && liveValidationHasError(liveValidation.result)) return;
+  await slicePlates([currentPlate]);
 }
-
 /**
  * "Slice all" (Plater::priv::on_action_slice_all, Plater.cpp:10176-10197): selects and slices
  * each plate in turn, ending on the last; plates without instances have nothing to slice.
  */
 export async function sliceAllPlates() {
   const { scene } = useApp.getState();
-  await slicePlates(scene?.plates.flatMap(({ instances }, index) => (instances.length ? [index] : [])) ?? []);
+  const nonempty = scene?.plates.flatMap(({ instances }, index) => (instances.length ? [index] : [])) ?? [];
+  if (nonempty.length > 1) useApp.setState({ allPlatesStats: true });
+  await slicePlates(nonempty);
 }
 
+/** The plate toolbar's all-plates statistics item: select it and run Slice All (`GLCanvas3D.cpp:10780-10790`). */
+export async function openAllPlatesStats() {
+  const { scene, plateSlices, plateErrors, allPlatesStats, slice } = useApp.getState();
+  if (!scene || slice.status === "slicing") return;
+  const state = allPlatesState({
+    plates: scene.plates,
+    plateSlices,
+    plateErrors,
+    selected: allPlatesStats,
+    slicing: false,
+  });
+  if (state.state === "failed") return;
+  useApp.setState({ allPlatesStats: true });
+  await sliceAllPlates();
+}
 async function slicePlates(indices: number[]) {
   const initial = useApp.getState();
   if (
@@ -278,6 +299,9 @@ async function slicePlates(indices: number[]) {
     currentPlate: indices[0],
     slice: { status: "slicing", startedAt: firstStartedAt },
     arrangeError: undefined,
+    plateTicksError: undefined,
+    exportError: undefined,
+    saveError: undefined,
   });
   const opened = stlSessionOpened();
   await opened;
@@ -303,6 +327,7 @@ async function slicePlates(indices: number[]) {
         ...(pos > 0 ? { currentPlate: index } : {}),
         slice: { status: "slicing", startedAt },
         arrangeError: undefined,
+        plateTicksError: undefined,
         plateErrors: rest,
       };
     });
@@ -315,16 +340,32 @@ async function slicePlates(indices: number[]) {
       );
     try {
       let result: SliceResult;
+      const projectEdits = async () => {
+        const edits = await presetEdits();
+        return {
+          overrides: await overrideTokens(overrides),
+          ...(edits.length ? { preset_edits: edits } : {}),
+        };
+      };
       if (presetSelection) {
         result = await sliceWithPresets(file, scene, presetSelection, processDraft, plate, onStatus);
-      } else if (file.kind === "stl-batch" || file.kind === "step") {
-        result = await plater!.slice(plate, await overrideTokens(overrides), onStatus);
+      } else if (file.kind === "stl-batch" || file.kind === "step" || file.kind === "model") {
+        result = await plater!.slice(plate, await overrideTokens(overrides), onStatus, {
+          allowMixTemp: currentPreferences().enableHighLowTempMixedPrinting,
+        });
       } else if (plater) {
-        const tokens = await overrideTokens(overrides);
+        const scoped = await projectEdits();
         result = await plater.sliceWithProfiles(
           await presetCatalog(),
           FROM_PROJECT,
-          { plate, seed: 0, placement: "none", overrides: tokens, render_thumbnails: true },
+          {
+            plate,
+            seed: 0,
+            placement: "none",
+            ...scoped,
+            render_thumbnails: true,
+            allow_mix_temp: currentPreferences().enableHighLowTempMixedPrinting,
+          },
           onStatus,
         );
       } else {
@@ -339,6 +380,7 @@ async function slicePlates(indices: number[]) {
       setSliceResult(result, performance.now() - startedAt);
       useApp.setState(({ plateSlices, slice: done }) => ({
         plateSlices: { ...plateSlices, [index]: done as SlicedPlate },
+        liveValidation: liveValidationFromSlice({ plate: index, warnings: result.warnings }),
       }));
     } catch (error) {
       if (useApp.getState().file === file) {
@@ -352,17 +394,25 @@ async function slicePlates(indices: number[]) {
           error: (error as Error).message,
           warnings: failure?.warnings ?? [],
           ...(failure?.target === undefined ? {} : { target: failure.target }),
+          ...(failure?.validation ? { validation: true } : {}),
         };
-        useApp.setState(({ plateErrors }) => ({
-          slice: failed,
-          plateErrors: { ...plateErrors, [index]: failed },
-        }));
+        useApp.setState(({ plateErrors }) => {
+          const next = liveValidationFromSlice({
+            plate: index,
+            warnings: failure?.warnings ?? [],
+            ...(failure === undefined ? {} : { failure }),
+          });
+          return {
+            slice: failed,
+            plateErrors: { ...plateErrors, [index]: failed },
+            ...(next === undefined ? {} : { liveValidation: next }),
+          };
+        });
       }
       return;
     }
   }
 }
-
 export { download, exportAllGcode, exportGcode, gcodeFileName, setSliceResult } from "./gcodeExport";
 
 export {
@@ -375,26 +425,25 @@ export {
 } from "./previewActions";
 
 /**
- * Edits one process option; `undefined` or the project value drops the edit.
- * Any edit invalidates the current slice, as a config change does in
- * `Plater::on_config_change`.
+ * TabPrinter::on_preset_loaded (Tab.cpp:6509-6521): a printer family change replaces
+ * nozzle_volume_type with the app config's stored types for the new base printer, else with
+ * the printer's default_nozzle_volume_type.
  */
-export function setOverride(key: string, value: OptionValue | undefined, original: unknown) {
-  const process = useApp.getState().presetSelection?.process;
-  if (process) {
-    setProcessOverride(process, key, value, original);
-    return;
-  }
-  useApp.setState(({ overrides, slice }) => {
-    const next = { ...overrides };
-    if (value === undefined || JSON.stringify(value) === JSON.stringify(original)) delete next[key];
-    else next[key] = value;
-    return { overrides: next, ...invalidatedSlices(slice) };
-  });
+async function resetProjectNozzleTypes(
+  previousBase: string,
+  scene: NonNullable<ReturnType<typeof useApp.getState>["scene"]>,
+) {
+  if (!scene.settings || !previousBase) return;
+  const values = { ...scene.settings.project, ...scene.settings.printer };
+  const projectPrinter = firstString(values, "printer_settings_id") ?? "";
+  if (!projectPrinter) return;
+  const projectBase = await printerBaseName(projectPrinter);
+  if (previousBase === projectBase) return;
+  const stored = storedConfig.nozzleVolumeTypes[projectBase];
+  const types = stored?.length ? stored : stringList(values, "default_nozzle_volume_type");
+  const current = stringList(scene.settings.project, "nozzle_volume_type");
+  if (!types.length || JSON.stringify(types) === JSON.stringify(current)) return;
+  setOverride("nozzle_volume_type", types, current);
 }
-export function resetOverrides() {
-  useApp.setState(({ presetSelection, slice }) => ({
-    ...(presetSelection?.process ? { processDraft: {} } : { overrides: {} }),
-    ...invalidatedSlices(slice),
-  }));
-}
+
+export { resetOverrides, setOverride } from "./overrideEdits";

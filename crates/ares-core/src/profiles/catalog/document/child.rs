@@ -15,6 +15,7 @@ pub(in crate::profiles) struct ProfileDocument {
     pub preserve_default_thumbnails: bool,
     pub legacy_normalized: bool,
     pub source_label: String,
+    pub from_bundle: bool,
     pub fields: BTreeMap<String, RawConfigValue>,
 }
 
@@ -45,7 +46,20 @@ fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
 }
 
 impl RawProfileDocument {
-    pub(super) fn bind<E: Error>(self, row_name: Option<&str>) -> Result<ProfileDocument, E> {
+    pub(super) fn bind<E: Error>(mut self, row_name: Option<&str>) -> Result<ProfileDocument, E> {
+        // `Preset::save` writes no type; the settings id names it. A file of the command line
+        // keeps its empty type, which is refused (OrcaSlicer.cpp:2295, 2431).
+        if self.kind.is_empty() {
+            self.kind = if self.fields.contains_key("printer_settings_id") {
+                "machine".to_owned()
+            } else if self.fields.contains_key("print_settings_id") {
+                "process".to_owned()
+            } else if self.fields.contains_key("filament_settings_id") {
+                "filament".to_owned()
+            } else {
+                String::new()
+            };
+        }
         self.bind_with_decode(row_name, true)
     }
 
@@ -75,6 +89,7 @@ impl RawProfileDocument {
             preserve_default_thumbnails: false,
             legacy_normalized: false,
             source_label: String::new(),
+            from_bundle: false,
             fields: self.fields,
         })
     }

@@ -159,7 +159,7 @@ fn native_export(
     let cwd = root.join(label);
     fs::create_dir_all(&cwd).unwrap();
     fs::copy(root.join(input), cwd.join("input.3mf")).unwrap();
-    let result = std::process::Command::new(runner.bin())
+    let result = crate::runner::native_command::Command::new(runner.bin())
         .current_dir(&cwd)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
@@ -177,7 +177,7 @@ fn native_export(
 fn compare_cli_slices(runner: &OrcaRunner, root: &Path) {
     let native_dir = root.join("native-slice");
     fs::create_dir_all(&native_dir).unwrap();
-    let native = std::process::Command::new(runner.bin())
+    let native = crate::runner::native_command::Command::new(runner.bin())
         .current_dir(root)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
@@ -193,7 +193,7 @@ fn compare_cli_slices(runner: &OrcaRunner, root: &Path) {
     );
     let ares_dir = root.join("ares-slice");
     fs::create_dir_all(&ares_dir).unwrap();
-    let ares = std::process::Command::new(env!("CARGO_BIN_EXE_ares"))
+    let ares = crate::runner::native_command::Command::new(env!("CARGO_BIN_EXE_ares"))
         .current_dir(root)
         .args(["--slice", "0", "--outputdir"])
         .arg(&ares_dir)

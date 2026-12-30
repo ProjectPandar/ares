@@ -17,9 +17,8 @@ import {
   usedFilaments,
 } from "./colourPaintingProject";
 import { test } from "./failureDiagnostics";
+import { pixel, type Point } from "./pixels";
 import { shownTab } from "./shownTab";
-
-type Point = [number, number];
 
 const filament = (page: Page, slot: number) =>
   panel(page)
@@ -28,7 +27,22 @@ const filament = (page: Page, slot: number) =>
 const tool = (page: Page, name: string) =>
   panel(page).getByRole("group", { name: "Tool type", exact: true }).getByRole("button", { name, exact: true });
 const eraseAll = (page: Page) => panel(page).getByRole("button", { name: "Erase all", exact: true });
+const filaments = (page: Page) => panel(page).getByRole("group", { name: "Filaments", exact: true });
 const viewport = (page: Page) => shownTab(page).getByTestId("viewport");
+
+async function openColorPainting(page: Page) {
+  await page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "two-region-prism" }).first().click();
+  await page
+    .getByRole("toolbar", { name: "Gizmos" })
+    .getByRole("button", { name: "Color Painting", exact: true })
+    .click();
+  await expect(panel(page)).toBeVisible();
+}
+
+async function addFilaments(page: Page, count: number) {
+  const add = page.getByRole("button", { name: "Add one filament", exact: true });
+  for (let index = 0; index < count; index += 1) await add.click();
+}
 
 /**
  * The screen centres of the base part's top triangles. Color Painting publishes the selected instance's bounding box
@@ -52,21 +66,6 @@ async function press(page: Page, [x, y]: Point, erase = false) {
   if (erase) await page.keyboard.down("Shift");
   await page.mouse.click(canvas.x + x, canvas.y + y);
   if (erase) await page.keyboard.up("Shift");
-}
-
-/** The drawn canvas's RGB at `point`. */
-async function pixel(page: Page, point: Point) {
-  await expect(viewport(page)).not.toHaveAttribute("data-drawing");
-  return viewport(page).evaluate(async (container, [x, y]) => {
-    const image = new Image();
-    image.src = container.querySelector("canvas")!.toDataURL("image/png");
-    await image.decode();
-    const canvas = new OffscreenCanvas(image.width, image.height);
-    const context = canvas.getContext("2d")!;
-    context.drawImage(image, 0, 0);
-    const scale = image.width / container.clientWidth;
-    return [...context.getImageData(Math.round(x * scale), Math.round(y * scale), 1, 1).data.slice(0, 3)].join(",");
-  }, point);
 }
 
 /** The fixture's triangles with base part triangles `painted` (model-file order) painted `code`. */
@@ -167,4 +166,65 @@ test("Erase all clears both parts' paint, disables itself and slices like OrcaSl
   await sliceAndExport(page, capture);
   expect(readFileSync(capture, "utf8")).not.toMatch(/^T1\b/m);
   expectNativeSlice(capture, saved);
+});
+
+test("Filament 17 paints state 17, saves with the extended nibble and slices like OrcaSlicer", async ({ page }) => {
+  test.setTimeout(600_000);
+  const work = fresh("colour-brush", "eighteen-filaments");
+  await openPainted(page);
+  await addFilaments(page, 15);
+  await openColorPainting(page);
+  await expect(filaments(page).getByRole("button")).toHaveCount(17);
+  const top = await topTriangles(page);
+  const unpainted = await pixel(page, top[3]);
+
+  await filament(page, 17).click();
+  await expect(filament(page, 17)).toHaveAttribute("aria-pressed", "true");
+  await tool(page, "Triangle").click();
+  await press(page, top[3]);
+  await expect.poll(() => pixel(page, top[3])).not.toBe(unpainted);
+
+  const saved = `${work}saved.3mf`;
+  await saveProject(page, saved);
+  // State 17 is the extended nibble encoding: 0b1100 followed by 17 - 3 = 14 (0xE).
+  expect(triangles(saved)).toEqual(paintedTriangles([3], "EC"));
+  const capture = `${work}browser.gcode`;
+  await sliceAndExport(page, capture);
+  expectNativeSlice(capture, saved);
+});
+
+test("The Filaments row stops at 32 and opening shows the limit notice above 32 filaments", async ({ page }) => {
+  test.setTimeout(600_000);
+  await openPainted(page);
+  await addFilaments(page, 31);
+  await openColorPainting(page);
+  await expect(filaments(page).getByRole("button")).toHaveCount(32);
+  await expect(filament(page, 32)).toBeVisible();
+  await expect(filament(page, 33)).toHaveCount(0);
+  await expect(panel(page).getByRole("status")).toHaveText(
+    "Filament count exceeds the maximum number that painting tool supports. Only the first 32 filaments will be available in painting tool.",
+  );
+});
+
+test("An open Color Painting panel follows filament list changes and resets an out-of-range brush filament", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  await openPainted(page);
+  await addFilaments(page, 2);
+  await openColorPainting(page);
+  await expect(filaments(page).getByRole("button")).toHaveCount(4);
+
+  await filament(page, 4).click();
+  await expect(filament(page, 4)).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Remove last filament", exact: true }).click();
+  await expect(filaments(page).getByRole("button")).toHaveCount(3);
+  await expect(filament(page, 4)).toHaveCount(0);
+  await expect(filament(page, 1)).toHaveAttribute("aria-pressed", "true");
+
+  await filament(page, 2).click();
+  await expect(filament(page, 2)).toHaveAttribute("aria-pressed", "true");
+  await addFilaments(page, 1);
+  await expect(filaments(page).getByRole("button")).toHaveCount(4);
+  await expect(filament(page, 2)).toHaveAttribute("aria-pressed", "true");
 });

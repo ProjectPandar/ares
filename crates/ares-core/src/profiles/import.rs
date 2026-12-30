@@ -110,6 +110,7 @@ pub(super) fn parse_import_documents(
     filename: &str,
 ) -> Result<Vec<ImportedDocument>, SliceError> {
     let bundle = parse_preset_bundle(input, filename)?;
+    let from_bundle = bundle.bundle.is_some();
     Ok(bundle
         .profiles
         .into_iter()
@@ -128,6 +129,7 @@ pub(super) fn parse_import_documents(
                 preserve_default_thumbnails: false,
                 legacy_normalized: false,
                 source_label: String::new(),
+                from_bundle,
                 fields,
             };
             ImportedDocument {

@@ -6,6 +6,10 @@ import {
   createPlaterSessionFromStepWithProfiles,
   createPlaterSessionFromStlFiles,
   createPlaterSessionFromStlFilesWithProfiles,
+  createPlaterSessionFromModelFileWithProfiles,
+  createPlaterSessionEmptyWithProfiles,
+  createPlaterSessionFromModelFiles,
+  createPlaterSessionFromModelFilesWithProfiles,
 } from "./wasm/ares_wasm.js";
 import type { WorkerRequest } from "./protocol.js";
 import { freeSnapshots, sessionFor } from "./platerEdit.js";
@@ -27,6 +31,10 @@ type Request = Extract<
     kind:
       | "platerCreate"
       | "platerCreateWithProfiles"
+      | "platerCreateFromModelFileWithProfiles"
+      | "platerCreateEmptyWithProfiles"
+      | "platerCreateFromModelFiles"
+      | "platerCreateFromModelFilesWithProfiles"
       | "platerCreateFromStlFiles"
       | "platerCreateFromStlFilesWithProfiles"
       | "platerCreateFromStep"
@@ -50,6 +58,47 @@ export function handlePlaterSource(
         sessions,
         sessionId,
         createPlaterSessionWithProfiles(input, filename, catalogHandleFor(catalog, catalogs), selection, options),
+      );
+      return;
+    }
+    case "platerCreateFromModelFileWithProfiles": {
+      const { sessionId, input, filename, decisions, catalog, selection, options } = request;
+      replaceSession(
+        sessions,
+        sessionId,
+        createPlaterSessionFromModelFileWithProfiles(
+          input,
+          JSON.stringify({ filename, decisions, options }),
+          catalogHandleFor(catalog, catalogs),
+          selection,
+        ),
+      );
+      return;
+    }
+    case "platerCreateEmptyWithProfiles": {
+      const { sessionId, catalog, selection, options } = request;
+      replaceSession(
+        sessions,
+        sessionId,
+        createPlaterSessionEmptyWithProfiles(catalogHandleFor(catalog, catalogs), selection, options),
+      );
+      return;
+    }
+    case "platerCreateFromModelFiles":
+      replaceSession(sessions, request.sessionId, createPlaterSessionFromModelFiles(request.inputs, request.batch));
+      return;
+    case "platerCreateFromModelFilesWithProfiles": {
+      const { sessionId, inputs, batch, catalog, selection, options } = request;
+      replaceSession(
+        sessions,
+        sessionId,
+        createPlaterSessionFromModelFilesWithProfiles(
+          inputs,
+          batch,
+          catalogHandleFor(catalog, catalogs),
+          selection,
+          options,
+        ),
       );
       return;
     }

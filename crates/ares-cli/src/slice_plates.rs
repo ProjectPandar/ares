@@ -46,24 +46,6 @@ pub(super) fn run(
     let technology = admitted.printer_technology(overrides);
     let (settings_files, filament_files, loaded_sources) =
         args.read(&result_path, technology, Some(warnings))?;
-    if let Some(log) = args.diagnostics.as_deref_mut() {
-        let resources = crate::installed_resources::resolve(args.resources_dir)?;
-        if !args.uptodate {
-            crate::compatible_machine::log_missing_original_presets(
-                admitted.upward_source().ok().flatten(),
-                &resources,
-                Some(log),
-            );
-        }
-        if let Some(warning) = admitted.flush_colors_warning(overrides) {
-            log.warning(format_args!("{warning}"));
-        }
-        for _ in 0..admitted.legacy_nozzle_info_warning_count() {
-            log.warning(format_args!(
-                "load_nozzle_infos_with_compatibility: building nozzle list from filament map and volume types"
-            ));
-        }
-    }
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);
     let system_catalog;
@@ -177,12 +159,14 @@ pub(super) fn run(
         diagnostics: &diagnostics,
         pipe,
         directory,
+        load_slicedata: args.load_slicedata.is_some(),
     };
     let mut log_validation_warning = log.validation_warning();
-    let (log_bed, log_gcode, log_slicedata) = (
+    let (log_bed, log_gcode, log_slicedata, log_saved) = (
         log.bed_reduction(),
         log.gcode_diagnostic(),
         log.slicedata_fallback(),
+        log.saved_project_diagnostic(),
     );
     let request = CliPlatesRequest {
         selection,
@@ -202,6 +186,7 @@ pub(super) fn run(
         .with_cli_slicedata_fallback(&log_slicedata)
         .with_cli_bed_reduction(&log_bed)
         .with_gcode_diagnostic(&log_gcode)
+        .with_saved_project_diagnostic(&log_saved)
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
         .with_orientation_diagnostic(&crate::orientation::print)
         .with_validation_warning(&mut log_validation_warning);

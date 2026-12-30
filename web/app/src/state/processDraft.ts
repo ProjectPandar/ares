@@ -29,20 +29,3 @@ export function setProcessOverride(process: string, key: string, value: OptionVa
     useApp.setState({ processDraft: cleaned });
   })().catch(() => undefined); // Invalid tokens stay editable; Save As reports validation errors.
 }
-
-/** Tab.cpp:7692-7702: replacing a dirty selection needs an explicit discard. */
-export function mayReplaceProcess(next: string | undefined): Promise<boolean> {
-  const { processDraft, presetSelection, confirmProcessDiscard } = useApp.getState();
-  if (!presetSelection?.process || presetSelection.process === next || !Object.keys(processDraft).length) {
-    return Promise.resolve(true);
-  }
-  if (confirmProcessDiscard) return Promise.resolve(false);
-  return new Promise((resolve) => {
-    useApp.setState({
-      confirmProcessDiscard: (discard) => {
-        useApp.setState({ confirmProcessDiscard: null });
-        resolve(discard);
-      },
-    });
-  });
-}

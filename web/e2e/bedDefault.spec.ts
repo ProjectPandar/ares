@@ -250,3 +250,34 @@ test("supported remembered beds win and unsupported remembered beds use the firs
   mkdirSync(artifacts, { recursive: true });
   writeFileSync(`${artifacts}remembered.json`, JSON.stringify({ selected: await plate.innerText(), options }, null, 2));
 });
+
+test("a J1 project without multi-bed support takes the printer default plate type", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Printer preset", exact: true }).click();
+  await page.getByRole("option", { name: "Select/Remove printers (system presets)", exact: true }).click();
+  const wizard = page.getByRole("dialog", { name: "Printer Selection" });
+  await wizard.getByRole("button", { name: "Snapmaker", exact: true }).click();
+  await wizard.getByRole("checkbox", { name: "All Snapmaker models", exact: true }).check();
+  await wizard.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(wizard).toHaveCount(0, { timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(`${repository}tests/parity/closest-lines/single.3mf`);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.locator(".titlebar-title")).toHaveText("single.3mf - Ares");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Undo", exact: true })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Export G-code file", exact: true }).click(),
+  ]);
+  const chunks: Buffer[] = [];
+  for await (const chunk of await download.createReadStream()) chunks.push(Buffer.from(chunk));
+  const gcode = Buffer.concat(chunks).toString("utf8");
+  expect(gcode).toContain("; curr_bed_type = High Temp Plate\n");
+  expect(gcode.match(/^M140 S60$/m)).not.toBeNull();
+  expect(gcode.match(/^M190 R60$/m)).not.toBeNull();
+});

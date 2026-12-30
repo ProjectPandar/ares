@@ -3,7 +3,7 @@
 use super::{
     ArchiveLimits, MODEL_RELATIONSHIP_TYPE, ModelSettings, PackagePath, Project, ProjectArchive,
     ProjectDocuments, ProjectSettingsRaw, ROOT_RELATIONSHIPS_PATH, Relationships, XmlRole,
-    assemble, graph, metadata, read_optional, read_xml, settings,
+    assemble, graph, metadata, read_located, read_xml, settings,
 };
 use crate::project::{
     domain::ConfigComposer,
@@ -22,7 +22,9 @@ pub(in crate::project) fn import_archive(
     strategy: LoadStrategy,
     request: ProfileSliceRequest<'_>,
 ) -> Result<ThreeMfImport, SliceError> {
-    read_archive(input, strategy, request.filename, Some(request))
+    let mut imported = read_archive(input, strategy, request.filename, Some(request))?;
+    imported.model.seed_missing_part_sources(request.filename);
+    Ok(imported)
 }
 
 pub(in crate::project) fn read_cli_geometry(
@@ -75,8 +77,13 @@ fn read_archive(
         XmlRole::Relationships,
     )?;
     let root = relationships.resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?;
-    let graph =
-        graph::load(&mut archive, root, &relationships, None).map_err(|_| model_failure())?;
+    let graph = graph::load(&mut archive, root, &relationships, None).map_err(|error| {
+        if matches!(error, SliceError::EmptyInput) {
+            error
+        } else {
+            model_failure()
+        }
+    })?;
     if request.is_none()
         && strategy.contains(LoadStrategy::LOAD_CONFIG)
         && is_bbl_family_metadata(&graph.root().document.metadata)
@@ -90,7 +97,7 @@ fn read_archive(
     // runs `PrusaFileParser`.
     let detector = request.is_some()
         && archive
-            .locate(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels")?)
+            .locate_relationship(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels"))
             .is_none();
     let identity = ArchiveIdentity::from_metadata(&graph.root().document.metadata, detector);
     let slice_plates = if strategy.contains(LoadStrategy::LOAD_CONFIG)
@@ -107,7 +114,7 @@ fn read_archive(
         && strategy.contains(LoadStrategy::LOAD_CONFIG)
     {
         let generator_version = super::embedded_presets::generator_version(&graph);
-        super::embedded_presets::load(&mut archive, &paths, generator_version.as_deref())?
+        super::embedded_presets::load(&mut archive, generator_version.as_deref())?
     } else {
         Vec::new()
     };
@@ -127,8 +134,13 @@ fn read_archive(
         .flatten()
         .collect::<BTreeMap<_, _>>();
     let info = identity.info(strategy, config_loaded);
+    let root_is_bbl_family = is_bbl_family_metadata(&graph.root().document.metadata);
     let mut model_settings = if identity.origin != ThreeMfOrigin::Prusa {
-        super::model_settings::load(&mut archive)?.unwrap_or_default()
+        match super::model_settings::load(&mut archive) {
+            Ok(settings) => settings.unwrap_or_default(),
+            Err(error) if root_is_bbl_family => return Err(error),
+            Err(_) => ModelSettings::default(),
+        }
     } else {
         ModelSettings::default()
     };
@@ -169,17 +181,16 @@ fn read_archive(
         return Err(model_failure());
     }
     if identity.origin != ThreeMfOrigin::Prusa && strategy.contains(LoadStrategy::LOAD_MODEL) {
-        crate::project::cut_information::load(&mut archive, &paths, &mut objects)?;
+        crate::project::cut_information::load(&mut archive, &mut objects)?;
     }
     crate::project::layer_config_ranges::load(
         &mut archive,
-        &paths,
         &mut objects,
         &mut config_substitutions,
     )?;
     ConfigSubstitution::sort_remove_duplicates(&mut config_substitutions);
-    crate::project::layer_height_profiles::load(&mut archive, &paths, &mut objects)?;
-    crate::project::brim_ear_points::load(&mut archive, &paths, &mut objects)?;
+    crate::project::layer_height_profiles::load(&mut archive, &mut objects)?;
+    crate::project::brim_ear_points::load(&mut archive, &mut objects)?;
     let Some(request) = request else {
         let mut model = Project::from_stl_objects(filename, objects);
         if strategy.contains(LoadStrategy::LOAD_CONFIG) {
@@ -199,7 +210,11 @@ fn read_archive(
             model.set_plate_settings(model_settings.plates);
         }
         model.set_cli_loaded_cursor(saved_plate_count);
-        return Ok(ThreeMfImport { model, info });
+        return Ok(ThreeMfImport {
+            model,
+            info,
+            auxiliary: Vec::new(),
+        });
     };
     let mut raw = match info.effective_strategy {
         // Plater.cpp:9463–9465: apply the sparse project config over FullPrintConfig defaults.
@@ -207,7 +222,7 @@ fn read_archive(
             let mut raw = loaded_raw;
             if profiles::entry::uses_project_selection(request.selection_json)? {
                 // Plain project slices do not run the plater's preset selection.
-                profiles::apply_retained_preset_defaults(&mut raw, None)?;
+                profiles::apply_retained_preset_defaults(&mut raw, None, (false, false))?;
             }
             raw
         }
@@ -241,7 +256,7 @@ fn read_archive(
         embedded_post_process_nonempty,
         embedded_process_compatible,
         config_substitutions,
-        filament_sequences: match read_optional(&mut archive, super::FILAMENT_SEQUENCE_PATH)? {
+        filament_sequences: match read_located(&mut archive, super::FILAMENT_SEQUENCE_PATH) {
             Some(bytes) => {
                 FilamentSequences::read(&bytes, metadata.plates.iter().map(|plate| plate.id()))?
             }
@@ -253,11 +268,9 @@ fn read_archive(
         }),
         bbl_family_3mf,
         cli_bbl_3mf: bbl_family_3mf,
+        amf_inches_seen: false,
         preset_file_version: None,
-        model_metadata: match info.effective_strategy {
-            ThreeMfImportDecision::Project => graph.model_info(&relationships),
-            ThreeMfImportDecision::Geometry => Default::default(),
-        },
+        model_metadata: graph.model_info(&relationships),
         preset_selection: None,
         // Plater.cpp:9451-9622: a geometry load composes the current preset selection
         // through Composition::Gui, so its groups keep full_fff_config semantics.
@@ -271,8 +284,12 @@ fn read_archive(
     let mut model = Project::new(models, objects, metadata.plates, settings, documents);
     model.has_plate_records = !model.plates().is_empty();
     model.set_cli_loaded_cursor(saved_plate_count);
-    model.plates_custom_gcodes = crate::project::plate_custom_gcodes::load(&mut archive, &paths)?;
-    Ok(ThreeMfImport { model, info })
+    model.plates_custom_gcodes = crate::project::plate_custom_gcodes::load(&mut archive)?;
+    Ok(ThreeMfImport {
+        model,
+        info,
+        auxiliary: Vec::new(),
+    })
 }
 
 // Plater.cpp:9451–9622: only a geometry load uses the current preset composition.

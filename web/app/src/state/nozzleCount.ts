@@ -4,6 +4,7 @@
  */
 import type { NozzleCountDialog, PlaterSession } from "@ares-slicer/wasm";
 import { extruderState } from "./extruders";
+import { currentPreferences } from "./preferenceActions";
 import { slicer } from "./slicer";
 import { invalidatedSlices, useApp } from "./store";
 
@@ -49,6 +50,11 @@ export async function setNozzleCounts(dialog: NozzleCountDialog) {
 export async function switchNozzleVolume(extruder: number) {
   const { plater } = useApp.getState();
   if (!plater) return;
-  const state = await plater.switchNozzleVolume(extruder, extruderState().volumeTypes);
+  // Tab.cpp:2607 gates this on auto_calculate_flush == "all".
+  const state = await plater.switchNozzleVolume(
+    extruder,
+    extruderState().volumeTypes,
+    currentPreferences().autoCalculateFlush === "all",
+  );
   if (useApp.getState().plater === plater) useApp.setState({ nozzleCount: state });
 }

@@ -70,6 +70,110 @@ impl PresetConfig {
         Ok(result)
     }
 
+    pub(super) fn whole_list(key: &str) -> bool {
+        matches!(
+            key,
+            "printable_area"
+                | "bed_exclude_area"
+                | "compatible_prints"
+                | "compatible_printers"
+                | "thumbnails"
+                | "wrapping_exclude_area"
+        ) || crate::options::registry::option_edited_as_whole_list(key)
+    }
+
+    /// `Preset.cpp:4185-4270` (`deep_diff`) and `:4273-4288` (`dirty_options`).
+    pub(super) fn dirty_options_deep(
+        &self,
+        edited: &Self,
+        deep: bool,
+    ) -> Result<Vec<String>, SliceError> {
+        let mut result = if deep { Vec::new() } else { self.diff(edited)? };
+        if deep {
+            let keys: std::collections::BTreeSet<String> = self
+                .0
+                .entries()
+                .map(|(key, _)| key.clone())
+                .chain(edited.0.entries().map(|(key, _)| key.clone()))
+                .collect();
+            for key in keys {
+                self.diff_key(edited, &key, &mut result)?;
+            }
+        }
+        self.push_compatible_presence(edited, &mut result);
+        Ok(result)
+    }
+
+    fn diff_key(
+        &self,
+        edited: &Self,
+        key: &str,
+        result: &mut Vec<String>,
+    ) -> Result<(), SliceError> {
+        match (edited.0.get(key), self.0.get(key)) {
+            (Some(left), Some(right)) => self.push_changed(key, left, right, result),
+            (Some(left), None) => {
+                Self::push_present(key, left, result);
+                Ok(())
+            }
+            (None, Some(right)) => {
+                Self::push_present(key, right, result);
+                Ok(())
+            }
+            (None, None) => Ok(()),
+        }
+    }
+
+    fn push_compatible_presence(&self, edited: &Self, result: &mut Vec<String>) {
+        for key in ["compatible_prints", "compatible_printers"] {
+            if self.0.contains_key(key) != edited.0.contains_key(key) {
+                result.push(key.to_owned());
+            }
+        }
+    }
+
+    fn push_changed(
+        &self,
+        key: &str,
+        left: &RawConfigValue,
+        right: &RawConfigValue,
+        result: &mut Vec<String>,
+    ) -> Result<(), SliceError> {
+        let left = typed(key, left)?;
+        let right = typed(key, right)?;
+        if left.same(&right) || key == "default_filament_profile" {
+            return Ok(());
+        }
+        if Self::whole_list(key) {
+            result.push(key.to_owned());
+            return Ok(());
+        }
+        if let Some(entries) = left.deep_diff(key, &right, true) {
+            result.extend(entries);
+        } else {
+            result.push(key.to_owned());
+        }
+        Ok(())
+    }
+
+    fn push_present(key: &str, value: &RawConfigValue, result: &mut Vec<String>) {
+        let is_vector = crate::option_definition(key).is_some_and(|definition| {
+            crate::options::json_deserialize::is_vector(definition.kind) && !Self::whole_list(key)
+        });
+        if !is_vector {
+            result.push(key.to_owned());
+            return;
+        }
+        let len = match value {
+            RawConfigValue::List(values) => values.len(),
+            RawConfigValue::Text(text) => text.split([',', ';']).count(),
+            _ => 1,
+        };
+        for index in 0..len {
+            result.push(format!("{key}#{index}"));
+        }
+    }
+
     pub(super) fn same(&self, other: &Self) -> Result<bool, SliceError> {
         for (key, left) in self.0.entries() {
             if ignored(key) {

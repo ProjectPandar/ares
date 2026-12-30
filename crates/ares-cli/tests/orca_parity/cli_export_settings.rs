@@ -1,8 +1,6 @@
-use std::{
-    fs,
-    path::Path,
-    process::{Command, Output},
-};
+use crate::runner::native_command::Command;
+use std::process::Output;
+use std::{fs, path::Path};
 
 use serde_json::Value;
 
@@ -116,7 +114,6 @@ fn compare(destination: &str, mutation: ProjectMutation) {
     let appdir = orca_job_appdir::job_appdir(native_dir.join("app"));
     let native = Command::new(binary)
         .current_dir(&native_dir)
-        .env("TMPDIR", temp)
         .env("ORCA_250_JOB_APPDIR", &appdir)
         .env("ORCA_JOB_APPDIR", &appdir)
         .arg("--datadir")

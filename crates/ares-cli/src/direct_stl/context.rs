@@ -60,6 +60,7 @@ pub(super) fn base<'a>(args: &DirectSliceArgs) -> SlicerContext<'a> {
         ))
         .with_cli_path_conflict_check()
         .with_cli_precheck(args.cli_precheck)
+        .with_cli_repetitions(args.repetitions.unwrap_or(1))
         .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
         .with_orientation_diagnostic(&crate::orientation::print);

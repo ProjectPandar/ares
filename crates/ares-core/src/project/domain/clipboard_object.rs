@@ -11,11 +11,12 @@ impl Project {
     /// auto-drop true).
     pub(crate) fn clipboard_object(&self, source: usize, instances: &[usize]) -> ProjectObject {
         let source_object = &self.objects[source];
-        let options = self.object_options(source);
         let mut copied = source_object.clone();
-        copied.config_edits = options
+        // `dst_object->config.assign_config(src_object->config)` (Selection.cpp:2140): every key.
+        copied.config_edits = self
+            .object_metadata(source)
             .into_iter()
-            .map(|(key, value)| (key, Some(value)))
+            .map(|item| (item.key, Some(item.value)))
             .collect();
         copied.module.clear();
         copied.cut_identity = None;

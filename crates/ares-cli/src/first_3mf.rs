@@ -12,8 +12,10 @@ use crate::{
 };
 
 mod models;
+mod slice;
 pub(super) use models::{LoadedInput, load_input_model};
 use models::{input_name, is_unopenable_3mf, log_loaded_diagnostics, read_input, report_failure};
+pub(super) use slice::admit_slice;
 
 /// The saved first 3MF and all positional inputs loaded once by the shared
 /// CLI admission step (`OrcaSlicer.cpp:1724-2002`).
@@ -114,6 +116,7 @@ impl Admission {
                         report,
                         diagnostics.as_deref_mut(),
                     )?;
+                    models::reject_later_amf_inches(index, model.as_ref(), report)?;
                     loaded(index, model.is_some(), diagnostics.as_deref_mut())?;
                     (Arc::new(bytes), model)
                 }
@@ -183,6 +186,14 @@ impl Admission {
             .map(|input| input.into_model(report))
             .collect()
     }
+}
+
+pub(super) fn first_input_name(args: &DirectSliceArgs) -> String {
+    let path = args
+        .inputs
+        .first()
+        .expect("a refreshed project has a first input");
+    crate::inspect_load::source_string(path.file_name().expect("first input has a file name"))
 }
 
 /// One shared CLI admission for the first positional saved 3MF: version and
@@ -278,41 +289,6 @@ pub(super) fn admit_direct(
             Ok(())
         },
     )?;
-    Ok(admission)
-}
-
-pub(super) fn admit_slice(args: &crate::SliceArgs) -> Result<Admission, CliFailure> {
-    if args.options.is_some() {
-        return Ok(Admission::none());
-    }
-    let report = args.outputdir.as_ref().map(|dir| dir.join("result.json"));
-    let report = report.as_deref().unwrap_or_else(|| args.output());
-    let exports = crate::export_stl::requested(args);
-    let legacy_model_read = args.selection.is_none() && !exports && args.inputs.len() == 1;
-    let mut admission = admit_first(
-        &args.inputs,
-        (
-            args.allow_newer_file,
-            args.project_actions.normative_check,
-            legacy_model_read,
-        ),
-        Some(report),
-        None,
-    )?;
-    if exports || args.inputs.len() > 1 {
-        let selection = args.selection.and_then(|plate| u32::try_from(plate).ok());
-        admission.load_inputs(
-            &args.inputs,
-            (selection, report, None),
-            |path| {
-                if !exports {
-                    crate::project_checks::ensure_supported_input(path)?;
-                }
-                Ok(())
-            },
-            |_, _, _| Ok(()),
-        )?;
-    }
     Ok(admission)
 }
 

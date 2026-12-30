@@ -9,7 +9,7 @@ use super::super::super::{
 use crate::SliceError;
 
 pub(super) fn config(
-    state: &motion::EmitState,
+    state: &mut motion::EmitState,
     context: timelapse::Context<'_>,
 ) -> Result<Config, SliceError> {
     let mut config = placeholders::base_config(
@@ -25,6 +25,7 @@ pub(super) fn config(
             state.total_layer_count,
             state.writer_temperatures,
             state.initial_filaments.non_support(),
+            state.filament_map_layers,
         ),
     )?;
     motion::refresh_writer_state(&mut config, state);

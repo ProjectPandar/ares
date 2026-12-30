@@ -10,6 +10,7 @@ export type ConfigOptionType =
   | "percents"
   | "percents_nullable"
   | "float_or_percent"
+  | "floats_or_percents"
   | "bool"
   | "bools"
   | "bools_nullable"

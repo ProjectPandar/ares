@@ -7,6 +7,7 @@ import { build } from "vite";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const outDir = `${repositoryRoot}target/web-e2e/panic-probe`;
+// The same wasm-release profile as build-wasm.mjs, so ares-core is compiled only once.
 const wasmEnv = {
   ...process.env,
   RUSTFLAGS: [process.env.RUSTFLAGS, "-C target-feature=+simd128"].filter(Boolean).join(" "),
@@ -16,7 +17,7 @@ const run = (command, args, env = process.env) =>
 
 run(
   "cargo",
-  ["build", "-p", "ares-wasm", "--target", "wasm32-unknown-unknown", "--release", "--features", "panic-probe"],
+  ["build", "-p", "ares-wasm", "--target", "wasm32-unknown-unknown", "--profile", "wasm-release", "--features", "panic-probe"],
   wasmEnv,
 );
 run("wasm-bindgen", [
@@ -25,7 +26,7 @@ run("wasm-bindgen", [
   "--omit-default-module-path",
   "--out-dir",
   outDir,
-  "target/wasm32-unknown-unknown/release/ares_wasm.wasm",
+  "target/wasm32-unknown-unknown/wasm-release/ares_wasm.wasm",
 ]);
 await build({
   configFile: false,

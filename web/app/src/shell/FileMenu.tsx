@@ -1,12 +1,15 @@
-import { useRouter } from "@tanstack/react-router";
-import { type KeyboardEvent, type MouseEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { useRouter, useRouterState } from "@tanstack/react-router";
+import { type KeyboardEvent, type MouseEvent, type RefObject, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { exportGcode, newProject } from "../state/actions";
-import { saveProject, saveProjectBlocker } from "../state/saveProject";
+import { exportGcode } from "../state/actions";
+import { newProjectWithConfirm, openRecentProject } from "../state/projectClose";
+import { canExportSlicedFile, exportGeneric3mf, exportSlicedFile, exportStl } from "../state/exports";
+import { clearRecentProjects } from "../state/recentFiles";
+import { promptSaveProjectAs, saveProject, saveProjectBlocker } from "../state/saveProject";
+import { canExportToolpaths, exportToolpathsObj } from "../state/toolpathExport";
 import { useApp } from "../state/store";
-import { DialogHeader } from "./DialogHeader";
 import { OrcaIcon } from "./icons";
-import { ctrlLabel, mac } from "./keys";
+import { shortcutAria, shortcutDisplay } from "../shortcuts/labels";
 import { useMenuDismiss } from "./useMenuDismiss";
 
 /** A row: runs `run` when enabled, or shows why the web cannot perform it yet. */
@@ -14,14 +17,12 @@ interface Item {
   label: string;
   run?: () => void;
   reason?: string;
-  /** The Ctrl key bound to `run`. */
-  key?: string;
+  /** The registry shortcut bound to `run`. */
+  shortcut?: string;
   submenu?: Row[];
 }
 type Row = Item | "-";
 
-const WRITER = "Needs the 3MF project writer.";
-const STL = "STL export is not available yet.";
 const DRC = "DRC export is not available yet.";
 
 const items = (menu: HTMLElement) => [
@@ -39,72 +40,139 @@ const focusFirst = (menu: HTMLElement) => {
  */
 export function FileMenu({
   importInput,
+  zipInput,
   projectInput,
   presetInput,
 }: {
   importInput: RefObject<HTMLInputElement | null>;
+  zipInput: RefObject<HTMLInputElement | null>;
   projectInput: RefObject<HTMLInputElement | null>;
   presetInput: RefObject<HTMLInputElement | null>;
 }) {
   const state = useApp();
-  const { engine, file, loadingFile, slice } = state;
+  const { engine, loadingFile, slice, projectDirty, recentFiles } = state;
   const router = useRouter();
+  const previewShown = useRouterState({ select: (route) => route.location.pathname === "/preview" });
+  const [toolpathsExportable, setToolpathsExportable] = useState(false);
   const [open, setOpen] = useState(false);
   const [submenu, setSubmenu] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menuId = useId();
   const ready = engine === "ready";
   const slicing = slice.status === "slicing";
   const saveReason = saveProjectBlocker(state);
-  const save = saveReason ? undefined : () => void saveProject();
+  const save = saveReason || !projectDirty ? undefined : () => void saveProject();
+  const saveAs = saveReason ? undefined : () => void promptSaveProjectAs();
+  const canExportModel = !!state.plater && !!state.scene?.objects.length;
+  const canExportSliced = canExportSlicedFile(state, false);
+  const canExportAllSliced = canExportSlicedFile(state, true);
 
+  const exportQuery = useRef(0);
+  const refreshToolpathsExportable = () => {
+    const request = ++exportQuery.current;
+    setToolpathsExportable(false);
+    void canExportToolpaths().then(
+      (value) => {
+        if (request === exportQuery.current) setToolpathsExportable(value);
+      },
+      () => {
+        if (request === exportQuery.current) setToolpathsExportable(false);
+      },
+    );
+  };
   const close = () => {
+    exportQuery.current++;
     setOpen(false);
     setSubmenu(null);
   };
   const startNewProject = () => {
-    void newProject();
-    void router.navigate({ to: "/prepare" });
+    void newProjectWithConfirm().then((proceed) => {
+      if (proceed) void router.navigate({ to: "/prepare" });
+    });
   };
   const rows: Row[] = [
     { label: "New Window", run: () => window.open(location.origin + location.pathname, "_blank", "noopener") },
-    { label: "New Project", run: slicing ? undefined : () => (file ? setConfirming(true) : startNewProject()) },
+    { label: "New Project", run: slicing ? undefined : startNewProject },
     {
       label: "Open Project…",
-      key: "O",
+      shortcut: "OpenProject",
       run: ready && !loadingFile && !slicing ? () => projectInput.current!.click() : undefined,
     },
-    { label: "Recent files", reason: "Recent files are not kept in the browser yet.", submenu: [] },
-    { label: "Save Project", run: save, reason: saveReason },
-    { label: "Save Project as…", run: save, reason: saveReason },
+    {
+      label: "Recent files",
+      reason: recentFiles.length ? undefined : "No recent files.",
+      submenu: [
+        ...recentFiles.map((entry) => ({
+          label: entry.filename,
+          run: () => void openRecentProject(entry),
+        })),
+        ...(recentFiles.length ? ["-" as const] : []),
+        {
+          label: "Clear Recent Files",
+          run: recentFiles.length ? () => void clearRecentProjects() : undefined,
+        },
+      ],
+    },
+    {
+      label: "Save Project",
+      shortcut: "SaveProject",
+      run: save,
+      reason: saveReason ?? (projectDirty ? undefined : "No unsaved changes."),
+    },
+    { label: "Save Project as…", shortcut: "SaveProjectAs", run: saveAs, reason: saveReason },
     "-",
     {
       label: "Import",
       submenu: [
         {
           label: "Import 3MF/STL…",
-          key: "I",
+          shortcut: "ImportModel",
           run: ready && !loadingFile ? () => importInput.current!.click() : undefined,
         },
-        { label: "Import ZIP Archive…", reason: "ZIP archives cannot be imported yet." },
+        {
+          label: "Import ZIP Archive…",
+          run: ready && !loadingFile ? () => zipInput.current!.click() : undefined,
+        },
         { label: "Import Configs…", run: ready ? () => presetInput.current!.click() : undefined },
       ],
     },
     {
       label: "Export",
       submenu: [
-        { label: "Export all objects as one STL…", reason: STL },
-        { label: "Export all objects as STLs…", reason: STL },
+        {
+          label: "Export all objects as one STL...",
+          run: canExportModel ? () => void exportStl(null, false, state.filamentSelection) : undefined,
+        },
+        {
+          label: "Export all objects as STLs...",
+          run: canExportModel ? () => void exportStl(null, true, state.filamentSelection) : undefined,
+        },
         { label: "Export all objects as one DRC…", reason: DRC },
         { label: "Export all objects as DRCs…", reason: DRC },
-        { label: "Export Generic 3MF…", reason: WRITER },
-        { label: "Export plate sliced file…", reason: WRITER },
-        { label: "Export all plate sliced file…", reason: WRITER },
-        // Ctrl+G runs the G-code export until the sliced file export takes it (Shortcuts.cpp:70).
-        { label: "Export G-code…", key: "G", run: slice.status === "done" ? exportGcode : undefined },
-        { label: "Export toolpaths as OBJ…", reason: "Toolpath OBJ export is not available yet." },
+        {
+          label: "Export Generic 3MF...",
+          run: canExportModel ? () => void exportGeneric3mf() : undefined,
+        },
+        {
+          label: "Export plate sliced file...",
+          shortcut: "ExportSlicedFile",
+          run: canExportSliced ? () => void exportSlicedFile(false) : undefined,
+        },
+        {
+          label: "Export all plate sliced file...",
+          run: canExportAllSliced ? () => void exportSlicedFile(true) : undefined,
+        },
+        { label: "Export G-code...", run: canExportSliced ? exportGcode : undefined },
+        {
+          label: "Export toolpaths as OBJ…",
+          run:
+            previewShown && slice.status === "done" && toolpathsExportable
+              ? () => void exportToolpathsObj()
+              : undefined,
+          reason:
+            previewShown && slice.status === "done" && toolpathsExportable ? undefined : "No toolpaths in the preview.",
+        },
         { label: "Export Preset Bundle…", reason: "Preset bundle export is not available yet." },
       ],
     },
@@ -123,6 +191,7 @@ export function FileMenu({
   });
 
   const openMenu = () => {
+    refreshToolpathsExportable();
     flushSync(() => setOpen(true));
     focusFirst(root.current!.querySelector<HTMLElement>("[role=menu]")!);
   };
@@ -186,14 +255,14 @@ export function FileMenu({
           aria-describedby={reasonId}
           aria-haspopup={row.submenu ? "menu" : undefined}
           aria-expanded={row.submenu ? expanded : undefined}
-          aria-keyshortcuts={row.key && `${mac ? "Meta" : "Control"}+${row.key}`}
+          aria-keyshortcuts={row.shortcut ? shortcutAria(row.shortcut) : undefined}
           onClick={onClick}
           onPointerEnter={(event) => {
             if (!nested && event.pointerType === "mouse") setSubmenu(row.submenu && enabled ? row.label : null);
           }}
         >
           <span className="menu-label">{row.label}</span>
-          {row.key && <span className="menu-shortcut">{`${ctrlLabel}${row.key}`}</span>}
+          {row.shortcut && <span className="menu-shortcut">{shortcutDisplay(row.shortcut)}</span>}
           {row.submenu && (
             <span className="menu-arrow" aria-hidden>
               ›
@@ -229,7 +298,10 @@ export function FileMenu({
         onClick={(event) => {
           if (open) close();
           else if (event.detail === 0) openMenu();
-          else setOpen(true);
+          else {
+            refreshToolpathsExportable();
+            setOpen(true);
+          }
         }}
         onKeyDown={(event) => {
           if (event.key !== "ArrowDown" || open) return;
@@ -244,47 +316,6 @@ export function FileMenu({
           {renderRows(rows, false)}
         </div>
       )}
-      {confirming && (
-        <NewProjectDialog
-          onClose={(discard) => {
-            setConfirming(false);
-            if (discard) startNewProject();
-          }}
-        />
-      )}
     </div>
-  );
-}
-
-/** Plater::close_with_confirm before `new_project` (Plater.cpp:16064), without Save until there is a project writer. */
-function NewProjectDialog({ onClose }: { onClose: (discard: boolean) => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const discard = useRef(false);
-  useEffect(() => dialog.current!.showModal(), []);
-  const answer = (value: boolean) => {
-    discard.current = value;
-    dialog.current!.close();
-  };
-  return (
-    <dialog
-      ref={dialog}
-      className="dialog"
-      role="alertdialog"
-      aria-labelledby="new-project-title"
-      onClose={() => onClose(discard.current)}
-    >
-      <DialogHeader id="new-project-title" title="Discard the current project?" />
-      <div className="dialog-body">
-        <p>The model, its plates and slice results are closed. The selected presets stay.</p>
-      </div>
-      <footer className="dialog-footer">
-        <button className="button" onClick={() => answer(false)}>
-          Cancel
-        </button>
-        <button className="button danger" onClick={() => answer(true)}>
-          Discard
-        </button>
-      </footer>
-    </dialog>
   );
 }

@@ -33,8 +33,15 @@ pub(super) fn write_secure(
     {
         raw.remove("plugins");
     }
-    normalize_stored_settings(&mut raw);
+    // The window exports full_config_secure (Plater.cpp:20547, PresetBundle.cpp:5769-5781):
+    // normalize_fdm is the command line's (OrcaSlicer.cpp:4276).
+    normalize_gui_export_settings(&mut raw);
     write_raw(&raw)
+}
+
+fn normalize_gui_export_settings(raw: &mut ProjectSettingsRaw) {
+    vectors::resize_export_nozzle_volume_types(raw);
+    raw.normalize_filament_values_to_variants();
 }
 
 pub(crate) fn erase_private_print_host_fields(raw: &mut ProjectSettingsRaw) {
@@ -84,10 +91,13 @@ pub(super) fn unsliced_stl_settings(
     overrides: &crate::ConfigOverrides,
 ) -> Result<ProjectSettingsRaw, SliceError> {
     let mut raw = project.cli_global_settings_raw();
+    if project.documents().cli_bbl_3mf || project.documents().amf_inches_seen {
+        crate::project::load::initialize_bbl_family_defaults(&mut raw);
+    }
     let count = project.cli_filament_count();
     complete_preset_groups(&mut raw, count);
     if uptodate {
-        raw.resize_refreshed_self_index(count);
+        let _ = raw.resize_refreshed_self_index(count);
     }
     if count == 0 {
         normalize_export_settings(&mut raw);

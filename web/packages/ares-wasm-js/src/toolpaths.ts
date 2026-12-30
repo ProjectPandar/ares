@@ -22,7 +22,7 @@ export interface Toolpaths {
   moveTypeCounts: Uint32Array<ArrayBuffer>;
   /** Options shown by default (libvgcode `Settings::options_visibility`) as a `visibleOptions` mask. */
   visibleOptions: number;
-  /** libvgcode `ViewerImpl::get_vertex_color` RGB of each vertex in the `FeatureType` view, `ViewColors.colors` layout. */
+  /** libvgcode `ViewerImpl::get_vertex_color` RGBA of each vertex in the `FeatureType` view, at `4 * i`. */
   colors: Uint8Array<ArrayBuffer>;
   /** libvgcode `EViewType` names `viewColors` accepts, in `EViewType` order. */
   viewTypes: string[];
@@ -32,6 +32,8 @@ export interface Toolpaths {
   optionColors: Uint8Array<ArrayBuffer>;
   /** libvgcode `Layers::get_zs`: z of each layer. */
   layerZs: Float32Array<ArrayBuffer>;
+  /** libvgcode `ViewerImpl::get_layers_estimated_times`: estimated seconds of each layer in the current time mode. */
+  layerTimes: Float32Array<ArrayBuffer>;
   spiralVaseMode: boolean;
   /** Engine-selected ColorPrint legend columns and used filament volumes. */
   filamentLegend: FilamentLegend;
@@ -54,6 +56,24 @@ export interface Toolpaths {
   estimatedTime: number;
   /** Packed in the worker once `AresSlicer.prepareViewerTextures` has run. */
   textures?: ToolpathTextures;
+  /** Center-of-mass sums of the plate, object instances, bodies and supports, one record per mass. */
+  centerOfMass: CenterOfMass;
+}
+
+/** The plate, object instances, bodies and supports' center-of-mass records. */
+export interface CenterOfMass {
+  /** Number of mass records. */
+  count: number;
+  /** `[kind (0 plate, 1 object, 2 support, 3 body), assembly, instance, layer count]` per record. */
+  headers: Uint32Array<ArrayBuffer>;
+  /** Record box min/max xyz followed by belt-box min/max xyz, stride 12. */
+  boxes: Float64Array<ArrayBuffer>;
+  /** Record box defined, belt-box defined, stride 2. */
+  boxFlags: Uint8Array<ArrayBuffer>;
+  /** Per layer `[mass, volume, moment xyz, second xyz, cross xyz]`, stride 11, cumulative in layer order. */
+  sums: Float64Array<ArrayBuffer>;
+  /** Record names: object names for objects, empty for plate, bodies and supports. */
+  names: string[];
 }
 
 /** Options for `AresSlicer.prepareViewerTextures`. */
@@ -103,40 +123,65 @@ export interface Estimation {
   prepareTime: number;
 }
 
+export interface RoleUsage {
+  /** libvgcode `GCodeExtrusionRole` id. */
+  roleId: number;
+  meters: number;
+  grams: number;
+}
+
+/** Core totals and per-move-type stats (`GCodeViewer.cpp:1713-1731,4612-4617,4724-4752,5086-5106`). */
+export interface LegendStats {
+  roleUsages: RoleUsage[];
+  moveTypeTimes: number[];
+  moveTypeDistances: number[];
+  totalTravelDistance: number;
+  totalTravelMoves: number;
+  totalFilamentChanges: number;
+  totalExtruderChanges: number;
+  totalFilamentLoadTime: number;
+  totalFilamentUnloadTime: number;
+  totalToolChangeTime: number;
+  totalSeamGapDistance: number;
+  totalSeamScarfDistance: number;
+}
+
 export interface FilamentLegend {
-  colorPrint: {
-    visible: boolean;
-    extruders: {
-      extruderId: number;
-      segments: {
-        colorId: number;
-        layerId: number;
-        times: [number, number];
-        color: Rgb;
-      }[];
-      ranges: { color: Rgb; z: [number, number] }[];
-    }[];
-    partialUsage:
-      | {
-          status: "available";
-          rows: {
-            kind: "Print" | "ColorChange" | "Pause";
-            /** One-based CustomGCode::Item extruder id. */
-            extruderId: number;
-            color1: Rgb;
-            color2: Rgb;
-            duration: number;
-            remaining: number;
-            volume: number | null;
-          }[];
-        }
-      | { status: "unavailable"; missingIndex: number };
-  };
   columns: ("Model" | "Support" | "Flushed" | "Tower" | "Total")[];
   rows: { extruderId: number; color: Rgb; volumes: number[] }[];
   /** GCodeProcessorResult metadata, indexed by extruder id; volumes are mm³. */
   filamentDiameters: number[];
   filamentDensities: number[];
+  /** Adjusted filament colours, indexed by extruder id. */
+  filamentColors: Rgb[];
+  /** Dense per-extruder mm³ buckets from GCodeProcessorResult::print_statistics. */
+  modelVolumes: number[];
+  supportVolumes: number[];
+  flushedVolumes: number[];
+  towerVolumes: number[];
+  stats: LegendStats;
+}
+
+/** Per-plate input of the all-plates statistics (`GCodeViewer.cpp:3452-3760`). */
+export interface AllPlatesInput {
+  modelVolumes: number[];
+  supportVolumes: number[];
+  flushedVolumes: number[];
+  towerVolumes: number[];
+  diameters: number[];
+  densities: number[];
+  colors: Rgb[];
+  extruders: number[];
+  time: number;
+  cost: number;
+}
+
+/** Ready-to-display Statistics of All Plates table from the engine. */
+export interface AllPlatesStats {
+  columns: string[];
+  rows: { extruderId: number; color: Rgb; cells: string[] }[];
+  totalTime: string;
+  totalCost: string;
 }
 
 /**
@@ -223,9 +268,17 @@ export interface ColorRange {
   palette: Rgb[];
 }
 
+/** Layer dimming and filament translucency settings (`ViewerImpl.cpp:1586-1607`). */
+export interface ViewerRenderSettings {
+  dimPreviousLayers?: boolean;
+  /** `dim_previous_layers_brightness`, 0..1. */
+  dimBrightness?: number;
+  translucent?: boolean;
+}
+
 /** Toolpath colors of one view type and its color range (`null` for views without one, such as `FeatureType`). */
 export interface ViewColors {
-  /** RGB of vertex `i` at `3 * i`. */
+  /** RGBA of vertex `i` at `4 * i`. */
   colors: Uint8Array<ArrayBuffer>;
   range: ColorRange | null;
   /** E2E probe of `colors` over the drawn segments, as `ToolpathTextures.probes.colors`; with textures only. */
@@ -279,7 +332,7 @@ export interface MovesView {
   segments: Uint32Array<ArrayBuffer>;
   /** Vertex ids of the enabled option markers. */
   options: Uint32Array<ArrayBuffer>;
-  /** RGB of vertex `i` at `3 * i`, grayed below the top layer before the last stop. */
+  /** RGBA of vertex `i` at `4 * i`, grayed below the top layer before the last stop. */
   colors: Uint8Array<ArrayBuffer>;
   /** E2E probe of `colors`, as `ViewColors.colorsProbe`. */
   colorsProbe?: string;
@@ -287,8 +340,8 @@ export interface MovesView {
   marker: ToolMarker | null;
 }
 
-/** One OrcaSlicer option value as ares-core serializes it. */
-export type OptionValue = string | number | boolean | (string | number | boolean)[];
+/** One OrcaSlicer option value, including nullable/N/A entries and point lists. */
+export type OptionValue = string | number | boolean | null | { value: number; percent: boolean } | OptionValue[];
 
 /** User edits on top of the project config, keyed by option key. */
 export type ConfigOverrides = Record<string, OptionValue>;
@@ -306,8 +359,38 @@ export interface WarningTarget {
   optionKey?: string;
 }
 
+/** Bed/filament `StringObjectException` parameters (`Print.cpp:2848-2870`). */
+export interface BedFilamentMismatch {
+  plate: number;
+  bed: string;
+  /** 1-based filament id. */
+  filament: number;
+  warning: boolean;
+}
+
+export interface ValidationErrorInfo {
+  message: string;
+  target?: WarningTarget;
+  bedFilament?: BedFilamentMismatch;
+  validation?: boolean;
+}
+
+/** Window-only placement notices (`GLCanvas3D.cpp:3780-3848`). */
+export interface PlacementNotices {
+  objectClashed?: string;
+  leftExtruder?: string;
+  rightExtruder?: string;
+  regroup?: boolean;
+}
+
+export interface ValidationOutcome {
+  warnings: Extract<SlicingWarning, { kind: "validation" }>[];
+  error?: ValidationErrorInfo;
+  placement?: PlacementNotices;
+}
+
 export type SlicingWarning =
-  | { kind: "validation"; message: string; target?: WarningTarget }
+  | { kind: "validation"; message: string; target?: WarningTarget; bedFilament?: BedFilamentMismatch }
   | {
       kind: "slicing";
       level: "non_critical" | "critical";
@@ -327,18 +410,27 @@ export interface SliceFailure {
   message: string;
   target?: WarningTarget;
   warnings: SlicingWarning[];
+  bedFilament?: BedFilamentMismatch;
+  placement?: PlacementNotices;
+  validation?: boolean;
 }
 
 /** A worker rejection that preserves the slice failure record. */
 export class SliceFailureError extends Error {
   readonly warnings: SlicingWarning[];
   readonly target?: WarningTarget;
+  readonly bedFilament?: BedFilamentMismatch;
+  readonly placement?: PlacementNotices;
+  readonly validation: boolean;
 
   constructor(message: string, failure?: Partial<SliceFailure>) {
     super(message);
     this.name = "SliceFailureError";
     this.warnings = failure?.warnings ?? [];
     this.target = failure?.target;
+    this.bedFilament = failure?.bedFilament;
+    this.placement = failure?.placement;
+    this.validation = failure?.validation ?? false;
   }
 }
 
@@ -365,6 +457,25 @@ export interface SliceResult {
   pathConflict?: PathConflict;
   /** G-code printable-area/height/mass check result (`GCodeProcessorResult::gcode_check_result`). */
   gcodeCheckResult: GCodeCheckResult;
+  /** The generated prime tower's real footprint leaves the printable area. */
+  primeTowerOutside: boolean;
   /** Core slicing and validation warnings for this plate, in report order. */
   warnings: SlicingWarning[];
+}
+
+export function emptyGCodeCheckResult(): GCodeCheckResult {
+  return {
+    errorCode: 0,
+    printAreaErrorInfos: {},
+    printHeightErrorInfos: {},
+    toolpathOutside: false,
+    toolHeightOutside: false,
+    filamentPrintableConflict: [],
+  };
+}
+
+/** `AresSlicer.exportToolpathsObj` result: streamed ZIP names and compressed byte size; empty when nothing is visible. */
+export interface ToolpathsObjFile {
+  names: readonly string[];
+  size: number;
 }

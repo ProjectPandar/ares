@@ -132,3 +132,35 @@ pub struct SlicedArchive {
     ),
     pub(crate) statistics: Option<Vec<u8>>,
 }
+
+/// The package facts a session keeps from one successful plate slice for the
+/// window sliced-file export (`Plater::export_gcode_3mf`), without the viewer
+/// moves or the G-code (the page hands in the chosen plates' G-code at export).
+#[derive(Clone, Debug)]
+pub struct WindowSliceSnapshot {
+    pub archive: SlicedArchive,
+    pub print_statistics: crate::PrintStatistics,
+    pub normal_time: f64,
+    pub initial_layer_time: f32,
+    pub timelapse_warning_code: u8,
+    pub bed_temperature_too_high: bool,
+    pub nozzle_hrc_too_low: bool,
+    pub traditional_timelapse_unsupported: bool,
+}
+
+impl WindowSliceSnapshot {
+    /// Takes the archive and the slice-summary facts out of a slice result.
+    pub fn take_from(output: &mut crate::ProcessedGCode) -> Option<Self> {
+        let archive = output.archive.take()?;
+        Some(Self {
+            archive,
+            print_statistics: output.print_statistics,
+            normal_time: output.result.print_statistics.normal_time,
+            initial_layer_time: output.result.initial_layer_time,
+            timelapse_warning_code: output.result.timelapse_warning_code,
+            bed_temperature_too_high: output.result.bed_temperature_too_high,
+            nozzle_hrc_too_low: output.result.nozzle_hrc_too_low,
+            traditional_timelapse_unsupported: output.result.traditional_timelapse_unsupported,
+        })
+    }
+}

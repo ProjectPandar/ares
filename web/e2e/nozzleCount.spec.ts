@@ -5,6 +5,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { chooseProjectDrop } from "./projectDrop";
+import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, unzipSync } from "fflate";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { normalize } from "./orcaGcode";
@@ -52,17 +54,13 @@ async function start(page: Page, preset: string, model: string) {
 
 async function reopen(page: Page, path: string) {
   await page.getByTestId("import-input").setInputFiles(path);
-  await page.getByRole("button", { name: "Open as project", exact: true }).click();
+  await chooseProjectDrop(page, "Open as project");
   await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
 }
 
 /** The saved project's `extruder_nozzle_stats`, as Save writes the plater's full_fff_config (Plater.cpp:20493). */
 async function savedStats(page: Page, path: string) {
-  await page.getByRole("button", { name: "File", exact: true }).click();
-  const item = page.getByRole("menuitem", { name: "Save Project", exact: true });
-  await expect(item).toBeEnabled();
-  const [download] = await Promise.all([page.waitForEvent("download"), item.click()]);
-  await download.saveAs(path);
+  await downloadProjectFile(page, path);
   return JSON.parse(strFromU8(unzipSync(readFileSync(path))[PROJECT_CONFIG])).extruder_nozzle_stats;
 }
 

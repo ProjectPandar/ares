@@ -4,6 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { chooseProjectDrop } from "./projectDrop";
+import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, unzipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { oraclePath, runParityNextest } from "./oracleEnv";
@@ -122,10 +124,7 @@ test("the filament grouping icon is on a dual-extruder Bambu printer's plates on
   }
   // On an occupied plate the import asks first; opening it as a project switches to its printer.
   await page.getByTestId("import-input").setInputFiles(SINGLE_EXTRUDER);
-  await page
-    .getByRole("dialog", { name: "Load 3MF" })
-    .getByRole("button", { name: "Open as project", exact: true })
-    .click();
+  await chooseProjectDrop(page, "Open as project");
   await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toContainText(
     "Creality Ender-3 0.4 nozzle",
     { timeout: 60_000 },
@@ -180,13 +179,8 @@ test("Custom grouping on one plate is that plate's, slices and saves like OrcaSl
   expect(gcode.filter((line) => line.startsWith("; NOZZLE_CHANGE_START"))).toEqual([]);
 
   await page.getByRole("link", { name: "Prepare" }).click();
-  await page.getByRole("button", { name: "File", exact: true }).click();
-  const [projectDownload] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("menuitem", { name: "Save Project", exact: true }).click(),
-  ]);
   const saved = `${work}saved.3mf`;
-  await projectDownload.saveAs(saved);
+  await downloadProjectFile(page, saved);
   // Save writes the plate's mode, and its maps alongside a Manual mode (bbs_3mf.cpp:8507-8530).
   expect(savedPlateGrouping(saved)).toEqual([
     { filament_map_mode: "Manual", filament_maps: "1 1" },

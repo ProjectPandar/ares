@@ -53,6 +53,27 @@ impl ExPolygon {
         }
     }
 
+    /// `ExPolygon::point_projection` (`ExPolygon.cpp:138-155`): nearest
+    /// outline point over the contour and all holes.
+    pub(crate) fn point_projection(&self, point: Point) -> Point {
+        if self.holes.is_empty() {
+            return self.contour.point_projection(point);
+        }
+        let mut closest = Point::new(0, 0);
+        let mut minimum = f64::MAX;
+        for polygon in std::iter::once(&self.contour).chain(&self.holes) {
+            let candidate = polygon.point_projection(point);
+            let dx = (candidate.x() - point.x()) as f64;
+            let dy = (candidate.y() - point.y()) as f64;
+            let distance = dx * dx + dy * dy;
+            if distance < minimum {
+                minimum = distance;
+                closest = candidate;
+            }
+        }
+        closest
+    }
+
     pub(crate) fn lines(&self) -> Vec<Line> {
         let mut lines = self.contour.lines();
         for hole in &self.holes {

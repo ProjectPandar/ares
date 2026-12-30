@@ -2,6 +2,8 @@
 //! building (`PresetCollection::load_presets`, `import_json_presets`).
 
 mod json_split;
+mod variants;
+use variants::normalize_loaded_filament_variants;
 
 use super::ProfileDocument;
 use super::document::CatalogInput;
@@ -10,9 +12,8 @@ use crate::profiles::ProfileKind;
 use std::collections::{BTreeMap, btree_map::Entry};
 
 use crate::{
-    OptionValueKind, PresetAdmissionError, PresetAdmissionReason, SliceError,
-    profiles::SourceIdentity,
-    project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
+    PresetAdmissionError, PresetAdmissionReason, SliceError, profiles::SourceIdentity,
+    project::raw_settings::ProjectSettingsRaw,
 };
 
 pub(super) fn kind_name(kind: ProfileKind) -> &'static str {
@@ -106,7 +107,9 @@ impl Catalog {
             catalog.push_vendor(vendor)?;
         }
         for package in imports {
-            for document in package.profiles {
+            let from_bundle = package.bundle.is_some();
+            for mut document in package.profiles {
+                document.from_bundle = from_bundle;
                 catalog.push_document(Scope::User, document, None)?;
             }
         }
@@ -141,6 +144,52 @@ impl Catalog {
         if !self.manifest_sources.contains(identity) {
             self.manifest_sources.push(identity.clone());
         }
+    }
+
+    pub(in crate::profiles) fn remove_user_preset(
+        &mut self,
+        kind: ProfileKind,
+        name: &str,
+    ) -> Result<bool, SliceError> {
+        let Some(position) = self.records.iter().position(|record| {
+            record.scope == Scope::User && record.kind == kind && record.document.name == name
+        }) else {
+            return Ok(false);
+        };
+        self.records.remove(position);
+        for record in &mut self.records {
+            let Some(parent) = record.vendor_parent.as_mut() else {
+                continue;
+            };
+            if *parent == position {
+                record.vendor_parent = None;
+                continue;
+            }
+            if *parent > position {
+                *parent -= 1;
+            }
+        }
+        self.index.retain(|_, value| shift_index(value, position));
+        self.selectable
+            .retain(|_, value| shift_index(value, position));
+        Ok(true)
+    }
+
+    pub(in crate::profiles) fn replace_user_preset(
+        &mut self,
+        document: ProfileDocument,
+    ) -> Result<(), SliceError> {
+        let kind = ProfileKind::parse(&document.kind)?;
+        let name = document.name.clone();
+        if let Some((system, _, _)) = self.existing_preset(kind, &name, None)
+            && system
+        {
+            return Err(invalid(format!(
+                "Preset {name:?} is a system preset and cannot be replaced"
+            )));
+        }
+        self.remove_user_preset(kind, &name)?;
+        self.push_import(document)
     }
 
     /// `PresetBundle::import_json_presets` holding semantics: imports join
@@ -318,65 +367,12 @@ impl Catalog {
     }
 }
 
-/// A loaded filament file's empty `filament_options_with_variant` list counts as
-/// the registered PrintConfigDef default once per variant of that file
-/// (`OrcaSlicer.cpp:3753-3759`, `Config.hpp:563-566`; ARD-0131).
-fn normalize_loaded_filament_variants(
-    fields: &mut BTreeMap<String, RawConfigValue>,
-) -> Result<(), SliceError> {
-    crate::options::json_deserialize::normalize_empty_vector_strings(fields);
-    crate::options::json_deserialize::normalize_scalar_arrays(fields).map_err(invalid)?;
-    let variant_count = if fields.contains_key("filament_extruder_variant") {
-        raw_vector_len(fields, "filament_extruder_variant")
-    } else {
-        1
-    };
-    if variant_count == 0 {
-        return Ok(());
+fn shift_index(value: &mut usize, position: usize) -> bool {
+    if *value == position {
+        return false;
     }
-    for &key in crate::filament_options_with_variant() {
-        if key == "filament_extruder_variant" {
-            continue;
-        }
-        let Some(definition) = crate::option_definition(key) else {
-            continue;
-        };
-        let empty = fields.get(key).is_some_and(|value| match value {
-            RawConfigValue::List(values) => {
-                values.is_empty()
-                    || (definition.kind != OptionValueKind::Strings
-                        && matches!(values.first(), Some(RawConfigValue::Text(text)) if text.is_empty()))
-            }
-            _ => false,
-        });
-        if !empty {
-            continue;
-        }
-        let Some(RawConfigValue::List(defaults)) =
-            crate::profiles::filament_definition_default_value(key)?
-        else {
-            continue;
-        };
-        let Some(default) = defaults.into_iter().next() else {
-            continue;
-        };
-        fields.insert(
-            key.to_owned(),
-            RawConfigValue::List(vec![default; variant_count]),
-        );
+    if *value > position {
+        *value -= 1;
     }
-    Ok(())
-}
-
-fn raw_vector_len(fields: &BTreeMap<String, RawConfigValue>, key: &str) -> usize {
-    match fields.get(key) {
-        Some(RawConfigValue::List(values)) => values.len(),
-        Some(RawConfigValue::Text(token)) => crate::option_definition(key)
-            .and_then(|definition| {
-                crate::options::json_deserialize::decode(definition.kind, token).ok()
-            })
-            .map_or(1, |decoded| decoded.len()),
-        Some(value) => value.len(),
-        None => 0,
-    }
+    true
 }
