@@ -78,6 +78,9 @@ pub struct PlaterSession {
     /// Components computed by the split-to-objects prompt query, reused by the
     /// split that follows when the source object is unchanged.
     pub(super) split_preview: Option<SplitPreview>,
+    /// Runtime font registry for text emboss (`EmbossStyleManager` `FontFileWithCache`);
+    /// not part of the model snapshot or the 3MF.
+    pub(super) text_fonts: BTreeMap<String, crate::emboss::EmbossFont>,
     /// Active `GLGizmoBrimEars` editing cache.
     pub(crate) brim_ears: Option<crate::brim_ears::BrimEarsEdit>,
     pub(crate) brim_ears_prefs: crate::brim_ears::BrimEarsPrefs,
@@ -284,6 +287,7 @@ impl PlaterSession {
             spiral_vase_notices: Vec::new(),
             tower_move_notices: Vec::new(),
             split_preview: None,
+            text_fonts: BTreeMap::new(),
             brim_ears: None,
             brim_ears_prefs: crate::brim_ears::BrimEarsPrefs::default(),
             measure: measure::MeasureState::default(),

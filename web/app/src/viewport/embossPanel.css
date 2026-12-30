@@ -1,0 +1,106 @@
+.emboss-panel {
+  width: min(360px, calc(100vw - 24px));
+  max-height: calc(100vh - 160px);
+  overflow-y: auto;
+}
+.emboss-panel .dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.emboss-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+}
+.emboss-field textarea,
+.emboss-field select,
+.emboss-field input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.emboss-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.emboss-operation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font-size: 12px;
+}
+.emboss-operation legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+.emboss-warning {
+  border: 1px solid var(--warning, #d88a00);
+  border-radius: 4px;
+  padding: 6px;
+  font-size: 12px;
+}
+.emboss-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.emboss-unit {
+  font-size: 11px;
+  opacity: 0.75;
+}
+.emboss-font-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+}
+.emboss-font-field {
+  flex: 1 1 140px;
+}
+.emboss-style-button {
+  min-width: 30px;
+  padding: 4px 8px;
+}
+.emboss-style-button[aria-pressed="true"] {
+  outline: 2px solid var(--accent, #2f88e9);
+}
+.emboss-advanced {
+  border-top: 1px solid var(--border, #8884);
+  padding-top: 6px;
+  font-size: 12px;
+}
+.emboss-advanced summary {
+  cursor: pointer;
+  user-select: none;
+}
+.emboss-advanced-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+.emboss-align-field {
+  grid-column: 1 / -1;
+}
+.emboss-align {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.emboss-align-row {
+  display: flex;
+  gap: 4px;
+}
+.emboss-align-button {
+  flex: 1;
+  padding: 3px 6px;
+  font-size: 11px;
+}
+.emboss-align-button[aria-pressed="true"] {
+  outline: 2px solid var(--accent, #2f88e9);
+}

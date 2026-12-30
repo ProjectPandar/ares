@@ -2,7 +2,8 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use super::{Face, Failure, Vertex, cdt, cdt2, cross, dot, find, surface::add_vertex, union};
+use super::{Face, Failure, Vertex, cdt2, cross, dot, find, surface::add_vertex, union};
+use crate::geometry::cdt;
 
 type Point = [f64; 3];
 

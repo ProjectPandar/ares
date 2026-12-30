@@ -14,6 +14,7 @@ import type { NozzleCountRequest } from "./nozzleCount.js";
 import type { PlaterProjectOptionRequest } from "./purgeMode.js";
 import type { BrimEarsWorkerRequest } from "./brimEarsProtocol.js";
 import type { PlaterEdit } from "./protocolEdits.js";
+export type { TextVolumeSettings, TextVolumeType } from "./textVolume.js";
 import type { GeometryFileReadRequest, ModelFileRequest, SetPartTypeRequest } from "./primitiveProtocol.js";
 import type { PaintPress } from "./platerPaint.js";
 import type { ConfigRuleWorkerRequest } from "./configRuleProtocol.js";
@@ -613,5 +614,8 @@ export type WorkerRequest =
     }
   | { id: number; kind: "catalogCloneFilamentPresets"; catalogId: number; request: string }
   | { id: number; kind: "catalogCustomFilaments"; catalogId: number }
+  | { id: number; kind: "platerTextVolumeSettings"; sessionId: number; object: number; volume: number }
+  | { id: number; kind: "platerTextFontMetadata"; sessionId: number; path: string; collection: number }
+  | { id: number; kind: "platerTextMissingGlyphs"; sessionId: number; path: string; collection: number; text: string }
   | MeasureWorkerRequest;
 export type { RequestBody, WorkerResponse } from "./workerMessages.js";

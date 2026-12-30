@@ -32,7 +32,7 @@ fn shl_fit(x: i128, bits: u32) -> Option<i128> {
     Some(x << bits)
 }
 
-pub(super) fn exact_orient3d(a: Point, b: Point, c: Point, d: Point) -> Option<i32> {
+pub(crate) fn exact_orient3d(a: Point, b: Point, c: Point, d: Point) -> Option<i32> {
     let diff = |p: Point, q: Point| -> Option<[(i128, i32); 3]> {
         let mut out = [(0i128, 0i32); 3];
         for k in 0..3 {
@@ -71,7 +71,7 @@ pub(super) fn exact_orient3d(a: Point, b: Point, c: Point, d: Point) -> Option<i
     Some(det.signum() as i32)
 }
 
-pub(super) fn exact_orient2d(a: [f32; 2], b: [f32; 2], p: [f32; 2]) -> Option<i32> {
+pub(crate) fn exact_orient2d(a: [f32; 2], b: [f32; 2], p: [f32; 2]) -> Option<i32> {
     let diff = |q: [f32; 2], r: [f32; 2]| -> Option<[(i128, i32); 2]> {
         let mut out = [(0i128, 0i32); 2];
         for k in 0..2 {

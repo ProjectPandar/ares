@@ -28,6 +28,7 @@ import { FixModelMenuItem } from "./FixModelMenu";
 import { SimplifyMenuItem } from "./SimplifyMenuItem";
 import { ObjectMenuParameterTable } from "./ObjectMenuParameterTable";
 import { shortcutAria } from "../shortcuts/labels";
+import { requestEmbossOpen } from "../state/embossController";
 /** MenuFactory::append_menu_item_transform's mirror items (GUI_Factories.cpp:1353-1363). */
 const MIRROR = [
   { label: "Along X Axis", tooltip: "Mirror along the X axis" },
@@ -122,6 +123,20 @@ export function ObjectMenu({
   // Flush Options is the object menu's (GUI_Factories.cpp:2134), for one whole object the core shows it for.
   const wholeObject = volume === undefined && instance === undefined && targets.length === 1 && object >= 0;
   const [flush, setFlush] = useState<{ object: number; shown: boolean } | null>(null);
+  const [isTextVolume, setIsTextVolume] = useState(false);
+  useEffect(() => {
+    if (volume === undefined || object < 0 || !plater || !sceneObjects?.[object]) return;
+    const volumeIndex = sceneObjects[object].volumes.findIndex(({ id }) => id === volume);
+    if (volumeIndex < 0) return;
+    let stale = false;
+    void plater
+      .textVolumeSettings(object, volumeIndex)
+      .then((settings) => !stale && setIsTextVolume(settings !== null))
+      .catch(() => !stale && setIsTextVolume(false));
+    return () => {
+      stale = true;
+    };
+  }, [plater, sceneObjects, object, volume]);
   useEffect(() => {
     if (!wholeObject || !plater) return;
     let stale = false;
@@ -190,6 +205,18 @@ export function ObjectMenu({
           }}
         >
           Rename
+        </button>
+      )}
+      {volume !== undefined && isTextVolume && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onClose();
+            requestEmbossOpen();
+          }}
+        >
+          Edit text
         </button>
       )}
       <FilamentAssignment targets={targets} onClose={onClose} />

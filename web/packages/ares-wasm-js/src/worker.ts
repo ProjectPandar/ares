@@ -35,7 +35,14 @@ import init, {
 } from "./wasm/ares_wasm.js";
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
-import { handlePlaterEdit, handlePlaterMisc, sessionFor } from "./platerEdit.js";
+import {
+  handlePlaterEdit,
+  handlePlaterMisc,
+  handleTextFontMetadata,
+  handleTextMissingGlyphs,
+  handleTextVolumeSettings,
+  sessionFor,
+} from "./platerEdit.js";
 import { handlePlaterFixModel } from "./platerFixModel.js";
 import { handleBrimEars } from "./workerBrimEars.js";
 import { handleCenterOfMass } from "./workerCenterOfMass.js";
@@ -344,6 +351,12 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return [session(request.sessionId).usesPlateName(), []];
     case "platerEdit":
       return handlePlaterEdit(request, sessions, platerClipboard);
+    case "platerTextVolumeSettings":
+      return handleTextVolumeSettings(request, sessions);
+    case "platerTextFontMetadata":
+      return handleTextFontMetadata(request, sessions);
+    case "platerTextMissingGlyphs":
+      return handleTextMissingGlyphs(request, sessions);
     case "platerApplySimplifiedMesh":
       return handlePlaterSimplify(request, session(request.sessionId));
     case "platerFixModel":

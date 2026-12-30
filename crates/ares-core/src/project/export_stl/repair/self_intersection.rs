@@ -6,7 +6,7 @@
 //! `count::intersecting_faces` follows CGAL's `do_faces_intersect`,
 //! including shared-edge/vertex and boundary contacts, over an AABB tree.
 
-pub(super) mod exact;
+pub(super) use crate::geometry::cdt::exact;
 
 type Point = [f32; 3];
 type Face = [usize; 3];

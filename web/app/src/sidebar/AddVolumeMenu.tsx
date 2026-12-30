@@ -1,6 +1,8 @@
 import type { PartVolumeType, PrimitiveShape } from "@ares-slicer/wasm";
 import { useRef, useState } from "react";
 import { addPart, addPartFiles, PRIMITIVE_SHAPES } from "../state/parts";
+import { requestEmbossOpen } from "../state/embossController";
+import { addEmbossVolumeFromMenu } from "../state/embossText";
 
 /** One Object menu "Add ..." submenu (`GUI_Factories.cpp:790-828`, `append_submenu_add_generic`). */
 export function AddVolumeMenu({
@@ -56,6 +58,22 @@ export function AddVolumeMenu({
           <button type="button" role="menuitem" disabled={disabled} onClick={() => fileInput.current?.click()}>
             Load...
           </button>
+          {(volumeType === "ModelPart" || volumeType === "NegativeVolume" || volumeType === "ParameterModifier") && (
+            <button
+              type="button"
+              role="menuitem"
+              disabled={disabled}
+              onClick={() => {
+                setSubmenu(null);
+                onClose();
+                void addEmbossVolumeFromMenu(objectId, volumeType).then((target) => {
+                  if (target) requestEmbossOpen();
+                });
+              }}
+            >
+              Text
+            </button>
+          )}
           {PRIMITIVE_SHAPES.map((shape: PrimitiveShape) => (
             <button
               key={shape}

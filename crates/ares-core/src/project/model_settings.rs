@@ -14,7 +14,10 @@ use super::official_attributes::{
     offset_from_3mf_specs_string, transform_from_3mf_specs_string,
 };
 use super::xml::{XmlRole, deserialize_xml};
-pub(crate) use parametric::{EmbossShape, TextConfiguration};
+pub use parametric::{
+    EmbossShape, EmbossStyle, EmbossStyleType, FontProp, HorizontalAlign, SvgFile,
+    TextConfiguration, VerticalAlign,
+};
 use part_metadata::PartSettingsWire;
 pub(super) use part_metadata::SourceProvenance;
 
