@@ -5,6 +5,7 @@ import type { SelectionKey } from "../state/selectionTransform";
 /** `GLCanvas3D::Labels::render` (`GLCanvas3D.cpp:879-1020`): object name labels over the current plate instances. */
 export class ObjectLabels {
   readonly #root = document.createElement("div");
+  readonly #labels: HTMLDivElement[] = [];
 
   constructor(container: HTMLElement) {
     this.#root.className = "object-labels";
@@ -22,6 +23,7 @@ export class ObjectLabels {
     const { models, scene, camera, keys, currentPlate, enabled } = options;
     if (!enabled || !scene) {
       this.#root.replaceChildren();
+      this.#labels.length = 0;
       return;
     }
     const width = this.#root.clientWidth || 1;
@@ -62,16 +64,22 @@ export class ObjectLabels {
       if (left.selected !== right.selected) return left.selected ? 1 : -1;
       return left.eyeZ - right.eyeZ;
     });
-    this.#root.replaceChildren(
-      ...rows.map((row) => {
-        const label = document.createElement("div");
-        label.className = row.selected ? "object-label selected" : "object-label";
-        label.textContent = row.text;
-        label.style.left = `${row.x}px`;
-        label.style.top = `${row.y}px`;
-        return label;
-      }),
-    );
+    while (this.#labels.length < rows.length) {
+      const label = document.createElement("div");
+      this.#root.appendChild(label);
+      this.#labels.push(label);
+    }
+    while (this.#labels.length > rows.length) this.#labels.pop()?.remove();
+    rows.forEach((row, index) => {
+      const label = this.#labels[index];
+      const className = row.selected ? "object-label selected" : "object-label";
+      if (label.className !== className) label.className = className;
+      if (label.textContent !== row.text) label.textContent = row.text;
+      const left = `${row.x}px`;
+      const top = `${row.y}px`;
+      if (label.style.left !== left) label.style.left = left;
+      if (label.style.top !== top) label.style.top = top;
+    });
   }
 
   dispose() {
