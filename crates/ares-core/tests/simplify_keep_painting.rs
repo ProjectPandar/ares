@@ -11,7 +11,9 @@ use std::{
     process::Command,
 };
 
-use ares_core::{ConfigOverrides, IndexedTriangleSet, PlaterSession, its_quadric_edge_collapse};
+use ares_core::{
+    ConfigOverrides, IndexedTriangleSet, PaintChannel, PlaterSession, its_quadric_edge_collapse,
+};
 use quick_xml::{Reader, events::Event};
 
 const PAINTED: &[u8] =
@@ -106,7 +108,7 @@ fn paint_counts(session: &PlaterSession, object: u32, volumes: &[u32]) -> Vec<Ve
         .iter()
         .map(|&volume| {
             session
-                .painted_facets(object, volume)
+                .painted_facets(object, volume, PaintChannel::Color)
                 .unwrap()
                 .counts
                 .to_vec()
