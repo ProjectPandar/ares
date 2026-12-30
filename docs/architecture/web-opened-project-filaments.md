@@ -28,7 +28,10 @@ slices the window with `Standard,Standard`.
 The per-slot column layout is only for a one-filament project (`PresetBundle.cpp:6640-6665`):
 with two or more filaments every filament gets its own config with one value per option
 (`set_at(other_opt, 0, i)`, `:6695`). The new slots copy the last physical preset and the first
-colour, keeping one value per slot for options without variant.
+colour, keeping one value per slot for options without variant. `set_num_filaments`
+(`PresetBundle.cpp:4565-4570`) walks back over trailing mixed slots to that last physical preset;
+the opened selection's new entries therefore take the names written into `filament_settings_id`
+by the growth, not the last slot's mixed preset.
 
 ## AMS counts come from the route
 
