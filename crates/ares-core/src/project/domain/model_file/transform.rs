@@ -1,7 +1,6 @@
 //! Volume transforms and multipart merge (`Model.cpp:926-974`, Plater load order).
 
-use std::sync::Arc;
-
+pub(crate) use super::super::shared_mesh::scale_shared_volume;
 use crate::{Point3d, Project, ProjectObject, ProjectVolume, Transform3d};
 
 use super::normalize_identity;
@@ -19,68 +18,8 @@ pub(crate) fn scale_objects_for_unit(
             continue;
         }
         for volume_index in 0..project.objects[object_index].volumes.len() {
-            scale_shared_volume(project, object_index, volume_index, factor);
+            scale_shared_volume(&mut project.objects, object_index, volume_index, factor);
         }
-    }
-}
-
-fn scale_shared_volume(
-    project: &mut Project,
-    object_index: usize,
-    volume_index: usize,
-    factor: f32,
-) {
-    let key = project.objects[object_index].volumes[volume_index]
-        .mesh()
-        .geometry_identity();
-    let mut members = Vec::new();
-    for (oi, object) in project.objects.iter().enumerate() {
-        for (vi, volume) in object.volumes.iter().enumerate() {
-            if volume.mesh().geometry_identity() == key {
-                members.push((oi, vi));
-            }
-        }
-    }
-    let scaled = {
-        let geometry = &project.objects[object_index].volumes[volume_index]
-            .mesh
-            .geometry;
-        let mut geometry = (**geometry).clone();
-        geometry.scale(factor);
-        Arc::new(geometry)
-    };
-    for &(oi, vi) in &members {
-        let mesh = &mut project.objects[oi].volumes[vi].mesh;
-        mesh.geometry = Arc::clone(&scaled);
-        mesh.scale_stats_volume(factor);
-    }
-    let volume = &mut project.objects[object_index].volumes[volume_index];
-    let hull = volume.mesh.shared_hull_snapshot();
-    if let Some(hull) = hull {
-        let mut hull = (*hull).clone();
-        for axis in hull.vertices.iter_mut().flatten() {
-            *axis *= factor;
-        }
-        volume.mesh.set_own_hull(Arc::new(hull));
-    } else {
-        volume.mesh.scale_own_hull(factor);
-    }
-    let matrix = volume.transform.to_column_major();
-    let offset = Point3d::new(matrix[12], matrix[13], matrix[14]);
-    let scale = f64::from(factor);
-    volume.transform = volume
-        .transform
-        .without_translation()
-        .pretranslated(Point3d::new(
-            offset.x * scale,
-            offset.y * scale,
-            offset.z * scale,
-        ));
-    volume.mesh_preparation.component = volume.transform;
-    match factor {
-        1000.0 => volume.source_provenance.converted_from_meters = true,
-        25.4 => volume.source_provenance.converted_from_inches = true,
-        _ => {}
     }
 }
 
