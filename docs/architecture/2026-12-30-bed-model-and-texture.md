@@ -24,6 +24,21 @@ exclude areas, plate name, preview propagation).
 | **Preview and plate pictures** | Preview 3D: `GLCanvas3D.cpp:2918-2935` draws objects, then `_render_bed`, then `_render_platelist`, then gcode; so Preview gets the same bed model/texture/overlays as View3D. Plate pictures: `Plater::update_plate_thumbnails` `Plater.cpp:18420-18433` -> `GLCanvas3D::render_thumbnail`; `render_thumbnail_internal` `GLCanvas3D.cpp:7042-7276`, with `//don't render plate in thumbnail` / commented `plate->render` at `7270-7271`, and Top_Plate camera at `7132-7157`: objects only on transparent background (no bed/plate/texture). | Preview tab uses the same flat `ViewportView` bed (`PreviewPage.tsx:116-199`); Preview strip thumbnails are rendered from the same Three.js scene (`plateThumbnails.ts:9-50`, `ViewportView.tsx:260-264`) and currently include the flat bed/grid/outline/index **plus** objects (native returns objects only). `BedShapeDialog` 2D preview (`BedPreview.tsx`) is flat polygon/grid/red-green axes/blue origin/label only. | **736C** Preview 3D shares the new bed model/texture path; align Preview plate pictures with native object-only thumbnails (remove plate group from thumbnail render or keep separate decision/test); 2D Bed Shape preview stays flat (720). |
 | **Asset delivery: files in `resources/profiles`** | Sources: vendor machine JSON `bed_model` / `bed_texture` (`PresetUtils` `Preset.cpp:5276-5298`, `PresetBundle.cpp:1538-1591`); built-in BBL bed-type SVGs live in `resources/images` (`PartPlate.cpp:8895-9058,9165-9172`). Counted over the pinned `resources/profiles` and `resources/images`; see table below. | `web/packages`/`web/app` deliver no `resources/profiles` bed models or textures; the flat bed needs no vendor assets. | **736A** package only assets the page needs, lazily by vendor or on first printer selection: 498 unique referenced bed model/texture files (13.62 MB raw) plus 25 built-in bed-type SVGs (0.25 MB); include content/version cache-busting; fix/skip the one broken reference (`Snapmaker/machine/fdm_U1.json` `Snapmaker U1_bed.svg`). |
 
+### Lookup details (review additions)
+
+- **The three vendor look-ups differ.** `PresetUtils::system_printer_model`
+  (`Preset.cpp:5262-5274`) compares the model **ID** with `printer_model`;
+  `PresetBundle::get_texture_for_printer_model` (`PresetBundle.cpp:1538-1563`) compares
+  **name OR id**; `PresetBundle::get_stl_model_for_printer_model` (`PresetBundle.cpp:1566-1591`)
+  compares only the **name**. Each `break` leaves only the inner model loop, not the outer
+  vendor loop, so when two vendors know the model the **last vendor in the order of
+  `vendors`** wins.
+- **BBL calibration and extruder-only-area textures.** `Tab.cpp:2847-2858` sets
+  `render_cali` for BBL printers from `has_cali_lines` (and clears it for non-BBL). The
+  extruder-only-area pictures exist in `zh_CN` and English (`PartPlate.cpp:1986-1999`) and
+  appear only with more than one nozzle (`calc_extruder_only_area`, `PartPlate.cpp:9060-9082`;
+  `render_logo` guards them with `!is_single_extruder`).
+
 ## Asset sizes
 
 Counted under `OrcaSlicer/resources/profiles` (pinned 2.5.5) and
