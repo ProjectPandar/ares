@@ -12,6 +12,7 @@ export function buildPlates(
   origins: readonly (readonly [number, number])[],
   current: number,
   materials: PlateMaterials,
+  overlays: { axes: boolean; grid: boolean } = { axes: true, grid: true },
 ): THREE.Group {
   const group = new THREE.Group();
   const xs = shape.polygon.map(([x]) => x);
@@ -19,7 +20,7 @@ export function buildPlates(
   const labelSize = 0.08 * Math.max(...xs) - 0.08 * Math.min(...xs);
   origins.forEach(([x, y], index) => {
     const outline = origins.length > 1 && index === current ? materials.current : materials.outline;
-    const plate = buildBed(shape, materials, outline, index);
+    const plate = buildBed(shape, materials, outline, index, overlays.grid);
     if (origins.length > 1) {
       const label = buildLabel(String(index + 1), outline.color.getHex(), labelSize);
       label.position.set(Math.min(...xs) + labelSize / 2, Math.max(...ys) + labelSize * 0.7, 0);
@@ -28,12 +29,14 @@ export function buildPlates(
     plate.position.set(x, y, 0);
     group.add(plate);
   });
-  const axes = buildAxes(
-    0.1 * Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)),
-    materials.axes,
-  );
-  axes.userData.axes = true;
-  group.add(axes);
+  if (overlays.axes) {
+    const axes = buildAxes(
+      0.1 * Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)),
+      materials.axes,
+    );
+    axes.userData.axes = true;
+    group.add(axes);
+  }
   return group;
 }
 
@@ -141,6 +144,7 @@ function buildBed(
   materials: PlateMaterials,
   outlineMaterial: THREE.LineBasicMaterial,
   plateIndex: number,
+  showGrid = true,
 ): THREE.Group {
   const group = new THREE.Group();
   const shape = new THREE.Shape(polygon.map(([x, y]) => new THREE.Vector2(x, y)));
@@ -180,8 +184,7 @@ function buildBed(
     outlineMaterial,
   );
   outline.renderOrder = -100;
-  outline.userData.grid = true;
-  group.add(outline);
+  if (showGrid) group.add(outline);
   return group;
 }
 

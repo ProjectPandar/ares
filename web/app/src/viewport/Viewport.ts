@@ -112,6 +112,7 @@ export class Viewport {
   readonly #platePicks = new PlatePickProbe();
   #layerEditing = false;
   #bedView?: { lookingDown: boolean; colors: ViewportColors };
+  #overlays = { axes: true, grid: true };
   constructor(
     readonly container: HTMLElement,
     colors: ViewportColors,
@@ -491,7 +492,7 @@ export class Viewport {
     this.#currentPlate = current;
     this.#scene.remove(this.#bed);
     disposeGeometries(this.#bed);
-    this.#bed = buildPlates(shape, origins, current, this.#plateMaterials);
+    this.#bed = buildPlates(shape, origins, current, this.#plateMaterials, this.#overlays);
     this.#scene.add(this.#bed);
     this.container.dataset.plates = JSON.stringify({ origins, current });
     this.container.dataset.bed = JSON.stringify(shape);
@@ -761,12 +762,20 @@ export class Viewport {
     this.#layerEditing = enabled;
   }
 
-  /** View-menu effects: gridlines and the world axes are rebuilt into every plate. */
+  /** View-menu overlays are given to every bed build, so new plates and printers keep them. */
   setViewEffects(state: { axes: boolean; gridlines: boolean }) {
-    this.#bed.traverse((object) => {
-      if (object.userData.grid === true) object.visible = state.gridlines;
-      if (object.userData.axes === true) object.visible = state.axes;
-    });
+    if (state.axes === this.#overlays.axes && state.gridlines === this.#overlays.grid) return;
+    this.#overlays = { axes: state.axes, grid: state.gridlines };
+    this.#scene.remove(this.#bed);
+    disposeGeometries(this.#bed);
+    this.#bed = buildPlates(
+      this.#bedShape,
+      this.#plateOrigins,
+      this.#currentPlate,
+      this.#plateMaterials,
+      this.#overlays,
+    );
+    this.#scene.add(this.#bed);
     this.render();
   }
 
