@@ -95,6 +95,7 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
       presetSelection: nextSelection,
       file: modelFile,
       scene,
+      sessionSettings: finished.settings ?? null,
       plater,
       currentPlate: 0,
       arrange,

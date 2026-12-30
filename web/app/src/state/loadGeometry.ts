@@ -204,6 +204,7 @@ export async function addGeometryBatch(
       useApp.setState({
         plater: opened,
         scene: { ...scene, format: sceneFormat(inputs), settings: null },
+        sessionSettings: scene.settings ?? null,
         currentPlate: 0,
         arrange: null,
         arrangeError: undefined,
@@ -284,6 +285,7 @@ export async function addGeometryBatch(
         useApp.setState({
           plater: before.plater,
           scene: before.scene,
+          sessionSettings: before.sessionSettings,
           file: before.file,
           currentPlate: before.currentPlate,
         });

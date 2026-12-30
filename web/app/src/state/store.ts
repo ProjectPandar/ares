@@ -23,6 +23,7 @@ import type {
   SlicingWarning,
   WarningTarget,
   ModelFileDecisions,
+  ProjectSettings,
   StlFile,
   StlImportOptions,
   WipeTowerNotice,
@@ -178,6 +179,8 @@ export interface AppState {
   /** Missing recent copy error (`The project is no longer available.`). */
   recentError: string | null;
   scene: Scene | null;
+  /** The composed settings of the open plater session, kept beside `scene` for STL/STEP/batch scenes. */
+  sessionSettings: ProjectSettings | null;
   /** The editable plater of a loaded 3MF (`Plater` with its `PartPlateList`); STL input has none. */
   plater: PlaterSession | null;
   /** 0-based index of the current plate (`PartPlateList::m_current_plate`). */
@@ -380,6 +383,7 @@ export const useApp = create<AppState>(() => ({
   recentFiles: [],
   recentError: null,
   scene: null,
+  sessionSettings: null,
   plater: null,
   currentPlate: 0,
   arrange: null,

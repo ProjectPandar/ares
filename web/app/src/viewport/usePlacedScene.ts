@@ -1,5 +1,5 @@
 import type { Scene } from "@ares-slicer/wasm";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { presetSliceBlocker } from "../state/presets";
 import { applySessionConfig } from "../state/sessionConfig";
 import { openStlSession } from "../state/stlSession";
@@ -13,32 +13,44 @@ import { useApp } from "../state/store";
  */
 export function usePlacedScene(): Scene | null {
   const loaded = useApp((state) => state.scene);
+  const sessionSettings = useApp((state) => state.sessionSettings);
   const file = useApp((state) => state.file);
   const selection = useApp((state) => state.presetSelection);
-  const vendors = useApp((state) => state.vendors);
-  const presetImports = useApp((state) => state.presetImports);
   const processDraft = useApp((state) => state.processDraft);
   const printerDraft = useApp((state) => state.printerDraft);
   const filamentDrafts = useApp((state) => state.filamentDrafts);
+  const drafts = useMemo(
+    () => ({ processDraft, printerDraft, filamentDrafts }),
+    [processDraft, printerDraft, filamentDrafts],
+  );
   useEffect(() => {
     const state = useApp.getState();
     const model = state.scene;
     if (!file || !model || !selection || presetSliceBlocker(selection, model)) return;
     let stale = false;
+    const current = () => {
+      const now = useApp.getState();
+      return (
+        now.processDraft === drafts.processDraft &&
+        now.printerDraft === drafts.printerDraft &&
+        now.filamentDrafts === drafts.filamentDrafts
+      );
+    };
+    if (!current()) return;
     const openPlater = state.plater;
     if (openPlater) {
-      const isCurrent = () => !stale && useApp.getState().plater === openPlater && useApp.getState().file === file;
-      void applySessionConfig(openPlater, model, selection, isCurrent, {
-        processDraft,
-        printerDraft,
-        filamentDrafts,
-      }).catch(() => undefined);
+      const isCurrent = () =>
+        !stale && current() && useApp.getState().plater === openPlater && useApp.getState().file === file;
+      void applySessionConfig(openPlater, model, selection, isCurrent).catch(() => undefined);
     } else {
-      void openStlSession(file, model, selection, { vendors, presetImports }).catch(() => undefined);
+      void openStlSession(file, model, selection).catch(() => undefined);
     }
     return () => {
       stale = true;
     };
-  }, [file, selection, vendors, presetImports, processDraft, printerDraft, filamentDrafts]);
-  return loaded;
+  }, [file, selection, drafts]);
+  return useMemo(() => {
+    if (!loaded || loaded.settings || !sessionSettings) return loaded;
+    return { ...loaded, settings: sessionSettings };
+  }, [loaded, sessionSettings]);
 }

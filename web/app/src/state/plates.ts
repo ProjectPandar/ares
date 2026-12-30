@@ -72,6 +72,8 @@ function applyLayoutState(
   useApp.setState(({ scene, slice, wipeTowerNotices }) => ({
     scene: {
       ...(refreshed ?? scene!),
+      format: scene?.format ?? refreshed?.format ?? "3mf",
+      settings: (scene?.format ?? refreshed?.format) === "3mf" ? ((refreshed ?? scene!)?.settings ?? null) : null,
       objects: layout.objects.map(
         ({ id, instances, filament, enableSupport, usedFilaments, painted, options, layerConfigRanges, volumes }) => {
           const object = objects.find((candidate) => candidate.id === id)!;

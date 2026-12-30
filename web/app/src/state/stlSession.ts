@@ -12,13 +12,7 @@ import { invalidatedSlices, type ModelFile, type PresetSelection, useApp } from 
  * per plate; the store keeps it as an STL scene without project settings. Returns the session's
  * scene, whose `settings` are the composed config.
  */
-export function openStlSession(
-  file: ModelFile,
-  scene: Scene,
-  selection: PresetSelection,
-  sources?: { vendors: readonly string[]; presetImports: readonly unknown[] },
-): Promise<Scene> {
-  void sources;
+export function openStlSession(file: ModelFile, scene: Scene, selection: PresetSelection): Promise<Scene> {
   const token = ++nextOpening;
   const isCurrent = () => token === nextOpening && useApp.getState().file === file;
   // Plater::load_files places a loaded model before the plate is ready to slice; the status waits for
@@ -28,7 +22,7 @@ export function openStlSession(
   stlSessionOpening = opening
     .catch(() => undefined)
     .finally(() => {
-      if (useApp.getState().openingStlSession) useApp.setState({ openingStlSession: false });
+      if (token === nextOpening && useApp.getState().openingStlSession) useApp.setState({ openingStlSession: false });
     });
   return opening;
 }
@@ -39,7 +33,6 @@ export function openStlSession(
  * opening replaces that session, and a slice of it is then discarded (`slicePlates`).
  */
 let stlSessionOpening: Promise<unknown> = Promise.resolve();
-/** The session the plater holds and the inputs it was opened for. */
 let nextOpening = 0;
 
 export function stlSessionOpened(): Promise<unknown> {
@@ -100,6 +93,7 @@ async function openSession(
   useApp.setState(({ slice }) => ({
     plater,
     scene: { ...placed, format: scene.format, settings: null },
+    sessionSettings: placed.settings ?? null,
     currentPlate: 0,
     arrange: null,
     ...invalidatedSlices(slice),
