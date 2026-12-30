@@ -105,7 +105,8 @@ export function ViewportView({
   }
   // GLCanvas3D::deselect_all closes the open gizmo (GLCanvas3D.cpp:3063-3071), and so does switching
   // to Preview (gizmos.reset_all_states, Plater.cpp:12789-12793).
-  if (gizmo && (assembleView || (selected === null && gizmo !== "measure") || !shown)) setGizmo(null);
+  if (gizmo && ((assembleView && gizmo !== "mmuSegmentation") || (selected === null && gizmo !== "measure") || !shown))
+    setGizmo(null);
   // A new scene or slice result resets the camera to the plate view; plater edits keep the
   // session's settings and the camera.
   const frame = plater ? scene?.settings : scene;
@@ -227,9 +228,9 @@ export function ViewportView({
             }
             const object = scene.objects.find(({ id }) => id === target.object);
             if (!object) return;
-            const volume = object.volumes.findIndex(({ id }) => id === target.volume);
+            const volume = object.volumes.find(({ id }) => id === target.volume);
             const part = (assembleSelectionMode === "part") !== event.altKey;
-            const nextTarget = part && volume >= 0 ? { object: object.id, volume } : { object: object.id };
+            const nextTarget = part && volume ? { object: object.id, volume: volume.id } : { object: object.id };
             const current = useApp.getState().filamentSelection;
             const key = (item: (typeof current)[number]) => `${item.object}:${item.volume ?? "*"}`;
             if (event.ctrlKey) {
@@ -278,6 +279,16 @@ export function ViewportView({
   useColorPainting(viewport, scene, painting, paintChannel);
   useBrimEarsTool(viewport, editable && gizmo === "brimEars", selected, selectedInstance, resetGizmo);
   useCenterOfMassMarkers(viewport, editable, shown, toolpaths);
+  useEffect(() => {
+    if (!assembleView || gizmo) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      deselectAll();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [assembleView, gizmo]);
   // Esc closes an open tool before the selection (GLGizmosManager::on_key, GLGizmosManager.cpp:901-910).
   useEffect(() => {
     if (!shown || !gizmo || gizmo === "measure" || gizmo === "assemble") return;
@@ -433,7 +444,7 @@ export function ViewportView({
   const instances = useMemo(() => instancesProbe(scene), [scene]);
 
   return (
-    <div className="viewport" data-instances={instances}>
+    <div className="viewport" data-instances={instances} data-selection={JSON.stringify(selectedTargets)}>
       <div className="viewport-canvas" ref={host} data-testid="viewport" />
       <ViewCube
         viewport={viewport}
@@ -463,7 +474,7 @@ export function ViewportView({
           onAssembleView={(on) => useApp.setState({ assembleView: on })}
         />
       )}
-      {editable && assembleView && (
+      {editable && assembleView && gizmo === null && (
         <label className="assemble-mode">
           <span>Selection Mode:</span>
           <select

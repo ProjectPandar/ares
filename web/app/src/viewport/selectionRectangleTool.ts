@@ -30,6 +30,7 @@ export class SelectionRectangleTool {
   readonly #blocked: (event: PointerEvent) => boolean;
   readonly #finalize: SelectionRectangleFinalize;
   #rectangle: SelectionRectangle | null = null;
+  #finished: SelectionRectangle | null = null;
   #volumeMode = false;
   #ignoreLeftUp = false;
 
@@ -57,6 +58,10 @@ export class SelectionRectangleTool {
     this.#canStart = callbacks.canStart;
     this.#blocked = callbacks.blocked;
     this.#finalize = callbacks.finalize;
+  }
+
+  get rectangle() {
+    return this.#finished;
   }
 
   attach(signal: AbortSignal) {
@@ -143,6 +148,7 @@ export class SelectionRectangleTool {
   }
 
   #finish(rectangle: SelectionRectangle, ctrl: boolean) {
+    this.#finished = rectangle;
     const hits = pickRectangle(this.#renderer, this.#camera, this.#models, this.#canvas, rectangle);
     this.#finalize(hits, { volumeMode: this.#volumeMode, ctrl });
   }
