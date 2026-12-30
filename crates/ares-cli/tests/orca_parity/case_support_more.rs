@@ -104,3 +104,9 @@ mod layer_ranges_keys;
 
 #[path = "quadric_edge_collapse.rs"]
 mod quadric_edge_collapse;
+
+#[path = "../../../../crates/ares-core/tests/simplify_painting_support.rs"]
+pub(crate) mod simplify_painting_support;
+
+#[path = "simplify_paint.rs"]
+mod simplify_paint;

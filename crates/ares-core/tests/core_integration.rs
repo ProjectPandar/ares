@@ -201,6 +201,8 @@ mod qhull_qt_facet_repair;
 mod simplify_keep_painting;
 #[path = "simplify_model.rs"]
 mod simplify_model;
+#[path = "simplify_painting_support.rs"]
+pub(crate) mod simplify_painting_support;
 #[path = "simplify_shared_mesh.rs"]
 mod simplify_shared_mesh;
 #[path = "slice_bed_type_default.rs"]
