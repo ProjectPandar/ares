@@ -230,7 +230,7 @@ pub use project::{
 };
 pub use project::{
     PublishedConfig, PublishedExtruderLayout, PublishedMaterialEntry,
-    parse_published_metadata_pairs,
+    parse_published_metadata_pairs, parse_published_metadata_pairs_with_substitutions,
 };
 pub use project_slice::{
     CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,

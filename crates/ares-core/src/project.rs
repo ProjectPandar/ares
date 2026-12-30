@@ -93,7 +93,8 @@ pub fn is_bbl_family_3mf_input(input: &[u8]) -> bool {
 
 pub use load::{
     ConfigSubstitution, PublishedConfig, PublishedExtruderLayout, PublishedMaterialEntry,
-    load_project, load_project_with, parse_published_metadata_pairs, project_config_substitutions,
+    load_project, load_project_with, parse_published_metadata_pairs,
+    parse_published_metadata_pairs_with_substitutions, project_config_substitutions,
 };
 pub(crate) use load::{
     LoadedProfileProject, load_project_for_profiles, load_project_with_preparation,

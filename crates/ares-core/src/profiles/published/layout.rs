@@ -1,84 +1,13 @@
 //! `PublishSettings.cpp:598-628`: published extruder-layout slot mapping.
 
 use crate::PublishedExtruderLayout;
+use crate::options::{NozzleVolumeType, OrcaInt, canonical_variant, get_index_for_extruder};
 
 use super::{ConfigMap, integers, raw_tokens, strings};
-
-fn variant_string(extruder_type: &str, nozzle: &str) -> Option<String> {
-    let extruder = match extruder_type {
-        "0" | "Direct Drive" => "Direct Drive",
-        "1" | "Bowden" => "Bowden",
-        _ => return None,
-    };
-    let nozzle = match nozzle {
-        "0" | "Standard" | "Hybrid" => "Standard",
-        "1" | "High Flow" => "High Flow",
-        "2" | "TPU High Flow" => "TPU High Flow",
-        "3" | "E3D High Flow" => "E3D High Flow",
-        "4" | "Extra High Flow" => "Extra High Flow",
-        _ => return None,
-    };
-    Some(format!("{extruder} {nozzle}"))
-}
-
-fn generated_extruder_id(config: &ConfigMap, target_index: usize) -> i64 {
-    let list = strings(config, "extruder_variant_list");
-    let mut variant_index = 0usize;
-    for (extruder_index, entry) in list.iter().enumerate() {
-        for variant in entry.split(',') {
-            let variant = variant.trim();
-            if variant.is_empty() {
-                continue;
-            }
-            if variant_index == target_index {
-                return extruder_index as i64 + 1;
-            }
-            variant_index += 1;
-        }
-    }
-    0
-}
 
 pub(super) struct SlotKeys<'a> {
     pub(super) id: &'a str,
     pub(super) variant: &'a str,
-}
-
-fn index_for_extruder(
-    target: &ConfigMap,
-    extruder_id: i64,
-    extruder_type: &str,
-    nozzle: &str,
-    keys: &SlotKeys<'_>,
-) -> Option<usize> {
-    let variants = strings(target, keys.variant);
-    let id_key = keys.id;
-    let ids = if id_key.is_empty() {
-        Vec::new()
-    } else {
-        integers(target, id_key)
-    };
-    let wanted = variant_string(extruder_type, nozzle)?;
-    let has_id_opt = !id_key.is_empty() && target.contains_key(id_key);
-    let complete_id_map = has_id_opt && ids.len() >= variants.len();
-    for (index, variant) in variants.iter().enumerate() {
-        if variant != &wanted {
-            continue;
-        }
-        if has_id_opt {
-            let id = if complete_id_map {
-                ids.get(index).copied()?
-            } else {
-                generated_extruder_id(target, index)
-            };
-            if id == extruder_id {
-                return Some(index);
-            }
-        } else {
-            return Some(index);
-        }
-    }
-    None
 }
 
 pub(crate) fn resolve_slot_raw(
@@ -114,7 +43,7 @@ pub(crate) fn resolve_slot_with_raw(
     receiver: &SlotReceiver<'_>,
     keys: &SlotKeys<'_>,
 ) -> Option<usize> {
-    let author_extruder = *author.extruder_ids.get(author_index)? as i64;
+    let author_extruder = *author.extruder_ids.get(author_index)?;
     let author_variant = author.variants.get(author_index)?;
     let nozzles = raw_tokens(receiver.printer.get("nozzle_diameter"));
     let extruder_types = strings(receiver.printer, "extruder_type");
@@ -131,19 +60,27 @@ pub(crate) fn resolve_slot_with_raw(
     if e >= extruder_types.len() || e >= volumes.len() {
         return None;
     }
-    let nozzle = volumes[e].as_str();
-    if nozzle == "Hybrid" {
+    let nozzle = super::variant::parse_nozzle_volume(&volumes[e])?;
+    if nozzle == NozzleVolumeType::Hybrid {
         return None;
     }
-    let extruder_type = extruder_types[e].as_str();
-    if variant_string(extruder_type, nozzle).as_deref() != Some(author_variant.as_str()) {
+    let extruder_type = super::variant::parse_extruder_type(&extruder_types[e])?;
+    if canonical_variant(extruder_type, nozzle) != *author_variant {
         return None;
     }
-    index_for_extruder(
-        receiver.target,
-        author_extruder,
-        extruder_type,
-        nozzle,
-        keys,
+    let variants = strings(receiver.target, keys.variant);
+    let ids = receiver.target.get(keys.id).map(|_| {
+        integers(receiver.target, keys.id)
+            .into_iter()
+            .map(|id| OrcaInt(id as i32))
+            .collect::<Vec<_>>()
+    });
+    let groups = strings(receiver.target, "extruder_variant_list");
+    get_index_for_extruder(
+        (author_extruder, author_variant.as_str()),
+        ids.as_deref(),
+        &variants,
+        &groups,
+        1,
     )
 }

@@ -1,6 +1,7 @@
 //! `PublishSettings.cpp:48-222`: filament variant columns and normalization.
 
 use crate::PublishedMaterialEntry;
+use crate::options::{ExtruderType, NozzleVolumeType, canonical_variant};
 
 use super::keys::{is_mixed_key, publish_key_index};
 use super::{ConfigMap, integers, publish_base_key, strings};
@@ -59,38 +60,24 @@ pub(crate) fn match_variant_raw(
     variants.iter().position(|value| value == variant)
 }
 
-fn extruder_type_token(value: &str) -> String {
-    match value {
-        "0" | "Direct Drive" => "Direct Drive".to_owned(),
-        "1" | "Bowden" => "Bowden".to_owned(),
-        other => other.to_owned(),
+pub(super) fn parse_extruder_type(token: &str) -> Option<ExtruderType> {
+    match token {
+        "0" | "Direct Drive" => Some(ExtruderType::DirectDrive),
+        "1" | "Bowden" => Some(ExtruderType::Bowden),
+        _ => None,
     }
 }
 
-fn nozzle_volume_token(value: &str) -> String {
-    match value {
-        "0" | "Standard" | "Hybrid" => "Standard".to_owned(),
-        "1" | "High Flow" => "High Flow".to_owned(),
-        "2" | "TPU High Flow" => "TPU High Flow".to_owned(),
-        "3" | "E3D High Flow" => "E3D High Flow".to_owned(),
-        "4" | "Extra High Flow" => "Extra High Flow".to_owned(),
-        other => other.to_owned(),
+pub(super) fn parse_nozzle_volume(token: &str) -> Option<NozzleVolumeType> {
+    match token {
+        "0" | "Standard" => Some(NozzleVolumeType::Standard),
+        "1" | "High Flow" => Some(NozzleVolumeType::HighFlow),
+        "2" | "Hybrid" => Some(NozzleVolumeType::Hybrid),
+        "3" | "TPU High Flow" => Some(NozzleVolumeType::TpuHighFlow),
+        "5" | "E3D High Flow" => Some(NozzleVolumeType::E3dHighFlow),
+        "6" | "Extra High Flow" => Some(NozzleVolumeType::ExtraHighFlow),
+        _ => None,
     }
-}
-
-fn variant_string(extruder_type: &str, nozzle: &str) -> Option<String> {
-    let extruder = extruder_type_token(extruder_type);
-    if !matches!(extruder.as_str(), "Direct Drive" | "Bowden") {
-        return None;
-    }
-    let nozzle = nozzle_volume_token(nozzle);
-    if !matches!(
-        nozzle.as_str(),
-        "Standard" | "High Flow" | "TPU High Flow" | "E3D High Flow" | "Extra High Flow"
-    ) {
-        return None;
-    }
-    Some(format!("{extruder} {nozzle}"))
 }
 
 pub(crate) fn resolved_column_raw(config: &ConfigMap, slot: usize) -> PublishResolvedColumn {
@@ -121,7 +108,6 @@ pub(crate) fn resolved_column_raw(config: &ConfigMap, slot: usize) -> PublishRes
     {
         return out;
     }
-    let mut filament_nozzle = "Standard".to_owned();
     let colours = strings(config, "filament_colour");
     let diameters = strings(config, "filament_diameter");
     let filament_count = if !colours.is_empty() {
@@ -129,27 +115,29 @@ pub(crate) fn resolved_column_raw(config: &ConfigMap, slot: usize) -> PublishRes
     } else {
         diameters.len()
     };
-    let volumes = if config.contains_key("filament_volume_map") {
-        integers(config, "filament_volume_map")
-    } else {
-        Vec::new()
-    };
-    if !volumes.is_empty()
-        && filament_count > 0
-        && volumes.len() == filament_count
-        && slot < filament_count
-    {
-        filament_nozzle = nozzle_volume_token(&volumes[slot].to_string());
+    let volumes = integers(config, "filament_volume_map");
+    let mut filament_nozzle = NozzleVolumeType::Standard;
+    if filament_count > 0 && volumes.len() == filament_count && slot < filament_count {
+        let Some(volume) = parse_nozzle_volume(&volumes[slot].to_string()) else {
+            return out;
+        };
+        filament_nozzle = volume;
     }
-    let printer_nozzle = nozzle_volume_token(&nozzle_volumes[extruder as usize - 1]);
-    let nozzle = if printer_nozzle == "Hybrid" {
+    if filament_nozzle == NozzleVolumeType::Hybrid {
+        filament_nozzle = NozzleVolumeType::Standard;
+    }
+    let Some(printer_nozzle) = parse_nozzle_volume(&nozzle_volumes[extruder as usize - 1]) else {
+        return out;
+    };
+    let nozzle = if printer_nozzle == NozzleVolumeType::Hybrid {
         filament_nozzle
     } else {
         printer_nozzle
     };
-    let Some(required) = variant_string(&extruder_types[extruder as usize - 1], &nozzle) else {
+    let Some(extruder_type) = parse_extruder_type(&extruder_types[extruder as usize - 1]) else {
         return out;
     };
+    let required = canonical_variant(extruder_type, nozzle);
     out.required_variant = required.clone();
     if let Some(exact) = match_variant_raw(config, Some(slot), &required) {
         out.file_column = Some(exact);

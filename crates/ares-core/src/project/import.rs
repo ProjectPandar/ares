@@ -37,6 +37,7 @@ pub struct ThreeMfImportInfo {
     pub deferred_strategy_mask: u32,
     pub effective_strategy: ThreeMfImportDecision,
     pub message: Option<&'static str>,
+    pub config_substitutions: Vec<crate::ConfigSubstitution>,
 }
 
 #[derive(Debug)]
@@ -179,6 +180,7 @@ impl ArchiveIdentity {
                 ThreeMfImportDecision::Geometry
             },
             message,
+            config_substitutions: Vec::new(),
         }
     }
 }

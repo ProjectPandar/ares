@@ -6,8 +6,9 @@ pub(super) use archive::{import_archive, is_bbl_family_archive, read_cli_geometr
 pub(crate) use archive::{is_bbl_family_metadata, is_published_3mf_metadata};
 pub(super) use io::read_optional;
 pub use published::{
-    PublishedConfig, PublishedExtruderLayout, PublishedMaterialEntry, parse_published_metadata,
-    parse_published_metadata_pairs,
+    PublishedConfig, PublishedExtruderLayout, PublishedMaterialEntry,
+    parse_published_metadata_pairs, parse_published_metadata_pairs_with_substitutions,
+    parse_published_metadata_with_substitutions,
 };
 mod colors;
 mod embedded_presets;

@@ -187,18 +187,6 @@ impl ConfigOverrides {
     }
 
     /// Merges another validated override set, later keys winning.
-    pub(crate) fn extend_overrides(&mut self, other: &Self) {
-        self.values.extend(other.values.clone());
-        if other.cli_filament_maps.is_some() {
-            self.cli_filament_maps.clone_from(&other.cli_filament_maps);
-        }
-        self.cli_print_options |= other.cli_print_options;
-        self.cli_print_option_keys
-            .extend(other.cli_print_option_keys.iter().cloned());
-        if other.printer_technology_state.is_some() {
-            self.printer_technology_state = other.printer_technology_state;
-        }
-    }
 
     pub(crate) fn is_empty(&self) -> bool {
         self.values.is_empty() && self.printer_technology_state.is_none()

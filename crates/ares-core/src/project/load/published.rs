@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ConfigOverrides, SliceError, project::model_xml::ModelMetadata};
+use crate::project::raw_settings::ProjectSettingsRaw;
+use crate::{ConfigOverrides, ConfigSubstitution, SliceError, project::model_xml::ModelMetadata};
 
 fn default_material_slot() -> i32 {
     -1
@@ -160,49 +161,50 @@ fn parse_layout(
     })
 }
 
-fn parse_ini(text: &str) -> Result<BTreeMap<String, String>, ()> {
-    let mut values = BTreeMap::new();
-    for raw in text.lines() {
-        let line = raw.trim();
-        if line.is_empty()
-            || line.starts_with(';')
-            || line.starts_with('#')
-            || line.starts_with('[')
-        {
+fn parse_published_config(text: &str) -> (ConfigOverrides, Vec<ConfigSubstitution>) {
+    let Ok(entries) = super::embedded_presets::legacy_ini_entries(text.as_bytes()) else {
+        return (ConfigOverrides::default(), Vec::new());
+    };
+    let mut raw = ProjectSettingsRaw::default();
+    let mut substitutions = Vec::new();
+    for (key, value) in entries {
+        let Ok(mut key) = String::from_utf8(key) else {
             continue;
-        }
-        let (key, value) = line.split_once('=').ok_or(())?;
-        let key = key.trim();
+        };
+        let Ok(mut value) = String::from_utf8(value) else {
+            break;
+        };
+        crate::options::handle_legacy(&mut key, &mut value);
         if key.is_empty() {
-            return Err(());
-        }
-        values.insert(key.to_owned(), value.trim().to_owned());
-    }
-    Ok(values)
-}
-
-fn config_from_ini(values: &BTreeMap<String, String>) -> ConfigOverrides {
-    let mut result = ConfigOverrides::default();
-    for (key, value) in values {
-        if crate::option_definition(key).is_none() {
             continue;
         }
-        let mut one = serde_json::Map::new();
-        one.insert(key.clone(), serde_json::Value::String(value.clone()));
-        let bytes = serde_json::to_vec(&serde_json::Value::Object(one)).unwrap_or_default();
-        if let Ok(parsed) = ConfigOverrides::from_json(&bytes) {
-            result.extend_overrides(&parsed);
+        let Some(definition) = crate::option_definition(&key) else {
+            continue;
+        };
+        if let Some((new_value, record)) =
+            crate::options::json_deserialize::substitute_wire_value(definition, &value)
+        {
+            substitutions.push(record);
+            value = new_value;
+        }
+        match crate::options::json_deserialize::decode(definition.kind, &value) {
+            Ok(raw_value) => raw.insert(key, raw_value),
+            Err(_) => break,
         }
     }
-    result
+    super::settings::normalize_embedded(&mut raw, &mut substitutions);
+    let config = ConfigOverrides::from_raw_map(raw.into_entries()).unwrap_or_default();
+    (config, substitutions)
 }
 
 /// Reads the five published metadata fields, isolating malformed fields as the
 /// native loader does (`Plater.cpp:9152-9260`). Returns `None` unless the last
 /// `orca_published` entry is exactly `1`.
-pub fn parse_published_metadata(entries: &[ModelMetadata]) -> Option<PublishedConfig> {
+pub fn parse_published_metadata_with_substitutions(
+    entries: &[ModelMetadata],
+) -> (Option<PublishedConfig>, Vec<ConfigSubstitution>) {
     if last_value(entries, "orca_published") != Some("1") {
-        return None;
+        return (None, Vec::new());
     }
     let mut config = PublishedConfig {
         published: true,
@@ -237,19 +239,25 @@ pub fn parse_published_metadata(entries: &[ModelMetadata]) -> Option<PublishedCo
             config.print_layout = parsed;
         }
     }
-    if let Some(payload) = last_value(entries, "orca_published_config")
-        && let Ok(values) = parse_ini(payload)
-    {
-        config.config = config_from_ini(&values);
-        config.config_ini = values;
+    let mut substitutions = Vec::new();
+    if let Some(payload) = last_value(entries, "orca_published_config") {
+        let (parsed, config_substitutions) = parse_published_config(payload);
+        config.config = parsed;
+        substitutions.extend(config_substitutions);
     }
-    Some(config)
+    (Some(config), substitutions)
 }
 
 /// Parses a published file's metadata from `(name, value)` pairs.
 pub fn parse_published_metadata_pairs(
     entries: &[(impl AsRef<str>, impl AsRef<str>)],
 ) -> Option<PublishedConfig> {
+    parse_published_metadata_pairs_with_substitutions(entries).0
+}
+
+pub fn parse_published_metadata_pairs_with_substitutions(
+    entries: &[(impl AsRef<str>, impl AsRef<str>)],
+) -> (Option<PublishedConfig>, Vec<ConfigSubstitution>) {
     let metadata = entries
         .iter()
         .map(|(name, value)| ModelMetadata {
@@ -257,7 +265,7 @@ pub fn parse_published_metadata_pairs(
             value: value.as_ref().to_owned(),
         })
         .collect::<Vec<_>>();
-    parse_published_metadata(&metadata)
+    parse_published_metadata_with_substitutions(&metadata)
 }
 
 impl PublishedConfig {

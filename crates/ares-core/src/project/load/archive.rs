@@ -77,7 +77,10 @@ fn read_archive(
     let root = relationships.resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?;
     let graph =
         graph::load(&mut archive, root, &relationships, None).map_err(|_| model_failure())?;
-    let published = crate::project::load::parse_published_metadata(&graph.root().document.metadata);
+    let (published, published_substitutions) =
+        crate::project::load::parse_published_metadata_with_substitutions(
+            &graph.root().document.metadata,
+        );
     if request.is_none()
         && strategy.contains(LoadStrategy::LOAD_CONFIG)
         && is_bbl_family_metadata(&graph.root().document.metadata)
@@ -119,6 +122,7 @@ fn read_archive(
     } else {
         Default::default()
     };
+    config_substitutions.extend(published_substitutions);
     let config_loaded = loaded_raw
         .iter()
         .map(|entry| entry.map(|(key, value)| value.map(|value| (key.to_owned(), value))))
@@ -127,7 +131,7 @@ fn read_archive(
         .into_iter()
         .flatten()
         .collect::<BTreeMap<_, _>>();
-    let info = identity.info(strategy, config_loaded);
+    let mut info = identity.info(strategy, config_loaded);
     let mut model_settings = if identity.origin != ThreeMfOrigin::Prusa {
         super::model_settings::load(&mut archive)?.unwrap_or_default()
     } else {
@@ -179,6 +183,7 @@ fn read_archive(
         &mut config_substitutions,
     )?;
     ConfigSubstitution::sort_remove_duplicates(&mut config_substitutions);
+    info.config_substitutions = config_substitutions.clone();
     crate::project::layer_height_profiles::load(&mut archive, &paths, &mut objects)?;
     crate::project::brim_ear_points::load(&mut archive, &paths, &mut objects)?;
     let Some(request) = request else {
