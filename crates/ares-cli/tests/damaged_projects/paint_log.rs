@@ -35,9 +35,10 @@ fn with_bad_paint(input: &[u8]) -> Vec<u8> {
         let Some(start) = text.find("<triangle ") else {
             continue;
         };
-        let mut edited = text[..start + "<triangle ".len()].as_bytes().to_vec();
+        let bytes = text.as_bytes();
+        let mut edited = bytes[..start + "<triangle ".len()].to_vec();
         edited.extend_from_slice(b"paint_supports=\"3\" ");
-        edited.extend_from_slice(&text.as_bytes()[start + "<triangle ".len()..]);
+        edited.extend_from_slice(&bytes[start + "<triangle ".len()..]);
         return replace_members(input, &[(name, Some(edited))]);
     }
     panic!("no triangle found");
@@ -83,25 +84,30 @@ fn malformed_paint_warning_lines_match_native() {
     };
     let single = with_bad_paint(SAVED);
     let shared = with_bad_paint(SHARED);
-    let cases: [(&str, Vec<(&str, &[u8])>, Vec<&str>); 3] = [
-        (
-            "single",
-            vec![("single.3mf", &single)],
-            vec!["--info", "single.3mf"],
-        ),
-        (
-            "shared",
-            vec![("bad.3mf", &shared)],
-            vec!["--info", "bad.3mf"],
-        ),
-        (
-            "archive-route",
-            vec![("plain.3mf", SAVED), ("bad.3mf", &shared)],
-            vec!["--info", "plain.3mf", "bad.3mf"],
-        ),
+    struct Case<'a> {
+        label: &'a str,
+        files: Vec<(&'a str, &'a [u8])>,
+        args: Vec<&'a str>,
+    }
+    let cases = [
+        Case {
+            label: "single",
+            files: vec![("single.3mf", &single)],
+            args: vec!["--info", "single.3mf"],
+        },
+        Case {
+            label: "shared",
+            files: vec![("bad.3mf", &shared)],
+            args: vec!["--info", "bad.3mf"],
+        },
+        Case {
+            label: "archive-route",
+            files: vec![("plain.3mf", SAVED), ("bad.3mf", &shared)],
+            args: vec!["--info", "plain.3mf", "bad.3mf"],
+        },
     ];
     let ares = ares_bin();
-    for (label, files, args) in cases {
+    for Case { label, files, args } in cases {
         let native = warning_lines(
             &runner,
             runner.bin(),

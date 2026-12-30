@@ -177,7 +177,7 @@ fn stl_scene_uses_indexed_mesh_positions() {
         meta["objects"][0]["volumes"][0]["indexCount"]
     );
     assert_eq!(indices.len(), model.triangles().len() * 3);
-    for (face, source) in indices.chunks_exact(3).zip(model.triangles()) {
+    for (face, source) in indices.as_chunks::<3>().0.iter().zip(model.triangles()) {
         for (index, point) in face.iter().zip(source.vertices()) {
             let base = *index as usize * 3;
             assert_eq!(
