@@ -1,6 +1,6 @@
 import { PresetCatalogBase } from "./presetCatalogBase.js";
 import type { AmsSyncProject, AmsSyncRequest, AmsSyncResult, FilamentSlotState } from "./amsSync.js";
-import type { SliceResult } from "./toolpaths.js";
+import type { SliceResult, ValidationOutcome } from "./toolpaths.js";
 import type {
   CompatiblePresets,
   CurrentPrinter,
@@ -18,7 +18,21 @@ import type {
 } from "./types.js";
 import { profilePayload } from "./workerClient.js";
 import type { PresetSaveOptions } from "./presetCatalogTypes.js";
-export type { PresetInfo, PresetNameCheck, PresetSaveOptions } from "./presetCatalogTypes.js";
+export type {
+  PresetChangeRow,
+  PresetInfo,
+  PresetNameCheck,
+  PresetSaveOptions,
+  PresetTransferResult,
+  PresetUnsavedAction,
+  ProjectPresetPrompt,
+} from "./presetCatalogTypes.js";
+import type {
+  PresetChangeRow,
+  PresetTransferResult,
+  PresetUnsavedAction,
+  ProjectPresetPrompt,
+} from "./presetCatalogTypes.js";
 
 /**
  * Preset catalog held in the slicer worker (`PresetBundle` holding semantics):
@@ -158,6 +172,115 @@ export class PresetCatalog extends PresetCatalogBase {
     })) as Uint8Array<ArrayBuffer>;
   }
 
+  async presetChangeRows(
+    kind: PresetKind,
+    name: string,
+    edits: Record<string, string | string[]>,
+  ): Promise<PresetChangeRow[]> {
+    return (await this.call({
+      kind: "catalogPresetChangeRows",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      name,
+      edits: JSON.stringify(edits),
+    })) as PresetChangeRow[];
+  }
+
+  async presetTransfer(
+    kind: PresetKind,
+    name: string,
+    edits: Record<string, string | string[]>,
+    target: {
+      name: string;
+      selected?: string[] | null;
+      switch?: "own" | "process" | "printer";
+      oldPrinter?: string | null;
+      newPrinter?: string | null;
+    },
+  ): Promise<PresetTransferResult> {
+    return (await this.call({
+      kind: "catalogPresetTransfer",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      name,
+      edits: JSON.stringify(edits),
+      target: JSON.stringify(target),
+    })) as PresetTransferResult;
+  }
+
+  async presetSavedConfig(
+    kind: PresetKind,
+    name: string,
+    edits: Record<string, string | string[]>,
+    selected: string[],
+  ): Promise<OptionMap> {
+    return (await this.call({
+      kind: "catalogPresetSavedConfig",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      name,
+      edits: JSON.stringify(edits),
+      selected: JSON.stringify(selected),
+    })) as OptionMap;
+  }
+
+  async presetKeepConfig(
+    kind: PresetKind,
+    name: string,
+    edits: Record<string, string | string[]>,
+    selected: string[] | null,
+  ): Promise<OptionMap> {
+    return (await this.call({
+      kind: "catalogPresetKeepConfig",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      name,
+      edits: JSON.stringify(edits),
+      selected: JSON.stringify(selected),
+    })) as OptionMap;
+  }
+
+  async projectPresetPrompt(
+    leave: "newproject" | "openproject" | "close",
+    projectSaved: boolean,
+  ): Promise<ProjectPresetPrompt | null> {
+    return (await this.call({
+      kind: "catalogProjectPresetPrompt",
+      catalogId: this.catalogId,
+      leave,
+      projectSaved,
+    })) as ProjectPresetPrompt | null;
+  }
+
+  async rememberedPresetAction(
+    value: number | null,
+    actions: PresetUnsavedAction[],
+  ): Promise<PresetUnsavedAction | null> {
+    return (await this.call({
+      kind: "catalogRememberedPresetAction",
+      catalogId: this.catalogId,
+      value: value ?? undefined,
+      actions,
+    })) as PresetUnsavedAction | null;
+  }
+
+  async saveNeedsNameDialog(info: { system: boolean; default: boolean; from_bundle: boolean }): Promise<boolean> {
+    return (await this.call({
+      kind: "catalogSaveNeedsNameDialog",
+      catalogId: this.catalogId,
+      info: JSON.stringify(info),
+    })) as boolean;
+  }
+
+  async unsavedHeader(name: string, transfer: boolean): Promise<string> {
+    return (await this.call({
+      kind: "catalogUnsavedHeader",
+      catalogId: this.catalogId,
+      name,
+      transfer,
+    })) as string;
+  }
+
   async processConfig(name: string): Promise<OptionMap> {
     return (await this.call({ kind: "catalogProcessConfig", catalogId: this.catalogId, name })) as OptionMap;
   }
@@ -294,6 +417,20 @@ export class PresetCatalog extends PresetCatalogBase {
   /** Loads and pads this catalog's presets once in the worker (`PresetBundle::load_presets`). */
   async loadPresetBundle(): Promise<void> {
     await this.call({ kind: "loadPresetBundle", catalog: this.catalogId });
+  }
+
+  /** Checks a model with selected presets like `Print::validate` without slicing it. */
+  async validateWithProfiles(
+    input: Uint8Array,
+    filename: string,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+    allowMixTemp = false,
+  ): Promise<ValidationOutcome> {
+    return (await this.call({
+      kind: "validateWithProfiles",
+      ...profilePayload(input, filename, this.catalogId, selection, { ...options, allow_mix_temp: allowMixTemp }),
+    })) as ValidationOutcome;
   }
 
   /** Slices a model with selected presets reusing this catalog handle directly in the worker. */

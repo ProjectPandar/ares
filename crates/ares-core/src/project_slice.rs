@@ -9,6 +9,7 @@ pub(in crate::project_slice) const CONSTRAINED_TEST_STACK_SIZE: usize = 256 * 10
 mod archive_plate;
 pub(crate) mod bed_open_edge;
 pub(crate) mod belt;
+pub mod center_of_mass;
 pub(crate) use belt::kinematics::MachineFrameTransform;
 
 mod validation;
@@ -54,6 +55,8 @@ pub(crate) mod inspect_project;
 pub(crate) mod option_stl;
 mod perimeters;
 pub(crate) use perimeters::flow::{skirt_flow_width_spacing, support_and_interface_widths};
+mod validate;
+pub(crate) use validate::validate_source;
 mod planning;
 mod print_height;
 pub(crate) use print_height::validate as validate_layer_heights;
@@ -134,7 +137,8 @@ mod source;
 mod state;
 use source::ProjectBytes;
 pub(crate) use source::{ProfileInput, ProjectInput, ProjectSource};
-pub(crate) use state::{BedShape, Circle, PrintVolume, instance_partly_outside};
+pub(crate) use state::used_slots;
+pub(crate) use state::{BedShape, Circle, ObjectState, PrintVolume, instance_partly_outside};
 mod support_material;
 pub use support_material::{InstalledSupport, SupportLayerView, SupportPath};
 mod top_empty_layers;

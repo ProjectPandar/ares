@@ -1,5 +1,6 @@
 import type { Scene, VolumeType } from "@ares-slicer/wasm";
 import * as THREE from "three";
+import type { FilamentSelection } from "../state/filamentAssignment";
 import type { InstanceRef } from "./instanceDrag";
 import type { PaintedVolumes } from "./paintedVolumes";
 
@@ -130,13 +131,20 @@ const PAINT_STATES = [...Array(33).keys()];
 export function applySelectionMaterials(
   models: THREE.Group,
   materials: ModelMaterials,
+  selection: readonly FilamentSelection[],
   objectId: number | null,
   layerHeight?: THREE.Material,
   painted?: PaintedVolumes,
 ) {
   models.traverse((node) => {
     if (!(node instanceof THREE.Mesh) || node.name === "paint-overlay") return;
-    const selected = node.userData.objectId === objectId;
+    const instance = (node.parent?.userData.ref as { instance?: number } | undefined)?.instance ?? 0;
+    const selected = selection.some(
+      (target) =>
+        target.object === node.userData.objectId &&
+        (target.volume === undefined || target.volume === node.userData.volumeId) &&
+        (target.instance === undefined || target.instance === instance),
+    );
     const type = node.userData.volumeType as VolumeType;
     const filament = node.userData.filament as number;
     const paint = type === "ModelPart" ? painted?.geometry(node) : undefined;
@@ -165,6 +173,8 @@ export function applySelectionMaterials(
       overlay.visible = false;
     }
     node.material =
-      selected && type === "ModelPart" && layerHeight ? layerHeight : materials.get(type, selected, filament);
+      node.userData.objectId === objectId && type === "ModelPart" && layerHeight
+        ? layerHeight
+        : materials.get(type, selected, filament);
   });
 }

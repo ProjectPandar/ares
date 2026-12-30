@@ -157,7 +157,7 @@ pub(super) fn load_with_profile_preparation(
     loaded.apply_purge_mode(project.edits.purge_mode);
     loaded.apply_nozzle_stats(project.edits.nozzle_stats.clone());
     loaded.replay_slot_options(&project.edits.slot_changes)?;
-    if loaded.documents().bbl_family_3mf {
+    if !project.edits.slot_changes.is_empty() && loaded.documents().bbl_family_3mf {
         preparation.refresh_current(
             &loaded.documents().project_settings_raw,
             loaded.settings().project.print.nozzle_diameter.0.len(),
@@ -193,8 +193,22 @@ pub(super) fn prepare_profile_slice(
     profile: ProfileInput<'_>,
     cli_manual_filament_check: bool,
     context: &mut crate::SlicerContext<'_>,
-    mut report: Option<&mut crate::SlicedPlate>,
+    report: Option<&mut crate::SlicedPlate>,
 ) -> Result<ProjectSliceState, SliceError> {
+    let cancel = context.cancel_token();
+    let reuse_shared = context.reuses_shared_clone_geometry();
+    let applied =
+        prepare_profile_plate(project, profile, cli_manual_filament_check, context, report)?;
+    applied.prepare(&cancel, reuse_shared)
+}
+
+pub(super) fn prepare_profile_plate(
+    project: &mut ProjectSource<'_>,
+    profile: ProfileInput<'_>,
+    cli_manual_filament_check: bool,
+    context: &mut crate::SlicerContext<'_>,
+    mut report: Option<&mut crate::SlicedPlate>,
+) -> Result<state::AppliedPlate, SliceError> {
     let cancel = context.cancel_token();
     cancel.check()?;
     let state::LoadedSlice {
@@ -223,7 +237,7 @@ pub(super) fn prepare_profile_slice(
     }
     crate::downward::check_project(&loaded, project.plate, project.downward.take());
     let saved_callback = context.saved_project_diagnostic_callback();
-    state::prepare_loaded_project_slice_with_validation(
+    state::prepare_loaded_project_plate_with_validation(
         (loaded, fit_tower),
         (plate, Some(profile.printer_name())),
         state::PlateValidation {
@@ -241,6 +255,7 @@ pub(super) fn prepare_profile_slice(
             cli_precheck,
             cli_selected_import: profile.full_fff_config.is_none()
                 && plate.is_some_and(|plate| plate > 0),
+            placement_checks: context.gui_toolpath_outside_ok,
         },
         // The CLI prepares the loaded config before Print::apply (OrcaSlicer.cpp:3851-4023); the
         // plater applies full_fff_config as it holds it.
@@ -253,7 +268,6 @@ pub(super) fn prepare_profile_slice(
         ),
         (
             &cancel,
-            context.reuses_shared_clone_geometry(),
             super::slicedata::load::SliceDataAccess {
                 load: context.slicedata_load.as_mut(),
                 fallback: context.cli_slicedata_fallback,

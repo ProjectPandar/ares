@@ -35,7 +35,7 @@ use super::{
     relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
     xml::{XmlRole, deserialize_xml},
 };
-use io::read_xml;
+use io::{read_located, read_xml};
 
 const ROOT_RELATIONSHIPS_PATH: &str = "_rels/.rels";
 const MODEL_SETTINGS_PATH: &str = "Metadata/model_settings.config";
@@ -168,7 +168,7 @@ fn load_project_from_archive(
     };
     let metadata = metadata::index(&model_settings)?;
     let saved_plate_count = metadata.plates.len() as u32;
-    let filament_sequences = read_optional(archive, FILAMENT_SEQUENCE_PATH)?
+    let filament_sequences = read_located(archive, FILAMENT_SEQUENCE_PATH)
         .map(|bytes| {
             FilamentSequences::read(&bytes, metadata.plates.iter().map(|plate| plate.id()))
         })

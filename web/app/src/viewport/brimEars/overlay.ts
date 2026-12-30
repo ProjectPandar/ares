@@ -1,5 +1,10 @@
 import type { BrimEarsView } from "@ares-slicer/wasm";
 import * as THREE from "three";
+import {
+  selectionRectangleElement,
+  type SelectionRectangle,
+  type SelectionRectangleElement,
+} from "../selectionRectangle";
 
 const COLORS = {
   default: new THREE.Color(0.7, 0.7, 0.7),
@@ -13,13 +18,7 @@ const UNIT_CYLINDER = new THREE.CylinderGeometry(1, 1, 1, 16);
 UNIT_CYLINDER.rotateX(Math.PI / 2);
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 
-export type SelectionRectangle = {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-  deselect: boolean;
-};
+export type { SelectionRectangle };
 export type PublishedDrag = { index: number } | null;
 
 /** The 3D ear marks, hover mark, selection rectangle and the canvas's `data-brim-ears` probe. */
@@ -30,7 +29,7 @@ export class BrimEarsOverlay {
   readonly #models: THREE.Group;
   readonly #container: HTMLElement;
   readonly #render: () => void;
-  readonly #selection: HTMLDivElement;
+  readonly #selection: SelectionRectangleElement;
   #view: BrimEarsView | null = null;
   #meshes: THREE.Mesh[] = [];
   #materials: THREE.MeshBasicMaterial[] = [];
@@ -56,10 +55,7 @@ export class BrimEarsOverlay {
     this.group.matrixAutoUpdate = false;
     this.group.visible = false;
     this.#scene.add(this.group);
-    this.#selection = document.createElement("div");
-    this.#selection.className = "brim-ears-selection";
-    this.#selection.hidden = true;
-    container.appendChild(this.#selection);
+    this.#selection = selectionRectangleElement(container);
   }
 
   get view() {
@@ -98,17 +94,7 @@ export class BrimEarsOverlay {
 
   setRectangle(rectangle: SelectionRectangle | null) {
     this.#rectangle = rectangle;
-    if (!rectangle) {
-      this.#selection.hidden = true;
-      this.#publish();
-      return;
-    }
-    const bounds = this.#container.getBoundingClientRect();
-    this.#selection.hidden = false;
-    this.#selection.style.left = `${Math.min(rectangle.x0, rectangle.x1) - bounds.left}px`;
-    this.#selection.style.top = `${Math.min(rectangle.y0, rectangle.y1) - bounds.top}px`;
-    this.#selection.style.width = `${Math.abs(rectangle.x1 - rectangle.x0)}px`;
-    this.#selection.style.height = `${Math.abs(rectangle.y1 - rectangle.y0)}px`;
+    this.#selection.set(rectangle, this);
     this.#publish();
   }
 
@@ -145,7 +131,7 @@ export class BrimEarsOverlay {
     const instance = this.#instanceGroup();
     const active = !!view && !!instance;
     this.group.visible = active;
-    this.#selection.hidden = !active || !this.#rectangle;
+    this.#selection.set(active ? this.#rectangle : null, this);
     if (!view || !instance) {
       this.#publish();
       return;

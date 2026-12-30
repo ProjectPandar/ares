@@ -10,31 +10,29 @@ import { extractDroppedPathFiles } from "./dropEntries";
 import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
 import { Sidebar } from "../sidebar/Sidebar";
+import { PlateGroupingDialog } from "../sidebar/PlateGroupingDialog";
 import { DevicesPage } from "../devices/DevicesPage";
 import { useApp } from "../state/store";
 import { usePlacedScene } from "../viewport/usePlacedScene";
 import { AboutDialog } from "./AboutDialog";
-import { LoadWarning } from "./LoadWarning";
 import { FixModelNotices } from "./FixModelNotices";
 import { ObjectInfoNotice } from "./ObjectInfoNotice";
 import { SimplifyNotices } from "./SimplifyNotices";
-import { TowerNotices } from "./TowerNotices";
 import { ToolErrorNotice } from "./ToolErrorNotice";
 import { MultipartDialog } from "./MultipartDialog";
 import { ModelFilePromptDialog } from "./ModelFilePromptDialog";
 import { CloudSignInDialog, PrintHostSendDialog } from "./PrintHostDialogs";
-import { DiscardProcessDialog } from "./DiscardProcessDialog";
+import { NoticeDialog } from "./NoticeDialog";
+import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
 import { PreferencesDialog } from "./PreferencesDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
-import { SliceConflictNotice } from "./SliceConflictNotice";
 import { ExportNotice } from "./ExportNotice";
-import { SliceCheckNotice } from "./SliceCheckNotice";
+import { NotificationHost } from "./NotificationHost";
 import { PresetLoadNotice } from "./PresetLoadNotice";
 import { SpiralVaseDialog } from "./SpiralVaseDialog";
 import { MixedSublayerDialog } from "./MixedSublayerDialog";
 import { ObjectTableDialog } from "./ObjectTableDialog";
-import { SliceWarnings } from "./SliceWarnings";
 import { StatusBar } from "./StatusBar";
 import { SplitAutoDropDialog } from "./SplitAutoDropDialog";
 import { SplitMessageDialog } from "./SplitMessageDialog";
@@ -64,6 +62,7 @@ export function Shell() {
   const partMessage = useApp((state) => state.partMessage);
   const renameMessage = useApp((state) => state.renameMessage);
   const recentError = useApp((state) => state.recentError);
+  const plateGroupingDialog = useApp((state) => state.plateGroupingDialog);
   const [dragging, setDragging] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [shortcutsPage, setShortcutsPage] = useState<import("../shortcuts/registry").ShortcutContext | undefined>();
@@ -173,19 +172,14 @@ export function Shell() {
           <PreviewPage shown={preview} placed={placed} />
         </div>
         {pathname === "/devices" && <DevicesPage />}
-        <div className="notifications">
+        <NotificationHost>
           <ToolErrorNotice />
-          <LoadWarning />
           <ObjectInfoNotice />
           <FixModelNotices />
-          <TowerNotices />
           <SimplifyNotices />
-          <SliceWarnings />
-          <SliceConflictNotice />
-          <SliceCheckNotice />
           <ExportNotice />
           <PresetLoadNotice />
-        </div>
+        </NotificationHost>
         {dragging && (
           <div className="drop-overlay" data-testid="drop-overlay">
             Drop a 3MF project or model file to import
@@ -238,10 +232,17 @@ export function Shell() {
       )}
       {preferencesOpen && <PreferencesDialog initialTab={preferencesTab} onClose={() => setPreferencesOpen(false)} />}
       <EngineCrashDialog />
-      <DiscardProcessDialog />
+      <UnsavedChangesDialog />
+      <NoticeDialog />
       <SpiralVaseDialog />
       <MixedSublayerDialog />
       <ObjectTableDialog />
+      {plateGroupingDialog && (
+        <PlateGroupingDialog
+          input={plateGroupingDialog}
+          onClose={() => useApp.setState({ plateGroupingDialog: null })}
+        />
+      )}
       <SplitAutoDropDialog />
       <SplitMessageDialog />
       <PrimitiveSizeDialog />

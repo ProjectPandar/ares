@@ -11,7 +11,7 @@ const LONG = /^\s*[+-]?\d+$/;
 const DOUBLE = /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
 
 /** `double_to_string` (Field.cpp:42-70): four decimals at most, trailing zeroes dropped. */
-const doubleToString = (value: number) => String(Number(value.toFixed(4)));
+export const doubleToString = (value: number) => String(Number(value.toFixed(4)));
 
 /** `ConfigOptionDef::is_value_valid` (Config.cpp:321-337); an unset bound is `∓FLT_MAX`. */
 function inRange(def: ConfigOptionDef, value: number) {

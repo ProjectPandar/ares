@@ -133,7 +133,7 @@ fn check(label: &str, input: &[u8], outputdir: bool) {
     );
 }
 
-fn normalized_archive(path: &Path) -> Vec<(String, Vec<u8>)> {
+pub(super) fn normalized_archive(path: &Path) -> Vec<(String, Vec<u8>)> {
     let mut members = archive_members(path);
     let gcode = members
         .iter()

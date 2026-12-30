@@ -362,3 +362,6 @@ mod old_plate_grid;
 pub(super) mod safc_reference;
 #[path = "runner/spiral_transition_e_precision.rs"]
 mod spiral_transition_e_precision;
+
+#[path = "runner/center_of_mass.rs"]
+mod center_of_mass;

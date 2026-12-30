@@ -6,7 +6,7 @@ import type { ProjectRuleFacts, RuleFilamentSlotFacts, RuleSceneFacts } from "./
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { PurgeMode, PurgeModeOperation, PurgeModeState } from "./purgeMode.js";
-import type { SliceResult } from "./toolpaths.js";
+import type { SliceResult, ValidationOutcome } from "./toolpaths.js";
 import type {
   ArrangeSettings,
   CoordinateType,
@@ -381,6 +381,32 @@ export class PlaterSession extends PlaterPrimitiveMethods {
       worker.sliceRequest(this.sessionId, plate, overrides, options?.allowMixTemp),
       onStatus,
     ) as Promise<SliceResult>;
+  }
+
+  /** Live validation with the project's presets; same rules as `slice`, without slicing. */
+  validate(
+    plate: number | undefined,
+    overrides: Record<string, string | string[]> = {},
+    allowMixTemp = false,
+  ): Promise<ValidationOutcome> {
+    return this.request({
+      kind: "platerValidate",
+      sessionId: this.sessionId,
+      plate,
+      overrides: JSON.stringify(overrides),
+      allowMixTemp,
+    }) as Promise<ValidationOutcome>;
+  }
+
+  /** Live validation with selected presets; same rules as `sliceWithProfiles`, without slicing. */
+  validateWithProfiles(
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection | ProjectPresetSelection,
+    options: ProfileSliceOptions,
+    allowMixTemp = false,
+  ): Promise<ValidationOutcome> {
+    const request = worker.presetRequest("platerValidateWithProfiles", this.sessionId, catalog, selection, options);
+    return this.request({ ...request, plate: options.plate, allowMixTemp }) as Promise<ValidationOutcome>;
   }
 
   /** Slices `options.plate` like `AresSlicer.sliceWithProfiles` and reports status in order. */

@@ -30,9 +30,12 @@ import type {
 import type { LayerHeightOverlay } from "../viewport/layerHeightTexture";
 import type { FilamentSelection } from "./filamentAssignment";
 import { create } from "zustand";
+import type { NoticeDialogState, UnsavedDialogState } from "./unsavedChanges";
 import type { FilamentInfo } from "../sidebar/filamentGroups";
 import type { GroupingInput } from "./plateGrouping";
+import type { LiveValidationState } from "./liveValidation";
 import { type CloudSession, storedConfig } from "./persistence";
+import { loadShowCenterOfMass } from "./centerOfMassPersistence";
 import { DEFAULT_PREFERENCES, type PreferencesConfig } from "./preferences";
 import type { PrinterPanel } from "./printerPanel";
 import type { TypedSettings } from "./typedSettings";
@@ -60,7 +63,7 @@ export type SliceState =
   // `progress`: the latest status of the running slice (`Plater::priv::on_slicing_update`).
   | { status: "slicing"; startedAt: number; progress?: SlicingStatus }
   | ({ status: "done"; elapsedMs: number } & SliceResult)
-  | { status: "error"; error: string; warnings: SlicingWarning[]; target?: WarningTarget };
+  | { status: "error"; error: string; warnings: SlicingWarning[]; target?: WarningTarget; validation?: boolean };
 
 export type SlicedPlate = Extract<SliceState, { status: "done" }>;
 export type SliceErrorState = Extract<SliceState, { status: "error" }>;
@@ -194,6 +197,8 @@ export interface AppState {
    * (`refreshPlateGrouping`); null without a plate to target.
    */
   plateGrouping: GroupingInput | null;
+  /** Incremented when a plate's grouping is written, to rerun live validation. */
+  plateGroupingRevision: number;
   /** `scene.settings` options decoded for typed fields. */
   typedSettings: TypedSettings | null;
   loadingFile: boolean;
@@ -230,6 +235,10 @@ export interface AppState {
   exportNotices?: string[];
   /** The mixed-colour sublayer warning shown by layers_editing (GUI_ObjectList.cpp:3461-3478). */
   mixedSublayerWarning: boolean;
+  /** Latest live `Print::validate` result (`Plater.cpp:11525-11560`). */
+  liveValidation?: LiveValidationState;
+  /** The Filament grouping dialog opened from a placement notice's regroup link. */
+  plateGroupingDialog: GroupingInput | null;
   filamentSelection: FilamentSelection[];
   /** The selected height range item or its Layers root (`itLayer` / `itLayerRoot`). */
   layerRangeSelection: LayerRangeSelection | null;
@@ -267,7 +276,8 @@ export interface AppState {
   presetLoadNotice: string | null;
   /** The chosen process preset's composed values shown by `ProcessSettings`. */
   processBaseValues: { process: string; values: OptionMap } | null;
-  confirmProcessDiscard: ((discard: boolean) => void) | null;
+  unsavedDialog: UnsavedDialogState | null;
+  noticeDialog: NoticeDialogState | null;
   /** Pending Split to objects Auto Drop question; true is Yes (keep Z), false No/close. */
   splitAutoDropPrompt: ((keepZ: boolean) => void) | null;
   /** A split refusal message (`wxMessageBox` / `warning_catcher`). */
@@ -318,6 +328,8 @@ export interface AppState {
   preferences: PreferencesConfig;
   /** `use_inches` (`StoredConfig.useInches`), shared with the Measure and Assemble tools. */
   useInches: boolean;
+  /** `show_center_of_mass` (`AppConfig.cpp:427-428`), default off. */
+  showCenterOfMass: boolean;
   /** The signed-in Pandar Hub account (GUI_App::is_user_login), if any. */
   cloud: CloudAccount | null;
 }
@@ -371,6 +383,8 @@ export const useApp = create<AppState>(() => ({
   optionJump: null,
   plateThumbnails: [],
   plateGrouping: null,
+  plateGroupingRevision: 0,
+  plateGroupingDialog: null,
   typedSettings: null,
   loadingFile: false,
   openingStlSession: false,
@@ -405,7 +419,8 @@ export const useApp = create<AppState>(() => ({
   filamentDrafts: {},
   presetLoadNotice: null,
   processBaseValues: null,
-  confirmProcessDiscard: null,
+  unsavedDialog: null,
+  noticeDialog: null,
   splitAutoDropPrompt: null,
   splitMessage: null,
   primitiveSizePrompt: null,
@@ -431,6 +446,7 @@ export const useApp = create<AppState>(() => ({
   gcodeWindow: storedConfig.gcodeWindow,
   preferences: { ...DEFAULT_PREFERENCES, ...storedConfig.preferences },
   useInches: storedConfig.useInches ?? false,
+  showCenterOfMass: loadShowCenterOfMass(),
   cloud:
     storedCloud?.session && Date.parse(storedCloud.session.expiresAt) > Date.now()
       ? { hubUrl: storedCloud.hubUrl, ...storedCloud.session }
