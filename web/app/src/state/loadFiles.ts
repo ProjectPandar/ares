@@ -334,15 +334,6 @@ async function addGeometryBatch(
   try {
     let merged = mergeFiles;
     let auto = autoDrop;
-    for (const input of inputs) {
-      const { handleId, info } = await readGeometryHandle(input);
-      colorsDropped ||= info.colorsDropped;
-      handles.push({ handleId, decisions: { mergeMultipart: false } });
-      if (job !== fileJobs) return;
-      const decisions = await askFileDecisions(input.file.name, info);
-      if (!decisions || job !== fileJobs) return;
-      handles[handles.length - 1].decisions = decisions;
-    }
     if (askMulti) {
       const answer = await askModelFileQuestion(
         "An object with multiple parts was detected",
@@ -352,6 +343,15 @@ async function addGeometryBatch(
       if (!answer) return;
       merged = answer.yes;
       auto = answer.autoDrop;
+    }
+    for (const input of inputs) {
+      const { handleId, info } = await readGeometryHandle(input);
+      colorsDropped ||= info.colorsDropped;
+      handles.push({ handleId, decisions: { mergeMultipart: false } });
+      if (job !== fileJobs) return;
+      const decisions = await askFileDecisions(input.file.name, info);
+      if (!decisions || job !== fileJobs) return;
+      handles[handles.length - 1].decisions = decisions;
     }
     let layout: PlaterLayout | null = null;
     if (handles.length > 1 && inputs.some(({ kind }) => kind === "threeMf")) {
