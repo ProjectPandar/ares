@@ -114,6 +114,15 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "validateWithProfiles";
+      input: Uint8Array;
+      filename: string;
+      catalog: string | number;
+      selection: string;
+      options: string;
+    }
+  | {
+      id: number;
       kind: "placementScene";
       input: Uint8Array;
       filename: string;
@@ -588,12 +597,30 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "platerValidate";
+      sessionId: number;
+      plate: number | undefined;
+      overrides: string;
+      allowMixTemp?: boolean;
+    }
+  | {
+      id: number;
       kind: "platerSliceWithProfiles";
       sessionId: number;
       plate: number | undefined;
       catalog: string | number;
       selection: string;
       options: string;
+    }
+  | {
+      id: number;
+      kind: "platerValidateWithProfiles";
+      sessionId: number;
+      plate: number | undefined;
+      catalog: string | number;
+      selection: string;
+      options: string;
+      allowMixTemp?: boolean;
     }
   | {
       id: number;
