@@ -173,6 +173,7 @@ pub(super) async fn export_stl(
             .cloned()
             .map(|model| ares_core::CliModel::Stl(Box::new(model)))
             .collect();
+        let mut log_guard = log.borrow_mut();
         let run = super::models::SliceRun {
             filename,
             models: cli_models,
@@ -196,7 +197,7 @@ pub(super) async fn export_stl(
             ensure_on_bed: false,
             gate,
             options: slice_options,
-            diagnostics: &mut *log.borrow_mut(),
+            diagnostics: &mut log_guard,
         };
         let result = super::models::export_sliced_models(run)?;
         return match result {
@@ -245,10 +246,10 @@ pub(super) async fn export_stl(
         context,
     )
     .await;
-    flush_fallbacks(fallbacks.into_inner(), &mut *log.borrow_mut());
+    flush_fallbacks(fallbacks.into_inner(), *log.borrow_mut());
     let processed = processed.and_then(|processed| {
         super::archive::publish_plate(
-            (gate.directory, None, &mut *log.borrow_mut()),
+            (gate.directory, None, *log.borrow_mut()),
             (1, &processed.gcode, sliced_plate),
             (gate.no_check, gate.strict),
         )?;
@@ -261,7 +262,7 @@ pub(super) async fn export_stl(
             return Ok(Err(gate.fail(
                 error,
                 (1, report, completed),
-                &mut *log.borrow_mut(),
+                *log.borrow_mut(),
             )?));
         }
     };
