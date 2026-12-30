@@ -96,6 +96,8 @@ mod fuzzy_allwalls_rng_order;
 #[path = "startup_extruder_temperatures.rs"]
 mod startup_extruder_temperatures;
 
+#[path = "arrange_final_centering.rs"]
+mod arrange_final_centering;
 #[path = "brim_seam_local_frame.rs"]
 mod brim_seam_local_frame;
 #[path = "gap_closing_lookup_order.rs"]
