@@ -3,7 +3,8 @@ import type { PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/was
 import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { importModelFile } from "./modelImport";
-import { isNamedModelFile, isStepFile, isThreeMfFile, modelFileStem } from "./modelFiles";
+import { isNamedModelFile, isStepFile, isThreeMfFile } from "./modelFiles";
+import { projectStem } from "./fileNames";
 import { resetLayerRangeState, selectObjectState } from "./layerRanges";
 import { currentPreferences, threeMfLoadAction } from "./preferenceActions";
 import { presetCatalog } from "./presetCatalog";
@@ -224,7 +225,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       if (isCurrent()) await seedNozzleCount();
     }
     if (isCurrent() && strategy === 30) {
-      useApp.setState({ projectFile: modelFileStem(file.name) });
+      useApp.setState({ projectFile: projectStem(file.name, "Untitled") });
       markProjectClean();
     }
   } catch (error) {

@@ -77,20 +77,13 @@ export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; 
   return { bytes, stem: projectStem(file!.name, "Untitled") };
 }
 
-/** The project name without a `.3mf` ending; Save writes `<project name>.3mf`. */
-export function projectStem(name: string | null | undefined) {
-  if (!name) return "Untitled";
-  const stem = modelFileStem(name).replace(/[/\\\0]/g, "_");
-  return stem || "Untitled";
-}
-
 async function saveProjectNamed(name?: string) {
   const file = useApp.getState().file;
   useApp.setState({ saveError: undefined });
   try {
     const project = await projectBytes();
     if (!project) return false;
-    const stem = projectStem(name ?? useApp.getState().projectName);
+    const stem = projectStem(name ?? useApp.getState().projectName, "Untitled");
     download(project.bytes, `${stem}.3mf`, "model/3mf");
     useApp.setState({ projectFile: stem, ...(name !== undefined ? { projectName: stem } : {}) });
     markProjectSaved();

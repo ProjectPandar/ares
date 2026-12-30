@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { projectStem } from "../state/saveProject";
+import { projectStem } from "../state/fileNames";
 import { useApp } from "../state/store";
 import { DialogHeader } from "./DialogHeader";
 
@@ -50,7 +50,7 @@ export function SaveProjectAsDialog() {
   const prompt = useApp((state) => state.saveAsPrompt);
   const projectName = useApp((state) => state.projectName);
   if (!prompt) return null;
-  return <SaveProjectAsDialogOpen prompt={prompt} defaultName={projectStem(projectName)} />;
+  return <SaveProjectAsDialogOpen prompt={prompt} defaultName={projectStem(projectName, "Untitled")} />;
 }
 
 function SaveProjectAsDialogOpen({
