@@ -19,7 +19,7 @@ pub use keys::{
     publishable_printer_z_hop_options,
 };
 pub use overlay::{PublishedOverlayInput, PublishedOverlayOutput, apply_published_overlay};
-pub use variant::PublishResolvedColumn;
+pub use variant::{PublishResolvedColumn, publish_filament_columns};
 
 use std::collections::BTreeMap;
 
@@ -104,10 +104,6 @@ pub(crate) fn set_booleans(map: &mut ConfigMap, key: &str, values: Vec<bool>) {
     );
 }
 
-pub fn publish_filament_columns(self_index: &[i64], slot: usize) -> Vec<usize> {
-    variant::publish_filament_columns(self_index, slot)
-}
-
 pub fn publish_filament_columns_config(config: &ConfigOverrides, slot: usize) -> Vec<usize> {
     variant::columns_from_config_raw(&config.raw_map(), slot)
 }
@@ -183,7 +179,5 @@ pub fn resolve_published_extruder_slot_with(request: &PublishedSlotRequest<'_>) 
 pub fn make_publish_universal(config: &mut ConfigOverrides) {
     let mut map = config.raw_map();
     keys::make_publish_universal_raw(&mut map);
-    if let Ok(updated) = ConfigOverrides::from_raw_map(map) {
-        *config = updated;
-    }
+    *config = ConfigOverrides::from_raw_map(map).expect("published universal raw map is valid");
 }

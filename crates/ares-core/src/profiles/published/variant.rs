@@ -14,7 +14,7 @@ pub struct PublishResolvedColumn {
     pub used_variant: String,
 }
 
-pub fn publish_filament_columns_from_index(self_index: &[i64], slot: usize) -> Vec<usize> {
+pub fn publish_filament_columns(self_index: &[i64], slot: usize) -> Vec<usize> {
     self_index
         .iter()
         .enumerate()
@@ -25,7 +25,7 @@ pub fn publish_filament_columns_from_index(self_index: &[i64], slot: usize) -> V
 
 pub(crate) fn columns_from_config_raw(config: &ConfigMap, slot: usize) -> Vec<usize> {
     if config.contains_key("filament_self_index") {
-        return publish_filament_columns_from_index(&integers(config, "filament_self_index"), slot);
+        return publish_filament_columns(&integers(config, "filament_self_index"), slot);
     }
     let variants = strings(config, "filament_extruder_variant");
     if slot < variants.len() {
@@ -33,10 +33,6 @@ pub(crate) fn columns_from_config_raw(config: &ConfigMap, slot: usize) -> Vec<us
     } else {
         Vec::new()
     }
-}
-
-pub fn publish_filament_columns(self_index: &[i64], slot: usize) -> Vec<usize> {
-    publish_filament_columns_from_index(self_index, slot)
 }
 
 pub(crate) fn local_to_file_raw(config: &ConfigMap, slot: usize, local: usize) -> Option<usize> {
@@ -162,9 +158,10 @@ fn normalized_keys(
             if supplied.is_some_and(|column| !columns.contains(&column)) {
                 continue;
             }
-            if supplied.is_none()
-                && let Some(column) = resolved.file_column
-            {
+            if supplied.is_none() {
+                let Some(column) = resolved.file_column else {
+                    continue;
+                };
                 normalized = format!("{base}#{column}");
             }
         }
@@ -200,11 +197,7 @@ pub(crate) fn normalize_material_entries_raw(
             let base = publish_base_key(key);
             crate::filament_options_with_variant().contains(&base)
         });
-        if !resolved.exact
-            && has_variant_key
-            && let Some(column) = resolved.file_column
-            && columns.contains(&column)
-        {
+        if !resolved.exact && has_variant_key && resolved.file_column.is_some() {
             notices.push(format!(
                 "Slot {}: the printer needs the \"{}\" variant, which the filament does not define. Publishing the values printed with \"{}\".",
                 entry.slot + 1,

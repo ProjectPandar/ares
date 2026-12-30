@@ -132,25 +132,6 @@ const PRINTER_Z_HOP_OPTIONS: &[PublishablePrinterOption] = &[
     },
 ];
 
-const PRINTER_KEYS: &[&str] = &[
-    "deretraction_speed",
-    "retract_after_wipe",
-    "retract_before_wipe",
-    "retract_lift_above",
-    "retract_lift_below",
-    "retract_lift_enforce",
-    "retract_restart_extra",
-    "retract_when_changing_layer",
-    "retraction_length",
-    "retraction_minimum_travel",
-    "retraction_speed",
-    "travel_slope",
-    "wipe",
-    "wipe_distance",
-    "z_hop",
-    "z_hop_types",
-];
-
 pub fn publish_structural_keys() -> &'static [&'static str] {
     STRUCTURAL_KEYS
 }
@@ -168,7 +149,16 @@ pub fn publishable_printer_z_hop_options() -> &'static [PublishablePrinterOption
 }
 
 pub fn publishable_printer_keys() -> &'static [&'static str] {
-    PRINTER_KEYS
+    static KEYS: std::sync::LazyLock<Vec<&'static str>> = std::sync::LazyLock::new(|| {
+        let mut keys = PRINTER_RETRACTION_OPTIONS
+            .iter()
+            .chain(PRINTER_Z_HOP_OPTIONS.iter())
+            .map(|option| option.key)
+            .collect::<Vec<_>>();
+        keys.sort_unstable();
+        keys
+    });
+    &KEYS
 }
 
 pub fn is_structural_key(key: &str) -> bool {
@@ -180,94 +170,17 @@ pub fn is_mixed_key(key: &str) -> bool {
 }
 
 pub fn is_printer_key(key: &str) -> bool {
-    PRINTER_KEYS.contains(&key)
+    publishable_printer_keys().contains(&key)
 }
 
-const MATERIAL_TYPES: &[&str] = &[
-    "ABS",
-    "ABS-CF",
-    "ABS-GF",
-    "ASA",
-    "ASA-CF",
-    "ASA-GF",
-    "ASA-AERO",
-    "BVOH",
-    "CoPE",
-    "EVA",
-    "FLEX",
-    "HIPS",
-    "PA",
-    "PA-CF",
-    "PA-GF",
-    "PA6",
-    "PA6-CF",
-    "PA6-GF",
-    "PA11",
-    "PA11-CF",
-    "PA11-GF",
-    "PA12",
-    "PA12-CF",
-    "PA12-GF",
-    "PAHT",
-    "PAHT-CF",
-    "PAHT-GF",
-    "PC",
-    "PC-ABS",
-    "PC-CF",
-    "PC-PBT",
-    "PCL",
-    "PCTG",
-    "PE",
-    "PE-CF",
-    "PE-GF",
-    "PEI-1010",
-    "PEI-1010-CF",
-    "PEI-1010-GF",
-    "PEI-9085",
-    "PEI-9085-CF",
-    "PEI-9085-GF",
-    "PEEK",
-    "PEEK-CF",
-    "PEEK-GF",
-    "PEKK",
-    "PEKK-CF",
-    "PES",
-    "PET",
-    "PET-CF",
-    "PET-GF",
-    "PETG",
-    "PETG-CF",
-    "PETG-GF",
-    "PHA",
-    "PI",
-    "PLA",
-    "PLA-AERO",
-    "PLA-CF",
-    "POM",
-    "PP",
-    "PP-CF",
-    "PP-GF",
-    "PPA-CF",
-    "PPA-GF",
-    "PPS",
-    "PPS-CF",
-    "PPSU",
-    "PSU",
-    "PVA",
-    "PVB",
-    "PVDF",
-    "SBS",
-    "TPI",
-    "TPS",
-    "TPU",
-];
-
 pub fn normalize_filament_type(value: &str) -> String {
-    if value.is_empty() || MATERIAL_TYPES.contains(&value) {
+    let types =
+        crate::option_metadata("filament_type").map_or(&[][..], |metadata| metadata.enum_values);
+    if value.is_empty() || types.contains(&value) {
         return value.to_owned();
     }
     if let Some((base, _)) = value.split_once(' ')
-        && MATERIAL_TYPES.contains(&base)
+        && types.contains(&base)
     {
         return base.to_owned();
     }

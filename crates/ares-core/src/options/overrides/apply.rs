@@ -32,18 +32,20 @@ impl ConfigOverrides {
         }
         fn raw_entry(value: &RawConfigValue) -> Option<OverrideEntry> {
             match value {
-                RawConfigValue::List(items) => items
-                    .iter()
-                    .map(raw_token)
-                    .collect::<Option<Vec<_>>>()
-                    .map(OverrideEntry::List),
+                RawConfigValue::List(items) => {
+                    let Some(tokens) = items.iter().map(raw_token).collect::<Option<Vec<_>>>()
+                    else {
+                        return None;
+                    };
+                    Some(OverrideEntry::List(tokens))
+                }
                 other => raw_token(other).map(OverrideEntry::Text),
             }
         }
         let mut entries = std::collections::BTreeMap::new();
         for (key, value) in map {
             let Some(entry) = raw_entry(&value) else {
-                continue;
+                return Err(super::invalid(&key, "list contains a non-single value"));
             };
             entries.insert(key, entry);
         }
