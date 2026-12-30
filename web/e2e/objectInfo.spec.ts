@@ -91,3 +91,38 @@ test("object info formats inches when use_inches is enabled", async ({ page }) =
   await expect(info).toContainText("Volume: 0.114808 in³\n");
   await expect(info).not.toContainText(" mm");
 });
+
+test("object info warning uses the warning border and text colours", async ({ page }) => {
+  test.setTimeout(300_000);
+  await load(page, "tests/parity/fix-model/damaged-open.3mf");
+  const info = page.getByTestId("object-info-notice");
+  await expect(info).toHaveAttribute("data-warning", "true");
+  const warning = await page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.style.color = "var(--warning)";
+    document.body.appendChild(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
+  await expect(info).toHaveCSS("border-left-color", warning);
+  await expect(info.locator(".notification-body p")).toHaveCSS("color", warning);
+});
+
+test("the Repair link warns instead of repairing while a toolbar menu is open", async ({ page }) => {
+  test.setTimeout(300_000);
+  await load(page, "tests/parity/fix-model/damaged-open.3mf");
+  await page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "cube10.stl" }).first().click();
+  const info = page.getByTestId("object-info-notice");
+  await expect(info).toHaveAttribute("data-warning", "true");
+  const gizmos = page.getByRole("toolbar", { name: "Gizmos" });
+  await gizmos.getByRole("button", { name: "Move", exact: true }).click();
+  await page.getByTestId("object-info-repair").click();
+  const conflict = page.getByTestId("toolbar-conflict-notice");
+  await expect(conflict).toContainText("Error: Please close all toolbar menus first");
+  await expect(conflict).toHaveAttribute("data-level", "print-info");
+  await expect(page.locator(".object-warning")).toHaveCount(1);
+  await gizmos.getByRole("button", { name: "Move", exact: true }).click();
+  await page.getByTestId("object-info-repair").click();
+  await expect(page.getByTestId("fix-model-notice")).toContainText("The following model object has been repaired:");
+});
