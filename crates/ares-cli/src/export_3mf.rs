@@ -304,28 +304,27 @@ pub(super) async fn run_direct(
         )?;
         upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
         repetitions::admit(args, &version_report)?;
-        project
-            .export_with_refresh_and_overrides_diagnostics(
-                (presets, &overrides),
-                refresh.as_ref(),
-                catalog.as_ref(),
+        let mut events = Vec::new();
+        let exported = project.export_with_refresh_and_overrides_diagnostics(
+            (presets, &overrides),
+            refresh.as_ref(),
+            catalog.as_ref(),
+            (
+                args.uptodate,
+                args.project_actions.skip_modified_gcodes,
+                crate::orientation::diagnostic(orient_saved),
                 (
-                    args.uptodate,
-                    args.project_actions.skip_modified_gcodes,
-                    crate::orientation::diagnostic(orient_saved),
-                    (
-                        arrange_saved,
-                        args.arrange.disabled(),
-                        args.arrange.allow_rotations,
-                        args.arrange.allow_multicolor_oneplate,
-                        args.arrange.align_to_y_axis,
-                    ),
+                    arrange_saved,
+                    args.arrange.disabled(),
+                    args.arrange.allow_rotations,
+                    args.arrange.allow_multicolor_oneplate,
+                    args.arrange.align_to_y_axis,
                 ),
-            )
-            .map(|(bytes, events)| {
-                args.diagnostics.saved_project_diagnostics(events);
-                bytes
-            })
+            ),
+            &mut events,
+        );
+        args.diagnostics.saved_project_diagnostics(events);
+        exported
     } else {
         let (bytes, filename) = models.into_iter().next().unwrap();
         let filename = filename.to_owned();
