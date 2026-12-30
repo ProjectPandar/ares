@@ -147,10 +147,8 @@ export interface SceneVolume {
 export interface SceneInstance {
   /** `[object_id, instance_id, loaded_label_id]` plate identity. */
   id: [number, number, number];
-  /** The writer's identify_id for Save Project and sliced-file exports. */
+  /** The instance's identify_id in saved projects, exports, pick pictures and G-code labels. */
   identifyId?: number;
-  /** The writer's runtime identify_id for exports. */
-  runtimeIdentifyId?: number;
   printable: boolean;
   auto_drop: boolean;
   matrix: Matrix4;

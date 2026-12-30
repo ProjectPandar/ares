@@ -21,9 +21,13 @@ plate gets four 512×512 RGBA renders (`PartPlate.hpp:433-434`):
 Pick RGB is the instance's `id().id`, not `SceneObject.id`: `3DScene.cpp:938-942`
 sets `model_object_ID = instance->id().id` (window uses `use_loaded_id = false`);
 it equals the writer's `identify_id` in `model_settings.config` and
-`slice_info.config` (`bbs_3mf.cpp:8610-8619,8859-8882`). Core hands out the
-`identify_id` of every instance for this export; a test proves every pick
-colour is an `identify_id` of that plate in the same file.
+`slice_info.config` (`bbs_3mf.cpp:8610-8619,8859-8882`) and the G-code's object
+labels (`ModelInstance::get_labeled_id`, `Model.hpp:1442-1448`). In the window
+that number is a run-time object counter, so it is different in every session;
+what counts is that file, pick picture and G-code agree. Ares keeps the loaded
+`identify_id` for all three (`ProjectInstance::identify_id`), new instances get
+the next free one. A test proves every pick colour is an `identify_id` of that
+plate in the same file.
 
 What is drawn (`GLCanvas3D.cpp:7006-7025`): only printable model-part volumes
 (no modifiers, negative parts, blockers, enforcers, wipe tower) whose
