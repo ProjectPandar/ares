@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { saveConfig, storedConfig } from "../state/persistence";
 
-export type ViewMenuKey = "navigator" | "zoomButton" | "axes" | "gridlines" | "focusMode" | "labels";
+export type ViewMenuKey = "navigator" | "zoomButton" | "axes" | "gridlines" | "focusMode";
 
 export interface ViewMenuState {
   navigator: boolean;
@@ -11,7 +11,7 @@ export interface ViewMenuState {
   focusMode: boolean;
 }
 
-/** GUI_App/AppConfig defaults: show_3d_navigator, show_canvas_zoom_button, show_outline, show_plate_gridlines, focus_mode; runtime defaults for the rest. */
+/** GUI_App/AppConfig defaults: show_3d_navigator, show_canvas_zoom_button, show_plate_gridlines, focus_mode; runtime defaults for the rest. */
 const initial = (): ViewMenuState => ({
   navigator: storedConfig.show3dNavigator ?? true,
   zoomButton: storedConfig.showCanvasZoomButton ?? true,
