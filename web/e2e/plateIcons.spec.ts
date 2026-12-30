@@ -32,6 +32,7 @@ async function openFixture(page: Page, path: string) {
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
 }
 const viewport = (page: Page) => shownTab(page).getByTestId("viewport").first();
+const settled = (page: Page) => expect(viewport(page)).not.toHaveAttribute("data-drawing");
 const icons = async (page: Page): Promise<Icon[]> =>
   JSON.parse((await viewport(page).getAttribute("data-plate-icons")) ?? "[]") as Icon[];
 async function icon(page: Page, plate: number, action: string) {
@@ -71,7 +72,7 @@ test("plate icons draw the source column and name edit icon, hover tooltips, dar
       .filter(({ plate }) => plate === 0)
       .map(({ action }) => action)
       .sort(),
-  ).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  ).toEqual(["arrange", "delete", "lock", "moveFront", "orient", "rename", "settings"]);
   await page.screenshot({ path: `${artifacts}icons-default.png` });
   const hovered = await hoverIcon(page, 0, "delete");
   expect(hovered.tooltip).toBe("Remove current plate (if not last one)");
@@ -146,13 +147,13 @@ test("H2D adds the filament grouping icon and opens the grouping dialog", async 
   await page.getByRole("button", { name: "Printer preset", exact: true }).click();
   await page.getByRole("option", { name: "Bambu Lab H2D", exact: true }).click();
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
-  await expect.poll(async () => (await icons(page)).some(({ action }) => action === 8)).toBe(true);
+  await expect.poll(async () => (await icons(page)).some(({ action }) => action === "filamentMap")).toBe(true);
   expect(
     (await icons(page))
       .filter(({ plate }) => plate === 0)
       .map(({ action }) => action)
       .sort(),
-  ).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  ).toEqual(["arrange", "delete", "filamentMap", "lock", "moveFront", "orient", "rename", "settings"]);
   await page.screenshot({ path: `${artifacts}icons-h2d.png` });
   await clickIcon(page, 0, "filamentMap");
   await expect(page.getByRole("dialog", { name: "Filament grouping", exact: true })).toBeVisible();
@@ -169,6 +170,12 @@ test("move front puts the clicked plate first and undo restores the old order", 
   await openFixture(page, path);
   await expect(page.getByRole("treeitem", { name: /Plate 1 \(Bracket plate\)/ })).toBeVisible();
   await expect(page.getByRole("treeitem", { name: /Plate 2 \(Shim plate\)/ })).toBeVisible();
+  await page
+    .getByRole("treeitem", { name: /Plate 2 \(Shim plate\)/ })
+    .locator(".object-name")
+    .click();
+  await shownTab(page).getByTestId("view-toolbar").getByRole("button", { name: "Fit to plate" }).click();
+  await settled(page);
   await clickIcon(page, 1, "moveFront");
   await expect(page.getByRole("treeitem", { name: /Plate 1 \(Shim plate\)/ })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("treeitem", { name: /Plate 2 \(Bracket plate\)/ })).toBeVisible();
