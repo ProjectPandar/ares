@@ -1,17 +1,13 @@
 //! `GCode.cpp::set_mass_locator` (`GCode.cpp:2716-2871`) and the
 //! `ConnectedBodies.cpp` island / body locator.
 
-mod bodies;
-mod island;
-
 use crate::gcode_processor::{MassLocation, ObjectMass};
 use crate::geometry::{BoundingBox, CoordinateScale, ExPolygon, Point};
 use crate::project_slice::centering;
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 use crate::{ProjectObject, ProjectVolumeType};
 
-use bodies::connected_bodies;
-use island::IslandLocator;
+use crate::project_slice::center_of_mass::{IslandLocator, connected_bodies};
 
 const Z_TOLERANCE: f64 = 0.002;
 
