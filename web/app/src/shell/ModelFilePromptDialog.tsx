@@ -13,7 +13,8 @@ export function ModelFilePromptDialog() {
   const answer = (yes: boolean) => {
     if (useApp.getState().modelFilePrompt === prompt) prompt.resolve(yes);
   };
-  const yesNo = prompt.kind !== "zeroVolume";
+  const yesNo = prompt.kind === "unit" || prompt.kind === "multipart" || prompt.kind === "tooLarge";
+  const singleLabel = prompt.kind === "tooLargeMesh" ? "Yes" : "OK";
   return (
     <dialog
       ref={dialog}
@@ -44,7 +45,7 @@ export function ModelFilePromptDialog() {
           </>
         ) : (
           <button className="button primary" onClick={() => answer(true)}>
-            OK
+            {singleLabel}
           </button>
         )}
       </footer>

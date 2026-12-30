@@ -54,6 +54,7 @@ pub(super) fn archive_cases() -> Vec<Case> {
         "./dot.txt",
         "../out.txt",
         "Metadata/../up.txt",
+        "Auxiliaries/../../up.txt",
         "Metadata//double.txt",
         "a\\b.txt",
     ];

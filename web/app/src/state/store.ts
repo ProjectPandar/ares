@@ -24,6 +24,7 @@ import type {
   SlicingWarning,
   WarningTarget,
   ModelFileDecisions,
+  ProjectSettings,
   StlFile,
   StlImportOptions,
   WipeTowerNotice,
@@ -44,6 +45,7 @@ import type { ModelFilePrompt } from "./modelPrompt";
 import type { ModelFileQuestion } from "./modelFilePrompt";
 import type { PrimitivePrompt } from "./primitiveSize";
 import type { LayerRangeHint, LayerRangeSelection } from "./layerRanges";
+import type { ArchivePrompt } from "./zipArchive";
 
 export type Theme = "dark" | "light";
 
@@ -112,7 +114,14 @@ export interface PreviewView {
 export type ModelFile =
   | { kind: "single"; name: string; bytes: Uint8Array }
   | { kind: "model"; name: string; bytes: Uint8Array; decisions: ModelFileDecisions }
-  | { kind: "stl-batch"; name: string; files: StlFile[]; choices: StlImportOptions }
+  | {
+      kind: "stl-batch";
+      name: string;
+      files: StlFile[];
+      choices: StlImportOptions;
+      decisions?: (ModelFileDecisions | undefined)[];
+      stepOptions?: (CadImportOptions | undefined)[];
+    }
   | { kind: "step"; name: string; bytes: Uint8Array; options: CadImportOptions };
 
 export interface PresetSelection {
@@ -171,6 +180,8 @@ export interface AppState {
   /** Missing recent copy error (`The project is no longer available.`). */
   recentError: string | null;
   scene: Scene | null;
+  /** The composed settings of the open plater session, kept beside `scene` for STL/STEP/batch scenes. */
+  sessionSettings: ProjectSettings | null;
   /** The editable plater of a loaded 3MF (`Plater` with its `PartPlateList`); STL input has none. */
   plater: PlaterSession | null;
   /** 0-based index of the current plate (`PartPlateList::m_current_plate`). */
@@ -209,12 +220,14 @@ export interface AppState {
   saveError?: string;
   /** Why the last toolpath OBJ export failed. */
   exportError?: string;
-  /** The STL batch awaiting its multi-part answer; every import has its own id and dialog (Plater.cpp:10097-10102). */
-  stlImport: { id: number; files: File[] } | null;
+  /** The open Object/Part Parameter Table, with its initial object/volume selection. */
+  objectTable: { object?: number; volume?: number } | null;
   /** The STEP file awaiting its tessellation parameters (`StepMeshDialog`, Plater.cpp:9817-9824). */
-  stepImport: { id: number; name: string; bytes: Uint8Array } | null;
+  stepImport: { id: number; name: string; bytes: Uint8Array; add?: boolean; snapshot?: string } | null;
   /** A model-file question awaiting its answer (`Plater.cpp:9908-9964`). */
   modelFilePrompt?: ModelFilePrompt | null;
+  /** The open `FileArchiveDialog` prompt and its selection callback. */
+  archivePrompt: ArchivePrompt | null;
   /** A single 3MF from File > Import awaiting the project/geometry choice on an occupied plate. */
   pendingImportFile: File | null;
   /** The spiral-vase notice of objects moved onto a spiral plate (`ConfigManipulation.cpp:1449-1467`). */
@@ -265,8 +278,6 @@ export interface AppState {
   plateNameDialog: { plate: number; name: string } | null;
   /** Illegal rename characters warning (`Plater::show_illegal_characters_warning`). */
   renameMessage: string | null;
-  /** The open Object/Part Parameter Table, with its initial object/volume selection. */
-  objectTable: { object?: number; volume?: number } | null;
   importMessage?: string;
   selectedObject: number | null;
   /** World or Object field choice of the Object operations panel, shared with the viewport gizmos. */
@@ -381,6 +392,7 @@ export const useApp = create<AppState>(() => ({
   recentFiles: [],
   recentError: null,
   scene: null,
+  sessionSettings: null,
   plater: null,
   currentPlate: 0,
   arrange: null,
@@ -398,8 +410,8 @@ export const useApp = create<AppState>(() => ({
   typedSettings: null,
   loadingFile: false,
   openingStlSession: false,
-  stlImport: null,
   stepImport: null,
+  archivePrompt: null,
   pendingImportFile: null,
   spiralVasePrompt: null,
   simplify: null,

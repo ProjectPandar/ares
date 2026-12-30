@@ -75,7 +75,7 @@ function withExternalName(profile: ImportedPreset, name: string): ImportedPreset
   return { ...profile, name, [identity]: name };
 }
 
-export async function importThreeMf(bytes: Uint8Array, filename: string, strategy: number) {
+export async function currentThreeMfRequest() {
   const state = useApp.getState();
   let currentCatalog: string | undefined;
   let selection: ProfileSelection | null = null;
@@ -131,6 +131,11 @@ export async function importThreeMf(bytes: Uint8Array, filename: string, strateg
       };
     }
   }
+  return { catalogHandle, overrides, selection, currentCatalog };
+}
+
+export async function importThreeMf(bytes: Uint8Array, filename: string, strategy: number) {
+  const { catalogHandle, overrides, selection, currentCatalog } = await currentThreeMfRequest();
   return slicer.importThreeMf(
     bytes,
     filename,

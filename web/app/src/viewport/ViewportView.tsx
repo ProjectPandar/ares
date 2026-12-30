@@ -269,8 +269,11 @@ export function ViewportView({
     else viewport?.setBed(shape, [origins[currentPlate]], 0);
   }, [viewport, scene, currentPlate, editable]);
   useEffect(() => {
-    viewport?.setScene(drawn, filamentPalette(selection, loaded?.settings ?? null, loaded?.filamentSlots));
-  }, [viewport, drawn, loaded, selection]);
+    viewport?.setScene(
+      drawn,
+      filamentPalette(selection, scene?.settings ?? loaded?.settings ?? null, loaded?.filamentSlots),
+    );
+  }, [viewport, drawn, loaded, selection, scene?.settings]);
   useEffect(() => {
     const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
     const instance = index >= 0 ? scene!.objects[index].instances[0] : undefined;
