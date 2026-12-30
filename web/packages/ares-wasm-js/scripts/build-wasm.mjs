@@ -20,5 +20,5 @@ run("wasm-bindgen", [
   "--omit-default-module-path",
   "--out-dir",
   outDir,
-  "target/wasm32-unknown-unknown/release/ares_wasm.wasm",
+  "target/wasm32-unknown-unknown/wasm-release/ares_wasm.wasm",
 ]);
