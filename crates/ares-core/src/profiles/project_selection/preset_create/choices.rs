@@ -1,26 +1,11 @@
 use super::super::collection::PresetRecord;
 use super::super::loaded::{LoadedCatalog, loaded_catalog};
 use super::options::{filament_blocked_keys, filament_vendors_sorted};
+use super::raw_string;
 use crate::project::raw_settings::RawConfigValue;
 use crate::{ProfileKind, SliceError};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
-fn raw_string(v: Option<&RawConfigValue>) -> String {
-    match v {
-        Some(RawConfigValue::Text(t)) => t.clone(),
-        Some(RawConfigValue::List(a)) => a
-            .first()
-            .and_then(|x| {
-                if let RawConfigValue::Text(t) = x {
-                    Some(t.clone())
-                } else {
-                    None
-                }
-            })
-            .unwrap_or_default(),
-        _ => String::new(),
-    }
-}
 fn raw_strings(v: Option<&RawConfigValue>) -> Vec<String> {
     match v {
         Some(RawConfigValue::List(a)) => a
@@ -58,18 +43,8 @@ fn installed(loaded: &LoadedCatalog, r: &PresetRecord, names: &[String]) -> bool
         })
         .is_some_and(|s| s.split(';').any(|n| names.iter().any(|i| i == n)))
 }
-fn nozzle_map(printer: &str) -> f64 {
-    let lower = printer.to_ascii_lowercase();
-    let value = if let Some(i) = lower.find(" nozzle)") {
-        let b = &lower[..i];
-        b.rfind('(').map_or(b, |o| &b[o + 1..])
-    } else if let Some(i) = lower.find(" nozzle") {
-        let b = &lower[..i];
-        b.rfind(' ').map_or(b, |s| &b[s + 1..])
-    } else {
-        lower.as_str()
-    };
-    match value {
+fn nozzle_value(text: &str) -> f32 {
+    match text {
         "0.15" => 0.15,
         "0.2" => 0.2,
         "0.25" => 0.25,
@@ -86,28 +61,32 @@ fn nozzle_map(printer: &str) -> f64 {
         _ => 0.0,
     }
 }
+
 fn before_space(t: &str) -> &str {
     t.rfind(' ').map_or(t, |s| &t[s + 1..])
 }
-fn filter_nozzle(p: &str) -> Option<f64> {
+
+fn filter_nozzle(p: &str) -> Option<f32> {
     let l = p.to_ascii_lowercase();
-    let t = if let Some(i) = l.find(" nozzle)") {
+    let t = if l.find(" nozzle)").is_some() {
+        let i = l.find(" nozzle)")?;
         let b = &l[..i];
         b.rfind('(').map_or(b, |o| &b[o + 1..])
-    } else if let Some(i) = l.find(" nozzle") {
-        before_space(&l[..i])
     } else {
-        return None;
+        let i = l.find(" nozzle")?;
+        before_space(&l[..i])
     };
-    match nozzle_map(t) {
+    match nozzle_value(t) {
         v if v > 0.0 => Some(v),
         _ => None,
     }
 }
-fn sort_nozzle(p: &str) -> Option<f64> {
+
+fn sort_nozzle(p: &str) -> Option<f32> {
     let i = p.find(" nozzle")?;
-    Some(nozzle_map(before_space(&p[..i])))
+    Some(nozzle_value(before_space(&p[..i])))
 }
+
 fn sort_printers(v: &mut [String]) {
     v.sort_by(|a, b| {
         let (Some(x), Some(y)) = (sort_nozzle(a), sort_nozzle(b)) else {
@@ -116,7 +95,10 @@ fn sort_printers(v: &mut [String]) {
         if x == y {
             return a.cmp(b);
         }
-        let (dx, dy) = ((x - 0.4).abs(), (y - 0.4).abs());
+        let (dx, dy) = (
+            (f64::from(x) - 0.4).abs() as f32,
+            (f64::from(y) - 0.4).abs() as f32,
+        );
         if dx == dy {
             x.partial_cmp(&y).unwrap()
         } else {
@@ -124,6 +106,7 @@ fn sort_printers(v: &mut [String]) {
         }
     });
 }
+
 #[derive(Clone, Debug, Serialize)]
 pub struct PrinterPresetRow {
     pub printer: String,
@@ -262,7 +245,6 @@ pub fn filament_create_choices(
             filaments
                 .find(&inh)
                 .map(|i| raw_string(filaments.records[i].config.0.get("filament_type")))
-                .filter(|t| !t.is_empty())
         };
         let t = inherited.unwrap_or_else(|| raw_string(r.config.0.get("filament_type")));
         if t != filament_type {

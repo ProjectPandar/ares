@@ -110,6 +110,6 @@ pub fn filament_blocked_keys() -> Vec<u32> {
 }
 pub fn filament_vendors_sorted() -> Vec<String> {
     let mut v: Vec<String> = FILAMENT_VENDORS.iter().map(|s| (*s).to_owned()).collect();
-    v.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()));
+    v.sort_by_key(|name| name.to_lowercase());
     v
 }

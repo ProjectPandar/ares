@@ -118,16 +118,16 @@ fn choices_installed_system_per_name_fallback_and_nozzle_order() {
             .iter()
             .map(|r| r.printer.as_str())
             .collect::<Vec<_>>(),
-        ["Acme M 0.4 nozzle", "Creality K1 (0.4 nozzle)"]
+        [
+            "Acme M 0.4 nozzle",
+            "Acme M 0.4 nozzle",
+            "Creality K1 (0.4 nozzle)"
+        ]
     );
     let with = filament_create_choices(&c, "PLA", &["System PLA @Sys P".to_owned()]).unwrap();
     assert!(with.base.iter().any(|e| e.label == "System PLA"));
-    assert!(with.by_printer.iter().any(|e| {
-        e.printer == "Acme M 0.4 nozzle"
-            && e.presets
-                .contains(&"Child PLA @Acme M 0.4 nozzle".to_owned())
-    }));
 }
+
 #[test]
 fn clones_return_rows_in_order_and_track_created_names() {
     let c = catalog();

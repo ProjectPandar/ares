@@ -155,10 +155,16 @@ impl PresetCatalog {
     pub fn filament_create_id(
         &self,
         preset_name: &str,
-        timestamp: &str,
-    ) -> Result<String, JsValue> {
-        ares_core::filament_create_id(self.catalog_json(), preset_name, timestamp)
-            .map_err(|error| JsValue::from_str(&error.to_string()))
+        table_json: &str,
+        timestamp: Option<String>,
+    ) -> Result<Option<String>, JsValue> {
+        ares_core::filament_create_id_step(
+            self.catalog_json(),
+            table_json,
+            preset_name,
+            timestamp.as_deref(),
+        )
+        .map_err(|error| JsValue::from_str(&error.to_string()))
     }
 
     #[wasm_bindgen(js_name = cloneFilamentPresets)]

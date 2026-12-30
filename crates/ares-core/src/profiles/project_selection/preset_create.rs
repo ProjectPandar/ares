@@ -146,6 +146,33 @@ pub fn filament_create_plan(
 fn ascii_trim(v: &str) -> &str {
     v.trim_matches(|c: char| c.is_ascii_whitespace())
 }
+fn system_alias(name: &str, explicit: &str) -> String {
+    if !explicit.is_empty() {
+        return explicit.to_owned();
+    }
+    name.split_once('@').map_or(name.to_owned(), |(prefix, _)| {
+        prefix
+            .trim_end_matches(|c: char| c.is_ascii_whitespace())
+            .to_owned()
+    })
+}
+
+fn user_alias(name: &str, inherits: &str) -> String {
+    let bare = name.rsplit('/').next().unwrap_or(name);
+    if !inherits.is_empty() {
+        return bare.to_owned();
+    }
+    let Some((prefix, _)) = bare.split_once('@') else {
+        return bare.to_owned();
+    };
+    let trimmed = prefix.trim_end_matches(|c: char| c.is_ascii_whitespace());
+    if trimmed.is_empty() {
+        bare.to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
 pub fn filament_alias_exists(catalog_json: &str, name: &str) -> Result<bool, SliceError> {
     let loaded = loaded_catalog(catalog_json)?;
     Ok(loaded
@@ -154,21 +181,25 @@ pub fn filament_alias_exists(catalog_json: &str, name: &str) -> Result<bool, Sli
         .iter()
         .filter(|r| !r.default)
         .any(|r| {
-            let bare = r.name.rsplit('/').next().unwrap_or(&r.name);
-            let inherits = raw_string(r.config.0.get("inherits"));
-            let alias = if inherits.is_empty() {
-                if let Some((p, _)) = bare.split_once('@') {
-                    let t = p.trim_end_matches(|c: char| c.is_ascii_whitespace());
-                    if t.is_empty() { bare } else { t }
-                } else {
-                    bare
-                }
+            let alias = if r.system {
+                let explicit = loaded
+                    .catalog
+                    .selectable_position(ProfileKind::Filament, &r.name)
+                    .map(|p| loaded.catalog.document(p))
+                    .and_then(|d| d.fields.get("alias"))
+                    .and_then(|v| match v {
+                        RawConfigValue::Text(t) => Some(t.clone()),
+                        _ => None,
+                    })
+                    .unwrap_or_default();
+                system_alias(&r.name, &explicit)
             } else {
-                bare
+                user_alias(&r.name, &raw_string(r.config.0.get("inherits")))
             };
             alias == name
         }))
 }
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct FilamentIdEntry {
     pub name: String,
