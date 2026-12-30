@@ -148,24 +148,11 @@ impl OpenedSelection {
             .enumerate()
             .map(|(slot, state)| {
                 let mut preset = preset(state, colours.get(slot).cloned());
-                let printer_name = &self.selection.printer.selected.name;
-                let printers = state.edited.config.0.get("compatible_printers");
-                preset.compatible = match printers {
-                    Some(crate::project::raw_settings::RawConfigValue::List(items))
-                        if !items.is_empty() =>
-                    {
-                        items
-                            .iter()
-                            .filter_map(|value| value.token())
-                            .any(|name| name == *printer_name)
-                    }
-                    Some(crate::project::raw_settings::RawConfigValue::Text(text))
-                        if !text.is_empty() =>
-                    {
-                        text.as_str() == printer_name.as_str()
-                    }
-                    _ => true,
-                };
+                preset.compatible = crate::profiles::compatible::config_compatible_with_printer(
+                    &state.edited.config,
+                    &self.selection.printer.selected.name,
+                    &self.selection.printer.edited.config,
+                );
                 preset
             })
             .collect();
