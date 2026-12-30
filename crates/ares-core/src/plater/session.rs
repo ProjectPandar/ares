@@ -307,7 +307,7 @@ impl PlaterSession {
     }
 
     /// `GLVolumeCollection::get_selection_support_normal_z` (`3DScene.cpp:1161-1205`).
-    pub fn selection_support_normal_z(&self) -> Result<f64, SliceError> {
+    pub fn selection_support_normal_z(&self) -> f64 {
         super::selection_support_normal_z(self.project.settings())
     }
 

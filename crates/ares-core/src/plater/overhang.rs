@@ -1,21 +1,14 @@
 //! `GLVolumeCollection::get_selection_support_normal_z` (`3DScene.cpp:1161-1205`).
 
-use crate::options::{FloatOrPercent, ProcessSupportType};
-use crate::{ProjectSettings, SliceError};
-
-fn absolute(value: FloatOrPercent, ratio_over: f64) -> f64 {
-    match value {
-        FloatOrPercent::Float(mm) => mm,
-        FloatOrPercent::Percent(percent) => ratio_over * percent.0 / 100.0,
-    }
-}
+use crate::ProjectSettings;
+use crate::options::ProcessSupportType;
 
 /// `slope.normal_z` for the Overhangs view menu row on the composed configuration.
-pub fn selection_support_normal_z(settings: &ProjectSettings) -> Result<f64, SliceError> {
+pub(crate) fn selection_support_normal_z(settings: &ProjectSettings) -> f64 {
     let object = &settings.process.object;
     let threshold = object.support_threshold_angle.0;
     let angle = if threshold > 0 {
-        (f64::from(threshold.min(89) + 1)).to_radians()
+        (f64::from((threshold + 1).min(89))).to_radians()
     } else if matches!(
         object.support_type,
         ProcessSupportType::TreeAuto | ProcessSupportType::TreeManual
@@ -29,19 +22,16 @@ pub fn selection_support_normal_z(settings: &ProjectSettings) -> Result<f64, Sli
             .ok()
             .filter(|&index| wall > 0 && index < diameters.len())
             .unwrap_or(0);
-        let nozzle = diameters
-            .get(index)
-            .or_else(|| diameters.first())
-            .map_or(0.4, |value| value.0);
+        let nozzle = diameters[index].0;
         let region = &settings.process.region;
-        let mut width = absolute(region.outer_wall_line_width, nozzle);
+        let mut width = region.outer_wall_line_width.absolute_value(nozzle);
         if width <= 0.0 {
-            width = absolute(object.line_width, nozzle);
+            width = object.line_width.absolute_value(nozzle);
         }
         if width <= 0.0 {
             width = nozzle;
         }
-        let overlap = absolute(object.support_threshold_overlap, width);
+        let overlap = object.support_threshold_overlap.absolute_value(width);
         let offset = (width - overlap).max(0.0);
         if offset <= 1e-4 {
             89.0_f64.to_radians()
@@ -49,7 +39,7 @@ pub fn selection_support_normal_z(settings: &ProjectSettings) -> Result<f64, Sli
             (layer_height / offset).atan()
         }
     };
-    Ok(-angle.clamp(0.0, 89.0_f64.to_radians()).cos())
+    -angle.clamp(0.0, 89.0_f64.to_radians()).cos()
 }
 
 #[cfg(test)]
@@ -70,11 +60,11 @@ mod tests {
     fn support_normal_z_matches_the_original_thresholds_and_widths() {
         let mut settings = ProjectSettings::default();
         settings.process.object.support_threshold_angle = OrcaInt(30);
-        close(selection_support_normal_z(&settings).unwrap(), 31.0);
+        close(selection_support_normal_z(&settings), 31.0);
 
         settings.process.object.support_threshold_angle = OrcaInt(0);
         settings.process.object.support_type = ProcessSupportType::TreeAuto;
-        close(selection_support_normal_z(&settings).unwrap(), 30.0);
+        close(selection_support_normal_z(&settings), 30.0);
 
         settings.process.object.support_type = ProcessSupportType::NormalAuto;
         settings.process.object.layer_height = OrcaFloat(0.2);
@@ -84,12 +74,12 @@ mod tests {
         settings.process.region.outer_wall_line_width = FloatOrPercent::Float(0.45);
         // 0.6 mm nozzle must not fall back to 0.4 mm: offset 0.225 -> atan(0.2/0.225).
         close(
-            selection_support_normal_z(&settings).unwrap(),
+            selection_support_normal_z(&settings),
             (0.2_f64 / 0.225).atan().to_degrees(),
         );
         settings.project.print.nozzle_diameter.0 = vec![OrcaFloat(0.4)];
         close(
-            selection_support_normal_z(&settings).unwrap(),
+            selection_support_normal_z(&settings),
             (0.2_f64 / 0.225).atan().to_degrees(),
         );
 
@@ -97,7 +87,7 @@ mod tests {
         settings.process.region.outer_wall_filament_id = OrcaInt(2);
         settings.process.region.outer_wall_line_width = FloatOrPercent::Percent(Percent(100.0));
         close(
-            selection_support_normal_z(&settings).unwrap(),
+            selection_support_normal_z(&settings),
             (0.2_f64 / 0.4).atan().to_degrees(),
         );
 
@@ -105,11 +95,11 @@ mod tests {
         settings.process.region.outer_wall_line_width = FloatOrPercent::Float(0.0);
         settings.process.object.line_width = FloatOrPercent::Float(0.8);
         close(
-            selection_support_normal_z(&settings).unwrap(),
+            selection_support_normal_z(&settings),
             (0.2_f64 / 0.4).atan().to_degrees(),
         );
 
         settings.process.object.support_threshold_overlap = FloatOrPercent::Percent(Percent(100.0));
-        close(selection_support_normal_z(&settings).unwrap(), 89.0);
+        close(selection_support_normal_z(&settings), 89.0);
     }
 }
