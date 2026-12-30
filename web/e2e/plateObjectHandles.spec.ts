@@ -366,6 +366,8 @@ test("Object Scale handles follow a copy whose offset is not its box centre duri
   await page.getByTestId("object-list").getByRole("treeitem").nth(1).click();
   // About the bounding-sphere centre, the asymmetric prism's offset moves away from its box centre.
   await setField(page, "Rotate (relative)", "Z", "90");
+  // Seen from above, no other grabber lies in front of the turned prism's X one.
+  await page.keyboard.press("Control+1");
   await expectScaleHandlesFollow(page, "off-centre prism");
 });
 

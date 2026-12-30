@@ -96,11 +96,11 @@ Status: slice 2 design. Upstream: OrcaSlicer v2.5.5
   (present unparseable values fall back to `Cool Plate`); secure settings erase
   print-host keys and an empty plugin manifest like
   `full_config_secure`/`save_to_json`.
-- Generic (`UseLoadedId` false) writes runtime `ModelInstance` identify IDs:
-  Model + wipe tower IDs (2), then for each object in order three IDs
-  (object, config, layer-height profile) followed by one ID per instance;
-  volumes allocate later and do not shift them (`bbs_3mf.cpp:4385-4445,5354`).
-  Project mode keeps the saved identify IDs used by the CLI route. The
+- Generic and Project mode write the identify IDs the instances were loaded
+  with. A slice labels its objects with the same numbers, so a saved file fits
+  its G-code. The window writes runtime `ModelInstance` IDs instead
+  (`UseLoadedId` false, `bbs_3mf.cpp:8605-8619`), a counter over everything the
+  program has created, so its numbers differ from run to run. The
   unsliced GUI `store_to_3mf_structure(with_slice_info=false)` starts plate
   slice facts/sequences empty, so Generic writes the same empty
   `filament_sequence.json` arrays as the existing project writer.

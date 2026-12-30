@@ -32,13 +32,10 @@ OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19. Paths are relative to `src/
 - **The pick commits once, with its recalculation.**
   - `selectFilament` computes the slot's recalculation for the picked selection before committing anything.
   - It then commits the filament and the recalculated flush data in one state update, and stores that selection once.
-  - For a 3MF session, the `Recalculate` edit goes to the worker in the same turn as the commit, so any reload the
-    commit triggers reads the recalculated session.
   - The combo shows the new filament only once its slot is recalculated, as after upstream's event.
 - **The section works while the pick recalculates.** It sets the same `working` state as an Add or Remove does. So the
   Flushing volumes button, Add/Remove, the slot menus and the colour buttons are disabled until the pick commits.
-  - Slice and Save Project stay enabled. They see the selection from before the pick, a consistent state, like
-    upstream before its event.
+  - Slice and Save Project stay enabled and wait for the pick: upstream runs their events after it.
 - **Picks apply in order.** The combos stay enabled, as they are during an Add. Picks queue: a pick made while an
   earlier one is recalculating starts from the earlier pick's commit.
 - **Later selection changes wait for the pick.** Upstream's event finishes before any later one starts, so a pick is
@@ -79,10 +76,10 @@ None. The slot's final flush data is the same as today. Only the intermediate st
   - While that reply is held:
     - The slot 2 combo still shows the previous filament.
     - The Flushing volumes button is disabled.
-    - Save Project still holds the previous matrix.
+    - Save Project is pressed.
   - After the reply is released, the combo shows the new filament, and slot 2's transitions equal Re-calculate. The
     other cells keep the edit.
-  - Save Project and the remembered selection hold the same matrix.
+  - The saved file holds the pick, and the same matrix as the remembered selection.
   - Before the fix, this fails on every run: while the reply is held, the combo already shows the new filament.
   - The rest of the spec, including the existing filament test, stays as guards. So does `presetSlice.spec.ts:30`.
 - **Not compared with Native.** No G-code changes. The final values are the ones the existing tests already check.

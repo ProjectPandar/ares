@@ -15,59 +15,8 @@ const installed = `${consumer}node_modules/@ares-slicer/wasm/`;
 const fixture = "tests/parity/arachne/default-prisms.3mf";
 const resources = process.env.ARES_PARITY_PROFILE_RESOURCES_DIR ?? `${repositoryRoot}OrcaSlicer/resources`;
 
-const PACKED_FILES = [
-  "LICENSE",
-  "README.md",
-  "dist/alignProtocol.d.ts",
-  "dist/amsSync.d.ts",
-  "dist/ares-gcode-js-runner.LICENSE.txt",
-  "dist/ares-gcode-js-runner.wasm",
-  "dist/ares_wasm_bg.wasm",
-  "dist/clipboardProtocol.d.ts",
-  "dist/configDef.d.ts",
-  "dist/configMethods.d.ts",
-  "dist/centerOfMass.d.ts",
-  "dist/cutProtocol.d.ts",
-  "dist/dropProtocol.d.ts",
-  "dist/extruderSwitch.d.ts",
-  "dist/filamentSlots.d.ts",
-  "dist/index.d.ts",
-  "dist/index.js",
-  "dist/layerTicks.d.ts",
-  "dist/nozzleCount.d.ts",
-  "dist/platerGeometry.d.ts",
-  "dist/platerGrouping.d.ts",
-  "dist/platerNozzleCount.d.ts",
-  "dist/platerObjectConfig.d.ts",
-  "dist/platerPaint.d.ts",
-  "dist/platerSequences.d.ts",
-  "dist/platerSession.d.ts",
-  "dist/platerSessionHandle.d.ts",
-  "dist/platerSpiralVase.d.ts",
-  "dist/platerTicks.d.ts",
-  "dist/presetCatalog.d.ts",
-  "dist/projectSliceSession.d.ts",
-  "dist/protocol.d.ts",
-  "dist/publicExports.d.ts",
-  "dist/purgeMode.d.ts",
-  "dist/slicerOptions.d.ts",
-  "dist/toolpaths.d.ts",
-  "dist/types.d.ts",
-  "dist/typesPresets.d.ts",
-  "dist/viewerMethods.d.ts",
-  "dist/worker.d.ts",
-  "dist/worker.js",
-  "dist/workerErrors.d.ts",
-  "dist/workerJsRunner.d.ts",
-  "dist/workerMessages.d.ts",
-  "dist/workerNozzleCount.d.ts",
-  "dist/workerProjectOptions.d.ts",
-  "dist/workerProjectSession.d.ts",
-  "dist/workerPurgeMode.d.ts",
-  "dist/workerScene.d.ts",
-  "dist/workerSpiralVase.d.ts",
-  "package.json",
-];
+/** The built package is published: its modules, declarations and WebAssembly programs with their licences. */
+const PUBLISHABLE = /^(?:LICENSE|README\.md|package\.json|dist\/[^/]+\.(?:d\.ts|js|wasm|LICENSE\.txt))$/;
 
 const run = (command: string, args: string[], cwd: string) =>
   execFileSync(command, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -77,7 +26,7 @@ test("the packed @ares-slicer/wasm tarball works for a third-party consumer", as
   rmSync(artifacts, { recursive: true, force: true });
   mkdirSync(installed, { recursive: true });
 
-  // bun pm pack (runs prepack: build + LICENSE): exactly the publishable files and registry metadata.
+  // bun pm pack (runs prepack: build + LICENSE): only publishable files, among them all exports, and registry metadata.
   const tarball = run("bun", ["pm", "pack", "--destination", artifacts, "--quiet"], `${web}packages/ares-wasm-js`)
     .trim()
     .split("\n")
@@ -87,7 +36,7 @@ test("the packed @ares-slicer/wasm tarball works for a third-party consumer", as
     .split("\n")
     .map((entry) => entry.replace(/^package\//, ""))
     .sort();
-  expect(packedFiles).toEqual(PACKED_FILES);
+  expect(packedFiles.filter((file) => !PUBLISHABLE.test(file))).toEqual([]);
   run("tar", ["-xzf", tarball, "--strip-components=1", "-C", installed], artifacts);
   const manifest = JSON.parse(readFileSync(`${installed}package.json`, "utf8"));
   expect(manifest).toMatchObject({
@@ -101,6 +50,12 @@ test("the packed @ares-slicer/wasm tarball works for a third-party consumer", as
     publishConfig: { access: "public" },
   });
   expect(manifest.dependencies ?? {}).toEqual({});
+  const exported = Object.values(manifest.exports as Record<string, string | Record<string, string>>)
+    .flatMap((entry) => (typeof entry === "string" ? entry : Object.values(entry)))
+    .map((path) => path.replace("./", ""));
+  expect(packedFiles).toEqual(
+    expect.arrayContaining(["LICENSE", "README.md", "dist/ares-gcode-js-runner.LICENSE.txt", ...exported]),
+  );
 
   // Type exports: a consumer outside the workspace, under both module resolutions.
   cpSync(`${web}e2e/consumer`, consumer, { recursive: true });
@@ -137,7 +92,7 @@ test("the packed @ares-slicer/wasm tarball works for a third-party consumer", as
     const native = run("sha256sum", [`${artifacts}native.gcode`], artifacts).split(" ")[0];
     writeFileSync(
       `${artifacts}result.json`,
-      `${JSON.stringify({ tarball: basename(tarball), files: PACKED_FILES, browser, native }, null, 2)}\n`,
+      `${JSON.stringify({ tarball: basename(tarball), files: packedFiles, browser, native }, null, 2)}\n`,
     );
     expect(browser).toEqual({
       objects: 3,

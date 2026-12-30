@@ -99,19 +99,17 @@ const warnings = (page: Page) => page.getByTestId("slice-warning");
 const errorNotice = (page: Page) => warnings(page).filter({ has: page.locator("p", { hasText: /^Error:/ }) });
 const dialog = (page: Page, name: string) => page.getByRole("dialog", { name });
 
-async function sliceError(page: Page, project: string, name: string) {
-  const projectPath = patched(CANTILEVER, { layer_change_gcode: "g92 e0" }, name);
-  const error = bothLanes(projectPath, 1, true).stderr;
-  expect(error).toContain("layer_change_gcode");
-  await open(page, projectPath);
-  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
-  await expect(page.getByTestId("status")).toHaveText(`Slicing failed: ${error}`, { timeout: 120_000 });
-  return { projectPath, error };
+/** Opens a project the page refuses to slice; the refusal shows without a slice. */
+async function openRefused(page: Page, changes: Record<string, string>, name: string) {
+  const project = patched(CANTILEVER, changes, name);
+  const error = bothLanes(project, 1, true).stderr;
+  await open(page, project);
+  await expect(errorNotice(page).locator("p")).toHaveText(`Error:\n${error}`);
 }
 
 test("printer option jump selects its page once and leaves other tabs clickable", async ({ page }) => {
   test.setTimeout(300_000);
-  await sliceError(page, CANTILEVER, "cantilever-g92-tabs.3mf");
+  await openRefused(page, { layer_change_gcode: "g92 e0" }, "cantilever-g92-tabs.3mf");
   await errorNotice(page).getByRole("button", { name: "Jump to (layer_change_gcode)", exact: true }).click();
   const printer = dialog(page, "Printer settings");
   await expect(printer).toBeVisible();
@@ -131,11 +129,7 @@ test("printer option jump selects its page once and leaves other tabs clickable"
 test("process option jump opens the sidebar drawer at 320px and shows the field", async ({ page }) => {
   test.setTimeout(300_000);
   await page.setViewportSize({ width: 320, height: 800 });
-  const project = patched(CANTILEVER, { layer_height: "0.9" }, "cantilever-layer-height-drawer.3mf");
-  const error = bothLanes(project, 1, true).stderr;
-  await open(page, project);
-  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
-  await expect(page.getByTestId("status")).toHaveText(`Slicing failed: ${error}`, { timeout: 120_000 });
+  await openRefused(page, { layer_height: "0.9" }, "cantilever-layer-height-drawer.3mf");
   await errorNotice(page)
     .getByRole("button", { name: "Jump to [cantilever-with-gap] (layer_height)", exact: true })
     .click();
@@ -150,7 +144,7 @@ test("process option jump opens the sidebar drawer at 320px and shows the field"
 
 test("printer jump clears on close and reopens fresh; hidden page stays hidden", async ({ page }) => {
   test.setTimeout(300_000);
-  await sliceError(page, CANTILEVER, "cantilever-g92-reopen.3mf");
+  await openRefused(page, { layer_change_gcode: "g92 e0" }, "cantilever-g92-reopen.3mf");
   const link = errorNotice(page).getByRole("button", { name: "Jump to (layer_change_gcode)", exact: true });
   await link.click();
   const printer = dialog(page, "Printer settings");

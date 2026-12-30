@@ -207,6 +207,8 @@ export function attachInstanceDrag(
         ratio: 1,
       };
       drag = current;
+      // The original keeps tracking the mouse outside the canvas (`GLCanvas3D.cpp:5054-5056,5286-5287`).
+      canvas.setPointerCapture(event.pointerId);
       controls.enabled = false;
       if (gizmo?.kind === "ring") {
         void edit()!
