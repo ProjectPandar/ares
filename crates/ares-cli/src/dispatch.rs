@@ -259,7 +259,6 @@ pub(super) async fn run(
     preflight::export_settings_stdout(&direct)?;
     let actions: Vec<Action> = direct.actions.ordered().collect();
     if actions.is_empty()
-        && !direct.assemble
         && direct.load_assemble_list.is_none()
         && !direct.project_actions.downward_check
     {
