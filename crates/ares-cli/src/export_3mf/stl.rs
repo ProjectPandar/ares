@@ -277,11 +277,13 @@ pub(super) async fn export_stl(
         )?;
     }
     crate::slice_cache::export(
-        slice_options.export_slicedata,
-        1,
-        slice_options.report,
-        sliced_plate,
-        slice_options.tab_slicedata,
+        (
+            slice_options.export_slicedata,
+            1,
+            slice_options.report,
+            sliced_plate,
+            slice_options.tab_slicedata,
+        ),
         *log.borrow_mut(),
     )?;
     slice_options.pipe.plate_finished();

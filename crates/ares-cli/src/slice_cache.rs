@@ -48,7 +48,7 @@ pub(crate) fn export_plate(
     log: &mut crate::diagnostics::DiagnosticLog,
 ) -> Result<(), SliceError> {
     let (root, plate, output, report, tab) = request;
-    if let Err(failure) = export(root, plate, output, report, tab, log) {
+    if let Err(failure) = export(request, log) {
         *publish_failure = Some(failure);
         return Err(SliceError::InvalidInput(
             "cannot export slicing cache data".to_owned(),
@@ -61,13 +61,10 @@ pub(crate) fn export_plate(
 /// `DIR/<plate>` non-recursively after the G-code is written. A failed
 /// `create_dir` reports -53 (exit 203) and leaves the G-code in place.
 pub(crate) fn export(
-    root: Option<&Path>,
-    plate: u32,
-    output: &Path,
-    report: &SlicedPlate,
-    tab: bool,
+    request: ExportPlate<'_>,
     log: &mut crate::diagnostics::DiagnosticLog,
 ) -> Result<(), CliFailure> {
+    let (root, plate, output, report, tab) = request;
     let Some(root) = root else {
         return Ok(());
     };

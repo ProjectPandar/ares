@@ -191,11 +191,13 @@ pub(super) fn export_sliced_models(
             )?;
         }
         crate::slice_cache::export(
-            slice_options.export_slicedata,
-            plate.id,
-            slice_options.report,
-            &plate.report,
-            slice_options.tab_slicedata,
+            (
+                slice_options.export_slicedata,
+                plate.id,
+                slice_options.report,
+                &plate.report,
+                slice_options.tab_slicedata,
+            ),
             *log.borrow_mut(),
         )?;
         completed.push((plate.id, plate.report.clone()));

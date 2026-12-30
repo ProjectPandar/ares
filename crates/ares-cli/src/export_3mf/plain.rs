@@ -175,11 +175,7 @@ pub(super) fn export(
     let export_slicedata = args.slice_export_slicedata().map(Path::to_path_buf);
     let tab_slicedata = args.diagnostics.debug_level() >= 4;
     crate::slice_cache::export(
-        export_slicedata.as_deref(),
-        1,
-        report,
-        plate,
-        tab_slicedata,
+        (export_slicedata.as_deref(), 1, report, plate, tab_slicedata),
         &mut args.diagnostics,
     )?;
     let repair_offset = processed

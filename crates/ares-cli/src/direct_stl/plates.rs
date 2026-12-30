@@ -197,11 +197,7 @@ pub(super) fn export_slicedata(
     let verbose = args.diagnostics.debug_level() >= 4;
     for (plate, report) in completed {
         crate::slice_cache::export(
-            dir.as_deref(),
-            *plate,
-            output,
-            report,
-            verbose,
+            (dir.as_deref(), *plate, output, report, verbose),
             &mut args.diagnostics,
         )?;
     }

@@ -331,11 +331,13 @@ pub(super) async fn run(
     let tab_slicedata = diagnostics.borrow().debug_level() >= 4;
     let mut export_log = diagnostics.borrow_mut();
     let exported = crate::slice_cache::export(
-        args.slice_export_slicedata(),
-        plate,
-        &output,
-        &sliced_plate,
-        tab_slicedata,
+        (
+            args.slice_export_slicedata(),
+            plate,
+            &output,
+            &sliced_plate,
+            tab_slicedata,
+        ),
         &mut export_log,
     );
     drop(export_log);
