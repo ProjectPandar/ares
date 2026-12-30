@@ -210,7 +210,13 @@ export function Shell() {
           }}
         />
       )}
-      {preferencesOpen && <PreferencesDialog initialTab={preferencesTab} onClose={() => setPreferencesOpen(false)} />}
+      {preferencesOpen && (
+        <PreferencesDialog
+          initialTab={preferencesTab}
+          onClose={() => setPreferencesOpen(false)}
+          onShortcuts={() => setShortcutsOpen(true)}
+        />
+      )}
       <EngineCrashDialog />
       <UnsavedChangesDialog />
       <NoticeDialog />

@@ -31,7 +31,15 @@ const TABS: [Tab, string][] = [
  * PreferencesDialog (Preferences.cpp:1695 `create_items`): the pages and groups of the 2.5.5 dialog, with only
  * the values the browser stores or has wired. Every control writes `StoredConfig` at once, as AppConfig does.
  */
-export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose: () => void; initialTab?: Tab }) {
+export function PreferencesDialog({
+  onClose,
+  initialTab = "general",
+  onShortcuts,
+}: {
+  onClose: () => void;
+  initialTab?: Tab;
+  onShortcuts?: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [tab, setTab] = useState<Tab>(initialTab);
   const theme = useApp((state) => state.theme);
@@ -424,6 +432,20 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
                     </select>
                   </label>
                 ))}
+              </section>
+              <section className="preferences-group">
+                <h2>Keyboard</h2>
+                <div className="field">
+                  <span>Keyboard shortcuts</span>
+                  <button
+                    type="button"
+                    className="button"
+                    title="Choose the key for each action."
+                    onClick={onShortcuts}
+                  >
+                    Edit…
+                  </button>
+                </div>
               </section>
               <ClearChoices />
             </>

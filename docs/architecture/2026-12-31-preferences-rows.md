@@ -56,7 +56,7 @@ have no browser effect and are not added).
 | Left Mouse Drag (1960) | Set the action that dragging the left mouse button should perform. | `left_mouse_drag_action` | `2` Rotate | `GLCanvas3D.cpp:5112`; `viewport/cameraNavigation.ts:43` | has it — `PreferencesDialog.tsx:325-332`; `viewport/cameraNavigation.ts:43` |
 | Middle Mouse Drag (1962) | Set the action that dragging the middle mouse button should perform. | `middle_mouse_drag_action` | `1` Pan | `GLCanvas3D.cpp:5113`; `viewport/cameraNavigation.ts:44` | has it — `PreferencesDialog.tsx:325-332`; `viewport/cameraNavigation.ts:44` |
 | Right Mouse Drag (1964) | Set the action that dragging the right mouse button should perform. | `right_mouse_drag_action` | `1` Pan | `GLCanvas3D.cpp:5114`; `viewport/cameraNavigation.ts:45` | has it — `PreferencesDialog.tsx:325-332`; `viewport/cameraNavigation.ts:45` |
-| Keyboard shortcuts (1970) | Choose the key for each action. | (action) | — | `Shortcuts.cpp:63-69`; `shell/ShortcutsDialog.tsx` | add — the read-only shortcut dialog exists, but the Preferences row is missing |
+| Keyboard shortcuts (1970) | Choose the key for each action. | (action) | — | `Shortcuts.cpp:63-69`; `shell/ShortcutsDialog.tsx` | has it — `PreferencesDialog.tsx`; `shell/Shell.tsx`; `shell/ShortcutsDialog.tsx` |
 | Unsaved projects (1978) | Clear my choice on the unsaved projects. | `save_project_choise` | empty (ask) | `Plater.cpp:19276-19282`; `state/persistence.ts:247` | has it — `ClearChoices.tsx:9-17`; `state/persistence.ts:247` |
 | Unsaved presets (1983) | Clear my choice on the unsaved presets. | `save_preset_choise` | empty (ask) | `UnsavedChangesDialog.cpp:917`; `state/persistence.ts:243` | has it — `ClearChoices.tsx:20-28`; `state/persistence.ts:243` |
 | Synchronizing printer preset (1988) | Clear my choice for synchronizing printer preset after loading the file. | `sync_after_load_file_show_flag` | empty/unset | `Plater.cpp:10172-10176` | no meaning in a browser, because there is no cloud preset sync flow (cloud account) |
@@ -90,15 +90,13 @@ they are not browser preferences here.
 
 ## Add list before step e
 
-- Auto backup (`backup_switch`, `backup_interval`, default true/10 s).
-- Maximum recent files (`max_recent_count`, default 18).
-- Add STL/STEP files to recent files list (`recent_models`, default false).
-- Keyboard shortcuts Preferences row (opens the existing read-only dialog).
-
-Already added in slices a, b and d: Auto slice after changes
+All approved rows are implemented: Auto slice after changes
 (`auto_slice_after_change`, `auto_slice_change_delay_seconds`), Show options
 when adding a primitive (`enable_primitive_size_dialog`), Remember last print
-action (`remember_print_action`, `last_print_action`).
+action (`remember_print_action`, `last_print_action`), Maximum recent files
+(`max_recent_count`), Add STL/STEP files to recent files list (`recent_models`)
+and the Keyboard shortcuts Preferences row. Auto backup is deferred to TODO 782
+(its restore question is a separate slice).
 
 ## Auto slice after changes
 
