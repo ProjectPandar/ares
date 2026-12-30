@@ -1,3 +1,4 @@
+import { deleteSelection } from "../state/clipboard";
 import { instanceEdits } from "./instanceEdits";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -6,7 +7,6 @@ import {
   changeInstances,
   deleteInstance,
   deleteObject,
-  deleteObjects,
   mirrorInstance,
   scaleToFit,
 } from "../state/plates";
@@ -463,7 +463,7 @@ export function ObjectMenu({
             disabled={slicing}
             onClick={() => {
               onClose();
-              void deleteObjects(multiObjects);
+              void deleteSelection();
             }}
           >
             Delete

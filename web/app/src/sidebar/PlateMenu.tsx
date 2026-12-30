@@ -8,11 +8,7 @@ import { AddModelsItem } from "./AddModelsItem";
 import { AddPrimitiveMenu } from "./AddPrimitiveMenu";
 import { OrderByMenu } from "./OrderByMenu";
 
-/**
- * The object list's plate menu (MenuFactory::create_plate_menu, GUI_Factories.cpp:1958), as far as
- * ported: "Select All", "Select All Plates" (:1978-1993) and "Delete All" (:1995-2004). Closes on
- * a pick, Escape or a click elsewhere.
- */
+/** MenuFactory::create_plate_menu (`GUI_Factories.cpp:1974-2105`, order of `append_menu_item_*`, `:2347-2353`). */
 export function PlateMenu({
   plate,
   position,
@@ -99,7 +95,7 @@ export function PlateMenu({
         type="button"
         role="menuitem"
         title="Arrange current plate"
-        disabled={!currentPlateHasObjects}
+        disabled={busy || !currentPlateHasObjects}
         onClick={() => {
           onClose();
           void arrange(plate);
@@ -111,7 +107,7 @@ export function PlateMenu({
         type="button"
         role="menuitem"
         title="Auto rotate current plate"
-        disabled={!currentPlateHasObjects}
+        disabled={busy || !currentPlateHasObjects}
         onClick={() => {
           onClose();
           void autoOrient(true);
@@ -119,7 +115,7 @@ export function PlateMenu({
       >
         Auto Rotate
       </button>
-      <OrderByMenu plate={plate} disabled={!hasObjects} onClose={onClose} />
+      <OrderByMenu plate={plate} disabled={busy || !hasObjects} onClose={onClose} />
       <div className="file-submenu" role="none">
         <button
           ref={modifyButton}
@@ -150,7 +146,7 @@ export function PlateMenu({
               type="button"
               role="menuitem"
               title="Fix all models on the current plate"
-              disabled={!plateHasObjects}
+              disabled={busy || !plateHasObjects}
               onClick={() => {
                 setModify(null);
                 onClose();
@@ -163,7 +159,7 @@ export function PlateMenu({
               type="button"
               role="menuitem"
               title="Fix all models on all plates"
-              disabled={!hasObjects}
+              disabled={busy || !hasObjects}
               onClick={() => {
                 setModify(null);
                 onClose();
@@ -190,7 +186,7 @@ export function PlateMenu({
       <button
         type="button"
         role="menuitem"
-        disabled={false}
+        disabled={busy}
         onClick={() => {
           onClose();
           void lockPlate(plate, !locked);
@@ -203,7 +199,7 @@ export function PlateMenu({
         type="button"
         role="menuitem"
         title="Remove the selected plate"
-        disabled={plateCount <= 1}
+        disabled={busy || plateCount <= 1}
         onClick={() => {
           onClose();
           void deletePlate(plate);

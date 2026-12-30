@@ -297,19 +297,6 @@ export async function deleteObject(object: number) {
   });
 }
 
-/** The multi-selection menu's "Delete": one snapshot for all selected objects. */
-export async function deleteObjects(objects: readonly number[]) {
-  const descending = [...new Set(objects)].sort((a, b) => b - a);
-  await runPlaterEdit(
-    async (plater) => {
-      let layout = null;
-      for (const object of descending) layout = await plater.deleteObject(object);
-      return layout;
-    },
-    { beforeApply: () => useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] }) },
-  );
-}
-
 /** The object menu's "Center" (Plater::center_selection). */
 export async function centerObject(object: number) {
   await runPlaterEdit((plater) => plater.centerObject(object));
