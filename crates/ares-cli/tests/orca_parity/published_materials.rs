@@ -58,7 +58,7 @@ fn published_overlay_materials_match_source() {
             record(
                 "My PLA",
                 "GFL99",
-                true,
+                false,
                 json!({"filament_type": ["PLA"], "filament_vendor": ["Generic"], "filament_colour": ["#FF0000"]}),
             ),
             abs_record,
@@ -140,13 +140,13 @@ fn published_overlay_slots_capacity_and_mixed_move_match_source() {
         record(
             "My PLA",
             "GFL99",
-            true,
+            false,
             json!({"filament_type": ["PLA"], "filament_vendor": ["Generic"], "filament_colour": ["#FF0000"]}),
         ),
         record(
             "My PETG",
             "GFT99",
-            true,
+            false,
             json!({"filament_type": ["PETG"], "filament_vendor": ["Generic"], "filament_colour": ["#00FF00"]}),
         ),
     ];

@@ -233,7 +233,6 @@ pub(super) fn base_project(slots: &[&str]) -> Value {
     let maps = vec!["1".to_owned(); slots.len()];
     let volumes = vec!["0".to_owned(); slots.len()];
     let mixed = vec!["0".to_owned(); slots.len()];
-    let empty = vec![String::new(); slots.len()];
     json!({
         "filament_settings_id": slots,
         "filament_colour": std::mem::take(&mut colours),
@@ -282,7 +281,7 @@ pub(super) fn single_receiver(process: Value, printer: Value) -> Value {
         vec![record(
             "My PLA",
             "GFL99",
-            true,
+            false,
             json!({"filament_type": ["PLA"], "filament_vendor": ["Generic"], "filament_colour": ["#FF0000"], "filament_retraction_length": ["0.5"]}),
         )],
         &["My PLA"],
