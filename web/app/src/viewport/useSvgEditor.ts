@@ -1,19 +1,10 @@
 import type { SvgMirrorAxis, SvgVolumeSettings, SvgVolumeType } from "@ares-slicer/wasm";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  bakeSvgVolume,
-  changeSvgFile,
-  changeSvgOperation,
-  forgetSvgPath,
-  mirrorSvgVolume,
-  saveSvgAs,
-  svgFileName,
-  updateSvgVolume,
-  type SvgTarget,
-} from "../state/svgText";
+import { changeSvgOperation, mirrorSvgVolume, svgFileName, updateSvgVolume, type SvgTarget } from "../state/svgText";
 import { setSvgController } from "../state/svgController";
 import { useApp } from "../state/store";
 import { OPERATIONS, findInitialTarget, messageOf, type Operation } from "./embossEditorHelpers";
+import { useSvgFileActions } from "./useSvgFileActions";
 
 interface Numeric {
   depth: number;
@@ -54,7 +45,7 @@ export function useSvgEditor(onClose: () => void) {
   const [settings, setSettings] = useState<SvgVolumeSettings | null>(null);
   const [target, setTarget] = useState<SvgTarget | null>(initial);
   const [fileText, setFileText] = useState("");
-  const [fileBytes, setFileBytes] = useState<Uint8Array>(new Uint8Array());
+  const [fileBytes, setFileBytes] = useState<Uint8Array<ArrayBuffer>>(new Uint8Array());
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [changingType, setChangingType] = useState(false);
@@ -90,7 +81,7 @@ export function useSvgEditor(onClose: () => void) {
       if (!stored) return null;
       if (syncFile) {
         const bytes = await plater.svgVolumeFile(active.object, active.volume);
-        setFileBytes(bytes);
+        setFileBytes(new Uint8Array(bytes));
         setFileText(new TextDecoder().decode(bytes));
       }
       putSettings(stored);
@@ -270,66 +261,15 @@ export function useSvgEditor(onClose: () => void) {
     setSize(base.width / base.scaleX, base.height / base.scaleY);
   };
 
-  const changeFile = async (file: File) => {
-    if (!targetRef.current) return;
-    try {
-      await flush();
-      if (!(await changeSvgFile(targetRef.current, file))) return;
-      const stored = await loadStored(targetRef.current, true);
-      if (stored) setError(null);
-    } catch (failure) {
-      setError(messageOf(failure));
-    }
-  };
-
-  const forgetPath = async () => {
-    if (!targetRef.current) return;
-    try {
-      await flush();
-      await forgetSvgPath(targetRef.current);
-      await loadStored(targetRef.current, false);
-      setError(null);
-    } catch (failure) {
-      setError(messageOf(failure));
-    }
-  };
-
-  const saveAs = async () => {
-    const base = settingsRef.current;
-    if (!base || !targetRef.current) return;
-    const name = `${svgFileName(base.path, base.pathIn3mf)}.svg`;
-    const url = URL.createObjectURL(
-      new Blob(
-        [fileBytes.buffer.slice(fileBytes.byteOffset, fileBytes.byteOffset + fileBytes.byteLength) as ArrayBuffer],
-        {
-          type: "image/svg+xml",
-        },
-      ),
-    );
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = name;
-    anchor.click();
-    URL.revokeObjectURL(url);
-    try {
-      await flush();
-      await saveSvgAs(targetRef.current, name);
-      await loadStored(targetRef.current, false);
-      setError(null);
-    } catch (failure) {
-      setError(messageOf(failure));
-    }
-  };
-
-  const bake = async () => {
-    if (!targetRef.current) return;
-    try {
-      await flush();
-      if (await bakeSvgVolume(targetRef.current)) onClose();
-    } catch (failure) {
-      setError(messageOf(failure));
-    }
-  };
+  const { changeFile, forgetPath, saveAs, bake } = useSvgFileActions({
+    targetRef,
+    settingsRef,
+    fileBytes,
+    flush,
+    loadStored,
+    setError,
+    onClose,
+  });
 
   const mirror = async (axis: SvgMirrorAxis) => {
     if (!targetRef.current) return;

@@ -1,6 +1,9 @@
 //! nanosvg lenient XML tokenizer and cubic bounds (`nanosvg.h:241-460,560-615`).
 
-use super::parse::{MAX_ATTR, Parser};
+use super::parse::Parser;
+
+/// `NSVG_XML_MAX_ATTRIBS = 256` pointer entries, two per pair, `nattr < 253`: 127 pairs.
+const MAX_ELEMENT_ATTRIBUTES: usize = 127;
 
 fn is_space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
@@ -29,7 +32,7 @@ fn parse_element(raw: &[u8], parser: &mut Parser) {
     }
     let mut attributes = Vec::new();
     let mut self_closing = false;
-    while index < raw.len() && attributes.len() < MAX_ATTR - 3 {
+    while index < raw.len() && attributes.len() < MAX_ELEMENT_ATTRIBUTES {
         while index < raw.len() && is_space(raw[index]) {
             index += 1;
         }
