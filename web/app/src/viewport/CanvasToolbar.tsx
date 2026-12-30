@@ -93,6 +93,7 @@ export function CanvasToolbar({
     { key: "zoomButton", label: "Zoom button", enabled: true, checked: view.zoomButton },
     { key: "overhang", label: "Overhangs", enabled: prepare, checked: view.overhang },
     { key: "outline", label: "Outline", enabled: canvas !== "preview", checked: view.outline },
+    { key: "wireframe", label: "Wireframe", enabled: canvas !== "preview", checked: view.wireframe },
     { key: "axes", label: "Axes", enabled: notAssembly, checked: view.axes },
     { key: "gridlines", label: "Gridlines", enabled: notAssembly, checked: view.gridlines },
     { key: "focusMode", label: "Focus mode", enabled: prepare, checked: view.focusMode },

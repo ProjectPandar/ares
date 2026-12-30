@@ -70,6 +70,7 @@ export class Viewport {
   readonly #resize: ResizeObserver;
   readonly #models = new THREE.Group();
   readonly #wireframe = new THREE.Group();
+  readonly #viewWireframe = new THREE.Group();
   readonly section: ViewportSection;
   readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
   #bed = new THREE.Group();
@@ -103,6 +104,7 @@ export class Viewport {
   #overhang = false;
   #overhangNormalZ = -Math.cos((31 * Math.PI) / 180);
   #paintSlopeAngle: number | null = null;
+  #wireframeEnabled = false;
   readonly #selection = new SelectionState(this.#models);
   #selectionTargets: readonly FilamentSelection[] = [];
   #selectionTransform: SelectionTransformState | null = null;
@@ -162,7 +164,7 @@ export class Viewport {
     this.#controls.addEventListener("change", () => this.#placeGizmo());
     this.#controls.addEventListener("start", () => this.onOrbit?.());
     this.#camera.position.set(0, -500, 500);
-    this.#scene.add(this.#models, this.#bed, this.#wireframe);
+    this.#scene.add(this.#models, this.#bed, this.#wireframe, this.#viewWireframe);
     this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
@@ -566,6 +568,7 @@ export class Viewport {
     if (scene && scene.positions === this.#positions && updateInstances(this.#models, scene)) {
       this.#measure.applyVisibility();
       this.setSelected(this.#selection.object);
+      this.#rebuildViewWireframe();
       return;
     }
     disposeGeometries(this.#models);
@@ -577,6 +580,7 @@ export class Viewport {
     this.#models.updateMatrixWorld(true);
     this.#measure.applyVisibility();
     this.setSelected(this.#selection.object);
+    this.#rebuildViewWireframe();
   }
   setMeasureSelection(selected: number[] | null) {
     this.#measure.setSelection(selected);
@@ -728,6 +732,7 @@ export class Viewport {
     );
     this.#centerOfMass.setLayerHeightEditing(overlay !== null);
     this.#refreshSelectionGizmo();
+    this.#rebuildViewWireframe();
   }
   /** Rows of the toolpath textures (`AresSlicer.prepareViewerTextures`). */
   get maxTextureSize() {
@@ -773,6 +778,35 @@ export class Viewport {
       this.#wireframe.add(new THREE.LineSegments(geometry, this.#wireframeMaterial));
     }
     this.render();
+  }
+
+  /** View menu Wireframe row (`GLCanvas3D.cpp:10039`): coloured mesh edges over the shaded models. */
+  setViewWireframe(enabled: boolean) {
+    if (this.#wireframeEnabled === enabled) return;
+    this.#wireframeEnabled = enabled;
+    this.#rebuildViewWireframe();
+    this.render();
+  }
+
+  #rebuildViewWireframe() {
+    disposeGeometries(this.#viewWireframe);
+    this.#viewWireframe.clear();
+    if (!this.#wireframeEnabled) return;
+    this.#models.updateMatrixWorld(true);
+    this.#models.traverse((node) => {
+      if (!(node instanceof THREE.Mesh) || node.name === "paint-overlay" || !node.visible) return;
+      const material = node.material as THREE.ShaderMaterial;
+      const color = material.uniforms?.uniformColor?.value as THREE.Vector4 | undefined;
+      const lineMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
+      if (color) lineMaterial.color.setRGB(color.x, color.y, color.z, THREE.SRGBColorSpace);
+      const line = new THREE.LineSegments(new THREE.WireframeGeometry(node.geometry), lineMaterial);
+      line.matrixAutoUpdate = false;
+      line.matrix.copy(node.matrixWorld);
+      line.matrixWorld.copy(node.matrixWorld);
+      line.matrixWorldAutoUpdate = false;
+      line.renderOrder = 3;
+      this.#viewWireframe.add(line);
+    });
   }
 
   setView(preset: camera.ViewPreset) {
@@ -1006,6 +1040,7 @@ export class Viewport {
     this.#selectionRectangle.dispose();
     this.#outline.dispose();
     this.#selectionBox.dispose();
+    disposeGeometries(this.#viewWireframe);
   }
   #fitCanvas() {
     const { clientWidth: width, clientHeight: height } = this.container;

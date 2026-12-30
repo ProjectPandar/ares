@@ -452,6 +452,9 @@ export function ViewportView({
     if (editable) viewport?.setOverhang(viewMenu.overhang, overhangNormalZ);
   }, [viewport, viewMenu.overhang, editable, overhangNormalZ]);
   useEffect(() => {
+    if (editable) viewport?.setViewWireframe(viewMenu.wireframe);
+  }, [viewport, viewMenu.wireframe, editable]);
+  useEffect(() => {
     viewport?.setViewEffects({
       axes: viewMenu.axes,
       gridlines: viewMenu.gridlines,
