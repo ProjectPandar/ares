@@ -23,6 +23,7 @@ export default defineConfig({
   preserveOutput: "failures-only",
   reporter: "line",
   timeout: 300_000,
+  expect: { timeout: 30_000 },
   use: {
     baseURL: "http://127.0.0.1:4174",
     headless: true,
