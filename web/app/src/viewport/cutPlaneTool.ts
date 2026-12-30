@@ -40,7 +40,6 @@ export class CutPlaneTool {
   #line: { begin: Vec3 } | null = null;
   #gesture = new AbortController();
   #queue: Promise<void> = Promise.resolve();
-  #suppressContextMenu = false;
 
   constructor(
     private readonly overlay: CutPlaneOverlay,
@@ -149,10 +148,14 @@ export class CutPlaneTool {
     if (!state || this.#drag) return;
     const ray = this.overlay.ray(event);
     if (event.button === 2) {
-      if (store.editing) return;
+      if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
       this.#intercept(event);
-      this.#suppressContextMenu = true;
-      this.#queueWork(() => useCutPlane.getState().togglePart(ray.origin, ray.direction));
+      if (!store.editing) {
+        this.#queueWork(() => useCutPlane.getState().togglePart(ray.origin, ray.direction));
+      } else {
+        const connector = this.overlay.hitConnector(ray);
+        if (connector !== null) this.#queueWork(() => useCutPlane.getState().connectorRemove(connector));
+      }
       return;
     }
     if (event.button !== 0) return;
@@ -379,24 +382,9 @@ export class CutPlaneTool {
   }
 
   contextMenu(event: MouseEvent) {
-    const store = useCutPlane.getState();
-    if (!store.state) return;
-    const ray = this.overlay.ray(event);
-    if (!store.editing) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (this.#suppressContextMenu) {
-        this.#suppressContextMenu = false;
-        return;
-      }
-      this.#queueWork(() => useCutPlane.getState().togglePart(ray.origin, ray.direction));
-      return;
-    }
-    const connector = this.overlay.hitConnector(ray);
-    if (connector === null) return;
+    if (!useCutPlane.getState().state) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    this.#queueWork(() => useCutPlane.getState().connectorRemove(connector));
   }
 
   keyDown(event: KeyboardEvent) {
