@@ -157,7 +157,7 @@ export function handleCatalog(
     case "catalogPresetTemperatureWarning":
       return [catalog.presetTemperatureWarning(request.name, request.edits), []];
     case "catalogBedAssets":
-      return [JSON.parse(catalog.bedAssets(request.name, request.edits)), []];
+      return [JSON.parse(catalog.bedAssets(request.name, request.edits, request.bedType)), []];
     case "catalogReplaceImport":
       catalog.replaceImport(request.input, request.filename);
       return [undefined, []];

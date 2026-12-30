@@ -196,7 +196,9 @@ pub(super) fn compare_users(probe: &Value, resources: &std::path::Path, catalog:
     let mut equal = 0;
     for item in probe["user_printers"].as_array().unwrap() {
         let name = item["name"].as_str().unwrap();
-        let assets = ares_core::bed_assets(catalog, name, &ConfigOverrides::default()).unwrap();
+        let assets =
+            ares_core::bed_assets(catalog, name, &ConfigOverrides::default(), "Cool Plate")
+                .unwrap();
         let detect = &item["detect_type"];
         if name == "Probe User Custom Files" {
             assert_eq!(
@@ -233,7 +235,7 @@ pub(super) fn compare_shapes(probe: &Value, resources: &std::path::Path, catalog
         let name = item["printer"].as_str().unwrap();
         let edits = json!({"printable_area": item["area"]});
         let overrides = ConfigOverrides::from_json(edits.to_string().as_bytes()).unwrap();
-        let assets = ares_core::bed_assets(catalog, name, &overrides).unwrap();
+        let assets = ares_core::bed_assets(catalog, name, &overrides, "Cool Plate").unwrap();
         let detect = &item["detect_type"];
         assert_eq!(
             assets.model,

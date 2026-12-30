@@ -6,7 +6,7 @@ pub use ams_sync::{
     AmsNoticeCode, AmsSyncMode, AmsSyncProject, AmsSyncRequest, AmsSyncResult, AmsSyncState,
     AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef, HubAmsDevice,
 };
-pub use bed_assets::{BedAssets, BedFile, bed_assets};
+pub use bed_assets::{BedAssets, BedFile, BedPart, bed_assets};
 pub(crate) mod compatible;
 mod composition;
 pub(crate) mod entry;

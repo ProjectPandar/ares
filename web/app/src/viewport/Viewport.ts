@@ -499,7 +499,7 @@ export class Viewport {
 
   setColors(colors: ViewportColors) {
     this.#scene.background = new THREE.Color(colors.background);
-    recolorPlates(this.#bed, this.#currentPlate, this.#plateMaterials, colors);
+    recolorPlates(this.#plateMaterials, colors);
     this.render();
   }
   /** The bed shape at every plate origin; toolpaths and plate zoom follow the current plate. */

@@ -315,6 +315,7 @@ export type WorkerRequest =
       catalogId: number;
       name: string;
       edits: string;
+      bedType: string;
     }
   | { id: number; kind: "catalogReplaceImport"; catalogId: number; input: Uint8Array; filename: string }
   | {

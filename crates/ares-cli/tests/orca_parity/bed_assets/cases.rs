@@ -46,8 +46,13 @@ fn bed_assets_matches_the_original_probe() {
     let system_total = probe["system_printers"].as_array().unwrap().len();
     for item in probe["system_printers"].as_array().unwrap() {
         let name = item["name"].as_str().unwrap();
-        let assets =
-            ares_core::bed_assets(&base_catalog, name, &ConfigOverrides::default()).unwrap();
+        let assets = ares_core::bed_assets(
+            &base_catalog,
+            name,
+            &ConfigOverrides::default(),
+            "Cool Plate",
+        )
+        .unwrap();
         assert_eq!(
             assets.model,
             probe_bed_file(item["model"].as_str().unwrap(), &probe_resources),
@@ -90,8 +95,13 @@ fn bed_assets_matches_the_original_probe() {
     let model_names = probe["model_names"].as_array().unwrap();
     for (index, item) in model_names.iter().enumerate() {
         let name = format!("__probe_model_{index}");
-        let assets =
-            ares_core::bed_assets(&base_catalog, &name, &ConfigOverrides::default()).unwrap();
+        let assets = ares_core::bed_assets(
+            &base_catalog,
+            &name,
+            &ConfigOverrides::default(),
+            "Cool Plate",
+        )
+        .unwrap();
         assert_eq!(
             assets.model,
             probe_bed_file(item["stl"].as_str().unwrap(), &probe_resources),
@@ -111,8 +121,13 @@ fn bed_assets_matches_the_original_probe() {
     let model_ids = probe["model_ids"].as_array().unwrap();
     for (index, item) in model_ids.iter().enumerate() {
         let name = format!("__probe_model_{}", model_names.len() + index);
-        let assets =
-            ares_core::bed_assets(&base_catalog, &name, &ConfigOverrides::default()).unwrap();
+        let assets = ares_core::bed_assets(
+            &base_catalog,
+            &name,
+            &ConfigOverrides::default(),
+            "Cool Plate",
+        )
+        .unwrap();
         assert_eq!(
             assets.model,
             probe_bed_file(item["stl"].as_str().unwrap(), &probe_resources),

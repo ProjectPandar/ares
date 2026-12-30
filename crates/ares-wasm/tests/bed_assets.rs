@@ -24,7 +24,8 @@ fn bed_assets_reports_system_model_and_custom_override() {
         "imports": []
     });
     let catalog = PresetCatalog::from_json_str(catalog.to_string()).unwrap();
-    let assets: Value = serde_json::from_str(&catalog.bed_assets("P1S", "{}").unwrap()).unwrap();
+    let assets: Value =
+        serde_json::from_str(&catalog.bed_assets("P1S", "{}", "Cool Plate").unwrap()).unwrap();
     assert_eq!(
         assets,
         json!({
@@ -36,7 +37,7 @@ fn bed_assets_reports_system_model_and_custom_override() {
     );
     let custom: Value = serde_json::from_str(
         &catalog
-            .bed_assets("P1S", r#"{"bed_custom_model":"custom.stl"}"#)
+            .bed_assets("P1S", r#"{"bed_custom_model":"custom.stl"}"#, "Cool Plate")
             .unwrap(),
     )
     .unwrap();
