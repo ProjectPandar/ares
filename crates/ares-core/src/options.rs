@@ -222,3 +222,7 @@ impl SliceOptions {
         }
     }
 }
+
+pub fn is_printer_option_key(key: &str) -> bool {
+    crate::profiles::printer_option_key(key)
+}

@@ -54,9 +54,9 @@ pub(in crate::profiles) use groups::{
 };
 pub use loaded::load_preset_bundle;
 pub(crate) use loaded::{LoadedCatalog, loaded_catalog};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PresetSelection {
     pub process: PresetCollectionState,
     pub printer: PresetCollectionState,

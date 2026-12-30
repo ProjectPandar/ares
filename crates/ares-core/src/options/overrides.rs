@@ -222,30 +222,6 @@ impl ConfigOverrides {
             ))
         }
     }
-
-    pub(crate) fn is_empty(&self) -> bool {
-        self.values.is_empty() && self.printer_technology_state.is_none()
-    }
-
-    pub(crate) fn contains_key(&self, key: &str) -> bool {
-        self.values.contains_key(key)
-    }
-
-    pub(crate) fn tokens(&self, key: &str) -> Option<&[String]> {
-        self.values.get(key).map(|value| value.tokens.as_slice())
-    }
-
-    /// Upstream `DynamicConfig::read_cli` (`Config.cpp:1873-1918`) stores
-    /// vector, `coBool` and `coString` values without `handle_legacy`.
-    pub(crate) fn cli_print_option_skips_legacy(&self, key: &str) -> bool {
-        self.cli_print_option_keys.contains(key)
-            && option_definition(key).is_some_and(|definition| {
-                matches!(
-                    definition.kind,
-                    OptionValueKind::Bool | OptionValueKind::String
-                ) || super::json_deserialize::is_vector(definition.kind)
-            })
-    }
 }
 
 /// Validates one `{key: tokens}` entry and returns the per-element tokens

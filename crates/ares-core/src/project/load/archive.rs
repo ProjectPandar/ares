@@ -86,6 +86,10 @@ fn read_archive(
             model_failure()
         }
     })?;
+    let (published, published_substitutions) =
+        crate::project::load::parse_published_metadata_with_substitutions(
+            &graph.root().document.metadata,
+        );
     if request.is_none()
         && strategy.contains(LoadStrategy::LOAD_CONFIG)
         && is_bbl_family_metadata(&graph.root().document.metadata)
@@ -127,6 +131,7 @@ fn read_archive(
     } else {
         Default::default()
     };
+    config_substitutions.extend(published_substitutions);
     let config_loaded = loaded_raw
         .iter()
         .map(|entry| entry.map(|(key, value)| value.map(|value| (key.to_owned(), value))))
@@ -135,7 +140,7 @@ fn read_archive(
         .into_iter()
         .flatten()
         .collect::<BTreeMap<_, _>>();
-    let info = identity.info(strategy, config_loaded);
+    let mut info = identity.info(strategy, config_loaded);
     let root_is_bbl_family = is_bbl_family_metadata(&graph.root().document.metadata);
     let mut model_settings = if identity.origin != ThreeMfOrigin::Prusa {
         match super::model_settings::load(&mut archive) {
@@ -191,6 +196,7 @@ fn read_archive(
         &mut config_substitutions,
     )?;
     ConfigSubstitution::sort_remove_duplicates(&mut config_substitutions);
+    info.config_substitutions = config_substitutions.clone();
     crate::project::layer_height_profiles::load(&mut archive, &mut objects)?;
     crate::project::brim_ear_points::load(&mut archive, &mut objects)?;
     let Some(request) = request else {
@@ -216,6 +222,7 @@ fn read_archive(
             model,
             info,
             auxiliary: Vec::new(),
+            published,
         });
     };
     let mut raw = match info.effective_strategy {
@@ -298,6 +305,7 @@ fn read_archive(
         model,
         info,
         auxiliary: Vec::new(),
+        published,
     })
 }
 

@@ -20,6 +20,8 @@ mod preset_merge;
 mod preset_normalization;
 mod project_refresh;
 mod project_selection;
+pub mod published;
+pub(crate) use project_refresh::keys::is_printer_option_key as printer_option_key;
 pub(crate) use project_refresh::{
     OpenedSelection, ProjectPresetPolicy, ProjectPresetRefresh, RetainedConnectionFields,
     SystemNames, apply_retained_preset_defaults, filament_definition_default_value,
