@@ -80,7 +80,7 @@ function expectPngSizes(archive: Record<string, Uint8Array>, plates: readonly nu
 
 test("Save Project, Generic 3MF and Preview sliced exports carry native plate pictures and pick identify ids", async ({
   page,
-}, _info) => {
+}, info) => {
   test.setTimeout(400_000);
   mkdirSync(artifacts, { recursive: true });
   await open(page, fixture("tests/parity/window-export/one-part.3mf"));
@@ -150,7 +150,7 @@ test("off-plate objects are missing from every picture and painted colours keep 
   );
 });
 
-test("without WebGL or after context loss exports omit pictures and still download", async ({ page }) => {
+test("without WebGL or after context loss exports omit pictures and still download", async ({ page }, info) => {
   test.setTimeout(300_000);
   mkdirSync(artifacts, { recursive: true });
   await page.addInitScript(() => {
