@@ -7,7 +7,7 @@ use super::{
     config::{scalar, typed},
     loaded::loaded_catalog,
     preset_editor::{PresetRef, draft, invalid, selected, spec},
-    preset_name::{SaveNameCheck, require_valid_name},
+    preset_name::require_valid_name,
 };
 use crate::{ConfigOverrides, ProfileKind, SliceError, project::raw_settings::RawConfigValue};
 
@@ -165,12 +165,10 @@ pub fn preset_save_as_with_options(
     require_valid_name(
         &loaded,
         &spec,
-        &SaveNameCheck {
-            name,
-            selected: source,
-            overwrite: options.overwrite,
-            context: Some(&context),
-        },
+        name,
+        source,
+        options.overwrite,
+        Some(&context),
     )?;
     let collection = loaded.collection(spec.kind)?;
     let selected = selected(collection, &spec, source)?;

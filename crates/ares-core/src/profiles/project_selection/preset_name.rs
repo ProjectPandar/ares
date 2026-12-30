@@ -229,22 +229,18 @@ pub fn preset_info(catalog_json: &str, kind: &str, name: &str) -> Result<PresetI
         .ok_or_else(|| invalid(format!("{} preset {name:?} was not found", spec.label)))
 }
 
-pub(super) struct SaveNameCheck<'a> {
-    pub name: &'a str,
-    pub selected: &'a str,
-    pub overwrite: bool,
-    pub context: Option<&'a PresetNameContext>,
-}
-
 pub(super) fn require_valid_name(
     loaded: &super::super::project_selection::loaded::LoadedCatalog,
     spec: &super::preset_editor::Spec,
-    save: &SaveNameCheck<'_>,
+    name: &str,
+    selected: &str,
+    overwrite: bool,
+    context: Option<&PresetNameContext>,
 ) -> Result<PresetNameCheck, SliceError> {
-    let check = check_name(loaded, spec, save.name, Some(save.selected), save.context);
+    let check = check_name(loaded, spec, name, Some(selected), context);
     match check.status {
         PresetNameStatus::Invalid => Err(invalid(check.message)),
-        PresetNameStatus::Warning if !save.overwrite => Err(invalid(check.message)),
+        PresetNameStatus::Warning if !overwrite => Err(invalid(check.message)),
         _ => Ok(check),
     }
 }

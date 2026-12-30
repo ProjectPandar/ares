@@ -34,3 +34,13 @@ Source: OrcaSlicer 2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`) `slic3r/GU
 ## Slice 3 (printer/nozzle creation and edit grouping core)
 
 `preset_create/printer.rs` ports `printer_create_plan` (`create printer`/`create nozzle`, nozzle validation/normalization, printable-area rectangle check, system-preset refusal message and available nozzles, printable-area/height fields), `generate_process_presets_data` using the original float32 ceiling formulas, `create_printer_presets` (filament/process/printer clone order, per-template `filament_id`, `compatible_printers`, duplicate failures/force rewrite, printer `printer_model`/`printer_variant`/`nozzle_diameter`) and `preset_create/edit.rs` groups user filament presets of one `filament_id` by printer for the Edit Filament tree. Template presets ship as an extra `@ares-slicer/profiles` vendor module `Template` (not inside WASM); W1/other browser changes are slice 4/5.
+
+## Slice 1 review corrections
+
+- Offered filaments follow `get_all_filament_presets`: all user presets, system presets only when installed (`PresetNameContext.installed` with renamed_from), both only with a non-empty, non-`"null"` `filament_id`; the type list keeps every loaded preset with such an id. One choice is emitted per bare name (grouped rows by `filament_id`), sorted case-insensitively by label (original unordered_map order).
+- `get_filament_presets_by_machine` falls back to the preset's own type when `inherits` is missing.
+- Sorting uses `sort_printer_by_nozzle`'s `" nozzle"` reader with 0 for unknown and distance `abs(value-0.4)`; filtering uses `get_printer_nozzle_diameter` where a missing space/bracket leaves the whole text. Both readers are separate.
+- Alias existence checks every loaded filament alias (root filament alias is the trimmed text before `@`, child alias is its bare name), including system presets.
+- `get_filament_id` searches the generated all-vendor filament table (`FILAMENT_ID_TABLE`, 75,988 bytes JSON, 1531 unique entries from `@ares-slicer/profiles`) plus user catalog presets, compares UTF-8 bytes before `@` minus one byte, and takes retry timestamps from a closure (`filament_create_id_step` for the WASM browser loop). Core has no clock.
+- Clone results are per row in order (`rows`: document or taken name or skipped), tracking names created earlier in the same request; duplicate clone names keep the last forced rewrite.
+- Trim uses ASCII whitespace only, matching `boost::trim`.
