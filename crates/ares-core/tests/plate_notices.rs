@@ -165,3 +165,89 @@ async fn manual_grouping_filament_printable_names_the_nozzle_and_blocks_slicing(
     let outcome = validate(&session, &overrides).await;
     assert_eq!(outcome.placement.plate.filament_printable, None);
 }
+
+#[tokio::test]
+async fn nozzle_filament_incompatible_warns_for_the_selected_preset_and_nozzle() {
+    let session = PlaterSession::load(TWO_EXTRUDER.to_vec()).unwrap();
+    let outcome = validate(
+        &session,
+        &overrides(
+            r#"{"filament_settings_id":["Bambu PLA Silk @BBL H2D","Snapmaker J1 PLA"],"nozzle_diameter":["0.6"],"nozzle_volume_type":["Standard"]}"#,
+        ),
+    )
+    .await;
+    assert_eq!(
+        outcome
+            .placement
+            .plate
+            .nozzle_filament_incompatible
+            .as_deref(),
+        Some(
+            "It is not recommended to print the following filament with 0.6mm Standard nozzle: Bambu PLA Silk\n"
+        )
+    );
+    let outcome = validate(
+        &session,
+        &overrides(
+            r#"{"filament_settings_id":["Bambu PLA Silk @BBL H2D","Bambu PLA Aero @BBL H2D"],"nozzle_diameter":["0.6"],"nozzle_volume_type":["Standard"]}"#,
+        ),
+    )
+    .await;
+    assert_eq!(
+        outcome
+            .placement
+            .plate
+            .nozzle_filament_incompatible
+            .as_deref(),
+        Some(
+            "It is not recommended to print the following filaments with 0.6mm Standard nozzle: Bambu PLA Aero,Bambu PLA Silk\n"
+        )
+    );
+    let outcome = validate(
+        &session,
+        &overrides(
+            r#"{"filament_settings_id":["Bambu PLA Silk @BBL H2D","Snapmaker J1 PLA"],"nozzle_diameter":["0.4"],"nozzle_volume_type":["Standard"]}"#,
+        ),
+    )
+    .await;
+    assert_eq!(outcome.placement.plate.nozzle_filament_incompatible, None);
+}
+
+#[tokio::test]
+async fn mixed_filament_broken_reports_invalid_or_mismatched_components() {
+    let session = PlaterSession::load(TWO_EXTRUDER.to_vec()).unwrap();
+    let outcome = validate(
+        &session,
+        &overrides(
+            r##"{"filament_colour":["#F2754E","#0000FF","#00FF00"],"filament_type":["PLA","PLA","PLA"],"filament_is_mixed":["0","0","1"],"filament_mixed_components":["","","1,3"],"filament_mixed_sublayer_ratios":["","","0.5,0.5"],"filament_settings_id":["Snapmaker J1 PLA","Snapmaker J1 PLA","Snapmaker J1 PLA"]}"##,
+        ),
+    )
+    .await;
+    assert_eq!(
+        outcome.placement.plate.mixed_filament_broken.as_deref(),
+        Some(
+            "Mixed filament has invalid or mismatched components. Please re-edit affected entries."
+        )
+    );
+    let outcome = validate(
+        &session,
+        &overrides(
+            r##"{"filament_colour":["#F2754E","#0000FF","#00FF00"],"filament_type":["PLA","PETG","PLA"],"filament_is_mixed":["0","0","1"],"filament_mixed_components":["","","1,2"],"filament_mixed_sublayer_ratios":["","","0.5,0.5"],"filament_settings_id":["Snapmaker J1 PLA","Snapmaker J1 PLA","Snapmaker J1 PLA"]}"##,
+        ),
+    )
+    .await;
+    assert_eq!(
+        outcome.placement.plate.mixed_filament_broken.as_deref(),
+        Some(
+            "Mixed filament has invalid or mismatched components. Please re-edit affected entries."
+        )
+    );
+    let outcome = validate(
+        &session,
+        &overrides(
+            r##"{"filament_colour":["#F2754E","#0000FF","#00FF00"],"filament_type":["PLA","PLA","PLA"],"filament_is_mixed":["0","0","1"],"filament_mixed_components":["","","1,2"],"filament_mixed_sublayer_ratios":["","","0.5,0.5"],"filament_settings_id":["Snapmaker J1 PLA","Snapmaker J1 PLA","Snapmaker J1 PLA"]}"##,
+        ),
+    )
+    .await;
+    assert_eq!(outcome.placement.plate.mixed_filament_broken, None);
+}

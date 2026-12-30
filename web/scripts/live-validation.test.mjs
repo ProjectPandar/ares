@@ -376,6 +376,18 @@ test("placement errors block slicing while the tower warning alone does not", ()
     }),
   ).toBe(false);
   expect(
+    liveValidationHasError({
+      warnings: [],
+      placement: { plate: { mixedFilamentBroken: "broken" } },
+    }),
+  ).toBe(true);
+  expect(
+    liveValidationHasError({
+      warnings: [],
+      placement: { plate: { nozzleFilamentIncompatible: "nozzle" } },
+    }),
+  ).toBe(false);
+  expect(
     liveValidationHasError({ warnings: [], error: { message: "Error" } }),
   ).toBe(true);
 });
