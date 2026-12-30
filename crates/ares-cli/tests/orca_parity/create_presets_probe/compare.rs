@@ -134,6 +134,10 @@ fn choices_and_ids_match_upstream_over_all_vendor_profiles() {
             "filament_settings_id":["User Root PLA @Bambu Lab X1 Carbon 0.4 nozzle"],"version":"2.5.5.0",
             "from":"User","inherits":"","filament_id":"GFU2","filament_vendor":["U"],
             "filament_type":["PLA"]}),
+        json!({"type":"filament","name":"User Child Two PLA @Bambu Lab X1 Carbon 0.4 nozzle",
+            "filament_settings_id":["User Child Two PLA @Bambu Lab X1 Carbon 0.4 nozzle"],"version":"2.5.5.0",
+            "from":"User","inherits":"Bambu PLA Basic @BBL X1C","filament_id":"GFU9","filament_vendor":["U"],
+            "filament_type":["PLA"],"compatible_printers":["Bambu Lab X1 Carbon 0.4 nozzle"]}),
         json!({"type":"filament","name":"Bambu PLA Basic @Bambu Lab X1 Carbon 0.4 nozzle",
             "filament_settings_id":["Bambu PLA Basic @Bambu Lab X1 Carbon 0.4 nozzle"],"version":"2.5.5.0",
             "from":"User","inherits":"","filament_id":"GFSA00","filament_vendor":["U"],
@@ -155,6 +159,7 @@ fn choices_and_ids_match_upstream_over_all_vendor_profiles() {
     names.push("拓竹PLA@X".to_owned());
     names.push("Name @With @At".to_owned());
     names.push("User Child PLA".to_owned());
+    names.push("User Child Two PLA".to_owned());
     names.sort();
     names.dedup();
     let suite = run_probe(
