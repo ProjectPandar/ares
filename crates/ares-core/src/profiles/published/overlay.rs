@@ -123,7 +123,7 @@ pub(super) fn apply_process_printer(
                 continue;
             }
             if let Some(allowlist) = allowlist
-                && crate::options::printer_options::PrinterOptionsBuilder::is_known_field(base)
+                && crate::options::PrinterOptionsBuilder::is_known_field(base)
                 && !allowlist.contains(&base)
             {
                 contract_excluded.insert(base.to_owned());
