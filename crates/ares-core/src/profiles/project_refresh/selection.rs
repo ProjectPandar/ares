@@ -89,13 +89,13 @@ pub(crate) fn select_imported_project_presets(
         let raw = project.documents().project_settings_raw.clone();
         let names = crate::profiles::project_refresh::preset::strings(&raw, "filament_settings_id");
         let old_len = opened.selection.filaments.len();
-        if names.len() > old_len {
-            let last_physical = (0..old_len)
-                .rev()
-                .find(|&slot| !crate::options::slot_is_mixed(&raw, slot))
-                .unwrap_or(old_len - 1);
-            if let Some(template) = opened.selection.filaments.get(last_physical).cloned() {
-                for name in &names[old_len..] {
+        if names.len() > old_len
+            && let Some(template) = last_physical_state(&opened, &raw, old_len)
+        {
+            opened
+                .selection
+                .filaments
+                .extend(names[old_len..].iter().map(|name| {
                     let mut state = template.clone();
                     state.selected.name.clone_from(name);
                     state.edited.name.clone_from(name);
@@ -105,9 +105,8 @@ pub(crate) fn select_imported_project_presets(
                             RawConfigValue::Text(name.clone()),
                         );
                     }
-                    opened.selection.filaments.push(state);
-                }
-            }
+                    state
+                }));
         }
         if let Some(first) = opened.selection.filaments.first() {
             opened.selection.filament = first.clone();
@@ -118,6 +117,17 @@ pub(crate) fn select_imported_project_presets(
             Some(std::sync::Arc::new(opened.selection.clone()));
     }
     Ok(opened)
+}
+
+fn last_physical_state(
+    opened: &OpenedSelection,
+    raw: &ProjectSettingsRaw,
+    old_len: usize,
+) -> Option<super::super::PresetCollectionState> {
+    let last_physical = (0..old_len)
+        .rev()
+        .find(|&slot| !crate::options::slot_is_mixed(raw, slot))?;
+    opened.selection.filaments.get(last_physical).cloned()
 }
 
 impl OpenedSelection {
