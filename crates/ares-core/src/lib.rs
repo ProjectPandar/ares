@@ -160,6 +160,16 @@ pub use plater::{
     GroundFace, GroundFaceOutcome, OrientationCost, OrientationDiagnostic, OrientationReport,
 };
 pub use profiles::Placement;
+pub use profiles::published::{
+    PublishResolvedColumn, PublishablePrinterOption, collect_dirty_settings_keys,
+    filter_published_config, make_publish_universal, normalize_filament_type, publish_base_key,
+    publish_filament_columns, publish_filament_columns_config, publish_filament_local_to_file,
+    publish_key_index, publish_match_variant, publish_material_base_name, publish_mixed_keys,
+    publish_normalize_material_entries, publish_resolved_column, publish_structural_keys,
+    publishable_printer_keys, publishable_printer_retraction_options,
+    publishable_printer_z_hop_options, resolve_published_extruder_slot,
+    resolve_published_extruder_slot_with,
+};
 pub use profiles::{
     AmsNoticeCode, AmsSyncMode, AmsSyncProject, AmsSyncRequest, AmsSyncResult, AmsSyncState,
     AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef, HubAmsDevice,
@@ -216,6 +226,10 @@ pub use project::{
     paint_summary_json, print_object_id, project_config_substitutions, replace_invalid_utf8,
     saved_project_is_bbl_family, saved_project_is_empty, validate_project_version,
     validate_stl_preset_stages,
+};
+pub use project::{
+    PublishedConfig, PublishedExtruderLayout, PublishedMaterialEntry,
+    parse_published_metadata_pairs,
 };
 pub use project_slice::{
     CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,

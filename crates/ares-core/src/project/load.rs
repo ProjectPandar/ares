@@ -5,6 +5,10 @@ mod assemble;
 pub(super) use archive::{import_archive, is_bbl_family_archive, read_cli_geometry};
 pub(crate) use archive::{is_bbl_family_metadata, is_published_3mf_metadata};
 pub(super) use io::read_optional;
+pub use published::{
+    PublishedConfig, PublishedExtruderLayout, PublishedMaterialEntry, parse_published_metadata,
+    parse_published_metadata_pairs,
+};
 mod colors;
 mod embedded_presets;
 mod graph;
@@ -14,6 +18,7 @@ mod metadata;
 mod model_settings;
 mod previews;
 mod profile_project;
+mod published;
 mod settings;
 mod slice_info;
 mod volume_metadata;

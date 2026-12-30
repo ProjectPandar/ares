@@ -2,7 +2,7 @@ mod selection;
 
 pub(super) use selection::SelectionArgs;
 use selection::{FinishArgs, apply_non_connection, inherited_name};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 mod load;
 use super::{
@@ -14,7 +14,7 @@ use crate::{
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 pub(in crate::profiles::project_selection) use load::{identity, load_config};
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PresetRecord {
     pub name: String,
     pub version: String,
@@ -33,14 +33,14 @@ pub(super) enum LoadAndSelect {
     Never,
     OnlyIfModified,
 }
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PresetOutcome {
     ExistingClean,
     ExistingEdited,
     ProjectLocal,
 }
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PresetCollectionState {
     pub outcome: PresetOutcome,
     pub selected: PresetRecord,
@@ -49,6 +49,7 @@ pub struct PresetCollectionState {
     pub modified: bool,
     pub dirty_options: Vec<String>,
     #[serde(serialize_with = "serialize_records")]
+    #[serde(deserialize_with = "selection::deserialize_arc_records")]
     pub records: Arc<Vec<PresetRecord>>,
 }
 fn serialize_records<S: serde::Serializer>(

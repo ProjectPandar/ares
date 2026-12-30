@@ -91,7 +91,10 @@ pub fn is_bbl_family_3mf_input(input: &[u8]) -> bool {
     load::is_bbl_family_archive(input).unwrap_or(false)
 }
 
-pub use load::{ConfigSubstitution, load_project, load_project_with, project_config_substitutions};
+pub use load::{
+    ConfigSubstitution, PublishedConfig, PublishedExtruderLayout, PublishedMaterialEntry,
+    load_project, load_project_with, parse_published_metadata_pairs, project_config_substitutions,
+};
 pub(crate) use load::{
     LoadedProfileProject, load_project_for_profiles, load_project_with_preparation,
     read_embedded_project_settings, reject_empty_crash_slicing_vectors,

@@ -9,6 +9,52 @@ use crate::{
 const FILAMENT_COLOUR: &str = "filament_colour";
 
 impl ConfigOverrides {
+    /// Collects the validated override tokens as a raw config map.
+    pub(crate) fn raw_map(&self) -> std::collections::BTreeMap<String, RawConfigValue> {
+        self.raw_entries()
+            .map(|(key, value)| (key.clone(), value))
+            .collect()
+    }
+
+    /// Builds a validated override set from a raw config map.
+    pub(crate) fn from_raw_map(
+        map: std::collections::BTreeMap<String, RawConfigValue>,
+    ) -> Result<Self, SliceError> {
+        use super::OverrideEntry;
+        let mut entries = std::collections::BTreeMap::new();
+        for (key, value) in map {
+            let token = |value: &RawConfigValue| -> Option<String> {
+                match value {
+                    RawConfigValue::Text(text) => Some(text.clone()),
+                    RawConfigValue::Number(number) => Some(number.to_string()),
+                    RawConfigValue::Flag(flag) => Some(u8::from(*flag).to_string()),
+                    RawConfigValue::Null => Some("nil".to_owned()),
+                    RawConfigValue::List(_) | RawConfigValue::Object(_) => None,
+                }
+            };
+            let entry = match &value {
+                RawConfigValue::List(items) => {
+                    let tokens = items.iter().filter_map(token).collect::<Vec<_>>();
+                    if tokens.len() != items.len() {
+                        continue;
+                    }
+                    OverrideEntry::List(tokens)
+                }
+                other => match token(other) {
+                    Some(token) => OverrideEntry::Text(token),
+                    None => continue,
+                },
+            };
+            entries.insert(key, entry);
+        }
+        Self::from_entries(entries, false)
+    }
+
+    /// Settings-shaped JSON object (`Metadata/project_settings.config`).
+    pub fn to_settings_json(&self) -> serde_json::Value {
+        serde_json::to_value(self.raw_map()).unwrap_or(serde_json::Value::Null)
+    }
+
     /// The values written over the settings as they are. The command line's
     /// `filament_colour` is not one of them: `OrcaSlicer.cpp:3871-3873` takes it
     /// out of `m_extra_config`, and [`Self::apply`] merges it.

@@ -43,6 +43,7 @@ pub struct ThreeMfImportInfo {
 pub struct ThreeMfImport {
     pub model: Project,
     pub info: ThreeMfImportInfo,
+    pub published: Option<crate::project::load::PublishedConfig>,
 }
 
 /// Import a 3MF archive using Native request bits and project or current presets.
