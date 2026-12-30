@@ -16,9 +16,7 @@ pub fn object_accepts(key: &str) -> bool {
             || RegionOptionOverrides::accepts_key(key)
             || matches!(
                 key,
-                "small_support_perimeter_speed"
-                    | "small_support_perimeter_threshold"
-                    | "timelapse_type"
+                "small_support_perimeter_speed" | "small_support_perimeter_threshold"
             ))
 }
 
