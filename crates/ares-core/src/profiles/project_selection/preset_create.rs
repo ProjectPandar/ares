@@ -32,6 +32,27 @@ pub use printer::{
 
 const SPECIAL_KEYS: [char; 6] = ['\n', '\t', '\r', '\x0b', '@', ';'];
 
+pub(super) fn effective_filament_id(
+    collection: &super::collection::Collection,
+    record: &super::collection::PresetRecord,
+) -> String {
+    let mut current = record;
+    for _ in 0..20 {
+        if !current.filament_id.is_empty() && current.filament_id != "null" {
+            return current.filament_id.clone();
+        }
+        let parent = raw_string(current.config.0.get("inherits"));
+        if parent.is_empty() {
+            break;
+        }
+        let Some(index) = collection.find(&parent) else {
+            break;
+        };
+        current = &collection.records[index];
+    }
+    record.filament_id.clone()
+}
+
 pub(super) fn raw_string(value: Option<&RawConfigValue>) -> String {
     match value {
         Some(RawConfigValue::Text(text)) => text.clone(),

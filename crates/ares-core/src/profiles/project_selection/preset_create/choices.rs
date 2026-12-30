@@ -1,7 +1,7 @@
 use super::super::collection::PresetRecord;
 use super::super::loaded::{LoadedCatalog, loaded_catalog};
 use super::options::{filament_blocked_keys, filament_vendors_sorted};
-use super::raw_string;
+use super::{effective_filament_id, raw_string};
 use crate::project::raw_settings::RawConfigValue;
 use crate::{ProfileKind, SliceError};
 use serde::Serialize;
@@ -140,11 +140,10 @@ pub fn filament_create_choices(
     let loaded = loaded_catalog(catalog_json)?;
     let filaments = loaded.collection(ProfileKind::Filament)?;
     let mut types = BTreeSet::new();
-    for r in filaments
-        .records
-        .iter()
-        .filter(|r| !r.default && !r.filament_id.is_empty() && r.filament_id != "null")
-    {
+    for r in filaments.records.iter().filter(|r| {
+        let id = effective_filament_id(filaments, r);
+        !r.default && !id.is_empty() && id != "null"
+    }) {
         let t = raw_string(r.config.0.get("filament_type"));
         if !t.is_empty() {
             types.insert(t);
@@ -164,17 +163,18 @@ pub fn filament_create_choices(
         .collect();
     let mut groups: BTreeMap<String, Vec<&PresetRecord>> = BTreeMap::new();
     for r in filaments.records.iter().filter(|r| {
-        !r.default
-            && !r.filament_id.is_empty()
-            && r.filament_id != "null"
-            && installed(&loaded, r, installed_names)
+        let id = effective_filament_id(filaments, r);
+        !r.default && !id.is_empty() && id != "null" && installed(&loaded, r, installed_names)
     }) {
         if !raw_string(r.config.0.get("inherits")).is_empty()
             || raw_string(r.config.0.get("filament_type")) != filament_type
         {
             continue;
         }
-        groups.entry(r.filament_id.clone()).or_default().push(r);
+        groups
+            .entry(effective_filament_id(filaments, r))
+            .or_default()
+            .push(r);
     }
     let mut base = Vec::new();
     let mut suffix = 0usize;
@@ -234,10 +234,8 @@ pub fn filament_create_choices(
     });
     let mut by: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for r in filaments.records.iter().filter(|r| {
-        !r.default
-            && !r.filament_id.is_empty()
-            && r.filament_id != "null"
-            && installed(&loaded, r, installed_names)
+        let id = effective_filament_id(filaments, r);
+        !r.default && !id.is_empty() && id != "null" && installed(&loaded, r, installed_names)
     }) {
         let inh = raw_string(r.config.0.get("inherits"));
         let inherited = if inh.is_empty() {
