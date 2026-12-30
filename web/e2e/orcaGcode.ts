@@ -38,12 +38,18 @@ export function windowNozzleTypes(nozzles: string[], types: string[]) {
   return nozzles.map((_nozzle, index) => types[index] ?? "Standard");
 }
 
-/** G-code of a reference program, with the nozzle volume types of the window. */
+/**
+ * G-code of a reference program as a session slices the project's own config: with the nozzle volume types of the
+ * window, and without the command line's AMS counts (OrcaSlicer.cpp:7001-7026), which the programs put in for a config
+ * that has none.
+ */
 export function probeGcode(path: string) {
   const gcode = readFileSync(path, "utf8");
   const nozzles = /^; nozzle_diameter = (.*)$/m.exec(gcode)![1].split(",");
-  return gcode.replace(
-    /^(; nozzle_volume_type = )(.*)$/m,
-    (_line, key: string, stored: string) => key + windowNozzleTypes(nozzles, stored.split(",")).join(","),
-  );
+  return gcode
+    .replace(
+      /^(; nozzle_volume_type = )(.*)$/m,
+      (_line, key: string, stored: string) => key + windowNozzleTypes(nozzles, stored.split(",")).join(","),
+    )
+    .replace(`; extruder_ams_count = ${nozzles.map(() => "1#0|4#1").join(";")}\n`, "; extruder_ams_count = \n");
 }

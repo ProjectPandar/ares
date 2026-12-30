@@ -114,18 +114,24 @@ test("sends the sliced plate to Bambu and Moonraker printers through a Pandar Hu
   expect(bambu.fields).toEqual({ filename: "project.gcode.3mf", ...options });
   expect(moonraker.fields).toEqual({ filename: "project_plate_1.gcode", ...options });
 
-  // The Bambu job is the GUI's print-job file: the current plate G-code without the model.
+  // The Bambu job is the GUI's print-job file: the current plate G-code and its pictures without the model
+  // (Plater::send_gcode, Plater.cpp:21285-21312; export_3mf renders the pictures, :20557-20625).
   const members = unzipSync(bambu.bytes);
   expect(Object.keys(members).sort()).toEqual([
     "3D/3dmodel.model",
     "Metadata/_rels/model_settings.config.rels",
     "Metadata/filament_sequence.json",
     "Metadata/model_settings.config",
+    "Metadata/pick_1.png",
     "Metadata/plate_1.gcode",
     "Metadata/plate_1.gcode.md5",
     "Metadata/plate_1.json",
+    "Metadata/plate_1.png",
+    "Metadata/plate_1_small.png",
+    "Metadata/plate_no_light_1.png",
     "Metadata/project_settings.config",
     "Metadata/slice_info.config",
+    "Metadata/top_1.png",
     "[Content_Types].xml",
     "_rels/.rels",
   ]);
