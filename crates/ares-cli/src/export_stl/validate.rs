@@ -107,7 +107,6 @@ impl ExportPresets {
         &self,
         input: &[u8],
         followed: bool,
-        diagnostics: &mut DiagnosticLog,
     ) -> Result<Vec<String>, CliFailure> {
         let Some(source) =
             UpwardMachineSource::from_project(input).map_err(std::io::Error::other)?
@@ -115,18 +114,6 @@ impl ExportPresets {
             return Ok(Vec::new());
         };
         let resources = crate::installed_resources::resolve(None)?;
-        diagnostics.startup_version();
-        diagnostics.project_vendors(
-            Some(&source),
-            (
-                &as_load_settings_files(&self.settings),
-                // Vendor lookup indexes the original slots, including empty labels.
-                &as_load_settings_files(&self.filaments),
-                Some(&self.sources),
-            ),
-            (None, None, false),
-            Some(&resources),
-        );
         if followed {
             // OrcaSlicer.cpp:1740,2820: a later input leaves the archive's own list.
             return Ok(source
