@@ -231,6 +231,7 @@ test("Alt rectangle follows Selection::add over instances and one-part objects, 
   const a1 = await objectCenter(page, "A", 0, "A1");
   const b1 = await objectCenter(page, "B", 0, "B1");
   const c0 = await objectCenter(page, "C", 0);
+  const c1 = await objectCenter(page, "C", 1);
   const d = await objectCenter(page, "D", 0);
   const e = await objectCenter(page, "E", 0);
   const f = await objectCenter(page, "F", 0);
@@ -268,10 +269,11 @@ test("Alt rectangle follows Selection::add over instances and one-part objects, 
   await expect(part("A2")).toHaveAttribute("aria-selected", "false");
   await expect(part("B2")).toHaveAttribute("aria-selected", "false");
 
-  // One-part object C with two copies switches to instance mode; D is added as an instance.
-  const [cdFrom, cdTo] = await bounds(page, [c0, d], 10);
+  // One-part object C with two copies switches to instance mode; the second copy and D are added as instances.
+  const [cdFrom, cdTo] = await bounds(page, [c0, c1, d], 10);
   await dragRectangle(page, cdFrom, cdTo, ["Shift", "Alt"]);
-  await expect(instance(0)).toHaveAttribute("aria-selected", "true");
+  await expect(row("C")).toHaveAttribute("aria-selected", "true");
+  await expect(instance(0)).toHaveAttribute("aria-selected", "false");
   await expect(instance(1)).toHaveAttribute("aria-selected", "false");
   await expect(row("D")).toHaveAttribute("aria-selected", "true");
 
