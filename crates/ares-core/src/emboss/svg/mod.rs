@@ -104,30 +104,12 @@ pub struct EmbossSvgShape {
 }
 
 fn center_shapes(shapes: &mut [TextGlyphShape]) {
-    let mut bounds: Option<BoundingBox> = None;
-    for shape in shapes.iter() {
-        for expolygon in &shape.expolygons {
-            for polygon in std::iter::once(expolygon.contour()).chain(expolygon.holes()) {
-                for point in polygon.points() {
-                    let point = *point;
-                    bounds = Some(match bounds {
-                        None => BoundingBox::new(point, point),
-                        Some(current) => BoundingBox::new(
-                            Point::new(
-                                current.min().x().min(point.x()),
-                                current.min().y().min(point.y()),
-                            ),
-                            Point::new(
-                                current.max().x().max(point.x()),
-                                current.max().y().max(point.y()),
-                            ),
-                        ),
-                    });
-                }
-            }
-        }
-    }
-    let Some(bounds) = bounds else {
+    let points = shapes
+        .iter()
+        .flat_map(|shape| shape.expolygons.iter())
+        .flat_map(|expolygon| std::iter::once(expolygon.contour()).chain(expolygon.holes()))
+        .flat_map(|polygon| polygon.points().iter().copied());
+    let Some(bounds) = BoundingBox::from_points(points) else {
         return;
     };
     let center = bounds.center();

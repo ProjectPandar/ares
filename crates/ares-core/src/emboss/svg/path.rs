@@ -8,6 +8,7 @@ use super::shapes::shape_from_attr;
 use super::style::{Attr, UnitsCtx, atof, parse_attr, parse_number};
 use super::xml::curve_bounds;
 use super::{SvgPath, SvgShape};
+use crate::geometry::{Point, Polyline};
 
 fn is_space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
@@ -94,11 +95,11 @@ impl PathBuilder {
             self.add_point(x, y);
         }
     }
-    pub(super) fn cubic_to(&mut self, cx1: f32, cy1: f32, cx2: f32, cy2: f32, x: f32, y: f32) {
+    pub(super) fn cubic_to(&mut self, c1: [f32; 2], c2: [f32; 2], end: [f32; 2]) {
         if !self.points.is_empty() {
-            self.add_point(cx1, cy1);
-            self.add_point(cx2, cy2);
-            self.add_point(x, y);
+            self.add_point(c1[0], c1[1]);
+            self.add_point(c2[0], c2[1]);
+            self.add_point(end[0], end[1]);
         }
     }
     pub(super) fn add_path(&mut self, closed: bool, attr: &Attr) {
@@ -153,6 +154,103 @@ impl PathBuilder {
     }
 }
 
+struct PathState {
+    current: (f32, f32),
+    second: (f32, f32),
+    init_point: bool,
+}
+
+fn apply_path_command(
+    cmd: u8,
+    slice: &[f32],
+    state: &mut PathState,
+    builder: &mut PathBuilder,
+) -> u8 {
+    let current = &mut state.current;
+    let second = &mut state.second;
+    let init_point = &mut state.init_point;
+    match cmd {
+        b'm' | b'M' => {
+            path_move_to(current, builder, slice, cmd == b'm');
+            *second = *current;
+            *init_point = true;
+            if cmd == b'm' { b'l' } else { b'L' }
+        }
+        b'l' | b'L' => {
+            path_line_to(current, builder, slice, cmd == b'l');
+            *second = *current;
+            cmd
+        }
+        b'h' | b'H' => {
+            path_hv_to(current, builder, slice[0], cmd == b'h', true);
+            *second = *current;
+            cmd
+        }
+        b'v' | b'V' => {
+            path_hv_to(current, builder, slice[0], cmd == b'v', false);
+            *second = *current;
+            cmd
+        }
+        b'c' | b'C' => {
+            path_cubic_to(current, second, builder, slice, cmd == b'c');
+            cmd
+        }
+        b's' | b'S' => {
+            path_cubic_short(current, second, builder, slice, cmd == b's');
+            cmd
+        }
+        b'q' | b'Q' => {
+            path_quad_to(current, second, builder, slice, cmd == b'q');
+            cmd
+        }
+        b't' | b'T' => {
+            path_quad_short(current, second, builder, slice, cmd == b't');
+            cmd
+        }
+        b'a' | b'A' => {
+            path_arc_to(current, builder, slice, cmd == b'a');
+            *second = *current;
+            cmd
+        }
+        _ => {
+            if slice.len() >= 2 {
+                *current = (slice[slice.len() - 2], slice[slice.len() - 1]);
+                *second = *current;
+            }
+            cmd
+        }
+    }
+}
+
+fn close_subpath(
+    builder: &mut PathBuilder,
+    attr: &Attr,
+    current: &mut (f32, f32),
+    second: &mut (f32, f32),
+) {
+    if builder.points.is_empty() {
+        return;
+    }
+    *current = (builder.points[0][0], builder.points[0][1]);
+    *second = *current;
+    builder.add_path(true, attr);
+}
+
+pub(super) fn append_dash(
+    dashes: &mut Vec<Polyline>,
+    dash: &mut Vec<Point>,
+    prev: Point,
+    intermediate: Point,
+) {
+    if dash.is_empty() {
+        dashes.push(Polyline::new(vec![prev, intermediate]));
+    } else {
+        dash.push(prev);
+        dash.push(intermediate);
+        dashes.push(Polyline::new(std::mem::take(dash)));
+    }
+}
+
 fn parse_path_data(attr: &Attr, data: &str) -> Option<SvgShape> {
     let mut builder = PathBuilder::new();
     let mut rest = data;
@@ -186,84 +284,42 @@ fn parse_path_data(attr: &Attr, data: &str) -> Option<SvgShape> {
             }
             if nargs >= rargs as usize {
                 let slice = &args[..(rargs as usize).min(10)];
-                match cmd {
-                    b'm' | b'M' => {
-                        path_move_to(&mut current, &mut builder, slice, cmd == b'm');
-                        cmd = if cmd == b'm' { b'l' } else { b'L' };
-                        rargs = args_per_element(cmd);
-                        second = current;
-                        init_point = true;
-                    }
-                    b'l' | b'L' => {
-                        path_line_to(&mut current, &mut builder, slice, cmd == b'l');
-                        second = current;
-                    }
-                    b'h' | b'H' => {
-                        path_hv_to(&mut current, &mut builder, slice[0], cmd == b'h', true);
-                        second = current;
-                    }
-                    b'v' | b'V' => {
-                        path_hv_to(&mut current, &mut builder, slice[0], cmd == b'v', false);
-                        second = current;
-                    }
-                    b'c' | b'C' => {
-                        path_cubic_to(&mut current, &mut second, &mut builder, slice, cmd == b'c')
-                    }
-                    b's' | b'S' => path_cubic_short(
-                        &mut current,
-                        &mut second,
-                        &mut builder,
-                        slice,
-                        cmd == b's',
-                    ),
-                    b'q' | b'Q' => {
-                        path_quad_to(&mut current, &mut second, &mut builder, slice, cmd == b'q')
-                    }
-                    b't' | b'T' => {
-                        path_quad_short(&mut current, &mut second, &mut builder, slice, cmd == b't')
-                    }
-                    b'a' | b'A' => {
-                        path_arc_to(&mut current, &mut builder, slice, cmd == b'a');
-                        second = current;
-                    }
-                    _ => {
-                        if nargs >= 2 {
-                            current = (args[nargs - 2], args[nargs - 1]);
-                            second = current;
-                        }
-                    }
-                }
+                let state = PathState {
+                    current,
+                    second,
+                    init_point,
+                };
+                cmd = apply_path_command(cmd, slice, &mut state, &mut builder);
+                current = state.current;
+                second = state.second;
+                init_point = state.init_point;
+                rargs = args_per_element(cmd);
                 nargs = 0;
             }
-        } else {
-            cmd = item.as_bytes()[0];
-            if matches!(cmd, b'M' | b'm') {
-                if !builder.points.is_empty() {
-                    builder.add_path(closed, attr);
-                }
-                builder.points.clear();
-                closed = false;
-                nargs = 0;
-            } else if !init_point {
-                cmd = 0;
+            continue;
+        }
+        cmd = item.as_bytes()[0];
+        if matches!(cmd, b'M' | b'm') {
+            if !builder.points.is_empty() {
+                builder.add_path(closed, attr);
             }
-            if matches!(cmd, b'Z' | b'z') {
-                closed = true;
-                if !builder.points.is_empty() {
-                    current = (builder.points[0][0], builder.points[0][1]);
-                    second = current;
-                    builder.add_path(closed, attr);
-                }
-                builder.points.clear();
-                builder.move_to(current.0, current.1);
-                closed = false;
-                nargs = 0;
-            }
-            rargs = args_per_element(cmd);
-            if rargs == -1 {
-                cmd = 0;
-                rargs = 0;
-            }
+            builder.points.clear();
+            closed = false;
+            nargs = 0;
+        } else if !init_point {
+            cmd = 0;
+        }
+        if matches!(cmd, b'Z' | b'z') {
+            close_subpath(&mut builder, attr, &mut current, &mut second);
+            builder.points.clear();
+            builder.move_to(current.0, current.1);
+            closed = false;
+            nargs = 0;
+        }
+        rargs = args_per_element(cmd);
+        if rargs == -1 {
+            cmd = 0;
+            rargs = 0;
         }
     }
     if !builder.points.is_empty() {

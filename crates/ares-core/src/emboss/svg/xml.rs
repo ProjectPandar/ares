@@ -88,6 +88,29 @@ pub(super) fn parse_xml(input: &str, parser: &mut Parser) {
     }
 }
 
+fn curve_roots(a: f64, b: f64, c: f64) -> Vec<f64> {
+    const EPSILON: f64 = 1e-12;
+    if a.abs() < EPSILON {
+        if b.abs() <= EPSILON {
+            return Vec::new();
+        }
+        let t = -c / b;
+        return (t > EPSILON && t < 1.0 - EPSILON)
+            .then_some(t)
+            .into_iter()
+            .collect();
+    }
+    let b2ac = b * b - 4.0 * c * a;
+    if b2ac <= EPSILON {
+        return Vec::new();
+    }
+    let root = b2ac.sqrt();
+    [(-b + root) / (2.0 * a), (-b - root) / (2.0 * a)]
+        .into_iter()
+        .filter(|t| *t > EPSILON && *t < 1.0 - EPSILON)
+        .collect()
+}
+
 /// `nsvg__curveBounds` (`nanosvg.h:566-615`).
 pub(super) fn curve_bounds(curve: &[f32; 8]) -> [f32; 4] {
     let v0 = [curve[0], curve[1]];
@@ -106,7 +129,6 @@ pub(super) fn curve_bounds(curve: &[f32; 8]) -> [f32; 4] {
     if inside(v1) && inside(v2) {
         return bounds;
     }
-    const EPSILON: f64 = 1e-12;
     for axis in 0..2 {
         let p0 = f64::from(v0[axis]);
         let p1 = f64::from(v1[axis]);
@@ -115,33 +137,8 @@ pub(super) fn curve_bounds(curve: &[f32; 8]) -> [f32; 4] {
         let a = -3.0 * p0 + 9.0 * p1 - 9.0 * p2 + 3.0 * p3;
         let b = 6.0 * p0 - 12.0 * p1 + 6.0 * p2;
         let c = 3.0 * p1 - 3.0 * p0;
-        let mut roots = [0.0_f64; 2];
-        let mut count = 0usize;
-        if a.abs() < EPSILON {
-            if b.abs() > EPSILON {
-                let t = -c / b;
-                if t > EPSILON && t < 1.0 - EPSILON {
-                    roots[count] = t;
-                    count += 1;
-                }
-            }
-        } else {
-            let b2ac = b * b - 4.0 * c * a;
-            if b2ac > EPSILON {
-                let root = b2ac.sqrt();
-                let t = (-b + root) / (2.0 * a);
-                if t > EPSILON && t < 1.0 - EPSILON {
-                    roots[count] = t;
-                    count += 1;
-                }
-                let t = (-b - root) / (2.0 * a);
-                if t > EPSILON && t < 1.0 - EPSILON {
-                    roots[count] = t;
-                    count += 1;
-                }
-            }
-        }
-        for root in &roots[..count] {
+        let roots = curve_roots(a, b, c);
+        for root in &roots {
             let t = *root;
             let it = 1.0 - t;
             let value = (it * it * it * p0

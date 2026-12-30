@@ -4,7 +4,7 @@ use super::path::{PathBuilder, next_path_item};
 use super::style::{Attr, UnitsCtx, atof, parse_attr, parse_coordinate};
 use super::{SvgPaint, SvgPath, SvgShape};
 
-const KAPPA90: f32 = 0.552_284_75;
+const KAPPA90: f32 = 0.552_284_8;
 
 pub(super) fn shape_from_attr(attr: &Attr, paths: Vec<SvgPath>) -> Option<SvgShape> {
     let first = paths.first()?;
@@ -220,6 +220,29 @@ pub(super) fn parse_line(
     shape_from_attr(attr, builder.paths)
 }
 
+fn append_polyline_points(builder: &mut PathBuilder, value: &str) {
+    let mut rest = value;
+    let mut pair = [0.0_f32; 2];
+    let mut count = 0;
+    while !rest.is_empty() {
+        let (item, next) = next_path_item(rest);
+        rest = next;
+        if item.is_empty() {
+            break;
+        }
+        pair[count] = atof(item);
+        count += 1;
+        if count == 2 {
+            if builder.points.is_empty() {
+                builder.move_to(pair[0], pair[1]);
+            } else {
+                builder.line_to(pair[0], pair[1]);
+            }
+            count = 0;
+        }
+    }
+}
+
 pub(super) fn parse_poly(
     attr: &mut Attr,
     attributes: &[(String, String)],
@@ -232,26 +255,7 @@ pub(super) fn parse_poly(
             continue;
         }
         if name == "points" {
-            let mut rest = value.as_str();
-            let mut pair = [0.0_f32; 2];
-            let mut count = 0;
-            while !rest.is_empty() {
-                let (item, next) = next_path_item(rest);
-                rest = next;
-                if item.is_empty() {
-                    break;
-                }
-                pair[count] = atof(item);
-                count += 1;
-                if count >= 2 {
-                    if builder.points.is_empty() {
-                        builder.move_to(pair[0], pair[1]);
-                    } else {
-                        builder.line_to(pair[0], pair[1]);
-                    }
-                    count = 0;
-                }
-            }
+            append_polyline_points(&mut builder, value);
         }
     }
     builder.add_path(close, attr);

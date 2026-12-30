@@ -82,6 +82,21 @@ fn transform_args(value: &str, max: usize) -> (usize, Vec<f32>) {
     (close, args)
 }
 
+fn rotate_transform(args: &[f32]) -> Option<Transform> {
+    if args.len() < 3 {
+        return None;
+    }
+    let mut transform = Transform::IDENTITY;
+    if args.len() > 1 {
+        transform.multiply(&Transform::translation(-args[1], -args[2]));
+    }
+    transform.multiply(&Transform::rotation(args[0] / 180.0 * std::f32::consts::PI));
+    if args.len() > 1 {
+        transform.multiply(&Transform::translation(args[1], args[2]));
+    }
+    Some(transform)
+}
+
 pub(super) fn parse_transform(value: &str) -> Transform {
     let mut xform = Transform::IDENTITY;
     let mut rest = value;
@@ -121,20 +136,7 @@ pub(super) fn parse_transform(value: &str) -> Transform {
             if args.len() == 1 {
                 args.extend([0.0, 0.0]);
             }
-            let t = if args.len() >= 3 {
-                let mut m = Transform::IDENTITY;
-                if args.len() > 1 {
-                    m.multiply(&Transform::translation(-args[1], -args[2]));
-                }
-                m.multiply(&Transform::rotation(args[0] / 180.0 * std::f32::consts::PI));
-                if args.len() > 1 {
-                    m.multiply(&Transform::translation(args[1], args[2]));
-                }
-                Some(m)
-            } else {
-                None
-            };
-            (len, t)
+            (len, rotate_transform(&args))
         } else if rest.starts_with("skewX") {
             let (len, args) = transform_args(rest, 1);
             (

@@ -89,22 +89,15 @@ impl Parser {
             .collect::<Vec<_>>();
         for ((shape, fill_kind), stroke_kind) in self.image.shapes.iter_mut().zip(fill).zip(stroke)
         {
-            if shape.fill.kind == SvgPaintType::Undefined {
-                if let Some(kind) = fill_kind {
-                    shape.fill.kind = kind;
-                }
-                if shape.fill.kind == SvgPaintType::Undefined {
-                    shape.fill.kind = SvgPaintType::None;
-                }
-            }
-            if shape.stroke.kind == SvgPaintType::Undefined {
-                if let Some(kind) = stroke_kind {
-                    shape.stroke.kind = kind;
-                }
-                if shape.stroke.kind == SvgPaintType::Undefined {
-                    shape.stroke.kind = SvgPaintType::None;
-                }
-            }
+            shape.fill.kind = resolved_paint(shape.fill.kind, fill_kind);
+            shape.stroke.kind = resolved_paint(shape.stroke.kind, stroke_kind);
         }
     }
+}
+
+fn resolved_paint(current: SvgPaintType, resolved: Option<SvgPaintType>) -> SvgPaintType {
+    if current != SvgPaintType::Undefined {
+        return current;
+    }
+    resolved.unwrap_or(SvgPaintType::None)
 }

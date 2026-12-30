@@ -77,7 +77,7 @@ pub(super) fn path_cubic_to(
     } else {
         (args[0], args[1], args[2], args[3], args[4], args[5])
     };
-    builder.cubic_to(cx1, cy1, cx2, cy2, x2, y2);
+    builder.cubic_to([cx1, cy1], [cx2, cy2], [x2, y2]);
     *second = (cx2, cy2);
     *state = (x2, y2);
 }
@@ -96,7 +96,7 @@ pub(super) fn path_cubic_short(
         (args[0], args[1], args[2], args[3])
     };
     let (cx1, cy1) = (2.0 * x1 - second.0, 2.0 * y1 - second.1);
-    builder.cubic_to(cx1, cy1, cx2, cy2, x2, y2);
+    builder.cubic_to([cx1, cy1], [cx2, cy2], [x2, y2]);
     *second = (cx2, cy2);
     *state = (x2, y2);
 }
@@ -118,7 +118,7 @@ pub(super) fn path_quad_to(
     let cy1 = y1 + 2.0 / 3.0 * (cy - y1);
     let cx2 = x2 + 2.0 / 3.0 * (cx - x2);
     let cy2 = y2 + 2.0 / 3.0 * (cy - y2);
-    builder.cubic_to(cx1, cy1, cx2, cy2, x2, y2);
+    builder.cubic_to([cx1, cy1], [cx2, cy2], [x2, y2]);
     *second = (cx, cy);
     *state = (x2, y2);
 }
@@ -141,7 +141,7 @@ pub(super) fn path_quad_short(
     let cy1 = y1 + 2.0 / 3.0 * (cy - y1);
     let cx2 = x2 + 2.0 / 3.0 * (cx - x2);
     let cy2 = y2 + 2.0 / 3.0 * (cy - y2);
-    builder.cubic_to(cx1, cy1, cx2, cy2, x2, y2);
+    builder.cubic_to([cx1, cy1], [cx2, cy2], [x2, y2]);
     *second = (cx, cy);
     *state = (x2, y2);
 }
@@ -230,7 +230,7 @@ pub(super) fn path_arc_to(
         let (x, y) = t.point(cos * rx, sin * ry);
         let (tanx, tany) = t.vec(-sin * rx * kappa, cos * ry * kappa);
         if i > 0 {
-            builder.cubic_to(px + ptanx, py + ptany, x - tanx, y - tany, x, y);
+            builder.cubic_to([px + ptanx, py + ptany], [x - tanx, y - tany], [x, y]);
         }
         px = x;
         py = y;

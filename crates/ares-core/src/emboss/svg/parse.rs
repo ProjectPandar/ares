@@ -7,7 +7,7 @@ use super::style::{
     Attr, UnitsCtx, atof, parse_attr, parse_attribs, parse_coordinate, parse_number,
 };
 use super::xml::parse_xml;
-use super::{SvgImage, SvgPaintType, SvgShape};
+use super::{SvgImage, SvgPaintType, SvgPath, SvgShape};
 
 pub(super) const MAX_ATTR: usize = 128;
 
@@ -154,64 +154,27 @@ impl Parser {
             match name.as_str() {
                 "width" => self.image.width = parse_coordinate(ctx, value, 0.0, 0.0),
                 "height" => self.image.height = parse_coordinate(ctx, value, 0.0, 0.0),
-                "viewBox" => {
-                    let mut rest = value.as_str();
-                    let mut values = [0.0_f32; 4];
-                    let mut parsed = 0;
-                    while parsed < 4 {
-                        let (number, next) = parse_number(rest);
-                        if number.is_empty() {
-                            break;
-                        }
-                        values[parsed] = atof(number);
-                        parsed += 1;
-                        rest = next;
-                        while let Some(byte) = rest.as_bytes().first().copied() {
-                            if byte.is_ascii_whitespace() || byte == b'%' || byte == b',' {
-                                rest = &rest[1..];
-                            } else {
-                                break;
-                            }
-                        }
-                        if rest.is_empty() {
-                            break;
-                        }
-                    }
-                    if parsed == 4 {
-                        self.view_minx = values[0];
-                        self.view_miny = values[1];
-                        self.view_width = values[2];
-                        self.view_height = values[3];
-                    }
-                }
+                "viewBox" => self.set_view_box(value),
                 "preserveAspectRatio" => {
-                    if value.contains("none") {
-                        self.align_type = AlignType::None;
-                    } else {
-                        if value.contains("xMin") {
-                            self.align_x = 0;
-                        } else if value.contains("xMid") {
-                            self.align_x = 1;
-                        } else if value.contains("xMax") {
-                            self.align_x = 2;
-                        }
-                        if value.contains("yMin") {
-                            self.align_y = 0;
-                        } else if value.contains("yMid") {
-                            self.align_y = 1;
-                        } else if value.contains("yMax") {
-                            self.align_y = 2;
-                        }
-                        self.align_type = if value.contains("slice") {
-                            AlignType::Slice
-                        } else {
-                            AlignType::Meet
-                        };
-                    }
+                    apply_preserve_aspect_ratio(
+                        value,
+                        &mut self.align_x,
+                        &mut self.align_y,
+                        &mut self.align_type,
+                    );
                 }
                 _ => {}
             }
         }
+    }
+    fn set_view_box(&mut self, value: &str) {
+        let Some(values) = parse_view_box(value) else {
+            return;
+        };
+        self.view_minx = values[0];
+        self.view_miny = values[1];
+        self.view_width = values[2];
+        self.view_height = values[3];
     }
     fn image_bounds(&self) -> [f32; 4] {
         let Some(first) = self.image.shapes.first() else {
@@ -294,16 +257,7 @@ impl Parser {
                 (shape.bounds[3] + ty) * sy,
             ];
             for path in &mut shape.paths {
-                path.bounds = [
-                    (path.bounds[0] + tx) * sx,
-                    (path.bounds[1] + ty) * sy,
-                    (path.bounds[2] + tx) * sx,
-                    (path.bounds[3] + ty) * sy,
-                ];
-                for point in &mut path.pts {
-                    point[0] = (point[0] + tx) * sx;
-                    point[1] = (point[1] + ty) * sy;
-                }
+                scale_path(path, tx, ty, sx, sy);
             }
             shape.stroke_width *= average;
             shape.stroke_dash_offset *= average;
@@ -311,6 +265,71 @@ impl Parser {
                 *dash *= average;
             }
         }
+    }
+}
+
+fn parse_view_box(value: &str) -> Option<[f32; 4]> {
+    let mut rest = value;
+    let mut values = [0.0_f32; 4];
+    for value in &mut values {
+        let (number, next) = parse_number(rest);
+        if number.is_empty() {
+            return None;
+        }
+        *value = atof(number);
+        rest = next;
+        while let Some(byte) = rest.as_bytes().first().copied() {
+            if byte.is_ascii_whitespace() || byte == b'%' || byte == b',' {
+                rest = &rest[1..];
+            } else {
+                break;
+            }
+        }
+    }
+    Some(values)
+}
+
+fn apply_preserve_aspect_ratio(
+    value: &str,
+    align_x: &mut u8,
+    align_y: &mut u8,
+    align_type: &mut AlignType,
+) {
+    if value.contains("none") {
+        *align_type = AlignType::None;
+        return;
+    }
+    if value.contains("xMin") {
+        *align_x = 0;
+    } else if value.contains("xMid") {
+        *align_x = 1;
+    } else if value.contains("xMax") {
+        *align_x = 2;
+    }
+    if value.contains("yMin") {
+        *align_y = 0;
+    } else if value.contains("yMid") {
+        *align_y = 1;
+    } else if value.contains("yMax") {
+        *align_y = 2;
+    }
+    *align_type = if value.contains("slice") {
+        AlignType::Slice
+    } else {
+        AlignType::Meet
+    };
+}
+
+fn scale_path(path: &mut SvgPath, tx: f32, ty: f32, sx: f32, sy: f32) {
+    path.bounds = [
+        (path.bounds[0] + tx) * sx,
+        (path.bounds[1] + ty) * sy,
+        (path.bounds[2] + tx) * sx,
+        (path.bounds[3] + ty) * sy,
+    ];
+    for point in &mut path.pts {
+        point[0] = (point[0] + tx) * sx;
+        point[1] = (point[1] + ty) * sy;
     }
 }
 

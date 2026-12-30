@@ -1,6 +1,7 @@
 //! `NSVGUtils.cpp` linearization, fill/stroke healing and `GLGizmoSVG.cpp` warnings.
 
 use super::super::heal;
+use super::path::append_dash;
 use super::style::{SvgFillRule, SvgLineCap, SvgLineJoin, SvgPaintType};
 use super::{SvgImage, SvgLineParams, SvgPath, SvgShape};
 use crate::emboss::{EmbossError, TextGlyphShape};
@@ -36,15 +37,8 @@ fn need_flattening(tess_tol: f32, p1: [f32; 2], p2: [f32; 2], p3: [f32; 2], p4: 
     d23 * d23 >= tess_tol * (pd[0] * pd[0] + pd[1] * pd[1])
 }
 
-fn flatten_cubic_bez(
-    points: &mut Vec<Point>,
-    tess_tol: f32,
-    p1: [f32; 2],
-    p2: [f32; 2],
-    p3: [f32; 2],
-    p4: [f32; 2],
-    level: i32,
-) {
+fn flatten_cubic_bez(points: &mut Vec<Point>, tess_tol: f32, curve: [[f32; 2]; 4], level: i32) {
+    let [p1, p2, p3, p4] = curve;
     if !need_flattening(tess_tol, p1, p2, p3, p4) {
         points.push(Point::new(p4[0].round() as i64, p4[1].round() as i64));
         return;
@@ -59,8 +53,8 @@ fn flatten_cubic_bez(
     let p123 = [(p12[0] + p23[0]) * 0.5, (p12[1] + p23[1]) * 0.5];
     let p234 = [(p23[0] + p34[0]) * 0.5, (p23[1] + p34[1]) * 0.5];
     let p1234 = [(p123[0] + p234[0]) * 0.5, (p123[1] + p234[1]) * 0.5];
-    flatten_cubic_bez(points, tess_tol, p1, p12, p123, p1234, level);
-    flatten_cubic_bez(points, tess_tol, p1234, p234, p34, p4, level);
+    flatten_cubic_bez(points, tess_tol, [p1, p12, p123, p1234], level);
+    flatten_cubic_bez(points, tess_tol, [p1234, p234, p34, p4], level);
 }
 
 struct LinesPath {
@@ -115,33 +109,28 @@ fn linearize_path(paths: &[SvgPath], param: &SvgLineParams) -> LinesPath {
         let mut index = 0;
         while index < path_size {
             let p = &path.pts[index..];
-            if p.len() >= 4 {
-                let p0 = [
-                    p[0][0], p[0][1], p[1][0], p[1][1], p[2][0], p[2][1], p[3][0], p[3][1],
-                ];
-                if is_line(&p0, 1e-4) {
-                    points.push(Point::new(
-                        to_coor(p[3][0], param.scale),
-                        to_coor(p[3][1], param.scale),
-                    ));
-                    index += 3;
-                    continue;
-                }
-                let scale = param.scale as f32;
-                let p1 = [p[0][0] * scale, p[0][1] * scale];
-                let p2 = [p[1][0] * scale, p[1][1] * scale];
-                let p3 = [p[2][0] * scale, p[2][1] * scale];
-                let p4 = [p[3][0] * scale, p[3][1] * scale];
-                flatten_cubic_bez(
-                    &mut points,
-                    param.tesselation_tolerance as f32,
-                    p1,
-                    p2,
-                    p3,
-                    p4,
-                    param.max_level,
-                );
+            let p0 = [
+                p[0][0], p[0][1], p[1][0], p[1][1], p[2][0], p[2][1], p[3][0], p[3][1],
+            ];
+            if is_line(&p0, 1e-4) {
+                points.push(Point::new(
+                    to_coor(p[3][0], param.scale),
+                    to_coor(p[3][1], param.scale),
+                ));
+                index += 3;
+                continue;
             }
+            let scale = param.scale as f32;
+            let p1 = [p[0][0] * scale, p[0][1] * scale];
+            let p2 = [p[1][0] * scale, p[1][1] * scale];
+            let p3 = [p[2][0] * scale, p[2][1] * scale];
+            let p4 = [p[3][0] * scale, p[3][1] * scale];
+            flatten_cubic_bez(
+                &mut points,
+                param.tesselation_tolerance as f32,
+                [p1, p2, p3, p4],
+                param.max_level,
+            );
             index += 3;
         }
         if points.is_empty() {
@@ -266,13 +255,7 @@ fn to_dashes(polyline: &Polyline, param: &DashesParam) -> Vec<Polyline> {
                 prev_point.y() + move_point.y(),
             );
             if is_line {
-                if dash.is_empty() {
-                    dashes.push(Polyline::new(vec![prev_point, intermediate]));
-                } else {
-                    dash.push(prev_point);
-                    dash.push(intermediate);
-                    dashes.push(Polyline::new(std::mem::take(&mut dash)));
-                }
+                append_dash(&mut dashes, &mut dash, prev_point, intermediate);
             }
             diff = Point::new(diff.x() - move_point.x(), diff.y() - move_point.y());
             line_segment_length -= dash_length;
