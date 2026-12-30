@@ -4,6 +4,9 @@ import init, {
   PlaterClipboard,
   type PlaterSession,
   type PresetCatalog,
+  bedShapeCreate,
+  bedShapeLoadStl,
+  bedShapeRequest,
   cadTriangleCount,
   decodeConfigValuesJson,
   encodeConfigValuesJson,
@@ -83,6 +86,12 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [filamentTypeDisplay(request.config, request.slot), []];
     case "orcaSlicerVersion":
       return [orcaSlicerVersion(), []];
+    case "bedShapeCreate":
+      return [JSON.parse(bedShapeCreate(request.points, request.texture, request.model)), []];
+    case "bedShapeRequest":
+      return [JSON.parse(bedShapeRequest(request.state, request.request)), []];
+    case "bedShapeLoadStl":
+      return [JSON.parse(bedShapeLoadStl(request.state, request.filename, request.input)), []];
     case "cadTriangleCount":
       return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
     case "loadScene":

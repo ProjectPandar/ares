@@ -4,7 +4,7 @@ use crate::{Point2d, slicer_context::Mt19937};
 
 use super::{Circle, SCENE_EPSILON};
 
-pub(super) fn fit_circle(points: &[Point2d]) -> Option<Circle> {
+pub(crate) fn fit_circle(points: &[Point2d]) -> Option<Circle> {
     if points.len() <= 3 {
         return None;
     }

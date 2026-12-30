@@ -21,6 +21,7 @@ import type {
 } from "./types.js";
 import { profilePayload, stlBatchPayload, WorkerClient } from "./workerClient.js";
 import { ConfigMethods } from "./configMethods.js";
+import type { BedShapeOperation, BedShapeResponse, BedShapeState } from "./bedShape.js";
 
 export * from "./publicExports.js";
 
@@ -51,6 +52,25 @@ export class AresSlicer extends ConfigMethods {
   /** The OrcaSlicer release whose behaviour the engine ports, such as `"2.5.0"`. */
   orcaSlicerVersion(): Promise<string> {
     return this.#client.call({ kind: "orcaSlicerVersion" });
+  }
+
+  /** Opens the Bed Shape dialog state for a printable area (`BedShapeDialog.cpp`). */
+  bedShapeCreate(points: readonly (readonly [number, number])[], texture = "", model = ""): Promise<BedShapeState> {
+    return this.#client.call({ kind: "bedShapeCreate", points: JSON.stringify(points), texture, model });
+  }
+
+  /** Applies one Bed Shape dialog operation; returns its message and OK values. */
+  bedShapeRequest(state: BedShapeState, operation: BedShapeOperation): Promise<BedShapeResponse> {
+    return this.#client.call({
+      kind: "bedShapeRequest",
+      state: JSON.stringify(state),
+      request: JSON.stringify(operation),
+    });
+  }
+
+  /** Loads a custom bed contour from STL bytes (`BedShapePanel::load_stl`). */
+  bedShapeLoadStl(state: BedShapeState, filename: string, input: Uint8Array): Promise<BedShapeResponse> {
+    return this.#client.call({ kind: "bedShapeLoadStl", state: JSON.stringify(state), filename, input: input.slice() });
   }
 
   /** Preview facet count for a STEP CAD file (`Step::get_triangle_num`). */

@@ -1,4 +1,5 @@
 mod actual_speed_profile;
+mod bed_shape;
 mod color_print;
 mod colors;
 mod custom_gcode_overview;
@@ -21,6 +22,10 @@ mod scene;
 mod status;
 mod warnings;
 
+pub use bed_shape::{
+    bed_shape_create, bed_shape_create_json, bed_shape_load_stl, bed_shape_load_stl_json,
+    bed_shape_request, bed_shape_request_json,
+};
 pub use colors::{option_colors, role_colors, view_types};
 pub use direct_project::{
     slice_project_plate_processed_with_catalog, slice_project_plate_processed_with_catalog_bytes,

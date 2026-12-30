@@ -4,23 +4,6 @@ use crate::{Point3d, Transform3d, geometry::ConvexHull3d};
 
 use super::{BedShape, ObjectState, PrintVolume, SCENE_EPSILON};
 
-/// `BuildVolume.cpp:30-32`: printable-area xy extents.
-pub(super) fn extents(area: &[crate::Point2d]) -> ([f64; 2], [f64; 2]) {
-    let Some(first) = area.first() else {
-        // `BoundingBoxBase()` defaults to a zero-origin point box.
-        return ([0.0; 2], [0.0; 2]);
-    };
-    let mut min = [first.x, first.y];
-    let mut max = [first.x, first.y];
-    for point in &area[1..] {
-        min[0] = min[0].min(point.x);
-        min[1] = min[1].min(point.y);
-        max[0] = max[0].max(point.x);
-        max[1] = max[1].max(point.y);
-    }
-    (min, max)
-}
-
 /// `Model.cpp:3996-3997`: inclusive overlap between the `SceneEpsilon`-inflated
 /// bed bounds and the transformed volume's xy bounding box.
 pub(super) fn overlaps_inflated_bounds(
