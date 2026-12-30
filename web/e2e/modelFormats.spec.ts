@@ -272,7 +272,7 @@ test("a named model file imports as geometry into an existing project and keeps 
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await expect(page.getByTestId("object-count")).toHaveText("4");
   await expect(page.getByTestId("object-list")).toContainText("onto-project.obj");
-  await expect(page.locator(".titlebar-title")).toHaveText("default-prisms.3mf - Ares");
+  await expect(page.locator(".titlebar-title")).toHaveText("*default-prisms.3mf - Ares");
 });
 
 test("saved project and exported G-code names drop the new endings", async ({ page }, info) => {
