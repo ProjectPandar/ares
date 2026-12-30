@@ -98,6 +98,33 @@ pub(crate) fn load_project_for_profiles(
     Ok((loaded.project, loaded.preparation))
 }
 
+/// Raw project settings for the open-time preset warning (`Plater.cpp:9590-9622`):
+/// `None` when the archive has no project config or is a published 3MF.
+pub(crate) fn preset_warning_settings(
+    input: &[u8],
+) -> Result<Option<ProjectSettingsRaw>, SliceError> {
+    let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
+    let identity = super::model_identity::ModelIdentity::read(&mut archive)?;
+    if identity
+        .metadata()
+        .rev()
+        .find(|entry| entry.name == "orca_published")
+        .is_some_and(|entry| entry.value == "1")
+    {
+        return Ok(None);
+    }
+    let Some((mut raw, _)) = settings::read_project_settings(&mut archive)? else {
+        return Ok(None);
+    };
+    if raw.as_map().is_empty() {
+        return Ok(None);
+    }
+    if is_bbl_family_archive(input)? {
+        initialize_bbl_family_defaults(&mut raw);
+    }
+    Ok(Some(raw))
+}
+
 fn load_project_raw(
     input: &[u8],
     overrides: &crate::ConfigOverrides,

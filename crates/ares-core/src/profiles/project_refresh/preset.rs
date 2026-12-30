@@ -18,7 +18,7 @@ pub(crate) use system_names::SystemNames;
 pub(super) use system_names::printable_size;
 
 pub(crate) use code_keys::connection;
-pub(super) use code_keys::{bookkeeping, is_gcode_key};
+pub(crate) use code_keys::{bookkeeping, is_gcode_key};
 pub(in crate::profiles) use columns::strings;
 pub(in crate::profiles) use resolved::{resolved_preset_config, system_config};
 
