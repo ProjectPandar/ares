@@ -1,7 +1,7 @@
 use ares_core::ConfigOverrides;
 
-use std::path::Path;
 use std::sync::Arc;
+use std::{io, path::Path};
 
 use crate::{CliFailure, SliceArgs, args::DirectSliceArgs};
 
@@ -84,6 +84,18 @@ pub(crate) fn run_direct_with_report(
         crate::direct_stl::repetitions::admit(args, &report)?;
     }
     if let Err(failure) = args.saved_transform.validate_scale(&report) {
+        if let Some(project) = admission.project() {
+            let source = project
+                .upward_source()
+                .map_err(|error| io::Error::other(error.to_string()))?;
+            let resources = crate::installed_resources::resolve(None)?;
+            args.diagnostics.project_vendors(
+                source,
+                (&[], &[], None),
+                (None, None, false),
+                Some(&resources),
+            );
+        }
         if args.uptodate && args.load_settings.is_none() {
             args.diagnostics.variant_misses(None, (&[], None));
         }
