@@ -21,6 +21,8 @@ struct Layout<'a> {
     spiral_vase_notices: Vec<NoticeJson>,
     #[serde(rename = "wipeTowerNotices", skip_serializing_if = "Vec::is_empty")]
     tower_notices: Vec<TowerNoticeJson>,
+    #[serde(rename = "plateInfoNotices", skip_serializing_if = "Vec::is_empty")]
+    plate_info_notices: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -153,6 +155,7 @@ impl PlaterSession {
                 }
             })
             .collect();
+        let plate_info_notices = self.session.take_plate_info_notices();
         let plate_rule_values = self.session.plate_rule_values().map_err(super::js_error)?;
         let project = self.session.project();
         let layout = Layout {
@@ -198,6 +201,7 @@ impl PlaterSession {
             plate_rule_values,
             spiral_vase_notices,
             tower_notices,
+            plate_info_notices,
         };
         Ok(serde_json::to_string(&layout).expect("plater layout serializes"))
     }

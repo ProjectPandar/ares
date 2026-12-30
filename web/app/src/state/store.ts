@@ -236,6 +236,10 @@ export interface AppState {
   invalidValues?: string;
   /** Window STL export notifications (`Plater::export_stl`). */
   exportNotices?: string[];
+  /** Arrange/orient warnings from the last job (`BBLPlateInfo`). */
+  plateInfoNotice?: string;
+  /** G-code export finished notice (`NotificationManager::push_exporting_finished_notification`). */
+  exportFinishedNotice?: string;
   /** The mixed-colour sublayer warning shown by layers_editing (GUI_ObjectList.cpp:3461-3478). */
   mixedSublayerWarning: boolean;
   /** Latest live `Print::validate` result (`Plater.cpp:11525-11560`). */

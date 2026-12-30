@@ -205,6 +205,8 @@ export interface PlaterLayout {
   spiralVaseNotices?: SpiralVaseNotice[];
   /** Prime-tower relocation notices (`GLCanvas3D.cpp:3647-3661`), taken once per move. */
   wipeTowerNotices?: WipeTowerNotice[];
+  /** Arrange/orient warnings (`BBLPlateInfo`), taken once per job. */
+  plateInfoNotices?: string[];
   filamentSettings?: OptionMap;
   /** The current plate's `plate_keys` values as config tokens (`Tab.cpp:148, 3853-3856`). */
   plateRuleValues?: Record<string, string>;

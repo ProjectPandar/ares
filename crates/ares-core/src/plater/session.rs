@@ -74,6 +74,8 @@ pub struct PlaterSession {
     pub(super) spiral_vase_notices: Vec<super::SpiralVaseNotice>,
     /// Prime-tower relocation notices waiting for the next layout snapshot.
     pub(super) tower_move_notices: Vec<TowerMoveNotice>,
+    /// Arrange/orient warnings waiting for the next layout snapshot (`BBLPlateInfo`).
+    pub(super) plate_info_notices: Vec<String>,
     /// Components computed by the split-to-objects prompt query, reused by the
     /// split that follows when the source object is unchanged.
     pub(super) split_preview: Option<SplitPreview>,
@@ -275,6 +277,7 @@ impl PlaterSession {
             global_process_overrides: crate::ConfigOverrides::default(),
             spiral_vase_notices: Vec::new(),
             tower_move_notices: Vec::new(),
+            plate_info_notices: Vec::new(),
             split_preview: None,
             brim_ears: None,
             brim_ears_prefs: crate::brim_ears::BrimEarsPrefs::default(),
@@ -296,6 +299,11 @@ impl PlaterSession {
         self.project
             .settings()
             .loaded_config_errors(&self.project.documents().project_settings_raw, true)
+    }
+
+    /// Arrange/orient warnings (`BBLPlateInfo`), taken once by the next layout snapshot.
+    pub fn take_plate_info_notices(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.plate_info_notices)
     }
 
     pub fn instance_transform(

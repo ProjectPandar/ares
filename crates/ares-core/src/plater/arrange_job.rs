@@ -147,6 +147,14 @@ struct ArrangeRun<'a> {
 impl PlaterSession {
     /// Arranges the `scope` instances (`ArrangeJob::prepare`, `process` and `finalize`,
     /// `ArrangeJob.cpp:632-965`).
+    fn locked_plate_arrange(&mut self, origin: ArrangeOrigin) -> Result<(), SliceError> {
+        if matches!(origin, ArrangeOrigin::Gui) {
+            self.plate_info_notices.push(LOCKED_PLATE.to_owned());
+            return Ok(());
+        }
+        Err(SliceError::InvalidInput(LOCKED_PLATE.to_owned()))
+    }
+
     pub fn arrange(
         &mut self,
         scope: ArrangeScope,
@@ -172,17 +180,19 @@ impl PlaterSession {
             origin,
             prepared_full,
         } = run;
+        if matches!(origin, ArrangeOrigin::Gui) {
+            self.plate_info_notices.clear();
+        }
         let current = match scope {
             ArrangeScope::All => None,
             ArrangeScope::CurrentPlate(plate) if plate < self.plates.plates.len() => {
                 // The plate's arrange icon selects its plate first.
                 self.current_plate = plate;
                 // `prepare_partplate` (`ArrangeJob.cpp:540-552`): an empty plate arranges
-                // nothing, a locked one warns and arranges nothing. The warning notification is
-                // returned as the error.
+                // nothing, a locked one warns and arranges nothing.
                 let target = &self.plates.plates[plate];
                 if !target.instances.is_empty() && target.locked {
-                    return Err(SliceError::InvalidInput(LOCKED_PLATE.to_owned()));
+                    return self.locked_plate_arrange(origin);
                 }
                 Some(plate)
             }
@@ -233,6 +243,24 @@ impl PlaterSession {
                 Vec::new(),
             ),
         };
+        if matches!(origin, ArrangeOrigin::Gui) && current.is_none() && prepared.selected.is_empty()
+        {
+            let text = if prepared.locked.is_empty() {
+                "No arrangeable objects are selected."
+            } else {
+                "All the selected objects are on a locked plate.\nCannot auto-arrange these objects."
+            };
+            self.plate_info_notices.push(text.to_owned());
+        }
+        if matches!(origin, ArrangeOrigin::Gui) {
+            let zero_size: Vec<String> = prepared
+                .selected
+                .iter()
+                .filter(|(_, ap)| ap.poly.area() < 0.001)
+                .map(|(_, ap)| format!("Object {} has zero size and can't be arranged.", ap.name))
+                .collect();
+            self.plate_info_notices.extend(zero_size);
+        }
         // Arrange.cpp skips empty contours. Keep their seeded placements for writeback.
         let (selected, empty): (Vec<_>, Vec<_>) = prepared
             .selected

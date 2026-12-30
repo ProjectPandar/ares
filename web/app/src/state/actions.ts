@@ -128,6 +128,8 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     loadError: undefined,
     loadWarning: undefined,
     invalidValues: undefined,
+    plateInfoNotice: undefined,
+    exportFinishedNotice: undefined,
     saveError: undefined,
     exportError: undefined,
   });
@@ -200,6 +202,8 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       slice: { status: "idle" },
       loadWarning: undefined,
       invalidValues,
+      plateInfoNotice: undefined,
+      exportFinishedNotice: undefined,
       wipeTowerNotices: [],
       fixModelNotices: [],
       objectInfoLoad: scene?.objects[0]?.id ?? null,
@@ -285,6 +289,8 @@ export async function newProject() {
     exportError: undefined,
     loadWarning: undefined,
     invalidValues: undefined,
+    plateInfoNotice: undefined,
+    exportFinishedNotice: undefined,
     fixModelNotices: [],
     objectInfoLoad: null,
   });
@@ -372,6 +378,7 @@ async function slicePlates(indices: number[]) {
         slice: { status: "slicing", startedAt },
         arrangeError: undefined,
         plateTicksError: undefined,
+        exportFinishedNotice: undefined,
         plateErrors: rest,
       };
     });

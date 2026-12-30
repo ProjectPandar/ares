@@ -7,6 +7,7 @@ import { useApp } from "../state/store";
 import { jumpToWarning, warningLinkText } from "../state/warningLinks";
 import { type NotificationInput, type NotificationLevel, notifications } from "./center";
 import { useColumnNotices } from "./column";
+import { useN5Notices } from "./n5";
 
 type SliceNotice = {
   key: string;
@@ -273,4 +274,5 @@ export function useNotificationSources() {
   useTowerNotices();
   useSliceNotices();
   useColumnNotices();
+  useN5Notices();
 }

@@ -51,6 +51,8 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
     loadError: undefined,
     loadWarning: undefined,
     invalidValues: undefined,
+    plateInfoNotice: undefined,
+    exportFinishedNotice: undefined,
     saveError: undefined,
   });
   let handleId: number | null = null;
@@ -134,6 +136,8 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
       slice: { status: "idle" },
       loadWarning,
       invalidValues,
+      plateInfoNotice: undefined,
+      exportFinishedNotice: undefined,
       wipeTowerNotices: [],
     });
     if (plater && nextSelection) {
