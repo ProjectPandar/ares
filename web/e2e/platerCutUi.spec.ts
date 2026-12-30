@@ -374,3 +374,43 @@ test("Two quick Z drags make two undo rows", async ({ page }) => {
   await expect.poll(async () => (await plane()).center[2]).toBeCloseTo(start, 5);
   expect(once).not.toBeCloseTo(start, 5);
 });
+
+test("Right click a cut part flips its side; Reset and a moved plane clear the selection", async ({ page }) => {
+  test.setTimeout(180_000);
+  const name = "split-disconnected.3mf";
+  const bytes = new Uint8Array(readFileSync(`${PLANAR}${name}`));
+  await openApp(page);
+  await importAppFixture(page, name, bytes);
+  const row = objectRow(page);
+  await row.click();
+  await expect(row).toHaveAttribute("aria-selected", "true");
+  await openCut(page);
+  const panel = cutPanel(page);
+  const plane = async () => {
+    const raw = await page.locator("[data-cut-plane]").first().getAttribute("data-cut-plane");
+    return raw ? JSON.parse(raw) : null;
+  };
+  const grabbers = async () => {
+    const raw = await page.locator("[data-cut-grabbers]").first().getAttribute("data-cut-grabbers");
+    return raw ? JSON.parse(raw) : null;
+  };
+  await expect.poll(async () => (await plane())?.parts).toBeNull();
+  const box = (await page.getByTestId("viewport").first().boundingBox())!;
+  const at = ([x, y]: [number, number]) => [box.x + x, box.y + y] as const;
+  const center = (await grabbers())!.center as [number, number];
+  await page.mouse.click(...at(center), { button: "right" });
+  await expect.poll(async () => (await plane())?.parts).not.toBeNull();
+  const first = (await plane())!.parts as boolean[];
+  await page.mouse.click(...at(center), { button: "right" });
+  await expect.poll(async () => (await plane())?.parts).not.toEqual(first);
+  await panel.getByRole("button", { name: "Reset cutting plane", exact: true }).click();
+  await expect.poll(async () => (await plane())?.parts).toBeNull();
+  await page.mouse.click(...at(center), { button: "right" });
+  await expect.poll(async () => (await plane())?.parts).not.toBeNull();
+  const initialZ = (await plane())!.center[2];
+  await panel.getByLabel("Cut position", { exact: true }).fill(String(initialZ + 1));
+  await expect.poll(async () => (await plane())?.center[2]).toBe(initialZ + 1);
+  await expect.poll(async () => (await plane())?.parts).toBeNull();
+  await page.mouse.click(box.x + 4, box.y + 4, { button: "right" });
+  await expect.poll(async () => (await plane())?.parts).toBeNull();
+});
