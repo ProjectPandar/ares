@@ -37,6 +37,7 @@ pub struct ThreeMfImportInfo {
     pub deferred_strategy_mask: u32,
     pub effective_strategy: ThreeMfImportDecision,
     pub message: Option<&'static str>,
+    pub config_substitutions: Vec<crate::ConfigSubstitution>,
 }
 
 #[derive(Debug)]
@@ -44,6 +45,7 @@ pub struct ThreeMfImport {
     pub model: Project,
     pub info: ThreeMfImportInfo,
     pub(crate) auxiliary: Vec<(String, Vec<u8>)>,
+    pub published: Option<crate::project::load::PublishedConfig>,
 }
 
 /// Import a 3MF archive using Native request bits and project or current presets.
@@ -182,6 +184,7 @@ impl ArchiveIdentity {
                 ThreeMfImportDecision::Geometry
             },
             message,
+            config_substitutions: Vec::new(),
         }
     }
 }

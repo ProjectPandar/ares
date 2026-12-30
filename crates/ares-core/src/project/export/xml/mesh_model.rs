@@ -6,12 +6,16 @@ use super::{DECL, MODEL_OPEN, f32_number};
 pub(in crate::project::export) fn mesh_model(
     object: &ObjectEntry<'_>,
     metadata: &[(String, String)],
+    minimal_published: bool,
 ) -> String {
     // bbs_3mf.cpp:7234-7306 (sub-model files): the version marker plus the
     // MakerLab and metadata pairs merge into the same sorted map; standard
     // tags are seeded only for the main model file.
-    let mut entries: Vec<(String, String, bool)> =
-        vec![("BambuStudio:3mfVersion".to_owned(), "1".to_owned(), false)];
+    let mut entries: Vec<(String, String, bool)> = if minimal_published {
+        Vec::new()
+    } else {
+        vec![("BambuStudio:3mfVersion".to_owned(), "1".to_owned(), false)]
+    };
     for (name, value) in metadata {
         let value = quick_xml::escape::escape(value).into_owned();
         match entries.iter().position(|(key, _, _)| key == name) {

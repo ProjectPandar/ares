@@ -37,7 +37,7 @@ async fn import_three_mf_inner(
     .await
     .map_err(js_error)?;
     let session =
-        ares_core::PlaterSession::from_import_with_presets(imported, &filename, catalog_json)
+        ares_core::PlaterSession::from_import_with_presets(imported, &filename, catalog_json, &[])
             .map_err(js_error)?;
     Ok(PlaterSession { session, filename })
 }

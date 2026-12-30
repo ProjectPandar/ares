@@ -1,29 +1,23 @@
 //! Headless 3MF export for `--assemble` and `--load-assemble-list`
 //! (`OrcaSlicer.cpp:4911-4936,5375-5627,6389,7340-7405`, `bbs_3mf.cpp:6418,8585-8601`).
-
 use std::{collections::BTreeMap, path::Path};
-
 mod package;
-use package::{
-    arrange_project, build_objects, collect_plate_records, load_cli_models,
-    saved_plates_for_unsliced, target_plates, unsliced_settings,
+use super::{
+    EffectivePlate, MeshResources, ProjectExportMode, Sliced, invalid, project_settings,
+    saved_assets::{ImageChanges, PlateImages},
+    sliced, write_package, write_project_settings_raw,
 };
-
 use crate::{
     CliArrangeMode, GenerationMetadata, Project, SliceError, SliceOptions, SlicedPlate,
     SlicerContext,
     project_slice::{ArchiveSource, ProjectInput, ProjectSource, SavedArchiveConfig},
 };
-
-use super::{
-    EffectivePlate, MeshResources, Sliced, invalid, project_settings,
-    saved_assets::{ImageChanges, PlateImages},
-    sliced, write_package, write_project_settings_raw,
+use package::{
+    arrange_project, build_objects, collect_plate_records, load_cli_models,
+    saved_plates_for_unsliced, target_plates, unsliced_settings,
 };
-
 mod request;
 pub use request::{AssembleArchiveAssets, AssembleExportRequest, CliAssembleExportRequest};
-
 /// Loads, validates (refusing UB3), assembles, arranges, optionally slices, and
 /// packages a CLI `--assemble --export-3mf` run into 3MF bytes.
 pub fn export_cli_assemble_3mf(
@@ -47,7 +41,6 @@ pub fn export_cli_assemble_3mf(
     let disable = matches!(req.arrange, CliArrangeMode::Disable);
     let auto = matches!(req.arrange, CliArrangeMode::Auto);
     let will_arrange = !disable && (!(saved_first && single_input) || !auto);
-
     // UB3 (bbs_3mf.cpp:8585-8601): `--assemble` collapses `m_models[0]` to one
     // object without shrinking `partplate_list`; exporting without arrange on a
     // multi-object or multi-plate saved BBL 3MF dereferences `objects_data.end()`
@@ -70,7 +63,6 @@ pub fn export_cli_assemble_3mf(
                 .to_owned(),
         ));
     }
-
     let saved_bed = saved_first
         .then(|| merged.capture_cli_refresh_bed(&merged.documents().project_settings_raw))
         .flatten();
@@ -216,7 +208,6 @@ pub fn export_cli_assemble_3mf(
         on_plate,
     )
 }
-
 /// Packages an assembled or assemble-list `Project` into an unsliced or sliced 3MF.
 pub fn export_assembled_project_3mf(
     project: &Project,
@@ -257,7 +248,7 @@ pub fn export_assembled_project_3mf(
                 Vec::new(),
                 None,
             ),
-            (None, request.min_save, true),
+            (None, request.min_save, true, ProjectExportMode::Project),
         );
     };
     let plate_count = plate_records.len().max(1);
@@ -402,6 +393,6 @@ pub fn export_assembled_project_3mf(
             Vec::new(),
             None,
         ),
-        (None, request.min_save, true),
+        (None, request.min_save, true, ProjectExportMode::Project),
     )
 }

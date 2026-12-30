@@ -17,6 +17,7 @@ pub(super) fn write(
     loaded: &BTreeMap<String, String>,
     metadata: &[(String, String)],
     cover_targets: &[Option<String>; 2],
+    minimal_published: bool,
 ) {
     let loaded_value = |name: &str| loaded.get(name).map_or("", String::as_str);
     let mut items: BTreeMap<&str, Cow<'_, str>> = loaded
@@ -56,15 +57,26 @@ pub(super) fn write(
     for (name, value) in metadata {
         items.insert(name.as_str(), Cow::Owned(escape(value).into_owned()));
     }
-    items.insert(
-        "Application",
-        Cow::Owned(format!("BambuStudio-{BAMBU_VERSION}")),
-    );
-    items.insert("BambuStudio:3mfVersion", Cow::Borrowed("1"));
+    if minimal_published {
+        for name in [
+            "Application",
+            "OrcaSlicer",
+            "BambuStudio:3mfVersion",
+            "bamboo_slicer:Version3mf",
+        ] {
+            items.remove(name);
+        }
+    } else {
+        items.insert(
+            "Application",
+            Cow::Owned(format!("BambuStudio-{BAMBU_VERSION}")),
+        );
+        items.insert("BambuStudio:3mfVersion", Cow::Borrowed("1"));
+    }
     for (name, value) in items {
         let value = escape(value.as_ref());
         writeln!(out, " <metadata name=\"{name}\">{value}</metadata>").unwrap();
-        if name == "Application" {
+        if name == "Application" && !minimal_published {
             writeln!(
                 out,
                 " <metadata name=\"OrcaSlicer\">{ORCA_VERSION}</metadata>"
