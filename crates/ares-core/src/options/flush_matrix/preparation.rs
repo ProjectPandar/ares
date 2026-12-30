@@ -230,6 +230,7 @@ pub(crate) fn rebuild_matrix(
             palette_count: colors.len(),
         });
     }
+    // OrcaSlicer.cpp:3987 reads m_print_config raw column 0.
     let minima = minimum_volumes(settings, raw, 0);
     if context.sparse_filament_slots && datasets.is_some() && minima.len() < colors.len() {
         return Err(SliceError::InvalidInput(

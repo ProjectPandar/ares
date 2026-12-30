@@ -125,6 +125,57 @@ impl Project {
         }
     }
 
+    /// `Tab.cpp:2604-2609` + `Plater.cpp:7004-7134`: recalculates the switched nozzle's block in
+    /// the session's project values, keeping the other nozzle's block.
+    pub(crate) fn recalculate_nozzle_flush(
+        &mut self,
+        nozzle: usize,
+        volume_types: &[crate::NozzleVolumeType],
+    ) -> Option<Vec<f64>> {
+        let nozzles = self.settings.project.print.nozzle_diameter.0.len();
+        if nozzle >= nozzles {
+            return None;
+        }
+        let slots = self.settings.filament.gcode.filament_colour.0.len();
+        if slots == 0 {
+            return None;
+        }
+        let types = crate::options::nozzle_types::per_nozzle(
+            volume_types,
+            crate::NozzleVolumeType::Standard,
+            nozzles,
+        );
+        self.settings.project.gcode.nozzle_volume_type = crate::NozzleVolumeTypes(types);
+        let raw = self.documents.project_settings_raw.clone();
+        let mixed: Vec<bool> = self
+            .filament_slots()
+            .iter()
+            .map(|slot| slot.is_mixed)
+            .collect();
+        crate::options::flush_matrix::initialize_nozzle(&mut self.settings, &raw, nozzle, &mixed);
+        let matrix = self.settings.project.print.flush_volumes_matrix.0.clone();
+        let mut raw = raw;
+        self.store_flush_matrix(&mut raw);
+        self.documents.project_settings_raw = raw;
+        Some(matrix)
+    }
+
+    /// Replays a flow recalculation on a project loaded from the session source.
+    pub(crate) fn apply_flush_matrix(&mut self, matrix: Vec<f64>) -> Result<(), SliceError> {
+        let slots = self.settings.filament.gcode.filament_colour.0.len();
+        let nozzles = self.settings.project.print.nozzle_diameter.0.len();
+        if matrix.len() != slots * slots * nozzles {
+            return Err(SliceError::InvalidInput(
+                "The flushing volumes matrix does not match the filament slots".into(),
+            ));
+        }
+        let mut raw = self.documents.project_settings_raw.clone();
+        self.settings.project.print.flush_volumes_matrix = crate::options::FlatMatrix(matrix);
+        self.store_flush_matrix(&mut raw);
+        self.documents.project_settings_raw = raw;
+        Ok(())
+    }
+
     /// `open_flushing_dialog` (`WipeTowerDialog.cpp:273-290`) after `storeData` (`:568-593`):
     /// clamps each nozzle's volumes to [0, max / multiplier] and writes the matrices, each expanded
     /// over the stored segment with the mixed slots' cells kept (`ExpandToFullMatrix`, `:693-705`),

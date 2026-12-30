@@ -7,7 +7,7 @@ mod lookup;
 mod preparation;
 mod table;
 
-pub(crate) use calculation::initialize_slot;
+pub(crate) use calculation::{initialize_nozzle, initialize_slot};
 pub(crate) use context::PreparationContext;
 pub(crate) use lookup::FlushTable;
 pub(crate) use preparation::{
