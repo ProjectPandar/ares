@@ -13,30 +13,17 @@ use super::super::{
     },
 };
 use super::invalid;
-use super::{Catalog, ComposedSelection};
+use super::{Catalog, ComposedSelection, resolved_fields};
 use crate::{
     SliceError,
-    options::{FilamentOptions, ProjectRuntimeOptionsBuilder},
+    options::ProjectRuntimeOptionsBuilder,
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
-/// `OrcaSlicer.cpp:546` gcodes key set created on the machine config by
-/// `load_default_gcodes_to_config` (`:548-586`).
-const PRINTER_GCODE_KEYS: [&str; 10] = [
-    "change_filament_gcode",
-    "layer_change_gcode",
-    "machine_end_gcode",
-    "machine_pause_gcode",
-    "machine_start_gcode",
-    "template_custom_gcode",
-    "printing_by_object_gcode",
-    "before_layer_change_gcode",
-    "time_lapse_gcode",
-    "wrapping_detection_gcode",
-];
-
-/// `OrcaSlicer.cpp:587-606` filament keys resized to one empty slot.
-const FILAMENT_GCODE_KEYS: [&str; 2] = ["filament_start_gcode", "filament_end_gcode"];
+mod helpers;
+use helpers::{
+    FILAMENT_GCODE_KEYS, PRINTER_GCODE_KEYS, insert_default_options, resize_empty_filament_gcodes,
+};
 
 impl Catalog {
     pub(in crate::profiles) fn compose(
@@ -220,11 +207,22 @@ impl Catalog {
             .get(&(kind, name.to_owned()))
             .ok_or_else(|| invalid(format!("selectable profile '{name}' was not found")))?;
         // Typed sparse files bypass preset resolution (OrcaSlicer.cpp:2121-2123).
-        let layers = if self.records[position].direct {
-            vec![Cow::Borrowed(self.document(position))]
-        } else {
-            self.resolved_layers(position)?
-        };
+        let scoped_layers: Vec<(super::Scope, Cow<'_, super::ProfileDocument>)> =
+            if self.records[position].direct {
+                vec![(
+                    self.records[position].scope,
+                    Cow::Borrowed(self.document(position)),
+                )]
+            } else {
+                self.resolved_layers_with_scope(position)?
+            };
+        let user_inherited = !self.records[position].direct
+            && self.is_user_scope(position)
+            && self
+                .document(position)
+                .inherits
+                .as_deref()
+                .is_some_and(|parent| !parent.is_empty());
         // Preset.cpp:1925–1944 / PresetBundle.cpp:7827–7839 carry collection defaults
         // through resolved user and vendor presets.
         let completed_vendor = matches!(self.records[position].scope, super::Scope::Vendor(_))
@@ -238,7 +236,7 @@ impl Catalog {
                         .filter(|(key, _)| super::raw::applies(kind, key))
                         .map(|(key, value)| (key.clone(), value.clone())),
                 );
-                if layers.is_empty() {
+                if scoped_layers.is_empty() {
                     Default::default()
                 } else {
                     cached.clone()
@@ -246,8 +244,8 @@ impl Catalog {
             } else {
                 Default::default()
             };
-        let mut fragments = Vec::with_capacity(layers.len());
-        for layer in layers {
+        let mut fragments = Vec::with_capacity(scoped_layers.len());
+        for (_scope, layer) in scoped_layers {
             let (fragment, project) = ProfileFragment::from_catalog_values(
                 layer.values(),
                 std::mem::take(&mut defaults),
@@ -260,6 +258,10 @@ impl Catalog {
                 &layer.source_label,
             )?;
             runtime.overlay(project);
+            if user_inherited {
+                fragments.push(fragment);
+                continue;
+            }
             let mut authored = ProjectSettingsRaw::default();
             authored.extend(
                 layer
@@ -302,6 +304,15 @@ impl Catalog {
             }
             fragments.push(fragment);
         }
+        if user_inherited {
+            let resolved = resolved_fields(self, position, kind)?;
+            raw.extend(
+                resolved
+                    .into_entries()
+                    .into_iter()
+                    .filter(|(key, _)| super::raw::applies(kind, key)),
+            );
+        }
         let mut merged = if self.records[position].direct {
             merge_direct_profile_fragment(&fragments, kind, &self.document(position).name)?
         } else {
@@ -309,7 +320,9 @@ impl Catalog {
         };
         if kind == ProfileKind::Process && !self.direct_imports && self.is_user_scope(position) {
             // Preset.cpp:1925–1944: user process completion precedes CLI variant selection.
-            super::super::preset_normalization::complete_process_variants(raw)?;
+            if !user_inherited {
+                super::super::preset_normalization::complete_process_variants(raw)?;
+            }
             let (printer, process, _, _) =
                 crate::options::json_deserialize::deserialize_config_values_ref(raw.as_map())
                     .map_err(SliceError::InvalidInput)?
@@ -317,7 +330,11 @@ impl Catalog {
             merged.printer = printer;
             merged.process = process;
         }
-        if kind == ProfileKind::Machine && !self.direct_imports && self.is_user_scope(position) {
+        if kind == ProfileKind::Machine
+            && !self.direct_imports
+            && self.is_user_scope(position)
+            && !user_inherited
+        {
             super::super::preset_normalization::complete_machine_variants(
                 raw,
                 self.document(position)
@@ -340,6 +357,26 @@ impl Catalog {
             merged.process = process;
             runtime.overlay(project);
         }
+        if kind == ProfileKind::Filament
+            && !self.direct_imports
+            && self.is_user_scope(position)
+            && user_inherited
+        {
+            let (printer, process, filament, project) =
+                crate::options::json_deserialize::deserialize_config_values_ref(raw.as_map())
+                    .map_err(SliceError::InvalidInput)?
+                    .into_profile_parts();
+            let MergedProfile::Filament { metadata, .. } = merged.profile else {
+                unreachable!("filament merge changed profile kind")
+            };
+            merged.profile = MergedProfile::Filament {
+                metadata,
+                options: Box::new(filament.resolve()),
+            };
+            merged.printer = printer;
+            merged.process = process;
+            runtime.overlay(project);
+        }
         if !self.is_user_scope(position) {
             let filament_id = fragments
                 .iter()
@@ -350,51 +387,5 @@ impl Catalog {
             merged.profile.apply_system_metadata(filament_id);
         }
         Ok(merged)
-    }
-}
-
-/// OrcaSlicer.cpp:710-728, `load_default_gcodes_to_config(TYPE_FILAMENT)`:
-/// resize empty start/end G-code vectors in both raw and merged filament options.
-fn resize_empty_filament_gcodes(raw: &mut ProjectSettingsRaw, filament: &mut FilamentOptions) {
-    for (key, gcodes) in [
-        (
-            "filament_start_gcode",
-            &mut filament.gcode.filament_start_gcode.0,
-        ),
-        (
-            "filament_end_gcode",
-            &mut filament.gcode.filament_end_gcode.0,
-        ),
-    ] {
-        let empty = match raw.get(key).unwrap() {
-            RawConfigValue::Text(token) => matches!(
-                crate::options::json_deserialize::decode(crate::OptionValueKind::Strings, token)
-                    .unwrap(),
-                RawConfigValue::List(values) if values.is_empty()
-            ),
-            RawConfigValue::List(values) => values.is_empty(),
-            _ => unreachable!("loaded filament G-code is a string vector"),
-        };
-        if !empty {
-            continue;
-        }
-        gcodes.resize(1, String::new());
-        raw.insert_strings(key, gcodes);
-    }
-}
-
-/// `option(key, true)` with the option default (`Config.hpp` create path):
-/// absent keys are created from the registry default, present keys stay.
-/// Every inserted value is the registered `OptionDefinition::default_value`.
-fn insert_default_options(raw: &mut ProjectSettingsRaw, keys: &[&str]) {
-    for &key in keys {
-        if !raw.contains_key(key)
-            && let Some(definition) = crate::option_definition(key)
-        {
-            raw.insert(
-                definition.key.to_owned(),
-                RawConfigValue::Text(definition.default_value.to_owned()),
-            );
-        }
     }
 }

@@ -21,6 +21,7 @@ pub(super) use raw::applies as applies_loaded_option;
 mod source_records;
 mod store;
 pub use source_records::LoadedPresetSources;
+pub(in crate::profiles) use source_records::resolved_fields;
 mod vendor_install;
 mod vendor_models;
 
