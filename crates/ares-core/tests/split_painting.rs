@@ -117,6 +117,9 @@ fn multi_part_split_uses_painting_at_split_time_after_cancelled_prompt() {
             (PaintTool::Triangle, 1),
         )
         .unwrap();
+    session
+        .release_paint(object_id, PaintChannel::Color)
+        .unwrap();
     let before = paint_maps(&session.save_project(&ConfigOverrides::default()).unwrap());
     assert_ne!(before, paint_maps(FLOATING_TWO_PARTS));
     session
