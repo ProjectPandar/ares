@@ -274,23 +274,16 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
               </section>
               <section className="preferences-group">
                 <h2>Slicing</h2>
-                <label
-                  className="check"
-                  title="If enabled, OrcaSlicer will re-slice automatically whenever slicing-related settings change."
-                >
-                  <input
-                    type="checkbox"
-                    checked={preferences.autoSliceAfterChange}
-                    onChange={(event) => setPreference({ autoSliceAfterChange: event.target.checked })}
-                  />
+                <div className="field">
                   <span>Auto slice after changes</span>
-                </label>
-                <label className="field">
-                  <span>
-                    Delay in seconds before auto slicing starts, allowing multiple edits to be grouped. Use 0 to slice
-                    immediately.
-                  </span>
                   <div className="preferences-number">
+                    <input
+                      type="checkbox"
+                      aria-label="Auto slice after changes"
+                      title="If enabled, OrcaSlicer will re-slice automatically whenever slicing-related settings change."
+                      checked={preferences.autoSliceAfterChange}
+                      onChange={(event) => setPreference({ autoSliceAfterChange: event.target.checked })}
+                    />
                     <input
                       type="text"
                       inputMode="numeric"
@@ -306,7 +299,7 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
                     />
                     <span className="muted">sec</span>
                   </div>
-                </label>
+                </div>
                 <label className="check">
                   <input
                     type="checkbox"

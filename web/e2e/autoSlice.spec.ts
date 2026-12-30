@@ -74,6 +74,11 @@ test("the Control page exposes Auto slice after changes with its delay in second
   const checkbox = dialog.getByRole("checkbox", { name: "Auto slice after changes", exact: true });
   await expect(checkbox).not.toBeChecked();
   const delay = dialog.getByRole("textbox", { name: "Auto slice change delay in seconds", exact: true });
+  await expect(dialog).not.toContainText("Delay in seconds before auto slicing starts");
+  await expect(delay).toHaveAttribute(
+    "title",
+    "Delay in seconds before auto slicing starts, allowing multiple edits to be grouped. Use 0 to slice immediately.",
+  );
   await expect(delay).toHaveValue("1");
   await expect(delay).toBeDisabled();
   await checkbox.check();
