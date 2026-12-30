@@ -149,8 +149,6 @@ export function CreatePrinterDialog({ initialNozzle, onClose }: { initialNozzle:
           diagnostics: [],
           missing_parents: [],
         });
-        setFilaments([]);
-        setProcesses([]);
       });
     return () => {
       stale = true;
@@ -305,7 +303,7 @@ export function CreatePrinterDialog({ initialNozzle, onClose }: { initialNozzle:
                   <span>Model</span>
                   <select aria-label="Printer Model" value={model} onChange={(event) => setModel(event.target.value)}>
                     <option value="">Select Model</option>
-                    {(options?.models[vendor] ?? []).map((name) => (
+                    {(options?.models.find(([name]) => name === vendor)?.[1] ?? []).map((name) => (
                       <option key={name} value={name}>
                         {name}
                       </option>
@@ -380,6 +378,7 @@ export function CreatePrinterDialog({ initialNozzle, onClose }: { initialNozzle:
                   onChange={(event) => {
                     setPage2Model(event.target.value);
                     const chosen = page2Choices?.models.find((entry) => entry.label === event.target.value);
+                    setCompatible(undefined);
                     setFilaments([]);
                     setProcesses([]);
                     if (chosen) {

@@ -121,7 +121,7 @@ export interface CustomFilament {
 
 export interface PrinterCreateOptions {
   vendors: string[];
-  models: Record<string, string[]>;
+  models: [string, string[]][];
   nozzles: string[];
   bed_x: string;
   bed_y: string;
