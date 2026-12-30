@@ -29,19 +29,12 @@ import { SimplifyMenuItem } from "./SimplifyMenuItem";
 import { ObjectMenuParameterTable } from "./ObjectMenuParameterTable";
 import { shortcutAria } from "../shortcuts/labels";
 import { requestEmbossOpen } from "../state/embossController";
-import { addEmbossVolumeFromMenu } from "../state/embossText";
 /** MenuFactory::append_menu_item_transform's mirror items (GUI_Factories.cpp:1353-1363). */
 const MIRROR = [
   { label: "Along X Axis", tooltip: "Mirror along the X axis" },
   { label: "Along Y Axis", tooltip: "Mirror along the Y axis" },
   { label: "Along Z Axis", tooltip: "Mirror along the Z axis" },
 ] as const;
-
-const ADD_TEXT_MENUS: [string, "ModelPart" | "NegativeVolume" | "ParameterModifier"][] = [
-  ["Add Part", "ModelPart"],
-  ["Add Negative Part", "NegativeVolume"],
-  ["Add Modifier", "ParameterModifier"],
-];
 
 /** The instance items (GUI_Factories.cpp:2310-2315), with their shortcuts. */
 const INSTANCE_ITEMS = [
@@ -130,7 +123,6 @@ export function ObjectMenu({
   // Flush Options is the object menu's (GUI_Factories.cpp:2134), for one whole object the core shows it for.
   const wholeObject = volume === undefined && instance === undefined && targets.length === 1 && object >= 0;
   const [flush, setFlush] = useState<{ object: number; shown: boolean } | null>(null);
-  const [submenu, setSubmenu] = useState<string | null>(null);
   const [isTextVolume, setIsTextVolume] = useState(false);
   useEffect(() => {
     if (volume === undefined || object < 0 || !plater || !sceneObjects?.[object]) return;
@@ -276,41 +268,6 @@ export function ObjectMenu({
           >
             Delete
           </button>
-          {volume === undefined &&
-            object >= 0 &&
-            sceneObjects?.[object]?.isCut !== true &&
-            ADD_TEXT_MENUS.map(([label, type]) => (
-              <div key={label} className="file-submenu">
-                <button
-                  type="button"
-                  role="menuitem"
-                  aria-haspopup="menu"
-                  aria-expanded={submenu === label}
-                  onClick={() => setSubmenu(submenu === label ? null : label)}
-                >
-                  <span className="menu-label">{label}</span>
-                  <span className="menu-arrow" aria-hidden>
-                    ›
-                  </span>
-                </button>
-                {submenu === label && (
-                  <div className="context-menu" role="menu" aria-label={label}>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        onClose();
-                        void addEmbossVolumeFromMenu(objectId, type).then((created) => {
-                          if (created) requestEmbossOpen();
-                        });
-                      }}
-                    >
-                      Text
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
           {INSTANCE_ITEMS.map(({ label, shortcut, tooltip, more }) => (
             <button
               key={label}
