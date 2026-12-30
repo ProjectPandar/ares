@@ -1,7 +1,8 @@
 //! `CutUtils.cpp:293-305` painting preservation.
 
 use super::keep_paint_support::{
-    MULTIVOLUME, PRISM, TWO_INSTANCES, assert_paint_matches, painted, plane_request, read,
+    MULTIVOLUME, PRISM, TWO_INSTANCES, assert_paint_matches, painted, plane_request,
+    plane_request_at, read,
 };
 use ares_core::{ConfigOverrides, PlaterSession, paint_summary};
 
@@ -64,7 +65,7 @@ fn cut_keeps_facet_paint_on_painted_multi_volume_and_multi_instance() {
         |session| {
             session.cut((0, 0), 5.0, [true, true], true).unwrap();
         },
-        plane_request(true, false),
+        plane_request_at([80.0, 50.0, 5.0], true, false),
     );
     let multi_volume = painted(&read(MULTIVOLUME));
     assert_paint_matches(
@@ -72,6 +73,6 @@ fn cut_keeps_facet_paint_on_painted_multi_volume_and_multi_instance() {
         |session| {
             session.cut((0, 0), 5.0, [true, true], true).unwrap();
         },
-        plane_request(true, false),
+        plane_request_at([80.0, 50.0, 5.0], true, false),
     );
 }

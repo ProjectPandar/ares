@@ -6,8 +6,8 @@ use ares_core::{
 use serde_json::json;
 
 use super::keep_paint_support::{
-    PRISM, Probe, TWO_OBJECTS, cut_entries, identities_match, plane_request, probe_identities,
-    read, request, with_cut_information,
+    PRISM, Probe, TWO_OBJECTS, cut_entries, identities_match, plane_request, plane_request_at,
+    probe_identities, read, request, with_cut_information,
 };
 
 #[test]
@@ -32,7 +32,7 @@ fn cut_identity_updates_and_invalidation_follow_original() {
 
     // Keep only upper from a re-cut leaves the existing identity unchanged.
     let mut only_upper = plane_request(false, false);
-    only_upper["keep_lower"] = json!(false);
+    only_upper["lower"]["keep"] = json!(false);
     let (native, _) = probe.run(&recut, only_upper);
     let mut session = PlaterSession::load(recut).unwrap();
     session.cut((0, 0), 5.0, [true, false], false).unwrap();
@@ -48,8 +48,11 @@ fn cut_identity_connector_dowel_and_groove_re_cut_rules() {
 
     for (input, keep_id) in [(&plain, false), (&recut, true)] {
         let mut connector_request = request("plane", 5.0);
-        connector_request["has_connectors"] = json!(true);
-        connector_request["connectors_cnt_delta"] = json!(1);
+        connector_request["connectors"] = json!([{
+            "type": "plug", "style": "prism", "shape": "circle",
+            "position": [0.0, 0.0, -1.0], "radius": 2.0, "height": 2.0,
+            "radius_tolerance": 0.1, "height_tolerance": 0.1, "z_angle": 0.0,
+        }]);
         connector_request["keep_paint"] = json!(false);
         let (native, _) = probe.run(input, connector_request);
         let mut session = PlaterSession::load(input.to_vec()).unwrap();
@@ -77,13 +80,13 @@ fn cut_identity_connector_dowel_and_groove_re_cut_rules() {
     for (input, keep_id) in [(&plain, false), (&recut, true)] {
         let mut dowel_request = request("plane", 5.0);
         dowel_request["connectors"] = json!([{
+            "type": "dowel", "style": "prism", "shape": "circle",
             "position": [0.0, 0.0, -1.0],
             "radius": 2.0,
             "height": 2.0,
             "radius_tolerance": 0.1,
             "height_tolerance": 0.1,
             "z_angle": 0.0,
-            "attributes": { "type": 1, "style": 0, "shape": 3 },
         }]);
         let (native, _) = probe.run(input, dowel_request);
         let mut session = PlaterSession::load(input.to_vec()).unwrap();
@@ -123,11 +126,11 @@ fn cut_identity_connector_dowel_and_groove_re_cut_rules() {
     for (input, keep_id) in [(&plain, false), (&recut, true)] {
         let mut groove_request = request("groove", 5.0);
         groove_request["groove"] = json!({
+            "inverse_zoom": 1.0,
             "depth": 1.0, "width": 4.0, "flaps_angle_degrees": 60.0,
             "angle_degrees": 0.0, "depth_tolerance": 0.1, "width_tolerance": 0.1,
             "count": 1, "gap": 10.0,
         });
-        groove_request["inverse_zoom"] = json!(1.0);
         let (native, _) = probe.run(input, groove_request);
         let mut session = PlaterSession::load(input.to_vec()).unwrap();
         session
@@ -159,8 +162,7 @@ fn cut_identity_connector_dowel_and_groove_re_cut_rules() {
 fn cut_identity_synchronizes_related_objects() {
     let probe = Probe::from_env().unwrap();
     let input = with_cut_information(&read(TWO_OBJECTS), &[(7, 1, 0), (7, 1, 0)]);
-    let mut request = plane_request(false, false);
-    request["bed_z"] = json!(-5.0);
+    let request = plane_request_at([80.0, 50.0, -5.0], false, false);
     let (native, _) = probe.run(&input, request);
     let mut session = PlaterSession::load(input).unwrap();
     session.cut((0, 0), -5.0, [true, true], false).unwrap();
