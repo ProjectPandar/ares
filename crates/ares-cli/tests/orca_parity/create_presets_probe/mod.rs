@@ -58,7 +58,10 @@ fn create_helpers_match_upstream() {
             actual["name"],
             format!("{clean_vendor} {ty} {clean_serial}")
         );
-        let _ = filament_create_name(&clean_vendor, kind, &clean_serial);
+        assert_eq!(
+            actual["name"],
+            filament_create_name(&clean_vendor, kind, &clean_serial)
+        );
         let expected_md5 = actual["md5"].as_str().unwrap();
         assert_eq!(expected_md5.len(), 32);
         assert!(expected_md5.bytes().all(|byte| byte.is_ascii_hexdigit()));

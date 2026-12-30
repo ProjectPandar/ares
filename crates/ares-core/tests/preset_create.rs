@@ -6,7 +6,7 @@ use ares_core::{
 use serde_json::json;
 
 fn catalog() -> String {
-    json!({"vendors":[{"id":"Sys","index":{"name":"Sys","version":"1","machine_model_list":[],"machine_list":[],"process_list":[],"filament_list":[{"name":"System PLA","sub_path":"filament/S.json"}]},"files":{"filament/S.json":{"type":"filament","name":"System PLA @Sys P","filament_settings_id":["System PLA @Sys P"],"version":"2.5.5.0","from":"system","inherits":"","filament_id":"GFSYS","filament_vendor":["Sys"],"filament_type":["PLA"],"compatible_printers":["Acme M 0.4 nozzle"]}}}],"imports":[{"profiles":[
+    json!({"vendors":[{"id":"Sys","index":{"name":"Sys","version":"1","machine_model_list":[],"machine_list":[],"process_list":[],"filament_list":[{"name":"System PLA","sub_path":"filament/S.json"},{"name":"Bambu Support For PA/PET","sub_path":"filament/B.json"}]},"files":{"filament/S.json":{"type":"filament","name":"System PLA @Sys P","filament_settings_id":["System PLA @Sys P"],"version":"2.5.5.0","from":"system","inherits":"","filament_id":"GFSYS","filament_vendor":["Sys"],"filament_type":["PLA"],"compatible_printers":["Acme M 0.4 nozzle"]},"filament/B.json":{"type":"filament","name":"Bambu Support For PA/PET @BBL A1","filament_settings_id":["Bambu Support For PA/PET @BBL A1"],"version":"2.5.5.0","from":"system","inherits":"","filament_id":"GFB","filament_vendor":["Bambu Lab"],"filament_type":["PA/PET"],"compatible_printers":["Acme M 0.4 nozzle"]}}}],"imports":[{"profiles":[
         {"type":"machine","name":"Acme M 0.4 nozzle","printer_settings_id":"Acme M 0.4 nozzle","version":"2.5.5.0","from":"User","inherits":"","printer_model":"Acme M","printer_variant":"0.4","nozzle_diameter":["0.4"]},
         {"type":"machine","name":"Acme M 0.6 nozzle","printer_settings_id":"Acme M 0.6 nozzle","version":"2.5.5.0","from":"User","inherits":"","printer_model":"Acme M","printer_variant":"0.6","nozzle_diameter":["0.6"]},
         {"type":"machine","name":"Creality K1 (0.4 nozzle)","printer_settings_id":"Creality K1 (0.4 nozzle)","version":"2.5.5.0","from":"User","inherits":"","printer_model":"Creality K1","printer_variant":"0.4","nozzle_diameter":["0.4"]},
@@ -45,6 +45,8 @@ fn plan_validates_and_trims_only_ascii() {
     assert_eq!(nbsp.vendor, "\u{00a0}");
     assert!(filament_alias_exists(&catalog(), "System PLA").unwrap());
     assert!(!filament_alias_exists(&catalog(), "Missing").unwrap());
+    assert!(filament_alias_exists(&catalog(), "Bambu Support For PA/PET").unwrap());
+    assert!(!filament_alias_exists(&catalog(), "PET").unwrap());
     assert_eq!(
         filament_vendors_sorted().iter().any(|v| v == "Polymaker"),
         true
@@ -175,5 +177,54 @@ fn clones_return_rows_in_order_and_track_created_names() {
     assert_eq!(
         fresh.rows[0].document.as_ref().unwrap()["filament_vendor"],
         json!(["New"])
+    );
+}
+
+#[test]
+fn printer_order_uses_float32_nozzle_distance() {
+    let mut profiles = vec![
+        json!({"type":"machine","name":"Acme M 0.4 nozzle","printer_settings_id":"Acme M 0.4 nozzle","version":"2.5.5.0","from":"User","inherits":"","printer_model":"Acme M","printer_variant":"0.4","nozzle_diameter":["0.4"]}),
+    ];
+    for nozzle in [
+        "0.15", "0.2", "0.25", "0.3", "0.35", "0.5", "0.6", "0.75", "0.8", "1.0", "1.2", "1.75",
+    ] {
+        profiles.push(json!({
+            "type":"machine","name":format!("Acme M {nozzle} nozzle"),
+            "printer_settings_id":format!("Acme M {nozzle} nozzle"),
+            "version":"2.5.5.0","from":"User","inherits":"","printer_model":"Acme M","printer_variant":nozzle,"nozzle_diameter":[nozzle]
+        }));
+    }
+    profiles.push(json!({"type":"filament","name":"Acme PLA @Acme M 0.4 nozzle","filament_settings_id":["Acme PLA @Acme M 0.4 nozzle"],"version":"2.5.5.0","from":"User","inherits":"","filament_id":"GF1","filament_vendor":["Acme"],"filament_type":["PLA"],"compatible_printers":[]}));
+    let c = json!({"vendors":[],"imports":[{"profiles":profiles}]}).to_string();
+    let expected = [
+        "Acme M 0.4 nozzle",
+        "Acme M 0.35 nozzle",
+        "Acme M 0.3 nozzle",
+        "Acme M 0.5 nozzle",
+        "Acme M 0.25 nozzle",
+        "Acme M 0.2 nozzle",
+        "Acme M 0.6 nozzle",
+        "Acme M 0.15 nozzle",
+        "Acme M 0.75 nozzle",
+        "Acme M 0.8 nozzle",
+        "Acme M 1.0 nozzle",
+        "Acme M 1.2 nozzle",
+        "Acme M 1.75 nozzle",
+    ];
+    let w = filament_create_choices(&c, "PLA", &[]).unwrap();
+    assert_eq!(
+        w.by_printer
+            .iter()
+            .map(|e| e.printer.as_str())
+            .collect::<Vec<_>>(),
+        expected
+    );
+    assert_eq!(
+        w.base[0]
+            .printers
+            .iter()
+            .map(|r| r.printer.as_str())
+            .collect::<Vec<_>>(),
+        expected
     );
 }

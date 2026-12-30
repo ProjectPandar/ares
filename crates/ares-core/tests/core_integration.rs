@@ -236,3 +236,9 @@ mod plater_split_flat;
 
 #[path = "nlohmann_json_stream.rs"]
 mod nlohmann_json_stream;
+
+#[path = "preset_create.rs"]
+mod preset_create;
+
+#[path = "preset_create_printer.rs"]
+mod preset_create_printer;

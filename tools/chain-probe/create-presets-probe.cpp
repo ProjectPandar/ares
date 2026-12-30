@@ -70,7 +70,7 @@ int main(int argc, char **argv) {
             {"serial", ts},
             {"digits", str_is_all_digit(tv)},
             {"name", name},
-            {"md5", calculate_md5(vendor + " " + type + " " + serial)},
+            {"md5", calculate_md5(name)},
             {"filament_name", get_filament_name(preset_at)},
             {"machine_name", get_machine_name(preset_at)},
             {"vendor_name", get_vendor_name(name)},
