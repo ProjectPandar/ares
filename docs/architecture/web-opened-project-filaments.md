@@ -24,3 +24,8 @@ project's `nozzle_volume_type` with the app config types stored for the new base
 when none are stored, with the new printer's `default_nozzle_volume_type`. Opening an X2D
 project that stores `["High Flow","Standard"]` while another printer family is selected therefore
 slices the window with `Standard,Standard`.
+
+The per-slot column layout is only for a one-filament project (`PresetBundle.cpp:6640-6665`):
+with two or more filaments every filament gets its own config with one value per option
+(`set_at(other_opt, 0, i)`, `:6695`). The new slots copy the last physical preset and the first
+colour, keeping one value per slot for options without variant.
