@@ -83,19 +83,19 @@ to the mesh and snapshot names are `Text move`, `Text rotate`, `Set Mirror` / `S
 | Lenient XML tokenizer | tags, attributes, comments/PI ignored, unclosed tags tolerated (`nanosvg.h:241-460`) | `emboss/svg/xml.rs` |
 | Units and DPI | `px`, `pt`, `pc`, `mm`, `cm`, `in`, `%`, `em`, `ex` at 96 dpi; SVG parsed with `"mm"` (`:789-806,1494-1545,2881-2925`; `NSVGUtils.cpp:146-154`) | `svg/style.rs` |
 | `viewBox` and `preserveAspectRatio` | scale/translate, `none`/`meet`/`slice`, min/mid/max alignment (`:2592-2645,2881-2925`) | `svg/parse.rs` |
-| Transforms | `matrix`, `translate`, `scale`, `rotate`, `skewX`, `skewY`, list premultiplication (`:460-552,1547-1694`) | `svg/style.rs` |
-| Basic shapes and paths | `path` commands M/L/H/V/C/S/Q/T/A/Z, relative forms, arcs, `rect` (rounded), `circle`, `ellipse`, `line`, `polyline`, `polygon` (`:1925-2590`) | `svg/path.rs` |
+| Transforms | `matrix`, `translate`, `scale`, `rotate`, `skewX`, `skewY`, list premultiplication (`:460-552,1547-1694`) | `svg/transform.rs` |
+| Basic shapes and paths | `path` commands M/L/H/V/C/S/Q/T/A/Z, relative forms, arcs, `rect` (rounded), `circle`, `ellipse`, `line`, `polyline`, `polygon` (`:1925-2590`) | `svg/path.rs`, `svg/path_commands.rs`, `svg/shapes.rs` |
 | Presentation attributes and `style` | attribute order, `style` declarations, inherited `<g>` state, `display:none` sticky for subtree (`:1787-1913,2759-2820`) | `svg/style.rs`, `svg/parse.rs` |
 | Paint | `none`, colour, `url(#id)` gradients; missing gradient resolves to none (`:1696-1707,821-906,2972-3000`) | `svg/style.rs`, `svg/parse.rs` |
-| Gradients | `linearGradient`/`radialGradient`, stops, `xlink:href` references, `defs` (`:2647-2757,2972-3000`) | `svg/parse.rs` |
+| Gradients | `linearGradient`/`radialGradient`, stops, `xlink:href` references, `defs` (`:2647-2757,2972-3000`) | `svg/gradient.rs`, `svg/parse.rs` |
 | Fill rules | `nonzero` and `evenodd` (`:1733-1741`, `NSVGUtils.cpp:411-427`) | `svg/flatten.rs` |
 | Stroke | width, miter/round/bevel joins (bevel uses Clipper square), butt/round/square caps, miter limit (`NSVGUtils.cpp:502-555`) | `svg/flatten.rs` |
 | Dash pattern | up to 8 values, odd repeat, dash offset, open/closed contours (`NSVGUtils.cpp:429-500`) | `svg/flatten.rs` |
 | Opacity | shape `opacity` clamped 0..1; `fill-opacity`/`stroke-opacity` only alter colour alpha; opacity 0 still creates geometry and warns (`:1479-1485,1787-1892,1132-1205`) | `svg/style.rs`, `svg/flatten.rs` |
 | Ignored elements | `text`, `image`, unknown elements produce no shapes; `<defs>` keeps only gradients/stops (`:2759-2820`) | `svg/parse.rs` |
 | Broken/empty input | parser always returns an image; empty or broken input yields zero shapes (`:3002-3032`) | `svg/xml.rs`, `svg/parse.rs` |
-| Curve flattening | cubic recursion with `get_tessellation_tolerance(scale)`, line shortcut, max level 10, y mirror (`NSVGUtils.cpp:270-388`; `GLGizmoSVG.cpp:125-129`) | `svg/flatten.rs` |
-| Heal and shape ids | fill/stroke heal with 10 iterations, ids `2*shape`/`2*shape+1`, final centring, warnings for invisible/opacity/gradient/open fill/thin stroke/unhealed (`NSVGUtils.cpp:38-74`; `GLGizmoSVG.cpp:1132-1205`) | `svg/flatten.rs`, `svg/mod.rs` |
+| Curve flattening | cubic recursion with `get_tessellation_tolerance(scale)`, line shortcut, max level 10, y mirror (`NSVGUtils.cpp:270-388`; `GLGizmoSVG.cpp:125-129`) | `svg/flatten.rs`, `svg/path_commands.rs` |
+| Heal and shape ids | fill/stroke heal with 10 iterations, ids `2*shape`/`2*shape+1`, final centring, warnings for invisible/opacity/gradient/open fill/thin stroke/unhealed (`NSVGUtils.cpp:38-74`; `GLGizmoSVG.cpp:1132-1205`) | `svg/flatten.rs`, `svg/warnings.rs`, `svg/mod.rs` |
 
 Ares today has **no** font loader, glyph outline/flattening, text layout/alignment, SVG parser or
 stroke/fill expansion, heal pipeline, 2D→3D extrusion, per-glyph projection, surface cut, or web
