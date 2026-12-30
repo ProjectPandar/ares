@@ -59,7 +59,7 @@ async function saveUnchanged(page: Page, path: string, before: PublicScene) {
 
 function nativeProbe(info: TestInfo, { mode, order, rotationDegrees = tilt }: CutCase) {
   const probe = oraclePath(
-    "ARES_ORCA_CUT_TILTED_DOWEL_BIN",
+    "ARES_ORCA_CUT_PLANE_BIN",
     "Orca tilted connector-list cut probe",
     "pinned Cut::perform_with_plane",
   );

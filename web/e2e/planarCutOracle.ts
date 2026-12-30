@@ -228,7 +228,7 @@ function legacyModeRequest(mode: string): CutRequest {
   else if (mode === "two-plug-prism") connectors = [plug("prism", "square"), plug("prism", "square", second)];
   else if (mode === "snap") connectors = [snapC()];
   else if (mode === "single-snap") connectors = [snapC(second, 0.125, 0.375)];
-  else if (mode === "two-snaps") connectors = [snapC(), snapC(second)];
+  else if (mode === "two-snaps") connectors = [snapC(), snapC([-1.25, 1, -1])];
   else if (mode === "snap-one") connectors = [snapC()];
   else if (mode === "snap-two") connectors = [snapC(), snapC(second)];
   else if (mode === "single-plug") connectors = [plug("prism", "circle")];
