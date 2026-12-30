@@ -29,3 +29,14 @@ The per-slot column layout is only for a one-filament project (`PresetBundle.cpp
 with two or more filaments every filament gets its own config with one value per option
 (`set_at(other_opt, 0, i)`, `:6695`). The new slots copy the last physical preset and the first
 colour, keeping one value per slot for options without variant.
+
+## AMS counts come from the route
+
+`OrcaSlicer.cpp:7001-7034` makes the command line replace the AMS counts of every multi-nozzle
+automatic-map plate with `1#0|4#1` per nozzle, even when the project already stores counts. The
+window writes the sidebar's two empty tables, `1#0|4#0;1#0|4#0`, in `PresetBundle::full_fff_config`
+(`PresetBundle.cpp:6145`; `Plater.cpp:1526-1535`), including for one-nozzle printers. The browser
+plater's `full_fff_config` therefore always carries the two empty tables, while the CLI plate
+route writes `1#0|4#1`; the shared resolve step does not decide either. The counts feed the
+filament-group capacity (`tool_ordering/filament_group/context.rs:229`), which changes the
+automatic `filament_map` of a multi-colour project.
