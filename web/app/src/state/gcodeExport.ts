@@ -24,7 +24,7 @@ export function exportGcode() {
     return;
   }
   useApp.setState({ exportNotices: undefined });
-  if (slice.filename) download(slice.gcode, slice.filename);
+  download(slice.gcode, slice.filename);
 }
 
 /** Saves every sliced plate's G-code, one file per plate. */
@@ -36,7 +36,7 @@ export function exportAllGcode() {
     return;
   }
   useApp.setState({ exportNotices: undefined });
-  for (const sliced of slices) if (sliced.filename) download(sliced.gcode, sliced.filename);
+  for (const sliced of slices) download(sliced.gcode, sliced.filename);
 }
 
 let appliedDefaultViewTypeKey = "";

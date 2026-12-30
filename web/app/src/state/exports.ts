@@ -172,8 +172,10 @@ export async function exportSlicedFile(all: boolean) {
         .sort((left, right) => left - right)
     : [state.currentPlate];
   const current = state.slice.status === "done" ? state.slice : state.plateSlices[state.currentPlate];
-  if (current?.filenameError) {
-    useApp.setState({ exportNotices: [current.filenameError] });
+  if (!current || current.filenameError) {
+    useApp.setState({
+      exportNotices: [current?.filenameError ?? "The current plate has no finished slice."],
+    });
     return;
   }
   const plateIds = indexes.map((index) => scene.plates[index]?.id ?? index + 1);
@@ -183,9 +185,7 @@ export async function exportSlicedFile(all: boolean) {
     const pictures = await captureExportPlatePictures("sliced");
     const bytes = await plater.exportSlicedFile(plateIds, gcodes, await overrideTokens(state.overrides), pictures);
     if (useApp.getState().file !== selectedFile || useApp.getState().plater !== plater) return;
-    const name = current?.slicedFilename;
-    if (!name) return;
-    download(bytes, name, "model/3mf");
+    download(bytes, current.slicedFilename, "model/3mf");
   } catch (error) {
     if (useApp.getState().file === selectedFile) {
       useApp.setState({ exportNotices: [(error as Error).message] });

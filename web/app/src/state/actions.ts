@@ -410,7 +410,7 @@ async function slicePlates(indices: number[]) {
           onStatus,
         );
       } else {
-        result = await slicer.sliceStl(file.bytes);
+        throw new Error("The project has no plater session.");
       }
       if (useApp.getState().file !== file) return;
       // Plater.cpp:11402-11466: applying a new config invalidates a running slice.
