@@ -254,6 +254,14 @@ fi
         assert!(output.status.success(), "{output:?}; {directory:?}");
     }
     let calls = fs::read_to_string(directory.join("calls")).unwrap();
+    // The time limit can end a launch before the script writes its line.
+    let launches = if change == "timeout" {
+        (1..=steps)
+            .filter(|step| launched(&directory.join(step.to_string())))
+            .count()
+    } else {
+        calls.lines().count()
+    };
     fs::write(
         directory.join("result.json"),
         serde_json::to_vec_pretty(&json!({
@@ -262,7 +270,15 @@ fi
         .unwrap(),
     )
     .unwrap();
-    assert_eq!(calls.lines().count(), expected, "evidence: {directory:?}");
+    assert_eq!(launches, expected, "evidence: {directory:?}");
+}
+
+/// Whether a step started the native program instead of replaying the cache.
+fn launched(step: &Path) -> bool {
+    fs::read_dir(step).unwrap().any(|entry| {
+        let attempt = entry.unwrap().path().join("attempts/attempt-1");
+        attempt.join("lifecycle.json").is_file()
+    })
 }
 
 fn receipts(directory: &Path, result: &mut Vec<std::path::PathBuf>) {

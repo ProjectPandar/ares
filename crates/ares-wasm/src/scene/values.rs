@@ -1,34 +1,91 @@
-use ares_core::{Project, ProjectObject};
+//! The scene's JSON values.
+
+use std::collections::BTreeMap;
+
+use ares_core::{
+    FilamentOptions, ModelFileInfo, PrinterOptions, ProcessOptions, ProjectRuntimeOptions,
+};
 use serde::Serialize;
+
+use super::{PaintedChannels, SceneHealth, SceneVolumeFilaments};
+
+#[derive(Serialize)]
+pub(super) struct SceneMetadata<'a> {
+    pub(super) format: &'static str,
+    pub(super) objects: Vec<SceneObject<'a>>,
+    pub(super) plates: Vec<ScenePlate>,
+    pub(super) settings: Option<SceneSettings<'a>>,
+    #[serde(rename = "substitutedSettings", skip_serializing_if = "Vec::is_empty")]
+    pub(super) substituted_settings: Vec<&'a ares_core::ConfigSubstitution>,
+    #[serde(rename = "filamentSlots", skip_serializing_if = "Option::is_none")]
+    pub(super) filament_slots: Option<ares_core::FilamentSlots>,
+    #[serde(rename = "modelFile", skip_serializing_if = "Option::is_none")]
+    pub(super) model_file: Option<ModelFileInfo>,
+    #[serde(rename = "plateRuleValues")]
+    pub(super) plate_rule_values: BTreeMap<String, String>,
+}
+
+#[derive(Serialize)]
+pub(super) struct SceneObject<'a> {
+    pub(super) id: u32,
+    pub(super) name: &'a str,
+    pub(super) filament: Option<i32>,
+    #[serde(rename = "enableSupport")]
+    pub(super) enable_support: Option<bool>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) options: BTreeMap<String, String>,
+    #[serde(rename = "layerConfigRanges")]
+    pub(super) layer_config_ranges: Vec<crate::plater::layer_ranges::LayerRangeJson>,
+    pub(super) volumes: Vec<SceneVolume<'a>>,
+    pub(super) instances: Vec<SceneInstance>,
+    #[serde(rename = "usedFilaments")]
+    pub(super) used_filaments: Vec<i32>,
+    /// `ModelObject::is_*_painted` per paint channel.
+    pub(super) painted: PaintedChannels,
+    /// `ModelObject::is_cut`: valid cut information is attached.
+    #[serde(rename = "isCut")]
+    pub(super) is_cut: bool,
+    /// `ModelObject::layer_height_profile` has more than four values.
+    #[serde(rename = "hasVariableLayer")]
+    pub(super) has_variable_layer: bool,
+    #[serde(flatten)]
+    pub(super) health: SceneHealth,
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct SceneVolumeFilaments {
-    pub(crate) filament: Option<i32>,
-    pub(crate) effective_filament: i32,
-    /// The Color Painting's timestamp, to redraw changed paint (`GLVolume::simple_render`).
-    pub(crate) paint_timestamp: u64,
-}
-
-/// Color Painting's used filaments (`update_used_filaments`) below the project's filament count.
-pub(crate) fn used_filaments(project: &Project, object: &ProjectObject) -> Vec<i32> {
-    object.used_filaments(project.settings().filament.gcode.filament_colour.0.len())
-}
-
-pub(crate) fn volume_filaments(
-    object: &ProjectObject,
-    volume: &ares_core::ProjectVolume,
-) -> SceneVolumeFilaments {
-    SceneVolumeFilaments {
-        filament: volume.filament(),
-        effective_filament: volume.effective_filament(object),
-        paint_timestamp: volume.mmu_segmentation_timestamp(),
-    }
+pub(super) struct SceneVolume<'a> {
+    pub(super) id: u32,
+    pub(super) name: &'a str,
+    #[serde(rename = "type")]
+    pub(super) volume_type: &'static str,
+    #[serde(flatten)]
+    pub(super) filaments: SceneVolumeFilaments,
+    pub(super) matrix: [f64; 16],
+    pub(super) vertex_offset: usize,
+    pub(super) vertex_count: usize,
+    pub(super) index_offset: usize,
+    pub(super) index_count: usize,
+    /// `ModelVolume::is_splittable` (Model.cpp:2703-2710).
+    pub(super) splittable: bool,
+    pub(super) options: BTreeMap<String, String>,
+    /// Precise Seam subtype wire name when `ModelVolume::is_precise_seam`.
+    #[serde(rename = "preciseSeam", skip_serializing_if = "Option::is_none")]
+    pub(super) precise_seam: Option<&'static str>,
+    /// `ModelVolume::is_text` / `is_svg` (`Model.hpp:1042-1043`).
+    #[serde(rename = "isText", skip_serializing_if = "Option::is_none")]
+    pub(super) is_text: Option<bool>,
+    #[serde(rename = "isSvg", skip_serializing_if = "Option::is_none")]
+    pub(super) is_svg: Option<bool>,
+    #[serde(flatten)]
+    pub(super) health: SceneHealth,
 }
 
 #[derive(Serialize)]
 pub(crate) struct SceneInstance {
     pub(super) id: [u32; 3],
+    #[serde(rename = "identifyId")]
+    pub(super) identify_id: u32,
     pub(super) printable: bool,
     pub(super) auto_drop: bool,
     pub(super) matrix: [f64; 16],
@@ -37,6 +94,8 @@ pub(crate) struct SceneInstance {
 #[derive(Serialize)]
 pub(crate) struct ScenePlate {
     pub(crate) id: u32,
+    /// `PartPlate::get_plate_name`; empty when unset.
+    pub(crate) name: String,
     /// The plate's origin in the plater scene; plater sessions only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) origin: Option<[f64; 2]>,
@@ -44,4 +103,21 @@ pub(crate) struct ScenePlate {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) locked: Option<bool>,
     pub(crate) instances: Vec<[u32; 3]>,
+    /// Instances on the plate that are outside it (`instance_outside_set`); plater sessions only.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) outside: Vec<[u32; 3]>,
+}
+
+#[derive(Serialize)]
+pub(super) struct SceneSettings<'a> {
+    pub(super) printer: &'a PrinterOptions,
+    pub(super) process: &'a ProcessOptions,
+    pub(super) filament: &'a FilamentOptions,
+    pub(super) project: &'a ProjectRuntimeOptions,
+}
+
+impl SceneMetadata<'_> {
+    pub(super) fn to_json(&self) -> String {
+        serde_json::to_string(self).expect("scene metadata serializes")
+    }
 }

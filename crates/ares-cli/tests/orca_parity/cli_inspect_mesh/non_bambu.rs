@@ -7,6 +7,23 @@ use super::{
 };
 use crate::{native_wall_clock::result_comparison_bytes, runner::OrcaRunner};
 
+pub(super) fn normalized_inspect_log(root: &Path, engine: &str) -> String {
+    let log = fs::read_to_string(root.join(engine).join("cwd/00000.log")).unwrap();
+    let mut normalized = String::new();
+    for line in log.lines() {
+        if let Some(rest) = line.strip_prefix("load_from_json: parse ")
+            && let Some((_, tail)) = rest.rsplit_once("_temp_3.config got ")
+        {
+            normalized.push_str("load_from_json: parse <TEMP_CONFIG> got ");
+            normalized.push_str(tail);
+        } else {
+            normalized.push_str(line);
+        }
+        normalized.push('\n');
+    }
+    normalized
+}
+
 #[test]
 fn cli_inspect_mesh_grounds_non_bambu_geometry_imports() {
     for (name, filename, input) in [
