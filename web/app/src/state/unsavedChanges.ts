@@ -156,18 +156,14 @@ export async function buildPresetSection(options: {
   const rows = await catalog.presetChangeRows(options.kind, options.source, tokens);
   if (rows.length === 0) return null;
   let transfer: PresetTransferResult | null = null;
-  if (options.destination) {
-    try {
-      transfer = await catalog.presetTransfer(options.kind, options.source, tokens, {
-        name: options.destination,
-        selected: null,
-        switch: options.switchKind ?? "own",
-        oldPrinter: options.oldPrinter ?? null,
-        newPrinter: options.newPrinter ?? null,
-      });
-    } catch (error) {
-      if (!/is not available|not found/i.test((error as Error).message)) throw error;
-    }
+  if (options.destination && (await catalog.presetNameTaken(options.kind, options.destination))) {
+    transfer = await catalog.presetTransfer(options.kind, options.source, tokens, {
+      name: options.destination,
+      selected: null,
+      switch: options.switchKind ?? "own",
+      oldPrinter: options.oldPrinter ?? null,
+      newPrinter: options.newPrinter ?? null,
+    });
   }
   return {
     id: `${options.kind}:${options.source}`,

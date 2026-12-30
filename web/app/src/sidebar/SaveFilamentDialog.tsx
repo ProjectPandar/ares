@@ -1,3 +1,4 @@
+import type { ConfigOverrides } from "@ares-slicer/wasm";
 import { useEffect, useRef, useState } from "react";
 import { DialogHeader } from "../shell/DialogHeader";
 import { presetCatalog } from "../state/presetCatalog";
@@ -9,7 +10,19 @@ import { initialSaveName, presetNameContext, presetSaveContext } from "./presetS
 import { SavePresetFields } from "./SavePresetFields";
 
 /** SavePresetDialog for Filament (`SavePresetDialog.cpp:202-293`). */
-export function SaveFilamentDialog({ source, slot, onClose }: { source: string; slot: number; onClose: () => void }) {
+export function SaveFilamentDialog({
+  source,
+  slot,
+  onClose,
+  edits,
+  onSaved,
+}: {
+  source: string;
+  slot: number;
+  onClose: () => void;
+  edits?: ConfigOverrides;
+  onSaved?: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const imports = useApp((state) => state.presetImports);
   const vendors = useApp((state) => state.vendors);
@@ -34,7 +47,7 @@ export function SaveFilamentDialog({ source, slot, onClose }: { source: string; 
   const [warnSuppress, setWarnSuppress] = useState(false);
   const warningDialog = useRef<HTMLDialogElement>(null);
   const filamentDrafts = useApp((state) => state.filamentDrafts);
-  const draft = filamentDrafts[source] ?? {};
+  const draft = edits ?? filamentDrafts[source] ?? {};
   useEffect(() => {
     dialog.current!.showModal();
     let stale = false;
@@ -100,16 +113,23 @@ export function SaveFilamentDialog({ source, slot, onClose }: { source: string; 
     setSaveError(undefined);
     try {
       const context = presetSaveContext();
-      await saveFilamentPreset(source, name, slot, {
-        overwrite: validation?.overwrite === true,
-        detach,
-        save_to_project: destination,
-        active_printer: context.printer,
-        active_process: context.process,
-        installed_filaments: context.installed,
-      });
+      await saveFilamentPreset(
+        source,
+        name,
+        slot,
+        {
+          overwrite: validation?.overwrite === true,
+          detach,
+          save_to_project: destination,
+          active_printer: context.printer,
+          active_process: context.process,
+          installed_filaments: context.installed,
+        },
+        edits,
+      );
       dialog.current?.close();
       onClose();
+      onSaved?.();
     } catch (error) {
       setSaveError((error as Error).message);
       setBusy(false);

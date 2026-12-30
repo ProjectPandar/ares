@@ -1,3 +1,4 @@
+import type { ConfigOverrides } from "@ares-slicer/wasm";
 import { useEffect, useRef, useState } from "react";
 import { DialogHeader } from "../shell/DialogHeader";
 import { presetCatalog } from "../state/presetCatalog";
@@ -11,10 +12,14 @@ export function SaveProcessDialog({
   source,
   kind = "process",
   onClose,
+  draft,
+  onSaved,
 }: {
   source: string;
   kind?: "process" | "machine";
   onClose: () => void;
+  draft?: ConfigOverrides;
+  onSaved?: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const imports = useApp((state) => state.presetImports);
@@ -95,9 +100,10 @@ export function SaveProcessDialog({
         installed_filaments: context.installed,
       };
       if (kind === "machine") await savePrinterAs(source, name, options);
-      else await saveProcessAs(source, name, options);
+      else await saveProcessAs(source, name, options, draft);
       dialog.current?.close();
       onClose();
+      onSaved?.();
     } catch (error) {
       setSaveError((error as Error).message);
       setBusy(false);

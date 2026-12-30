@@ -1,4 +1,4 @@
-import type { ConfigOptionDef, PresetKind } from "@ares-slicer/wasm";
+import type { ConfigOptionDef, PresetChangeRow, PresetKind } from "@ares-slicer/wasm";
 import type { LayoutPage } from "./layoutTypes";
 import { FILAMENT_PAGES, PRINTER_PAGES } from "./presetLayout";
 import { PROCESS_PAGES } from "./processLayout";
@@ -59,10 +59,15 @@ export interface PresetRowPlacement {
   index: number | null;
 }
 
+const translateExtruder = (id: number, bbl: boolean) =>
+  bbl && id === 1 ? "Left Extruder" : bbl && id === 2 ? "Right Extruder" : `Extruder ${id}`;
+
 export function presetRowPlacement(
   kind: PresetKind,
   rowKey: string,
   def: ConfigOptionDef | undefined,
+  row?: PresetChangeRow,
+  bbl = true,
 ): PresetRowPlacement {
   const hash = rowKey.indexOf("#");
   const base = hash > 0 ? rowKey.slice(0, hash) : rowKey;
@@ -73,8 +78,22 @@ export function presetRowPlacement(
   }
   const found = placements(kind).get(base);
   const label = def?.full_label || def?.label || found?.layoutLabel || base;
+  let page = found?.page ?? def?.category ?? "Others";
+  if (row?.variant_index != null && row.variant_name != null) {
+    const onExtruderPage = page === "Extruder" || page.startsWith("Extruder ");
+    if (onExtruderPage) page = "Extruder";
+    const ambiguous = row.dirty_variants_per_option > 1;
+    let variantLabel = row.variant_name;
+    const namedExtruder = row.multiple_extruders && row.extruder_id != null && row.extruder_id > 0;
+    if (namedExtruder && row.extruder_id != null) {
+      const extruderName = translateExtruder(row.extruder_id, bbl);
+      variantLabel = row.dirty_variants_per_extruder > 1 ? `${extruderName} (${variantLabel})` : extruderName;
+    }
+    if (onExtruderPage && namedExtruder) page = variantLabel;
+    else if (ambiguous) page = `${variantLabel}: ${page}`;
+  }
   return {
-    page: found?.page ?? def?.category ?? "Others",
+    page,
     group: found?.group ?? "Others",
     label,
     order: found?.order ?? Number.MAX_SAFE_INTEGER,

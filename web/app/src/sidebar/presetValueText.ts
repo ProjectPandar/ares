@@ -99,6 +99,8 @@ export function presetValueText(key: string, value: unknown, defs: ReadonlyMap<s
   const def = defs.get(pureKey);
   if (!def) return "N/A";
 
+  if ((pureKey === "extruder_printable_height" || pureKey === "small_support_perimeter_threshold") && !def.nullable)
+    return "Undefined";
   const raw = Array.isArray(value) ? value : [value];
   const vector = def.type.endsWith("s");
   if (vector && raw.length === 0) {
@@ -106,7 +108,19 @@ export function presetValueText(key: string, value: unknown, defs: ReadonlyMap<s
       if (pureKey === "compatible_printers" || pureKey === "compatible_prints") return "All";
       return "";
     }
-    if (def.type === "ints" || def.type === "ints_nullable") return "";
+    if (def.type === "ints") return "";
+    if (def.type === "floats_or_percents") return hasIndex ? "Undefined" : "";
+    if (def.type === "points") {
+      if (
+        pureKey === "printable_area" ||
+        pureKey === "thumbnails" ||
+        pureKey === "head_wrap_detect_zone" ||
+        pureKey === "wrapping_exclude_area" ||
+        pureKey === "bed_exclude_area"
+      )
+        return "";
+      return "Undefined";
+    }
     return "Undefined";
   }
   const elementAt = (index: number) => (Array.isArray(value) ? value[index] : index === 0 ? value : undefined);
@@ -227,6 +241,8 @@ export function presetValueText(key: string, value: unknown, defs: ReadonlyMap<s
       if (!point) return "Undefined";
       return `[${streamText(point[0])},${streamText(point[1])}]`;
     }
+    case "points_groups":
+      return "";
     default:
       return tokenText(value);
   }

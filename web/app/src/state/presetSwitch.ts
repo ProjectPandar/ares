@@ -1,6 +1,7 @@
 import type { ConfigOverrides, PresetKind } from "@ares-slicer/wasm";
 import { presetNameContext, presetSaveContext } from "../sidebar/presetSaveContext";
 import { publishPreset, presetCatalog } from "./presetCatalog";
+import { saveFilamentPreset, saveProcessAs } from "./presets";
 import { overrideTokens } from "./presetSlice";
 import {
   askUnsavedPresetDialog,
@@ -42,10 +43,8 @@ async function persistEditedPreset(
     installed_filaments: context.installed,
   };
   if (kind === "process") {
-    const { saveProcessAs } = await import("./presets");
     await saveProcessAs(source, name, options, overrides);
   } else if (kind === "filament") {
-    const { saveFilamentPreset } = await import("./presets");
     const slot = Math.max(0, useApp.getState().presetSelection?.filaments.indexOf(source) ?? 0);
     await saveFilamentPreset(source, name, slot, options, overrides);
   } else {

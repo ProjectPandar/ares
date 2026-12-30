@@ -24,6 +24,12 @@ pub struct PresetChangeRow {
     pub key: String,
     pub(crate) old: Option<RawConfigValue>,
     pub(crate) new: Option<RawConfigValue>,
+    pub variant_index: Option<i32>,
+    pub extruder_id: Option<i32>,
+    pub variant_name: Option<String>,
+    pub dirty_variants_per_option: usize,
+    pub dirty_variants_per_extruder: usize,
+    pub multiple_extruders: bool,
 }
 
 /// Whether the edited preset is switched itself or follows a process/printer switch.
@@ -72,23 +78,96 @@ fn edited_config(
     Ok((original, edited))
 }
 
+fn int_list(value: Option<&RawConfigValue>) -> Vec<i32> {
+    match value {
+        Some(RawConfigValue::List(values)) => values
+            .iter()
+            .map(|value| {
+                value
+                    .token()
+                    .and_then(|token| token.parse().ok())
+                    .unwrap_or(0)
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn variant_keys(kind: crate::ProfileKind) -> (&'static str, &'static str) {
+    match kind {
+        crate::ProfileKind::Process => ("print_extruder_variant", "print_extruder_id"),
+        crate::ProfileKind::Filament => ("filament_extruder_variant", "filament_extruder_id"),
+        crate::ProfileKind::Machine => ("printer_extruder_variant", "printer_extruder_id"),
+    }
+}
+
 fn rows_of(
+    kind: crate::ProfileKind,
     original: &PresetConfig,
     edited: &PresetConfig,
 ) -> Result<Vec<PresetChangeRow>, SliceError> {
     let mut keys = original.dirty_options_deep(edited, true)?;
+    let dirty_keys = keys.clone();
     keys.retain(|key| {
         let base = pure_key(key);
         !HIDDEN.contains(&base) && base != "extruders_count"
     });
+    let (variant_key, id_key) = variant_keys(kind);
+    let variants = value_list(edited.0.get(variant_key));
+    let ids = int_list(edited.0.get(id_key));
+    let multiple_extruders = ids.iter().any(|id| *id > 1);
     let mut rows: Vec<_> = keys
         .into_iter()
         .map(|key| {
             let base = pure_key(&key);
+            let index = index_of(&key).map(|index| {
+                if kind == crate::ProfileKind::Machine
+                    && crate::printer_options_with_variant_2().contains(&base)
+                {
+                    index / 2
+                } else {
+                    index
+                }
+            });
+            let extruder_id = index
+                .and_then(|variant| ids.get(variant).copied())
+                .filter(|_| !ids.is_empty());
+            let variant_name = index.and_then(|variant| variants.get(variant).cloned());
+            let dirty_variants_per_option = dirty_keys
+                .iter()
+                .filter(|dirty| pure_key(dirty) == base)
+                .count();
+            let dirty_variants_per_extruder = extruder_id.map_or(0, |id| {
+                dirty_keys
+                    .iter()
+                    .filter(|dirty| {
+                        if pure_key(dirty) != base {
+                            return false;
+                        }
+                        let Some(index) = index_of(dirty) else {
+                            return false;
+                        };
+                        let variant = if kind == crate::ProfileKind::Machine
+                            && crate::printer_options_with_variant_2().contains(&base)
+                        {
+                            index / 2
+                        } else {
+                            index
+                        };
+                        ids.get(variant).copied() == Some(id)
+                    })
+                    .count()
+            });
             PresetChangeRow {
                 old: original.0.get(base).cloned(),
                 new: edited.0.get(base).cloned(),
                 key,
+                variant_index: index.map(|index| index as i32),
+                extruder_id,
+                variant_name,
+                dirty_variants_per_option,
+                dirty_variants_per_extruder,
+                multiple_extruders,
             }
         })
         .collect();
@@ -103,6 +182,12 @@ fn rows_of(
             key: "extruders_count".to_owned(),
             old: Some(RawConfigValue::Text(old.to_string())),
             new: Some(RawConfigValue::Text(new.to_string())),
+            variant_index: None,
+            extruder_id: None,
+            variant_name: None,
+            dirty_variants_per_option: 0,
+            dirty_variants_per_extruder: 0,
+            multiple_extruders: false,
         });
     }
     Ok(rows)
@@ -113,8 +198,9 @@ pub fn preset_change_rows(
     source: PresetRef<'_>,
     overrides: &ConfigOverrides,
 ) -> Result<Vec<PresetChangeRow>, SliceError> {
+    let kind = spec(source.kind)?;
     let (original, edited) = edited_config(catalog_json, source, overrides)?;
-    rows_of(&original, &edited)
+    rows_of(kind.kind, &original, &edited)
 }
 
 fn variant_count(value: Option<&RawConfigValue>) -> usize {
@@ -175,7 +261,7 @@ pub fn preset_transfer(
     let kind = spec(source.kind)?;
     let loaded = loaded_catalog(catalog_json)?;
     let (original, edited) = edited_config(catalog_json, source, overrides)?;
-    let rows = rows_of(&original, &edited)?;
+    let rows = rows_of(kind.kind, &original, &edited)?;
     let target = selected(loaded.collection(kind.kind)?, &kind, destination.name)?
         .config
         .clone();
@@ -288,8 +374,9 @@ pub fn preset_saved_config(
     overrides: &ConfigOverrides,
     selected_keys: &[String],
 ) -> Result<PresetConfig, SliceError> {
+    let kind = spec(source.kind)?;
     let (original, edited) = edited_config(catalog_json, source, overrides)?;
-    let rows = rows_of(&original, &edited)?;
+    let rows = rows_of(kind.kind, &original, &edited)?;
     let mut config = edited.clone();
     apply_unselected(&mut config, &original, &edited, &rows, selected_keys)?;
     Ok(config)
@@ -423,8 +510,9 @@ pub fn preset_keep_config(
     overrides: &ConfigOverrides,
     selected_keys: Option<&[String]>,
 ) -> Result<PresetConfig, SliceError> {
+    let kind = spec(source.kind)?;
     let (original, edited) = edited_config(catalog_json, source, overrides)?;
-    let rows = rows_of(&original, &edited)?;
+    let rows = rows_of(kind.kind, &original, &edited)?;
     let ticked = |row: &PresetChangeRow| {
         selected_keys.is_none_or(|keys| keys.iter().any(|key| key == &row.key))
     };

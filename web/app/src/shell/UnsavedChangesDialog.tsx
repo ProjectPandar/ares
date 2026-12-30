@@ -1,12 +1,19 @@
-import type { ConfigOptionDef, PresetUnsavedAction } from "@ares-slicer/wasm";
+import type { ConfigOptionDef, ConfigOverrides, PresetUnsavedAction } from "@ares-slicer/wasm";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { presetCatalog } from "../state/presetCatalog";
 import { PRESET_TYPE_ORDER, PRESET_TYPE_TITLE, presetRowPlacement } from "../sidebar/presetChangeLayout";
 import { presetValueText } from "../sidebar/presetValueText";
-import { rememberPresetAction, type UnsavedDialogResult, type UnsavedSection } from "../state/unsavedChanges";
+import {
+  overridesFromConfig,
+  rememberPresetAction,
+  type UnsavedDialogResult,
+  type UnsavedSection,
+} from "../state/unsavedChanges";
 import { useApp } from "../state/store";
 import { DialogHeader } from "./DialogHeader";
 import { PresetSaveNamesDialog, type SaveNameOptions } from "./PresetSaveNamesDialog";
+import { SaveFilamentDialog } from "../sidebar/SaveFilamentDialog";
+import { SaveProcessDialog } from "../sidebar/SaveProcessDialog";
 
 interface RowNode {
   kind: "row";
@@ -39,28 +46,16 @@ interface TypeNode {
 const clipsValue = (text: string) => text.includes("\n") || text.length > 60;
 const tooltipText = (text: string) =>
   text.length <= 500 ? text : `${text.slice(0, 500)}...\n\nClick the compare button to see the full value.`;
-const extruderTitle = (index: number) =>
-  index === 0 ? "Left Extruder" : index === 1 ? "Right Extruder" : `Extruder ${index + 1}`;
 
 function sectionTree(section: UnsavedSection, defs: ReadonlyMap<string, ConfigOptionDef>): TypeNode {
-  const counts = new Map<string, number>();
-  for (const row of section.rows) {
-    const base = row.key.split("#")[0];
-    if (row.key.includes("#")) counts.set(base, (counts.get(base) ?? 0) + 1);
-  }
+  const bbl = section.source.includes("@BBL") || section.source.toLowerCase().includes("bambu");
   const rows = section.rows.map((row) => {
     const base = row.key.split("#")[0];
-    const placement = presetRowPlacement(section.kind, row.key, defs.get(base));
-    let page = placement.page;
-    if (placement.index !== null) {
-      const name = extruderTitle(placement.index);
-      if (page.startsWith("Extruder")) page = name;
-      else if ((counts.get(base) ?? 0) > 1) page = `${name}: ${page}`;
-    }
+    const placement = presetRowPlacement(section.kind, row.key, defs.get(base), row, bbl);
     const oldText = presetValueText(row.key, row.old, defs);
     const newText = presetValueText(row.key, row.new, defs);
     return {
-      placement: { ...placement, page },
+      placement,
       node: {
         kind: "row" as const,
         id: `${section.id}:${row.key}`,
@@ -137,6 +132,44 @@ function SelectBox({
   );
 }
 
+function CompareDialog({
+  compare,
+  onClose,
+}: {
+  compare: { label: string; oldText: string; newText: string };
+  onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className="dialog unsaved-compare-dialog"
+      aria-labelledby="unsaved-compare-title"
+      onClose={onClose}
+      onCancel={(event) => {
+        event.preventDefault();
+        dialog.current?.close();
+      }}
+    >
+      <DialogHeader id="unsaved-compare-title" title={compare.label} close={() => dialog.current?.close()} />
+      <div className="dialog-body">
+        <h3>Old Value</h3>
+        <pre>{compare.oldText}</pre>
+        <h3>New Value</h3>
+        <pre>{compare.newText}</pre>
+      </div>
+      <footer className="dialog-footer">
+        <button type="button" className="button" onClick={() => dialog.current?.close()}>
+          Close
+        </button>
+      </footer>
+    </dialog>
+  );
+}
+
 const EMPTY_DEFS = new Map<string, ConfigOptionDef>();
 
 export function UnsavedChangesDialog() {
@@ -155,6 +188,7 @@ function UnsavedChangesDialogBody({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const req = state.request;
+  const presetSelection = useApp((store) => store.presetSelection);
   const [selected, setSelected] = useState<Record<string, Set<string>>>(() =>
     Object.fromEntries(req.sections.map((section) => [section.id, new Set(section.rows.map((row) => row.key))])),
   );
@@ -165,6 +199,11 @@ function UnsavedChangesDialogBody({
   >(null);
   const [busy, setBusy] = useState(false);
   const [compare, setCompare] = useState<{ label: string; oldText: string; newText: string } | null>(null);
+  const [singleSave, setSingleSave] = useState<{
+    section: UnsavedSection;
+    overrides: ConfigOverrides;
+    chosen: Record<string, string[]>;
+  } | null>(null);
   const trees = useMemo(() => buildTrees(req.sections, defs), [req, defs]);
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
@@ -221,6 +260,15 @@ function UnsavedChangesDialogBody({
         if (await catalog.saveNeedsNameDialog(info)) needs.push({ section, info });
       }
       if (needs.length > 0) {
+        if (needs.length === 1 && req.sections.length === 1 && needs[0].section.kind !== "machine") {
+          const section = needs[0].section;
+          const selectedRows = chosen[section.id] ?? [];
+          const saved = await catalog.presetSavedConfig(section.kind, section.source, section.edits, selectedRows);
+          const overrides = await overridesFromConfig(section.kind, section.source, saved);
+          setSingleSave({ section, overrides, chosen });
+          setBusy(false);
+          return;
+        }
         setSaveNeeds(needs);
         setBusy(false);
         return;
@@ -262,10 +310,14 @@ function UnsavedChangesDialogBody({
         aria-labelledby="unsaved-dialog-title"
         onCancel={(event) => {
           event.preventDefault();
-          if (!busy && !saveNeeds) act("cancel");
+          if (!busy && !saveNeeds && !singleSave) act("cancel");
         }}
       >
-        <DialogHeader id="unsaved-dialog-title" title={req.title} close={busy ? undefined : () => act("cancel")} />
+        <DialogHeader
+          id="unsaved-dialog-title"
+          title={req.title}
+          close={busy || saveNeeds || singleSave ? undefined : () => act("cancel")}
+        />
         <div className="dialog-body">
           <p className="unsaved-header" style={{ whiteSpace: "pre-wrap" }}>
             {req.header}
@@ -439,22 +491,24 @@ function UnsavedChangesDialogBody({
       {saveNeeds && (
         <PresetSaveNamesDialog sections={saveNeeds} onCancel={() => setSaveNeeds(null)} onConfirm={confirmSaveNames} />
       )}
-      {compare && (
-        <dialog open className="dialog unsaved-compare-dialog" aria-label="Compare the full values">
-          <DialogHeader id="unsaved-compare-title" title={compare.label} close={() => setCompare(null)} />
-          <div className="dialog-body">
-            <h3>Old Value</h3>
-            <pre>{compare.oldText}</pre>
-            <h3>New Value</h3>
-            <pre>{compare.newText}</pre>
-          </div>
-          <footer className="dialog-footer">
-            <button type="button" className="button" onClick={() => setCompare(null)}>
-              Close
-            </button>
-          </footer>
-        </dialog>
-      )}
+      {singleSave &&
+        (singleSave.section.kind === "process" ? (
+          <SaveProcessDialog
+            source={singleSave.section.source}
+            draft={singleSave.overrides}
+            onClose={() => setSingleSave(null)}
+            onSaved={() => finish({ action: "save", selected: singleSave.chosen })}
+          />
+        ) : (
+          <SaveFilamentDialog
+            source={singleSave.section.source}
+            slot={Math.max(0, presetSelection?.filaments.indexOf(singleSave.section.source) ?? 0)}
+            edits={singleSave.overrides}
+            onClose={() => setSingleSave(null)}
+            onSaved={() => finish({ action: "save", selected: singleSave.chosen })}
+          />
+        ))}
+      {compare && <CompareDialog compare={compare} onClose={() => setCompare(null)} />}
     </>
   );
 }
