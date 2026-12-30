@@ -52,6 +52,7 @@ const GIZMOS: Partial<Record<ImplementedShortcutId, GizmoMode>> = {
   GizmoScale: "scale",
   GizmoFlatten: "flatten",
   GizmoCut: "cut",
+  GizmoEmboss: "emboss",
   GizmoFdmSupports: "supportPainting",
   GizmoSeam: "seamPainting",
   GizmoFuzzySkin: "fuzzyPainting",
@@ -62,6 +63,7 @@ const GIZMOS: Partial<Record<ImplementedShortcutId, GizmoMode>> = {
 };
 
 function gizmoAvailable(mode: GizmoMode) {
+  if (mode === "emboss") return true;
   const current = state();
   const object = current.scene?.objects.find(({ id }) => id === current.selectedObject);
   return (
@@ -356,6 +358,7 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
   GizmoScale: gizmo("GizmoScale"),
   GizmoFlatten: gizmo("GizmoFlatten"),
   GizmoCut: gizmo("GizmoCut"),
+  GizmoEmboss: gizmo("GizmoEmboss"),
   GizmoFdmSupports: gizmo("GizmoFdmSupports"),
   GizmoSeam: gizmo("GizmoSeam"),
   GizmoFuzzySkin: gizmo("GizmoFuzzySkin"),

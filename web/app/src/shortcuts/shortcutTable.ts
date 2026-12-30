@@ -457,6 +457,17 @@ export const SHORTCUT_TABLE = [
     modifierVariants: false,
   },
   {
+    id: "GizmoEmboss",
+    configKey: "gizmo_emboss",
+    name: "Gizmo emboss",
+    section: "Gizmos",
+    contexts: ["Plater"],
+    defaultChord: "T",
+    defaultMacChord: "T",
+    repeatable: false,
+    modifierVariants: false,
+  },
+  {
     id: "GizmoMeshBoolean",
     configKey: "gizmo_mesh_boolean",
     name: "Gizmo mesh boolean",
