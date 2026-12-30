@@ -185,7 +185,7 @@ static json run_label(const json& in) {
     int type = Preset::TYPE_PRINT;
     const std::string kind = in.value("type", "process");
     if (kind == "filament") type = Preset::TYPE_FILAMENT;
-    else if (kind == "printer") type = Preset::TYPE_PRINTER;
+    else if (kind == "printer" || kind == "machine") type = Preset::TYPE_PRINTER;
     const bool multiple_extruders = in.value("multiple_extruders", false);
     const std::string key = in.value("key", "");
     std::vector<std::string> dirty_options = in.value("dirty_options", std::vector<std::string>{key});
