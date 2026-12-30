@@ -205,7 +205,7 @@ pub use profiles::{
     Composition, CurrentPrinter, FilamentSlotState, FilteredPresets, GuiModelFileRequest,
     GuiProfileSliceRequest, GuideFilament, GuideModel, InstalledPrinters, LoadSettingsFile,
     LoadSettingsRequest, LoadSettingsSliceRequest, MergedProfile, MergedProfileMetadata,
-    MissingParent, ParsedPresetBundle, PresetCatalogHandle, PresetDocumentError,
+    MissingParent, MixedSlots, ParsedPresetBundle, PresetCatalogHandle, PresetDocumentError,
     PresetExportArchive, PresetExportChoices, PresetExportKind, PresetExportRequest,
     PresetInheritanceSource, PresetValues, PrinterAssetFile, PrinterModelInfo, ProfileFragment,
     ProfileGroupMetadata, ProfileKind, ProfileRequest, ProfileSelection, ProfileSettings,
