@@ -161,14 +161,7 @@ pub(super) fn run(
         directory,
         load_slicedata: args.load_slicedata.is_some(),
     };
-    let mut validation_warning = log.validation_warning();
-    let duplicate_zero_warnings = selection == 0;
-    let mut log_validation_warning = move |warning: &ares_core::ValidationWarning| {
-        validation_warning(warning);
-        if duplicate_zero_warnings {
-            validation_warning(warning);
-        }
-    };
+    let mut log_validation_warning = log.validation_warning();
     let (log_bed, log_gcode, log_slicedata, log_saved) = (
         log.bed_reduction(),
         log.gcode_diagnostic(),
