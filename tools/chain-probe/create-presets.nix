@@ -55,6 +55,8 @@ pkgs.orca-slicer.overrideAttrs (old: {
       > create-presets-gen/CreatePresetHelpers.inc
     sed -n '2369,2447p' ${source}/src/slic3r/GUI/CreatePresetsDialog.cpp \
       > create-presets-gen/CreateProcess.inc
+    awk '/^const char \*PresetBundle::ORCA_/ {print}' ${source}/src/libslic3r/PresetBundle.cpp \
+      > create-presets-gen/CreatePresetDefs.inc
   '';
   configurePhase = ":";
   buildPhase = ''
