@@ -165,7 +165,7 @@ test("Section view draws the cut face in the original grey and follows scene edi
   await poll(async () => pixel(page, await at([140, 110, 5]))).toBe(face);
 
   const expectAt = async (point: [number, number, number], expected: string) =>
-    expect(await pixel(page, await at(point))).toBe(expected);
+    expect(await pixel(page, await at(point)), JSON.stringify(point)).toBe(expected);
 
   // A: centre, 1 mm inside each edge; 1 mm outside each edge.
   for (const p of [
@@ -184,10 +184,12 @@ test("Section view draws the cut face in the original grey and follows scene edi
   ] as [number, number, number][])
     expect(await pixel(page, await at(p))).not.toBe(face);
 
-  // B: mirrored and scaled cube, x = 110 ± 6.5 and z = 19.
+  // B: mirrored and scaled cube, x = 110 ± 6.5, z = 1 and z = 19 on x = 110.
   for (const p of [
     [103.5, 110, 10],
     [116.5, 110, 19],
+    [110, 110, 1],
+    [110, 110, 19],
   ] as [number, number, number][])
     await expectAt(p, face);
 
@@ -199,6 +201,9 @@ test("Section view draws the cut face in the original grey and follows scene edi
   await expectAt([180, 110, 5], face);
   expect(await pixel(page, await at([187, 110, 5]))).not.toBe(face);
 
+  // 5: E on plate 2 is cut too in the view of both plates.
+  await expectAt([404, 110, 5], face);
+
   // 6: move A to X = 125, then undo.
   await page.getByTestId("object-list").locator('[data-object-id="2"]').click();
   await position(page, "X").fill("125");
@@ -209,4 +214,22 @@ test("Section view draws the cut face in the original grey and follows scene edi
   await page.keyboard.press("ControlOrMeta+z");
   await poll(async () => pixel(page, await at([140, 110, 5]))).toBe(face);
   expect(await pixel(page, await at([125, 110, 5]))).not.toBe(face);
+
+  // 7: bottom view cuts horizontally through the bounding-box centre z = 8.5.
+  await view(page, "Bottom");
+  await panel.getByRole("button", { name: "Set viewing angle", exact: true }).click();
+  await poll(async () => pixel(page, await at([140, 110, 8.5]))).toBe(face);
+
+  // 8: reset leaves none of the checked cut-face pixels grey.
+  await panel.getByRole("button", { name: "Reset section view" }).click();
+  await expect(toolbar.getByRole("button", { name: "Section view button" })).toHaveAttribute("aria-pressed", "false");
+  for (const p of [
+    [140, 110, 5],
+    [110, 110, 19],
+    [160, 110, 1],
+    [180, 110, 5],
+    [404, 110, 5],
+    [140, 110, 8.5],
+  ] as [number, number, number][])
+    expect(await pixel(page, await at(p))).not.toBe(face);
 });
