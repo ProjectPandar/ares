@@ -13,7 +13,7 @@ fn published_materials_01_dealias_shared_grown_slot() {
         return;
     };
     let entries = json!([
-        material_entry(
+        material_entry!(
             0,
             "PLA",
             "Generic PLA @Creality",
@@ -27,7 +27,7 @@ fn published_materials_01_dealias_shared_grown_slot() {
             false,
             ""
         ),
-        material_entry(
+        material_entry!(
             1,
             "PETG",
             "Generic PETG @Creality",
@@ -60,7 +60,7 @@ fn published_materials_02_candidate_choice_alias_compatible_hidden_referenced() 
     let Some(alias) = real_fixture(A1, &["Generic ABS @BBL A1"], vec![]) else {
         return;
     };
-    let entry = material_entry(
+    let entry = material_entry!(
         0,
         "PLA",
         "Generic PLA @BBL X1C",
@@ -96,7 +96,7 @@ fn published_materials_02_candidate_choice_alias_compatible_hidden_referenced() 
     let Some(hidden_fixture) = real_fixture(A1, &["Generic ABS @BBL A1"], vec![hidden]) else {
         return;
     };
-    let entry = material_entry(
+    let entry = material_entry!(
         0,
         "PETG",
         "",
@@ -127,7 +127,7 @@ fn published_materials_02_candidate_choice_alias_compatible_hidden_referenced() 
     else {
         return;
     };
-    let entry = material_entry(
+    let entry = material_entry!(
         0,
         "ABS",
         "Generic ABS @BBL A1",
@@ -168,7 +168,7 @@ fn published_materials_02_candidate_choice_alias_compatible_hidden_referenced() 
     else {
         return;
     };
-    let entry = material_entry(
+    let entry = material_entry!(
         0,
         "ZZZ",
         "Only Incompatible",
@@ -200,7 +200,7 @@ fn published_materials_03_colour_survives_type_gate_refusal() {
     let Some(fixture) = real_fixture(A1, &["Generic PLA @BBL A1"], vec![]) else {
         return;
     };
-    let entry = material_entry(
+    let entry = material_entry!(
         0,
         "NOPE",
         "NoSuch",
@@ -242,7 +242,7 @@ fn published_materials_04_mixed_moves_snapshot_and_placeholders() {
         return;
     };
     let entries = json!([
-        material_entry(
+        material_entry!(
             2,
             "PLA",
             "",
@@ -256,7 +256,7 @@ fn published_materials_04_mixed_moves_snapshot_and_placeholders() {
             true,
             "#111111"
         ),
-        material_entry(
+        material_entry!(
             3,
             "PLA",
             "",
@@ -296,7 +296,7 @@ fn published_materials_04_mixed_moves_snapshot_and_placeholders() {
         "single_extruder_multi_material": "0"
     });
     let entries = json!([
-        material_entry(
+        material_entry!(
             3,
             "PLA",
             "",
@@ -310,7 +310,7 @@ fn published_materials_04_mixed_moves_snapshot_and_placeholders() {
             true,
             "#333333"
         ),
-        material_entry(
+        material_entry!(
             4,
             "PLA",
             "",
@@ -360,7 +360,7 @@ fn published_materials_05_receiver_mix_relocation_after_growth() {
     project["filament_multi_colour"] = json!(["#111111", "#222222", "#333333", "#444444"]);
     project["filament_map"] = json!(["1", "1", "1", "1"]);
     project["filament_volume_map"] = json!(["0", "0", "0", "0"]);
-    let entry = material_entry(
+    let entry = material_entry!(
         0,
         "PLA",
         "",

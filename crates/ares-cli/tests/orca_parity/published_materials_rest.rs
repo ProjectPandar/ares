@@ -20,7 +20,7 @@ fn published_materials_06_growth_and_gap_check_use_changed_entries() {
         "extruder_type": ["Direct Drive", "Direct Drive"],
         "single_extruder_multi_material": "0"
     });
-    let entry = material_entry(
+    let entry = material_entry!(
         4,
         "PLA",
         "",
@@ -61,7 +61,7 @@ fn published_materials_07_relocation_only_when_slot_changes() {
     ) else {
         return;
     };
-    let entry = material_entry(
+    let entry = material_entry!(
         4,
         "PLA",
         "",
@@ -103,7 +103,7 @@ fn published_materials_08_full_copy_layout_dedup_and_colour() {
         return;
     };
     let entries = json!([
-        material_entry(
+        material_entry!(
             0,
             "PLA",
             "Generic PLA @BBL X1C",
@@ -117,7 +117,7 @@ fn published_materials_08_full_copy_layout_dedup_and_colour() {
             true,
             "#00FF00"
         ),
-        material_entry(
+        material_entry!(
             1,
             "PLA",
             "Generic PLA @BBL X1C",
@@ -131,7 +131,7 @@ fn published_materials_08_full_copy_layout_dedup_and_colour() {
             true,
             "#112233"
         ),
-        material_entry(
+        material_entry!(
             2,
             "PLA",
             "",
@@ -145,7 +145,7 @@ fn published_materials_08_full_copy_layout_dedup_and_colour() {
             true,
             "#222222"
         ),
-        material_entry(
+        material_entry!(
             3,
             "PLA",
             "",
@@ -178,7 +178,7 @@ fn published_materials_09_mixed_validation_only_with_cell_and_stoi() {
     let Some(fixture) = real_fixture(A1, &["Generic PLA @BBL A1"], vec![]) else {
         return;
     };
-    let entry = material_entry(
+    let entry = material_entry!(
         0,
         "PLA",
         "",
@@ -246,7 +246,7 @@ fn published_materials_10_shared_preset_values_stay_shared() {
     else {
         return;
     };
-    let entry = material_entry(
+    let entry = material_entry!(
         1,
         "PLA",
         "",

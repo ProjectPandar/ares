@@ -101,6 +101,32 @@ fn first_string(value: &Value) -> String {
     }
 }
 
+fn extra_profile(record: &Value) -> Value {
+    let mut profile = record.clone();
+    let visible = profile
+        .get("visible")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    profile["type"] = json!("filament");
+    profile["from"] = json!("user");
+    profile["version"] = json!("02.05.00.00");
+    profile["instantiation"] = json!(if visible { "true" } else { "false" });
+    let Some(config) = profile.get("config").cloned() else {
+        return profile;
+    };
+    let Some(object) = profile.as_object_mut() else {
+        return profile;
+    };
+    object.remove("config");
+    object.remove("visible");
+    if let Some(config) = config.as_object() {
+        for (key, value) in config {
+            object.insert(key.clone(), value.clone());
+        }
+    }
+    profile
+}
+
 pub(super) fn fixture(
     (printer, process): (&str, &str),
     slots: &[&str],
@@ -111,27 +137,7 @@ pub(super) fn fixture(
     if !extra_filaments.is_empty() {
         let profiles = extra_filaments
             .iter()
-            .map(|record| {
-                let mut profile = record.clone();
-                let visible = profile
-                    .get("visible")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(true);
-                profile["type"] = json!("filament");
-                profile["from"] = json!("user");
-                profile["version"] = json!("02.05.00.00");
-                profile["instantiation"] = json!(if visible { "true" } else { "false" });
-                if profile.get("config").is_some() {
-                    let config = profile["config"].clone();
-                    let object = profile.as_object_mut().unwrap();
-                    object.remove("config");
-                    object.remove("visible");
-                    for (key, value) in config.as_object().unwrap() {
-                        object.insert(key.clone(), value.clone());
-                    }
-                }
-                profile
-            })
+            .map(extra_profile)
             .collect::<Vec<_>>();
         let imports = catalog_value
             .as_object_mut()

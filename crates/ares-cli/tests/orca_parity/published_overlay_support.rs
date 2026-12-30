@@ -42,38 +42,41 @@ pub(super) fn metadata(
     Value::Object(map)
 }
 
-pub(super) fn material_entry(
-    slot: i32,
-    filament_type: &str,
-    preset_name: &str,
-    setting_id: &str,
-    filament_id: &str,
-    keys: Value,
-    full: bool,
-    full_keys: Value,
-    publish_type: bool,
-    publish_type_value: &str,
-    publish_color: bool,
-    color: &str,
-) -> Value {
-    json!({
-        "material": {
-            "filament_type": filament_type,
-            "filament_vendor": "Generic",
-            "filament_id": filament_id,
-            "setting_id": setting_id,
-            "name": preset_name
-        },
-        "slot": slot,
-        "keys": keys,
-        "full": full,
-        "full_keys": full_keys,
-        "publish_type": publish_type,
-        "type": publish_type_value,
-        "publish_color": publish_color,
-        "color": color
-    })
+macro_rules! material_entry {
+    (
+        $slot:expr,
+        $filament_type:expr,
+        $preset_name:expr,
+        $setting_id:expr,
+        $filament_id:expr,
+        $keys:expr,
+        $full:expr,
+        $full_keys:expr,
+        $publish_type:expr,
+        $publish_type_value:expr,
+        $publish_color:expr,
+        $color:expr $(,)?
+    ) => {
+        json!({
+            "material": {
+                "filament_type": $filament_type,
+                "filament_vendor": "Generic",
+                "filament_id": $filament_id,
+                "setting_id": $setting_id,
+                "name": $preset_name
+            },
+            "slot": $slot,
+            "keys": $keys,
+            "full": $full,
+            "full_keys": $full_keys,
+            "publish_type": $publish_type,
+            "type": $publish_type_value,
+            "publish_color": $publish_color,
+            "color": $color
+        })
+    };
 }
+pub(super) use material_entry;
 
 pub(super) fn changed(before: &Value, after: &Value) -> Value {
     let mut result = Map::new();

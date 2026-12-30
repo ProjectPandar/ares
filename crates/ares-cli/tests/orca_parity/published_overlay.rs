@@ -68,7 +68,7 @@ fn published_overlay_skips_material_keys_before_process_keys() {
     let Some(fixture) = real_fixture(CREALITY, &["Generic PLA @Creality"], vec![]) else {
         return;
     };
-    let entry = material_entry(
+    let entry = material_entry!(
         0,
         "ZZZ",
         "NoSuch",
