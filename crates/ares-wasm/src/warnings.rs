@@ -234,6 +234,14 @@ fn placement_json(placement: &PlacementNotices) -> Value {
                 &placement.plate.single_extruder_mixed_filament,
             ),
             ("flushingVolumeZero", &placement.plate.flushing_volume_zero),
+            (
+                "nozzleFilamentIncompatible",
+                &placement.plate.nozzle_filament_incompatible,
+            ),
+            (
+                "mixedFilamentBroken",
+                &placement.plate.mixed_filament_broken,
+            ),
         ] {
             if let Some(text) = text {
                 plate.insert(key.to_owned(), Value::String(text.clone()));

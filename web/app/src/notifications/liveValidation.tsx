@@ -330,6 +330,17 @@ export function useLiveValidationNotices() {
             },
           );
         }
+        if (plate?.nozzleFilamentIncompatible) {
+          push(
+            "nozzle-filament-incompatible",
+            "nozzle-filament-incompatible-warning",
+            "warning",
+            `Warning:\n${plate.nozzleFilamentIncompatible}`,
+          );
+        }
+        if (plate?.mixedFilamentBroken) {
+          push("mixed-filament-broken", "mixed-filament-broken-error", "error", plate.mixedFilamentBroken);
+        }
       }
     }
     notifications.syncSource("live-validation", inputs);

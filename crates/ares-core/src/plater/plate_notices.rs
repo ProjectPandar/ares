@@ -4,8 +4,10 @@
 
 mod filament_printable;
 mod flushing_zero;
+mod mixed_broken;
 mod mixed_single;
 mod mixture;
+mod nozzle_incompatible;
 mod pla_petg;
 
 use crate::project_slice::gcode_emit::wipe_tower_estimate::{
@@ -21,6 +23,8 @@ pub struct PlateNotices {
     pub mixture_filament_incompatible: Option<String>,
     pub single_extruder_mixed_filament: Option<String>,
     pub flushing_volume_zero: Option<String>,
+    pub nozzle_filament_incompatible: Option<String>,
+    pub mixed_filament_broken: Option<String>,
 }
 
 impl PlateNotices {
@@ -30,6 +34,8 @@ impl PlateNotices {
             && self.mixture_filament_incompatible.is_none()
             && self.single_extruder_mixed_filament.is_none()
             && self.flushing_volume_zero.is_none()
+            && self.nozzle_filament_incompatible.is_none()
+            && self.mixed_filament_broken.is_none()
     }
 }
 
@@ -47,6 +53,8 @@ pub(crate) fn collect(
         mixture_filament_incompatible: mixture::check(full_config, &used),
         single_extruder_mixed_filament: mixed_single::check(project, full_config, &project_config),
         flushing_volume_zero: flushing_zero::check(settings, is_bbl, &project_config, &used),
+        nozzle_filament_incompatible: nozzle_incompatible::check(settings),
+        mixed_filament_broken: mixed_broken::check(project, settings, full_config)?,
     })
 }
 
