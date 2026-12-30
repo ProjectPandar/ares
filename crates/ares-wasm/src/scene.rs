@@ -231,7 +231,7 @@ pub(super) fn pack_project_scene(
     model_file: Option<ModelFileInfo>,
     plate_rule_values: BTreeMap<String, String>,
 ) -> Result<SceneData, SliceError> {
-    let include_settings = format == "3mf";
+    let include_settings = format == "3mf" || filament_slots.is_some();
     let (total_vertices, total_triangles) = project
         .objects()
         .iter()
