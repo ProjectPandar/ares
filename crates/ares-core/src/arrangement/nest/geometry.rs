@@ -45,11 +45,12 @@ impl NBox {
         self.max.y() - self.min.y()
     }
 
-    /// `_Box::center`: each half divided separately, truncated.
+    /// `_Box::center`: the integer midpoint. Sum before dividing so an odd
+    /// packed translation does not lose one unit to two truncated halves.
     pub(crate) fn center(self) -> Point {
         Point::new(
-            self.min.x() / 2 + self.max.x() / 2,
-            self.min.y() / 2 + self.max.y() / 2,
+            (self.min.x() + self.max.x()) / 2,
+            (self.min.y() + self.max.y()) / 2,
         )
     }
 
