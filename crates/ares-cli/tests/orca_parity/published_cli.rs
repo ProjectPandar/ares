@@ -155,6 +155,18 @@ fn published_file_slice_matches_native_cli() {
         .collect::<Vec<_>>();
     assert_eq!(actual_files, expected_files, "output files");
     for name in expected_files {
+        if name == "result.json" {
+            let mut actual_json: serde_json::Value =
+                serde_json::from_slice(&fs::read(ares_out.join(&name)).unwrap()).unwrap();
+            let mut expected_json: serde_json::Value =
+                serde_json::from_slice(&fs::read(native_out.join(&name)).unwrap()).unwrap();
+            for field in ["prepare_time", "export_time"] {
+                actual_json.as_object_mut().unwrap().remove(field);
+                expected_json.as_object_mut().unwrap().remove(field);
+            }
+            assert_eq!(actual_json, expected_json, "result.json");
+            continue;
+        }
         assert_eq!(
             fs::read(ares_out.join(&name)).unwrap(),
             fs::read(native_out.join(&name)).unwrap(),
