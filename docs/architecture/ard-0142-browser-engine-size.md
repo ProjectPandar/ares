@@ -278,7 +278,9 @@ for source, target in pairs:
     data = pathlib.Path(source).read_bytes()
     pathlib.Path(target).write_bytes(compressor.compress(data) + compressor.flush())
 # poly_coefficients.txt.deflate is the same raw deflate of the awk extraction
-# recorded in OrcaSlicer src/libslic3r/FilamentMixerModel.hpp:55-730.
+# from OrcaSlicer src/libslic3r/FilamentMixerModel.hpp:55-730 (the removed text
+# carried this command; it was not in the header):
+#   awk '/END AUTO-GENERATED/{exit} /POWERS\[330/{s=1;next} /COEF\[330/{s=2;next} /INTERCEPT\[3/{s=3;next} /^};/{s=0;next} {gsub(/[{},]/," ")} s==1{p[n++]=$1" "$2" "$3" "$4" "$5" "$6" "$7} s==2{print p[m++]" "$1" "$2" "$3} s==3{i=i (i==""?"":" ") $1} END{print i}' FilamentMixerModel.hpp
 ```
 
 ## Evidence
