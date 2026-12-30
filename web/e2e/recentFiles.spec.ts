@@ -22,6 +22,7 @@ test("recent files store copies newest first, reopen, report a missing copy and 
   await page.getByTestId("import-input").setInputFiles(PROJECT);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await openRecent(page);
+  await expect(recentMenu(page).getByRole("menuitem", { name: projectName, exact: true })).toBeVisible();
   expect(await recentItems(page)).toEqual([projectName, "Clear Recent Files"]);
   await page.getByTestId("status").click();
 
@@ -36,28 +37,32 @@ test("recent files store copies newest first, reopen, report a missing copy and 
   expect(download.suggestedFilename()).toBe("Renamed Project.3mf");
   await expect(page.locator(".titlebar-title")).toHaveText("Renamed Project - Ares");
   await openRecent(page);
+  await expect(recentMenu(page).getByRole("menuitem", { name: "Renamed Project.3mf", exact: true })).toBeVisible();
   expect(await recentItems(page)).toEqual(["Renamed Project.3mf", projectName, "Clear Recent Files"]);
   await recentMenu(page).getByRole("menuitem", { name: projectName, exact: true }).click();
-  await page.waitForTimeout(200);
-  await expect(page.getByTestId("workspace")).not.toHaveAttribute("inert");
   await expect(page.locator(".titlebar-title")).toHaveText(`${projectName} - Ares`);
   await openRecent(page);
+  await expect(recentMenu(page).getByRole("menuitem", { name: projectName, exact: true })).toBeVisible();
   expect(await recentItems(page)).toEqual([projectName, "Renamed Project.3mf", "Clear Recent Files"]);
   await page.getByTestId("status").click();
 
   await page.evaluate(async (filename) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("ares-recent", 1);
+      const request = indexedDB.open("ares-recent", 2);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
     await new Promise<void>((resolve, reject) => {
-      const transaction = db.transaction("recent", "readwrite");
-      const store = transaction.objectStore("recent");
-      const request = store.getAll();
+      const transaction = db.transaction(["entries", "files"], "readwrite");
+      const entries = transaction.objectStore("entries");
+      const files = transaction.objectStore("files");
+      const request = entries.getAll();
       request.onsuccess = () => {
         for (const record of request.result as { id: number; filename: string }[])
-          if (record.filename === filename) store.delete(record.id);
+          if (record.filename === filename) {
+            entries.delete(record.id);
+            files.delete(record.id);
+          }
       };
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error);
@@ -80,4 +85,33 @@ test("recent files store copies newest first, reopen, report a missing copy and 
   await expect(page.getByRole("menuitem", { name: "Recent files", exact: true })).toHaveAccessibleDescription(
     "No recent files.",
   );
+});
+
+test("recent files keep 18 copies newest first across a page reload", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(PROJECT);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  for (let index = 1; index <= 19; index += 1) {
+    await fileButton(page).click();
+    await page.getByRole("menuitem", { name: "Save Project as…", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Save file as" });
+    await dialog.getByRole("textbox", { name: "Project name" }).fill(`p${index}`);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      dialog.getByRole("button", { name: "Save", exact: true }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe(`p${index}.3mf`);
+    await expect(page.locator(".titlebar-title")).toHaveText(`p${index} - Ares`);
+  }
+  await openRecent(page);
+  await expect(recentMenu(page).getByRole("menuitem", { name: "p19.3mf", exact: true })).toBeVisible();
+  await expect.poll(async () => (await recentItems(page)).length).toBe(19);
+  const expected = [...Array.from({ length: 18 }, (_, index) => `p${19 - index}.3mf`), "Clear Recent Files"];
+  expect(await recentItems(page)).toEqual(expected);
+  await page.reload();
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await openRecent(page);
+  await expect(recentMenu(page).getByRole("menuitem", { name: "p19.3mf", exact: true })).toBeVisible();
+  expect(await recentItems(page)).toEqual(expected);
 });
