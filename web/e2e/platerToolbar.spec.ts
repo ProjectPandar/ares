@@ -236,9 +236,10 @@ test("the Prepare toolbar follows GLToolbar and GLGizmosManager and runs its ite
   await expect(page.getByRole("menu", { name: "Object menu" })).toHaveCount(0);
   await expect(cube).toHaveAttribute("aria-selected", "true");
   await open("move");
-  // Clearing the selection closes it (GLCanvas3D::deselect_all); the first Escape closes the tool.
+  // Esc closes the gizmo first (GLGizmosManager.cpp:897-911), then it clears the selection (GLCanvas3D.cpp:4183).
   await page.keyboard.press("Escape");
   await open(null);
+  await expect(cube).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Escape");
   await expect(gizmoButton(page, "Move")).toBeDisabled();
   await cube.click();

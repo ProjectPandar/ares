@@ -236,13 +236,12 @@ test("loading an STL keeps the selected printer's remembered filament colours an
   expect((await remembered(page)).flushVolumesMatrix).toEqual(STORED);
 });
 
-// The browser's import replaces the scene where the plater adds the model to the open project, so the palette and
-// flush data a 3MF's project config gave the selection go with its scene, as on New project. The STL then slices
-// with no project open: the default flush_volumes_vector (PrintConfig.cpp:8275) cut to a load/unload pair per
-// filament (update_multi_material_filament_presets, PresetBundle.cpp:8633-8643), the value the preset slice's STL
+// The palette and flush data a 3MF's project config gave the selection go with that project on New Project. The STL
+// then slices with no project open: the default flush_volumes_vector (PrintConfig.cpp:8275) cut to a load/unload pair
+// per filament (update_multi_material_filament_presets, PresetBundle.cpp:8633-8643), the value the preset slice's STL
 // reference takes. As in the preset slice, a system printer with nothing remembered is picked after the 3MF opens,
 // and the selection takes the open 3MF's flush data.
-test("loading an STL over a 3MF opened with a longer purge vector saves one load/unload pair per filament", async ({
+test("an STL in a new project after a 3MF with a longer purge vector saves one load/unload pair per filament", async ({
   page,
 }, info) => {
   test.setTimeout(180_000);
@@ -255,6 +254,9 @@ test("loading an STL over a 3MF opened with a longer purge vector saves one load
   const project = await savedSettings(page, info.outputPath("project.3mf"));
   expect(project.filament_settings_id, "the selection has one filament").toHaveLength(1);
   expect(project.flush_volumes_vector, "the selection keeps the 3MF's four load/unload pairs").toHaveLength(8);
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New Project", exact: true }).click();
+  await expect(page.getByTestId("status")).toHaveText("Import a 3MF project or STL model to begin");
   await importCube(page);
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
   const settings = await savedSettings(page, info.outputPath("stl.3mf"));
@@ -299,12 +301,11 @@ async function heldPick(page: Page) {
 
 // on_select_preset recalculates the picked filament's slot in the combo's own selection event (Plater.cpp:13136-13138),
 // so no state shows the new filament with the slot's previous cells. The reply that carries the recalculation is held:
-// until it lands the dialog cannot open, the combo keeps the previous filament, and Save Project keeps the previous
-// matrix; once it lands, the filament and its recalculated cells appear together.
+// until it lands the dialog cannot open and the combo keeps the previous filament; once it lands, the filament and its
+// recalculated cells appear together. A Save pressed meanwhile is a later event, so its file holds the pick.
 test("a filament pick shows the new filament only with its slot's recalculated cells", async ({ page }, info) => {
   test.setTimeout(180_000);
   await editedSelection(page);
-  const before = (await saved(page, info.outputPath("before.3mf"))).matrix;
   const { combo, name } = await heldPick(page);
 
   // The recalculation has not landed: the pick is not shown yet.
@@ -314,11 +315,13 @@ test("a filament pick shows the new filament only with its slot's recalculated c
     "title",
     PLA,
   );
-  expect((await saved(page, info.outputPath("held.3mf"))).matrix, "Save Project keeps the previous matrix").toEqual(
-    before,
-  );
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Save Project as…", exact: true }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("dialog", { name: "Save file as" }).getByRole("button", { name: "Save", exact: true }).click();
 
   await releaseRecalculations(page);
+  await (await download).saveAs(info.outputPath("held.3mf"));
   await expect(combo).toHaveAttribute("title", name, { timeout: 60_000 });
   await expect(flushingVolumes).toBeEnabled({ timeout: 60_000 });
   const dialog = await openDialog(page);
@@ -328,7 +331,9 @@ test("a filament pick shows the new filament only with its slot's recalculated c
   for (const key of ["1-2", "2-1", "2-3", "3-2"]) expect(shown[key], key).toBe(fresh[key]);
   await expect.poll(async () => (await remembered(page)).flushVolumesMatrix[2]).toBe(333);
   const stored = await remembered(page);
-  expect((await saved(page, info.outputPath("after.3mf"))).matrix).toEqual(stored.flushVolumesMatrix);
+  const held = JSON.parse(strFromU8(unzipSync(readFileSync(info.outputPath("held.3mf")))[PROJECT_CONFIG]));
+  expect(held.filament_settings_id[1], "the file saved meanwhile holds the pick").toBe(name);
+  expect(held.flush_volumes_matrix.map(Number)).toEqual(stored.flushVolumesMatrix);
 });
 
 // Upstream's pick event finishes before the printer combo's event starts, so the pick and its recalculation are stored
