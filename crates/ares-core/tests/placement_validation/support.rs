@@ -51,6 +51,25 @@ pub fn one_instance_two_extruder() -> Vec<u8> {
     })
 }
 
+pub fn one_instance_two_extruder_at_tower(x: u32, y: u32) -> Vec<u8> {
+    let base = one_instance_two_extruder();
+    rewrite(&base, |name, bytes| {
+        if name != "Metadata/project_settings.config" {
+            return bytes;
+        }
+        let mut text = String::from_utf8(bytes).unwrap();
+        text = text.replace(
+            r#""wipe_tower_x": ["15"]"#,
+            &format!(r#""wipe_tower_x": ["{x}"]"#),
+        );
+        text = text.replace(
+            r#""wipe_tower_y": ["220"]"#,
+            &format!(r#""wipe_tower_y": ["{y}"]"#),
+        );
+        text.into_bytes()
+    })
+}
+
 pub fn two_same_name_objects() -> Vec<u8> {
     rewrite(CANTILEVER, |name, bytes| {
         let mut text = String::from_utf8(bytes).unwrap();
@@ -205,6 +224,24 @@ pub fn idex_by_object_two_colours() -> Vec<u8> {
                 .replace(
                     "<metadata key=\"imex_parallel_mode\" value=\"primary\" /><model_instance>",
                     "<metadata key=\"imex_parallel_mode\" value=\"copy\" /><metadata key=\"print_sequence\" value=\"by object\" /><model_instance>",
+                )
+                .into_bytes();
+        }
+        bytes
+    })
+}
+
+pub const IDEX_TWO_COLOURS: &[u8] =
+    include_bytes!("../../../../tests/parity/imex-plate-routing/idex-two-colours.3mf");
+
+pub fn idex_second_below_bed() -> Vec<u8> {
+    rewrite(IDEX_TWO_COLOURS, |name, bytes| {
+        if name == "3D/3dmodel.model" {
+            let text = String::from_utf8(bytes).unwrap();
+            return text
+                .replace(
+                    "transform=\"1 0 0 0 1 0 0 0 1 174 263 0\"",
+                    "transform=\"1 0 0 0 1 0 0 0 1 174 263 -2.00005\"",
                 )
                 .into_bytes();
         }

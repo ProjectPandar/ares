@@ -3,6 +3,8 @@ use ares_core::{
     PrintValidationKind, SliceError, SlicerContext, slice_plater_plate, validate_plater_plate,
 };
 
+#[path = "placement_validation/plate_output.rs"]
+mod plate_output;
 #[path = "placement_validation/support.rs"]
 mod support;
 use support::{
@@ -136,7 +138,7 @@ async fn extruder_area_with_unsupported_shape_counts_as_inside() {
 }
 
 #[tokio::test]
-async fn extruder_area_has_no_upper_limit_with_zero_bed_height() {
+async fn extruder_area_has_upper_limit_with_zero_bed_height_on_rectangular_bed() {
     let mut session = PlaterSession::load(H2D.to_vec()).unwrap();
     session
         .set_plate_filament_grouping(0, "Manual", Some(vec![2]))
@@ -146,7 +148,12 @@ async fn extruder_area_has_no_upper_limit_with_zero_bed_height() {
     )
     .unwrap();
     let placement = placement_of(validate(&session, &overrides).await);
-    assert_eq!(placement.right_extruder_unprintable, None);
+    assert_eq!(
+        placement.right_extruder_unprintable.as_deref(),
+        Some(
+            "The position or size of the model compound.stl exceeds the right nozzle's printable range. Please check and adjust the part's position or size to fit the printable range:\nRight nozzle: X:0-500, Y:0-500, Z:0-0"
+        )
+    );
 }
 
 #[tokio::test]
