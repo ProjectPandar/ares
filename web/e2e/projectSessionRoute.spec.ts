@@ -306,10 +306,11 @@ test("a first-layer filament without bed temperature warns and disables printing
   const directory = `${info.outputPath("")}/`;
   mkdirSync(directory, { recursive: true });
   const fixture = classFixture(directory, "unprintable-first-layer", (config, entries) => {
-    config.cool_plate_temp_initial_layer = ["0", "60"];
+    // Without a plate box the Ender-3 prints on its default plate, the High Temp Plate (Preset.cpp:1142-1154).
+    config.hot_plate_temp_initial_layer = ["0", "60"];
     const columns = config.different_settings_to_system as string[];
-    columns[1] = "cool_plate_temp_initial_layer";
-    columns[2] = "cool_plate_temp_initial_layer";
+    columns[1] = "hot_plate_temp_initial_layer";
+    columns[2] = "hot_plate_temp_initial_layer";
     const modelSettings = strFromU8(entries["Metadata/model_settings.config"]);
     entries["Metadata/model_settings.config"] = strToU8(
       modelSettings.replace('<metadata key="extruder" value="2"/>', '<metadata key="extruder" value="1"/>'),

@@ -260,6 +260,11 @@ async function requestPrinterSelection(
   useApp.setState({ printerSelectionPending: true });
   await filamentPicksCommitted();
   const { file, scene, presetSelection: previous } = useApp.getState();
+  // The edited printer of the original: without a selection, the opened project's.
+  const before =
+    previous?.printer ??
+    firstString(scene?.settings?.printer, "printer_settings_id") ??
+    firstString(scene?.settings?.project, "printer_settings_id");
   const isLatest = () => request === printerSelectionRequest;
   const stillChoosing = () => {
     const { file: currentFile, presetSelection } = useApp.getState();
@@ -307,7 +312,7 @@ async function requestPrinterSelection(
     if (
       chosen &&
       printer !== null &&
-      printer !== previous?.printer &&
+      printer !== before &&
       stillSelected() &&
       currentPreferences().autoCalculateFlush === "all"
     )

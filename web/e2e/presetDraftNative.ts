@@ -16,8 +16,8 @@ const CONFIG = "Metadata/project_settings.config";
 export async function expectNative(capture: string, saved: string, directory: string) {
   const selection = nativeSelection(process.env.ARES_ORCA_PRESET_SELECT_BIN!, `${directory}selection/`, saved, ["BBL"]);
   const full = JSON.parse(selection.full_fff_config) as Record<string, unknown>;
-  const configured = unzipSync(readFileSync(saved))[CONFIG]!;
-  const savedConfig = JSON.parse(strFromU8(configured)) as Record<string, unknown>;
+  const entries = unzipSync(readFileSync(saved));
+  const savedConfig = JSON.parse(strFromU8(entries[CONFIG]!)) as Record<string, unknown>;
   const differences = full.different_settings_to_system ?? savedConfig.different_settings_to_system;
   const comparison = withGuiProjectOptions(saved, selection, `${directory}reference/`);
   const nativeDir = `${directory}native/`;
@@ -32,6 +32,16 @@ export async function expectNative(capture: string, saved: string, directory: st
   setConfigLine(lines, "different_settings_to_system", expected ? cstyle(expected) : undefined);
   const inherits = full.inherits_group as string[] | undefined;
   setConfigLine(lines, "inherits_group", inherits ? cstyle(inherits) : undefined);
+  // The window loads the presets inside the project before its config selects them (Plater.cpp:9460, 9642); the
+  // probe has none and names a filament it doesn't know after the file.
+  const inside = Object.keys(entries)
+    .filter((name) => /^Metadata\/filament_settings_\d+\.config$/.test(name))
+    .map((name) => (JSON.parse(strFromU8(entries[name]!)) as { name: string }).name);
+  const own = savedConfig.filament_settings_id as string[];
+  const filaments = (full.filament_settings_id as string[]).map((name, slot) =>
+    inside.includes(own[slot]!) ? own[slot]! : name,
+  );
+  setConfigLine(lines, "filament_settings_id", cstyle(filaments));
   const reference = withoutCliGroups(lines.join("\n"), {
     ...selection,
     full_fff_config: JSON.stringify({

@@ -271,3 +271,5 @@ mod placement_validation;
 mod plate_notices;
 #[path = "print_volume_object_state.rs"]
 mod print_volume_object_state;
+#[path = "zip_archive_reader.rs"]
+mod zip_archive_reader;
