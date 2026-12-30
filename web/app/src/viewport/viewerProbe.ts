@@ -65,7 +65,6 @@ export function instancesProbe(scene: Scene | null) {
             name: volume.name,
             type: volume.type,
             matrix: volume.matrix,
-            paintTimestamps: volume.paintTimestamps,
             vertexCount: volume.vertexCount,
             indexCount: volume.indexCount,
             splittable: volume.splittable,

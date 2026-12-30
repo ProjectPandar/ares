@@ -91,12 +91,7 @@ export function triangles(project: string) {
 
 /** The painted timestamps per object volume: a value that changes whenever that paint channel changes. */
 export async function paintStamps(page: Page) {
-  const data = JSON.parse((await shownTab(page).locator(".viewport").getAttribute("data-instances")) ?? "{}");
-  return JSON.stringify(
-    (data.probe?.objects ?? []).flatMap((object: { volumes?: { paintTimestamps?: unknown }[] }) =>
-      (object.volumes ?? []).map((volume) => volume.paintTimestamps ?? null),
-    ),
-  );
+  return (await shownTab(page).locator(".viewport").getAttribute("data-paint")) ?? "[]";
 }
 
 /** Waits for the next paint edit or undo/redo to change the scene's paint timestamps. */
