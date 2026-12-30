@@ -6,6 +6,13 @@ import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { uiProbe } from "./platerOpsOracle";
 import { openPainted } from "./colourPaintingProject";
 import { downloadProjectFile } from "./projectDownload";
+import {
+  heldApplyConfigReplies,
+  holdApplyConfigChanges,
+  holdApplyConfigReplies,
+  releaseFirstApplyConfig,
+  releaseHeldApplyConfigs,
+} from "./sessionConfigHold";
 
 test.use({ firstRunConfig: false });
 
@@ -139,8 +146,11 @@ test("moved, rotated, scaled and pasted objects keep their state and undo across
   await expect.poll(() => bedPolygon(page)).toEqual(SQUARE(256));
   await page.getByTestId("object-list").getByRole("treeitem").nth(1).click();
   await field(page, "Position X", "60");
+  await expect.poll(async () => (await objectsOf(page))[0].instances[0].matrix[12]).toBeCloseTo(60, 2);
   await field(page, "Rotate (absolute) Z", "30");
+  await expect.poll(async () => (await objectsOf(page))[0].instances[0].matrix[0]).toBeCloseTo(0.866, 2);
   await field(page, "Scale X", "150");
+  await expect.poll(async () => (await objectsOf(page))[0].instances[0].matrix[0]).toBeCloseTo(1.299, 2);
   const single = await objectsOf(page);
   expect(single[0].instances[0].matrix[12]).toBeCloseTo(60, 2);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
@@ -243,26 +253,62 @@ test("a printer draft bed change moves an object to Outside and reverting brings
   await expect.poll(async () => (await objectsOf(page)).length).toBe(2);
   const objects = page.getByTestId("object-list");
   await expect(objects.getByText("Outside", { exact: true })).toHaveCount(0);
-
-  await page.evaluate(() =>
-    (
-      window as unknown as { aresStateProbe: { setPrinterOverride: (k: string, v: unknown, o: unknown) => void } }
-    ).aresStateProbe.setPrinterOverride(
-      "printable_area",
-      ["0x0", "200x0", "200x150", "0x150"],
-      ["0x0", "256x0", "256x256", "0x256"],
-    ),
-  );
-  await expect(objects.getByText("Outside", { exact: true })).toBeVisible({ timeout: 60_000 });
+  const openHeight = async () => {
+    await page.getByRole("button", { name: "Edit printer settings", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Printer settings", exact: true });
+    await expect(dialog).toBeVisible();
+    return { dialog, height: dialog.getByRole("textbox", { name: "printable_height", exact: true }) };
+  };
+  const first = await openHeight();
+  const original = await first.height.inputValue();
+  await first.height.fill("1");
+  await first.height.blur();
+  await expect(first.dialog.getByTestId("printer-edited")).toContainText("1 modified option");
+  await first.dialog.locator("header button.close").first().click();
+  await expect(first.dialog).toHaveCount(0);
+  await expect
+    .poll(async () => JSON.parse((await page.locator("[data-bed]").first().getAttribute("data-bed"))!).height)
+    .toBe(1);
+  await expect(objects.getByText("Outside", { exact: true }).first()).toBeVisible({ timeout: 60_000 });
   await expect.poll(async () => (await objectsOf(page)).length).toBe(2);
 
-  await page.evaluate(() =>
-    (
-      window as unknown as { aresStateProbe: { setPrinterOverride: (k: string, v: unknown, o: unknown) => void } }
-    ).aresStateProbe.setPrinterOverride("printable_area", undefined, ["0x0", "256x0", "256x256", "0x256"]),
-  );
+  const restored = await openHeight();
+  await restored.height.fill(original);
+  await restored.height.blur();
+  await expect(restored.dialog.getByTestId("printer-edited")).toContainText("0 modified options");
+  await restored.dialog.locator("header button.close").first().click();
+  await expect(restored.dialog).toHaveCount(0);
   await expect(objects.getByText("Outside", { exact: true })).toHaveCount(0, { timeout: 60_000 });
   await expect.poll(async () => (await objectsOf(page)).length).toBe(2);
+});
+
+test("a stale applyConfigChange answer still shows the new bed and keeps the drafted process value", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.addInitScript(holdApplyConfigReplies);
+  await seed(page);
+  await page.getByTestId("import-input").setInputFiles(CUBE);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect.poll(() => bedPolygon(page)).toEqual(SQUARE(256));
+  const mode = page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" });
+  const box = (await mode.boundingBox())!;
+  await mode.click({ position: { x: (box.width * 5) / 6, y: box.height / 2 } });
+  await expect(mode).toHaveAttribute("aria-valuetext", "Expert settings");
+  await holdApplyConfigChanges(page);
+
+  await page.getByRole("button", { name: "Printer preset", exact: true }).click();
+  await page.getByRole("option", { name: "Bambu Lab A1 mini", exact: true }).click();
+  await expect.poll(() => heldApplyConfigReplies(page), { timeout: 60_000 }).toBeGreaterThanOrEqual(1);
+  const layerHeight = page.getByRole("textbox", { name: "layer_height", exact: true });
+  await layerHeight.fill("0.3");
+  await layerHeight.press("Enter");
+  await expect.poll(() => heldApplyConfigReplies(page), { timeout: 60_000 }).toBeGreaterThanOrEqual(2);
+  await releaseFirstApplyConfig(page);
+  await expect.poll(() => heldApplyConfigReplies(page), { timeout: 60_000 }).toBe(1);
+  await releaseHeldApplyConfigs(page);
+  await expect.poll(() => bedPolygon(page), { timeout: 60_000 }).toEqual(SQUARE(180));
+  await expect(layerHeight).toHaveValue("0.3");
 });
 
 test("choosing a printer on an opened project keeps its filament slots, colours, flush matrix and extruder", async ({
