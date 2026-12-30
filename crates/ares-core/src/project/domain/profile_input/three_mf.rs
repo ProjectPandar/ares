@@ -1,6 +1,9 @@
+mod auto_process;
+mod saved_events;
+
 use super::{
     OverlayContext, Project, SelectedProfile, SliceError, check_variant_change, machine_switch,
-    mapped_prime_tower, merged_profile_raw, refresh_base,
+    merged_profile_raw, refresh_base,
 };
 
 impl Project {
@@ -262,62 +265,30 @@ impl Project {
         // BBL machine switch before the later prime-tower mapping mutates the
         // live config.
         let mut project_presets = project.documents().project_presets.clone();
-        if auto_process {
-            let name = merged
-                .get("print_settings_id")
-                .and_then(super::RawConfigValue::token)
-                .unwrap_or_default();
-            if let Some(existing) = project_presets.iter().find(|preset| {
-                preset.kind == crate::project::ProjectPresetKind::Print
-                    && preset.name == current_process_name
-            }) {
-                let new_name = format!("{}(auto)", existing.name);
-                let bytes = crate::project::export::append_auto_process_preset(
-                    &existing.bytes,
-                    &new_name,
-                    switch_system_name.as_deref().unwrap_or_default(),
-                )?;
-                project_presets.push(crate::project::ProjectPreset {
-                    kind: crate::project::ProjectPresetKind::Print,
-                    name: new_name,
-                    bytes,
-                });
-            } else {
-                let compatible = merged
-                    .get("print_compatible_printers")
-                    .cloned()
-                    .unwrap_or_else(|| super::RawConfigValue::List(Vec::new()));
-                let inherits = merged
-                    .get("inherits")
-                    .and_then(super::RawConfigValue::token)
-                    .unwrap_or_default();
-                let bytes = crate::project::export::write_process_preset(
-                    &merged,
-                    &name,
-                    &compatible,
-                    &inherits,
-                )?;
-                project_presets.push(crate::project::ProjectPreset {
-                    kind: crate::project::ProjectPresetKind::Print,
-                    name,
-                    bytes,
-                });
-            }
-        }
+        auto_process::append_auto_process_preset(
+            &mut project_presets,
+            &merged,
+            (
+                auto_process,
+                &current_process_name,
+                switch_system_name.as_deref(),
+            ),
+        )?;
         // The one-colour prime-tower rule is CLI::run's alone (OrcaSlicer.cpp:2531-2535,
         // 4316-4343); the plater applies full_fff_config as it is (Plater.cpp:11429-11442).
         // It needs a BBL-family 3MF (`is_bbl_3mf`, :2531).
-        if full_fff_config.is_some() {
-            crate::profiles::FullFffGroups::store(&mut merged);
-        } else if cli_bbl_3mf && (load_names.is_none() || selected > 0) {
-            // CLI::run:2531 requires at least one loaded filament, not one embedded filament.
-            mapped_prime_tower::disable_after_mapping(
-                &mut merged,
-                settings,
-                overrides,
+        let mapping_outcome = saved_events::prime_tower_mapping(
+            &project,
+            &mut merged,
+            settings,
+            overrides,
+            (
                 profile.enable_timelapse,
-            );
-        }
+                full_fff_config.is_some(),
+                cli_bbl_3mf,
+                (profile.load_names, selected),
+            ),
+        );
         // Apply `set_deserialize`/`handle_legacy` (`Config.cpp:577-579`) to
         // merged option tokens before the typed builder and `is_value_valid`
         // loop see them. Already-bound bookkeeping is not an input token.
@@ -329,8 +300,15 @@ impl Project {
         // OrcaSlicer.cpp:4304-4311 applies the FullPrintConfig defaults before
         // ensure_filament_variant_columns.
         merged.fill_embedded_variant_columns(filament_count);
+        let preset_self_index_warning = saved_events::preset_self_index_warning(
+            profile.load_names,
+            profile
+                .retained_refresh
+                .is_some_and(|refresh| refresh.is_cli_uptodate()),
+            &embedded_raw,
+        );
         if !merged.load_interrupted() {
-            merged.normalize_preset_filament_config(
+            let _ = merged.normalize_preset_filament_config(
                 crate::project::raw_settings::SelfIndexRule::PresetBundleLoad,
             )?;
         }
@@ -383,6 +361,15 @@ impl Project {
         }
         project.initialize_cli_loaded_project_config(filament_count);
         project.bind_cli_filament_count(filament_count);
+        let explicit_filaments = profile
+            .load_names
+            .is_some_and(|names| !names.loaded_filament_names.is_empty());
+        project.record_saved_load_events(
+            &preparation,
+            overrides,
+            mapping_outcome,
+            (explicit_filaments, preset_self_index_warning),
+        )?;
         Ok((project, preparation))
     }
 }

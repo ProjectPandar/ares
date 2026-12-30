@@ -8,6 +8,15 @@ impl Project {
         !self.cli_assembled_plate_entries.is_empty()
     }
 
+    pub(crate) fn cli_assembled_plate_contained(&self, plate: usize) -> bool {
+        self.is_cli_assembled()
+            && self
+                .cli_assembled_plate_contained
+                .get(plate)
+                .copied()
+                .unwrap_or(false)
+    }
+
     pub(crate) fn assemble_cli(&mut self) -> Result<(), SliceError> {
         if self.objects.is_empty() {
             return Err(SliceError::InvalidInput(
@@ -56,6 +65,7 @@ impl Project {
         self.cli_assembled_plate_entries = owner_index
             .map(|index| self.plate_entries(index))
             .unwrap_or_default();
+        self.cli_assembled_plate_contained = crate::plater::pre_assemble_plate_containment(self)?;
         let mut volumes = Vec::new();
         for source in std::mem::take(&mut self.objects) {
             let extruder = source.region_overrides.extruder.map_or(0, |value| value.0);

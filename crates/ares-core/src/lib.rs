@@ -241,8 +241,8 @@ pub use slice_error::{
     PresetOptionFailure, PrintValidationKind, SliceError, ValidationData,
 };
 pub use slicer_context::{
-    CancelToken, CliArrangeMode, CliSavedProjectTransform, GCodeDiagnostic, SliceDataFallback,
-    SlicerContext, SlicingStatus, TreeSupportDiagnostic,
+    CancelToken, CliArrangeMode, CliSavedProjectTransform, GCodeDiagnostic, SavedProjectDiagnostic,
+    SliceDataFallback, SlicerContext, SlicingStatus, TreeSupportDiagnostic,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

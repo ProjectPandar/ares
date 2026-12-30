@@ -128,6 +128,7 @@ fn resolve_with_observer(
         full: materialized,
         checkpoint: filament_variant_checkpoint,
         process_variant_indices,
+        diagnostics: saved_diagnostics,
     } = materialize(
         first,
         &project.documents().project_settings_raw,
@@ -328,6 +329,7 @@ fn resolve_with_observer(
         print_object_count,
         new_extruder_count,
         objects,
+        saved_diagnostics,
     })
 }
 

@@ -165,6 +165,16 @@ impl CliPresetProject {
             .and_then(LoadedProfileProject::mixed_load_warning)
     }
 
+    /// Saved-project warning events in Native log order.
+    pub fn saved_project_load_diagnostics(
+        &self,
+        overrides: &ConfigOverrides,
+    ) -> Vec<crate::SavedProjectDiagnostic> {
+        self.loaded.as_deref().map_or_else(Vec::new, |loaded| {
+            loaded.saved_project_load_diagnostics(overrides)
+        })
+    }
+
     /// Consume the loaded project for routes that merge it with other models.
     pub fn into_project(self) -> Result<Option<Project>, SliceError> {
         let Some(loaded) = self.loaded else {

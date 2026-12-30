@@ -43,6 +43,7 @@ pub(super) struct PassResult {
     pub(super) manual_group: Option<manual_nozzle::Grouping>,
     pub(super) assignments_published: bool,
     pub(super) published_maps: Option<crate::project::effective_config::types::ManualNozzleMaps>,
+    pub(super) diagnostics: Vec<crate::SavedProjectDiagnostic>,
 }
 
 impl PassResult {
@@ -141,6 +142,7 @@ pub(super) fn run(
         traversal.resolved.slice_used_filaments = listing.used.clone();
         traversal.resolved.slice_first_layer_filaments = listing.first.clone();
     }
+    let manifest_failed = manual_group.as_ref().is_some_and(|group| group.failed);
     let mut result = PassResult {
         used,
         nozzle_groups: None,
@@ -150,6 +152,11 @@ pub(super) fn run(
         manual_group,
         assignments_published: false,
         published_maps: None,
+        diagnostics: if manifest_failed {
+            vec![crate::SavedProjectDiagnostic::NozzleGroupBuildFailed]
+        } else {
+            Vec::new()
+        },
     };
     if publish || sequential {
         publish_maps(
@@ -265,6 +272,9 @@ fn publish_maps(
                 &traversal.project.documents().project_settings_raw,
             )?
         };
+        result
+            .diagnostics
+            .extend(std::mem::take(&mut views.saved_diagnostics));
         if views.applied_filament_map.is_some()
             && let Some(applied) = saved_applied
         {

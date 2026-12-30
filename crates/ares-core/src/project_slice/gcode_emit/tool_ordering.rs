@@ -110,6 +110,7 @@ pub(super) struct ToolOrdering {
     pub(super) first_extruder: Option<usize>,
     pub(super) tower_type: Option<crate::WipeTowerType>,
     pub(super) layered_group: Option<layered_group::LayeredNozzleGroupResult>,
+    pub(super) saved_diagnostics: Vec<crate::SavedProjectDiagnostic>,
 }
 
 impl ToolOrdering {

@@ -321,6 +321,7 @@ impl Project {
             cli_arrange_retry_ids: self.cli_arrange_retry_ids,
             cli_arranged_plate_reloads: self.cli_arranged_plate_reloads,
             pending_bed_reduction: self.pending_bed_reduction,
+            saved_load: self.saved_load.clone(),
             cli_saved_bed: self.cli_saved_bed.clone(),
             embedded_config_nonempty: self.embedded_config_nonempty,
             wrapping_removed: self.wrapping_removed,
@@ -332,6 +333,7 @@ impl Project {
             cli_orient_marks: self.cli_orient_marks.clone(),
             cli_repair_id_offset: self.cli_repair_id_offset,
             cli_assembled_plate_entries: self.cli_assembled_plate_entries.clone(),
+            cli_assembled_plate_contained: self.cli_assembled_plate_contained.clone(),
             import_skipped_ids: self.import_skipped_ids.clone(),
             plate_origin: if self.plate_view {
                 self.plate_origin

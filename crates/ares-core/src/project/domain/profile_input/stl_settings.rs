@@ -167,7 +167,9 @@ pub(in crate::project::domain) fn compose(
             profile.settings,
             overrides,
             profile.enable_timelapse,
-        );
+            (bbl_flag, profile.load_names, false),
+        )
+        .single_filament;
     let mut settings = if overrides.is_empty() {
         // The composed profile raw is already the post-`handle_legacy`
         // view (`Config.cpp:577-579` normalizes every loaded preset at

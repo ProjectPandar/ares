@@ -233,7 +233,7 @@ pub(super) fn set_extruder(
 /// temperature for firmware that changes it on T.
 pub(in crate::project_slice::gcode_emit) fn append_semm_temperature(
     output: &mut Vec<u8>,
-    state: &motion::EmitState,
+    state: &mut motion::EmitState,
     traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
     filament: usize,
 ) {

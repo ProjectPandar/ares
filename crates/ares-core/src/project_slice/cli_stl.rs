@@ -260,7 +260,10 @@ fn precheck(
             context.cli_align_to_y_axis.filter(|_| !single_input),
             ensure_on_bed,
         ),
-        context.cli_bed_reduction(),
+        (
+            context.cli_bed_reduction(),
+            context.saved_project_diagnostic_callback(),
+        ),
     );
     if let Some(report) = source.sliced_plate.as_deref_mut() {
         report.upward_machines.clone_from(&upward);
@@ -296,6 +299,7 @@ fn precheck(
             )?;
         }
     }
+    super::saved_diagnostics::flush(&mut project, context.saved_project_diagnostic_callback());
     if context.cli_precheck_enabled() {
         return Ok((Vec::new(), upward, None));
     }

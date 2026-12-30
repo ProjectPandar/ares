@@ -90,7 +90,7 @@ pub(super) fn unsliced_stl_settings(
     let count = project.cli_filament_count();
     complete_preset_groups(&mut raw, count);
     if uptodate {
-        raw.resize_refreshed_self_index(count);
+        let _ = raw.resize_refreshed_self_index(count);
     }
     if count == 0 {
         normalize_export_settings(&mut raw);

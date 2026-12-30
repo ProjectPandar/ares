@@ -206,6 +206,9 @@ impl Project {
             .cli_assembled_plate_entries
             .clone_from(&self.cli_assembled_plate_entries);
         project
+            .cli_assembled_plate_contained
+            .clone_from(&self.cli_assembled_plate_contained);
+        project
     }
 
     pub(crate) fn place_stl_files(&mut self, options: StlImportOptions) {

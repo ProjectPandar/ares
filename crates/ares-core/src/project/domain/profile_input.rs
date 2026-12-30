@@ -3,6 +3,7 @@
 mod bed_default;
 mod cli_machine_limits;
 mod mapped_prime_tower;
+pub(crate) use mapped_prime_tower::MappingOutcome;
 mod recenter;
 mod refresh_base;
 pub(crate) use recenter::SavedCliBed;

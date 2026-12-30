@@ -212,6 +212,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         sliced_layer_count,
         tail_layer_count,
     })?;
+    let mut saved_diagnostics = std::mem::take(&mut schedule.tool_ordering.saved_diagnostics);
     state.auto_lift.observe(traversal, context)?;
     let output_capacity = sliced_layer_count
         .saturating_mul(24_576)
@@ -381,20 +382,14 @@ pub(in crate::project_slice) fn emit_to_sink(
     )?;
     result.result.path_conflict = path_conflict;
     result.result.traditional_timelapse_unsupported = state.traditional_timelapse_unsupported;
-    result.archive = archive_facts
-        .map(|mut facts| {
-            archive::fill_limits(
-                &mut facts,
-                traversal,
-                &used_filaments,
-                &result.result.limit_filament_maps,
-            );
-            archive::sliced_archive(
-                facts,
-                (&result.result, context.export_statistics),
-                &traversal.resolved.views.full,
-            )
-        })
-        .transpose()?;
+    archive::attach_result_archive(
+        &mut result,
+        archive_facts,
+        traversal,
+        &used_filaments,
+        context.export_statistics,
+    )?;
+    saved_diagnostics.append(&mut state.saved_diagnostics);
+    result.saved_diagnostics = saved_diagnostics;
     Ok(result)
 }

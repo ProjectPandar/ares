@@ -43,17 +43,21 @@ mod object_config;
 pub(super) mod object_id;
 mod plate_selection;
 mod plater_edits;
+mod point3d;
+mod saved_load;
 use import_scope::ImportScope;
 pub(crate) use plate_selection::{
     CliPlatePlacement, compute_colum_count, plate_dimensions, plate_origin_at,
 };
+pub use point3d::Point3d;
+use saved_load::SavedLoadState;
 mod mesh_keys;
 mod precise_seam;
 pub use precise_seam::PreciseSeamType;
 mod preset_refresh;
 mod print_info;
 mod profile_input;
-pub(crate) use profile_input::SavedCliBed;
+pub(crate) use profile_input::{MappingOutcome, SavedCliBed};
 mod purge_mode;
 pub(crate) mod stl_units;
 mod volume_offsets;
@@ -74,17 +78,6 @@ pub use object::{ProjectModel, ProjectObject};
 pub(crate) use profile_input::SelectedProfile;
 pub(crate) use volume_offsets::normalize_volume_offsets;
 pub use wipe_tower_positions::pad_wipe_tower_positions;
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Point3d {
-    pub x: f64,
-    pub y: f64,
-    pub z: f64,
-}
-impl Point3d {
-    pub fn new(x: f64, y: f64, z: f64) -> Self {
-        Self { x, y, z }
-    }
-}
 #[derive(Clone, Debug)]
 pub struct Project {
     models: Vec<ProjectModel>,
@@ -105,6 +98,7 @@ pub struct Project {
     /// Saved plate-list reloads after failed repetition arrange attempts (`OrcaSlicer.cpp:6100-6140`).
     pub(crate) cli_arranged_plate_reloads: u32,
     pub(crate) pending_bed_reduction: Option<([i32; 3], [i32; 3])>,
+    saved_load: SavedLoadState,
     pub(crate) cli_saved_bed: Option<SavedCliBed>,
     /// `OrcaSlicer.cpp:1782-1788`: `!config.empty()` before CLI defaults are seeded.
     pub(in crate::project) embedded_config_nonempty: bool,
@@ -121,6 +115,7 @@ pub struct Project {
     /// `duplicate_plate_instances` mirrors `PartPlate::duplicate_all_instance`
     /// (`PartPlate.cpp:4785-4821`).
     pub(in crate::project) cli_assembled_plate_entries: Vec<(usize, usize)>,
+    pub(in crate::project) cli_assembled_plate_contained: Vec<bool>,
     pub(crate) import_skipped_ids: Vec<u32>,
     /// Selected plate's grid origin in project-global space (`PartPlate.cpp:3914-3962`).
     plate_origin: (f64, f64),
@@ -172,6 +167,7 @@ impl Project {
             cli_arrange_retry_ids: 0,
             cli_arranged_plate_reloads: 0,
             pending_bed_reduction: None,
+            saved_load: SavedLoadState::default(),
             cli_saved_bed: None,
             embedded_config_nonempty: false,
             wrapping_removed: false,
@@ -183,6 +179,7 @@ impl Project {
             cli_orient_marks: None,
             cli_repair_id_offset: 0,
             cli_assembled_plate_entries: Vec::new(),
+            cli_assembled_plate_contained: Vec::new(),
             import_skipped_ids: Vec::new(),
             plate_origin: (0.0, 0.0),
             plates_custom_gcodes: Default::default(),

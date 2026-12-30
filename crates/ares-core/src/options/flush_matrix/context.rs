@@ -6,7 +6,7 @@ use crate::options::nozzle_types;
 use crate::project::raw_settings::ProjectSettingsRaw;
 use crate::{ConfigOverrides, NozzleVolumeType, OrcaFloat, ProjectSettings, SliceError};
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct PreparationContext {
     pub(super) current_nozzle_count: usize,
     pub(super) new_nozzle_count: Option<usize>,

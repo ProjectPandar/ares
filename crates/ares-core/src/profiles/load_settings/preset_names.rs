@@ -119,6 +119,7 @@ pub(super) fn load_settings_preset_names(
         process_sets_bed_type,
         filament_indices: Vec::new(),
         filament_different: Vec::new(),
+        loaded_filament_names: Vec::new(),
     })
 }
 

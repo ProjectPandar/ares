@@ -1,6 +1,5 @@
 use crate::{
     Project, SliceError,
-    geometry::CoordinateScale,
     project::effective_config::{
         resolve_bounded_project_config, types::BoundedResolvedProjectConfig,
     },
@@ -20,38 +19,23 @@ pub(crate) use print_volume::{BedShape, Circle, PrintVolume, instance_partly_out
 use report::ReportConfig;
 pub(super) use validation::{PlateValidation, prepare_loaded_project_slice_with_validation};
 
-use super::looped_intersections::LoopedPrintObject;
-
-pub(super) struct ProjectSliceState {
-    pub(super) project: Project,
-    pub(super) resolved: BoundedResolvedProjectConfig,
-    pub(super) config_block: Option<Vec<u8>>,
-    pub(super) scale: CoordinateScale,
-    pub(super) looped_objects: Vec<LoopedPrintObject>,
-    pub(super) validation_warnings: Vec<crate::ValidationWarning>,
-    pub(super) loaded: Option<super::slicedata::load::LoadedSlice>,
-    report_config: ReportConfig,
-}
+pub(crate) use entry::LoadedSlice;
+pub(crate) use entry::ProjectSliceState;
 
 type Preparation = crate::options::flush_matrix::PreparationContext;
-
-pub(super) struct LoadedSlice {
-    pub(super) project: Project,
-    pub(super) plate: Option<u32>,
-    pub(super) preparation: Preparation,
-    pub(super) arranged_without_rotations: bool,
-    pub(super) fit_tower: bool,
-}
 
 pub(super) fn load_project_source(
     mut source: super::ProjectSource<'_>,
     bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
+    saved_diagnostic: Option<&dyn Fn(crate::SavedProjectDiagnostic)>,
 ) -> Result<LoadedSlice, SliceError> {
     let fit_tower = super::fit_tower::should_fit_tower(
         &source,
         source.profile.as_ref().map(|profile| profile.placement),
     );
     let saved = placement::saved_project(&source);
+    let saved_project_input =
+        super::saved_diagnostics::is_saved_project_input(&source, saved.is_some());
     let old_bed = saved.map(crate::project::LoadedProfileProject::capture_cli_bed);
     let old_clearance = saved
         .filter(|_| source.plate.is_some_and(|id| id > 0))
@@ -76,7 +60,9 @@ pub(super) fn load_project_source(
     if !source.cli {
         preparation.mark_plater_flow_calc();
     }
-    if let Some(report) = bed_reduction
+    let defer_bed = saved_project_input && saved_diagnostic.is_some();
+    if !defer_bed
+        && let Some(report) = bed_reduction
         && let Some((old, new)) = project.pending_bed_reduction.take()
     {
         report(old, new);
@@ -155,7 +141,12 @@ pub(super) fn load_project_source(
         project.initialize_cli_loaded_project_config(filament_count);
     }
     if source.skip_modified_gcodes {
-        project.remove_custom_plate_gcodes();
+        let removed = project.remove_custom_plate_gcodes();
+        super::saved_diagnostics::record_removed_custom_gcodes(
+            &mut project,
+            removed,
+            saved_project_input,
+        );
     }
     // CLI::run translates once before transforms and any forced arrangement.
     let bed_changed = old_bed.is_some_and(|bed| bed.changed(&project));
@@ -166,13 +157,20 @@ pub(super) fn load_project_source(
         project.prepare_cli_flush_matrix(&preparation, source.overrides)?;
         project = project.recenter_cli_once(source.plate, enable_timelapse)?;
         if let Some(report) = reduce
+            && !defer_bed
             && let Some((old, new)) = project.pending_bed_reduction.take()
         {
             report(old, new);
         }
     }
     crate::downward::check_project(&project, source.plate, source.downward.take());
-    source.input.admit_repetitions(source.plate)?;
+    if saved_project_input {
+        super::saved_diagnostics::push_load_events(&mut project, &preparation, source.overrides);
+    }
+    if let Err(error) = source.input.admit_repetitions(source.plate) {
+        super::saved_diagnostics::flush_pending(&mut project, saved_diagnostic);
+        return Err(error);
+    }
     if !source.transforms.is_empty() {
         project.apply_cli_saved_transforms(source.plate, &source.transforms)?;
     }
@@ -193,6 +191,7 @@ pub(super) fn load_project_source(
             Some((&preparation, source.overrides)),
         ),
     )?;
+    super::saved_diagnostics::flush(&mut project, saved_diagnostic);
     if matches!(
         source.input,
         ProjectInput::SavedCliBytes {
@@ -216,7 +215,7 @@ pub(super) fn load_project_source(
 }
 
 pub(super) struct AppliedPlate {
-    project: Project,
+    pub(super) project: Project,
     resolved: BoundedResolvedProjectConfig,
     validation_warnings: Vec<crate::ValidationWarning>,
     report_config: ReportConfig,
@@ -285,6 +284,9 @@ pub(super) fn apply_plate(
         Some((context, overrides)) => crate::project::effective_config::phases::resolve_bounded_project_config_with_preparation(&project, context, overrides)?,
         None => resolve_bounded_project_config(&project)?,
     };
+    for event in &resolved.saved_diagnostics {
+        project.push_saved_project_diagnostic(event.clone());
+    }
     super::belt::admit(&project, &resolved)?;
     // OrcaSlicer.cpp:6564-6573: an empty plate is rejected before Print::validate
     // (the after-validate check at 7047-7055 remains as well).

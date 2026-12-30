@@ -182,17 +182,6 @@ struct MeshStats {
     parts: usize,
 }
 
-fn update_bounds(min: &mut [f64; 3], max: &mut [f64; 3], value: [f64; 3]) {
-    for axis in 0..3 {
-        if value[axis] < min[axis] {
-            min[axis] = value[axis];
-        }
-        if value[axis] > max[axis] {
-            max[axis] = value[axis];
-        }
-    }
-}
-
 fn mesh_stats(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> MeshStats {
     // `TriangleMesh.hpp:392-405`: Eigen `cwiseMin` / `cwiseMax` start from the
     // first vertex and keep an existing NaN; `BoundingBox3Base::size` then

@@ -29,14 +29,19 @@ echo "clean stdout"
 "#,
     )
     .unwrap();
-    #[cfg(unix)]
-    {
-        let mut permissions = fs::metadata(&script).unwrap().permissions();
-        permissions.set_mode(0o755);
-        fs::set_permissions(&script, permissions).unwrap();
-    }
+    make_executable(&script);
     (script, root.join("count"))
 }
+
+#[cfg(unix)]
+fn make_executable(path: &Path) {
+    let mut permissions = fs::metadata(path).unwrap().permissions();
+    permissions.set_mode(0o755);
+    fs::set_permissions(path, permissions).unwrap();
+}
+
+#[cfg(not(unix))]
+fn make_executable(_path: &Path) {}
 
 fn child() {
     let root = PathBuf::from(std::env::var_os("NATIVE_COMMAND_TYPE_ROOT").unwrap());
