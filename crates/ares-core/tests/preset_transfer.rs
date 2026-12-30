@@ -175,7 +175,7 @@ fn project_and_remembered_choices_follow_the_source_masks() {
     assert_eq!(fresh.title, "Creating a new project");
     assert_eq!(
         fresh.header,
-        "Some presets are modified.\nYou can keep the modified presets for the new project, discard, or save changes as new presets."
+        "You have previously modified your settings.\nYou can discard the preset values you have modified, or choose to transfer the modified values to the new project"
     );
     assert_eq!(
         fresh.actions,
@@ -189,7 +189,7 @@ fn project_and_remembered_choices_follow_the_source_masks() {
     let saved = ares_core::project_preset_prompt(UnsavedLeave::NewProject, true).unwrap();
     assert_eq!(
         saved.header,
-        "Some presets are modified.\nYou can keep the modified presets for the new project or discard them"
+        "You have previously modified your settings.\nYou can discard the preset values you have modified, or choose to transfer the modified values to the new project"
     );
     assert_eq!(
         saved.actions,
@@ -197,8 +197,6 @@ fn project_and_remembered_choices_follow_the_source_masks() {
     );
     assert!(ares_core::project_preset_prompt(UnsavedLeave::OpenProject, true).is_none());
     let open = ares_core::project_preset_prompt(UnsavedLeave::OpenProject, false).unwrap();
-    assert_eq!(open.title, "Load project");
-    assert_eq!(open.header, "Some presets are modified.");
     assert_eq!(open.actions, [UnsavedAction::Discard, UnsavedAction::Save]);
     assert!(ares_core::project_preset_prompt(UnsavedLeave::Close, true).is_none());
     assert_eq!(
@@ -220,7 +218,7 @@ fn project_and_remembered_choices_follow_the_source_masks() {
             Some(2),
             &[UnsavedAction::Transfer, UnsavedAction::Discard]
         ),
-        Some(UnsavedAction::Discard)
+        None
     );
     assert_eq!(
         ares_core::remembered_preset_action(

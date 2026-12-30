@@ -70,7 +70,7 @@ async function openEmptyProject(page: Page) {
   await (await chooser).setFiles(EMPTY);
 }
 
-test("new project Keep keeps a ticked value and reverts an unticked value", async ({ page }) => {
+test("new project Transfer keeps a ticked value and reverts an unticked value", async ({ page }) => {
   await setup(page);
   const baselineLayer = await layerHeight(page).inputValue();
   const baselineDensity = await filamentDensity(page);
@@ -79,12 +79,12 @@ test("new project Keep keeps a ticked value and reverts an unticked value", asyn
   const dialog = projectDialog(page, "Creating a new project");
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(
-    "Some presets are modified.\nYou can keep the modified presets for the new project, discard, or save changes as new presets.",
+    "You have previously modified your settings.\nYou can discard the preset values you have modified, or choose to transfer the modified values to the new project",
   );
-  await expect(dialog.getByRole("button", { name: "Keep", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Transfer", exact: true })).toBeVisible();
   const densityRow = dialog.locator('[data-option^="filament_density"]');
   await densityRow.getByRole("checkbox").uncheck();
-  await dialog.getByRole("button", { name: "Keep", exact: true }).click();
+  await dialog.getByRole("button", { name: "Transfer", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(layerHeight(page)).toHaveValue("0.3");
   expect(await filamentDensity(page)).toBe(baselineDensity);
@@ -109,6 +109,11 @@ test("new project Discard resets changed preset values and owns a remembered Dis
   await expect(projectDialog(page, "Creating a new project")).toHaveCount(0);
   await expect(layerHeight(page)).toHaveValue(baselineLayer);
   expect(await filamentDensity(page)).toBe(baselineDensity);
+  await editBoth(page);
+  await openEmptyProject(page);
+  await expect(projectDialog(page, "Load project")).toHaveCount(0);
+  await expect(page.getByText(/saved-empty\.3mf/).first()).toBeVisible({ timeout: 60_000 });
+  await expect(layerHeight(page)).toHaveValue("0.2");
 });
 
 test("new project Save asks two names and stores both values on the saved presets", async ({ page }) => {
@@ -142,8 +147,10 @@ test("open project with changed presets and an empty plate cancels or discards",
   await openEmptyProject(page);
   const dialog = projectDialog(page, "Load project");
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("Some presets are modified.");
-  await expect(dialog.getByRole("button", { name: "Keep", exact: true })).toHaveCount(0);
+  await expect(dialog).toContainText(
+    "You have previously modified your settings.\nYou can save or discard the preset values you have modified.",
+  );
+  await expect(dialog.getByRole("button", { name: "Transfer", exact: true })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(layerHeight(page)).toHaveValue("0.3");
@@ -162,4 +169,90 @@ test("no changed preset opens a new project without the question", async ({ page
   await expect(projectDialog(page, "Creating a new project")).toHaveCount(0);
   await expect(projectDialog(page, "Transfer or discard changes")).toHaveCount(0);
   await expect(layerHeight(page)).toHaveValue(baselineLayer);
+});
+
+test("deleting the selected process asks only about a changed filament and keeps its value", async ({ page }) => {
+  await setup(page);
+  const baselineLayer = await layerHeight(page).inputValue();
+  await layerHeight(page).fill("0.3");
+  await layerHeight(page).press("Enter");
+  await expect(layerHeight(page)).toHaveValue("0.3");
+  await page.getByRole("button", { name: "Save As", exact: true }).click();
+  const save = page.getByRole("dialog", { name: "Save preset", exact: true });
+  await save.getByRole("textbox", { name: "Preset name", exact: true }).fill("My Delete Process");
+  await save.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(save).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByRole("button", { name: "Process preset", exact: true })).toHaveText("My Delete Process", {
+    timeout: 60_000,
+  });
+  await layerHeight(page).fill("0.25");
+  await layerHeight(page).press("Enter");
+  await expect(layerHeight(page)).toHaveValue("0.25");
+  await setFilamentDensity(page, "1.41");
+  await page.getByTestId("process-settings").getByRole("button", { name: "Delete", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete Preset", exact: true });
+  await confirm.getByRole("button", { name: "Yes", exact: true }).click();
+  const question = projectDialog(page, "Transfer or discard changes");
+  await expect(question).toBeVisible();
+  await expect(question.locator('[data-option^="filament_density"]')).toBeVisible();
+  await expect(question.locator('[data-option="layer_height"]')).toHaveCount(0);
+  await question.getByRole("button", { name: "Transfer", exact: true }).click();
+  await expect(question).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Process preset", exact: true })).toHaveText(PRESETS.process, {
+    timeout: 60_000,
+  });
+  await expect(layerHeight(page)).toHaveValue(baselineLayer);
+  expect(await filamentDensity(page)).toBe("1.41");
+});
+
+test("New Project Save on an own process preset needs no name dialog and keeps its value", async ({ page }) => {
+  await setup(page);
+  await layerHeight(page).fill("0.3");
+  await layerHeight(page).press("Enter");
+  await expect(layerHeight(page)).toHaveValue("0.3");
+  await page.getByRole("button", { name: "Save As", exact: true }).click();
+  const save = page.getByRole("dialog", { name: "Save preset", exact: true });
+  await save.getByRole("textbox", { name: "Preset name", exact: true }).fill("My Own Project Process");
+  await save.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(save).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByRole("button", { name: "Process preset", exact: true })).toHaveText("My Own Project Process", {
+    timeout: 60_000,
+  });
+  await layerHeight(page).fill("0.25");
+  await layerHeight(page).press("Enter");
+  await expect(layerHeight(page)).toHaveValue("0.25");
+  await newProject(page);
+  const dialog = projectDialog(page, "Creating a new project");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Save preset", exact: true })).toHaveCount(0);
+  await expect(dialog).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByRole("button", { name: "Process preset", exact: true })).toHaveText("My Own Project Process", {
+    timeout: 60_000,
+  });
+  await expect(layerHeight(page)).toHaveValue("0.25");
+});
+
+test("Preferences clears the remembered preset choice", async ({ page }) => {
+  await setup(page);
+  await editBoth(page);
+  await newProject(page);
+  const dialog = projectDialog(page, "Creating a new project");
+  await dialog.getByRole("checkbox", { name: "Remember my choice." }).check();
+  await dialog.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await editBoth(page);
+  await newProject(page);
+  await expect(projectDialog(page, "Creating a new project")).toHaveCount(0);
+  await page.getByRole("button", { name: "Help", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Preferences", exact: true }).click();
+  const preferences = page.getByRole("dialog", { name: "Preferences", exact: true });
+  await expect(preferences).toBeVisible();
+  await preferences.getByRole("button", { name: "Clear my choice on the unsaved projects." }).click();
+  await preferences.getByRole("button", { name: "Clear my choice on the unsaved presets." }).click();
+  await preferences.locator("button.close").first().click();
+  await expect(preferences).toHaveCount(0);
+  await editBoth(page);
+  await newProject(page);
+  await expect(projectDialog(page, "Creating a new project")).toBeVisible();
 });
