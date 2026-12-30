@@ -116,6 +116,14 @@ impl OpenedSelection {
         if let Some(first) = selection.filaments.first() {
             selection.filament = first.clone();
         }
+        if overrides.preset_edits().is_empty() {
+            return project.apply_project_preset_selection(
+                self.raw.clone(),
+                selection,
+                overrides,
+                self.retained_thumbnails,
+            );
+        }
         let mut raw = self.raw.clone();
         super::super::full_fff_config::full_fff_config(
             &mut raw,
