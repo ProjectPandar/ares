@@ -111,11 +111,11 @@ fn plater_session_applies_simplified_mesh_and_snapshot_restores_original() {
         )
         .unwrap();
     assert!(!removed);
-    let saved = session.save_project(None).unwrap();
+    let saved = session.save_project(None, None, None).unwrap();
     assert_eq!(saved_triangle_count(&saved), 4000);
 
     session.load_snapshot(&snapshot);
-    let restored = session.save_project(None).unwrap();
+    let restored = session.save_project(None, None, None).unwrap();
     assert_eq!(
         saved_triangle_count(&restored),
         saved_triangle_count(TIME_COST)

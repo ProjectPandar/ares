@@ -1,6 +1,6 @@
 // Height range modifier: object menu add, both bounds, split, gap fill, remove, undo/redo
 // each, save, reopen and slice (GUI_ObjectList.cpp layers editing, GUI_ObjectLayers.cpp).
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
