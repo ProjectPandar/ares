@@ -1,8 +1,9 @@
 //! Assembly transform writers (`Selection.cpp:1675-1679` scale, etc.) and scene exposure.
 use ares_core::PlaterSession;
 
-const TWO_OBJECTS: &[u8] =
-    include_bytes!("../../../tests/parity/planar-cut/align-front-two-objects.3mf");
+const TWO_OBJECTS: &[u8] = include_bytes!(
+    "../../../tests/parity/filament-group-flush-context/x2d_pla_three_objects_default_purge.3mf"
+);
 
 fn column_length(matrix: [f64; 16], column: usize) -> f64 {
     let base = column * 4;
