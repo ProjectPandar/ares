@@ -29,13 +29,12 @@ export async function recoverSession() {
     await importModelFile(new File([file.bytes as Uint8Array<ArrayBuffer>], file.name), file.decisions);
   else if (file.kind === "step") await importStepFile({ name: file.name, bytes: file.bytes }, file.options);
   else {
-    const { importPathFiles } = await import("./loadFiles");
-    await importPathFiles(
-      file.files.map(({ name, bytes }) => ({
-        path: name,
-        file: new File([bytes as Uint8Array<ArrayBuffer>], name),
-      })),
-      "import",
+    const { recoverModelBatch } = await import("./loadGeometry");
+    await recoverModelBatch(
+      file.files.map(({ name, bytes }) => new File([bytes as Uint8Array<ArrayBuffer>], name)),
+      file.decisions ?? [],
+      file.stepOptions,
+      file.choices,
     );
   }
   if (printer !== null && useApp.getState().presetSelection?.printer !== printer) await selectPrinter(printer);

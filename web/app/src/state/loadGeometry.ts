@@ -10,7 +10,7 @@ import type {
 import { loadArrangeSettings } from "./arrange";
 import { openStepImport } from "./importSession";
 import { answerTooLarge, askFileDecisions, askMultiFileQuestion } from "./modelFileQuestions";
-import { modelFileStem, unnamedProject } from "./modelFiles";
+import { isStepFile, modelFileStem, unnamedProject } from "./modelFiles";
 import { importStepFile, savedStepImportOptions } from "./stepImport";
 import { applyRefreshed } from "./platerOps";
 import { presetCatalog } from "./presetCatalog";
@@ -96,6 +96,12 @@ async function emptyProfileRequest(selection: PresetSelection | null) {
   };
 }
 
+export type RecoveryAnswers = {
+  decisions: (ModelFileDecisions | undefined)[];
+  stepOptions?: (CadImportOptions | undefined)[];
+  multi?: { yes: boolean; autoDrop: boolean };
+};
+
 export async function addGeometryBatch(
   inputs: readonly GeometryInput[],
   mergeFiles: boolean,
@@ -106,6 +112,7 @@ export async function addGeometryBatch(
   initialPlate: number,
   options: LoadOptions,
   askMulti = false,
+  recovery?: RecoveryAnswers,
 ) {
   const job = ++loadJobs.current;
   const before = useApp.getState();
@@ -129,14 +136,23 @@ export async function addGeometryBatch(
   let colorsDropped = false;
   let lastError: string | null = null;
   let objectCount = 0;
+  const savedDecisions: (ModelFileDecisions | undefined)[] = [];
+  const savedStepOptions: (CadImportOptions | undefined)[] = [];
   try {
-    for (const input of inputs) {
+    for (const [inputIndex, input] of inputs.entries()) {
       let resolved = input;
       if (resolved.kind === "step" && !resolved.options) {
-        const chosen = await openStepImport(resolved.file as File);
-        if (!chosen) continue;
-        resolved = { ...resolved, options: chosen };
+        if (recovery) {
+          const saved = recovery.stepOptions?.[inputIndex];
+          if (!saved) continue;
+          resolved = { ...resolved, options: saved };
+        } else {
+          const chosen = await openStepImport(resolved.file as File);
+          if (!chosen) continue;
+          resolved = { ...resolved, options: chosen };
+        }
       }
+      savedStepOptions[inputIndex] = resolved.options;
       let handleId: number;
       let info: ModelFileInfo;
       try {
@@ -148,7 +164,8 @@ export async function addGeometryBatch(
       colorsDropped ||= info.colorsDropped;
       handles.push({ handleId, decisions: { mergeMultipart: false } });
       if (job !== loadJobs.current) return;
-      const decisions = await askFileDecisions(resolved.file.name, info);
+      const decisions = recovery?.decisions[inputIndex] ?? (await askFileDecisions(resolved.file.name, info));
+      savedDecisions[inputIndex] = decisions;
       handles[handles.length - 1].decisions = decisions;
       objectCount += decisions.mergeMultipart ? 1 : Math.max(info.objectNames.length, 1);
     }
@@ -159,9 +176,14 @@ export async function addGeometryBatch(
     let merged = mergeFiles;
     let auto = autoDrop;
     if (askMulti && objectCount > 1) {
-      const answer = await askMultiFileQuestion();
-      merged = answer?.yes === true;
-      auto = answer?.autoDrop ?? true;
+      if (recovery?.multi) {
+        merged = recovery.multi.yes;
+        auto = recovery.multi.autoDrop;
+      } else {
+        const answer = await askMultiFileQuestion();
+        merged = answer?.yes === true;
+        auto = answer?.autoDrop ?? true;
+      }
     }
     if (!plater) {
       const { catalog, profiles, options: profileOptions } = await emptyProfileRequest(before.presetSelection);
@@ -176,6 +198,8 @@ export async function addGeometryBatch(
         name: files[0].name,
         files,
         choices: { asMultipart: merged, autoDrop: auto },
+        decisions: savedDecisions,
+        stepOptions: savedStepOptions,
       };
       useApp.setState({
         plater: opened,
@@ -229,13 +253,7 @@ export async function addGeometryBatch(
     if (candidate && candidateFile) {
       const state = useApp.getState();
       if (state.presetSelection) {
-        rememberOpenedModelSession(
-          candidateFile,
-          state.presetSelection,
-          { vendors: state.vendors, presetImports: state.presetImports },
-          candidate,
-          refreshed,
-        );
+        rememberOpenedModelSession();
       }
       await loadArrangeSettings(candidate);
     }
@@ -298,5 +316,28 @@ export async function addStepGeometryFile(
     previous,
     currentPlate,
     { nameProject: false },
+  );
+}
+
+/** Engine recovery reloads the kept batch with its stored per-file and multi-file answers. */
+export async function recoverModelBatch(
+  files: File[],
+  decisions: (ModelFileDecisions | undefined)[],
+  stepOptions: (CadImportOptions | undefined)[] | undefined,
+  choices: { asMultipart: boolean; autoDrop: boolean },
+) {
+  const state = useApp.getState();
+  const previous = state.scene ? new Set(state.scene.objects.map(({ id }) => id)) : null;
+  await addGeometryBatch(
+    files.map((file) => ({ file, kind: isStepFile(file.name) ? ("step" as const) : ("model" as const) })),
+    choices.asMultipart,
+    choices.autoDrop,
+    null,
+    state.plater,
+    previous,
+    state.currentPlate,
+    { nameProject: true, nameFrom: files[0]?.name ?? "" },
+    false,
+    { decisions, stepOptions, multi: choices },
   );
 }

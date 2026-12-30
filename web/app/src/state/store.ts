@@ -112,7 +112,14 @@ export interface PreviewView {
 export type ModelFile =
   | { kind: "single"; name: string; bytes: Uint8Array }
   | { kind: "model"; name: string; bytes: Uint8Array; decisions: ModelFileDecisions }
-  | { kind: "stl-batch"; name: string; files: StlFile[]; choices: StlImportOptions }
+  | {
+      kind: "stl-batch";
+      name: string;
+      files: StlFile[];
+      choices: StlImportOptions;
+      decisions?: ModelFileDecisions[];
+      stepOptions?: (CadImportOptions | undefined)[];
+    }
   | { kind: "step"; name: string; bytes: Uint8Array; options: CadImportOptions };
 
 export interface PresetSelection {

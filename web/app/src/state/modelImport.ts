@@ -115,16 +115,7 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
       wipeTowerNotices: [],
     });
     if (plater && nextSelection) {
-      rememberOpenedModelSession(
-        modelFile,
-        nextSelection,
-        {
-          vendors: useApp.getState().vendors,
-          presetImports: useApp.getState().presetImports,
-        },
-        plater,
-        finished,
-      );
+      rememberOpenedModelSession();
     }
     candidate = null;
     await handOffPreviousSession(plater, previous, Boolean(nextSelection));

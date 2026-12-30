@@ -506,6 +506,14 @@ export type WorkerRequest =
       selection: string;
       options: string;
     }
+  | {
+      id: number;
+      kind: "platerApplyConfigChange";
+      sessionId: number;
+      catalog: string | number;
+      selection: string;
+      options: string;
+    }
   | { id: number; kind: "platerScene"; sessionId: number }
   | { id: number; kind: "platerCenterOfMass"; sessionId: number; densities: number[] }
   | {

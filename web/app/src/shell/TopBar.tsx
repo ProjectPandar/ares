@@ -24,7 +24,6 @@ export function TitleBar({
   onAbout,
   onPreferences,
   onSignIn,
-  onPreferences,
 }: {
   importInput: RefObject<HTMLInputElement | null>;
   zipInput: RefObject<HTMLInputElement | null>;
@@ -33,7 +32,6 @@ export function TitleBar({
   onAbout: () => void;
   onPreferences: () => void;
   onSignIn: () => void;
-  onPreferences: () => void;
 }) {
   const { theme, file, projectName, projectDirty } = useApp();
   const presetInput = useRef<HTMLInputElement>(null);

@@ -373,6 +373,15 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerTakeSnapshot":
     case "platerLoadSnapshot":
     case "platerDropSnapshots":
+    case "platerApplyConfigChange":
+      return [
+        session(request.sessionId).applyConfigChange(
+          catalogHandleFor(request.catalog, catalogs),
+          request.selection,
+          request.options,
+        ),
+        [],
+      ];
     case "platerScene":
     case "platerLayOnFacePlanes":
     case "platerInvalidValues":
