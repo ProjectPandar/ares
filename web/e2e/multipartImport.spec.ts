@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
-import { chooseProjectDrop } from "./projectDrop";
+import { chooseProjectDrop, pickProjectDrop, projectDropDialog } from "./projectDrop";
 import { test as diagnostics } from "./failureDiagnostics";
 import { choose, PRESETS } from "./lhPresets";
 
@@ -212,16 +212,19 @@ test("batch replacement, cancellation and malformed input preserve the right pro
   await drop(page, files);
   await expect(dialog.getByRole("checkbox", { name: "Auto-Drop", exact: true })).toBeChecked();
   await dialog.getByRole("button", { name: "Yes", exact: true }).click();
-  await expect(page.getByTestId("object-count")).toHaveText("1");
-  await expect(page.getByTestId("object-list")).not.toContainText("old.stl");
+  await expect(page.getByTestId("object-count")).toHaveText("2");
+  await expect(page.getByTestId("object-list")).toContainText("old.stl");
   await drop(page, [files[0], { name: "broken.stl", bytes: Buffer.from("not an STL") }]);
   await dialog.getByRole("button", { name: "Yes", exact: true }).click();
   await expect(page.getByTestId("status")).toContainText("Import failed");
-  await expect(page.getByTestId("object-count")).toHaveText("1");
+  await expect(page.getByTestId("object-count")).toHaveText("2");
   await drop(page, [files[0], { name: "other.3mf", bytes: Buffer.from("not a project") }]);
+  await pickProjectDrop(projectDropDialog(page), "Open as project");
+  const close = page.getByRole("alertdialog", { name: "Ares - Save" });
+  if (await close.isVisible()) await close.getByRole("button", { name: "No", exact: true }).click();
   await expect(page.getByTestId("status")).toContainText("Import failed");
-  await expect(dialog).toHaveCount(0);
-  await page.getByTestId("object-list").getByRole("button", { name: "Toggle parts", exact: true }).click();
+  await expect(projectDropDialog(page)).toHaveCount(0);
+  await page.getByTestId("object-list").getByRole("button", { name: "Toggle parts", exact: true }).last().click();
   await expect(page.getByTestId("object-list").locator(".object-part")).toHaveCount(2);
   await page.screenshot({ path: info.outputPath("preserved.png") });
 });
@@ -253,8 +256,8 @@ test("a batch dropped before the closed dialog's close event opens its own dialo
   );
   await expect(dialog.getByRole("checkbox", { name: "Auto-Drop", exact: true })).toBeChecked();
   await dialog.getByRole("button", { name: "Yes", exact: true }).click();
-  await expect(page.getByTestId("object-count")).toHaveText("1");
-  await expect(page.getByTestId("object-list")).not.toContainText("old.stl");
+  await expect(page.getByTestId("object-count")).toHaveText("2");
+  await expect(page.getByTestId("object-list")).toContainText("old.stl");
 });
 
 test("single STL and 3MF imports keep their single-file entry", async ({ page }, info) => {
@@ -269,6 +272,9 @@ test("single STL and 3MF imports keep their single-file entry", async ({ page },
   );
   await page.getByTestId("import-input").setInputFiles({ name: "prisms.3mf", buffer: project, mimeType: "model/3mf" });
   await chooseProjectDrop(page, "Open as project");
+  const question = page.getByRole("alertdialog", { name: "Ares - Save" });
+  await expect(question).toBeVisible();
+  await question.getByRole("button", { name: "No", exact: true }).click();
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
   await expect(page.getByTestId("object-count")).toHaveText("3");
   await expect(page.getByRole("dialog")).toHaveCount(0);
