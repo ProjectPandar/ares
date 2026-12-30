@@ -164,7 +164,7 @@ the closed zero-error dialog.
 
 The app specs in the first five rows print the seeded stats on both sides once their route is as in the table. They run once together at the end.
 
-The probe change alters the CI oracle image key (`scripts/ci/oracle-variant-key.sh` hashes `tools/chain-probe/`), so the
+The probe change alters the CI oracle image key (`scripts/ci/oracle-image.sh` hashes `tools/chain-probe/`), so the
 image is rebuilt and its digest pinned with the release that carries this change. Until then CI captures hold `[]`.
 
 The four new package modules, `nozzleCount`, `platerNozzleCount`, `workerNozzleCount` and `workerProjectOptions`, are
