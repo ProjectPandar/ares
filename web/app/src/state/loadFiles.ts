@@ -252,7 +252,7 @@ async function dispatchFiles(files: File[], origin: LoadOrigin) {
     const other = rest.filter((file) => !isThreeMfFile(file.name));
     await openThreeMf(first, true);
     for (const file of three) await addThreeMfGeometryFile(file);
-    if (other.length) await addOtherFiles(other, null, false, { ...options, nameFrom: other[0].name });
+    if (other.length) await addOtherFiles(other, null, false, { nameProject: false });
     return;
   }
   await addOtherFiles(candidates, snapshot, kind === "MultipleOther", { ...options, nameFrom: candidates[0].name });
