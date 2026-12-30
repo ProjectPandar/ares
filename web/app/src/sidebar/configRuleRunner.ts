@@ -305,7 +305,6 @@ export class RuleRunner {
           source,
         });
         if (!outcome || token.cancelled || this.#latest.sourceKey !== source) return;
-        showFieldError(null);
         this.#sink.setError(null);
       } catch (cause) {
         const current = !token.cancelled && this.#latest.sourceKey === source;
