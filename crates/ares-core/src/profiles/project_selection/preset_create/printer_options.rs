@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 use serde::Serialize;
 
 use super::super::loaded::loaded_catalog;
+use super::super::preset_editor::invalid;
 use super::printer_tables::{PRINTER_MODELS, PRINTER_NOZZLES};
 use crate::project::raw_settings::RawConfigValue;
 use crate::{ProfileKind, SliceError};
@@ -243,4 +244,91 @@ pub fn printer_page2_choices(
         vendors: vendors.into_iter().collect(),
         models,
     })
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PrinterPage2Presets {
+    pub filaments: Vec<String>,
+    pub processes: Vec<String>,
+}
+
+/// Page 2 lists (`CreatePresetsDialog.cpp:2580-2600, 2656-2806`): empty until a
+/// printer model is chosen; template mode lists Template presets with
+/// `instantiation: false`, current mode lists the base printer's compatible presets.
+pub fn printer_page2_presets(
+    catalog_json: &str,
+    base_printer: Option<&str>,
+    template: bool,
+) -> Result<PrinterPage2Presets, SliceError> {
+    let Some(base_printer) = base_printer.filter(|name| !name.is_empty()) else {
+        return Ok(PrinterPage2Presets {
+            filaments: Vec::new(),
+            processes: Vec::new(),
+        });
+    };
+    if template {
+        let choices = printer_create_choices(catalog_json)?;
+        return Ok(PrinterPage2Presets {
+            filaments: choices.template_filaments,
+            processes: choices.template_processes,
+        });
+    }
+    let filtered =
+        crate::profiles::compatible::filter_compatible_presets(catalog_json, base_printer, None)?;
+    let value = serde_json::to_value(filtered).map_err(|error| invalid(error.to_string()))?;
+    let names = |key: &str| -> Vec<String> {
+        value[key]
+            .as_array()
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|item| item.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    Ok(PrinterPage2Presets {
+        filaments: names("filaments"),
+        processes: names("processes"),
+    })
+}
+
+pub const PRINTER_NAME_EXISTS_MESSAGE: &str = "The printer preset you created already has a preset with the same name. Do you want to overwrite it?\n\tYes: Overwrite the printer preset with the same name, and filament and process presets with the same preset name will be recreated and filament and process presets without the same preset name will be reserved.\n\tCancel: Do not create a preset; return to the creation interface.";
+
+pub fn printer_create_missing_filament_message() -> &'static str {
+    "You need to select at least one filament preset."
+}
+
+pub fn printer_create_missing_process_message() -> &'static str {
+    "You need to select at least one process preset."
+}
+
+fn failed_message(prefix: &str, failures: &[String]) -> String {
+    let mut message = format!("{prefix} failed. As follows:\n");
+    for failure in failures {
+        message.push('\t');
+        message.push_str(failure);
+        message.push('\n');
+    }
+    message.push_str("\nDo you want to rewrite it?");
+    message
+}
+
+pub fn printer_create_filament_failed_message(failures: &[String]) -> String {
+    failed_message("Create filament presets", failures)
+}
+
+pub fn printer_create_process_failed_message(failures: &[String]) -> String {
+    failed_message("Create process presets", failures)
+}
+
+pub fn printer_create_name_exists(
+    catalog_json: &str,
+    printer_name: &str,
+) -> Result<bool, SliceError> {
+    let loaded = loaded_catalog(catalog_json)?;
+    Ok(loaded
+        .collection(ProfileKind::Machine)?
+        .find(printer_name)
+        .is_some())
 }
