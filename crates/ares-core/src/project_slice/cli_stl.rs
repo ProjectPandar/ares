@@ -263,6 +263,7 @@ fn precheck(
         (
             context.cli_bed_reduction(),
             context.saved_project_diagnostic_callback(),
+            None,
         ),
     );
     if let Some(report) = source.sliced_plate.as_deref_mut() {

@@ -1,6 +1,6 @@
 use crate::{
     args::DirectSliceArgs,
-    failure::{CliFailure, slice_error_to_failure, slicedata::SliceOutcome},
+    failure::{CliFailure, slicedata::SliceOutcome},
     gcode_file_sink::{AtomicFileSink, PlateSink, open_plate, prepare_parent},
     native_refresh::RefreshInputs,
     preset_sources::{apply_default_filament, take_cli_config_overrides},
@@ -10,13 +10,12 @@ use ares_core::{
     SlicedPlate, UpwardMachineInput,
 };
 use context::DirectOutcome;
-use std::cell::RefCell;
+use std::{cell::RefCell, path::Path};
 mod context;
 pub(crate) mod errors;
 mod guards;
 mod outcome;
 mod presets;
-mod repetitions;
 mod replacement;
 mod selection_zero;
 mod time_limit;
@@ -115,52 +114,21 @@ pub(super) async fn run(
         selection - 1,
     )?;
     let presets = presets::load(&mut project, make_refresh(), files, &mut args.diagnostics)?;
-    let targets = presets.downward_targets(&project, (args, &output), warnings)?;
-    let plate = match project.validate_plate_selection(selection) {
-        Ok(plate) => plate,
-        Err(error) => {
-            let (upward_report, downward_report) =
-                if let SliceError::InvalidPlateSelection { selection, total } = &error {
-                    let downward = project
-                        .project()
-                        .map_or_else(Vec::new, |p| p.check_downward(*selection, &targets));
-                    let upward = presets::admit_invalid_plate(
-                        (project, presets),
-                        make_refresh(),
-                        files,
-                        (
-                            &mut args.diagnostics,
-                            &output,
-                            &overrides,
-                            replacement_refresh_settings,
-                        ),
-                        ((*selection, *total), args.repetitions.unwrap_or(1) > 1),
-                    )?;
-                    (upward, downward)
-                } else {
-                    (Vec::new(), Vec::new())
-                };
-            return Err(slice_error_to_failure(
-                error,
-                &output,
-                #[cfg(target_os = "linux")]
-                0,
-            )
-            .with_upward_report(upward_report)
-            .with_downward_report(downward_report));
-        }
-    };
-    repetitions::admit_non_bbl(
-        (project.is_bbl_family_3mf(), args.repetitions, selection),
-        (&output, &mut args.diagnostics),
-    )?;
+    let (targets, downward_failure) =
+        match presets.downward_targets(&project, (args, &output), warnings) {
+            Ok(targets) => (targets, None),
+            Err(failure) => (Vec::new(), Some(failure)),
+        };
+    let plate = selected_plate;
     if !project.is_bbl_family_3mf()
         && selection > 0
         && selection as usize > project.cli_plate_count()
+        && args.repetitions.unwrap_or(1) <= 1
     {
         return Ok(SliceOutcome::unreported(warnings, Vec::new()));
     }
     let context = context
+        .with_cli_plate_selection(selection)
         .with_cli_manual_filament_check()
         .with_cli_saved_transforms(args.saved_transform.ordered())
         .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))
@@ -168,7 +136,8 @@ pub(super) async fn run(
         .with_cli_path_conflict_check()
         .with_enable_timelapse(args.enable_timelapse)
         .with_cli_arrange_mode(args.arrange.core_mode())
-        .with_cli_load_placement(true);
+        .with_cli_load_placement(true)
+        .with_cli_stop_after_validation(downward_failure.is_some());
     let load_slicedata_active = args.slice_load_slicedata().is_some();
     let load = crate::slice_cache::load_payload(args.slice_load_slicedata());
     let mut downward_machines = Vec::new();
@@ -293,6 +262,15 @@ pub(super) async fn run(
         }
     };
     let outcome = match outcome {
+        Err(SliceError::CliValidationComplete) if downward_failure.is_some() => {
+            let failure = downward_failure
+                .unwrap()
+                .with_upward_report(std::mem::take(&mut upward_machines))
+                .with_downward_report(downward_machines);
+            let mut log = diagnostics.borrow_mut();
+            std::mem::swap(&mut args.diagnostics, &mut *log);
+            return Err(failure);
+        }
         Err(SliceError::CliPrecheckComplete) if precheck => {
             let mut log = diagnostics.borrow_mut();
             std::mem::swap(&mut args.diagnostics, &mut *log);
@@ -302,6 +280,8 @@ pub(super) async fn run(
     };
     #[cfg(target_os = "linux")]
     let report_only = matches!(&outcome, Ok(DirectOutcome::ReportOnly));
+    #[cfg(not(target_os = "linux"))]
+    let report_only = false;
     let outcome = outcome::admit(
         outcome,
         (&output, directory, plate, &sliced_plate),
@@ -325,42 +305,34 @@ pub(super) async fn run(
     )?;
     #[cfg(target_os = "linux")]
     pipe.plate_finished();
-    let mut log = diagnostics.borrow_mut();
-    time_limit::check(timer, &output, &mut log, plate, &sliced_plate)?;
-    drop(log);
-    let tab_slicedata = diagnostics.borrow().debug_level() >= 4;
-    crate::slice_cache::export(
-        args.slice_export_slicedata(),
-        plate,
-        &output,
-        &sliced_plate,
-        tab_slicedata,
-    )
-    .map_err(|failure| {
-        failure
-            .with_upward_report(upward_machines.clone())
-            .with_downward_report(downward_machines.clone())
-    })?;
-    args.diagnostics = diagnostics.into_inner();
+    let strict_mode = args.strict_enabled();
+    let slicedata = args.slice_export_slicedata().map(Path::to_path_buf);
     #[cfg(target_os = "linux")]
-    let outcome_warnings = warnings.take();
-    #[cfg(target_os = "linux")]
-    {
-        let success = crate::result_json::Success {
-            strict_mode: args.strict_enabled(),
-            output: &output,
-            plate,
-            plate_index: plate,
-            sliced_plate: sliced_plate.clone(),
-            upward_machines: &upward_machines,
-            downward_machines: &downward_machines,
-        };
-        if report_only {
-            success.write_report_only(outcome_warnings.clone());
-        } else {
-            success.write(outcome_warnings.clone());
-        }
-    }
+    let outcome_warnings = outcome::finish_selected(
+        (
+            &mut args.diagnostics,
+            warnings,
+            diagnostics,
+            strict_mode,
+            slicedata.as_deref(),
+        ),
+        (timer, &output, plate, &sliced_plate),
+        (&upward_machines, &downward_machines),
+        report_only,
+    )?;
+    #[cfg(not(target_os = "linux"))]
+    outcome::finish_selected(
+        (
+            &mut args.diagnostics,
+            warnings,
+            diagnostics,
+            strict_mode,
+            slicedata.as_deref(),
+        ),
+        (timer, &output, plate, &sliced_plate),
+        (&upward_machines, &downward_machines),
+        report_only,
+    )?;
     Ok(SliceOutcome::new(
         vec![(plate, sliced_plate)],
         #[cfg(target_os = "linux")]

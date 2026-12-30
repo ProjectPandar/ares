@@ -29,6 +29,11 @@ pub(super) fn export_transformed_inputs(
         preloaded: None,
         clone_objects: &args.clone_objects,
         load_filament_ids: &args.load_filament_ids,
+        repetitions: args.repetitions,
+        plate: args
+            .selection
+            .and_then(|selection| u32::try_from(selection).ok())
+            .filter(|&plate| plate > 0),
     };
     let project = ares_core::load_cli_inspect_project_with_options(
         inputs,

@@ -63,7 +63,12 @@ pub(super) fn prepare_post_closing(
                         load: context.slicedata_load.as_mut(),
                         fallback: context.cli_slicedata_fallback,
                     },
-                    (bed_reduction, report.as_deref_mut(), saved_diagnostic),
+                    (
+                        bed_reduction,
+                        report.as_deref_mut(),
+                        saved_diagnostic,
+                        context.cli_plate_selection,
+                    ),
                 )?
             };
             if let Some(report) = report {

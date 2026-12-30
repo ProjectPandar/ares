@@ -1,9 +1,10 @@
 use std::path::Path;
 
+use ares_core::SliceError;
+
 use crate::{
     CliFailure,
     args::DirectSliceArgs,
-    direct_stl::repetitions,
     preset_sources::{ExportPresets, as_load_settings_files, take_cli_config_overrides},
 };
 mod archive;
@@ -63,7 +64,6 @@ pub(super) async fn run_direct(
         if admission.project().is_some() {
             let _ = admission.take_models(args, &version_report, presets.as_ref())?;
         }
-        repetitions::admit(args, &version_report)?;
         if args.inputs.is_empty() {
             return Err(CliFailure::project_export_empty(&version_report, &output));
         }
@@ -116,6 +116,7 @@ pub(super) async fn run_direct(
     let saved_zero = saved_input && args.selection == Some(0);
     let mut upward_report = Vec::new();
     let mut downward_report = Vec::new();
+    let mut downward_failure: Option<CliFailure> = None;
     let unsliced_project = if !stl
         && (!sliced || plain_range_unsliced || plain_multi_unsliced || obj_unsliced)
         && !models.is_empty()
@@ -233,7 +234,7 @@ pub(super) async fn run_direct(
             Ok(imported) => {
                 let imported = stl::apply_object_options(imported, args, &version_report)?;
                 technology?;
-                repetitions::admit(args, &version_report)?;
+                crate::direct_stl::repetitions::admit(args, &version_report)?;
                 if args.uptodate {
                     args.diagnostics
                         .variant_misses(None, (presets.settings, presets.loaded_sources));
@@ -284,12 +285,16 @@ pub(super) async fn run_direct(
         let identity = admission
             .project()
             .and_then(|project| project.saved_printer_identity());
-        let targets = crate::downward::load(
+        let (targets, failure) = match crate::downward::load(
             &args.project_actions,
             &version_report,
             (identity.as_ref(), None),
             warnings,
-        )?;
+        ) {
+            Ok(targets) => (targets, None),
+            Err(failure) => (Vec::new(), Some(failure)),
+        };
+        downward_failure = failure;
         if let Some(saved) = admission.project().and_then(|project| project.project()) {
             downward_report = saved.check_downward(args.selection.unwrap_or(0), &targets);
         }
@@ -303,23 +308,29 @@ pub(super) async fn run_direct(
             &version_report,
         )?;
         upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
-        repetitions::admit(args, &version_report)?;
+        let uptodate = args.uptodate;
+        let skip_modified_gcodes = args.project_actions.skip_modified_gcodes;
+        let arrange_flags = (
+            arrange_saved,
+            args.arrange.disabled(),
+            args.arrange.allow_rotations,
+            args.arrange.allow_multicolor_oneplate,
+            args.arrange.align_to_y_axis,
+        );
+        let diagnostics = std::cell::RefCell::new(&mut args.diagnostics);
+        let log_bed = |old, new| diagnostics.borrow_mut().bed_reduction(old, new);
         project
+            .with_repetitions(args.repetitions.unwrap_or(1), downward_failure.is_some())
             .export_with_refresh_and_overrides_diagnostics(
                 (presets, &overrides),
                 refresh.as_ref(),
                 catalog.as_ref(),
                 (
-                    args.uptodate,
-                    args.project_actions.skip_modified_gcodes,
+                    uptodate,
+                    skip_modified_gcodes,
                     crate::orientation::diagnostic(orient_saved),
-                    (
-                        arrange_saved,
-                        args.arrange.disabled(),
-                        args.arrange.allow_rotations,
-                        args.arrange.allow_multicolor_oneplate,
-                        args.arrange.align_to_y_axis,
-                    ),
+                    arrange_flags,
+                    Some(&log_bed),
                 ),
             )
             .map(|(bytes, events)| {
@@ -347,6 +358,13 @@ pub(super) async fn run_direct(
         )?
     }
     .map_err(|err| {
+        if matches!(err, SliceError::CliValidationComplete)
+            && let Some(failure) = downward_failure.take()
+        {
+            return failure
+                .with_upward_report(std::mem::take(&mut upward_report))
+                .with_downward_report(std::mem::take(&mut downward_report));
+        }
         errors::map_export_error(
             err,
             errors::ExportErrorContext {

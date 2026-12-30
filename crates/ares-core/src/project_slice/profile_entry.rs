@@ -30,6 +30,20 @@ pub(super) fn load_with_profile_preparation(
     upward_report: Option<&mut Vec<String>>,
     loaded: Option<Box<crate::project::LoadedProfileProject>>,
 ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
+    let (mut loaded, preparation) =
+        load_with_profile_preparation_raw(project, profile, upward_report, loaded)?;
+    if !project.transforms.is_empty() {
+        crate::apply_cli_transforms(&mut loaded, &project.transforms)?;
+    }
+    Ok((loaded, preparation))
+}
+
+pub(super) fn load_with_profile_preparation_raw(
+    project: &ProjectSource<'_>,
+    profile: ProfileInput<'_>,
+    upward_report: Option<&mut Vec<String>>,
+    loaded: Option<Box<crate::project::LoadedProfileProject>>,
+) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
     let selected = SelectedProfile {
         settings: profile.composed.settings(),
         profile_raw: profile.raw,
@@ -179,9 +193,6 @@ pub(super) fn load_with_profile_preparation(
     if ground_cli_load {
         loaded.ensure_import_objects_on_bed();
     }
-    if !project.transforms.is_empty() {
-        crate::apply_cli_transforms(&mut loaded, &project.transforms)?;
-    }
     Ok((loaded, preparation))
 }
 
@@ -227,6 +238,7 @@ pub(super) fn prepare_profile_plate(
         (
             context.cli_bed_reduction(),
             context.saved_project_diagnostic_callback(),
+            context.cli_plate_selection,
         ),
     )?;
     let cli_precheck = context.cli_precheck_enabled();
@@ -284,20 +296,12 @@ pub(super) fn load_profile_slice(
     (allow_rotations, align_to_y_axis, ensure_on_bed): (bool, Option<bool>, bool),
     callbacks: super::saved_diagnostics::LoadCallbacks<'_>,
 ) -> Result<state::LoadedSlice, SliceError> {
-    let (bed_reduction, saved_diagnostic) = callbacks;
+    let (bed_reduction, saved_diagnostic, cli_plate_selection) = callbacks;
     let imported = project.loaded.take();
     let fit_tower = super::fit_tower::should_fit_tower(project, Some(profile.placement));
     let orient_in_load = project.orient;
-    let (mut loaded, mut preparation, placed_without_rotations) = load_and_place_with_preparation(
-        project,
-        profile,
-        upward_report,
-        imported,
-        (
-            (orient_in_load, false),
-            (allow_rotations, align_to_y_axis, false, None),
-        ),
-    )?;
+    let (mut loaded, mut preparation) =
+        load_with_profile_preparation_raw(project, profile, upward_report, imported)?;
     let plain_cli_input = matches!(
         project.input,
         super::ProjectInput::ReplacementCliBytes {
@@ -306,6 +310,9 @@ pub(super) fn load_profile_slice(
         }
     ) && project.input.has_embedded_3mf();
     let bbl_family = loaded.documents().bbl_family_3mf;
+    if plain_cli_input && !bbl_family {
+        project.plate = None;
+    }
     if let Some(sync) = project.hub_ams {
         sync.apply(&mut loaded, &mut preparation)?;
     }
@@ -367,11 +374,44 @@ pub(super) fn load_profile_slice(
     if saved_project_input {
         super::saved_diagnostics::push_load_events(&mut loaded, &preparation, project.overrides);
     }
-    if let Err(error) = project.input.admit_repetitions(project.plate) {
-        crate::downward::check_project(&loaded, project.plate, project.downward.take());
+    if project.stop_after_validation {
+        return Err(SliceError::CliValidationComplete);
+    }
+    crate::downward::check_project(&loaded, project.plate, project.downward.take());
+    if !project.transforms.is_empty()
+        && let Err(error) =
+            loaded.apply_cli_saved_transforms_checked(project.plate, &project.transforms)
+    {
         super::saved_diagnostics::flush_pending(&mut loaded, saved_diagnostic);
         return Err(error);
     }
+    if !project
+        .transforms
+        .iter()
+        .any(|transform| matches!(transform, crate::CliSavedProjectTransform::Repetitions(_)))
+        && let Err(error) = project.input.admit_repetitions(&loaded, project.plate)
+    {
+        super::saved_diagnostics::flush_pending(&mut loaded, saved_diagnostic);
+        return Err(error);
+    }
+    let plate = match loaded.resolve_cli_plate_selection(cli_plate_selection, project.plate) {
+        Ok(plate) => plate,
+        Err(error) => {
+            super::saved_diagnostics::flush_pending(&mut loaded, saved_diagnostic);
+            return Err(error);
+        }
+    };
+    project.plate = plate;
+    let (loaded, placed_without_rotations) = load_helpers::place_with_preparation(
+        loaded,
+        &preparation,
+        project,
+        profile,
+        (
+            (orient_in_load, false),
+            (allow_rotations, align_to_y_axis, false, None),
+        ),
+    )?;
     let (mut loaded, arranged_without_rotations) = load_helpers::arrange_profile_loaded(
         loaded,
         project,
@@ -424,7 +464,7 @@ pub(crate) fn load_assembly_project_for_export(
         profile,
         None,
         (false, None, false),
-        (None, None),
+        (None, None, None),
     )
     .map(|s| s.project)
 }

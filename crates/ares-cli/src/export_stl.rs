@@ -326,9 +326,7 @@ fn export(
             SliceError::GroundFacePointMiss => {
                 let upward = if saved_any && let Some(loaded) = &loaded {
                     let input = saved_project_bytes(&files);
-                    loaded
-                        .saved_diagnostics(input, files.len() > 1, &mut *args.diagnostics)
-                        .ok()
+                    loaded.saved_diagnostics(input, files.len() > 1).ok()
                 } else {
                     None
                 };
