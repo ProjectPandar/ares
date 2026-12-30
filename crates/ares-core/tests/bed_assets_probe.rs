@@ -1,6 +1,32 @@
 use ares_core::{BedFile, ConfigOverrides};
 use serde_json::{Value, json};
 
+fn machine_files(
+    profiles: &std::path::Path,
+    vendor: &str,
+    index: &Value,
+) -> serde_json::Map<String, Value> {
+    let mut files = serde_json::Map::new();
+    for list in ["machine_model_list", "machine_list"] {
+        for entry in index
+            .get(list)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let Some(sub_path) = entry.get("sub_path").and_then(Value::as_str) else {
+                continue;
+            };
+            let Ok(bytes) = std::fs::read(profiles.join(vendor).join(sub_path)) else {
+                continue;
+            };
+            let bytes = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes);
+            files.insert(sub_path.to_owned(), serde_json::from_slice(bytes).unwrap());
+        }
+    }
+    files
+}
+
 fn probe_catalog(resources: &std::path::Path, extra_imports: Vec<Value>) -> String {
     let profiles = resources.join("profiles");
     let mut vendors = Vec::new();
@@ -21,26 +47,7 @@ fn probe_catalog(resources: &std::path::Path, extra_imports: Vec<Value>) -> Stri
             continue;
         }
         let vendor = path.file_stem().unwrap().to_string_lossy().into_owned();
-        let mut files = serde_json::Map::new();
-        for list in ["machine_model_list", "machine_list"] {
-            for entry in index
-                .get(list)
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
-                let Some(sub_path) = entry.get("sub_path").and_then(Value::as_str) else {
-                    continue;
-                };
-                let file = profiles.join(&vendor).join(sub_path);
-                let Ok(bytes) = std::fs::read(&file) else {
-                    continue;
-                };
-                let bytes = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes);
-                let value: Value = serde_json::from_slice(bytes).unwrap();
-                files.insert(sub_path.to_owned(), value);
-            }
-        }
+        let files = machine_files(&profiles, &vendor, &index);
         let index = json!({
             "name": index["name"],
             "version": index.get("version").and_then(Value::as_str).unwrap_or(""),
@@ -199,35 +206,19 @@ fn bed_assets_matches_the_original_probe() {
         ids_equal += 1;
     }
 
-    let full_users = compare_users(&probe, &probe_resources, false);
-    assert_eq!(full_users, 4);
-    #[cfg(unix)]
-    let filtered_users = {
-        let filtered = filtered_resources(&probe_resources);
-        let filtered_probe = run_probe(&probe_bin, &filtered);
-        let first_model = filtered_probe["system_printers"][0]["model"]
-            .as_str()
-            .unwrap();
-        assert!(
-            !first_model.is_empty(),
-            "filtered first printer has a model"
-        );
-        let users = compare_users(&filtered_probe, &filtered, true);
-        std::fs::remove_dir_all(&filtered).unwrap();
-        users
-    };
-    #[cfg(not(unix))]
-    let filtered_users = 0;
-
+    let user_catalog = probe_catalog(&probe_resources, user_imports(&probe));
+    let full_users = compare_users(&probe, &probe_resources, &user_catalog);
+    let full_shapes = compare_shapes(&probe, &probe_resources, &user_catalog);
     println!(
-        "bed-assets probe: system printers {system_equal}/{system_total}, model names {names_equal}/{}, model ids {ids_equal}/{}, user printers {full_users}/4, inherited-with-model users {filtered_users}/4",
+        "bed-assets probe: system printers {system_equal}/{system_total}, model names {names_equal}/{}, model ids {ids_equal}/{}, users {full_users}/4, shapes {full_shapes}/3",
         model_names.len(),
         model_ids.len()
     );
     assert_eq!(system_equal, system_total);
     assert_eq!(names_equal, model_names.len());
     assert_eq!(ids_equal, model_ids.len());
-    assert_eq!(filtered_users, if cfg!(unix) { 4 } else { 0 });
+    assert_eq!(full_users, 4);
+    assert_eq!(full_shapes, 3);
     #[cfg(unix)]
     std::fs::remove_dir_all(&probe_resources).unwrap();
 }
@@ -246,6 +237,56 @@ fn run_probe(bin: &str, resources: &std::path::Path) -> Value {
 }
 
 #[cfg(unix)]
+fn normalize_area(value: &mut Value) {
+    let Some(area) = value
+        .get_mut("printable_area")
+        .and_then(Value::as_array_mut)
+    else {
+        return;
+    };
+    let points: Vec<[f64; 2]> = area
+        .iter()
+        .map(|token| {
+            let (x, y) = token.as_str().unwrap().split_once('x').unwrap();
+            [x.parse().unwrap(), y.parse().unwrap()]
+        })
+        .collect();
+    let mut sum = 0.0;
+    for index in 0..points.len() {
+        let next = (index + 1) % points.len();
+        sum += points[index][0] * points[next][1] - points[index][1] * points[next][0];
+    }
+    if sum < 0.0 {
+        area.reverse();
+    }
+}
+
+#[cfg(unix)]
+fn normalized_vendor(profiles: &std::path::Path, source: &std::path::Path) {
+    let vendor = profiles.join("DeltaMaker");
+    std::fs::create_dir_all(vendor.join("machine")).unwrap();
+    for sub in std::fs::read_dir(source).unwrap() {
+        let sub = sub.unwrap();
+        let sub_name = sub.file_name();
+        if sub_name != "machine" {
+            std::os::unix::fs::symlink(sub.path(), vendor.join(sub_name)).unwrap();
+            continue;
+        }
+        for file in std::fs::read_dir(sub.path()).unwrap() {
+            let file = file.unwrap();
+            let bytes = std::fs::read(file.path()).unwrap();
+            let mut value: Value = serde_json::from_slice(&bytes).unwrap();
+            normalize_area(&mut value);
+            std::fs::write(
+                vendor.join("machine").join(file.file_name()),
+                serde_json::to_vec(&value).unwrap(),
+            )
+            .unwrap();
+        }
+    }
+}
+
+#[cfg(unix)]
 fn normalized_resources(resources: &std::path::Path) -> std::path::PathBuf {
     let root = std::env::temp_dir().join(format!(
         "bed-assets-probe-normalized-{}",
@@ -257,76 +298,25 @@ fn normalized_resources(resources: &std::path::Path) -> std::path::PathBuf {
     for entry in std::fs::read_dir(resources.join("profiles")).unwrap() {
         let entry = entry.unwrap();
         let name = entry.file_name();
-        if name != "DeltaMaker" {
+        if name == "DeltaMaker" {
+            normalized_vendor(&profiles, &entry.path());
+        } else {
             std::os::unix::fs::symlink(entry.path(), profiles.join(name)).unwrap();
-            continue;
-        }
-        let vendor = profiles.join("DeltaMaker");
-        std::fs::create_dir_all(vendor.join("machine")).unwrap();
-        for sub in std::fs::read_dir(entry.path()).unwrap() {
-            let sub = sub.unwrap();
-            let sub_name = sub.file_name();
-            if sub_name != "machine" {
-                std::os::unix::fs::symlink(sub.path(), vendor.join(sub_name)).unwrap();
-                continue;
-            }
-            for file in std::fs::read_dir(sub.path()).unwrap() {
-                let file = file.unwrap();
-                let bytes = std::fs::read(file.path()).unwrap();
-                let mut value: Value = serde_json::from_slice(&bytes).unwrap();
-                if let Some(area) = value
-                    .get_mut("printable_area")
-                    .and_then(Value::as_array_mut)
-                {
-                    let points: Vec<[f64; 2]> = area
-                        .iter()
-                        .map(|token| {
-                            let (x, y) = token.as_str().unwrap().split_once('x').unwrap();
-                            [x.parse().unwrap(), y.parse().unwrap()]
-                        })
-                        .collect();
-                    let mut sum = 0.0;
-                    for index in 0..points.len() {
-                        let next = (index + 1) % points.len();
-                        sum +=
-                            points[index][0] * points[next][1] - points[index][1] * points[next][0];
-                    }
-                    if sum < 0.0 {
-                        area.reverse();
-                    }
-                }
-                std::fs::write(
-                    vendor.join("machine").join(file.file_name()),
-                    serde_json::to_vec(&value).unwrap(),
-                )
-                .unwrap();
-            }
         }
     }
     root
 }
 
-#[cfg(unix)]
-fn filtered_resources(resources: &std::path::Path) -> std::path::PathBuf {
-    let root =
-        std::env::temp_dir().join(format!("bed-assets-probe-filtered-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    let profiles = root.join("profiles");
-    std::fs::create_dir_all(&profiles).unwrap();
-    for entry in std::fs::read_dir(resources.join("profiles")).unwrap() {
-        let entry = entry.unwrap();
-        let name = entry.file_name();
-        if name == "Afinia.json" || name == "Afinia" {
-            continue;
-        }
-        std::os::unix::fs::symlink(entry.path(), profiles.join(name)).unwrap();
-    }
-    root
-}
-
-fn compare_users(probe: &Value, resources: &std::path::Path, expect_model: bool) -> usize {
-    let base = probe["system_printers"][0]["name"].as_str().unwrap();
-    let user_imports = vec![
+fn user_imports(probe: &Value) -> Vec<Value> {
+    let base = probe["system_printers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| !entry["model"].as_str().unwrap().is_empty())
+        .expect("a system printer with a model")["name"]
+        .as_str()
+        .unwrap();
+    vec![
         json!({"type": "machine", "name": "Probe User Equal", "printer_settings_id": "Probe User Equal",
                "from": "User", "version": "2.5.5.0", "instantiation": "true", "printer_variant": "0.4",
                "nozzle_diameter": ["0.4"], "inherits": base}),
@@ -336,19 +326,19 @@ fn compare_users(probe: &Value, resources: &std::path::Path, expect_model: bool)
                "printable_area": ["0x0", "200x0", "200x150", "0x150"]}),
         json!({"type": "machine", "name": "Probe User Model Changed", "printer_settings_id": "Probe User Model Changed",
                "from": "User", "version": "2.5.5.0", "instantiation": "true", "printer_variant": "0.4",
-               "nozzle_diameter": ["0.4"], "inherits": base, "printer_model": "A1"}),
+               "nozzle_diameter": ["0.4"], "inherits": base, "printer_model": "Bambu Lab A1"}),
         json!({"type": "machine", "name": "Probe User Custom Files", "printer_settings_id": "Probe User Custom Files",
                "from": "User", "version": "2.5.5.0", "instantiation": "true", "printer_variant": "0.4",
                "nozzle_diameter": ["0.4"], "inherits": base,
                "bed_custom_model": "custom.STL", "bed_custom_texture": "custom.PNG"}),
-    ];
-    let user_catalog = probe_catalog(resources, user_imports);
+    ]
+}
+
+fn compare_users(probe: &Value, resources: &std::path::Path, catalog: &str) -> usize {
     let mut equal = 0;
-    let users = probe["user_printers"].as_array().unwrap();
-    for item in users {
+    for item in probe["user_printers"].as_array().unwrap() {
         let name = item["name"].as_str().unwrap();
-        let assets =
-            ares_core::bed_assets(&user_catalog, name, &ConfigOverrides::default()).unwrap();
+        let assets = ares_core::bed_assets(catalog, name, &ConfigOverrides::default()).unwrap();
         let detect = &item["detect_type"];
         if name == "Probe User Custom Files" {
             assert_eq!(
@@ -366,24 +356,43 @@ fn compare_users(probe: &Value, resources: &std::path::Path, expect_model: bool)
             assert_eq!(item["model_option"], "custom.STL");
             assert_eq!(item["texture_option"], "custom.PNG");
         } else {
-            if expect_model {
-                assert!(assets.model.is_some(), "{name} model is present");
-            }
+            assert!(assets.model.is_some(), "{name} model is present");
             assert_eq!(
                 assets.model,
                 probe_bed_file(detect["model"].as_str().unwrap(), resources),
                 "{name} detect_type model"
             );
-            assert_eq!(
-                detect["type"].as_str().unwrap(),
-                if assets.model.is_some() {
-                    "system"
-                } else {
-                    "custom"
-                },
-                "{name} detect_type type"
-            );
+            assert_eq!(detect["type"], "system", "{name} detect_type type");
         }
+        equal += 1;
+    }
+    equal
+}
+
+fn compare_shapes(probe: &Value, resources: &std::path::Path, catalog: &str) -> usize {
+    let mut equal = 0;
+    for item in probe["shape_cases"].as_array().unwrap() {
+        let name = item["printer"].as_str().unwrap();
+        let edits = json!({"printable_area": item["area"]});
+        let overrides = ConfigOverrides::from_json(edits.to_string().as_bytes()).unwrap();
+        let assets = ares_core::bed_assets(catalog, name, &overrides).unwrap();
+        let detect = &item["detect_type"];
+        assert_eq!(
+            assets.model,
+            probe_bed_file(detect["model"].as_str().unwrap(), resources),
+            "{} shape model",
+            item["label"]
+        );
+        assert_eq!(
+            detect["type"].as_str().unwrap(),
+            if assets.model.is_some() {
+                "system"
+            } else {
+                "custom"
+            },
+            "{} shape type",
+            item["label"]
+        );
         equal += 1;
     }
     equal

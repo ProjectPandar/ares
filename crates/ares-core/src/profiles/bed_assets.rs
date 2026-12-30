@@ -114,19 +114,19 @@ pub fn bed_assets(
     let custom_texture = raw_text(edited.0.get("bed_custom_texture"));
 
     let model = if !custom_model.is_empty() {
-        has_suffix(&custom_model, &[".stl"]).then(|| BedFile::Custom {
+        has_suffix(&custom_model, &[".stl"]).then_some(BedFile::Custom {
             value: custom_model,
         })
     } else {
-        selected_model(catalog, position, &edited, &shape)?
+        selected_model(catalog, position, &original, &shape)?
     };
 
     let texture = if !custom_texture.is_empty() {
-        has_suffix(&custom_texture, &[".png", ".svg"]).then(|| BedFile::Custom {
+        has_suffix(&custom_texture, &[".png", ".svg"]).then_some(BedFile::Custom {
             value: custom_texture,
         })
     } else {
-        selected_texture(catalog, position, &edited)
+        selected_texture(catalog, position, &original)
     };
 
     let printer_model = raw_text(edited.0.get("printer_model"));
@@ -148,15 +148,15 @@ pub fn bed_assets(
 fn selected_model(
     catalog: &Catalog,
     position: usize,
-    edited: &super::project_selection::PresetConfig,
+    stored: &super::project_selection::PresetConfig,
     shape: &[[f64; 2]],
 ) -> Result<Option<BedFile>, SliceError> {
     let chain = catalog.chain_positions(position)?;
     for current in chain.into_iter().rev() {
         let (area, printer_model) = if current == position {
             (
-                point_list(edited.0.get("printable_area")),
-                raw_text(edited.0.get("printer_model")),
+                point_list(stored.0.get("printable_area")),
+                raw_text(stored.0.get("printer_model")),
             )
         } else {
             let values = catalog.resolved_values(current, &["printable_area", "printer_model"])?;
@@ -189,9 +189,9 @@ fn selected_model(
 fn selected_texture(
     catalog: &Catalog,
     position: usize,
-    edited: &super::project_selection::PresetConfig,
+    stored: &super::project_selection::PresetConfig,
 ) -> Option<BedFile> {
-    let printer_model = raw_text(edited.0.get("printer_model"));
+    let printer_model = raw_text(stored.0.get("printer_model"));
     if let Some(vendor) = catalog.vendor_id(position) {
         return catalog
             .vendor_model_by_id(vendor, &printer_model)

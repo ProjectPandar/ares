@@ -9,10 +9,12 @@
 #include "libslic3r/Utils.hpp"
 #include <nlohmann/json.hpp>
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <set>
+#include <sstream>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -49,6 +51,29 @@ static Json detect_json(PresetBundle& bundle, const Pointfs& shape) {
 static Pointfs area_of(const Preset& preset) {
     const auto* option = preset.config.opt<ConfigOptionPoints>("printable_area");
     return option ? option->values : Pointfs{};
+}
+
+static std::string point_string(double value) {
+    if (value == std::floor(value)) return std::to_string(static_cast<long long>(value));
+    std::ostringstream out;
+    out << value;
+    return out.str();
+}
+
+static Json area_json(const Pointfs& area) {
+    Json list = Json::array();
+    for (const auto& point : area)
+        list.push_back(point_string(point.x()) + "x" + point_string(point.y()));
+    return list;
+}
+
+static Pointfs rectangle(double width, double height) {
+    Pointfs shape;
+    shape.emplace_back(0.0, 0.0);
+    shape.emplace_back(width, 0.0);
+    shape.emplace_back(width, height);
+    shape.emplace_back(0.0, height);
+    return shape;
 }
 
 static std::string temp_dir() {
@@ -148,8 +173,13 @@ int main(int argc, char** argv) {
 
     // User printers that inherit a system printer: area equal, area changed,
     // printer_model changed, and custom bed files.
-    const std::string system_name = printers.empty() ? std::string() : printers[0]["name"].get<std::string>();
-    const std::string system_model = printers.empty() ? std::string() : printers[0]["model"].get<std::string>();
+    std::string system_name;
+    for (const Json& entry : printers) {
+        if (!entry["model"].get<std::string>().empty()) {
+            system_name = entry["name"].get<std::string>();
+            break;
+        }
+    }
     const auto* system_preset = bundle.printers.find_preset(system_name, false);
     Json users = Json::array();
     if (system_preset != nullptr) {
@@ -168,7 +198,7 @@ int main(int argc, char** argv) {
         std::vector<UserCase> cases = {
             {"Probe User Equal", Json::object(), system_area},
             {"Probe User Area Changed", Json{{"printable_area", {"0x0", "200x0", "200x150", "0x150"}}}, {}},
-            {"Probe User Model Changed", Json{{"printer_model", "A1"}}, system_area},
+            {"Probe User Model Changed", Json{{"printer_model", "Bambu Lab A1"}}, system_area},
             {"Probe User Custom Files", Json{{"bed_custom_model", "custom.STL"}, {"bed_custom_texture", "custom.PNG"}}, system_area},
         };
         for (const UserCase& item : cases) {
@@ -192,6 +222,32 @@ int main(int argc, char** argv) {
         }
     }
     output["user_printers"] = users;
+
+    // Shape cases: the stored preset is selected; only the shape passed to
+    // detect_type changes (the caller's edited printable_area).
+    Json shape_cases = Json::array();
+    auto add_shape_case = [&](const std::string& label, const std::string& printer_name, const Pointfs& shape) {
+        if (bundle.printers.find_preset(printer_name, false) == nullptr) return;
+        bundle.printers.select_preset_by_name(printer_name, true);
+        shape_cases.push_back({
+            {"label", label},
+            {"printer", printer_name},
+            {"area", area_json(shape)},
+            {"detect_type", detect_json(bundle, shape)},
+        });
+    };
+    if (system_preset != nullptr) {
+        const Pointfs base_area = area_of(*system_preset);
+        add_shape_case("smaller rectangle", system_name, rectangle(180.0, 180.0));
+        Pointfs rotated;
+        if (base_area.size() > 1) {
+            for (size_t index = 1; index < base_area.size(); ++index) rotated.push_back(base_area[index]);
+            rotated.push_back(base_area[0]);
+        }
+        add_shape_case("rotated start point", system_name, rotated);
+        add_shape_case("user parent area", "Probe User Area Changed", base_area);
+    }
+    output["shape_cases"] = shape_cases;
     std::cout << output.dump() << "\n";
     std::filesystem::remove_all(data);
     return 0;

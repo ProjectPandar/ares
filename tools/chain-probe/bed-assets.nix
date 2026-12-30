@@ -80,7 +80,7 @@ pkgs.orca-slicer.overrideAttrs (old: {
   ];
   buildPhase = ''
     runHook preBuild
-    cmake --build . --target bed-assets-actions --parallel "$NIX_BUILD_CORES"
+    cmake --build . --target bed-assets-actions --parallel 8
     runHook postBuild
   '';
   postBuild = "";

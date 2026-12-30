@@ -161,11 +161,28 @@ fn custom_files_replace_computed_files_and_check_only_suffix() {
         "BBL Printer",
         json!({"printable_area": ["256x0", "0x0", "0x256", "256x256"]}),
     );
-    assert_eq!(edited.model, vendor_file("BBL", "bbl.stl"));
+    assert_eq!(edited.model, None);
     assert_eq!(edited.texture, vendor_file("BBL", "logo.svg"));
 
+    let smaller = assets(
+        "BBL Printer",
+        json!({"printable_area": ["0x0", "200x0", "200x200", "0x200"]}),
+    );
+    assert_eq!(smaller.model, None);
+    assert_eq!(smaller.texture, vendor_file("BBL", "logo.svg"));
+    assert!(smaller.bed_type_logo);
+    assert!(smaller.cali_lines);
+
     let edited_model = assets("User Equal", json!({"printer_model": "A1"}));
-    assert_eq!(edited_model.model, vendor_file("Acme", "acme.stl"));
-    assert_eq!(edited_model.texture, vendor_file("Acme", "acme.svg"));
+    assert_eq!(edited_model.model, vendor_file("Zeta", "zeta.stl"));
+    assert_eq!(edited_model.texture, vendor_file("Zeta", "zeta.svg"));
     assert!(!edited_model.bed_type_logo);
+    assert!(!edited_model.cali_lines);
+
+    let edited_user_area = assets(
+        "User Equal",
+        json!({"printable_area": ["0x0", "200x0", "200x200", "0x200"]}),
+    );
+    assert_eq!(edited_user_area.model, None);
+    assert_eq!(edited_user_area.texture, vendor_file("Zeta", "zeta.svg"));
 }
