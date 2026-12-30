@@ -155,8 +155,15 @@ async function setGlobalSpiral(page: Page, enabled: boolean) {
   await page.getByRole("tab", { name: "Others" }).click();
   const checkbox = page.getByRole("checkbox", { name: "spiral_mode", exact: true });
   await expect(checkbox).toBeVisible();
-  if (enabled) await checkbox.check();
-  else await checkbox.uncheck();
+  if (enabled) {
+    await checkbox.check();
+    const rules = page.getByTestId("config-rules-dialog");
+    await expect(rules).toBeVisible();
+    await rules.getByRole("button", { name: "Yes", exact: true }).click();
+    await expect(rules).toHaveCount(0);
+  } else {
+    await checkbox.uncheck();
+  }
 }
 
 test("the plate question uses the edited global spiral mode", async ({ page }) => {
