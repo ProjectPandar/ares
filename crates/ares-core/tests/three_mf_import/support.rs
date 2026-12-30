@@ -134,3 +134,31 @@ pub async fn overrides_preserved() {
         ["current-filament"]
     );
 }
+
+pub async fn opened_project_keeps_its_settings() {
+    let filename = "clone-single.3mf";
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/parity/planar-cut")
+        .join(filename);
+    let catalog = catalog();
+    let previous_edits = ConfigOverrides::from_json(br#"{"layer_height":"0.31"}"#).unwrap();
+    let imported = ares_core::import_three_mf(
+        std::fs::read(path).unwrap(),
+        LoadStrategy::LOAD_MODEL | LoadStrategy::LOAD_CONFIG,
+        ProfileSliceRequest {
+            filename,
+            catalog_json: &catalog,
+            selection_json: SELECTION,
+            plate: None,
+            overrides: &previous_edits,
+            placement: ares_core::Placement::None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(&imported.info).unwrap()["effective_strategy"],
+        "project"
+    );
+    assert_eq!(imported.model.settings().process.object.layer_height.0, 0.2);
+}

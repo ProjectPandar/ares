@@ -298,7 +298,7 @@ fn parse_map_mode(value: &str) -> Option<ProjectFilamentMapMode> {
     }
 }
 
-pub(super) fn parse_bed_type(value: &str) -> Option<ProjectBedType> {
+pub(crate) fn parse_bed_type(value: &str) -> Option<ProjectBedType> {
     match value {
         "Supertack Plate" | "SuperTack Plate" => Some(ProjectBedType::SupertackPlate),
         "Cool Plate" => Some(ProjectBedType::CoolPlate),

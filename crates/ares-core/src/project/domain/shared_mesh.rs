@@ -17,6 +17,33 @@ pub(super) struct MeshPreparation {
     pub(super) key: i32,
 }
 
+/// `ModelObject::add_volume` -> `ModelVolume::center_geometry_after_creation`
+/// (`Model.cpp:2793-2808`) followed by `ModelObject::raw_mesh` (`Model.cpp:1703-1711`):
+/// the float centering subtraction and the volume matrix translation in double, cast back
+/// to float. Bed STL contour uses it because `BedShapePanel::load_stl` takes `raw_mesh()`.
+pub(crate) fn raw_stl_mesh_vertices(vertices: &[[f32; 3]]) -> Vec<[f32; 3]> {
+    if vertices.is_empty() {
+        return Vec::new();
+    }
+    let mut min = [f64::INFINITY; 3];
+    let mut max = [f64::NEG_INFINITY; 3];
+    for vertex in vertices {
+        for axis in 0..3 {
+            let value = f64::from(vertex[axis]);
+            min[axis] = min[axis].min(value);
+            max[axis] = max[axis].max(value);
+        }
+    }
+    let center: [f64; 3] = std::array::from_fn(|axis| (min[axis] + max[axis]) * 0.5);
+    let center_f32: [f32; 3] = center.map(|value| value as f32);
+    let mut centered = vertices.to_vec();
+    let _ = center_vertices(&mut centered, center_f32);
+    centered
+        .into_iter()
+        .map(|vertex| std::array::from_fn(|axis| (f64::from(vertex[axis]) + center[axis]) as f32))
+        .collect()
+}
+
 pub(crate) fn center_vertices(vertices: &mut [[f32; 3]], shift: [f32; 3]) -> Option<Vec<[f32; 3]>> {
     let needs_raw = shift != [0.0; 3]
         && vertices.iter().any(|vertex| {
@@ -46,11 +73,6 @@ impl MeshPreparation {
 
     pub(super) fn set_geometry(&mut self, geometry: Arc<MeshGeometry>) {
         self.geometry = geometry;
-    }
-
-    pub(super) fn clear_offset(&mut self, component: Transform3d) {
-        self.init_shift = Point3d::new(0.0, 0.0, 0.0);
-        self.component = component;
     }
 }
 

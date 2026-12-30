@@ -1,11 +1,13 @@
 mod ams_sync;
 mod bed_asset;
+mod bed_assets;
 mod catalog;
 pub(crate) use ams_sync::HubAmsSync;
 pub use ams_sync::{
     AmsNoticeCode, AmsSyncMode, AmsSyncProject, AmsSyncRequest, AmsSyncResult, AmsSyncState,
     AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef, HubAmsDevice,
 };
+pub use bed_assets::{BedAssets, BedFile, bed_assets};
 pub(crate) mod compatible;
 mod composition;
 pub(crate) mod entry;

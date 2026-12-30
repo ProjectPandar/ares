@@ -49,6 +49,10 @@ export type WorkerRequest =
   | { id: number; kind: "orcaSlicerVersion" }
   | { id: number; kind: "allPlatesStats"; plates: AllPlatesInput[]; useInches?: boolean }
   | LayerRangeWorkerRequest
+  | { id: number; kind: "bedShapeCreate"; points: string; texture: string; model: string }
+  | { id: number; kind: "bedShapeRequest"; sessionId: number; op: string; a: string; b: string }
+  | { id: number; kind: "bedShapeLoadStl"; sessionId: number; filename: string; input: Uint8Array }
+  | { id: number; kind: "bedShapeClose"; sessionId: number }
   | { id: number; kind: "cadTriangleCount"; input: Uint8Array; linearDeflection?: number; angleDeflection?: number }
   | { id: number; kind: "loadScene"; input: Uint8Array; filename?: string }
   | { id: number; kind: "modelFileRead"; handleId: number; input: Uint8Array; filename: string }
@@ -301,6 +305,13 @@ export type WorkerRequest =
   | {
       id: number;
       kind: "catalogPresetTemperatureWarning";
+      catalogId: number;
+      name: string;
+      edits: string;
+    }
+  | {
+      id: number;
+      kind: "catalogBedAssets";
       catalogId: number;
       name: string;
       edits: string;

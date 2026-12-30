@@ -27,8 +27,8 @@ function createFakeStore(initial) {
  * Failure inventory for undo/redo, concurrent session imports, catalog build, and post-modal split:
  * 1. `undo()` / `redo()` mutates `active` and pushes a redo capture before `loadSnapshot` settles,
  *    with no concurrency lock, no error rollback, and no stale-session guard.
- * 2. Concurrent `importStlFiles` / `importStepFile` / `newProject` lack a shared generation guard
- *    so a slower earlier import overwrites a newer session and frees it, and a failing
+ * 2. Concurrent `addGeometryBatch` on the empty page / `importStepFile` / `newProject` lack a shared
+ *    generation guard so a slower earlier import overwrites a newer session and frees it, and a failing
  *    `keepNozzleCount` leaks `previous`.
  * 3. `syncCatalog` leaks the `PresetCatalog` handle if `addVendor` rejects.
  * 4. `splitToObjects` invokes `takeSnapshot` and `plater.splitToObjects` after the user modal even
@@ -61,6 +61,8 @@ describe("app state undo/redo, session import, catalog, and split lifecycle", ()
     const stlGates = new Map();
     const stepGates = new Map();
     const createdPlaters = [];
+    const readGeometry = [];
+    const discardedGeometry = [];
     let failKeepNozzle = false;
 
     const makePlater = (tag, gateMap) => {
@@ -92,8 +94,15 @@ describe("app state undo/redo, session import, catalog, and split lifecycle", ()
       async optionScopes() {
         return { object: [], part: [], heightRange: [] };
       },
-      async createPlaterSessionFromStlFiles(files) {
-        return makePlater(files[0].name, stlGates);
+      async readModelFileGeometry(_bytes, name) {
+        readGeometry.push(name);
+        return { handleId: readGeometry.length, info: { objectNames: [name], colorsDropped: false } };
+      },
+      async discardModelFile(handleId) {
+        discardedGeometry.push(handleId);
+      },
+      async createPlaterSessionEmptyWithProfiles() {
+        return makePlater(readGeometry.at(-1), stlGates);
       },
       async createPlaterSessionFromStep(_bytes, name) {
         return makePlater(name, stepGates);
@@ -156,9 +165,13 @@ describe("app state undo/redo, session import, catalog, and split lifecycle", ()
       setProcessOverride: () => undefined,
     }));
     mock.module("../app/src/state/engineRecovery.ts", () => ({ recoverSession: async () => undefined }));
-    mock.module("../app/src/state/stlSession.ts", () => ({ stlSessionOpened: () => Promise.resolve() }));
+    mock.module("../app/src/state/stlSession.ts", () => ({
+      stlSessionOpened: () => Promise.resolve(),
+      rememberOpenedModelSession: () => undefined,
+    }));
     mock.module("../app/src/state/threeMfImport.ts", () => ({
       importThreeMf: async () => null,
+      currentThreeMfRequest: async () => ({ selection: null }),
       importMessage: () => undefined,
       GEOMETRY_PRESETS_REQUIRED: "",
     }));
@@ -190,7 +203,7 @@ describe("app state undo/redo, session import, catalog, and split lifecycle", ()
     }));
 
     const undoRedo = await import("../app/src/state/undoRedo.ts");
-    const { importStlFiles } = await import("../app/src/state/stlImport.ts");
+    const { addGeometryBatch } = await import("../app/src/state/loadGeometry.ts");
     const { importStepFile } = await import("../app/src/state/stepImport.ts");
     const { newProject } = await import("../app/src/state/actions.ts");
     const { presetCatalog } = await import("../app/src/state/presetCatalog.ts");
@@ -256,7 +269,7 @@ describe("app state undo/redo, session import, catalog, and split lifecycle", ()
     expect(store.getState().scene).toBe(freshScene);
     expect(store.getState().selectedObject).toBeNull();
 
-    // 2a. Concurrent importStlFiles (slow) vs importStepFile (fast): fast wins, slow is freed.
+    // 2a. Concurrent addGeometryBatch on the empty page (slow) vs importStepFile (fast): fast wins, slow is freed.
     let releaseSlowStl;
     stlGates.set(
       "slow.stl",
@@ -264,8 +277,23 @@ describe("app state undo/redo, session import, catalog, and split lifecycle", ()
         releaseSlowStl = resolve;
       }),
     );
-    const slowFile = new File([new Uint8Array([1, 2, 3])], "slow.stl");
-    const slowImport = importStlFiles([slowFile], {});
+    const importStl = (name) =>
+      addGeometryBatch(
+        [{ file: new File([new Uint8Array([1, 2, 3])], name), kind: "model" }],
+        false,
+        true,
+        null,
+        null,
+        null,
+        0,
+        { nameProject: false },
+      );
+    store.setState({
+      plater: null,
+      scene: null,
+      presetSelection: { printer: "printer", process: "process", filaments: ["filament"] },
+    });
+    const slowImport = importStl("slow.stl");
     await new Promise((resolve) => setTimeout(resolve, 10));
     await importStepFile({ name: "fast.step", bytes: new Uint8Array([4, 5, 6]) }, {});
     const fastPlater = createdPlaters.find((p) => p.tag === "fast.step");
@@ -276,6 +304,25 @@ describe("app state undo/redo, session import, catalog, and split lifecycle", ()
     expect(store.getState().plater).toBe(fastPlater);
     expect(fastPlater.freed).toBe(0);
     expect(slowPlater.freed).toBe(1);
+    expect(discardedGeometry).toEqual([1]);
+
+    // 2a'. newProject() while the empty-page batch is in flight cancels it.
+    let releaseCancelledStl;
+    stlGates.set(
+      "cancelled.stl",
+      new Promise((resolve) => {
+        releaseCancelledStl = resolve;
+      }),
+    );
+    store.setState({ plater: null, scene: null });
+    const cancelledStl = importStl("cancelled.stl");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await newProject();
+    releaseCancelledStl();
+    await cancelledStl;
+    expect(store.getState().plater).toBeNull();
+    expect(store.getState().loadingFile).toBe(false);
+    expect(createdPlaters.find((p) => p.tag === "cancelled.stl").freed).toBe(1);
 
     // 2b. newProject() while importStepFile is in flight cancels the import and frees its handle.
     let releaseCancelledStep;
@@ -311,6 +358,7 @@ describe("app state undo/redo, session import, catalog, and split lifecycle", ()
 
     // 3. presetCatalog.syncCatalog frees PresetCatalog if addVendor fails.
     failAddVendor = true;
+    store.setState({ vendors: ["BBL", "Creality"] });
     await expect(presetCatalog()).rejects.toThrow("bad vendor json");
     failAddVendor = false;
     expect(createdCatalogs.at(-1).freed).toBe(1);

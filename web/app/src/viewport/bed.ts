@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { BedShape } from "./bedShape";
+import { bedModelMaterial } from "./bedModel";
 import type { ViewportColors } from "./Viewport";
 
 /**
@@ -7,11 +8,19 @@ import type { ViewportColors } from "./Viewport";
  * the current plate's outline in the accent colour, and each plate's index above its top-left
  * corner (`m_plate_idx_icon`, PartPlate::render_icons, PartPlate.cpp:1106-1207). The Bed3D origin axes stay at the first plate's origin.
  */
+export type BedBuildOptions = {
+  names?: readonly string[];
+  excludeAreas?: readonly (readonly (readonly [number, number])[])[];
+  showGrid?: boolean;
+  showAxes?: boolean;
+};
+
 export function buildPlates(
   shape: BedShape,
   origins: readonly (readonly [number, number])[],
   current: number,
   materials: PlateMaterials,
+  options: BedBuildOptions = {},
 ): THREE.Group {
   const group = new THREE.Group();
   const xs = shape.polygon.map(([x]) => x);
@@ -19,18 +28,30 @@ export function buildPlates(
   const labelSize = 0.08 * Math.max(...xs) - 0.08 * Math.min(...xs);
   origins.forEach(([x, y], index) => {
     const outline = origins.length > 1 && index === current ? materials.current : materials.outline;
-    const plate = buildBed(shape, materials, outline, index);
+    const plate = buildBed(
+      shape,
+      materials,
+      outline,
+      index,
+      index === current,
+      options.excludeAreas ?? [],
+      options.showGrid ?? true,
+    );
     if (origins.length > 1) {
       const label = buildLabel(String(index + 1), outline.color.getHex(), labelSize);
       label.position.set(Math.min(...xs) + labelSize / 2, Math.max(...ys) + labelSize * 0.7, 0);
       plate.add(label);
     }
+    const name = options.names?.[index] || "Untitled";
+    const nameSprite = buildPlateName(name, xs, ys);
+    if (nameSprite) plate.add(nameSprite);
     plate.position.set(x, y, 0);
     group.add(plate);
   });
-  group.add(
-    buildAxes(0.1 * Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), materials.axes),
-  );
+  if (options.showAxes ?? true)
+    group.add(
+      buildAxes(0.1 * Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), materials.axes),
+    );
   return group;
 }
 
@@ -42,6 +63,10 @@ export interface PlateMaterials {
   outline: THREE.LineBasicMaterial;
   current: THREE.LineBasicMaterial;
   axes: THREE.MeshBasicMaterial[];
+  model: THREE.ShaderMaterial;
+  excludeSelected: THREE.MeshBasicMaterial;
+  excludeUnselected: THREE.MeshBasicMaterial;
+  colors: ViewportColors;
 }
 
 /**
@@ -51,13 +76,53 @@ export interface PlateMaterials {
  */
 export function plateMaterials(colors: ViewportColors): PlateMaterials {
   return {
-    bed: new THREE.MeshBasicMaterial({ color: colors.bed, side: THREE.DoubleSide }),
+    bed: new THREE.MeshBasicMaterial({ color: colors.bed, side: THREE.DoubleSide, depthWrite: false }),
     gridMinor: new THREE.LineBasicMaterial({ color: colors.gridMinor }),
     gridMajor: new THREE.LineBasicMaterial({ color: colors.gridMajor }),
     outline: new THREE.LineBasicMaterial({ color: colors.outline }),
     current: new THREE.LineBasicMaterial({ color: colors.current }),
     axes: AXIS_COLORS.map((color) => new THREE.MeshBasicMaterial({ color })),
+    model: bedModelMaterial(),
+    excludeSelected: new THREE.MeshBasicMaterial({
+      color: 0xe6dbd1,
+      transparent: true,
+      opacity: 0.7,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+    excludeUnselected: new THREE.MeshBasicMaterial({
+      color: 0x999999,
+      transparent: true,
+      opacity: 0.3,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+    colors,
   };
+}
+
+/** PartPlate::render and PartPlate.cpp:167,2472-2474,5420-5424: the surface only from above, the grid in the bottom colour from below. */
+const BOTTOM_LINE = 0xcccccc;
+
+export function setBedView(group: THREE.Group, materials: PlateMaterials, lookingDown: boolean, hasModel = false) {
+  const colors = materials.colors;
+  const line = (material: THREE.LineBasicMaterial, top: number) => {
+    material.color.setHex(lookingDown ? top : BOTTOM_LINE);
+    material.transparent = !lookingDown;
+    material.depthTest = true;
+    material.depthWrite = !lookingDown;
+    material.opacity = lookingDown ? 1 : 0.4;
+    material.blending = THREE.NormalBlending;
+  };
+  line(materials.gridMinor, colors.gridMinor);
+  line(materials.gridMajor, colors.gridMajor);
+  line(materials.outline, colors.outline);
+  line(materials.current, colors.current);
+  group.traverse((object) => {
+    if (object.userData.bedSurface === true)
+      object.visible = lookingDown && !(hasModel && object.userData.selected === true);
+    if (object.userData.bedExclude === true) object.visible = lookingDown;
+  });
 }
 
 /**
@@ -71,6 +136,8 @@ export function recolorPlates(group: THREE.Group, current: number, materials: Pl
   materials.gridMajor.color.setHex(colors.gridMajor);
   materials.outline.color.setHex(colors.outline);
   materials.current.color.setHex(colors.current);
+  materials.model.uniforms.uniform_color.value.set(...colors.model, 1);
+  materials.colors = colors;
   // Index labels are drawn only with more than one plate.
   group.children.slice(0, -1).forEach((plate, index) => {
     const label = plate.children[4];
@@ -113,13 +180,30 @@ function buildBed(
   materials: PlateMaterials,
   outlineMaterial: THREE.LineBasicMaterial,
   plateIndex: number,
+  selected: boolean,
+  excludeAreas: readonly (readonly (readonly [number, number])[])[],
+  showGrid: boolean,
 ): THREE.Group {
   const group = new THREE.Group();
   const shape = new THREE.Shape(polygon.map(([x, y]) => new THREE.Vector2(x, y)));
   const surface = new THREE.Mesh(new THREE.ShapeGeometry(shape), materials.bed);
-  surface.position.z = -0.05;
+  surface.position.z = -0.03;
   surface.userData.plateIndex = plateIndex;
+  surface.userData.bedSurface = true;
+  surface.userData.selected = selected;
+  surface.renderOrder = -2;
   group.add(surface);
+  for (const area of excludeAreas) {
+    if (area.length < 3) continue;
+    const exclude = new THREE.Mesh(
+      new THREE.ShapeGeometry(new THREE.Shape(area.map(([x, y]) => new THREE.Vector2(x, y)))),
+      selected ? materials.excludeSelected : materials.excludeUnselected,
+    );
+    exclude.position.z = -0.02;
+    exclude.renderOrder = -1.5;
+    exclude.userData.bedExclude = true;
+    group.add(exclude);
+  }
 
   const xs = polygon.map(([x]) => x);
   const ys = polygon.map(([, y]) => y);
@@ -127,24 +211,61 @@ function buildBed(
   const minor: number[] = [];
   const major: number[] = [];
   for (let x = Math.ceil(minX / 10) * 10; x <= maxX; x += 10) {
-    (x % 50 === 0 ? major : minor).push(x, minY, 0, x, maxY, 0);
+    (x % 50 === 0 ? major : minor).push(x, minY, -0.26, x, maxY, -0.26);
   }
   for (let y = Math.ceil(minY / 10) * 10; y <= maxY; y += 10) {
-    (y % 50 === 0 ? major : minor).push(minX, y, 0, maxX, y, 0);
+    (y % 50 === 0 ? major : minor).push(minX, y, -0.26, maxX, y, -0.26);
   }
   const lines = (points: number[], material: THREE.LineBasicMaterial) => {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
     return new THREE.LineSegments(geometry, material);
   };
-  group.add(lines(minor, materials.gridMinor), lines(major, materials.gridMajor));
+  if (showGrid) {
+    const minorLines = lines(minor, materials.gridMinor);
+    const majorLines = lines(major, materials.gridMajor);
+    minorLines.renderOrder = -100;
+    majorLines.renderOrder = -100;
+    group.add(minorLines, majorLines);
 
-  const outline = new THREE.LineLoop(
-    new THREE.BufferGeometry().setFromPoints(polygon.map(([x, y]) => new THREE.Vector3(x, y, 0.01))),
-    outlineMaterial,
-  );
-  group.add(outline);
+    const outline = new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints(polygon.map(([x, y]) => new THREE.Vector3(x, y, -0.26))),
+      outlineMaterial,
+    );
+    outline.renderOrder = -100;
+    group.add(outline);
+  }
   return group;
+}
+
+/** `PartPlate::generate_plate_name_texture`: bold #f2754e text on black, at the bed's top-right corner. */
+function buildPlateName(text: string, xs: number[], ys: number[]) {
+  const width = Math.max(...xs) - Math.min(...xs);
+  const depth = Math.max(...ys) - Math.min(...ys);
+  const factor = Math.min(depth / 200, (width * 0.2) / (16 + 2 * 3));
+  if (!(factor > 0)) return null;
+  const iconSize = factor * 9;
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("2d")!;
+  context.font = "bold 64px sans-serif";
+  const textWidth = Math.max(1, context.measureText(text).width);
+  canvas.width = Math.ceil(textWidth + 16);
+  canvas.height = 84;
+  context.fillStyle = "#000000";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = "#f2754e";
+  context.font = "bold 64px sans-serif";
+  context.textBaseline = "middle";
+  context.fillText(text, 8, canvas.height / 2);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthWrite: false }));
+  const height = iconSize;
+  sprite.scale.set((height * canvas.width) / canvas.height, height, 1);
+  sprite.position.set(Math.max(...xs) + sprite.scale.x / 2, Math.max(...ys) + factor + height / 2, 0);
+  sprite.renderOrder = -0.5;
+  sprite.userData.plateName = true;
+  return sprite;
 }
 
 /** ColorRGB::X/Y/Z, the Bed3D::AXIS_*_COLOR defaults. */

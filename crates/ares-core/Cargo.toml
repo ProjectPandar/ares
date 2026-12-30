@@ -56,6 +56,10 @@ name = "preset_export"
 path = "tests/preset_export.rs"
 
 [[test]]
+name = "bed_assets"
+path = "tests/bed_assets.rs"
+
+[[test]]
 name = "fix_model"
 path = "tests/fix_model.rs"
 
@@ -90,3 +94,7 @@ path = "tests/object_table.rs"
 [[test]]
 name = "hidden_gcode_flavors"
 path = "tests/hidden_gcode_flavors.rs"
+
+[[test]]
+name = "bed_shape"
+path = "tests/bed_shape.rs"

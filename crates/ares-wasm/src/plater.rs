@@ -328,6 +328,7 @@ impl PlaterSession {
             .map(|(plate, id)| ScenePlate {
                 id,
                 name: plate.name.clone(),
+                bed_type: plate.bed_type.clone(),
                 origin: Some(plate.origin),
                 locked: Some(
                     self.session

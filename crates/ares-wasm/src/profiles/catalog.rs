@@ -213,6 +213,17 @@ impl PresetCatalog {
         serde_json::to_string(&entries).map_err(|error| JsValue::from_str(&error.to_string()))
     }
 
+    /// Selected printer bed model/texture and BBL flags, with `edits` applied
+    /// to the selected printer preset, as JSON `BedAssets`.
+    #[wasm_bindgen(js_name = bedAssets)]
+    pub fn bed_assets(&self, name: &str, edits: &str) -> Result<String, JsValue> {
+        let edits = ares_core::ConfigOverrides::from_json(edits.as_bytes())
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let assets = ares_core::bed_assets(self.catalog_json(), name, &edits)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&assets).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
     #[wasm_bindgen(js_name = presetTemperatureWarning)]
     pub fn preset_temperature_warning(
         &self,

@@ -1,7 +1,10 @@
 import type { CoordinateType, PlatePictures, Scene, Toolpaths } from "@ares-slicer/wasm";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
+import { type BedBuildOptions, buildPlates, type PlateMaterials, recolorPlates, setBedView } from "./bed";
+import { BedScene } from "./bedScene";
+import type { BedModelAsset } from "./bedModel";
+import type { BedTextureAsset } from "./bedTexture";
 import { BrimEarsTool } from "./brimEars/tool";
 import type { BedShape } from "./bedShape";
 import * as camera from "./camera";
@@ -52,6 +55,8 @@ export class Viewport {
   readonly #wireframe = new THREE.Group();
   readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
   #bed = new THREE.Group();
+  readonly #bedScene: BedScene;
+  #bedView?: { lookingDown: boolean; colors: ViewportColors; hasModel: boolean };
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
     polygon: [
@@ -134,7 +139,17 @@ export class Viewport {
     key.position.set(-0.6, -1, 1.4);
     const fill = new THREE.DirectionalLight(0xffffff, 0.5);
     fill.position.set(1, 0.8, 0.6);
-    this.#scene.add(hemisphere, key, fill, this.#models, this.#bed, this.#wireframe);
+    this.#bedScene = new BedScene(this.#plateMaterials, this.#bedShape);
+    this.#scene.add(
+      hemisphere,
+      key,
+      fill,
+      this.#models,
+      this.#bedScene.modelGroup,
+      this.#bed,
+      this.#bedScene.textureGroup,
+      this.#wireframe,
+    );
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
@@ -480,17 +495,52 @@ export class Viewport {
     this.render();
   }
   /** The bed shape at every plate origin; toolpaths and plate zoom follow the current plate. */
-  setBed(shape: BedShape, origins: readonly (readonly [number, number])[] = [[0, 0]], current = 0) {
+  setBed(
+    shape: BedShape,
+    origins: readonly (readonly [number, number])[] = [[0, 0]],
+    current = 0,
+    options: BedBuildOptions = {},
+  ) {
     this.#bedShape = shape;
     this.#plateOrigins = origins;
     this.#currentPlate = current;
     this.#scene.remove(this.#bed);
     disposeGeometries(this.#bed);
-    this.#bed = buildPlates(shape, origins, current, this.#plateMaterials);
+    this.#bed = buildPlates(shape, origins, current, this.#plateMaterials, options);
     this.#scene.add(this.#bed);
+    this.#bedScene.place(shape, origins, current);
+    this.#bedView = undefined;
     this.container.dataset.plates = JSON.stringify({ origins, current });
     this.container.dataset.bed = JSON.stringify(shape);
     this.#toolpaths.place(this.#origin);
+    this.render();
+  }
+
+  /** The selected printer's bed STL (`Bed3D::render_model`); null keeps the flat default bed. */
+  setBedModel(asset: BedModelAsset | null) {
+    this.#bedScene.setModel(asset);
+    this.#bedView = undefined;
+    this.render();
+  }
+
+  #syncBedView() {
+    const lookingDown = new THREE.Vector3(0, 0, -1).applyQuaternion(this.#camera.quaternion).z < 0;
+    const hasModel = this.#bedScene.hasModel;
+    if (
+      lookingDown === this.#bedView?.lookingDown &&
+      this.#plateMaterials.colors === this.#bedView?.colors &&
+      hasModel === this.#bedView?.hasModel
+    )
+      return;
+    setBedView(this.#bed, this.#plateMaterials, lookingDown, hasModel);
+    this.#bedScene.sync(lookingDown);
+    this.#bedView = { lookingDown, colors: this.#plateMaterials.colors, hasModel };
+  }
+
+  /** The selected plate logo or BBL bed-type/cali textures (`PartPlate::render_logo`). */
+  setBedTexture(asset: BedTextureAsset | null) {
+    this.#bedScene.setTexture(asset);
+    this.#bedView = undefined;
     this.render();
   }
 
@@ -735,9 +785,21 @@ export class Viewport {
     });
   }
 
-  /** The plate toolbar thumbnails of every plate (`plateThumbnails`). */
+  /** The plate toolbar thumbnails of every plate (`plateThumbnails`), objects only (no bed). */
   plateThumbnails(size: number): string[] {
-    return plateThumbnails(this.#renderer, this.#scene, this.#bedShape, this.#plateOrigins, size);
+    const bed = this.#bed.visible;
+    const model = this.#bedScene.modelGroup.visible;
+    const texture = this.#bedScene.textureGroup.visible;
+    this.#bed.visible = false;
+    this.#bedScene.modelGroup.visible = false;
+    this.#bedScene.textureGroup.visible = false;
+    try {
+      return plateThumbnails(this.#renderer, this.#scene, this.#bedShape, this.#plateOrigins, size);
+    } finally {
+      this.#bed.visible = bed;
+      this.#bedScene.modelGroup.visible = model;
+      this.#bedScene.textureGroup.visible = texture;
+    }
   }
   /**
    * GLCanvas3D renders a changed canvas immediately, not on a display frame
@@ -761,6 +823,7 @@ export class Viewport {
     this.#layerRangeHints.updateCamera(this.#camera);
     this.#camera.updateMatrixWorld();
     this.#centerOfMass.update(this.#camera);
+    this.#syncBedView();
     this.#renderer.render(this.#scene, this.#camera);
     this.#camera.updateMatrixWorld();
     this.#platePicks.update(this.container, this.#camera, this.#bedShape, this.#plateOrigins);
@@ -807,6 +870,7 @@ export class Viewport {
     this.#controls.dispose();
     disposeGeometries(this.#models);
     disposeGeometries(this.#bed);
+    this.#bedScene.dispose();
     this.#flatten.dispose();
     this.brimEars.dispose();
     this.#layerRangeHints.dispose();
