@@ -31,6 +31,33 @@ Order: G-code/moves first, then files the printer/export reads, then refusal/exi
 | Extra `out/result.json` (comparison artifact) | 6 | `by-object-painted-extruders/pshared-by-object.3mf --arrange 1 --slice 0` (also crosshatch, route 8/11 rows) | `files differ: extra in new=['out/result.json']` | `OrcaSlicer.cpp:564-609` (`record_exit_reson`: `ofstream` into existing `out/` only; no directory creation) | `result_json.rs:46-85` (`write`) combined with output-directory creation before the reference writes; when `out/` pre-exists both write identical bytes | Small (artifact; already accepted) | Result JSON file only (1 baseline-same row) |
 
 | Alternating `Metadata/model_settings.config` object order (accepted) | random `far-combined.3mf --export-3mf out.3mf` | `out.3mf::Metadata/model_settings.config` L3 Native `<object id="3" auto_drop="1">` vs Ares `<object id="2" auto_drop="1">`; Native alternates `3,2` / `2,3` across runs | `Format/bbs_3mf.cpp:8305-8324` writes objects in the pointer-ordered map | `project/export` object order | Accepted: Ares writes the order of the objects (deterministic `2,3`) | 3MF metadata XML only |
+| `--assemble --export-3mf` without `--arrange 1` on saved projects (TODO 772, accepted) | 4 fixtures | `bbl-layer-object-labels/two-object.3mf --assemble --export-3mf out.3mf` | Native writes stale plate records for objects that are gone (`object_id` 0/48, or `instance_id` 1 on an object with one instance); Ares writes only records whose object and instance exist in the written model | `OrcaSlicer.cpp:4911-4935` collapses `m_models[0]` without shrinking `partplate_list`; `bbs_3mf.cpp:8585-8601` writes the stale records (`objects_data.find(NULL)` UB) | `project/export/assemble.rs` + `project/domain/assembly/assemble.rs` (live records only) | Accepted: Ares writes the file with only live plate records; the original's dead records are filtered out in the parity test | 3MF `Metadata/model_settings.config` only |
+
+
+### Accepted difference: assembled saved export without `--arrange 1` (TODO 772)
+
+OrcaSlicer 2.5.5 applies `--assemble` (`OrcaSlicer.cpp:4911-4935`) to one object
+`Assembly` containing all copied volumes and one instance, but keeps the saved
+`partplate_list`; `bbs_3mf.cpp:8585-8601` then writes stale plate records whose
+object index is gone (out-of-range lookup writes `0`/`48` and other UB values) or
+whose instance id exceeds the written model's instance count. Ares writes the same
+file but leaves out those dead records: only records whose object id is in the
+written model and whose instance id is below that object's instance count remain.
+The parity test filters the original's `Metadata/model_settings.config` with that
+exact rule before comparing archives. Original behavior on the four fixtures:
+
+| fixture | flags | object | parts | item transform | original plate instances `(object_id, instance_id, identify_id)` |
+|---|---|---|---|---|---|
+| `bbl-layer-object-labels/two-object.3mf` | `--assemble` | 3 | 2 normal | `...0 0 0` | plate1: `(3,0,58)`, `(0,0,0)` -> Ares keeps `(3,0,58)` |
+| same | `--assemble --arrange 0` | 3 | 2 normal | `...0 0 0` | same |
+| same | `--assemble --arrange 1` | 3 | 2 normal | `...128 128 0` | plate1: `(3,0,58)` |
+| `object-layer-profiles/modifier.3mf` | `--assemble` | 3 | 2 normal, 1 modifier | `...0 0 0` | plate1: `(3,0,76)`, `(48,0,0)`; plate2 empty -> Ares keeps `(3,0,76)` |
+| `saved-nonordinary-volumes/modifier.3mf` | `--assemble` | 4 | 2 normal, 1 modifier | `...0 0 0` | plate1: `(4,0,68)` |
+| `saved-affine-instances/rotated-duplicate.3mf` | `--assemble` | 2 | 1 normal | `...0 0 0` | plate1: `(2,0,41)`, `(2,1,0)` -> Ares keeps `(2,0,41)` |
+| same | `--assemble --arrange 0` | 2 | 1 normal | `...0 0 0` | same |
+
+Missing output parent (`two-object.3mf --assemble --export-3mf missing_parent/model.3mf`):
+rc 243, stdout `run found error, return -13, exit...`, stderr `Project export to missing_parent/model.3mf failed`, log `_save_model_to_file:6460, Unable to open the file` and `Unable to open the filemissing_parent/model.3mf.tmp`.
 
 ## C. Refusal / exit and JSON/log output
 

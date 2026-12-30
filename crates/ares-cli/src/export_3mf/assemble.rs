@@ -184,14 +184,6 @@ pub(super) async fn run_direct(
                 Some(&mut args.diagnostics),
             );
         }
-        if matches!(
-            &error,
-            SliceError::InvalidInput(message)
-                if message
-                    == "cannot export assembled multi-object or multi-plate saved 3MF without --arrange 1"
-        ) {
-            archive::report_staging_open_failure(output, &mut args.diagnostics);
-        }
         CliFailure::project_export_with_destination(
             &version_report,
             output,
