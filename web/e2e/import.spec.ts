@@ -156,6 +156,11 @@ test("drag-drop import, object list, camera views", async ({ page }) => {
   await dropFiles(page, [{ name: "default-prisms.3mf", bytes: readFileSync(prisms) }]);
   const dropDialog = page.getByRole("dialog", { name: "Load 3MF" });
   await dropDialog.getByRole("button", { name: "Open as project", exact: true }).click();
+  // Plater.cpp:19265-19305: opening a project over the dirty STL project asks "Ares - Save"; No discards.
+  const discard = page.getByRole("alertdialog", { name: "Ares - Save" });
+  await expect(discard).toBeVisible();
+  await discard.getByRole("button", { name: "No", exact: true }).click();
+  await expect(discard).toHaveCount(0);
   await expect(page).toHaveURL(/#\/prepare$/);
   await expect(status).toHaveText("Ready to slice");
   // ObjectList::reload_all_plates: the plate node, then its objects.
