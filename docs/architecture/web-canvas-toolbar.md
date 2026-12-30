@@ -35,3 +35,19 @@ the volumes; caps are core `MeshClipper` triangles in one grey face (0.25, 0.25,
 worker per plane with one `Float32Array` and cached per volume. Preview does not clip yet (slice 3).
 
 Prime tower: the Prepare view draws no prime tower today, so the plane box does not include one yet. When the Prepare tower estimate is ported (`partplate_list` / `arrange_job::wipe_tower` shown tower box), `collect_volumes` in `plater/session/section_cut.rs` needs its box added before the plate boxes.
+
+## View menu rows (GLCanvas3D.cpp:11327-11440)
+
+| Row (in order) | What is drawn | Where it is switched | Key / default | Window picture |
+| --- | --- | --- | --- | --- |
+| 3D Navigator | View cube / navigator overlay | `ViewportView.tsx` | `show3dNavigator`, on, stored | existing slice 2 |
+| Zoom button | Canvas zoom-to-plate button | `CanvasToolbar.tsx` | `showCanvasZoomButton`, on, stored | existing slice 2 |
+| Overhangs | Overhang slope highlight on model parts (`slope.actived`, not modifiers/wipe tower), angle from support settings | `Viewport.setOverhang` -> `ModelMaterials` slope uniforms | `show_overhang`, off, stored (`GLCanvas3D.cpp:1764`, `3DScene.cpp:1331`) | `~/ares-evidence/w36/todo668/w25-b-overhang2/screenshots/bottom.png` |
+| Outline | 3 px depth-detected silhouette on selected parts, 252 backface mix | `Viewport.setOutline` -> `OutlinePass` | `show_outline`, off, stored (`3DScene.cpp:1362`) | `~/ares-evidence/w36/todo668/w25-765-outline-on/screenshots/plate.png` |
+| Wireframe | Coloured mesh edge overlay, Prepare only | `Viewport.setViewWireframe` | not stored (`Plater.cpp:7326`), off; `Ctrl+Shift+Enter` (`GLCanvas3D.cpp:4303`) | `~/ares-evidence/w36/todo668/w25-b-wireframe/screenshots/plate.png` |
+| X-Ray | Translucent view-dependent coverage of every surface (`xray.fs`) | `Viewport.setXray` -> xray material | not stored (`Plater.cpp:7328`), off; not Preview | `~/ares-evidence/worker25/todo765/w25-b-xray.png` |
+| Axes | Bed world axes | `setViewEffects` | `showAxes`, on, stored | existing slice 2 |
+| Gridlines | Bed grid | `setViewEffects` | `showPlateGridlines`, on, stored | existing slice 2 |
+| Focus mode | Focus-mode zoom state | `CanvasToolbar.tsx` | `focus_mode`, off, stored | existing slice 2 |
+| Labels | Object name labels over instances, current plate, hidden while a gizmo runs | `Viewport.setObjectLabels` | `show_labels`, off, stored (`GLCanvas3D.cpp:1762,10302`); `Ctrl+E` (`MainFrame.cpp:3550`) | `~/ares-evidence/w36/todo668/w25-b-labels/screenshots/plate.png` |
+| Center of mass | Center-of-mass markers | `CenterOfMassOverlay` | `show_center_of_mass`, off, stored | existing |
