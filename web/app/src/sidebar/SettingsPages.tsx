@@ -210,7 +210,7 @@ function Row({
     default: {
       const def = defs.get(row.key);
       if (!def && row.key === "extruders_count" && rules) {
-        const count = Array.isArray(context.values.nozzle_diameter) ? context.values.nozzle_diameter.length : 1;
+        const count = Array.isArray(values.nozzle_diameter) ? values.nozzle_diameter.length : 1;
         const rule = rules.fields.extruders_count;
         return (
           <div className="option-row" data-option="extruders_count" data-testid="option-extruders_count">

@@ -3,7 +3,9 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { test } from "./failureDiagnostics";
+import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
+
+test.use({ firstRunConfig: false });
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const SINGLE = `${root}tests/parity/planar-cut/clone-single.3mf`;
@@ -21,6 +23,7 @@ function patched(name: string, patch: Record<string, unknown>) {
 }
 
 async function openPrinter(page: Page, file: string) {
+  await page.addInitScript((config) => localStorage.setItem("ares.config", JSON.stringify(config)), FIRST_RUN_CONFIG);
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
   await page.getByTestId("import-input").setInputFiles(file);
@@ -48,7 +51,7 @@ test("firmware retraction greys the retraction rows with the core reason", async
     }),
   );
   await dialog
-    .getByRole("tab", { name: /^Extruder \d+$/ })
+    .getByRole("tab", { name: /^Extruder( \d+)?$/ })
     .first()
     .click();
   await page.waitForTimeout(300);
@@ -80,4 +83,117 @@ test("belt printer greys the build plate tilt row with the core reason", async (
   const tilt = field(dialog, "build_plate_tilt_x");
   await expect(tilt).toBeDisabled();
   await expect(tilt).toHaveAttribute("title", /Build plate tilt is derived from the belt tilt on belt printers\./);
+});
+
+const INSTALLED_PRINTERS = {
+  BBL: {
+    "Bambu Lab P1S": ["0.4"],
+    "Bambu Lab X1 Carbon": ["0.4"],
+    "Bambu Lab H2C": ["0.4"],
+    "Bambu Lab H2D": ["0.4"],
+  },
+  Custom: { "Generic Klipper Printer": ["0.2", "0.4", "0.6", "0.8"] },
+};
+
+async function openEditablePrinter(page: Page, file: string, printer: string) {
+  await page.addInitScript((config) => localStorage.setItem("ares.config", JSON.stringify(config)), {
+    ...FIRST_RUN_CONFIG,
+    installedPrinters: INSTALLED_PRINTERS,
+    developerMode: true,
+  });
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(file);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const slider = page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" });
+  const box = (await slider.boundingBox())!;
+  await slider.click({ position: { x: (box.width * 5) / 6, y: box.height / 2 } });
+  await expect(slider).toHaveAttribute("aria-valuetext", "Expert settings");
+  await page.getByRole("button", { name: "Printer preset", exact: true }).click();
+  await page.getByRole("option", { name: printer, exact: true }).click();
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await page.getByRole("button", { name: "Edit printer settings", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Printer settings", exact: true });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+test("retract before/after wipe are clamped and complemented", async ({ page }) => {
+  test.setTimeout(300_000);
+  const dialog = await openEditablePrinter(page, SINGLE, "Bambu Lab X1 Carbon");
+  await dialog
+    .getByRole("tab", { name: /^Extruder( \d+)?$/ })
+    .first()
+    .click();
+  const wipe = field(dialog, "wipe");
+  if (!(await wipe.isChecked())) await wipe.check();
+  const before = field(dialog, "retract_before_wipe");
+  await before.fill("150");
+  await before.press("Enter");
+  await expect(before).toHaveValue("100");
+  await before.fill("50");
+  await before.press("Enter");
+  await expect(before).toHaveValue("50");
+  const after = field(dialog, "retract_after_wipe");
+  await after.fill("150");
+  await after.press("Enter");
+  await expect(after).toHaveValue("50");
+});
+
+test("extruder count 1 -> 2 -> 1 keeps the first extruder values", async ({ page }) => {
+  test.setTimeout(300_000);
+  const dialog = await openEditablePrinter(page, SINGLE, "Bambu Lab X1 Carbon");
+  await dialog
+    .getByRole("tab", { name: /^Extruder( \d+)?$/ })
+    .first()
+    .click();
+  const length = field(dialog, "retraction_length");
+  await length.fill("2.5");
+  await length.press("Enter");
+  await dialog.getByRole("tab", { name: "Multimaterial", exact: true }).click();
+  const semm = field(dialog, "single_extruder_multi_material");
+  if (await semm.isChecked()) await semm.uncheck();
+  const count = dialog.locator('input[aria-label="extruders_count"]');
+  await expect(count).toHaveValue("1");
+  await count.fill("2");
+  await count.press("Enter");
+  await expect(dialog.getByRole("tab", { name: "Extruder 2", exact: true })).toBeVisible();
+  await count.fill("1");
+  await count.press("Enter");
+  await expect(dialog.getByRole("tab", { name: "Extruder 2", exact: true })).toHaveCount(0);
+  await dialog
+    .getByRole("tab", { name: /^Extruder( \d+)?$/ })
+    .first()
+    .click();
+  await expect(field(dialog, "retraction_length")).toHaveValue("2.5");
+});
+
+test("enabling firmware retraction with wipe asks the original question", async ({ page }) => {
+  test.setTimeout(300_000);
+  const dialog = await openEditablePrinter(page, SINGLE, "Generic Klipper Printer");
+  await dialog
+    .getByRole("tab", { name: /^Extruder( \d+)?$/ })
+    .first()
+    .click();
+  const wipe = field(dialog, "wipe");
+  if (!(await wipe.isChecked())) await wipe.check();
+  const before = field(dialog, "retract_before_wipe");
+  await before.fill("50");
+  await before.press("Enter");
+  await dialog.getByRole("tab", { name: "Basic information", exact: true }).click();
+  const firmware = field(dialog, "use_firmware_retraction");
+  await firmware.check();
+  await dialog
+    .getByRole("tab", { name: /^Extruder( \d+)?$/ })
+    .first()
+    .click();
+  const question = page.getByTestId("config-rules-dialog");
+  await expect(question).toBeVisible();
+  await expect(question.locator(".notice")).toContainText(
+    "The Retract before wipe option could be only 100% when using the Firmware Retraction mode.",
+  );
+  await question.getByRole("button", { name: "No", exact: true }).click();
+  await expect(question).toHaveCount(0);
+  await dialog.getByRole("tab", { name: "Basic information", exact: true }).click();
+  await expect(field(dialog, "use_firmware_retraction")).not.toBeChecked();
 });
