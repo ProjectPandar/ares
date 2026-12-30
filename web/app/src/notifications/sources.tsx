@@ -58,7 +58,7 @@ function useLoadWarning() {
   const warning = useApp((state) => state.loadWarning);
   useEffect(() => {
     notifications.syncSource(
-      "legacy-load-warning",
+      "load-warning",
       warning
         ? [
             {
@@ -80,7 +80,7 @@ function useTowerNotices() {
   const towerNotices = useApp((state) => state.wipeTowerNotices);
   useEffect(() => {
     notifications.syncSource(
-      "legacy-tower-notices",
+      "tower-notices",
       towerNotices.map((notice) => ({
         type: "wipe-tower-notice",
         key: `tower-${notice.id}`,
@@ -181,11 +181,11 @@ function useSliceNotices() {
         }
       }
     }
-    notifications.syncSource("legacy-slice-notices", inputs);
+    notifications.syncSource("slice-notices", inputs);
   }, [slice, isBblVendor, router, dismissed]);
 }
 
-export function useLegacyNotifications() {
+export function useNotificationSources() {
   useLoadWarning();
   useTowerNotices();
   useSliceNotices();

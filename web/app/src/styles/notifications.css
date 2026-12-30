@@ -20,6 +20,7 @@
   border-radius: 6px;
   box-shadow: var(--shadow);
   font-size: 12px;
+  pointer-events: auto;
 }
 .notification.warning {
   border-left: 4px solid var(--warning);

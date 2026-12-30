@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from "react";
 import { notifications } from "../notifications/center";
-import { useLegacyNotifications } from "../notifications/legacy";
+import { useNotificationSources } from "../notifications/sources";
 import { useLiveValidationNotices } from "../notifications/liveValidation";
 
 /** Renders the one notification stack; sources synchronize their notices into the host. */
 export function NotificationHost() {
-  useLegacyNotifications();
+  useNotificationSources();
   useLiveValidationNotices();
   const notices = useSyncExternalStore(notifications.subscribe, notifications.getSnapshot, notifications.getSnapshot);
   return (
@@ -13,6 +13,8 @@ export function NotificationHost() {
       {notices.map((notice) => (
         <div
           key={notice.id}
+          onPointerEnter={() => notifications.pauseFade(notice.id)}
+          onPointerLeave={() => notifications.resumeFade(notice.id)}
           className={`notification ${notice.level}`}
           role={notice.role}
           {...notice.attrs}

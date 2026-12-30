@@ -19,26 +19,19 @@ export const NOTIFICATION_LEVEL_RANK: Record<NotificationLevel, number> = {
 };
 
 /** `NotificationManager::get_standard_duration` in milliseconds. */
-export function defaultDurationMs(level: NotificationLevel): number {
-  switch (level) {
-    case "error":
-    case "warning":
-      return 0;
-    case "important":
-      return 20_000;
-    case "progress":
-      return 2_000;
-    case "print-info-short":
-      return 5_000;
-    case "regular":
-    case "print-info":
-      return 10_000;
-    case "hint":
-      return 300_000;
-    default:
-      return 10_000;
-  }
-}
+const DEFAULT_DURATION_MS: Record<NotificationLevel, number> = {
+  progress: 2_000,
+  hint: 300_000,
+  regular: 10_000,
+  "print-info": 10_000,
+  "print-info-short": 5_000,
+  important: 20_000,
+  warning: 0,
+  serious: 10_000,
+  error: 0,
+};
+
+export const defaultDurationMs = (level: NotificationLevel): number => DEFAULT_DURATION_MS[level];
 
 /** `PopNotification::compare_text`: compare without any whitespace. */
 export function normalizedNotificationText(text: string): string {
@@ -114,42 +107,12 @@ export class NotificationCenter {
     };
   };
 
-  /** `push_notification_data` / `activate_existing`: match, replace or append, then push. */
-  publish(input: NotificationInput): string {
-    const match = this.findMatch(input);
-    if (match) {
-      const merged: AppNotification = input.append
-        ? { ...match, text: `${match.text}\n${input.text}`, sequence: ++this.nextSequence }
-        : {
-            ...match,
-            level: input.level,
-            text: input.text,
-            durationMs: input.durationMs ?? defaultDurationMs(input.level),
-            link: input.link,
-            closable: input.closable ?? true,
-            role: input.role ?? defaultRole(input.level),
-            testId: input.testId,
-            attrs: input.attrs,
-            stack: input.stack,
-            append: input.append,
-            group: input.group,
-            onClose: input.onClose,
-            sequence: ++this.nextSequence,
-          };
-      this.items.set(match.id, merged);
-      this.schedule(merged.id, merged.durationMs);
-      this.rebuild();
-      return match.id;
-    }
-    const id = `n${this.nextId++}`;
-    const durationMs = input.durationMs ?? defaultDurationMs(input.level);
-    const notification: AppNotification = {
-      id,
-      sequence: ++this.nextSequence,
+  private fields(input: NotificationInput): Omit<AppNotification, "id" | "sequence" | "source" | "sourceKey"> {
+    return {
       type: input.type,
       level: input.level,
       text: input.text,
-      durationMs,
+      durationMs: input.durationMs ?? defaultDurationMs(input.level),
       link: input.link,
       closable: input.closable ?? true,
       role: input.role ?? defaultRole(input.level),
@@ -160,8 +123,24 @@ export class NotificationCenter {
       group: input.group,
       onClose: input.onClose,
     };
-    this.items.set(id, notification);
-    this.schedule(id, durationMs);
+  }
+
+  /** `push_notification_data` / `activate_existing`: match, replace or append, then push. */
+  publish(input: NotificationInput): string {
+    const match = this.findMatch(input);
+    if (match) {
+      const merged: AppNotification = input.append
+        ? { ...match, text: `${match.text}\n${input.text}`, sequence: ++this.nextSequence }
+        : { ...match, ...this.fields(input), sequence: ++this.nextSequence };
+      this.items.set(match.id, merged);
+      this.schedule(merged.id, merged.durationMs);
+      this.rebuild();
+      return match.id;
+    }
+    const id = `n${this.nextId++}`;
+    const fields = this.fields(input);
+    this.items.set(id, { id, sequence: ++this.nextSequence, ...fields });
+    this.schedule(id, fields.durationMs);
     this.rebuild();
     return id;
   }
@@ -187,51 +166,16 @@ export class NotificationCenter {
       const existing = [...this.items.values()].find(
         (notice) => notice.source === sourceId && notice.sourceKey === sourceKey,
       );
-      const durationMs = input.durationMs ?? defaultDurationMs(input.level);
+      const fields = this.fields(input);
       if (existing) {
-        const textChanged = existing.text !== input.text;
-        const durationChanged = existing.durationMs !== durationMs;
-        const updated: AppNotification = {
-          ...existing,
-          type: input.type,
-          level: input.level,
-          text: input.text,
-          durationMs,
-          link: input.link,
-          closable: input.closable ?? true,
-          role: input.role ?? defaultRole(input.level),
-          testId: input.testId,
-          attrs: input.attrs,
-          stack: input.stack,
-          append: input.append,
-          group: input.group,
-          onClose: input.onClose,
-        };
-        this.items.set(existing.id, updated);
-        if (durationChanged || (durationMs > 0 && textChanged)) this.schedule(existing.id, durationMs);
+        const textChanged = existing.text !== fields.text;
+        const durationChanged = existing.durationMs !== fields.durationMs;
+        this.items.set(existing.id, { ...existing, ...fields });
+        if (durationChanged || (fields.durationMs > 0 && textChanged)) this.schedule(existing.id, fields.durationMs);
       } else {
         const id = `n${this.nextId++}`;
-        const notification: AppNotification = {
-          id,
-          sequence: ++this.nextSequence,
-          source: sourceId,
-          sourceKey,
-          type: input.type,
-          level: input.level,
-          text: input.text,
-          durationMs,
-          link: input.link,
-          closable: input.closable ?? true,
-          role: input.role ?? defaultRole(input.level),
-          testId: input.testId,
-          attrs: input.attrs,
-          stack: input.stack,
-          append: input.append,
-          group: input.group,
-          onClose: input.onClose,
-        };
-        this.items.set(id, notification);
-        this.schedule(id, durationMs);
+        this.items.set(id, { id, sequence: ++this.nextSequence, source: sourceId, sourceKey, ...fields });
+        this.schedule(id, fields.durationMs);
       }
     }
     this.rebuild();
@@ -292,9 +236,21 @@ export class NotificationCenter {
     if (durationMs <= 0) return;
     const handle = this.scheduler.setTimeout(() => {
       this.timers.delete(id);
-      this.close(id);
+      this.dismiss(id);
     }, durationMs);
     this.timers.set(id, handle);
+  }
+
+  /** Pointer entering a card clears its fade timer (`NotificationManager.cpp:1117-1119`). */
+  pauseFade(id: string): void {
+    this.clearTimer(id);
+  }
+
+  /** Pointer leaving a card starts its full fade duration again. */
+  resumeFade(id: string): void {
+    const notice = this.items.get(id);
+    if (!notice) return;
+    this.schedule(id, notice.durationMs);
   }
 
   private clearTimer(id: string): void {
