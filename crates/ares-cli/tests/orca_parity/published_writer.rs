@@ -16,6 +16,7 @@ use ares_core::{
 use serde_json::{Value, json};
 
 use super::published_load::probe;
+use super::published_metadata_xml::{metadata_name, push_reference};
 
 fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -151,14 +152,7 @@ fn metadata_items(bytes: &[u8]) -> BTreeMap<String, String> {
     loop {
         match reader.read_event_into(&mut buf).unwrap() {
             quick_xml::events::Event::Start(element) if element.name().as_ref() == b"metadata" => {
-                let mut name = String::new();
-                for attribute in element.attributes() {
-                    let attribute = attribute.unwrap();
-                    if attribute.key.as_ref() == b"name" {
-                        name = String::from_utf8(attribute.value.into_owned()).unwrap();
-                    }
-                }
-                current = Some((name, String::new()));
+                current = Some((metadata_name(&element), String::new()));
             }
             quick_xml::events::Event::Text(text) => {
                 if let Some((_, value)) = current.as_mut() {
@@ -170,19 +164,7 @@ fn metadata_items(bytes: &[u8]) -> BTreeMap<String, String> {
             }
             quick_xml::events::Event::GeneralRef(reference) => {
                 if let Some((_, value)) = current.as_mut() {
-                    let name = reference.decode().unwrap();
-                    if let Some(resolved) = quick_xml::escape::resolve_xml_entity(&name) {
-                        value.push_str(resolved);
-                    } else if let Some(number) = name.strip_prefix('#') {
-                        let code = if let Some(hex) = number.strip_prefix('x') {
-                            u32::from_str_radix(hex, 16).ok()
-                        } else {
-                            number.parse().ok()
-                        };
-                        if let Some(character) = code.and_then(char::from_u32) {
-                            value.push(character);
-                        }
-                    }
+                    push_reference(value, &reference);
                 }
             }
             quick_xml::events::Event::End(element) if element.name().as_ref() == b"metadata" => {
@@ -354,8 +336,13 @@ fn published_open_strips_metadata_and_reports_overlay() {
         imported.info.effective_strategy,
         ares_core::ThreeMfImportDecision::Project
     );
-    let session =
-        PlaterSession::from_import_with_presets(imported, "published.3mf", &catalog_json).unwrap();
+    let session = PlaterSession::from_import_with_presets(
+        imported,
+        "published.3mf",
+        &catalog_json,
+        &["Generic PLA @Creality".to_owned()],
+    )
+    .unwrap();
     let report = session.published_open().expect("published open report");
     assert_eq!(report.project_name, "Untitled");
     assert_eq!(report.project_filename, None);

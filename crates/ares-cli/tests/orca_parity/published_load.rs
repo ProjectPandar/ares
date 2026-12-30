@@ -100,6 +100,8 @@ fn published_metadata_parse_matches_source_cut_loader() {
             "orca_published": "1",
             "orca_published_config": "enable_wipe_tower = 1\n"
         }),
+        json!({"orca_published": "1", "orca_published_config": "post_process =\nlayer_height = 0.26\n"}),
+        json!({"orca_published": "1", "orca_published_config": "filament_retraction_length = nil\nlayer_height = 0.27\n"}),
     ];
     for metadata in &cases {
         let Some(expected) = probe(&json!({"mode": "parse", "metadata": metadata})) else {
@@ -109,7 +111,6 @@ fn published_metadata_parse_matches_source_cut_loader() {
         assert_eq!(actual, expected, "metadata parse: {metadata}");
     }
 }
-
 #[test]
 fn published_metadata_reports_config_substitutions() {
     let entries = vec![
@@ -391,7 +392,7 @@ fn published_filter_and_masking_match_source() {
     )
     .unwrap();
     let actual = json!({
-        "filtered": filtered.to_settings_json(),
+        "filtered": filtered,
         "material_keys": serde_json::to_value(&entries).unwrap(),
         "notices": notices,
     });

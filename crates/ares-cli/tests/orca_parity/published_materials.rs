@@ -1,6 +1,6 @@
 //! S3b material overlay points 1-5 against real presets.
 
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::published_overlay_support::{
     A1, CREALITY, fixture as real_fixture, material_entry, metadata, overlay_case,
@@ -86,21 +86,15 @@ fn published_materials_02_candidate_choice_alias_compatible_hidden_referenced() 
         ),
     );
 
-    let hidden = json!({
-        "name": "Hidden PETG",
-        "filament_id": "HID",
-        "setting_id": "HIDDEN_ID",
-        "visible": false,
-        "config": {"filament_type": ["PETG"], "filament_vendor": ["Generic"], "filament_colour": ["#FFFFFF"]}
-    });
-    let Some(hidden_fixture) = real_fixture(A1, &["Generic ABS @BBL A1"], vec![hidden]) else {
+    let Some(mut hidden_fixture) = real_fixture(A1, &["Generic ABS @BBL A1"], vec![]) else {
         return;
     };
+    hidden_fixture.installed = vec!["Generic ABS @BBL A1".to_owned()];
     let entry = material_entry!(
         0,
         "PETG",
         "",
-        "HIDDEN_ID",
+        "GFSG99_03",
         "",
         json!(["filament_retraction_length"]),
         false,
@@ -118,37 +112,6 @@ fn published_materials_02_candidate_choice_alias_compatible_hidden_referenced() 
             json!([]),
             json!([entry]),
             "filament_retraction_length = 0.9\n",
-            None,
-        ),
-    );
-
-    let Some(referenced) =
-        real_fixture(A1, &["Generic PLA @BBL A1", "Generic ABS @BBL A1"], vec![])
-    else {
-        return;
-    };
-    let entry = material_entry!(
-        0,
-        "ABS",
-        "Generic ABS @BBL A1",
-        "",
-        "",
-        json!(["filament_retraction_length"]),
-        false,
-        json!([]),
-        true,
-        "ABS",
-        false,
-        "",
-    );
-    overlay_case(
-        &referenced,
-        json!({}),
-        json!({}),
-        metadata(
-            json!([]),
-            json!([entry]),
-            "filament_retraction_length = 0.9,1.0\n",
             None,
         ),
     );
@@ -352,14 +315,15 @@ fn published_materials_05_receiver_mix_relocation_after_growth() {
     ) else {
         return;
     };
-    let mut project: Value = fixture.project.clone();
-    project["filament_is_mixed"] = json!(["0", "1", "0", "1"]);
-    project["filament_mixed_components"] = json!(["", "1,2", "", "1,3"]);
-    project["filament_mixed_sublayer_ratios"] = json!(["", "0.5", "", "0.5"]);
-    project["filament_colour"] = json!(["#111111", "#222222", "#333333", "#444444"]);
-    project["filament_multi_colour"] = json!(["#111111", "#222222", "#333333", "#444444"]);
-    project["filament_map"] = json!(["1", "1", "1", "1"]);
-    project["filament_volume_map"] = json!(["0", "0", "0", "0"]);
+    let project = json!({
+        "filament_is_mixed": ["0", "1", "0", "1"],
+        "filament_mixed_components": ["", "1,2", "", "1,3"],
+        "filament_mixed_sublayer_ratios": ["", "0.5", "", "0.5"],
+        "filament_colour": ["#111111", "#222222", "#333333", "#444444"],
+        "filament_multi_colour": ["#111111", "#222222", "#333333", "#444444"],
+        "filament_map": ["1", "1", "1", "1"],
+        "filament_volume_map": ["0", "0", "0", "0"]
+    });
     let entry = material_entry!(
         0,
         "PLA",

@@ -46,7 +46,8 @@ async fn filament_names(filament: Value) -> Vec<String> {
     )
     .await
     .unwrap();
-    let session = PlaterSession::from_import_with_presets(imported, "p2.3mf", &catalog).unwrap();
+    let session =
+        PlaterSession::from_import_with_presets(imported, "p2.3mf", &catalog, &[]).unwrap();
     let project = &session.project().settings().project;
     project.preset.filament_settings_id.0.clone()
 }

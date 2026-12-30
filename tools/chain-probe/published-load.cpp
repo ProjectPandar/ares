@@ -296,10 +296,15 @@ static Json overlay_mode(const Json &request)
     if (request.value("real", false)) {
         set_data_dir(request.value("data_dir", std::string()));
         AppConfig app_config;
+        if (request.contains("printer_variant")) {
+            const auto &variant = request["printer_variant"];
+            app_config.set_variant(variant.at(0).get<std::string>(), variant.at(1).get<std::string>(),
+                                   variant.at(2).get<std::string>(), true);
+        }
+        for (const std::string &name :
+             request.value("installed_filaments", std::vector<std::string>()))
+            app_config.set(AppConfig::SECTION_FILAMENTS, name, "true");
         bundle.load_presets(app_config, ForwardCompatibilitySubstitutionRule::EnableSilent, PresetBundle::PresetPreferences(), nullptr, true);
-        for (Preset &preset : bundle.filaments) preset.is_visible = true;
-        for (Preset &preset : bundle.printers) preset.is_visible = true;
-        for (Preset &preset : bundle.prints) preset.is_visible = true;
         bundle.printers.select_preset_by_name(request.value("printer_preset", std::string()), true);
         const std::string process_preset = request.value("process_preset", std::string());
         if (!process_preset.empty())
