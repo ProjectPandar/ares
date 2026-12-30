@@ -47,7 +47,8 @@ test("plate menu offers Arrange, Lock and Delete Plate in the source order", asy
     "Fix All Plates",
   ]);
   await page.keyboard.press("Escape");
-  await menu.getByRole("menuitem", { name: "Lock", exact: true }).click();
+  await tree.getByRole("treeitem", { name: /^Plate 2\b/ }).click({ button: "right" });
+  await page.getByRole("menu", { name: "Plate menu" }).getByRole("menuitem", { name: "Lock", exact: true }).click();
   await expect(
     tree.getByRole("treeitem", { name: /^Plate 2\b/ }).getByRole("button", { name: "Lock plate 2" }),
   ).toHaveAttribute("aria-pressed", "true");
