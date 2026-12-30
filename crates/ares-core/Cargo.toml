@@ -14,6 +14,7 @@ crc32fast = "=1.5.0"
 miniz_oxide = "=0.8.9"
 num-traits = "=0.2.19"
 boostvoronoi = { workspace = true }
+manifold-rust = { workspace = true }
 cadmpeg-codec-step = { workspace = true }
 cadmpeg-core = { workspace = true }
 cadmpeg-ir = { workspace = true }
@@ -46,3 +47,7 @@ path = "tests/core_integration.rs"
 [[test]]
 name = "arrange"
 path = "tests/arrange/main.rs"
+
+[[test]]
+name = "mesh_boolean"
+path = "tests/mesh_boolean.rs"

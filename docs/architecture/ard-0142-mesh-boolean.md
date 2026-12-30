@@ -1,6 +1,6 @@
 # ARD-0142: Mesh Boolean port boundary and engine choice
 
-Status: research / proposal (no crate code in this slice).
+Status: slice 1 implemented (`geometry/mesh_boolean` wrapper, `manifold-rust` 0.19.10).
 
 ## 1. Upstream 2.5.5 call sites, inputs, options, results and texts
 
@@ -263,3 +263,72 @@ adds ~766 KiB raw (~267 KiB gzip) to a WASM binary, far below the 25 MiB
 engine budget. Keep the wrapper independent of `manifold-rust` internals so
 the own-corefinement slice can replace or supplement it if `CutSurface`
 needs an open-surface API.
+
+
+## 5. Slice 1 implementation and engine dependency
+
+The wrapper lives in `crates/ares-core/src/geometry/mesh_boolean/` and is
+re-exported from `ares_core`:
+
+- `IndexedTriangleSet { vertices: Vec<[f64; 3]>, triangles: Vec<[u32; 3]> }`
+  and `BooleanResult { mesh: IndexedTriangleSet }`.
+- `BooleanOp { Union, Difference, Intersection }`, `BooleanStackOp { Push,
+  Continue, Pop }`, `BooleanPart { mesh, transform, op, stack }`.
+- `boolean_pair(a, b, op)` for the gizmo and `evaluate(&[BooleanPart])` for
+  ordered CSG stacks; errors are typed `BooleanError { NotClosed, NotManifold,
+  Empty, Engine }`. Open/non-closed meshes return `NotClosed`; a disjoint
+  intersection returns an empty mesh with success. Transforms are applied to
+  vertices and mirrored transforms flip triangle winding before import.
+- Import uses `Manifold::from_mesh_gl64_robust` and `BooleanEngine::Auto`:
+  closed manifold meshes use the exact engine; closed self-intersecting
+  meshes use the robust exact-rational engine. The output is converted back
+  to `f64` vertices and `u32` triangles.
+
+`manifold-rust` is pinned exactly at `=0.19.10`, `default-features = false`
+(no `parallel` feature; single-threaded). `cargo tree` gains seven lockfile
+packages: `manifold-rust` 0.19.10 (Apache-2.0, no build script, `forbid
+(unsafe_code)`), `clipper2-rust` 2.0.4 (BSL-1.0, no build script, `forbid
+(unsafe_code)`), `dashu-base` 0.5.1 (MIT OR Apache-2.0, no build script, no
+unsafe blocks), `dashu-int` 0.5.1 (MIT OR Apache-2.0, build script emits only
+a `force_bits` check-cfg, unsafe x86 carry intrinsics), `dashu-ratio` 0.5.1
+(MIT OR Apache-2.0, no build script, unsafe `transmute`/`from_static_words`),
+`num-modular` 0.6.5 (Apache-2.0, no build script, no unsafe), and
+`static_assertions` 1.1.0 (MIT OR Apache-2.0, no build script, one unsafe
+transmute in a macro body). The subtree also uses already-present `cfg-if`
+1.0.4 (MIT OR Apache-2.0, no build script, no unsafe), `num-traits` 0.2.19
+(MIT OR Apache-2.0, build script runs autocfg, unsafe cast helper),
+`rustc-hash` 2.1.3 (Apache-2.0 OR MIT, no build script, no unsafe), and
+`rustversion` 1.0.22 (MIT OR Apache-2.0, proc-macro, no build script, no
+unsafe code). Licence texts are in `LICENSES/Apache-2.0.txt`,
+`LICENSES/BSL-1.0.txt`, and `LICENSES/MIT.txt`, with the notice in
+`THIRD_PARTY_NOTICES.md`.
+
+Native and wasm32 probe hashes (FNV-1a over vertex coordinate bits and
+triangle indices) are identical for all 30 probe pair/operation results
+(10 pairs × union/difference/intersection, including the error sentinels):
+the wrapper is deterministic single-threaded and uses the same `f64` path on
+both targets. For example `two_boxes` union hashes to `7d79cd6b120d8c8b` on
+both targets, and `inside` difference to `cf5e1bfc23f738e6` (native) /
+`cf5e1bfc23f738e6` (wasm32).
+
+### Cases where the original gizmo gives a wrong solid
+
+These are the cases measured by the probe where mcut (`MeshBoolean::mcut::
+make_boolean`, the gizmo engine) differs materially from the exact solid.
+The slice 2 decision for the gizmo UI is deferred to the user.
+
+| Operation | Original (mcut gizmo) | Exact (CGAL / manifold-rust Auto) |
+| --- | --- | --- |
+| Union, inner solid completely inside outer | `1064` (both shells) | `1000` |
+| Difference, inner solid completely inside outer | `1000` (inner left) | `936` |
+| Intersection, inner solid completely inside outer | empty / error | `64` |
+| Union, closed self-intersecting input | `18.125` | `15.375` (robust engine; CGAL rejects) |
+| Difference, closed self-intersecting input | `14.125` | `13.375` (robust engine; CGAL rejects) |
+| Intersection, closed self-intersecting input | `1.875` | `1.625` (robust engine; CGAL rejects) |
+| Union, open mesh (missing face) | `1666.667` | not defined (CGAL refuses; wrapper `NotClosed`) |
+| Difference, open mesh (missing face) | `666.667` | not defined (CGAL refuses; wrapper `NotClosed`) |
+| Export/merge mcut, three parts `A + B - C` | `1055.002` | `936` |
+
+Ordinary closed cases differ only by mcut's coplanar/general-position nudge
+(e.g. `1720.046` vs `1720`, `1500.055` vs `1500`) and are not wrong solids;
+the wrapper uses the exact result.

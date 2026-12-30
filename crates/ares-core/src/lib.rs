@@ -14,7 +14,7 @@ mod gcode_sink;
 mod gcode_spiral_vase;
 pub mod gcode_thumbnails;
 mod generation;
-mod geometry;
+pub mod geometry;
 mod its_volume;
 mod mesh_slicer;
 mod model;
@@ -41,6 +41,10 @@ mod stod;
 pub use cad::CadImportOptions;
 pub use step::{StepImportOptions, load_step_model, load_step_project, step_triangle_count};
 
+pub use geometry::mesh_boolean::{
+    BooleanError, BooleanOp, BooleanPart, BooleanResult, BooleanStackOp, IndexedTriangleSet,
+    boolean_pair, evaluate,
+};
 pub use geometry::{ConvexHull3d, convex_hull_3d};
 
 pub use downward::{
