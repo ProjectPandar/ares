@@ -2,6 +2,7 @@ import type { OptionMap } from "@ares-slicer/wasm";
 import { useEffect, useRef, useState } from "react";
 import { resetOverrides } from "../state/actions";
 import { normalizeFilamentSelectors } from "../state/filamentAssignment";
+import { processEdits } from "../state/overrideEdits";
 import { importedNames, presetCatalog } from "../state/presetCatalog";
 import { presetValues } from "../state/presetSlice";
 import { deleteProcessPreset, presetSliceBlocker } from "../state/presets";
@@ -121,7 +122,7 @@ export function ProcessSettings({
   const focusKey = globalJump?.optionKey;
   const focusToken = globalJump?.token;
   const focusPage = globalJump?.page;
-  const editedCount = Object.keys(overrides).length;
+  const editedCount = processEdits(overrides).length;
   const [saving, setSaving] = useState(false);
   const imports = useApp((state) => state.presetImports);
   const [deletePrompt, setDeletePrompt] = useState<{ allowed: boolean; message: string } | null>(null);

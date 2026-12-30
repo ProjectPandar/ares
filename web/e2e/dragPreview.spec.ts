@@ -197,6 +197,27 @@ test("a rotate drag previews the turn about the core's rotation pivot, like Sele
   expect(result.previewMatrix![1], "the dragged ring rotates +X towards +Y").toBeCloseTo(1, 2);
 });
 
+// The original captures the mouse for a drag (`GLCanvas3D.cpp:5054-5056,5286-5287`).
+test("a drag that leaves the 3D view follows the pointer and ends where the button is released", async ({ page }) => {
+  await open(page, FIXTURE);
+  const cube = page
+    .getByTestId("object-list")
+    .getByRole("treeitem", { name: /cube10\.stl/ })
+    .last();
+  await cube.click();
+  await expect(cube).toHaveAttribute("aria-selected", "true");
+  await gizmoButton(page, "Move").click();
+  const before = await matrices(page);
+  const { x: arrow } = await handles(page);
+  const result = await drag(page, [arrow, [-40, arrow[1]]], STEPS);
+  const released = await check(page, "released-outside", "translate", result, before);
+  // Back over the view without a button, the pointer moves nothing.
+  const box = (await shownTab(page).getByTestId("viewport").locator("canvas").boundingBox())!;
+  await page.mouse.move(box.x + arrow[0], box.y + arrow[1], { steps: 5 });
+  await expect(shownTab(page).getByTestId("viewport").locator("canvas")).not.toHaveAttribute("data-drag-matrix");
+  expect(await matrices(page)).toEqual(released);
+});
+
 test("drags preview in the viewport without the worker and commit once on release, like GLCanvas3D", async ({
   page,
 }) => {

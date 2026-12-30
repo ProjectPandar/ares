@@ -56,6 +56,7 @@ export {
   type AmsTrayNotice,
   type AmsTrayRef,
   type FilamentSlotState,
+  type MixedSlots,
 } from "./amsSync.js";
 export type { ExtruderSwitchTag, ProcessExtruderSwitch, ProcessExtruderSwitchInput } from "./extruderSwitch.js";
 export { DEFAULT_RULE_STATE } from "./configRules.js";

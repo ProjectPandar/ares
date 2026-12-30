@@ -1,7 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, type TestInfo } from "@playwright/test";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { columnMajor, meshSha1, type PublicScene } from "./planarCutOracle";
 import { oraclePath } from "./oracleEnv";
 
@@ -30,6 +32,25 @@ export type SplitReceipt = {
 };
 
 const sourcePin = "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a";
+
+/**
+ * split-floating-auto.3mf standing on the bed, with the last of its three bodies 0.06 mm higher. A project loses the
+ * height of a single floating part when it opens (ModelObject::ensure_on_bed, Model.cpp:1909-1934), so only a body
+ * inside the part can float.
+ */
+export function lastBodyFloating() {
+  const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/split-floating-auto.3mf", import.meta.url));
+  const entries = unzipSync(readFileSync(fixture));
+  const change = (name: string, from: RegExp, to: (match: string, z: string) => string) => {
+    entries[name] = strToU8(strFromU8(entries[name]).replace(from, to));
+  };
+  let vertex = 0;
+  change("3D/Objects/cut-prism.stl_1.model", /z="(-?6)" \/>/g, (match, z) =>
+    vertex++ < 16 ? match : `z="${Number(z) + 0.06}" />`,
+  );
+  change("3D/3dmodel.model", /136 (6)\.06"/, () => '136 6"');
+  return zipSync(entries);
+}
 
 export function splitProbeForLane(lane: "official" | "seeded") {
   return oraclePath(

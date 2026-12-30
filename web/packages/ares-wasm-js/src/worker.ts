@@ -392,15 +392,15 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerInvalidValues":
     case "platerArrangeSettings":
       return handlePlaterQueries(request, sessions);
-    case "platerApplyConfigChange":
-      return [
-        await session(request.sessionId).applyConfigChange(
-          catalogHandleFor(request.catalog, catalogs),
-          request.selection,
-          request.options,
-        ),
-        [],
-      ];
+    case "platerApplyConfigChange": {
+      const plater = session(request.sessionId);
+      const bedChanged = await plater.applyConfigChange(
+        catalogHandleFor(request.catalog, catalogs),
+        request.selection,
+        request.options,
+      );
+      return [{ bedChanged, layout: JSON.parse(plater.layout()) }, []];
+    }
     case "platerPlateTicks":
       return plateTicksResult(request, sessions, catalogs);
     case "platerBrimEars":
@@ -541,6 +541,17 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       const ids = request.plateIds ?? [];
       const plates = ids.map((id, index) => [id, request.gcodes?.[index] ?? new Uint8Array()]);
       return bytesResult(session(request.sessionId).exportSlicedFile(request.overrides, plates, meta, pixels));
+    }
+    case "platerExportSlicedWithProfiles": {
+      const { plateIds, gcodes, pictures } = request;
+      return bytesResult(
+        session(request.sessionId).exportSlicedFileWithProfiles(
+          catalogHandleFor(request.catalog, catalogs),
+          JSON.stringify([request.selection, request.options]),
+          plateIds.map((id, index) => [id, gcodes[index]]),
+          picturePayload(pictures),
+        ),
+      );
     }
     case "platerExportStl":
       return exportStlResult(session(request.sessionId), request.targetsJson, request.selectionJson, request.multiStls);

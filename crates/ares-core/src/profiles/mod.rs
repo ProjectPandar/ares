@@ -58,7 +58,7 @@ pub use project_selection::{
 pub(crate) use project_selection::{FullFffGroups, project_embedded_presets};
 
 mod filament_slots;
-pub use filament_slots::FilamentSlotState;
+pub use filament_slots::{FilamentSlotState, MixedSlots};
 mod fragment;
 mod inheritance;
 

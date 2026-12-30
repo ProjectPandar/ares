@@ -104,6 +104,8 @@ async function open(page: Page, project: string) {
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
 }
 
+const slicePlate = (page: Page) =>
+  page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true });
 const warnings = (page: Page) => page.getByTestId("slice-warning");
 const errorNotice = (page: Page) => warnings(page).filter({ has: page.locator("p", { hasText: /^Error:/ }) });
 const close = (notice: ReturnType<typeof warnings>) => notice.getByRole("button", { name: "Close", exact: true });
@@ -114,12 +116,11 @@ test("plain validation error keeps its exact text and link", async ({ page }) =>
   const nativeError = bothLanes(project, 1, true).stderr;
   expect(nativeError).toBe("Layer height cannot exceed nozzle diameter.");
   await open(page, project);
-  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
-  await expect(page.getByTestId("status")).toHaveText(`Slicing failed: ${nativeError}`, { timeout: 120_000 });
   const notice = errorNotice(page);
   await expect(notice).toHaveCount(1);
   await expect(notice.locator("p")).toHaveText(`Error:\n${nativeError}`);
   await expect(notice).toHaveAttribute("data-level", "error");
+  await expect(slicePlate(page)).toBeDisabled();
   await expect(
     notice.getByRole("button", { name: "Jump to [cantilever-with-gap] (layer_height)", exact: true }),
   ).toBeVisible();
@@ -134,9 +135,7 @@ test("plain validation error keeps its exact text and link", async ({ page }) =>
   await expect(notice).toHaveCount(1);
   await close(notice).click();
   await expect(warnings(page)).toHaveCount(0);
-  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
-  await expect(page.getByTestId("status")).toHaveText(`Slicing failed: ${nativeError}`, { timeout: 120_000 });
-  await expect(errorNotice(page).locator("p")).toHaveText(`Error:\n${nativeError}`);
+  await expect(slicePlate(page)).toBeDisabled();
 });
 
 test("validation warning link selects the object and focuses its setting", async ({ page }) => {
@@ -219,9 +218,9 @@ test("printer option link opens the printer settings page", async ({ page }) => 
   const nativeError = bothLanes(project, 1, true).stderr;
   expect(nativeError).toContain("layer_change_gcode");
   await open(page, project);
-  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
-  await expect(page.getByTestId("status")).toHaveText(`Slicing failed: ${nativeError}`, { timeout: 120_000 });
   const notice = errorNotice(page);
+  await expect(notice.locator("p")).toHaveText(`Error:\n${nativeError}`);
+  await expect(slicePlate(page)).toBeDisabled();
   await notice.getByRole("button", { name: "Jump to (layer_change_gcode)", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Printer settings" })).toBeVisible();
   await expect(page.locator('[data-option="layer_change_gcode"]')).toBeFocused();

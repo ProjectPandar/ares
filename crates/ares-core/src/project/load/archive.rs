@@ -14,7 +14,9 @@ use crate::project::{
 use crate::project::{model_xml::ModelMetadata, preset_version};
 
 mod cli_config;
-use crate::{ConfigSubstitution, LoadStrategy, ProfileSliceRequest, SliceError, profiles};
+use crate::{
+    ConfigOverrides, ConfigSubstitution, LoadStrategy, ProfileSliceRequest, SliceError, profiles,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(in crate::project) fn import_archive(
@@ -235,15 +237,22 @@ fn read_archive(
     // settings (`OrcaSlicer.cpp:1820-1895,2955-2967` vs `:4168`).
     let embedded_process_compatible =
         crate::project_slice::compatibility::reject_incompatible_process(&raw).is_ok();
-    request.overrides.apply(&mut raw)?;
-    raw.handle_legacy_after_overrides(request.overrides);
+    // The request's edits belong to the current presets, which a project replaces
+    // (Plater.cpp:9463-9465,9514-9515).
+    let no_edits = ConfigOverrides::default();
+    let overrides = match info.effective_strategy {
+        ThreeMfImportDecision::Project => &no_edits,
+        ThreeMfImportDecision::Geometry => request.overrides,
+    };
+    overrides.apply(&mut raw)?;
+    raw.handle_legacy_after_overrides(overrides);
     raw.normalize_wire_vector_shapes()
         .map_err(SliceError::InvalidInput)?;
     let settings =
         crate::options::json_deserialize::with_overrides::
             deserialize_preset_project_builder_with_overrides(
             raw.clone().into_object(),
-            request.overrides,
+            overrides,
         )
         .map_err(|error| {
             SliceError::InvalidInput(format!("imported project settings are invalid: {error}"))

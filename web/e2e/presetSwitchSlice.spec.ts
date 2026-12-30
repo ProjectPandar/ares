@@ -3,48 +3,21 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { choose, PRESETS } from "./lhPresets";
-import { shownTab } from "./shownTab";
+import { heldReplies, holdReplies, installReplyHold, releaseReplies } from "./replyHold";
 
 const cube = readFileSync(fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url)));
 const SWITCHED_PROCESS = "0.20mm Quiet @LH Stinger";
+const PICKED_FILAMENT = "LHS PETG";
 
 interface SliceRelay {
-  /** Hold slice results and later session openings until `resume`. */
   hold: boolean;
-  /** Plater sessions sliced and freed, in request order. */
-  sliced: number[];
-  freed: number[];
-  /** Session openings requested after the first slice. */
-  openings: number;
   results: (() => void)[];
-  creates: (() => void)[];
-  deliverResults(): void;
-  resume(): void;
 }
 
-/**
- * Fixes the order of slice, session replacement and result by events, not timing. Every plater slice
- * result is held in the page before the app sees it. After a slice, the first session opening goes
- * through (it replaces and frees the sliced session) and later openings are held. `deliverResults()`
- * hands the held results to the app, and `resume()` sends the held openings.
- */
-async function relaySliceResults(page: Page) {
+/** Holds every plater slice result in the page before the app sees it, until `deliverSlices`. */
+async function holdSlices(page: Page) {
   await page.addInitScript(() => {
-    const relay: SliceRelay = {
-      hold: true,
-      sliced: [],
-      freed: [],
-      openings: 0,
-      results: [],
-      creates: [],
-      deliverResults() {
-        for (const deliver of this.results.splice(0)) deliver();
-      },
-      resume() {
-        this.hold = false;
-        for (const send of this.creates.splice(0)) send();
-      },
-    };
+    const relay: SliceRelay = { hold: true, results: [] };
     (window as unknown as { sliceRelay: SliceRelay }).sliceRelay = relay;
     const slices = new Set<number>();
     window.Worker = class extends Worker {
@@ -59,26 +32,24 @@ async function relaySliceResults(page: Page) {
         });
       }
 
-      postMessage(
-        request: { id: number; kind: string; sessionId: number },
-        options?: Transferable[] | StructuredSerializeOptions,
-      ) {
-        const send = () =>
-          Array.isArray(options) ? super.postMessage(request, options) : super.postMessage(request, options);
-        if (request.kind.startsWith("platerSlice")) {
-          slices.add(request.id);
-          relay.sliced.push(request.sessionId);
-        }
-        if (request.kind === "platerFree") relay.freed.push(request.sessionId);
-        if (relay.hold && relay.sliced.length && request.kind.startsWith("platerCreate") && relay.openings++ > 0) {
-          relay.creates.push(send);
-          return;
-        }
-        send();
+      postMessage(request: { id: number; kind: string }, options?: Transferable[] | StructuredSerializeOptions) {
+        if (request.kind.startsWith("platerSlice")) slices.add(request.id);
+        if (Array.isArray(options)) super.postMessage(request, options);
+        else super.postMessage(request, options);
       }
     };
   });
 }
+
+const heldSlices = (page: Page) =>
+  page.evaluate(() => (window as unknown as { sliceRelay: SliceRelay }).sliceRelay.results.length);
+
+const deliverSlices = (page: Page) =>
+  page.evaluate(() => {
+    const { sliceRelay } = window as unknown as { sliceRelay: SliceRelay };
+    sliceRelay.hold = false;
+    for (const deliver of sliceRelay.results.splice(0)) deliver();
+  });
 
 async function openWithPresets(page: Page) {
   await page.goto("/");
@@ -94,88 +65,101 @@ async function openWithPresets(page: Page) {
   await choose(page, "mouse", "Filament 1 preset", "System presets", PRESETS.filament);
 }
 
+const slicePlate = (page: Page) =>
+  page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true });
+
+async function exportedLine(page: Page, key: string, path: string) {
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("navigation").getByRole("button", { name: "Export G-code file", exact: true }).click(),
+  ]);
+  await download.saveAs(path);
+  return readFileSync(path, "utf8")
+    .split("\n")
+    .find((line) => line.startsWith(`; ${key} = `));
+}
+
 // Plater.cpp:11402-11466, PrintApply.cpp:1702: a preset change applies a new config to the one current print,
 // stops a running slice and invalidates the plate's result.
-test("a preset switch that replaces the STL session during a slice leaves the plate unsliced", async ({
-  page,
-}, info) => {
+test("a preset switch during a slice leaves the plate unsliced", async ({ page }, info) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await relaySliceResults(page);
-  await openWithPresets(page);
-  await page.getByTestId("import-input").setInputFiles({ name: "cube.stl", buffer: cube, mimeType: "model/stl" });
-  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
-  const relay = () =>
-    page.evaluate(() => {
-      const { sliced, freed, results } = (window as unknown as { sliceRelay: SliceRelay }).sliceRelay;
-      return { sliced, freed, results: results.length };
-    });
-
-  await page.getByRole("button", { name: "Slice plate", exact: true }).click();
-  await expect.poll(async () => (await relay()).results, { timeout: 120_000 }).toBe(1);
-  const [sliced] = (await relay()).sliced;
-  await choose(page, "mouse", "Process preset", "System presets", SWITCHED_PROCESS);
-  // The switch opened a new session and freed the one the held slice ran on; later openings wait.
-  await expect.poll(async () => (await relay()).freed).toContain(sliced);
-  await page.evaluate(() => (window as unknown as { sliceRelay: SliceRelay }).sliceRelay.deliverResults());
-  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
-  await page.evaluate(() => (window as unknown as { sliceRelay: SliceRelay }).sliceRelay.resume());
-  await page.getByRole("link", { name: "Preview", exact: true }).click();
-  await expect(page.getByTestId("slice-summary")).toContainText("Plate not sliced");
-  await page.screenshot({ path: info.outputPath("invalidated.png") });
-
-  await page.getByRole("link", { name: "Prepare", exact: true }).click();
-  await page.getByRole("button", { name: "Slice plate", exact: true }).click();
-  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
-  expect((await relay()).sliced.at(-1)).not.toBe(sliced);
-  await page.getByRole("link", { name: "Preview", exact: true }).click();
-  await expect(page.getByRole("slider", { name: "Moves" })).toBeVisible({ timeout: 60_000 });
-  await page.screenshot({ path: info.outputPath("resliced.png") });
-  expect(errors).toEqual([]);
-});
-
-// The Slice button selects Preview (MainFrame.cpp:2411-2415), whose canvas mounts while the session of a
-// preset switch is still opening. The canvas takes that opening, so the slice runs on it and completes.
-test("a slice started while a preset switch opens the STL session completes on that session", async ({ page }) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  await relaySliceResults(page);
+  await holdSlices(page);
   await openWithPresets(page);
   await page.getByTestId("import-input").setInputFiles({ name: "cube.stl", buffer: cube, mimeType: "model/stl" });
   const status = page.getByTestId("status");
   await expect(status).toHaveText("Ready to slice");
-  const relay = () =>
-    page.evaluate(() => {
-      const { sliced, openings, creates, results } = (window as unknown as { sliceRelay: SliceRelay }).sliceRelay;
-      return { sliced: sliced.length, openings, creates: creates.length, results: results.length };
-    });
-  const slicePlate = page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true });
 
-  // A first slice: from here on the relay lets one session opening through and holds the later ones.
-  await slicePlate.click();
-  await expect.poll(async () => (await relay()).results, { timeout: 120_000 }).toBe(1);
-  await page.evaluate(() => (window as unknown as { sliceRelay: SliceRelay }).sliceRelay.deliverResults());
-  await expect(status).toContainText("Slice complete");
+  await slicePlate(page).click();
+  await expect.poll(() => heldSlices(page), { timeout: 120_000 }).toBe(1);
   await page.getByRole("link", { name: "Prepare", exact: true }).click();
   await choose(page, "mouse", "Process preset", "System presets", SWITCHED_PROCESS);
-  await choose(page, "mouse", "Process preset", "System presets", PRESETS.process);
-  // Equivalent applies are unchanged (PrintApply.cpp:1503-1515, 1635-1646), so each switch opens one
-  // session: the first opening is let through and the second is held for the current selection.
-  await expect.poll(async () => (await relay()).creates).toBe(1);
-  const { openings } = await relay();
+  await expect(status).not.toHaveText("Ready to slice");
+  await deliverSlices(page);
+  await expect(status).toHaveText("Ready to slice");
+  await page.getByRole("link", { name: "Preview", exact: true }).click();
+  await expect(page.getByTestId("slice-summary")).toContainText("Plate not sliced");
+  await page.screenshot({ path: info.outputPath("invalidated.png") });
 
-  await slicePlate.click();
-  await expect(page).toHaveURL(/#\/preview$/);
-  // The Preview 3D view shows its canvas after its mount effects, which request its session.
-  await expect(
-    shownTab(page)
-      .locator(".viewport", { has: page.getByTestId("slice-summary") })
-      .locator("canvas"),
-  ).toBeVisible();
-  await page.evaluate(() => (window as unknown as { sliceRelay: SliceRelay }).sliceRelay.resume());
-  await expect.poll(async () => (await relay()).sliced, { timeout: 120_000 }).toBe(2);
-  await expect(status).not.toHaveText(/^Slicing/, { timeout: 240_000 });
+  await slicePlate(page).click();
+  await expect(status).toContainText("Slice complete", { timeout: 240_000 });
+  await expect(page.getByRole("slider", { name: "Moves" })).toBeVisible({ timeout: 60_000 });
+  await page.screenshot({ path: info.outputPath("resliced.png") });
+  expect(await exportedLine(page, "print_settings_id", info.outputPath("resliced.gcode"))).toBe(
+    `; print_settings_id = ${SWITCHED_PROCESS}`,
+  );
+  expect(errors).toEqual([]);
+});
+
+// Plater::priv::on_select_preset applies the picked filament's values as well (Plater.cpp:13027-13032), so the
+// plate's finished result goes with the previous filament.
+test("a filament picked after a slice leaves the plate unsliced", async ({ page }, info) => {
+  await openWithPresets(page);
+  await page.getByTestId("import-input").setInputFiles({ name: "cube.stl", buffer: cube, mimeType: "model/stl" });
+  const status = page.getByTestId("status");
+  await expect(status).toHaveText("Ready to slice");
+  await slicePlate(page).click();
+  await expect(status).toContainText("Slice complete", { timeout: 240_000 });
+
+  await page.getByRole("link", { name: "Prepare", exact: true }).click();
+  await choose(page, "mouse", "Filament 1 preset", "System presets", PICKED_FILAMENT);
+  await expect(status).toHaveText("Ready to slice");
+  await slicePlate(page).click();
+  await expect(status).toContainText("Slice complete", { timeout: 240_000 });
+  expect(await exportedLine(page, "filament_settings_id", info.outputPath("picked.gcode"))).toBe(
+    `; filament_settings_id = "${PICKED_FILAMENT}"`,
+  );
+});
+
+// Plater::on_config_change sets the new printer's bed before anything can be sliced (Plater.cpp:21636-21815). In the
+// page the session's answer with that bed can come after a slice of the new printer, which stays valid.
+test("a slice started while the session takes over another printer keeps its result", async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(installReplyHold, "platerApplyConfigChange");
+  await openWithPresets(page);
+  await page.getByTestId("import-input").setInputFiles({ name: "cube.stl", buffer: cube, mimeType: "model/stl" });
+  const status = page.getByTestId("status");
+  await expect(status).toHaveText("Ready to slice");
+  await holdReplies(page);
+  await choose(page, "mouse", "Printer preset", "System presets", "Generic Klipper Printer");
+  await expect.poll(() => heldReplies(page), { timeout: 60_000 }).toBeGreaterThan(0);
+
+  await slicePlate(page).click();
+  await expect(status).toContainText("Slice complete", { timeout: 240_000 });
+  await releaseReplies(page);
+  const bed = page.locator("[data-bed]").first();
+  await expect
+    .poll(async () => JSON.parse((await bed.getAttribute("data-bed"))!).polygon)
+    .toEqual([
+      [0, 0],
+      [250, 0],
+      [250, 250],
+      [0, 250],
+    ]);
   await expect(status).toContainText("Slice complete");
-  expect((await relay()).openings, "the Preview canvas opened no second session").toBe(openings);
+  expect(await exportedLine(page, "printer_settings_id", info.outputPath("switched.gcode"))).toBe(
+    "; printer_settings_id = MyKlipper 0.4 nozzle",
+  );
   expect(errors).toEqual([]);
 });

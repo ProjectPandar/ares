@@ -6,13 +6,7 @@ import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { uiProbe } from "./platerOpsOracle";
 import { openPainted } from "./colourPaintingProject";
 import { downloadProjectFile } from "./projectDownload";
-import {
-  heldApplyConfigReplies,
-  holdApplyConfigChanges,
-  holdApplyConfigReplies,
-  releaseFirstApplyConfig,
-  releaseHeldApplyConfigs,
-} from "./sessionConfigHold";
+import { heldReplies, holdReplies, installReplyHold, releaseFirstReply, releaseReplies } from "./replyHold";
 
 test.use({ firstRunConfig: false });
 
@@ -285,20 +279,20 @@ test("a printer draft bed change moves an object to Outside and reverting brings
 
 test("a stale applyConfigChange answer still shows the new bed and keeps the chosen process", async ({ page }) => {
   test.setTimeout(180_000);
-  await page.addInitScript(holdApplyConfigReplies);
+  await page.addInitScript(installReplyHold, "platerApplyConfigChange");
   await seed(page);
   await page.getByTestId("import-input").setInputFiles(CUBE);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await expect.poll(() => bedPolygon(page)).toEqual(SQUARE(256));
-  await holdApplyConfigChanges(page);
+  await holdReplies(page);
 
   const printer = page.getByRole("button", { name: "Printer preset", exact: true });
   await printer.click();
   await page.getByRole("option", { name: "Bambu Lab A1 mini", exact: true }).click();
   await expect(printer).toHaveAttribute("title", /Bambu Lab A1 mini/, { timeout: 60_000 });
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
-  await expect.poll(() => heldApplyConfigReplies(page), { timeout: 60_000 }).toBeGreaterThanOrEqual(1);
-  const before = await heldApplyConfigReplies(page);
+  await expect.poll(() => heldReplies(page), { timeout: 60_000 }).toBeGreaterThanOrEqual(1);
+  const before = await heldReplies(page);
   const process = page.getByRole("button", { name: "Process preset", exact: true });
   const current = (await process.textContent())?.trim();
   await process.click();
@@ -313,10 +307,10 @@ test("a stale applyConfigChange answer still shows the new bed and keeps the cho
   expect(chosen).toBeDefined();
   await options.nth(names.indexOf(chosen!)).click();
   await expect(process).toContainText(chosen!, { timeout: 60_000 });
-  await expect.poll(() => heldApplyConfigReplies(page), { timeout: 60_000 }).toBeGreaterThan(before);
-  await releaseFirstApplyConfig(page);
-  await expect.poll(() => heldApplyConfigReplies(page), { timeout: 60_000 }).toBe(before);
-  await releaseHeldApplyConfigs(page);
+  await expect.poll(() => heldReplies(page), { timeout: 60_000 }).toBeGreaterThan(before);
+  await releaseFirstReply(page);
+  await expect.poll(() => heldReplies(page), { timeout: 60_000 }).toBe(before);
+  await releaseReplies(page);
   await expect.poll(() => bedPolygon(page), { timeout: 60_000 }).toEqual(SQUARE(180));
   await expect(process).toContainText(chosen!);
 });
@@ -390,7 +384,14 @@ test("an opened project's printer comes back with its filaments, bed and slice a
   await expect(printer).toHaveText("Bambu Lab H2D 0.4 nozzle", { timeout: 60_000 });
   await expect.poll(() => bedPolygon(page)).toEqual(bed);
   await expect(filaments).toHaveCount(2);
-  expect(await slice("again.gcode")).toBe(opened);
+  // Every other printer recalculates the flushing volumes (Plater.cpp:13035-13036) and gives the tower the default
+  // place of the new bed (PartPlate.cpp:6372-6440).
+  const kept = (gcode: string) =>
+    gcode
+      .split("\n")
+      .filter((line) => !/^; (flush_volumes_matrix|wipe_tower_[xy]) = /.test(line))
+      .join("\n");
+  expect(kept(await slice("again.gcode"))).toBe(kept(opened));
 });
 
 test("an STL session draws the bed of the selected printer", async ({ page }) => {
