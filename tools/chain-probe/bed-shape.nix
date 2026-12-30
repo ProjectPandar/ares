@@ -31,7 +31,7 @@ let
           target_link_libraries(opencv_world INTERFACE opencv_core opencv_imgproc opencv_imgcodecs)
         endif()
         find_package(EXPAT REQUIRED MODULE)
-        add_executable(bed-shape-probe ${./bed-shape.cpp})
+        add_executable(bed-shape-probe "''${CMAKE_CURRENT_SOURCE_DIR}/bed-shape.cpp")
         target_compile_features(bed-shape-probe PRIVATE cxx_std_17)
         target_include_directories(bed-shape-probe PRIVATE
           "''${CMAKE_SOURCE_DIR}" "''${CMAKE_SOURCE_DIR}/src" "''${CMAKE_SOURCE_DIR}/deps_src"
@@ -84,7 +84,10 @@ pkgs.orca-slicer.overrideAttrs (old: {
     printf '%s\n' '${pin}' > $out/share/bed-shape-probe/source-pin
   '';
   postInstall = "";
-  preFixup = "";
+  preFixup = ''
+    ${pkgs.removeReferencesTo}/bin/remove-references-to -t ${./bed-shape.cpp} $out/bin/bed-shape-probe || true
+    ${pkgs.removeReferencesTo}/bin/remove-references-to -t ${source} $out/bin/bed-shape-probe || true
+  '';
   dontWrapGApps = true;
   dontStrip = true;
   separateDebugInfo = false;

@@ -8,7 +8,7 @@ pub(crate) mod classify;
 mod fields;
 mod stl;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use classify::{BedShape as ClassifiedBed, circle_diameter, classify, extents};
 use fields::{
@@ -22,7 +22,7 @@ pub use stl::{
 };
 
 /// `BedShape::PageType` (`BedShapeDialog.cpp:101-127`).
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BedShapePage {
     Rectangle,
@@ -94,7 +94,7 @@ pub struct BedShapeAccept {
 
 /// Serialized dialog state. Text fields keep the shown strings; `texture` and
 /// `model` are empty when the upstream `NONE` sentinel is active.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BedShapeDialog {
     page: BedShapePage,

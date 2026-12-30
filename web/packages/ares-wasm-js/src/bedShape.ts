@@ -6,7 +6,6 @@ export type BedShapeState = {
   /** The WASM dialog session; opaque to the UI. */
   sessionId: number;
   page: BedShapePage;
-  pageName: string;
   rectSizeText: [string, string];
   rectOriginText: [string, string];
   diameterText: string;

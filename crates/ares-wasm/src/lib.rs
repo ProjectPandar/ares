@@ -22,9 +22,7 @@ mod scene;
 mod status;
 mod warnings;
 
-pub use bed_shape::{
-    BedShapeSession, bed_shape_create_json, bed_shape_load_stl_json, bed_shape_request_json,
-};
+pub use bed_shape::BedShapeSession;
 pub use colors::{option_colors, role_colors, view_types};
 pub use direct_project::{
     slice_project_plate_processed_with_catalog, slice_project_plate_processed_with_catalog_bytes,

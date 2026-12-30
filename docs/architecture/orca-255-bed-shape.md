@@ -54,9 +54,12 @@ The WASM binding is `crates/ares-wasm/src/bed_shape.rs`; JS wrappers are
 3. **`ConfigWizard::PageBedShape` is not part of the port.** In 2.5.5 the
    class is never created: `GUI/GUI_App.cpp:10056-10057` is commented out and
    `run_wizard` opens `GuideFrame`.
-4. **Core reuse.** STL bytes go through the existing `stl::load` reader; the
-   contour comes from `mesh_slicer::slice_mesh_slabs` at planes -1e10/1e10,
-   then `union_polygons_paths` + `union_ex`, with no new projection code.
+4. **Core reuse.** STL bytes go through the existing `stl::load` reader, then
+   the same `raw_mesh()` vertex centring as every other STL in the core
+   (`Model.cpp:2793-2808,1703-1711`: float centring subtraction and the volume
+   translation in double, cast back to float); the contour comes from
+   `mesh_slicer::slice_mesh_slabs` at planes -1e10/1e10, then
+   `union_polygons_paths` + `union_ex`, with no new projection code.
    File errors are a typed enum with the exact original texts; suffix and size
    checks live in core and are shared with W44 TODO 732 slice 8. The bed
    classification was moved out of `project_slice/state/print_volume.rs`, not
