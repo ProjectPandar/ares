@@ -26,6 +26,7 @@ const PACKED_FILES = [
   "dist/clipboardProtocol.d.ts",
   "dist/configDef.d.ts",
   "dist/configMethods.d.ts",
+  "dist/centerOfMass.d.ts",
   "dist/cutProtocol.d.ts",
   "dist/dropProtocol.d.ts",
   "dist/extruderSwitch.d.ts",

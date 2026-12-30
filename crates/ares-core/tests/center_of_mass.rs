@@ -160,3 +160,36 @@ fn prepare_markers_split_assembly_bodies_and_keep_plate_sums() {
     assert!(empty.bodies.is_empty());
     assert!(empty.plates.is_empty());
 }
+
+#[test]
+fn prepare_markers_transform_one_instance_with_the_client_delta() {
+    let bytes = include_bytes!(
+        "../../../tests/parity/by-object-filament-header/mixed-parts-by-object-tower.3mf"
+    );
+    let mut session = ares_core::PlaterSession::load(bytes.to_vec()).unwrap();
+    let markers = session
+        .center_of_mass_markers(&[1.24, 1.24, 1.24], false)
+        .unwrap();
+    let delta = ares_core::Transform3d::parse_3mf("1 0 0 0 1 0 0 0 1 4 -2 0").unwrap();
+    let moved = markers.transformed_instance(0, 0, delta);
+    session.translate_instance(0, 0, [4.0, -2.0, 0.0]).unwrap();
+    let asked = session
+        .center_of_mass_markers(&[1.24, 1.24, 1.24], false)
+        .unwrap();
+    assert_eq!(moved.plates.len(), asked.plates.len());
+    assert_eq!(moved.objects.len(), asked.objects.len());
+    assert_eq!(moved.bodies.len(), asked.bodies.len());
+    for (got, want) in moved.objects.iter().zip(&asked.objects) {
+        for (a, b) in got.sum.moment.iter().zip(want.sum.moment) {
+            assert!((a - b).abs() <= 1e-9, "{a} vs {b}");
+        }
+        assert_eq!(got.bounds, want.bounds);
+        assert_eq!(got.plate, want.plate);
+    }
+    for (got, want) in moved.bodies.iter().zip(&asked.bodies) {
+        for (a, b) in got.sum.moment.iter().zip(want.sum.moment) {
+            assert!((a - b).abs() <= 1e-9, "{a} vs {b}");
+        }
+        assert_eq!(got.bounds, want.bounds);
+    }
+}
