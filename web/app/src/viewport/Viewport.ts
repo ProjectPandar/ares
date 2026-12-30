@@ -7,6 +7,14 @@ import type { BedShape } from "./bedShape";
 import * as camera from "./camera";
 import { attachCameraNavigation } from "./cameraNavigation";
 import { viewerProbesEnabled } from "./viewerProbe";
+
+type CameraView = {
+  position: THREE.Vector3;
+  quaternion: THREE.Quaternion;
+  up: THREE.Vector3;
+  zoom: number;
+  target: THREE.Vector3;
+};
 import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
@@ -114,6 +122,8 @@ export class Viewport {
   #preview = false;
   readonly #platePicks = new PlatePickProbe();
   #assembleView = false;
+  #prepareView: CameraView | null = null;
+  #assemblyView: CameraView | null = null;
   #layerEditing = false;
   constructor(
     readonly container: HTMLElement,
@@ -558,11 +568,67 @@ export class Viewport {
     const parts = applyAssemble(this.#models, this.#loadedScene, this.#assembleView);
     this.container.dataset.assembly = this.#assembleView ? JSON.stringify(parts) : "";
   }
+  #captureView(): CameraView {
+    return {
+      position: this.#camera.position.clone(),
+      quaternion: this.#camera.quaternion.clone(),
+      up: this.#camera.up.clone(),
+      zoom: this.#camera.zoom,
+      target: this.#controls.target.clone(),
+    };
+  }
+  #restoreView(view: CameraView) {
+    this.#camera.position.copy(view.position);
+    this.#camera.quaternion.copy(view.quaternion);
+    this.#camera.up.copy(view.up);
+    this.#camera.zoom = view.zoom;
+    this.#controls.target.copy(view.target);
+    this.#camera.updateProjectionMatrix();
+    this.#camera.updateMatrixWorld();
+    this.#controls.update();
+  }
+  #fitAssembly() {
+    const box = new THREE.Box3();
+    this.#models.updateMatrixWorld(true);
+    this.#models.traverse((mesh) => {
+      if (!(mesh instanceof THREE.Mesh) || !mesh.visible || mesh.userData.volumeType !== "ModelPart") return;
+      box.expandByObject(mesh);
+    });
+    if (box.isEmpty()) return;
+    const center = box.getCenter(new THREE.Vector3());
+    const distance = this.#camera.position.distanceTo(this.#controls.target) || 1000;
+    this.#camera.up.set(0, 0, 1);
+    this.#camera.position
+      .copy(center)
+      .addScaledVector(new THREE.Vector3(-0.5, -0.5, Math.SQRT1_2).normalize(), distance);
+    this.#camera.lookAt(center);
+    this.#controls.target.copy(center);
+    this.#controls.update();
+    const target = camera.zoomToBox(this.#camera, box, "objects");
+    if (target) this.#controls.target.copy(target);
+    this.#camera.updateMatrixWorld();
+    this.#controls.update();
+  }
   setAssemblyView(enabled: boolean) {
-    this.#assembleView = enabled;
+    const changed = enabled !== this.#assembleView;
+    if (changed) {
+      if (enabled) {
+        this.#prepareView = this.#captureView();
+        this.#assembleView = true;
+      } else {
+        this.#assemblyView = this.#captureView();
+        this.#assembleView = false;
+      }
+    }
     this.#bed.visible = !enabled;
     if (enabled) this.#models.visible = true;
     this.#updateAssembly();
+    if (changed) {
+      if (enabled) {
+        if (this.#assemblyView) this.#restoreView(this.#assemblyView);
+        else this.#fitAssembly();
+      } else if (this.#prepareView) this.#restoreView(this.#prepareView);
+    }
     this.container.dataset.assembleView = enabled ? "on" : "off";
     this.render();
   }

@@ -4,6 +4,7 @@ import { test } from "./failureDiagnostics";
 import { openProject } from "./mixedFilamentProject";
 import { discardProject } from "./projectDrop";
 import { shownTab } from "./shownTab";
+import { pixel } from "./pixels";
 import { readFileSync } from "node:fs";
 import { strFromU8, unzipSync } from "fflate";
 
@@ -58,6 +59,54 @@ test("assembled project draws parts at assembleTransform and Return restores pla
   await expect(page.getByTestId("plater-toolbar")).toBeVisible();
   await expect(page.getByTestId("viewport").first()).toHaveAttribute("data-assemble-view", "off");
   await expect(page.getByRole("button", { name: "Assembly View", exact: true })).toBeEnabled();
+});
+
+test("Assembly View fits the parts with filament colour and Return restores the Prepare camera", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openProject(page, MULTI);
+  const prepareCamera = await host(page).getAttribute("data-camera");
+  await page.getByRole("button", { name: "Assembly View", exact: true }).click();
+  await expect(host(page)).toHaveAttribute("data-assemble-view", "on");
+  await expect.poll(async () => (await picks(page)).length, { timeout: 20_000 }).toBe(3);
+  const box = (await host(page).locator("canvas").boundingBox())!;
+  const points = await picks(page);
+  for (const point of points) {
+    expect(point.x).toBeGreaterThan(0);
+    expect(point.x).toBeLessThan(box.width);
+    expect(point.y).toBeGreaterThan(0);
+    expect(point.y).toBeLessThan(box.height);
+  }
+  const swatch = page.locator(".filament-swatch").first();
+  const colour = await swatch.evaluate((element) => {
+    const channels = getComputedStyle(element).backgroundColor.match(/\d+/g)!;
+    return channels.slice(0, 3).join(",");
+  });
+  for (const point of points) {
+    await expect
+      .poll(async () => {
+        const drawn = (await pixel(page, [point.x, point.y])).split(",").map(Number);
+        const expected = colour.split(",").map(Number);
+        return drawn.every((channel, index) => Math.abs(channel - expected[index]) <= 25);
+      })
+      .toBe(true);
+  }
+  await page.getByRole("button", { name: "Return", exact: true }).click();
+  await expect(host(page)).toHaveAttribute("data-assemble-view", "off");
+  await expect
+    .poll(async () => {
+      const now = JSON.parse((await host(page).getAttribute("data-camera"))!) as {
+        position: number[];
+        target: number[];
+        zoom: number;
+      };
+      const before = JSON.parse(prepareCamera!) as { position: number[]; target: number[]; zoom: number };
+      return [now.position, now.target, now.zoom]
+        .flat(2)
+        .every(
+          (value, index) => Math.abs(value - [before.position, before.target, before.zoom].flat(2)[index]!) < 1e-6,
+        );
+    })
+    .toBe(true);
 });
 
 test("two-part object enables Assembly View", async ({ page }) => {
