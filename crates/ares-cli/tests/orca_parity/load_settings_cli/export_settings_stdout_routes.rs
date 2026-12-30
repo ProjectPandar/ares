@@ -68,11 +68,13 @@ fn slice_above_plate_count_with_export_stl_matches_native() {
     compare(&root, &args);
 }
 
+/// One input only: with several, the backup thread of the original re-creates `3D/Objects` in the folder that
+/// its main thread deletes a few milliseconds later, and the original can abort there
+/// (`Model.cpp:1147-1158`, `bbs_3mf.cpp:9474-9483`).
 #[test]
 fn slice_above_plate_count_with_export_stls_matches_native() {
     let root = case("slice-export-stls-");
-    let first = stage(&root, "placeholder-digits-rounding/positive.3mf");
-    let second = stage(&root, "inspect-paint-tiny/tiny-cube.stl");
+    let input = stage(&root, "inspect-paint-tiny/tiny-cube.stl");
     let mut args = base_args(&[
         "--export-slicedata",
         "missing-dir/data",
@@ -86,7 +88,7 @@ fn slice_above_plate_count_with_export_stls_matches_native() {
         "--print-sequence",
         "by layer",
     ]);
-    args.extend([rel(&first), rel(&second)]);
+    args.push(rel(&input));
     compare(&root, &args);
 }
 
