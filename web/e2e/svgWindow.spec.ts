@@ -362,6 +362,19 @@ test("svg drop adds an object and opens the window", async ({ page }) => {
   await expect(panel(page)).toContainText("dropped.svg");
 });
 
+test("svg double click on an SVG part opens the window", async ({ page }) => {
+  test.setTimeout(600_000);
+  await openPrism(page);
+  await addSvgObject(page, "star.svg", STAR);
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  const box = await page.locator('[data-testid="viewport"]:visible').boundingBox();
+  if (!box) throw new Error("no viewport");
+  await page.mouse.dblclick(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await expect(panel(page)).toBeVisible();
+  await expect(panel(page)).toContainText("star.svg");
+});
+
 test("svg saves the SVG inside the 3MF, reopens it and slices like OrcaSlicer", async ({ page }) => {
   test.setTimeout(600_000);
   const work = fresh("svg-window", "slice");
