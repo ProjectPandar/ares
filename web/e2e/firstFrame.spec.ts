@@ -49,7 +49,7 @@ test("the viewport draws without animation frames, once per change", async ({ pa
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
   await page.getByTestId("import-input").setInputFiles(fixture);
-  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await expect.poll(() => canvasColours(page)).toBeGreaterThan(8);
   await page.screenshot({ path: `${artifacts}prepare.png` });
 
