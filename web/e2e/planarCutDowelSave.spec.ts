@@ -8,7 +8,8 @@ import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
 import { expectFamilyArchive, expectFamilyScene, lanes, nativeMember, nativeReadback } from "./planarCutDowelArchive";
-import { expectCutArchive, exportedGeometry, nativeCut, type PublicScene } from "./planarCutOracle";
+import { expectCutArchive, exportedGeometry, type PublicScene } from "./planarCutOracle";
+import { planeRequest, runCut } from "./cutProbe";
 import { orcaPlateReference } from "./platerOracle";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
@@ -22,6 +23,27 @@ const dowel: CutDowel = {
   heightTolerance: 0.5,
 };
 const secondDowel: CutDowel = { ...dowel, center: [133.75, 138] };
+const connectorFor = (
+  item: CutDowel,
+  angle = 0,
+  radiusTolerance = item.radiusTolerance,
+  heightTolerance = item.heightTolerance,
+) => ({
+  type: "dowel" as const,
+  style: "prism" as const,
+  shape: "square" as const,
+  position: [item.center[0] - 135.5, item.center[1] - 136, -1] as [number, number, number],
+  radius: item.radius,
+  height: item.depthPerSide,
+  radius_tolerance: radiusTolerance,
+  height_tolerance: heightTolerance,
+  z_angle: angle,
+});
+const requestFor = (items: CutDowel[]) =>
+  planeRequest({
+    plane: { center: [135.5, 136, 5], rotation_degrees: [0, 0, 0] },
+    connectors: items.map((item) => connectorFor(item)),
+  });
 
 type Harness = Record<string, (...args: unknown[]) => Promise<unknown>>;
 const call = <T>(page: Page, method: string, ...args: unknown[]) =>
@@ -64,8 +86,8 @@ test("Save Project reopens a dowel cut family and slices each member like Native
     lanes.some((lane) => orcaPlateReference(lane) === null),
     "Both OrcaSlicer references are required",
   );
-  const { project, receipt } = nativeCut(probe!, fixture, "square-dowel", info);
-  expect(receipt).toMatchObject({ schema: 7, bed_z: 5, object_count: 3, volume_count: 5 });
+  const { project, receipt } = runCut(probe!, fixture, requestFor([dowel]), info);
+  expect(receipt).toMatchObject({ schema: 10, bed_z: 5, object_count: 3, volume_count: 5 });
   expect(receipt.reopened_objects).toHaveLength(3);
   const reopened = receipt.reopened_objects!;
 
@@ -129,7 +151,7 @@ test("Save Project reopens a dowel cut family and slices each member like Native
   }
 });
 
-for (const { title, mode, connectors } of [
+for (const { title, mode: _mode, connectors } of [
   { title: "Planar Cut round trips one square Dowel on a cube", mode: "dowel-one", connectors: [dowel] },
   {
     title: "Planar Cut round trips two square Dowels in input order",
@@ -146,7 +168,7 @@ for (const { title, mode, connectors } of [
     );
 
     const roles = ["upper", "lower", ...connectors.map((_, index) => `pin-${index + 1}`)];
-    const { project, receipt } = nativeCut(probe!, cube, mode, info);
+    const { project, receipt } = runCut(probe!, cube, requestFor(connectors), info);
     expect(receipt).toMatchObject({ bed_z: 5, object_count: roles.length, volume_count: 2 + 3 * connectors.length });
     const reopened = receipt.reopened_objects!;
     expect(reopened).toHaveLength(roles.length);

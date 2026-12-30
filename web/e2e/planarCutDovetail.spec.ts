@@ -14,11 +14,12 @@ import {
   nativeMemberWithEmptyFirstLayer,
   nativeReadback,
 } from "./planarCutDowelArchive";
-import { columnMajor, expectCutScene, nativeCut, type PublicScene } from "./planarCutOracle";
+import { columnMajor, expectCutScene, type PublicScene } from "./planarCutOracle";
+import { grooveRequest, runCut, shiftedCenter } from "./cutProbe";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
 const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-frustum.3mf", import.meta.url));
-const center = [135.5, 136, 5];
+const center: [number, number, number] = [135.5, 136, 5];
 const plane = { center, rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1] };
 const groove = {
   depth: 1,
@@ -76,33 +77,34 @@ function grooveReference(
   const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix");
   test.skip(probe === null, "The Dovetail cut probe is required");
   mkdirSync(info.outputDir, { recursive: true });
-  const request = info.outputPath("groove.json");
-  const initialized = flapAngleDegrees === groove.flapAngleDegrees;
-  const name = "dovetail";
-  writeFileSync(
-    request,
-    JSON.stringify({
-      name,
-      bed_z: center[2],
+  const request = grooveRequest({
+    plane: {
+      center: shiftedCenter(
+        center,
+        [rotation[0], rotation[1], rotation[2]],
+        shift.local_x_shift ?? 0,
+        shift.normal_shift ?? 0,
+      ),
+      rotation_degrees: [rotation[0], rotation[1], rotation[2]],
+    },
+    groove: {
       inverse_zoom: 1 / 16,
-      rotation_degrees: rotation,
-      ...shift,
-      groove: {
-        ...(initialized ? {} : { flaps_angle_degrees: flapAngleDegrees }),
-        depth,
-        width,
-        angle_degrees: grooveAngleDegrees,
-        depth_tolerance: depthTolerance,
-        width_tolerance: widthTolerance,
-      },
-    }),
-  );
-  const reference = nativeCut(probe!, fixture, name, info, request, true, rejection !== undefined);
+      depth,
+      width,
+      flaps_angle_degrees: flapAngleDegrees,
+      angle_degrees: grooveAngleDegrees,
+      depth_tolerance: depthTolerance,
+      width_tolerance: widthTolerance,
+      count: 1,
+      gap: 10,
+    },
+  });
+  const reference = runCut(probe!, fixture, request, info, { rejected: rejection !== undefined });
   const outerHit = rejection !== "miss";
   const innerHit = outerHit && rejection !== "lines";
   expect(reference.receipt).toMatchObject({
     ...(shift.local_x_shift || shift.normal_shift ? {} : { plane_center: center }),
-    rotation_degrees: rotation,
+    rotation_degrees: [rotation[0], rotation[1], rotation[2]],
     ...(rotation[0] === 0 && rotation[1] === 0 ? { plane_normal: [0, 0, 1] } : {}),
     ...(rejection ? {} : { object_count: 2, volume_count: 2 }),
     admission: {
@@ -373,7 +375,7 @@ test("rejects clearance above 30% of the submitted Dovetail width", async ({ pag
 
 test("rejects a local X move whose groove misses the solid", async ({ page }, info) => {
   const { receipt } = grooveReference(info, groove, "miss", identity, { local_x_shift: 100 });
-  const frame = { ...plane, center: receipt.plane_center! };
+  const frame = { ...plane, center: receipt.plane_center! as [number, number, number] };
   await expectRejection(page, info, groove, "groove lines must intersect the selected solid", { frame });
 });
 

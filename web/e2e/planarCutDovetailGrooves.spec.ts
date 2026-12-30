@@ -8,7 +8,8 @@ import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { firstDifferentLine, normalize } from "./orcaGcode";
 import { expectFamilyArchive, lanes as nativeLanes, nativeMember, nativeReadback } from "./planarCutDowelArchive";
-import { columnMajor, expectCutScene, nativeCut, type PublicScene } from "./planarCutOracle";
+import { columnMajor, expectCutScene, type PublicScene } from "./planarCutOracle";
+import { grooveRequest, runCut } from "./cutProbe";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
 const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-frustum.3mf", import.meta.url));
@@ -63,26 +64,21 @@ function grooveReference(info: TestInfo, geometry: Groove, sourceFixture: string
   const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix");
   test.skip(probe === null, "The Dovetail cut probe is required");
   mkdirSync(info.outputDir, { recursive: true });
-  const request = info.outputPath("groove.json");
-  writeFileSync(
-    request,
-    JSON.stringify({
-      name: "dovetail",
-      bed_z: center[2],
+  const request = grooveRequest({
+    plane: { center: [135.5, 136, 5], rotation_degrees: [0, 0, 0] },
+    groove: {
       inverse_zoom: 1 / 16,
-      rotation_degrees: identity,
-      groove: {
-        depth,
-        width,
-        angle_degrees: grooveAngleDegrees,
-        depth_tolerance: depthTolerance,
-        width_tolerance: widthTolerance,
-        ...(count === undefined ? {} : { count }),
-        ...(gap === undefined ? {} : { gap }),
-      },
-    }),
-  );
-  const reference = nativeCut(probe!, sourceFixture, "dovetail", info, request, true, false);
+      depth,
+      width,
+      flaps_angle_degrees: flapAngleDegrees,
+      angle_degrees: grooveAngleDegrees,
+      depth_tolerance: depthTolerance,
+      width_tolerance: widthTolerance,
+      count: count ?? 1,
+      gap: gap ?? 10,
+    },
+  });
+  const reference = runCut(probe!, sourceFixture, request, info);
   expect(reference.receipt).toMatchObject({
     plane_center: center,
     rotation_degrees: identity,
