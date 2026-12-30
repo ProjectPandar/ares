@@ -120,7 +120,7 @@ impl PrintVolume {
         if self.extruders.is_empty() {
             return None;
         }
-        let (min, max, sinking) = placement_bounds(volume, matrix);
+        let (min, max, _) = placement_bounds(volume, matrix);
         let rectangle_bed = matches!(self.shape, BedShape::Rectangle { .. });
         let vertices: Vec<Point3d> = volume
             .mesh()
@@ -128,14 +128,6 @@ impl PrintVolume {
             .iter()
             .map(|vertex| matrix.transform_point(*vertex))
             .collect();
-        let vertices: Vec<Point3d> = if sinking && !rectangle_bed {
-            vertices
-                .into_iter()
-                .filter(|vertex| vertex.z >= -SCENE_EPSILON)
-                .collect()
-        } else {
-            vertices
-        };
         Some(
             self.extruders
                 .iter()
@@ -160,16 +152,11 @@ fn extruder_contains(
     let bed_height_zero = bed_max_z == f64::MAX;
     if rectangle_bed {
         let eps = SCENE_EPSILON;
-        let upper = if bed_height_zero {
-            f64::MAX
-        } else {
-            extruder.height
-        };
         return min[0] >= extruder.min[0] - eps
             && min[1] >= extruder.min[1] - eps
             && max[0] <= extruder.max[0] + eps
             && max[1] <= extruder.max[1] + eps
-            && max[2] <= upper + eps;
+            && max[2] <= extruder.height + eps;
     }
     match &extruder.shape {
         ExtruderShape::Rectangle { min, max } => {

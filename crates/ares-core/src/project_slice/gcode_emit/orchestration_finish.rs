@@ -208,9 +208,13 @@ pub(super) fn finish_to_sink<'a>(
             traversal,
         ));
     }
-    let prime_tower_outside = match state.wipe_tower.as_ref() {
-        Some(tower) => tower.outside_printable(traversal)?,
-        None => false,
+    let prime_tower_outside = if context.gui_toolpath_outside_ok {
+        match state.wipe_tower.as_ref() {
+            Some(tower) => tower.outside_printable(traversal)?,
+            None => false,
+        }
+    } else {
+        false
     };
     let step = SlicingPipelineStep::GCodePostProcess;
     if let Some(capture) = context.export_capture.as_deref_mut() {

@@ -157,11 +157,7 @@ impl Walk<'_> {
         {
             state = ObjectState::Limited;
         }
-        if matches!(state, ObjectState::Inside | ObjectState::Limited)
-            && !self.groups.is_empty()
-            && self.exclusion_limited(key)
-            && state == ObjectState::Inside
-        {
+        if state == ObjectState::Inside && !self.groups.is_empty() && self.exclusion_limited(key) {
             state = if self.extruder_count > 1 {
                 ObjectState::Limited
             } else {
