@@ -102,10 +102,10 @@ export function StepMeshDialog({ file, onClose }: { file: { name: string; bytes:
           ? preview.message
           : null;
 
-  const canSubmit = linear !== null && angle !== null && preview?.status !== "error";
+  const canSubmit = linear !== null && angle !== null && previewResult !== null && preview?.status !== "error";
 
   const confirm = () => {
-    if (linear === null || angle === null || preview?.status === "error") return;
+    if (linear === null || angle === null || previewResult === null || preview?.status === "error") return;
     const options = { linearDeflection: linear, angleDeflection: angle, splitCompound };
     if (saveDefault) saveStepImportDefaults(options);
     dialog.current!.close();
@@ -246,11 +246,13 @@ export function StepMeshDialog({ file, onClose }: { file: { name: string; bytes:
           <div className="step-facet-row">
             <span>Number of triangular facets:</span>
             <strong data-testid="step-facet-count">
-              {preview === null
-                ? "Calculating, please wait..."
-                : preview.status === "ready"
-                  ? String(preview.count)
-                  : "—"}
+              {previewResult === null
+                ? "Loading STEP reader…"
+                : preview === null
+                  ? "Calculating, please wait..."
+                  : preview.status === "ready"
+                    ? String(preview.count)
+                    : "—"}
             </strong>
           </div>
 

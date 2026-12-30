@@ -32,7 +32,7 @@ export class WorkerClient {
   #nextId = 0;
   #crash: string | undefined;
 
-  constructor({ worker, wasmUrl, jsRunnerUrl, onCrash }: AresSlicerOptions) {
+  constructor({ worker, wasmUrl, stepWasmUrl, jsRunnerUrl, onCrash }: AresSlicerOptions) {
     this.#worker = worker;
     this.#onCrash = onCrash;
     worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
@@ -59,6 +59,7 @@ export class WorkerClient {
     this.#ready = this.send({
       kind: "init",
       wasmUrl: String(wasmUrl),
+      stepWasmUrl: stepWasmUrl === undefined ? undefined : String(stepWasmUrl),
       jsRunnerUrl: jsRunnerUrl === undefined ? undefined : String(jsRunnerUrl),
     }).then(() => undefined);
   }

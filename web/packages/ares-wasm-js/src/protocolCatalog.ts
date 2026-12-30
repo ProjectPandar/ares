@@ -4,7 +4,7 @@ import type { CatalogAmsRequest, FilamentSlotState } from "./amsSync.js";
 import type { LayerRangeWorkerRequest } from "./layerRangesProtocol.js";
 
 export type WorkerRequestHead =
-  | { id: number; kind: "init"; wasmUrl: string; jsRunnerUrl?: string }
+  | { id: number; kind: "init"; wasmUrl: string; stepWasmUrl?: string; jsRunnerUrl?: string }
   | { id: number; kind: "printConfigDef" }
   | {
       id: number;

@@ -6,13 +6,11 @@ import init, {
   type PlaterSession,
   type PresetCatalog,
   allPlatesStats,
-  cadTriangleCount,
   decodeConfigValuesJson,
   encodeConfigValuesJson,
   exportPlateSlicedFile,
   filamentTypeDisplay,
   guideModels,
-  loadScene,
   optionScopes,
   orcaSlicerVersion,
   parseLayerRangeBound,
@@ -48,6 +46,7 @@ import { handlePlaterSource } from "./workerPlaterSource.js";
 import { handlePlaterExport } from "./workerPlaterExport.js";
 import { handleLayerHeight } from "./workerLayerHeight.js";
 import { handlePlaterState } from "./workerPlaterState.js";
+import { handleStepRequest, setStepWasmUrl } from "./workerStep.js";
 import { sceneResult } from "./workerScene.js";
 import { handlePlaterSimplify } from "./workerSimplify.js";
 import { handleSpiralVase } from "./workerSpiralVase.js";
@@ -81,6 +80,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "init":
       await init({ module_or_path: request.wasmUrl });
       jsRunnerUrl = request.jsRunnerUrl;
+      setStepWasmUrl(request.stepWasmUrl);
       return [undefined, []];
     case "printConfigDef": {
       const definition: PrintConfigDef = JSON.parse(new TextDecoder().decode(printConfigDef()));
@@ -103,9 +103,10 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "platerLayerRangePlan":
       return [handleLayerRangePlan(request, sessions), []];
     case "cadTriangleCount":
-      return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
     case "loadScene":
-      return sceneResult(loadScene(request.input, request.filename ?? "model"));
+    case "platerCreateFromStep":
+    case "platerCreateFromStepWithProfiles":
+      return handleStepRequest(request, sessions, catalogs);
     case "modelFileRead":
     case "modelFileFinish":
     case "modelFileFinishWithProfiles":
@@ -220,8 +221,6 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "platerCreateFromModelFilesWithProfiles":
     case "platerCreateFromStlFiles":
     case "platerCreateFromStlFilesWithProfiles":
-    case "platerCreateFromStep":
-    case "platerCreateFromStepWithProfiles":
     case "platerProfileSettings":
       return [handlePlaterSource(request, sessions, catalogs), []];
     case "platerScene":
