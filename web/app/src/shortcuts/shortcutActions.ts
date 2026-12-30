@@ -349,8 +349,11 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
   ViewRear: view("rear"),
   ViewLeft: view("left"),
   ViewRight: view("right"),
-  ShowLabels: action({ available: () => true, run: () => toggleViewMenu("labels") }),
-  ShowWireframe: action({ available: () => true, run: () => toggleViewMenu("wireframe") }),
+  ShowLabels: action({ available: () => host().isPrepare?.() === true, run: () => toggleViewMenu("labels") }),
+  ShowWireframe: action({
+    available: () => host().isPrepareOrAssembly?.() === true,
+    run: () => toggleViewMenu("wireframe"),
+  }),
   GizmoMove: gizmo("GizmoMove"),
   GizmoRotate: gizmo("GizmoRotate"),
   GizmoScale: gizmo("GizmoScale"),

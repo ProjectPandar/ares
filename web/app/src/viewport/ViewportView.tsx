@@ -189,6 +189,8 @@ export function ViewportView({
       );
     };
     return registerShortcutHost({
+      isPrepare: () => editable,
+      isPrepareOrAssembly: () => editable,
       zoomBy: (delta) => instance.zoomBy(delta),
       cameraAxes: () => instance.cameraAxes(),
       viewPlate: () => {
@@ -206,7 +208,7 @@ export function ViewportView({
       canGizmo,
       currentGizmo: () => gizmoRef.current,
     });
-  }, [viewport, shown]);
+  }, [viewport, shown, editable]);
 
   // `theme` switches the CSS variables that themeColors() reads.
   // oxlint-disable-next-line react/exhaustive-effect-dependencies
