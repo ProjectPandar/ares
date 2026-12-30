@@ -111,6 +111,7 @@ export class Viewport {
   #preview = false;
   readonly #platePicks = new PlatePickProbe();
   #layerEditing = false;
+  #bedView?: { lookingDown: boolean; colors: ViewportColors };
   constructor(
     readonly container: HTMLElement,
     colors: ViewportColors,
@@ -765,8 +766,11 @@ export class Viewport {
     this.#layerRangeHints.updateCamera(this.#camera);
     this.#camera.updateMatrixWorld();
     this.#centerOfMass.update(this.#camera);
-    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.#camera.quaternion);
-    setBedView(this.#bed, this.#plateMaterials, forward.z < 0);
+    const lookingDown = new THREE.Vector3(0, 0, -1).applyQuaternion(this.#camera.quaternion).z < 0;
+    if (lookingDown !== this.#bedView?.lookingDown || this.#plateMaterials.colors !== this.#bedView?.colors) {
+      setBedView(this.#bed, this.#plateMaterials, lookingDown);
+      this.#bedView = { lookingDown, colors: this.#plateMaterials.colors };
+    }
     this.#renderer.render(this.#scene, this.#camera);
     this.#camera.updateMatrixWorld();
     this.#platePicks.update(this.container, this.#camera, this.#bedShape, this.#plateOrigins);
@@ -781,6 +785,15 @@ export class Viewport {
         distance: this.#camera.position.distanceTo(this.#controls.target) / this.#camera.zoom,
       });
     else delete this.container.dataset.camera;
+    if (viewerProbesEnabled()) {
+      const m = this.#plateMaterials;
+      this.container.dataset.materialVersions = [
+        m.gridMinor.version,
+        m.gridMajor.version,
+        m.outline.version,
+        m.current.version,
+      ].join(",");
+    }
     const turn = camera.cameraTurn(this.#camera);
     if (turn.some((value, index) => value !== this.#turn?.[index])) {
       this.#turn = turn;

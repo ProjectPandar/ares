@@ -256,7 +256,28 @@ test("Bottom view hides the plate face and shows the cube through the grid", asy
   };
   const centre = await pixel(page, await at([140, 110, 0]));
   const beside = await pixel(page, await at([148, 107, 0]));
+  const inside = await pixel(page, await at([137, 107, 0]));
   expect(centre).not.toBe(rgb(colors.bed));
   expect(centre).not.toBe(rgb(colors.bg));
   expect(beside).toBe(rgb(colors.bg));
+  expect(inside).not.toBe(rgb(colors.bg));
+});
+
+test("Orbit above the bed keeps the material versions", async ({ page }) => {
+  await openApp(page);
+  await importAppFixture(page, "section-pixels.3mf", new Uint8Array(sectionFixture()));
+  await poll(async () => (await uiProbe(page)).objects.length).toBe(5);
+  await fitObjects(page);
+  const versions = () => viewport(page).getAttribute("data-material-versions");
+  const before = await versions();
+  const box = (await viewport(page).locator("canvas").boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  for (let i = 0; i < 10; i++) {
+    await page.mouse.move(box.x + box.width / 2 + (i + 1) * 3, box.y + box.height / 2);
+    await poll(async () => viewport(page).getAttribute("data-drawing")).toBe(null);
+  }
+  await page.mouse.up();
+  await poll(async () => viewport(page).getAttribute("data-drawing")).toBe(null);
+  expect(await versions()).toBe(before);
 });

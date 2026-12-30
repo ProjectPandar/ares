@@ -53,10 +53,10 @@ export interface PlateMaterials {
 export function plateMaterials(colors: ViewportColors): PlateMaterials {
   return {
     bed: new THREE.MeshBasicMaterial({ color: colors.bed, side: THREE.DoubleSide, depthWrite: false }),
-    gridMinor: new THREE.LineBasicMaterial({ color: colors.gridMinor }),
-    gridMajor: new THREE.LineBasicMaterial({ color: colors.gridMajor }),
-    outline: new THREE.LineBasicMaterial({ color: colors.outline }),
-    current: new THREE.LineBasicMaterial({ color: colors.current }),
+    gridMinor: new THREE.LineBasicMaterial({ color: colors.gridMinor, depthTest: false }),
+    gridMajor: new THREE.LineBasicMaterial({ color: colors.gridMajor, depthTest: false }),
+    outline: new THREE.LineBasicMaterial({ color: colors.outline, depthTest: false }),
+    current: new THREE.LineBasicMaterial({ color: colors.current, depthTest: false }),
     axes: AXIS_COLORS.map((color) => new THREE.MeshBasicMaterial({ color })),
     colors,
   };
@@ -69,9 +69,13 @@ export function setBedView(group: THREE.Group, materials: PlateMaterials, lookin
   const colors = materials.colors;
   const line = (material: THREE.LineBasicMaterial, top: number) => {
     material.color.setHex(lookingDown ? top : BOTTOM_LINE);
-    material.transparent = !lookingDown;
+    material.transparent = false;
+    material.depthTest = false;
+    material.depthWrite = true;
     material.opacity = lookingDown ? 1 : 0.4;
-    material.needsUpdate = true;
+    material.blending = lookingDown ? THREE.NormalBlending : THREE.CustomBlending;
+    material.blendSrc = THREE.SrcAlphaFactor;
+    material.blendDst = THREE.OneMinusSrcAlphaFactor;
   };
   line(materials.gridMinor, colors.gridMinor);
   line(materials.gridMajor, colors.gridMajor);
@@ -143,6 +147,7 @@ function buildBed(
   surface.position.z = -0.05;
   surface.userData.plateIndex = plateIndex;
   surface.userData.bedSurface = true;
+  surface.renderOrder = -2;
   group.add(surface);
 
   const xs = polygon.map(([x]) => x);
@@ -151,22 +156,27 @@ function buildBed(
   const minor: number[] = [];
   const major: number[] = [];
   for (let x = Math.ceil(minX / 10) * 10; x <= maxX; x += 10) {
-    (x % 50 === 0 ? major : minor).push(x, minY, 0, x, maxY, 0);
+    (x % 50 === 0 ? major : minor).push(x, minY, -0.01, x, maxY, -0.01);
   }
   for (let y = Math.ceil(minY / 10) * 10; y <= maxY; y += 10) {
-    (y % 50 === 0 ? major : minor).push(minX, y, 0, maxX, y, 0);
+    (y % 50 === 0 ? major : minor).push(minX, y, -0.01, maxX, y, -0.01);
   }
   const lines = (points: number[], material: THREE.LineBasicMaterial) => {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
     return new THREE.LineSegments(geometry, material);
   };
-  group.add(lines(minor, materials.gridMinor), lines(major, materials.gridMajor));
+  const minorLines = lines(minor, materials.gridMinor);
+  const majorLines = lines(major, materials.gridMajor);
+  minorLines.renderOrder = -100;
+  majorLines.renderOrder = -100;
+  group.add(minorLines, majorLines);
 
   const outline = new THREE.LineLoop(
-    new THREE.BufferGeometry().setFromPoints(polygon.map(([x, y]) => new THREE.Vector3(x, y, 0.01))),
+    new THREE.BufferGeometry().setFromPoints(polygon.map(([x, y]) => new THREE.Vector3(x, y, -0.01))),
     outlineMaterial,
   );
+  outline.renderOrder = -100;
   group.add(outline);
   return group;
 }
