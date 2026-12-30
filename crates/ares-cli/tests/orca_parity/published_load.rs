@@ -120,7 +120,7 @@ fn published_variant_columns_and_layout_match_source() {
         "filament_map": ["1", "1"],
         "filament_volume_map": ["0", "0"],
         "extruder_type": ["Direct Drive"],
-        "nozzle_volume_type": ["1"],
+        "nozzle_volume_type": ["High Flow"],
         "filament_retraction_length": ["0.9", "1.0", "1.2"]
     });
     let request = json!({
@@ -168,7 +168,7 @@ fn published_variant_columns_and_layout_match_source() {
         "printer_extruder_id": ["1", "2"],
         "printer_extruder_variant": ["Direct Drive Standard", "Direct Drive High Flow"]
     });
-    let project = json!({"nozzle_volume_type": ["0", "1"]});
+    let project = json!({"nozzle_volume_type": ["Standard", "High Flow"]});
     let request = json!({
         "mode": "layout",
         "author": author,
@@ -206,7 +206,7 @@ fn published_filter_and_masking_match_source() {
         "filament_colour_type": ["1", "1"],
         "filament_settings_id": ["My Filament", "My Filament"],
         "extruder_type": ["Direct Drive", "Direct Drive"],
-        "nozzle_volume_type": ["0", "0"],
+        "nozzle_volume_type": ["Standard", "Standard"],
         "filament_map": ["1", "1"],
         "filament_volume_map": ["0", "0"],
         "print_settings_id": "",

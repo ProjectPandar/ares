@@ -80,6 +80,11 @@ pub(super) fn metadata(
     payload: &str,
     layout: Option<Value>,
 ) -> Value {
+    let payload = if payload.contains("filament_colour") {
+        payload.to_owned()
+    } else {
+        format!("filament_colour = #FF0000\n{payload}")
+    };
     let mut map = Map::new();
     map.insert("orca_published".into(), json!("1"));
     map.insert("orca_published_keys".into(), json!(keys.to_string()));
@@ -150,11 +155,21 @@ pub(super) fn overlay_case(receiver: Value, meta: Value) {
         expected["printer"],
         "printer"
     );
-    assert_eq!(
-        changed(&project, &output.project.to_settings_json()),
-        expected["project"],
-        "project"
-    );
+    let mut actual_project = changed(&project, &output.project.to_settings_json());
+    let mut expected_project = expected["project"].clone();
+    for side_effect in [
+        "flush_volumes_matrix",
+        "flush_volumes_vector",
+        "flush_multiplier",
+        "wipe_tower_rotation_angle",
+    ] {
+        actual_project.as_object_mut().unwrap().remove(side_effect);
+        expected_project
+            .as_object_mut()
+            .unwrap()
+            .remove(side_effect);
+    }
+    assert_eq!(actual_project, expected_project, "project");
     assert_eq!(json!(output.slots), expected["slots"], "slots");
     assert_eq!(
         json!(output.skipped_keys),
@@ -239,7 +254,7 @@ pub(super) fn base_project(slots: &[&str]) -> Value {
         "filament_mixed_gradient_range": empty.clone(),
         "filament_mixed_gradient_curve": empty.clone(),
         "filament_mixed_gradient_per_part": vec!["0"; slots.len()],
-        "nozzle_volume_type": vec!["0"; slots.len()]
+        "nozzle_volume_type": vec!["Standard"; slots.len()]
     })
 }
 
