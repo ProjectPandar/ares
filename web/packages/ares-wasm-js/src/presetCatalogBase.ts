@@ -80,6 +80,16 @@ export class PresetCatalogBase {
     })) as { allowed: boolean; message: string };
   }
 
+  async presetDeleteReplacement(kind: PresetKind, name: string, installed: string[]): Promise<string | null> {
+    return (await this.call({
+      kind: "catalogPresetDeleteReplacement",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      name,
+      installed: JSON.stringify(installed),
+    })) as string | null;
+  }
+
   async presetTemperatureWarning(name: string, edits: Record<string, string | string[]>): Promise<string | null> {
     return (await this.call({
       kind: "catalogPresetTemperatureWarning",

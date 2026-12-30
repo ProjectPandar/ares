@@ -1,11 +1,12 @@
 import type { PresetSaveOptions } from "@ares-slicer/wasm";
-import { importedNames, deleteSavedPreset, publishPreset } from "./presetCatalog";
+import { deleteSavedPreset, presetCatalog, publishPreset } from "./presetCatalog";
+import { mayReplaceProcess } from "./processDraft";
 import { overrideTokens } from "./presetSlice";
-import { saveSelection } from "./presetPersistence";
-import { selectPrinter } from "./presets";
+import { saveSelection, selectPrinterAfterDelete, updateCompatible } from "./presets";
+import { updatePrinterPanel } from "./printer";
 import { useApp } from "./store";
 
-/** Saves the printer draft as a user preset and selects the saved preset, remembering the selection. */
+/** Saves the printer draft as a user preset; the selection name changes, nothing else (`Tab::save_preset`). */
 export async function savePrinterAs(source: string, name: string, options: PresetSaveOptions = {}) {
   const { printerDraft } = useApp.getState();
   const current = () => {
@@ -26,27 +27,23 @@ export async function savePrinterAs(source: string, name: string, options: Prese
   const selection = useApp.getState().presetSelection;
   if (!selection) return;
   const next = { ...selection, printer: name };
+  useApp.setState({ presetSelection: next, printerDraft: {} });
   saveSelection(next);
-  await selectPrinter(name);
-  if (useApp.getState().presetSelection?.printer === name) useApp.setState({ printerDraft: {} });
+  await updatePrinterPanel();
+  await updateCompatible(undefined, () => true, "never");
 }
 
-/** Deletes a user printer preset and selects the next visible printer, else the one before it. */
+/** Deletes a user printer preset and selects the core's replacement, asking before deleting. */
 export async function deletePrinterPreset(name: string) {
   const state = useApp.getState();
   if (state.presetSelection?.printer !== name) {
     await deleteSavedPreset("machine", name);
     return;
   }
-  const names = [
-    ...new Set([
-      ...importedNames(state.presetImports, "machine"),
-      ...state.systemPrinters.map((printer) => printer.name),
-    ]),
-  ];
-  const index = names.indexOf(name);
-  const replacement = index >= 0 ? (names[index + 1] ?? names[index - 1]) : undefined;
+  const catalog = await presetCatalog();
+  const replacement = await catalog.presetDeleteReplacement("machine", name, [...state.installedFilaments]);
+  if (!(await mayReplaceProcess(undefined))) return;
   await deleteSavedPreset("machine", name);
-  await selectPrinter(replacement ?? null, undefined, true);
+  await selectPrinterAfterDelete(replacement);
   if (useApp.getState().presetSelection?.printer === name) useApp.setState({ printerDraft: {} });
 }

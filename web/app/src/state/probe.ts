@@ -10,7 +10,11 @@ export function installStateProbe() {
     window as unknown as {
       aresStateProbe?: {
         setPrinterOverride: typeof setPrinterOverride;
-        savePrinterAs: typeof savePrinterAs;
+        savePrinterAs: (
+          source: string,
+          name: string,
+          options?: import("@ares-slicer/wasm").PresetSaveOptions,
+        ) => Promise<void>;
         deletePrinterPreset: typeof deletePrinterPreset;
         printerDraft: () => Record<string, unknown>;
         presetEdits: typeof presetEdits;
@@ -18,7 +22,8 @@ export function installStateProbe() {
     }
   ).aresStateProbe = {
     setPrinterOverride,
-    savePrinterAs,
+    savePrinterAs: (source: string, name: string, options?: import("@ares-slicer/wasm").PresetSaveOptions) =>
+      savePrinterAs(source, name, options),
     deletePrinterPreset,
     printerDraft: () => useApp.getState().printerDraft,
     presetEdits,

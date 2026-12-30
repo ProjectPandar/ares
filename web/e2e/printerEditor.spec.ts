@@ -9,16 +9,17 @@ const artifacts = `${root}target/web-e2e/printer-editor/`;
 
 interface StateProbe {
   setPrinterOverride(key: string, value: unknown, original: unknown): void;
-  savePrinterAs(source: string, name: string): Promise<void>;
+  savePrinterAs(source: string, name: string, options?: { detach?: boolean }): Promise<void>;
   deletePrinterPreset(name: string): Promise<void>;
   printerDraft(): Record<string, unknown>;
   presetEdits(): Promise<unknown>;
 }
 
-const savePrinterAs = (page: Page, source: string, name: string) =>
+const savePrinterAs = (page: Page, source: string, name: string, options?: { detach?: boolean }) =>
   page.evaluate(
-    ([from, to]) => (window as unknown as { aresStateProbe: StateProbe }).aresStateProbe.savePrinterAs(from!, to!),
-    [source, name] as const,
+    ([from, to, opts]) =>
+      (window as unknown as { aresStateProbe: StateProbe }).aresStateProbe.savePrinterAs(from!, to!, opts),
+    [source, name, options] as const,
   );
 const deletePrinterPreset = (page: Page, name: string) =>
   page.evaluate(
@@ -77,5 +78,84 @@ test("printer draft reaches G-code and different_settings; switching, Save As an
   await page.getByRole("option", { name: "Printer B", exact: true }).click();
   await expect(printer).toHaveAttribute("title", "Printer B", { timeout: 60_000 });
   await deletePrinterPreset(page, "Printer B");
-  await expect(printer).toHaveAttribute("title", "Printer C", { timeout: 60_000 });
+  await expect(printer).toHaveAttribute("title", "Bambu Lab P1S 0.4 nozzle", { timeout: 60_000 });
+
+  await savePrinterAs(page, "Bambu Lab P1S 0.4 nozzle", "Z Detached A", { detach: true });
+  await expect(printer).toHaveAttribute("title", "Z Detached A", { timeout: 60_000 });
+  await savePrinterAs(page, "Z Detached A", "Z Detached B", { detach: true });
+  await expect(printer).toHaveAttribute("title", "Z Detached B", { timeout: 60_000 });
+  await savePrinterAs(page, "Z Detached B", "Z Detached C", { detach: true });
+  await expect(printer).toHaveAttribute("title", "Z Detached C", { timeout: 60_000 });
+  await printer.click();
+  await page.getByRole("option", { name: "Z Detached B", exact: true }).click();
+  await expect(printer).toHaveAttribute("title", "Z Detached B", { timeout: 60_000 });
+  await deletePrinterPreset(page, "Z Detached B");
+  await expect(printer).toHaveAttribute("title", "Z Detached C", { timeout: 60_000 });
+  await deletePrinterPreset(page, "Z Detached C");
+  await expect(printer).toHaveAttribute("title", "Z Detached A", { timeout: 60_000 });
+});
+
+const h2cFixture = `${root}tests/parity/h2c-auto-flush-hybrid/control.3mf`;
+const select = (page: Page, name: string) => page.getByRole("combobox", { name, exact: true });
+const card = (page: Page, title: string) => page.getByRole("group", { name: title, exact: true });
+const nozzleFilaments = (page: Page, nozzle: string) =>
+  card(page, nozzle)
+    .getByRole("button")
+    .evaluateAll((buttons) => buttons.map((button) => button.textContent!.trim()));
+
+test("H2C Save As keeps flow types, manual map, nozzle counts and selection; Delete returns to base", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  mkdirSync(artifacts, { recursive: true });
+  const work = `${artifacts}h2d/`;
+  mkdirSync(work, { recursive: true });
+  await openProject(page, h2cFixture);
+  const printer = page.getByRole("button", { name: "Printer preset", exact: true });
+  await printer.click();
+  await page.getByRole("option", { name: "Bambu Lab H2C", exact: true }).click();
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await expect(printer).toHaveAttribute("title", "Bambu Lab H2C 0.4 nozzle", { timeout: 60_000 });
+  await select(page, "Right Nozzle flow").selectOption("High Flow");
+  const grouping = page.getByRole("radiogroup", { name: "Filament grouping" });
+  await grouping.getByRole("radio", { name: /Custom Mode/ }).check();
+  await page.getByRole("button", { name: "Move filament 1 to the right nozzle" }).click();
+  await card(page, "Right Nozzle").getByRole("button", { name: "Edit nozzle count", exact: true }).click();
+  const countDialog = page.getByRole("dialog", { name: "Set nozzle count", exact: true });
+  await expect(countDialog).toBeVisible();
+  await countDialog.getByRole("combobox").first().selectOption("3");
+  await countDialog.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(countDialog).toHaveCount(0);
+  const rightLegend = (await card(page, "Right Nozzle").locator("legend").textContent())!;
+  const rightFilaments = await nozzleFilaments(page, "Right Nozzle");
+  const leftFilaments = await nozzleFilaments(page, "Left Nozzle");
+  const processTitle = await page.getByRole("button", { name: "Process preset", exact: true }).getAttribute("title");
+  const filamentTitles = await page
+    .getByRole("button", { name: /^Filament \d+ preset$/ })
+    .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("title")));
+
+  await savePrinterAs(page, "Bambu Lab H2C 0.4 nozzle", "H2C Copy");
+  await expect(printer).toHaveAttribute("title", "H2C Copy", { timeout: 60_000 });
+  await expect(select(page, "Left Nozzle flow")).toHaveValue("Standard");
+  await expect(select(page, "Right Nozzle flow")).toHaveValue("High Flow");
+  await expect(grouping.getByRole("radio", { name: /Custom Mode/ })).toBeChecked();
+  expect(await nozzleFilaments(page, "Left Nozzle")).toEqual(leftFilaments);
+  expect(await nozzleFilaments(page, "Right Nozzle")).toEqual(rightFilaments);
+  expect(rightFilaments.length).toBeGreaterThan(0);
+  await expect(card(page, "Right Nozzle").locator("legend")).toHaveText(rightLegend);
+  await expect(page.getByRole("button", { name: "Process preset", exact: true })).toHaveAttribute(
+    "title",
+    processTitle!,
+  );
+  expect(
+    await page
+      .getByRole("button", { name: /^Filament \d+ preset$/ })
+      .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("title"))),
+  ).toEqual(filamentTitles);
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("ares.config")!));
+  expect(stored.nozzleVolumeTypes["Bambu Lab H2C 0.4 nozzle"]).toEqual(["Standard", "High Flow"]);
+  expect(stored.nozzleVolumeTypes["H2C Copy"]).toBeUndefined();
+
+  await deletePrinterPreset(page, "H2C Copy");
+  await expect(printer).toHaveAttribute("title", "Bambu Lab H2C 0.4 nozzle", { timeout: 60_000 });
 });

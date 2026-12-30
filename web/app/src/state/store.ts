@@ -105,6 +105,8 @@ export type ModelFile =
 
 export interface PresetSelection {
   printer: string;
+  /** `get_preset_base` of the selected printer, the AppConfig key of its flow types. */
+  printerBase?: string;
   process?: string;
   /** Filament preset by slot; unset slots keep the project's. */
   filaments: string[];
