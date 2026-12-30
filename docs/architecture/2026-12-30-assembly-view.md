@@ -29,16 +29,15 @@ This is a table-only survey: no code changes. Line numbers are from that tree.
 
 | Writer | Original source | Ares today | Comparison |
 | --- | --- | --- | --- |
-| Load-time initialization | `Plater.cpp:10417-10424` copies `get_transformation()` into assemble when not initialized | `plater/geometry.rs:264-289` `initialize_assemble` does the same copy | Equal by source/test inspection (existing load path) |
-| Scale instance | `Selection.cpp:1675-1679` sets assemble scaling factor from the scaled instance | `plater/selection/scale.rs` called `set_instance_transform` but did not update the assemble scaling factor | **Different** (repaired in B: scale now updates assemble scaling factor, offset preserved) |
+| Load-time initialization | `Plater.cpp:10417-10424` copies `get_transformation()` into assemble when not initialized; `AUTOPLACEMENT_ON_LOAD` is defined (`10337`) so this is BEFORE placement (`10460-10474`) | `plater/geometry.rs:264-289` `initialize_assemble` then `place_new_instances` | EQUAL |
+| Scale instance | `Selection.cpp:1675-1679` sets assemble scaling factor from the scaled instance | W25 owns the rule now in the single transform entry (`03223bd767` on w25/todo731-center-of-mass-web-1230); our temporary scale change and test were removed | EQUAL (W25 owner, `03223bd767`) |
 | Copy/paste | `Selection.cpp:3343-3356` sets displacement and assemble transformation to the new transformation; copied offset kept | `project/domain/clipboard_object.rs:82-95` `place_clipboard_object` sets new transform and preserves assemble offset | Equal by source inspection |
 | Split to objects | `Model.cpp:2338-2351` sets new volume offset as `offset_to_assembly` and adjusts assemble matrix | `project/domain/split/instances.rs:29-39` sets assemble matrix and `volume_offset` | Equal by source inspection |
 | Merge to one object | `GUI_ObjectList.cpp:3368-3390` sets new assembly instance transform and default offset | `project/domain/assemble.rs:204-220` sets `transform` and `offset [0;3]` | Equal by source inspection |
 | Add part (builtin) | `GUI_ObjectList.cpp:2727` + `apply_object_instance_transfrom_to_all_volumes` `:7357-7371` | `project/domain/primitive_object.rs:176-211` applies instance transform to volumes and updates assemble matrix, preserves offset | Equal by source inspection |
-| New mesh | `GUI_ObjectList.cpp:2834` sets assemble transformation to the new object's transform after placement | `project/domain/model_file.rs:277-310` clones existing assemble (none for fresh mesh); `plater/geometry.rs:194` initializes assemble before `place_new_instances` | **Potential difference** for fresh mesh added after load: assemble initialized before final placement; needs original-window saved file comparison before changing |
-| Add loaded part | `GUI_ObjectList.cpp:2404-2532` adds a volume to existing object; `apply...` at `:2727` is the builtin path | `project/domain/model_file.rs:326-366` adds volume/transform but does not rewrite instance assemble/volume transform | **Potential difference** (loaded-part path does not apply the instance transform/assemble rewrite); verify against original window |
+| New mesh | `GUI_ObjectList.cpp:2834` is `load_mesh_object` ("Add Primitive" as own object) and sets assemble transformation after placement | `project/domain/primitive_object.rs` calls `set_instance_assemble` after placement | EQUAL |
+| Add loaded part | `load_subobject` (`GUI_ObjectList.cpp:2269-2330`) -> `load_modifier` (`:2404-2532`) never calls `apply_object_instance_transfrom_to_all_volumes`; only `load_generic_subobject` (`:2727`) does | `project/domain/model_file.rs:326-366` adds volume/transform without the assemble rewrite | EQUAL |
 
-Real-window run: the 2.5.5 window loaded the fixture (display :215, `w39-755-load`) but showed the customized-preset confirmation dialog before any writer action; the remaining writer window saves and the exact transform/offset comparison are still to be captured (the table marks the two unverified rows).
 
 ## Proposed slices (at most four)
 

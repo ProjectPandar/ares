@@ -259,8 +259,6 @@ mod plater_split_flat;
 #[path = "nlohmann_json_stream.rs"]
 mod nlohmann_json_stream;
 
-#[path = "assembly_view_writers.rs"]
-mod assembly_view_writers;
 #[path = "live_validation.rs"]
 mod live_validation;
 #[path = "placement_validation.rs"]

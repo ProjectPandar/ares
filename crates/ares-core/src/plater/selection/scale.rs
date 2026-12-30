@@ -82,17 +82,7 @@ pub(crate) fn scale_selection(
                     .and_then(|o| o.instances().get(instance))
                     .ok_or_else(|| SliceError::InvalidInput("missing scale instance".into()))?
                     .transform();
-                let new_transform = trafo.then(old);
-                project.set_instance_transform(object, instance, new_transform);
-                let scaling = crate::plater::transformation::scaling_factor(new_transform);
-                let placed = &mut project.objects[object].instances[instance];
-                let (assemble, offset) = placed
-                    .assemble()
-                    .unwrap_or((Transform3d::IDENTITY, [0.0; 3]));
-                placed.set_assemble((
-                    crate::plater::transformation::with_scaling_factor(assemble, scaling),
-                    offset,
-                ));
+                project.set_instance_transform(object, instance, trafo.then(old));
                 old_transforms.push(((object, instance), old));
             }
             synchronize_unselected_instances(project, &old_transforms, SyncRotationType::General);
