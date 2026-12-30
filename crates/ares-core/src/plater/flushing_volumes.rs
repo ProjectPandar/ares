@@ -124,8 +124,13 @@ impl PlaterSession {
         nozzle: usize,
         volume_types: &[crate::NozzleVolumeType],
     ) {
-        if let Some(matrix) = self.project.recalculate_nozzle_flush(nozzle, volume_types) {
-            self.slot_changes.push(SlotEdit::NozzleFlush(matrix));
+        if let Some((matrix, volume_types)) =
+            self.project.recalculate_nozzle_flush(nozzle, volume_types)
+        {
+            self.slot_changes.push(SlotEdit::NozzleFlush {
+                matrix,
+                volume_types,
+            });
         }
     }
 

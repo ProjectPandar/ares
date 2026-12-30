@@ -131,7 +131,7 @@ impl Project {
         &mut self,
         nozzle: usize,
         volume_types: &[crate::NozzleVolumeType],
-    ) -> Option<Vec<f64>> {
+    ) -> Option<(Vec<f64>, Vec<crate::NozzleVolumeType>)> {
         let nozzles = self.settings.project.print.nozzle_diameter.0.len();
         if nozzle >= nozzles {
             return None;
@@ -145,8 +145,8 @@ impl Project {
             crate::NozzleVolumeType::Standard,
             nozzles,
         );
-        self.settings.project.gcode.nozzle_volume_type = crate::NozzleVolumeTypes(types);
-        let raw = self.documents.project_settings_raw.clone();
+        self.settings.project.gcode.nozzle_volume_type = crate::NozzleVolumeTypes(types.clone());
+        let mut raw = self.documents.project_settings_raw.clone();
         let mixed: Vec<bool> = self
             .filament_slots()
             .iter()
@@ -154,14 +154,18 @@ impl Project {
             .collect();
         crate::options::flush_matrix::initialize_nozzle(&mut self.settings, &raw, nozzle, &mixed);
         let matrix = self.settings.project.print.flush_volumes_matrix.0.clone();
-        let mut raw = raw;
         self.store_flush_matrix(&mut raw);
+        write_nozzle_volume_types(&mut raw, &types);
         self.documents.project_settings_raw = raw;
-        Some(matrix)
+        Some((matrix, types))
     }
 
     /// Replays a flow recalculation on a project loaded from the session source.
-    pub(crate) fn apply_flush_matrix(&mut self, matrix: Vec<f64>) -> Result<(), SliceError> {
+    pub(crate) fn apply_flush_matrix(
+        &mut self,
+        matrix: Vec<f64>,
+        volume_types: Vec<crate::NozzleVolumeType>,
+    ) -> Result<(), SliceError> {
         let slots = self.settings.filament.gcode.filament_colour.0.len();
         let nozzles = self.settings.project.print.nozzle_diameter.0.len();
         if matrix.len() != slots * slots * nozzles {
@@ -170,8 +174,11 @@ impl Project {
             ));
         }
         let mut raw = self.documents.project_settings_raw.clone();
+        self.settings.project.gcode.nozzle_volume_type =
+            crate::NozzleVolumeTypes(volume_types.clone());
         self.settings.project.print.flush_volumes_matrix = crate::options::FlatMatrix(matrix);
         self.store_flush_matrix(&mut raw);
+        write_nozzle_volume_types(&mut raw, &volume_types);
         self.documents.project_settings_raw = raw;
         Ok(())
     }
@@ -225,4 +232,15 @@ impl Project {
         self.documents.project_settings_raw = raw;
         Ok(())
     }
+}
+
+fn write_nozzle_volume_types(
+    raw: &mut crate::project::raw_settings::ProjectSettingsRaw,
+    types: &[crate::NozzleVolumeType],
+) {
+    let names: Vec<String> = types
+        .iter()
+        .map(|value| crate::options::nozzle_types::volume_name(*value).to_owned())
+        .collect();
+    raw.insert_strings("nozzle_volume_type", &names);
 }

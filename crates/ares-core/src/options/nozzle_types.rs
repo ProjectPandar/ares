@@ -16,7 +16,7 @@ pub(crate) fn per_nozzle<T: Copy>(configured: &[T], default: T, nozzle_count: us
     result
 }
 
-fn volume_name(value: NozzleVolumeType) -> &'static str {
+pub(crate) fn volume_name(value: NozzleVolumeType) -> &'static str {
     match value {
         NozzleVolumeType::Standard => "Standard",
         NozzleVolumeType::HighFlow => "High Flow",
