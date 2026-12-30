@@ -22,9 +22,11 @@ non-Bambu 3MF that is already open. It calls
   `CliModel::first_open_project` for every already-open non-Bambu project;
   Bambu-family saved projects keep the ungrounded saved path.
 
-`build_inspect_project` no longer contains any grounding step. `--info`,
-`--inspect-paint` and `--assemble` therefore share the same loader behavior
-as `--inspect-mesh`.
+`build_inspect_project` no longer contains any grounding step. The already-open
+preloaded doors in `inspect_load.rs`, `cli_info.rs` and
+`inspect_project.rs` also wrap their first project with
+`CliModel::first_open_project`. `--info`, `--inspect-paint` and `--assemble`
+therefore share the same loader behavior as `--inspect-mesh`.
 
 ## Witness
 
