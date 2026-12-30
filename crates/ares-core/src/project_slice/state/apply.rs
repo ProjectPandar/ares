@@ -126,11 +126,13 @@ pub(in crate::project_slice) fn apply_plate(
         Some(Err(error)) => return Err(error),
         None => base_report_config.expect("non-placement volume checks ran"),
     };
-    let blocking_message = placement
-        .plate
-        .filament_printable
-        .clone()
-        .or_else(|| placement.plate.mixed_filament_broken.clone());
+    let blocking_message = placement.plate.filament_printable.clone().or_else(|| {
+        placement
+            .plate
+            .mixed_filament_broken
+            .clone()
+            .filter(|_| placement.plate.mixed_filament_broken_used)
+    });
     if let Some(message) = blocking_message {
         let error = crate::print::validate::placement_validation_error(
             &resolved.views.full,

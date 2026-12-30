@@ -180,7 +180,7 @@ export function liveValidationHasError(result: ValidationOutcome | undefined): b
     placement?.leftExtruder ||
     placement?.rightExtruder ||
     placement?.plate?.filamentPrintable ||
-    placement?.plate?.mixedFilamentBroken,
+    placement?.plate?.mixedFilamentBrokenUsed,
   );
 }
 

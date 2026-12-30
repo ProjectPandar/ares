@@ -1,6 +1,5 @@
 //! `PartPlate::check_single_extruder_mixed_filament_risk` (`PartPlate.cpp:3746-3785`).
 
-use super::contain_any_instance_totally;
 use crate::Project;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 
@@ -10,6 +9,7 @@ pub(super) fn check(
     project: &Project,
     full_config: &DynamicPrintConfig,
     project_config: &DynamicPrintConfig,
+    objects_on_plate: &[usize],
 ) -> Option<String> {
     let nozzles = full_config.option("nozzle_diameter");
     if nozzles.floats().len() > 1 {
@@ -27,10 +27,8 @@ pub(super) fn check(
             .copied()
             .unwrap_or(false)
     };
-    for object in project.objects() {
-        if !contain_any_instance_totally(object) {
-            continue;
-        }
+    for &index in objects_on_plate {
+        let object = &project.objects()[index];
         let object_filament = object.filament().unwrap_or(1);
         if is_mixed_slot(object_filament) {
             return Some(TEXT.to_owned());

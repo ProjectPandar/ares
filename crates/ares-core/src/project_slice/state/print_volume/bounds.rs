@@ -84,15 +84,18 @@ impl PrintVolume {
                 self.volume_state_bbox(hull_min, hull_max, *min, *max)
             }
             BedShape::Invalid => ObjectState::Inside,
-            BedShape::Circle(circle) => object_state::object_state(
-                volume,
-                matrix,
-                ObjectStateOptions {
-                    convex: true,
-                    ..options
-                },
-                |point| object_state::circle_contains(circle, self.max_z, point),
-            ),
+            BedShape::Circle(circle) => {
+                let circle = object_state::Circlef::new(circle);
+                object_state::object_state(
+                    volume,
+                    matrix,
+                    ObjectStateOptions {
+                        convex: true,
+                        ..options
+                    },
+                    |point| circle.contains(self.max_z, point),
+                )
+            }
             BedShape::Convex { hull } => object_state::object_state(
                 volume,
                 matrix,

@@ -195,6 +195,7 @@ fn extruder_object_contains(
             ) == ObjectState::Inside
         }
         ExtruderShape::Circle(circle) => {
+            let circle = object_state::Circlef::new(circle);
             object_state::object_state(
                 volume,
                 matrix,
@@ -203,7 +204,7 @@ fn extruder_object_contains(
                     may_be_below_bed: false,
                     convex: true,
                 },
-                |point| object_state::circle_contains(circle, bed_max_z, point),
+                |point| circle.contains(bed_max_z, point),
             ) == ObjectState::Inside
         }
     }
