@@ -249,3 +249,56 @@ fn printer_plan_reports_each_upstream_refusal() {
     assert!(message.contains("0.6  "));
     assert!(message.ends_with("Choose YES to switch existing preset:\nNew Printer 0.6 nozzle"));
 }
+
+#[test]
+fn page2_printer_choices_follow_sort_with_nozzle_diameter() {
+    let machines = [
+        ("Acme M 0.4 nozzle", "Acme M", "0.4", json!(["0.4"])),
+        ("Acme M 0.6 nozzle", "Acme M", "0.6", json!(["0.6"])),
+        ("Acme N 0.4 nozzle", "Acme N", "0.4", json!(["0.4", "0.4"])),
+        ("Acme N 0.6 nozzle", "Acme N", "0.6", json!(["0.6", "0.6"])),
+    ];
+    let mut files = serde_json::Map::new();
+    let mut list = Vec::new();
+    for (name, model, variant, nozzles) in machines {
+        let path = format!("machine/{name}.json");
+        list.push(json!({"name": name, "sub_path": path}));
+        files.insert(
+            path,
+            json!({
+                "type": "machine", "name": name, "printer_settings_id": name,
+                "version": "2.5.5.0", "from": "system", "inherits": "",
+                "printer_model": model, "printer_variant": variant, "nozzle_diameter": nozzles,
+                "instantiation": "true"
+            }),
+        );
+    }
+    let catalog = json!({"vendors": [{
+        "id": "Sys", "index": {"name": "Sys", "version": "1", "machine_model_list": [], "process_list": [], "filament_list": [], "machine_list": list},
+        "files": files
+    }], "imports": []}).to_string();
+    // CreatePresetsDialog.cpp:3168-3240: selected nozzle 0.6 orders 0.6 before 0.4,
+    // models with another nozzle count are left out, and the label is "model @ variant nozzle".
+    let high =
+        ares_core::printer_page2_choices(&catalog, Some("Sys"), Some("Acme M 0.4 nozzle"), 0.6)
+            .unwrap();
+    assert_eq!(high.vendors, ["Sys"]);
+    assert_eq!(
+        high.models
+            .iter()
+            .map(|m| m.label.as_str())
+            .collect::<Vec<_>>(),
+        ["Acme M @ 0.6 nozzle", "Acme M @ 0.4 nozzle"]
+    );
+    assert_eq!(high.models[0].preset, "Acme M 0.6 nozzle");
+    let low =
+        ares_core::printer_page2_choices(&catalog, Some("Sys"), Some("Acme M 0.4 nozzle"), 0.4)
+            .unwrap();
+    assert_eq!(
+        low.models
+            .iter()
+            .map(|m| m.label.as_str())
+            .collect::<Vec<_>>(),
+        ["Acme M @ 0.4 nozzle", "Acme M @ 0.6 nozzle"]
+    );
+}
