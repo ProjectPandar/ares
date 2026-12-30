@@ -5,7 +5,9 @@
  * record or import entry that does not match its schema is deleted.
  */
 import type { CadImportOptions, InstalledPrinters } from "@ares-slicer/wasm";
-import type { ModelFile, Theme, ViewMode } from "./store";
+import { cleanPreferencesConfig, type PreferencesConfig } from "./preferences";
+import { cleanShortcutOverrides } from "../shortcuts/overrides";
+import type { Theme, ViewMode } from "./store";
 
 const CONFIG_KEY = "ares.config";
 const VERSION = 1;
@@ -48,10 +50,14 @@ export interface StoredConfig {
   theme: Theme;
   /** `user_mode` (GUI_App.cpp:7775-7802). */
   mode: ViewMode;
+  /** `developer_mode` (GUI_App.cpp:8904). */
+  developerMode?: boolean;
   /** `show_gcode_window` (AppConfig.cpp:301-302). */
   gcodeWindow: boolean;
-  /** `keep_painting` ("Keep painted feature after mesh change", Preferences.cpp:2376-2377); missing is off. */
-  keepPainting: boolean;
+  /** Wired Preferences dialog values in AppConfig; missing keys use `DEFAULT_PREFERENCES`. */
+  preferences?: Partial<PreferencesConfig>;
+  /** AppConfig `[shortcuts]` overrides by config key; absent key = default, `none` = unbound. */
+  shortcuts?: Partial<Record<string, string>>;
   /** Section `vendors` (`AppConfig::VendorMap`): the setup wizard's installed printer models and nozzles. */
   installedPrinters: InstalledPrinters;
   /** Section `presets`: the selected printer, if a preset printer is selected. */
@@ -68,16 +74,30 @@ export interface StoredConfig {
   arrange?: Record<string, string>;
   /** STEP import defaults (`linear_deflection`, `angle_deflection`, `is_split_compound`, AppConfig.cpp:699-706). */
   stepImport?: CadImportOptions;
+  /** `use_inches` (`AppConfig.cpp:210-211`); also the Measure and Assemble tools' unit (`StoredConfig.useInches`). */
+  useInches?: boolean;
+  /** `show_center_of_mass` (`AppConfig.cpp:427-428`), default false. */
+  showCenterOfMass?: boolean;
+  /** `primitive_size` per shape: space separated values (`GUI_ObjectList.cpp:2566-2582,2600-2601`). */
+  primitiveSize?: Record<string, string>;
+  /** `enable_primitive_size_dialog`, seeded true (`AppConfig.cpp:708-710`). */
+  enablePrimitiveSizeDialog?: boolean;
+  /** `save_project_choise` (`"yes"`/`"no"`): the remembered answer of `close_with_confirm`. */
+  saveProjectChoice?: "yes" | "no";
   /** The Pandar Hub of the Cloud menu; absent until a first sign-in. */
   cloud?: CloudConfig;
+  /** `no_warn_mixed_sublayer_variable_layer` (ConfigManipulation.cpp:675). */
+  noWarnMixedSublayerVariableLayer?: boolean;
+  /** `save_preset_choise` (1 Transfer, 2 Discard, 3 Save). */
+  savePresetChoice?: number;
 }
 
 const DEFAULTS: StoredConfig = {
   theme: "dark",
   // OrcaSlicer starts in simple mode (GUI_App::get_saved_mode).
   mode: "simple",
+  developerMode: false,
   gcodeWindow: true,
-  keepPainting: false,
   installedPrinters: {},
   printer: null,
   printers: {},
@@ -85,6 +105,7 @@ const DEFAULTS: StoredConfig = {
   nozzleVolumeTypes: {},
   // AppConfig.cpp:456-457.
   preferredFilamentMapMode: "Auto For Flush",
+  useInches: false,
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -139,8 +160,8 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
   return (
     (value.theme === "dark" || value.theme === "light") &&
     (value.mode === "simple" || value.mode === "advanced" || value.mode === "expert") &&
+    (value.developerMode === undefined || typeof value.developerMode === "boolean") &&
     typeof value.gcodeWindow === "boolean" &&
-    typeof value.keepPainting === "boolean" &&
     isRecord(value.installedPrinters) &&
     Object.values(value.installedPrinters).every(
       (models) => isRecord(models) && Object.values(models).every(isStrings),
@@ -155,7 +176,19 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
     (value.arrange === undefined ||
       (isRecord(value.arrange) && Object.values(value.arrange).every((item) => typeof item === "string"))) &&
     (value.stepImport === undefined || isStepImport(value.stepImport)) &&
-    (value.cloud === undefined || isCloudConfig(value.cloud))
+    (value.useInches === undefined || typeof value.useInches === "boolean") &&
+    (value.showCenterOfMass === undefined || typeof value.showCenterOfMass === "boolean") &&
+    (value.primitiveSize === undefined ||
+      (isRecord(value.primitiveSize) &&
+        Object.values(value.primitiveSize).every((item) => typeof item === "string"))) &&
+    (value.enablePrimitiveSizeDialog === undefined || typeof value.enablePrimitiveSizeDialog === "boolean") &&
+    (value.saveProjectChoice === undefined || value.saveProjectChoice === "yes" || value.saveProjectChoice === "no") &&
+    (value.shortcuts === undefined ||
+      (isRecord(value.shortcuts) && Object.values(value.shortcuts).every((item) => typeof item === "string"))) &&
+    (value.cloud === undefined || isCloudConfig(value.cloud)) &&
+    (value.noWarnMixedSublayerVariableLayer === undefined ||
+      typeof value.noWarnMixedSublayerVariableLayer === "boolean") &&
+    (value.savePresetChoice === undefined || [1, 2, 3].includes(value.savePresetChoice as number))
   );
 }
 
@@ -173,7 +206,8 @@ function loadConfig(): StoredConfig | null {
       // The manual Pandar print host of earlier builds is dropped: the Cloud sign-in replaces it.
       delete config.printHost;
       config.installedPrinters ??= {};
-      config.keepPainting ??= false;
+      if ("preferences" in config) config.preferences = cleanPreferencesConfig(config.preferences);
+      if ("shortcuts" in config) config.shortcuts = cleanShortcutOverrides(config.shortcuts);
       if (version === VERSION && isStoredConfig(config)) return config as unknown as StoredConfig;
     } catch {
       // Not JSON: dropped below.
@@ -192,160 +226,136 @@ export const storedConfig: StoredConfig = loaded ?? DEFAULTS;
 
 /** The one read of the `keep_painting` preference (`AppConfig::get_bool`; missing is off). */
 export function keepPaintingAfterMeshChange(): boolean {
-  return storedConfig.keepPainting;
+  return storedConfig.preferences?.keepPainting ?? false;
 }
 
 export function saveConfig(patch: Partial<StoredConfig>) {
   localStorage.setItem(CONFIG_KEY, JSON.stringify({ version: VERSION, ...storedConfig, ...patch }));
   Object.assign(storedConfig, patch);
 }
+function clearStoredConfigKey(key: string) {
+  const record = storedConfig as unknown as Record<string, unknown>;
+  delete record[key];
+  localStorage.setItem(CONFIG_KEY, JSON.stringify({ version: VERSION, ...record }));
+}
 
-const PROCESS_PRESETS_KEY = "ares.processPresets";
+/** Preferences Clear my choice on... buttons (Preferences.cpp:1975-1990). */
+export function clearSavePresetChoice() {
+  clearStoredConfigKey("savePresetChoice");
+}
 
-/** Browser-only store of native Process documents, separate from selections and imported files. */
-export function loadSavedProcesses(): string[] {
-  const raw = localStorage.getItem(PROCESS_PRESETS_KEY);
+export function clearSaveProjectChoice() {
+  clearStoredConfigKey("saveProjectChoice");
+}
+
+export type SavedPresetKind = "process" | "machine" | "filament";
+const SAVED_PRESETS: Record<SavedPresetKind, { key: string; type: string; id: string }> = {
+  process: { key: "ares.processPresets", type: "process", id: "print_settings_id" },
+  machine: { key: "ares.machinePresets", type: "machine", id: "printer_settings_id" },
+  filament: { key: "ares.filamentPresets", type: "filament", id: "filament_settings_id" },
+};
+
+/** Browser-only store of native preset documents, separate from selections and imported files. */
+let savedPresetNotice: string | null = null;
+
+/** Notice about skipped stored preset documents, shown once in the shell. */
+export function takeSavedPresetNotice(): string | null {
+  const notice = savedPresetNotice;
+  savedPresetNotice = null;
+  return notice;
+}
+
+export function loadSavedPresets(kind: SavedPresetKind): string[] {
+  const { key, type, id } = SAVED_PRESETS[kind];
+  const raw = localStorage.getItem(key);
   if (raw === null) return [];
+  let record: unknown;
   try {
-    const record: unknown = JSON.parse(raw);
-    if (isRecord(record) && record.version === VERSION && isStrings(record.documents)) {
-      const names = new Set<string>();
-      for (const text of record.documents) {
-        const document: unknown = JSON.parse(text);
-        if (
-          !isRecord(document) ||
-          document.type !== "process" ||
-          document.from !== "User" ||
-          typeof document.name !== "string" ||
-          document.name === "" ||
-          names.has(document.name) ||
-          document.name !== document.print_settings_id ||
-          typeof document.inherits !== "string" ||
-          document.inherits === "" ||
-          document.inherits === document.name ||
-          typeof document.version !== "string" ||
-          !/^\d+(?:\.\d+){1,3}(?:[-+][\w.+-]+)?$/.test(document.version) ||
-          !Object.values(document).every((value) => typeof value === "string" || isStrings(value))
-        ) {
-          throw new Error("Malformed saved Process preset");
-        }
-        names.add(document.name);
+    record = JSON.parse(raw);
+  } catch {
+    localStorage.removeItem(key);
+    return [];
+  }
+  if (!isRecord(record) || record.version !== VERSION || !isStrings(record.documents)) {
+    localStorage.removeItem(key);
+    return [];
+  }
+  const names = new Set<string>();
+  const kept: string[] = [];
+  let skipped = 0;
+  for (const text of record.documents) {
+    try {
+      const document: unknown = JSON.parse(text);
+      if (
+        !isRecord(document) ||
+        (document.type !== undefined && document.type !== type) ||
+        document.from !== "User" ||
+        typeof document.name !== "string" ||
+        document.name === "" ||
+        names.has(document.name) ||
+        document.name !== (Array.isArray(document[id]) ? document[id][0] : document[id]) ||
+        typeof document.inherits !== "string" ||
+        document.inherits === document.name ||
+        typeof document.version !== "string" ||
+        !/^\d+(?:\.\d+){1,3}(?:[-+][\w.+-]+)?$/.test(document.version) ||
+        !Object.values(document).every((value) => typeof value === "string" || isStrings(value))
+      ) {
+        skipped += 1;
+        continue;
       }
-      return record.documents;
+      names.add(document.name);
+      kept.push(text);
+    } catch {
+      skipped += 1;
+    }
+  }
+  if (skipped > 0) {
+    savedPresetNotice = `${skipped} stored ${kind} preset ${skipped === 1 ? "document was" : "documents were"} skipped.`;
+  }
+  return kept;
+}
+
+export function savePresetDocuments(kind: SavedPresetKind, documents: readonly string[]) {
+  const { key } = SAVED_PRESETS[kind];
+  const userDocuments: string[] = [];
+  const names = new Set<string>();
+  for (const text of documents) {
+    try {
+      const document = JSON.parse(text) as { from?: unknown; name?: unknown };
+      if (document.from !== "User") continue;
+      userDocuments.push(text);
+      if (typeof document.name === "string") names.add(document.name);
+    } catch {
+      userDocuments.push(text);
+    }
+  }
+  try {
+    const existing: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
+    if (isRecord(existing) && existing.version === VERSION && isStrings(existing.documents)) {
+      for (const text of existing.documents) {
+        try {
+          const document = JSON.parse(text) as { from?: unknown; name?: unknown };
+          if (document.from === "User" && typeof document.name === "string" && names.has(document.name)) continue;
+          if (document.from === "User" && typeof document.name === "string") continue;
+          userDocuments.push(text);
+        } catch {
+          userDocuments.push(text);
+        }
+      }
     }
   } catch {
-    // Only the saved Process store is discarded, not app preferences or imports.
+    // New documents replace only an unreadable versioned record.
   }
-  localStorage.removeItem(PROCESS_PRESETS_KEY);
-  return [];
+  localStorage.setItem(key, JSON.stringify({ version: VERSION, documents: userDocuments }));
+}
+
+export function loadSavedProcesses(): string[] {
+  return loadSavedPresets("process");
 }
 
 export function saveProcessDocuments(documents: readonly string[]) {
-  localStorage.setItem(PROCESS_PRESETS_KEY, JSON.stringify({ version: VERSION, documents }));
+  savePresetDocuments("process", documents);
 }
 
-/** An imported preset file (MainFrame::load_config_file, MainFrame.cpp:3723-3745). */
-export interface StoredImport {
-  filename: string;
-  bytes: Uint8Array;
-}
-
-const DB = "ares";
-const IMPORTS = "presetImports";
-
-function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB, VERSION);
-    request.onupgradeneeded = () => request.result.createObjectStore(IMPORTS, { autoIncrement: true });
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error!);
-  });
-}
-
-function done(transaction: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error!);
-  });
-}
-
-const isStoredImport = (value: unknown): value is { version: number } & StoredImport =>
-  isRecord(value) &&
-  value.version === VERSION &&
-  typeof value.filename === "string" &&
-  value.bytes instanceof Uint8Array;
-
-/** Imports in import order with their keys; malformed entries are deleted. */
-export async function loadImports(): Promise<{ key: IDBValidKey; file: StoredImport }[]> {
-  const db = await openDb();
-  const transaction = db.transaction(IMPORTS, "readwrite");
-  const store = transaction.objectStore(IMPORTS);
-  const entries: { key: IDBValidKey; file: StoredImport }[] = [];
-  store.openCursor().onsuccess = (event) => {
-    const cursor = (event.target as IDBRequest<IDBCursorWithValue | null>).result;
-    if (!cursor) return;
-    const value: unknown = cursor.value;
-    if (isStoredImport(value))
-      entries.push({ key: cursor.key, file: { filename: value.filename, bytes: value.bytes } });
-    else cursor.delete();
-    cursor.continue();
-  };
-  await done(transaction);
-  db.close();
-  return entries;
-}
-
-export async function saveImports(files: StoredImport[]) {
-  const db = await openDb();
-  const transaction = db.transaction(IMPORTS, "readwrite");
-  for (const { filename, bytes } of files) transaction.objectStore(IMPORTS).add({ version: VERSION, filename, bytes });
-  await done(transaction);
-  db.close();
-}
-
-/** Deletes an import whose file no longer parses. */
-export async function deleteImport(key: IDBValidKey) {
-  const db = await openDb();
-  const transaction = db.transaction(IMPORTS, "readwrite");
-  transaction.objectStore(IMPORTS).delete(key);
-  await done(transaction);
-  db.close();
-}
-
-/** The file and printer an engine restart reopens (engineRecovery.ts). */
-export interface RecoveryRecord {
-  file: ModelFile;
-  printer: string | null;
-}
-
-const RECOVERY_DB = "ares-recovery";
-const RECOVERY = "recovery";
-
-function openRecoveryDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(RECOVERY_DB, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(RECOVERY);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error!);
-  });
-}
-
-export async function saveRecovery(record: RecoveryRecord) {
-  const db = await openRecoveryDb();
-  const transaction = db.transaction(RECOVERY, "readwrite");
-  transaction.objectStore(RECOVERY).put(record, 0);
-  await done(transaction);
-  db.close();
-}
-
-/** The recovery record, deleted in the same transaction that reads it: user files are never kept. */
-export async function takeRecovery(): Promise<RecoveryRecord | undefined> {
-  const db = await openRecoveryDb();
-  const transaction = db.transaction(RECOVERY, "readwrite");
-  const store = transaction.objectStore(RECOVERY);
-  const read = store.get(0);
-  store.delete(0);
-  await done(transaction);
-  db.close();
-  return read.result as RecoveryRecord | undefined;
-}
+export type { RecoveryRecord, StoredImport } from "./persistenceDb";
+export { deleteImport, loadImports, putImport, saveImports, saveRecovery, takeRecovery } from "./persistenceDb";

@@ -118,6 +118,9 @@ mod cli_preset_downward_cases;
 #[path = "sweep_parity/cli_preset_downward_routes.rs"]
 mod cli_preset_downward_routes;
 
+#[path = "sweep_parity/cli_preset_handwritten.rs"]
+mod cli_preset_handwritten;
+
 #[path = "sweep_parity/cli_preset_flush_table.rs"]
 mod cli_preset_flush_table;
 
@@ -387,3 +390,6 @@ mod plate_checks_before_slicing;
 
 #[path = "sweep_parity/orca_255_walls.rs"]
 mod orca_255_walls;
+
+#[path = "sweep_parity/tree_support_messages.rs"]
+mod tree_support_messages;

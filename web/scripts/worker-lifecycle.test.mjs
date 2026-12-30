@@ -231,6 +231,7 @@ describe("Worker handle lifecycle, self-inherit guards, and FIFO serialization",
       estimatedTime: 0,
       takeMoveTypeCounts: () => new Uint32Array(0),
       takeLayerZs: () => new Float32Array(0),
+      takeLayerTimes: () => new Float32Array(0),
       filamentLegend: () => "{}",
       extrusionRoles: () => new Uint8Array(0),
       extrusionRoleTimes: () => new Float32Array(0),
@@ -243,6 +244,15 @@ describe("Worker handle lifecycle, self-inherit guards, and FIFO serialization",
       heightsWidthsRange: () => new Float32Array(0),
       segmentPositionsRange: () => new Float32Array(0),
       segmentAnglesRange: () => new Float32Array(0),
+      takeCenterOfMass: () => ({
+        count: 0,
+        takeHeaders: () => new Uint32Array(0),
+        takeBoxes: () => new Float64Array(0),
+        takeBoxFlags: () => new Uint8Array(0),
+        takeSums: () => new Float64Array(0),
+        takeNames: () => [],
+        free() {},
+      }),
       free() {
         verticesFreed++;
         events.push("vertices.free");

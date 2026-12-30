@@ -1,8 +1,8 @@
+use crate::runner::native_command::Command;
 use std::{
     fmt::Write as _,
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use serde_json::Value;
@@ -289,7 +289,6 @@ fn run(
     fs::write(cwd.join("argv.txt"), argv.join("\n")).unwrap();
     let output = Command::new(bin)
         .current_dir(&cwd)
-        .env("TMPDIR", tmp)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
         .args(argv)

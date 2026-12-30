@@ -31,6 +31,8 @@ pub(crate) fn load_many_with_presets(
     let mut models: Vec<crate::CliModel> = Vec::with_capacity(inputs.len());
     let mut embedded = None;
     let mut saved_count = 0_usize;
+    let mut saved_spans = Vec::new();
+    let mut first_bbl_family = false;
     let mut last_bbl_family = false;
 
     for (index, &(input, filename)) in inputs.iter().enumerate() {
@@ -56,14 +58,17 @@ pub(crate) fn load_many_with_presets(
             continue;
         }
         if lower.ends_with(".amf") {
-            let (model, _) = crate::CliModel::amf(input, filename)?;
-            let crate::CliModel::Amf(ref amf_objects, _, _) = model else {
+            let (model, use_inches) = crate::CliModel::amf(input, filename)?;
+            if index > 0 && use_inches {
+                return Err(SliceError::FileListInvalidOrder);
+            }
+            let crate::CliModel::Amf { ref objects, .. } = model else {
                 unreachable!();
             };
-            let count = amf_objects.len();
+            let count = objects.len();
             last_bbl_family = false;
             spans.push(count);
-            input_keys.push(object_sharing_keys(amf_objects));
+            input_keys.push(object_sharing_keys(objects));
             origins.extend((0..count).map(|offset| (filename.to_owned(), offset as i32)));
             models.push(model);
             continue;
@@ -87,11 +92,9 @@ pub(crate) fn load_many_with_presets(
         if index > 0 && bbl_family {
             return Err(SliceError::FileListInvalidOrder);
         }
-        if index > 0 && has_model_settings {
-            return Err(super::super::deferred("multiple saved projects"));
-        }
         let count = project.objects().len();
         if index == 0 {
+            first_bbl_family = bbl_family;
             embedded = item_embedded;
             if inputs.len() > 1
                 && let Some(entry) = embedded.as_mut()
@@ -104,11 +107,15 @@ pub(crate) fn load_many_with_presets(
                 saved_count = count;
             }
         }
+        if index > 0 && has_model_settings {
+            let start: usize = spans.iter().sum();
+            saved_spans.push(start..start + count);
+        }
         last_bbl_family = bbl_family;
         spans.push(count);
         input_keys.push(object_sharing_keys(project.objects()));
         origins.extend((0..count).map(|offset| (filename.to_owned(), offset as i32)));
-        models.push(if index == 0 && has_model_settings {
+        models.push(if has_model_settings {
             crate::CliModel::Saved(Box::new(project))
         } else {
             crate::CliModel::Plain(Box::new(project), None)
@@ -117,6 +124,23 @@ pub(crate) fn load_many_with_presets(
 
     let split_allocations = models.iter().map(crate::CliModel::split_allocations).sum();
     let mut project = crate::Project::from_cli_models_with_splits(models, split_allocations);
+    if saved_count > 0 {
+        for (position, object) in project
+            .objects_mut()
+            .iter_mut()
+            .enumerate()
+            .skip(saved_count)
+        {
+            if saved_spans.iter().any(|span| span.contains(&position)) {
+                continue;
+            }
+            let (source_file, source_object) = origins
+                .get(position)
+                .cloned()
+                .unwrap_or_else(|| (inputs[0].1.to_owned(), position as i32));
+            seed_trailing_object(object, (&source_file, source_object));
+        }
+    }
     let mut next_key = 0_i32;
     let mut object_index = 0_usize;
     for keys_in_input in &input_keys {
@@ -144,6 +168,11 @@ pub(crate) fn load_many_with_presets(
         obj_offsets: false,
         source_origins: Some(&origins),
         saved_count,
+        ground_from: if first_bbl_family && inputs.len() > 1 && saved_count == 0 {
+            spans[0]
+        } else {
+            0
+        },
     })
 }
 
@@ -172,4 +201,25 @@ fn remap_sharing_key(
     *next_key += 1;
     remap.insert(old_key, key);
     key
+}
+
+fn seed_trailing_object(
+    object: &mut crate::ProjectObject,
+    (source_file, source_object): (&str, i32),
+) {
+    for (volume_index, volume) in object.volumes_mut().iter_mut().enumerate() {
+        seed_trailing_source(volume, source_file, source_object, volume_index);
+    }
+}
+
+fn seed_trailing_source(
+    volume: &mut crate::ProjectVolume,
+    source_file: &str,
+    source_object: i32,
+    volume_index: usize,
+) {
+    let source = &mut volume.source_provenance;
+    source.input_file = source_file.to_owned();
+    source.object_index = source_object;
+    source.volume_index = volume_index as i32;
 }

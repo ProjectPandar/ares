@@ -10,14 +10,14 @@ pub(super) struct CutPart {
 impl CutPart {
     pub(super) fn new(
         mut part: CutMesh,
-        (from_cut, has_frame): (Transform3d, bool),
+        from_cut: Transform3d,
         source: &ProjectVolume,
         volume_id: u32,
     ) -> Self {
         // `add_cut_volume` transforms the mesh back before `add_volume` centers it.
         for point in &mut part.vertices {
             let [x, y, z] = point.map(f64::from);
-            *point = cut_vertex(from_cut, Point3d::new(x, y, z), has_frame);
+            *point = cut_vertex(from_cut, Point3d::new(x, y, z));
         }
         Self::centered(
             part,
@@ -103,10 +103,7 @@ pub(super) fn center_vertices(vertices: &mut [[f32; 3]]) -> (Point3d, f64) {
     )
 }
 
-pub(super) fn cut_vertex(frame: Transform3d, point: Point3d, has_frame: bool) -> [f32; 3] {
-    if !has_frame {
-        return frame.transform_point_f32(point);
-    }
+pub(super) fn cut_vertex(frame: Transform3d, point: Point3d) -> [f32; 3] {
     // `its_transform` widens the mesh vertex before applying its double affine matrix.
     let point = Point3d::new(
         f64::from(point.x as f32),

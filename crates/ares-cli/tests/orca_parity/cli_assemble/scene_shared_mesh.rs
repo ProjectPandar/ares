@@ -1,4 +1,5 @@
-use std::{fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{fs, path::Path};
 
 use ares_core::{ConfigOverrides, CutFrame, CutGroove, PlaterSession};
 use zip::{ZipWriter, write::SimpleFileOptions};
@@ -193,11 +194,16 @@ fn scene_save_dovetail_cut_keeps_shared_mesh_round_trip() {
             false,
         )
         .unwrap();
-    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-    let resaved = PlaterSession::load(saved.clone())
-        .unwrap()
-        .save_project(&ConfigOverrides::default())
-        .unwrap();
+    let reopen = |project| {
+        PlaterSession::load(project)
+            .unwrap()
+            .save_project(&ConfigOverrides::default())
+            .unwrap()
+    };
+    // Opening a project drops its one-part objects to the bed (Plater.cpp:10019),
+    // which the command line does not do.
+    let saved = reopen(session.save_project(&ConfigOverrides::default()).unwrap());
+    let resaved = reopen(saved.clone());
     let root = tempfile::Builder::new()
         .prefix("scene-dovetail-")
         .tempdir()

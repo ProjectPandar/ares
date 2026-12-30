@@ -8,8 +8,8 @@ mod selector;
 pub(crate) const SELECTOR_MAX_STATE: u8 = 32;
 
 pub(crate) use selector::{
-    Selector as FacetSelector, ordinary_facets, remap_painting, remap_painting_onto,
-    strict_annotated_facets, strict_facets,
+    BrushCursor, BrushKind, Selector as FacetSelector, closest_facet, ordinary_facets,
+    remap_painting, remap_painting_onto, strict_annotated_facets, strict_facets,
 };
 
 /// `ObjectBase::s_last_timestamp` (`ObjectID.hpp:135`).

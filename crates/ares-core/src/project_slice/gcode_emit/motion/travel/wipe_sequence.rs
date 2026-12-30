@@ -5,7 +5,7 @@
 use super::super::extrusion;
 use super::super::state::EmitState;
 use super::effective_retraction_length;
-use super::retract_core::firmware_retract;
+use super::retract_core::{firmware_retract, makerware_extruder_off};
 use super::wipe_path::wipe_moves;
 
 /// Upstream's `retract()` executes its wipe + `reset_e` phases whenever
@@ -120,6 +120,7 @@ pub(super) fn retract_and_wipe_impl(
     };
     if state.options.use_firmware_retraction && (has_wipe || !suppressed_tail) {
         firmware_retract(output, state);
+        makerware_extruder_off(output, state);
         state.extruder.retracted = true;
     } else if has_wipe || !suppressed_tail {
         // `extrusion::coordinate` accumulates `retracted_amount`
@@ -130,6 +131,7 @@ pub(super) fn retract_and_wipe_impl(
         if before >= 1e-6 {
             emit_retract_e(output, state, retract, retract_comment);
         }
+        makerware_extruder_off(output, state);
     }
     if has_wipe {
         super::wipe_execute::emit(output, state, wipe, (during, wipe_speed, cooling_marker));
@@ -153,6 +155,9 @@ pub(super) fn retract_and_wipe_impl(
             if topup >= 1e-6 {
                 emit_retract_e(output, state, retract, retract_comment);
             }
+        }
+        if !suppressed_tail {
+            makerware_extruder_off(output, state);
         }
     }
     reset_e(output, state, false);

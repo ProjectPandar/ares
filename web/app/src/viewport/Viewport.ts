@@ -1,29 +1,46 @@
-import type { CoordinateType, Scene, Toolpaths } from "@ares-slicer/wasm";
+import type { CoordinateType, PlatePictures, Scene, Toolpaths } from "@ares-slicer/wasm";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
+import { BrimEarsTool } from "./brimEars/tool";
 import type { BedShape } from "./bedShape";
-import { rotateOnSphere, selectView, type ViewPreset, zoomToBox, type ZoomTarget, cameraTurn } from "./camera";
-import { CutPlaneOverlay } from "./cutPlane";
+import * as camera from "./camera";
+import { attachCameraNavigation } from "./cameraNavigation";
+import { viewerProbesEnabled } from "./viewerProbe";
 import { disposeGeometries } from "./dispose";
+import { CutPlaneOverlay } from "./cutPlane";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
-import { attachInstanceDrag, type DragHit, type EditHandlers, type InstanceRef } from "./instanceDrag";
+import { attachInstanceDrag, instanceDragHit, type DragPreview, type EditHandlers } from "./instanceDrag";
+import { CenterOfMassOverlay, type CenterOfMassView } from "./centerOfMass";
+import { selectByRectangle } from "../state/selectionRectangle";
+import { SelectionRectangleTool } from "./selectionRectangleTool";
 import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTexture";
+import { LayerRangeHints, type LayerRangeHint } from "./layerRangeHints";
 import { applySelectionMaterials, buildInstances, type ModelMaterials, updateInstances } from "./models";
+import type { FilamentSelection } from "../state/filamentAssignment";
+import type { PreferencesConfig } from "../state/preferences";
+import { useApp } from "../state/store";
+import { useSupportBrush } from "../state/supportPainting";
+import { useSeamBrush } from "../state/seamPainting";
+import { useFuzzyBrush } from "../state/fuzzyPainting";
+import { useColorBrush } from "../state/colorPainting";
+import { PaintOverlay } from "./paintOverlay";
+import { ViewportMeasure } from "./viewportMeasure";
 import { PaintedVolumes } from "./paintedVolumes";
 import { attachPicking } from "./picking";
+import { PlatePickProbe } from "./platePick";
 import { plateThumbnails } from "./plateThumbnails";
+import { capturePlatePictures, type PlatePictureKind } from "./platePictures";
 import { type SharedGl, sharedGl } from "./sharedGl";
 import type { ToolpathFilter } from "./toolpathMesh";
 import type { ViewportColors } from "./viewportColors";
 import { ViewportToolpaths } from "./viewportToolpaths";
-
 export type { ViewportColors } from "./viewportColors";
-
+export type CenterOfMassDragEvent =
+  { kind: "preview"; object: number; instance: number; delta: number[] } | { kind: "end"; committed: boolean };
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
-
 /** Three.js plater canvas: bed plus object instances, orbit camera, and picking. */
 export class Viewport {
   readonly #gl: SharedGl;
@@ -33,6 +50,8 @@ export class Viewport {
   readonly #controls: OrbitControls;
   readonly #resize: ResizeObserver;
   readonly #models = new THREE.Group();
+  readonly #wireframe = new THREE.Group();
+  readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
   #bed = new THREE.Group();
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
@@ -51,31 +70,47 @@ export class Viewport {
   #listeners: AbortController | null = null;
   #attached = false;
   /** A zoom requested while hidden, applied with the shown size (`Camera::requires_zoom_to_*`). */
-  #pendingZoom: ZoomTarget | null = null;
+  #pendingZoom: camera.ZoomTarget | null = null;
   /** Delivers the render after the requesting task. */
   readonly #renderTask = new MessageChannel();
   #dirty = false;
   /** The last fitted container size. */
   #size: [number, number] = [0, 0];
   readonly #selection = new SelectionState(this.#models);
+  #selectionTargets: readonly FilamentSelection[] = [];
   readonly #layerHeight = new LayerHeightMaterial();
+  readonly #layerRangeHints: LayerRangeHints;
   readonly #flatten: FlattenPlanes;
+  readonly #paintOverlay: PaintOverlay;
+  readonly cutPlane: CutPlaneOverlay;
   onPick?: (objectId: number | null) => void;
+  onPickPlate?: (plate: number) => void;
   /** A right click without a drag where instances can be edited. */
   onContextPick?: (target: { object: number; volume: number } | null, at: [number, number]) => void;
   /** Where one instance can be edited. */
   #edit?: EditHandlers;
   readonly #gizmos: Gizmos;
-  readonly cutPlane: CutPlaneOverlay;
+  readonly #measure: ViewportMeasure;
+  readonly #centerOfMass: CenterOfMassOverlay;
+  readonly #selectionRectangle: SelectionRectangleTool;
+  #centerOfMassEnabled = false;
+  /** Called with a dragged instance's world delta (column-major 16 numbers), then with the drag's end. */
+  onCenterOfMassDrag?: ((event: CenterOfMassDragEvent) => void) | undefined;
   readonly painted = new PaintedVolumes(() => this.setSelected(this.#selection.object));
+  readonly brimEars: BrimEarsTool;
   /** Mesh data of the drawn scene. */
   #positions: Float32Array | null = null;
+  #loadedScene: Scene | null = null;
   /** The user started orbiting away from a preset view. */
   onOrbit?: () => void;
   /** The camera's world-to-view rotation as last drawn. */
   #turn: readonly number[] | null = null;
   readonly #turnListeners = new Set<() => void>();
-
+  readonly #drawListeners = new Set<() => void>();
+  #preferences: PreferencesConfig = useApp.getState().preferences;
+  #preview = false;
+  readonly #platePicks = new PlatePickProbe();
+  #layerEditing = false;
   constructor(
     readonly container: HTMLElement,
     colors: ViewportColors,
@@ -91,25 +126,66 @@ export class Viewport {
     };
     this.#controls = new OrbitControls(this.#camera);
     this.#controls.enableDamping = false;
+    // Mouse/wheel navigation is GLCanvas3D's in cameraNavigation.ts; OrbitControls stays for touch.
+    this.#controls.mouseButtons = { LEFT: undefined, MIDDLE: undefined, RIGHT: undefined };
     this.#controls.addEventListener("change", () => this.#placeGizmo());
     this.#controls.addEventListener("start", () => this.onOrbit?.());
     this.#camera.position.set(0, -500, 500);
-
     const hemisphere = new THREE.HemisphereLight(0xffffff, 0x404048, 1.6);
     const key = new THREE.DirectionalLight(0xffffff, 1.6);
     key.position.set(-0.6, -1, 1.4);
     const fill = new THREE.DirectionalLight(0xffffff, 0.5);
     fill.position.set(1, 0.8, 0.6);
-    this.#scene.add(hemisphere, key, fill, this.#models, this.#bed);
+    this.#scene.add(hemisphere, key, fill, this.#models, this.#bed, this.#wireframe);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
-    this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
+    this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
     this.cutPlane = new CutPlaneOverlay(this.#scene, this.#camera, container, () => this.render());
+    this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
     this.#flatten = new FlattenPlanes(this.#scene, this.#camera, () => this.render());
+    this.brimEars = new BrimEarsTool(this.#camera, this.#scene, this.#models, container, () => this.render());
+    this.#layerRangeHints = new LayerRangeHints(this.#scene);
     this.#resize = new ResizeObserver(() => this.#fitCanvas());
     this.#resize.observe(container);
+    this.#measure = new ViewportMeasure(this.#renderer, this.#camera, this.#models, this.#scene, container, () =>
+      this.render(),
+    );
+    this.#centerOfMass = new CenterOfMassOverlay(this.#scene, this.#camera, this.#controls.target, container, () =>
+      this.render(),
+    );
+    this.#selectionRectangle = new SelectionRectangleTool(
+      container,
+      this.#renderer.domElement,
+      this.#camera,
+      this.#models,
+      this.#renderer,
+      () => this.render(),
+      {
+        enabled: () => this.#attached && !this.#preview,
+        canStart: (event) => {
+          const mode = this.#gizmos.mode;
+          if (mode !== null && mode !== "move" && mode !== "rotate" && mode !== "scale" && mode !== "flatten") {
+            return false;
+          }
+          if (this.#layerHeight.overlay !== undefined) return false;
+          if (mode === "flatten") return !this.#flatten.hit(this.#renderer.domElement, event);
+          if (mode !== null && this.#gizmos.hit(this.#ray(event.clientX, event.clientY))) return false;
+          return true;
+        },
+        blocked: (event) => this.#centerOfMass.detailsContains(event.clientX, event.clientY),
+        finalize: (hits, options) => selectByRectangle(hits, options),
+      },
+    );
     this.setColors(colors);
   }
-
+  worldToClient(point: readonly [number, number, number]): [number, number] {
+    return this.#measure.worldToClient(point);
+  }
+  measureRay(clientX: number, clientY: number) {
+    return this.#measure.ray(clientX, clientY);
+  }
+  measurePixelSize(point: readonly [number, number, number]): number {
+    return this.#measure.pixelSize(point);
+  }
   /** Its tab is shown: take the shared canvas and its events, fit it, and draw. */
   attach() {
     const canvas = this.#renderer.domElement;
@@ -117,16 +193,107 @@ export class Viewport {
     this.#listeners = new AbortController();
     const { signal } = this.#listeners;
     const painting = () =>
-      this.#edit && this.#gizmos.mode === "mmuSegmentation" ? this.#selection.group() : undefined;
-    this.painted.attach(canvas, this.#camera, painting, signal);
+      this.#edit &&
+      (this.#gizmos.mode === "mmuSegmentation" ||
+        this.#gizmos.mode === "supportPainting" ||
+        this.#gizmos.mode === "seamPainting" ||
+        this.#gizmos.mode === "fuzzyPainting")
+        ? this.#selection.group()
+        : undefined;
+    this.painted.attach(canvas, this.#camera, painting, signal, (event, start) => {
+      if (this.painted.active === "color") {
+        const brush = useColorBrush.getState();
+        if (brush.tool === "circle" || brush.tool === "sphere" || brush.tool === "triangle") {
+          if (brush.verticalOnly) return { x: start.x, y: event.clientY };
+          if (brush.horizontalOnly) return { x: event.clientX, y: start.y };
+        }
+      } else if (this.painted.active === "support") {
+        const brush = useSupportBrush.getState();
+        if (brush.verticalOnly) return { x: start.x, y: event.clientY };
+        if (brush.horizontalOnly) return { x: event.clientX, y: start.y };
+      } else if (this.painted.active === "seam" && useSeamBrush.getState().verticalOnly) {
+        return { x: start.x, y: event.clientY };
+      }
+      return { x: event.clientX, y: event.clientY };
+    });
+    this.brimEars.attach(canvas, signal);
+    canvas.addEventListener(
+      "wheel",
+      (event) => {
+        if (!event.ctrlKey || !painting()) return;
+        const step = event.deltaY < 0 ? 1 : -1;
+        if (this.painted.active === "color") {
+          const brush = useColorBrush.getState();
+          if (brush.tool === "circle" || brush.tool === "sphere") {
+            event.preventDefault();
+            const radius = Math.min(8, Math.max(0.1, brush.radius + step * 0.2));
+            useColorBrush.setState({ radius: Math.round(radius * 100) / 100 });
+          } else if (brush.tool === "fill" && brush.edgeDetection) {
+            event.preventDefault();
+            useColorBrush.setState({ smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)) });
+          } else if (brush.tool === "heightRange") {
+            event.preventDefault();
+            const height = Math.min(8, Math.max(0.1, brush.height + step * 0.2));
+            useColorBrush.setState({ height: Math.round(height * 100) / 100 });
+          }
+        } else if (this.painted.active === "support") {
+          const brush = useSupportBrush.getState();
+          if (brush.tool === "circle" || brush.tool === "sphere") {
+            event.preventDefault();
+            const radius = Math.min(8, Math.max(0.4, brush.radius + step * 0.2));
+            useSupportBrush.setState({ radius: Math.round(radius * 100) / 100 });
+          } else if (brush.tool === "fill") {
+            event.preventDefault();
+            useSupportBrush.setState({ smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)) });
+          }
+        } else if (this.painted.active === "seam") {
+          event.preventDefault();
+          const radius = Math.min(8, Math.max(0.05, useSeamBrush.getState().radius + step * 0.2));
+          useSeamBrush.setState({ radius: Math.round(radius * 100) / 100 });
+        } else if (this.painted.active === "fuzzy") {
+          const brush = useFuzzyBrush.getState();
+          if (brush.tool === "circle" || brush.tool === "sphere") {
+            event.preventDefault();
+            const radius = Math.min(8, Math.max(0.4, brush.radius + step * 0.2));
+            useFuzzyBrush.setState({ radius: Math.round(radius * 100) / 100 });
+          } else if (brush.tool === "fill") {
+            event.preventDefault();
+            useFuzzyBrush.setState({ smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)) });
+          }
+        }
+      },
+      { signal },
+    );
+    this.#centerOfMass.attach(canvas, signal);
+    this.#selectionRectangle.attach(signal);
+    attachCameraNavigation(
+      {
+        canvas,
+        camera: this.#camera,
+        target: this.#controls.target,
+        preferences: () => this.#preferences,
+        enabled: () => this.#controls.enabled,
+        onOrbit: () => this.onOrbit?.(),
+        render: () => this.render(),
+        sceneBox: () => this.#sceneBox(),
+        projectionBox: () => this.#projectionBox(),
+        orbitTarget: (control) => this.#orbitTarget(control),
+        panAnchor: (x, y) => this.#panAnchor(x, y),
+      },
+      signal,
+    );
+    this.#centerOfMass.attachAfterCamera(canvas, signal);
     this.#controls.connect(canvas);
     attachPicking(
       canvas,
       this.#camera,
       this.#models,
+      () => (this.onPickPlate ? this.#bed : null),
       {
         onPick: (objectId) => this.onPick?.(objectId),
+        onPickPlate: (plate) => this.onPickPlate?.(plate),
         onContextPick: (target, at) => this.#edit && this.onContextPick?.(target, at),
+        layerEditing: () => this.#layerEditing,
       },
       signal,
     );
@@ -135,20 +302,179 @@ export class Viewport {
       canvas,
       this.#controls,
       this.#camera,
-      { hit: (raycaster) => this.#dragHit(raycaster), previewed: () => this.#placeGizmo() },
+      {
+        hit: (raycaster) =>
+          instanceDragHit(this.#models, !!this.#edit && this.#models.visible, this.#gizmos, this.#selection, raycaster),
+        previewed: (preview: DragPreview) => this.#dragPreviewed(preview),
+        ended: (committed) => {
+          this.#placeGizmo();
+          this.onCenterOfMassDrag?.({ kind: "end", committed });
+        },
+        blocked: (event) => this.#centerOfMass.detailsContains(event.clientX, event.clientY),
+      },
       () => this.#edit,
       signal,
     );
     this.#attached = true;
     this.#size = [0, 0];
+    this.#syncCenterOfMass();
     this.#fitCanvas();
   }
-
+  #dragPreviewed(preview: DragPreview) {
+    this.#placeGizmo();
+    this.onCenterOfMassDrag?.({
+      kind: "preview",
+      object: preview.target.object,
+      instance: preview.target.instance,
+      delta: preview.delta.toArray(),
+    });
+  }
+  setCenterOfMassDragHandler(handler: ((event: CenterOfMassDragEvent) => void) | undefined) {
+    this.onCenterOfMassDrag = handler;
+  }
+  /** The center-of-mass markers shown by the current tab, or null. */
+  setCenterOfMass(view: CenterOfMassView | null) {
+    this.#centerOfMass.setView(view);
+    this.#syncCenterOfMass();
+  }
+  setCenterOfMassEnabled(enabled: boolean) {
+    this.#centerOfMassEnabled = enabled;
+    this.#syncCenterOfMass();
+  }
+  #syncCenterOfMass() {
+    const mode = this.#gizmos.mode;
+    const allowed = mode === null || mode === "move" || mode === "rotate" || mode === "scale" || mode === "flatten";
+    this.#centerOfMass.setVisible(this.#centerOfMassEnabled && this.#attached && allowed);
+  }
   /** Its tab is hidden: the canvas's events leave it and it draws nothing. */
   detach() {
     this.#attached = false;
+    this.#selectionRectangle.clear();
     this.#listeners!.abort();
     this.#controls.disconnect();
+  }
+
+  setPreferences(preferences: PreferencesConfig) {
+    this.#preferences = preferences;
+  }
+
+  setPreview(preview: boolean) {
+    this.#preview = preview;
+  }
+
+  #plateBox(origin: readonly [number, number]) {
+    const box = new THREE.Box3();
+    for (const [x, y] of this.#bedShape.polygon) box.expandByPoint(new THREE.Vector3(x + origin[0], y + origin[1], 0));
+    return box;
+  }
+
+  #plateCenter() {
+    const box = this.#plateBox(this.#origin);
+    return box.isEmpty() ? null : box.getCenter(new THREE.Vector3());
+  }
+
+  #modelsBox(currentPlateOnly: boolean) {
+    const box = new THREE.Box3();
+    const plate = currentPlateOnly ? this.#plateBox(this.#origin) : null;
+    for (const child of this.#models.children) {
+      const part = new THREE.Box3().setFromObject(child);
+      if (part.isEmpty()) continue;
+      if (plate) {
+        const center = part.getCenter(new THREE.Vector3());
+        if (center.x < plate.min.x || center.x > plate.max.x || center.y < plate.min.y || center.y > plate.max.y)
+          continue;
+      }
+      box.union(part);
+    }
+    return box;
+  }
+
+  /** GLCanvas3D::_max_bounding_box(true, true, true) (GLCanvas3D.cpp:8047-8081). */
+  #projectionBox() {
+    const box = this.#modelsBox(false);
+    const toolpaths = this.#toolpaths.boundingBox();
+    if (toolpaths) box.union(toolpaths);
+    for (const origin of this.#plateOrigins) box.union(this.#plateBox(origin));
+    return box;
+  }
+
+  /** GLCanvas3D::scene_bounding_box (GLCanvas3D.cpp:2300-2316) with the printable height. */
+  #sceneBox() {
+    const box = this.#projectionBox();
+    if (!box.isEmpty()) {
+      box.min.z = Math.min(box.min.z, -this.#bedShape.height);
+      box.max.z = Math.max(box.max.z, this.#bedShape.height);
+    }
+    return box;
+  }
+
+  #ray(clientX: number, clientY: number) {
+    const rect = this.#renderer.domElement.getBoundingClientRect();
+    const pointer = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(pointer, this.#camera);
+    return raycaster;
+  }
+
+  #planePoint(raycaster: THREE.Raycaster) {
+    return raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3());
+  }
+
+  /** GLCanvas3D::get_camera_orbit_target (GLCanvas3D.cpp:12286-12342). */
+  #orbitTarget(control: boolean) {
+    const mode = this.#gizmos.mode;
+    const sceneTool =
+      mode === "supportPainting" || mode === "seamPainting" || mode === "mmuSegmentation" || mode === "fuzzyPainting";
+    if (sceneTool) {
+      const selected = this.#selection.group();
+      const box = selected ? new THREE.Box3().setFromObject(selected) : this.#modelsBox(false);
+      return box.isEmpty() ? null : { pivot: box.getCenter(new THREE.Vector3()), limits: false };
+    }
+    if (this.#preferences.useFreeCamera) return null;
+    if (control) {
+      const rect = this.#renderer.domElement.getBoundingClientRect();
+      const ray = this.#ray(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      const hit = this.#models.visible ? ray.intersectObject(this.#models, true)[0]?.point : undefined;
+      const point = hit ?? this.#planePoint(ray);
+      if (!point) return null;
+      point.z = 0;
+      return { pivot: point, limits: true };
+    }
+    if (this.#preview) {
+      const center = this.#plateCenter();
+      return center ? { pivot: center, limits: true } : null;
+    }
+    const selected = this.#selection.group();
+    if (selected) {
+      const box = new THREE.Box3().setFromObject(selected);
+      if (!box.isEmpty()) return { pivot: box.getCenter(new THREE.Vector3()), limits: true };
+    }
+    const objects = this.#modelsBox(true);
+    if (!objects.isEmpty()) return { pivot: objects.getCenter(new THREE.Vector3()), limits: true };
+    const center = this.#plateCenter();
+    return center ? { pivot: center, limits: true } : null;
+  }
+
+  /** GLCanvas3D::get_camera_pan_anchor (GLCanvas3D.cpp:12344-12397). */
+  #panAnchor(clientX: number, clientY: number) {
+    const ray = this.#ray(clientX, clientY);
+    const hit = this.#models.visible ? ray.intersectObject(this.#models, true)[0] : undefined;
+    if (hit) {
+      const depth = hit.point
+        .clone()
+        .sub(this.#camera.position)
+        .dot(this.#camera.getWorldDirection(new THREE.Vector3()));
+      if (depth > 1e-6) return hit.point.clone();
+    }
+    const forward = this.#camera.getWorldDirection(new THREE.Vector3());
+    if (Math.abs(forward.z) < 0.05) return null;
+    const point = this.#planePoint(ray);
+    if (!point) return null;
+    const depth = point.clone().sub(this.#camera.position).dot(forward);
+    return depth > 1e-6 && depth < this.#camera.far ? point : null;
   }
 
   setColors(colors: ViewportColors) {
@@ -156,7 +482,6 @@ export class Viewport {
     recolorPlates(this.#bed, this.#currentPlate, this.#plateMaterials, colors);
     this.render();
   }
-
   /** The bed shape at every plate origin; toolpaths and plate zoom follow the current plate. */
   setBed(shape: BedShape, origins: readonly (readonly [number, number])[] = [[0, 0]], current = 0) {
     this.#bedShape = shape;
@@ -171,13 +496,44 @@ export class Viewport {
     this.render();
   }
 
+  /** ViewPlate (PartPlateList::select_plate_view): plate topfront around the current plate centre, same distance. */
+  viewPlate() {
+    const center = this.#plateCenter();
+    if (!center) return;
+    const distance = this.#camera.position.distanceTo(this.#controls.target);
+    const eye = new THREE.Vector3(0, -Math.SQRT1_2, Math.SQRT1_2);
+    this.#camera.position.copy(center).addScaledVector(eye, distance);
+    this.#controls.target.copy(center);
+    this.#camera.lookAt(center);
+    this.#camera.updateMatrixWorld();
+    this.#controls.update();
+    this.render();
+  }
+
+  /** Camera local axes in world space (view rotation inverse): shortcut camera-space movement. */
+  cameraAxes() {
+    this.#camera.updateMatrixWorld();
+    const right = new THREE.Vector3().setFromMatrixColumn(this.#camera.matrixWorld, 0).toArray() as [
+      number,
+      number,
+      number,
+    ];
+    const up = new THREE.Vector3().setFromMatrixColumn(this.#camera.matrixWorld, 1).toArray() as [
+      number,
+      number,
+      number,
+    ];
+    return { right, up };
+  }
+
   get #origin(): readonly [number, number] {
     return this.#plateOrigins[this.#currentPlate] ?? [0, 0];
   }
-
   setScene(scene: Scene | null, colours: readonly string[]) {
+    this.#loadedScene = scene;
     this.#modelMaterials.setFilaments(colours);
     if (scene && scene.positions === this.#positions && updateInstances(this.#models, scene)) {
+      this.#measure.applyVisibility();
       this.setSelected(this.#selection.object);
       return;
     }
@@ -188,25 +544,27 @@ export class Viewport {
       for (const group of buildInstances(scene, this.#modelMaterials)) this.#models.add(group);
     }
     this.#models.updateMatrixWorld(true);
+    this.#measure.applyVisibility();
     this.setSelected(this.#selection.object);
   }
-
+  setMeasureSelection(selected: number[] | null) {
+    this.#measure.setSelection(selected);
+  }
+  measureHit(clientX: number, clientY: number) {
+    return this.#measure.hit(clientX, clientY);
+  }
+  setMeasureBusy(busy: boolean) {
+    this.#measure.busy(busy);
+  }
+  setMeasureOverlay(root: THREE.Object3D | null) {
+    this.#measure.setOverlay(root);
+  }
   /** The open gizmo on the selected object's first instance, while instances can be edited. */
   #placeGizmo() {
     const group = this.#edit && this.#models.visible ? this.#selection.group() : undefined;
     this.#gizmos.place(group ?? null);
     this.render();
   }
-  #dragHit(raycaster: THREE.Raycaster): DragHit | null {
-    if (!this.#edit || !this.#models.visible) return null;
-    const gizmo = this.#gizmos.hit(raycaster);
-    const hit = gizmo ? null : raycaster.intersectObject(this.#models, true)[0];
-    const group = gizmo ? this.#selection.group()! : hit?.object.parent;
-    return group
-      ? { target: group.userData.ref as InstanceRef, group, point: gizmo?.point ?? hit!.point, gizmo }
-      : null;
-  }
-
   setFlattenPlanes(
     planes: readonly import("@ares-slicer/wasm").LayOnFacePlane[],
     instanceMatrix: readonly number[],
@@ -215,103 +573,136 @@ export class Viewport {
     this.#flatten.set(planes, instanceMatrix, pick);
   }
 
+  setLayerRangeHint(hint: LayerRangeHint | null, objectId: number | null, instance: number | null) {
+    this.#layerRangeHints.setFromModels(hint, this.#models.children, objectId, instance);
+    this.render();
+  }
+
   setEditHandlers(edit: EditHandlers | undefined, mode: GizmoMode | null) {
     this.#edit = edit;
     this.#gizmos.mode = mode;
+    this.painted.setActive(
+      mode === "supportPainting"
+        ? "support"
+        : mode === "seamPainting"
+          ? "seam"
+          : mode === "fuzzyPainting"
+            ? "fuzzy"
+            : "color",
+    );
     this.#selection.refresh(this.#gizmos, this.#edit);
     this.#placeGizmo();
+    this.#syncCenterOfMass();
   }
-
   setSelected(
     objectId: number | null,
     overlay: LayerHeightOverlay | null = this.#layerHeight.overlay ?? null,
     instance: number | null = this.#selection.instance,
     coordinates: CoordinateType = this.#selection.coordinates,
+    targets?: readonly FilamentSelection[],
   ) {
+    if (targets !== undefined) this.#selectionTargets = targets;
     this.#selection.select(objectId, instance, coordinates);
     const material = this.#layerHeight.select(objectId, overlay ?? undefined);
-    applySelectionMaterials(this.#models, this.#modelMaterials, objectId, material, this.painted);
+    applySelectionMaterials(
+      this.#models,
+      this.#modelMaterials,
+      this.#selectionTargets,
+      objectId,
+      material,
+      this.painted,
+    );
+    this.#centerOfMass.setLayerHeightEditing(overlay !== null);
     this.#selection.refresh(this.#gizmos, this.#edit);
     this.#placeGizmo();
   }
-
   /** Rows of the toolpath textures (`AresSlicer.prepareViewerTextures`). */
   get maxTextureSize() {
     return this.#renderer.capabilities.maxTextureSize;
   }
-
   compileToolpathPrograms() {
     this.#toolpaths.compilePrograms(this.#camera);
   }
-
   setToolpaths(toolpaths: Toolpaths | null) {
     this.#toolpaths.set(toolpaths, this.#origin);
     this.render();
   }
-
-  /** Recolors the current toolpaths with per-vertex RGB of the same toolpaths and its optional E2E probe (`ViewColors.colorsProbe`). */
+  /** Recolors the current toolpaths with per-vertex RGBA of the same toolpaths and its optional E2E probe (`ViewColors.colorsProbe`). */
   setToolpathColors(colors: Uint8Array, probe?: string) {
     if (this.#toolpaths.setColors(colors, probe)) this.render();
   }
-
   /** Shows only the enabled segments and option markers of the current toolpaths. */
   setEnabled(segments: Uint32Array, options: Uint32Array, vertexCount: number) {
     if (this.#toolpaths.setEnabled(segments, options, vertexCount)) this.render();
   }
-
   /** Shows the tool marker at vertex `vertex` of `toolpaths`, or hides it. */
   setToolMarker(toolpaths: Toolpaths, vertex: number | null) {
     this.#toolpaths.setMarker(toolpaths, vertex, this.#origin);
     this.render();
   }
-
   setPreviewView(view: ToolpathFilter) {
     this.#toolpaths.setPreviewView(view);
     this.render();
   }
-
   setModelsVisible(visible: boolean) {
     this.#models.visible = visible;
     this.#placeGizmo();
     this.render();
   }
 
-  setView(preset: ViewPreset) {
-    selectView(this.#camera, this.#controls.target, preset);
-    this.#controls.update();
+  /** The Simplify tool's Show wireframe overlay in world coordinates. */
+  setWireframe(positions: Float32Array | null) {
+    disposeGeometries(this.#wireframe);
+    this.#wireframe.clear();
+    if (positions?.length) {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      this.#wireframe.add(new THREE.LineSegments(geometry, this.#wireframeMaterial));
+    }
     this.render();
   }
 
+  setView(preset: camera.ViewPreset) {
+    this.#camera.up.set(0, 0, 1);
+    camera.selectView(this.#camera, this.#controls.target, preset);
+    this.#camera.updateMatrixWorld();
+    this.render();
+  }
   /** A view cube drag of `dx`, `dy` pixels orbits like a canvas drag: a turn per canvas height. */
   orbit(dx: number, dy: number) {
     const turn = (2 * Math.PI) / this.container.clientHeight;
-    rotateOnSphere(this.#camera, this.#controls.target, -dx * turn, -dy * turn);
+    camera.rotateOnSphere(this.#camera, this.#controls.target, -dx * turn, -dy * turn);
     this.#controls.update();
     this.onOrbit?.();
     this.render();
   }
-
   /** Calls `listener` after a draw that turned the camera (`useSyncExternalStore`'s subscribe). */
   subscribeTurn = (listener: () => void) => {
     this.#turnListeners.add(listener);
     return () => void this.#turnListeners.delete(listener);
   };
-
-  get turn(): readonly number[] {
-    return (this.#turn ??= cameraTurn(this.#camera));
+  /** Calls `listener` after every draw (dimension label screen positions). */
+  subscribeDraw(listener: () => void) {
+    this.#drawListeners.add(listener);
+    return () => void this.#drawListeners.delete(listener);
   }
-
+  get turn(): readonly number[] {
+    return (this.#turn ??= camera.cameraTurn(this.#camera));
+  }
   /** Camera::update_zoom: each step scales the zoom by 1 / (1 - 0.1 * delta), delta clamped to ±4. */
   zoomBy(delta: number) {
-    const target = this.#controls.target;
-    const scale = 1 - Math.max(-4, Math.min(4, delta)) * 0.1;
-    this.#camera.position.sub(target).multiplyScalar(scale).add(target);
-    this.#controls.update();
+    camera.zoomByStep(
+      this.#camera,
+      this.#controls,
+      delta,
+      this.#sceneBox(),
+      this.container.clientWidth,
+      this.container.clientHeight,
+    );
     this.render();
   }
-
   /** GLCanvas3D::zoom_to_volumes / zoom_to_plate / zoom_to_bed. */
-  zoomTo(target: ZoomTarget) {
+  zoomTo(target: camera.ZoomTarget) {
     if (!this.#attached) {
       this.#pendingZoom = target;
       return;
@@ -319,30 +710,37 @@ export class Viewport {
     this.#zoom(target);
     this.render();
   }
+  #zoom(target: camera.ZoomTarget) {
+    camera.zoomToTarget(
+      this.#camera,
+      this.#controls,
+      target,
+      this.#models,
+      this.#toolpaths,
+      this.#bedShape,
+      this.#plateOrigins,
+      this.#origin,
+    );
+  }
 
-  #zoom(target: ZoomTarget) {
-    const box = new THREE.Box3();
-    if (target === "objects") {
-      box.setFromObject(this.#models);
-      const toolpathBox = this.#toolpaths.boundingBox();
-      if (toolpathBox) box.union(toolpathBox);
-    } else {
-      const origins = target === "plates" ? this.#plateOrigins : [this.#origin];
-      for (const [ox, oy] of origins) {
-        for (const [x, y] of this.#bedShape.polygon) box.expandByPoint(new THREE.Vector3(x + ox, y + oy, 0));
-      }
-    }
-    const center = zoomToBox(this.#camera, box, target);
-    if (!center) return;
-    this.#controls.target.copy(center);
-    this.#controls.update();
+  /** The raw bottom-up RGBA pictures of every plate for a 3MF export. */
+  platePictures(kind: PlatePictureKind): Promise<PlatePictures | undefined> {
+    return capturePlatePictures({
+      renderer: this.#renderer,
+      models: this.#models,
+      scene: this.#loadedScene,
+      shape: this.#bedShape,
+      origins: this.#plateOrigins,
+      painted: this.painted,
+      palette: this.#modelMaterials.filamentColors(),
+      kind,
+    });
   }
 
   /** The plate toolbar thumbnails of every plate (`plateThumbnails`). */
   plateThumbnails(size: number): string[] {
     return plateThumbnails(this.#renderer, this.#scene, this.#bedShape, this.#plateOrigins, size);
   }
-
   /**
    * GLCanvas3D renders a changed canvas immediately, not on a display frame
    * (GLCanvas3D.cpp:4810-4811): the requests of one task, e.g. one input
@@ -355,15 +753,53 @@ export class Viewport {
     this.#renderTask.port2.postMessage(null);
   }
 
+  /** `is_layers_editing_enabled` (`GLCanvas3D.hpp:1087`): the layer-height tool keeps its clicks. */
+  setLayerEditing(enabled: boolean) {
+    this.#layerEditing = enabled;
+  }
+
   #draw() {
     this.#dirty = false;
+    this.#layerRangeHints.updateCamera(this.#camera);
+    this.#camera.updateMatrixWorld();
+    this.#centerOfMass.update(this.#camera);
     this.#renderer.render(this.#scene, this.#camera);
+    this.#camera.updateMatrixWorld();
+    this.#platePicks.update(this.container, this.#camera, this.#bedShape, this.#plateOrigins);
     delete this.container.dataset.drawing;
-    const turn = cameraTurn(this.#camera);
+    if (viewerProbesEnabled())
+      this.container.dataset.camera = JSON.stringify({
+        position: this.#camera.position.toArray(),
+        target: this.#controls.target.toArray(),
+        up: this.#camera.up.toArray(),
+        viewUp: new THREE.Vector3().setFromMatrixColumn(this.#camera.matrixWorld, 1).normalize().toArray(),
+        zoom: this.#camera.zoom,
+        distance: this.#camera.position.distanceTo(this.#controls.target) / this.#camera.zoom,
+      });
+    else delete this.container.dataset.camera;
+    const turn = camera.cameraTurn(this.#camera);
     if (turn.some((value, index) => value !== this.#turn?.[index])) {
       this.#turn = turn;
       for (const listener of this.#turnListeners) listener();
     }
+    for (const listener of this.#drawListeners) listener();
+  }
+
+  /** The painting gizmo's brush cursor at a world point. */
+  setPaintCursor(
+    shape: "circle" | "sphere" | null,
+    point: [number, number, number] | null,
+    radius: number,
+    color?: string,
+  ) {
+    this.#paintOverlay.setCursor(shape, point, radius, color);
+    this.render();
+  }
+
+  /** Support Painting's overhang slope shading (`use_slope`). */
+  setPaintSlope(angleDeg: number | null) {
+    this.#paintOverlay.setSlope(this.#selection.group(), angleDeg);
+    this.render();
   }
 
   /** Frees this viewport's geometry; the context and its materials stay. */
@@ -374,12 +810,16 @@ export class Viewport {
     disposeGeometries(this.#models);
     disposeGeometries(this.#bed);
     this.#flatten.dispose();
+    this.brimEars.dispose();
+    this.#layerRangeHints.dispose();
     this.#gizmos.dispose();
+    this.#paintOverlay.dispose();
     this.cutPlane.dispose();
     this.#layerHeight.dispose();
     this.#toolpaths.dispose();
+    this.#centerOfMass.dispose();
+    this.#selectionRectangle.dispose();
   }
-
   #fitCanvas() {
     const { clientWidth: width, clientHeight: height } = this.container;
     // GLCanvas3D::_resize returns on an unchanged size (GLCanvas3D.cpp:7895-7902).

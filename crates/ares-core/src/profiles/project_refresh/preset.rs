@@ -8,36 +8,19 @@ use crate::{
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
-// `OrcaSlicer.cpp:668–669`: filament members require their own merge branch.
-const GCODES_KEY_SET: [&str; 12] = [
-    "machine_start_gcode",
-    "machine_end_gcode",
-    "machine_pause_gcode",
-    "change_filament_gcode",
-    "before_layer_change_gcode",
-    "layer_change_gcode",
-    "template_custom_gcode",
-    "printing_by_object_gcode",
-    "time_lapse_gcode",
-    "wrapping_detection_gcode",
-    "filament_start_gcode",
-    "filament_end_gcode",
-];
-const MACHINE_GCODES: &[&str] = GCODES_KEY_SET.split_at(10).0;
-
+use code_keys::MACHINE_GCODES;
 use columns::drop_compatible_printers;
+mod code_keys;
 mod columns;
 mod resolved;
 mod system_names;
 pub(crate) use system_names::SystemNames;
 pub(super) use system_names::printable_size;
 
+pub(crate) use code_keys::connection;
+pub(super) use code_keys::{bookkeeping, is_gcode_key};
 pub(in crate::profiles) use columns::strings;
 pub(in crate::profiles) use resolved::{resolved_preset_config, system_config};
-
-pub(super) fn is_gcode_key(key: &str) -> bool {
-    GCODES_KEY_SET.contains(&key)
-}
 
 pub(super) enum RefreshScope<'a> {
     Project(Option<&'a crate::ProjectSettings>),
@@ -50,6 +33,7 @@ pub(super) fn refresh(
     project: &ProjectSettingsRaw,
     uptodate: bool,
     scope: RefreshScope<'_>,
+    loaded_files: (bool, bool),
 ) -> Result<(ProjectSettingsRaw, bool), SliceError> {
     let names = strings(project, "filament_settings_id");
     let inherited = SystemNames::from_raw(project)?;
@@ -75,21 +59,23 @@ pub(super) fn refresh(
         && supplied.is_none_or(|p| p.print_settings_id.0.is_empty())
         && drop_compatible_printers(&mut dirty)?;
     let mut dirty_out = dirty.clone();
-    for (kind, identity_key, slot, replaced) in [
+    for (kind, identity_key, slot, replaced, file_present) in [
         (
             ProfileKind::Machine,
             "printer_settings_id",
             names.len() + 1,
             supplied.is_some_and(|p| !p.printer_settings_id.0.is_empty()),
+            loaded_files.0,
         ),
         (
             ProfileKind::Process,
             "print_settings_id",
             0,
             supplied.is_some_and(|p| !p.print_settings_id.0.is_empty()),
+            loaded_files.1,
         ),
     ] {
-        if replaced || matches!(scope, RefreshScope::Filaments(_)) {
+        if replaced || file_present || matches!(scope, RefreshScope::Filaments(_)) {
             continue;
         }
         let identity = strings(project, identity_key);
@@ -336,32 +322,6 @@ pub(in crate::profiles) fn dirty_keys(
     Ok(keys)
 }
 
-pub(super) fn bookkeeping(key: &str) -> bool {
-    matches!(
-        key,
-        "inherits"
-            | "compatible_printers"
-            | "compatible_prints"
-            | "compatible_printers_condition"
-            | "compatible_prints_condition"
-            | "print_settings_id"
-            | "printer_settings_id"
-    )
-}
-
-pub(crate) fn connection(key: &str) -> bool {
-    matches!(
-        key,
-        "print_host"
-            | "print_host_webui"
-            | "printhost_apikey"
-            | "printhost_cafile"
-            | "printhost_user"
-            | "printhost_password"
-            | "printhost_port"
-    )
-}
-
 pub(in crate::profiles) fn direct_refresh_handle(
     catalog: &crate::PresetCatalogHandle,
     raw: &ProjectSettingsRaw,
@@ -380,6 +340,7 @@ pub(in crate::profiles) fn direct_refresh_handle(
         raw,
         false,
         scope,
+        (false, false),
     )
 }
 
@@ -395,6 +356,7 @@ pub(in crate::profiles) fn direct_refresh_filaments_handle(
         raw,
         false,
         RefreshScope::Filaments(None),
+        (false, false),
     )
     .map(|(raw, _)| raw)
 }

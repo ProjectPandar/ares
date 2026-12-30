@@ -106,7 +106,7 @@ pub(super) fn write_sliced_3mf_package(
             loaded_metadata,
             Vec::new(),
             Some(previews),
-            extras.auxiliary,
+            &extras.auxiliary,
             stored_members,
             None,
             None,
@@ -114,6 +114,6 @@ pub(super) fn write_sliced_3mf_package(
             project_presets,
             model.cut_information,
         ),
-        (None, false),
+        (None, false, true),
     )
 }

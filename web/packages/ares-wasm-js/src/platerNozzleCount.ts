@@ -54,11 +54,16 @@ export class PlaterNozzleCountMethods extends PlaterCutPlaneMethods {
   }
 
   /** The count carry-over after `extruder`'s flow switched to its entry of `volumeTypes` (Tab.cpp:8678-8690). */
-  async switchNozzleVolume(extruder: number, volumeTypes: readonly string[]): Promise<NozzleCountState> {
+  async switchNozzleVolume(
+    extruder: number,
+    volumeTypes: readonly string[],
+    recalculate: boolean,
+  ): Promise<NozzleCountState> {
     return (await this.#nozzleCount({
       op: "switch",
       extruder,
       volumeTypes: JSON.stringify(volumeTypes),
+      recalculate,
     })) as NozzleCountState;
   }
 

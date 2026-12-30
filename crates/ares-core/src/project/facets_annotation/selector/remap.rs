@@ -3,6 +3,7 @@
 
 mod tree;
 
+pub(crate) use self::tree::closest_facet;
 use self::tree::{build_tree, traverse, triangle_bounds_for};
 use super::{
     Selector, Triangle, Vector,

@@ -1,8 +1,14 @@
-use crate::{Project, SliceError};
+use crate::{Project, SavedProjectDiagnostic, SliceError};
 
-use super::{Preparation, ProjectSliceState, apply_plate};
+type ValidationLoad<'a> = (
+    &'a crate::CancelToken,
+    super::super::slicedata::load::SliceDataAccess<'a>,
+    Option<&'a dyn Fn(SavedProjectDiagnostic)>,
+);
 
-pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
+use super::{AppliedPlate, Preparation, apply_plate};
+
+pub(in crate::project_slice) fn prepare_loaded_project_plate_with_validation(
     (mut project, fit_tower): (Project, bool),
     (plate, selected_printer): (Option<u32>, Option<&str>),
     validation: PlateValidation,
@@ -10,12 +16,8 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
         Option<(&Preparation, &crate::ConfigOverrides)>,
         Option<&mut crate::SlicedPlate>,
     ),
-    (cancel, reuse_shared, slicedata_load): (
-        &crate::CancelToken,
-        bool,
-        super::super::slicedata::load::SliceDataAccess<'_>,
-    ),
-) -> Result<ProjectSliceState, SliceError> {
+    (cancel, slicedata_load, saved_diagnostic): ValidationLoad<'_>,
+) -> Result<AppliedPlate, SliceError> {
     cancel.check()?;
     if validation.cli_selected_import
         && let Some(plate) = plate.filter(|&plate| plate > 0)
@@ -23,11 +25,12 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
         project.prepare_import_scope(Some(plate));
     }
     let project = crate::plater::initialize_slice_plates(project);
-    let project = if fit_tower {
+    let mut project = if fit_tower {
         crate::plater::fit_slice_wipe_tower(project, plate, preparation)?
     } else {
         project
     };
+    super::super::saved_diagnostics::flush(&mut project, saved_diagnostic);
     if validation.cli_precheck {
         let _ = project.select_plate(plate)?;
         return Err(SliceError::CliPrecheckComplete);
@@ -38,9 +41,13 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
         Some(id) if project.is_cli_assembled() => project.plate_view(id, false)?,
         _ => project.select_plate(plate)?,
     };
-    apply_plate(
+    let mut applied = apply_plate(
         selected,
-        (selected_printer, slicedata_load),
+        (
+            selected_printer,
+            slicedata_load,
+            validation.placement_checks.then_some(&project),
+        ),
         validation,
         preparation,
         |project| {
@@ -48,8 +55,9 @@ pub(in crate::project_slice) fn prepare_loaded_project_slice_with_validation(
                 super::report::fill_report_config(project, report);
             }
         },
-    )?
-    .prepare(cancel, reuse_shared)
+    )?;
+    super::super::saved_diagnostics::flush_pending(&mut applied.project, saved_diagnostic);
+    Ok(applied)
 }
 
 #[derive(Default)]
@@ -67,4 +75,5 @@ pub(in crate::project_slice) struct PlateValidation {
     pub(in crate::project_slice) sliced_count: Option<u32>,
     pub(in crate::project_slice) cli_precheck: bool,
     pub(in crate::project_slice) cli_selected_import: bool,
+    pub(in crate::project_slice) placement_checks: bool,
 }

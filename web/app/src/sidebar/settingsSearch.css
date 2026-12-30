@@ -1,0 +1,93 @@
+.settings-search-trigger {
+  margin: 6px 8px 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.settings-search-trigger:hover {
+  border-color: var(--accent);
+}
+
+.settings-search-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.search-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+}
+
+.settings-search {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(520px, calc(100vw - 24px));
+  max-height: 65vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.settings-search-field {
+  padding: 8px;
+  border-bottom: 1px solid var(--separator);
+}
+
+.settings-search-field input {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+}
+
+.settings-search-results {
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.settings-search-result {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.settings-search-result.active,
+.settings-search-result:hover {
+  background: var(--accent-checked);
+}
+
+.settings-search-result mark {
+  background: transparent;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.settings-search-empty {
+  padding: 14px 10px;
+  color: var(--text-dim);
+  text-align: center;
+}

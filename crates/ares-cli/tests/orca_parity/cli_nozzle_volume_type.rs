@@ -4,14 +4,11 @@ use crate::{
     golden,
     runner::{
         OrcaRunner,
+        native_command::Command,
         stages::{self, Stage},
     },
 };
-use std::{
-    fs,
-    path::Path,
-    process::{Command, Output},
-};
+use std::{fs, path::Path, process::Output};
 
 const MIXED_FLOW: &[u8] =
     include_bytes!("../../../../tests/parity/cli-nozzle-volume-type/h2c-mixed-flow.3mf");
@@ -41,6 +38,25 @@ fn selected_manual_fixed_head_overrides_the_volume() {
         "Manual",
         (1, 0, 0),
     );
+}
+
+#[test]
+fn selected_manual_head_outside_the_nozzles_counts_as_the_first() {
+    for head in ["0", "3"] {
+        compare_selected(
+            MANUAL_HIGH_FLOW,
+            &[
+                "--filament-map",
+                head,
+                "--nozzle-volume-type",
+                "High Flow,Hybrid",
+                "--extruder-nozzle-stats",
+                "High Flow#1;Standard#3|High Flow#3",
+            ],
+            "Manual",
+            (1, 0, 1),
+        );
+    }
 }
 
 #[test]

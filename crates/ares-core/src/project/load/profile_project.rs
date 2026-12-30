@@ -21,9 +21,7 @@ pub(super) fn prefetch_root(
     archive: &mut ProjectArchive<'_>,
 ) -> Result<PrefetchedRoot, SliceError> {
     let root = PackagePath::root();
-    let Ok(rels_bytes) = root
-        .resolve(ROOT_RELATIONSHIPS_PATH)
-        .and_then(|path| archive.read(&path))
+    let Ok(rels_bytes) = archive.read(&PackagePath::entry(ROOT_RELATIONSHIPS_PATH.as_bytes()))
     else {
         return Ok((None, None));
     };
@@ -113,7 +111,7 @@ impl LoadedProfileProject {
                 target.insert_strings("print_compatible_printers", &[]);
             }
             if reset_filament_variants {
-                target.resize_refreshed_self_index(0);
+                let _ = target.resize_refreshed_self_index(0);
                 target.normalize_filament_values_to_variants();
             }
         }
@@ -143,6 +141,15 @@ impl LoadedProfileProject {
         let (filament_count, entries) =
             crate::project::embedded_mixed_metadata(self.embedded_raw.as_ref()?);
         crate::project::inherits_group_warning(filament_count, entries)
+    }
+
+    pub(crate) fn saved_project_load_diagnostics(
+        &self,
+        overrides: &crate::ConfigOverrides,
+    ) -> Vec<crate::SavedProjectDiagnostic> {
+        let preparation = self.preparation.clone().for_overrides(overrides);
+        self.project
+            .saved_project_load_events_for(&preparation, overrides)
     }
 
     pub(crate) fn open(

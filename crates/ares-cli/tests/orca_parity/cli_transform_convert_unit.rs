@@ -1,9 +1,9 @@
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use super::transform_fixtures::{box_3mf, box_obj, box_stl};

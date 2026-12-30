@@ -2,13 +2,13 @@
 //! per-object painted brim ear point carrier consumed by
 //! `Brim.cpp:354-412 make_brim_ears`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use crate::SliceError;
 use crate::project::domain::Point3d;
 
-use super::{PackagePath, ProjectArchive, domain::ProjectObject, numeric::atof, numeric::atoi};
+use super::{ProjectArchive, domain::ProjectObject, numeric::atof, numeric::atoi};
 
 const BRIM_EAR_POINTS_PATH: &str = "Metadata/brim_ear_points.txt";
 
@@ -49,17 +49,13 @@ pub(super) fn write(objects: &[ProjectObject]) -> Option<(String, Vec<u8>)> {
 
 pub(super) fn load(
     archive: &mut ProjectArchive<'_>,
-    paths: &BTreeSet<PackagePath>,
     objects: &mut [ProjectObject],
 ) -> Result<(), SliceError> {
-    let mut matching = paths
-        .iter()
-        .filter(|path| path.as_str().eq_ignore_ascii_case(BRIM_EAR_POINTS_PATH))
-        .collect::<Vec<_>>();
-    matching.sort_by_key(|path| archive.entry_index(path));
     let mut points = BTreeMap::new();
-    for path in matching {
-        let bytes = archive.read(path)?;
+    for path in archive.matching_entries(BRIM_EAR_POINTS_PATH) {
+        let Ok(bytes) = archive.read_index(path) else {
+            continue;
+        };
         import_text(&String::from_utf8_lossy(&bytes), &mut points)?;
     }
     // bbs_3mf.cpp:2097-2100: one-based ModelObject ordinal, before plate
@@ -150,6 +146,10 @@ fn import_record(record: &str, version: i32, points: &mut BTreeMap<i32, Vec<Brim
 }
 
 impl ProjectObject {
+    pub fn brim_points(&self) -> &[BrimPoint] {
+        &self.brim_points
+    }
+
     pub(crate) fn set_brim_points(&mut self, points: Vec<BrimPoint>) {
         self.brim_points = points;
     }
@@ -189,5 +189,15 @@ impl ProjectObject {
                 ([center[0], center[1]], point.head_front_radius)
             })
             .collect()
+    }
+}
+
+impl crate::Project {
+    pub(crate) fn object_brim_points(&self, object: usize) -> &[BrimPoint] {
+        &self.objects()[object].brim_points
+    }
+
+    pub(crate) fn set_object_brim_points(&mut self, object: usize, points: Vec<BrimPoint>) {
+        self.objects_mut()[object].brim_points = points;
     }
 }

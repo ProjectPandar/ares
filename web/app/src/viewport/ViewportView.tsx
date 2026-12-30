@@ -1,38 +1,40 @@
 import type { MovesView, Scene, Toolpaths, ViewColors } from "@ares-slicer/wasm";
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { cmdDown, isShortcut } from "../shell/keys";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ToolpathFilter } from "./toolpathMesh";
 import { cutAvailability } from "../state/cutOps";
 import { selectObject } from "../state/actions";
-import { objectInstanceKeys, selectedInstanceKeys } from "../state/clipboard";
-import { autoOrient, layOnFaceInstance } from "../state/plates";
-import { togglePrintableSelection } from "../state/printable";
+import { objectInstanceKeys } from "../state/clipboard";
+import { layOnFaceInstance, selectPlate } from "../state/plates";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
 import { CloneDialog } from "../sidebar/CloneDialog";
 import { CopiesDialog } from "../sidebar/CopiesDialog";
 import { ObjectMenu } from "../sidebar/ObjectMenu";
+import { DefaultMenu } from "../sidebar/DefaultMenu";
 import { chooseFilamentTarget, filamentPalette, sameTarget } from "../state/filamentAssignment";
 import { bedFromSettings } from "./bedShape";
 import type { ViewPreset, ZoomTarget } from "./camera";
 import type { GizmoMode } from "./gizmos";
 import { instanceEditHandlers } from "./objectEditHandlers";
-import { VIEW_KEYS, currentPlateScene } from "./plateScene";
 import { PlaterToolbar } from "./PlaterToolbar";
 import { ViewCube } from "./ViewCube";
 import type { Viewport } from "./Viewport";
+import { useBrimEarsTool } from "./brimEars/useBrimEarsTool";
+import { useCenterOfMassMarkers } from "./centerOfMassEffect";
 import { useColorPainting } from "./useColorPainting";
 import { useCutPlaneOverlay } from "./useCutPlaneOverlay";
+import { useSupportPainting } from "./useSupportPainting";
+import { registerPlatePictures } from "./plateCapture";
 import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";
+import { measureTargets } from "./measure/selection";
+import { useSimplifyPreview } from "./useSimplifyPreview";
+import { registerShortcutHost } from "../shortcuts/host";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
+import { THUMBNAIL_SIZE, currentPlateScene } from "./viewportViewSupport";
 
 // Three.js lives in this chunk; requesting it with the entry lets the shell render while it downloads.
 const viewportModule = import("./Viewport");
-
-/** GLGizmosManager's gizmo keys (GLGizmoMove3D, Rotate3D, Scale3D::on_init). */
-const GIZMO_KEYS: Record<string, GizmoMode> = { m: "move", r: "rotate", s: "scale", f: "flatten", c: "cut" };
-const THUMBNAIL_SIZE = 192;
 
 export function ViewportView({
   scene,
@@ -50,7 +52,7 @@ export function ViewportView({
   /** Its tab is shown: the canvas, its events and its keys are this view's. */
   shown: boolean;
   toolpaths?: Toolpaths | null;
-  /** Per-vertex RGB of `toolpaths` and its probe (`ViewColors`); `null` keeps `Toolpaths.colors`. */
+  /** Per-vertex RGBA of `toolpaths` and its probe (`ViewColors`); `null` keeps `Toolpaths.colors`. */
   colors?: Pick<ViewColors, "colors" | "colorsProbe"> | null;
   /** Enabled segments and option markers of `toolpaths`; the toolpaths stay hidden until the first. */
   enabled?: MovesView | null;
@@ -69,24 +71,39 @@ export function ViewportView({
   const [active, setActive] = useState<ViewPreset | null>("plate");
   // The open gizmo (GLGizmosManager::m_current), none at first.
   const [gizmo, setGizmo] = useState<GizmoMode | null>(null);
+  const resetGizmo = useCallback(() => setGizmo(null), []);
   const gizmoRef = useRef<GizmoMode | null>(gizmo);
   const previousGizmoRef = useRef<GizmoMode | null>(null);
   const gizmoOpen = useRef(false);
+  const measureOpen = useRef(false);
   const [menu, setMenu] = useState<{ objectId: number; volume?: number; at: [number, number] } | null>(null);
+  const [emptyMenu, setEmptyMenu] = useState<[number, number] | null>(null);
   const [copies, setCopies] = useState<number | null>(null);
   const clone = useApp((state) => state.cloneDialog);
   const theme = useApp((state) => state.theme);
+  const preferences = useApp((state) => state.preferences);
   const loaded = useApp((state) => state.scene);
   const selection = useApp((state) => state.presetSelection);
   const selected = useApp((state) => state.selectedObject);
   const selectedInstance = useApp((state) => state.selectedInstance);
+  const selectedTargets = useApp((state) => state.filamentSelection);
   const coordinates = useApp((state) => state.coordinates);
   const layerHeightOverlay = useApp((state) => state.layerHeightOverlay);
+  const layerRangeHint = useApp((state) => state.layerRangeHint);
+  const gizmoReset = useApp((state) => state.gizmoReset);
+  const [layerHeightOpen, setLayerHeightOpen] = useState(false);
   const currentPlate = useApp((state) => state.currentPlate);
   const plater = useApp((state) => state.plater);
+  // Selecting a range row or focusing Min/Max calls GLCanvas3D::handle_layers_data_focus_event,
+  // which resets all gizmo states (GLCanvas3D.cpp:6250-6256).
+  const [seenGizmoReset, setSeenGizmoReset] = useState(gizmoReset);
+  if (seenGizmoReset !== gizmoReset) {
+    setSeenGizmoReset(gizmoReset);
+    setGizmo(null);
+  }
   // GLCanvas3D::deselect_all closes the open gizmo (GLCanvas3D.cpp:3063-3071), and so does switching
   // to Preview (gizmos.reset_all_states, Plater.cpp:12789-12793).
-  if (gizmo && (selected === null || !shown)) setGizmo(null);
+  if (gizmo && ((selected === null && gizmo !== "measure") || !shown)) setGizmo(null);
   // A new scene or slice result resets the camera to the plate view; plater edits keep the
   // session's settings and the camera.
   const frame = plater ? scene?.settings : scene;
@@ -104,16 +121,30 @@ export function ViewportView({
     void viewportModule.then(({ Viewport: ViewportClass }) => {
       if (disposed) return;
       instance = new ViewportClass(host.current!, themeColors());
-      instance.onPick = selectObject;
+      if (editable) {
+        instance.onPick = (objectId) => {
+          if (!measureOpen.current) selectObject(objectId);
+        };
+        // GLCanvas3D.cpp:5532-5539: the plate click selects the plate and deselects objects.
+        instance.onPickPlate = (plate) => {
+          selectObject(null);
+          void selectPlate(plate);
+        };
+      }
       // A right click on an object selects it and, while no gizmo is open, shows the object menu at the
       // cursor; elsewhere it deselects (GLCanvas3D::on_mouse RightUp, GLCanvas3D.cpp:5411-5471;
       // Plater::priv::on_right_click, Plater.cpp:14201-14263).
       instance.onContextPick = (hit, at) => {
+        if (measureOpen.current) return;
         if (!hit) {
+          const wasSelected = useApp.getState().selectedObject !== null;
           selectObject(null);
           setMenu(null);
+          if (!wasSelected && !gizmoOpen.current) setEmptyMenu(at);
+          else setEmptyMenu(null);
           return;
         }
+        setEmptyMenu(null);
         const volume = useApp.getState().filamentSelection.some((item) => sameTarget(item, hit))
           ? hit.volume
           : undefined;
@@ -128,65 +159,57 @@ export function ViewportView({
       disposed = true;
       instance?.dispose();
     };
-  }, []);
+  }, [editable]);
+
+  useEffect(() => {
+    viewport?.setLayerEditing(editable && shown && layerHeightOpen);
+  }, [viewport, editable, shown, layerHeightOpen]);
 
   // set_current_panel binds the shown canvas's events and unbinds the hidden one's
   // (GLCanvas3D::bind_event_handlers / unbind_event_handlers, Plater.cpp:12740-12787).
   useEffect(() => {
     if (!viewport || !shown) return;
     const instance = viewport;
-    const onKey = (event: KeyboardEvent) => {
-      if (!isShortcut(event) || event.altKey) return;
-      const key = event.key.toLowerCase();
-      // GLCanvas3D::on_char without Ctrl: I / O zoom in / out; GLGizmosManager::open_gizmo_by_shortcut
-      // (GLGizmosManager.cpp:548-568): M, R and S open or close a gizmo of the selection.
-      if (!cmdDown(event) && (key === "i" || key === "o")) {
-        instance.zoomBy(key === "i" ? 1 : -1);
-        return;
-      }
-      if (!cmdDown(event) && key === "q") {
-        event.preventDefault();
-        void autoOrient(event.shiftKey);
-        return;
-      }
-      // TogglePrintable (`Shortcuts.cpp:91`): GLCanvas3D posts the object
-      // menu's toggle body (`GLCanvas3D.cpp:4231`, `Plater.cpp:8105`).
-      if (!cmdDown(event) && key === "v") {
-        event.preventDefault();
-        void togglePrintableSelection();
-        return;
-      }
-      // CloneSelected (`Shortcuts.cpp:86`, Ctrl+K): the object menu's Clone
-      // dialog for the selected object (`Plater::clone_selection`).
-      if (cmdDown(event) && key === "k") {
-        event.preventDefault();
-        const chosen = selectedInstanceKeys();
-        if (chosen.length > 0) useApp.setState({ cloneDialog: chosen });
-        return;
-      }
-      const mode = GIZMO_KEYS[key];
-      if (!cmdDown(event) && mode) {
-        const state = useApp.getState();
-        const available =
-          state.selectedObject !== null &&
-          (mode !== "cut" || cutAvailability(state.scene, state.selectedObject, state.filamentSelection));
-        if (available) setGizmo((open) => (open === mode ? null : mode));
-        return;
-      }
-      const preset = VIEW_KEYS[event.key];
-      if (!preset || !cmdDown(event)) return;
-      event.preventDefault();
-      instance.setView(preset);
-      if (preset === "plate") instance.zoomTo("bed");
-      setActive(preset);
+    const canGizmo = (mode: GizmoMode) => {
+      const state = useApp.getState();
+      if (mode === "measure") return measureTargets(state.scene, state.filamentSelection).length > 0;
+      if (mode === "assemble") return measureTargets(state.scene, state.filamentSelection).length >= 2;
+      const object = state.scene?.objects.find(({ id }) => id === state.selectedObject);
+      return (
+        state.selectedObject !== null &&
+        (mode !== "cut" || !!cutAvailability(state.scene, state.selectedObject, state.filamentSelection)) &&
+        (mode !== "brimEars" ||
+          (object !== undefined &&
+            (state.selectedInstance === null
+              ? object.instances.length === 1
+              : state.selectedInstance >= 0 && state.selectedInstance < object.instances.length)))
+      );
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return registerShortcutHost({
+      zoomBy: (delta) => instance.zoomBy(delta),
+      cameraAxes: () => instance.cameraAxes(),
+      viewPlate: () => {
+        instance.viewPlate();
+        setActive("plate");
+      },
+      setView: (preset) => {
+        instance.setView(preset);
+        if (preset === "plate") instance.zoomTo("bed");
+        setActive(preset);
+      },
+      toggleGizmo: (mode) => {
+        if (canGizmo(mode)) setGizmo((open) => (open === mode ? null : mode));
+      },
+      canGizmo,
+      currentGizmo: () => gizmoRef.current,
+    });
   }, [viewport, shown]);
 
   // `theme` switches the CSS variables that themeColors() reads.
   // oxlint-disable-next-line react/exhaustive-effect-dependencies
   useEffect(() => viewport?.setColors(themeColors()), [viewport, theme]);
+  useEffect(() => viewport?.setPreferences(preferences), [viewport, preferences]);
+  useEffect(() => viewport?.setPreview(!editable), [viewport, editable]);
   useEffect(() => {
     if (!shown) return;
     return registerGizmoRestorer((next) => {
@@ -203,12 +226,42 @@ export function ViewportView({
     setOpenGizmo(gizmo, previousGizmoRef.current);
     previousGizmoRef.current = gizmo;
   }, [gizmo, shown]);
-  useColorPainting(viewport, scene);
+  const paintChannel =
+    gizmo === "supportPainting"
+      ? "support"
+      : gizmo === "seamPainting"
+        ? "seam"
+        : gizmo === "fuzzyPainting"
+          ? "fuzzy"
+          : "color";
+  const painting = gizmo === "mmuSegmentation" || paintChannel !== "color" || gizmo === "supportPainting";
+  useColorPainting(viewport, scene, painting, paintChannel);
+  useBrimEarsTool(viewport, editable && gizmo === "brimEars", selected, selectedInstance, resetGizmo);
+  useCenterOfMassMarkers(viewport, editable, shown, toolpaths);
+  // Esc closes an open tool before the selection (GLGizmosManager::on_key, GLGizmosManager.cpp:901-910).
+  useEffect(() => {
+    if (!shown || !gizmo || gizmo === "measure" || gizmo === "assemble") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setGizmo(null);
+    };
+    window.addEventListener("keydown", onKey, { capture: true });
+    return () => window.removeEventListener("keydown", onKey, { capture: true });
+  }, [shown, gizmo]);
+  useSupportPainting(viewport, scene, gizmo === "supportPainting");
+  useEffect(() => {
+    if (!viewport || !editable) return;
+    registerPlatePictures(viewport);
+    return () => registerPlatePictures(null);
+  }, [viewport, editable]);
 
   // The Preview canvas draws the current plate only (GLCanvas3D::_render: `only_current` off the View3D canvas).
+  const previewScene = useSimplifyPreview(viewport, scene, editable);
   const drawn = useMemo(
-    () => (editable || !scene ? scene : currentPlateScene(scene, currentPlate)),
-    [editable, scene, currentPlate],
+    () => (editable || !previewScene ? previewScene : currentPlateScene(previewScene, currentPlate)),
+    [editable, previewScene, currentPlate],
   );
   useEffect(() => {
     const origins = scene?.plates.map(({ origin }): [number, number] => origin ?? [0, 0]);
@@ -270,10 +323,14 @@ export function ViewportView({
       const id = useApp.getState().scene?.objects[object]?.id;
       if (id !== undefined && useApp.getState().selectedObject !== id) selectObject(id);
     };
-    viewport.setEditHandlers(editable && plater ? instanceEditHandlers(select) : undefined, gizmo);
+    viewport.setEditHandlers(
+      editable && plater && gizmo !== "measure" && gizmo !== "assemble" ? instanceEditHandlers(select) : undefined,
+      gizmo,
+    );
   }, [viewport, editable, plater, gizmo]);
   useEffect(() => {
     gizmoOpen.current = gizmo !== null;
+    measureOpen.current = gizmo === "measure" || gizmo === "assemble";
   }, [gizmo]);
   const copiesIndex = loaded?.objects.findIndex(({ id }) => id === copies) ?? -1;
   const cloneIndices = clone ?? [];
@@ -284,10 +341,15 @@ export function ViewportView({
         editable && shown ? (layerHeightOverlay ?? null) : null,
         selectedInstance,
         coordinates,
+        selectedTargets,
       ),
-    [viewport, selected, selectedInstance, coordinates, layerHeightOverlay, editable, shown],
+    [viewport, selected, selectedInstance, coordinates, layerHeightOverlay, editable, shown, selectedTargets],
   );
   // The Preview canvas (not editable) compiles the toolpath programs on mount, before a result arrives.
+  useEffect(() => {
+    if (!viewport) return;
+    viewport.setLayerRangeHint(layerRangeHint, layerRangeHint?.object ?? null, selectedInstance);
+  }, [viewport, layerRangeHint, selectedInstance]);
   useEffect(() => {
     if (viewport && !editable) viewport.compileToolpathPrograms();
   }, [viewport, editable]);
@@ -349,11 +411,14 @@ export function ViewportView({
       {editable && plater && (
         <PlaterToolbar
           gizmo={gizmo}
+          viewport={viewport}
           onGizmo={setGizmo}
           brushWidth={brushWidth}
           layerHeightControls={layerHeightControls}
+          onLayerHeightOpenChange={setLayerHeightOpen}
         />
       )}
+      {emptyMenu && <DefaultMenu position={emptyMenu} onClose={() => setEmptyMenu(null)} />}
       {menu && (
         <ObjectMenu
           objectId={menu.objectId}
@@ -361,7 +426,11 @@ export function ViewportView({
           position={menu.at}
           onClose={() => setMenu(null)}
           onCopies={() => setCopies(menu.objectId)}
-          onClone={(index) => useApp.setState({ cloneDialog: objectInstanceKeys(index) })}
+          onClone={(index, instance) =>
+            useApp.setState({
+              cloneDialog: instance === undefined ? objectInstanceKeys(index) : [[index, instance]],
+            })
+          }
         />
       )}
       {copiesIndex >= 0 && (

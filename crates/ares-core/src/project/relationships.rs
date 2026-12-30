@@ -7,8 +7,6 @@ use super::PackagePath;
 
 pub(crate) const MODEL_RELATIONSHIP_TYPE: &str =
     "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel";
-pub(crate) const THUMBNAIL_RELATIONSHIP_TYPE: &str =
-    "http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail";
 pub(crate) const COVER_THUMBNAIL_MIDDLE_RELATIONSHIP_TYPE: &str =
     "http://schemas.bambulab.com/package/2021/cover-thumbnail-middle";
 pub(crate) const COVER_THUMBNAIL_SMALL_RELATIONSHIP_TYPE: &str =
@@ -37,6 +35,30 @@ pub(crate) struct Relationship {
 }
 
 impl Relationships {
+    /// bbs_3mf.cpp:5160-5165,1967-1970: root cover thumbnails fill absent
+    /// `Thumbnail_*` model metadata items.
+    pub(crate) fn fill_cover_metadata(
+        &self,
+        items: &mut std::collections::BTreeMap<String, String>,
+    ) {
+        for (name, kind) in [
+            ("Thumbnail_Small", "cover-thumbnail-small"),
+            ("Thumbnail_Middle", "cover-thumbnail-middle"),
+        ] {
+            if let Some(cover) = self.relationships.iter().rfind(|relationship| {
+                relationship
+                    .relationship_type
+                    .starts_with("http://schemas.bambulab.com/")
+                    && relationship.relationship_type.ends_with(kind)
+            }) && !cover.target.is_empty()
+            {
+                items
+                    .entry(name.to_owned())
+                    .or_insert_with(|| cover.target.clone());
+            }
+        }
+    }
+
     pub(crate) fn resolve_required(
         &self,
         owner: &PackagePath,
@@ -59,7 +81,7 @@ impl Relationships {
                 owner.as_str()
             ))
         })?;
-        PackagePath::entry(relationship.target.as_bytes())
+        Ok(PackagePath::entry(relationship.target.as_bytes()))
     }
 }
 

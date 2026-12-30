@@ -39,6 +39,27 @@ export type CatalogRequest = Extract<
       | "catalogProcessNameTaken"
       | "catalogProcessDirtyOptions"
       | "catalogProcessSaveAs"
+      | "catalogPresetConfig"
+      | "catalogPresetNameTaken"
+      | "catalogPresetDirtyOptions"
+      | "catalogPresetSaveAs"
+      | "catalogPresetChangeRows"
+      | "catalogPresetTransfer"
+      | "catalogPresetSavedConfig"
+      | "catalogPresetKeepConfig"
+      | "catalogProjectPresetPrompt"
+      | "catalogRememberedPresetAction"
+      | "catalogSaveNeedsNameDialog"
+      | "catalogUnsavedHeader"
+      | "catalogPresetCheckName"
+      | "catalogPresetInfo"
+      | "catalogPresetCanDelete"
+      | "catalogDeletePreset"
+      | "catalogPresetDeletePrompt"
+      | "catalogPresetDeleteReplacement"
+      | "catalogPresetUserPresetsForPrinter"
+      | "catalogPresetTemperatureWarning"
+      | "catalogReplaceImport"
       | "catalogPrinterModelInfo"
       | "catalogInstalledFilaments"
       | "catalogSelectCompatibleFilaments"
@@ -102,9 +123,84 @@ export function handleCatalog(
     case "catalogProcessDirtyOptions":
       return [JSON.parse(catalog.processDirtyOptions(request.name, request.edits)), []];
     case "catalogProcessSaveAs": {
-      const bytes = catalog.processSaveAs(request.source, request.name, request.edits);
+      const bytes = catalog.processSaveAs(request.source, request.name, request.edits, request.options);
       return [bytes, [bytes.buffer]];
     }
+    case "catalogPresetConfig":
+      return [JSON.parse(catalog.presetConfig(request.presetKind, request.name)), []];
+    case "catalogPresetNameTaken":
+      return [catalog.presetNameTaken(request.presetKind, request.name), []];
+    case "catalogPresetCheckName":
+      return [
+        JSON.parse(catalog.presetCheckName(request.presetKind, request.name, request.selected, request.context)),
+        [],
+      ];
+    case "catalogPresetInfo":
+      return [JSON.parse(catalog.presetInfo(request.presetKind, request.name)), []];
+    case "catalogPresetCanDelete":
+      return [catalog.presetCanDelete(request.presetKind, request.name), []];
+    case "catalogPresetUserPresetsForPrinter":
+      return [JSON.parse(catalog.presetUserPresetsForPrinter(request.printer)), []];
+
+    case "catalogPresetDeletePrompt":
+      return [JSON.parse(catalog.presetDeletePrompt(request.presetKind, request.name)), []];
+    case "catalogPresetDeleteReplacement":
+      return [
+        JSON.parse(
+          catalog.presetDeleteReplacement(request.presetKind, request.name, request.installed ?? "[]") ?? "null",
+        ),
+        [],
+      ];
+    case "catalogDeletePreset":
+      return [catalog.deletePreset(request.presetKind, request.name), []];
+    case "catalogPresetTemperatureWarning":
+      return [catalog.presetTemperatureWarning(request.name, request.edits), []];
+    case "catalogReplaceImport":
+      catalog.replaceImport(request.input, request.filename);
+      return [undefined, []];
+    case "catalogPresetDirtyOptions":
+      return [
+        JSON.parse(
+          catalog.presetDirtyOptions(
+            request.presetKind,
+            request.name,
+            request.edits,
+            JSON.stringify({ deep: request.deep, extrudersCount: request.extrudersCount }),
+          ),
+        ),
+        [],
+      ];
+    case "catalogPresetSaveAs": {
+      const bytes = catalog.presetSaveAs(
+        request.presetKind,
+        request.source,
+        request.name,
+        JSON.stringify({ edits: request.edits, options: request.options }),
+      );
+      return [bytes, [bytes.buffer]];
+    }
+    case "catalogPresetChangeRows":
+      return [JSON.parse(catalog.presetChangeRows(request.presetKind, request.name, request.edits)), []];
+    case "catalogPresetTransfer":
+      return [JSON.parse(catalog.presetTransfer(request.presetKind, request.name, request.edits, request.target)), []];
+    case "catalogPresetSavedConfig":
+      return [
+        JSON.parse(catalog.presetSavedConfig(request.presetKind, request.name, request.edits, request.selected)),
+        [],
+      ];
+    case "catalogPresetKeepConfig":
+      return [
+        JSON.parse(catalog.presetKeepConfig(request.presetKind, request.name, request.edits, request.selected)),
+        [],
+      ];
+    case "catalogProjectPresetPrompt":
+      return [JSON.parse(catalog.projectPresetPrompt(request.leave, request.projectSaved)), []];
+    case "catalogRememberedPresetAction":
+      return [JSON.parse(catalog.rememberedPresetAction(request.value, JSON.stringify(request.actions))), []];
+    case "catalogSaveNeedsNameDialog":
+      return [catalog.saveNeedsNameDialog(request.info), []];
+    case "catalogUnsavedHeader":
+      return [catalog.unsavedHeader(request.name, request.transfer), []];
     case "catalogPrinterModelInfo":
       return [JSON.parse(catalog.printerModelInfo(request.model)), []];
     case "catalogInstalledFilaments":

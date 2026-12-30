@@ -158,10 +158,10 @@ impl ProjectObject {
             .mesh
             .vertices()
             .iter()
-            .map(|&point| cut_vertex(to_cut, point, has_frame))
+            .map(|&point| cut_vertex(to_cut, point))
             .collect();
         let parts = cut_mesh(vertices, &triangles, 0.0)?;
-        let materialize = |part, id| CutPart::new(part, (from_cut, has_frame), volume, id);
+        let materialize = |part, id| CutPart::new(part, from_cut, volume, id);
         let placement = match output {
             CutOutput::Separate(placement) => placement,
             CutOutput::Groove(_) => unreachable!(),

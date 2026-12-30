@@ -1,7 +1,7 @@
+use crate::runner::native_command::Command;
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use crate::{OrcaRunner, native_wall_clock::result_comparison_bytes};
@@ -35,7 +35,6 @@ fn run_side(root: &Path, label: &str, side: &str, mut command: Command, case: Si
     setup(&dir);
     command
         .current_dir(&dir)
-        .env("TMPDIR", dir.join("tmp"))
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
         .arg("--logfile")
@@ -50,7 +49,7 @@ fn run_side(root: &Path, label: &str, side: &str, mut command: Command, case: Si
         (output.status.code(), output.stderr)
     } else {
         run_inputs(
-            &mut command,
+            command.as_std_mut(),
             &dir,
             side,
             &["../saved.3mf"],

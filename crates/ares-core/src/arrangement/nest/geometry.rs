@@ -45,7 +45,8 @@ impl NBox {
         self.max.y() - self.min.y()
     }
 
-    /// `_Box::center`: each half divided separately, truncated.
+    /// `_Box::center`: each half divided separately, truncated. Doing the division this way
+    /// increases the max range of x and y coordinates.
     pub(crate) fn center(self) -> Point {
         Point::new(
             self.min.x() / 2 + self.max.x() / 2,

@@ -7,6 +7,8 @@ use super::InstanceKey;
 #[derive(Clone, Debug)]
 pub(in crate::plater) struct Plate {
     pub(in crate::plater) origin: [f64; 2],
+    /// `PartPlate::get_plate_name` (`m_name`); empty when unset.
+    pub(in crate::plater) name: String,
     pub(in crate::plater) instances: BTreeSet<InstanceKey>,
     /// `PartPlate::instance_outside_set` (`PartPlate.hpp`): instances kept in the plate
     /// membership but excluded from its printable instances.
@@ -28,6 +30,7 @@ impl Plate {
     pub(in crate::plater) fn empty(origin: [f64; 2]) -> Self {
         Self {
             origin,
+            name: String::new(),
             instances: BTreeSet::new(),
             outside: BTreeSet::new(),
             source: None,

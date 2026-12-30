@@ -1,4 +1,4 @@
-use crate::{FloatOrPercent, RegionOptions};
+use crate::{FloatOrPercent, RegionOptions, options::vector_at::fop_at};
 
 // Layer.cpp::is_perimeter_compatible intentionally excludes density and bridge_flow.
 pub(super) fn is_compatible(
@@ -19,8 +19,8 @@ pub(super) fn is_compatible(
         && a.inner_wall_speed.get_at(slot) == b.inner_wall_speed.get_at(slot)
         && a.outer_wall_speed.get_at(slot) == b.outer_wall_speed.get_at(slot)
         && float_or_percent_eq(
-            a.small_perimeter_speed.get_at(slot),
-            b.small_perimeter_speed.get_at(slot),
+            fop_at(&a.small_perimeter_speed, slot, "small_perimeter_speed"),
+            fop_at(&b.small_perimeter_speed, slot, "small_perimeter_speed"),
         )
         && a.gap_infill_speed.get_at(slot) == b.gap_infill_speed.get_at(slot)
         && a.filter_out_gap_fill == b.filter_out_gap_fill

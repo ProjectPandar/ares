@@ -133,7 +133,7 @@ fn check(label: &str, input: &[u8], outputdir: bool) {
     );
 }
 
-fn normalized_archive(path: &Path) -> Vec<(String, Vec<u8>)> {
+pub(super) fn normalized_archive(path: &Path) -> Vec<(String, Vec<u8>)> {
     let mut members = archive_members(path);
     let gcode = members
         .iter()
@@ -326,4 +326,55 @@ fn plain_two_objects_arranged_lazy_backup_ids_match_native() {
         &normalized_archive(&ares_dir.join("out.3mf")),
         &ares_dir.join("out.3mf"),
     );
+}
+
+#[test]
+fn sparse_input_failure_projects_keep_native_filament_ids_on_export() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir().join("plain-sparse-export");
+    let (settings, filament) = presets(&root);
+    for name in [
+        "print-volume-circle-sparse-input-read-failure.3mf",
+        "print-volume-circle-sparse-no-brim-input-read-failure.3mf",
+    ] {
+        let input = fs::read(repo_root().join("tests/parity/validation").join(name)).unwrap();
+        let base = root.join(name);
+        let argv = [
+            "--load-settings",
+            settings.as_str(),
+            "--load-filaments",
+            filament.as_str(),
+            "--export-3mf",
+            "out.3mf",
+            "in.3mf",
+        ];
+        let files: &[(&str, &[u8])] = &[("in.3mf", &input)];
+        let (native, native_dir) = export(&base, "native", runner.bin(), &argv, files);
+        let (ares, ares_dir) = export(
+            &base,
+            "ares",
+            Path::new(env!("CARGO_BIN_EXE_ares")),
+            &argv,
+            files,
+        );
+        assert_eq!(
+            native.status.code(),
+            Some(0),
+            "{name}: {}",
+            String::from_utf8_lossy(&native.stderr)
+        );
+        assert_eq!(
+            ares.status.code(),
+            Some(0),
+            "{name}: {}",
+            String::from_utf8_lossy(&ares.stderr)
+        );
+        compare_archive_members(
+            &archive_members(&native_dir.join("out.3mf")),
+            &archive_members(&ares_dir.join("out.3mf")),
+            &ares_dir.join("out.3mf"),
+        );
+    }
 }

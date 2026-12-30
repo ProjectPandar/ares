@@ -118,12 +118,17 @@ fn is_input_token(raw: &str, input: &Path, source_cwd: &Path) -> bool {
 pub(super) fn rewrite_input_paths(
     args: &[OsString],
     source_cwd: &Path,
+    output_value_indices: &HashSet<usize>,
     rewritten: &mut [OsString],
 ) -> HashSet<PathBuf> {
     let mut read_only_inputs = HashSet::new();
     let mut options_active = true;
     let mut index = 0;
     while index < args.len() {
+        if output_value_indices.contains(&index) {
+            index += 1;
+            continue;
+        }
         let text = args[index].to_string_lossy();
         if options_active && text == "--" {
             options_active = false;

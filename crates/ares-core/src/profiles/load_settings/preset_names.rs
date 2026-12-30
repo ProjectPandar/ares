@@ -1,4 +1,4 @@
-use super::{LoadSettingsRequest, invalid, parse_file};
+use super::{LoadSettingsRequest, ensure_machine_printer_model, invalid, parse_file};
 use crate::{
     OptionValueKind, ProfileKind, SliceError,
     options::json_deserialize,
@@ -22,11 +22,11 @@ pub(super) fn load_settings_preset_names(
 ) -> Result<crate::project_slice::compatibility::LoadedPresetNames, SliceError> {
     use crate::project_slice::compatibility::LoadedPresetNames;
     let mut machine = None;
+    let mut machine_file_present = false;
     let mut printer_model = String::new();
     let mut process = None;
+    let mut process_file_present = false;
     let mut direct_stl_machine = None;
-    let mut machine_seen = false;
-    let mut process_seen = false;
     let mut machine_different = None;
     let mut machine_listed = None;
     let mut machine_default_bed_type = None;
@@ -35,7 +35,7 @@ pub(super) fn load_settings_preset_names(
     let mut process_listed = None;
     for file in request.settings {
         let (kind, document) = parse_file(file, request.loaded_sources)?;
-        let (document, parent) = catalog.admit_document(
+        let (mut document, parent) = catalog.admit_document(
             ProfileKind::parse(&kind)?,
             document,
             file.label,
@@ -43,7 +43,7 @@ pub(super) fn load_settings_preset_names(
         )?;
         match kind.as_str() {
             "machine" => {
-                if machine_seen {
+                if machine.is_some() {
                     return Err(SliceError::InvalidPresetFile(
                         crate::PresetFileFailure::Message(format!(
                             "duplicate machine config file: {}",
@@ -51,15 +51,19 @@ pub(super) fn load_settings_preset_names(
                         )),
                     ));
                 }
-                machine_seen = true;
+                machine_file_present = true;
+                ensure_machine_printer_model(&mut document);
+                if let Some(RawConfigValue::Text(model)) = document.fields.get("printer_model") {
+                    printer_model = model.clone();
+                }
+                if document.name.is_empty() {
+                    continue;
+                }
                 machine_different = parent
                     .map(|parent| cli_different_settings(&document.fields, parent))
                     .transpose()?;
                 machine_listed = listed_different_settings(&document.fields)?;
                 machine = Some(descriptor(&document));
-                if let Some(RawConfigValue::Text(model)) = document.fields.get("printer_model") {
-                    printer_model = model.clone();
-                }
                 machine_default_bed_type =
                     Some(default_bed_type(request.loaded_sources, &document));
                 if direct_stl {
@@ -73,7 +77,7 @@ pub(super) fn load_settings_preset_names(
                 }
             }
             "process" => {
-                if process_seen {
+                if process.is_some() {
                     return Err(SliceError::InvalidPresetFile(
                         crate::PresetFileFailure::Message(format!(
                             "duplicate process config file: {}",
@@ -81,7 +85,10 @@ pub(super) fn load_settings_preset_names(
                         )),
                     ));
                 }
-                process_seen = true;
+                process_file_present = true;
+                if document.name.is_empty() {
+                    continue;
+                }
                 let mut preset = descriptor(&document);
                 if direct_stl
                     && matches!(document.fields.get("compatible_printers"), Some(RawConfigValue::Text(s)) if s.is_empty())
@@ -101,10 +108,12 @@ pub(super) fn load_settings_preset_names(
     }
     Ok(LoadedPresetNames {
         machine,
+        machine_file_present,
         printer_model,
         machine_different,
         machine_listed,
         process,
+        process_file_present,
         process_different,
         process_listed,
         embedded: None,
@@ -113,6 +122,7 @@ pub(super) fn load_settings_preset_names(
         process_sets_bed_type,
         filament_indices: Vec::new(),
         filament_different: Vec::new(),
+        loaded_filament_names: Vec::new(),
     })
 }
 

@@ -57,16 +57,16 @@ impl Model {
     /// soup welds into (`stl_generate_shared_vertices` encounter-order
     /// indexing, as upstream loads an STL into an indexed mesh).
     pub fn is_splittable(&self) -> bool {
-        let mut index: std::collections::HashMap<[u32; 3], usize> =
-            std::collections::HashMap::new();
+        let mut index: std::collections::HashMap<[u32; 3], u32> = std::collections::HashMap::new();
         let mut triangles = Vec::with_capacity(self.triangles.len());
         for triangle in &self.triangles {
             triangles.push(triangle.vertices().map(|p| {
-                let next = index.len();
+                let next = index.len() as u32;
                 *index.entry(welded_key(&p)).or_insert(next)
             }));
         }
-        crate::mesh_slicer::has_second_patch(&triangles)
+        let vertex_count = index.len();
+        crate::mesh_slicer::has_second_patch(&triangles, vertex_count)
     }
 
     pub fn z_bounds(&self) -> Option<ZBounds> {

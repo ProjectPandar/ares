@@ -22,6 +22,7 @@ pub(crate) struct BoundedResolvedProjectConfig {
     pub(crate) print_object_count: usize,
     pub(crate) new_extruder_count: usize,
     pub(crate) objects: Vec<ResolvedProjectObject>,
+    pub(crate) saved_diagnostics: Vec<crate::SavedProjectDiagnostic>,
 }
 
 /// GCode.cpp:10900–10919 reads the grouping result, not the saved project maps.

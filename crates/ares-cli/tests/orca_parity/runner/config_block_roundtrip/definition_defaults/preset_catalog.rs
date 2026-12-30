@@ -72,3 +72,37 @@ fn source_defined_builtin_configs_match_bounded_native_settings_and_definition_d
         );
     }
 }
+
+#[test]
+fn user_filament_one_value_over_six_variant_parent_returns_merged_layout() {
+    let parent = json!({
+        "type": "filament", "name": "Parent Six", "from": "user", "instantiation": "true",
+        "version": "2.5.0.0", "filament_id": "P6",
+        "filament_extruder_variant": [
+            "Direct Drive Standard", "Direct Drive High Flow", "Direct Drive Extra High Flow",
+            "Bowden Standard", "Bowden High Flow", "Bowden Extra High Flow"
+        ],
+        "filament_max_volumetric_speed": ["10", "11", "12", "13", "14", "15"]
+    });
+    let child = json!({
+        "type": "filament", "name": "Child One", "from": "user", "instantiation": "true",
+        "version": "2.5.0.0", "filament_id": "P1", "inherits": "Parent Six",
+        "filament_extruder_variant": ["Direct Drive Standard"],
+        "filament_max_volumetric_speed": ["30"]
+    });
+    let catalog = PresetCatalogHandle::from_json(
+        &json!({"vendors": [], "imports": [{"profiles": [parent, child]}]}).to_string(),
+    )
+    .unwrap();
+    let values = catalog
+        .preset_values(
+            ProfileKind::Filament,
+            &["Child One".to_owned()],
+            &["filament_max_volumetric_speed"],
+        )
+        .unwrap();
+    assert_eq!(
+        serde_json::to_value(values).unwrap(),
+        json!([{"filament_max_volumetric_speed": ["30", "30", "30", "30", "30", "30"]}])
+    );
+}

@@ -25,6 +25,8 @@ mod auto_orientation_geometry;
 mod auto_orientation_instance;
 #[path = "bed_exclusion.rs"]
 mod bed_exclusion;
+#[path = "cached_mesh_splittable.rs"]
+mod cached_mesh_splittable;
 #[path = "cad_step_import.rs"]
 mod cad_step_import;
 #[path = "cancel_slice.rs"]
@@ -32,6 +34,8 @@ mod cancel_slice;
 #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
 #[path = "catalog_vendor_error_order.rs"]
 mod catalog_vendor_error_order;
+#[path = "center_of_mass.rs"]
+mod center_of_mass;
 #[path = "compatible_print.rs"]
 mod compatible_print;
 #[path = "cubicon_empty_filament_colour_loads_empty_vector.rs"]
@@ -65,6 +69,8 @@ mod gcode_thumbnail_images;
 mod gcode_thumbnail_render;
 #[path = "installed_printers.rs"]
 mod installed_printers;
+#[path = "instance_bounds_cache.rs"]
+mod instance_bounds_cache;
 #[path = "k2_legacy_alias.rs"]
 mod k2_legacy_alias;
 #[path = "lay_on_face.rs"]
@@ -169,8 +175,20 @@ mod preset_catalog_defaults;
 mod preset_catalog_handle;
 #[path = "preset_catalog_printers.rs"]
 mod preset_catalog_printers;
+#[path = "user_presets_for_printer.rs"]
+mod user_presets_for_printer;
+
+#[path = "preset_delete_replacement.rs"]
+mod preset_delete_replacement;
+#[path = "preset_editor_corrections.rs"]
+mod preset_editor_corrections;
+
+#[path = "preset_edits.rs"]
+mod preset_edits;
 #[path = "preset_source_admission.rs"]
 mod preset_source_admission;
+#[path = "preset_transfer.rs"]
+mod preset_transfer;
 #[path = "printer_models.rs"]
 mod printer_models;
 #[path = "process_float_wire.rs"]
@@ -179,6 +197,8 @@ mod process_float_wire;
 mod process_preset_editor;
 #[path = "processed_filament_config.rs"]
 mod processed_filament_config;
+#[path = "processor_legend_totals.rs"]
+mod processor_legend_totals;
 #[path = "profile_bundle_compat.rs"]
 mod profile_bundle_compat;
 #[path = "profile_entry_overrides.rs"]
@@ -197,6 +217,14 @@ mod profile_settings;
 mod prusa_3mf_import;
 #[path = "qhull_qt_facet_repair.rs"]
 mod qhull_qt_facet_repair;
+#[path = "simplify_keep_painting.rs"]
+mod simplify_keep_painting;
+#[path = "simplify_model.rs"]
+mod simplify_model;
+#[path = "simplify_painting_support.rs"]
+pub(crate) mod simplify_painting_support;
+#[path = "simplify_shared_mesh.rs"]
+mod simplify_shared_mesh;
 #[path = "slice_bed_type_default.rs"]
 mod slice_bed_type_default;
 #[path = "slice_bed_type_initialization.rs"]
@@ -232,3 +260,8 @@ mod plater_split_flat;
 
 #[path = "nlohmann_json_stream.rs"]
 mod nlohmann_json_stream;
+
+#[path = "live_validation.rs"]
+mod live_validation;
+#[path = "placement_validation.rs"]
+mod placement_validation;

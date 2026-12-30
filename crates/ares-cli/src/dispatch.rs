@@ -168,7 +168,10 @@ async fn run_actions(
                 export_seen = true;
             }
             Action::LoadSlicedata => {
-                if export_seen || direct.repetitions.is_some_and(|count| count > 1) {
+                if export_seen {
+                    direct.diagnostics.error(format_args!(
+                        "should not set load_slicedata and export_slicedata together."
+                    ));
                     return Err(conflict_failure(
                         &mut direct,
                         admission,
@@ -176,6 +179,18 @@ async fn run_actions(
                         warnings,
                     ));
                 }
+                if direct.repetitions.is_some_and(|count| count > 1) {
+                    direct.diagnostics.error(format_args!(
+                        "should not set load_slicedata when set repetitions."
+                    ));
+                    return Err(conflict_failure(
+                        &mut direct,
+                        admission,
+                        last_slice.as_ref(),
+                        warnings,
+                    ));
+                }
+                direct.diagnostics.log_pending_load_slicedata_shrink();
                 load_seen = true;
             }
             Action::Slice if combined_at_slice => {
@@ -281,7 +296,13 @@ pub(super) async fn run(
         && admission
             .project()
             .is_some_and(|project| !project.is_plain_3mf());
+    let amf_plate = matches!(direct.selection, Some(plate) if plate > 0)
+        && direct
+            .inputs
+            .iter()
+            .any(|input| crate::input_extension(input).as_deref() == Some("amf"));
     if !saved_slice_all
+        && !amf_plate
         && (!matches!(direct.selection, Some(plate) if plate > 0)
             || direct
                 .inputs

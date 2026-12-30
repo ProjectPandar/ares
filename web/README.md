@@ -29,9 +29,9 @@ npm run build:wasm   # cargo wasm32 release + wasm-bindgen → packages/ares-was
 npm run build        # library (packages/ares-wasm-js/dist) then app (app/dist)
 ```
 
-`build:wasm` compiles with one codegen unit per crate, because Cloudflare Pages
-refuses files above 25 MiB. For a faster local build with a larger engine set
-`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+`build:wasm` uses the `wasm-release` Cargo profile (inherits release with one
+codegen unit), because Cloudflare Pages refuses files above 25 MiB. Native
+builds keep the release profile.
 
 `app/dist/` is a static site; serve it with any static file server
 (`npm run preview -w ares-app` serves it on http://127.0.0.1:4174).

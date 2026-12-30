@@ -2,10 +2,13 @@ import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { ClipboardEdit } from "./clipboardProtocol.js";
 import type { CutEdit } from "./cutProtocol.js";
 import type { DropEdit } from "./dropProtocol.js";
-import type { PlateTicks } from "./layerTicks.js";
-import type { PaintPress } from "./platerPaint.js";
-import type { FilamentTarget, ArrangeSettings, CoordinateType, InstanceKey, ScaleEdit } from "./types.js";
+import type { PlateTicks, TickType } from "./layerTicks.js";
+import type { ArrangeSettings, CoordinateType, FilamentTarget, InstanceKey, PaintChannel, ScaleEdit } from "./types.js";
 import type { PlaterAlignEdit } from "./alignProtocol.js";
+import type { MeasureEdit } from "./measureProtocol.js";
+import type { PrimitiveEdit } from "./primitiveProtocol.js";
+import type { LayerRangesEdit } from "./layerRangesProtocol.js";
+
 type Vec3 = [number, number, number];
 
 /** One plater session edit; `object` and `instance` index `Scene.objects` and its `instances`. */
@@ -21,24 +24,38 @@ export type PlaterEdit =
   | { op: "scale"; object: number; instance: number; factor: Vec3; coordinates: CoordinateType }
   | { op: "mirror"; object: number; instance: number; axis: 0 | 1 | 2 }
   | { op: "scaleToFit"; object: number; instance: number }
+  | MeasureEdit
   | { op: "setFilament"; targets: readonly FilamentTarget[]; slot: number; count: number }
   | { op: "setObjectSupport"; object: number; enabled: boolean | undefined }
   | { op: "setObjectOption"; object: number; key: string; value: string | undefined }
   | { op: "resetObjectOptions"; object: number }
+  | { op: "setVolumeOption"; object: number; volume: number; key: string; value: string | undefined }
+  | { op: "resetVolumeOptions"; object: number; volume: number }
+  | LayerRangesEdit
   | { op: "setFilamentCell"; target: FilamentTarget; slot: number; count: number }
   | { op: "remapFilaments"; object: number; targets: readonly number[] }
-  | { op: "paintFacets"; object: number; volume: number; press: PaintPress }
-  | { op: "erasePaint"; object: number }
+  | { op: "beginPaintTool"; object: number; channel: PaintChannel }
+  | { op: "releasePaint"; object: number; channel: PaintChannel }
+  | { op: "closePaintTool"; object: number; channel: PaintChannel }
+  | { op: "gapFill"; object: number; channel: PaintChannel; gapArea: number }
+  | { op: "erasePaint"; object: number; channel: PaintChannel }
   | { op: "editFilamentSlots"; edit: FilamentSlotEdit }
   | { op: "addPlate" }
+  | { op: "duplicatePlate" }
+  | { op: "renameObject"; object: number; name: string }
+  | { op: "renamePart"; object: number; volume: number; name: string }
+  | { op: "renamePlate"; plate: number; name: string }
+  | { op: "orderObjects"; order: "name" | "filament" | "height" | "size"; allPlates: boolean }
+  | { op: "invalidateCut"; object: number }
   | { op: "deletePlate"; index: number }
   | { op: "lockPlate"; index: number; locked: boolean }
-  | { op: "setPlateTicks"; plate: number; ticks: PlateTicks }
+  | { op: "setPlateTicks"; plate: number; ticks: PlateTicks; eventType?: TickType }
   | { op: "selectPlate"; index: number }
   | { op: "increaseInstances" | "decreaseInstances"; object: number; num: number }
   | { op: "deleteObject"; object: number }
-  | { op: "splitToObjects"; object: number; keepZ: boolean }
-  | { op: "splitToParts"; object: number; volume: number }
+  | { op: "splitToObjects"; object: number; keepZ: boolean; keepPainting?: boolean }
+  | { op: "splitToParts"; object: number; volume: number; keepPainting?: boolean }
+  | PrimitiveEdit
   | { op: "centerObject"; object: number }
   | { op: "centerObjects"; objects: readonly number[] }
   | PlaterAlignEdit

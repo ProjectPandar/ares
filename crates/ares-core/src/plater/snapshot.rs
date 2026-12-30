@@ -21,6 +21,7 @@ pub struct PlaterSnapshot {
     wipe_tower: Option<TowerPositions>,
     cut_plane: Option<super::CutPlaneEdit>,
     current_plate: usize,
+    brim_ears: Option<crate::brim_ears::BrimEarsEdit>,
 }
 
 impl PlaterSession {
@@ -35,6 +36,7 @@ impl PlaterSession {
             wipe_tower: self.wipe_tower.clone(),
             cut_plane: self.cut_plane.clone(),
             current_plate: self.current_plate,
+            brim_ears: self.brim_ears.clone(),
         }
     }
 
@@ -43,6 +45,7 @@ impl PlaterSession {
         self.project.load_model_snapshot(&snapshot.model);
         self.filament_edits.clone_from(&snapshot.filament);
         self.paint_edits.clone_from(&snapshot.paint);
+        self.paint_selectors.clear();
         self.slot_remaps.clone_from(&snapshot.slot_remaps);
         self.plates.clone_from(&snapshot.plates);
         self.arrange_orders.clone_from(&snapshot.arrange_orders);
@@ -51,5 +54,6 @@ impl PlaterSession {
         self.current_plate = snapshot.current_plate;
         self.spiral_vase_notices.clear();
         self.tower_move_notices.clear();
+        self.brim_ears.clone_from(&snapshot.brim_ears);
     }
 }

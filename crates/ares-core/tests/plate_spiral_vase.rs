@@ -83,7 +83,7 @@ fn load(
 }
 
 fn option(session: &PlaterSession, object: usize, key: &str) -> Option<Value> {
-    let raw = session.project().object_options(object).get(key)?.clone();
+    let raw = session.project().object_config(object).get(key)?.clone();
     let json = ares_core::decode_config_value_by_key(key, &raw).ok()?;
     serde_json::from_str(&json).ok()
 }

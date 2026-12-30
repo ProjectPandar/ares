@@ -42,7 +42,8 @@ pub(crate) enum ProjectInput<'a> {
         skip_objects: &'a [i32],
         repetitions: i32,
     },
-    Model(&'a crate::Project),
+    Model(&'a crate::Project, i32),
+    LoadedModel(&'a crate::LoadedModelFile, crate::ModelFileDecisions),
     SavedModel(&'a crate::Project),
     /// The original model, its import decision and the presets the plater selected at open.
     ImportedThreeMf(
@@ -72,7 +73,8 @@ impl<'a> ProjectInput<'a> {
                     crate::InputFormat::detect(file.bytes)
                 }),
             Self::SavedModel(..) | Self::ImportedThreeMf(..) => crate::InputFormat::ThreeMf,
-            Self::Model(_)
+            Self::Model(..)
+            | Self::LoadedModel(..)
             | Self::ImportedStl(_)
             | Self::ImportedObj(_)
             | Self::OptionStl { .. } => crate::InputFormat::Unknown,

@@ -13,37 +13,32 @@ use super::super::{
     },
 };
 use super::invalid;
-use super::{Catalog, ComposedSelection};
+use super::{Catalog, ComposedSelection, resolved_fields};
 use crate::{
     SliceError,
-    options::{FilamentOptions, ProjectRuntimeOptionsBuilder},
+    options::ProjectRuntimeOptionsBuilder,
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
-/// `OrcaSlicer.cpp:546` gcodes key set created on the machine config by
-/// `load_default_gcodes_to_config` (`:548-586`).
-const PRINTER_GCODE_KEYS: [&str; 10] = [
-    "change_filament_gcode",
-    "layer_change_gcode",
-    "machine_end_gcode",
-    "machine_pause_gcode",
-    "machine_start_gcode",
-    "template_custom_gcode",
-    "printing_by_object_gcode",
-    "before_layer_change_gcode",
-    "time_lapse_gcode",
-    "wrapping_detection_gcode",
-];
-
-/// `OrcaSlicer.cpp:587-606` filament keys resized to one empty slot.
-const FILAMENT_GCODE_KEYS: [&str; 2] = ["filament_start_gcode", "filament_end_gcode"];
+mod helpers;
+use helpers::{
+    FILAMENT_GCODE_KEYS, PRINTER_GCODE_KEYS, insert_default_options, resize_empty_filament_gcodes,
+};
 
 impl Catalog {
     pub(in crate::profiles) fn compose(
         &self,
         selection: &ProfileSelection,
     ) -> Result<ComposedSelection, SliceError> {
-        self.compose_with_slots(selection, None, false, None)
+        self.compose_with_slots(selection, (None, false), None, &[])
+    }
+
+    pub(in crate::profiles) fn compose_with_edits(
+        &self,
+        selection: &ProfileSelection,
+        edits: &[crate::PresetEdit],
+    ) -> Result<ComposedSelection, SliceError> {
+        self.compose_with_slots(selection, (None, false), None, edits)
     }
 
     pub(in crate::profiles) fn compose_cli_stl(
@@ -54,21 +49,27 @@ impl Catalog {
     ) -> Result<ComposedSelection, SliceError> {
         self.compose_with_slots(
             selection,
-            sparse_slots,
-            sparse_slots.is_none(),
+            (sparse_slots, sparse_slots.is_none()),
             flattened_pair.then(CliPresetOverlay::default),
+            &[],
         )
     }
 
     fn compose_with_slots(
         &self,
         selection: &ProfileSelection,
-        sparse_slots: Option<(usize, &[usize])>,
-        dense_cli_stl: bool,
+        (sparse_slots, dense_cli_stl): (Option<(usize, &[usize])>, bool),
         mut cli_overlay: Option<CliPresetOverlay>,
+        edits: &[crate::PresetEdit],
     ) -> Result<ComposedSelection, SliceError> {
         let mut raw = ProjectSettingsRaw::default();
         let mut runtime = ProjectRuntimeOptionsBuilder::default();
+        let edit_of = |kind: ProfileKind, name: &str| {
+            edits
+                .iter()
+                .find(|edit| edit.kind == kind && edit.name == name)
+                .map(|edit| &edit.overrides)
+        };
         // OrcaSlicer.cpp:2849-2867,2993-3011 applies machine, then process.
         let machine = match selection.machine() {
             Some(name) => {
@@ -76,7 +77,7 @@ impl Catalog {
                     ProfileKind::Machine,
                     name,
                     (&mut raw, &mut runtime),
-                    cli_overlay.as_mut(),
+                    (cli_overlay.as_mut(), edit_of(ProfileKind::Machine, name)),
                 )?;
                 // `load_default_gcodes_to_config(load_machine_config,
                 // TYPE_PRINTER)` (`OrcaSlicer.cpp:2850,548-586`): every
@@ -98,7 +99,7 @@ impl Catalog {
                 ProfileKind::Process,
                 name,
                 (&mut raw, &mut runtime),
-                cli_overlay.as_mut(),
+                (cli_overlay.as_mut(), edit_of(ProfileKind::Process, name)),
             )?,
             None => MergedProfileParts::from_profile(unselected_profile(UnselectedKind::Process)),
         };
@@ -120,7 +121,7 @@ impl Catalog {
                     ProfileKind::Filament,
                     name,
                     (&mut filament_raw, &mut runtime),
-                    None,
+                    (None, edit_of(ProfileKind::Filament, name)),
                 )?;
                 let MergedProfile::Filament { options, .. } = &mut merged.profile else {
                     unreachable!("filament merge changed profile kind")
@@ -149,14 +150,18 @@ impl Catalog {
         super::cli_metadata::filament_conditions(&mut raw, &filaments, sparse_slots);
         // File-slot lookup keys are not exported preset names.
         let source_selection = if self.direct_imports && !selection.filaments().is_empty() {
-            Cow::Owned(ProfileSelection::new_partial(
+            Cow::Owned(ProfileSelection::from_catalog_names(
                 selection.process().map(str::to_owned),
                 selection.machine().map(str::to_owned),
-                selection.filaments().iter().map(|key| {
-                    let position = self.selectable[&(ProfileKind::Filament, key.clone())];
-                    self.document(position).name.clone()
-                }),
-            )?)
+                selection
+                    .filaments()
+                    .iter()
+                    .map(|key| {
+                        let position = self.selectable[&(ProfileKind::Filament, key.clone())];
+                        self.document(position).name.clone()
+                    })
+                    .collect(),
+            ))
         } else {
             Cow::Borrowed(selection)
         };
@@ -213,18 +218,52 @@ impl Catalog {
         kind: ProfileKind,
         name: &str,
         (raw, runtime): (&mut ProjectSettingsRaw, &mut ProjectRuntimeOptionsBuilder),
-        mut cli_overlay: Option<&mut CliPresetOverlay>,
+        (mut cli_overlay, edit): (
+            Option<&mut CliPresetOverlay>,
+            Option<&crate::ConfigOverrides>,
+        ),
     ) -> Result<MergedProfileParts, SliceError> {
         let position = *self
             .selectable
             .get(&(kind, name.to_owned()))
             .ok_or_else(|| invalid(format!("selectable profile '{name}' was not found")))?;
         // Typed sparse files bypass preset resolution (OrcaSlicer.cpp:2121-2123).
-        let layers = if self.records[position].direct {
+        let user_inherited = !self.records[position].direct
+            && self.is_user_scope(position)
+            && self
+                .document(position)
+                .inherits
+                .as_deref()
+                .is_some_and(|parent| !parent.is_empty());
+        let mut layers: Vec<Cow<'_, super::ProfileDocument>> = if self.records[position].direct {
             vec![Cow::Borrowed(self.document(position))]
+        } else if user_inherited {
+            let mut resolved = self.document(position).clone();
+            resolved.fields = resolved_fields(self, position, kind)?.into_entries();
+            resolved.legacy_normalized = true;
+            resolved.preserve_default_thumbnails = kind == ProfileKind::Machine
+                && super::source_records::keeps_default_thumbnails(
+                    kind,
+                    &self.resolved_layers(position)?,
+                );
+            vec![Cow::Owned(resolved)]
         } else {
             self.resolved_layers(position)?
         };
+        if let Some(overrides) = edit {
+            let document = layers
+                .last_mut()
+                .expect("a resolved profile has at least its own layer")
+                .to_mut();
+            for (key, value) in overrides.raw_entries() {
+                document.fields.insert(key.clone(), value.clone());
+            }
+            document.inherits = None;
+            document.includes.clear();
+            document.legacy_normalized = true;
+            document.preserve_default_thumbnails = false;
+            document.source_label.clear();
+        }
         // Preset.cpp:1925–1944 / PresetBundle.cpp:7827–7839 carry collection defaults
         // through resolved user and vendor presets.
         let completed_vendor = matches!(self.records[position].scope, super::Scope::Vendor(_))
@@ -302,7 +341,7 @@ impl Catalog {
             }
             fragments.push(fragment);
         }
-        let mut merged = if self.records[position].direct {
+        let mut merged = if self.records[position].direct || user_inherited {
             merge_direct_profile_fragment(&fragments, kind, &self.document(position).name)?
         } else {
             merge_profile_fragments_parts(&fragments, kind, &self.document(position).name)?
@@ -350,51 +389,5 @@ impl Catalog {
             merged.profile.apply_system_metadata(filament_id);
         }
         Ok(merged)
-    }
-}
-
-/// OrcaSlicer.cpp:710-728, `load_default_gcodes_to_config(TYPE_FILAMENT)`:
-/// resize empty start/end G-code vectors in both raw and merged filament options.
-fn resize_empty_filament_gcodes(raw: &mut ProjectSettingsRaw, filament: &mut FilamentOptions) {
-    for (key, gcodes) in [
-        (
-            "filament_start_gcode",
-            &mut filament.gcode.filament_start_gcode.0,
-        ),
-        (
-            "filament_end_gcode",
-            &mut filament.gcode.filament_end_gcode.0,
-        ),
-    ] {
-        let empty = match raw.get(key).unwrap() {
-            RawConfigValue::Text(token) => matches!(
-                crate::options::json_deserialize::decode(crate::OptionValueKind::Strings, token)
-                    .unwrap(),
-                RawConfigValue::List(values) if values.is_empty()
-            ),
-            RawConfigValue::List(values) => values.is_empty(),
-            _ => unreachable!("loaded filament G-code is a string vector"),
-        };
-        if !empty {
-            continue;
-        }
-        gcodes.resize(1, String::new());
-        raw.insert_strings(key, gcodes);
-    }
-}
-
-/// `option(key, true)` with the option default (`Config.hpp` create path):
-/// absent keys are created from the registry default, present keys stay.
-/// Every inserted value is the registered `OptionDefinition::default_value`.
-fn insert_default_options(raw: &mut ProjectSettingsRaw, keys: &[&str]) {
-    for &key in keys {
-        if !raw.contains_key(key)
-            && let Some(definition) = crate::option_definition(key)
-        {
-            raw.insert(
-                definition.key.to_owned(),
-                RawConfigValue::Text(definition.default_value.to_owned()),
-            );
-        }
     }
 }
