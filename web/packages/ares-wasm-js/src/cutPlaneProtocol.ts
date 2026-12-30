@@ -18,6 +18,7 @@ export interface CutPlaneState {
   snapFineIn: number;
   snapFineOut: number;
   parts: boolean[] | null;
+  partsOneObject: boolean | null;
 }
 
 export type CutFrame = {

@@ -1,7 +1,13 @@
 import type { CutGroove, CutPlacement } from "@ares-slicer/wasm";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { cutFrame, useCutPlane } from "../state/cutPlane";
-import { cutObject, cutObjectToParts, cutObjectWithConnectors, cutObjectWithGroove } from "../state/cutOps";
+import {
+  cutObject,
+  cutObjectByContour,
+  cutObjectToParts,
+  cutObjectWithConnectors,
+  cutObjectWithGroove,
+} from "../state/cutOps";
 import { enterGizmo, leaveGizmo } from "../state/undoRedo";
 import { useApp } from "../state/store";
 import { ConnectorPanel } from "./ConnectorPanel";
@@ -110,7 +116,10 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
     gap: 10,
   });
   const [busy, setBusy] = useState(false);
+  const selectionValid = plane?.parts != null;
+  const selectionOneObject = selectionValid && plane?.partsOneObject === true;
   const [error, setError] = useState<string | null>(null);
+  const effectiveKeepAsParts = selectionValid ? false : keepAsParts;
   const closeRef = useRef(onClose);
   useEffect(() => {
     closeRef.current = onClose;
@@ -149,7 +158,7 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
   const hasConnectors = cutConnectors.length > 0;
   const effectiveKeepUpper = hasConnectors || keepUpper;
   const effectiveKeepLower = hasConnectors || keepLower;
-  const partsDisabled = busy || keepAsParts;
+  const partsDisabled = busy || effectiveKeepAsParts;
   const invalidConnectors = (cutValidation?.invalid.length ?? 0) > 0;
   const meanSize = plane
     ? [0, 1, 2].reduce((total, axis) => total + plane.boundsMax[axis] - plane.boundsMin[axis], 0) / 9
@@ -174,7 +183,7 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
     plane !== null &&
     cutValidation !== null &&
     grooveValid &&
-    (grooveMode || (!invalidConnectors && (keepAsParts || effectiveKeepUpper || effectiveKeepLower)));
+    (grooveMode || (!invalidConnectors && (effectiveKeepAsParts || effectiveKeepUpper || effectiveKeepLower)));
   const toggleParts = (checked: boolean) => {
     setKeepAsParts(checked);
     if (checked) {
@@ -197,8 +206,18 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
     try {
       const frame = cutFrame(plane);
       if (grooveMode) await cutObjectWithGroove(object, instance, frame, groove);
+      else if (selectionValid)
+        await cutObjectByContour(
+          object,
+          instance,
+          frame,
+          plane.parts!,
+          effectiveKeepUpper,
+          effectiveKeepLower,
+          placement,
+        );
       else if (hasConnectors) await cutObjectWithConnectors(object, instance, frame, placement);
-      else if (keepAsParts) await cutObjectToParts(object, instance, frame);
+      else if (effectiveKeepAsParts) await cutObjectToParts(object, instance, frame);
       else await cutObject(object, instance, frame, effectiveKeepUpper, effectiveKeepLower, placement);
       onClose();
     } catch (failure) {
@@ -323,7 +342,7 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
             <button
               type="button"
               className="button"
-              disabled={busy || grooveMode || !keepUpper || !keepLower || keepAsParts}
+              disabled={busy || grooveMode || !keepUpper || !keepLower || effectiveKeepAsParts || selectionOneObject}
               onClick={() => void setEditingConnectors(true)}
             >
               {hasConnectors ? "Edit connectors" : "Add connectors"}
@@ -368,8 +387,8 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
               <input
                 type="checkbox"
                 aria-label="Cut to parts"
-                checked={keepAsParts}
-                disabled={busy || hasConnectors}
+                checked={effectiveKeepAsParts}
+                disabled={busy || hasConnectors || selectionValid}
                 onChange={(event) => toggleParts(event.target.checked)}
               />
               Cut to parts
@@ -389,7 +408,12 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
               >
                 Reset
               </button>
-              <button type="button" className="button" disabled={!canPerform} onClick={() => void perform()}>
+              <button
+                type="button"
+                className="button"
+                disabled={!canPerform || selectionOneObject}
+                onClick={() => void perform()}
+              >
                 Perform cut
               </button>
               <button type="button" className="button" disabled={busy} onClick={onClose}>
