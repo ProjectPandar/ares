@@ -52,6 +52,10 @@ name = "encode_roundtrip"
 path = "tests/encode_roundtrip.rs"
 
 [[test]]
+name = "bed_assets"
+path = "tests/bed_assets.rs"
+
+[[test]]
 name = "assemble_tool"
 path = "tests/assemble_tool.rs"
 

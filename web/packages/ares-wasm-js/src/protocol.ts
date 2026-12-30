@@ -298,6 +298,13 @@ export type WorkerRequest =
       name: string;
       edits: string;
     }
+  | {
+      id: number;
+      kind: "catalogBedAssets";
+      catalogId: number;
+      name: string;
+      edits: string;
+    }
   | { id: number; kind: "catalogReplaceImport"; catalogId: number; input: Uint8Array; filename: string }
   | {
       id: number;

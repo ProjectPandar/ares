@@ -312,6 +312,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "catalogPresetDeleteReplacement":
     case "catalogPresetUserPresetsForPrinter":
     case "catalogPresetTemperatureWarning":
+    case "catalogBedAssets":
     case "catalogReplaceImport":
     case "catalogPrinterModelInfo":
     case "catalogInstalledFilaments":
