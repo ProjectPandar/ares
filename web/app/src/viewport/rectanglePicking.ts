@@ -51,7 +51,7 @@ export function pickRectangle(
   models.updateMatrixWorld(true);
   const picked: Picked[] = [];
   models.traverse((node) => {
-    if (!(node instanceof THREE.Mesh) || node.name === "paint-overlay") return;
+    if (!(node instanceof THREE.Mesh) || node.name === "paint-overlay" || node.name === "silhouette") return;
     if (!visible(node, models)) return;
     const ref = node.parent?.userData.ref as { object?: number; instance?: number } | undefined;
     if (ref?.object === undefined || ref.instance === undefined) return;

@@ -26,7 +26,13 @@ import { selectByRectangle } from "../state/selectionRectangle";
 import { SelectionRectangleTool } from "./selectionRectangleTool";
 import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTexture";
 import { LayerRangeHints, type LayerRangeHint } from "./layerRangeHints";
-import { applySelectionMaterials, buildInstances, type ModelMaterials, updateInstances } from "./models";
+import {
+  applySelectionMaterials,
+  buildInstances,
+  type ModelMaterials,
+  updateInstances,
+  updatePrintVolume,
+} from "./models";
 import type { FilamentSelection } from "../state/filamentAssignment";
 import type { PreferencesConfig } from "../state/preferences";
 import { useApp } from "../state/store";
@@ -84,6 +90,7 @@ export class Viewport {
   #dirty = false;
   /** The last fitted container size. */
   #size: [number, number] = [0, 0];
+  readonly #viewportSize = new THREE.Vector2();
   readonly #selection = new SelectionState(this.#models);
   #selectionTargets: readonly FilamentSelection[] = [];
   #selectionTransform: SelectionTransformState | null = null;
@@ -499,6 +506,7 @@ export class Viewport {
     this.container.dataset.plates = JSON.stringify({ origins, current });
     this.container.dataset.bed = JSON.stringify(shape);
     this.#toolpaths.place(this.#origin);
+    updatePrintVolume(this.#models, this.#bedShape, this.#origin, this.#modelMaterials);
     this.render();
   }
 
@@ -539,6 +547,7 @@ export class Viewport {
     this.#loadedScene = scene;
     this.#modelMaterials.setFilaments(colours);
     if (scene && scene.positions === this.#positions && updateInstances(this.#models, scene)) {
+      updatePrintVolume(this.#models, this.#bedShape, this.#origin, this.#modelMaterials);
       this.#measure.applyVisibility();
       this.setSelected(this.#selection.object);
       return;
@@ -550,6 +559,7 @@ export class Viewport {
       for (const group of buildInstances(scene, this.#modelMaterials)) this.#models.add(group);
     }
     this.#models.updateMatrixWorld(true);
+    updatePrintVolume(this.#models, this.#bedShape, this.#origin, this.#modelMaterials);
     this.#measure.applyVisibility();
     this.setSelected(this.#selection.object);
   }
@@ -851,6 +861,8 @@ export class Viewport {
     this.#layerRangeHints.updateCamera(this.#camera);
     this.#camera.updateMatrixWorld();
     this.#centerOfMass.update(this.#camera);
+    this.#renderer.getDrawingBufferSize(this.#viewportSize);
+    this.#modelMaterials.setScreenSize(this.#viewportSize.x, this.#viewportSize.y);
     this.#renderer.render(this.#scene, this.#camera);
     this.#camera.updateMatrixWorld();
     this.#platePicks.update(this.container, this.#camera, this.#bedShape, this.#plateOrigins);
@@ -884,9 +896,9 @@ export class Viewport {
     this.render();
   }
 
-  /** Support Painting's overhang slope shading (`use_slope`). */
+  /** Overhang slope shading (`use_slope`, `GLCanvas3D.hpp:580-588`): `normal_z = -cos(angle)`. */
   setPaintSlope(angleDeg: number | null) {
-    this.#paintOverlay.setSlope(this.#selection.group(), angleDeg);
+    this.#modelMaterials.setSlope(angleDeg);
     this.render();
   }
 
