@@ -307,6 +307,8 @@ export class Viewport {
           this.#placeGizmo();
           this.onCenterOfMassDrag?.({ kind: "end", committed });
         },
+        autoDrop: ({ object, instance }) =>
+          useApp.getState().scene?.objects[object]?.instances[instance]?.auto_drop ?? false,
         blocked: (event) => this.#centerOfMass.detailsContains(event.clientX, event.clientY),
       },
       () => this.#edit,
