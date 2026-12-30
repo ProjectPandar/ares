@@ -158,3 +158,36 @@ fn plater_session_from_step_honors_deflection_and_matches_preview_count() {
         );
     }
 }
+
+#[test]
+fn stl_scene_uses_indexed_mesh_positions() {
+    let mut scene = scene_from_bytes(ASCII_STL).expect("STL scene");
+    let meta: serde_json::Value = serde_json::from_str(&scene.metadata()).unwrap();
+    let positions = scene.take_positions();
+    let indices = scene.take_indices();
+    let model = ares_core::load_model(ASCII_STL).unwrap();
+    let soup_vertices = model.triangles().len() * 3;
+    assert!(positions.len() / 3 < soup_vertices);
+    assert_eq!(
+        positions.len() / 3,
+        meta["objects"][0]["volumes"][0]["vertexCount"]
+    );
+    assert_eq!(
+        indices.len(),
+        meta["objects"][0]["volumes"][0]["indexCount"]
+    );
+    assert_eq!(indices.len(), model.triangles().len() * 3);
+    for (face, source) in indices.chunks_exact(3).zip(model.triangles()) {
+        for (index, point) in face.iter().zip(source.vertices()) {
+            let base = *index as usize * 3;
+            assert_eq!(
+                [positions[base], positions[base + 1], positions[base + 2]],
+                [point.x, point.y, point.z]
+            );
+        }
+    }
+    assert_eq!(
+        meta["objects"][0]["volumes"][0]["splittable"],
+        model.is_splittable()
+    );
+}

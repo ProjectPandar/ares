@@ -61,6 +61,8 @@ mod gcode_thumbnail_images;
 #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
 #[path = "gcode_thumbnail_render.rs"]
 mod gcode_thumbnail_render;
+#[path = "indexed_stl.rs"]
+mod indexed_stl;
 #[path = "installed_printers.rs"]
 mod installed_printers;
 #[path = "k2_legacy_alias.rs"]
