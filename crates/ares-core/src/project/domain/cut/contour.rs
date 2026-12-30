@@ -1,12 +1,10 @@
 //! `GLGizmoCut3D::PartSelection` data and `Cut::perform_by_contour` (`CutUtils.cpp:450-545`).
-use super::super::{
-    Point3d, ProjectInstance, ProjectObject, ProjectVolume, ProjectVolumeType, Transform3d,
-};
+use super::super::{Point3d, ProjectObject, ProjectVolume, ProjectVolumeType, Transform3d};
 use super::multi::distribute_modifiers;
 use super::oriented::ConnectorTools;
 use super::part::{merge_solid_parts, placed_min_z};
 use crate::project::domain::split::split_islands;
-use crate::{CutOrientedConnector, CutPlacement, CutPlacementChoice, SliceError, plater::CutPlane};
+use crate::{CutOrientedConnector, CutPlacement, SliceError, plater::CutPlane};
 
 #[derive(Clone, Copy, Debug)]
 pub struct CutPartSelection {
@@ -22,9 +20,6 @@ pub struct PartSelection {
 }
 
 impl PartSelection {
-    pub fn parts(&self) -> &[CutPartSelection] {
-        &self.parts
-    }
     pub fn set_selected(&mut self, index: usize, selected: bool) -> Result<(), SliceError> {
         let part = self
             .parts
@@ -58,33 +53,67 @@ impl PartSelection {
     }
 
     pub(crate) fn toggle_ray(&mut self, origin: [f64; 3], direction: [f64; 3]) -> bool {
-        let mut nearest: Option<(usize, f64)> = None;
-        for (index, volume) in self.object.volumes.iter().enumerate() {
-            if volume.mesh.triangles().is_empty() {
-                continue;
-            }
-            let matrix = self.instance_transform.then(volume.transform);
-            for triangle in volume.mesh.triangles() {
-                let points = triangle.map(|vertex| {
-                    let point = matrix.transform_point(volume.mesh.vertices()[vertex as usize]);
-                    [point.x, point.y, point.z]
-                });
-                if let Some(t) = crate::geometry::ray_triangle::intersect_triangle(
-                    origin, direction, points, 1e-12,
-                ) {
-                    if t > 0.0 && nearest.is_none_or(|(_, best)| t < best) {
-                        nearest = Some((index, t));
-                    }
-                }
-            }
-        }
-        if let Some((index, _)) = nearest {
-            self.parts[index].selected = !self.parts[index].selected;
-            true
-        } else {
-            false
+        let nearest = self
+            .object
+            .volumes
+            .iter()
+            .enumerate()
+            .filter(|(_, volume)| !volume.mesh.triangles().is_empty())
+            .filter_map(|(index, volume)| {
+                ray_volume_distance(
+                    self.instance_transform.then(volume.transform),
+                    volume,
+                    origin,
+                    direction,
+                )
+                .map(|distance| (index, distance))
+            })
+            .min_by(|(_, a), (_, b)| a.total_cmp(b));
+        let Some((index, _)) = nearest else {
+            return false;
+        };
+        let _ = self.toggle_selection(index);
+        true
+    }
+}
+
+fn ray_volume_distance(
+    matrix: Transform3d,
+    volume: &ProjectVolume,
+    origin: [f64; 3],
+    direction: [f64; 3],
+) -> Option<f64> {
+    volume
+        .mesh
+        .triangles()
+        .iter()
+        .filter_map(|triangle| {
+            let points = triangle.map(|vertex| {
+                let point = matrix.transform_point(volume.mesh.vertices()[vertex as usize]);
+                [point.x, point.y, point.z]
+            });
+            crate::geometry::ray_triangle::intersect_triangle(origin, direction, points, 1e-12)
+                .filter(|distance| *distance > 0.0)
+        })
+        .min_by(f64::total_cmp)
+}
+
+fn part_is_selected(
+    matrix: Transform3d,
+    volume: &ProjectVolume,
+    normal: Point3d,
+    center: Point3d,
+) -> bool {
+    for vertex in volume.mesh.vertices() {
+        let point = matrix.transform_point(*vertex);
+        let distance = (point.x - center.x) * normal.x
+            + (point.y - center.y) * normal.y
+            + (point.z - center.z) * normal.z;
+        if distance.abs() > 1e-4 {
+            return distance > 0.0;
         }
     }
+    true
 }
 
 impl ProjectObject {
@@ -152,23 +181,14 @@ impl ProjectObject {
         let parts = object
             .volumes
             .iter()
-            .map(|volume| {
-                let mut chosen = true;
-                let matrix = selected.transform().then(volume.transform);
-                for vertex in volume.mesh.vertices() {
-                    let point = matrix.transform_point(*vertex);
-                    let distance = (point.x - center.x) * normal.x
-                        + (point.y - center.y) * normal.y
-                        + (point.z - center.z) * normal.z;
-                    if distance.abs() > 1e-4 {
-                        chosen = distance > 0.0;
-                        break;
-                    }
-                }
-                CutPartSelection {
-                    selected: chosen,
-                    is_modifier: volume.volume_type != ProjectVolumeType::ModelPart,
-                }
+            .map(|volume| CutPartSelection {
+                selected: part_is_selected(
+                    selected.transform().then(volume.transform),
+                    volume,
+                    normal,
+                    center,
+                ),
+                is_modifier: volume.volume_type != ProjectVolumeType::ModelPart,
             })
             .collect();
         Ok(PartSelection {
@@ -231,11 +251,14 @@ impl ProjectObject {
         let offset = instance_matrix.transform_point(Point3d::new(0.0, 0.0, 0.0));
         let (from_cut, to_cut) = plane.in_instance_frame(offset);
         let ConnectorTools { tools, pins } = self.connector_tools(
-            selected,
-            [1, 1 + connectors.len() as u32],
+            super::oriented::ConnectorTarget {
+                selected,
+                solid_ids: [1, 1 + connectors.len() as u32],
+                object_id,
+                label,
+            },
             connectors,
             (offset, from_cut, to_cut),
-            (object_id, label),
         )?;
         for [tool_upper, tool_lower] in tools {
             upper.push(tool_upper);
@@ -254,20 +277,9 @@ impl ProjectObject {
             let rotation = plane.placement(side, choice);
             let min_z = volumes
                 .iter()
-                .filter(|volume| {
-                    volume.volume_type == ProjectVolumeType::ModelPart
-                        && volume.cut_connector.is_none()
-                })
+                .filter(|volume| volume.volume_type == ProjectVolumeType::ModelPart)
                 .map(|volume| placed_min_z(volume, rotation))
                 .fold(f64::INFINITY, f64::min);
-            let mut min_z = min_z;
-            for volume in &volumes {
-                if volume.cut_connector.is_some()
-                    && volume.volume_type == ProjectVolumeType::ModelPart
-                {
-                    min_z = min_z.min(placed_min_z(volume, rotation));
-                }
-            }
             let min_z = if min_z.is_finite() { min_z } else { 0.0 };
             let index = results.len() as u32;
             results.push(self.cut_object(
@@ -287,12 +299,11 @@ impl ProjectObject {
             results[1].name = format!("{}_B", source.name());
         }
         for result in &mut results {
-            for volume in &mut result.volumes {
-                if volume.volume_type == ProjectVolumeType::ModelPart
-                    && volume.cut_connector.is_none()
-                {
-                    volume.name = result.name.clone();
-                }
+            let name = result.name.clone();
+            for volume in result.volumes.iter_mut().filter(|volume| {
+                volume.volume_type == ProjectVolumeType::ModelPart && volume.cut_connector.is_none()
+            }) {
+                volume.name = name.clone();
             }
         }
         results.extend(pins);

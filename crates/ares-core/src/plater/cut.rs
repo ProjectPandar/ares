@@ -15,6 +15,7 @@ mod plane;
 mod plane_tools;
 mod stored_cut;
 pub use connector_validation::CutConnectorValidation;
+pub use contour::CutContourOptions;
 pub(crate) use cut_plane_frame::CutPlane;
 pub use cut_plane_frame::{CutPlacement, CutPlacementChoice};
 pub use dowel::{CutDowel, CutDowelShape};

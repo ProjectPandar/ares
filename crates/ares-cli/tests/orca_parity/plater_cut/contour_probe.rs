@@ -2,8 +2,7 @@
 //! `CutUtils.cpp:450-545`) against the original probe.
 
 use ares_core::{
-    ConfigOverrides, CutConnector, CutFrame, CutPlacement, PlaterSession, ProjectVolumeType,
-    paint_summary,
+    ConfigOverrides, CutConnector, CutFrame, CutPlacement, PlaterSession, paint_summary,
 };
 use serde_json::{Value, json};
 
@@ -140,14 +139,16 @@ fn cut_by_contour(
     session
         .cut_by_contour(
             (0, 0),
-            CutFrame {
-                center,
-                rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+            ares_core::CutContourOptions {
+                frame: CutFrame {
+                    center,
+                    rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+                },
+                selected,
+                placement: CutPlacement::default(),
+                keep: [true, true],
+                keep_paint,
             },
-            selected,
-            CutPlacement::default(),
-            [true, true],
-            keep_paint,
         )
         .unwrap();
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();

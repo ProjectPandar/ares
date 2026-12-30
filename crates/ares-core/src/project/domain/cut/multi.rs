@@ -23,7 +23,6 @@ struct CutState {
     from_cut: Transform3d,
     instance_linear: Transform3d,
     instance_to_cut: Transform3d,
-    has_frame: bool,
     placements: Option<[Option<CutPlacementChoice>; 2]>,
     next_id: u32,
     upper: Vec<ProjectVolume>,
@@ -136,14 +135,12 @@ pub(super) fn distribute_modifiers(
         let mut min = [f64::INFINITY; 3];
         let mut max = [f64::NEG_INFINITY; 3];
         for volume in volumes {
-            let matrix = instance_matrix.then(volume.transform);
-            for vertex in volume.mesh.vertices() {
-                let point = matrix.transform_point(*vertex);
-                for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
-                    min[axis] = min[axis].min(value);
-                    max[axis] = max[axis].max(value);
-                }
-            }
+            extend_bounds(
+                &mut min,
+                &mut max,
+                instance_matrix.then(volume.transform),
+                volume,
+            );
         }
         min[0].is_finite().then_some((min, max))
     };
@@ -153,16 +150,14 @@ pub(super) fn distribute_modifiers(
         let Some((min, max)) = bounds else {
             return false;
         };
-        let matrix = instance_matrix.then(volume.transform);
         let mut vmin = [f64::INFINITY; 3];
         let mut vmax = [f64::NEG_INFINITY; 3];
-        for vertex in volume.mesh.vertices() {
-            let point = matrix.transform_point(*vertex);
-            for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
-                vmin[axis] = vmin[axis].min(value);
-                vmax[axis] = vmax[axis].max(value);
-            }
-        }
+        extend_bounds(
+            &mut vmin,
+            &mut vmax,
+            instance_matrix.then(volume.transform),
+            volume,
+        );
         (0..3).all(|axis| max[axis] > vmin[axis] && min[axis] < vmax[axis])
     };
     for (volume, part) in volumes.iter().zip(parts) {
@@ -174,6 +169,21 @@ pub(super) fn distribute_modifiers(
         }
         if intersects(lower_bounds, volume) {
             lower.push(volume.clone());
+        }
+    }
+}
+
+fn extend_bounds(
+    min: &mut [f64; 3],
+    max: &mut [f64; 3],
+    matrix: Transform3d,
+    volume: &ProjectVolume,
+) {
+    for vertex in volume.mesh.vertices() {
+        let point = matrix.transform_point(*vertex);
+        for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
+            min[axis] = min[axis].min(value);
+            max[axis] = max[axis].max(value);
         }
     }
 }
@@ -234,7 +244,6 @@ impl ProjectObject {
             from_cut,
             instance_linear: instance_matrix.without_translation(),
             instance_to_cut,
-            has_frame: plane.has_frame(),
             placements,
             next_id: volume_id,
             upper: Vec::new(),

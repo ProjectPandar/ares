@@ -3,7 +3,7 @@ use crate::SliceError;
 use crate::project::facets_annotation::{FacetsAnnotation, remap_painting_onto};
 
 #[derive(Clone)]
-pub(super) struct SavedPainting {
+pub(crate) struct SavedPainting {
     pub(super) supported: FacetsAnnotation,
     pub(super) seam: FacetsAnnotation,
     pub(super) mmu: FacetsAnnotation,

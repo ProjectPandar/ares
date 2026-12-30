@@ -4,7 +4,7 @@ use crate::project::cut_information;
 use crate::project::model_settings::{Metadata, PartSettings};
 use crate::project::plate_custom_gcodes::{CustomGCodeInfo, save::TickGCodes};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
-use crate::{PlatePictures, Point3d, Project, SliceError};
+use crate::{PlatePictures, Project, SliceError};
 
 use super::{
     MeshResources, ObjectEntry, geometry, invalid, project_settings, saved_assets::PlateImages,

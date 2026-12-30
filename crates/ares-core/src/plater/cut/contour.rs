@@ -5,17 +5,28 @@ use super::plane::CutFrame;
 use crate::SliceError;
 use crate::project::CutIdentityUpdate;
 
+pub struct CutContourOptions<'a> {
+    pub frame: CutFrame,
+    pub selected: &'a [bool],
+    pub placement: CutPlacement,
+    pub keep: [bool; 2],
+    pub keep_paint: bool,
+}
+
 impl PlaterSession {
     /// Cuts by contour: each selected island or part goes to the upper object, the rest to the lower.
     pub fn cut_by_contour(
         &mut self,
         (object, instance): (usize, usize),
-        frame: CutFrame,
-        selected: &[bool],
-        placement: CutPlacement,
-        keep: [bool; 2],
-        keep_paint: bool,
+        options: CutContourOptions<'_>,
     ) -> Result<(), SliceError> {
+        let CutContourOptions {
+            frame,
+            selected,
+            placement,
+            keep,
+            keep_paint,
+        } = options;
         let plane = CutPlane::from_frame(frame)?;
         if !keep[0] && !keep[1] {
             return Err(SliceError::InvalidInput(
@@ -38,8 +49,13 @@ impl PlaterSession {
                 selection.parts.len()
             )));
         }
-        for (part, value) in selection.parts.iter_mut().zip(selected) {
-            part.selected = *value;
+        for (index, value) in selected.iter().enumerate() {
+            selection.set_selected(index, *value)?;
+        }
+        if selection.is_one_object() {
+            return Err(SliceError::InvalidInput(
+                "the cut keeps a single object".into(),
+            ));
         }
         let offset = source.instances()[instance]
             .transform()

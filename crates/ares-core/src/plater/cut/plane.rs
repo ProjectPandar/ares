@@ -36,6 +36,7 @@ pub struct CutPlaneState {
     pub snap_fine_in: f64,
     pub snap_fine_out: f64,
     pub parts: Option<Vec<bool>>,
+    pub parts_one_object: Option<bool>,
 }
 
 #[derive(Clone, Debug)]
@@ -84,10 +85,17 @@ impl CutPlaneEdit {
             snap_coarse_out: snap_coarse_in * 2.0,
             snap_fine_in: connection_length * 0.85,
             snap_fine_out: connection_length * 1.15,
-            parts: self
+            parts: self.selection.as_ref().map(|selection| {
+                selection
+                    .get_cut_parts()
+                    .iter()
+                    .map(|part| part.selected)
+                    .collect()
+            }),
+            parts_one_object: self
                 .selection
                 .as_ref()
-                .map(|selection| selection.parts().iter().map(|part| part.selected).collect()),
+                .map(|selection| selection.is_one_object()),
         }
     }
 
@@ -161,12 +169,10 @@ fn include_point(minimum: &mut [f64; 3], maximum: &mut [f64; 3], point: Point3d)
     }
 }
 
+type PlaneBounds = ([f64; 3], [f64; 3], Vec<[f64; 3]>);
+
 impl PlaterSession {
-    fn bounds(
-        &self,
-        object: usize,
-        instance: usize,
-    ) -> Result<([f64; 3], [f64; 3], Vec<[f64; 3]>), SliceError> {
+    fn bounds(&self, object: usize, instance: usize) -> Result<PlaneBounds, SliceError> {
         let item = self
             .project
             .objects()

@@ -9,15 +9,26 @@ pub(super) struct ConnectorTools {
     pub(super) pins: Vec<ProjectObject>,
 }
 
+pub(super) struct ConnectorTarget<'a> {
+    pub(super) selected: &'a ProjectInstance,
+    pub(super) solid_ids: [u32; 2],
+    pub(super) object_id: u32,
+    pub(super) label: u32,
+}
+
 impl ProjectObject {
     pub(super) fn connector_tools(
         &self,
-        selected: &ProjectInstance,
-        solid_ids: [u32; 2],
+        target: ConnectorTarget<'_>,
         connectors: &[CutOrientedConnector],
         (offset, from_cut, to_cut): (Point3d, Transform3d, Transform3d),
-        (object_id, label): (u32, u32),
     ) -> Result<ConnectorTools, SliceError> {
+        let ConnectorTarget {
+            selected,
+            solid_ids,
+            object_id,
+            label,
+        } = target;
         let pin_start = solid_ids[1] + 1 + connectors.len() as u32;
         let mut tools = Vec::with_capacity(connectors.len());
         let mut pins = Vec::new();
@@ -99,16 +110,17 @@ impl ProjectObject {
             })
             .collect::<Vec<_>>();
         let ConnectorTools { tools, pins } = self.connector_tools(
-            selected,
-            solid_ids,
+            ConnectorTarget {
+                selected,
+                solid_ids,
+                object_id,
+                label,
+            },
             connectors,
             (offset, from_cut, to_cut),
-            (object_id, label),
         )?;
         for tool in tools {
-            for (side, ((min_z, volumes), tool)) in
-                halves.iter_mut().zip(tool.into_iter()).enumerate()
-            {
+            for (side, ((min_z, volumes), tool)) in halves.iter_mut().zip(tool).enumerate() {
                 update_min_z(min_z, &tool, side, plane, placement);
                 volumes.push(tool);
             }

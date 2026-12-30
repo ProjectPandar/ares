@@ -224,10 +224,10 @@ impl ProjectObject {
                 for (side, part, suffix, id) in [
                     (0usize, upper, "_A", volume_id),
                     (1usize, lower, "_B", volume_id + 1),
-                ] {
-                    if part.triangles.is_empty() {
-                        continue;
-                    }
+                ]
+                .into_iter()
+                .filter(|(_, part, _, _)| !part.triangles.is_empty())
+                {
                     let mut cut = materialize(part, id);
                     cut.volume.name.push_str(suffix);
                     volumes.push((side, cut.volume));
