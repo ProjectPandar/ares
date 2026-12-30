@@ -390,3 +390,6 @@ mod plate_checks_before_slicing;
 
 #[path = "sweep_parity/orca_255_walls.rs"]
 mod orca_255_walls;
+
+#[path = "sweep_parity/tree_support_messages.rs"]
+mod tree_support_messages;
