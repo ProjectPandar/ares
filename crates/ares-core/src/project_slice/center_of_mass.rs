@@ -9,6 +9,6 @@ mod solid_bodies;
 
 pub(crate) use connected_bodies::connected_bodies;
 pub(crate) use island::IslandLocator;
-pub use markers::{CenterOfMass, CenterOfMassCache, CenterOfMassMarker, CenterOfMassMarkers};
+pub use markers::{CenterOfMassCache, CenterOfMassMarker, CenterOfMassMarkers};
 pub use mass_properties::{MassProperties, its_mass_properties};
 pub use solid_bodies::{MeshInPlace, SolidBody, solid_bodies};

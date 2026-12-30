@@ -3,12 +3,8 @@ use std::collections::BTreeMap;
 use super::super::mass_properties::{MassProperties, mesh_mass_properties};
 use super::super::solid_bodies::{MeshInPlace, SolidBody, solid_bodies};
 use super::support::{mass_sum, volume_density};
-use super::{
-    CenterOfMassMarker, CenterOfMassMarkers, MarkerSink, ObjectMarkers, assembly_object,
-    assembly_parts, plate_index,
-};
-use crate::gcode_processor::{MassBox, ObjectMassSum};
-use crate::{Point3d, Project, ProjectInstance, ProjectObject, SliceError, Transform3d};
+use super::{CenterOfMassMarker, CenterOfMassMarkers, MarkerSink, ObjectMarkers, add_instance};
+use crate::{Project, ProjectObject, Transform3d};
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct MeshKey {
@@ -32,6 +28,50 @@ struct CachedBodies {
     bodies: Vec<SolidBody>,
 }
 
+/// `m_meshes` for one call: entries are read from the previous call's map
+/// and only keys used by this call end up in `next`.
+pub(crate) struct MeshCache {
+    previous: BTreeMap<MeshKey, MassProperties>,
+    next: BTreeMap<MeshKey, MassProperties>,
+}
+
+impl MeshCache {
+    pub(crate) fn add_parts(
+        &mut self,
+        context: &ObjectMarkers<'_>,
+        instance_transform: Transform3d,
+        marker: &mut CenterOfMassMarker,
+    ) {
+        for volume in context
+            .volumes
+            .iter()
+            .filter(|volume| volume.volume_type() == crate::ProjectVolumeType::ModelPart)
+        {
+            let key = MeshKey {
+                id: volume.id(),
+                geometry: volume.mesh().geometry_identity(),
+            };
+            let properties = if let Some(&properties) = self.next.get(&key) {
+                properties
+            } else if let Some(&properties) = self.previous.get(&key) {
+                self.next.insert(key, properties);
+                properties
+            } else {
+                let properties =
+                    mesh_mass_properties(volume.mesh().vertices(), volume.mesh().triangles());
+                self.next.insert(key, properties);
+                properties
+            };
+            let mut part = properties.transformed(instance_transform.then(volume.transform()));
+            part.mass *= volume_density(volume, context.object, context.densities);
+            marker.sum.add(&mass_sum(&part));
+        }
+    }
+}
+
+/// The Prepare markers' `m_meshes` and `m_bodies` caches, kept across drag
+/// steps if neither a volume's identity/transform/density/type nor a finer
+/// slab count changes (`GLCanvas3D.hpp:502-523`).
 #[derive(Default)]
 pub struct CenterOfMassCache {
     meshes: BTreeMap<MeshKey, MassProperties>,
@@ -43,23 +83,20 @@ impl CenterOfMassCache {
         Self::default()
     }
 
-    pub fn clear(&mut self) {
-        self.meshes.clear();
-        self.bodies.clear();
-    }
-
-    pub fn model_markers(
+    pub fn model_markers<F: Fn(usize, usize) -> Option<usize>>(
         &mut self,
         project: &Project,
         filament_densities: &[f64],
-        plate_instances: &[Vec<(usize, usize)>],
+        plate_of: F,
         dragging: bool,
-    ) -> Result<CenterOfMassMarkers, SliceError> {
+    ) -> Result<CenterOfMassMarkers, crate::SliceError> {
         let slabs = if dragging { 100 } else { 500 };
         let mut update = CacheUpdate {
-            old_meshes: std::mem::take(&mut self.meshes),
+            mesh: MeshCache {
+                previous: std::mem::take(&mut self.meshes),
+                next: BTreeMap::new(),
+            },
             old_bodies: std::mem::take(&mut self.bodies),
-            meshes: BTreeMap::new(),
             bodies: BTreeMap::new(),
             slabs,
         };
@@ -67,8 +104,8 @@ impl CenterOfMassCache {
             plates: BTreeMap::new(),
             markers: CenterOfMassMarkers::default(),
         };
-        update.add_project(project, filament_densities, plate_instances, &mut sink)?;
-        self.meshes = update.meshes;
+        update.add_project(project, filament_densities, &plate_of, &mut sink)?;
+        self.meshes = update.mesh.next;
         self.bodies = update.bodies;
         sink.markers.plates = sink.plates.into_values().collect();
         Ok(sink.markers)
@@ -76,21 +113,20 @@ impl CenterOfMassCache {
 }
 
 struct CacheUpdate {
-    old_meshes: BTreeMap<MeshKey, MassProperties>,
+    mesh: MeshCache,
     old_bodies: BTreeMap<u32, CachedBodies>,
-    meshes: BTreeMap<MeshKey, MassProperties>,
     bodies: BTreeMap<u32, CachedBodies>,
     slabs: usize,
 }
 
 impl CacheUpdate {
-    fn add_project(
+    fn add_project<F: Fn(usize, usize) -> Option<usize>>(
         &mut self,
         project: &Project,
         densities: &[f64],
-        plate_instances: &[Vec<(usize, usize)>],
+        plate_of: &F,
         sink: &mut MarkerSink,
-    ) -> Result<(), SliceError> {
+    ) -> Result<(), crate::SliceError> {
         for (object_index, object) in project.objects().iter().enumerate() {
             let volumes: Vec<_> = object
                 .volumes()
@@ -106,11 +142,16 @@ impl CacheUpdate {
             if volumes.is_empty() || object.instances().is_empty() {
                 continue;
             }
-            let assembly = assembly_object(object);
+            let assembly = super::assembly_object(object);
+            if assembly {
+                self.update_bodies(object, &volumes, densities)?;
+            }
             let bodies = if assembly {
-                self.assembly_bodies(object, &volumes, densities, self.slabs)?
+                self.bodies
+                    .get(&object.id())
+                    .map(|cached| cached.bodies.as_slice())
             } else {
-                Vec::new()
+                None
             };
             let context = ObjectMarkers {
                 object,
@@ -119,127 +160,26 @@ impl CacheUpdate {
                 assembly,
                 bodies,
                 densities,
-                plate_instances,
             };
             for (instance_index, instance) in object.instances().iter().enumerate() {
-                self.add_instance(&context, instance_index, instance, sink)?;
+                add_instance(
+                    &mut self.mesh,
+                    &context,
+                    (instance_index, instance),
+                    plate_of,
+                    sink,
+                )?;
             }
         }
         Ok(())
     }
 
-    fn add_instance(
-        &mut self,
-        context: &ObjectMarkers<'_>,
-        instance_index: usize,
-        instance: &ProjectInstance,
-        sink: &mut MarkerSink,
-    ) -> Result<(), SliceError> {
-        let instance_transform = instance.transform();
-        let mut marker = CenterOfMassMarker {
-            sum: ObjectMassSum::default(),
-            bounds: MassBox::default(),
-            assembly: context.assembly,
-        };
-        for volume in context
-            .volumes
-            .iter()
-            .filter(|volume| volume.volume_type() == crate::ProjectVolumeType::ModelPart)
-        {
-            let hull_box = self.hull_bounds(volume, instance_transform);
-            marker.bounds.merge_box(&hull_box);
-        }
-        if context.assembly {
-            let parts = assembly_parts(&context.bodies, instance_transform, &mut marker);
-            if parts.len() > 1 {
-                sink.markers.bodies.extend(parts);
-            }
-        } else {
-            self.add_parts(context, instance_transform, &mut marker);
-        }
-        if marker.sum.mass <= 0.0 {
-            return Ok(());
-        }
-        if let Some(plate) = plate_index(
-            context.plate_instances,
-            context.object_index,
-            instance_index,
-        ) {
-            let plate_marker = sink
-                .plates
-                .entry(plate)
-                .or_insert_with(|| CenterOfMassMarker {
-                    sum: ObjectMassSum::default(),
-                    bounds: MassBox::default(),
-                    assembly: false,
-                });
-            plate_marker.sum.add(&marker.sum);
-            plate_marker.bounds.merge_box(&marker.bounds);
-        }
-        sink.markers.objects.push(marker);
-        Ok(())
-    }
-
-    fn add_parts(
-        &mut self,
-        context: &ObjectMarkers<'_>,
-        instance_transform: Transform3d,
-        marker: &mut CenterOfMassMarker,
-    ) {
-        for volume in context
-            .volumes
-            .iter()
-            .filter(|volume| volume.volume_type() == crate::ProjectVolumeType::ModelPart)
-        {
-            let key = MeshKey {
-                id: volume.id(),
-                geometry: volume.mesh().geometry_identity(),
-            };
-            let properties = if let Some(&properties) = self.meshes.get(&key) {
-                properties
-            } else if let Some(&properties) = self.old_meshes.get(&key) {
-                self.meshes.insert(key, properties);
-                properties
-            } else {
-                let properties =
-                    mesh_mass_properties(volume.mesh().vertices(), volume.mesh().triangles());
-                self.meshes.insert(key, properties);
-                properties
-            };
-            let mut part = properties.transformed(instance_transform.then(volume.transform()));
-            part.mass *= volume_density(volume, context.object, context.densities);
-            marker.sum.add(&mass_sum(&part));
-        }
-    }
-
-    fn hull_bounds(
-        &self,
-        volume: &crate::ProjectVolume,
-        instance_transform: Transform3d,
-    ) -> MassBox {
-        let mut bounds = MassBox::default();
-        let Some(hull) = volume.mesh().convex_hull_3d() else {
-            return bounds;
-        };
-        let transform = instance_transform.then(volume.transform());
-        for vertex in &hull.vertices {
-            let p = transform.transform_point(Point3d::new(
-                f64::from(vertex[0]),
-                f64::from(vertex[1]),
-                f64::from(vertex[2]),
-            ));
-            bounds.merge_point([p.x, p.y, p.z]);
-        }
-        bounds
-    }
-
-    fn assembly_bodies(
+    fn update_bodies(
         &mut self,
         object: &ProjectObject,
         volumes: &[&crate::ProjectVolume],
         densities: &[f64],
-        slabs: usize,
-    ) -> Result<Vec<SolidBody>, SliceError> {
+    ) -> Result<(), crate::SliceError> {
         let cached_volumes: Vec<CachedVolume> = volumes
             .iter()
             .map(|volume| {
@@ -257,49 +197,58 @@ impl CacheUpdate {
                 }
             })
             .collect();
-        if let Some(cached) = self.old_bodies.get(&object.id())
-            && cached.slabs >= slabs
+        if let Some(cached) = self.old_bodies.remove(&object.id())
+            && cached.slabs >= self.slabs
             && cached.volumes == cached_volumes
         {
-            self.bodies.insert(object.id(), cached.clone());
-            return Ok(cached.bodies.clone());
+            self.bodies.insert(object.id(), cached);
+            return Ok(());
         }
-        let mut vertices = Vec::with_capacity(volumes.len());
-        for volume in volumes {
-            vertices.push(
-                volume
-                    .mesh()
-                    .vertices()
-                    .iter()
-                    .map(|point| [point.x as f32, point.y as f32, point.z as f32])
-                    .collect::<Vec<_>>(),
-            );
-        }
-        let mut solids = Vec::new();
-        let mut solid_densities = Vec::new();
-        let mut negatives = Vec::new();
-        for (index, volume) in volumes.iter().enumerate() {
-            let mesh = MeshInPlace {
-                vertices: &vertices[index],
-                triangles: volume.mesh().triangles(),
-                transform: volume.transform(),
-            };
-            if volume.volume_type() == crate::ProjectVolumeType::NegativeVolume {
-                negatives.push(mesh);
-            } else {
-                solids.push(mesh);
-                solid_densities.push(volume_density(volume, object, densities));
-            }
-        }
-        let bodies = solid_bodies(&solids, &solid_densities, &negatives, slabs)?;
+        let bodies = compute_bodies(object, volumes, densities, self.slabs)?;
         self.bodies.insert(
             object.id(),
             CachedBodies {
                 volumes: cached_volumes,
-                slabs,
-                bodies: bodies.clone(),
+                slabs: self.slabs,
+                bodies,
             },
         );
-        Ok(bodies)
+        Ok(())
     }
+}
+
+fn compute_bodies(
+    object: &ProjectObject,
+    volumes: &[&crate::ProjectVolume],
+    densities: &[f64],
+    slabs: usize,
+) -> Result<Vec<SolidBody>, crate::SliceError> {
+    let vertices: Vec<Vec<[f32; 3]>> = volumes
+        .iter()
+        .map(|volume| {
+            volume
+                .mesh()
+                .vertices()
+                .iter()
+                .map(|point| [point.x as f32, point.y as f32, point.z as f32])
+                .collect()
+        })
+        .collect();
+    let mut solids = Vec::new();
+    let mut solid_densities = Vec::new();
+    let mut negatives = Vec::new();
+    for (index, volume) in volumes.iter().enumerate() {
+        let mesh = MeshInPlace {
+            vertices: &vertices[index],
+            triangles: volume.mesh().triangles(),
+            transform: volume.transform(),
+        };
+        if volume.volume_type() == crate::ProjectVolumeType::NegativeVolume {
+            negatives.push(mesh);
+        } else {
+            solids.push(mesh);
+            solid_densities.push(volume_density(volume, object, densities));
+        }
+    }
+    solid_bodies(&solids, &solid_densities, &negatives, slabs)
 }

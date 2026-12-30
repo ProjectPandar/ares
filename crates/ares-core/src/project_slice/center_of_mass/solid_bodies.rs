@@ -208,14 +208,9 @@ fn weighted_moments(
         }
         let printed = difference_ex(slices[i], &later).map_err(geometry_error)?;
         for region in printed {
-            let point = region
-                .contour()
-                .points()
-                .first()
-                .copied()
-                .unwrap_or(Point::new(0, 0));
+            let point = region.contour().points()[0];
             let (island, _) = locator.find(point, false);
-            if island >= 0 && (island as usize) < moments.len() {
+            if island >= 0 {
                 add_island_moments(
                     &mut moments[island as usize],
                     &region,

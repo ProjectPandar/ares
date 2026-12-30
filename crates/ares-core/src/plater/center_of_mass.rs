@@ -11,14 +11,14 @@ impl PlaterSession {
         filament_densities: &[f64],
         dragging: bool,
     ) -> Result<CenterOfMassMarkers, crate::SliceError> {
-        let plates: Vec<Vec<(usize, usize)>> = self
-            .plates
-            .plates
-            .iter()
-            .map(|plate| plate.instances.iter().copied().collect())
-            .collect();
+        let plates = &self.plates.plates;
         let project = &self.project;
+        let plate_of = |object: usize, instance: usize| {
+            plates
+                .iter()
+                .position(|plate| plate.instances.contains(&(object, instance)))
+        };
         self.center_of_mass
-            .model_markers(project, filament_densities, &plates, dragging)
+            .model_markers(project, filament_densities, plate_of, dragging)
     }
 }

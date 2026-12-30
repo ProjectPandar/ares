@@ -1,14 +1,13 @@
 //! `GLCanvas3D::CenterOfMass::model_markers` (`GLCanvas3D.cpp:1014-1020,
-//! 1041-1158`) and its `m_meshes` / `m_bodies` caches.
+//! 1041-1158`) marker records and caches.
 
 mod cache;
 mod support;
 
 use std::collections::BTreeMap;
 
-use super::solid_bodies::SolidBody;
 use crate::gcode_processor::{MassBox, ObjectMassSum};
-use crate::{Project, ProjectObject, SliceError, Transform3d};
+use crate::{ProjectObject, SliceError, Transform3d};
 
 pub use cache::CenterOfMassCache;
 use support::mass_sum;
@@ -44,9 +43,8 @@ pub(super) struct ObjectMarkers<'a> {
     pub(super) object_index: usize,
     pub(super) volumes: Vec<&'a crate::ProjectVolume>,
     pub(super) assembly: bool,
-    pub(super) bodies: Vec<SolidBody>,
+    pub(super) bodies: Option<&'a [super::solid_bodies::SolidBody]>,
     pub(super) densities: &'a [f64],
-    pub(super) plate_instances: &'a [Vec<(usize, usize)>],
 }
 
 pub(super) fn assembly_object(object: &ProjectObject) -> bool {
@@ -63,7 +61,7 @@ pub(super) fn assembly_object(object: &ProjectObject) -> bool {
 }
 
 pub(super) fn assembly_parts(
-    bodies: &[SolidBody],
+    bodies: &[super::solid_bodies::SolidBody],
     transform: Transform3d,
     marker: &mut CenterOfMassMarker,
 ) -> Vec<CenterOfMassMarker> {
@@ -83,40 +81,72 @@ pub(super) fn assembly_parts(
     parts
 }
 
-/// The Prepare marker state (`GLCanvas3D::CenterOfMass`): the caches and
-/// `model_markers`.
-#[derive(Default)]
-pub struct CenterOfMass {
-    cache: CenterOfMassCache,
-}
-
-impl CenterOfMass {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn clear(&mut self) {
-        self.cache.clear();
-    }
-
-    pub fn model_markers(
-        &mut self,
-        project: &Project,
-        filament_densities: &[f64],
-        plate_instances: &[Vec<(usize, usize)>],
-        dragging: bool,
-    ) -> Result<CenterOfMassMarkers, SliceError> {
-        self.cache
-            .model_markers(project, filament_densities, plate_instances, dragging)
-    }
-}
-
-pub(super) fn plate_index(
-    plates: &[Vec<(usize, usize)>],
-    object: usize,
-    instance: usize,
-) -> Option<usize> {
-    plates
+pub(super) fn add_instance<F: Fn(usize, usize) -> Option<usize>>(
+    mesh: &mut cache::MeshCache,
+    context: &ObjectMarkers<'_>,
+    (instance_index, instance): (usize, &crate::ProjectInstance),
+    plate_of: &F,
+    sink: &mut MarkerSink,
+) -> Result<(), SliceError> {
+    let instance_transform = instance.transform();
+    let mut marker = CenterOfMassMarker {
+        sum: ObjectMassSum::default(),
+        bounds: MassBox::default(),
+        assembly: context.assembly,
+    };
+    for volume in context
+        .volumes
         .iter()
-        .position(|instances| instances.contains(&(object, instance)))
+        .filter(|volume| volume.volume_type() == crate::ProjectVolumeType::ModelPart)
+    {
+        let hull_box = hull_bounds(volume, instance_transform);
+        marker.bounds.merge_box(&hull_box);
+    }
+    if context.assembly {
+        let bodies = context.bodies.unwrap_or(&[]);
+        let parts = assembly_parts(bodies, instance_transform, &mut marker);
+        if parts.len() > 1 {
+            sink.markers.bodies.extend(parts);
+        }
+    } else {
+        mesh.add_parts(context, instance_transform, &mut marker);
+    }
+    if marker.sum.mass <= 0.0 {
+        return Ok(());
+    }
+    if let Some(plate) = plate_of(context.object_index, instance_index) {
+        let plate_marker = sink
+            .plates
+            .entry(plate)
+            .or_insert_with(|| CenterOfMassMarker {
+                sum: ObjectMassSum::default(),
+                bounds: MassBox::default(),
+                assembly: false,
+            });
+        plate_marker.sum.add(&marker.sum);
+        plate_marker.bounds.merge_box(&marker.bounds);
+    }
+    sink.markers.objects.push(marker);
+    Ok(())
+}
+
+fn hull_bounds(volume: &crate::ProjectVolume, instance_transform: Transform3d) -> MassBox {
+    let mut bounds = MassBox::default();
+    let transform = instance_transform.then(volume.transform());
+    if let Some(hull) = volume.mesh().convex_hull_3d()
+        && !hull.vertices.is_empty()
+    {
+        for vertex in &hull.vertices {
+            let p = transform.transform_point(crate::Point3d::new(
+                f64::from(vertex[0]),
+                f64::from(vertex[1]),
+                f64::from(vertex[2]),
+            ));
+            bounds.merge_point([p.x, p.y, p.z]);
+        }
+    } else if let Some((min, max)) = volume.mesh().transformed_bounding_box(transform) {
+        bounds.merge_point(min);
+        bounds.merge_point(max);
+    }
+    bounds
 }
