@@ -125,7 +125,14 @@ pub(crate) fn load_input_model(
         _ => return Ok(None),
     };
     match model {
-        Ok(model) => Ok(Some(model)),
+        Ok(model) => {
+            if let Some(diagnostics) = diagnostics {
+                for warning in model.load_warnings() {
+                    diagnostics.warning(format_args!("{warning}"));
+                }
+            }
+            Ok(Some(model))
+        }
         Err(SliceError::FileListInvalidOrder) => Err(CliFailure::invalid_file_list_order(report)),
         Err(error @ SliceError::EmptySelectedPlate) => {
             Err(CliFailure::empty_selected_import(path, report, error))

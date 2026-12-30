@@ -16,6 +16,7 @@ pub struct Prepared {
     slot: Option<OrcaInt>,
     /// Plate records of the plain 3MF these objects come from.
     plates: Option<super::cli_saved::LastThreeMfPlates>,
+    load_warnings: Vec<String>,
 }
 
 /// One model read before plate selection (OrcaSlicer.cpp:1724–1768,6441–6446).
@@ -255,11 +256,17 @@ impl Project {
         mut models: Vec<CliModel>,
         split_allocations: u32,
     ) -> Self {
+        let load_warnings = models
+            .iter()
+            .flat_map(|model| model.load_warnings().iter().cloned())
+            .collect::<Vec<_>>();
         if matches!(models.first(), Some(CliModel::Saved(_))) {
             let CliModel::Saved(project) = models.remove(0) else {
                 unreachable!();
             };
-            return Self::merge_saved_project(*project, models);
+            let mut project = Self::merge_saved_project(*project, models);
+            project.documents.load_warnings.extend(load_warnings);
+            return project;
         }
         let cli_used_filaments = cli_used_filaments(&models);
         let last_plates = super::cli_saved::last_plain_plates(&models);
@@ -367,8 +374,11 @@ impl Project {
             .unwrap_or_default();
         let mut project = Self::from_stl_objects(&name, objects);
         project.cli_repair_id_offset = repair_id_offset;
-        if let Some(documents) = first_plain_docs {
+        if let Some(mut documents) = first_plain_docs {
+            documents.load_warnings = load_warnings;
             project.documents = documents;
+        } else {
+            project.documents.load_warnings = load_warnings;
         }
         if let Some(last) = last_plates {
             super::cli_saved::apply_last_plates(&mut project, last, instances);

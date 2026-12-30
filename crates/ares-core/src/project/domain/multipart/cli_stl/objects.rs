@@ -92,6 +92,7 @@ impl CliModel {
     fn cloned(self, count: u16) -> Self {
         let plates = self.plain_plates();
         let import_extra_ids = self.import_extra_ids();
+        let load_warnings = self.load_warnings().to_vec();
         let mut objects = Vec::new();
         self.append(&mut objects);
         let read = objects.len();
@@ -109,6 +110,7 @@ impl CliModel {
             objects,
             slot: None,
             plates,
+            load_warnings,
         })
     }
 

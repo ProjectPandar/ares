@@ -298,6 +298,7 @@ fn make_volume(
                 .cloned()
                 .collect()
         },
+        paint_warnings: Vec::new(),
         supported: PaintBuild::default(),
         mmu: PaintBuild::default(),
         fuzzy: PaintBuild::default(),

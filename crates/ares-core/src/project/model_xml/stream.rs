@@ -51,6 +51,7 @@ pub(crate) struct StreamedMesh {
     pub(crate) vertices: Vec<[f32; 3]>,
     pub(crate) triangles: Vec<[u32; 3]>,
     pub(crate) face_properties: Vec<Box<str>>,
+    pub(crate) paint_warnings: Vec<usize>,
     pub(crate) supported: PaintBuild,
     pub(crate) mmu: PaintBuild,
     pub(crate) fuzzy: PaintBuild,
@@ -118,7 +119,6 @@ struct ModelSink {
     in_resources: bool,
     in_mesh: bool,
     mesh: Option<StreamedMesh>,
-    warnings: Vec<String>,
 }
 
 impl ModelSink {
@@ -131,7 +131,6 @@ impl ModelSink {
             in_resources: false,
             in_mesh: false,
             mesh: None,
-            warnings: Vec::new(),
         }
     }
 
@@ -202,10 +201,8 @@ impl ModelSink {
         if let Some(codes) = fuzzy {
             mesh.fuzzy.push(index, codes.as_slice());
         }
-        let warning =
-            format!("set_triangle_from_string: dropping malformed paint data of triangle {index}");
         for _ in 0..dropped {
-            self.warnings.push(warning.clone());
+            mesh.paint_warnings.push(index);
         }
         Ok(())
     }
@@ -302,7 +299,7 @@ impl XmlSink for ModelSink {
     }
 }
 
-pub(crate) type StreamedModel = (Vec<u8>, Vec<Option<StreamedMesh>>, Vec<String>);
+pub(crate) type StreamedModel = (Vec<u8>, Vec<Option<StreamedMesh>>);
 
 pub(crate) fn stream_model_document(
     reader: &mut dyn Read,
@@ -312,5 +309,5 @@ pub(crate) fn stream_model_document(
 ) -> Result<StreamedModel, StreamError> {
     let mut sink = ModelSink::new();
     stream_model(reader, role, backup_ids, size_hint, &mut sink)?;
-    Ok((sink.xml, sink.meshes, sink.warnings))
+    Ok((sink.xml, sink.meshes))
 }

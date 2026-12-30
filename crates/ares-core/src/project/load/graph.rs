@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use crate::SliceError;
 
 use super::super::{
-    PackagePath, ProjectArchive,
+    PackagePath, ProjectArchive, ProjectObject,
     model_xml::{ModelDocument, ModelObject, StreamedMesh, StreamedModel, stream_model_document},
     relationships::{Relationships, is_model_relationship_type},
     xml::{XmlRole, deserialize_normalized, expat::stream::StreamError, invalid_xml},
@@ -12,7 +12,6 @@ use super::super::{
 pub(super) struct ModelGraph {
     pub models: Vec<LoadedModel>,
     pub root_backup_ids: BTreeMap<u32, i32>,
-    pub warnings: Vec<String>,
     identities: BTreeMap<(PackagePath, u32), (usize, usize)>,
     import_paths: BTreeMap<String, PackagePath>,
 }
@@ -39,6 +38,36 @@ impl LoadedModel {
 impl ModelGraph {
     pub fn root(&self) -> &LoadedModel {
         &self.models[0]
+    }
+
+    /// Malformed paint warnings in volume order: the original calls
+    /// `set_triangle_from_string` once per ModelVolume using the mesh.
+    pub fn load_warnings(&self, objects: &[ProjectObject]) -> Vec<String> {
+        let drops = self.paint_drops();
+        if drops.is_empty() {
+            return Vec::new();
+        }
+        let mut warnings = Vec::new();
+        for volume in objects.iter().flat_map(|object| object.volumes()) {
+            let key = (volume.source_model_path().to_owned(), volume.id());
+            let Some(triangles) = drops.get(&key) else {
+                continue;
+            };
+            warnings.extend(triangles.iter().map(|&triangle| {
+                format!(
+                    "set_triangle_from_string: dropping malformed paint data of triangle {triangle}"
+                )
+            }));
+        }
+        warnings
+    }
+
+    fn paint_drops(&self) -> BTreeMap<(String, u32), &[usize]> {
+        let mut drops = BTreeMap::new();
+        for model in &self.models {
+            collect_paint_drops(model, &mut drops);
+        }
+        drops
     }
 
     /// The loaded `ModelInfo::metadata_items`: `_handle_end_metadata` stores every item once more
@@ -173,7 +202,6 @@ pub(super) fn load(
     let mut loaded_paths = BTreeSet::new();
     let mut models = Vec::new();
     let mut root_backup_ids = BTreeMap::new();
-    let mut warnings = Vec::new();
 
     while let Some(path) = queue.pop_front() {
         if !loaded_paths.insert(path.clone()) {
@@ -184,12 +212,10 @@ pub(super) fn load(
                 invalid_xml(XmlRole::Model, reason)
             }
         };
-        let (xml, meshes, stream_warnings): StreamedModel =
-            archive.stream_entry(&path, |reader, size| {
-                let backup_ids = (path == root).then_some(&mut root_backup_ids);
-                stream_model_document(reader, XmlRole::Model, backup_ids, size).map_err(map_stream)
-            })?;
-        warnings.extend(stream_warnings);
+        let (xml, meshes): StreamedModel = archive.stream_entry(&path, |reader, size| {
+            let backup_ids = (path == root).then_some(&mut root_backup_ids);
+            stream_model_document(reader, XmlRole::Model, backup_ids, size).map_err(map_stream)
+        })?;
         let mut document = if path == root {
             deserialize_normalized::<ModelDocument>(&xml, XmlRole::Model)?
         } else {
@@ -246,10 +272,26 @@ pub(super) fn load(
     Ok(ModelGraph {
         models,
         root_backup_ids,
-        warnings,
         identities,
         import_paths,
     })
+}
+
+fn collect_paint_drops<'a>(
+    model: &'a LoadedModel,
+    drops: &mut BTreeMap<(String, u32), &'a [usize]>,
+) {
+    for (index, object) in model.document.resources.objects.iter().enumerate() {
+        let mesh = model.meshes.get(index).and_then(Option::as_ref);
+        if let Some(mesh) = mesh
+            && !mesh.paint_warnings.is_empty()
+        {
+            drops.insert(
+                (model.path.as_str().to_owned(), object.id),
+                mesh.paint_warnings.as_slice(),
+            );
+        }
+    }
 }
 
 fn load_relationships(

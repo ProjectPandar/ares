@@ -12,6 +12,14 @@ pub struct CliModelLoad {
 }
 
 impl CliModel {
+    pub fn load_warnings(&self) -> &[String] {
+        match self {
+            Self::Plain(project, _) | Self::Saved(project) => &project.documents().load_warnings,
+            Self::Prepared(prepared) => &prepared.load_warnings,
+            _ => &[],
+        }
+    }
+
     pub fn load(input: &[u8], filename: &str, opts: CliModelLoad) -> Result<Self, SliceError> {
         let lower = filename.to_ascii_lowercase();
         let model = if lower.ends_with(".stl") || lower.ends_with(".oltp") {

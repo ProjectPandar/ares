@@ -179,8 +179,10 @@ fn read_archive(
     ConfigSubstitution::sort_remove_duplicates(&mut config_substitutions);
     crate::project::layer_height_profiles::load(&mut archive, &paths, &mut objects)?;
     crate::project::brim_ear_points::load(&mut archive, &paths, &mut objects)?;
+    let load_warnings = graph.load_warnings(&objects);
     let Some(request) = request else {
         let mut model = Project::from_stl_objects(filename, objects);
+        model.documents_mut().load_warnings = load_warnings;
         if strategy.contains(LoadStrategy::LOAD_CONFIG) {
             cli_config::attach_cli_config(
                 &mut model,
@@ -235,7 +237,7 @@ fn read_archive(
         .resolve();
     let bbl_family_3mf = matches!(identity.origin, ThreeMfOrigin::Bambu | ThreeMfOrigin::Orca);
     let documents = ProjectDocuments {
-        load_warnings: Vec::new(),
+        load_warnings,
         model_settings,
         project_settings_raw: raw,
         embedded_post_process_nonempty,

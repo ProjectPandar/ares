@@ -303,6 +303,7 @@ fn load_project_from_archive(
                 .and_then(super::preset_version::parse)
         });
     let has_plate_records = !metadata.plates.is_empty();
+    let load_warnings = graph.load_warnings(&objects);
     let mut project = Project::new(
         models,
         objects,
@@ -324,7 +325,7 @@ fn load_project_from_archive(
             config_composer: crate::project::domain::ConfigComposer::CliRun,
             project_presets,
             slice_plates: super::load::slice_info::parse(&mut *archive),
-            load_warnings: graph.warnings,
+            load_warnings,
         },
     );
     project.embedded_config_nonempty = embedded_config_nonempty;
