@@ -227,8 +227,8 @@ callers that need to place extra content in the stack.
   (`Plater.cpp:23756-23852`, `NotificationManager.cpp:3436-3473`). Its text,
   rows, object/part/multi counts, mesh error block, `data-warning`, and
   `(Repair)` link match the original. It is a PrintInfo notice for a damaged
-  mesh too, with the warning colour from `data-warning` rather than a raised
-  level; it lasts 10 days (`BBL_NOTICE_MAX_INTERVAL`, 864,000,000 ms), is
+  mesh too, with the warning border and text colour from `data-warning` rather
+  than a raised level; it lasts 10 days (`BBL_NOTICE_MAX_INTERVAL`, 864,000,000 ms), is
   closable, and reappears on the next selection or movement. Core formats the
   numbers in millimetres and cubic millimetres, or inches and cubic inches when
   the page passes `useInches` (`use_inches`): size and volume multiply by
@@ -287,8 +287,9 @@ account.
   and Ares adds no route.
 - **S15, reused toolbar-conflict text.** Text
   `Error: Please close all toolbar menus first`; source `GLGizmosManager.cpp:483-488`,
-  `PrintInfo` 10 s under the same notification type as painting removal. Missing
-  guard/message on the browser Fix Model, Simplify, order and replace callers.
+  `PrintInfo` 10 s under the same notification type as painting removal. Fix
+  Model, Simplify and object order now keep this guard and notice; the native
+  replace-file routes are not present in the browser.
 - **S18, arrange progress notice.** Text `Arranging...`; source
   `ArrangeJob.cpp:685-686`. The browser keeps the status-bar spinner instead of a
   Regular notification; this is accepted as a progress-surface difference.
