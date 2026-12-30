@@ -106,20 +106,19 @@ pub fn export_cli_assemble_3mf(
             (project, preparation)
         }
     } else {
-        let retained_refresh = if saved_first {
-            req.refresh
-                .map(|refresh| crate::profiles::ProjectPresetRefresh::native(refresh, false))
-                .or_else(|| {
-                    req.catalog.map(|catalog| {
-                        crate::profiles::ProjectPresetRefresh::saved_catalog(
-                            catalog,
-                            merged.documents().bbl_family_3mf,
-                        )
-                        .with_cli_uptodate(req.uptodate)
-                    })
-                })
-        } else {
-            None
+        let retained_refresh = match (saved_first, req.refresh, req.catalog) {
+            (false, _, _) => None,
+            (true, Some(refresh), _) => Some(crate::profiles::ProjectPresetRefresh::native(
+                refresh, false,
+            )),
+            (true, None, Some(catalog)) => {
+                let saved = crate::profiles::ProjectPresetRefresh::saved_catalog(
+                    catalog,
+                    merged.documents().bbl_family_3mf,
+                );
+                Some(saved.with_cli_uptodate(req.uptodate))
+            }
+            (true, None, None) => None,
         };
         let unarranged = if saved_first {
             merged

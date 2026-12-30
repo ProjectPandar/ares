@@ -127,8 +127,7 @@ impl PlateList {
     /// instances reassigned to the first plate they intersect, outside flags refreshed.
     pub(in crate::plater) fn apply_bed_change(
         &mut self,
-        size: (i32, i32),
-        height: i32,
+        (size, height): ((i32, i32), i32),
         shape: Shape,
         project: &mut Project,
         config: &DynamicPrintConfig,
