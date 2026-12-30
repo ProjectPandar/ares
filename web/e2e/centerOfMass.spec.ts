@@ -26,7 +26,7 @@ type ComProbe = {
   picked: { set: number; kind: number; index: number } | null;
   details: DetailsProbe | null;
 };
-type Probe = { kinds: string[] };
+type Probe = { kinds: string[]; delayCom: boolean };
 
 const viewport = (page: Page) => shownTab(page).getByTestId("viewport");
 const canvas = (page: Page) => viewport(page).locator("canvas");
@@ -39,7 +39,7 @@ const centerOfMass = async (page: Page): Promise<ComProbe | null> => {
 
 async function spy(page: Page) {
   await page.addInitScript(() => {
-    const probe: Probe = { kinds: [] };
+    const probe: Probe = { kinds: [], delayCom: false };
     (window as unknown as { comProbe: Probe }).comProbe = probe;
     const post = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (
@@ -48,7 +48,12 @@ async function spy(page: Page) {
       transfer?: Transferable[] | StructuredSerializeOptions,
     ) {
       probe.kinds.push(message.kind);
-      return post.call(this, message, transfer as StructuredSerializeOptions);
+      const send = () => post.call(this, message, transfer as StructuredSerializeOptions);
+      if (probe.delayCom && message.kind === "platerCenterOfMass") {
+        setTimeout(send, 600);
+        return;
+      }
+      return send();
     };
   });
 }
@@ -231,4 +236,55 @@ test("Preview markers follow the retained toolpaths and the layer slider", async
   await page.keyboard.press("End");
   await expect.poll(async () => (await centerOfMass(page))?.printing).toBe(false);
   expect(new Set((await centerOfMass(page))!.markers.map((marker) => marker.set))).toEqual(new Set([0]));
+});
+
+test("a dragged instance keeps its moved markers from the drag through the release and answer", async ({ page }) => {
+  await open(page);
+  await toggle(page);
+  const probe = await waitMarkers(page, 2);
+  const start = probe.markers.find((marker) => marker.kind === 1)!.screen;
+  const box = (await canvas(page).boundingBox())!;
+  const press = [start[0] - 12, start[1]] as const;
+  await page.evaluate(() => {
+    (window as unknown as { comProbe: Probe }).comProbe.delayCom = true;
+  });
+  await page.mouse.move(box.x + press[0], box.y + press[1]);
+  await page.mouse.down();
+  for (let step = 1; step <= 8; step++) {
+    await page.mouse.move(box.x + press[0] + (40 * step) / 8, box.y + press[1]);
+  }
+  const offset = (screen: [number, number]) => Math.abs(screen[0] - start[0]) + Math.abs(screen[1] - start[1]);
+  await expect
+    .poll(async () => {
+      const marker = (await centerOfMass(page))?.markers.find((candidate) => candidate.kind === 1);
+      return marker ? offset(marker.screen) : 0;
+    })
+    .toBeGreaterThan(1);
+  const during = (await centerOfMass(page))!.markers.find((candidate) => candidate.kind === 1)!.screen;
+  expect(offset(during)).toBeGreaterThan(1);
+  await page.mouse.up();
+  await page.waitForTimeout(80);
+  const rightAfter = (await centerOfMass(page))!.markers.find((candidate) => candidate.kind === 1)!.screen;
+  expect(offset(rightAfter)).toBeGreaterThan(1);
+  await page.evaluate(() => {
+    (window as unknown as { comProbe: Probe }).comProbe.delayCom = false;
+  });
+  await page.waitForTimeout(800);
+  const after = (await centerOfMass(page))!.markers.find((candidate) => candidate.kind === 1)?.screen;
+  expect(after).toBeDefined();
+  expect(offset(after!)).toBeGreaterThan(1);
+});
+
+test.describe("center of mass at devicePixelRatio 2", () => {
+  test.use({ deviceScaleFactor: 2 });
+  test("marker radius is 7 CSS pixels and a click 10 pixels beside it hits nothing", async ({ page }) => {
+    await open(page);
+    await toggle(page);
+    const probe = await waitMarkers(page, 2);
+    const object = probe.markers.find((marker) => marker.kind === 1)!;
+    expect(object.radius).toBe(7);
+    const box = (await canvas(page).boundingBox())!;
+    await page.mouse.click(box.x + object.screen[0] + 10, box.y + object.screen[1]);
+    await expect(details(page)).toBeHidden();
+  });
 });
