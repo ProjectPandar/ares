@@ -114,6 +114,14 @@ impl Collection {
         })
     }
 
+    #[cfg(test)]
+    pub(super) fn matches(&self, other: &Self) -> bool {
+        self.kind == other.kind
+            && self.renamed == other.renamed
+            && serde_json::to_value(self.records.as_slice()).ok()
+                == serde_json::to_value(other.records.as_slice()).ok()
+    }
+
     /// One user preset added, replaced or removed without rebuilding the vendor catalog.
     pub(super) fn apply_catalog_change(
         &mut self,

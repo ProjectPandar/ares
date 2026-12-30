@@ -166,4 +166,86 @@ mod tests {
             assert_eq!(updated, fresh, "{kind:?}");
         }
     }
+    fn assert_matches_fresh(json: &str) {
+        let loaded = loaded_catalog(json).unwrap();
+        let fresh_catalog = Catalog::from_json(json).unwrap();
+        for kind in [
+            ProfileKind::Process,
+            ProfileKind::Filament,
+            ProfileKind::Machine,
+        ] {
+            let fresh = Collection::load(&fresh_catalog, kind).unwrap();
+            assert!(loaded.collection(kind).unwrap().matches(&fresh), "{kind:?}");
+        }
+    }
+
+    fn vendor_b() -> serde_json::Value {
+        json!({
+            "id": "B",
+            "index": {
+                "name": "B",
+                "machine_model_list": [{"name": "Model B", "sub_path": "model.json"}],
+                "machine_list": [{"sub_path": "machine.json"}],
+                "process_list": [{"sub_path": "process.json"}],
+                "filament_list": [{"sub_path": "filament.json"}]
+            },
+            "files": {
+                "model.json": {"name": "Model B", "nozzle_diameter": "0.4"},
+                "machine.json": {"type": "machine", "name": "Printer B", "from": "system", "instantiation": "true", "printer_model": "Model B", "printer_variant": "0.4", "nozzle_diameter": ["0.4"]},
+                "process.json": {"type": "process", "name": "Vendor Process", "from": "system", "instantiation": "true", "layer_height": "0.2"},
+                "filament.json": {"type": "filament", "name": "Vendor Filament", "from": "system", "instantiation": "true", "filament_type": ["PLA"]}
+            }
+        })
+    }
+
+    #[test]
+    fn refresh_does_not_extend_bundle_of_other_text() {
+        let old = catalog(json!([
+            {"type": "process", "name": "Old", "print_settings_id": "Old", "version": "2.5.5.0", "from": "User"}
+        ]));
+        load_preset_bundle(&old).unwrap();
+        let vendor = vendor_b();
+        let before = json!({"vendors": [vendor.clone()], "imports": []}).to_string();
+        let added = json!({"type": "process", "name": "Added", "print_settings_id": "Added", "version": "2.5.5.0", "from": "User"}).to_string();
+        let mut handle = PresetCatalogHandle::from_json(&before).unwrap();
+        handle.add_import(added.as_bytes(), "Added.json").unwrap();
+        let next = json!({"vendors": [vendor], "imports": [{"profiles": [{"type": "process", "name": "Added", "print_settings_id": "Added", "version": "2.5.5.0", "from": "User"}]}]}).to_string();
+        handle
+            .refresh_loaded_bundle(&next, &[(ProfileKind::Process, "Added".to_owned(), false)])
+            .unwrap();
+        assert_matches_fresh(&next);
+    }
+
+    #[test]
+    fn refresh_adds_child_when_parent_arrives_later() {
+        let base = catalog(json!([
+            {"type": "process", "name": "Base", "print_settings_id": "Base", "version": "2.5.5.0", "from": "User"}
+        ]));
+        load_preset_bundle(&base).unwrap();
+        let child_first = catalog(json!([
+            {"type": "process", "name": "Base", "print_settings_id": "Base", "version": "2.5.5.0", "from": "User"},
+            {"type": "process", "name": "Child", "print_settings_id": "Child", "version": "2.5.5.0", "from": "User", "inherits": "Parent"}
+        ]));
+        let handle = PresetCatalogHandle::from_json(&child_first).unwrap();
+        handle
+            .refresh_loaded_bundle(
+                &child_first,
+                &[(ProfileKind::Process, "Child".to_owned(), false)],
+            )
+            .unwrap();
+        assert_matches_fresh(&child_first);
+        let parent_second = catalog(json!([
+            {"type": "process", "name": "Base", "print_settings_id": "Base", "version": "2.5.5.0", "from": "User"},
+            {"type": "process", "name": "Parent", "print_settings_id": "Parent", "version": "2.5.5.0", "from": "User", "layer_height": "0.2"},
+            {"type": "process", "name": "Child", "print_settings_id": "Child", "version": "2.5.5.0", "from": "User", "inherits": "Parent"}
+        ]));
+        let handle = PresetCatalogHandle::from_json(&parent_second).unwrap();
+        handle
+            .refresh_loaded_bundle(
+                &parent_second,
+                &[(ProfileKind::Process, "Parent".to_owned(), false)],
+            )
+            .unwrap();
+        assert_matches_fresh(&parent_second);
+    }
 }
