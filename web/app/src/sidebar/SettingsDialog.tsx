@@ -276,7 +276,7 @@ export function SettingsDialog({
         )}
         <div className="stack process">
           <SettingsPages
-            pages={printer && values ? printerPages(values) : printer ? PRINTER_PAGES : FILAMENT_PAGES}
+            pages={printer && values ? printerPages({ ...values, ...draft }) : printer ? PRINTER_PAGES : FILAMENT_PAGES}
             context={
               values && {
                 values: printer ? values : { ...values, ...ruleEdits },
@@ -313,7 +313,7 @@ export function SettingsDialog({
                       }),
               }
             }
-            ruleKind={printer ? undefined : "filament"}
+            ruleKind={printer ? "printer" : "filament"}
             focusKey={focusKey}
             focusToken={focusToken}
             focusPage={focusPage}
