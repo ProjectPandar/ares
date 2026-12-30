@@ -169,11 +169,12 @@ fn build_inspect_project(
     let loaded_sources = options.loaded_sources;
     let merged = Project::from_cli_models(models);
     let saved_first = merged.merged_saved_first || merged.documents().bbl_family_3mf;
+    let keep_loaded = saved_first || options.saved_refreshed;
     let saved_bed = saved_first
         .then(|| merged.capture_cli_refresh_bed(&merged.documents().project_settings_raw))
         .flatten();
     // The caller has merged the loaded presets into a saved first project.
-    let mut project = if saved_first {
+    let mut project = if keep_loaded {
         merged
     } else {
         let (settings, raw, _) = super::option_stl::default_settings_with_overrides(
@@ -203,6 +204,10 @@ fn build_inspect_project(
     };
     if project.cli_saved_bed.is_none() {
         project.cli_saved_bed = saved_bed;
+    }
+    // OrcaSlicer.cpp:1924-1979 grounds every object of a non-BBL input while loading.
+    if !project.documents().bbl_family_3mf {
+        project.ensure_import_objects_on_bed();
     }
     if !options.saved_refreshed {
         project = project.recenter_cli_once(None, options.enable_timelapse)?;
