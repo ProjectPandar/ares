@@ -101,7 +101,8 @@ test("Export toolpaths as OBJ is disabled until preview toolpaths exist, then do
   await expect(noExtrusion).toHaveAccessibleDescription("No toolpaths in the preview.");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
-  await slider.fill(await slider.getAttribute("max")!);
+  const maximum = Number(await slider.getAttribute("max"));
+  await slider.fill(String(maximum));
   await expect(page.locator("[data-testid=moves-slider][aria-busy=true]")).toHaveCount(0);
   const exportFailure = await openExportItem(page);
   await expect(exportFailure).toBeEnabled();
