@@ -185,6 +185,14 @@ impl Admission {
     }
 }
 
+pub(super) fn first_input_name(args: &DirectSliceArgs) -> String {
+    let path = args
+        .inputs
+        .first()
+        .expect("a refreshed project has a first input");
+    crate::inspect_load::source_string(path.file_name().expect("first input has a file name"))
+}
+
 /// One shared CLI admission for the first positional saved 3MF: version and
 /// normative post_process are checked before the `inherits_group` warning,
 /// and the mixed-slot gate runs after the later inputs are loaded and before
