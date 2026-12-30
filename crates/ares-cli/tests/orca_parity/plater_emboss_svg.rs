@@ -71,7 +71,7 @@ fn svg_volume_lifecycle_saves_and_round_trips_with_native() {
     );
 
     let object = session
-        .add_svg_object(STAR.as_bytes(), "star.svg", None)
+        .add_svg_object(STAR.as_bytes(), "star.svg", Some([60.0, 60.0]))
         .unwrap();
     let first = session.svg_volume_settings(object, 0).unwrap().unwrap();
     assert_eq!(first.depth, 10.0);

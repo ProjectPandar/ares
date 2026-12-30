@@ -215,7 +215,7 @@ test("svg Edit SVG and file menu change, forget, save as and bake", async ({ pag
   await panel(page).getByRole("button", { name: "File options", exact: true }).click();
   await fileMenu(page).getByRole("menuitem", { name: "Bake", exact: true }).click();
   await expect(panel(page)).toHaveCount(0);
-  await partRow(page, "square").click({ button: "right" });
+  await partRow(page, "star").click({ button: "right" });
   await expect(
     page.getByRole("menu", { name: "Object menu" }).getByRole("menuitem", { name: "Edit SVG", exact: true }),
   ).toHaveCount(0);
@@ -227,6 +227,7 @@ test("svg depth and size commit, clamp, lock ratio, reset and undo one edit", as
   await openPrism(page);
   await addSvgPart(page, "Add Negative Part", "star.svg", STAR);
   const dialog = panel(page);
+  const volume = (await uiProbe(page)).objects[0].volumes.find(({ type }) => type === "NegativeVolume")!;
   const depth = dialog.getByLabel("Depth", { exact: true });
   await depth.click();
   await depth.fill("");
@@ -264,11 +265,19 @@ test("svg depth and size commit, clamp, lock ratio, reset and undo one edit", as
   await dialog.getByRole("button", { name: "Reset scale", exact: true }).click();
   await expect(width).toHaveValue(String(initial));
   await expect(dialog.getByRole("button", { name: "Reset scale", exact: true })).toHaveCount(0);
+  await expect
+    .poll(async () => (await uiProbe(page)).objects[0].volumes.find(({ id }) => id === volume.id)?.matrix[0])
+    .toBeCloseTo(1, 6);
 
   await page.keyboard.press("Control+z");
   await expect(dialog.getByRole("button", { name: "Reset scale", exact: true })).toBeEnabled();
   await page.keyboard.press("Control+y");
+  await expect(dialog.getByRole("button", { name: "Reset scale", exact: true })).toHaveCount(0);
+  const beforeDepth = (await uiProbe(page)).objects[0].volumes.find(({ id }) => id === volume.id)?.digest;
   await commitNumber(depth, "4");
+  await expect
+    .poll(async () => (await uiProbe(page)).objects[0].volumes.find(({ id }) => id === volume.id)?.digest)
+    .not.toBe(beforeDepth);
   await page.keyboard.press("Control+z");
   await expect(depth).toHaveValue("2");
   await page.keyboard.press("Control+y");
@@ -330,9 +339,7 @@ test("svg warning shows the original tooltip and survives save and reopen", asyn
   expect(Object.keys(entries).some((name) => /\.(ttf|ttc|otf)$/i.test(name))).toBe(false);
   await openApp(page);
   await importProject(page, "saved.3mf", new Uint8Array(readFileSync(saved)));
-  const toggle = objectList(page).getByRole("button", { name: "Toggle parts" }).first();
-  if ((await objectList(page).locator(".object-row.object-part").count()) === 0) await toggle.click();
-  await partRow(page, "warning").click({ button: "right" });
+  await objectRow(page, "warning").click({ button: "right" });
   await page
     .getByRole("menu", { name: "Object menu" })
     .getByRole("menuitem", { name: "Edit SVG", exact: true })
