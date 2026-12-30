@@ -235,3 +235,5 @@ mod nlohmann_json_stream;
 mod live_validation;
 #[path = "placement_validation.rs"]
 mod placement_validation;
+#[path = "plate_notices.rs"]
+mod plate_notices;

@@ -1,0 +1,167 @@
+use ares_core::{
+    ConfigOverrides, GenerationMetadata, PlateValidationOutcome, PlaterSession, PlaterSlice,
+    PlaterValidation, SlicerContext, slice_plater_plate, validate_plater_plate,
+};
+
+const TWO_EXTRUDER: &[u8] =
+    include_bytes!("../../../tests/parity/prime-tower-warning/two-extruder.3mf");
+
+fn overrides(json: &str) -> ConfigOverrides {
+    let json = format!(
+        "{{\"print_sequence\":\"by layer\",\"enable_prime_tower\":\"0\",{}",
+        &json[1..]
+    );
+    ConfigOverrides::from_json(json.as_bytes()).unwrap()
+}
+
+async fn validate(session: &PlaterSession, overrides: &ConfigOverrides) -> PlateValidationOutcome {
+    validate_plater_plate(
+        session,
+        PlaterValidation {
+            plate: Some(1),
+            overrides,
+        },
+        SlicerContext::new(0),
+    )
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn pla_and_petg_mixture_warns_unless_the_tool_changer_separates_nozzles() {
+    let session = PlaterSession::load(TWO_EXTRUDER.to_vec()).unwrap();
+    let outcome = validate(&session, &overrides(r#"{"filament_type":["PLA","PETG"]}"#)).await;
+    assert_eq!(
+        outcome.placement.plate.pla_petg_mixed.as_deref(),
+        Some(
+            "PLA and PETG filaments detected in the mixture. Adjust parameters according to the Wiki to ensure print quality."
+        )
+    );
+    let outcome = validate(&session, &overrides(r#"{"filament_type":["PLA","PLA"]}"#)).await;
+    assert_eq!(outcome.placement.plate.pla_petg_mixed, None);
+    let outcome = validate(
+        &session,
+        &overrides(r#"{"filament_type":["PLA","PETG"],"machine_tool_change_time":"1"}"#),
+    )
+    .await;
+    assert_eq!(outcome.placement.plate.pla_petg_mixed, None);
+}
+
+#[tokio::test]
+async fn pva_with_petg_mixture_warns_only_for_the_conflicting_pair() {
+    let session = PlaterSession::load(TWO_EXTRUDER.to_vec()).unwrap();
+    let outcome = validate(&session, &overrides(r#"{"filament_type":["PVA","PETG"]}"#)).await;
+    assert_eq!(
+        outcome
+            .placement
+            .plate
+            .mixture_filament_incompatible
+            .as_deref(),
+        Some("Mixing PVA with PETG in printing is not recommended.\n")
+    );
+    let outcome = validate(&session, &overrides(r#"{"filament_type":["PVA","PLA"]}"#)).await;
+    assert_eq!(outcome.placement.plate.mixture_filament_incompatible, None);
+}
+
+#[tokio::test]
+async fn single_extruder_mixed_filament_risk_requires_one_nozzle_and_a_mixed_used_slot() {
+    let session = PlaterSession::load(TWO_EXTRUDER.to_vec()).unwrap();
+    let outcome = validate(
+        &session,
+        &overrides(r#"{"nozzle_diameter":["0.4"],"filament_is_mixed":["1","0"]}"#),
+    )
+    .await;
+    assert_eq!(
+        outcome
+            .placement
+            .plate
+            .single_extruder_mixed_filament
+            .as_deref(),
+        Some(
+            "Printing mixed-color filament on a single-extruder printer requires frequent filament changes and flushing, which may significantly increase waste and the risk of nozzle / waste-chute clogging."
+        )
+    );
+    let outcome = validate(
+        &session,
+        &overrides(r#"{"nozzle_diameter":["0.4","0.4"],"filament_is_mixed":["1","0"]}"#),
+    )
+    .await;
+    assert_eq!(outcome.placement.plate.single_extruder_mixed_filament, None);
+    let outcome = validate(
+        &session,
+        &overrides(r#"{"nozzle_diameter":["0.4"],"filament_is_mixed":["0","0"]}"#),
+    )
+    .await;
+    assert_eq!(outcome.placement.plate.single_extruder_mixed_filament, None);
+}
+
+#[tokio::test]
+async fn flushing_volume_zero_warns_only_with_flushing_buttons_and_two_used_filaments() {
+    let session = PlaterSession::load(TWO_EXTRUDER.to_vec()).unwrap();
+    let outcome = validate(
+        &session,
+        &overrides(
+            r#"{"single_extruder_multi_material":"1","flush_volumes_matrix":["0","0","10","0"],"flush_multiplier":["1"]}"#,
+        ),
+    )
+    .await;
+    assert_eq!(
+        outcome.placement.plate.flushing_volume_zero.as_deref(),
+        Some(
+            "Partial flushing volume set to 0. Multi-color printing may cause color mixing in models. Please readjust flushing settings."
+        )
+    );
+    let outcome = validate(
+        &session,
+        &overrides(
+            r#"{"single_extruder_multi_material":"1","flush_volumes_matrix":["0","10","10","0"],"flush_multiplier":["1"]}"#,
+        ),
+    )
+    .await;
+    assert_eq!(outcome.placement.plate.flushing_volume_zero, None);
+    let outcome = validate(
+        &session,
+        &overrides(
+            r#"{"single_extruder_multi_material":"0","flush_volumes_matrix":["0","0","10","0"],"flush_multiplier":["1"]}"#,
+        ),
+    )
+    .await;
+    assert_eq!(outcome.placement.plate.flushing_volume_zero, None);
+}
+
+#[tokio::test]
+async fn manual_grouping_filament_printable_names_the_nozzle_and_blocks_slicing() {
+    let mut session = PlaterSession::load(TWO_EXTRUDER.to_vec()).unwrap();
+    session
+        .set_plate_filament_grouping(0, "Manual", Some(vec![2, 2]))
+        .unwrap();
+    let overrides = overrides(r#"{"filament_printable":["1","2"],"filament_type":["PLA","PLA"]}"#);
+    let outcome = validate(&session, &overrides).await;
+    assert_eq!(
+        outcome.placement.plate.filament_printable.as_deref(),
+        Some("The right nozzle cannot print PLA.")
+    );
+    let error = slice_plater_plate(
+        &session,
+        PlaterSlice {
+            plate: Some(1),
+            overrides: &overrides,
+            validate_print: true,
+        },
+        GenerationMetadata::default(),
+        SlicerContext::new(0),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("The right nozzle cannot print PLA.")
+    );
+
+    session
+        .set_plate_filament_grouping(0, "Manual", Some(vec![1, 2]))
+        .unwrap();
+    let outcome = validate(&session, &overrides).await;
+    assert_eq!(outcome.placement.plate.filament_printable, None);
+}
