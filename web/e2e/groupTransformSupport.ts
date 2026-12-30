@@ -222,6 +222,7 @@ export function compareTransforms(
   saved: ReturnType<typeof parseTransforms>,
   expected: ReturnType<typeof parseTransforms>,
   label: string,
+  tolerance = 1e-3,
 ) {
   for (const kind of ["instances", "volumes"] as const) {
     expect(Object.keys(saved[kind]).sort(), `${label}: ${kind} objects`).toEqual(Object.keys(expected[kind]).sort());
@@ -230,7 +231,7 @@ export function compareTransforms(
       expectedMatrices.forEach((matrix, index) => {
         const actual = saved[kind][name][index];
         expect(actual.length, `${label}: ${kind} ${name}[${index}] size`).toBe(matrix.length);
-        expect(maxDistance(actual, matrix), `${label}: ${kind} ${name}[${index}]`).toBeLessThanOrEqual(1e-3);
+        expect(maxDistance(actual, matrix), `${label}: ${kind} ${name}[${index}]`).toBeLessThanOrEqual(tolerance);
       });
     }
   }
@@ -251,7 +252,11 @@ export function referenceEntry(name: string, operation: Operation) {
 
 export async function installWorkerProbe(page: Page) {
   await page.addInitScript(() => {
-    const messages: { kind: string; op?: string }[] = [];
+    const messages: {
+      kind: string;
+      op?: string;
+      edit?: { op: string; coordinates?: string; operation?: { kind?: string; coordinates?: string } };
+    }[] = [];
     (window as unknown as { transformProbe: typeof messages }).transformProbe = messages;
     const post = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (
@@ -259,14 +264,25 @@ export async function installWorkerProbe(page: Page) {
       message: { kind: string; edit?: { op: string } },
       transfer?: Transferable[] | StructuredSerializeOptions,
     ) {
-      messages.push({ kind: message.kind, op: message.edit?.op });
+      messages.push({ kind: message.kind, op: message.edit?.op, edit: message.edit });
       post.call(this, message, transfer as StructuredSerializeOptions);
     };
   });
 }
 
 export async function probeMessages(page: Page) {
-  return page.evaluate(() => (window as unknown as { transformProbe: { kind: string; op?: string }[] }).transformProbe);
+  return page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          transformProbe: {
+            kind: string;
+            op?: string;
+            edit?: { op: string; coordinates?: string; operation?: { kind?: string; coordinates?: string } };
+          }[];
+        }
+      ).transformProbe,
+  );
 }
 
 export async function openGizmo(page: Page, mode: "Move" | "Rotate" | "Scale") {

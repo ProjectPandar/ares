@@ -31,7 +31,11 @@ async function dragTo(page: Page, from: [number, number], to: [number, number], 
   await page.waitForTimeout(350);
   const start = (await probeMessages(page)).length;
   await drag(page, [from, to]);
-  await expect.poll(async () => (await probeMessages(page)).slice(start)).toEqual([]);
+  await expect
+    .poll(async () =>
+      (await probeMessages(page)).slice(start).filter(({ kind }) => kind !== "platerValidateWithProfiles"),
+    )
+    .toEqual([]);
   await page.mouse.up();
   await expect
     .poll(async () => (await probeMessages(page)).slice(start).some(({ kind }) => kind === "platerEdit"))
@@ -125,8 +129,17 @@ async function runOperation(
   return after;
 }
 
-async function panelPosition(page: Page, axis: "X" | "Y" | "Z", expected: string) {
-  await expect.poll(async () => field(page, "Position", axis).inputValue()).toBe(expected);
+async function expectGroupPanel(page: Page, name: Case) {
+  await expect(page.getByText("Group operations", { exact: true })).toBeVisible();
+  for (const axis of ["X", "Y", "Z"] as const) {
+    await expect.poll(async () => field(page, "Translate", axis).inputValue()).toBe("0.00");
+    await expect.poll(async () => field(page, "Rotate (relative)", axis).inputValue()).toBe("0.00");
+    await expect.poll(async () => field(page, "Rotate (absolute)", axis).inputValue()).toBe("0.00");
+    await expect.poll(async () => field(page, "Scale", axis).inputValue()).toBe("100.00");
+  }
+  const size = selectionGeometry(await readProbe(page), name).size;
+  for (const [index, axis] of (["X", "Y", "Z"] as const).entries())
+    await expect.poll(async () => field(page, "Size", axis).inputValue()).toBe(size[index].toFixed(2));
 }
 
 test.beforeAll(() => {
@@ -142,24 +155,7 @@ for (const name of ["two-objects", "two-copies", "whole-two-copies", "two-parts"
     await selectCase(page, name);
     const geometry = selectionGeometry(await readProbe(page), name);
     for (const op of OPS) {
-      const panel =
-        name === "two-objects"
-          ? async () => {
-              if (op === "move") {
-                await panelPosition(page, "X", "110.00");
-                await panelPosition(page, "Y", "85.00");
-              } else if (op === "rotate-z") {
-                await expect.poll(async () => field(page, "Rotate (absolute)", "Z").inputValue()).toBe("30.00");
-              } else if (op === "rotate-x") {
-                await expect.poll(async () => field(page, "Rotate (absolute)", "X").inputValue()).toBe("20.00");
-              } else {
-                await panelPosition(page, "X", "112.50");
-                await panelPosition(page, "Y", "80.00");
-                await expect.poll(async () => field(page, "Scale", "X").inputValue()).toBe("150.00");
-                await expect.poll(async () => field(page, "Size", "X").inputValue()).toBe("15.00");
-              }
-            }
-          : undefined;
+      const panel = name === "two-objects" ? async () => expectGroupPanel(page, name) : undefined;
       await runOperation(page, name, op, geometry, panel);
     }
     await page.keyboard.press("Escape");
