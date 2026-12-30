@@ -252,3 +252,43 @@ callers that need to place extra content in the stack.
   shown beside the CgalFinished result, not instead of it. Both use distinct
   notification types, so replacing one never drops the other; each close button
   clears only its own state field.
+
+## 9. Open rows from the notification inventory
+
+These are the rows still open on this branch, with the native text and source
+line and what is missing. None of them needs a printer connection or a cloud
+account.
+
+- **L2, published settings skipped / filament slots changed.** Text
+  `Some published settings could not be applied:\n-<key>...` and
+  `Some filament slots were changed:\n-<replacement>...`; source
+  `Plater.cpp:9651-9678`, `NotificationManager.cpp:3407-3411`. Core only detects
+  `orca_published` for splitting; it has no published-3MF overlay producer for
+  `skipped_keys` or `material_replacements`.
+- **L4, invalid configuration while loading a file.** Text
+  `Failed loading file "<path>". An invalid configuration was found.\n<exception>`;
+  source `Plater.cpp:18262-18290` (`m_gcode_settings_loaded`). Ares has no
+  G-code-file settings-load route, so this notice has no route yet.
+- **S1, live slicing warning and grayed state.** Text
+  `Warning:\nIt seems object <name> has floating regions. Please re-orient the object or enable support generation.`
+  (or floating cantilever); source `Plater.cpp:13259-13266,13315-13350`. The
+  browser shows completed-slice warnings only; no live `onStatus` warning or
+  grayed-after-slicing state, and core does not produce the upstream
+  `LargeOverhang` text.
+- **S2, live empty-layers warning and grayed state.** Text
+  `Warning:\nThe object has empty layers between <from> and <to> and can’t be printed.`;
+  source `Plater.cpp:13259-13266,13315-13350`. Same missing live/grayed state.
+- **S3, live exclusion-volume/precise-seam warnings and grayed state.** Text
+  `Warning:\nA G-code move intersects a collision volume for extruder <n>. This may cause a printer collision.`;
+  source `Plater.cpp:13259-13266,13315-13350`. Same missing live/grayed state;
+  the precise-seam warning producer is still deferred.
+- **S11, `GcodeOverlap`.** Text `Warning:\nG-code path overlap`; source
+  `NotificationManager.cpp:3580-3596`. 2.5.5 has no caller or producer for it,
+  and Ares adds no route.
+- **S15, reused toolbar-conflict text.** Text
+  `Error: Please close all toolbar menus first`; source `GLGizmosManager.cpp:483-488`,
+  `PrintInfo` 10 s under the same notification type as painting removal. Missing
+  guard/message on the browser Fix Model, Simplify, order and replace callers.
+- **S18, arrange progress notice.** Text `Arranging...`; source
+  `ArrangeJob.cpp:685-686`. The browser keeps the status-bar spinner instead of a
+  Regular notification; this is accepted as a progress-surface difference.
