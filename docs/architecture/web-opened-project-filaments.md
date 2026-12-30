@@ -40,3 +40,12 @@ plater's `full_fff_config` therefore always carries the two empty tables, while 
 route writes `1#0|4#1`; the shared resolve step does not decide either. The counts feed the
 filament-group capacity (`tool_ordering/filament_group/context.rs:229`), which changes the
 automatic `filament_map` of a multi-colour project.
+
+## The printer family is the base preset name
+
+`TabPrinter::on_preset_loaded` (`Tab.cpp:6495-6521`) compares
+`PresetCollection::get_preset_base(current_printer)->name` with the last base name and reads the
+stored flow types by that base name (`Preset.cpp:3865-3874`: a system or default preset is its
+own base, a user preset follows its inherits chain to it). X2D 0.4 to X2D 0.6 therefore resets
+the project's flow types, while a user copy of X2D 0.4 opening an X2D 0.4 project does not.
+The browser uses one `printerBaseName` function for selecting a printer and for opening a project.
