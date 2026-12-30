@@ -25,18 +25,17 @@ pub(super) struct Input<'a> {
 pub(super) fn check(input: Input<'_>) -> Result<(Option<String>, bool), SliceError> {
     let mixed = input.project_config.option("filament_is_mixed");
     let is_mixed = mixed.bools();
+    if !is_mixed.iter().any(|&flag| flag) {
+        return Ok((None, false));
+    }
     let physical = is_mixed
         .len()
         .saturating_sub(is_mixed.iter().filter(|&&flag| flag).count());
-    if physical < 2 || !is_mixed.iter().any(|&flag| flag) {
-        return Ok((None, false));
-    }
     let components = input.project_config.option("filament_mixed_components");
     let components = components.strings();
     let mut broken = filament_mixer::check_mixed_filament_integrity(is_mixed, components, physical);
     let types = &input.settings.filament.gcode.filament_type.0;
     let supports = &input.settings.filament.gcode.filament_is_support.0;
-    let ids = &input.settings.project.gcode.filament_ids.0;
     let physical_types: Vec<String> = (0..physical)
         .map(|slot| {
             let raw_type = types
@@ -48,8 +47,7 @@ pub(super) fn check(input: Input<'_>) -> Result<(Option<String>, bool), SliceErr
                 .get(slot)
                 .or_else(|| supports.first())
                 .is_some_and(|value| value.0);
-            let filament_id = ids.get(slot).or_else(|| ids.first()).map(String::as_str);
-            let kind = effective_filament_type(filament_id, &raw_type, support).value;
+            let kind = effective_filament_type(None, &raw_type, support).value;
             if kind.is_empty() {
                 "PLA".to_owned()
             } else {
@@ -67,7 +65,7 @@ pub(super) fn check(input: Input<'_>) -> Result<(Option<String>, bool), SliceErr
     if broken.is_empty() {
         return Ok((None, false));
     }
-    let notice = Some(TEXT.to_owned());
+    let notice = (physical >= 2).then(|| TEXT.to_owned());
     let broken_slots: BTreeSet<i32> = broken.iter().map(|slot| *slot as i32 + 1).collect();
     for (object_index, object) in input.scene.objects().iter().enumerate() {
         if !input
