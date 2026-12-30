@@ -30,14 +30,14 @@ export interface ViewMenuState {
 const initial = (): ViewMenuState => ({
   navigator: storedConfig.show3dNavigator ?? true,
   zoomButton: storedConfig.showCanvasZoomButton ?? true,
-  overhang: false,
+  overhang: storedConfig.showOverhang ?? false,
   outline: storedConfig.showOutline ?? false,
   wireframe: false,
   xray: false,
-  axes: false,
+  axes: storedConfig.showAxes ?? true,
   gridlines: storedConfig.showPlateGridlines ?? true,
   focusMode: storedConfig.focusMode ?? false,
-  labels: true,
+  labels: storedConfig.showLabels ?? false,
 });
 
 export const useViewMenu = create<ViewMenuState>(initial);
@@ -48,14 +48,14 @@ const persisted: Partial<Record<ViewMenuKey, string>> = {
   outline: "showOutline",
   gridlines: "showPlateGridlines",
   focusMode: "focusMode",
+  axes: "showAxes",
+  labels: "showLabels",
+  overhang: "showOverhang",
 };
 
 export function toggleViewMenu(key: ViewMenuKey) {
   const value = !useViewMenu.getState()[key];
   useViewMenu.setState({ [key]: value });
   const field = persisted[key];
-  if (field) saveConfig({ [field]: value } as never);
-}
-for (const key of Object.keys(useViewMenu.getState()) as ViewMenuKey[]) {
-  (globalThis as Record<string, unknown>)[`ares:toggle-${key}`] = () => toggleViewMenu(key);
+  if (field) saveConfig({ [field]: value } as Partial<typeof storedConfig>);
 }

@@ -87,19 +87,13 @@ export function CanvasToolbar({
   const view = useViewMenu();
   const showCenterOfMass = useApp((state) => state.showCenterOfMass);
   const prepare = canvas === "prepare";
-  const notPreview = canvas !== "preview";
   const notAssembly = canvas !== "assembly";
   const rows: { key: ViewMenuKey | "centerOfMass"; label: string; enabled: boolean; checked: boolean }[] = [
     { key: "navigator", label: "3D Navigator", enabled: notAssembly, checked: view.navigator },
     { key: "zoomButton", label: "Zoom button", enabled: true, checked: view.zoomButton },
-    { key: "overhang", label: "Overhangs", enabled: prepare, checked: view.overhang },
-    { key: "outline", label: "Outline", enabled: notPreview, checked: view.outline },
-    { key: "wireframe", label: "Wireframe", enabled: notPreview, checked: view.wireframe },
-    { key: "xray", label: "X-Ray", enabled: notPreview, checked: view.xray },
     { key: "axes", label: "Axes", enabled: notAssembly, checked: view.axes },
     { key: "gridlines", label: "Gridlines", enabled: notAssembly, checked: view.gridlines },
     { key: "focusMode", label: "Focus mode", enabled: prepare, checked: view.focusMode },
-    { key: "labels", label: "Labels", enabled: prepare, checked: view.labels },
     { key: "centerOfMass", label: "Center of mass", enabled: notAssembly, checked: showCenterOfMass },
   ];
   return (
@@ -163,6 +157,16 @@ export function CanvasToolbar({
             </button>
           </div>
         </section>
+      )}
+      {view.zoomButton && (
+        <button
+          type="button"
+          className="button canvas-toolbar-button"
+          aria-label="Zoom to plate"
+          onClick={() => viewport?.zoomTo("plate")}
+        >
+          Zoom
+        </button>
       )}
       <button
         type="button"
