@@ -130,12 +130,6 @@ pub(in crate::profiles) fn merge_inherited_preset(
     for (key, value) in updates {
         parent.insert(key, value);
     }
-
-    // Step 5: Preset.cpp:355-371 pads inherited printer variant vectors and
-    // never truncates.
-    if kind == ProfileKind::Machine {
-        preset_normalization::complete_machine_variants(parent, true)?;
-    }
     Ok(())
 }
 
