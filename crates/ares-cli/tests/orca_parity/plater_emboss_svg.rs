@@ -127,7 +127,7 @@ fn svg_volume_lifecycle_saves_and_round_trips_with_native() {
             0,
             ProjectVolumeType::NegativeVolume,
             STAR.as_bytes(),
-            "star.svg",
+            "/other/star.svg",
             None,
         )
         .unwrap();
@@ -178,33 +178,58 @@ fn svg_volume_lifecycle_saves_and_round_trips_with_native() {
         "{}",
         saved_as.path_in_3mf
     );
+    let before_bake = session.save_project(&ConfigOverrides::default()).unwrap();
+    {
+        let mut archive = ZipArchive::new(std::io::Cursor::new(&before_bake)).unwrap();
+        assert!(
+            archive.by_name("3D/saved.svg").is_ok(),
+            "saved.svg member missing"
+        );
+        let mut config = String::new();
+        {
+            use std::io::Read;
+            archive
+                .by_name("Metadata/model_settings.config")
+                .unwrap()
+                .read_to_string(&mut config)
+                .unwrap();
+        }
+        assert!(config.contains(r#"filepath3mf="3D/saved.svg""#), "{config}");
+        assert!(config.contains(r#"filepath3mf="3D/star.svg""#), "{config}");
+        assert!(config.contains(r#"depth="2.5""#), "{config}");
+    }
     assert!(session.bake_svg_volume(0, volume).unwrap());
     assert!(session.svg_volume_settings(0, volume).unwrap().is_none());
 
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
     let saved_path = root.join("web-saved.3mf");
     fs::write(&saved_path, &saved).unwrap();
-    let mut archive = ZipArchive::new(std::io::Cursor::new(&saved)).unwrap();
-    assert!(
-        archive.by_name("3D/saved.svg").is_ok(),
-        "saved.svg member missing"
-    );
-    assert!(
-        archive.by_name("3D/star.svg").is_ok(),
-        "star.svg member missing"
-    );
-    let mut config = String::new();
     {
-        use std::io::Read;
-        archive
-            .by_name("Metadata/model_settings.config")
-            .unwrap()
-            .read_to_string(&mut config)
-            .unwrap();
+        let mut archive = ZipArchive::new(std::io::Cursor::new(&saved)).unwrap();
+        assert!(
+            archive.by_name("3D/saved.svg").is_err(),
+            "baked SVG member should be gone"
+        );
+        assert!(
+            archive.by_name("3D/star.svg").is_ok(),
+            "star.svg member missing"
+        );
+        let mut config = String::new();
+        {
+            use std::io::Read;
+            archive
+                .by_name("Metadata/model_settings.config")
+                .unwrap()
+                .read_to_string(&mut config)
+                .unwrap();
+        }
+        assert!(
+            !config.contains(r#"filepath3mf="3D/saved.svg""#),
+            "{config}"
+        );
+        assert!(config.contains(r#"filepath3mf="3D/star.svg""#), "{config}");
+        assert!(config.contains(r#"depth="2.5""#), "{config}");
     }
-    assert!(config.contains(r#"filepath3mf="3D/saved.svg""#), "{config}");
-    assert!(config.contains(r#"filepath3mf="3D/star.svg""#), "{config}");
-    assert!(config.contains(r#"depth="2.5""#), "{config}");
 
     let reloaded = PlaterSession::load(saved).unwrap();
     let restored = reloaded.svg_volume_settings(object, 0).unwrap().unwrap();
@@ -214,6 +239,7 @@ fn svg_volume_lifecycle_saves_and_round_trips_with_native() {
         reloaded.svg_volume_file(object, 0).unwrap().as_deref(),
         Some(STAR.as_bytes())
     );
+    assert!(reloaded.svg_volume_settings(0, volume).unwrap().is_none());
 
     let native_dir = root.join("native-export");
     fs::create_dir_all(&native_dir).unwrap();
