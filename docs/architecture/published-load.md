@@ -35,9 +35,16 @@ parsed in isolation: a malformed individual item leaves the other four
 available, matching the per-field error handling in `bbs_3mf.cpp` and the
 `Plater.cpp` published block. Missing keys default to `-1` for entry slots and
 empty collections. The layout keeps `extruder_ids` and `variants` for both the printer and
-process layouts from the JSON payload. The INI payload is converted through the existing
-`ConfigOverrides` option registry; no second settings model is introduced.
-The reader is exposed as `ThreeMfImport::published`, populated in
+process layouts from the JSON payload. The INI payload uses the shared `boost::property_tree::read_ini` syntax
+reader in `project/load/embedded_presets.rs` and loads through
+`ProjectSettingsRaw` plus `settings::normalize_embedded` like the project
+settings: duplicate keys and malformed sections invalidate the text, section
+bodies are not root entries, the first unreadable value keeps earlier values
+and inserts that option's default before stopping, unknown choice values
+substitute the option default, and legacy option names go through
+`handle_legacy` before lookup. Substitutions are reported in
+`ThreeMfImportInfo::config_substitutions`. The reader is exposed as
+`ThreeMfImport::published`, populated in
 `crates/ares-core/src/project/load/archive.rs`.
 
 ## S2: `PublishSettings.cpp:22-628` rules
@@ -64,7 +71,12 @@ never duplicated in TypeScript.
 masks per-slot values, applies the column mapping for material vectors and
 fills option defaults through the existing project-refresh definition table.
 Layout resolution maps a published extruder identity or variant to a receiver
-slot before the overlay consumes the filtered config.
+slot before the overlay consumes the filtered config. Variant columns and
+extruder-layout mapping use the crate's `canonical_variant` and
+`get_index_for_extruder` helpers, including the `NozzleVolumeType` numeric
+mapping (`2` Hybrid as Standard, `3` TPU High Flow, `5` E3D High Flow, `6`
+Extra High Flow) and the hybrid printer rule that selects the filament's own
+volume type.
 
 ## Comparison recipe
 
