@@ -10,6 +10,13 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 const SOURCE: &[u8] = include_bytes!("../../../tests/parity/planar-cut/clone-single.3mf");
 const EXPECTED: [&str; 5] = ["Acme PETG", "Acme PLA", "Acme PETG", "Acme PLA", "Acme PLA"];
+const PROJECT_PRESET_EXPECTED: [&str; 5] = [
+    "Acme PETG",
+    "Acme PLA(mixed.3mf)",
+    "Acme PETG",
+    "Acme PLA(mixed.3mf)",
+    "Acme PLA(mixed.3mf)",
+];
 
 fn catalog() -> String {
     let printer = json!({
@@ -55,7 +62,7 @@ fn catalog() -> String {
     .to_string()
 }
 
-fn project() -> Vec<u8> {
+fn project(pla_density: &str) -> Vec<u8> {
     let mut archive = ZipArchive::new(Cursor::new(SOURCE)).unwrap();
     let mut output = ZipWriter::new(Cursor::new(Vec::new()));
     for index in 0..archive.len() {
@@ -103,10 +110,13 @@ fn project() -> Vec<u8> {
             ("filament_map_mode", json!("Manual")),
             ("filament_ids", json!(["", "", ""])),
             ("filament_type", json!(["PETG", "PLA", "PETG"])),
-            ("filament_density", json!(["1.25", "1.30", "1.25"])),
+            ("filament_density", json!(["1.25", pla_density, "1.25"])),
             ("filament_diameter", json!(["1.75", "1.75", "1.75"])),
             ("filament_vendor", json!(["Acme", "Acme", "Acme"])),
-            ("different_settings_to_system", json!(["", "", "", "", ""])),
+            (
+                "different_settings_to_system",
+                json!(["", "", "filament_density", "", ""]),
+            ),
             ("inherits_group", json!(["", "", "", "", ""])),
             (
                 "compatible_machine_expression_group",
@@ -139,8 +149,7 @@ fn saved_settings(archive: Vec<u8>) -> Value {
     serde_json::from_slice(&bytes).unwrap()
 }
 
-#[tokio::test]
-async fn opened_mixed_project_grows_physical_slots_from_the_last_physical_preset() {
+async fn opened_mixed_names(pla_density: &str) -> (Vec<String>, Value, Value, String) {
     let catalog = catalog();
     let overrides = ConfigOverrides::default();
     let request = ProfileSliceRequest {
@@ -152,7 +161,7 @@ async fn opened_mixed_project_grows_physical_slots_from_the_last_physical_preset
         placement: Placement::None,
     };
     let imported = ares_core::import_three_mf(
-        project(),
+        project(pla_density),
         LoadStrategy::LOAD_MODEL | LoadStrategy::LOAD_CONFIG,
         request,
     )
@@ -168,16 +177,11 @@ async fn opened_mixed_project_grows_physical_slots_from_the_last_physical_preset
         .iter()
         .map(|state| state.selected.name.clone())
         .collect::<Vec<_>>();
-    assert_eq!(names, EXPECTED);
-
     let saved = saved_settings(
         session
             .save_project_with_profiles(GuiProfileSliceRequest(request))
             .unwrap(),
     );
-    assert_eq!(saved["filament_settings_id"], json!(EXPECTED));
-    assert_eq!(saved["filament_is_mixed"], json!(["0", "0", "1", "0", "0"]));
-
     let edit = ConfigOverrides::from_json(br#"{"layer_height":"0.12"}"#).unwrap();
     let edited = ConfigOverrides::default().with_preset_edits(vec![PresetEdit {
         kind: ProfileKind::Process,
@@ -201,8 +205,36 @@ async fn opened_mixed_project_grows_physical_slots_from_the_last_physical_preset
     let line = gcode
         .lines()
         .find_map(|line| line.strip_prefix("; filament_settings_id = "))
-        .expect("filament_settings_id header");
-    let quoted = EXPECTED.map(|name| format!("\"{name}\"")).join(";");
-    assert_eq!(line, quoted);
+        .expect("filament_settings_id header")
+        .to_owned();
     assert!(gcode.contains("; layer_height = 0.12\n"));
+    (
+        names,
+        saved["filament_settings_id"].clone(),
+        saved["filament_is_mixed"].clone(),
+        line,
+    )
+}
+
+#[tokio::test]
+async fn opened_mixed_project_grows_physical_slots_from_the_last_physical_preset() {
+    let (names, saved, mixed, line) = opened_mixed_names("1.30").await;
+    assert_eq!(names, EXPECTED);
+    assert_eq!(saved, json!(EXPECTED));
+    assert_eq!(mixed, json!(["0", "0", "1", "0", "0"]));
+    assert_eq!(line, EXPECTED.map(|name| format!("\"{name}\"")).join(";"));
+}
+
+#[tokio::test]
+async fn opened_mixed_project_keeps_a_project_local_last_physical_preset_name() {
+    let (names, saved, mixed, line) = opened_mixed_names("1.33").await;
+    assert_eq!(names, PROJECT_PRESET_EXPECTED);
+    assert_eq!(saved, json!(PROJECT_PRESET_EXPECTED));
+    assert_eq!(mixed, json!(["0", "0", "1", "0", "0"]));
+    assert_eq!(
+        line,
+        PROJECT_PRESET_EXPECTED
+            .map(|name| format!("\"{name}\""))
+            .join(";")
+    );
 }
