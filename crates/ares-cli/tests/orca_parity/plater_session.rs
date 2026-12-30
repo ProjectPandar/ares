@@ -30,6 +30,10 @@ mod delete_instance_import;
 mod delete_object;
 #[path = "plater_drop.rs"]
 mod drop;
+#[path = "plater_emboss_ground.rs"]
+mod emboss_ground;
+#[path = "plater_emboss_rules.rs"]
+mod emboss_rules;
 #[path = "plater_emboss_text.rs"]
 mod emboss_text;
 #[path = "plater_fill_bed.rs"]

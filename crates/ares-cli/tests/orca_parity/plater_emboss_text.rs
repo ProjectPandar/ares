@@ -293,3 +293,23 @@ fn emboss_text_close_removes_sole_volume_object_and_collapses_remaining_volume()
     assert!(error.to_string().contains("UnknownFont"));
     assert!(is_text_empty(" \t\n\r"));
 }
+
+#[test]
+fn emboss_text_close_removes_object_when_text_is_only_part_with_modifiers() {
+    let mut session = session_with_font();
+    let object = session
+        .add_text_object(&settings("OnlyPart"), None)
+        .unwrap();
+    assert_eq!(session.project().objects().len(), 2);
+    session
+        .add_text_volume(
+            object,
+            ProjectVolumeType::ParameterModifier,
+            &settings("Mod"),
+            None,
+        )
+        .unwrap();
+    assert_eq!(session.project().objects()[object].volumes().len(), 2);
+    assert!(session.close_text_volume(object, 0, "").unwrap());
+    assert_eq!(session.project().objects().len(), 1);
+}
