@@ -47,6 +47,59 @@ test("an opened modified U1 project grows its filament list to four and keeps th
   expect(gcode.match(/^; filament end gcode$/gm)?.length ?? 0).toBeGreaterThan(4);
 });
 
+const configLine = (gcode: string, key: string) => new RegExp(`^; ${key} = (.*)$`, "m").exec(gcode)?.[1] ?? "";
+const filamentLengths = (gcode: string) => ({
+  filament_settings_id: configLine(gcode, "filament_settings_id").split(";").length,
+  filament_colour: configLine(gcode, "filament_colour").split(";").length,
+  flush_volumes_matrix: configLine(gcode, "flush_volumes_matrix").split(",").length,
+});
+async function openSingle(page: Page) {
+  await page.addInitScript((config) => {
+    if (localStorage.getItem("ares.config") === null) localStorage.setItem("ares.config", JSON.stringify(config));
+  }, FIRST_RUN_CONFIG);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(SINGLE);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+}
+async function sliceGcode(page: Page) {
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Export G-code file", exact: true }).click(),
+  ]);
+  const chunks: Buffer[] = [];
+  for await (const chunk of await download.createReadStream()) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+test("an opened one-filament project keeps the grown filament arrays after a process edit", async ({ page }) => {
+  test.setTimeout(240_000);
+  await openSingle(page);
+  const before = filamentLengths(await sliceGcode(page));
+  const layerHeight = page.getByRole("textbox", { name: "layer_height", exact: true });
+  await layerHeight.fill("0.12");
+  await layerHeight.press("Enter");
+  const after = filamentLengths(await sliceGcode(page));
+  expect(after).toEqual(before);
+});
+
+test("an opened one-filament project keeps the grown filament arrays after a filament edit", async ({ page }) => {
+  test.setTimeout(240_000);
+  await openSingle(page);
+  const before = filamentLengths(await sliceGcode(page));
+  await page.getByRole("button", { name: "Edit filament 1 settings", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Filament settings", exact: true });
+  await dialog.getByRole("tab", { name: "Filament", exact: true }).click();
+  const diameter = dialog.getByRole("textbox", { name: "filament_diameter", exact: true });
+  await diameter.fill("1.70");
+  await diameter.press("Enter");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  const after = filamentLengths(await sliceGcode(page));
+  expect(after).toEqual(before);
+});
+
 test("an X2D project opened under another printer family takes the default flow types", async ({ page }, info) => {
   const entries = unzipSync(readFileSync(`${root}tests/parity/preheat-normal-move-durations/x2d-two-prisms.3mf`));
   const settings = "Metadata/project_settings.config";
