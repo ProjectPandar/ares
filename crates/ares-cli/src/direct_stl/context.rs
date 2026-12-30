@@ -5,6 +5,12 @@ use crate::args::DirectSliceArgs;
 pub(super) struct ValidationWarnings {
     warnings: std::cell::RefCell<Vec<String>>,
     slicedata_fallbacks: std::cell::RefCell<Vec<ares_core::SliceDataFallback>>,
+    gcode: std::cell::RefCell<Vec<(Option<std::path::PathBuf>, RecordedGCode)>>,
+}
+
+enum RecordedGCode {
+    InvalidTool(String),
+    HybridNozzle,
 }
 
 impl ValidationWarnings {
@@ -12,6 +18,7 @@ impl ValidationWarnings {
         Self {
             warnings: Default::default(),
             slicedata_fallbacks: Default::default(),
+            gcode: Default::default(),
         }
     }
 
@@ -31,6 +38,21 @@ impl ValidationWarnings {
         move |warning| self.record(&warning.message)
     }
 
+    pub(super) fn gcode_callback(
+        &self,
+        directory: Option<std::path::PathBuf>,
+    ) -> impl Fn(ares_core::GCodeDiagnostic<'_>) + '_ {
+        move |event| {
+            let recorded = match event {
+                ares_core::GCodeDiagnostic::InvalidTool(command) => {
+                    RecordedGCode::InvalidTool(command.to_owned())
+                }
+                ares_core::GCodeDiagnostic::HybridNozzle => RecordedGCode::HybridNozzle,
+            };
+            self.gcode.borrow_mut().push((directory.clone(), recorded));
+        }
+    }
+
     pub(super) fn slicedata_fallback(&self) -> impl Fn(ares_core::SliceDataFallback) + '_ {
         move |event| self.slicedata_fallbacks.borrow_mut().push(event)
     }
@@ -40,6 +62,18 @@ impl ValidationWarnings {
     }
 
     pub(super) fn flush(&self, diagnostics: &mut crate::diagnostics::DiagnosticLog) {
+        for (directory, event) in self.gcode.borrow_mut().drain(..) {
+            match event {
+                RecordedGCode::InvalidTool(command) => diagnostics.gcode_diagnostic(
+                    directory.as_deref(),
+                    ares_core::GCodeDiagnostic::InvalidTool(&command),
+                ),
+                RecordedGCode::HybridNozzle => diagnostics.gcode_diagnostic(
+                    directory.as_deref(),
+                    ares_core::GCodeDiagnostic::HybridNozzle,
+                ),
+            }
+        }
         for warning in self.warnings.borrow_mut().drain(..) {
             diagnostics.warning(format_args!("got warnings: {warning}"));
         }

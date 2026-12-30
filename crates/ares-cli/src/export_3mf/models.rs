@@ -95,6 +95,9 @@ pub(super) fn export_sliced_models(
         log.borrow_mut()
             .warning(format_args!("got warnings: {}", warning.message));
     };
+    let directory = gate.directory;
+    let log_gcode =
+        |event: ares_core::GCodeDiagnostic<'_>| log.borrow_mut().gcode_diagnostic(directory, event);
     let mut progress = slice_options.pipe.begin_slice();
     let context = crate::progress_pipe::with_callback(
         stl_context(arrange, slice_options, &gate, custom_gcodes)
@@ -104,6 +107,7 @@ pub(super) fn export_sliced_models(
             .with_cli_ensure_on_bed(ensure_on_bed)
             .with_cli_slicedata_fallback(&log_slicedata)
             .with_validation_warning(&mut log_warning)
+            .with_gcode_diagnostic(&log_gcode)
             .with_orientation_diagnostic(&crate::orientation::print),
         &mut progress,
     );

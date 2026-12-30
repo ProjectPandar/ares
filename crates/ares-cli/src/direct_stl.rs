@@ -115,6 +115,7 @@ pub(super) async fn run(
     #[cfg(not(target_os = "linux"))]
     let mut log_validation_warning = validation_warnings.callback();
     let log_slicedata = validation_warnings.slicedata_fallback();
+    let log_gcode = validation_warnings.gcode_callback(args.outputdir.clone());
     let ordered_transforms = args.saved_transform.ordered().to_vec();
     let context = crate::custom_gcodes::load_direct_stl(
         context::base(args).with_cli_saved_transforms(&ordered_transforms),
@@ -123,6 +124,7 @@ pub(super) async fn run(
     )?
     .with_validation_warning(&mut log_validation_warning)
     .with_cli_slicedata_fallback(&log_slicedata)
+    .with_gcode_diagnostic(&log_gcode)
     .with_cli_path_conflict_check();
     let mut completed = Vec::new();
     let output_name = std::cell::RefCell::new(None);
