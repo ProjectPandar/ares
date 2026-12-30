@@ -164,14 +164,10 @@ impl DiagnosticLog {
                 .exists()
         };
         let printer = source.system_printer();
-        if !printer.is_empty() {
-            let line = if uptodate && !explicit_machine {
-                2669
-            } else {
-                2864
-            };
-            if missing("machine_full", printer) {
-                self.warning(format_args!(
+        let process = source.system_process();
+        let machine_miss = |log: &mut Self, line: usize| {
+            if !printer.is_empty() && missing("machine_full", printer) {
+                log.warning(format_args!(
                     "run:{line}, can not find system preset file: {} ",
                     resources
                         .join("profiles/BBL/machine_full")
@@ -179,16 +175,10 @@ impl DiagnosticLog {
                         .display()
                 ));
             }
-        }
-        let process = source.system_process();
-        if !process.is_empty() {
-            let line = if uptodate && !explicit_process {
-                2710
-            } else {
-                2888
-            };
-            if missing("process_full", process) {
-                self.warning(format_args!(
+        };
+        let process_miss = |log: &mut Self, line: usize| {
+            if !process.is_empty() && missing("process_full", process) {
+                log.warning(format_args!(
                     "run:{line}, can not find system preset file: {} ",
                     resources
                         .join("profiles/BBL/process_full")
@@ -196,9 +186,21 @@ impl DiagnosticLog {
                         .display()
                 ));
             }
+        };
+        if uptodate && !explicit_machine {
+            machine_miss(self, 2669);
+        }
+        if uptodate && !explicit_process {
+            process_miss(self, 2710);
         }
         if uptodate && !explicit_filaments {
             self.filament_resource_misses(source, &resources);
+        }
+        if !uptodate || explicit_machine {
+            machine_miss(self, 2864);
+        }
+        if !uptodate || explicit_process {
+            process_miss(self, 2888);
         }
     }
 
