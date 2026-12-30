@@ -1,8 +1,5 @@
 use super::super::PresetSelection;
-use crate::{
-    ConfigOverrides, Project,
-    project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
-};
+use crate::{ConfigOverrides, Project, project::raw_settings::ProjectSettingsRaw};
 
 use super::{ProjectPresetPolicy, SliceError};
 
@@ -92,11 +89,7 @@ pub(crate) fn select_imported_project_presets(
         if names.len() > old_len
             && let Some(template) = last_physical_state(&opened, &raw, old_len)
         {
-            opened.selection.filaments.extend(
-                names[old_len..]
-                    .iter()
-                    .map(|name| grown_state(&template, name)),
-            );
+            opened.selection.filaments.resize(names.len(), template);
         }
         if let Some(first) = opened.selection.filaments.first() {
             opened.selection.filament = first.clone();
@@ -107,27 +100,6 @@ pub(crate) fn select_imported_project_presets(
             Some(std::sync::Arc::new(opened.selection.clone()));
     }
     Ok(opened)
-}
-
-fn grown_state(
-    template: &super::super::PresetCollectionState,
-    name: &str,
-) -> super::super::PresetCollectionState {
-    let mut state = template.clone();
-    state.selected.name = name.to_owned();
-    state.edited.name = name.to_owned();
-    let config = RawConfigValue::Text(name.to_owned());
-    state
-        .selected
-        .config
-        .0
-        .insert("filament_settings_id".to_owned(), config.clone());
-    state
-        .edited
-        .config
-        .0
-        .insert("filament_settings_id".to_owned(), config);
-    state
 }
 
 fn last_physical_state(
