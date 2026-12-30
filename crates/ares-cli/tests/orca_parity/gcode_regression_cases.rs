@@ -363,3 +363,6 @@ mod gcode_travel_255;
 
 #[path = "solid_infill_flow_spacing.rs"]
 mod solid_infill_flow_spacing;
+
+#[path = "preset_merge_255/mod.rs"]
+mod preset_merge_255;
