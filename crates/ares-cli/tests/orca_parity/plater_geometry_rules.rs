@@ -1,117 +1,12 @@
 //! `Object too large` measurement, volume sorting and 3MF batch rules for
 //! geometry add (`Plater.cpp:10377-10403, 10355, 9008-9015`).
 
-use ares_core::{
-    ConfigOverrides, ModelFileDecisions, ModelUnitScale, PlaterSession, ProfileSliceRequest,
-    ProjectVolumeType, read_model_file_geometry, read_three_mf_geometry,
+use ares_core::{ModelFileDecisions, ModelUnitScale, ProjectVolumeType, read_model_file_geometry};
+
+use super::geometry_add::{
+    ENDER3, read_painted_geometry, read_swapped_painted_geometry, size_of, stl_box, stl_cube,
 };
-
 use super::load;
-
-const ENDER3: &str = "tests/parity/orca_cli_ender3.3mf";
-const PAINTED_MODIFIER: &str =
-    "tests/parity/painted-fuzzy/stock-fuzzy-painted-modifier-fuzzy-settings.3mf";
-const CATALOG: &str = r#"{"vendors":[{"id":"SyntheticCurrent","index":{"name":"SyntheticCurrent","machine_model_list":[{"name":"SyntheticCube","sub_path":"model.json"}],"machine_list":[{"sub_path":"machine.json"}],"process_list":[{"sub_path":"process.json"}],"filament_list":[{"sub_path":"filament.json"}]},"files":{"model.json":{"name":"SyntheticCube","nozzle_diameter":"0.4"},"machine.json":{"type":"machine","name":"current-machine","from":"system","instantiation":"true","printer_model":"SyntheticCube","printer_variant":"0.4","nozzle_diameter":[0.4],"layer_change_gcode":"G92 E0","printable_area":["0x0","256x0","256x256","0x256"]},"process.json":{"type":"process","name":"current-process","from":"system","instantiation":"true","layer_height":"0.27"},"filament.json":{"type":"filament","name":"current-filament","from":"system","instantiation":"true","filament_diameter":[1.75]}}}],"imports":[]}"#;
-const SELECTION: &str =
-    r#"{"machine":"current-machine","process":"current-process","filaments":["current-filament"]}"#;
-
-fn read_painted_geometry() -> ares_core::LoadedModelFile {
-    let bytes = std::fs::read(crate::runner::repo_root().join(PAINTED_MODIFIER)).unwrap();
-    read_painted_bytes(&bytes)
-}
-
-fn read_painted_bytes(bytes: &[u8]) -> ares_core::LoadedModelFile {
-    let overrides = ConfigOverrides::default();
-    tokio::runtime::Builder::new_current_thread()
-        .build()
-        .unwrap()
-        .block_on(read_three_mf_geometry(
-            bytes,
-            "stock-fuzzy-painted-modifier-fuzzy-settings.3mf",
-            ProfileSliceRequest {
-                filename: "stock-fuzzy-painted-modifier-fuzzy-settings.3mf",
-                catalog_json: CATALOG,
-                selection_json: SELECTION,
-                plate: None,
-                overrides: &overrides,
-                placement: ares_core::Placement::None,
-            },
-        ))
-        .unwrap()
-}
-
-fn read_swapped_painted_geometry() -> ares_core::LoadedModelFile {
-    let source = std::fs::read(crate::runner::repo_root().join(PAINTED_MODIFIER)).unwrap();
-    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(source)).unwrap();
-    let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    for index in 0..archive.len() {
-        let mut file = archive.by_index(index).unwrap();
-        let mut data = Vec::new();
-        std::io::Read::read_to_end(&mut file, &mut data).unwrap();
-        if file.name() == "Metadata/model_settings.config" {
-            let text = String::from_utf8(data).unwrap();
-            let start = text.find("<part id=\"1\"").unwrap();
-            let second = text.find("<part id=\"2\"").unwrap();
-            let end = text[second..].find("</part>").unwrap() + second + "</part>".len();
-            let first_end = text[start..].find("</part>").unwrap() + start + "</part>".len();
-            data = format!(
-                "{}{}{}{}",
-                &text[..start],
-                &text[second..end],
-                &text[first_end..second],
-                &text[start..first_end]
-            )
-            .into_bytes();
-            data.extend_from_slice(&text[end..].as_bytes());
-        }
-        writer
-            .start_file(file.name(), zip::write::SimpleFileOptions::default())
-            .unwrap();
-        std::io::Write::write_all(&mut writer, &data).unwrap();
-    }
-    let bytes = writer.finish().unwrap().into_inner();
-    read_painted_bytes(&bytes)
-}
-
-fn stl_box(size: [f32; 3], origin: [f32; 3]) -> Vec<u8> {
-    let triangles: [[[f32; 3]; 3]; 12] = [
-        [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.]],
-        [[0., 0., 0.], [1., 1., 0.], [0., 1., 0.]],
-        [[0., 0., 1.], [1., 1., 1.], [1., 0., 1.]],
-        [[0., 0., 1.], [0., 1., 1.], [1., 1., 1.]],
-        [[0., 0., 0.], [1., 0., 0.], [1., 0., 1.]],
-        [[0., 0., 0.], [1., 0., 1.], [0., 0., 1.]],
-        [[1., 0., 0.], [1., 1., 0.], [1., 1., 1.]],
-        [[1., 0., 0.], [1., 1., 1.], [1., 0., 1.]],
-        [[1., 1., 0.], [0., 1., 0.], [0., 1., 1.]],
-        [[1., 1., 0.], [0., 1., 1.], [1., 1., 1.]],
-        [[0., 1., 0.], [0., 0., 0.], [0., 0., 1.]],
-        [[0., 1., 0.], [0., 0., 1.], [0., 1., 1.]],
-    ];
-    let mut out = vec![0u8; 80];
-    out.extend_from_slice(&(triangles.len() as u32).to_le_bytes());
-    for triangle in triangles {
-        out.extend_from_slice(&[0u8; 12]);
-        for [x, y, z] in triangle {
-            out.extend_from_slice(&(origin[0] + (x - 0.5) * size[0]).to_le_bytes());
-            out.extend_from_slice(&(origin[1] + (y - 0.5) * size[1]).to_le_bytes());
-            out.extend_from_slice(&(origin[2] + (z - 0.5) * size[2]).to_le_bytes());
-        }
-        out.extend_from_slice(&0u16.to_le_bytes());
-    }
-    out
-}
-
-fn stl_cube(size: [f32; 3]) -> Vec<u8> {
-    stl_box(size, [0.0; 3])
-}
-
-fn size_of(session: &PlaterSession, object: usize) -> [f64; 3] {
-    session
-        .scale_and_size(object, 0, ares_core::CoordinateType::World)
-        .unwrap()
-        .1
-}
 
 #[test]
 fn geometry_prepare_measures_too_large_after_unit_and_merge_answers() {
@@ -284,16 +179,4 @@ fn geometry_prepare_sorts_volumes_and_ignores_batch_auto_drop_with_3mf() {
             .iter()
             .all(|object| object.instances()[0].auto_drop())
     );
-}
-
-fn zip_members(bytes: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
-    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
-    let mut entries = std::collections::BTreeMap::new();
-    for index in 0..archive.len() {
-        let mut file = archive.by_index(index).unwrap();
-        let mut data = Vec::new();
-        std::io::Read::read_to_end(&mut file, &mut data).unwrap();
-        entries.insert(file.name().to_owned(), data);
-    }
-    entries
 }
