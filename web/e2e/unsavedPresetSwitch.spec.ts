@@ -98,3 +98,100 @@ test("Save on a system preset opens the save dialog; Cancel returns to the chang
   await prompt.getByRole("button", { name: "Discard", exact: true }).click();
   await expect(combo(page)).toHaveText(OTHER);
 });
+
+test("Transfer keeps a ticked value on the target", async ({ page }) => {
+  await setup(page);
+  await editProcess(page);
+  await combo(page).click();
+  await page
+    .getByRole("listbox", { name: "Process preset", exact: true })
+    .getByRole("option", { name: OTHER, exact: true })
+    .click();
+  await dialog(page).getByRole("button", { name: "Transfer", exact: true }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(combo(page)).toHaveText(OTHER);
+  await expect(layerHeight(page)).toHaveValue("0.3");
+  await expect(page.getByTestId("process-edited")).toContainText("1 modified option");
+});
+
+test("Save on a system preset saves the value under a new name", async ({ page }) => {
+  await setup(page);
+  await editProcess(page);
+  await combo(page).click();
+  await page
+    .getByRole("listbox", { name: "Process preset", exact: true })
+    .getByRole("option", { name: OTHER, exact: true })
+    .click();
+  await dialog(page).getByRole("button", { name: "Save", exact: true }).click();
+  const save = page.getByRole("dialog", { name: "Save preset", exact: true });
+  await expect(save).toBeVisible();
+  const name = save.getByRole("textbox", { name: "Preset name", exact: true });
+  await name.fill("My 0.3 Process");
+  await save.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(save).toHaveCount(0);
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(combo(page)).toHaveText(OTHER);
+  await choose(page, "mouse", "Process preset", "User presets", "My 0.3 Process");
+  await expect(layerHeight(page)).toHaveValue("0.3");
+});
+
+test("a long value clips with a tooltip and Compare the full values opens a modal dialog", async ({ page }) => {
+  await setup(page);
+  const switcher = page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" });
+  const box = (await switcher.boundingBox())!;
+  await switcher.click({ position: { x: (box.width * 5) / 6, y: box.height / 2 } });
+  await expect(switcher).toHaveAttribute("aria-valuetext", "Expert settings");
+  await page.getByRole("tab", { name: "Others", exact: true }).click();
+  const script = page.getByRole("textbox", { name: "post_process", exact: true });
+  await expect(script).toBeAttached({ timeout: 5000 });
+  const longValue = `echo ${"x".repeat(300)}`;
+  await script.fill(longValue);
+  await script.press("Enter");
+  await expect(script).toHaveValue(new RegExp("x{300}"), { timeout: 5000 });
+  await combo(page).click();
+  await page
+    .getByRole("listbox", { name: "Process preset", exact: true })
+    .getByRole("option", { name: OTHER, exact: true })
+    .click();
+  const prompt = dialog(page);
+  const row = prompt.locator('[data-option="post_process"]');
+  await expect(row).toBeVisible();
+  await expect(row.locator(".unsaved-value").nth(1)).toHaveAttribute("title", new RegExp("x{300}"));
+  await row.getByRole("button", { name: "Compare the full values", exact: true }).click();
+  const compare = page.locator("dialog.unsaved-compare-dialog");
+  await expect(compare).toBeVisible();
+  await expect(compare).toContainText(longValue);
+  await page.keyboard.press("Escape");
+  await expect(compare).toHaveCount(0);
+  await expect(prompt).toBeVisible();
+  await prompt.getByRole("button", { name: "Cancel", exact: true }).click();
+});
+
+test("Save on an own preset overwrites it without a name dialog", async ({ page }) => {
+  await setup(page);
+  await editProcess(page);
+  await combo(page).click();
+  await page
+    .getByRole("listbox", { name: "Process preset", exact: true })
+    .getByRole("option", { name: OTHER, exact: true })
+    .click();
+  await dialog(page).getByRole("button", { name: "Save", exact: true }).click();
+  const save = page.getByRole("dialog", { name: "Save preset", exact: true });
+  await save.getByRole("textbox", { name: "Preset name", exact: true }).fill("My Own Process");
+  await save.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await choose(page, "mouse", "Process preset", "User presets", "My Own Process");
+  await expect(layerHeight(page)).toHaveValue("0.3");
+  await layerHeight(page).fill("0.25");
+  await layerHeight(page).press("Enter");
+  await combo(page).click();
+  await page
+    .getByRole("listbox", { name: "Process preset", exact: true })
+    .getByRole("option", { name: OTHER, exact: true })
+    .click();
+  await dialog(page).getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Save preset", exact: true })).toHaveCount(0);
+  await choose(page, "mouse", "Process preset", "User presets", "My Own Process");
+  await expect(layerHeight(page)).toHaveValue("0.25");
+});
