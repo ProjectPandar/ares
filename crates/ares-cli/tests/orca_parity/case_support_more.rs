@@ -106,6 +106,8 @@ mod avoid_crossing_perimeter_spacing;
 
 #[path = "cli_open_causes.rs"]
 mod cli_open_causes;
+#[path = "cli_random_differences.rs"]
+mod cli_random_differences;
 #[path = "cli_slicing_error_warnings.rs"]
 mod cli_slicing_error_warnings;
 #[path = "timelapse_picker_hole_edge.rs"]
