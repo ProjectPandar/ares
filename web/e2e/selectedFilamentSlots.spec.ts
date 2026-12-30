@@ -10,7 +10,7 @@ const cube = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.
 const X1C = "Bambu Lab X1 Carbon";
 const P1S = "Bambu Lab P1S";
 const PLA = "Bambu PLA Basic @BBL X1C";
-const PETG = "Bambu PETG HF @BBL X1C";
+const MATTE = "Bambu PLA Matte @BBL X1C";
 const P1S_PLA = "Bambu PLA Basic @BBL P1S 0.4 nozzle";
 const COLOURS = ["#CF3020", "#307CC0", "#00C1AE"];
 const ADDED = "#00C1AE";
@@ -28,7 +28,7 @@ async function start(page: Page, printer: string | null, model: string) {
     {
       ...FIRST_RUN_CONFIG,
       installedPrinters: { BBL: { [X1C]: ["0.4"], [P1S]: ["0.4"] } },
-      installedFilaments: [PLA, PETG, P1S_PLA],
+      installedFilaments: [PLA, MATTE, P1S_PLA],
       printer: printer && `${printer} 0.4 nozzle`,
       printers: {
         [`${X1C} 0.4 nozzle`]: {
@@ -119,10 +119,10 @@ async function slice(page: Page) {
 test("a filament picked after an added slot changes that slot only", async ({ page }, info) => {
   const errors = await start(page, X1C, cube);
   await addFilament(page, 4);
-  await pickFilament(page, 4, PETG);
+  await pickFilament(page, 4, MATTE);
   await expectSwatches(page, [...COLOURS, ADDED]);
-  await pickFilament(page, 1, PETG);
-  await expectSaved(page, info, [PETG, PLA, PLA, PETG], [...COLOURS, ADDED]);
+  await pickFilament(page, 1, MATTE);
+  await expectSaved(page, info, [MATTE, PLA, PLA, MATTE], [...COLOURS, ADDED]);
   await slice(page);
   expect(errors).toEqual([]);
 });
@@ -130,9 +130,9 @@ test("a filament picked after an added slot changes that slot only", async ({ pa
 test("a filament picked after a deleted slot keeps the slots that moved up", async ({ page }, info) => {
   const errors = await start(page, X1C, cube);
   await deleteFilament(page, 1, 2);
-  await pickFilament(page, 1, PETG);
+  await pickFilament(page, 1, MATTE);
   await expectSwatches(page, COLOURS.slice(1));
-  await expectSaved(page, info, [PETG, PLA], COLOURS.slice(1));
+  await expectSaved(page, info, [MATTE, PLA], COLOURS.slice(1));
   await slice(page);
   expect(errors).toEqual([]);
 });
