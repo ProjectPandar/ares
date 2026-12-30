@@ -20,11 +20,11 @@ full plate-name quad width from `generate_plate_name_texture` (`:4336-4351`).
 | Orient (2) | same as delete | slot 1, `16f` | `plate_orient.svg` / `_hover` / `_dark` | `Auto orient objects on current plate` | `selectPlate(plate)` then `autoOrient(true)` | `takeSnapshot("Orient")` | `icons-default.png` |
 | Arrange (3) | same as delete | slot 2, `16f` | `plate_arrange.svg` / `_hover` / `_dark` | `Arrange objects on current plate` | `arrange(plate)` | `takeSnapshot()` in `arrange` | `icons-default.png` |
 | Lock (4) | same as delete | slot 3, `16f` | unlocked `plate_unlocked.svg`; locked `plate_locked.svg`; `_hover`, `_dark` | `Lock current plate` / `Unlock current plate` | `lockPlate(plate, !locked)` | `runPlaterEdit` snapshot | `icons-locked.png` |
-| Plate settings (5) | same as delete (`render_plate_settings` is true, `Tab.cpp:2848-2855`) | slot 4, `16f` | `plate_settings.svg`; changed `plate_settings_changed.svg` when the plate has a bed type/sequence/spiral override; `_hover`, `_dark` | `Customize current plate` | `selectPlate` + `openPlateSequences` → `Plate Settings` dialog (`applyPlateSequences` snapshots) | dialog apply snapshot | `icons-default.png`, `icons-renamed.png` |
+| Plate settings (5) | same as delete (`render_plate_settings` is true, `Tab.cpp:2848-2855`) | slot 4, `16f` | `plate_settings.svg`; changed `plate_settings_changed.svg` when the plate has `has_plate_settings` (`bed_type`, `print_sequence`, first/other-layers sequences or `spiral_mode`, `PartPlate.cpp:2734`), returned per plate in the scene/layout JSON; `_hover`, `_dark` | `Customize current plate` | `selectPlate` + `openPlateSequences` → `Plate Settings` dialog (`applyPlateSequences` snapshots) | dialog apply snapshot | `icons-default.png`, `icons-renamed.png` |
 | Edit plate name (6) | every plate while chrome is drawn, beside the plate name | right of the name quad, `9f` square at `y = max y + 1f + 4.5f` | `plate_name_edit.svg` / `_hover` / `_dark` | `Edit current plate name` | `selectPlate` + `PlateNameDialog`; OK calls `renamePlate` | `takeSnapshot("Rename Plate")` | `icons-renamed.png` |
-| Move plate to front (7) | every plate while chrome is drawn | slot 5 single nozzle, slot 6 dual BBL, `16f` | `plate_move_front.svg` / `_hover` / `_dark` | `Move plate to the front` | `selectPlate(plate)`; core has no `move_plate_to_index` yet (open row) | open row | `icons-default.png` |
+| Move plate to front (7) | every plate while chrome is drawn | slot 5 single nozzle, slot 6 dual BBL, `16f` | `plate_move_front.svg` / `_hover` / `_dark` | `Move plate to the front` | `movePlate(plate)`: `PartPlateList::move_plate_to_index(plate, 0)` (`PartPlate.cpp:7153-7216`) moves the plate, objects, name, lock, settings, custom G-codes, tower positions and slice snapshots; plate 1 is current (`Plater.cpp:23608-23620`) | `takeSnapshot("Move plate to front")`; undo restores the old order | `icons-moved-front.png` |
 | Filament grouping (8) | dual-extruder BBL only (`is_bbl_vendor && get_printer_extruder_count()==2`) | slot 5 dual BBL, `16f` | `plate_set_filament_map.svg` / `_hover` / `_dark` | `Filament grouping` | `openPlateGroupingDialog(plate)` → `Filament grouping` dialog (OK snapshots) | dialog apply snapshot | `icons-h2d.png`, `icons-filament-map.png` |
-| IDEX/IQEX mode (9) | only when the printer's `is_imex` option is true | slot 7 after filament/move front, `16f` | `plate_imex_<kind>_mode[. _hover][_dark].svg`, plus warning badge | `IDEX/IQEX mode: ...` | cycles the plate's mode; right click menu | open row (not drawn yet) | open row |
+| IDEX/IQEX mode (9) | only when the edited printer preset's `is_imex` boolean is true (`config.option<ConfigOptionBool>("is_imex")->value`; `PartPlate.cpp:2668-2671`) | slot 7 after filament/move front, `16f` | `plate_imex_<kind>_mode[. _hover][_dark].svg`, plus warning badge | `IDEX/IQEX mode: ...` | cycles the plate's mode; right click menu | open row (not drawn yet) | open row |
 
 Hover swaps only the texture; there is no pressed texture. The dark theme selects the `_dark.svg`
 files for every icon (`generate_icon_textures`, `:6060-6280`). Icons are flat quads at `z=-0.04`
@@ -52,9 +52,7 @@ hovered icon (`icons-hover.png`).
 
 ## Open rows
 
-- Move plate to front click needs `PartPlateList::move_plate_to_index` in core; the icon is drawn
-  and tooltipped now.
-- IDEX/IQEX mode icon and warning badge need the IMEX state from the printer preset.
-- Plate settings "changed" texture currently follows the plate's own `bedType`; the full
-  `has_plate_settings` check also includes print sequence, first/other-layer sequences and
-  spiral mode.
+- IDEX/IQEX mode icon and warning badge need the IMEX state from the printer preset: the edited
+  printer preset's `is_imex` boolean must be true (and the plate's `imex_mode`/conflict state).
+- `movePlate` moves the JS `plateSlices`/`plateErrors` with their plate and selects plate 0;
+  undo restores the scene order through the session snapshot.
