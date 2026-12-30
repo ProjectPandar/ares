@@ -1,6 +1,6 @@
 use crate::{
     args::DirectSliceArgs,
-    failure::{CliFailure, slice_error_to_failure, slicedata::SliceOutcome},
+    failure::{CliFailure, slicedata::SliceOutcome},
     gcode_file_sink::{AtomicFileSink, PlateSink, open_plate, prepare_parent, with_output},
     native_refresh::RefreshInputs,
     preset_sources::{apply_default_filament, take_cli_config_overrides},
@@ -154,49 +154,12 @@ pub(super) async fn run(
         selection - 1,
     )?;
     let presets = presets::load(&mut project, make_refresh(), files, &mut args.diagnostics)?;
-    let (targets, mut downward_failure) =
+    let (targets, downward_failure) =
         match presets.downward_targets(&project, (args, &output), warnings) {
             Ok(targets) => (targets, None),
             Err(failure) => (Vec::new(), Some(failure)),
         };
-    let plate = match project.validate_plate_selection(selection) {
-        Ok(plate) => plate,
-        Err(error) => {
-            let (upward_report, downward_report) =
-                if let SliceError::InvalidPlateSelection { selection, total } = &error {
-                    let downward = project
-                        .project()
-                        .map_or_else(Vec::new, |p| p.check_downward(*selection, &targets));
-                    let upward = presets::admit_invalid_plate(
-                        (project, presets),
-                        make_refresh(),
-                        files,
-                        (
-                            &mut args.diagnostics,
-                            &output,
-                            &overrides,
-                            replacement_refresh_settings,
-                        ),
-                        ((*selection, *total), args.repetitions.unwrap_or(1) > 1),
-                        downward_failure.is_some(),
-                    )?;
-                    if let Some(failure) = downward_failure.take() {
-                        return Err(failure.with_upward_report(upward));
-                    }
-                    (upward, downward)
-                } else {
-                    (Vec::new(), Vec::new())
-                };
-            return Err(slice_error_to_failure(
-                error,
-                &output,
-                #[cfg(target_os = "linux")]
-                0,
-            )
-            .with_upward_report(upward_report)
-            .with_downward_report(downward_report));
-        }
-    };
+    let plate = selected_plate;
     if !project.is_bbl_family_3mf()
         && selection > 0
         && selection as usize > project.cli_plate_count()
@@ -204,6 +167,7 @@ pub(super) async fn run(
         return Ok(SliceOutcome::unreported(warnings, Vec::new()));
     }
     let context = context
+        .with_cli_plate_selection(selection)
         .with_cli_manual_filament_check()
         .with_cli_saved_transforms(args.saved_transform.ordered())
         .with_cli_ensure_on_bed(args.ensure_on_bed == Some(true))

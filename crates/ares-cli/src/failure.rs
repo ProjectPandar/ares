@@ -200,7 +200,7 @@ impl CliFailure {
         Self::admission_error(
             #[cfg(target_os = "linux")]
             output,
-            format!("{error}\n"),
+            String::new(),
             -23,
             #[cfg(target_os = "linux")]
             0,

@@ -46,6 +46,7 @@ pub(super) struct LoadedSlice {
 pub(super) fn load_project_source(
     mut source: super::ProjectSource<'_>,
     bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
+    cli_plate_selection: Option<i32>,
 ) -> Result<LoadedSlice, SliceError> {
     let fit_tower = super::fit_tower::should_fit_tower(
         &source,
@@ -193,11 +194,19 @@ pub(super) fn load_project_source(
             source.orientation_diagnostic,
         )?;
     }
+    let plate = match cli_plate_selection {
+        Some(selection) => {
+            let bbl_family = project.documents().bbl_family_3mf;
+            let selected = project.validate_plate_selection(selection, bbl_family)?;
+            (selection > 0 && bbl_family).then_some(selected)
+        }
+        None => source.plate,
+    };
     let (mut project, arranged_without_rotations) = placement::arrange(
         project,
         source.input,
         (
-            source.plate,
+            plate,
             source.refresh.is_some(),
             old_clearance,
             Some((&preparation, source.overrides)),
@@ -214,7 +223,7 @@ pub(super) fn load_project_source(
     Ok(LoadedSlice {
         project,
         preparation,
-        plate: source.plate,
+        plate,
         arranged_without_rotations,
         fit_tower,
     })

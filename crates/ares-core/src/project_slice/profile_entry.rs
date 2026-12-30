@@ -200,6 +200,7 @@ pub(super) fn prepare_profile_slice(
             .map(|report| &mut report.upward_machines),
         (false, None, false),
         context.cli_bed_reduction(),
+        context.cli_plate_selection,
     )?;
     let cli_precheck = context.cli_precheck_enabled();
     if let Some(report) = context.cli_bed_reduction()
@@ -253,6 +254,7 @@ pub(super) fn load_profile_slice(
     upward_report: Option<&mut Vec<String>>,
     (allow_rotations, align_to_y_axis, ensure_on_bed): (bool, Option<bool>, bool),
     bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
+    cli_plate_selection: Option<i32>,
 ) -> Result<state::LoadedSlice, SliceError> {
     let imported = project.loaded.take();
     let fit_tower = super::fit_tower::should_fit_tower(project, Some(profile.placement));
@@ -331,6 +333,14 @@ pub(super) fn load_profile_slice(
     {
         project.input.admit_repetitions(&loaded, project.plate)?;
     }
+    let plate = match cli_plate_selection {
+        Some(selection) => {
+            let selected = loaded.validate_plate_selection(selection, bbl_family)?;
+            (selection > 0 && bbl_family).then_some(selected)
+        }
+        None => project.plate,
+    };
+    project.plate = plate;
     let (loaded, placed_without_rotations) = load_helpers::place_with_preparation(
         loaded,
         &preparation,
@@ -384,5 +394,6 @@ pub(crate) fn load_assembly_project_for_export(
         .profile
         .take()
         .ok_or_else(|| SliceError::InvalidInput("missing export profile".into()))?;
-    load_profile_slice(&mut source, profile, None, (false, None, false), None).map(|s| s.project)
+    load_profile_slice(&mut source, profile, None, (false, None, false), None, None)
+        .map(|s| s.project)
 }
