@@ -75,6 +75,8 @@ mod layer_height_reset;
 mod layer_height_texture;
 #[path = "legacy_export_guard.rs"]
 mod legacy_export_guard;
+#[path = "model_xml_root.rs"]
+mod model_xml_root;
 #[path = "multi_plate_instances_keep_global_coordinates.rs"]
 mod multi_plate_instances_keep_global_coordinates;
 #[path = "multipart_stl_import.rs"]
