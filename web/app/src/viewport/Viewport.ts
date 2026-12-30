@@ -5,6 +5,7 @@ import { buildPlates, type PlateMaterials, recolorPlates, setBedView } from "./b
 import { BrimEarsTool } from "./brimEars/tool";
 import type { BedShape } from "./bedShape";
 import * as camera from "./camera";
+import { zoomToBox } from "./camera";
 import { attachCameraNavigation } from "./cameraNavigation";
 import { viewerProbesEnabled } from "./viewerProbe";
 import { disposeGeometries } from "./dispose";
@@ -714,6 +715,23 @@ export class Viewport {
     this.#zoom(target);
     this.render();
   }
+  /** GLCanvas3D.cpp:11268-11290: plate view direction, then bed or selected instance. */
+  zoomFit() {
+    this.setView("plate");
+    const group = this.#selection.group();
+    if (group) {
+      const box = new THREE.Box3().setFromObject(group);
+      const center = zoomToBox(this.#camera, box, "objects");
+      if (center) {
+        this.#controls.target.copy(center);
+        this.#controls.update();
+      }
+      this.render();
+      return;
+    }
+    this.zoomTo("bed");
+  }
+
   #zoom(target: camera.ZoomTarget) {
     camera.zoomToTarget(
       this.#camera,

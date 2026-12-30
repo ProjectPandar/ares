@@ -162,10 +162,11 @@ export function CanvasToolbar({
         <button
           type="button"
           className="button canvas-toolbar-button"
-          aria-label="Zoom to plate"
-          onClick={() => viewport?.zoomTo("plate")}
+          aria-label="Fit camera to scene or selected object."
+          title="Fit camera to scene or selected object."
+          onClick={() => viewport?.zoomFit()}
         >
-          Zoom
+          <span aria-hidden="true">⌖</span>
         </button>
       )}
       <button
