@@ -211,6 +211,17 @@ fn row_labels_match_the_pinned_rule_on_real_presets() {
 
     let process_config =
         serde_json::to_value(preset_config(&catalog, "process", &h2d_process).unwrap()).unwrap();
+    let process_case = CaseSpec {
+        kind: "process",
+        config: &process_config,
+        multiple: true,
+        bbl: true,
+        category: "Speed",
+        group: "Speed",
+        label: "Outer wall speed",
+        base: "Speed",
+        extruder_page: false,
+    };
     let speeds = array_values(&process_config, "outer_wall_speed");
     assert!(speeds.len() >= 3);
     let all_changed: Vec<String> = (0..speeds.len()).map(|i| (11 + i).to_string()).collect();
@@ -220,21 +231,7 @@ fn row_labels_match_the_pinned_rule_on_real_presets() {
         &h2d_process,
         json!({"outer_wall_speed": all_changed}),
     );
-    assert_rows(
-        &bin,
-        &dirty,
-        &CaseSpec {
-            kind: "process",
-            config: &process_config,
-            multiple: true,
-            bbl: true,
-            category: "Speed",
-            group: "Speed",
-            label: "Outer wall speed",
-            base: "Speed",
-            extruder_page: false,
-        },
-    );
+    assert_rows(&bin, &dirty, &process_case);
     let mut second: Vec<String> = speeds.clone();
     second[1] = "77".to_owned();
     let dirty = rows(
@@ -246,21 +243,7 @@ fn row_labels_match_the_pinned_rule_on_real_presets() {
     assert_eq!(dirty.len(), 1, "{dirty:?}");
     assert_eq!(dirty[0]["variant"]["ambiguous"], false);
     assert_eq!(dirty[0]["variant"]["several_on_extruder"], false);
-    assert_rows(
-        &bin,
-        &dirty,
-        &CaseSpec {
-            kind: "process",
-            config: &process_config,
-            multiple: true,
-            bbl: true,
-            category: "Speed",
-            group: "Speed",
-            label: "Outer wall speed",
-            base: "Speed",
-            extruder_page: false,
-        },
-    );
+    assert_rows(&bin, &dirty, &process_case);
     let mut first_third: Vec<String> = speeds.clone();
     first_third[0] = "71".to_owned();
     first_third[2] = "73".to_owned();
@@ -271,21 +254,7 @@ fn row_labels_match_the_pinned_rule_on_real_presets() {
         json!({"outer_wall_speed": first_third}),
     );
     assert_eq!(dirty.len(), 2, "{dirty:?}");
-    assert_rows(
-        &bin,
-        &dirty,
-        &CaseSpec {
-            kind: "process",
-            config: &process_config,
-            multiple: true,
-            bbl: true,
-            category: "Speed",
-            group: "Speed",
-            label: "Outer wall speed",
-            base: "Speed",
-            extruder_page: false,
-        },
-    );
+    assert_rows(&bin, &dirty, &process_case);
 
     let machine_config =
         serde_json::to_value(preset_config(&catalog, "machine", &h2d_machine).unwrap()).unwrap();
