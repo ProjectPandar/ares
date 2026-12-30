@@ -5,6 +5,7 @@ import { attachShortcutDispatcher } from "../shortcuts/dispatcher";
 import { registerShortcutHost } from "../shortcuts/host";
 import { isProjectDirty } from "../state/projectDirty";
 import { withUnsavedProjectConfirm } from "../state/projectClose";
+import { refreshRecentFiles } from "../state/recentFiles";
 import { extractDroppedPathFiles } from "./dropEntries";
 import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
@@ -60,6 +61,7 @@ export function Shell() {
   const primitiveMessage = useApp((state) => state.primitiveMessage);
   const partMessage = useApp((state) => state.partMessage);
   const renameMessage = useApp((state) => state.renameMessage);
+  const recentError = useApp((state) => state.recentError);
   const [dragging, setDragging] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [shortcutsPage, setShortcutsPage] = useState<import("../shortcuts/registry").ShortcutContext | undefined>();
@@ -85,6 +87,10 @@ export function Shell() {
   useEffect(() => {
     if (!preview && useApp.getState().allPlatesStats) useApp.setState({ allPlatesStats: false });
   }, [preview]);
+
+  useEffect(() => {
+    void refreshRecentFiles();
+  }, []);
 
   // Only the browser's own beforeunload question, and only while the project is dirty.
   useEffect(() => {
@@ -248,6 +254,7 @@ export function Shell() {
       <RenameDialog />
       <PlateNameDialog />
       <MessageDialog label="Error" message={renameMessage} onClose={() => useApp.setState({ renameMessage: null })} />
+      <MessageDialog label="Error" message={recentError} onClose={() => useApp.setState({ recentError: null })} />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
       {(cloudDialog === "sign-in" || cloudDialog === "sign-in-to-send") && (
         <CloudSignInDialog

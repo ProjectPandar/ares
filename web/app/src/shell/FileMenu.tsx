@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { exportGcode } from "../state/actions";
 import { newProjectWithConfirm } from "../state/projectClose";
 import { canExportSlicedFile, exportGeneric3mf, exportSlicedFile, exportStl } from "../state/exports";
+import { clearRecentProjects, openRecentProject } from "../state/recentFiles";
 import { saveProject, saveProjectBlocker } from "../state/saveProject";
 import { useApp } from "../state/store";
 import { OrcaIcon } from "./icons";
@@ -47,7 +48,7 @@ export function FileMenu({
   presetInput: RefObject<HTMLInputElement | null>;
 }) {
   const state = useApp();
-  const { engine, loadingFile, slice, projectDirty } = state;
+  const { engine, loadingFile, slice, projectDirty, recentFiles } = state;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [submenu, setSubmenu] = useState<string | null>(null);
@@ -81,7 +82,21 @@ export function FileMenu({
       shortcut: "OpenProject",
       run: ready && !loadingFile && !slicing ? () => projectInput.current!.click() : undefined,
     },
-    { label: "Recent files", reason: "Recent files are not kept in the browser yet.", submenu: [] },
+    {
+      label: "Recent files",
+      reason: recentFiles.length ? undefined : "No recent files.",
+      submenu: [
+        ...recentFiles.map((entry) => ({
+          label: entry.filename,
+          run: () => void openRecentProject(entry),
+        })),
+        ...(recentFiles.length ? ["-" as const] : []),
+        {
+          label: "Clear Recent Files",
+          run: recentFiles.length ? () => void clearRecentProjects() : undefined,
+        },
+      ],
+    },
     { label: "Save Project", shortcut: "SaveProject", run: save, reason: saveReason ?? (projectDirty ? undefined : "No unsaved changes.") },
     { label: "Save Project as…", shortcut: "SaveProjectAs", run: saveAs, reason: saveReason },
     "-",

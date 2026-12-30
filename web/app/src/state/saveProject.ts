@@ -7,6 +7,7 @@ import { modelFileStem } from "./modelFiles";
 import { stlSessionOpened } from "./stlSession";
 import { captureExportPlatePictures } from "../viewport/plateCapture";
 import { markProjectSaved } from "./projectDirty";
+import { addRecentProject } from "./recentFiles";
 import { useApp } from "./store";
 
 export function saveProjectBlocker({
@@ -86,6 +87,7 @@ async function saveProjectNamed(name?: string) {
     if (!project) return false;
     const stem = projectStem(name ?? useApp.getState().projectName);
     download(project.bytes, `${stem}.3mf`, "model/3mf");
+    await addRecentProject(`${stem}.3mf`, project.bytes).catch(() => undefined);
     useApp.setState({ projectFile: stem, ...(name !== undefined ? { projectName: stem } : {}) });
     markProjectSaved();
     return true;
