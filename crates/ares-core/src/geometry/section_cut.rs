@@ -9,8 +9,8 @@ use crate::plater::eigen::{norm3, normalized3, two_vector_transform};
 use crate::{CancelToken, Point3d, SliceError, Transform3d};
 
 use super::{
-    CoordinateScale, ExPolygon, FillRule, Point, Polygon, difference_ex, triangulate_expolygon_3d,
-    union_ex,
+    CoordinateScale, ExPolygon, FillRule, Point, Polygon, difference_ex, fixed_gcc_sort_by,
+    triangulate_expolygon_3d, union_ex,
 };
 
 const SCALE: CoordinateScale = CoordinateScale::Normal;
@@ -139,8 +139,18 @@ pub fn cut_mesh<V: SectionVertex>(
     }
     let lifted = lift_matrix(&plane_rows, normalized3(plane.normal()), 0.001);
     let flip = Transform3d::from_rows(trafo).linear_determinant() < 0.0;
-    let mut islands = Vec::new();
+    let mut scored = Vec::new();
     for exp in expolys {
+        let centroid = exp.contour().centroid();
+        let w = Transform3d::from_rows(plane_rows).transform_point(Point3d::new(
+            SCALE.unscale(centroid.x()),
+            SCALE.unscale(centroid.y()),
+            0.0,
+        ));
+        let hash = exp.contour().points().len() as u64
+            + (100.0 * w.x).abs() as u64
+            + (100.0 * w.y).abs() as u64
+            + (100.0 * w.z).abs() as u64;
         let outline = exp
             .contour()
             .points()
@@ -174,12 +184,17 @@ pub fn cut_mesh<V: SectionVertex>(
                 cap_triangles.push(pts);
             }
         }
-        islands.push(SectionIsland {
-            outline,
-            holes,
-            triangles: cap_triangles,
-        });
+        scored.push((
+            hash,
+            SectionIsland {
+                outline,
+                holes,
+                triangles: cap_triangles,
+            },
+        ));
     }
+    fixed_gcc_sort_by(&mut scored, |a, b| a.0 < b.0);
+    let islands = scored.into_iter().map(|(_, island)| island).collect();
     Ok(SectionCut {
         matrix: plane_rows,
         islands,
@@ -217,7 +232,7 @@ fn local_plane(
         return Err(SliceError::InvalidInput("singular section plane".into()));
     }
     let up = normalized3(raw);
-    let mut offset = -plane.offset();
+    let mut offset = -plane.offset() / len;
     let t = [inv_rows[0][3], inv_rows[1][3], inv_rows[2][3]];
     offset -= up[0] * t[0] + up[1] * t[1] + up[2] * t[2];
     Ok((up, (-offset) as f32))
