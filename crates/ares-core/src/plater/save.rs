@@ -205,7 +205,9 @@ impl PlaterSession {
         pictures: Option<&PlatePictures>,
     ) -> Result<Vec<u8>, SliceError> {
         let raw = self.window_project_settings(raw)?;
-        write_plater_project(project, &raw, Some(&self.plates()), mode, pictures)
+        let mut output = self.project.copy_stl_model();
+        output.documents_mut().project_presets = project.documents().project_presets.clone();
+        write_plater_project(&output, &raw, Some(&self.plates()), mode, pictures)
     }
 }
 
