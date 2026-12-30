@@ -248,6 +248,7 @@ test("Preferences clears the remembered preset choice", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Preferences", exact: true }).click();
   const preferences = page.getByRole("dialog", { name: "Preferences", exact: true });
   await expect(preferences).toBeVisible();
+  await preferences.getByRole("tab", { name: "Control", exact: true }).click();
   await preferences.getByRole("button", { name: "Clear my choice on the unsaved projects." }).click();
   await preferences.getByRole("button", { name: "Clear my choice on the unsaved presets." }).click();
   await preferences.locator("button.close").first().click();

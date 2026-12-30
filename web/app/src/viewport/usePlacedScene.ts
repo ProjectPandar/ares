@@ -26,7 +26,7 @@ export function usePlacedScene(): Scene | null {
   useEffect(() => {
     const state = useApp.getState();
     const model = state.scene;
-    if (!file || !model || !selection || presetSliceBlocker(selection, model)) return;
+    if (!file || !model || (selection ? presetSliceBlocker(selection, model) : !model.settings)) return;
     let stale = false;
     const current = () => {
       const now = useApp.getState();
@@ -42,15 +42,16 @@ export function usePlacedScene(): Scene | null {
       const isCurrent = () =>
         !stale && current() && useApp.getState().plater === openPlater && useApp.getState().file === file;
       void applySessionConfig(openPlater, model, selection, isCurrent).catch(() => undefined);
-    } else {
+    } else if (selection) {
       void openStlSession(file, model, selection).catch(() => undefined);
     }
     return () => {
       stale = true;
     };
   }, [file, selection, drafts]);
+  // An opened project keeps its own settings; under selected presets the plate shows the session's.
   return useMemo(() => {
-    if (!loaded || loaded.settings || !sessionSettings) return loaded;
+    if (!loaded || !sessionSettings || (loaded.settings && !selection)) return loaded;
     return { ...loaded, settings: sessionSettings };
-  }, [loaded, sessionSettings]);
+  }, [loaded, selection, sessionSettings]);
 }
