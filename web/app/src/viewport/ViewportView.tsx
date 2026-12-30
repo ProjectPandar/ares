@@ -366,7 +366,7 @@ export function ViewportView({
       if (!plater) return;
       const output = await plater.sectionCaps(normal, sectionRatio, token);
       if (cancelled || token !== sectionToken.current) return;
-      if (!output || output.length < 2) {
+      if (!output || output.length === 0) {
         viewport.section.setPlane(null);
         viewport.section.setCaps(null);
         viewport.render();
@@ -374,7 +374,7 @@ export function ViewportView({
       }
       const offset = output[0];
       viewport.section.setPlane({ normal, offset });
-      viewport.section.setCaps(output.subarray(1));
+      viewport.section.setCaps(output.length >= 10 ? output.subarray(1) : null);
       viewport.render();
     })().catch((reason: unknown) => {
       if (!cancelled) showToolError(reason);

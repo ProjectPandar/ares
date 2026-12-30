@@ -33,3 +33,5 @@ from the owner volumes bounding box (toolpath fallback in Preview), cap triangle
 Stubs/differences for slice 1: browser rendering uses Three.js local clipping planes for
 the volumes; caps are core `MeshClipper` triangles in one grey face (0.25, 0.25, 0.25), computed in the
 worker per plane with one `Float32Array` and cached per volume. Preview does not clip yet (slice 3).
+
+Prime tower: the Prepare view draws no prime tower today, so the plane box does not include one yet. When the Prepare tower estimate is ported (`partplate_list` / `arrange_job::wipe_tower` shown tower box), `collect_volumes` in `plater/session/section_cut.rs` needs its box added before the plate boxes.

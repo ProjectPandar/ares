@@ -85,8 +85,16 @@ fn extended_plate_box(plate: Box3) -> Box3 {
     let cx = (plate.0[0] + plate.1[0]) / 2.0;
     let cy = plate.0[1] - half_y;
     (
-        [cx - half_x, cy - half_y, plate.0[2].min(-0.5)],
-        [cx + half_x, cy + half_y, plate.1[2].max(0.5)],
+        [
+            plate.0[0].min(cx - half_x),
+            plate.0[1].min(cy - half_y),
+            plate.0[2].min(-0.5),
+        ],
+        [
+            plate.1[0].max(cx + half_x),
+            plate.1[1].max(cy + half_y),
+            plate.1[2].max(0.5),
+        ],
     )
 }
 
@@ -138,7 +146,7 @@ fn plane_hits(plane: &ClippingPlane, (min, max): Box3) -> bool {
 }
 
 impl PlaterSession {
-    fn collect_volumes(&mut self, toolpaths: Option<Box3>) -> (Option<Vec<Volume>>, Option<Box3>) {
+    fn collect_volumes(&mut self, toolpaths: Option<Box3>) -> (Vec<Volume>, Option<Box3>) {
         let current = self
             .current_plate
             .min(self.plates.plates.len().saturating_sub(1));
@@ -153,6 +161,15 @@ impl PlaterSession {
             let e = extended_plate_box(b);
             union_box(&mut all_plates, e.0, e.1);
         }
+        let all_plates = all_plates.map(|(min, max)| {
+            let radius =
+                (((max[0] - min[0]) / 2.0).powi(2) + ((max[1] - min[1]) / 2.0).powi(2)).sqrt();
+            let pad = 2.0 * radius;
+            (
+                [min[0] - pad, min[1] - pad, min[2]],
+                [max[0] + pad, max[1] + pad, max[2]],
+            )
+        });
         let mut used_boxes = BTreeMap::new();
         let mut volumes = Vec::new();
         let keys: Vec<VolumeKey> = self
@@ -178,9 +195,7 @@ impl PlaterSession {
             let local = if let Some(cached) = self.section_boxes.get(&(oi, vi))
                 && cached.mesh.geometry_identity() == mesh.geometry_identity()
             {
-                let local = cached.clone();
-                used_boxes.insert((oi, vi), local.clone());
-                local
+                cached.clone()
             } else {
                 let mut min = [f64::MAX; 3];
                 let mut max = [f64::MIN; 3];
@@ -190,14 +205,13 @@ impl PlaterSession {
                         max[a] = max[a].max(v);
                     }
                 }
-                let local = SectionLocalBox {
+                SectionLocalBox {
                     mesh: mesh.clone(),
                     min,
                     max,
-                };
-                used_boxes.insert((oi, vi), local.clone());
-                local
+                }
             };
+            used_boxes.insert((oi, vi), local.clone());
             let box3 = transform_box(&local, world);
             volumes.push(Volume {
                 key: (oi, ii, vi),
@@ -218,7 +232,7 @@ impl PlaterSession {
             }
         }
         let box3 = first.or(second).or(toolpaths);
-        (Some(volumes), box3)
+        (volumes, box3)
     }
 
     /// Whole-session section caps: empty means clips nothing; otherwise first float is the world
@@ -248,8 +262,8 @@ impl PlaterSession {
             ],
             matrix: [0; 16],
         };
-        for v in volumes.unwrap() {
-            let (oi, ii, vi) = v.key;
+        for v in volumes {
+            let (oi, _, vi) = v.key;
             let volume_type = self.project.objects()[oi].volumes()[vi].volume_type();
             if volume_type != ProjectVolumeType::ModelPart || !plane_hits(&plane, v.box3) {
                 continue;
