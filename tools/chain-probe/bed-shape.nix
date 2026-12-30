@@ -85,8 +85,8 @@ pkgs.orca-slicer.overrideAttrs (old: {
   '';
   postInstall = "";
   preFixup = ''
-    ${pkgs.removeReferencesTo}/bin/remove-references-to -t ${./bed-shape.cpp} $out/bin/bed-shape-probe || true
-    ${pkgs.removeReferencesTo}/bin/remove-references-to -t ${source} $out/bin/bed-shape-probe || true
+    ${pkgs.removeReferencesTo}/bin/remove-references-to -t ${./bed-shape.cpp} $out/bin/bed-shape-probe
+    ${pkgs.removeReferencesTo}/bin/remove-references-to -t ${source} $out/bin/bed-shape-probe
   '';
   dontWrapGApps = true;
   dontStrip = true;

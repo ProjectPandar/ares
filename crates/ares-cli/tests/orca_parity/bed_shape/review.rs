@@ -252,19 +252,10 @@ pub(super) fn check_profile_beds(probe: &Path) {
         .zip(shaped["shapes"].as_array().unwrap())
         .enumerate()
     {
-        let actual = dialog.shape();
-        let expected = observed["shape"].as_array().unwrap();
-        assert_eq!(actual.len(), expected.len(), "a{index}: shape count");
-        for (point_index, (actual, expected)) in actual.iter().zip(expected).enumerate() {
-            let expected = expected.as_array().unwrap();
-            for axis in 0..2 {
-                let want = expected[axis].as_f64().unwrap();
-                assert!(
-                    (actual[axis] - want).abs() <= 1e-9,
-                    "a{index}: point {point_index} axis {axis}: {} != {want}",
-                    actual[axis]
-                );
-            }
-        }
+        assert_exact_points(
+            dialog.shape(),
+            &observed["shape"],
+            &format!("a{index} shape"),
+        );
     }
 }
