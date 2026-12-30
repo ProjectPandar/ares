@@ -75,3 +75,17 @@ Pictures in `~/ares-evidence/worker39/todo755/compare/`: original 2.5.5 (1366×9
 - One part selected / several selected: original screenshots captured (`orig-part.png`, `orig-several.png`); Ares selection state works in the multi-selection fixture but the IR3 picture is blank, so the original-vs-Ares colour/position comparison is deferred to the drawing repair.
 - Explosion Ratio 2.00: original screenshot `orig-explosion.png` shows the spread parts; Ares has no explosion ratio control yet — deferred, slice 3.
 - Color Painting open: original screenshot `orig-painting.png`; Ares Color Painting panel exists in the assemble view but the IR3 canvas is blank — panel/colour comparison deferred with the drawing repair.
+
+## Picture comparison table (2026-12-31, ir3-v2-multipart-three-parts-one-slot.3mf)
+
+Original 2.5.5 pictures were retaken on :213 with distinct md5 for entry/part/several/explosion/painting. Differences:
+
+| Item | Original | Ares | Source | Repair |
+|---|---|---|---|---|
+| First-entry camera | Isometric fitted to parts (Top/Left/Front cube, parts fill canvas) | Same isometric fitted camera after 3bb0f7b55f | Plater.cpp:12894-12897; GLCanvas3D.cpp:2632-2635, 2417-2423 | repaired |
+| Bed/grid | Hidden in assemble view | Hidden | GLCanvas3D.cpp:2937-2954 | equal |
+| Selection of a part | Part turns light pink with yellow outline; mode shows Part | Uses existing filament/volume selection materials; outline/colour needs side-by-side capture after wasm rebuild | Selection.cpp add_volume; GLCanvas3D.cpp:3508 | later (colour check pending) |
+| Explosion Ratio | Slider + value box at bottom (1.00-3.00); value 2.00 spreads parts; Assembly Info box appears | Missing (no slider/value/explosion state) | GLCanvas3D.cpp:11792-11888; 11890-11935 | later, slice 2c/3 |
+| Section slider | Present in assemble bar | Missing | GLCanvas3D.cpp:11800-11840 | later, slice 2c/3 |
+| Color Painting | N opens painting tool; panel/brush | Panel wired when mmuSegmentation open; N after empty click/select works in Ares; original N after value box did not open it in our last run (focus), still to retake | GLCanvas3D.cpp:11794-11798; GLGizmosManager.cpp:89-102 | later retake |
+| Bottom bar labels | Explosion Ratio, Selection Mode combo | Selection Mode combo only; Explosion Ratio missing | GLCanvas3D.cpp:11791-11888 | later, slice 2c/3 |
