@@ -61,3 +61,6 @@ mod cli_scale_order;
 
 #[path = "../cli_refusal_order.rs"]
 mod cli_refusal_order;
+
+#[path = "../cli_refusal_plate.rs"]
+mod cli_refusal_plate;
