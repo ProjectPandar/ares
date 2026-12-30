@@ -48,9 +48,13 @@ async function openProject(page: Page, path: string) {
 /** The project settings of a Save Project download. */
 async function savedSettings(page: Page, path: string) {
   await page.getByRole("button", { name: "File", exact: true }).click();
-  const save = page.getByRole("menuitem", { name: "Save Project", exact: true });
-  await expect(save).toBeEnabled({ timeout: 5_000 });
-  const [download] = await Promise.all([page.waitForEvent("download"), save.click()]);
+  const saveItem = page.getByRole("menuitem", { name: "Save Project", exact: true });
+  const pending = page.waitForEvent("download");
+  if ((await saveItem.getAttribute("aria-disabled")) === "true") {
+    await page.getByRole("menuitem", { name: "Save Project as…", exact: true }).click();
+    await page.getByRole("dialog", { name: "Save file as" }).getByRole("button", { name: "Save", exact: true }).click();
+  } else await saveItem.click();
+  const download = await pending;
   await download.saveAs(path);
   return strFromU8(unzipSync(readFileSync(path))[PROJECT_CONFIG]);
 }

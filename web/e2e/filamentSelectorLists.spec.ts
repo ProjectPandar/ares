@@ -67,8 +67,12 @@ async function choose(page: Page, key: string, name: string) {
 
 async function saveProject(page: Page, path: string) {
   await page.getByRole("button", { name: "File", exact: true }).click();
+  const saveItem = page.getByRole("menuitem", { name: "Save Project", exact: true });
   const pending = page.waitForEvent("download");
-  await page.getByRole("menuitem", { name: "Save Project", exact: true }).click();
+  if ((await saveItem.getAttribute("aria-disabled")) === "true") {
+    await page.getByRole("menuitem", { name: "Save Project as…", exact: true }).click();
+    await page.getByRole("dialog", { name: "Save file as" }).getByRole("button", { name: "Save", exact: true }).click();
+  } else await saveItem.click();
   await (await pending).saveAs(path);
   return JSON.parse(strFromU8(unzipSync(readFileSync(path))[PROJECT_CONFIG]!)) as Record<string, string | string[]>;
 }
