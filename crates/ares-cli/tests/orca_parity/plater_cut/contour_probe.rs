@@ -3,22 +3,28 @@
 
 use ares_core::{
     ConfigOverrides, CutConnector, CutFrame, CutPlacement, PlaterSession, ProjectVolumeType,
+    paint_summary,
 };
 use serde_json::{Value, json};
 
-use super::keep_paint_support::{Probe, read};
+use super::keep_paint_support::{Probe, painted, read};
 
 const SPLIT_DISCONNECTED: &str = "tests/parity/planar-cut/split-disconnected.3mf";
 const TWO_PARTS: &str = "tests/parity/saved-part-options/multipart.3mf";
 
-fn contour_request(center: [f64; 3], selected: &[bool], connectors: Option<Value>) -> Value {
+fn contour_request(
+    center: [f64; 3],
+    selected: &[bool],
+    connectors: Option<Value>,
+    keep_paint: bool,
+) -> Value {
     let mut request = json!({
         "operation": "contour",
         "plane": { "center": center, "rotation_degrees": [0.0, 0.0, 0.0] },
         "upper": { "keep": true, "place_on_cut": false, "flip": false },
         "lower": { "keep": true, "place_on_cut": false, "flip": false },
         "to_parts": false,
-        "keep_paint": false,
+        "keep_paint": keep_paint,
         "snap": { "space": 0.3, "bulge": 0.15 },
         "selected": selected,
     });
@@ -86,11 +92,16 @@ fn cut_by_contour(
     center: [f64; 3],
     selected: &[bool],
     connectors: Option<Value>,
+    keep_paint: bool,
 ) -> (Value, Vec<u8>) {
     let probe = Probe::from_env().unwrap();
-    let request = contour_request(center, selected, connectors.clone());
+    let request = contour_request(center, selected, connectors.clone(), keep_paint);
     let (receipt, native) = probe.run(input, request);
     let mut session = PlaterSession::load(input.to_vec()).unwrap();
+    if connectors.is_some() {
+        session.cut_plane_open(0, 0).unwrap();
+        session.cut_plane_set_center(center).unwrap();
+    }
     if let Some(connectors) = connectors {
         for connector in connectors.as_array().unwrap() {
             let template: CutConnector = serde_json::from_value(json!({
@@ -136,7 +147,7 @@ fn cut_by_contour(
             selected,
             CutPlacement::default(),
             [true, true],
-            false,
+            keep_paint,
         )
         .unwrap();
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
@@ -147,7 +158,13 @@ fn cut_by_contour(
 #[test]
 fn contour_two_islands_one_switched_matches_original() {
     let input = read(SPLIT_DISCONNECTED);
-    let (receipt, _) = cut_by_contour(&input, [135.5, 136.0, -7.0], &[true, false, true], None);
+    let (receipt, _) = cut_by_contour(
+        &input,
+        [135.5, 136.0, -7.0],
+        &[true, false, true],
+        None,
+        false,
+    );
     assert_eq!(receipt["ok"], true, "probe receipt {receipt}");
 }
 
@@ -156,14 +173,15 @@ fn contour_connector_on_switched_island_matches_original() {
     let input = read(SPLIT_DISCONNECTED);
     let connectors = json!([{
         "type": "plug", "style": "prism", "shape": "circle",
-        "position": [20.0, 0.0, -13.0], "radius": 1.5, "height": 3.0,
+        "position": [20.0, 0.0, 0.0], "radius": 1.5, "height": 3.0,
         "radius_tolerance": 0.1, "height_tolerance": 0.2, "z_angle": 0.0,
     }]);
     let (receipt, _) = cut_by_contour(
         &input,
-        [135.5, 136.0, -7.0],
-        &[true, false],
+        [135.5, 136.0, 6.0],
+        &[true, false, true, false, true, false],
         Some(connectors),
+        false,
     );
     assert_eq!(receipt["ok"], true, "probe receipt {receipt}");
 }
@@ -171,6 +189,43 @@ fn contour_connector_on_switched_island_matches_original() {
 #[test]
 fn contour_object_with_two_parts_matches_original() {
     let input = read(TWO_PARTS);
-    let (receipt, _) = cut_by_contour(&input, [110.0, 110.0, -1.0], &[true, false], None);
+    let (receipt, _) = cut_by_contour(&input, [110.0, 110.0, -1.0], &[true, false], None, false);
+    assert_eq!(receipt["ok"], true, "probe receipt {receipt}");
+}
+
+#[test]
+fn contour_keeps_paint_on_switched_islands_matches_original() {
+    let input = painted(&read(SPLIT_DISCONNECTED));
+    let (receipt, saved) = cut_by_contour(
+        &input,
+        [135.5, 136.0, -7.0],
+        &[true, false, true],
+        None,
+        true,
+    );
+    assert_eq!(receipt["ok"], true, "probe receipt {receipt}");
+    let probe = Probe::from_env().unwrap();
+    let (_, native) = probe.run(
+        &input,
+        contour_request([135.5, 136.0, -7.0], &[true, false, true], None, true),
+    );
+    let native = PlaterSession::load(native).unwrap();
+    let ares = PlaterSession::load(saved).unwrap();
+    assert_eq!(
+        paint_summary(ares.project(), &[]).unwrap(),
+        paint_summary(native.project(), &[]).unwrap()
+    );
+}
+
+#[test]
+fn contour_distributes_modifiers_to_touched_halves_matches_original() {
+    let input = read("tests/parity/planar-cut/clone-multivolume.3mf");
+    let (receipt, _) = cut_by_contour(
+        &input,
+        [80.0, 50.0, 5.0],
+        &[true, false, true, false, true, false, true, false, false],
+        None,
+        false,
+    );
     assert_eq!(receipt["ok"], true, "probe receipt {receipt}");
 }
