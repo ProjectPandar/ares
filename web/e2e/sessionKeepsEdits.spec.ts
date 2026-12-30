@@ -282,35 +282,43 @@ test("a printer draft bed change moves an object to Outside and reverting brings
   await expect.poll(async () => (await objectsOf(page)).length).toBe(2);
 });
 
-test("a stale applyConfigChange answer still shows the new bed and keeps the drafted process value", async ({
-  page,
-}) => {
+test("a stale applyConfigChange answer still shows the new bed and keeps the chosen process", async ({ page }) => {
   test.setTimeout(180_000);
   await page.addInitScript(holdApplyConfigReplies);
   await seed(page);
   await page.getByTestId("import-input").setInputFiles(CUBE);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await expect.poll(() => bedPolygon(page)).toEqual(SQUARE(256));
-  const mode = page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" });
-  const box = (await mode.boundingBox())!;
-  await mode.click({ position: { x: (box.width * 5) / 6, y: box.height / 2 } });
-  await expect(mode).toHaveAttribute("aria-valuetext", "Expert settings");
   await holdApplyConfigChanges(page);
 
-  await page.getByRole("button", { name: "Printer preset", exact: true }).click();
+  const printer = page.getByRole("button", { name: "Printer preset", exact: true });
+  await printer.click();
   await page.getByRole("option", { name: "Bambu Lab A1 mini", exact: true }).click();
+  await expect(printer).toHaveAttribute("title", /Bambu Lab A1 mini/, { timeout: 60_000 });
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
   await expect.poll(() => heldApplyConfigReplies(page), { timeout: 60_000 }).toBeGreaterThanOrEqual(1);
-  const layerHeight = page.getByRole("textbox", { name: "layer_height", exact: true });
-  await layerHeight.fill("0.3");
-  await layerHeight.press("Enter");
-  await expect.poll(() => heldApplyConfigReplies(page), { timeout: 60_000 }).toBeGreaterThanOrEqual(2);
+  const before = await heldApplyConfigReplies(page);
+  const process = page.getByRole("button", { name: "Process preset", exact: true });
+  const current = (await process.textContent())?.trim();
+  await process.click();
+  const options = page
+    .getByRole("listbox", { name: "Process preset", exact: true })
+    .getByRole("group", { name: "System presets" })
+    .getByRole("option");
+  const names = await options.evaluateAll((items) =>
+    items.map((item) => (item.getAttribute("aria-label") ?? item.textContent ?? "").trim()),
+  );
+  const chosen = names.find((name) => name !== current);
+  expect(chosen).toBeDefined();
+  await options.nth(names.indexOf(chosen!)).click();
+  await expect(process).toContainText(chosen!, { timeout: 60_000 });
+  await expect.poll(() => heldApplyConfigReplies(page), { timeout: 60_000 }).toBeGreaterThan(before);
   await releaseFirstApplyConfig(page);
-  await expect.poll(() => heldApplyConfigReplies(page), { timeout: 60_000 }).toBe(1);
+  await expect.poll(() => heldApplyConfigReplies(page), { timeout: 60_000 }).toBe(before);
   await releaseHeldApplyConfigs(page);
   await expect.poll(() => bedPolygon(page), { timeout: 60_000 }).toEqual(SQUARE(180));
-  await expect(layerHeight).toHaveValue("0.3");
+  await expect(process).toContainText(chosen!);
 });
-
 test("choosing a printer on an opened project keeps its filament slots, colours, flush matrix and extruder", async ({
   page,
 }, testInfo) => {
@@ -380,4 +388,36 @@ test("changing the printer reloads the arrange settings and turns on align to Y"
   await pickPrinter(page, "Bambu Lab A1 mini");
   await page.getByRole("button", { name: "Arrange", exact: true }).click();
   await expect(popup.getByRole("checkbox", { name: "Align to Y axis" })).toBeChecked({ timeout: 60_000 });
+});
+
+test("opening a second model file keeps the chosen filament colours of an STL session", async ({ page }, testInfo) => {
+  test.setTimeout(180_000);
+  await seed(page);
+  await page.getByTestId("import-input").setInputFiles(CUBE);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Add one filament", exact: true }).click();
+  for (const [slot, colour] of [
+    [1, "112233"],
+    [2, "445566"],
+  ] as const) {
+    await page.getByTestId(`filament-swatch-${slot}`).click();
+    const picker = page.getByRole("dialog", { name: "Color Picker", exact: true });
+    await expect(picker).toBeVisible();
+    const hex = picker.getByRole("textbox", { name: "Hex color", exact: true });
+    await hex.fill(colour);
+    await hex.press("Enter");
+    await picker.getByRole("button", { name: "OK", exact: true }).click();
+    await expect(picker).toHaveCount(0);
+  }
+  await expect(page.getByTestId("filament-swatch-1")).toHaveCSS("background-color", "rgb(17, 34, 51)");
+  await expect(page.getByTestId("filament-swatch-2")).toHaveCSS("background-color", "rgb(68, 85, 102)");
+
+  await page.getByTestId("import-input").setInputFiles(CUBE);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const saved = testInfo.outputPath("colours.3mf");
+  await downloadProjectFile(page, saved);
+  const settings = JSON.parse(strFromU8(unzipSync(readFileSync(saved))[PROJECT_CONFIG])) as {
+    filament_colour: string[];
+  };
+  expect(settings.filament_colour).toEqual(["#112233", "#445566"]);
 });
