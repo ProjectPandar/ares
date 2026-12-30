@@ -32,6 +32,10 @@ pub(super) fn prepare(
         .collect::<Vec<_>>();
 
     indexed_winding::flip_if_negative(&vertices, &mut triangles, |index| index as usize);
+    // `TriangleMesh` computes `m_stats.volume` on the uncentered vertices; the
+    // `translate` in `center_geometry_after_creation` moves vertices but leaves
+    // that cached volume unchanged.
+    let pre_center_volume = crate::its_volume::its_volume(&vertices, triangles.iter().copied());
 
     let shift = center_shift(&vertices);
     let shift_f32 = [shift.x as f32, shift.y as f32, shift.z as f32];
@@ -59,6 +63,7 @@ pub(super) fn prepare(
     if let Some(raw_vertices) = raw_vertices {
         mesh.set_raw_vertices(raw_vertices);
     }
+    mesh.set_stats_volume(pre_center_volume);
     mesh.supported_facets = crate::project::facets_annotation::FacetsAnnotation::from_triangles(
         source
             .triangles
