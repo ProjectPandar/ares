@@ -52,6 +52,10 @@ This is a table-only survey: no code changes. Line numbers are from that tree.
 - **Core tools:** the Assemble tool (Face/Point modes, selection rules and actions) is ported in `crates/ares-core/src/plater/session/measure*` and exposed through wasm `assembleOpen`/`assembleSetSelection`/`assembleSetMode`/`assembleAction`/`assembleSetXyz`; web has `viewport/measure/AssemblyTool.tsx` and `state/assemble.ts` for merging objects.
 - **Web viewport:** `PlaterToolbar.tsx` shows a disabled "Assembly View" item (`299-301`); `viewportViewSupport.ts`/`ViewportView` have no Assemble view or exploded ratio; shortcuts already register `GizmoAssembly` (`Y`), but normal-view gizmo availability has no Assemble-view restriction or ratio gate; there is no section-view toolbar/panel or assemble snapshot path.
 
+## Slice 2a: Prepare-page assemble state
+
+The Assemble view is a state of the Prepare page (`select_view_3D("Assemble")`, `Plater.cpp:8603-8630`), not a route: `assembleView: boolean` in the store, cleared by New Project, Open, and an empty scene. `PlaterToolbar`'s "Assembly View" item is enabled only by `scene.hasAssembleView` (`Plater.cpp:14915-14933`) and turns it on; the top-left "Return" button (`GLCanvas3D.cpp:11120-11180`) turns it off and closes gizmos. While on, the plater toolbar is hidden and `viewport/assembly/models.ts` draws each ModelPart at `assembleTransform × volume.matrix`, without modifiers/negative volumes, bed, plates, wipe tower or axes (`GLCanvas3D.cpp:2936-2954,3433-3456,3508-3528`).
+
 ## Named unclear points
 
 - Multi-object explosion offset: source assigns `offset_to_assembly` only on `<assemble_item>` import and on split/merge of parts (`bbs_3mf.cpp:5052`, `Model.cpp:2351`); how a fresh multi-object project gets a non-zero offset (if it does) was not found; verify in the original window before coding Slice 3.
