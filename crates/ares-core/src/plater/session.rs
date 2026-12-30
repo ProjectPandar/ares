@@ -62,7 +62,7 @@ pub struct PlaterSession {
     /// Components computed by the split-to-objects prompt query, reused by the
     /// split that follows when the source object is unchanged.
     pub(super) split_preview: Option<SplitPreview>,
-    pub(super) center_of_mass: crate::project_slice::center_of_mass::CenterOfMass,
+    pub(super) center_of_mass: crate::project_slice::center_of_mass::CenterOfMassCache,
 }
 
 /// One plate of the session: its grid origin and instances.
@@ -245,7 +245,7 @@ impl PlaterSession {
             spiral_vase_notices: Vec::new(),
             tower_move_notices: Vec::new(),
             split_preview: None,
-            center_of_mass: crate::project_slice::center_of_mass::CenterOfMass::new(),
+            center_of_mass: crate::project_slice::center_of_mass::CenterOfMassCache::new(),
         }
     }
 
