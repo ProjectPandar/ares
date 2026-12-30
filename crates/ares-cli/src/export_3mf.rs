@@ -1,7 +1,5 @@
 use std::path::Path;
 
-use ares_core::SliceError;
-
 use crate::{
     CliFailure,
     args::DirectSliceArgs,
@@ -359,35 +357,24 @@ pub(super) async fn run_direct(
         )?
     }
     .map_err(|err| {
-        if matches!(err, SliceError::CliValidationComplete)
-            && let Some(failure) = downward_failure.take()
-        {
-            return failure
-                .with_upward_report(std::mem::take(&mut upward_report))
-                .with_downward_report(std::mem::take(&mut downward_report));
-        }
-        errors::map_export_error(
+        finish::map_error(
             err,
-            errors::ExportErrorContext {
-                args,
-                output: &output,
-                version_report: &version_report,
+            args,
+            (
+                &output,
+                &version_report,
                 sliced,
                 stl,
                 stl_selected,
                 saved_zero,
-                plain_sliced: plain_3mf && !plain_range_unsliced,
-                multi_sliced: plain_multi_sliced || amf_sliced,
+                plain_3mf && !plain_range_unsliced,
+                plain_multi_sliced || amf_sliced,
                 unsliced_export,
-                upward_report: std::mem::take(&mut upward_report),
-                downward_report: std::mem::take(&mut downward_report),
-            },
+            ),
+            &mut downward_failure,
+            (&mut upward_report, &mut downward_report),
         )
     })?;
-    #[cfg(target_os = "linux")]
-    if (plain_multi_sliced || amf_sliced) && completed.is_empty() {
-        unsliced_export = true;
-    }
     finish::publish_and_finish(
         args,
         pipe,
@@ -400,6 +387,7 @@ pub(super) async fn run_direct(
             plain_input,
             unsliced_export,
             stl_unsliced,
+            plain_multi_sliced || amf_sliced,
         ),
         (
             &mut completed,
