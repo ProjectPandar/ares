@@ -91,39 +91,27 @@ pub(super) fn parse_rect(
         builder.move_to(x + rx, y);
         builder.line_to(x + w - rx, y);
         builder.cubic_to(
-            x + w - rx * (1.0 - KAPPA90),
-            y,
-            x + w,
-            y + ry * (1.0 - KAPPA90),
-            x + w,
-            y + ry,
+            [x + w - rx * (1.0 - KAPPA90), y],
+            [x + w, y + ry * (1.0 - KAPPA90)],
+            [x + w, y + ry],
         );
         builder.line_to(x + w, y + h - ry);
         builder.cubic_to(
-            x + w,
-            y + h - ry * (1.0 - KAPPA90),
-            x + w - rx * (1.0 - KAPPA90),
-            y + h,
-            x + w - rx,
-            y + h,
+            [x + w, y + h - ry * (1.0 - KAPPA90)],
+            [x + w - rx * (1.0 - KAPPA90), y + h],
+            [x + w - rx, y + h],
         );
         builder.line_to(x + rx, y + h);
         builder.cubic_to(
-            x + rx * (1.0 - KAPPA90),
-            y + h,
-            x,
-            y + h - ry * (1.0 - KAPPA90),
-            x,
-            y + h - ry,
+            [x + rx * (1.0 - KAPPA90), y + h],
+            [x, y + h - ry * (1.0 - KAPPA90)],
+            [x, y + h - ry],
         );
         builder.line_to(x, y + ry);
         builder.cubic_to(
-            x,
-            y + ry * (1.0 - KAPPA90),
-            x + rx * (1.0 - KAPPA90),
-            y,
-            x + rx,
-            y,
+            [x, y + ry * (1.0 - KAPPA90)],
+            [x + rx * (1.0 - KAPPA90), y],
+            [x + rx, y],
         );
     }
     builder.add_path(true, attr);
@@ -160,36 +148,24 @@ pub(super) fn parse_ellipse_like(
     let mut builder = PathBuilder::new();
     builder.move_to(cx + rx, cy);
     builder.cubic_to(
-        cx + rx,
-        cy + ry * KAPPA90,
-        cx + rx * KAPPA90,
-        cy + ry,
-        cx,
-        cy + ry,
+        [cx + rx, cy + ry * KAPPA90],
+        [cx + rx * KAPPA90, cy + ry],
+        [cx, cy + ry],
     );
     builder.cubic_to(
-        cx - rx * KAPPA90,
-        cy + ry,
-        cx - rx,
-        cy + ry * KAPPA90,
-        cx - rx,
-        cy,
+        [cx - rx * KAPPA90, cy + ry],
+        [cx - rx, cy + ry * KAPPA90],
+        [cx - rx, cy],
     );
     builder.cubic_to(
-        cx - rx,
-        cy - ry * KAPPA90,
-        cx - rx * KAPPA90,
-        cy - ry,
-        cx,
-        cy - ry,
+        [cx - rx, cy - ry * KAPPA90],
+        [cx - rx * KAPPA90, cy - ry],
+        [cx, cy - ry],
     );
     builder.cubic_to(
-        cx + rx * KAPPA90,
-        cy - ry,
-        cx + rx,
-        cy - ry * KAPPA90,
-        cx + rx,
-        cy,
+        [cx + rx * KAPPA90, cy - ry],
+        [cx + rx, cy - ry * KAPPA90],
+        [cx + rx, cy],
     );
     builder.add_path(true, attr);
     shape_from_attr(attr, builder.paths)

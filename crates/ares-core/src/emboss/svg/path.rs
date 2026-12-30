@@ -284,7 +284,7 @@ fn parse_path_data(attr: &Attr, data: &str) -> Option<SvgShape> {
             }
             if nargs >= rargs as usize {
                 let slice = &args[..(rargs as usize).min(10)];
-                let state = PathState {
+                let mut state = PathState {
                     current,
                     second,
                     init_point,
