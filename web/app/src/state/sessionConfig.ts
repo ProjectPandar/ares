@@ -38,7 +38,7 @@ export async function applySessionConfig(
     const next: Scene = {
       ...refreshed,
       format: scene.format,
-      settings: scene.format === "3mf" ? refreshed.settings : null,
+      settings: scene.format === "3mf" ? scene.settings : null,
     };
     useApp.setState(({ slice, currentPlate }) => ({
       scene: next,
