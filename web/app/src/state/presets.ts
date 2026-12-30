@@ -13,6 +13,7 @@ import {
 import {
   addImportFiles,
   collidingSavedProcess,
+  deleteSavedPreset,
   importedNames,
   presetCatalog,
   publishProcess,
@@ -360,6 +361,32 @@ async function activateProcess(process: string, remember = true, mode: "always" 
   });
   await updateCompatible(undefined, () => true, mode);
   if (remember && useApp.getState().presetSelection?.process === process) saveSelection();
+}
+
+/** Tab::delete_preset for a process: replacement then update_compatible(Always). */
+export async function deleteProcessPreset(name: string) {
+  const state = useApp.getState();
+  if (state.presetSelection?.process !== name) {
+    await deleteSavedPreset("process", name);
+    return;
+  }
+  if (!(await mayReplaceProcess(undefined))) return;
+  const catalog = await presetCatalog();
+  const replacement = await catalog.presetDeleteReplacement("process", name, [...state.installedFilaments]);
+  await deleteSavedPreset("process", name);
+  const current = useApp.getState().presetSelection;
+  if (!current) return;
+  const preferred = replacement
+    ? await catalog.compatiblePrint(current.printer, replacement).catch(() => replacement)
+    : replacement;
+  if (!preferred) return;
+  useApp.setState(({ slice }) => ({
+    presetSelection: { ...current, process: preferred },
+    processDraft: {},
+    ...invalidatedSlices(slice),
+  }));
+  saveSelection();
+  await updateCompatible();
 }
 
 export async function saveProcessAs(

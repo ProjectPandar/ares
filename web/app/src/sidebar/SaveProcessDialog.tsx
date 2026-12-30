@@ -2,10 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import { DialogHeader } from "../shell/DialogHeader";
 import { presetCatalog } from "../state/presetCatalog";
 import { saveProcessAs } from "../state/presets";
+import { savePrinterAs } from "../state/printerPresetActions";
 import { useApp } from "../state/store";
 import { developerMode, initialSaveName, presetNameContext, presetSaveContext, saveParent } from "./presetSaveContext";
 
-export function SaveProcessDialog({ source, onClose }: { source: string; onClose: () => void }) {
+export function SaveProcessDialog({
+  source,
+  kind = "process",
+  onClose,
+}: {
+  source: string;
+  kind?: "process" | "machine";
+  onClose: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const imports = useApp((state) => state.presetImports);
   const vendors = useApp((state) => state.vendors);
@@ -30,7 +39,7 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
     dialog.current!.showModal();
     let stale = false;
     void presetCatalog()
-      .then((catalog) => catalog.presetInfo("process", source))
+      .then((catalog) => catalog.presetInfo(kind, source))
       .then((loaded) => {
         if (stale) return;
         setInfo(loaded);
@@ -40,13 +49,13 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
     return () => {
       stale = true;
     };
-  }, [source]);
+  }, [kind, source]);
   useEffect(() => {
     if (!name) return;
     let stale = false;
     void (async () => {
       try {
-        const check = await (await presetCatalog()).presetCheckName("process", name, source, presetNameContext());
+        const check = await (await presetCatalog()).presetCheckName(kind, name, source, presetNameContext());
         if (!stale)
           setValidation({
             name,
@@ -64,7 +73,7 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
     return () => {
       stale = true;
     };
-  }, [name, source, imports, vendors]);
+  }, [name, source, imports, vendors, kind]);
   const checked = validation?.name === name && validation.vendors === vendors && validation.imports === imports;
   const existing = checked && validation?.overwrite === true;
   const destination = existing ? validation?.project_embedded === true : project;
@@ -76,15 +85,18 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
     setSaveError(undefined);
     try {
       const context = presetSaveContext();
-      await saveProcessAs(source, name, {
+      const options = {
         overwrite: validation?.overwrite === true,
         detach,
         save_to_project: destination,
         active_printer: context.printer,
         active_process: context.process,
         installed_filaments: context.installed,
-      });
+      };
+      if (kind === "machine") await savePrinterAs(source, name, options);
+      else await saveProcessAs(source, name, options);
       dialog.current?.close();
+      onClose();
     } catch (error) {
       setSaveError((error as Error).message);
       setBusy(false);
@@ -95,14 +107,14 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
     <dialog
       ref={dialog}
       className="dialog"
-      aria-labelledby="save-process-title"
+      aria-labelledby={`save-${kind}-title`}
       onClose={onClose}
       onCancel={(event) => {
         if (busy) event.preventDefault();
       }}
     >
       <DialogHeader
-        id="save-process-title"
+        id={`save-${kind}-title`}
         title="Save preset"
         close={busy ? undefined : () => dialog.current!.close()}
       />

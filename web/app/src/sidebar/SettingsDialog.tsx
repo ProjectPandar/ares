@@ -2,6 +2,8 @@ import type { OptionMap, ProjectSettings } from "@ares-slicer/wasm";
 import { useEffect, useRef, useState } from "react";
 import { deleteFilamentPreset, importedNames, presetCatalog } from "../state/presets";
 import { resetFilamentDraft, setFilamentOverride } from "../state/filamentDraft";
+import { resetPrinterDraft, setPrinterOverride } from "../state/printerDraft";
+import { deletePrinterPreset, printerAttachedPresets } from "../state/printerPresetActions";
 import type { LayoutGroup, LayoutPage } from "./layoutTypes";
 import { useApp } from "../state/store";
 import { decodeOptions, tabValues } from "../state/typedSettings";
@@ -9,6 +11,7 @@ import { ModeSwitch } from "./ModeSwitch";
 import { SettingsPages } from "./SettingsPages";
 import { FILAMENT_PAGES, PRINTER_PAGES } from "./presetLayout";
 import { SaveFilamentDialog } from "./SaveFilamentDialog";
+import { SaveProcessDialog } from "./SaveProcessDialog";
 import { DialogHeader } from "../shell/DialogHeader";
 
 export type SettingsTab = { kind: "printer" } | { kind: "filament"; slot: number };
@@ -60,10 +63,12 @@ export function SettingsDialog({
   const typed = useApp((state) => state.typedSettings);
   const project = useApp((state) => (printer ? undefined : state.scene?.filamentSettings));
   const slots = useApp((state) => state.scene?.filamentSlots);
-  const selection = useApp((state) => (printer ? null : state.presetSelection));
+  const selection = useApp((state) => state.presetSelection);
   const defs = useApp((state) => state.configDefs)!;
   const [fetched, setFetched] = useState<{
-    selection: typeof selection;
+    name: string;
+    vendors: readonly string[];
+    imports: typeof imports;
     values: OptionMap;
   } | null>(null);
   const [edited, setEdited] = useState<{
@@ -71,14 +76,22 @@ export function SettingsDialog({
     values: OptionMap;
   } | null>(null);
   const filamentDrafts = useApp((state) => state.filamentDrafts);
+  const printerDraft = useApp((state) => state.printerDraft);
   const imports = useApp((state) => state.presetImports);
-  const [saving, setSaving] = useState(false);
-  const [deletePrompt, setDeletePrompt] = useState<{ name: string; allowed: boolean; message: string } | null>(null);
+  const vendors = useApp((state) => state.vendors);
+  const [saving, setSaving] = useState<string | null>(null);
+  const [deletePrompt, setDeletePrompt] = useState<{
+    kind: "machine" | "filament";
+    name: string;
+    allowed: boolean;
+    message: string;
+  } | null>(null);
+  const slot = tab.kind === "filament" ? tab.slot : 0;
+  const selectedName = selection ? (printer ? selection.printer : selection.filaments[slot]) : undefined;
   const confirmDelete = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (deletePrompt && confirmDelete.current && !confirmDelete.current.open) confirmDelete.current.showModal();
   }, [deletePrompt]);
-  const slot = tab.kind === "filament" ? tab.slot : 0;
   const selectedFilament = selection?.filaments[slot];
   useEffect(() => {
     if (!project) return;
@@ -91,21 +104,19 @@ export function SettingsDialog({
     };
   }, [project, defs]);
   useEffect(() => {
-    if (!selection) return;
-    const filamentName = selection.filaments[slot];
-    if (!filamentName) return;
+    if (!selectedName) return;
     let stale = false;
     void presetCatalog().then(async (catalog) => {
-      const config = await catalog.presetConfig("filament", filamentName);
+      const config = await catalog.presetConfig(printer ? "machine" : "filament", selectedName);
       const decoded = await decodeOptions(defs, config);
-      if (!stale) setFetched({ selection, values: { ...config, ...decoded } });
+      if (!stale) setFetched({ name: selectedName, vendors, imports, values: { ...config, ...decoded } });
     });
     return () => {
       stale = true;
     };
-  }, [selection, defs, slot]);
-  const values = selection
-    ? fetched?.selection === selection
+  }, [selectedName, defs, printer, vendors, imports]);
+  const values = selectedName
+    ? fetched?.name === selectedName && fetched.vendors === vendors && fetched.imports === imports
       ? fetched.values
       : null
     : project
@@ -125,13 +136,15 @@ export function SettingsDialog({
       : Array.isArray(preset)
         ? preset[printer ? 0 : tab.slot]
         : preset;
-  const editable = !printer && !!values && (selection !== null || project !== null);
+  const editable = !!values && (selection !== null || (!printer && project !== null));
   const canSave = editable && typeof name === "string" && name.length > 0;
   const filamentDraft = !printer && typeof name === "string" ? (filamentDrafts[name] ?? {}) : {};
-  const modified = Object.keys(filamentDraft).length;
+  const draft = printer ? printerDraft : filamentDraft;
+  const modified = Object.keys(draft).length;
   const user =
     typeof name === "string" &&
-    (importedNames(imports, "filament").has(name) || (project !== null && selection === null));
+    (importedNames(imports, printer ? "machine" : "filament").has(name) ||
+      (!printer && project !== null && selection === null));
   return (
     <dialog
       ref={dialog}
@@ -163,19 +176,25 @@ export function SettingsDialog({
       </header>
       <div className="dialog-body">
         {editable && (
-          <div className="process-edited" data-testid="filament-edited">
+          <div className="process-edited" data-testid={printer ? "printer-edited" : "filament-edited"}>
             <span>
               {modified} modified {modified === 1 ? "option" : "options"}
             </span>
             <button
               className="link-button"
               type="button"
-              onClick={() => resetFilamentDraft(typeof name === "string" ? name : undefined)}
+              onClick={() =>
+                printer ? resetPrinterDraft() : resetFilamentDraft(typeof name === "string" ? name : undefined)
+              }
             >
               Reset all
             </button>
             {canSave && (
-              <button className="link-button" type="button" onClick={() => setSaving(true)}>
+              <button
+                className="link-button"
+                type="button"
+                onClick={() => setSaving(typeof name === "string" ? name : "")}
+              >
                 Save As
               </button>
             )}
@@ -184,9 +203,31 @@ export function SettingsDialog({
                 className="link-button"
                 type="button"
                 onClick={() => {
+                  const kind = printer ? "machine" : "filament";
                   void presetCatalog()
-                    .then((catalog) => catalog.presetDeletePrompt("filament", name))
-                    .then((prompt) => setDeletePrompt({ name, ...prompt }));
+                    .then((catalog) => catalog.presetDeletePrompt(kind, name))
+                    .then((prompt) => {
+                      setDeletePrompt({ kind, name, ...prompt });
+                      if (kind !== "machine" || !prompt.allowed) return;
+                      void printerAttachedPresets(name)
+                        .then((attached) => {
+                          if (!attached.entries.length) return;
+                          const plural = (count: number, unit: string) =>
+                            `${count} ${unit} preset${count === 1 ? "" : "s"}`;
+                          setDeletePrompt((current) =>
+                            current && current.name === name
+                              ? {
+                                  ...current,
+                                  message: `${plural(attached.filaments, "filament")} and ${plural(attached.processes, "process")} are attached to this printer. Those presets would be deleted if the printer is deleted.\n\n${current.message}`,
+                                }
+                              : current,
+                          );
+                        })
+                        .catch(() => undefined);
+                    })
+                    .catch((error: Error) => {
+                      setDeletePrompt({ kind, name, allowed: false, message: error.message });
+                    });
                 }}
               >
                 Delete
@@ -203,8 +244,12 @@ export function SettingsDialog({
                 slot: printer ? undefined : slot,
                 ...(editable
                   ? {
-                      overrides: filamentDraft,
+                      overrides: draft,
                       onWrite: (key, value) => {
+                        if (printer) {
+                          setPrinterOverride(key, value, values[key]);
+                          return;
+                        }
                         const projectName = Array.isArray(values.filament_settings_id)
                           ? String(values.filament_settings_id[slot] ?? "")
                           : String(values.filament_settings_id ?? "");
@@ -223,10 +268,16 @@ export function SettingsDialog({
             focusToken={focusToken}
           />
         </div>
-        {saving && canSave && typeof name === "string" && (
-          <SaveFilamentDialog source={name} slot={slot} onClose={() => setSaving(false)} />
-        )}
-        {deletePrompt && (
+        {saving &&
+          saving === name &&
+          canSave &&
+          typeof name === "string" &&
+          (printer ? (
+            <SaveProcessDialog source={name} kind="machine" onClose={() => setSaving(null)} />
+          ) : (
+            <SaveFilamentDialog source={name} slot={slot} onClose={() => setSaving(null)} />
+          ))}
+        {deletePrompt && deletePrompt.name === selectedName && (
           <dialog
             ref={confirmDelete}
             className="dialog"
@@ -259,9 +310,10 @@ export function SettingsDialog({
                     type="button"
                     className="button"
                     onClick={() => {
-                      const nameToDelete = deletePrompt.name;
+                      const { kind, name: nameToDelete } = deletePrompt;
                       confirmDelete.current?.close();
-                      void deleteFilamentPreset(nameToDelete);
+                      if (kind === "machine") void deletePrinterPreset(nameToDelete);
+                      else void deleteFilamentPreset(nameToDelete);
                     }}
                   >
                     Yes

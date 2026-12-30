@@ -1,101 +1,15 @@
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
-import { test } from "./failureDiagnostics";
+import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { openProject, project, saveProject, slicePlate } from "./mixedFilamentProject";
+
+test.use({ firstRunConfig: false });
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = `${root}target/web-e2e/printer-editor/`;
-
-interface StateProbe {
-  setPrinterOverride(key: string, value: unknown, original: unknown): void;
-  savePrinterAs(source: string, name: string, options?: { detach?: boolean }): Promise<void>;
-  deletePrinterPreset(name: string): Promise<void>;
-  printerDraft(): Record<string, unknown>;
-  presetEdits(): Promise<unknown>;
-}
-
-const savePrinterAs = (page: Page, source: string, name: string, options?: { detach?: boolean }) =>
-  page.evaluate(
-    ([from, to, opts]) =>
-      (window as unknown as { aresStateProbe: StateProbe }).aresStateProbe.savePrinterAs(from!, to!, opts),
-    [source, name, options] as const,
-  );
-const deletePrinterPreset = (page: Page, name: string) =>
-  page.evaluate(
-    (target) => (window as unknown as { aresStateProbe: StateProbe }).aresStateProbe.deletePrinterPreset(target),
-    name,
-  );
-async function draftKeys(page: Page) {
-  return page.evaluate(() =>
-    Object.keys((window as unknown as { aresStateProbe: StateProbe }).aresStateProbe.printerDraft()),
-  );
-}
-
-test("printer draft reaches G-code and different_settings; switching, Save As and Delete follow it", async ({
-  page,
-}) => {
-  test.setTimeout(900_000);
-  mkdirSync(artifacts, { recursive: true });
-  const input = project(`${artifacts}input.3mf`, () => {});
-  await openProject(page, input);
-
-  const printer = page.getByRole("button", { name: "Printer preset", exact: true });
-  const original = "original";
-  const edited = "G28";
-  await page.evaluate(
-    ([key, value, previous]) =>
-      (window as unknown as { aresStateProbe: StateProbe }).aresStateProbe.setPrinterOverride(key!, value, previous),
-    ["machine_start_gcode", edited, original] as const,
-  );
-  expect(await draftKeys(page)).toEqual(["machine_start_gcode"]);
-  expect(
-    await page.evaluate(() => (window as unknown as { aresStateProbe: StateProbe }).aresStateProbe.presetEdits()),
-  ).toEqual([{ kind: "machine", name: "Bambu Lab X1 Carbon 0.4 nozzle", overrides: { machine_start_gcode: "G28" } }]);
-
-  const saved = `${artifacts}edited.3mf`;
-  const config = await saveProject(page, saved);
-  expect(await draftKeys(page)).toEqual(["machine_start_gcode"]);
-  const capture = `${artifacts}edited.gcode`;
-  const gcode = await slicePlate(page, capture);
-  expect(gcode).toMatch(/^; machine_start_gcode = G28$/m);
-  expect(JSON.stringify(config.different_settings_to_system)).toContain("machine_start_gcode");
-
-  await printer.click();
-  await page.getByRole("option", { name: "Bambu Lab P1S", exact: true }).click();
-  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
-  await expect(printer).toHaveAttribute("title", /Bambu Lab P1S/);
-  expect(await draftKeys(page)).toEqual([]);
-
-  await savePrinterAs(page, "Bambu Lab P1S 0.4 nozzle", "Printer A");
-  await expect(printer).toHaveAttribute("title", "Printer A", { timeout: 60_000 });
-  await savePrinterAs(page, "Printer A", "Printer B");
-  await expect(printer).toHaveAttribute("title", "Printer B", { timeout: 60_000 });
-  await savePrinterAs(page, "Printer B", "Printer C");
-  await expect(printer).toHaveAttribute("title", "Printer C", { timeout: 60_000 });
-
-  await printer.click();
-  await page.getByRole("option", { name: "Printer B", exact: true }).click();
-  await expect(printer).toHaveAttribute("title", "Printer B", { timeout: 60_000 });
-  await deletePrinterPreset(page, "Printer B");
-  await expect(printer).toHaveAttribute("title", "Bambu Lab P1S 0.4 nozzle", { timeout: 60_000 });
-
-  await savePrinterAs(page, "Bambu Lab P1S 0.4 nozzle", "Z Detached A", { detach: true });
-  await expect(printer).toHaveAttribute("title", "Z Detached A", { timeout: 60_000 });
-  await savePrinterAs(page, "Z Detached A", "Z Detached B", { detach: true });
-  await expect(printer).toHaveAttribute("title", "Z Detached B", { timeout: 60_000 });
-  await savePrinterAs(page, "Z Detached B", "Z Detached C", { detach: true });
-  await expect(printer).toHaveAttribute("title", "Z Detached C", { timeout: 60_000 });
-  await printer.click();
-  await page.getByRole("option", { name: "Z Detached B", exact: true }).click();
-  await expect(printer).toHaveAttribute("title", "Z Detached B", { timeout: 60_000 });
-  await deletePrinterPreset(page, "Z Detached B");
-  await expect(printer).toHaveAttribute("title", "Z Detached C", { timeout: 60_000 });
-  await deletePrinterPreset(page, "Z Detached C");
-  await expect(printer).toHaveAttribute("title", "Z Detached A", { timeout: 60_000 });
-});
-
 const h2cFixture = `${root}tests/parity/h2c-auto-flush-hybrid/control.3mf`;
+
 const select = (page: Page, name: string) => page.getByRole("combobox", { name, exact: true });
 const card = (page: Page, title: string) => page.getByRole("group", { name: title, exact: true });
 const nozzleFilaments = (page: Page, nozzle: string) =>
@@ -103,13 +17,115 @@ const nozzleFilaments = (page: Page, nozzle: string) =>
     .getByRole("button")
     .evaluateAll((buttons) => buttons.map((button) => button.textContent!.trim()));
 
+async function developerConfig(page: Page) {
+  await page.addInitScript((config) => localStorage.setItem("ares.config", JSON.stringify(config)), {
+    ...FIRST_RUN_CONFIG,
+    developerMode: true,
+  });
+}
+
+async function openPrinterSettings(page: Page) {
+  await page.getByRole("button", { name: "Edit printer settings", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Printer settings", exact: true });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+async function savePrinter(page: Page, name: string, detach = false) {
+  const dialog = await openPrinterSettings(page);
+  await dialog.getByRole("button", { name: "Save As", exact: true }).click();
+  const save = page.getByRole("dialog", { name: "Save preset", exact: true });
+  await save.getByRole("textbox").fill(name);
+  if (detach) await save.getByRole("checkbox").check();
+  await save.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(save).toHaveCount(0, { timeout: 60_000 });
+  await dialog.locator("header button.close").first().click();
+  await expect(dialog).toHaveCount(0);
+}
+
+async function deletePrinter(page: Page) {
+  const dialog = await openPrinterSettings(page);
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete Preset", exact: true });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Yes", exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  await dialog.locator("header button.close").first().click();
+  await expect(dialog).toHaveCount(0);
+}
+
+test("printer draft reaches G-code and different_settings; switching, Save As and Delete follow it", async ({
+  page,
+}) => {
+  test.setTimeout(900_000);
+  mkdirSync(artifacts, { recursive: true });
+  await developerConfig(page);
+  const input = project(`${artifacts}input.3mf`, () => {});
+  await openProject(page, input);
+
+  const printer = page.getByRole("button", { name: "Printer preset", exact: true });
+  await printer.click();
+  await page.getByRole("option", { name: "Bambu Lab X1 Carbon", exact: true }).click();
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await expect(printer).toHaveAttribute("title", "Bambu Lab X1 Carbon 0.4 nozzle", { timeout: 60_000 });
+
+  const dialog = await openPrinterSettings(page);
+  const height = dialog.getByRole("textbox", { name: "printable_height", exact: true });
+  await height.fill("200");
+  await height.blur();
+  await expect(dialog.getByTestId("printer-edited")).toContainText("1 modified option");
+  await dialog.locator("header button.close").first().click();
+
+  const saved = `${artifacts}edited.3mf`;
+  const config = await saveProject(page, saved);
+  expect(JSON.stringify(config.different_settings_to_system)).toContain("printable_height");
+  const capture = `${artifacts}edited.gcode`;
+  const gcode = await slicePlate(page, capture);
+  expect(gcode).toMatch(/^; printable_height = 200$/m);
+
+  await printer.click();
+  await page.getByRole("option", { name: "Bambu Lab P1S", exact: true }).click();
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await expect(printer).toHaveAttribute("title", /Bambu Lab P1S/);
+  const cleared = await openPrinterSettings(page);
+  await expect(cleared.getByTestId("printer-edited")).toContainText("0 modified options");
+  await expect(cleared.getByRole("textbox", { name: "printable_height", exact: true })).not.toHaveValue("200");
+  await cleared.locator("header button.close").first().click();
+
+  await savePrinter(page, "Printer A");
+  await expect(printer).toHaveAttribute("title", "Printer A", { timeout: 60_000 });
+  await savePrinter(page, "Printer B");
+  await expect(printer).toHaveAttribute("title", "Printer B", { timeout: 60_000 });
+  await savePrinter(page, "Printer C");
+  await expect(printer).toHaveAttribute("title", "Printer C", { timeout: 60_000 });
+
+  await printer.click();
+  await page.getByRole("option", { name: "Printer B", exact: true }).click();
+  await expect(printer).toHaveAttribute("title", "Printer B", { timeout: 60_000 });
+  await deletePrinter(page);
+  await expect(printer).toHaveAttribute("title", "Bambu Lab P1S 0.4 nozzle", { timeout: 60_000 });
+
+  await savePrinter(page, "Z Detached A", true);
+  await expect(printer).toHaveAttribute("title", "Z Detached A", { timeout: 60_000 });
+  await savePrinter(page, "Z Detached B", true);
+  await expect(printer).toHaveAttribute("title", "Z Detached B", { timeout: 60_000 });
+  await savePrinter(page, "Z Detached C", true);
+  await expect(printer).toHaveAttribute("title", "Z Detached C", { timeout: 60_000 });
+  await printer.click();
+  await page.getByRole("option", { name: "Z Detached B", exact: true }).click();
+  await expect(printer).toHaveAttribute("title", "Z Detached B", { timeout: 60_000 });
+  await deletePrinter(page);
+  await expect(printer).toHaveAttribute("title", "Z Detached C", { timeout: 60_000 });
+  await deletePrinter(page);
+  await expect(printer).toHaveAttribute("title", "Z Detached A", { timeout: 60_000 });
+});
+
 test("H2C Save As keeps flow types, manual map, nozzle counts and selection; Delete returns to base", async ({
   page,
 }) => {
   test.setTimeout(300_000);
   mkdirSync(artifacts, { recursive: true });
-  const work = `${artifacts}h2d/`;
-  mkdirSync(work, { recursive: true });
+  await developerConfig(page);
   await openProject(page, h2cFixture);
   const printer = page.getByRole("button", { name: "Printer preset", exact: true });
   await printer.click();
@@ -134,7 +150,7 @@ test("H2C Save As keeps flow types, manual map, nozzle counts and selection; Del
     .getByRole("button", { name: /^Filament \d+ preset$/ })
     .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("title")));
 
-  await savePrinterAs(page, "Bambu Lab H2C 0.4 nozzle", "H2C Copy");
+  await savePrinter(page, "H2C Copy");
   await expect(printer).toHaveAttribute("title", "H2C Copy", { timeout: 60_000 });
   await expect(select(page, "Left Nozzle flow")).toHaveValue("Standard");
   await expect(select(page, "Right Nozzle flow")).toHaveValue("High Flow");
@@ -156,6 +172,33 @@ test("H2C Save As keeps flow types, manual map, nozzle counts and selection; Del
   expect(stored.nozzleVolumeTypes["Bambu Lab H2C 0.4 nozzle"]).toEqual(["Standard", "High Flow"]);
   expect(stored.nozzleVolumeTypes["H2C Copy"]).toBeUndefined();
 
-  await deletePrinterPreset(page, "H2C Copy");
+  await deletePrinter(page);
   await expect(printer).toHaveAttribute("title", "Bambu Lab H2C 0.4 nozzle", { timeout: 60_000 });
+});
+
+test("process Save As and Delete select the base process again", async ({ page }) => {
+  test.setTimeout(300_000);
+  mkdirSync(artifacts, { recursive: true });
+  await developerConfig(page);
+  await openProject(
+    page,
+    project(`${artifacts}process.3mf`, () => {}),
+  );
+  const printer = page.getByRole("button", { name: "Printer preset", exact: true });
+  await printer.click();
+  await page.getByRole("option", { name: "Bambu Lab X1 Carbon", exact: true }).click();
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  const process = page.getByRole("button", { name: "Process preset", exact: true });
+  await expect(process).toHaveAttribute("title", "0.20mm Standard @BBL X1C", { timeout: 60_000 });
+  await page.getByTestId("process-settings").getByRole("button", { name: "Save As", exact: true }).click();
+  const save = page.getByRole("dialog", { name: "Save preset", exact: true });
+  await save.getByRole("textbox").fill("Custom Process");
+  await save.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(save).toHaveCount(0, { timeout: 60_000 });
+  await expect(process).toHaveAttribute("title", "Custom Process", { timeout: 60_000 });
+  await page.getByTestId("process-settings").getByRole("button", { name: "Delete", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete Preset", exact: true });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Yes", exact: true }).click();
+  await expect(process).toHaveAttribute("title", "0.20mm Standard @BBL X1C", { timeout: 60_000 });
 });
