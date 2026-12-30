@@ -47,10 +47,20 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
     .map((name, index) => ({ name, colour: colours[index] }))
     .filter(({ name }, index) => names.indexOf(name) === index);
   const user = importedNames(imports, "filament");
+  const projectNames = new Set<string>();
+  for (const bundle of imports) {
+    for (const profile of bundle.profiles) {
+      if (profile.type === "filament" && profile.from === "project") projectNames.add(profile.name as string);
+    }
+  }
+  const projectGroup: PresetGroup = {
+    title: "Project presets",
+    presets: [...projectNames].map((name) => ({ name })),
+  };
   const groups = (slot: number): PresetGroup[] => {
-    if (!selection) return [{ title: "Project presets", presets }];
-    if (compatible?.status !== "done") return [];
-    return filamentGroups(
+    if (!selection) return projectGroup.presets.length ? [projectGroup] : [{ title: "Project presets", presets }];
+    if (compatible?.status !== "done") return projectGroup.presets.length ? [projectGroup] : [];
+    const base = filamentGroups(
       compatible.presets.filaments,
       compatible.filamentInfo,
       user,
@@ -58,6 +68,7 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
       selection.filaments[slot],
       grouping,
     );
+    return projectGroup.presets.length ? [projectGroup, ...base] : base;
   };
   const run = (edit: FilamentSlotEdit) => {
     setError(undefined);

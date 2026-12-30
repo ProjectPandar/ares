@@ -3,6 +3,9 @@ import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, use
 import { importFile, importPathFiles, openThreeMf } from "../state/actions";
 import { attachShortcutDispatcher } from "../shortcuts/dispatcher";
 import { registerShortcutHost } from "../shortcuts/host";
+import { isProjectUpToDate } from "../state/projectDirty";
+import { withUnsavedProjectConfirm } from "../state/projectClose";
+import { refreshRecentFiles } from "../state/recentFiles";
 import { extractDroppedPathFiles } from "./dropEntries";
 import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
@@ -27,6 +30,7 @@ import { ShortcutsDialog } from "./ShortcutsDialog";
 import { SliceConflictNotice } from "./SliceConflictNotice";
 import { ExportNotice } from "./ExportNotice";
 import { SliceCheckNotice } from "./SliceCheckNotice";
+import { PresetLoadNotice } from "./PresetLoadNotice";
 import { SpiralVaseDialog } from "./SpiralVaseDialog";
 import { MixedSublayerDialog } from "./MixedSublayerDialog";
 import { ObjectTableDialog } from "./ObjectTableDialog";
@@ -40,6 +44,7 @@ import { PrimitiveSizeDialog } from "./PrimitiveSizeDialog";
 import { ModelFileQuestionDialog } from "./ModelFileQuestionDialog";
 import { RenameDialog } from "./RenameDialog";
 import { PlateNameDialog } from "./PlateNameDialog";
+import { CloseProjectDialog, SaveProjectAsDialog } from "./ProjectDialogs";
 import { ThreeMfImportDialog } from "./ThreeMfImportDialog";
 import { TabBar, TitleBar } from "./TopBar";
 
@@ -58,6 +63,7 @@ export function Shell() {
   const primitiveMessage = useApp((state) => state.primitiveMessage);
   const partMessage = useApp((state) => state.partMessage);
   const renameMessage = useApp((state) => state.renameMessage);
+  const recentError = useApp((state) => state.recentError);
   const [dragging, setDragging] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [shortcutsPage, setShortcutsPage] = useState<import("../shortcuts/registry").ShortcutContext | undefined>();
@@ -83,6 +89,21 @@ export function Shell() {
   useEffect(() => {
     if (!preview && useApp.getState().allPlatesStats) useApp.setState({ allPlatesStats: false });
   }, [preview]);
+
+  useEffect(() => {
+    void refreshRecentFiles();
+  }, []);
+
+  // Only the browser's own beforeunload question, and only while the project is dirty.
+  useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (isProjectUpToDate()) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
   // GUI_App::request_user_logout drops the Device tab (MainFrame::show_device(false)): leave it first.
   useEffect(() => {
     if (!signedIn && pathname === "/devices") void router.navigate({ to: "/prepare" });
@@ -163,6 +184,7 @@ export function Shell() {
           <SliceConflictNotice />
           <SliceCheckNotice />
           <ExportNotice />
+          <PresetLoadNotice />
         </div>
         {dragging && (
           <div className="drop-overlay" data-testid="drop-overlay">
@@ -170,6 +192,8 @@ export function Shell() {
           </div>
         )}
       </main>
+      <CloseProjectDialog />
+      <SaveProjectAsDialog />
       {pendingImportFile && (
         <ThreeMfImportDialog
           filename={pendingImportFile.name}
@@ -177,7 +201,8 @@ export function Shell() {
           onPick={(strategy) => {
             useApp.setState({ pendingImportFile: null });
             void router.navigate({ to: "/prepare" });
-            void importFile(pendingImportFile, strategy);
+            if (strategy === 30) void withUnsavedProjectConfirm(() => importFile(pendingImportFile, strategy));
+            else void importFile(pendingImportFile, strategy);
           }}
         />
       )}
@@ -234,6 +259,7 @@ export function Shell() {
       <RenameDialog />
       <PlateNameDialog />
       <MessageDialog label="Error" message={renameMessage} onClose={() => useApp.setState({ renameMessage: null })} />
+      <MessageDialog label="Error" message={recentError} onClose={() => useApp.setState({ recentError: null })} />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
       {(cloudDialog === "sign-in" || cloudDialog === "sign-in-to-send") && (
         <CloudSignInDialog

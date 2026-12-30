@@ -2,6 +2,7 @@
 // actions with auto-drop and W24 undo/redo, saved project transform.
 import { readFileSync } from "node:fs";
 import { expect } from "@playwright/test";
+import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, unzipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { importAppFixture, openApp, uiProbe } from "./platerOpsOracle";
@@ -25,12 +26,7 @@ const selection = (page: Parameters<typeof measureSelection>[0], index: 0 | 1) =
   panel(page).locator(".measure-selection-value").nth(index);
 
 async function saveProject(page: Parameters<typeof panel>[0], path: string) {
-  await page.getByRole("button", { name: "File", exact: true }).click();
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("menuitem", { name: "Save Project", exact: true }).click(),
-  ]);
-  await download.saveAs(path);
+  await downloadProjectFile(page, path);
 }
 
 function savedCubeTransform(path: string): number[] {

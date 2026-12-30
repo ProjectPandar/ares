@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
+import { downloadProjectFile } from "./projectDownload";
 import { nativeSelection, presetSelectProbe } from "./presetSelectOracle";
 import { projectConfig, saveProjectFixture } from "./saveProjectFixture";
 import {
@@ -77,9 +78,9 @@ test("Save Project downloads edited objects, plate assignments and settings that
   ]);
 
   const downloaded = info.outputPath("Brackets.3mf");
-  await downloadProject(page, "Save Project as…", downloaded);
+  await downloadProject(page, "Save Project", downloaded);
   const repeat = info.outputPath("save.3mf");
-  await downloadProject(page, "Save Project", repeat);
+  await downloadProjectFile(page, repeat);
   expect(comparedMembers(repeat)).toEqual(comparedMembers(downloaded));
 
   const archive = unzipSync(readFileSync(downloaded));
@@ -158,7 +159,7 @@ for (const staleTables of [true, false]) {
     await installPrinters(page);
     await openProject(page, opened);
     const downloaded = info.outputPath("saved", "Brackets.3mf");
-    await downloadProject(page, "Save Project", downloaded);
+    await downloadProjectFile(page, downloaded);
     const saved = JSON.parse(strFromU8(unzipSync(readFileSync(downloaded))[projectConfig])) as typeof expected;
 
     const reference = info.outputPath("reference", "Brackets.3mf");
@@ -205,7 +206,7 @@ async function expectGuiSave(
   await installPrinters(page, "All Bambu Lab models");
   await openProject(page, opened);
   const downloaded = info.outputPath("saved", name);
-  await downloadProject(page, "Save Project", downloaded, name);
+  await downloadProjectFile(page, downloaded);
 
   const reference = info.outputPath("reference", name);
   mkdirSync(resolve(reference, ".."), { recursive: true });

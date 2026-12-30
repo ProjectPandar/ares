@@ -1,12 +1,13 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { type KeyboardEvent, type MouseEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, type RefObject, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { exportGcode, newProject } from "../state/actions";
+import { exportGcode } from "../state/actions";
+import { newProjectWithConfirm, openRecentProject } from "../state/projectClose";
 import { canExportSlicedFile, exportGeneric3mf, exportSlicedFile, exportStl } from "../state/exports";
-import { saveProject, saveProjectBlocker } from "../state/saveProject";
+import { clearRecentProjects } from "../state/recentFiles";
+import { promptSaveProjectAs, saveProject, saveProjectBlocker } from "../state/saveProject";
 import { canExportToolpaths, exportToolpathsObj } from "../state/toolpathExport";
 import { useApp } from "../state/store";
-import { DialogHeader } from "./DialogHeader";
 import { OrcaIcon } from "./icons";
 import { shortcutAria, shortcutDisplay } from "../shortcuts/labels";
 import { useMenuDismiss } from "./useMenuDismiss";
@@ -47,20 +48,20 @@ export function FileMenu({
   presetInput: RefObject<HTMLInputElement | null>;
 }) {
   const state = useApp();
-  const { engine, file, loadingFile, slice } = state;
+  const { engine, loadingFile, slice, projectDirty, recentFiles } = state;
   const router = useRouter();
   const previewShown = useRouterState({ select: (route) => route.location.pathname === "/preview" });
   const [toolpathsExportable, setToolpathsExportable] = useState(false);
   const [open, setOpen] = useState(false);
   const [submenu, setSubmenu] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menuId = useId();
   const ready = engine === "ready";
   const slicing = slice.status === "slicing";
   const saveReason = saveProjectBlocker(state);
-  const save = saveReason ? undefined : () => void saveProject();
+  const save = saveReason || !projectDirty ? undefined : () => void saveProject();
+  const saveAs = saveReason ? undefined : () => void promptSaveProjectAs();
   const canExportModel = !!state.plater && !!state.scene?.objects.length;
   const canExportSliced = canExportSlicedFile(state, false);
   const canExportAllSliced = canExportSlicedFile(state, true);
@@ -84,20 +85,40 @@ export function FileMenu({
     setSubmenu(null);
   };
   const startNewProject = () => {
-    void newProject();
-    void router.navigate({ to: "/prepare" });
+    void newProjectWithConfirm().then((proceed) => {
+      if (proceed) void router.navigate({ to: "/prepare" });
+    });
   };
   const rows: Row[] = [
     { label: "New Window", run: () => window.open(location.origin + location.pathname, "_blank", "noopener") },
-    { label: "New Project", run: slicing ? undefined : () => (file ? setConfirming(true) : startNewProject()) },
+    { label: "New Project", run: slicing ? undefined : startNewProject },
     {
       label: "Open Project…",
       shortcut: "OpenProject",
       run: ready && !loadingFile && !slicing ? () => projectInput.current!.click() : undefined,
     },
-    { label: "Recent files", reason: "Recent files are not kept in the browser yet.", submenu: [] },
-    { label: "Save Project", shortcut: "SaveProject", run: save, reason: saveReason },
-    { label: "Save Project as…", shortcut: "SaveProjectAs", run: save, reason: saveReason },
+    {
+      label: "Recent files",
+      reason: recentFiles.length ? undefined : "No recent files.",
+      submenu: [
+        ...recentFiles.map((entry) => ({
+          label: entry.filename,
+          run: () => void openRecentProject(entry),
+        })),
+        ...(recentFiles.length ? ["-" as const] : []),
+        {
+          label: "Clear Recent Files",
+          run: recentFiles.length ? () => void clearRecentProjects() : undefined,
+        },
+      ],
+    },
+    {
+      label: "Save Project",
+      shortcut: "SaveProject",
+      run: save,
+      reason: saveReason ?? (projectDirty ? undefined : "No unsaved changes."),
+    },
+    { label: "Save Project as…", shortcut: "SaveProjectAs", run: saveAs, reason: saveReason },
     "-",
     {
       label: "Import",
@@ -290,47 +311,6 @@ export function FileMenu({
           {renderRows(rows, false)}
         </div>
       )}
-      {confirming && (
-        <NewProjectDialog
-          onClose={(discard) => {
-            setConfirming(false);
-            if (discard) startNewProject();
-          }}
-        />
-      )}
     </div>
-  );
-}
-
-/** Plater::close_with_confirm before `new_project` (Plater.cpp:16064), without Save until there is a project writer. */
-function NewProjectDialog({ onClose }: { onClose: (discard: boolean) => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const discard = useRef(false);
-  useEffect(() => dialog.current!.showModal(), []);
-  const answer = (value: boolean) => {
-    discard.current = value;
-    dialog.current!.close();
-  };
-  return (
-    <dialog
-      ref={dialog}
-      className="dialog"
-      role="alertdialog"
-      aria-labelledby="new-project-title"
-      onClose={() => onClose(discard.current)}
-    >
-      <DialogHeader id="new-project-title" title="Discard the current project?" />
-      <div className="dialog-body">
-        <p>The model, its plates and slice results are closed. The selected presets stay.</p>
-      </div>
-      <footer className="dialog-footer">
-        <button className="button" onClick={() => answer(false)}>
-          Cancel
-        </button>
-        <button className="button danger" onClick={() => answer(true)}>
-          Discard
-        </button>
-      </footer>
-    </dialog>
   );
 }

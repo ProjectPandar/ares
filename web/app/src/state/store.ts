@@ -113,6 +113,8 @@ export type ModelFile =
 
 export interface PresetSelection {
   printer: string;
+  /** `get_preset_base` of the selected printer, the AppConfig key of its flow types. */
+  printerBase?: string;
   process?: string;
   /** Filament preset by slot; unset slots keep the project's. */
   filaments: string[];
@@ -131,6 +133,8 @@ export type CompatibleState =
   | { status: "done"; presets: CompatiblePresets; filamentInfo: ReadonlyMap<string, FilamentInfo> }
   | { status: "error"; error: string };
 
+export type CloseProjectAnswer = "save" | "discard" | "cancel";
+
 export interface AppState {
   theme: Theme;
   engine: "loading" | "ready" | "error";
@@ -146,6 +150,22 @@ export interface AppState {
   /** Last `Field::show_error` message, at the field that raised it. */
   fieldError: { key: string; message: string } | null;
   file: ModelFile | null;
+  /** The project's title/name; the opened file name or the Save As name (`FileHistory`). */
+  projectName: string | null;
+  /** The project's 3MF file stem (`get_project_filename`): null for a new project. */
+  projectFile: string | null;
+  /** ProjectDirtyStateManager's current dirty flag, for the title `*` and Save enablement. */
+  projectDirty: boolean;
+  /** The undo stack differs from its saved position (`isUndoStackModified`). */
+  undoModified: boolean;
+  /** The open `close_with_confirm` prompt and its answer callback. */
+  closeProjectPrompt: ((answer: CloseProjectAnswer, remember: boolean) => void) | null;
+  /** The open Save As name prompt; null cancels. */
+  saveAsPrompt: ((name: string | null) => void) | null;
+  /** Recent project copies (metadata; bytes live in IndexedDB). */
+  recentFiles: { id: number; filename: string; savedAt: number }[];
+  /** Missing recent copy error (`The project is no longer available.`). */
+  recentError: string | null;
   scene: Scene | null;
   /** The editable plater of a loaded 3MF (`Plater` with its `PartPlateList`); STL input has none. */
   plater: PlaterSession | null;
@@ -239,6 +259,12 @@ export interface AppState {
   /** Process option edits on top of the project config. */
   overrides: ConfigOverrides;
   processDraft: ConfigOverrides;
+  /** Printer option edits on top of the selected printer preset. */
+  printerDraft: ConfigOverrides;
+  /** Filament option edits keyed by the edited preset name. */
+  filamentDrafts: Record<string, ConfigOverrides>;
+  /** Notice for skipped stored preset documents. */
+  presetLoadNotice: string | null;
   /** The chosen process preset's composed values shown by `ProcessSettings`. */
   processBaseValues: { process: string; values: OptionMap } | null;
   confirmProcessDiscard: ((discard: boolean) => void) | null;
@@ -325,6 +351,14 @@ export const useApp = create<AppState>(() => ({
   mode: storedConfig.mode,
   fieldError: null,
   file: null,
+  projectName: null,
+  projectFile: null,
+  projectDirty: false,
+  undoModified: false,
+  closeProjectPrompt: null,
+  saveAsPrompt: null,
+  recentFiles: [],
+  recentError: null,
   scene: null,
   plater: null,
   currentPlate: 0,
@@ -367,6 +401,9 @@ export const useApp = create<AppState>(() => ({
   objectTable: null,
   overrides: {},
   processDraft: {},
+  printerDraft: {},
+  filamentDrafts: {},
+  presetLoadNotice: null,
   processBaseValues: null,
   confirmProcessDiscard: null,
   splitAutoDropPrompt: null,

@@ -322,8 +322,8 @@ export interface MovesView {
   marker: ToolMarker | null;
 }
 
-/** One OrcaSlicer option value as ares-core serializes it. */
-export type OptionValue = string | number | boolean | (string | number | boolean)[];
+/** One OrcaSlicer option value, including nullable/N/A entries and point lists. */
+export type OptionValue = string | number | boolean | null | { value: number; percent: boolean } | OptionValue[];
 
 /** User edits on top of the project config, keyed by option key. */
 export type ConfigOverrides = Record<string, OptionValue>;

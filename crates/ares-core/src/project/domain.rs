@@ -99,7 +99,7 @@ pub use wipe_tower_positions::pad_wipe_tower_positions;
 #[derive(Clone, Debug)]
 pub struct Project {
     models: Vec<ProjectModel>,
-    objects: Vec<ProjectObject>,
+    pub(crate) objects: Vec<ProjectObject>,
     plates: Vec<PlateMetadata>,
     settings: ProjectSettings,
     documents: ProjectDocuments,

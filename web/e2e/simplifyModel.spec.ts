@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, unzipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { oraclePath, runParityNextest } from "./oracleEnv";
@@ -35,12 +36,7 @@ function objectTriangles(project: string) {
 }
 
 async function saveProject(page: Page, path: string) {
-  await page.getByRole("button", { name: "File", exact: true }).click();
-  const [download] = await Promise.all([
-    page.waitForEvent("download", { timeout: 180_000 }),
-    page.getByRole("menuitem", { name: "Save Project", exact: true }).click(),
-  ]);
-  await download.saveAs(path);
+  await downloadProjectFile(page, path);
 }
 
 async function sliceAndExport(page: Page, path: string) {

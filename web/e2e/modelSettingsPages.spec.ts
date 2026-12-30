@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 
@@ -28,11 +29,8 @@ async function openObjectScope(page: Page) {
 }
 
 async function saveProject(page: Page, info: TestInfo, name: string) {
-  await page.getByRole("button", { name: "File", exact: true }).click();
-  const pending = page.waitForEvent("download");
-  await page.getByRole("menuitem", { name: "Save Project", exact: true }).click();
   const path = info.outputPath(`${name}.3mf`);
-  await (await pending).saveAs(path);
+  await downloadProjectFile(page, path);
   return path;
 }
 

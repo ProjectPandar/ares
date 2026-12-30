@@ -4,9 +4,12 @@ import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { importModelFile } from "./modelImport";
 import { isNamedModelFile, isStepFile, isThreeMfFile } from "./modelFiles";
+import { projectStem } from "./fileNames";
 import { resetLayerRangeState, selectObjectState } from "./layerRanges";
 import { currentPreferences, threeMfLoadAction } from "./preferenceActions";
 import { presetCatalog } from "./presetCatalog";
+import { addRecentProject, recentError } from "./recentFiles";
+import { markProjectClean } from "./projectDirty";
 import {
   filamentPicksCommitted,
   installVendors,
@@ -16,7 +19,7 @@ import {
   updateCompatible,
 } from "./presets";
 import { mayReplaceProcess } from "./processDraft";
-import { overrideTokens, sliceWithPresets } from "./presetSlice";
+import { overrideTokens, presetEdits, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
 import {
@@ -172,7 +175,9 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
         : selection && replacesProject && !geometry
           ? { ...selection, filamentProject: undefined }
           : selection,
-      ...(projectPresets ? { compatible: null, printerPanel: null, processDraft: {} } : {}),
+      ...(projectPresets
+        ? { compatible: null, printerPanel: null, processDraft: {}, printerDraft: {}, filamentDrafts: {} }
+        : {}),
       file: { kind: "single", name: file.name, bytes },
       scene,
       plater,
@@ -200,6 +205,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       objectInfoLoad: scene?.objects[0]?.id ?? null,
     });
     pending = null;
+    if (strategy === 30) void addRecentProject(file.name, bytes).catch(recentError);
     // Any other file keeps the edited printer's nozzle stats.
     await handOffPreviousSession(plater, previous, Boolean(selection && !projectPresets));
     if (!isCurrent()) return;
@@ -217,6 +223,10 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       await updatePrinterPanel();
       // Without a selection the open loads the project's own printer.
       if (isCurrent()) await seedNozzleCount();
+    }
+    if (isCurrent() && strategy === 30) {
+      useApp.setState({ projectFile: projectStem(file.name, "Untitled") });
+      markProjectClean();
     }
   } catch (error) {
     void pending?.free();
@@ -365,6 +375,13 @@ async function slicePlates(indices: number[]) {
       );
     try {
       let result: SliceResult;
+      const projectEdits = async () => {
+        const edits = await presetEdits();
+        return {
+          overrides: await overrideTokens(overrides),
+          ...(edits.length ? { preset_edits: edits } : {}),
+        };
+      };
       if (presetSelection) {
         result = await sliceWithPresets(file, scene, presetSelection, processDraft, plate, onStatus);
       } else if (file.kind === "stl-batch" || file.kind === "step" || file.kind === "model") {
@@ -372,7 +389,7 @@ async function slicePlates(indices: number[]) {
           allowMixTemp: currentPreferences().enableHighLowTempMixedPrinting,
         });
       } else if (plater) {
-        const tokens = await overrideTokens(overrides);
+        const scoped = await projectEdits();
         result = await plater.sliceWithProfiles(
           await presetCatalog(),
           FROM_PROJECT,
@@ -380,7 +397,7 @@ async function slicePlates(indices: number[]) {
             plate,
             seed: 0,
             placement: "none",
-            overrides: tokens,
+            ...scoped,
             render_thumbnails: true,
             allow_mix_temp: currentPreferences().enableHighLowTempMixedPrinting,
           },
