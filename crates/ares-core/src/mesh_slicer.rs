@@ -7,6 +7,7 @@ use crate::{
 
 mod chaining;
 mod coplanar;
+mod ex;
 mod intersection;
 mod slabs;
 mod slicing_mode;
@@ -16,6 +17,7 @@ pub(crate) use chaining::{
     ChainedLayer, LoopedLayer, chain_lines_by_triangle_connectivity, make_loops,
 };
 pub(crate) use coplanar::coplanar_edges;
+pub(crate) use ex::slice_mesh_ex;
 pub(crate) use intersection::{
     EndpointReference, FacetEdgeType, IntersectionLine, IntersectionPoint, intersect_facet,
 };

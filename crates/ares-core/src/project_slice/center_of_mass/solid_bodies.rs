@@ -9,11 +9,9 @@ use crate::geometry::{
     CoordinateScale, ExPolygon, FillRule, Point, Polygon, convex_hull, difference_ex, union_ex,
     union_expolygons,
 };
-use crate::mesh_slicer::{
-    chain_lines_by_triangle_connectivity, coplanar_edges, index_mesh_edges, make_loops,
-    slice_mesh_on_planes,
-};
-use crate::{Point3d, SliceError, Transform3d};
+use crate::mesh_slicer::slice_mesh_ex;
+use crate::parallel::par_range_map_try;
+use crate::{CancelToken, Point3d, SliceError, Transform3d};
 
 #[derive(Clone, Copy)]
 pub struct MeshInPlace<'a> {
@@ -118,105 +116,42 @@ impl Moments {
     }
 }
 
-fn weighted_moments(
-    slices: &[Vec<ExPolygon>],
-    densities: &[f64],
-    (cut, islands): (&[ExPolygon], &[ExPolygon]),
-    (thickness, z): (f64, f64),
-) -> Result<Vec<Moments>, SliceError> {
-    let locator = IslandLocator::new(islands, 10, true);
-    let mut later = cut.to_vec();
-    let mut moments = vec![Moments::default(); islands.len()];
-    for i in (0..slices.len()).rev() {
-        if slices[i].is_empty() {
-            continue;
-        }
-        let printed = difference_ex(&slices[i], &later).map_err(geometry_error)?;
-        for region in printed {
-            let point = region
-                .contour()
-                .points()
-                .first()
-                .copied()
-                .unwrap_or(Point::new(0, 0));
-            let (island, _) = locator.find(point, false);
-            if island >= 0 && (island as usize) < moments.len() {
-                add_island_moments(
-                    &mut moments[island as usize],
-                    &region,
-                    densities[i],
-                    thickness,
-                    z,
-                );
-            }
-        }
-        later = union_expolygons(&later, &slices[i]).map_err(geometry_error)?;
-    }
-    Ok(moments)
-}
-
 fn geometry_error(_: crate::geometry::ClipperError) -> SliceError {
     SliceError::InvalidInput(
         "center of mass geometry is outside the supported Clipper range".to_owned(),
     )
 }
 
-fn transformed_scaled(
-    vertices: &[[f32; 3]],
-    transform: Transform3d,
-    scale: CoordinateScale,
-) -> Vec<[f32; 3]> {
-    let slicing = transform.prescaled_xy(scale.factor());
-    vertices
-        .iter()
-        .map(|vertex| {
-            slicing.transform_point_f32(Point3d::new(
-                f64::from(vertex[0]),
-                f64::from(vertex[1]),
-                f64::from(vertex[2]),
-            ))
-        })
-        .collect()
-}
-
 fn slice_slabs(
     mesh: MeshInPlace<'_>,
     zs: &[f32],
-    scale: CoordinateScale,
+    cancel: &CancelToken,
 ) -> Result<Vec<Vec<ExPolygon>>, SliceError> {
-    let vertices = transformed_scaled(mesh.vertices, mesh.transform, scale);
-    let mirrored = mesh.transform.rotation_determinant() < 0.0;
-    let triangles: Vec<[u32; 3]> = if mirrored {
-        mesh.triangles.iter().map(|&[a, b, c]| [a, c, b]).collect()
-    } else {
-        mesh.triangles.to_vec()
-    };
-    let topology = index_mesh_edges(&triangles)?;
-    let plane_vertices: Vec<[f64; 3]> = mesh
-        .vertices
+    slice_mesh_ex(
+        (mesh.vertices, mesh.triangles),
+        zs,
+        (mesh.transform, CoordinateScale::Normal),
+        cancel,
+    )
+}
+
+fn union_all(parts: &[&[ExPolygon]]) -> Result<Vec<ExPolygon>, SliceError> {
+    let count = parts
         .iter()
-        .map(|vertex| {
-            let p = mesh.transform.transform_point(Point3d::new(
-                f64::from(vertex[0]),
-                f64::from(vertex[1]),
-                f64::from(vertex[2]),
-            ));
-            [p.x, p.y, p.z]
+        .map(|part| {
+            part.iter()
+                .map(|region| 1 + region.holes().len())
+                .sum::<usize>()
         })
-        .collect();
-    let coplanar = coplanar_edges(&plane_vertices, &triangles, &topology, scale.factor());
-    let cancel = crate::CancelToken::new();
-    let layers = slice_mesh_on_planes(&vertices, &triangles, zs, &topology, &cancel)?;
-    let max_gap = (2.0 / scale.factor()) as i64;
-    let mut out = Vec::with_capacity(layers.len());
-    for lines in layers {
-        let loops = make_loops(
-            chain_lines_by_triangle_connectivity(lines, &coplanar),
-            max_gap,
-        );
-        out.push(union_ex(loops.polygons(), FillRule::NonZero).map_err(geometry_error)?);
+        .sum();
+    let mut polygons = Vec::with_capacity(count);
+    for part in parts {
+        for region in *part {
+            polygons.push(region.contour().clone());
+            polygons.extend(region.holes().iter().cloned());
+        }
     }
-    Ok(out)
+    union_ex(&polygons, FillRule::NonZero).map_err(geometry_error)
 }
 
 fn add_island_moments(
@@ -249,7 +184,7 @@ fn add_island_moments(
         first: [
             density * thickness * area.first[0],
             density * thickness * area.first[1],
-            density * thickness * area.area * z,
+            density * thickness * (area.area * z),
         ],
         second: std::array::from_fn(|row| {
             std::array::from_fn(|column| density * thickness * second[row][column])
@@ -258,14 +193,75 @@ fn add_island_moments(
     moments.add(&weighted);
 }
 
-fn body_from_moments(
-    sum: &Moments,
-    outline: &[Point],
-    z_min: f64,
-    z_max: f64,
-) -> Option<SolidBody> {
+fn weighted_moments(
+    slices: &[&[ExPolygon]],
+    densities: &[f64],
+    (cut, islands): (&[ExPolygon], &[ExPolygon]),
+    (thickness, z): (f64, f64),
+) -> Result<Vec<Moments>, SliceError> {
+    let locator = IslandLocator::new(islands, 10, true);
+    let mut later = cut.to_vec();
+    let mut moments = vec![Moments::default(); islands.len()];
+    for i in (0..slices.len()).rev() {
+        if slices[i].is_empty() {
+            continue;
+        }
+        let printed = difference_ex(slices[i], &later).map_err(geometry_error)?;
+        for region in printed {
+            let point = region
+                .contour()
+                .points()
+                .first()
+                .copied()
+                .unwrap_or(Point::new(0, 0));
+            let (island, _) = locator.find(point, false);
+            if island >= 0 && (island as usize) < moments.len() {
+                add_island_moments(
+                    &mut moments[island as usize],
+                    &region,
+                    densities[i],
+                    thickness,
+                    z,
+                );
+            }
+        }
+        later = union_expolygons(&later, slices[i]).map_err(geometry_error)?;
+    }
+    Ok(moments)
+}
+
+fn slab_moments(
+    slices: &[Vec<Vec<ExPolygon>>],
+    densities: &[f64],
+    (cut, k): (&[ExPolygon], usize),
+    (thickness, z, uniform): (f64, f64, bool),
+) -> Result<(Vec<ExPolygon>, Vec<Moments>), SliceError> {
+    let parts: Vec<&[ExPolygon]> = slices.iter().map(|solid| solid[k].as_slice()).collect();
+    let all = union_all(&parts)?;
+    let islands = difference_ex(&all, cut).map_err(geometry_error)?;
+    let mut moments = vec![Moments::default(); islands.len()];
+    if uniform {
+        let density = densities.first().copied().unwrap_or(1.0);
+        for (island, region) in islands.iter().enumerate() {
+            add_island_moments(&mut moments[island], region, density, thickness, z);
+        }
+    } else {
+        moments = weighted_moments(&parts, densities, (cut, &islands), (thickness, z))?;
+    }
+    Ok((islands, moments))
+}
+
+fn body_from_moments(sum: &Moments, outline: &[Point], z_min: f64, z_max: f64) -> SolidBody {
     if sum.mass <= 0.0 {
-        return None;
+        return SolidBody {
+            mass: 0.0,
+            volume: 0.0,
+            center: [0.0; 3],
+            spread: [[0.0; 3]; 3],
+            hull: Vec::new(),
+            z_min,
+            z_max,
+        };
     }
     let center = [
         sum.first[0] / sum.mass,
@@ -277,16 +273,15 @@ fn body_from_moments(
             sum.second[row][column] / sum.mass - center[row] * center[column]
         })
     });
-    let hull = convex_hull(outline);
-    Some(SolidBody {
+    SolidBody {
         mass: sum.mass,
         volume: sum.volume,
         center,
         spread,
-        hull,
+        hull: convex_hull(outline),
         z_min,
         z_max,
-    })
+    }
 }
 
 /// `solid_bodies` (`ConnectedBodies.cpp:214-331`).
@@ -324,52 +319,38 @@ pub fn solid_bodies(
     let zs: Vec<f32> = (0..slabs)
         .map(|k| (z_min + (k as f64 + 0.5) * thickness) as f32)
         .collect();
-    let scale = CoordinateScale::Normal;
-    let mut slices = Vec::with_capacity(solids.len());
-    for &solid in solids {
-        slices.push(slice_slabs(solid, &zs, scale)?);
-    }
+    let cancel = CancelToken::new();
+    let slices = par_range_map_try(solids.len(), &cancel, |index| {
+        slice_slabs(solids[index], &zs, &cancel)
+    })?;
+    let negative_slices = par_range_map_try(negatives.len(), &cancel, |index| {
+        slice_slabs(negatives[index], &zs, &cancel)
+    })?;
     let mut cut = vec![Vec::<ExPolygon>::new(); slabs];
-    for &negative in negatives {
-        let sliced = slice_slabs(negative, &zs, scale)?;
-        for (index, mut layer) in sliced.into_iter().enumerate() {
-            cut[index].append(&mut layer);
+    for sliced in negative_slices {
+        for (k, mut layer) in sliced.into_iter().enumerate() {
+            cut[k].append(&mut layer);
         }
     }
     let uniform = densities.windows(2).all(|pair| pair[0] == pair[1]);
-    let mut islands = vec![Vec::<ExPolygon>::new(); slabs];
-    let mut moments = vec![Vec::<Moments>::new(); slabs];
-    for k in 0..slabs {
-        let mut all = Vec::new();
-        for solid in &slices {
-            if !solid[k].is_empty() {
-                all = union_expolygons(&all, &solid[k]).map_err(geometry_error)?;
-            }
-        }
-        islands[k] = difference_ex(&all, &cut[k]).map_err(geometry_error)?;
-        moments[k] = vec![Moments::default(); islands[k].len()];
-        let z = f64::from(zs[k]);
-        if uniform {
-            let density = densities.first().copied().unwrap_or(1.0);
-            for (island, region) in islands[k].iter().enumerate() {
-                add_island_moments(&mut moments[k][island], region, density, thickness, z);
-            }
-        } else {
-            let slab_slices: Vec<Vec<ExPolygon>> =
-                slices.iter().map(|solid| solid[k].clone()).collect();
-            moments[k] = weighted_moments(
-                &slab_slices,
-                densities,
-                (&cut[k], &islands[k]),
-                (thickness, z),
-            )?;
-        }
+    let slab_results = par_range_map_try(slabs, &cancel, |k| {
+        slab_moments(
+            &slices,
+            densities,
+            (&cut[k], k),
+            (thickness, f64::from(zs[k]), uniform),
+        )
+    })?;
+    let mut islands = Vec::with_capacity(slabs);
+    let mut moments = Vec::with_capacity(slabs);
+    for (layer, layer_moments) in slab_results {
+        islands.push(layer);
+        moments.push(layer_moments);
     }
     let layers: Vec<&[ExPolygon]> = islands.iter().map(Vec::as_slice).collect();
     let (bodies, count) = connected_bodies(&layers)?;
     let mut sums = vec![Moments::default(); count];
     let mut outlines = vec![Vec::<Point>::new(); count];
-    let mut out: Vec<Option<SolidBody>> = (0..count).map(|_| None).collect();
     let mut z_mins = vec![f64::MAX; count];
     let mut z_maxs = vec![f64::MIN; count];
     for k in 0..slabs {
@@ -381,8 +362,7 @@ pub fn solid_bodies(
             z_maxs[body] = z_maxs[body].max(f64::from(zs[k]) + 0.5 * thickness);
         }
     }
-    for body in 0..count {
-        out[body] = body_from_moments(&sums[body], &outlines[body], z_mins[body], z_maxs[body]);
-    }
-    Ok(out.into_iter().flatten().collect())
+    Ok((0..count)
+        .map(|body| body_from_moments(&sums[body], &outlines[body], z_mins[body], z_maxs[body]))
+        .collect())
 }
