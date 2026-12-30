@@ -57,7 +57,6 @@ export type DragScene = {
   hit: (raycaster: THREE.Raycaster) => DragHit | null;
   previewed: (preview: DragPreview) => void;
   ended: (committed: boolean) => void;
-  autoDrop?: (target: InstanceRef) => boolean;
   blocked?: (event: PointerEvent) => boolean;
 };
 
@@ -110,17 +109,6 @@ function modelPartHull(group: THREE.Object3D): THREE.Vector3[] {
     } while (edge !== face.edge);
   }
   return vertices.size === 0 ? points : [...vertices];
-}
-
-/** Exact world bottom of the drawn model-part meshes (`GLCanvas3D::do_scale`). */
-function modelPartBottom(group: THREE.Object3D, hull: () => THREE.Vector3[]): number {
-  const e = group.matrixWorld.elements;
-  let minZ = Infinity;
-  for (const point of hull()) {
-    const z = e[2] * point.x + e[6] * point.y + e[10] * point.z + e[14];
-    if (z < minZ) minZ = z;
-  }
-  return minZ;
 }
 
 /** Exact world top of the drawn model-part meshes (`Selection::ensure_not_below_bed`). */
@@ -188,12 +176,6 @@ export function attachInstanceDrag(
       const maxZ = modelPartTop(current.group, () => (current.hull ??= modelPartHull(current.group)));
       if (maxZ < SINKING_MIN_Z_THRESHOLD) {
         current.group.matrix.elements[14] += SINKING_MIN_Z_THRESHOLD - maxZ;
-        current.group.updateMatrixWorld(true);
-      }
-    } else if (current.gizmo.kind === "grabber" && scene.autoDrop?.(current.target)) {
-      const minZ = modelPartBottom(current.group, () => (current.hull ??= modelPartHull(current.group)));
-      if (minZ !== 0) {
-        current.group.matrix.elements[14] -= minZ;
         current.group.updateMatrixWorld(true);
       }
     }
