@@ -58,8 +58,7 @@ function triggerAutoReslice() {
 }
 
 /** `Plater::priv::schedule_auto_reslice_if_needed` (`Plater.cpp:11164-11238`). */
-export function scheduleAutoReslice(preview: boolean) {
-  setAutoReslicePreview(preview);
+export function scheduleAutoReslice() {
   if (!canAutoSlice()) return;
   const state = useApp.getState();
   if (state.slice.status === "slicing") {
@@ -86,7 +85,7 @@ export function scheduleAutoReslice(preview: boolean) {
 export function autoResliceAfterSliceStopped() {
   if (!afterCancel) return;
   afterCancel = false;
-  scheduleAutoReslice(previewShown);
+  scheduleAutoReslice();
 }
 
 /** Watches the slicing config inputs and the preview route; mounted once in Shell. */
@@ -113,7 +112,7 @@ export function useAutoReslice(preview: boolean) {
     previousPreview.current = preview;
     previousConfig.current = config;
     if (!preview || previewChanged || !enabled || !changed) return;
-    scheduleAutoReslice(preview);
+    scheduleAutoReslice();
   }, [presetSelection, processDraft, printerDraft, filamentDrafts, overrides, plateNames, enabled, preview]);
   useEffect(() => {
     if (sliceStatus === "slicing") return;
