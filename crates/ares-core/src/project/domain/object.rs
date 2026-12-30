@@ -191,3 +191,6 @@ impl ProjectObject {
         self.split_allocation.is_some()
     }
 }
+
+#[cfg(test)]
+mod tests;
