@@ -110,14 +110,16 @@ texts and selectors do not change here.
 ### Path conflict (S5)
 
 `gcode_processor::PathConflict` carries the checker's ordered names, bottom Z,
-`layer`, and both object/instance identities (`object_ids`, `instance_ids`).
-The layer is the viewer layer index at bottom Z: the count of extrusion layers
-whose Z is at or below the conflict bottom (`libvgcode Layers::get_layer_id_at`).
-The browser renders `Serious warning:\nConflicts of G-code paths have been found
-at layer <layer>, Z = <height:.2f>mm. Please separate the conflicted objects
-farther (<name1> <-> <name2>).` at serious level, with `Jump to [<second name>]`
-selecting the second conflict instance (falling back to its object) on Prepare,
-and a close button. The notice belongs to the completed slice result.
+and both object/instance identities (`object_ids`, `instance_ids`). The layer is
+set in the viewer (`GCodeViewer.cpp:1860-1861`): the WASM adapter writes `layer`
+using the loaded `ViewerImpl::get_layer_id_at(bottom_z_mm)` port
+(`crates/ares-vgcode/src/viewer/queries.rs`) when it serializes the conflict; the
+core conflict itself has no layer. The browser renders `Serious warning:\nConflicts
+of G-code paths have been found at layer <layer>, Z = <height:.2f>mm. Please
+separate the conflicted objects farther (<name1> <-> <name2>).` at serious level,
+with `Jump to [<second name>]` selecting the second conflict instance (falling
+back to its object) on Prepare, and a close button. The notice belongs to the
+completed slice result.
 
 ### G-code check notices (S6-S10)
 
@@ -142,9 +144,17 @@ separately by kind. The bed incompatibility keeps only the dedicated
   values were not recognized.`; each changed option lists key, label, old and new
   value). `Scene.substitutedSettings` now carries `{ key, oldValue, newValue }`
   so the browser can build the table; labels come from `configDefs`.
-- An invalid configuration while importing settings (`Plater.cpp:18282-18288`)
-  is a warning notice `Failed loading file "<name>". An invalid configuration was
-  found.\n<exception>` instead of the status-bar error line.
+- An invalid configuration of an opened G-code file (`Plater.cpp:18262-18290`,
+  `m_gcode_settings_loaded`) has no route in Ares yet; the browser does not show
+  that warning.
+- Import Configs (`MainFrame::load_config_file`, `MainFrame.cpp:4044-4092`) uses
+  `PresetBundle::import_presets` (`PresetBundle.cpp:2588-2790`): core parses the
+  batch, skips files it cannot read or that yield no valid preset, and returns the
+  imported count; the page only shows the modal `Import result` dialog with
+  `There is 1 config imported. (Only non-system and compatible configs)` or
+  `There are N configs imported. (Only non-system and compatible configs)`, plus
+  `Hint: Make sure you have added the corresponding printer before importing the
+  configs.` when the count is 0.
 
 ### Column notices (TODO 759)
 
