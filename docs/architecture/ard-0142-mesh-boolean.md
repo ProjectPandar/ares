@@ -308,8 +308,19 @@ triangle indices) are identical for all 30 probe pair/operation results
 (10 pairs × union/difference/intersection, including the error sentinels):
 the wrapper is deterministic single-threaded and uses the same `f64` path on
 both targets. For example `two_boxes` union hashes to `7d79cd6b120d8c8b` on
-both targets, and `inside` difference to `cf5e1bfc23f738e6` (native) /
-`cf5e1bfc23f738e6` (wasm32).
+both targets, and `inside` difference to `bbd61034f7e72f21` on both targets.
+
+### WASM size on top of the lazy CAD split (TODO 741)
+
+Measured in the actual `ares-wasm` release build on
+`origin/w8/todo741-cad-slice1-1230` (baseline main file `ares_wasm_bg.wasm`
+`21,131,906` bytes) with the wrapper reachable from one minimal wasm-bindgen
+call (`boolean_pair` and `evaluate`; the page does not call it yet):
+`ares_wasm_bg.wasm` is `22,156,385` bytes, `1,024,479` bytes over the split
+baseline and `4,058,015` bytes below the `26,214,400`-byte per-file limit.
+The build used the release command (`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1`,
+`RUSTFLAGS="-C target-feature=+simd128"`, `--target wasm32-unknown-unknown
+--release`, then `wasm-bindgen --target web --omit-default-module-path`).
 
 ### Cases where the original gizmo gives a wrong solid
 
