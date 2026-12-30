@@ -22,8 +22,9 @@ function Dialog({ prompt }: { prompt: NonNullable<ReturnType<typeof useApp.getSt
     if (settled.current) return;
     settled.current = true;
     dialog.current?.close();
-    previousFocus.current?.focus();
+    const previous = previousFocus.current;
     prompt.resolve(result);
+    queueMicrotask(() => previous?.focus());
   };
   return (
     <dialog
