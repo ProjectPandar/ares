@@ -259,7 +259,7 @@ export class Viewport {
           }
         }
       },
-      { signal },
+      { capture: true, passive: false, signal },
     );
     this.#centerOfMass.attach(canvas, signal);
     this.#selectionRectangle.attach(signal);
@@ -271,7 +271,7 @@ export class Viewport {
         preferences: () => this.#preferences,
         enabled: () => this.#controls.enabled,
         onOrbit: () => this.onOrbit?.(),
-        render: () => this.render(),
+        render: () => this.#placeGizmo(),
         sceneBox: () => this.#sceneBox(),
         projectionBox: () => this.#projectionBox(),
         orbitTarget: (control) => this.#orbitTarget(control),
@@ -489,6 +489,7 @@ export class Viewport {
     this.#bed = buildPlates(shape, origins, current, this.#plateMaterials);
     this.#scene.add(this.#bed);
     this.container.dataset.plates = JSON.stringify({ origins, current });
+    this.container.dataset.bed = JSON.stringify(shape);
     this.#toolpaths.place(this.#origin);
     this.render();
   }

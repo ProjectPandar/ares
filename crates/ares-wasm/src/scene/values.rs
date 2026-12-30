@@ -111,6 +111,23 @@ pub(crate) struct ScenePlate {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) locked: Option<bool>,
     pub(crate) instances: Vec<[u32; 3]>,
+    /// Instances on the plate that are outside it (`instance_outside_set`); plater sessions only.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) outside: Vec<[u32; 3]>,
+}
+
+#[derive(Serialize)]
+pub(super) struct SceneSettings<'a> {
+    pub(super) printer: &'a PrinterOptions,
+    pub(super) process: &'a ProcessOptions,
+    pub(super) filament: &'a FilamentOptions,
+    pub(super) project: &'a ProjectRuntimeOptions,
+}
+
+impl SceneMetadata<'_> {
+    pub(super) fn to_json(&self) -> String {
+        serde_json::to_string(self).expect("scene metadata serializes")
+    }
 }
 
 #[derive(Serialize)]

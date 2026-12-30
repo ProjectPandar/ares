@@ -17,9 +17,8 @@ import {
   usedFilaments,
 } from "./colourPaintingProject";
 import { test } from "./failureDiagnostics";
+import { pixel, type Point } from "./pixels";
 import { shownTab } from "./shownTab";
-
-type Point = [number, number];
 
 const filament = (page: Page, slot: number) =>
   panel(page)
@@ -67,21 +66,6 @@ async function press(page: Page, [x, y]: Point, erase = false) {
   if (erase) await page.keyboard.down("Shift");
   await page.mouse.click(canvas.x + x, canvas.y + y);
   if (erase) await page.keyboard.up("Shift");
-}
-
-/** The drawn canvas's RGB at `point`. */
-async function pixel(page: Page, point: Point) {
-  await expect(viewport(page)).not.toHaveAttribute("data-drawing");
-  return viewport(page).evaluate(async (container, [x, y]) => {
-    const image = new Image();
-    image.src = container.querySelector("canvas")!.toDataURL("image/png");
-    await image.decode();
-    const canvas = new OffscreenCanvas(image.width, image.height);
-    const context = canvas.getContext("2d")!;
-    context.drawImage(image, 0, 0);
-    const scale = image.width / container.clientWidth;
-    return [...context.getImageData(Math.round(x * scale), Math.round(y * scale), 1, 1).data.slice(0, 3)].join(",");
-  }, point);
 }
 
 /** The fixture's triangles with base part triangles `painted` (model-file order) painted `code`. */

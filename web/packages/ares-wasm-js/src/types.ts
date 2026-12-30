@@ -32,10 +32,31 @@ export interface ModelFileInfo {
   mustNotCenter: boolean;
 }
 
+/** One member of an opened ZIP archive listing (`FileArchiveDialog`). */
+export interface ZipArchiveEntry {
+  index: number;
+  name: string;
+  size: number;
+}
+
 /** Answers to the model-file questions (`Plater.cpp:9908-9964`). */
 export interface ModelFileDecisions {
   unitScale?: ModelUnitScale | null;
   mergeMultipart?: boolean;
+}
+
+/** One `Object too large` question (`ModelTooLarge`, `Plater.cpp:10377-10403`). */
+export interface GeometryQuestion {
+  object: number;
+  instance: number;
+  ratio: number;
+  scaleMesh: boolean;
+}
+
+/** A prepared geometry add with its size questions; pass the same object to `addGeometryFiles`. */
+export interface PreparedGeometry {
+  preparedId: number;
+  questions: GeometryQuestion[];
 }
 
 /** STEP tessellation and compound-splitting options (`OrcaSlicer/src/libslic3r/Format/STEP.hpp:57-61`). */
@@ -201,6 +222,8 @@ export interface ScenePlate {
   /** Whether the plate is locked (`PartPlate::is_locked`); plater session scenes only. */
   locked?: boolean;
   instances: [number, number, number][];
+  /** Instances on the plate that are outside it (`instance_outside_set`); plater session scenes only. */
+  outside?: [number, number, number][];
 }
 
 /** A plater session's instance matrices and plates after an edit: its `Scene` without meshes. */

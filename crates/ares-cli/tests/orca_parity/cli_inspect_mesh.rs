@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use super::cli_no_check::{inventory, run};
 use crate::{artifacts, native_wall_clock::result_comparison_bytes, runner::OrcaRunner};
+use non_bambu::normalized_inspect_log;
 
 #[path = "cli_inspect_mesh_loaded.rs"]
 mod loaded;
@@ -237,17 +238,26 @@ fn compare_summary(
     let root = root(name);
     let input_path = root.join(filename);
     fs::write(&input_path, input).unwrap();
-    let args = [
-        "--inspect-mesh".into(),
-        "--logfile".into(),
-        "../run.log".into(),
-        input_path.into(),
-    ];
+    let args = ["--inspect-mesh".into(), input_path.into()];
     let native = run(runner.bin(), &root, "native", &args);
     let ares = run(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &args);
 
     assert_eq!(native.status.code(), Some(0), "{root:?}");
-    assert_eq!(inventory(&root.join("native/cwd")), ["out/", "result.json"]);
+    let native_inventory = inventory(&root.join("native/cwd"));
+    let ares_inventory = inventory(&root.join("ares/cwd"));
+    assert_eq!(ares_inventory, native_inventory, "{root:?}");
+    assert!(
+        native_inventory == ["out/", "result.json"]
+            || native_inventory == ["00000.log", "out/", "result.json"],
+        "{root:?}: {native_inventory:?}"
+    );
+    if native_inventory.contains(&"00000.log".to_owned()) {
+        assert_eq!(
+            normalized_inspect_log(&root, "native"),
+            normalized_inspect_log(&root, "ares"),
+            "00000.log differs: {root:?}"
+        );
+    }
     assert_summary(
         &native.stdout,
         filename,
@@ -259,11 +269,6 @@ fn compare_summary(
     assert_eq!(ares.status.code(), native.status.code(), "{root:?}");
     assert_eq!(ares.stdout, native.stdout, "inspect JSON differs: {root:?}");
     assert_eq!(ares.stderr, native.stderr, "stderr differs: {root:?}");
-    assert_eq!(
-        inventory(&root.join("ares/cwd")),
-        ["out/", "result.json"],
-        "{root:?}"
-    );
     assert_eq!(
         result_comparison_bytes(&fs::read(root.join("ares/cwd/result.json")).unwrap()),
         result_comparison_bytes(&fs::read(root.join("native/cwd/result.json")).unwrap()),
