@@ -122,6 +122,89 @@ impl Collection {
                 == serde_json::to_value(other.records.as_slice()).ok()
     }
 
+    pub(super) fn add_project_presets(
+        &mut self,
+        presets: &[crate::project::ProjectPreset],
+    ) -> Result<(), SliceError> {
+        use crate::project::ProjectPresetKind;
+        let records = Arc::make_mut(&mut self.records);
+        for preset in presets {
+            let matches = matches!(
+                (self.kind, preset.kind()),
+                (ProfileKind::Process, ProjectPresetKind::Print)
+                    | (ProfileKind::Filament, ProjectPresetKind::Filament)
+                    | (ProfileKind::Machine, ProjectPresetKind::Printer)
+            );
+            if !matches
+                || records
+                    .iter()
+                    .skip(1)
+                    .any(|entry| entry.name == preset.name())
+            {
+                continue;
+            }
+            let raw = crate::project::raw_settings::ProjectSettingsRaw::from_embedded_preset_json(
+                preset.bytes(),
+            )
+            .map_err(|_| SliceError::InvalidInput("invalid project embedded preset".to_owned()))?;
+            let inherits = raw
+                .get("inherits")
+                .and_then(|value| value.token())
+                .unwrap_or_default();
+            let parent = if inherits.is_empty() {
+                None
+            } else {
+                let Some(index) = records.iter().position(|entry| entry.name == inherits) else {
+                    continue;
+                };
+                Some(index)
+            };
+            if parent.is_none()
+                && !(self.kind == ProfileKind::Filament
+                    && raw.contains_key("filament_extruder_variant"))
+            {
+                continue;
+            }
+            let mut config = match parent {
+                Some(index) => records[index].config.clone(),
+                None => PresetConfig::defaults(self.kind)?,
+            };
+            for (key, value) in raw.entries() {
+                if config.0.contains_key(key) {
+                    config.0.insert(key.clone(), value.clone());
+                }
+            }
+            config.set_string("inherits", inherits);
+            config
+                .0
+                .normalize_wire_vector_shapes()
+                .map_err(SliceError::InvalidInput)?;
+            let version = raw
+                .get("version")
+                .and_then(|value| value.token())
+                .unwrap_or_else(|| "0.0.0.0".to_owned());
+            let filament_id = parent
+                .map(|index| records[index].filament_id.clone())
+                .unwrap_or_default();
+            let record = PresetRecord {
+                name: preset.name().to_owned(),
+                version,
+                default: false,
+                system: false,
+                external: false,
+                project_local: true,
+                visible: true,
+                dirty: false,
+                filament_id,
+                config,
+            };
+            let at = 1 + records[1..].partition_point(|entry| entry.name < record.name);
+            records.insert(at, record);
+        }
+        records[0].visible = !records[1..].iter().any(|record| record.visible);
+        Ok(())
+    }
+
     /// One user preset added, replaced or removed without rebuilding the vendor catalog.
     pub(super) fn apply_catalog_change(
         &mut self,

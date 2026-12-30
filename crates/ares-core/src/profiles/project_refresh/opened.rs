@@ -57,6 +57,7 @@ pub struct OpenedPreset {
     pub origin: OpenedOrigin,
     pub inherits: Option<String>,
     pub colour: Option<String>,
+    pub compatible: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -114,7 +115,7 @@ fn preset(
         .collect();
     OpenedPreset {
         name: state.edited.name.clone(),
-        dirty: state.dirty || state.selected.project_local,
+        dirty: state.dirty,
         dirty_options,
         values,
         origin: origin(&state.selected),
@@ -126,6 +127,7 @@ fn preset(
             .and_then(|value| value.token())
             .filter(|value| !value.is_empty()),
         colour,
+        compatible: true,
     }
 }
 
@@ -138,16 +140,17 @@ impl OpenedSelection {
             _ => Vec::new(),
         };
         let unknown_printer = self.selection.printer.selected.external;
-        let filaments = if unknown_printer {
-            Vec::new()
-        } else {
-            self.selection
-                .filaments
-                .iter()
-                .enumerate()
-                .map(|(slot, state)| preset(state, colours.get(slot).cloned()))
-                .collect()
-        };
+        let filaments = self
+            .selection
+            .filaments
+            .iter()
+            .enumerate()
+            .map(|(slot, state)| {
+                let mut preset = preset(state, colours.get(slot).cloned());
+                preset.compatible = !unknown_printer;
+                preset
+            })
+            .collect();
         OpenedPresets {
             printer: preset(&self.selection.printer, None),
             process: preset(&self.selection.process, None),

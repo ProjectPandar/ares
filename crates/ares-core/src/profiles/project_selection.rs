@@ -141,6 +141,14 @@ pub(super) fn refresh(
         &slot_presets,
     )?;
     drop(slot_presets);
+    let mut collections = [
+        catalog.collection(ProfileKind::Process)?.clone(),
+        catalog.collection(ProfileKind::Filament)?.clone(),
+        catalog.collection(ProfileKind::Machine)?.clone(),
+    ];
+    for collection in &mut collections {
+        collection.add_project_presets(project.documents().project_presets())?;
+    }
     let mut retained_thumbnails = false;
     let mut load = |kind, slot: usize| {
         for (key, values, index) in [
@@ -166,7 +174,7 @@ pub(super) fn refresh(
             combined.remove("compatible_printers");
             combined.remove("compatible_prints");
         }
-        let mut collection = catalog.collection(kind)?.clone();
+        let mut collection = collections[kind as usize].clone();
         let mut protected = dirty_keys(&differences, slot)?;
         protected.extend(
             [
@@ -229,7 +237,7 @@ pub(super) fn refresh(
     } else {
         drop(load);
         external::load_external_filaments(external::ExternalFilamentArgs {
-            catalog,
+            filament_collection: &collections[ProfileKind::Filament as usize],
             source: &combined,
             filament_ids: &filament_ids,
             inherited: inherited.group(),

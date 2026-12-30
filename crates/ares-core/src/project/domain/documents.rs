@@ -16,6 +16,17 @@ pub(crate) struct ProjectPreset {
     pub(crate) name: String,
     pub(crate) bytes: Vec<u8>,
 }
+impl ProjectPreset {
+    pub(crate) fn kind(&self) -> ProjectPresetKind {
+        self.kind
+    }
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+    pub(crate) fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlateMetadata {
@@ -163,6 +174,10 @@ pub(crate) enum ConfigComposer {
 }
 
 impl ProjectDocuments {
+    pub(crate) fn project_presets(&self) -> &[ProjectPreset] {
+        &self.project_presets
+    }
+
     pub(crate) fn clone_shallow(&self) -> Self {
         Self {
             model_settings: self.model_settings.clone(),

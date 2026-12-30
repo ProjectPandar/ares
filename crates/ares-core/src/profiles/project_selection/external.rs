@@ -8,7 +8,7 @@ use crate::{
 };
 
 pub(super) struct ExternalFilamentArgs<'a> {
-    pub(super) catalog: &'a LoadedCatalog,
+    pub(super) filament_collection: &'a collection::Collection,
     pub(super) source: &'a ProjectSettingsRaw,
     pub(super) filament_ids: &'a [String],
     pub(super) inherited: &'a [String],
@@ -72,7 +72,7 @@ fn filament_value(
 
 pub(super) fn load_external_filaments(
     ExternalFilamentArgs {
-        catalog,
+        filament_collection,
         source,
         filament_ids,
         inherited,
@@ -198,7 +198,7 @@ pub(super) fn load_external_filaments(
         configs.push(config);
     }
 
-    let mut collection = catalog.collection(ProfileKind::Filament)?.clone();
+    let mut collection = filament_collection.clone();
     let mut states = Vec::with_capacity(filament_count);
     for filament in (0..filament_count).rev() {
         let mut protected = dirty_keys(differences, filament + 1)?;
