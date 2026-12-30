@@ -7,7 +7,6 @@
 use ares_core::{ConfigOverrides, PlaterSession, ProfileSliceRequest};
 
 use super::load;
-use crate::runner::repo_root;
 
 const SINGLE: &str = "tests/parity/orca_cli_ender3.3mf";
 const MACHINE: &str = r#"{"type":"machine","name":"large-machine","from":"system","instantiation":"true","printer_model":"SyntheticCube","printer_variant":"0.4","nozzle_diameter":[0.4],"printable_area":["0x0","256x0","256x256","0x256"],"printable_height":256}"#;
@@ -44,18 +43,18 @@ fn undo_after_a_printer_change_keeps_the_current_bed_shape() {
     assert!(apply(&mut session, &catalog, "large-machine"));
     let offset = session.instance_transform(0, 0).unwrap().to_column_major();
     session
-        .translate_instance(0, 0, [240.0 - offset[12], 240.0 - offset[13], 0.0])
+        .translate_instance(0, 0, [176.0 - offset[12], 176.0 - offset[13], 0.0])
         .unwrap();
     let large = session.plates();
     assert_eq!(large[0].size, (256, 256, 256));
-    assert_eq!(large[0].shape, ([0.0, 256.0], [0.0, 256.0]));
+    assert_eq!(large[0].shape, ([0.0, 0.0], [256.0, 256.0]));
     assert!(large[0].outside.is_empty());
 
     let before_printer = session.snapshot();
     assert!(apply(&mut session, &catalog, "small-machine"));
     let small = session.plates();
     assert_eq!(small[0].size, (180, 180, 180));
-    assert_eq!(small[0].shape, ([0.0, 180.0], [0.0, 180.0]));
+    assert_eq!(small[0].shape, ([0.0, 0.0], [180.0, 180.0]));
     assert_eq!(small[0].outside, vec![(0, 0)]);
     let after_printer = session.snapshot();
 
@@ -63,14 +62,13 @@ fn undo_after_a_printer_change_keeps_the_current_bed_shape() {
     let undone = session.plates();
     assert_eq!(undone[0].size, (256, 256, 256));
     assert_eq!(undone[0].origin, large[0].origin);
-    assert_eq!(undone[0].shape, ([0.0, 180.0], [0.0, 180.0]));
+    assert_eq!(undone[0].shape, ([0.0, 0.0], [180.0, 180.0]));
     assert_eq!(undone[0].outside, vec![(0, 0)]);
 
     session.load_snapshot(&after_printer);
     let redone = session.plates();
     assert_eq!(redone[0].size, (180, 180, 180));
     assert_eq!(redone[0].origin, small[0].origin);
-    assert_eq!(redone[0].shape, ([0.0, 180.0], [0.0, 180.0]));
+    assert_eq!(redone[0].shape, ([0.0, 0.0], [180.0, 180.0]));
     assert_eq!(redone[0].outside, vec![(0, 0)]);
-    let _ = repo_root();
 }

@@ -28,6 +28,7 @@ const FILAMENTS = [
   "Bambu PLA Basic @BBL X1C",
   "Bambu PLA Basic @BBL A1M",
   "Bambu PLA Matte @BBL P1S 0.4 nozzle",
+  "Generic PLA @System",
 ];
 
 async function seed(page: Page) {
@@ -44,6 +45,7 @@ async function seed(page: Page) {
         "Bambu Lab P1S 0.4 nozzle": { filaments: [FILAMENTS[0]], process: "0.20mm Standard @BBL X1C" },
         "Bambu Lab X1 Carbon 0.4 nozzle": { filaments: [FILAMENTS[1]], process: "0.20mm Standard @BBL X1C" },
         "Bambu Lab A1 mini 0.4 nozzle": { filaments: [FILAMENTS[2]], process: "0.20mm Standard @BBL A1M" },
+        "MyKlipper 0.4 nozzle": { filaments: [FILAMENTS[4]], process: "0.20mm Standard @MyKlipper" },
       },
     },
   );
@@ -58,12 +60,33 @@ async function seed(page: Page) {
 
 const objectsOf = async (page: Page) => (await uiProbe(page)).objects;
 
+const bedPolygon = async (page: Page) =>
+  JSON.parse((await page.locator("[data-bed]").first().getAttribute("data-bed"))!).polygon as number[][];
+
+const SQUARE = (size: number) => [
+  [0, 0],
+  [size, 0],
+  [size, size],
+  [0, size],
+];
+
+const roundMatrix = (matrix: readonly number[]) => matrix.map((value) => Math.round(value * 1e4) / 1e4);
+
 const shapeOf = (objects: Awaited<ReturnType<typeof objectsOf>>) =>
   objects.map((object) => ({
     name: object.name,
-    instances: object.instances.map(({ matrix, printable, auto_drop }) => ({ matrix, printable, auto_drop })),
+    instances: object.instances.map(({ matrix, printable, auto_drop }) => ({
+      matrix: roundMatrix(matrix),
+      printable,
+      auto_drop,
+    })),
     painted: object.painted,
-    volumes: object.volumes.map(({ name, type, matrix, digest }) => ({ name, type, matrix, digest })),
+    volumes: object.volumes.map(({ name, type, matrix, digest }) => ({
+      name,
+      type,
+      matrix: roundMatrix(matrix),
+      digest,
+    })),
   }));
 
 async function field(page: Page, name: string, value: string) {
@@ -113,6 +136,7 @@ test("moved, rotated, scaled and pasted objects keep their state and undo across
   await seed(page);
   await page.getByTestId("import-input").setInputFiles(CUBE);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect.poll(() => bedPolygon(page)).toEqual(SQUARE(256));
   await page.getByTestId("object-list").getByRole("treeitem").nth(1).click();
   await field(page, "Position X", "60");
   await field(page, "Rotate (absolute) Z", "30");
@@ -134,20 +158,14 @@ test("moved, rotated, scaled and pasted objects keep their state and undo across
   await expectKept(page, edited);
   await pickPrinter(page, "Bambu Lab A1 mini");
   await expectKept(page, edited);
+  await expect.poll(() => bedPolygon(page)).toEqual(SQUARE(180));
 
   const saved = testInfo.outputPath("edited.3mf");
   await downloadProjectFile(page, saved);
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(async () => (await objectsOf(page)).length).toBe(1);
   expect(await objectsOf(page)).toEqual(single);
-  await expect
-    .poll(async () => JSON.parse((await page.locator("[data-bed]").getAttribute("data-bed"))!).polygon)
-    .toEqual([
-      [0, 0],
-      [180, 0],
-      [180, 180],
-      [0, 180],
-    ]);
+  await expect.poll(() => bedPolygon(page)).toEqual(SQUARE(180));
 
   await page.goto("/?probes=1");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
@@ -163,6 +181,7 @@ test("a cut and an opened painted object keep their parts and paint across prese
   await seed(page);
   await page.getByTestId("import-input").setInputFiles(CUBE);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect.poll(() => bedPolygon(page)).toEqual(SQUARE(256));
   await page.getByTestId("object-list").getByRole("treeitem").nth(1).click();
   await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Cut", exact: true }).click();
   const panel = page.locator(".cut-panel");
@@ -175,6 +194,7 @@ test("a cut and an opened painted object keep their parts and paint across prese
   await expectKept(page, cut);
 
   await openPainted(page);
+  await pickPrinter(page, "Bambu Lab P1S");
   await page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "two-region-prism" }).first().click();
   const painted = await objectsOf(page);
   expect(painted.some((object) => Object.values(object.painted).some(Boolean))).toBe(true);
@@ -212,6 +232,7 @@ test("a printer draft bed change moves an object to Outside and reverting brings
   await seed(page);
   await page.getByTestId("import-input").setInputFiles(CUBE);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect.poll(() => bedPolygon(page)).toEqual(SQUARE(256));
   await page.getByTestId("object-list").getByRole("treeitem").nth(1).click();
   await field(page, "Position X", "180");
   await field(page, "Position Y", "160");
@@ -279,4 +300,38 @@ test("choosing a printer on an opened project keeps its filament slots, colours,
   expect(matrix[1]).toBeGreaterThan(0);
   expect(matrix[2]).toBeGreaterThan(0);
   expect(extruders(after)).toEqual(keptExtruders);
+});
+
+test("an STL session draws the bed of the selected printer", async ({ page }) => {
+  test.setTimeout(180_000);
+  await seed(page);
+  await page.getByTestId("import-input").setInputFiles(CUBE);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect.poll(() => bedPolygon(page)).toEqual(SQUARE(256));
+  await pickPrinter(page, "Bambu Lab A1 mini");
+  await expect.poll(() => bedPolygon(page)).toEqual(SQUARE(180));
+  const printer = page.getByRole("button", { name: "Printer preset", exact: true });
+  await printer.click();
+  await page
+    .getByRole("listbox", { name: "Printer preset", exact: true })
+    .getByRole("group", { name: "System presets" })
+    .getByRole("option", { name: "Generic Klipper Printer", exact: true })
+    .click();
+  await expect(printer).toHaveAttribute("title", /MyKlipper 0\.4 nozzle/, { timeout: 60_000 });
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await expect.poll(() => bedPolygon(page)).toEqual(SQUARE(250));
+});
+
+test("changing the printer reloads the arrange settings and turns on align to Y", async ({ page }) => {
+  test.setTimeout(180_000);
+  await seed(page);
+  await page.getByTestId("import-input").setInputFiles(CUBE);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const popup = page.getByRole("dialog", { name: "Arrange settings" });
+  await page.getByRole("button", { name: "Arrange", exact: true }).click();
+  await expect(popup.getByRole("checkbox", { name: "Align to Y axis" })).not.toBeChecked();
+  await popup.getByRole("button", { name: "Close", exact: true }).click();
+  await pickPrinter(page, "Bambu Lab A1 mini");
+  await page.getByRole("button", { name: "Arrange", exact: true }).click();
+  await expect(popup.getByRole("checkbox", { name: "Align to Y axis" })).toBeChecked({ timeout: 60_000 });
 });
