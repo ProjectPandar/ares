@@ -218,7 +218,17 @@ pub(in crate::profiles) fn config_compatible_with_printer(
     candidate: &crate::profiles::project_selection::PresetConfig,
     printer_name: &str,
     printer_config: &crate::profiles::project_selection::PresetConfig,
+    printer_system: bool,
+    printer_inherits: Option<&str>,
+    candidate_vendor: Option<&str>,
+    printer_vendor: Option<&str>,
 ) -> bool {
+    if let (Some(candidate_vendor), Some(printer_vendor)) = (candidate_vendor, printer_vendor)
+        && candidate_vendor != printer_vendor
+        && candidate_vendor != ORCA_FILAMENT_LIBRARY
+    {
+        return false;
+    }
     let list = match candidate.0.get("compatible_printers") {
         Some(RawConfigValue::List(items)) => items
             .iter()
@@ -235,8 +245,8 @@ pub(in crate::profiles) fn config_compatible_with_printer(
     let raw = raw_expression_config(&printer_config.0);
     let rule = PrinterRule {
         name: printer_name,
-        is_system: true,
-        inherits: None,
+        is_system: printer_system,
+        inherits: printer_inherits,
         config: &raw,
     };
     let list = (!list.is_empty()).then_some(list.as_slice());

@@ -148,10 +148,23 @@ impl OpenedSelection {
             .enumerate()
             .map(|(slot, state)| {
                 let mut preset = preset(state, colours.get(slot).cloned());
+                let printer_inherits = self
+                    .selection
+                    .printer
+                    .selected
+                    .config
+                    .0
+                    .get("inherits")
+                    .and_then(|value| value.token())
+                    .filter(|value| !value.is_empty());
                 preset.compatible = crate::profiles::compatible::config_compatible_with_printer(
                     &state.edited.config,
                     &self.selection.printer.selected.name,
                     &self.selection.printer.edited.config,
+                    self.selection.printer.selected.system,
+                    printer_inherits.as_deref(),
+                    None,
+                    None,
                 );
                 preset
             })

@@ -17,7 +17,7 @@ use crate::{
 pub struct PresetConfig(pub(in crate::profiles) ProjectSettingsRaw);
 
 impl PresetConfig {
-    pub(super) fn defaults(kind: ProfileKind) -> Result<Self, SliceError> {
+    pub(in crate::profiles) fn defaults(kind: ProfileKind) -> Result<Self, SliceError> {
         let mut raw = ProjectSettingsRaw::default();
         raw.extend(super::super::project_refresh::default_preset_fields(kind)?);
         let mut config = Self(raw);
