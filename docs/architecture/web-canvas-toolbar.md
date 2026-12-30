@@ -49,5 +49,5 @@ Prime tower: the Prepare view draws no prime tower today, so the plane box does 
 | Axes | Bed world axes | `setViewEffects` | `showAxes`, on, stored | existing slice 2 |
 | Gridlines | Bed grid | `setViewEffects` | `showPlateGridlines`, on, stored | existing slice 2 |
 | Focus mode | Focus-mode zoom state | `CanvasToolbar.tsx` | `focus_mode`, off, stored | existing slice 2 |
-| Labels | Object name labels over instances, current plate, hidden while a gizmo runs | `Viewport.setObjectLabels` | `show_labels`, off, stored (`GLCanvas3D.cpp:1762,10302`); `Ctrl+E` (`MainFrame.cpp:3550`) | `~/ares-evidence/w36/todo668/w25-b-labels/screenshots/plate.png` |
+| Labels | Object name labels over instances, current plate, hidden while a gizmo runs; the `Sequence#: N` line for print-by-object / as-object-list is deferred until the page has `ModelInstance::arrange_order` after a slice (`GLCanvas3D.cpp:10286-10302, 939-951`) | `Viewport.setObjectLabels` | `show_labels`, off, stored (`GLCanvas3D.cpp:1762,10302`); `Ctrl+E` only in Prepare (`MainFrame.cpp:958-960,3550`) | `~/ares-evidence/w36/todo668/w25-b-labels/screenshots/plate.png` |
 | Center of mass | Center-of-mass markers | `CenterOfMassOverlay` | `show_center_of_mass`, off, stored | existing |
