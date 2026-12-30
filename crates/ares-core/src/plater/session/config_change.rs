@@ -67,7 +67,7 @@ impl PlaterSession {
         let shape = crate::project::plate_bounds::shape(self.project.settings());
         let (_, size_changed) =
             self.plates
-                .apply_bed_change(size, height, shape, &mut self.project, &config)?;
+                .apply_bed_change((size, height), shape, &mut self.project, &config)?;
         if size_changed {
             let mut positions = self.tower_positions();
             if positions.0.is_empty() {
