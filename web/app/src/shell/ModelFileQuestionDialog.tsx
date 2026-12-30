@@ -11,13 +11,18 @@ export function ModelFileQuestionDialog() {
 
 function Dialog({ prompt }: { prompt: NonNullable<ReturnType<typeof useApp.getState>["modelFileQuestion"]> }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
   const settled = useRef(false);
   const [autoDrop, setAutoDrop] = useState(true);
-  useEffect(() => dialog.current!.showModal(), []);
+  useEffect(() => {
+    previousFocus.current = document.activeElement as HTMLElement | null;
+    dialog.current!.showModal();
+  }, []);
   const finish = (result: { yes: boolean; autoDrop: boolean } | null) => {
     if (settled.current) return;
     settled.current = true;
     dialog.current?.close();
+    previousFocus.current?.focus();
     prompt.resolve(result);
   };
   return (
