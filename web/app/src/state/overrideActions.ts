@@ -23,6 +23,7 @@ export function setOverride(key: string, value: OptionValue | undefined, origina
 export function resetOverrides() {
   useApp.setState(({ presetSelection, slice }) => ({
     ...(presetSelection?.process ? { processDraft: {} } : { overrides: {} }),
+    ...(presetSelection?.printer ? { printerDraft: {} } : {}),
     ...(presetSelection?.filaments.length ? { filamentDrafts: {} } : {}),
     ...invalidatedSlices(slice),
   }));

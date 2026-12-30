@@ -185,6 +185,8 @@ export interface AppState {
   /** Process option edits on top of the project config. */
   overrides: ConfigOverrides;
   processDraft: ConfigOverrides;
+  /** Printer option edits on top of the selected printer preset. */
+  printerDraft: ConfigOverrides;
   /** Filament option edits keyed by the edited preset name. */
   filamentDrafts: Record<string, ConfigOverrides>;
   /** Notice for skipped stored preset documents. */
@@ -287,6 +289,7 @@ export const useApp = create<AppState>(() => ({
   cloneDialog: null,
   overrides: {},
   processDraft: {},
+  printerDraft: {},
   filamentDrafts: {},
   presetLoadNotice: null,
   processBaseValues: null,
