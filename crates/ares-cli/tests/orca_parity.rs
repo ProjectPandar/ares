@@ -6,6 +6,8 @@
 //! wrapper `scripts/orca-parity.sh`) names a working OrcaSlicer CLI.
 #[path = "orca_parity/chamber_used_extruder.rs"]
 mod chamber_used_extruder;
+#[path = "orca_parity/emboss_svg.rs"]
+mod emboss_svg;
 #[path = "orca_parity/emboss_text.rs"]
 mod emboss_text;
 #[path = "orca_parity/endpoint_contact.rs"]
