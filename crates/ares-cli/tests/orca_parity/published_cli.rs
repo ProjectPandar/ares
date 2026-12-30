@@ -17,7 +17,12 @@ fn fixture() -> PathBuf {
 
 fn run(binary: &Path, cwd: &Path, temp: &Path, args: &[&str], appdir: Option<&Path>) -> Output {
     let mut command = Command::new(binary);
-    command.current_dir(cwd).env("TMPDIR", temp).args(args);
+    command
+        .current_dir(cwd)
+        .env("TMPDIR", temp)
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .args(args);
     if let Some(appdir) = appdir {
         command
             .env("ORCA_250_JOB_APPDIR", appdir)
