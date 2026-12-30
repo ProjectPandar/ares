@@ -101,6 +101,54 @@ test("fade timer removes a notice, and update or close clears the old timer", ()
   expect(center.getSnapshot()).toEqual([]);
 });
 
+test("a faded notice dismisses its source and does not return when another notice is added", () => {
+  const timers = fakeTimers();
+  const center = new NotificationCenter(timers);
+  let source = [{ key: "first", text: "first tower" }];
+  const sync = () =>
+    center.syncSource(
+      "tower-notices",
+      source.map((item) =>
+        input({
+          type: "wipe-tower-notice",
+          key: item.key,
+          level: "regular",
+          text: item.text,
+          durationMs: 500,
+          onClose: () => {
+            source = source.filter((candidate) => candidate.key !== item.key);
+          },
+        }),
+      ),
+    );
+
+  sync();
+  expect(center.getSnapshot().map((notice) => notice.text)).toEqual(["first tower"]);
+  expect(timers.timers.size).toBe(1);
+  timers.run([...timers.timers.keys()][0]);
+  expect(source).toEqual([]);
+  expect(center.getSnapshot()).toEqual([]);
+
+  source.push({ key: "second", text: "second tower" });
+  sync();
+  expect(center.getSnapshot().map((notice) => notice.text)).toEqual(["second tower"]);
+});
+
+test("pointer hover clears a notice timer and leaving starts the full time again", () => {
+  const timers = fakeTimers();
+  const center = new NotificationCenter(timers);
+  const id = center.publish(input({ type: "hover", level: "regular", text: "pauses", durationMs: 500 }));
+  expect(timers.timers.size).toBe(1);
+  center.pauseFade(id);
+  expect(timers.timers.size).toBe(0);
+  expect(center.getSnapshot()).toHaveLength(1);
+  center.resumeFade(id);
+  expect(timers.timers.size).toBe(1);
+  expect([...timers.timers.values()][0].delayMs).toBe(500);
+  timers.run([...timers.timers.keys()][0]);
+  expect(center.getSnapshot()).toEqual([]);
+});
+
 test("dismiss calls onClose, while programmatic close, closeType and clear only remove", () => {
   const timers = fakeTimers();
   const center = new NotificationCenter(timers);
