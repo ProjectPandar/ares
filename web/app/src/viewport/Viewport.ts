@@ -37,6 +37,7 @@ import {
   updateInstances,
 } from "./models";
 import { OutlinePass } from "./outlinePass";
+import { ObjectLabels } from "./objectLabels";
 import type { FilamentSelection } from "../state/filamentAssignment";
 import type { PreferencesConfig } from "../state/preferences";
 import { useApp } from "../state/store";
@@ -100,12 +101,14 @@ export class Viewport {
   readonly #viewportSize = new THREE.Vector2();
   readonly #outline = new OutlinePass();
   readonly #selectionBox: SelectionBox;
+  readonly #objectLabels: ObjectLabels;
   #outlineEnabled = false;
   #overhang = false;
   #overhangNormalZ = -Math.cos((31 * Math.PI) / 180);
   #paintSlopeAngle: number | null = null;
   #wireframeEnabled = false;
   #xrayEnabled = false;
+  #labelsEnabled = false;
   readonly #selection = new SelectionState(this.#models);
   #selectionTargets: readonly FilamentSelection[] = [];
   #selectionTransform: SelectionTransformState | null = null;
@@ -182,6 +185,7 @@ export class Viewport {
       this.render(),
     );
     this.#selectionBox = new SelectionBox(this.#scene);
+    this.#objectLabels = new ObjectLabels(container);
     this.#selectionRectangle = new SelectionRectangleTool(
       container,
       this.#renderer.domElement,
@@ -781,6 +785,12 @@ export class Viewport {
     this.render();
   }
 
+  /** View menu Labels row (`GLCanvas3D.cpp:1762,10302`). */
+  setObjectLabels(enabled: boolean) {
+    this.#labelsEnabled = enabled;
+    this.render();
+  }
+
   /** View menu X-Ray row (`GLCanvas3D.cpp:9962-10005`, `xray.fs`): translucent surfaces, no depth writes. */
   setXray(enabled: boolean) {
     if (this.#xrayEnabled === enabled) return;
@@ -960,6 +970,14 @@ export class Viewport {
       mode: currentSelectionMode(),
       visible: this.#gizmos.mode === null,
     });
+    this.#objectLabels.update({
+      models: this.#models,
+      scene: boxScene,
+      camera: this.#camera,
+      keys: boxKeys,
+      currentPlate: this.#currentPlate,
+      enabled: this.#labelsEnabled && this.#gizmos.mode === null,
+    });
     const lookingDown = new THREE.Vector3(0, 0, -1).applyQuaternion(this.#camera.quaternion).z < 0;
     if (lookingDown !== this.#bedView?.lookingDown || this.#plateMaterials.colors !== this.#bedView?.colors) {
       setBedView(this.#bed, this.#plateMaterials, lookingDown);
@@ -1056,6 +1074,7 @@ export class Viewport {
     this.#selectionRectangle.dispose();
     this.#outline.dispose();
     this.#selectionBox.dispose();
+    this.#objectLabels.dispose();
     disposeGeometries(this.#viewWireframe);
   }
   #fitCanvas() {

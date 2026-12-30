@@ -34,6 +34,8 @@ export const IMPLEMENTED_SHORTCUTS = [
   "ViewRear",
   "ViewLeft",
   "ViewRight",
+  "ShowLabels",
+  "ShowWireframe",
   "GizmoMove",
   "GizmoRotate",
   "GizmoScale",

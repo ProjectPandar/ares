@@ -82,6 +82,8 @@ export interface StoredConfig {
   showOutline?: boolean;
   /** `show_overhang` (`AppConfig.cpp:424-425`), default false. */
   showOverhang?: boolean;
+  /** `show_labels` (`AppConfig.cpp:419-420`), default false. */
+  showLabels?: boolean;
   show3dNavigator?: boolean;
   showCanvasZoomButton?: boolean;
   showPlateGridlines?: boolean;
@@ -192,6 +194,7 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
       value.showCanvasZoomButton,
       value.showOutline,
       value.showOverhang,
+      value.showLabels,
       value.showPlateGridlines,
       value.focusMode,
     ].every((v) => v === undefined || typeof v === "boolean") &&

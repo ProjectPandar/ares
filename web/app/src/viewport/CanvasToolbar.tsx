@@ -98,6 +98,7 @@ export function CanvasToolbar({
     { key: "axes", label: "Axes", enabled: notAssembly, checked: view.axes },
     { key: "gridlines", label: "Gridlines", enabled: notAssembly, checked: view.gridlines },
     { key: "focusMode", label: "Focus mode", enabled: prepare, checked: view.focusMode },
+    { key: "labels", label: "Labels", enabled: prepare, checked: view.labels },
     { key: "centerOfMass", label: "Center of mass", enabled: notAssembly, checked: showCenterOfMass },
   ];
   return (

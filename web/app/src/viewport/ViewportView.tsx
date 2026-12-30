@@ -460,6 +460,9 @@ export function ViewportView({
     if (editable) viewport?.setXray(viewMenu.xray && layerHeightOverlay === undefined && !paintingGizmo);
   }, [viewport, viewMenu.xray, editable, layerHeightOverlay, paintingGizmo]);
   useEffect(() => {
+    if (editable) viewport?.setObjectLabels(viewMenu.labels && shown);
+  }, [viewport, viewMenu.labels, editable, shown]);
+  useEffect(() => {
     viewport?.setViewEffects({
       axes: viewMenu.axes,
       gridlines: viewMenu.gridlines,
