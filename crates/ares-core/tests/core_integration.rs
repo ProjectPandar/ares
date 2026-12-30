@@ -87,6 +87,8 @@ mod multi_plate_instances_keep_global_coordinates;
 mod multipart_stl_import;
 #[path = "nonfinite_latch_is_per_emission.rs"]
 mod nonfinite_latch_is_per_emission;
+#[path = "opened_project_presets.rs"]
+mod opened_project_presets;
 #[path = "parallel_slicing.rs"]
 mod parallel_slicing;
 #[path = "placement_scene.rs"]
@@ -125,6 +127,8 @@ mod plater_plate_custom_gcodes;
 mod plater_plate_filament_edits;
 #[path = "plater_plate_sync_and_lock_save.rs"]
 mod plater_plate_sync_and_lock_save;
+#[path = "plater_selected_filament_slots.rs"]
+mod plater_selected_filament_slots;
 #[path = "plater_selected_preset_slot_edits.rs"]
 mod plater_selected_preset_slot_edits;
 #[path = "plater_selection_flush_recalculation.rs"]
@@ -211,6 +215,8 @@ mod profile_json_bom;
 mod profile_public_api;
 #[path = "profile_settings.rs"]
 mod profile_settings;
+#[path = "project_preset_save.rs"]
+mod project_preset_save;
 #[path = "prusa_3mf_import.rs"]
 mod prusa_3mf_import;
 #[path = "qhull_qt_facet_repair.rs"]
@@ -263,3 +269,5 @@ mod nlohmann_json_stream;
 mod live_validation;
 #[path = "placement_validation.rs"]
 mod placement_validation;
+#[path = "zip_archive_reader.rs"]
+mod zip_archive_reader;

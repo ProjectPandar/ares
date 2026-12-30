@@ -165,7 +165,8 @@ async function mainFlow(page: Page, input: Input, directory: string) {
   await expect(wizard).toHaveCount(0, { timeout: 60_000 });
   await choose(page, input, "Printer preset", "System presets", PRESETS.printer);
   await choose(page, input, "Process preset", "System presets", PRESETS.process);
-  // An STL has no filament slots until a system printer is chosen.
+  // An STL has no filament slots until a system printer is chosen. The phone drawer is scrolled to Process by now.
+  if (drawer) await button("Filament 1 preset").scrollIntoViewIfNeeded();
   if (touch) await expectFits(page, [button("Filament 1 preset")]);
   await choose(page, input, "Filament 1 preset", "System presets", PRESETS.filament);
   await expect(page.getByTestId("preset-slice-blocker")).toHaveCount(0);

@@ -122,7 +122,10 @@ pub(crate) fn write(
                     }
                     if let Some(settings) = settings {
                         retain_part_settings(&mut part, volume, settings, !generic);
-                    } else if generic {
+                    } else if !generic {
+                        part.apply_loaded_source(&volume.source_provenance);
+                        part.strip_source_directory();
+                    } else {
                         part.strip_source_directory();
                     }
                     part.metadata

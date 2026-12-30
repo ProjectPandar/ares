@@ -1,8 +1,9 @@
-import type { ModelFileDecisions, ModelFileInfo, PlaterSession, ProfileSliceOptions, Scene } from "@ares-slicer/wasm";
+import type { ModelFileDecisions, PlaterSession, ProfileSliceOptions, Scene } from "@ares-slicer/wasm";
 import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { beginSessionImport, handOffPreviousSession, invalidValuesWarning } from "./importSession";
-import { askModelFilePrompt } from "./modelPrompt";
+import { askFileDecisions } from "./modelFileQuestions";
 import { presetCatalog } from "./presetCatalog";
+import { withoutProject } from "./presetPersistence";
 import { filamentPicksCommitted, installVendors, sessionRestored, updateCompatible } from "./presets";
 import { overrideTokens } from "./presetSlice";
 import { seedNozzleCount } from "./nozzleCount";
@@ -10,24 +11,6 @@ import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
 import { rememberOpenedModelSession } from "./stlSession";
 import { type ModelFile, type PresetSelection, useApp } from "./store";
-
-const UNIT_QUESTION =
-  "The object from file %NAME% is too small, and may be in meters or inches.\nDo you want to scale to millimeters?";
-const MULTIPART_QUESTION =
-  "This file contains several objects positioned at multiple heights.\nInstead of considering them as multiple objects, should the file be loaded as a single object with multiple parts?\n";
-
-async function askQuestions(file: File, info: ModelFileInfo, decisions: ModelFileDecisions) {
-  if (info.zeroVolumeRemoved > 0)
-    await askModelFilePrompt("zeroVolume", "Objects with zero volume removed", "The volume of the object is zero");
-  if (!info.useInches && info.unitHint) {
-    const yes = await askModelFilePrompt("unit", "Object too small", UNIT_QUESTION.replace("%NAME%", file.name));
-    if (yes) decisions.unitScale = info.unitHint;
-  }
-  if (info.multipart) {
-    const yes = await askModelFilePrompt("multipart", "Multi-part object detected", MULTIPART_QUESTION);
-    if (yes) decisions.mergeMultipart = true;
-  }
-}
 
 async function modelProfileRequest(selection: PresetSelection) {
   const options: ProfileSliceOptions = {
@@ -59,17 +42,16 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
     handleId = read.handleId;
     if (!isCurrent()) return;
     const { info } = read;
-    const decisions: ModelFileDecisions = savedDecisions ? { ...savedDecisions } : {};
-    if (!savedDecisions) {
-      await askQuestions(file, info, decisions);
-      if (!isCurrent()) return;
-    }
+    const decisions: ModelFileDecisions = savedDecisions
+      ? { ...savedDecisions }
+      : await askFileDecisions(file.name, info);
+    if (!isCurrent()) return;
     const state = useApp.getState();
     const replacesProject = Boolean(state.scene?.settings);
     // Plater.cpp:9451-9622 loads project presets only for a project; a model file keeps the selection,
     // while a replaced project's palette and flush data go with that project.
     const selection = state.presetSelection;
-    const nextSelection = selection && replacesProject ? { ...selection, filamentProject: undefined } : selection;
+    const nextSelection = selection && replacesProject ? withoutProject(selection) : selection;
     const complete = Boolean(
       nextSelection &&
       nextSelection.process &&
@@ -114,6 +96,7 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
       presetSelection: nextSelection,
       file: modelFile,
       scene,
+      sessionSettings: finished.settings ?? null,
       plater,
       currentPlate: 0,
       arrange,
@@ -134,16 +117,7 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
       wipeTowerNotices: [],
     });
     if (plater && nextSelection) {
-      rememberOpenedModelSession(
-        modelFile,
-        nextSelection,
-        {
-          vendors: useApp.getState().vendors,
-          presetImports: useApp.getState().presetImports,
-        },
-        plater,
-        finished,
-      );
+      rememberOpenedModelSession();
     }
     candidate = null;
     await handOffPreviousSession(plater, previous, Boolean(nextSelection));

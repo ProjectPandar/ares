@@ -12,11 +12,12 @@ import { DEFAULT_RULE_STATE } from "@ares-slicer/wasm";
 import { showFieldError } from "../state/actions";
 import { useApp } from "../state/store";
 import {
-  applyRuleChanges,
   loadRuleFacts,
+  ruleCorrections,
   saveAppConfig,
   writeProcessChanges,
   type RuleChangeWriter,
+  type RuleEdit,
   type RuleKind,
 } from "./configRuleFacts";
 import { evaluateRulesInWorker } from "./configRulesWorkerClient";
@@ -46,18 +47,13 @@ interface Token {
   cancelled: boolean;
 }
 
-interface EditArgs {
-  key: string;
-  value: OptionValue | undefined;
-  original: unknown;
-}
-
 interface EvaluateArgs {
   call: ConfigRulesRequest["call"];
   config: OptionMap;
   optKey?: string;
   baseValues: OptionMap;
-  edit?: EditArgs;
+  /** An edit `writer` gets together with the corrections. */
+  edit?: RuleEdit;
   writer?: RuleChangeWriter;
   source: string;
 }
@@ -144,7 +140,7 @@ export class RuleRunner {
     return draft as Record<string, OptionValue>;
   }
 
-  #recordDraft(changes: { key: string; value: OptionValue | undefined; original: unknown }[]) {
+  #recordDraft(changes: RuleEdit[]) {
     const preserve = modelRule(this.#latest.kind);
     for (const { key, value, original } of changes) {
       if (value === undefined || (!preserve && JSON.stringify(value) === JSON.stringify(original)))
@@ -153,7 +149,10 @@ export class RuleRunner {
     }
   }
 
+  /** The core's result with its changes written, or null when the page moved on before that. */
   async #evaluate(token: Token, args: EvaluateArgs): Promise<ConfigRulesResult | null> {
+    const movedOn = () => token.cancelled || this.#latest.sourceKey !== args.source;
+    const draft = this.#currentDraft(args.writer);
     const current = useApp.getState();
     const latest = this.#latest;
     const facts = await loadRuleFacts(
@@ -167,7 +166,7 @@ export class RuleRunner {
       current.printerPanel,
       current.plater,
     );
-    if (token.cancelled || this.#latest.sourceKey !== args.source) return null;
+    if (movedOn()) return null;
     const answers: RuleDialogAnswer[] = [];
     const checkboxes: boolean[] = [];
     let outcome: ConfigRulesResult;
@@ -181,38 +180,32 @@ export class RuleRunner {
         answers,
         checkboxes,
       });
-      if (token.cancelled || this.#latest.sourceKey !== args.source) return null;
+      if (movedOn()) return null;
       const pending = outcome.messages[answers.length];
       if (!pending) break;
       const reply = await this.#ask(token, pending);
-      if (token.cancelled || this.#latest.sourceKey !== args.source) return null;
+      if (movedOn()) return null;
       answers.push(reply.answer);
       checkboxes.push(reply.checkbox);
     }
     saveAppConfig(outcome.appConfigWrites);
     this.#state = outcome.state;
     sharedMixedSublayerWarned = outcome.state.mixedSublayerWarned;
-    if (token.cancelled || this.#latest.sourceKey !== args.source) return null;
-    const targetWriter = args.writer ?? latest.writer ?? writeProcessChanges;
-    const applyEdits = async (changes: { key: string; value: OptionValue | undefined; original: unknown }[]) => {
-      if (token.cancelled || this.#latest.sourceKey !== args.source) return;
-      await targetWriter(changes);
-      this.#recordDraft(changes);
-    };
-    if (args.edit) {
-      const editValue =
-        args.edit.value === undefined ||
-        (!modelRule(latest.kind) && JSON.stringify(args.edit.value) === JSON.stringify(args.edit.original))
-          ? undefined
-          : args.edit.value;
-      const edit = { key: args.edit.key, value: editValue, original: args.edit.original };
-      if (outcome.changes.length === 0) await applyEdits([edit]);
-      else await applyRuleChanges(outcome.changes, args.baseValues, (changes) => applyEdits([edit, ...changes]));
+    const corrections = await ruleCorrections(outcome.changes, args.baseValues);
+    if (movedOn()) return null;
+    if (args.writer) {
+      const changes = args.edit ? [args.edit, ...corrections] : corrections;
+      if (changes.length > 0) {
+        await args.writer(changes);
+        this.#recordDraft(changes);
+      }
     } else {
-      await applyRuleChanges(outcome.changes, args.baseValues, applyEdits);
+      // A value typed while the rules ran stays: its own run follows.
+      const now = this.#currentDraft();
+      const changes = corrections.filter(({ key }) => Object.is(now[key], draft[key]));
+      if (changes.length > 0) writeProcessChanges(changes);
     }
-    if (token.cancelled || this.#latest.sourceKey !== args.source) return null;
-    this.#sink.setFields(outcome.fields);
+    if (!movedOn()) this.#sink.setFields(outcome.fields);
     return outcome;
   }
 
@@ -271,44 +264,57 @@ export class RuleRunner {
       });
   }
 
+  /** `values` with the page's draft and `edit`. */
+  #configWith(values: OptionMap, { key, value }: RuleEdit, writer?: RuleChangeWriter): OptionMap {
+    const config = { ...values, ...this.#currentDraft(writer) };
+    if (!writer) return config;
+    const shown = values[key];
+    if (value === undefined) config[key] = shown;
+    else if (modelRule(this.#latest.kind) && Array.isArray(shown) && !Array.isArray(value))
+      config[key] = (shown as unknown[]).map((item, index) => (index === 0 ? value : item)) as OptionValue;
+    else config[key] = value;
+    return config;
+  }
+
+  /**
+   * A process value is in the config before its rules run (`Tab::on_value_change`). Another writer gets the value
+   * together with the corrections, or alone when the page moved on before the rules answered.
+   */
   editOption(
     key: string,
     value: OptionValue | undefined,
     original?: unknown,
-    writer?: RuleChangeWriter,
+    writer: RuleChangeWriter | undefined = this.#latest.writer,
   ): Promise<void> {
-    const source = this.#latest.sourceKey;
+    const { sourceKey: source, kind, values: shown } = this.#latest;
+    const base = original ?? shown?.[key];
+    const back = !modelRule(kind) && JSON.stringify(value) === JSON.stringify(base);
+    const edit: RuleEdit = { key, value: back ? undefined : value, original: base };
+    const previous = this.#currentDraft()[key];
+    if (!writer) writeProcessChanges([edit]);
     const task = this.#editChain.then(async () => {
-      if (this.#latest.sourceKey !== source) return;
-      const values = this.#latest.values;
-      if (!values) return;
       const token: Token = { cancelled: false };
       this.#editTokens.add(token);
       try {
-        const resolvedOriginal = original ?? values[key];
-        const merged = { ...values, ...this.#currentDraft(writer) };
-        if (
-          value === undefined ||
-          (!modelRule(this.#latest.kind) && JSON.stringify(value) === JSON.stringify(resolvedOriginal))
-        )
-          delete merged[key];
-        else if (modelRule(this.#latest.kind) && Array.isArray(values[key]) && !Array.isArray(value))
-          merged[key] = (values[key] as unknown[]).map((item, index) => (index === 0 ? value : item)) as OptionValue;
-        else merged[key] = value;
-        const outcome = await this.#evaluate(token, {
-          call: this.#latest.kind === "filament" ? "filament_change" : "change",
-          config: merged,
-          optKey: key,
-          baseValues: values,
-          edit: { key, value, original: resolvedOriginal },
-          writer,
-          source,
-        });
-        if (!outcome || token.cancelled || this.#latest.sourceKey !== source) return;
-        this.#sink.setError(null);
+        const values = this.#latest.sourceKey === source ? this.#latest.values : null;
+        const outcome =
+          values &&
+          (await this.#evaluate(token, {
+            call: kind === "filament" ? "filament_change" : "change",
+            config: this.#configWith(values, edit, writer),
+            optKey: key,
+            baseValues: values,
+            edit,
+            writer,
+            source,
+          }));
+        if (!outcome) await writer?.([edit]);
+        else if (!token.cancelled && this.#latest.sourceKey === source) this.#sink.setError(null);
       } catch (cause) {
         const current = !token.cancelled && this.#latest.sourceKey === source;
         this.#cancel(token);
+        if (!writer && Object.is(this.#currentDraft()[key], edit.value))
+          writeProcessChanges([{ key, value: previous, original: base }]);
         if (!current) return;
         const message = cause instanceof Error ? cause.message : String(cause);
         showFieldError({ key, message });

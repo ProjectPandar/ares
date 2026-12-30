@@ -1,6 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { chooseProjectDrop } from "./projectDrop";
 import { test } from "./failureDiagnostics";
 import { shownTab } from "./shownTab";
 
@@ -234,9 +235,11 @@ test("the Prepare toolbar follows GLToolbar and GLGizmosManager and runs its ite
   await expect(page.getByRole("menu", { name: "Object menu" })).toHaveCount(0);
   await expect(cube).toHaveAttribute("aria-selected", "true");
   await open("move");
-  // Clearing the selection closes it (GLCanvas3D::deselect_all).
+  // Esc closes the gizmo first (GLGizmosManager.cpp:897-911), then it clears the selection (GLCanvas3D.cpp:4183).
   await page.keyboard.press("Escape");
   await open(null);
+  await expect(cube).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Escape");
   await expect(gizmoButton(page, "Move")).toBeDisabled();
   await cube.click();
   await open(null);
@@ -283,7 +286,7 @@ test("the Prepare toolbar follows GLToolbar and GLGizmosManager and runs its ite
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), mainButton(page, "Add").click()]);
   expect(chooser.isMultiple()).toBe(true);
   await chooser.setFiles(`${repositoryRoot}${CUBE}`);
-  await page.getByRole("button", { name: "Open as project", exact: true }).click();
+  await chooseProjectDrop(page, "Open as project");
   await expect.poll(async () => (await plates(page)).origins, { timeout: 60_000 }).toHaveLength(1);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
 

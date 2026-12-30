@@ -17,8 +17,10 @@ pub(super) struct Arranged {
     plates: Vec<Vec<(String, usize)>>,
 }
 
-/// A transform value at the exporter's 9 significant digits.
+/// A transform value at the exporter's 9 significant digits. Opening a project drops a loaded
+/// object to the bed (`Plater.cpp:10019`), the command line does not: below 1e-9 mm is its rounding.
 fn digits(value: f64) -> String {
+    let value = if value.abs() < 1e-9 { 0.0 } else { value };
     format!("{value:.8e}")
 }
 

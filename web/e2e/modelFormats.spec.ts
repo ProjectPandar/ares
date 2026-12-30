@@ -8,6 +8,7 @@ import { browserGcodeForHeadlessComparison } from "./browserHeadlessGcode";
 import { test } from "./failureDiagnostics";
 import { nativeEnv, oraclePath, runParityNextest } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
+import { discardProject } from "./projectDrop";
 import { lhModels, nativeSelection, presetSelectProbe } from "./presetSelectOracle";
 import { choose, exportGcode, withPlaterStlLines } from "./presetSliceHelpers";
 
@@ -233,9 +234,9 @@ test("objects without volume show the original notice", async ({ page }) => {
   await page
     .getByTestId("import-input")
     .setInputFiles({ name: "zero.amf", mimeType: "model/amf", buffer: ZERO_VOLUME_AMF });
-  const dialog = page.getByRole("dialog", { name: "Objects with zero volume removed" });
+  const dialog = page.getByRole("dialog", { name: "The volume of the object is zero" });
   await expect(dialog).toBeVisible({ timeout: 60_000 });
-  await expect(dialog).toContainText("The volume of the object is zero");
+  await expect(dialog).toContainText("Objects with zero volume removed");
   await dialog.getByRole("button", { name: "OK", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
@@ -270,9 +271,9 @@ test("a named model file imports as geometry into an existing project and keeps 
   await expect(page.getByTestId("object-count")).toHaveText("3");
   await dropFiles(page, [{ name: "onto-project.obj", bytes: CUBE_OBJ }]);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-  await expect(page.getByTestId("object-count")).toHaveText("1");
+  await expect(page.getByTestId("object-count")).toHaveText("4");
   await expect(page.getByTestId("object-list")).toContainText("onto-project.obj");
-  await expect(page.locator(".titlebar-title")).toHaveText("onto-project.obj - Ares");
+  await expect(page.locator(".titlebar-title")).toHaveText("*default-prisms.3mf - Ares");
 });
 
 test("saved project and exported G-code names drop the new endings", async ({ page }, info) => {
@@ -449,8 +450,17 @@ test("opening cube.obj and slicing matches the original's G-code of the same geo
     await choose(page, `Filament ${slot + 1} preset`, "System presets", filament);
   }
   await expect(page.getByTestId("preset-slice-blocker")).toHaveCount(0);
+  // cube10.obj is added to the open project; New Project empties the plate and keeps the selected presets.
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "File", exact: true })
+    .getByRole("menuitem", { name: "New Project", exact: true })
+    .click();
+  await discardProject(page);
+  await expect(page.getByTestId("status")).toHaveText("Import a 3MF project or STL model to begin");
   await page.getByTestId("import-input").setInputFiles({ name: "cube10.obj", mimeType: "model/obj", buffer: CUBE_OBJ });
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  await expect(page.getByTestId("object-list").locator("[data-object-id]")).toHaveCount(1);
   await expect(page.getByTestId("object-list")).toContainText("cube10.obj");
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });

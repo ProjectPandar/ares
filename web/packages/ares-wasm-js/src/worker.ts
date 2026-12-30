@@ -5,6 +5,8 @@ import init, {
   type ModelFileHandle,
   type PlaterSession,
   type PresetCatalog,
+  type PreparedGeometry,
+  type ZipArchiveHandle,
   allPlatesStats,
   cadTriangleCount,
   exportPlateSlicedFile,
@@ -15,10 +17,14 @@ import init, {
   orcaSlicerVersion,
   parseLayerRangeBound,
   parsePresetBundle,
+  openZipArchive,
   placementScene,
   printConfigDef,
   processExtruderSwitch,
   readModelFile,
+  readModelFileGeometry,
+  readStepGeometry,
+  readThreeMfGeometry,
   profileSettings,
   recalculateFlushingVolumes,
   resolveDefaultBedType,
@@ -82,6 +88,8 @@ import {
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
 const modelFiles = new Map<number, ModelFileHandle>();
+const preparedGeometry = new Map<string, PreparedGeometry>();
+const zipArchives = new Map<number, ZipArchiveHandle>();
 const session = (id: number) => sessionFor(id, sessions);
 
 function takeModelFile(handleId: number): ModelFileHandle {
@@ -171,9 +179,62 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
         modelHandle.free();
       }
     }
+    case "geometryFileRead": {
+      const modelHandle =
+        request.geometry === "model"
+          ? readModelFileGeometry(request.input, request.filename)
+          : request.geometry === "step"
+            ? readStepGeometry(
+                request.input,
+                JSON.stringify({
+                  filename: request.filename,
+                  linearDeflection: request.linearDeflection,
+                  angleDeflection: request.angleDeflection,
+                  splitCompound: request.splitCompound,
+                }),
+              )
+            : readThreeMfGeometry(
+                request.input,
+                catalogHandleFor(request.catalog!, catalogs),
+                JSON.stringify({
+                  filename: request.filename,
+                  selectionJson: request.selection,
+                  optionsJson: request.options,
+                  currentCatalog: request.currentCatalog,
+                }),
+              );
+      try {
+        const info = JSON.parse(modelHandle.info());
+        modelFiles.set(request.handleId, modelHandle);
+        return [info, []];
+      } catch (error) {
+        modelHandle.free();
+        throw error;
+      }
+    }
     case "modelFileDiscard":
       modelFiles.get(request.handleId)?.free();
       modelFiles.delete(request.handleId);
+      return [undefined, []];
+    case "zipArchiveOpen": {
+      const archiveHandle = openZipArchive(request.input);
+      try {
+        const entries = JSON.parse(archiveHandle.entries());
+        zipArchives.set(request.archiveId, archiveHandle);
+        return [entries, []];
+      } catch (error) {
+        archiveHandle.free();
+        throw error;
+      }
+    }
+    case "zipArchiveRead": {
+      const archiveHandle = zipArchives.get(request.archiveId);
+      if (!archiveHandle) throw new Error("ZIP archive handle is closed");
+      return [archiveHandle.read(request.index), []];
+    }
+    case "zipArchiveClose":
+      zipArchives.get(request.archiveId)?.free();
+      zipArchives.delete(request.archiveId);
       return [undefined, []];
     case "placementScene": {
       const { input, filename, catalog, selection, options } = request;
@@ -310,6 +371,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerCreate":
     case "platerCreateWithProfiles":
     case "platerCreateFromModelFileWithProfiles":
+    case "platerCreateEmptyWithProfiles":
     case "platerCreateFromModelFiles":
     case "platerCreateFromModelFilesWithProfiles":
     case "platerCreateFromStlFiles":
@@ -326,6 +388,15 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerInvalidValues":
     case "platerArrangeSettings":
       return handlePlaterQueries(request, sessions);
+    case "platerApplyConfigChange": {
+      const plater = session(request.sessionId);
+      const bedChanged = await plater.applyConfigChange(
+        catalogHandleFor(request.catalog, catalogs),
+        request.selection,
+        request.options,
+      );
+      return [{ bedChanged, layout: JSON.parse(plater.layout()) }, []];
+    }
     case "platerPlateTicks":
       return plateTicksResult(request, sessions, catalogs);
     case "platerBrimEars":
@@ -352,7 +423,10 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return [JSON.parse(session(request.sessionId).selectionInfo(JSON.stringify(request.selection))), []];
     case "platerAddModelFile":
     case "platerLoadPartFile":
-      return handleModelFile(request, sessions, modelFiles);
+    case "platerPrepareGeometryFiles":
+    case "platerAddGeometryFiles":
+    case "platerDiscardGeometryFiles":
+      return handleModelFile(request, sessions, modelFiles, preparedGeometry);
     case "platerPrimitiveSizeFields":
     case "platerSetPartType":
       return handlePlaterMisc(request, sessions);
@@ -474,6 +548,17 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       const plates = ids.map((id, index) => [id, request.gcodes?.[index] ?? new Uint8Array()]);
       return bytesResult(session(request.sessionId).exportSlicedFile(request.overrides, plates, meta, pixels));
     }
+    case "platerExportSlicedWithProfiles": {
+      const { plateIds, gcodes, pictures } = request;
+      return bytesResult(
+        session(request.sessionId).exportSlicedFileWithProfiles(
+          catalogHandleFor(request.catalog, catalogs),
+          JSON.stringify([request.selection, request.options]),
+          plateIds.map((id, index) => [id, gcodes[index]]),
+          picturePayload(pictures),
+        ),
+      );
+    }
     case "platerExportStl":
       return exportStlResult(session(request.sessionId), request.targetsJson, request.selectionJson, request.multiStls);
     case "processExtruderSwitch":
@@ -534,6 +619,12 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerSetPlateSpiralMode":
       return handleSpiralVase(request, sessions, dropPlateViewer);
     case "platerFree":
+      for (const [id, geometry] of preparedGeometry) {
+        if (id.startsWith(`${request.sessionId}:`)) {
+          geometry.free();
+          preparedGeometry.delete(id);
+        }
+      }
       return handlePlaterQueries(request, sessions);
     case "decodeConfigValues":
     case "encodeConfigValues":

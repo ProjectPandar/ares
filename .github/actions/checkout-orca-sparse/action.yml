@@ -13,6 +13,7 @@ inputs:
       resources/printers
       resources/handy_models
       resources/fonts
+      resources/calib/temperature_tower
       tests/data/test_stl/ASCII
       tests/data/texture_import/two_color_sphere
       src/libslic3r

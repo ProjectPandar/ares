@@ -20,7 +20,7 @@ import type { BrimEarsWorkerRequest } from "./brimEarsProtocol.js";
 import type { PlaterEdit } from "./protocolEdits.js";
 export type { TextVolumeSettings, TextVolumeType } from "./textVolume.js";
 export type { SvgMirrorAxis, SvgVolumeSettings, SvgVolumeType, SvgVolumeUpdate } from "./svgVolume.js";
-import type { ModelFileRequest, SetPartTypeRequest } from "./primitiveProtocol.js";
+import type { GeometryFileReadRequest, ModelFileRequest, SetPartTypeRequest } from "./primitiveProtocol.js";
 import type { PaintPress } from "./platerPaint.js";
 import type { AllPlatesInput } from "./toolpaths.js";
 import type { ConfigRuleWorkerRequest } from "./configRuleProtocol.js";
@@ -74,6 +74,17 @@ export type WorkerRequest =
       options: string;
     }
   | { id: number; kind: "modelFileDiscard"; handleId: number }
+  | {
+      id: number;
+      kind: "platerCreateEmptyWithProfiles";
+      sessionId: number;
+      catalog: string | number;
+      selection: string;
+      options: string;
+    }
+  | { id: number; kind: "zipArchiveOpen"; archiveId: number; input: Uint8Array }
+  | { id: number; kind: "zipArchiveRead"; archiveId: number; index: number }
+  | { id: number; kind: "zipArchiveClose"; archiveId: number }
   | {
       id: number;
       kind: "sliceProject";
@@ -497,6 +508,14 @@ export type WorkerRequest =
       selection: string;
       options: string;
     }
+  | {
+      id: number;
+      kind: "platerApplyConfigChange";
+      sessionId: number;
+      catalog: string | number;
+      selection: string;
+      options: string;
+    }
   | { id: number; kind: "platerScene"; sessionId: number }
   | { id: number; kind: "platerCenterOfMass"; sessionId: number; densities: number[] }
   | {
@@ -512,6 +531,7 @@ export type WorkerRequest =
   | { id: number; kind: "platerPrimitiveSizeFields"; sessionId: number; shape: PrimitiveShape }
   | SetPartTypeRequest
   | ModelFileRequest
+  | GeometryFileReadRequest
   | PlaterApplySimplifiedMeshRequest
   | { id: number; kind: "platerLayOnFacePlanes"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
@@ -651,6 +671,17 @@ export type WorkerRequest =
       catalog: string | number;
       selection: string;
       options: string;
+      pictures?: PlatePictures;
+    }
+  | {
+      id: number;
+      kind: "platerExportSlicedWithProfiles";
+      sessionId: number;
+      catalog: string | number;
+      selection: string;
+      options: string;
+      plateIds: number[];
+      gcodes: Uint8Array[];
       pictures?: PlatePictures;
     }
   | { id: number; kind: "platerPreview"; sessionId: number; plate: number }

@@ -1,3 +1,4 @@
+import type { FilamentSlotState } from "./amsSync.js";
 import type { FilamentSlots } from "./filamentSlots.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 
@@ -32,10 +33,31 @@ export interface ModelFileInfo {
   mustNotCenter: boolean;
 }
 
+/** One member of an opened ZIP archive listing (`FileArchiveDialog`). */
+export interface ZipArchiveEntry {
+  index: number;
+  name: string;
+  size: number;
+}
+
 /** Answers to the model-file questions (`Plater.cpp:9908-9964`). */
 export interface ModelFileDecisions {
   unitScale?: ModelUnitScale | null;
   mergeMultipart?: boolean;
+}
+
+/** One `Object too large` question (`ModelTooLarge`, `Plater.cpp:10377-10403`). */
+export interface GeometryQuestion {
+  object: number;
+  instance: number;
+  ratio: number;
+  scaleMesh: boolean;
+}
+
+/** A prepared geometry add with its size questions; pass the same object to `addGeometryFiles`. */
+export interface PreparedGeometry {
+  preparedId: number;
+  questions: GeometryQuestion[];
 }
 
 /** STEP tessellation and compound-splitting options (`OrcaSlicer/src/libslic3r/Format/STEP.hpp:57-61`). */
@@ -196,6 +218,8 @@ export interface ScenePlate {
   /** Whether the plate is locked (`PartPlate::is_locked`); plater session scenes only. */
   locked?: boolean;
   instances: [number, number, number][];
+  /** Instances on the plate that are outside it (`instance_outside_set`); plater session scenes only. */
+  outside?: [number, number, number][];
 }
 
 /** A plater session's instance matrices and plates after an edit: its `Scene` without meshes. */
@@ -361,13 +385,11 @@ export interface FlushingVolumes {
   }[];
   /** `is_flush_config_modified` (WipeTowerDialog.cpp:239-271), the button's warning. */
   modified: boolean;
-  /** The stored flush keys, which `export_selections` writes (PresetBundle.cpp:4279-4292). */
-  stored: {
-    flush_volumes_matrix: number[];
-    flush_volumes_vector: number[];
-    flush_multiplier: number[];
-  };
+  /** The slots `export_selections` stores for the printer (PresetBundle.cpp:4485-4560). */
+  stored: FilamentSlotState;
 }
+
+export type FlushData = Pick<FilamentSlotState, "flush_volumes_matrix" | "flush_volumes_vector" | "flush_multiplier">;
 
 /** How the dialog's data is composed: as `saveProject` with `overrides`, or as `saveProjectWithProfiles`. */
 export type FlushingVolumesRoute<Catalog = number> =

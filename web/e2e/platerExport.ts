@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { expect } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { type NativeSelection, PROJECT_CONFIG } from "./presetSelectOracle";
-import { setConfigLine } from "./selectedPresetLines";
+import { cstyle, setConfigLine } from "./selectedPresetLines";
 
 /** The groups full_fff_config stores only when some entry is non-empty (PresetBundle.cpp:5826-5838). */
 const GROUPS = [
@@ -65,11 +65,19 @@ function bedSize(config: Record<string, unknown>): [number, number, number] {
  * Returns `selection` with the exported project config:
  * - curr_bed_type is the printer's default_bed_type, which Sidebar::update_presets selects for a printer without a
  *   stored bed type (Plater.cpp:3880-3900, Preset.cpp:1140-1150), where the probe keeps the wizard's;
- * - nozzle_volume_type stays the session's, one entry per head from load_selections (PresetBundle.cpp:4196-4216).
+ * - nozzle_volume_type stays the session's, one entry per head from load_selections (PresetBundle.cpp:4196-4216);
+ * - the prime tower moves to `tower`, the default place on the new bed (PartPlateList::
+ *   set_default_wipe_tower_pos_for_plate, PartPlate.cpp:6372-6440); the probe has no plate list, so `tower` is what
+ *   the 2.5.5 window saves after the same choice.
  * The one-colour prime-tower rule (2531-2535, 4316-4343) is CLI::run's alone: the plater applies full_fff_config to
  * the print as it is (Plater.cpp:11429-11442), so the export keeps the session's enable_prime_tower.
  */
-export function switchedPlaterExport(selection: NativeSelection, opened: string, out: string): NativeSelection {
+export function switchedPlaterExport(
+  selection: NativeSelection,
+  opened: string,
+  out: string,
+  tower: { wipe_tower_x: string[]; wipe_tower_y: string[] },
+): NativeSelection {
   const entries = unzipSync(readFileSync(opened));
   const model = strFromU8(entries["3D/3dmodel.model"]);
   expect(model, "a BBL 3MF (bbs_3mf.cpp:4170-4186)").toMatch(/<metadata name="Application">(BambuStudio|OrcaSlicer)-/);
@@ -84,7 +92,7 @@ export function switchedPlaterExport(selection: NativeSelection, opened: string,
   ).toBe(true);
   const bedType = plater.default_bed_type as string;
   expect(bedType, "a default_bed_type (Preset.cpp:1142-1150)").not.toBe("");
-  const config = { ...plater, curr_bed_type: bedType };
+  const config = { ...plater, curr_bed_type: bedType, ...tower };
   entries[PROJECT_CONFIG] = strToU8(JSON.stringify(config));
   writeFileSync(out, zipSync(entries));
   return { ...selection, full_fff_config: JSON.stringify(config) };
@@ -135,16 +143,19 @@ export function withoutCliGroups(gcode: string, selection: Pick<NativeSelection,
 
 /**
  * `gcode`, a Native --load-settings slice, with the config lines full_fff_config decides for the plater session
- * `session`: the scalar `filament_plugin_config_overrides` from the first filament (PresetBundle.cpp:5726-5735), no
+ * `session`: the scalar `filament_plugin_config_overrides` from the first filament (PresetBundle.cpp:5726-5735), the
+ * two empty AMS tables the sidebar writes (Plater.cpp:1526-1535, PresetBundle.cpp:6145), no
  * `compatible_printers_condition` (PresetBundle.cpp:5790-5794), and only the groups `session` stores.
  */
 export function withPlaterConfigLines(gcode: string, session: NativeSelection) {
   const lines = gcode.split("\n");
+  const plater = JSON.parse(session.full_fff_config) as { extruder_ams_count?: string[] };
   setConfigLine(
     lines,
     "filament_plugin_config_overrides",
     session.filament.edited.config.filament_plugin_config_overrides?.serialized,
   );
+  setConfigLine(lines, "extruder_ams_count", plater.extruder_ams_count && cstyle(plater.extruder_ams_count));
   setConfigLine(lines, "compatible_printers_condition", undefined);
   return withoutCliGroups(lines.join("\n"), session);
 }

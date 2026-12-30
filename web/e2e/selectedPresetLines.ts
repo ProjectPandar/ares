@@ -16,6 +16,8 @@ import { type NativeSelection, nativeSelection, PROJECT_CONFIG, presetSelectProb
  *   (GCode.cpp:8272-8382), while a CLI-route slice of a project without it does not print it;
  * - `filament_multi_colour`: the plater's project config holds it after sync_loaded_project_filament_config
  *   (Plater.cpp:8905-8959, 9755), so the GUI prints it; a CLI-route slice prints only what the 3MF stores;
+ * - `extruder_ams_count`: the window's sidebar writes its two empty AMS tables (Plater.cpp:1526-1535,
+ *   PresetBundle.cpp:6145), while a command-line slice prints an empty value;
  * - `bottom_color_penetration_layers`, `top_color_penetration_layers`, `filament_retract_length_nc`: project-config
  *   options the plater holds over FullPrintConfig::defaults() (PrintConfig.cpp:1545, 8168, 8931, 10153-10175;
  *   Plater.cpp:9463, 11442; PrintApply.cpp:1452-1455, 1677; GCode.cpp:8272-8382), so the GUI prints their values
@@ -32,6 +34,7 @@ export const SELECTED_PRESET_KEYS = [
   "filament_plugin_config_overrides",
   "pellet_flow_coefficient",
   "filament_multi_colour",
+  "extruder_ams_count",
   "bottom_color_penetration_layers",
   "top_color_penetration_layers",
   "filament_retract_length_nc",
@@ -93,6 +96,7 @@ function selectedValues(selection: NativeSelection): Record<SelectedPresetKey, s
   const plater = JSON.parse(selection.full_fff_config) as {
     pellet_flow_coefficient?: string[];
     filament_multi_colour?: string[];
+    extruder_ams_count?: string[];
     bottom_color_penetration_layers?: string;
     top_color_penetration_layers?: string;
     filament_retract_length_nc?: string[];
@@ -105,6 +109,7 @@ function selectedValues(selection: NativeSelection): Record<SelectedPresetKey, s
     filament_plugin_config_overrides: selection.filament.edited.config.filament_plugin_config_overrides?.serialized,
     pellet_flow_coefficient: plater.pellet_flow_coefficient?.join(","),
     filament_multi_colour: plater.filament_multi_colour && cstyle(plater.filament_multi_colour),
+    extruder_ams_count: plater.extruder_ams_count && cstyle(plater.extruder_ams_count),
     bottom_color_penetration_layers: plater.bottom_color_penetration_layers,
     top_color_penetration_layers: plater.top_color_penetration_layers,
     filament_retract_length_nc: perFilament(plater),
@@ -133,6 +138,8 @@ export function withGuiProjectOptions(project: string, selection: NativeSelectio
     "flush_volumes_vector",
     "filament_colour_type",
     "extruder_nozzle_stats",
+    "extruder_ams_count",
+    "curr_bed_type",
   ]) {
     expect(opened[key], `Native GUI project config contains ${key}`).toBeDefined();
     config[key] = opened[key];

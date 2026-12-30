@@ -18,7 +18,9 @@ export async function updatePrinterPanel(stillSelected = () => true) {
   const { presetSelection: selection, scene } = useApp.getState();
   const panelStillSelected = () => {
     const { presetSelection, scene: current } = useApp.getState();
-    return stillSelected() && presetSelection?.printer === selection?.printer && (!!selection || current === scene);
+    // An edit or a new bed replaces the scene, never the settings of the opened project.
+    const sameProject = current?.settings === scene?.settings;
+    return stillSelected() && presetSelection?.printer === selection?.printer && (!!selection || sameProject);
   };
   const catalog = await presetCatalog();
   // A printer whose parent is not loaded has no values (the compatible filter reports why).
@@ -59,6 +61,13 @@ export async function updatePrinterPanel(stillSelected = () => true) {
       options: selection ? values : undefined,
     },
   });
+  // Plater.cpp:3907-3912: a printer without a plate combo always takes its default
+  // plate type, including when a project is opened without a preset selection.
+  if (!selection && !showsBedTypes(panel)) {
+    const stored = firstString(scene?.settings?.project, "curr_bed_type");
+    if (panel.defaultBedType && stored !== panel.defaultBedType)
+      setOverride("curr_bed_type", panel.defaultBedType, stored);
+  }
 }
 
 /**

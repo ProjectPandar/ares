@@ -72,6 +72,26 @@ function serialized(config: Record<string, string | string[]>) {
   return { options, unknown };
 }
 
+/** `Preset::get_default_bed_type` (Preset.cpp:1120-1154); the shipped presets hold names, "4" or nothing. */
+const defaultBedType = (value: string) => (value === "4" ? "Textured PEI Plate" : value || "High Temp Plate");
+
+/**
+ * `config`, a project config, with what the window's sidebar gives its printer: a type for every nozzle, and the
+ * default plate type of a printer without the plate type box (Plater.cpp:3879-3912). Only Bambu Lab printers of an
+ * installed vendor (`bbl`) and printers with several plate types have that box.
+ */
+export function withSidebarValues(
+  config: Record<string, string | string[]>,
+  bbl = false,
+): Record<string, string | string[]> {
+  const values = {
+    ...config,
+    nozzle_volume_type: windowNozzleTypes(config.nozzle_diameter as string[], config.nozzle_volume_type as string[]),
+  };
+  if (bbl || config.support_multi_bed_types === "1") return values;
+  return { ...values, curr_bed_type: defaultBedType((config.default_bed_type as string | undefined) ?? "") };
+}
+
 /**
  * PresetBundle::load_config_model (PresetBundle.hpp:590-591) as Plater.cpp:9622 calls it when the plater
  * opens the 3MF `project`, and sync_loaded_project_filament_config after it (Plater.cpp:9755), run by the
@@ -122,8 +142,10 @@ export function nativeSelection(
     throw new Error("The OrcaSlicer preset-select probe did not apply the requested filament slot edits");
   }
   const config = JSON.parse(replay.result.full_fff_config);
-  config.nozzle_volume_type = windowNozzleTypes(config.nozzle_diameter, config.nozzle_volume_type);
-  return { ...replay.result, full_fff_config: JSON.stringify(config) };
+  // Plater.cpp:1526-1535, PresetBundle.cpp:6145: the window sidebar writes its two empty AMS tables.
+  config.extruder_ams_count = ["1#0|4#0", "1#0|4#0"];
+  const bbl = vendors.includes("BBL") && config.printer_model.startsWith("Bambu Lab");
+  return { ...replay.result, full_fff_config: JSON.stringify(withSidebarValues(config, bbl)) };
 }
 
 /**

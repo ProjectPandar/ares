@@ -12,6 +12,7 @@ mod auto_orient;
 mod axis;
 pub(super) use axis::check_axis;
 mod brim_ears;
+mod config_change;
 mod edit_state;
 mod fix_model;
 mod object_info;
@@ -46,6 +47,8 @@ pub struct PlaterSession {
     /// only `release_paint` serialises it into the annotation.
     pub(super) paint_selectors: super::paint::PaintSelectors,
     pub(super) slot_changes: Vec<super::SlotEdit>,
+    /// The slot edits of the opened project's own presets while others are selected.
+    pub(super) project_slot_changes: Option<Vec<super::SlotEdit>>,
     /// The Add/Delete/Merge changes applied to the model's and the plates' slot references
     /// (`on_filaments_delete`, `PartPlate::on_filament_deleted`): model state, unlike the slot log.
     pub(super) slot_remaps: Vec<super::SlotChange>,
@@ -109,6 +112,13 @@ pub struct PlaterPlate {
     pub spiral_mode: Option<bool>,
     /// `PartPlate::is_locked` (`bbs_3mf.cpp:8445`).
     pub locked: bool,
+    /// `PartPlateList`: plate width, depth and height in millimetres (`m_plate_width`,
+    /// `m_plate_depth`, `m_plate_height`).
+    pub size: (i32, i32, i32),
+    /// The printable area bounding box before the plate offset (`m_shape`).
+    pub shape: ([f64; 2], [f64; 2]),
+    /// Instances outside the plate (`instance_outside_set`).
+    pub outside: Vec<(usize, usize)>,
 }
 
 /// One `GLCanvas3D.cpp:3647-3661` prime-tower relocation notice, queued for the web layer.
@@ -266,6 +276,7 @@ impl PlaterSession {
             paint_edits: BTreeMap::new(),
             paint_selectors: BTreeMap::new(),
             slot_changes: Vec::new(),
+            project_slot_changes: None,
             slot_remaps: Vec::new(),
             purge_mode: None,
             nozzle_stats: None,

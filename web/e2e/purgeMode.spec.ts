@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { chooseProjectDrop } from "./projectDrop";
 import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
@@ -13,7 +14,7 @@ const a2lPreset = `${a2l} 0.4 nozzle`;
 const h2cPreset = `${h2c} 0.4 nozzle`;
 const p1sPreset = `${p1s} 0.4 nozzle`;
 const a2lPla = "Bambu PLA Basic @BBL A2L 0.4 nozzle";
-const h2cPla = "Bambu PLA Basic @BBL H2C 0.4 nozzle";
+const h2cPla = "Bambu PLA Basic @BBL H2C";
 const p1sPla = "Bambu PLA Basic @BBL P1S 0.4 nozzle";
 const cube = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
 const printer = (page: Page) => page.getByRole("button", { name: "Printer preset", exact: true });
@@ -52,7 +53,7 @@ async function startProject(page: Page, preset = a2lPreset) {
 
 async function openProject(page: Page, path: string) {
   await page.getByTestId("import-input").setInputFiles(path);
-  if (path.endsWith(".3mf")) await page.getByRole("button", { name: "Open as project", exact: true }).click();
+  if (path.endsWith(".3mf")) await chooseProjectDrop(page, "Open as project");
   await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
 }
 

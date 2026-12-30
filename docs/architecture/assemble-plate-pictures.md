@@ -2,14 +2,14 @@
 
 ## Upstream source boundary
 
-OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`):
+OrcaSlicer v2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`):
 
-- `src/OrcaSlicer.cpp:4911-4936,7340-7405`: the CLI assemble/export path
+- `src/OrcaSlicer.cpp:4974-4999,7406-7471`: the CLI assemble/export path
   retains saved archive assets for a single saved 3MF when it does not
   arrange or slice.
-- `src/libslic3r/Format/bbs_3mf.cpp:8542-8553,9179-9184`: saved plate
+- `src/libslic3r/Format/bbs_3mf.cpp:8556-8567,9190-9195`: saved plate
   thumbnails and auxiliary members are copied into the exported archive;
-  `bbs_3mf.cpp:7084-7115` writes the matching root relationships.
+  `bbs_3mf.cpp:7093-7124` writes the matching root relationships.
 - An arranged assemble export drops the saved plate pictures; an
   unarranged single-object assemble export keeps them.
 

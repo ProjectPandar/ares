@@ -312,6 +312,17 @@
     margin-inline: 2px;
     font-size: 0;
   }
+  /* The menu buttons fit a 320px screen in every system font. */
+  .titlebar-left,
+  .titlebar-right {
+    gap: 0;
+  }
+  .titlebar .bar-button {
+    padding-inline: 6px;
+  }
+  .titlebar .bar-button > svg:not(:only-child) {
+    display: none;
+  }
   .tabbar-tabs {
     margin: 3px 8px;
     border-top: 0;

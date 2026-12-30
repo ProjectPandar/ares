@@ -66,7 +66,8 @@ pub use model_files::{
 };
 pub use step::{create_plater_session_from_step, create_plater_session_from_step_with_profiles};
 pub use stl_files::{
-    create_plater_session_from_stl_files, create_plater_session_from_stl_files_with_profiles,
+    create_plater_session_empty_with_profiles, create_plater_session_from_stl_files,
+    create_plater_session_from_stl_files_with_profiles,
 };
 
 pub use center_of_mass::CenterOfMassPrepareData;
@@ -127,6 +128,29 @@ impl PlaterSession {
             plate_rule_values,
         )
         .map_err(js_error)
+    }
+
+    /// `Plater::on_config_change`: keep the session and take over the composed presets/drafts.
+    /// Returns whether the bed keys changed (the page then refreshes its scene).
+    #[wasm_bindgen(js_name = applyConfigChange)]
+    pub fn apply_config_change(
+        &mut self,
+        catalog: &PresetCatalog,
+        selection_json: String,
+        options_json: String,
+    ) -> Result<bool, JsValue> {
+        let options =
+            crate::profiles::ProfileSliceOptions::parse(&options_json).map_err(js_error)?;
+        let overrides = options.overrides();
+        let request = ares_core::GuiProfileSliceRequest(ProfileSliceRequest {
+            filename: &self.filename,
+            catalog_json: catalog.catalog_json(),
+            selection_json: &selection_json,
+            plate: options.plate,
+            overrides: &overrides,
+            placement: options.placement(),
+        });
+        self.session.apply_config_change(request).map_err(js_error)
     }
 
     /// The installed system vendors (`PresetBundle::vendors`) the arrange job's vendor test reads.
@@ -315,6 +339,16 @@ impl PlaterSession {
                 // A pair whose instance "Delete" removed names nothing to show.
                 instances: plate
                     .instances
+                    .iter()
+                    .filter_map(|&(object, instance)| {
+                        objects[object]
+                            .instances()
+                            .get(instance)
+                            .map(scene::instance_identity)
+                    })
+                    .collect(),
+                outside: plate
+                    .outside
                     .iter()
                     .filter_map(|&(object, instance)| {
                         objects[object]
