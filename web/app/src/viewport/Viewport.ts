@@ -164,6 +164,7 @@ export class Viewport {
     this.#bed = buildPlates(shape, origins, current, this.#plateMaterials);
     this.#scene.add(this.#bed);
     this.container.dataset.plates = JSON.stringify({ origins, current });
+    this.container.dataset.bed = JSON.stringify(shape.polygon);
     this.#toolpaths.place(this.#origin);
     this.render();
   }

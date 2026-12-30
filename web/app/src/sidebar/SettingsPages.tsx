@@ -6,7 +6,7 @@ import { filamentOptionEditable, filamentOptionVisible, isFilamentSelectorKey } 
 import type { LayoutGroup, LayoutPage, LayoutRow } from "./layoutTypes";
 import { lineVisible, pageVisible } from "./modes";
 import { OptionControl, OptionField } from "./OptionField";
-import { clearOptionJump, optionPage } from "../state/warningLinks";
+import { clearOptionJump, optionFocusKey, optionPage } from "../state/warningLinks";
 
 interface RowContext {
   values: OptionMap;
@@ -17,6 +17,8 @@ interface RowContext {
   variantSlot?: number;
   /** Writes one edited option for a settings dialog with its own draft. */
   onWrite?: (key: string, value: OptionValue | undefined) => void;
+  /** Opens the printer bed shape dialog for the `printable_area` widget row. */
+  onOpenBedShape?: () => void;
 }
 
 /**
@@ -123,6 +125,38 @@ function Row({
     }
     default: {
       const def = defs.get(row.key);
+      if (row.kind === "widget" && row.key === "printable_area") {
+        const edited = context.overrides?.printable_area !== undefined;
+        return (
+          <div className={`option-row${edited ? " edited" : ""}`} data-testid={`option-${row.key}`}>
+            <span className="option-label" title={def?.tooltip ?? undefined}>
+              {row.label ?? def?.label ?? row.key}
+            </span>
+            {edited && !readOnly && context.onWrite && (
+              <button
+                className="option-reset"
+                type="button"
+                title="Revert to original value"
+                aria-label={`Revert ${row.key}`}
+                onClick={() => context.onWrite!(row.key, undefined)}
+              >
+                ↺
+              </button>
+            )}
+            <span className="option-value">
+              <button
+                type="button"
+                className="button"
+                data-option={row.key}
+                disabled={!context.onOpenBedShape}
+                onClick={context.onOpenBedShape}
+              >
+                Set...
+              </button>
+            </span>
+          </div>
+        );
+      }
       if (!def) {
         return (
           <div className="option-row" data-option={row.key} data-testid={`option-${row.key}`}>
@@ -222,34 +256,35 @@ export function SettingsPages({
   const overrides = context?.overrides;
   const values = useMemo(() => (baseValues ? { ...baseValues, ...(overrides ?? {}) } : {}), [baseValues, overrides]);
   const [title, setTitle] = useState(pages[0].title);
+  const targetKey = focusKey ? optionFocusKey(focusKey) : undefined;
   // Until the engine has loaded PrintConfigDef the (empty) tab lists every page.
   const shown = useMemo(
     () =>
       defs.size
         ? pages.filter(
-            (page) => pageVisible(defs, page, mode) || (focusKey !== undefined && optionPage([page], focusKey)),
+            (page) => pageVisible(defs, page, mode) || (targetKey !== undefined && optionPage([page], targetKey)),
           )
         : pages,
-    [defs, pages, mode, focusKey],
+    [defs, pages, mode, targetKey],
   );
   const current = shown.find((page) => page.title === title) ?? shown[0];
   const appliedTitle = useRef<number | undefined>(undefined);
   const appliedFocus = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (focusToken === undefined || appliedTitle.current === focusToken) return;
-    const target = focusKey ? optionPage(shown, focusKey) : undefined;
+    const target = targetKey ? optionPage(shown, targetKey) : undefined;
     if (!target) return;
     appliedTitle.current = focusToken;
     if (title !== target.title) queueMicrotask(() => setTitle(target.title));
-  }, [focusToken, focusKey, shown, title]);
+  }, [focusToken, targetKey, shown, title]);
   useEffect(() => {
-    if (focusToken === undefined || !focusKey || appliedFocus.current === focusToken) return;
-    const target = optionPage(shown, focusKey);
+    if (focusToken === undefined || !targetKey || appliedFocus.current === focusToken) return;
+    const target = optionPage(shown, targetKey);
     if (target && title !== target.title) return;
     let inner = 0;
     const frame = requestAnimationFrame(() => {
       inner = requestAnimationFrame(() => {
-        const field = document.querySelector(`[data-option="${CSS.escape(focusKey)}"]`) as HTMLElement | null;
+        const field = document.querySelector(`[data-option="${CSS.escape(targetKey)}"]`) as HTMLElement | null;
         if (!field) return;
         field.scrollIntoView({ block: "center" });
         field.focus();
@@ -260,7 +295,7 @@ export function SettingsPages({
       cancelAnimationFrame(frame);
       cancelAnimationFrame(inner);
     };
-  }, [focusToken, focusKey, title, shown]);
+  }, [focusToken, targetKey, title, shown]);
   return (
     <>
       <div className="process-tabs" role="tablist">
@@ -283,7 +318,7 @@ export function SettingsPages({
       {context && switched(current) && switcher}
       {context &&
         current.groups.map((group, index) => (
-          <Group key={index} group={group} context={context} values={values} mode={mode} focusKey={focusKey} />
+          <Group key={index} group={group} context={context} values={values} mode={mode} focusKey={targetKey} />
         ))}
     </>
   );

@@ -9,9 +9,15 @@ let jumpToken = 0;
 const rowKeys = (row: LayoutPage["groups"][number]["rows"][number]): string[] =>
   row.kind === "line" ? row.options.map((option) => option.key) : row.kind === "separator" ? [] : [row.key];
 
+/** Tab.cpp:8786-8790: the bed texture/model search entries jump to the printable_area row. */
+export function optionFocusKey(optionKey: string): string {
+  return optionKey === "bed_custom_texture" || optionKey === "bed_custom_model" ? "printable_area" : optionKey;
+}
+
 /** The settings page holding `optionKey`, or undefined when no page shows it. */
 export function optionPage(pages: readonly LayoutPage[], optionKey: string): LayoutPage | undefined {
-  return pages.find((page) => page.groups.some((group) => group.rows.some((row) => rowKeys(row).includes(optionKey))));
+  const key = optionFocusKey(optionKey);
+  return pages.find((page) => page.groups.some((group) => group.rows.some((row) => rowKeys(row).includes(key))));
 }
 
 function scopeOf(optionKey: string): OptionJump["scope"] {

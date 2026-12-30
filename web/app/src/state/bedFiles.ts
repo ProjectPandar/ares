@@ -20,7 +20,7 @@ function openDb(): Promise<IDBDatabase> {
 function done(transaction: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error ?? new Error("IndexedDB transaction failed"));
+    transaction.onerror = () => reject(transaction.error ?? new Error("Transaction aborted"));
     transaction.onabort = () => reject(transaction.error ?? new Error("Transaction aborted"));
   });
 }
