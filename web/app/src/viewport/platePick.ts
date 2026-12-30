@@ -8,6 +8,7 @@ export class PlatePickProbe {
   #shape: BedShape | null = null;
   #origins: readonly (readonly [number, number])[] | null = null;
   readonly #matrix = new THREE.Matrix4();
+  readonly #projection = new THREE.Matrix4();
 
   update(
     container: HTMLElement,
@@ -23,7 +24,8 @@ export class PlatePickProbe {
       this.#height === height &&
       this.#shape === shape &&
       this.#origins === origins &&
-      this.#matrix.equals(camera.matrixWorld)
+      this.#matrix.equals(camera.matrixWorld) &&
+      this.#projection.equals(camera.projectionMatrix)
     ) {
       return;
     }
@@ -32,6 +34,7 @@ export class PlatePickProbe {
     this.#shape = shape;
     this.#origins = origins;
     this.#matrix.copy(camera.matrixWorld);
+    this.#projection.copy(camera.projectionMatrix);
     const xs = shape.polygon.map(([x]) => x);
     const ys = shape.polygon.map(([, y]) => y);
     const inset = 0.05 * Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
