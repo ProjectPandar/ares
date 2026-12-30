@@ -31,7 +31,7 @@ export function attachPicking(
   camera: THREE.Camera,
   models: THREE.Object3D,
   handlers: {
-    onPick: (objectId: number | null) => void;
+    onPick: (target: PickTarget) => void;
     onContextPick: (target: PickTarget, at: [number, number]) => void;
   },
   signal: AbortSignal,
@@ -51,7 +51,7 @@ export function attachPicking(
       down = null;
       if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) return;
       const target = pick(canvas, camera, models, event);
-      if (event.button === 0) handlers.onPick(target?.object ?? null);
+      if (event.button === 0) handlers.onPick(target);
       else if (event.button === 2) handlers.onContextPick(target, [event.clientX, event.clientY]);
     },
     { signal },

@@ -14,7 +14,7 @@ import { buildMoveGizmo } from "./moveGizmo";
 import { buildScaleGizmo, type ScaleHit } from "./scaleGizmo";
 
 /** GLGizmosManager's Move (M), Rotate (R), Scale (S), Flatten (F), Cut (C) and Color Painting (N) gizmos. */
-export type GizmoMode = "move" | "rotate" | "scale" | "flatten" | "cut" | "mmuSegmentation";
+export type GizmoMode = "move" | "rotate" | "scale" | "flatten" | "cut" | "mmuSegmentation" | "emboss";
 
 /** A press on a gizmo: a move arrow, a rotate ring, or a scale grabber. */
 export type GizmoHit =

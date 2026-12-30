@@ -11,6 +11,7 @@ import {
 } from "../state/actions";
 import { importPresetFiles, presetSliceBlocker } from "../state/presets";
 import { sliceReadyForPrint } from "../state/sliceCheck";
+import { flushEmbossText } from "../state/embossController";
 import { useApp } from "../state/store";
 import { CloudMenu } from "./CloudMenu";
 import { EditMenu } from "./EditMenu";
@@ -156,8 +157,11 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
   const navigate = useNavigate();
   // MainFrame.cpp:2411-2415: the button posts the slice event, then selects Preview at once.
   const sliceAndPreview = (start: () => Promise<void>) => {
-    void start();
-    void navigate({ to: "/preview" });
+    void (async () => {
+      await flushEmbossText();
+      void start();
+      void navigate({ to: "/preview" });
+    })();
   };
   const sliceDisabled = !scene || slicing || printerSelectionPending || engine !== "ready" || blocker !== null;
   const outputActions: [ToolbarAction, ...ToolbarAction[]] = [
@@ -185,7 +189,15 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
         <Link to="/prepare" className="tab" activeProps={{ className: "tab active" }}>
           <OrcaIcon name="tab_3d_active" size={20} /> Prepare
         </Link>
-        <Link to="/preview" className="tab" activeProps={{ className: "tab active" }}>
+        <Link
+          to="/preview"
+          className="tab"
+          activeProps={{ className: "tab active" }}
+          onClick={(event) => {
+            event.preventDefault();
+            void flushEmbossText().then(() => navigate({ to: "/preview" }));
+          }}
+        >
           <OrcaIcon name="tab_preview_active" size={20} /> Preview
         </Link>
         {/* MainFrame::show_device (MainFrame.cpp:1661-1745): the Device tab after Preview, while signed in. */}

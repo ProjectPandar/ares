@@ -12,6 +12,7 @@ import { filamentNames } from "../sidebar/options";
 import { ArrangeButton, ArrangePopup } from "./ArrangeMenu";
 import { ColorPaintingPanel } from "./ColorPaintingPanel";
 import { CutPanel } from "./CutPanel";
+import { EmbossPanel } from "./EmbossPanel";
 import { type LayerHeightControls, LayerHeightPopup } from "./LayerHeightPopup";
 import type { GizmoMode } from "./gizmos";
 
@@ -42,6 +43,7 @@ const MODES: Record<string, GizmoMode> = {
   Cut: "cut",
   "Lay on Face": "flatten",
   "Color Painting": "mmuSegmentation",
+  Emboss: "emboss",
 };
 
 function Item({
@@ -135,6 +137,7 @@ export function PlaterToolbar({
   const cut = splitReady ? cutAvailability(scene ?? null, selected, selection) : null;
   const canCut = cut !== null;
   const edits = instanceEdits(selectedObject);
+  const embossKey = `${selected ?? "none"}:${selection.length === 1 ? (selection[0].volume ?? "object") : "multi"}`;
   const plates = scene?.plates.length ?? 0;
   const gizmos =
     filamentNames(scene?.settings ?? null).length > 1 ? GIZMOS : GIZMOS.filter(([name]) => name !== "Color Painting");
@@ -238,7 +241,11 @@ export function PlaterToolbar({
                 title={title}
                 icon={file}
                 themePair={themePair}
-                enabled={!!mode && index >= 0 && (transform || (mode === "cut" ? canCut : canFlatten))}
+                enabled={
+                  !!mode &&
+                  !slicing &&
+                  (mode === "emboss" || (index >= 0 && (transform || (mode === "cut" ? canCut : canFlatten))))
+                }
                 pressed={gizmo === mode && !!mode}
                 onClick={() => onGizmo(gizmo === mode ? null : mode)}
               />
@@ -254,6 +261,7 @@ export function PlaterToolbar({
       {gizmo === "mmuSegmentation" && index >= 0 && (
         <ColorPaintingPanel key={scene!.objects[index].id} object={scene!.objects[index]} />
       )}
+      {gizmo === "emboss" && <EmbossPanel key={embossKey} onClose={() => onGizmo(null)} />}
       {gizmo === "cut" && cut && (
         <CutPanel
           key={`${scene!.objects[cut.object].id}:${cut.instance}`}

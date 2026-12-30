@@ -29,6 +29,7 @@ import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
 import { recoverSession } from "./engineRecovery";
 import { decodeSettings } from "./typedSettings";
+import { flushEmbossText } from "./embossController";
 import { setSliceResult } from "./gcodeExport";
 import { invalidatedSlices, type SlicedPlate, type Theme, useApp, type ViewMode } from "./store";
 
@@ -263,6 +264,7 @@ export async function sliceAllPlates() {
 }
 
 async function slicePlates(indices: number[]) {
+  await flushEmbossText();
   const initial = useApp.getState();
   if (
     !initial.file ||

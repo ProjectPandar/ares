@@ -3,6 +3,8 @@ import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { cmdDown, isShortcut } from "../shell/keys";
 import type { ToolpathFilter } from "./toolpathMesh";
 import { cutAvailability } from "../state/cutOps";
+import { activateEmboss } from "../state/embossText";
+import { embossController, flushEmbossText, setEmbossOpener } from "../state/embossController";
 import { selectObject } from "../state/actions";
 import { objectInstanceKeys, selectedInstanceKeys } from "../state/clipboard";
 import { autoOrient, layOnFaceInstance } from "../state/plates";
@@ -19,6 +21,7 @@ import type { GizmoMode } from "./gizmos";
 import { instanceEditHandlers } from "./objectEditHandlers";
 import { PlaterToolbar } from "./PlaterToolbar";
 import { ViewCube } from "./ViewCube";
+import { DefaultMenu } from "../sidebar/DefaultMenu";
 import type { Viewport } from "./Viewport";
 import { useColorPainting } from "./useColorPainting";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
@@ -54,7 +57,14 @@ function currentPlateScene(scene: Scene, index: number): Scene {
 }
 
 /** GLGizmosManager's gizmo keys (GLGizmoMove3D, Rotate3D, Scale3D::on_init). */
-const GIZMO_KEYS: Record<string, GizmoMode> = { m: "move", r: "rotate", s: "scale", f: "flatten", c: "cut" };
+const GIZMO_KEYS: Record<string, GizmoMode> = {
+  m: "move",
+  r: "rotate",
+  s: "scale",
+  f: "flatten",
+  c: "cut",
+  t: "emboss",
+};
 
 export function ViewportView({
   scene,
@@ -90,7 +100,9 @@ export function ViewportView({
   const [active, setActive] = useState<ViewPreset | null>("plate");
   // The open gizmo (GLGizmosManager::m_current), none at first.
   const [gizmo, setGizmo] = useState<GizmoMode | null>(null);
+  const gizmoRef = useRef<GizmoMode | null>(null);
   const gizmoOpen = useRef(false);
+  const [defaultMenu, setDefaultMenu] = useState<{ at: [number, number] } | null>(null);
   const [menu, setMenu] = useState<{ objectId: number; volume?: number; at: [number, number] } | null>(null);
   const [copies, setCopies] = useState<number | null>(null);
   const clone = useApp((state) => state.cloneDialog);
@@ -105,7 +117,10 @@ export function ViewportView({
   const plater = useApp((state) => state.plater);
   // GLCanvas3D::deselect_all closes the open gizmo (GLCanvas3D.cpp:3063-3071), and so does switching
   // to Preview (gizmos.reset_all_states, Plater.cpp:12789-12793).
-  if (gizmo && (selected === null || !shown)) setGizmo(null);
+  if (gizmo && ((selected === null && gizmo !== "emboss") || !shown)) setGizmo(null);
+  useEffect(() => {
+    gizmoRef.current = gizmo;
+  }, [gizmo]);
   // A new scene or slice result resets the camera to the plate view; plater edits keep the
   // session's settings and the camera.
   const frame = plater ? scene?.settings : scene;
@@ -123,20 +138,41 @@ export function ViewportView({
     void viewportModule.then(({ Viewport: ViewportClass }) => {
       if (disposed) return;
       instance = new ViewportClass(host.current!, themeColors());
-      instance.onPick = selectObject;
+      instance.onPick = (hit) => {
+        const controller = gizmoRef.current === "emboss" ? embossController() : null;
+        if (controller) {
+          void controller
+            .pick(hit ? { objectId: hit.object, volumeId: hit.volume } : null)
+            .then((result) => {
+              if (result === "close") {
+                gizmoRef.current = null;
+                setGizmo(null);
+                selectObject(hit?.object ?? null);
+              } else if (result === "select" && hit) {
+                chooseFilamentTarget({ object: hit.object, volume: hit.volume }, "select");
+              }
+            })
+            .catch(() => undefined);
+          return;
+        }
+        selectObject(hit?.object ?? null);
+      };
       // A right click on an object selects it and, while no gizmo is open, shows the object menu at the
       // cursor; elsewhere it deselects (GLCanvas3D::on_mouse RightUp, GLCanvas3D.cpp:5411-5471;
       // Plater::priv::on_right_click, Plater.cpp:14201-14263).
       instance.onContextPick = (hit, at) => {
         if (!hit) {
+          if (gizmoOpen.current) return;
           selectObject(null);
           setMenu(null);
+          setDefaultMenu({ at });
           return;
         }
         const volume = useApp.getState().filamentSelection.some((item) => sameTarget(item, hit))
           ? hit.volume
           : undefined;
         chooseFilamentTarget({ object: hit.object, volume }, "context");
+        setDefaultMenu(null);
         setMenu(gizmoOpen.current ? null : { objectId: hit.object, volume, at });
       };
       instance.onOrbit = () => setActive(null);
@@ -148,6 +184,36 @@ export function ViewportView({
       instance?.dispose();
     };
   }, []);
+
+  const openGizmo = async (mode: GizmoMode | null) => {
+    const current = gizmoRef.current;
+    if (mode === "emboss" && current !== "emboss") {
+      const state = useApp.getState();
+      if (!state.plater) return;
+      try {
+        const target = await activateEmboss(state.plater);
+        if (!target) return;
+        gizmoRef.current = "emboss";
+        setGizmo("emboss");
+      } catch {
+        // Nothing was created or left in a partial state.
+      }
+      return;
+    }
+    if (current === "emboss" && mode !== "emboss") await flushEmbossText();
+    gizmoRef.current = mode;
+    setGizmo(mode);
+  };
+  const openGizmoRef = useRef(openGizmo);
+  useEffect(() => {
+    openGizmoRef.current = openGizmo;
+  });
+
+  useEffect(() => {
+    if (!editable || !shown) return;
+    setEmbossOpener(() => void openGizmoRef.current("emboss"));
+    return () => setEmbossOpener(null);
+  }, [editable, shown]);
 
   // set_current_panel binds the shown canvas's events and unbinds the hidden one's
   // (GLCanvas3D::bind_event_handlers / unbind_event_handlers, Plater.cpp:12740-12787).
@@ -187,9 +253,15 @@ export function ViewportView({
       if (!cmdDown(event) && mode) {
         const state = useApp.getState();
         const available =
-          state.selectedObject !== null &&
-          (mode !== "cut" || cutAvailability(state.scene, state.selectedObject, state.filamentSelection));
-        if (available) setGizmo((open) => (open === mode ? null : mode));
+          mode === "emboss" ||
+          (state.selectedObject !== null &&
+            (mode !== "cut" || cutAvailability(state.scene, state.selectedObject, state.filamentSelection)));
+        if (available) void openGizmoRef.current(gizmoRef.current === mode ? null : mode);
+        return;
+      }
+      if (!cmdDown(event) && key === "escape" && gizmoRef.current === "emboss") {
+        event.preventDefault();
+        void openGizmoRef.current(null);
         return;
       }
       const preset = VIEW_KEYS[event.key];
@@ -352,13 +424,15 @@ export function ViewportView({
       {editable && plater && (
         <PlaterToolbar
           gizmo={gizmo}
-          onGizmo={setGizmo}
+          onGizmo={(mode) => void openGizmo(mode)}
           brushWidth={brushWidth}
           layerHeightControls={layerHeightControls}
         />
       )}
+      {defaultMenu && <DefaultMenu position={defaultMenu.at} onClose={() => setDefaultMenu(null)} />}
       {menu && (
         <ObjectMenu
+          key={`${menu.objectId}:${menu.volume ?? "all"}`}
           objectId={menu.objectId}
           volume={menu.volume}
           position={menu.at}

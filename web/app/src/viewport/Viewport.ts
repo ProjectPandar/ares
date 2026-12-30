@@ -59,7 +59,7 @@ export class Viewport {
   readonly #selection = new SelectionState(this.#models);
   readonly #layerHeight = new LayerHeightMaterial();
   readonly #flatten: FlattenPlanes;
-  onPick?: (objectId: number | null) => void;
+  onPick?: (target: { object: number; volume: number } | null) => void;
   /** A right click without a drag where instances can be edited. */
   onContextPick?: (target: { object: number; volume: number } | null, at: [number, number]) => void;
   /** Where one instance can be edited. */
@@ -122,7 +122,7 @@ export class Viewport {
       this.#camera,
       this.#models,
       {
-        onPick: (objectId) => this.onPick?.(objectId),
+        onPick: (target) => this.onPick?.(target),
         onContextPick: (target, at) => this.#edit && this.onContextPick?.(target, at),
       },
       signal,

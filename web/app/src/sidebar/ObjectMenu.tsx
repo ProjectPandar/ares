@@ -12,6 +12,8 @@ import {
 import { assembleAvailability, assembleSelection } from "../state/assemble";
 import { setAutoDrop, setPrintable, toggleAutoDrop, togglePrintable } from "../state/printable";
 import { useApp } from "../state/store";
+import { requestEmbossOpen } from "../state/embossController";
+import { addEmbossVolumeFromMenu } from "../state/embossText";
 import { sameTarget } from "../state/filamentAssignment";
 import { partsSelection } from "../state/partsSelection";
 import { FilamentAssignment } from "./FilamentAssignment";
@@ -40,6 +42,12 @@ export function instanceEdits(object: SceneObject | undefined): { add: boolean; 
 }
 
 /** The instance items (GUI_Factories.cpp:2310-2315), with their shortcuts. */
+const ADD_TEXT_MENUS: [string, "ModelPart" | "NegativeVolume" | "ParameterModifier"][] = [
+  ["Add Part", "ModelPart"],
+  ["Add Negative Part", "NegativeVolume"],
+  ["Add Modifier", "ParameterModifier"],
+];
+
 const INSTANCE_ITEMS = [
   { label: "Add instance", shortcut: "+", tooltip: "Add one more instance of the selected object", more: true },
   { label: "Remove instance", shortcut: "-", tooltip: "Remove one instance of the selected object", more: false },
@@ -116,6 +124,21 @@ export function ObjectMenu({
   // Flush Options is the object menu's (GUI_Factories.cpp:2134), for one whole object the core shows it for.
   const wholeObject = volume === undefined && instance === undefined && targets.length === 1 && object >= 0;
   const [flush, setFlush] = useState<{ object: number; shown: boolean } | null>(null);
+  const [submenu, setSubmenu] = useState<string | null>(null);
+  const [isTextVolume, setIsTextVolume] = useState(false);
+  useEffect(() => {
+    if (volume === undefined || object < 0 || !plater || !sceneObjects?.[object]) return;
+    const volumeIndex = sceneObjects[object].volumes.findIndex(({ id }) => id === volume);
+    if (volumeIndex < 0) return;
+    let stale = false;
+    void plater
+      .textVolumeSettings(object, volumeIndex)
+      .then((settings) => !stale && setIsTextVolume(settings !== null))
+      .catch(() => !stale && setIsTextVolume(false));
+    return () => {
+      stale = true;
+    };
+  }, [plater, sceneObjects, object, volume]);
   useEffect(() => {
     if (!wholeObject || !plater) return;
     let stale = false;
@@ -152,6 +175,18 @@ export function ObjectMenu({
         overflowY: "auto",
       }}
     >
+      {volume !== undefined && isTextVolume && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onClose();
+            requestEmbossOpen();
+          }}
+        >
+          Edit text
+        </button>
+      )}
       <FilamentAssignment targets={targets} onClose={onClose} />
       {wholeObject && flush?.object === object && flush.shown && (
         <ObjectFlushOptions object={object} onClose={onClose} />
@@ -189,6 +224,41 @@ export function ObjectMenu({
           >
             Delete
           </button>
+          {volume === undefined &&
+            object >= 0 &&
+            sceneObjects?.[object]?.isCut !== true &&
+            ADD_TEXT_MENUS.map(([label, type]) => (
+              <div key={label} className="file-submenu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-haspopup="menu"
+                  aria-expanded={submenu === label}
+                  onClick={() => setSubmenu(submenu === label ? null : label)}
+                >
+                  <span className="menu-label">{label}</span>
+                  <span className="menu-arrow" aria-hidden>
+                    ›
+                  </span>
+                </button>
+                {submenu === label && (
+                  <div className="context-menu" role="menu" aria-label={label}>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onClose();
+                        void addEmbossVolumeFromMenu(objectId, type).then((created) => {
+                          if (created) requestEmbossOpen();
+                        });
+                      }}
+                    >
+                      Text
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
           {INSTANCE_ITEMS.map(({ label, shortcut, tooltip, more }) => (
             <button
               key={label}

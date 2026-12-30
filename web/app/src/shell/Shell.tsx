@@ -1,6 +1,7 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { exportGcode, importFile, importPathFiles, selectObject, slicePlate } from "../state/actions";
+import { flushEmbossText } from "../state/embossController";
 import { extractDroppedPathFiles } from "./dropEntries";
 import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
@@ -77,8 +78,11 @@ export function Shell() {
           projectInput.current!.click();
         else if (key === "i" && status === "ready" && !loadingFile) importInput.current!.click();
         else if (key === "r" && status === "ready" && scene) {
-          void slicePlate();
-          void router.navigate({ to: "/preview" });
+          void (async () => {
+            await flushEmbossText();
+            void slicePlate();
+            void router.navigate({ to: "/preview" });
+          })();
         } else if (key === "g") exportGcode();
       } else if (event.key === "?") setShortcutsOpen(true);
       else if (event.key === "Escape") selectObject(null);
