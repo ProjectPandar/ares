@@ -102,3 +102,16 @@ program, then by unit cases over every option kind.
 - The dialog is mounted once in `Shell.tsx`; dialogs use native `<dialog>` with
   role/name, checkboxes with indeterminate mixed state, and accessible labels
   (`Settings`, `Old Value`, `New Value`, `Remember my choice.`).
+
+## Differences from the desktop dialogs
+
+- A printer change asks for dirty process and filament presets before the new printer is selected. Cancel stops the
+  printer change even when the old preset would be compatible with the new printer: the desktop applies the new printer
+  first (`update_selections`) and loses those edits, so this page keeps them instead.
+- On a process change with a compatible filament, Discard and Transfer act on the filament as their labels say; the
+  desktop keeps every filament edit when the filament is compatible (`Tab.cpp:7619-7625`). Cancel keeps the edits and
+  continues the process switch in both.
+- Saving a filament preset from the unsaved dialog renames every slot that uses the edited preset
+  (`replaceFilamentSlotName`). The desktop save path changes only slot 1 (`Tab.cpp:7790`).
+- Value labels for non-infill enums follow the enumerator number (`enum_labels[value]`) like the desktop; options whose
+  enumerator numbers and token positions differ can therefore show a different label from the settings field.
