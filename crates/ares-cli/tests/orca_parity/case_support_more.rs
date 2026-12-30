@@ -82,5 +82,11 @@ mod cli_slicing_error_warnings;
 mod published_cli;
 #[path = "published_load.rs"]
 mod published_load;
+#[path = "published_materials.rs"]
+mod published_materials;
+#[path = "published_overlay.rs"]
+mod published_overlay;
+#[path = "published_overlay_support.rs"]
+mod published_overlay_support;
 #[path = "timelapse_picker_hole_edge.rs"]
 mod timelapse_picker_hole_edge;

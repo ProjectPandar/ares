@@ -1,3 +1,5 @@
+#define NANOSVG_IMPLEMENTATION
+#include <nanosvg/nanosvg.h>
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/Preset.hpp"
 #include "libslic3r/PublishSettings.hpp"
@@ -5,8 +7,6 @@
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/Config.hpp"
-#define NANOSVG_IMPLEMENTATION
-#include "nanosvg/nanosvg.h"
 #include "nlohmann/json.hpp"
 #include <boost/algorithm/string/join.hpp>
 #include <fstream>
