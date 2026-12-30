@@ -28,6 +28,7 @@ impl PlaterSession {
     ) -> Result<Vec<u8>, SliceError> {
         self.with_session_project(overrides, |project| {
             self.save_with_config(
+                project,
                 project.documents().project_settings_raw.clone(),
                 mode,
                 pictures,
@@ -49,6 +50,7 @@ impl PlaterSession {
     ) -> Result<Vec<u8>, SliceError> {
         self.with_session_project(overrides, |project| {
             self.save_with_config(
+                project,
                 project.documents().project_settings_raw.clone(),
                 ProjectExportMode::Generic,
                 pictures,
@@ -81,6 +83,7 @@ impl PlaterSession {
     ) -> Result<Vec<u8>, SliceError> {
         self.with_profile_project(request, |project| {
             self.save_with_config(
+                project,
                 project.documents().project_settings_raw.clone(),
                 mode,
                 pictures,
@@ -104,6 +107,7 @@ impl PlaterSession {
     ) -> Result<Vec<u8>, SliceError> {
         self.with_profile_project(request, |project| {
             self.save_with_config(
+                project,
                 project.documents().project_settings_raw.clone(),
                 ProjectExportMode::Generic,
                 pictures,
@@ -195,12 +199,13 @@ impl PlaterSession {
 
     fn save_with_config(
         &self,
+        project: &Project,
         raw: ProjectSettingsRaw,
         mode: ProjectExportMode,
         pictures: Option<&PlatePictures>,
     ) -> Result<Vec<u8>, SliceError> {
         let raw = self.window_project_settings(raw)?;
-        write_plater_project(self.project(), &raw, Some(&self.plates()), mode, pictures)
+        write_plater_project(project, &raw, Some(&self.plates()), mode, pictures)
     }
 }
 
@@ -214,6 +219,7 @@ impl PlaterSession {
         let (mut project, _) =
             self.source()
                 .load(overrides, None, None, (false, false, None, ""))?;
+        project.apply_plater_edits(&self.edits_with_reloaded_towers()?);
         project.apply_purge_mode(self.purge_mode);
         project.apply_nozzle_stats(
             self.nozzle_stats
@@ -232,6 +238,7 @@ impl PlaterSession {
         work: impl FnOnce(&Project) -> Result<T, SliceError>,
     ) -> Result<T, SliceError> {
         let composition = request.composition();
+        let catalog_json = request.request().catalog_json.to_owned();
         let request = ProfileSliceRequest {
             plate: None,
             placement: Placement::None,
@@ -243,6 +250,14 @@ impl PlaterSession {
             &NO_EDITS,
             |source| {
                 let mut project = crate::project_slice::load_profile_project(&source)?;
+                let embedded = crate::profiles::project_embedded_presets(&catalog_json)?;
+                let existing = &mut project.documents_mut().project_presets;
+                for preset in embedded {
+                    existing
+                        .retain(|entry| !(entry.kind == preset.kind && entry.name == preset.name));
+                    existing.push(preset);
+                }
+                project.apply_plater_edits(&self.edits_with_reloaded_towers()?);
                 project.apply_purge_mode(self.purge_mode);
                 project.apply_nozzle_stats(
                     self.nozzle_stats

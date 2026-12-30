@@ -94,8 +94,8 @@ impl Collection {
             if catalog.missing_parent(position).is_some() {
                 continue;
             }
-            let system = !catalog.is_user_scope(position);
             let document = catalog.document(position);
+            let system = !catalog.is_user_scope(position);
             let (config, filament_id) = load_config(catalog, kind, position)?;
             records.push(PresetRecord {
                 name: document.name.clone(),

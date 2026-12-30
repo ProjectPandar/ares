@@ -15,6 +15,7 @@ import {
   type ConfigOverrides,
   type CoordinateType,
   type SlicingStatus,
+  type GCodeCheckResult,
   type Rgb,
   type ViewColors,
   type ViewerRenderSettings,
@@ -23,7 +24,6 @@ import {
   EXTRUSION_ROLES,
   type ExtrusionRole,
   type ExtrusionRoleId,
-  type GCodeCheckResult,
   type Matrix4,
   MOVE_TYPES,
   type MoveType,
@@ -99,6 +99,11 @@ export const checks = [
         seed: number;
         render_thumbnails?: boolean;
         overrides?: Record<string, string | string[]>;
+        preset_edits?: {
+          kind: "filament" | "process" | "machine";
+          name: string;
+          overrides: Record<string, string | string[]>;
+        }[];
         placement?: "none" | "center";
         allow_mix_temp?: boolean;
       }

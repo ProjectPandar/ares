@@ -288,7 +288,10 @@ fn is_user_printer(catalog: &super::Catalog, position: usize) -> bool {
             .is_some_and(|inherits| !inherits.is_empty())
 }
 
-fn preset_base_position(catalog: &super::Catalog, position: usize) -> usize {
+pub(in crate::profiles) fn preset_base_position(
+    catalog: &super::Catalog,
+    position: usize,
+) -> usize {
     if !catalog.is_user_scope(position) {
         return position;
     }

@@ -232,19 +232,76 @@ export type WorkerRequest =
       source: string;
       name: string;
       edits: string;
+      options: string;
     }
   | {
       id: number;
-      kind: "catalogPrinterModelInfo";
+      kind: "catalogPresetConfig" | "catalogPresetNameTaken";
       catalogId: number;
-      model: string;
+      presetKind: PresetKind;
+      name: string;
     }
   | {
       id: number;
-      kind: "catalogInstalledFilaments";
+      kind: "catalogPresetCheckName";
       catalogId: number;
-      installed: string[];
+      presetKind: PresetKind;
+      name: string;
+      selected?: string;
+      context?: string;
     }
+  | {
+      id: number;
+      kind: "catalogPresetInfo";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetCanDelete" | "catalogDeletePreset" | "catalogPresetDeletePrompt";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetDeleteReplacement";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      installed: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetTemperatureWarning";
+      catalogId: number;
+      name: string;
+      edits: string;
+    }
+  | { id: number; kind: "catalogReplaceImport"; catalogId: number; input: Uint8Array; filename: string }
+  | {
+      id: number;
+      kind: "catalogPresetDirtyOptions";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      edits: string;
+      deep: boolean;
+      extrudersCount?: number;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetSaveAs";
+      catalogId: number;
+      presetKind: PresetKind;
+      source: string;
+      name: string;
+      edits: string;
+      options: string;
+    }
+  | { id: number; kind: "catalogPrinterModelInfo"; catalogId: number; model: string }
+  | { id: number; kind: "catalogInstalledFilaments"; catalogId: number; installed: string[] }
   | {
       id: number;
       kind: "catalogSelectCompatibleFilaments";
