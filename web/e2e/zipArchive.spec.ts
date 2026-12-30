@@ -4,11 +4,13 @@ import { fileURLToPath } from "node:url";
 import { zipSync } from "fflate";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
+import { chooseProjectDrop, projectDropDialog } from "./projectDrop";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const STL = `${root}tests/parity/cube10.stl`;
 const PROJECT = `${root}tests/parity/three-mf-geometry-import/bambu-modern-nonempty.3mf`;
 const PRISMS = `${root}tests/parity/arachne/default-prisms.3mf`;
+const SURFACES = `${root}tests/parity/bbl-eager-enforce/all-surfaces.3mf`;
 
 const bytes = (path: string) => new Uint8Array(readFileSync(path));
 const zipOf = (entries: Record<string, Uint8Array>) => Buffer.from(zipSync(entries));
@@ -322,4 +324,63 @@ test("two projects from one ZIP are a single undo step", async ({ page }) => {
   await expect(page.getByTestId("object-count")).toHaveText("5");
   await page.keyboard.press("ControlOrMeta+z");
   await expect(page.getByTestId("object-count")).toHaveText("3", { timeout: 60_000 });
+});
+
+test("files next to a ZIP are taken by name and other kinds of files are left out", async ({ page }) => {
+  test.setTimeout(150_000);
+  await openReady(page);
+  await page.getByTestId("import-input").setInputFiles([
+    { name: "b.3mf", mimeType: "model/3mf", buffer: readFileSync(PROJECT) },
+    { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("not a model") },
+    { name: "x.zip", mimeType: "application/zip", buffer: zipOf({ "zip.stl": bytes(STL) }) },
+    { name: "a.3mf", mimeType: "model/3mf", buffer: readFileSync(PRISMS) },
+  ]);
+  const dialog = archiveDialog(page);
+  await expect(dialog).toBeVisible({ timeout: 60_000 });
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  // a.3mf opens as the project, b.3mf is added to it (Plater.cpp:18909, 18951-18965).
+  await expect(page.locator(".titlebar-title")).toContainText("a.3mf");
+  await expect(page.getByTestId("object-count")).toHaveText("4");
+});
+
+for (const [answer, objects] of [
+  ["Cancel", "4"],
+  ["Import geometry only", "5"],
+] as const)
+  test(`a ZIP with one project and a model is one undo step after "${answer}"`, async ({ page }) => {
+    test.setTimeout(150_000);
+    await openPrisms(page);
+    await page.getByTestId("zip-import-input").setInputFiles({
+      name: "project-and-model.zip",
+      mimeType: "application/zip",
+      buffer: zipOf({ "model.stl": bytes(STL), "project.3mf": bytes(PROJECT) }),
+    });
+    const dialog = archiveDialog(page);
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "All", exact: true }).click();
+    await dialog.getByRole("button", { name: "Open", exact: true }).click();
+    if (answer === "Cancel") await projectDropDialog(page).getByRole("button", { name: "Cancel", exact: true }).click();
+    else await chooseProjectDrop(page, answer);
+    // The models follow whatever became of the project (Plater.cpp:18607-18610).
+    await expect(page.getByTestId("object-count")).toHaveText(objects, { timeout: 60_000 });
+    await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(page.getByTestId("object-count")).toHaveText("3", { timeout: 60_000 });
+  });
+
+test("opening the only project of a ZIP leaves no undo step", async ({ page }) => {
+  test.setTimeout(150_000);
+  await openPrisms(page);
+  await page.getByTestId("zip-import-input").setInputFiles({
+    name: "project.zip",
+    mimeType: "application/zip",
+    buffer: zipOf({ "project.3mf": bytes(SURFACES) }),
+  });
+  await archiveDialog(page).getByRole("button", { name: "Open", exact: true }).click();
+  await chooseProjectDrop(page, "Open as project");
+  await expect(page.getByTestId("object-count")).toHaveText("1", { timeout: 60_000 });
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Undo", exact: true })).toBeDisabled();
 });

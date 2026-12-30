@@ -210,3 +210,17 @@ fn unreadable_entries_fail_alone() {
     }
     assert_eq!(reader.read(0).unwrap(), good);
 }
+
+/// `mz_zip_reader_read_central_dir` refuses the whole archive (`miniz.c:3785-3787`).
+#[test]
+fn masked_headers_refuse_the_archive() {
+    let bytes = raw_zip(&[RawEntry {
+        name: b"masked.stl",
+        data: b"x",
+        flags: 0x2000,
+        method: None,
+        extra: &[],
+        crc: None,
+    }]);
+    assert!(ZipArchiveReader::open(bytes).is_err());
+}

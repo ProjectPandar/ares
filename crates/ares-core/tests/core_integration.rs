@@ -265,3 +265,5 @@ mod nlohmann_json_stream;
 mod live_validation;
 #[path = "placement_validation.rs"]
 mod placement_validation;
+#[path = "zip_archive_reader.rs"]
+mod zip_archive_reader;
