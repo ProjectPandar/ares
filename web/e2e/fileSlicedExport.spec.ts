@@ -64,6 +64,11 @@ test("window sliced-file export reuses the ready plate slice for current and all
     page.getByRole("button", { name: "Export G-code file", exact: true }).click(),
   ]);
   const gcodeBytes = await downloadBytes(gcode);
+  const exportNotice = page.getByTestId("export-finished-notice");
+  await expect(exportNotice).toContainText("Exported successfully\none-part_plate_1.gcode");
+  await expect(exportNotice).toHaveAttribute("data-level", "regular");
+  await exportNotice.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(exportNotice).toHaveCount(0);
 
   const current = await pickExport(page, "Export plate sliced file...");
   expect(current.suggestedFilename()).toBe("one-part_plate_1.gcode.3mf");
