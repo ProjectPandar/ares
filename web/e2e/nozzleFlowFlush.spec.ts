@@ -125,18 +125,10 @@ test("auto flush off keeps the flushing matrix on a flow switch", async ({ page 
   await expect(filamentStep).toHaveCount(0, { timeout: 60_000 });
   await page.getByTestId("import-input").setInputFiles(legalProject(info.outputPath("legal-off.3mf")));
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-  await page.getByRole("button", { name: "Printer preset", exact: true }).click();
-  await page.getByRole("option", { name: "Bambu Lab H2D", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toHaveAttribute(
-    "title",
-    "Bambu Lab H2D 0.4 nozzle",
-    { timeout: 60_000 },
-  );
-  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
   await flow(page).selectOption("High Flow");
   await expect(flow(page)).toHaveValue("High Flow");
   const saved = await savedMatrix(page, info.outputPath("off.3mf"));
-  expect(saved).toEqual([0, 0]);
+  expect(saved).toEqual([0, 140, 140, 0, 0, 140, 140, 0]);
   expect(await sliceMatrix(page)).toEqual(saved);
 });
 

@@ -264,6 +264,10 @@ test("a J1 project without multi-bed support takes the printer default plate typ
   await expect(wizard).toHaveCount(0, { timeout: 60_000 });
   await page.getByTestId("import-input").setInputFiles(`${repository}tests/parity/closest-lines/single.3mf`);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.locator(".titlebar-title")).toHaveText("single.3mf - Ares");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Undo", exact: true })).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Slice plate", exact: true }).click();
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
   const [download] = await Promise.all([
