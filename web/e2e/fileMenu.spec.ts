@@ -30,7 +30,7 @@ const FILE_ROWS: Row[] = [
 ];
 const IMPORT_ROWS: Row[] = [
   ["Import 3MF/STL…", "I", ""],
-  ["Import ZIP Archive…", "", "ZIP archives cannot be imported yet."],
+  ["Import ZIP Archive…", "", ""],
   ["Import Configs…", "", ""],
 ];
 const DRC = "DRC export is not available yet.";
@@ -55,6 +55,7 @@ const ENABLED = [
   "Import",
   "Export",
   "Import 3MF/STL…",
+  "Import ZIP Archive…",
   "Import Configs…",
 ];
 
@@ -162,7 +163,6 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   await page.keyboard.press("ArrowDown");
   const zip = item("Import", "Import ZIP Archive…");
   await expect(zip).toBeFocused();
-  await expect(zip).toHaveAccessibleDescription("ZIP archives cannot be imported yet.");
   await page.keyboard.press("ArrowLeft");
   await expect(menu("Import")).toHaveCount(0);
   await expect(item("File", "Import")).toBeFocused();
