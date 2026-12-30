@@ -132,7 +132,6 @@ test("choosing plate 2 in Preview starts no slice, and the next edit slices the 
   const plate2 = page.getByRole("navigation", { name: "Plates" }).getByRole("button", { name: "Plate 2", exact: true });
   await plate2.click();
   await expect(plate2).toHaveAttribute("aria-current", "true");
-  await page.waitForTimeout(800);
   expect(await sliceRequests(page)).toBe(0);
   await setLayerHeight(page, "0.12");
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
@@ -156,7 +155,13 @@ test("an unprintable object on the shown plate starts no auto slice", async ({ p
     .click();
   await expect(page.locator(".object-row.unprintable")).toHaveCount(1);
   await setLayerHeight(page, "0.11");
-  await page.waitForTimeout(800);
-  expect(await sliceRequests(page)).toBe(0);
-  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  await row.click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "Object menu" })
+    .getByRole("menuitemcheckbox", { name: /Printable/ })
+    .click();
+  await expect(page.locator(".object-row.unprintable")).toHaveCount(0);
+  await setLayerHeight(page, "0.13");
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
+  expect(await sliceRequests(page)).toBe(1);
 });

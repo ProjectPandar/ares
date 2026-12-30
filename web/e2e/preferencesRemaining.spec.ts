@@ -60,6 +60,15 @@ test("Maximum recent files limits the store and trims existing entries", async (
   await page.keyboard.press("Escape");
   await openRecent(page);
   expect(await recentItems(page)).toEqual(["p3.3mf", "p2.3mf", "p1.3mf", "Clear Recent Files"]);
+  await page.getByTestId("status").click();
+  const one = await openPreferences(page);
+  const maxOne = one.getByRole("textbox", { name: "Maximum recent files", exact: true });
+  await maxOne.fill("1");
+  await maxOne.press("Enter");
+  await maxOne.blur();
+  await page.keyboard.press("Escape");
+  await openRecent(page);
+  expect(await recentItems(page)).toEqual(["p3.3mf", "Clear Recent Files"]);
 });
 
 test("Add STL/STEP files to recent files list adds model copies to the recent store", async ({ page }) => {
