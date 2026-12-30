@@ -190,8 +190,13 @@ pub fn printer_change(
     {
         long_retractions_warning(&mut session, true);
     }
-    if pure == "single_extruder_multi_material" && !value::bool_at(session.config, pure, 0) {
-        if value::set_token(session.config, "purge_in_prime_tower", "0") {
+    if pure == "single_extruder_multi_material" {
+        if value::bool_at(session.config, pure, 0) && value::extruder_count(session.config) > 1 {
+            super::extruder_count::set_num_extruders(session.config, 1);
+            session.run_printer_update(input);
+        } else if !value::bool_at(session.config, pure, 0)
+            && value::set_token(session.config, "purge_in_prime_tower", "0")
+        {
             session.run_printer_update(input);
         }
     }

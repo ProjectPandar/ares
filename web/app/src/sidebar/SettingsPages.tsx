@@ -14,6 +14,7 @@ import {
   useFieldRules,
 } from "./fieldRules";
 import { clearOptionJump, optionPage } from "../state/warningLinks";
+import { ExtruderCountRow } from "./ExtruderCountField";
 
 interface RowContext {
   values: OptionMap;
@@ -96,46 +97,6 @@ function optionLocked(def: ConfigOptionDef, values: Record<string, unknown>): bo
 
 type RuleEditor = Pick<FieldRulesState, "fields" | "editOption">;
 
-function ExtruderCountInput({
-  count,
-  disabled,
-  reason,
-  onCommit,
-}: {
-  count: number;
-  disabled: boolean;
-  reason?: string;
-  onCommit: (next: number) => void | Promise<void>;
-}) {
-  const [editing, setEditing] = useState<string | null>(null);
-  const draft = editing ?? String(count);
-  const commit = () => {
-    const next = Number(draft);
-    setEditing(null);
-    if (Number.isInteger(next) && next >= 1 && next !== count) void onCommit(next);
-  };
-  return (
-    <input
-      className="option-field"
-      type="number"
-      min={1}
-      aria-label="extruders_count"
-      value={draft}
-      disabled={disabled}
-      title={reason}
-      onChange={(event) => setEditing(event.target.value)}
-      onBlur={commit}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") event.currentTarget.blur();
-        if (event.key === "Escape") {
-          setEditing(null);
-          event.currentTarget.blur();
-        }
-      }}
-    />
-  );
-}
-
 function Row({
   row,
   context,
@@ -210,22 +171,14 @@ function Row({
     default: {
       const def = defs.get(row.key);
       if (!def && row.key === "extruders_count" && rules) {
-        const count = Array.isArray(values.nozzle_diameter) ? values.nozzle_diameter.length : 1;
-        const rule = rules.fields.extruders_count;
         return (
-          <div className="option-row" data-option="extruders_count" data-testid="option-extruders_count">
-            <span className="option-label" title={rule?.enabled === false ? rule.reason : undefined}>
-              {row.label ?? "Extruders"}
-            </span>
-            <span className="option-line-fields">
-              <ExtruderCountInput
-                count={count}
-                disabled={readOnly || rule?.enabled === false}
-                reason={rule?.enabled === false ? rule.reason : undefined}
-                onCommit={(next) => rules.editOption("extruders_count", next, count)}
-              />
-            </span>
-          </div>
+          <ExtruderCountRow
+            values={values}
+            label={row.label ?? "Extruders"}
+            readOnly={readOnly}
+            rule={rules.fields.extruders_count}
+            onCommit={(next, count) => rules.editOption("extruders_count", next, count)}
+          />
         );
       }
       if (!def) {
@@ -388,30 +341,21 @@ export function SettingsPages({
       }
     : undefined;
   const modelTarget = ruleKind === "object" || ruleKind === "part" || ruleKind === "heightRange";
-  const printerPage =
-    current?.title === "Machine G-code"
-      ? "machine_gcode"
-      : current?.title === "Multimaterial"
-        ? "multimaterial"
-        : current?.title === "Motion ability"
-          ? "motion_ability"
-          : current?.title?.startsWith("Extruder")
-            ? "extruder"
-            : "basic_information";
+  const activeRuleKind = ruleKind === "printer" && !current?.rulePage ? undefined : ruleKind;
   const activeExtruder = current?.title?.startsWith("Extruder ")
     ? Math.max(0, Number(current.title.slice("Extruder ".length)) - 1)
     : 0;
   const autoCalculateFlush = useApp((state) => state.preferences.autoCalculateFlush !== "disabled");
   const rules = useFieldRules(
-    ruleKind ?? "process",
-    ruleKind ? (context?.values ?? null) : null,
+    activeRuleKind ?? "process",
+    activeRuleKind ? (context?.values ?? null) : null,
     context?.overrides,
     context?.variantSlot,
     filamentPage,
     explicitRuleWriter ?? contextRuleWriter,
-    ruleKind === "printer" ? printerPage : undefined,
-    ruleKind === "printer" ? activeExtruder : undefined,
-    ruleKind === "printer" ? autoCalculateFlush : undefined,
+    activeRuleKind === "printer" ? current?.rulePage : undefined,
+    activeRuleKind === "printer" ? activeExtruder : undefined,
+    activeRuleKind === "printer" ? autoCalculateFlush : undefined,
   );
   const appliedTitle = useRef<number | undefined>(undefined);
   const appliedFocus = useRef<number | undefined>(undefined);
@@ -477,16 +421,16 @@ export function SettingsPages({
             values={values}
             mode={mode}
             focusKey={focusKey}
-            rules={ruleKind ? rules : undefined}
+            rules={activeRuleKind ? rules : undefined}
             modelTarget={modelTarget}
           />
         ))}
-      {ruleKind && rules.error && (
+      {activeRuleKind && rules.error && (
         <p className="preset-error" role="alert" data-testid="config-rules-error">
           {rules.error}
         </p>
       )}
-      {ruleKind && <ConfigRulesDialog dialog={rules.dialog} />}
+      {activeRuleKind && <ConfigRulesDialog dialog={rules.dialog} />}
     </>
   );
 }

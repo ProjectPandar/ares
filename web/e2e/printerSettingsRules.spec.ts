@@ -54,7 +54,6 @@ test("firmware retraction greys the retraction rows with the core reason", async
     .getByRole("tab", { name: /^Extruder( \d+)?$/ })
     .first()
     .click();
-  await page.waitForTimeout(300);
   const speed = field(dialog, "retraction_speed");
   await expect(speed).toBeDisabled();
   await expect(speed).toHaveAttribute(
@@ -155,9 +154,26 @@ test("extruder count 1 -> 2 -> 1 keeps the first extruder values", async ({ page
   if (await semm.isChecked()) await semm.uncheck();
   const count = dialog.locator('input[aria-label="extruders_count"]');
   await expect(count).toHaveValue("1");
+  await expect(count).toHaveAttribute("max", "64");
+  await expect(count).toHaveAttribute("title", /Number of extruders of the printer\./);
+  await count.fill("5000");
+  await count.press("Enter");
+  await expect(count).toHaveValue("64");
+  await count.fill("1");
+  await count.press("Enter");
+  await expect(count).toHaveValue("1");
   await count.fill("2");
   await count.press("Enter");
   await expect(dialog.getByRole("tab", { name: "Extruder 2", exact: true })).toBeVisible();
+  await semm.check();
+  await expect(dialog.getByTestId("config-rules-dialog")).toHaveCount(0);
+  await expect(count).toHaveValue("1");
+  await expect(dialog.getByRole("tab", { name: "Extruder 2", exact: true })).toHaveCount(0);
+  await semm.uncheck();
+  await semm.check();
+  await semm.uncheck();
+  await count.fill("2");
+  await count.press("Enter");
   await count.fill("1");
   await count.press("Enter");
   await expect(dialog.getByRole("tab", { name: "Extruder 2", exact: true })).toHaveCount(0);

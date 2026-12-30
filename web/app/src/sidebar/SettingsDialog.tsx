@@ -34,6 +34,7 @@ function printerPages(values: OptionMap): LayoutPage[] {
   const nozzles = values.nozzle_diameter;
   const count = Array.isArray(nozzles) ? nozzles.length : 1;
   const extruders = Array.from({ length: count }, (_, index) => ({
+    ...extruder,
     title: count > 1 ? `Extruder ${index + 1}` : extruder.title,
     groups: atExtruder(extruder.groups, index),
   }));
