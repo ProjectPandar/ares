@@ -207,7 +207,13 @@ fn load_models_inner(
     if args.selection.is_none() {
         crate::direct_stl::repetitions::admit(args, report)?;
     }
-    args.saved_transform.validate_scale(report)?;
+    if let Err(failure) = args.saved_transform.validate_scale(report) {
+        if let Some(ratio) = args.saved_transform.invalid_scale_ratio() {
+            args.diagnostics
+                .error(format_args!("Invalid params:invalid scale ratio {ratio}"));
+        }
+        return Err(failure);
+    }
     let sources: Vec<String> = args
         .inputs
         .iter()
