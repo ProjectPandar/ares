@@ -94,11 +94,6 @@ pub(super) fn emit(
         .0
         .object
         .seam_position;
-    let reversal = state.reversal_scope(
-        traversal,
-        object_index,
-        motion::SharedLayerId::Object(layer_index),
-    );
     let mut emit_pass = |layer: &mut OrderedExtrusionLayer, state: &mut motion::EmitState| {
         motion::emit_layer(
             output,
@@ -108,10 +103,7 @@ pub(super) fn emit(
                 traversal.objects[object_index].slices(layer_index),
             ),
             (
-                motion::EmissionPhase {
-                    geometry: motion_geometry,
-                    reversal,
-                },
+                motion_geometry,
                 first_layer,
                 |region: usize, state: &mut motion::EmitState| {
                     let options = &regions[region].options;

@@ -82,7 +82,7 @@ pub fn load_cli_inspect_project_with_options(
                 if index == 0
                     && let Some(project) = preloaded.take()
                 {
-                    crate::CliModel::Saved(Box::new(project))
+                    crate::CliModel::first_open_project(project, filename)
                 } else {
                     crate::CliModel::plain_3mf_selected(input, filename, index == 0, None)?
                 }
@@ -202,6 +202,7 @@ fn build_inspect_project(
             Ok,
         )?
     };
+    project.cli_enable_timelapse = options.enable_timelapse;
     if project.cli_saved_bed.is_none() {
         project.cli_saved_bed = saved_bed;
     }
@@ -226,10 +227,11 @@ fn build_inspect_project(
         overrides,
         project.documents().bbl_family_3mf,
     )?;
+    let bbl_family = project.documents().bbl_family_3mf;
     let disable = matches!(options.arrange, Some(crate::CliArrangeMode::Disable));
     let auto =
         options.arrange.is_none() || matches!(options.arrange, Some(crate::CliArrangeMode::Auto));
-    if !disable && (!(saved_first && filenames.len() == 1) || !auto) {
+    if !disable && (!(saved_first && bbl_family && filenames.len() == 1) || !auto) {
         if saved_first {
             project = crate::plater::arrange_cli_saved_project(
                 project,

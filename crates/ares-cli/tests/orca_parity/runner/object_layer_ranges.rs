@@ -5,7 +5,11 @@ use std::fs;
 use ares_core::{ConfigOverrides, GenerationMetadata, SlicerContext};
 use serde_json::json;
 
-use crate::runner::{ExportedCase, OrcaRunner};
+use crate::runner::{
+    ExportedCase, OrcaRunner,
+    native_api_cli::{NativeCase, sha},
+    profile_entry::plater_archive::rewrite_archive,
+};
 
 #[path = "spiral_layer_ranges.rs"]
 mod spiral;
@@ -110,6 +114,54 @@ async fn object_range_retains_modifier_parent_configuration_like_native() {
         input!("modifier-baseline"),
     )
     .await;
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn object_rotated_profile_mixed_ranges_with_height_option_match_native() {
+    let project = rewrite_archive(input!("profile-mixed"), |name, text| {
+        (name == "Metadata/layer_config_ranges.xml").then(|| {
+            text.replace(
+                "<range min_z=\"3\" max_z=\"4\"><option opt_key=\"outer_wall_speed\">35</option>",
+                "<range min_z=\"3\" max_z=\"4\"><option opt_key=\"layer_height\">0.2</option><option opt_key=\"outer_wall_speed\">35</option>",
+            )
+        })
+    });
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    assert_ne!(sha(&project), sha(input!("profile-mixed")));
+    let options = ["--rotate", "30", "--scale", "1.1"];
+    let case = NativeCase::slice_live_with_selector_args(
+        &runner,
+        &project,
+        "object-layer-range-rotated-profile-",
+        "1",
+        &options,
+    );
+    assert!(
+        case.native
+            .matches(";TYPE:Outer wall\n;WIDTH:0.4\nG1 F2100")
+            .count()
+            > 0,
+        "range outer-wall speed must apply; {:?}",
+        case.root
+    );
+    let output_dir = case.root.join("ares-out");
+    fs::create_dir(&output_dir).unwrap();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_ares"))
+        .args(["--slice", "1", "--outputdir"])
+        .arg(&output_dir)
+        .args(options)
+        .arg(case.root.join("input.3mf"))
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}; {:?}", case.root);
+    crate::golden::compare_ordered_bytes_generator_only(
+        case.native.as_bytes(),
+        &fs::read(output_dir.join("plate_1.gcode")).unwrap(),
+    )
+    .unwrap_or_else(|error| panic!("{error}; {:?}", case.root));
 }
 
 async fn compare(label: &str, input: &[u8], baseline_label: &str, baseline_input: &[u8]) {

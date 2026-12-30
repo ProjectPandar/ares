@@ -63,8 +63,14 @@ pub(super) fn load_with_upward(
             &refresh_args,
             &mut args.diagnostics,
         )?;
+        let first_name = args
+            .inputs
+            .first()
+            .and_then(|path| path.file_name())
+            .map(source_string)
+            .unwrap_or_else(|| "input.3mf".to_owned());
         let models = admission.take_models_with_first(
-            Some(CliModel::Saved(Box::new(refreshed))),
+            Some(CliModel::first_open_project(refreshed, &first_name)),
             args,
             &report,
             has_presets.then_some(&presets),

@@ -323,6 +323,7 @@ impl Project {
             pending_bed_reduction: self.pending_bed_reduction,
             saved_load: self.saved_load.clone(),
             cli_saved_bed: self.cli_saved_bed.clone(),
+            cli_enable_timelapse: self.cli_enable_timelapse,
             embedded_config_nonempty: self.embedded_config_nonempty,
             wrapping_removed: self.wrapping_removed,
             merged_saved_first: self.merged_saved_first,

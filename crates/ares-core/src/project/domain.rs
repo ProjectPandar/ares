@@ -100,6 +100,8 @@ pub struct Project {
     pub(crate) pending_bed_reduction: Option<([i32; 3], [i32; 3])>,
     saved_load: SavedLoadState,
     pub(crate) cli_saved_bed: Option<SavedCliBed>,
+    /// `OrcaSlicer.cpp:1638-1640`: the CLI `enable_timelapse` flag, gating smooth-timelapse towers.
+    pub(crate) cli_enable_timelapse: bool,
     /// `OrcaSlicer.cpp:1782-1788`: `!config.empty()` before CLI defaults are seeded.
     pub(in crate::project) embedded_config_nonempty: bool,
     /// The load turned off the file's wrapping detection.
@@ -169,6 +171,7 @@ impl Project {
             pending_bed_reduction: None,
             saved_load: SavedLoadState::default(),
             cli_saved_bed: None,
+            cli_enable_timelapse: false,
             embedded_config_nonempty: false,
             wrapping_removed: false,
             merged_saved_first: false,

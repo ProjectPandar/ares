@@ -18,46 +18,39 @@ pub(in crate::project_slice::gcode_emit) fn emit_brim_loop(
     state.adaptive_pa_flow = Some(flow.mm3_per_mm * state.current_brim_flow_ratio);
     state.adaptive_pa_emitted = false;
     // `GCode::extrude_entity("brim")` dispatches to `extrude_loop`, which
-    // splits every non-perimeter loop at the point nearest the last
-    // position (`GCode.cpp:5771`). The projection foot truncates in plate
-    // coordinates, so split there and restore, exactly like the skirt
-    // (`GCode::generate_skirt` `set_origin(unscale(Point(0,0)))`).
+    // splits and clips every non-perimeter loop in its local coordinates
+    // (`GCode.cpp:8589-8632`); `point_to_gcode` applies the origin and
+    // extruder offset only when writing (`GCode.cpp:11702-11705`).
     let points = points.collect::<Vec<_>>();
     if points.len() >= 2 {
-        let offset = (
-            (state.offset.0 / geometry.scale.factor()).round() as i64,
-            (state.offset.1 / geometry.scale.factor()).round() as i64,
-        );
         let cursor = local_cursor(state, geometry);
-        let plate_target = Point::new(cursor.x() + offset.0, cursor.y() + offset.1);
-        let plate = points
+        let local_target = Point::new(cursor.x(), cursor.y());
+        let local = points
             .iter()
-            .map(|&(x, y)| Point::new(x + offset.0, y + offset.1))
+            .map(|&(x, y)| Point::new(x, y))
             .collect::<Vec<_>>();
         let oriented = if state.spiral_vase {
             crate::project_slice::gcode_emit::skirt::orient_for_spiral(
-                &plate,
+                &local,
                 state.options.wall_direction,
             )
         } else {
-            std::borrow::Cow::Borrowed(plate.as_slice())
+            std::borrow::Cow::Borrowed(local.as_slice())
         };
         let mut split =
-            crate::project_slice::gcode_emit::skirt::split_at_nearest(&oriented, plate_target)
+            crate::project_slice::gcode_emit::skirt::split_at_nearest(&oriented, local_target)
                 .iter()
                 .map(|point| (point.x(), point.y()))
                 .collect::<Vec<_>>();
-        // Same plate-frame seam-gap clip as the skirt
-        // (`GCode.cpp:5804` truncates toward zero on plate ints).
+        // `GCode::extrude_loop` splits and clips the loop in its own local
+        // coordinates; the origin/extruder offset is applied only when writing.
         super::clip::clip_end(
             &mut split,
             state.current_seam_gap_mm() / geometry.scale.factor(),
         );
         path::emit(
             output,
-            split
-                .iter()
-                .map(|point| (point.0 - offset.0, point.1 - offset.1)),
+            split.iter().copied(),
             PathProperties {
                 explicit_z: None,
                 mm3_per_mm: flow.mm3_per_mm,
@@ -66,7 +59,7 @@ pub(in crate::project_slice::gcode_emit) fn emit_brim_loop(
                 feature: "Brim",
                 is_perimeter: false,
                 is_support: false,
-                // Already clipped in the plate frame above.
+                // Already clipped above.
                 end_clip: 0.0,
                 fitting: &[],
                 slope: None,
@@ -82,8 +75,8 @@ pub(in crate::project_slice::gcode_emit) fn emit_brim_loop(
             state.wipe_path = split
                 .iter()
                 .map(|point| arc::Point {
-                    x: geometry.scale.unscale(point.0 - offset.0),
-                    y: geometry.scale.unscale(point.1 - offset.1),
+                    x: geometry.scale.unscale(point.0),
+                    y: geometry.scale.unscale(point.1),
                 })
                 .collect::<Vec<_>>();
         }

@@ -26,7 +26,7 @@ pub(super) enum Position {
 pub(super) fn emit(
     output: &mut Vec<u8>,
     state: &mut motion::EmitState,
-    layer: &mut InstalledSupportLayer,
+    layer: &InstalledSupportLayer,
     selected_role: crate::ExtrusionRole,
     traversal: &PreparedPostClassicTraversal,
     object_index: usize,
@@ -102,20 +102,12 @@ pub(super) fn emit(
     {
         labels.queue_start(traversal, output, state, emit_labels)?;
     }
-    let phase = motion::EmissionPhase {
-        geometry: motion_geometry,
-        reversal: state.reversal_scope(
-            traversal,
-            object_index,
-            motion::SharedLayerId::Support(layer.id),
-        ),
-    };
     let saved_bands = state.belt_bands;
     state.belt_bands = super::boundary::belt::bands(traversal, object_index, layer.print_z);
     let emitted = motion::emit_support(
         output,
-        (&mut layer.support_fills, selected_role),
-        phase,
+        (&layer.support_fills, selected_role),
+        motion_geometry,
         state,
     );
     state.belt_bands = saved_bands;
