@@ -5,6 +5,8 @@ use serde_json::{Value, json};
 use std::fs;
 use std::process::Command;
 
+mod review;
+
 fn rectangle(w: f64, h: f64) -> Vec<[f64; 2]> {
     vec![[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]]
 }
@@ -415,6 +417,8 @@ fn bed_shape_core_matches_the_real_probe() {
     check_file(&files, &file_actions[6], 6, result);
     files.remove_model();
     check_file(&files, &file_actions[7], 7, None);
+    review::check_stl_centering(&probe);
+    review::check_profile_beds(&probe);
 }
 
 fn probe_contour(action: &Value) -> Vec<[f64; 2]> {
