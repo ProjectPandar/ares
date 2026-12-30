@@ -179,6 +179,18 @@ pub(super) fn grow_project(
     }
 }
 
+pub(super) fn ensure_default_vector(target: &mut ConfigMap, key: &str) {
+    if target.contains_key(key) {
+        return;
+    }
+    let Ok(Some(value)) = crate::profiles::project_refresh::keys::definition_default(key) else {
+        return;
+    };
+    if matches!(value, RawConfigValue::List(_)) {
+        target.insert(key.to_owned(), value);
+    }
+}
+
 pub(super) fn material_label(entry: &PublishedMaterialEntry) -> String {
     if !entry.filament_id.is_empty() {
         entry.filament_id.clone()

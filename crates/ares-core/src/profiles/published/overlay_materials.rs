@@ -149,6 +149,7 @@ pub(super) fn apply_materials(
                 let RawConfigValue::List(src_items) = src else {
                     continue;
                 };
+                super::overlay_growth::ensure_default_vector(&mut new_cfg, base);
                 let Some(RawConfigValue::List(dst_items)) = new_cfg.get_mut(base) else {
                     continue;
                 };

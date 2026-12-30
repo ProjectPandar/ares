@@ -116,6 +116,7 @@ pub(super) fn apply_slot_keys(
             skipped.push(format!("material:{label} ({key})"));
             continue;
         };
+        super::overlay_growth::ensure_default_vector(target, base);
         let Some(dst) = target.get_mut(base) else {
             skipped.push(format!("material:{label} ({key})"));
             continue;
