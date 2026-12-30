@@ -104,21 +104,31 @@ proves the BBL format with `{print_time}` and the umlaut/Chinese folding.
 
 ## Implemented core/session slices
 
-- `crates/ares-core/src/project_slice/gcode_emit/filename.rs::render_finished`
-  renders `filename_format` with the finished `PrintStatistics` values and the
-  plate/object placeholders, applies `PrintBase::output_filename`'s default
-  extension, and folds Latin accents like `Plater::export_gcode`; the old
-  early placeholder render remains for the pre-emission CLI path.
+- `crates/ares-core/src/project_slice/gcode_emit/filename.rs::render` builds the
+  config, plate/object and source placeholders, then `render_template` is the
+  one renderer for both statistics kinds: literal `{key}` strings before
+  emission (`placeholder_name`) and finished `PrintStatistics` values for the
+  window name. It applies the default extension and `fold_utf8_to_ascii`.
+  The `print_time` aliases use `short_time` (`Utils.hpp:540-645`).
 - `crates/ares-core/src/project_slice/gcode_emit/orchestration_finish.rs::finish_export`
   attaches `finished_filename` and `finished_sliced_filename` to
-  `GCodeProcessorResult`; `GCodeProcessorResult` carries both fields, and
-  `ares_core::sliced_export_filename` exposes the `.gcode.3mf` name rule.
+  `GCodeProcessorResult`; a template error is stored in
+  `finished_filename_error` with `PrintBase::output_filename`'s message
+  (`Processing of the filename_format template failed.`). The command-line
+  name cell (`SlicerContext::gcode_filename`) keeps its pre-emission placeholder
+  name; `OrcaSlicer.cpp:7259,7285` opens the directory output before the
+  statistics exist and does not fold it.
 - `PlaterSession`'s wasm slice methods pass the source filename and return
-  `SliceOutput.filename` / `SliceOutput.slicedFilename`; the JS `SliceResult`
-  carries both. `web/app/src/state/gcodeExport.ts`, `exports.ts` and
-  `printHost.ts` use those fields for downloads and the print host instead of
-  constructing `<stem>_plate_<n>` names.
+  `SliceOutput.filename` / `SliceOutput.slicedFilename` / `filenameError`; the
+  JS `SliceResult` carries them. `gcodeExport.ts`, `exports.ts` and
+  `printHost.ts` use the finished fields for downloads and the print host,
+  show a filename error in the export notice and export nothing; the page's
+  `slicer.sliceStl` fallback branch was removed because loaded STL/model/STEP
+  files have a plater session opening (`stlSessionOpened`) and 3MF imports
+  return one from `importThreeMf`.
 - Tests: `crates/ares-core/tests/window_export_filename.rs` (real statistics,
-  custom format, folding); `web/e2e/exportFileNames.spec.ts` (download and
-  sliced-file names, umlaut/Chinese fold); existing e2e name assertions now
-  expect the finished names.
+  command-line placeholder cell, custom format, folding, broken template);
+  the unit test in `filename.rs` renders the four proven window names;
+  `web/e2e/exportFileNames.spec.ts` (download and sliced-file names,
+  umlaut/Chinese fold, broken template notice and no downloads); existing e2e
+  name assertions now expect the finished names.
