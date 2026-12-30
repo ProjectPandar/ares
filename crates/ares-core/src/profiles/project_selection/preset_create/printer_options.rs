@@ -1,7 +1,7 @@
 //! Printer create page choices and core rules from
 //! `CreatePresetsDialog.cpp:131-224, 3053-3240`; tables live in `printer_tables.rs`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use serde::Serialize;
@@ -13,17 +13,11 @@ use crate::{ProfileKind, SliceError};
 
 static VENDORS: LazyLock<Vec<&'static str>> =
     LazyLock::new(|| PRINTER_MODELS.iter().map(|(vendor, _)| *vendor).collect());
-static MODELS: LazyLock<BTreeMap<&'static str, &'static [&'static str]>> = LazyLock::new(|| {
-    PRINTER_MODELS
-        .iter()
-        .map(|(vendor, models)| (*vendor, *models))
-        .collect()
-});
 
 #[derive(Clone, Debug, Serialize)]
 pub struct PrinterCreateOptions {
     pub vendors: &'static [&'static str],
-    pub models: &'static BTreeMap<&'static str, &'static [&'static str]>,
+    pub models: &'static [(&'static str, &'static [&'static str])],
     pub nozzles: &'static [&'static str],
     pub bed_x: &'static str,
     pub bed_y: &'static str,
@@ -35,7 +29,7 @@ pub struct PrinterCreateOptions {
 pub fn printer_create_options() -> PrinterCreateOptions {
     PrinterCreateOptions {
         vendors: VENDORS.as_slice(),
-        models: &MODELS,
+        models: PRINTER_MODELS,
         nozzles: PRINTER_NOZZLES,
         bed_x: "200",
         bed_y: "200",
@@ -48,6 +42,7 @@ pub fn printer_create_options() -> PrinterCreateOptions {
 #[derive(Clone, Debug, Serialize)]
 pub struct PrinterCreateChoice {
     pub name: String,
+    pub vendor: String,
     pub model: String,
     pub variant: String,
     pub nozzles: Vec<String>,
@@ -105,6 +100,7 @@ pub fn printer_create_choices(catalog_json: &str) -> Result<PrinterCreateChoices
         if record.default {
             continue;
         }
+        let vendor = loaded.catalog.vendor_name(position).to_owned();
         let nozzles = values(record.config.0.get("nozzle_diameter"));
         let root = record.config.string("inherits").is_empty();
         let template_allowed = nozzles.len() <= 1;
@@ -118,6 +114,7 @@ pub fn printer_create_choices(catalog_json: &str) -> Result<PrinterCreateChoices
         }
         printers.push(PrinterCreateChoice {
             name: record.name.clone(),
+            vendor,
             model,
             variant,
             nozzles,
@@ -143,5 +140,107 @@ pub fn printer_create_choices(catalog_json: &str) -> Result<PrinterCreateChoices
         nozzle_models: nozzle_models.into_iter().collect(),
         template_filaments: template_names(ProfileKind::Filament),
         template_processes: template_names(ProfileKind::Process),
+    })
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PrinterPage2Model {
+    pub label: String,
+    pub preset: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PrinterPage2Choices {
+    pub vendors: Vec<String>,
+    pub models: Vec<PrinterPage2Model>,
+}
+
+fn my_stof(text: &str) -> f64 {
+    let digits: String = text
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
+    digits.parse().unwrap_or(0.0)
+}
+
+/// `printer_preset_sort_with_nozzle_diameter` (`CreatePresetsDialog.cpp:3168-3240`):
+/// labels are `model @ variant nozzle`; models with another nozzle count are omitted;
+/// variants are ordered around the chosen nozzle (chosen nozzle first).
+pub fn printer_page2_choices(
+    catalog_json: &str,
+    vendor: Option<&str>,
+    selected_printer: Option<&str>,
+    nozzle: f64,
+) -> Result<PrinterPage2Choices, SliceError> {
+    let choices = printer_create_choices(catalog_json)?;
+    let mut vendors = BTreeSet::new();
+    for printer in &choices.printers {
+        vendors.insert(printer.vendor.clone());
+    }
+    let selected = selected_printer
+        .and_then(|name| choices.printers.iter().find(|printer| printer.name == name));
+    let nozzle_size = selected.map_or(1, |printer| printer.nozzles.len().max(1));
+    let mut pairs: Vec<(f64, String, String)> = Vec::new();
+    if let Some(vendor) = vendor {
+        for printer in choices.printers.iter().filter(|printer| {
+            printer.vendor == vendor && printer.nozzles.len().max(1) == nozzle_size
+        }) {
+            let variant = printer.variant.clone();
+            let label = format!("{} @ {} nozzle", printer.model, variant);
+            pairs.push((my_stof(&variant), label, printer.name.clone()));
+        }
+    }
+    pairs.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    let mut nearest = None;
+    let mut best = f64::MAX;
+    for (index, (diameter, _, _)) in pairs.iter().enumerate() {
+        let diff = (nozzle - diameter).abs();
+        if diff < best {
+            best = diff;
+            nearest = Some(index);
+            if diff == 0.0 {
+                break;
+            }
+        }
+    }
+    let mut models = Vec::new();
+    if let Some(index) = nearest {
+        let mut left = Some(index);
+        let mut right = index + 1;
+        while left.is_some() || right < pairs.len() {
+            let pick = match (left, right < pairs.len()) {
+                (Some(l), true) => {
+                    let ld = (nozzle - pairs[l].0).abs();
+                    let rd = (nozzle - pairs[right].0).abs();
+                    if ld < rd {
+                        left = l.checked_sub(1);
+                        l
+                    } else {
+                        let r = right;
+                        right += 1;
+                        r
+                    }
+                }
+                (Some(l), false) => {
+                    left = l.checked_sub(1);
+                    l
+                }
+                (None, true) => {
+                    let r = right;
+                    right += 1;
+                    r
+                }
+                _ => break,
+            };
+            let (_, label, preset) = &pairs[pick];
+            models.push(PrinterPage2Model {
+                label: label.clone(),
+                preset: preset.clone(),
+            });
+        }
+    }
+    Ok(PrinterPage2Choices {
+        vendors: vendors.into_iter().collect(),
+        models,
     })
 }

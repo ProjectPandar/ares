@@ -190,6 +190,23 @@ impl PresetCatalog {
         serde_json::to_string(&choices).map_err(|error| JsValue::from_str(&error.to_string()))
     }
 
+    #[wasm_bindgen(js_name = printerPage2Choices)]
+    pub fn printer_page2_choices(
+        &self,
+        vendor: Option<String>,
+        selected_printer: Option<String>,
+        nozzle: f64,
+    ) -> Result<String, JsValue> {
+        let choices = ares_core::printer_page2_choices(
+            self.catalog_json(),
+            vendor.as_deref(),
+            selected_printer.as_deref(),
+            nozzle,
+        )
+        .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&choices).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
     #[wasm_bindgen(js_name = printerCreatePlan)]
     pub fn printer_create_plan(&self, input_json: &str) -> Result<String, JsValue> {
         let input: ares_core::PrinterCreateInput = serde_json::from_str(input_json)

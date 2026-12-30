@@ -273,8 +273,15 @@ fn page2_printer_choices_follow_sort_with_nozzle_diameter() {
             }),
         );
     }
+    let models = [("Acme M", "AM1"), ("Acme N", "AN1")];
+    let mut model_list = Vec::new();
+    for (model, id) in models {
+        let path = format!("machine/{model}.json");
+        model_list.push(json!({"name": model, "sub_path": path}));
+        files.insert(path, json!({"type": "machine_model", "name": model, "nozzle_diameter": "0.4;0.6", "model_id": id}));
+    }
     let catalog = json!({"vendors": [{
-        "id": "Sys", "index": {"name": "Sys", "version": "1", "machine_model_list": [], "process_list": [], "filament_list": [], "machine_list": list},
+        "id": "Sys", "index": {"name": "Sys", "version": "1", "machine_model_list": model_list, "process_list": [], "filament_list": [], "machine_list": list},
         "files": files
     }], "imports": []}).to_string();
     // CreatePresetsDialog.cpp:3168-3240: selected nozzle 0.6 orders 0.6 before 0.4,
