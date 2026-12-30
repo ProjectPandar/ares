@@ -77,7 +77,20 @@ pub(crate) fn run_direct_with_report(
     if args.selection.is_none() {
         crate::direct_stl::repetitions::admit(args, &report)?;
     }
-    args.saved_transform.validate_scale(&report)?;
+    if let Err(failure) = args.saved_transform.validate_scale(&report) {
+        if args.uptodate && args.load_settings.is_none() {
+            args.diagnostics.variant_misses(None, (&[], None));
+        }
+        if let Some(ratio) = args.saved_transform.invalid_scale_ratio() {
+            args.diagnostics
+                .error(format_args!("Invalid params:invalid scale ratio {ratio}"));
+        }
+        let upward = admission.project().map_or_else(
+            || Ok(Vec::new()),
+            |project| crate::compatible_machine::project_upward(project, None),
+        )?;
+        return Err(failure.with_upward_report(upward));
+    }
     if let Some(message) = args.saved_transform.take_ground_error() {
         return Err(crate::direct_stl::ground::parse_failure_logged(
             message,
