@@ -112,6 +112,7 @@ pub(in crate::profiles) fn compose(
     composed
         .raw
         .insert_strings("extruder_ams_count", &ams_counts);
+    composed.profile.settings.project.gcode.extruder_ams_count.0 = ams_counts.to_vec();
     Ok((composed, groups))
 }
 

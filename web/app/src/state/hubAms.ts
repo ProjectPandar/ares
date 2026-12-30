@@ -14,8 +14,8 @@ export async function syncPrinterAms(id: string) {
   if (!presetSelection?.process || !presetSelection.filamentProject || compatible?.status !== "done") {
     throw new Error("Select a printer and process before syncing AMS trays.");
   }
-  if (scene?.filamentSlots?.edited)
-    throw new Error("Sync AMS is unavailable after editing the project's filament slots.");
+  if (presetSelection.filamentProject.filament_is_mixed)
+    throw new Error("Sync AMS is unavailable with a mixed filament.");
 
   const printer = await tenantRequest(`/printers/${encodeURIComponent(id)}`);
   const catalog = await presetCatalog();

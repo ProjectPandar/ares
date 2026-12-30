@@ -53,6 +53,53 @@ async function expertMode(page: Page) {
   await expect(switcher).toHaveAttribute("aria-valuetext", "Expert settings");
 }
 
+/** Keeps the page's questions for a preset's data back while `presetInfoHold.on` is set. */
+function holdPresetInfo() {
+  const hold = { on: false, held: [] as (() => void)[] };
+  Object.defineProperty(globalThis, "presetInfoHold", { value: hold });
+  const post = Worker.prototype.postMessage;
+  Worker.prototype.postMessage = function (
+    this: Worker,
+    message: { kind: string },
+    transfer?: Transferable[] | StructuredSerializeOptions,
+  ) {
+    const send = () => post.call(this, message, transfer as StructuredSerializeOptions);
+    if (hold.on && message.kind === "catalogPresetInfo") hold.held.push(send);
+    else send();
+  };
+}
+
+test("Save As takes a name and a place only once the preset's own are known", async ({ page }) => {
+  test.setTimeout(300_000);
+  type Hold = { presetInfoHold: { on: boolean; held: (() => void)[] } };
+  await page.addInitScript(holdPresetInfo);
+  await openProject(page, `${root}tests/parity/bbl-eager-enforce/all-surfaces.3mf`);
+  await choosePrinter(page);
+  await expertMode(page);
+  const dialog = await editDensity(page, "1.39");
+  await page.evaluate(() => {
+    (globalThis as unknown as Hold).presetInfoHold.on = true;
+  });
+  await dialog.getByRole("button", { name: "Save As", exact: true }).click();
+  const save = page.getByRole("dialog", { name: "Save preset", exact: true });
+  const name = save.getByRole("textbox");
+  const inside = save.getByRole("radio", { name: "Preset Inside Project", exact: true });
+  await expect(name).not.toBeEditable();
+  await expect(inside).toBeDisabled();
+  await page.evaluate(() => {
+    const { presetInfoHold } = globalThis as unknown as Hold;
+    presetInfoHold.on = false;
+    for (const send of presetInfoHold.held) send();
+  });
+  await expect(name).toHaveValue(/ - Copy$/);
+  await name.fill("Project Filament");
+  await inside.check();
+  await save.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(save).toHaveCount(0, { timeout: 60_000 });
+  await dialog.locator("button.close").first().click();
+  await expect(page.getByRole("button", { name: "Filament 1 preset", exact: true })).toContainText("Project Filament");
+});
+
 test("a filament preset saved inside the project survives Save Project and reopen", async ({ page }) => {
   test.setTimeout(900_000);
   mkdirSync(artifacts, { recursive: true });

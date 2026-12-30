@@ -6,11 +6,11 @@ import { build, preview, type PreviewServer } from "vite";
 import { normalize, probeGcode } from "./orcaGcode";
 import { test } from "./failureDiagnostics";
 import { type PublicScene } from "./planarCutOracle";
-import { expectSplitScene, runSplitProbe, splitProbeForLane } from "./platerSplitOracle";
+import { expectSplitScene, lastBodyFloating, runSplitProbe, splitProbeForLane } from "./platerSplitOracle";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
 const fixtures = {
-  auto: fileURLToPath(new URL("../../tests/parity/planar-cut/split-floating-auto.3mf", import.meta.url)),
+  auto: "",
   off: fileURLToPath(new URL("../../tests/parity/planar-cut/split-floating-off.3mf", import.meta.url)),
   second: fileURLToPath(new URL("../../tests/parity/planar-cut/split-floating-second.3mf", import.meta.url)),
 };
@@ -23,6 +23,9 @@ let server: PreviewServer;
 
 test.beforeAll(async () => {
   const outDir = join(test.info().project.outputDir, "plater-split-auto-drop-page");
+  fixtures.auto = join(test.info().project.outputDir, "last-body-floating.3mf");
+  mkdirSync(test.info().project.outputDir, { recursive: true });
+  writeFileSync(fixtures.auto, lastBodyFloating());
   await build({
     root,
     logLevel: "warn",
