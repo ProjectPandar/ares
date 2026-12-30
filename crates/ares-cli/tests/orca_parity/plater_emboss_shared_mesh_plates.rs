@@ -53,19 +53,27 @@ fn two_plate_text_project() -> Vec<u8> {
 #[test]
 fn emboss_text_delete_on_plate_one_keeps_shared_mesh_plate_two_like_native() {
     let mut session = PlaterSession::load(two_plate_text_project()).unwrap();
-    let text = (0..session.project().objects()[0].volumes().len())
+    let volumes = session.project().objects()[0].volumes().len();
+    assert_eq!(volumes, 2);
+    let text = (0..volumes)
         .find(|&volume| session.text_volume_settings(0, volume).unwrap().is_some())
         .unwrap();
-    assert_eq!(session.project().objects()[0].volumes().len(), 2);
+    let box_part = (0..volumes).find(|&volume| volume != text).unwrap();
+    let before_instance = session.project().objects()[0].instances()[0].transform();
+    let part_transform = session.project().objects()[0].volumes()[box_part].transform();
+    assert_ne!(part_transform, Transform3d::IDENTITY);
     session.close_text_volume(0, text, "").unwrap();
     assert_eq!(session.project().objects()[0].volumes().len(), 1);
-    let matrix = session.project().objects()[0].instances()[0]
-        .transform()
-        .to_column_major();
-    assert!(
-        (matrix[12] - 131.5).abs() < 1e-6 && (matrix[13] - 128.0).abs() < 1e-6,
-        "{matrix:?}"
+    assert_eq!(
+        session.project().objects()[0].volumes()[0].transform(),
+        Transform3d::IDENTITY
     );
+    let after_instance = session.project().objects()[0].instances()[0].transform();
+    let expected = before_instance.then(part_transform).to_column_major();
+    let actual = after_instance.to_column_major();
+    for (actual, expected) in actual.iter().zip(expected) {
+        assert!((actual - expected).abs() < 1e-6, "{actual} != {expected}");
+    }
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
     let reloaded = PlaterSession::load(saved.clone()).unwrap();
     assert_oracle_like_native(
