@@ -213,6 +213,36 @@ pub(super) fn library_exclusions(catalog: &Catalog) -> BTreeMap<usize, BTreeSet<
 }
 
 /// `Preset.cpp:809-840` `is_compatible_with_printer`.
+/// `Preset::is_compatible_with_printer` (`Preset.cpp:936-957`) over resolved configs.
+pub(in crate::profiles) fn config_compatible_with_printer(
+    candidate: &crate::profiles::project_selection::PresetConfig,
+    printer_name: &str,
+    printer_config: &crate::profiles::project_selection::PresetConfig,
+) -> bool {
+    let list = match candidate.0.get("compatible_printers") {
+        Some(RawConfigValue::List(items)) => items
+            .iter()
+            .filter_map(RawConfigValue::token)
+            .collect::<Vec<_>>(),
+        Some(value) => value.token().map(|text| vec![text]).unwrap_or_default(),
+        None => Vec::new(),
+    };
+    let condition = candidate
+        .0
+        .get("compatible_printers_condition")
+        .and_then(RawConfigValue::token)
+        .unwrap_or_default();
+    let raw = raw_expression_config(&printer_config.0);
+    let rule = PrinterRule {
+        name: printer_name,
+        is_system: true,
+        inherits: None,
+        config: &raw,
+    };
+    let list = (!list.is_empty()).then_some(list.as_slice());
+    printer_rule_matches(&condition, list, &rule, false).unwrap_or(true)
+}
+
 pub(super) fn compatible_with_printer(
     candidate: &Candidate,
     printer: &ActivePrinter,

@@ -75,6 +75,8 @@ pub struct ProjectEmbeddedPreset {
     pub parent: Option<String>,
 }
 
+pub type OpenedPresetProject = ProjectEmbeddedPreset;
+
 fn origin(record: &super::super::project_selection::PresetRecord) -> OpenedOrigin {
     if record.system {
         OpenedOrigin::System
@@ -171,7 +173,7 @@ impl OpenedSelection {
             printer: preset(&self.selection.printer, None),
             process: preset(&self.selection.process, None),
             filaments,
-            project_presets: Vec::new(),
+            project_presets: self.project_presets.clone(),
         }
     }
 }

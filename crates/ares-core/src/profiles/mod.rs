@@ -21,7 +21,8 @@ mod preset_normalization;
 mod project_refresh;
 mod project_selection;
 pub use project_refresh::{
-    OpenedOrigin, OpenedPreset, OpenedPresets, OpenedValue, ProjectEmbeddedPreset,
+    OpenedOrigin, OpenedPreset, OpenedPresetProject, OpenedPresets, OpenedValue,
+    ProjectEmbeddedPreset,
 };
 pub(crate) use project_refresh::{
     OpenedSelection, ProjectPresetPolicy, ProjectPresetRefresh, RetainedConnectionFields,

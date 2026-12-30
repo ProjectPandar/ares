@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 
 mod checks;
+pub(in crate::profiles) use checks::config_compatible_with_printer;
 mod installed;
 mod print_selection;
 mod selection;
