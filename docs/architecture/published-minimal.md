@@ -1,0 +1,29 @@
+# Minimal published export and opened-published window state
+
+Source: OrcaSlicer 2.5.5 `Format/bbs_3mf.cpp:725-728, 1279-1289, 6238, 6341, 6772-6798, 7273-7325, 9621-9734`,
+`Plater.cpp:9152-9260, 9519-9530, 9656-9690, 16204-16330, 19816-19986`.
+
+## S4a audit table
+
+| Step | Source | Existing Ares | Missing |
+| --- | --- | --- | --- |
+| Published flag predicate `orca_published == "1"` | `bbs_3mf.cpp:725-728` | `project/load/archive.rs::is_published_3mf_metadata` | Shared predicate named for the flag; currently only metadata-slice equality |
+| Tag-less published files keep BBS-grade geometry handling | `bbs_3mf.cpp:1279-1289` | `project/load/archive.rs::is_published_3mf_metadata` used by assemble/split and geometry load `published` flag | Exporter-side metadata stripping; explicit regression coverage that published output is tag-less and still imports as published |
+| Quick archive probe for recent-list published marker | `bbs_3mf.cpp:9621-9734` | `is_published_3mf_metadata` (already-parsed metadata) | Archive-level probe that reads only `3D/3dmodel.model` metadata and stops at `orca_published`; `MainFrame.cpp:4523,4552` recents marker |
+| Normalize material variant columns before export; publish notices | `Plater.cpp:19816-19860` | `profiles/published/mod.rs::publish_normalize_material_entries` | Export entry point returning notices and normalized entries |
+| Build `orca_published_keys` / `orca_published_material_keys` JSON | `Plater.cpp:19817-19831, 19845-19864` | `PublishedMaterialEntry` serde shape; `publish_base_key` | Metadata JSON assembly matching the source field names/order |
+| Filter full config to published keys/materials/identity/plate geometry | `Plater.cpp:19930-19933` | `profiles/published/filter.rs::filter_published_config` | Export path calling it with the full current config |
+| Serialize payload INI and skip values containing newline | `Plater.cpp:19934-19945` | `ConfigOverrides` / `ProjectSettingsRaw` token access | `key = value\n` payload serializer using `opt_serialize` semantics and newline skip |
+| Write `orca_published_extruder_layout` when all four layout options exist | `Plater.cpp:19946-19955` | `PublishedExtruderLayout` (printer only) | Print layout fields in the writer and JSON metadata; layout includes `print_extruder_ids` / `print_variants` |
+| Export strategy `SplitModel | ShareMesh | Silence | MinimalPublished` (+ optional `FullPathSources`) without mutating project state | `Plater.cpp:19870-19986` | `project/export/scene.rs::write` / `export_project_3mf` (immutable `&Project`) | Published export API that builds temporary metadata, writes, restores (pure if immutable), and registers recent entry on success |
+| Omit `Metadata/project_settings.config` | `bbs_3mf.cpp:6772-6778` | `project/export.rs::write_package` always pushes `SETTINGS` | Flag to skip the settings member |
+| Omit embedded preset files (`Metadata/*_settings_N.config`) | `bbs_3mf.cpp:6785-6798` | `write_package` writes every `project_presets` entry | Flag to skip embedded presets |
+| Strip slicer metadata tags and omit BBS version/OrcaSlicer line | `bbs_3mf.cpp:7273-7325` | `xml/metadata.rs::write` always inserts `Application=BambuStudio-…`, `BambuStudio:3mfVersion=1`, `OrcaSlicer` | Published metadata mode erasing `Application`, `OrcaSlicer`, `BambuStudio:3mfVersion`, `bamboo_slicer:Version3mf` from inherited metadata and writing no slicer tag |
+| Parse published metadata before version/fallback chain; isolate malformed fields | `Plater.cpp:9152-9260` | `project/load/published.rs::parse_published_metadata_with_substitutions`; `archive.rs::read_archive` | Expose parsed `PublishedConfig` on the opened window/session result (currently only on `ThreeMfImport.published`) |
+| Published load: load payload into config, `Preset::normalize`, overlay edited presets/project | `Plater.cpp:9591-9645, 9683-9687` | `profiles/published/overlay.rs::apply_published_overlay`; `load_config_model` equivalent in `profiles/project_refresh`/`project_selection` | Wire published load into core open flow (`PlaterSession::from_import_with_presets`/open selection): apply overlay against current opened selection, carry pending published keys/material keys/legacy-process flag |
+| Remap model filament slots after mixed-slot relocation | `Plater.cpp:9650-9654` | `Project::remap_filaments` exists for painting remap | Apply `mixed_slot_relocations` to object volume/painting extruder references during published open |
+| Overlay report lines: skipped keys and material replacements | `Plater.cpp:9656-9680` | `PublishedOverlayOutput::{skipped_keys, material_replacements}` | Core window report/notification payload carrying both lists (and the fixed message headers) |
+| Strip five published metadata keys after consuming them | `Plater.cpp:9519-9530` | `ProjectDocuments.model_metadata`; `parse_published_metadata_*` | Erase `orca_published`, `orca_published_keys`, `orca_published_material_keys`, `orca_published_config`, `orca_published_extruder_layout` when published + config loaded |
+| Published open title/filename/recent policy | `Plater.cpp:16204-16330, 14530-14560` | `PlaterSession` load path; `window_stl` name fallback `Untitled` | Published open result: project name `Untitled`, no project filename (save prompts), explicit recent-list entry with published marker (source calls `add_to_recent_projects` at `:16319`; `set_project_filename` is skipped) |
+| Pending published selection pre-seed for next Publish dialog | `Plater.cpp:9683-9687` | `PublishedConfig` fields | Session/import state exposing pending published keys, material keys and legacy-process flag |
+| Published writer probe/comparison | `bbs_3mf.cpp` writer; `Plater.cpp:19816-19986` | `tools/chain-probe/published-load.{nix,cpp}` only reads/applies | Probe writer mode calling `store_bbs_3mf` with `MinimalPublished`, and member-by-member archive comparison with Ares output both directions |
