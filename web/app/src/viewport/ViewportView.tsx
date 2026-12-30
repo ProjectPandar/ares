@@ -24,7 +24,6 @@ import { useBrimEarsTool } from "./brimEars/useBrimEarsTool";
 import { useCenterOfMassMarkers } from "./centerOfMassEffect";
 import { useColorPainting } from "./useColorPainting";
 import { useSupportPainting } from "./useSupportPainting";
-import { storedConfig } from "../state/persistence";
 import { registerPlatePictures } from "./plateCapture";
 import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";
 import { measureTargets } from "./measure/selection";
@@ -255,9 +254,6 @@ export function ViewportView({
   }, [shown, gizmo]);
   useSupportPainting(viewport, scene, gizmo === "supportPainting");
   useEffect(() => {
-    viewport?.setOutline(storedConfig.showOutline ?? false);
-  }, [viewport]);
-  useEffect(() => {
     if (!viewport || !editable) return;
     registerPlatePictures(viewport);
     return () => registerPlatePictures(null);
@@ -447,6 +443,9 @@ export function ViewportView({
   }, [viewport, editable, sectionRatio, sectionNormal, plater, scene]);
 
   const viewMenu = useViewMenu();
+  useEffect(() => {
+    viewport?.setOutline(viewMenu.outline);
+  }, [viewport, viewMenu.outline]);
   useEffect(() => {
     viewport?.setViewEffects({
       axes: viewMenu.axes,
