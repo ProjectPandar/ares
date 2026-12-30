@@ -14,6 +14,8 @@ pub struct ProjectMesh {
     pub(crate) mmu_segmentation_facets: crate::project::facets_annotation::FacetsAnnotation,
     pub(crate) fuzzy_skin_facets: crate::project::facets_annotation::FacetsAnnotation,
     pub(crate) seam_facets: crate::project::facets_annotation::FacetsAnnotation,
+    pub(crate) texture_displacement_facets:
+        [crate::project::facets_annotation::FacetsAnnotation; 8],
     pub(crate) stats_volume: Option<f32>,
     /// Per-volume hull snapshot (`ModelVolume::m_convex_hull`) taken before
     /// unit conversion first mutates shared geometry. `None` shares the
@@ -155,6 +157,9 @@ impl ProjectMesh {
             mmu_segmentation_facets: crate::project::facets_annotation::FacetsAnnotation::default(),
             fuzzy_skin_facets: crate::project::facets_annotation::FacetsAnnotation::default(),
             seam_facets: crate::project::facets_annotation::FacetsAnnotation::default(),
+            texture_displacement_facets: std::array::from_fn(|_| {
+                crate::project::facets_annotation::FacetsAnnotation::default()
+            }),
             stats_volume: None,
             own_hull: None,
         }

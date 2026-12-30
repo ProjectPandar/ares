@@ -376,6 +376,7 @@ impl CliSavedSlicedProject<'_> {
                 None,
                 project_presets,
                 model.cut_information,
+                model.texture_members,
             ),
             (None, false, true),
         )

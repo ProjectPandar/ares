@@ -19,6 +19,7 @@ pub(super) struct Mesh {
     pub paint_supports: FacetsAnnotation,
     pub paint_seam: FacetsAnnotation,
     pub paint_fuzzy_skin: FacetsAnnotation,
+    pub paint_texture: [FacetsAnnotation; 8],
     pub use_f32_vertices: bool,
     pub source_offset: [f64; 3],
     /// The loaded mesh, shared by the clones of one CLI input.
@@ -73,6 +74,7 @@ pub(crate) struct SavedModel {
     pub(super) cli_loaded_object_id: u32,
     pub(crate) cli_repair_id_offset: u32,
     pub(super) saved_plate_count: u32,
+    pub(super) texture_members: Vec<(String, Vec<u8>)>,
 }
 
 impl SavedModel {

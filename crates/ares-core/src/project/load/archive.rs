@@ -190,6 +190,7 @@ fn read_archive(
         &mut objects,
         &mut config_substitutions,
     )?;
+    crate::project::texture_displacement::TextureDisplacement::load(&mut archive, &mut objects)?;
     ConfigSubstitution::sort_remove_duplicates(&mut config_substitutions);
     crate::project::layer_height_profiles::load(&mut archive, &mut objects)?;
     crate::project::brim_ear_points::load(&mut archive, &mut objects)?;

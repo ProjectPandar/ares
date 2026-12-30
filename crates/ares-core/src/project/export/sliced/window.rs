@@ -86,6 +86,7 @@ pub(crate) fn export_window_sliced_3mf(
             None,
             project.documents().project_presets.clone(),
             cut_information,
+            Vec::new(),
         ),
         (None, true, true),
     )

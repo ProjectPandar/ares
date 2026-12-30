@@ -27,6 +27,7 @@ pub(crate) struct SelectedVolumeMetadata {
     pub(crate) substitutions: Vec<ConfigSubstitution>,
     pub(crate) emboss_shape: Option<EmbossShape>,
     pub(crate) text_configuration: Option<TextConfiguration>,
+    pub(crate) texture_displacement_path: Option<String>,
 }
 
 pub(super) fn select(
@@ -55,6 +56,7 @@ pub(super) fn select(
                 substitutions: Vec::new(),
                 emboss_shape: None,
                 text_configuration: None,
+                texture_displacement_path: None,
             })
         },
         from_part,
@@ -88,9 +90,17 @@ fn from_part(part: &PartSettings) -> Result<SelectedVolumeMetadata, SliceError> 
             // Recorded wherever it appears; applied after the loop
             // (bbs_3mf.cpp:5436-5465).
             "precise_seam_type" => seam_candidate = Some(&entry.value),
-            "source_file" | "source_object_id" | "source_volume_id" | "source_offset_x"
-            | "source_offset_y" | "source_offset_z" | "source_in_inches" | "source_in_meters"
-            | "matrix" | "mesh_shared" => {}
+            "source_file"
+            | "source_object_id"
+            | "source_volume_id"
+            | "source_offset_x"
+            | "source_offset_y"
+            | "source_offset_z"
+            | "source_in_inches"
+            | "source_in_meters"
+            | "matrix"
+            | "mesh_shared"
+            | "texture_displacement" => {}
             _ => unreachable!("part structural metadata was classified before assembly"),
         }
     }
@@ -136,6 +146,7 @@ fn from_part(part: &PartSettings) -> Result<SelectedVolumeMetadata, SliceError> 
         substitutions,
         emboss_shape: part.emboss_shape.clone(),
         text_configuration: part.text_configuration.clone(),
+        texture_displacement_path: part.texture_displacement.clone(),
     })
 }
 

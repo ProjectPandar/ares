@@ -38,5 +38,6 @@ pub(crate) fn placed_stl_model(
         cli_loaded_object_id: project.cli_loaded_object_id,
         cli_repair_id_offset: project.cli_repair_id_offset,
         saved_plate_count: project.cli_saved_plate_count,
+        texture_members: Vec::new(),
     })
 }

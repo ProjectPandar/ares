@@ -269,6 +269,7 @@ fn load_project_from_archive(
     super::domain::normalize_volume_offsets(&mut objects);
     super::cut_information::load(archive, &mut objects)?;
     super::layer_config_ranges::load(archive, &mut objects, &mut substitutions)?;
+    super::texture_displacement::TextureDisplacement::load(archive, &mut objects)?;
     ConfigSubstitution::sort_remove_duplicates(&mut substitutions);
     super::layer_height_profiles::load(archive, &mut objects)?;
     super::brim_ear_points::load(archive, &mut objects).map_err(model_read)?;

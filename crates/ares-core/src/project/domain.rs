@@ -327,6 +327,9 @@ pub struct ProjectVolume {
     pub(in crate::project) other_options: Vec<super::model_settings::Metadata>,
     pub(in crate::project) emboss_shape: Option<EmbossShape>,
     pub(in crate::project) text_configuration: Option<TextConfiguration>,
+    pub(in crate::project) texture_displacement_path: Option<String>,
+    pub(in crate::project) texture_displacement:
+        Option<super::texture_displacement::TextureDisplacement>,
     /// The part tab's keys the plater set (`Some`) or erased (`None`) since the load.
     pub(crate) config_edits: std::collections::BTreeMap<String, Option<String>>,
 }
@@ -369,6 +372,8 @@ impl ProjectVolume {
             other_options: Vec::new(),
             emboss_shape: None,
             text_configuration: None,
+            texture_displacement_path: None,
+            texture_displacement: None,
             config_edits: std::collections::BTreeMap::new(),
         }
     }
@@ -399,6 +404,23 @@ impl ProjectVolume {
 
     pub fn precise_seam(&self) -> Option<PreciseSeamType> {
         self.precise_seam
+    }
+
+    pub(crate) fn texture_displacement(
+        &self,
+    ) -> Option<&super::texture_displacement::TextureDisplacement> {
+        self.texture_displacement.as_ref()
+    }
+
+    pub(in crate::project) fn take_texture_displacement_path(&mut self) -> Option<String> {
+        self.texture_displacement_path.take()
+    }
+
+    pub(in crate::project) fn set_texture_displacement(
+        &mut self,
+        texture: super::texture_displacement::TextureDisplacement,
+    ) {
+        self.texture_displacement = Some(texture);
     }
 
     pub(crate) fn set_precise_seam(&mut self, precise_seam: Option<PreciseSeamType>) {

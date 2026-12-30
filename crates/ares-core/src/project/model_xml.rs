@@ -283,6 +283,22 @@ pub(crate) struct Triangle {
     #[serde(rename = "@paint_seam", default)]
     pub paint_seam:
         super::facets_annotation::TriangleCodes<{ super::facets_annotation::SELECTOR_MAX_STATE }>,
+    #[serde(rename = "@paint_texture_0", default)]
+    pub paint_texture_0: super::facets_annotation::TriangleCodes,
+    #[serde(rename = "@paint_texture_1", default)]
+    pub paint_texture_1: super::facets_annotation::TriangleCodes,
+    #[serde(rename = "@paint_texture_2", default)]
+    pub paint_texture_2: super::facets_annotation::TriangleCodes,
+    #[serde(rename = "@paint_texture_3", default)]
+    pub paint_texture_3: super::facets_annotation::TriangleCodes,
+    #[serde(rename = "@paint_texture_4", default)]
+    pub paint_texture_4: super::facets_annotation::TriangleCodes,
+    #[serde(rename = "@paint_texture_5", default)]
+    pub paint_texture_5: super::facets_annotation::TriangleCodes,
+    #[serde(rename = "@paint_texture_6", default)]
+    pub paint_texture_6: super::facets_annotation::TriangleCodes,
+    #[serde(rename = "@paint_texture_7", default)]
+    pub paint_texture_7: super::facets_annotation::TriangleCodes,
     #[serde(rename = "@face_property", default)]
     pub face_property: Box<str>,
 }

@@ -194,6 +194,7 @@ pub(crate) struct PartSettings {
     pub mesh_stat: Option<MeshStatistics>,
     pub emboss_shape: Option<EmbossShape>,
     pub text_configuration: Option<TextConfiguration>,
+    pub texture_displacement: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

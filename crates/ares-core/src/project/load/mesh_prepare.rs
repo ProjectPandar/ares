@@ -90,6 +90,24 @@ pub(super) fn prepare(
             .iter()
             .map(|triangle| &triangle.paint_seam),
     );
+    mesh.texture_displacement_facets = std::array::from_fn(|slot| {
+        crate::project::facets_annotation::FacetsAnnotation::from_triangles(
+            source
+                .triangles
+                .triangles
+                .iter()
+                .map(|triangle| match slot {
+                    0 => &triangle.paint_texture_0,
+                    1 => &triangle.paint_texture_1,
+                    2 => &triangle.paint_texture_2,
+                    3 => &triangle.paint_texture_3,
+                    4 => &triangle.paint_texture_4,
+                    5 => &triangle.paint_texture_5,
+                    6 => &triangle.paint_texture_6,
+                    _ => &triangle.paint_texture_7,
+                }),
+        )
+    });
     PreparedMesh {
         mesh,
         transform: component_transform.translated(shift),

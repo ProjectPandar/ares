@@ -256,6 +256,7 @@ pub fn export_assembled_project_3mf(
                 None,
                 Vec::new(),
                 None,
+                Vec::new(),
             ),
             (None, request.min_save, true),
         );
@@ -401,6 +402,7 @@ pub fn export_assembled_project_3mf(
             None,
             Vec::new(),
             None,
+            Vec::new(),
         ),
         (None, request.min_save, true),
     )

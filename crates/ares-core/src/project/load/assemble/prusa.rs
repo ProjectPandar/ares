@@ -299,6 +299,14 @@ fn make_volume(
             paint_color: triangle.paint_color.clone(),
             paint_fuzzy_skin: triangle.paint_fuzzy_skin.clone(),
             paint_seam: triangle.paint_seam.clone(),
+            paint_texture_0: Default::default(),
+            paint_texture_1: Default::default(),
+            paint_texture_2: Default::default(),
+            paint_texture_3: Default::default(),
+            paint_texture_4: Default::default(),
+            paint_texture_5: Default::default(),
+            paint_texture_6: Default::default(),
+            paint_texture_7: Default::default(),
             face_property: triangle.face_property.clone(),
         })
         .collect();

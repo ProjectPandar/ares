@@ -157,6 +157,9 @@ mod saved_source_offsets;
 #[path = "export_3mf/saved_supports_painted.rs"]
 mod saved_supports_painted;
 #[cfg(target_os = "linux")]
+#[path = "export_3mf/saved_texture_displacement.rs"]
+mod saved_texture_displacement;
+#[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_zero_filaments.rs"]
 mod saved_zero_filaments;
 #[path = "export_3mf/spiral_normalize.rs"]

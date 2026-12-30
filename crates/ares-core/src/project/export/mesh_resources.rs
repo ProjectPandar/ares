@@ -23,7 +23,7 @@ impl Slot {
 }
 
 struct Owner<'a> {
-    facets: [&'a FacetsAnnotation; 4],
+    facets: [&'a FacetsAnnotation; 12],
     object: usize,
     offset: u32,
 }
@@ -158,7 +158,7 @@ fn model_slot<'a>(
     object: usize,
     next_offset: u32,
     key: usize,
-    facets: [&'a FacetsAnnotation; 4],
+    facets: [&'a FacetsAnnotation; 12],
     owners: &mut BTreeMap<usize, Owner<'a>>,
 ) -> Slot {
     if let Some(owner) = owners.get(&key) {
@@ -183,23 +183,41 @@ fn model_slot<'a>(
     Slot::fresh(next_offset)
 }
 
-fn model_facets(part: &Part) -> [&FacetsAnnotation; 4] {
+fn model_facets(part: &Part) -> [&FacetsAnnotation; 12] {
     let mesh = &part.mesh;
+    let texture = &mesh.paint_texture;
     [
         &mesh.paint_supports,
         &mesh.paint_seam,
         &mesh.paint_color,
         &mesh.paint_fuzzy_skin,
+        &texture[0],
+        &texture[1],
+        &texture[2],
+        &texture[3],
+        &texture[4],
+        &texture[5],
+        &texture[6],
+        &texture[7],
     ]
 }
 
-fn facets(volume: &ProjectVolume) -> [&FacetsAnnotation; 4] {
+fn facets(volume: &ProjectVolume) -> [&FacetsAnnotation; 12] {
     let mesh = volume.mesh();
+    let texture = &mesh.texture_displacement_facets;
     [
         &mesh.supported_facets,
         &mesh.seam_facets,
         &mesh.mmu_segmentation_facets,
         &mesh.fuzzy_skin_facets,
+        &texture[0],
+        &texture[1],
+        &texture[2],
+        &texture[3],
+        &texture[4],
+        &texture[5],
+        &texture[6],
+        &texture[7],
     ]
 }
 

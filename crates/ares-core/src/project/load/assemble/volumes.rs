@@ -101,6 +101,7 @@ pub(super) fn collect_volumes(
         volume.other_options = selected.other_options;
         volume.emboss_shape = selected.emboss_shape;
         volume.text_configuration = selected.text_configuration;
+        volume.texture_displacement_path = selected.texture_displacement_path;
         output.push(volume);
     }
     // bbs_3mf.cpp:2386–2389 erases the sole loaded volume's extruder option.

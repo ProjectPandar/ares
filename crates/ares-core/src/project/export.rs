@@ -148,6 +148,7 @@ type PackageMetadata<'a> = (
     Option<(String, Vec<u8>)>,
     Vec<crate::project::ProjectPreset>,
     Option<(String, Vec<u8>)>,
+    Vec<(String, Vec<u8>)>,
 );
 
 fn write_package(
@@ -165,6 +166,7 @@ fn write_package(
         custom_member,
         project_presets,
         cut_information,
+        texture_members,
     ): PackageMetadata<'_>,
     (scene, skip_model, split_model): (Option<&scene::SceneLayout<'_>>, bool, bool),
 ) -> Result<Vec<u8>, SliceError> {
@@ -329,6 +331,7 @@ fn write_package(
         )
     };
     entries.extend(svg_members);
+    entries.extend(texture_members);
     entries.push(("Metadata/model_settings.config".to_owned(), model_settings));
     entries.extend(cut_information);
     entries.extend([

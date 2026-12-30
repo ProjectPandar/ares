@@ -44,6 +44,8 @@ pub(in crate::project::export) fn saved_model(
     } else {
         0
     };
+    let mut texture_members: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut volume_ordinal = 0usize;
     let objects = project
         .objects()
         .iter()
@@ -91,6 +93,22 @@ pub(in crate::project::export) fn saved_model(
                         object_index,
                         volume_index,
                     );
+                    if let Some(texture) = volume.texture_displacement()
+                        && texture.has_layers()
+                    {
+                        let id =
+                            crate::project::domain::object_id::ObjectIdCounter::loaded_volume_id(
+                                project.objects(),
+                                volume_ordinal,
+                            );
+                        let (json_path, mut members) = texture.write(id);
+                        part.metadata.push(Metadata {
+                            key: "texture_displacement".into(),
+                            value: json_path,
+                        });
+                        texture_members.append(&mut members);
+                    }
+                    volume_ordinal += 1;
                     Ok(part)
                 })
                 .collect::<Result<_, SliceError>>()?;
@@ -136,6 +154,7 @@ pub(in crate::project::export) fn saved_model(
         cli_loaded_object_id: project.cli_loaded_object_id,
         cli_repair_id_offset: project.cli_repair_id_offset,
         saved_plate_count: project.cli_saved_plate_count,
+        texture_members,
     })
 }
 

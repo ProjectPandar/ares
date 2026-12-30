@@ -233,6 +233,7 @@ pub fn export_arranged_sliced_3mf(
             None,
             Vec::new(),
             model.cut_information,
+            model.texture_members,
         ),
         (None, min_save, true),
     )

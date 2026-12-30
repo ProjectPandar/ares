@@ -326,6 +326,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 writer_members.custom_gcodes,
                 project_presets,
                 writer_members.cut_information,
+                Vec::new(),
             ),
             (None, self.min_save, true),
         )?;

@@ -140,6 +140,22 @@ impl ObjectIdCounter {
         }
     }
 
+    /// Native `ModelVolume::id().id` at saved-project load (`bbs_3mf.cpp:2211-2219`):
+    /// all root objects and build instances are constructed before the volume loop, and
+    /// each `ModelVolume` construction consumes 14 ObjectBase ids (volume, config,
+    /// four facet annotations and eight texture-displacement facet annotations,
+    /// `Model.hpp:903-935`).
+    pub(crate) fn loaded_volume_id(objects: &[super::ProjectObject], volume_ordinal: usize) -> u32 {
+        let mut ids = Self::model_read();
+        for _ in objects {
+            ids.add_object();
+        }
+        for object in objects {
+            ids.0 += object.instances().len() as u32;
+        }
+        ids.0 + 1 + Self::volume_ids(1) * volume_ordinal as u32
+    }
+
     pub(crate) fn cli_loaded(
         count: u32,
         objects: &[super::ProjectObject],

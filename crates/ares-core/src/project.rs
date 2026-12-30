@@ -46,6 +46,7 @@ pub(crate) mod raw_settings;
 pub(crate) mod region_graph;
 mod relationships;
 mod settings_export;
+pub(crate) mod texture_displacement;
 pub use model_file::{
     LoadedModelFile, ModelFileDecisions, ModelFileFormat, ModelFileInfo, ModelUnitHint,
     ModelUnitScale, finish_model_file, leaf_name, read_model_file, uses_model_file,

@@ -60,6 +60,7 @@ impl PartSettings {
             mesh_stat: None,
             emboss_shape: None,
             text_configuration: None,
+            texture_displacement: None,
         }
     }
 
@@ -74,8 +75,11 @@ impl PartSettings {
         let mut other_options = Vec::new();
         let mut substitutions = Vec::new();
         let mut dormant_metadata = Vec::new();
+        let mut texture_displacement = None;
         for entry in metadata {
-            if entry.key.starts_with(PRECISE_SEAM_CONFIG_PREFIX) {
+            if entry.key == "texture_displacement" {
+                texture_displacement = Some(entry.value);
+            } else if entry.key.starts_with(PRECISE_SEAM_CONFIG_PREFIX) {
                 dormant_metadata.push(entry);
             } else if is_part_structural_metadata(&entry.key) {
                 retained_metadata.push(entry);
@@ -101,6 +105,7 @@ impl PartSettings {
             mesh_stat,
             emboss_shape: None,
             text_configuration: None,
+            texture_displacement,
         })
     }
 }

@@ -198,6 +198,7 @@ pub fn export_imported_stl_models_3mf_with_arrange_options(
                     None,
                     Vec::new(),
                     model.cut_information,
+                    model.texture_members,
                 ),
                 (None, false, true),
             )
@@ -352,6 +353,7 @@ pub fn export_imported_stl_models_3mf_with_custom_gcodes(
                 custom_member,
                 Vec::new(),
                 model.cut_information,
+                model.texture_members,
             ),
             (None, min_save, true),
         )

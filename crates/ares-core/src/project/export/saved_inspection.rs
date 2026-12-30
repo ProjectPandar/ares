@@ -5,11 +5,19 @@ use super::{SliceError, invalid};
 // both routes (bbs_3mf.cpp:7763-7798), and the slice pipeline consumes
 // all four. Texture painting (bbs_3mf.cpp:7800-7812) has no destination
 // here and stays refused on both routes.
-const ADMITTED: [&[u8]; 4] = [
+const ADMITTED: [&[u8]; 12] = [
     b"paint_color",
     b"paint_seam",
     b"paint_fuzzy_skin",
     b"paint_supports",
+    b"paint_texture_0",
+    b"paint_texture_1",
+    b"paint_texture_2",
+    b"paint_texture_3",
+    b"paint_texture_4",
+    b"paint_texture_5",
+    b"paint_texture_6",
+    b"paint_texture_7",
 ];
 
 pub(super) fn has_painted_triangles(model: &[u8]) -> Result<bool, SliceError> {

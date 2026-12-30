@@ -74,6 +74,7 @@ pub(crate) fn write(
 ) -> Result<Vec<u8>, SliceError> {
     let generic = extras.mode == ProjectExportMode::Generic;
     let docs = &project.documents().model_settings;
+    let mut texture_members: Vec<(String, Vec<u8>)> = Vec::new();
     let objects = project
         .objects()
         .iter()
@@ -130,6 +131,14 @@ pub(crate) fn write(
                     }
                     part.metadata
                         .extend(geometry::volume_config_metadata(volume)?);
+                    if let Some(texture) = volume.texture_displacement()
+                        && texture.has_layers()
+                    {
+                        let (json_path, mut members) = texture.write(volume.id());
+                        part.metadata
+                            .push(field("texture_displacement", &json_path));
+                        texture_members.append(&mut members);
+                    }
                     if object.multi_groove {
                         part.mesh.use_f32_vertices = true;
                     }
@@ -189,6 +198,7 @@ pub(crate) fn write(
             None,
             extras.presets.to_vec(),
             scene.cut_information()?,
+            texture_members,
         ),
         (Some(&scene), false, !generic),
     )

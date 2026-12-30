@@ -85,6 +85,11 @@ pub(super) fn write_mesh_object(
         if let Some(codes) = part.mesh.paint_fuzzy_skin.triangle_as_string(index) {
             write!(out, " paint_fuzzy_skin=\"{codes}\"").unwrap();
         }
+        for (slot, facets) in part.mesh.paint_texture.iter().enumerate() {
+            if let Some(codes) = facets.triangle_as_string(index) {
+                write!(out, " paint_texture_{slot}=\"{codes}\"").unwrap();
+            }
+        }
         out.push_str("/>\n");
     }
     out.push_str("    </triangles>\n   </mesh>\n  </object>\n");

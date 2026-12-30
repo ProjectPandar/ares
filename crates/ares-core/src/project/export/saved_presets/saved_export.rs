@@ -87,6 +87,7 @@ pub(super) fn export_saved(
             custom_gcodes,
             project.documents().project_presets.clone(),
             saved.cut_information,
+            saved.texture_members,
         ),
         (None, context.min_save, true),
     )

@@ -82,6 +82,7 @@ pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> P
             paint_seam: volume.mesh().seam_facets.clone(),
             paint_supports: volume.mesh().supported_facets.clone(),
             paint_fuzzy_skin: volume.mesh().fuzzy_skin_facets.clone(),
+            paint_texture: volume.mesh().texture_displacement_facets.clone(),
             use_f32_vertices: true,
             source_offset: [0.0; 3],
             loaded: None,
