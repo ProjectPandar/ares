@@ -13,33 +13,17 @@ use super::super::{
     },
 };
 use super::invalid;
-use super::{Catalog, ComposedSelection};
-
-mod helpers;
+use super::{Catalog, ComposedSelection, resolved_fields};
 use crate::{
     SliceError,
     options::ProjectRuntimeOptionsBuilder,
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
-use helpers::{insert_default_options, resize_empty_filament_gcodes};
 
-/// `OrcaSlicer.cpp:546` gcodes key set created on the machine config by
-/// `load_default_gcodes_to_config` (`:548-586`).
-const PRINTER_GCODE_KEYS: [&str; 10] = [
-    "change_filament_gcode",
-    "layer_change_gcode",
-    "machine_end_gcode",
-    "machine_pause_gcode",
-    "machine_start_gcode",
-    "template_custom_gcode",
-    "printing_by_object_gcode",
-    "before_layer_change_gcode",
-    "time_lapse_gcode",
-    "wrapping_detection_gcode",
-];
-
-/// `OrcaSlicer.cpp:587-606` filament keys resized to one empty slot.
-const FILAMENT_GCODE_KEYS: [&str; 2] = ["filament_start_gcode", "filament_end_gcode"];
+mod helpers;
+use helpers::{
+    FILAMENT_GCODE_KEYS, PRINTER_GCODE_KEYS, insert_default_options, resize_empty_filament_gcodes,
+};
 
 impl Catalog {
     pub(in crate::profiles) fn compose(
@@ -244,8 +228,25 @@ impl Catalog {
             .get(&(kind, name.to_owned()))
             .ok_or_else(|| invalid(format!("selectable profile '{name}' was not found")))?;
         // Typed sparse files bypass preset resolution (OrcaSlicer.cpp:2121-2123).
-        let mut layers = if self.records[position].direct {
+        let user_inherited = !self.records[position].direct
+            && self.is_user_scope(position)
+            && self
+                .document(position)
+                .inherits
+                .as_deref()
+                .is_some_and(|parent| !parent.is_empty());
+        let mut layers: Vec<Cow<'_, super::ProfileDocument>> = if self.records[position].direct {
             vec![Cow::Borrowed(self.document(position))]
+        } else if user_inherited {
+            let mut resolved = self.document(position).clone();
+            resolved.fields = resolved_fields(self, position, kind)?.into_entries();
+            resolved.legacy_normalized = true;
+            resolved.preserve_default_thumbnails = kind == ProfileKind::Machine
+                && super::source_records::keeps_default_thumbnails(
+                    kind,
+                    &self.resolved_layers(position)?,
+                );
+            vec![Cow::Owned(resolved)]
         } else {
             self.resolved_layers(position)?
         };
@@ -340,7 +341,7 @@ impl Catalog {
             }
             fragments.push(fragment);
         }
-        let mut merged = if self.records[position].direct {
+        let mut merged = if self.records[position].direct || user_inherited {
             merge_direct_profile_fragment(&fragments, kind, &self.document(position).name)?
         } else {
             merge_profile_fragments_parts(&fragments, kind, &self.document(position).name)?
