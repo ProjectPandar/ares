@@ -50,3 +50,14 @@ test("Delete All switches Assembly View off", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Delete All", exact: true }).click();
   await expect(page.getByTestId("viewport").first()).toHaveAttribute("data-assemble-view", "off");
 });
+
+test("assembly selection mode reads Object and Part from the control bar", async ({ page }) => {
+  await openProject(page, MULTI);
+  await page.getByRole("button", { name: "Assembly View", exact: true }).click();
+  const mode = page.getByRole("combobox", { name: "Selection Mode", exact: true });
+  await expect(mode).toHaveValue("object");
+  await mode.selectOption("part");
+  await expect(mode).toHaveValue("part");
+  await page.getByRole("button", { name: "Return", exact: true }).click();
+  await expect(page.getByTestId("viewport").first()).toHaveAttribute("data-assemble-view", "off");
+});
