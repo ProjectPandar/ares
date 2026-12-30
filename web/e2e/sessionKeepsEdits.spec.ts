@@ -4,6 +4,7 @@ import { expect, type Page } from "@playwright/test";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { uiProbe } from "./platerOpsOracle";
 import { openPainted } from "./colourPaintingProject";
+import { downloadProjectFile } from "./projectDownload";
 
 test.use({ firstRunConfig: false });
 
@@ -53,6 +54,14 @@ async function seed(page: Page) {
 
 const objectsOf = async (page: Page) => (await uiProbe(page)).objects;
 
+const shapeOf = (objects: Awaited<ReturnType<typeof objectsOf>>) =>
+  objects.map((object) => ({
+    name: object.name,
+    instances: object.instances.map(({ matrix, printable, auto_drop }) => ({ matrix, printable, auto_drop })),
+    painted: object.painted,
+    volumes: object.volumes.map(({ name, type, matrix, digest }) => ({ name, type, matrix, digest })),
+  }));
+
 async function field(page: Page, name: string, value: string) {
   const input = page.getByRole("textbox", { name, exact: true });
   await input.fill(value);
@@ -95,7 +104,7 @@ async function expectKept(page: Page, expected: Awaited<ReturnType<typeof object
 
 test("moved, rotated, scaled and pasted objects keep their state and undo across process, filament and printer changes", async ({
   page,
-}) => {
+}, testInfo) => {
   test.setTimeout(180_000);
   await seed(page);
   await page.getByTestId("import-input").setInputFiles(CUBE);
@@ -122,9 +131,19 @@ test("moved, rotated, scaled and pasted objects keep their state and undo across
   await pickPrinter(page, "Bambu Lab A1 mini");
   await expectKept(page, edited);
 
+  const saved = testInfo.outputPath("edited.3mf");
+  await downloadProjectFile(page, saved);
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(async () => (await objectsOf(page)).length).toBe(1);
   expect(await objectsOf(page)).toEqual(single);
+
+  await page.goto("/?probes=1");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(saved);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect
+    .poll(async () => JSON.stringify(shapeOf(await objectsOf(page))), { timeout: 60_000 })
+    .toBe(JSON.stringify(shapeOf(edited)));
 });
 
 test("a cut and an opened painted object keep their parts and paint across preset changes", async ({ page }) => {
