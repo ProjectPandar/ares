@@ -1,8 +1,8 @@
 use std::{cell::RefCell, fmt, rc::Rc};
 
 use ares_core::{
-    ObjectRef, PrintWarning, SliceError, SlicingNotificationType, ValidationWarning, WarningLevel,
-    WarningLink,
+    BedFilamentMismatch, ObjectRef, PlacementNotices, PlateValidationOutcome, PrintWarning,
+    SliceError, SlicingNotificationType, ValidationWarning, WarningLevel, WarningLink,
 };
 use serde_json::{Map, Value, json};
 
@@ -11,8 +11,11 @@ use serde_json::{Map, Value, json};
 #[derive(Clone, Debug, PartialEq)]
 pub struct SliceFailure {
     pub message: String,
-    pub target: Option<WarningLink>,
+    pub target: Option<Box<WarningLink>>,
     pub warnings: Vec<ValidationWarning>,
+    pub bed_filament: Option<Box<BedFilamentMismatch>>,
+    pub placement: Option<Box<PlacementNotices>>,
+    pub validation: bool,
 }
 
 impl SliceFailure {
@@ -31,18 +34,17 @@ impl SliceFailure {
         };
         Self {
             message: error.to_string(),
-            target: error.warning_link().cloned(),
+            target: error.warning_link().cloned().map(Box::new),
             warnings,
+            bed_filament: error.validation_bed_filament().cloned().map(Box::new),
+            placement: error.validation_placement().cloned().map(Box::new),
+            validation: error.is_validation_error(),
         }
     }
 
     /// `{message, target?, warnings}` JSON, matching the warning records.
     pub fn json(&self) -> String {
-        let mut map = Map::new();
-        map.insert("message".to_owned(), Value::String(self.message.clone()));
-        if let Some(target) = &self.target {
-            map.insert("target".to_owned(), target_json(target));
-        }
+        let mut map = self.fields();
         map.insert(
             "warnings".to_owned(),
             Value::Array(
@@ -53,6 +55,30 @@ impl SliceFailure {
             ),
         );
         Value::Object(map).to_string()
+    }
+
+    pub(crate) fn fields(&self) -> Map<String, Value> {
+        let mut map = Map::new();
+        map.insert("message".to_owned(), Value::String(self.message.clone()));
+        if let Some(target) = &self.target {
+            map.insert("target".to_owned(), target_json(target));
+        }
+        if let Some(bed_filament) = &self.bed_filament {
+            map.insert("bedFilament".to_owned(), bed_filament_json(bed_filament));
+        }
+        if let Some(placement) = &self.placement
+            && !placement.is_empty()
+        {
+            map.insert("placement".to_owned(), placement_json(placement));
+        }
+        if self.validation {
+            map.insert("validation".to_owned(), Value::Bool(true));
+        }
+        map
+    }
+
+    pub(crate) fn error_json(&self) -> Value {
+        Value::Object(self.fields())
     }
 
     pub(crate) fn js_value(&self) -> wasm_bindgen::JsValue {
@@ -85,6 +111,9 @@ impl From<String> for SliceFailure {
             message,
             target: None,
             warnings: Vec::new(),
+            bed_filament: None,
+            placement: None,
+            validation: false,
         }
     }
 }
@@ -124,14 +153,74 @@ pub(crate) fn json(warnings: &[PrintWarning], validation_warnings: &[ValidationW
     Value::Array(records).to_string()
 }
 
-fn validation_record(warning: &ValidationWarning) -> Value {
+pub(crate) fn validation_record(warning: &ValidationWarning) -> Value {
     let mut map = Map::new();
     map.insert("kind".to_owned(), Value::String("validation".to_owned()));
     map.insert("message".to_owned(), Value::String(warning.message.clone()));
     if let Some(link) = &warning.link {
         map.insert("target".to_owned(), target_json(link));
     }
+    if let Some(bed_filament) = &warning.bed_filament {
+        map.insert("bedFilament".to_owned(), bed_filament_json(bed_filament));
+    }
     Value::Object(map)
+}
+
+fn bed_filament_json(bed: &BedFilamentMismatch) -> Value {
+    json!({
+        "plate": bed.plate,
+        "bed": bed.bed,
+        "filament": bed.filament,
+        "warning": bed.warning,
+    })
+}
+
+/// Live validation result JSON: `{warnings: [...], error?: {...}, placement?: {...}}`.
+pub(crate) fn validation_outcome_json(
+    result: Result<PlateValidationOutcome, SliceError>,
+) -> String {
+    let (warnings, placement, error) = match result {
+        Ok(outcome) => (outcome.warnings, Some(outcome.placement), None),
+        Err(error) => {
+            let failure = SliceFailure::from_error(error);
+            let warnings = failure.warnings.clone();
+            (warnings, None, Some(failure))
+        }
+    };
+    let mut map = Map::new();
+    map.insert(
+        "warnings".to_owned(),
+        Value::Array(warnings.iter().map(validation_record).collect()),
+    );
+    let placement = placement.or_else(|| {
+        error
+            .as_ref()
+            .and_then(|failure| failure.placement.as_deref().cloned())
+    });
+    if let Some(placement) = placement.filter(|placement| !placement.is_empty()) {
+        map.insert("placement".to_owned(), placement_json(&placement));
+    }
+    if let Some(error) = error {
+        map.insert("error".to_owned(), error.error_json());
+    }
+    Value::Object(map).to_string()
+}
+
+fn placement_json(placement: &PlacementNotices) -> Value {
+    let mut fields = Map::new();
+    for (key, text) in [
+        ("objectClashed", &placement.object_clashed),
+        ("leftExtruder", &placement.left_extruder_unprintable),
+        ("rightExtruder", &placement.right_extruder_unprintable),
+    ] {
+        if let Some(text) = text {
+            fields.insert(key.to_owned(), Value::String(text.clone()));
+        }
+    }
+    if placement.regroup {
+        fields.insert("regroup".to_owned(), Value::Bool(true));
+    }
+    Value::Object(fields)
 }
 
 fn slicing_record(warning: &PrintWarning) -> Value {

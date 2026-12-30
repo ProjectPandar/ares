@@ -125,6 +125,15 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "validateWithProfiles";
+      input: Uint8Array;
+      filename: string;
+      catalog: string | number;
+      selection: string;
+      options: string;
+    }
+  | {
+      id: number;
       kind: "placementScene";
       input: Uint8Array;
       filename: string;
@@ -285,6 +294,12 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "catalogPresetUserPresetsForPrinter";
+      catalogId: number;
+      printer: string;
+    }
+  | {
+      id: number;
       kind: "catalogPresetTemperatureWarning";
       catalogId: number;
       name: string;
@@ -311,6 +326,45 @@ export type WorkerRequest =
       edits: string;
       options: string;
     }
+  | {
+      id: number;
+      kind: "catalogPresetChangeRows";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      edits: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetTransfer";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      edits: string;
+      target: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetSavedConfig";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      edits: string;
+      selected: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetKeepConfig";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      edits: string;
+      selected: string;
+    }
+  | { id: number; kind: "catalogProjectPresetPrompt"; catalogId: number; leave: string; projectSaved: boolean }
+  | { id: number; kind: "catalogRememberedPresetAction"; catalogId: number; value?: number; actions: string[] }
+  | { id: number; kind: "catalogSaveNeedsNameDialog"; catalogId: number; info: string }
+  | { id: number; kind: "catalogUnsavedHeader"; catalogId: number; name: string; transfer: boolean }
   | { id: number; kind: "catalogPrinterModelInfo"; catalogId: number; model: string }
   | { id: number; kind: "catalogInstalledFilaments"; catalogId: number; installed: string[] }
   | {
@@ -453,6 +507,17 @@ export type WorkerRequest =
       options: string;
     }
   | { id: number; kind: "platerScene"; sessionId: number }
+  | { id: number; kind: "platerCenterOfMass"; sessionId: number; densities: number[] }
+  | {
+      id: number;
+      kind: "platerCenterOfMassTransform";
+      sessionId: number;
+      markerId: number;
+      object: number;
+      instance: number;
+      delta: number[];
+    }
+  | { id: number; kind: "platerCenterOfMassFree"; sessionId: number; markerId: number }
   | { id: number; kind: "platerPrimitiveSizeFields"; sessionId: number; shape: PrimitiveShape }
   | SetPartTypeRequest
   | ModelFileRequest
@@ -544,12 +609,30 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "platerValidate";
+      sessionId: number;
+      plate: number | undefined;
+      overrides: string;
+      allowMixTemp?: boolean;
+    }
+  | {
+      id: number;
       kind: "platerSliceWithProfiles";
       sessionId: number;
       plate: number | undefined;
       catalog: string | number;
       selection: string;
       options: string;
+    }
+  | {
+      id: number;
+      kind: "platerValidateWithProfiles";
+      sessionId: number;
+      plate: number | undefined;
+      catalog: string | number;
+      selection: string;
+      options: string;
+      allowMixTemp?: boolean;
     }
   | {
       id: number;

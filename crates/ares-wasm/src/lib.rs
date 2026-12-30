@@ -1,5 +1,6 @@
 mod actual_speed_profile;
 mod all_plates_stats;
+mod center_of_mass;
 mod colors;
 mod config_rules;
 mod custom_gcode_overview;
@@ -29,6 +30,7 @@ mod warnings;
 mod zip_archive;
 
 pub use all_plates_stats::all_plates_stats;
+pub use center_of_mass::CenterOfMassBuffers;
 pub use colors::{option_colors, role_colors, view_types};
 pub use config_rules::config_rules_text;
 pub use direct_project::{
@@ -39,7 +41,7 @@ pub use direct_project::{
 pub use moves::{SliceOutput, VertexBuffers, option_types};
 pub use option_scopes::option_scopes;
 pub use plater::{
-    PlaterClipboard, PlaterSession, PlaterSnapshot, choose_nozzle_count,
+    CenterOfMassPrepareData, PlaterClipboard, PlaterSession, PlaterSnapshot, choose_nozzle_count,
     create_plater_session_empty_with_profiles, create_plater_session_from_model_file_with_profiles,
     create_plater_session_from_model_files, create_plater_session_from_model_files_with_profiles,
     create_plater_session_from_step, create_plater_session_from_step_with_profiles,

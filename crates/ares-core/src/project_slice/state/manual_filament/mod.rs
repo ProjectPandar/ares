@@ -92,7 +92,7 @@ pub(super) fn check(project: &Project, new_extruder_count: usize) -> Result<(), 
     Ok(())
 }
 /// PartPlate::get_extruders_under_cli (PartPlate.cpp:3247–3415) before mixed expansion.
-pub(super) fn used_slots(project: &Project) -> Vec<i32> {
+pub(crate) fn used_slots(project: &Project) -> Vec<i32> {
     let settings = project.settings();
     let mut used = Vec::new();
     for object in project.objects() {

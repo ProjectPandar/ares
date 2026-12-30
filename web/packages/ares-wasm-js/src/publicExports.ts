@@ -1,4 +1,5 @@
 export * from "./toolpaths.js";
+export type { CenterOfMassMarkers } from "./centerOfMass.js";
 export { ProjectSliceSession, type ProjectSessionSliceResult } from "./projectSliceSession.js";
 export { PlaterSession } from "./platerSession.js";
 export { PlaterGroupingMethods, type PlateFilamentGrouping } from "./platerGrouping.js";
@@ -13,7 +14,15 @@ export type {
 export { PlaterSequenceMethods, type LayerSequence, type PlateFilamentSequences } from "./platerSequences.js";
 export { PlaterSpiralVaseMethods } from "./platerSpiralVase.js";
 export { PresetCatalog } from "./presetCatalog.js";
-export type { PresetInfo, PresetNameCheck, PresetSaveOptions } from "./presetCatalog.js";
+export type {
+  PresetChangeRow,
+  PresetInfo,
+  PresetNameCheck,
+  PresetSaveOptions,
+  PresetTransferResult,
+  PresetUnsavedAction,
+  ProjectPresetPrompt,
+} from "./presetCatalog.js";
 export {
   type AmsNoticeCode,
   type AmsSyncProject,

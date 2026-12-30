@@ -68,10 +68,21 @@ impl WarningLink {
     }
 }
 
+/// `StringObjectException` bed/filament parameters (`Print.cpp:2848-2870`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BedFilamentMismatch {
+    pub plate: u32,
+    pub bed: String,
+    /// 1-based filament id (`StringObjectException::params[2]`).
+    pub filament: u32,
+    pub warning: bool,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ValidationWarning {
     pub message: String,
     pub link: Option<WarningLink>,
+    pub bed_filament: Option<BedFilamentMismatch>,
 }
 
 impl ValidationWarning {
@@ -91,6 +102,7 @@ impl ValidationWarning {
         Self {
             message: text.into(),
             link,
+            bed_filament: None,
         }
     }
 }

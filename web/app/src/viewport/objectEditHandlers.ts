@@ -11,15 +11,15 @@ export function instanceEditHandlers(select: (object: number) => void): EditHand
     frame: instanceFrame,
     move: (target, displacement, coordinates) => {
       takeSnapshot();
-      void moveInstance(target, displacement, coordinates);
+      return moveInstance(target, displacement, coordinates);
     },
     rotate: (target, radians) => {
       takeSnapshot();
-      void rotateInstance(target, radians);
+      return rotateInstance(target, radians);
     },
     scale: (target, factor, coordinates) => {
       takeSnapshot();
-      void scaleInstance(target, factor, coordinates);
+      return scaleInstance(target, factor, coordinates);
     },
   };
 }

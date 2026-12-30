@@ -34,12 +34,14 @@ import init, {
   sliceProjectPlateProcessedWithCatalogHandle,
   sliceProjectPlateProcessedWithPlugin,
   sliceWithProfilesProcessed,
+  validateWithProfilesProcessed,
 } from "./wasm/ares_wasm.js";
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
 import { handlePlaterEdit, handlePlaterMisc, sessionFor } from "./platerEdit.js";
 import { handlePlaterFixModel } from "./platerFixModel.js";
 import { handleBrimEars } from "./workerBrimEars.js";
+import { handleCenterOfMass } from "./workerCenterOfMass.js";
 import { handleModelFile } from "./modelFileWorker.js";
 import { handleLayerRangePlan } from "./layerRangesWorker.js";
 import { handleObjectTable } from "./objectTableWorker.js";
@@ -93,6 +95,8 @@ type AnyWorkerRequest = WorkerRequest | ObjectTableWorkerRequest;
 async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable[]]> {
   const measured = handleMeasure(request as WorkerRequest, sessions);
   if (measured) return measured;
+  const centerOfMass = handleCenterOfMass(request as WorkerRequest, sessions);
+  if (centerOfMass) return centerOfMass;
   switch (request.kind) {
     case "init":
       await init({ module_or_path: request.wasmUrl });
@@ -264,6 +268,15 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
         sliceWithProfilesProcessed(input, filename, catalogHandleFor(catalog, catalogs), selection, options),
       );
     }
+    case "validateWithProfiles": {
+      const { input, filename, catalog, selection, options } = request;
+      return [
+        JSON.parse(
+          validateWithProfilesProcessed(input, filename, catalogHandleFor(catalog, catalogs), selection, options),
+        ),
+        [],
+      ];
+    }
     case "profileSettings": {
       const { input, filename, catalog, selection, options } = request;
       return [
@@ -312,12 +325,21 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "catalogPresetNameTaken":
     case "catalogPresetDirtyOptions":
     case "catalogPresetSaveAs":
+    case "catalogPresetChangeRows":
+    case "catalogPresetTransfer":
+    case "catalogPresetSavedConfig":
+    case "catalogPresetKeepConfig":
+    case "catalogProjectPresetPrompt":
+    case "catalogRememberedPresetAction":
+    case "catalogSaveNeedsNameDialog":
+    case "catalogUnsavedHeader":
     case "catalogPresetCheckName":
     case "catalogPresetInfo":
     case "catalogPresetCanDelete":
     case "catalogDeletePreset":
     case "catalogPresetDeletePrompt":
     case "catalogPresetDeleteReplacement":
+    case "catalogPresetUserPresetsForPrinter":
     case "catalogPresetTemperatureWarning":
     case "catalogReplaceImport":
     case "catalogPrinterModelInfo":
@@ -413,6 +435,31 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       );
       keepPlateViewer(request.sessionId, request.plate);
       return result;
+    }
+    case "platerValidate":
+      return [
+        JSON.parse(
+          await session(request.sessionId).validateProcessed(
+            request.plate,
+            request.overrides,
+            request.allowMixTemp ?? false,
+          ),
+        ),
+        [],
+      ];
+    case "platerValidateWithProfiles": {
+      const { sessionId, catalog, selection, options, allowMixTemp } = request;
+      return [
+        JSON.parse(
+          await session(sessionId).validateWithProfilesProcessed(
+            catalogHandleFor(catalog, catalogs),
+            selection,
+            options,
+            allowMixTemp ?? false,
+          ),
+        ),
+        [],
+      ];
     }
     case "platerSliceWithProfiles": {
       const { sessionId, plate, catalog, selection, options } = request;

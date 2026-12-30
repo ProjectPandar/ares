@@ -165,12 +165,22 @@ test("cantilever warnings show Native text and level, survive themes and 320 px,
   await expect(emptyNotice).toHaveAttribute("data-level", "serious");
   await expect(emptyNotice).toHaveAttribute("data-kind", "slicing");
 
-  // The notification region lets clicks through; only the close button takes them.
-  const behind = await page.evaluate(() => {
+  // A card catches the mouse for hover pause; only the gap between cards is click-through.
+  const card = await page.evaluate(() => {
     const text = document.querySelector("[data-testid=slice-warning] p")!;
     const box = text.getBoundingClientRect();
-    const x = box.left + box.width / 2;
-    const y = box.top + box.height / 2;
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return { inWarning: !!hit?.closest("[data-testid=slice-warning]") };
+  });
+  expect(card.inWarning).toBe(true);
+  const behind = await page.evaluate(() => {
+    const cards = [...document.querySelectorAll("[data-testid=slice-warning]")].map((element) =>
+      element.getBoundingClientRect(),
+    );
+    const first = cards[0];
+    const second = cards[1];
+    const x = Math.min(first.left, second.left) + Math.min(first.width, second.width) / 2;
+    const y = (first.bottom + second.top) / 2;
     const hit = document.elementFromPoint(x, y);
     return { x, y, inWarning: !!hit?.closest("[data-testid=slice-warning]"), hit: hit?.tagName ?? null };
   });

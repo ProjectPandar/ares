@@ -11,10 +11,14 @@ import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
-import { attachInstanceDrag, instanceDragHit, type EditHandlers } from "./instanceDrag";
+import { attachInstanceDrag, instanceDragHit, type DragPreview, type EditHandlers } from "./instanceDrag";
+import { CenterOfMassOverlay, type CenterOfMassView } from "./centerOfMass";
+import { selectByRectangle } from "../state/selectionRectangle";
+import { SelectionRectangleTool } from "./selectionRectangleTool";
 import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTexture";
 import { LayerRangeHints, type LayerRangeHint } from "./layerRangeHints";
 import { applySelectionMaterials, buildInstances, type ModelMaterials, updateInstances } from "./models";
+import type { FilamentSelection } from "../state/filamentAssignment";
 import type { PreferencesConfig } from "../state/preferences";
 import { useApp } from "../state/store";
 import { useSupportBrush } from "../state/supportPainting";
@@ -33,6 +37,8 @@ import type { ToolpathFilter } from "./toolpathMesh";
 import type { ViewportColors } from "./viewportColors";
 import { ViewportToolpaths } from "./viewportToolpaths";
 export type { ViewportColors } from "./viewportColors";
+export type CenterOfMassDragEvent =
+  { kind: "preview"; object: number; instance: number; delta: number[] } | { kind: "end"; committed: boolean };
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 /** Three.js plater canvas: bed plus object instances, orbit camera, and picking. */
 export class Viewport {
@@ -70,6 +76,7 @@ export class Viewport {
   /** The last fitted container size. */
   #size: [number, number] = [0, 0];
   readonly #selection = new SelectionState(this.#models);
+  #selectionTargets: readonly FilamentSelection[] = [];
   readonly #layerHeight = new LayerHeightMaterial();
   readonly #layerRangeHints: LayerRangeHints;
   readonly #flatten: FlattenPlanes;
@@ -82,6 +89,11 @@ export class Viewport {
   #edit?: EditHandlers;
   readonly #gizmos: Gizmos;
   readonly #measure: ViewportMeasure;
+  readonly #centerOfMass: CenterOfMassOverlay;
+  readonly #selectionRectangle: SelectionRectangleTool;
+  #centerOfMassEnabled = false;
+  /** Called with a dragged instance's world delta (column-major 16 numbers), then with the drag's end. */
+  onCenterOfMassDrag?: ((event: CenterOfMassDragEvent) => void) | undefined;
   readonly painted = new PaintedVolumes(() => this.setSelected(this.#selection.object));
   readonly brimEars: BrimEarsTool;
   /** Mesh data of the drawn scene. */
@@ -133,6 +145,32 @@ export class Viewport {
     this.#resize.observe(container);
     this.#measure = new ViewportMeasure(this.#renderer, this.#camera, this.#models, this.#scene, container, () =>
       this.render(),
+    );
+    this.#centerOfMass = new CenterOfMassOverlay(this.#scene, this.#camera, this.#controls.target, container, () =>
+      this.render(),
+    );
+    this.#selectionRectangle = new SelectionRectangleTool(
+      container,
+      this.#renderer.domElement,
+      this.#camera,
+      this.#models,
+      this.#renderer,
+      () => this.render(),
+      {
+        enabled: () => this.#attached && !this.#preview,
+        canStart: (event) => {
+          const mode = this.#gizmos.mode;
+          if (mode !== null && mode !== "move" && mode !== "rotate" && mode !== "scale" && mode !== "flatten") {
+            return false;
+          }
+          if (this.#layerHeight.overlay !== undefined) return false;
+          if (mode === "flatten") return !this.#flatten.hit(this.#renderer.domElement, event);
+          if (mode !== null && this.#gizmos.hit(this.#ray(event.clientX, event.clientY))) return false;
+          return true;
+        },
+        blocked: (event) => this.#centerOfMass.detailsContains(event.clientX, event.clientY),
+        finalize: (hits, options) => selectByRectangle(hits, options),
+      },
     );
     this.setColors(colors);
   }
@@ -223,6 +261,8 @@ export class Viewport {
       },
       { signal },
     );
+    this.#centerOfMass.attach(canvas, signal);
+    this.#selectionRectangle.attach(signal);
     attachCameraNavigation(
       {
         canvas,
@@ -239,6 +279,7 @@ export class Viewport {
       },
       signal,
     );
+    this.#centerOfMass.attachAfterCamera(canvas, signal);
     this.#controls.connect(canvas);
     attachPicking(
       canvas,
@@ -261,18 +302,51 @@ export class Viewport {
       {
         hit: (raycaster) =>
           instanceDragHit(this.#models, !!this.#edit && this.#models.visible, this.#gizmos, this.#selection, raycaster),
-        previewed: () => this.#placeGizmo(),
+        previewed: (preview: DragPreview) => this.#dragPreviewed(preview),
+        ended: (committed) => {
+          this.#placeGizmo();
+          this.onCenterOfMassDrag?.({ kind: "end", committed });
+        },
+        blocked: (event) => this.#centerOfMass.detailsContains(event.clientX, event.clientY),
       },
       () => this.#edit,
       signal,
     );
     this.#attached = true;
     this.#size = [0, 0];
+    this.#syncCenterOfMass();
     this.#fitCanvas();
+  }
+  #dragPreviewed(preview: DragPreview) {
+    this.#placeGizmo();
+    this.onCenterOfMassDrag?.({
+      kind: "preview",
+      object: preview.target.object,
+      instance: preview.target.instance,
+      delta: preview.delta.toArray(),
+    });
+  }
+  setCenterOfMassDragHandler(handler: ((event: CenterOfMassDragEvent) => void) | undefined) {
+    this.onCenterOfMassDrag = handler;
+  }
+  /** The center-of-mass markers shown by the current tab, or null. */
+  setCenterOfMass(view: CenterOfMassView | null) {
+    this.#centerOfMass.setView(view);
+    this.#syncCenterOfMass();
+  }
+  setCenterOfMassEnabled(enabled: boolean) {
+    this.#centerOfMassEnabled = enabled;
+    this.#syncCenterOfMass();
+  }
+  #syncCenterOfMass() {
+    const mode = this.#gizmos.mode;
+    const allowed = mode === null || mode === "move" || mode === "rotate" || mode === "scale" || mode === "flatten";
+    this.#centerOfMass.setVisible(this.#centerOfMassEnabled && this.#attached && allowed);
   }
   /** Its tab is hidden: the canvas's events leave it and it draws nothing. */
   detach() {
     this.#attached = false;
+    this.#selectionRectangle.clear();
     this.#listeners!.abort();
     this.#controls.disconnect();
   }
@@ -515,16 +589,27 @@ export class Viewport {
     );
     this.#selection.refresh(this.#gizmos, this.#edit);
     this.#placeGizmo();
+    this.#syncCenterOfMass();
   }
   setSelected(
     objectId: number | null,
     overlay: LayerHeightOverlay | null = this.#layerHeight.overlay ?? null,
     instance: number | null = this.#selection.instance,
     coordinates: CoordinateType = this.#selection.coordinates,
+    targets?: readonly FilamentSelection[],
   ) {
+    if (targets !== undefined) this.#selectionTargets = targets;
     this.#selection.select(objectId, instance, coordinates);
     const material = this.#layerHeight.select(objectId, overlay ?? undefined);
-    applySelectionMaterials(this.#models, this.#modelMaterials, objectId, material, this.painted);
+    applySelectionMaterials(
+      this.#models,
+      this.#modelMaterials,
+      this.#selectionTargets,
+      objectId,
+      material,
+      this.painted,
+    );
+    this.#centerOfMass.setLayerHeightEditing(overlay !== null);
     this.#selection.refresh(this.#gizmos, this.#edit);
     this.#placeGizmo();
   }
@@ -673,6 +758,8 @@ export class Viewport {
   #draw() {
     this.#dirty = false;
     this.#layerRangeHints.updateCamera(this.#camera);
+    this.#camera.updateMatrixWorld();
+    this.#centerOfMass.update(this.#camera);
     this.#renderer.render(this.#scene, this.#camera);
     this.#camera.updateMatrixWorld();
     this.#platePicks.update(this.container, this.#camera, this.#bedShape, this.#plateOrigins);
@@ -726,6 +813,8 @@ export class Viewport {
     this.#paintOverlay.dispose();
     this.#layerHeight.dispose();
     this.#toolpaths.dispose();
+    this.#centerOfMass.dispose();
+    this.#selectionRectangle.dispose();
   }
   #fitCanvas() {
     const { clientWidth: width, clientHeight: height } = this.container;
