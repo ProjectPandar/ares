@@ -355,5 +355,5 @@ test("geometry-only 3MF slicing keeps full_fff_config group lines", async ({ pag
     }
   }
   expect(config.get("different_settings_to_system")).toBeUndefined();
-  expect(config.get("inherits_group")).toBeUndefined();
+  expect(config.get("inherits_group")).toBe('"0.20mm Standard @BBL X1C";;');
 });
