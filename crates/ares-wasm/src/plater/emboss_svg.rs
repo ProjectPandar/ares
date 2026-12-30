@@ -51,19 +51,13 @@ impl PlaterSession {
         volume_type_name: &str,
         data: Vec<u8>,
         path: &str,
-        transform: Option<String>,
     ) -> Result<u32, JsValue> {
-        let transform = transform
-            .as_deref()
-            .map(ares_core::Transform3d::parse_3mf)
-            .transpose()
-            .map_err(js_error)?;
         self.session
             .add_svg_volume(
                 object,
                 volume_type(volume_type_name)?,
                 SvgSource::new(&data, path),
-                transform,
+                None,
             )
             .map(|index| index as u32)
             .map_err(js_error)

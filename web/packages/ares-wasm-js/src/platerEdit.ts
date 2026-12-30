@@ -239,7 +239,7 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
     case "addSvgObject":
       return session.addSvgObject(edit.data, edit.path, edit.bed?.[0], edit.bed?.[1]);
     case "addSvgVolume":
-      return session.addSvgVolume(edit.object, edit.volumeType, edit.data, edit.path, edit.transform);
+      return session.addSvgVolume(edit.object, edit.volumeType, edit.data, edit.path);
     case "updateSvgVolume":
       return session.updateSvgVolume(edit.object, edit.volume, JSON.stringify(edit.update));
     case "changeSvgFile":

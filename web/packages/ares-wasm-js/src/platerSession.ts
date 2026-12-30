@@ -402,14 +402,8 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   }
 
   /** Adds an SVG part, negative part or modifier to an object. */
-  addSvgVolume(
-    object: number,
-    volumeType: SvgVolumeType,
-    data: Uint8Array,
-    path: string,
-    transform?: string,
-  ): Promise<PlaterLayout> {
-    return this.edit({ op: "addSvgVolume", object, volumeType, data, path, transform });
+  addSvgVolume(object: number, volumeType: SvgVolumeType, data: Uint8Array, path: string): Promise<PlaterLayout> {
+    return this.edit({ op: "addSvgVolume", object, volumeType, data, path });
   }
 
   /** Changes depth and/or width/height of an SVG volume. */
