@@ -37,7 +37,7 @@ fn assembly_centers_on_all_volumes_but_grounds_on_model_parts_only() {
     assert_eq!(offset(&floating), [95.0, 71.5, 2.5]);
 }
 
-fn slice_live(session: &PlaterSession) -> Vec<u8> {
+fn slice_live(session: &mut PlaterSession) -> Vec<u8> {
     tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap()
@@ -60,10 +60,10 @@ fn assembled_two_objects_slice_live_identical_to_saved_project() {
     let mut session = PlaterSession::load(TWO_OBJECTS.to_vec()).unwrap();
     session.assemble(&[0, 1], &[]).unwrap();
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-    let reloaded = PlaterSession::load(saved).unwrap();
+    let mut reloaded = PlaterSession::load(saved).unwrap();
     assert_eq!(
-        slice_live(&session),
-        slice_live(&reloaded),
+        slice_live(&mut session),
+        slice_live(&mut reloaded),
         "live assemble slice must preserve member offsets like the saved project"
     );
 }
@@ -74,10 +74,10 @@ fn assembled_scaled_member_slices_live_identical_to_saved_project() {
     session.scale_instance(1, 0, [1.5, 2.0, 1.0]).unwrap();
     session.assemble(&[0, 1], &[]).unwrap();
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-    let reloaded = PlaterSession::load(saved).unwrap();
+    let mut reloaded = PlaterSession::load(saved).unwrap();
     assert_eq!(
-        slice_live(&session),
-        slice_live(&reloaded),
+        slice_live(&mut session),
+        slice_live(&mut reloaded),
         "live assemble slice must preserve member scale and offsets like the saved project"
     );
 }

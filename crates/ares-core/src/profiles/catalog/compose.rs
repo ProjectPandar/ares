@@ -258,9 +258,7 @@ impl Catalog {
             for (key, value) in overrides.raw_entries() {
                 document.fields.insert(key.clone(), value.clone());
             }
-            document.inherits = None;
             document.includes.clear();
-            document.legacy_normalized = true;
             document.preserve_default_thumbnails = false;
             document.source_label.clear();
         }

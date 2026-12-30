@@ -22,7 +22,7 @@ fn plater_plate_delete_all_removes_the_plates_whole_objects_like_native() {
     let plates = session.plates();
     assert_eq!(plates[0].instances, vec![(0, 0)]);
     assert!(plates[1].instances.is_empty());
-    assert_plate_like_native("plate-delete-all-whole-objects", &session, 1);
+    assert_plate_like_native("plate-delete-all-whole-objects", &mut session, 1);
 }
 
 /// Object 2's instance 1 alone sits on plate 2: it goes through the instance delete, so object 2
@@ -43,7 +43,7 @@ fn plater_plate_delete_all_drops_only_the_plates_instance_and_keeps_the_pairs_li
     let plates = session.plates();
     assert_eq!(plates[0].instances, vec![(0, 0), (1, 0)]);
     assert_eq!(plates[1].instances, vec![(0, 1)]);
-    assert_plate_like_native("plate-delete-all-partial-object", &session, 1);
+    assert_plate_like_native("plate-delete-all-partial-object", &mut session, 1);
 }
 
 /// Plate 1 holds every instance of both objects: both go and the model is empty. Native's oracle is
@@ -56,7 +56,7 @@ fn plater_plate_delete_all_of_every_instance_empties_the_model_like_native() {
     assert!(session.project().objects().is_empty());
     assert_eq!(session.plates().len(), 1);
     assert!(session.plates()[0].instances.is_empty());
-    assert_empty_like_native("plate-delete-all-every-instance", &session);
+    assert_empty_like_native("plate-delete-all-every-instance", &mut session);
 }
 
 /// Preservation control, no parity claim beyond plate 1: "Delete All" on an empty added plate
@@ -70,11 +70,11 @@ fn plater_plate_delete_all_on_an_empty_plate_changes_nothing() {
     let before = export(&session);
     session.delete_plate_objects().unwrap();
     assert!(export(&session) == before, "the session changed");
-    assert_plate_like_native("plate-delete-all-empty-plate", &session, 1);
+    assert_plate_like_native("plate-delete-all-empty-plate", &mut session, 1);
 }
 
 /// Native `--slice 1` of the export fails the model read, and so does the session's slice.
-fn assert_empty_like_native(label: &str, session: &PlaterSession) {
+fn assert_empty_like_native(label: &str, session: &mut PlaterSession) {
     let actual = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap()

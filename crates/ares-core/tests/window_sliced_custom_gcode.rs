@@ -33,7 +33,7 @@ async fn sliced_export_writes_current_custom_gcodes_of_every_chosen_plate() {
                 .unwrap();
         }
         let mut output = slice_plater_plate(
-            &session,
+            &mut session,
             PlaterSlice {
                 plate: Some(plate),
                 overrides: &overrides,

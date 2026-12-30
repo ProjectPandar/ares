@@ -44,6 +44,8 @@ import { PlateNameDialog } from "./PlateNameDialog";
 import { CloseProjectDialog, SaveProjectAsDialog } from "./ProjectDialogs";
 import { FileArchiveDialog } from "./FileArchiveDialog";
 import { ProjectDropDialog } from "./ProjectDropDialog";
+import { PressureAdvanceCalibrationDialog } from "./PressureAdvanceCalibrationDialog";
+import { TemperatureCalibrationDialog } from "./TemperatureCalibrationDialog";
 import { TabBar, TitleBar } from "./TopBar";
 
 const SetupWizard = lazy(() => import("../wizard/SetupWizard").then((module) => ({ default: module.SetupWizard })));
@@ -62,6 +64,7 @@ export function Shell() {
   const renameMessage = useApp((state) => state.renameMessage);
   const recentError = useApp((state) => state.recentError);
   const plateGroupingDialog = useApp((state) => state.plateGroupingDialog);
+  const calibrationDialog = useApp((state) => state.calibrationDialog);
   const [dragging, setDragging] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [shortcutsPage, setShortcutsPage] = useState<import("../shortcuts/registry").ShortcutContext | undefined>();
@@ -232,6 +235,8 @@ export function Shell() {
           onClose={() => useApp.setState({ plateGroupingDialog: null })}
         />
       )}
+      {calibrationDialog === "temperature" && <TemperatureCalibrationDialog />}
+      {calibrationDialog === "pressureAdvance" && <PressureAdvanceCalibrationDialog />}
       <SplitAutoDropDialog />
       <SplitMessageDialog />
       <PrimitiveSizeDialog />

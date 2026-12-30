@@ -82,7 +82,7 @@ fn plater_object_align_parts_center_x_like_native() {
         [[-17.5, -20.0, -4.0], [-17.5, 0.0, 4.0], [25.0, 20.0, 0.0]],
     );
     let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
-    assert_oracle_like_native("align-parts-object-center-x", &session, oracle, 1);
+    assert_oracle_like_native("align-parts-object-center-x", &mut session, oracle, 1);
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn plater_object_align_parts_parent_z_like_native() {
         [[-25.0, -20.0, -4.0], [-10.0, 0.0, 0.0], [25.0, 20.0, -4.0]],
     );
     let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
-    assert_oracle_like_native("align-parts-object-parent-zmin", &session, oracle, 1);
+    assert_oracle_like_native("align-parts-object-parent-zmin", &mut session, oracle, 1);
 }
 
 #[test]
@@ -133,7 +133,7 @@ fn plater_object_align_copies_xmin_like_native() {
         .unwrap();
     assert_at(&session, (0, 0), &[turned], [90.0, 110.0, 5.0]);
     assert_at(&session, (0, 1), &[turned], [100.0, 92.67949192431124, 5.0]);
-    assert_plate_like_native("align-copies-object-xmin", &session, 1);
+    assert_plate_like_native("align-copies-object-xmin", &mut session, 1);
 }
 
 #[test]
@@ -169,7 +169,7 @@ fn plater_object_align_distribute_copies_like_native() {
     assert_at(&session, (0, 0), &[turned], [90.0, 110.0, 5.0]);
     assert_at(&session, (0, 1), &[turned], [107.5, 114.330127018922, 5.0]);
     assert_at(&session, (0, 2), &[turned], [130.0, 110.0, 5.0]);
-    assert_plate_like_native("distribute-copies-object-x", &session, 1);
+    assert_plate_like_native("distribute-copies-object-x", &mut session, 1);
 }
 
 #[test]
@@ -193,7 +193,7 @@ fn plater_object_align_tilted_drop_like_native() {
         .unwrap();
     assert_at(&session, (0, 0), &[tilted], [90.0, 125.0, z]);
     assert_at(&session, (0, 1), &[tilted], [130.0, 130.0, z]);
-    assert_plate_like_native("align-tilted-object-ymax-drop", &session, 1);
+    assert_plate_like_native("align-tilted-object-ymax-drop", &mut session, 1);
 }
 
 #[test]

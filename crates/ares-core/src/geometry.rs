@@ -98,9 +98,7 @@ pub(crate) use region_expansion::{
 pub(crate) use rotation_scaling::{
     Matrix3, compute_rotation_scaling, jacobi_svd, multiply_transpose,
 };
-pub(crate) use simplification::{
-    append_simplified_expolygon, simplify_closed_points, simplify_expolygon_polygons,
-};
+pub(crate) use simplification::{append_simplified_expolygon, simplify_expolygon_polygons};
 
 type DetectBridgingDirection = fn(&[Line], &[Polygon], CoordinateScale) -> ((f64, f64), f64);
 type BinaryExOperation = fn(&[ExPolygon], &[ExPolygon]) -> Result<Vec<ExPolygon>, ClipperError>;

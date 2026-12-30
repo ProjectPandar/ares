@@ -13,7 +13,7 @@ pub(super) fn bbl_exclude_object_enabled(
     traversal: &PreparedPostClassicTraversal,
     is_bbl: bool,
 ) -> bool {
-    (is_bbl && super::header::enabled(traversal))
+    (is_bbl && super::header::enabled(traversal) && !super::calibration::is_active(traversal))
         || traversal.resolved.views.full.process.print.exclude_object.0
 }
 
@@ -22,6 +22,9 @@ pub(super) fn append_definitions(
     traversal: &PreparedPostClassicTraversal,
     print_origin: (f64, f64),
 ) {
+    if super::calibration::mode(traversal) == crate::CalibMode::PaLine {
+        return;
+    }
     let settings = &traversal.resolved.views.full;
     let flavor = settings.printer.gcode.gcode_flavor;
     // `set_object_info` gates on flavor + `exclude_object` and returns empty

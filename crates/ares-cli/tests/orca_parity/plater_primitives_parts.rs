@@ -13,8 +13,8 @@ const TWO_INSTANCE: &str = "tests/parity/plater-scale/two-instances.3mf";
 
 fn saved_and_slice_like_native(label: &str, session: &PlaterSession, plate: u32) {
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-    let reopened = PlaterSession::load(saved.clone()).unwrap();
-    assert_oracle_like_native(label, &reopened, saved, plate);
+    let mut reopened = PlaterSession::load(saved.clone()).unwrap();
+    assert_oracle_like_native(label, &mut reopened, saved, plate);
 }
 
 #[test]

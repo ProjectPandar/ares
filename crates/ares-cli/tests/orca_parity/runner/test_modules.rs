@@ -42,8 +42,23 @@ mod cache_contract_tests;
 #[path = "calibration_flowrate_special_order.rs"]
 mod calibration_flowrate_special_order;
 #[cfg(test)]
+#[path = "calibration_pa_methods.rs"]
+mod calibration_pa_methods;
+#[cfg(test)]
 #[path = "calibration_pa_pattern_custom_gcode.rs"]
 mod calibration_pa_pattern_custom_gcode;
+#[cfg(test)]
+#[path = "calibration_pressure_advance.rs"]
+mod calibration_pressure_advance;
+
+#[path = "calibration_temperature.rs"]
+mod calibration_temperature;
+#[cfg(test)]
+#[path = "calibration_temperature_belt.rs"]
+mod calibration_temperature_belt;
+#[cfg(test)]
+#[path = "calibration_temperature_prepare.rs"]
+mod calibration_temperature_prepare;
 #[cfg(test)]
 #[path = "classic_layer_id.rs"]
 mod classic_layer_id;

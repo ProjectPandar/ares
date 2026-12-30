@@ -19,6 +19,7 @@ mod arrange_job;
 mod arrange_settings;
 mod assemble;
 mod cad;
+mod calibration;
 mod center;
 mod clipboard;
 mod clipboard_grid;

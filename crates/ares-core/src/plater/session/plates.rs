@@ -1,6 +1,19 @@
 use super::{DynamicPrintConfig, Model, PlaterPlate, PlaterSession, SliceError};
 
+/// One `GLCanvas3D.cpp:3647-3661` prime-tower relocation notice, queued for the web layer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TowerMoveNotice {
+    /// 1-based plate number (`plate_id + 1`).
+    pub plate: u32,
+    pub overlaps_objects: bool,
+}
+
 impl PlaterSession {
+    /// Marks this session's plate list as the CLI `PartPlateList` (`m_plater == nullptr`).
+    pub(in crate::plater) fn mark_command_line(&mut self) {
+        self.plates.mark_command_line();
+    }
+
     /// "Add plate" (`PartPlateList::create_plate`). In GUI mode the new plate takes its default
     /// tower position (`set_default_wipe_tower_pos_for_plate(new_index, true)`,
     /// `PartPlate.cpp:6644-6646`).

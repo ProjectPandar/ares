@@ -20,6 +20,19 @@ impl Project {
         self
     }
 
+    /// Replaces only the composed profile settings/raw view, keeping the
+    /// prepared model objects (used by the slice-time PA pattern regeneration).
+    pub(crate) fn apply_selected_profile_settings(
+        &mut self,
+        profile: SelectedProfile<'_>,
+        overrides: &crate::ConfigOverrides,
+    ) -> Result<(), SliceError> {
+        let (settings, raw, _) = super::stl_settings::compose(profile, overrides, false, false)?;
+        self.settings = settings;
+        self.documents.project_settings_raw = raw;
+        Ok(())
+    }
+
     pub(crate) fn with_stl_profiles(
         &self,
         profile: SelectedProfile<'_>,
@@ -64,6 +77,34 @@ impl Project {
         let imported = crate::ImportedStl::read(input, filename).map_err(SliceError::model_read)?;
         Ok((
             Self::from_imported_stl(imported, settings, raw).bound_stl_filament_count(loaded),
+            preparation,
+        ))
+    }
+
+    /// DRC model bytes with the selected profiles (`Format/DRC.cpp:104-121`,
+    /// `Model.cpp:462-463`): the DRC reader already flips negative volumes and
+    /// centers the volume like `ModelObject::add_volume`.
+    pub(crate) fn from_drc_with_profiles(
+        input: &[u8],
+        filename: &str,
+        profile: SelectedProfile<'_>,
+        overrides: &crate::ConfigOverrides,
+    ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
+        let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides, false, false)?;
+        let volume = crate::project::drc::read(input, filename).map_err(SliceError::model_read)?;
+        let transform = volume.on_bed_transform();
+        Ok((
+            Self::from_model_part(
+                volume,
+                ModelPartInstance {
+                    transform,
+                    filament_slot: None,
+                    printable: true,
+                    auto_drop: true,
+                },
+                settings,
+                raw,
+            ),
             preparation,
         ))
     }

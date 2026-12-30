@@ -117,7 +117,7 @@ fn tower_corner(gcode: &[u8]) -> [f64; 2] {
 /// Native slicing it places plate `plate`'s tower at `expected`, and so does the session.
 fn assert_tower_like_native(
     label: &str,
-    session: &PlaterSession,
+    session: &mut PlaterSession,
     (plate, positions): (u32, [&[&str]; 2]),
     expected: [f64; 2],
 ) {
@@ -148,10 +148,10 @@ fn assert_tower_like_native(
 
 #[test]
 fn plater_added_plate_slices_its_default_prime_tower_like_native() {
-    let session = cubes_on_added_plate();
+    let mut session = cubes_on_added_plate();
     assert_tower_like_native(
         "tower-added-plate",
-        &session,
+        &mut session,
         (2, [&["150", "15"], &["150", "193.75"]]),
         NEW_PLATE_TOWER,
     );
@@ -165,7 +165,7 @@ fn plater_deleted_plate_drops_its_prime_tower_position_like_native() {
     assert_eq!(session.plates()[0].instances, vec![(0, 0), (1, 0)]);
     assert_tower_like_native(
         "tower-deleted-plate",
-        &session,
+        &mut session,
         (1, [&["15"], &["193.75"]]),
         NEW_PLATE_TOWER,
     );
@@ -253,7 +253,7 @@ fn tower_config_lines(gcode: &[u8]) -> Vec<String> {
 
 #[test]
 fn plater_added_plate_echoes_its_own_tower_position_like_native() {
-    let session = cubes_on_added_plate();
+    let mut session = cubes_on_added_plate();
     let runner = OrcaRunner::from_env()
         .unwrap()
         .expect("official v2.5.0 slicing oracle");
@@ -270,7 +270,7 @@ fn plater_added_plate_echoes_its_own_tower_position_like_native() {
         native.contains(&"; wipe_tower_x = 15.000".to_owned()),
         "Native: {native:?}"
     );
-    assert_eq!(tower_config_lines(&slice_session(&session, 2)), native);
+    assert_eq!(tower_config_lines(&slice_session(&mut session, 2)), native);
 }
 
 #[test]
@@ -294,10 +294,10 @@ fn plater_tower_stays_at_the_stored_position_on_a_centred_bed_like_native() {
                 .replace("\"wipe_tower_y\": [\"150\"]", "\"wipe_tower_y\": [\"0\"]")
         })
     });
-    let session = PlaterSession::load(centred).unwrap();
+    let mut session = PlaterSession::load(centred).unwrap();
     assert_tower_like_native(
         "tower-centred-origin",
-        &session,
+        &mut session,
         (1, [&["0"], &["0"]]),
         [0.0, 0.0],
     );

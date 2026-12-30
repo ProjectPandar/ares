@@ -264,6 +264,10 @@ impl Project {
         self.plates_custom_gcodes.insert(plate_index, info);
     }
 
+    pub(crate) fn set_plate_custom_gcodes_map(&mut self, map: BTreeMap<i32, CustomGCodeInfo>) {
+        self.plates_custom_gcodes = map;
+    }
+
     /// `PartPlateList::remap_custom_gcodes` after deleting `deleted` of `old_len` plates
     /// (`PartPlate.cpp:6763-6790, 7137-7200`): later plates move their entries down by one;
     /// entries keyed past the old plate list keep their index.

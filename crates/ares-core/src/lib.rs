@@ -3,6 +3,7 @@ pub mod arrangement;
 pub mod brim_ears;
 mod brims;
 mod cad;
+mod calibration;
 pub mod config_rules;
 mod downward;
 mod extrusion_entity;
@@ -43,6 +44,7 @@ mod stl;
 mod stod;
 
 pub use cad::CadImportOptions;
+pub use calibration::{CalibMode, CalibParams, CalibrationPresetEdit, CalibrationPresetEdits};
 pub use config_rules::{
     ConfigChangeOutcome, ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange, ConfigRuleFacts,
     ConfigRuleOutcome, ConfigRulePage, PrinterRuleFacts, RuleRun, ValueChangeState,

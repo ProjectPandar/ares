@@ -92,7 +92,7 @@ fn plater_object_move_of_a_turned_cube_follows_its_axis_like_native() {
         5.0,
     ];
     assert_at(&session, (0, 0), linear_at(&about_z(45.0), offset));
-    assert_plate_like_native("object-move-turned", &session, 1);
+    assert_plate_like_native("object-move-turned", &mut session, 1);
 }
 
 #[test]
@@ -163,7 +163,7 @@ fn plater_object_size_of_a_turned_cube_scales_its_own_axis_like_native() {
         [120.0, 100.0, 100.0],
         [12.0, 10.0, 10.0],
     );
-    assert_plate_like_native("object-size-turned", &session, 1);
+    assert_plate_like_native("object-size-turned", &mut session, 1);
 
     // A scaled and turned object: Object Size Y 12 mm on 12 x 10 x 10 gives diag(1.2, 1.2, 1).
     session
@@ -192,7 +192,7 @@ fn plater_object_size_of_a_turned_cube_scales_its_own_axis_like_native() {
         [120.0, 120.0, 100.0],
         [12.0, 12.0, 10.0],
     );
-    assert_plate_like_native("object-size-scaled-turned", &session, 1);
+    assert_plate_like_native("object-size-scaled-turned", &mut session, 1);
 }
 
 #[test]
@@ -249,7 +249,7 @@ fn plater_object_move_and_size_of_a_mirrored_turned_cube_follow_its_rotation() {
         [120.0, 100.0, 100.0],
         [12.0, 10.0, 10.0],
     );
-    assert_plate_like_native("object-mirrored-move-size", &session, 1);
+    assert_plate_like_native("object-mirrored-move-size", &mut session, 1);
 }
 
 #[test]
@@ -305,7 +305,7 @@ fn plater_object_move_of_copies_with_different_z_turns_syncs_height_like_native(
         (0, 1),
         linear_at(&about_z(90.0), [130.0, 110.0, 3.0]),
     );
-    assert_plate_like_native("object-move-turned-copies", &session, 1);
+    assert_plate_like_native("object-move-turned-copies", &mut session, 1);
 }
 
 #[test]

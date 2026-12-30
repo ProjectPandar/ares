@@ -317,7 +317,7 @@ fn rounded_width(spacing: f32, height: f32) -> f32 {
     (f64::from(spacing) + f64::from(height) * ROUNDED_RECTANGLE_FACTOR) as f32
 }
 
-pub(in crate::project_slice) fn ordinary_volume(width: f32, height: f32) -> f64 {
+pub(crate) fn ordinary_volume(width: f32, height: f32) -> f64 {
     f64::from(
         (f64::from(height) * (f64::from(width) - f64::from(height) * ROUNDED_RECTANGLE_FACTOR))
             as f32,
@@ -362,3 +362,22 @@ type ResolveExternalPerimeterFlow = fn(
     NozzleDiameters<'_>,
 ) -> Result<Flow, SliceError>;
 const _: ResolveExternalPerimeterFlow = resolve_external_perimeter_flow;
+
+/// `Flow::Flow(float, float, float)` spacing check and `Flow::mm3_per_mm()`
+/// (`Flow.cpp:58-59,207-237`) for `CalibUtils.cpp::update_speed_parameter`.
+pub(crate) fn calibration_flow_volume(
+    line_width: f64,
+    layer_height: f64,
+) -> Result<f64, SliceError> {
+    let width = line_width as f32;
+    let height = layer_height as f32;
+    let spacing_factor = (1.0 - 0.25 * std::f64::consts::PI) as f32;
+    if width - height * spacing_factor <= 0.0 {
+        return Err(SliceError::InvalidInput("invalid Flow spacing".to_owned()));
+    }
+    let volume = ordinary_volume(width, height);
+    if volume <= 0.0 {
+        return Err(SliceError::InvalidInput("invalid Flow volume".to_owned()));
+    }
+    Ok(volume)
+}

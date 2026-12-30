@@ -87,5 +87,5 @@ fn plater_rotation_turns_an_asymmetric_prism_about_its_bounding_sphere_centre() 
     // matrix with the box centre (10, 8, 5) taken back off, (110, 104.875, 8) - R (10, 8, 5) =
     // (105, 94.875, 0).
     let rotated = prism_project("0 1 0 0 0 1 1 0 0 105 94.875 0");
-    assert_oracle_like_native("asymmetric-prism-rotation", &session, rotated, 1);
+    assert_oracle_like_native("asymmetric-prism-rotation", &mut session, rotated, 1);
 }

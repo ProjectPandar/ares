@@ -173,6 +173,7 @@ pub(in crate::project_slice) fn build(
         adaptive_octrees: crate::fill::adaptive::AdaptiveOctreeCache::new(),
         placeholder_cache:
             crate::project_slice::gcode_emit::placeholders::PlaceholderCache::default(),
+        calibration: context.calibration.clone(),
         objects: vec![PostClassicTraversalPrintObject {
             predecessor: hierarchy,
             records: traversal_records,

@@ -22,6 +22,7 @@ import type { GeometryFileReadRequest, ModelFileRequest, SetPartTypeRequest } fr
 import type { PaintPress } from "./platerPaint.js";
 import type { AllPlatesInput } from "./toolpaths.js";
 import type { ConfigRuleWorkerRequest } from "./configRuleProtocol.js";
+import type { PressureAdvanceCalibrationRequest, TemperatureCalibrationRequest } from "./calibrationProtocol.js";
 import type { LayerRangeWorkerRequest } from "./layerRangesProtocol.js";
 import type { MeasureWorkerRequest } from "./measureProtocol.js";
 import type { PlaterFixModelRequest } from "./fixModelProtocol.js";
@@ -464,6 +465,8 @@ export type WorkerRequest =
       selection: string;
       options: string;
     }
+  | TemperatureCalibrationRequest
+  | PressureAdvanceCalibrationRequest
   | {
       id: number;
       kind: "platerCreateFromStlFiles";
@@ -515,6 +518,7 @@ export type WorkerRequest =
       options: string;
     }
   | { id: number; kind: "platerScene"; sessionId: number }
+  | { id: number; kind: "platerTakeCalibrationEdits"; sessionId: number }
   | { id: number; kind: "platerCenterOfMass"; sessionId: number; densities: number[] }
   | {
       id: number;
