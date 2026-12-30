@@ -188,6 +188,11 @@ fn load_models_inner(
         ));
     }
     crate::failure::technology_without_presets(args, report)?;
+    if args.uptodate {
+        let settings = as_load_settings_files(&presets.settings);
+        args.diagnostics
+            .variant_misses(None, (&settings, Some(&presets.sources)));
+    }
     if args.selection.is_none() {
         crate::direct_stl::repetitions::admit(args, report)?;
     }
