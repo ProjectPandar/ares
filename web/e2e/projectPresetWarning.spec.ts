@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { expect, type Page } from "@playwright/test";
@@ -8,6 +8,7 @@ test.use({ firstRunConfig: false, autoDismissProjectPresetWarning: false });
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const X1C_PROJECT = `${root}tests/parity/adaptive-octree-spacing/baseline.3mf`;
+const X1C_TWO_SLOTS = `${root}tests/parity/type1-compacted-exit/x1c-two-slots.3mf`;
 
 const x1cConfig = {
   ...FIRST_RUN_CONFIG,
@@ -36,7 +37,9 @@ const crealityConfig = {
 };
 
 async function seed(page: Page, config: object) {
-  await page.addInitScript((record) => localStorage.setItem("ares.config", JSON.stringify(record)), config);
+  await page.addInitScript((record) => {
+    if (localStorage.getItem("ares.config") === null) localStorage.setItem("ares.config", JSON.stringify(record));
+  }, config);
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
 }
@@ -59,20 +62,20 @@ test("an X1C project with only Creality installed asks the Customized Preset que
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
 });
 
+function modifiedGcodeProject(path: string) {
+  const entries = unzipSync(readFileSync(X1C_TWO_SLOTS));
+  const configPath = "Metadata/project_settings.config";
+  const config = JSON.parse(strFromU8(entries[configPath])) as Record<string, unknown>;
+  config.different_settings_to_system = ["", "filament_start_gcode", "", ""];
+  entries[configPath] = strToU8(JSON.stringify(config));
+  writeFileSync(path, zipSync(entries));
+}
+
 test("a project with modified filament G-code asks the Modified G-code question before loading", async ({
   page,
 }, info) => {
-  const entries = unzipSync(readFileSync(X1C_PROJECT));
-  const path = "Metadata/project_settings.config";
-  const config = JSON.parse(strFromU8(entries[path])) as Record<string, unknown>;
-  config.filament_settings_id = ["Bambu PLA Basic @BBL X1C", "Bambu PLA Basic @BBL X1C"];
-  config.filament_diameter = ["1.75", "1.75"];
-  config.inherits_group = ["0.20mm Standard @BBL X1C", "", "", ""];
-  config.different_settings_to_system = ["", "filament_start_gcode", "", ""];
-  entries[path] = strToU8(JSON.stringify(config));
   const project = info.outputPath("modified-gcode.3mf");
-  const { writeFileSync } = await import("node:fs");
-  writeFileSync(project, zipSync(entries));
+  modifiedGcodeProject(project);
   await seed(page, x1cConfig);
   await page.getByTestId("project-input").setInputFiles(project);
   const dialog = page.getByRole("dialog", { name: "Modified G-code", exact: true });
@@ -88,17 +91,8 @@ test("a project with modified filament G-code asks the Modified G-code question 
 });
 
 test("closing the warning still loads the project", async ({ page }, info) => {
-  const entries = unzipSync(readFileSync(X1C_PROJECT));
-  const path = "Metadata/project_settings.config";
-  const config = JSON.parse(strFromU8(entries[path])) as Record<string, unknown>;
-  config.filament_settings_id = ["Bambu PLA Basic @BBL X1C", "Bambu PLA Basic @BBL X1C"];
-  config.filament_diameter = ["1.75", "1.75"];
-  config.inherits_group = ["0.20mm Standard @BBL X1C", "", "", ""];
-  config.different_settings_to_system = ["", "filament_start_gcode", "", ""];
-  entries[path] = strToU8(JSON.stringify(config));
   const project = info.outputPath("closed-warning.3mf");
-  const { writeFileSync } = await import("node:fs");
-  writeFileSync(project, zipSync(entries));
+  modifiedGcodeProject(project);
   await seed(page, x1cConfig);
   await page.getByTestId("project-input").setInputFiles(project);
   const dialog = page.getByRole("dialog", { name: "Modified G-code", exact: true });
