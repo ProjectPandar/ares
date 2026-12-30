@@ -46,6 +46,20 @@ fn text_inside_root_mesh_is_ignored_like_xml_deserialization() {
 }
 
 #[test]
+fn text_between_mesh_triangles_is_refused() {
+    let damaged = replace_member(SHARED, "3D/3dmodel.model", |model| {
+        let text = std::str::from_utf8(model).unwrap();
+        let first = text.find("<triangle ").unwrap();
+        let second = text[first + 1..].find("<triangle ").unwrap() + first + 1;
+        let mut out = text[..second].as_bytes().to_vec();
+        out.push(b'!');
+        out.extend_from_slice(&text.as_bytes()[second..]);
+        out
+    });
+    assert!(load_project(&damaged).is_err());
+}
+
+#[test]
 fn malformed_root_mesh_after_last_triangle_is_refused() {
     let damaged = replace_member(SHARED, "3D/3dmodel.model", |model| {
         let text = std::str::from_utf8(model).unwrap();
