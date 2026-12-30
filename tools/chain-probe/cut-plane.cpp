@@ -298,8 +298,8 @@ int main(int argc, char **argv)
     try {
         const Json request = Json::parse(read_bytes(argv[1]));
         require_keys(request,
-            {"operation", "plane", "upper", "lower", "to_parts", "keep_paint", "snap", "slice"},
-            {"connectors", "copies", "groove", "move_lower"});
+            {"operation", "plane", "upper", "lower", "to_parts", "keep_paint", "snap"},
+            {"connectors", "copies", "groove", "slice", "move_lower"});
         const std::string operation = request.at("operation").get<std::string>();
         if (operation != "plane" && operation != "groove")
             throw std::runtime_error("operation must be plane or groove");
@@ -319,7 +319,9 @@ int main(int argc, char **argv)
         const bool flip_lower = boolean(lower_json, "flip");
         const bool to_parts = boolean(request, "to_parts");
         const bool keep_paint = boolean(request, "keep_paint");
-        const bool slice = boolean(request, "slice");
+        const bool slice = request.value("slice", false);
+        if (request.contains("slice") && !request.at("slice").is_boolean())
+            throw std::runtime_error("slice must be boolean");
         const Json &snap_json = request.at("snap");
         require_keys(snap_json, {"space", "bulge"});
         const float snap_space = float(number(snap_json, "space"));
@@ -367,7 +369,6 @@ int main(int argc, char **argv)
 
         const double bed_z = center_arr[2].get<double>();
         result["operation"] = operation;
-        result["mode"] = request.contains("name") ? request.at("name").get<std::string>() : operation;
         result["bed_z"] = bed_z;
         result["input_sha1"] = sha1_bytes(read_bytes(argv[2]));
         set_resources_dir(argv[3]);
@@ -421,45 +422,61 @@ int main(int argc, char **argv)
         CutObjectBase cut_id = source->cut_id;
         ModelObjectPtrs cut_objects;
         std::unique_ptr<Cut> cut;
-        if (operation == "plane") {
-            GLGizmoCut3D gizmo;
-            gizmo.m_rotation_m = rotation;
-            gizmo.m_cut_normal = normal;
-            gizmo.m_snap_space_proportion = snap_space;
-            gizmo.m_snap_bulge_proportion = snap_bulge;
-            int dowels_count = 0;
-            if (!connectors.empty()) {
-                for (const auto &item : connectors) {
-                    const auto pos = item.at("position").get<std::array<double, 3>>();
-                    CutConnector connector;
-                    connector.pos = Vec3d(pos[0], pos[1], pos[2]);
-                    connector.rotation_m = rotation;
-                    connector.radius = item.at("radius").get<float>();
-                    connector.height = item.at("height").get<float>();
-                    connector.radius_tolerance = item.at("radius_tolerance").get<float>();
-                    connector.height_tolerance = item.at("height_tolerance").get<float>();
-                    connector.z_angle = item.at("z_angle").get<float>();
-                    connector.attribs = CutConnectorAttributes(
-                        connector_type(item.at("type").get<std::string>()),
-                        connector_style(item.at("style").get<std::string>()),
-                        connector_shape(item.at("shape").get<std::string>()));
-                    source->cut_connectors.push_back(connector);
-                }
-                gizmo.apply_connectors_in_model(source, dowels_count);
-                result["stored_connectors"] = connectors.size();
-                result["dowels_count"] = dowels_count;
+        GLGizmoCut3D gizmo;
+        gizmo.m_rotation_m = rotation;
+        gizmo.m_cut_normal = normal;
+        gizmo.m_snap_space_proportion = snap_space;
+        gizmo.m_snap_bulge_proportion = snap_bulge;
+        const bool has_connectors = operation == "plane" && !connectors.empty();
+        int dowels_count = 0;
+        if (has_connectors) {
+            for (const auto &item : connectors) {
+                const auto pos = item.at("position").get<std::array<double, 3>>();
+                CutConnector connector;
+                connector.pos = Vec3d(pos[0], pos[1], pos[2]);
+                connector.rotation_m = rotation;
+                connector.radius = item.at("radius").get<float>();
+                connector.height = item.at("height").get<float>();
+                connector.radius_tolerance = item.at("radius_tolerance").get<float>();
+                connector.height_tolerance = item.at("height_tolerance").get<float>();
+                connector.z_angle = item.at("z_angle").get<float>();
+                connector.attribs = CutConnectorAttributes(
+                    connector_type(item.at("type").get<std::string>()),
+                    connector_style(item.at("style").get<std::string>()),
+                    connector_shape(item.at("shape").get<std::string>()));
+                source->cut_connectors.push_back(connector);
             }
-            const ModelObjectCutAttributes attributes =
-                only_if(keep_upper, Attribute::KeepUpper) |
-                only_if(keep_lower, Attribute::KeepLower) |
-                only_if(to_parts, Attribute::KeepAsParts) |
-                only_if(place_upper, Attribute::PlaceOnCutUpper) |
-                only_if(place_lower, Attribute::PlaceOnCutLower) |
-                only_if(flip_upper, Attribute::FlipUpper) |
-                only_if(flip_lower, Attribute::FlipLower) |
-                only_if(dowels_count > 0, Attribute::CreateDowels) |
-                only_if(source->cut_id.id().invalid() && connectors.empty(), Attribute::InvalidateCutInfo) |
-                only_if(keep_paint, Attribute::KeepPaint);
+            gizmo.apply_connectors_in_model(source, dowels_count);
+            result["stored_connectors"] = connectors.size();
+            result["dowels_count"] = dowels_count;
+        }
+        const ModelObjectCutAttributes attributes =
+            only_if(has_connectors ? true : keep_upper, Attribute::KeepUpper) |
+            only_if(has_connectors ? true : keep_lower, Attribute::KeepLower) |
+            only_if(has_connectors ? false : to_parts, Attribute::KeepAsParts) |
+            only_if(place_upper, Attribute::PlaceOnCutUpper) |
+            only_if(place_lower, Attribute::PlaceOnCutLower) |
+            only_if(flip_upper, Attribute::FlipUpper) |
+            only_if(flip_lower, Attribute::FlipLower) |
+            only_if(dowels_count > 0, Attribute::CreateDowels) |
+            only_if(!has_connectors && operation != "groove" && source->cut_id.id().invalid(), Attribute::InvalidateCutInfo) |
+            only_if(keep_paint, Attribute::KeepPaint);
+        Json attr_list = Json::array();
+        for (auto [flag, name] : {std::pair{Attribute::KeepUpper, "KeepUpper"},
+                                  {Attribute::KeepLower, "KeepLower"},
+                                  {Attribute::KeepAsParts, "KeepAsParts"},
+                                  {Attribute::PlaceOnCutUpper, "PlaceOnCutUpper"},
+                                  {Attribute::PlaceOnCutLower, "PlaceOnCutLower"},
+                                  {Attribute::FlipUpper, "FlipUpper"},
+                                  {Attribute::FlipLower, "FlipLower"},
+                                  {Attribute::CreateDowels, "CreateDowels"},
+                                  {Attribute::InvalidateCutInfo, "InvalidateCutInfo"},
+                                  {Attribute::KeepPaint, "KeepPaint"}})
+            if (attributes.has(flag))
+                attr_list.push_back(name);
+        result["attributes"] = attr_list;
+
+        if (operation == "plane") {
             update_object_cut_id(source->cut_id, attributes, dowels_count);
             cut_id = source->cut_id;
             cut = std::make_unique<Cut>(source, 0, frame, attributes);
@@ -468,10 +485,6 @@ int main(int argc, char **argv)
             result["cut_z"] = 0.;
             result["keep_paint"] = keep_paint;
         } else {
-            const ModelObjectCutAttributes attributes = Attribute::KeepUpper |
-                                                         Attribute::KeepLower |
-                                                         Attribute::PlaceOnCutUpper |
-                                                         only_if(keep_paint, Attribute::KeepPaint);
             const auto &input = request.at("groove");
             Cut::Groove groove;
             const float inverse_zoom = float(number(input, "inverse_zoom"));
@@ -502,7 +515,6 @@ int main(int argc, char **argv)
                 std::ofstream(argv[6]) << result.dump(2) << '\n';
                 return 0;
             }
-            result["attributes"] = {"KeepUpper", "KeepLower", "PlaceOnCutUpper"};
             update_object_cut_id(source->cut_id, attributes, 0);
             cut_id = source->cut_id;
             cut = std::make_unique<Cut>(source, 0, frame, attributes);
