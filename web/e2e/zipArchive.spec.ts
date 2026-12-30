@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { zipSync } from "fflate";
@@ -206,4 +207,37 @@ test("a damaged archive reports the original open text and an entry read error r
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId("status")).toContainText("Failed to unzip file to good.stl:");
   await expect(page.getByTestId("object-count")).toHaveText("3");
+});
+
+test("a ZIP written by Python with a folder entry, special characters and duplicate names opens and loads every entry", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(150_000);
+  const archive = testInfo.outputPath("python-tools.zip");
+  execFileSync("python3", [
+    "-c",
+    `import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    z.writestr("folder/", b"")
+    z.write(sys.argv[2], "folder/50% #2.stl")
+    z.write(sys.argv[2], "dup.stl")
+    z.write(sys.argv[2], "dup.stl")`,
+    archive,
+    STL,
+  ]);
+  await openReady(page);
+  await page.getByTestId("zip-import-input").setInputFiles(archive);
+  const dialog = archiveDialog(page);
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await expect(treeRows(page)).toHaveCount(4);
+  await expect(dialog.getByRole("checkbox", { name: "folder/50% #2.stl", exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "All", exact: true }).click();
+  await dialog.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.getByTestId("object-count")).toHaveText("3");
+  const list = page.getByTestId("object-list");
+  await expect(list).toContainText("50% #2.stl");
+  await expect(list).toContainText("dup.stl");
+  await expect(list).toContainText("dup(1).stl");
 });
