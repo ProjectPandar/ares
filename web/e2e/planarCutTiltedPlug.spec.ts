@@ -8,14 +8,8 @@ import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { firstDifferentLine, normalize } from "./orcaGcode";
 import { expectFamilyScene, lanes, nativeMember, nativeReadback } from "./planarCutDowelArchive";
-import {
-  expectCutArchive,
-  exportedGeometry,
-  nativeCut,
-  placedBounds,
-  type PublicScene,
-  volumePositions,
-} from "./planarCutOracle";
+import { expectCutArchive, exportedGeometry, placedBounds, type PublicScene, volumePositions } from "./planarCutOracle";
+import { connectorAt, cutPlane, planeRequest, runCut, type CutRequest } from "./cutProbe";
 import { expectPlugArchive } from "./planarCutPlugArchive";
 import { expectTiltedCutFamily } from "./planarCutTiltedFamily";
 import { orcaPlateReference } from "./platerOracle";
@@ -42,7 +36,7 @@ const plug = {
 const onPlane = [...plug.center, bedZ - (plug.center[0] - plane.center[0]) * Math.tan(angle)];
 const roles = ["upper", "lower"] as const;
 type Lane = (typeof lanes)[number];
-type CutReceipt = ReturnType<typeof nativeCut>["receipt"];
+type CutReceipt = ReturnType<typeof runCut>["receipt"];
 type Harness = Record<string, (...args: unknown[]) => Promise<unknown>>;
 const call = <T>(page: Page, method: string, ...args: unknown[]) =>
   page.evaluate(([name, values]) => (window as unknown as { plater: Harness }).plater[name](...values), [
@@ -88,29 +82,26 @@ async function oracle(page: Page, lane: Lane, tilted: boolean, info: TestInfo) {
   test.skip(orcaPlateReference(lane) === null, `The ${lane} Orca reference is required`);
   const input = info.outputPath("plug-request.json");
   mkdirSync(dirname(input), { recursive: true });
-  const name = tilted ? "tilted-single-round-prismatic-plug" : "horizontal-single-round-prismatic-plug";
   const rotation = [0, tilted ? degrees : 0, 0];
-  writeFileSync(
-    input,
-    JSON.stringify({
-      name,
-      bed_z: bedZ,
-      rotation_degrees: rotation,
-      connectors: [
-        {
-          type: "Plug",
-          style: "Prism",
-          shape: "Circle",
-          center: plug.center,
-          radius: plug.radius,
-          height: plug.depth,
-          radius_tolerance: plug.radiusTolerance,
-          height_tolerance: plug.heightTolerance,
-        },
-      ],
-    }),
-  );
-  const { project, receipt } = nativeCut(probe!, fixture, name, info, input);
+  const planeSpec = cutPlane(bedZ, [rotation[0], rotation[1], rotation[2]] as [number, number, number]);
+  const request: CutRequest = planeRequest({
+    plane: planeSpec,
+    connectors: [
+      connectorAt(planeSpec, {
+        type: "plug",
+        style: "prism",
+        shape: "circle",
+        center: plug.center as [number, number],
+        radius: plug.radius,
+        height: plug.depth,
+        radius_tolerance: plug.radiusTolerance,
+        height_tolerance: plug.heightTolerance,
+      }),
+    ],
+    slice: false,
+  });
+  void input;
+  const { project, receipt } = runCut(probe!, fixture, request, info);
   expect(receipt).toMatchObject({
     bed_z: bedZ,
     plane_center: plane.center,

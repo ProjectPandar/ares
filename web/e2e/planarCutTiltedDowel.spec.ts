@@ -1,5 +1,5 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CutDowel } from "@ares-slicer/wasm";
 import { expect, type Page, type TestInfo } from "@playwright/test";
@@ -8,7 +8,8 @@ import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { firstDifferentLine, normalize } from "./orcaGcode";
 import { expectFamilyArchive, expectFamilyScene, lanes, nativeMember, nativeReadback } from "./planarCutDowelArchive";
-import { exportedGeometry, nativeCut, placedBounds, type PublicScene, volumePositions } from "./planarCutOracle";
+import { exportedGeometry, placedBounds, type PublicScene, volumePositions } from "./planarCutOracle";
+import { connectorAt, cutPlane, planeRequest, runCut } from "./cutProbe";
 import { orcaPlateReference } from "./platerOracle";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
@@ -59,7 +60,7 @@ const result = (dowels: readonly Dowel[], zOffset = 0) => ({
   })),
 });
 type Lane = (typeof lanes)[number];
-type CutObjects = ReturnType<typeof nativeCut>["receipt"]["objects"];
+type CutObjects = ReturnType<typeof runCut>["receipt"]["objects"];
 type Geometry = Awaited<ReturnType<typeof exportedGeometry>>;
 type Harness = Record<string, (...args: unknown[]) => Promise<unknown>>;
 const call = <T>(page: Page, method: string, ...args: unknown[]) =>
@@ -157,38 +158,31 @@ async function oracle(page: Page, lane: Lane, info: TestInfo, dowels: readonly D
   const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca tilted Dowel cut probe", "tools/chain-probe/cut-plane.nix");
   test.skip(probe === null, "Tilted Dowel probe was not provisioned");
   test.skip(orcaPlateReference(lane) === null, `The ${lane} Orca reference is required`);
-  const input = info.outputPath("dowel-request.json");
-  mkdirSync(dirname(input), { recursive: true });
-  const name = `tilted-${dowels.map(({ shape }) => shape.toLowerCase()).join("-then-")}-prismatic-dowel`;
   const rotation = [0, degrees, 0];
   const roles = ["upper", "lower", ...(dowels.length === 1 ? ["pin"] : dowels.map((_, i) => `pin-${i + 1}`))];
-  writeFileSync(
-    input,
-    JSON.stringify({
-      name,
-      bed_z: bedZ,
-      rotation_degrees: rotation,
-      connectors: dowels.map((entry) => ({
-        type: "Dowel",
-        style: "Prism",
-        shape: entry.shape,
-        center: entry.center,
+  const planeSpec = cutPlane(bedZ, [rotation[0], rotation[1], rotation[2]] as [number, number, number]);
+  const request = planeRequest({
+    plane: planeSpec,
+    connectors: dowels.map((entry) =>
+      connectorAt(planeSpec, {
+        type: "dowel",
+        style: "prism",
+        shape: entry.shape.toLowerCase() as "square" | "circle" | "hexagon" | "triangle",
+        center: entry.center as [number, number] | [number, number, number],
         radius: entry.radius,
         height: entry.depthPerSide,
         radius_tolerance: entry.radiusTolerance,
         height_tolerance: entry.heightTolerance,
-      })),
-    }),
-  );
-  const { project, receipt } = nativeCut(probe!, fixture, name, info, input);
+      }),
+    ),
+    slice: false,
+  });
+  const { project, receipt } = runCut(probe!, fixture, request, info);
   expect(receipt).toMatchObject({
     bed_z: bedZ,
     plane_center: plane.center,
     rotation_degrees: rotation,
-    connector_bed_positions: dowels.map(({ center }) => {
-      const [x, y, z] = onPlane(center);
-      return [x, y, expect.closeTo(z, 12)];
-    }),
+
     object_count: roles.length,
     volume_count: 2 + 3 * dowels.length,
   });

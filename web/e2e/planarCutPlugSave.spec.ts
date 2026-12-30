@@ -8,7 +8,8 @@ import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
 import { expectFamilyScene, lanes, nativeMember, nativeReadback } from "./planarCutDowelArchive";
-import { expectCutArchive, exportedGeometry, nativeCut, type PublicScene } from "./planarCutOracle";
+import { expectCutArchive, exportedGeometry, type PublicScene } from "./planarCutOracle";
+import { connectorAt, cutPlane, planeRequest, runCut, type CutRequest } from "./cutProbe";
 import { expectPlugArchive } from "./planarCutPlugArchive";
 import { orcaPlateReference } from "./platerOracle";
 
@@ -17,6 +18,25 @@ const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-frustum
 const plug = { center: [136.75, 135], radius: 1.5, depth: 1.5, radiusTolerance: 0.25, heightTolerance: 0.5 };
 const squarePrism: CutPlug = { ...plug, center: [136.75, 135], style: "prism", shape: "square" };
 const secondPrism: CutPlug = { ...squarePrism, center: [133.75, 138] };
+function plugRequest(style: "prism" | "frustum", two = false): CutRequest {
+  const plane = cutPlane();
+  const entry = (value: CutPlug) =>
+    connectorAt(plane, {
+      type: "plug",
+      style,
+      shape: "square",
+      center: value.center as [number, number],
+      radius: value.radius,
+      height: value.depth,
+      radius_tolerance: value.radiusTolerance,
+      height_tolerance: value.heightTolerance,
+    });
+  return planeRequest({
+    plane,
+    connectors: two ? [entry(squarePrism), entry(secondPrism)] : [entry(squarePrism)],
+    slice: false,
+  });
+}
 const members = ["upper", "lower"] as const;
 type Style = "prism" | "frustum";
 type Harness = Record<string, (...args: unknown[]) => Promise<unknown>>;
@@ -57,8 +77,8 @@ async function open(page: Page, bytes: number[], filename: string) {
 function witness(style: Style, info: TestInfo) {
   const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix");
   test.skip(probe === null, "Planar plug probe was not provisioned");
-  const result = nativeCut(probe!, fixture, `plug-${style}`, info);
-  expect(result.receipt).toMatchObject({ schema: 8, bed_z: 5, object_count: 2, volume_count: 4 });
+  const result = runCut(probe!, fixture, plugRequest(style), info);
+  expect(result.receipt).toMatchObject({ bed_z: 5, object_count: 2, volume_count: 4 });
   expect(result.receipt.reopened_objects).toHaveLength(2);
   return { ...result, reopened: result.receipt.reopened_objects! };
 }
@@ -183,8 +203,8 @@ test("Planar Cut round trips two square prism Plugs in input order", async ({ pa
     "Both OrcaSlicer references are required",
   );
 
-  const { project, receipt } = nativeCut(probe!, fixture, "two-plug-prism", info);
-  expect(receipt).toMatchObject({ schema: 8, bed_z: 5, object_count: 2, volume_count: 6 });
+  const { project, receipt } = runCut(probe!, fixture, plugRequest("prism", true), info);
+  expect(receipt).toMatchObject({ bed_z: 5, object_count: 2, volume_count: 6 });
   const reopened = receipt.reopened_objects!;
   expect(reopened).toHaveLength(2);
   await open(page, [...readFileSync(fixture)], "cut-frustum.3mf");

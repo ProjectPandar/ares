@@ -100,6 +100,64 @@ export function grooveRequest({
   return { operation: "groove", plane, upper, lower, to_parts, keep_paint, snap, ...rest };
 }
 
+export const cutBedOffset: Vec3 = [135.5, 136, 6];
+
+export function cutPlane(z = 5, rotationDegrees: Vec3 = [0, 0, 0]) {
+  return { center: [135.5, 136, z] as Vec3, rotation_degrees: rotationDegrees };
+}
+
+export function cutSide(keep = true, placeOnCut = false, flip = false): CutSide {
+  return { keep, place_on_cut: placeOnCut, flip };
+}
+
+export function connectorAt(
+  plane: { center: Vec3; rotation_degrees: Vec3 },
+  entry: {
+    type: ConnectorType;
+    style?: ConnectorStyle;
+    shape?: ConnectorShape;
+    center: [number, number] | Vec3;
+    radius: number;
+    height: number;
+    radius_tolerance?: number;
+    height_tolerance?: number;
+    z_angle?: number;
+  },
+): CutConnectorRequest {
+  let position: Vec3;
+  if (entry.center.length === 3) {
+    position = [
+      entry.center[0] - cutBedOffset[0],
+      entry.center[1] - cutBedOffset[1],
+      entry.center[2] - cutBedOffset[2],
+    ];
+  } else {
+    const [rx, ry, rz] = plane.rotation_degrees.map((value) => (value * Math.PI) / 180);
+    const [sx, cx] = [Math.sin(rx), Math.cos(rx)];
+    const [sy, cy] = [Math.sin(ry), Math.cos(ry)];
+    const [sz, cz] = [Math.sin(rz), Math.cos(rz)];
+    const normal = [cz * sy * cx + sz * sx, sz * sy * cx - cz * sx, cy * cx];
+    const dz =
+      -(normal[0] * (entry.center[0] - plane.center[0]) + normal[1] * (entry.center[1] - plane.center[1])) / normal[2];
+    position = [
+      entry.center[0] - cutBedOffset[0],
+      entry.center[1] - cutBedOffset[1],
+      plane.center[2] + dz - cutBedOffset[2],
+    ];
+  }
+  return {
+    type: entry.type,
+    style: entry.style ?? "prism",
+    shape: entry.shape ?? "circle",
+    position,
+    radius: entry.radius,
+    height: entry.height,
+    radius_tolerance: entry.radius_tolerance ?? 0,
+    height_tolerance: entry.height_tolerance ?? 0,
+    z_angle: entry.z_angle ?? 0,
+  };
+}
+
 export type CutObjectReceipt = {
   name: string;
   instances: number[][][];
@@ -122,7 +180,6 @@ export type CutObjectReceipt = {
 export type PathConflict = { object_names: [string, string]; bottom_z: number };
 
 export interface CutReceipt {
-  schema: number;
   source_pin: string;
   entry?: string;
   bed_z?: number;

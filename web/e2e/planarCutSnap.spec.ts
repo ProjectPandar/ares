@@ -9,14 +9,8 @@ import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
 import { lanes, nativeMember } from "./planarCutDowelArchive";
-import {
-  columnMajor,
-  expectCutArchive,
-  exportedGeometry,
-  meshSha1,
-  nativeCut,
-  type PublicScene,
-} from "./planarCutOracle";
+import { columnMajor, expectCutArchive, exportedGeometry, meshSha1, type PublicScene } from "./planarCutOracle";
+import { connectorAt, cutPlane, planeRequest, runCut, type CutRequest } from "./cutProbe";
 import { orcaPlateReference } from "./platerOracle";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
@@ -29,7 +23,7 @@ const assemblyTypes = [
 ];
 
 type Harness = Record<string, (...args: unknown[]) => Promise<unknown>>;
-type NativeObject = ReturnType<typeof nativeCut>["receipt"]["objects"][number];
+type NativeObject = ReturnType<typeof runCut>["receipt"]["objects"][number];
 type Volume = PublicScene["objects"][number]["volumes"][number];
 const call = <T>(page: Page, method: string, ...args: unknown[]) =>
   page.evaluate(([name, values]) => (window as unknown as { plater: Harness }).plater[name](...values), [
@@ -162,6 +156,26 @@ function firstDifferentWord(reference: ArrayLike<number>, live: ArrayLike<number
 
 const vertexBits = (positions: number[]) => new Uint32Array(new Float32Array(positions).buffer);
 
+function requestFor(mode: "snap" | "no-connector"): CutRequest {
+  const plane = cutPlane();
+  const connectors =
+    mode === "snap"
+      ? [
+          connectorAt(plane, {
+            type: "snap",
+            style: "prism",
+            shape: "circle",
+            center: [136.75, 135],
+            radius: snap.radius,
+            height: snap.depth,
+            radius_tolerance: snap.radiusTolerance,
+            height_tolerance: snap.heightTolerance,
+          }),
+        ]
+      : [];
+  return planeRequest({ plane, connectors, slice: false });
+}
+
 for (const shape of ["stock", "tetra"] as const) {
   for (const mode of ["snap", "no-connector"] as const) {
     test(`Planar Cut ordered ${shape} ${mode} live mesh matches Native`, async ({ page }, info) => {
@@ -171,9 +185,10 @@ for (const shape of ["stock", "tetra"] as const) {
       const input = shape === "stock" ? stock : tetrahedron(stock);
       const witness = info.outputPath("input.3mf");
       writeFileSync(witness, input);
-      const { receipt, project } = nativeCut(probe!, witness, mode, info);
+      const request = requestFor(mode);
+      const { receipt, project } = runCut(probe!, witness, request, info);
       const withSnap = mode === "snap";
-      expect(receipt).toMatchObject({ schema: 9, bed_z: 5, object_count: 2, volume_count: withSnap ? 4 : 2 });
+      expect(receipt).toMatchObject({ bed_z: 5, object_count: 2, volume_count: withSnap ? 4 : 2 });
       if (withSnap) {
         expect(receipt.objects.map(({ volumes: [, part] }) => [part.vertices, part.triangles])).toEqual([
           [722, 1440],
@@ -238,8 +253,8 @@ test("Planar Cut with a round Snap slices both live pieces like Native", async (
     lanes.some((lane) => orcaPlateReference(lane) === null),
     "Both OrcaSlicer references are required",
   );
-  const { receipt, project } = nativeCut(probe!, fixture, "snap", info);
-  expect(receipt).toMatchObject({ schema: 9, bed_z: 5, object_count: 2, volume_count: 4 });
+  const { receipt, project } = runCut(probe!, fixture, requestFor("snap"), info);
+  expect(receipt).toMatchObject({ bed_z: 5, object_count: 2, volume_count: 4 });
   expect(receipt.objects.map(({ volumes }) => volumes.map(({ model_part }) => model_part))).toEqual([
     [true, false],
     [true, true],

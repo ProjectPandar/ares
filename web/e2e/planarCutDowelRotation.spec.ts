@@ -72,7 +72,7 @@ test("Planar Cut square Dowel rotation preserves holes and an unrotated pin", as
       ],
     });
     const { receipt, project } = runCut(probe!, fixture, request, info);
-    expect(receipt).toMatchObject({ schema: 10, bed_z: 5, object_count: 3, volume_count: 5 });
+    expect(receipt).toMatchObject({ bed_z: 5, object_count: 3, volume_count: 5 });
     const reopened = receipt.reopened_objects!;
     expect(reopened).toHaveLength(3);
     await call(page, "load", [...readFileSync(project)], `native-dowel-rotation-${angle}.3mf`);

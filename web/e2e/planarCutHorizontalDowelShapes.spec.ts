@@ -1,13 +1,14 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { Page, TestInfo } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { build, preview, type PreviewServer } from "vite";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
 import { familyArchive, lanes, nativeMember } from "./planarCutDowelArchive";
-import { expectCutArchive, expectCutScene, exportedGeometry, nativeCut, type PublicScene } from "./planarCutOracle";
+import { expectCutArchive, expectCutScene, exportedGeometry, type PublicScene } from "./planarCutOracle";
+import { connectorAt, cutPlane, planeRequest, runCut, type CutRequest } from "./cutProbe";
 import { orcaPlateReference } from "./platerOracle";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
@@ -39,29 +40,28 @@ function firstDifferentLine(actual: string, expected: string) {
   return null;
 }
 
-function nativeInput(info: TestInfo, shape: (typeof shapes)[number]) {
-  const input = info.outputPath(`horizontal-dowel-${shape}.json`);
-  writeFileSync(
-    input,
-    JSON.stringify({
-      name: `horizontal-dowel-${shape.toLowerCase()}`,
-      bed_z: 5,
-      connectors: [
-        {
-          type: "Dowel",
-          style: "Prism",
-          shape,
-          center: baseDowel.center,
-          radius: baseDowel.radius,
-          height: baseDowel.depthPerSide,
-          radius_tolerance: baseDowel.radiusTolerance,
-          height_tolerance: baseDowel.heightTolerance,
-          z_angle: 0,
-        },
-      ],
-    }),
-  );
-  return input;
+function requestFor(shape: (typeof shapes)[number]): CutRequest {
+  const plane = cutPlane();
+  return planeRequest({
+    plane,
+    connectors: [
+      connectorAt(plane, {
+        type: "dowel",
+        style: "prism",
+        shape: shape.toLowerCase() as CutRequest["connectors"] extends (infer C)[] | undefined
+          ? C extends { shape: infer S }
+            ? S
+            : never
+          : never,
+        center: baseDowel.center as [number, number],
+        radius: baseDowel.radius,
+        height: baseDowel.depthPerSide,
+        radius_tolerance: baseDowel.radiusTolerance,
+        height_tolerance: baseDowel.heightTolerance,
+      }),
+    ],
+    slice: false,
+  });
 }
 
 function publicDowel(shape: PublicShape) {
@@ -92,14 +92,8 @@ test("Planar Cut horizontal Dowel shapes preserve profiles and the pin", async (
   await expect(page.getByTestId("ready")).toHaveText("ready", { timeout: 60_000 });
   for (const shape of [...shapes, undefined] as const) {
     const nativeShape = shape ?? "Square";
-    const { receipt, project } = nativeCut(
-      probe!,
-      fixture,
-      `horizontal-dowel-${nativeShape.toLowerCase()}`,
-      info,
-      nativeInput(info, nativeShape),
-    );
-    expect(receipt).toMatchObject({ schema: 10, bed_z: 5, object_count: 3, volume_count: 5 });
+    const { receipt, project } = runCut(probe!, fixture, requestFor(nativeShape), info);
+    expect(receipt).toMatchObject({ bed_z: 5, object_count: 3, volume_count: 5 });
     const reopened = receipt.reopened_objects!;
     expect(reopened).toHaveLength(3);
 

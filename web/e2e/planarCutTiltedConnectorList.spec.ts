@@ -1,12 +1,13 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CutDowel, CutPlug } from "@ares-slicer/wasm";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { build, preview, type PreviewServer } from "vite";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
-import { expectCutArchive, expectCutScene, exportedGeometry, nativeCut, type PublicScene } from "./planarCutOracle";
+import { expectCutArchive, expectCutScene, exportedGeometry, type PublicScene } from "./planarCutOracle";
+import { connectorAt, cutPlane, planeRequest, runCut, type CutRequest } from "./cutProbe";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
 const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-frustum.3mf", import.meta.url));
@@ -79,7 +80,7 @@ const call = <T>(page: Page, method: string, ...args: unknown[]) =>
     [method, args] as const,
   ) as Promise<T>;
 
-type NativeResult = ReturnType<typeof nativeCut>;
+type NativeResult = ReturnType<typeof runCut>;
 let server: PreviewServer;
 test.beforeAll(async () => {
   const options = {
@@ -110,28 +111,24 @@ async function saveUnchanged(page: Page, path: string, before: PublicScene) {
   expect(await scene(page)).toEqual(before);
 }
 
-function nativeInput(info: TestInfo, mode: string, connectors: Connector[]) {
-  const input = info.outputPath(`${mode}.json`);
-  mkdirSync(dirname(input), { recursive: true });
-  writeFileSync(
-    input,
-    JSON.stringify({
-      name: mode,
-      bed_z: bedZ,
-      rotation_degrees: [0, degrees, 0],
-      connectors: connectors.map((entry) => ({
-        type: entry.kind === "dowel" ? "Dowel" : "Plug",
-        style: "Prism",
-        shape: entry.kind === "dowel" ? "Square" : "Circle",
-        center: entry.value.center,
+function requestFor(connectors: Connector[]): CutRequest {
+  const planeSpec = cutPlane(bedZ, [0, degrees, 0]);
+  return planeRequest({
+    plane: planeSpec,
+    connectors: connectors.map((entry) =>
+      connectorAt(planeSpec, {
+        type: entry.kind,
+        style: "prism",
+        shape: entry.kind === "dowel" ? "square" : "circle",
+        center: entry.value.center as [number, number] | [number, number, number],
         radius: entry.value.radius,
         height: entry.kind === "dowel" ? entry.value.depthPerSide : entry.value.depth,
         radius_tolerance: entry.value.radiusTolerance,
         height_tolerance: entry.value.heightTolerance,
-      })),
-    }),
-  );
-  return input;
+      }),
+    ),
+    slice: false,
+  });
 }
 
 function native(info: TestInfo, mode: string, connectors: Connector[]): NativeResult {
@@ -141,7 +138,7 @@ function native(info: TestInfo, mode: string, connectors: Connector[]): NativeRe
     "tools/chain-probe/cut-plane.nix",
   );
   test.skip(probe === null, "Tilted connector-list probe was not provisioned");
-  return nativeCut(probe!, fixture, mode, info, nativeInput(info, mode, connectors));
+  return runCut(probe!, fixture, requestFor(connectors), info);
 }
 
 for (const { order, mode, connectors, objects, volumes } of cases) {

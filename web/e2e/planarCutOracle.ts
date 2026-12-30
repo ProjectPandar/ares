@@ -5,15 +5,6 @@ import type { Scene } from "@ares-slicer/wasm";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import { runOrcaPlate } from "./platerOracle";
-import {
-  grooveRequest,
-  planeRequest,
-  runCut,
-  shiftedCenter,
-  type CutConnectorRequest,
-  type CutRequest,
-  type Vec3,
-} from "./cutProbe";
 
 export const sha1 = (bytes: Uint8Array) => createHash("sha1").update(bytes).digest("hex");
 
@@ -35,24 +26,6 @@ type CutObjectReceipt = {
     bed_bounds: number[][];
   }[];
 };
-
-interface CutReceipt {
-  schema: number;
-  source_pin: string;
-  entry: string;
-  mode: string;
-  bed_z: number;
-  cut_frame?: number[][];
-  plane_center?: number[];
-  plane_normal?: number[];
-  rotation_degrees?: number[];
-  ok: boolean;
-  object_count: number;
-  volume_count: number;
-  project_sha1: string;
-  objects: CutObjectReceipt[];
-  reopened_objects?: CutObjectReceipt[];
-}
 
 export const columnMajor = (rows: number[][]) => rows.flatMap((_, column) => rows.map((row) => row[column] + 0));
 
@@ -156,162 +129,6 @@ export function expectSceneGeometry(scene: PublicScene, geometry: Awaited<Return
       expect(meshSha1(scene, volume)).toBe(indexedMeshSha1(positions, indices));
     }
   }
-}
-
-const legacyOffset: Vec3 = [135.5, 136, 6];
-
-function legacyConnector(
-  entry: Record<string, unknown>,
-  planeCenter: Vec3,
-  rotationDegrees: Vec3,
-): CutConnectorRequest {
-  const center = entry.center as number[];
-  let position: Vec3;
-  if (center.length === 3) {
-    position = [center[0] - legacyOffset[0], center[1] - legacyOffset[1], center[2] - legacyOffset[2]];
-  } else {
-    const [rx, ry, rz] = rotationDegrees.map((value) => (value * Math.PI) / 180);
-    const [sx, cx] = [Math.sin(rx), Math.cos(rx)];
-    const [sy, cy] = [Math.sin(ry), Math.cos(ry)];
-    const [sz, cz] = [Math.sin(rz), Math.cos(rz)];
-    const normal = [cz * sy * cx + sz * sx, sz * sy * cx - cz * sx, cy * cx];
-    const dz = -(normal[0] * (center[0] - planeCenter[0]) + normal[1] * (center[1] - planeCenter[1])) / normal[2];
-    position = [center[0] - legacyOffset[0], center[1] - legacyOffset[1], planeCenter[2] + dz - legacyOffset[2]];
-  }
-  const lower = (value: unknown) => String(value).toLowerCase();
-  return {
-    type: lower(entry.type) as CutConnectorRequest["type"],
-    style: lower(entry.style ?? "Prism") as CutConnectorRequest["style"],
-    shape: lower(entry.shape ?? "Circle") as CutConnectorRequest["shape"],
-    position,
-    radius: Number(entry.radius),
-    height: Number(entry.height),
-    radius_tolerance: Number(entry.radius_tolerance ?? 0),
-    height_tolerance: Number(entry.height_tolerance ?? 0),
-    z_angle: Number(entry.z_angle ?? 0),
-  };
-}
-
-function legacyModeRequest(mode: string): CutRequest {
-  const plane = { center: [135.5, 136, 5] as Vec3, rotation_degrees: [0, 0, 0] as Vec3 };
-  const snap = { space: 0.3, bulge: 0.15 };
-  const connector = (
-    type: CutConnectorRequest["type"],
-    style: CutConnectorRequest["style"],
-    shape: CutConnectorRequest["shape"],
-    position: Vec3 = [1.25, -1, -1],
-    radiusTolerance = 0.25,
-    heightTolerance = 0.5,
-  ): CutConnectorRequest => ({
-    type,
-    style,
-    shape,
-    position,
-    radius: 1.5,
-    height: 1.5,
-    radius_tolerance: radiusTolerance,
-    height_tolerance: heightTolerance,
-    z_angle: 0,
-  });
-  const second: Vec3 = [-1.75, 2, -1];
-  const dowel = connector("dowel", "prism", "square");
-  const plug = (style: CutConnectorRequest["style"], shape: CutConnectorRequest["shape"], pos?: Vec3) =>
-    connector("plug", style, shape, pos);
-  const snapC = (pos?: Vec3, radial = 0.25, axial = 0.5) => connector("snap", "prism", "circle", pos, radial, axial);
-  let connectors: CutConnectorRequest[] = [];
-  if (mode === "square-dowel" || mode === "dowel-one") connectors = [dowel];
-  else if (mode === "dowel-two") connectors = [dowel, { ...dowel, position: second }];
-  else if (mode === "plug-prism") connectors = [plug("prism", "square")];
-  else if (mode === "plug-frustum") connectors = [plug("frustum", "square")];
-  else if (mode === "round-plug-prism") connectors = [plug("prism", "circle")];
-  else if (mode === "round-plug-frustum") connectors = [plug("frustum", "circle")];
-  else if (mode === "two-plug-prism") connectors = [plug("prism", "square"), plug("prism", "square", second)];
-  else if (mode === "snap") connectors = [snapC()];
-  else if (mode === "single-snap") connectors = [snapC(second, 0.125, 0.375)];
-  else if (mode === "two-snaps") connectors = [snapC(), snapC([-1.25, 1, -1])];
-  else if (mode === "snap-one") connectors = [snapC()];
-  else if (mode === "snap-two") connectors = [snapC(), snapC(second)];
-  else if (mode === "single-plug") connectors = [plug("prism", "circle")];
-  else if (mode === "plug-then-snap") connectors = [plug("prism", "circle"), snapC(second, 0.125, 0.375)];
-  else if (mode === "snap-then-plug") connectors = [snapC(second, 0.125, 0.375), plug("prism", "circle")];
-  else if (mode === "no-connector") connectors = [];
-  else throw new Error(`unknown legacy cut mode ${mode}`);
-  return planeRequest({ plane, connectors, snap, slice: false });
-}
-
-function legacyJsonRequest(path: string, groove: boolean): CutRequest {
-  const input = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
-  const bedZ = Number(input.bed_z ?? 5);
-  const rotation = (input.rotation_degrees as Vec3 | undefined) ?? [0, 0, 0];
-  const center = shiftedCenter(
-    [135.5, 136, bedZ],
-    rotation,
-    Number(input.local_x_shift ?? 0),
-    Number(input.normal_shift ?? 0),
-  );
-  if (groove) {
-    const g = (input.groove ?? {}) as Record<string, unknown>;
-    return grooveRequest({
-      plane: { center, rotation_degrees: rotation },
-      groove: {
-        inverse_zoom: Number(g.inverse_zoom ?? input.inverse_zoom ?? 1 / 16),
-        depth: Number(g.depth ?? 1),
-        width: Number(g.width ?? 4),
-        flaps_angle_degrees: Number(g.flaps_angle_degrees ?? 60),
-        angle_degrees: Number(g.angle_degrees ?? 0),
-        depth_tolerance: Number(g.depth_tolerance ?? 0.1),
-        width_tolerance: Number(g.width_tolerance ?? 0.1),
-        count: Number(g.count ?? 1),
-        gap: Number(g.gap ?? 10),
-      },
-    });
-  }
-  const connectors = ((input.connectors as Record<string, unknown>[] | undefined) ?? []).map((entry) =>
-    legacyConnector(entry, center, rotation),
-  );
-  return planeRequest({
-    plane: { center, rotation_degrees: rotation },
-    connectors,
-    snap: {
-      space: Number(input.snap_space_proportion ?? 0.3),
-      bulge: Number(input.snap_bulge_proportion ?? 0.15),
-    },
-    slice: false,
-  });
-}
-
-function legacySchema(mode: string, input: string, fixture: string, groove: boolean): number {
-  if (groove || input !== mode) return 10;
-  if (mode === "square-dowel" || mode.startsWith("dowel-")) return 7;
-  if (mode === "snap" || mode === "two-snaps" || mode === "snap-one" || mode === "snap-two") return 9;
-  if (mode === "single-snap") return 10;
-  if (mode === "plug-then-snap" || mode === "snap-then-plug" || mode === "single-plug") return 10;
-  if (mode === "no-connector") return fixture.includes("cut-frustum") ? 8 : 9;
-  if (mode.includes("plug") || mode.startsWith("plug-") || mode.startsWith("round-plug")) return 8;
-  return 10;
-}
-
-export function nativeCut(
-  probe: string,
-  fixture: string,
-  mode: string,
-  info: TestInfo,
-  input = mode,
-  groove = false,
-  rejected = false,
-) {
-  const request = groove || input !== mode ? legacyJsonRequest(input, groove) : legacyModeRequest(mode);
-  const result = runCut(probe, fixture, request, info, { rejected });
-  const receipt = result.receipt as unknown as CutReceipt & Record<string, unknown>;
-  receipt.schema = legacySchema(mode, input, fixture, groove);
-  receipt.mode = mode;
-  const offset = legacyOffset;
-  receipt.connector_bed_positions = (request.connectors ?? []).map((entry) => [
-    entry.position[0] + offset[0],
-    entry.position[1] + offset[1],
-    entry.position[2] + offset[2],
-  ]);
-  return { receipt, project: result.project };
 }
 
 export function nativeEmptyFirstLayer(project: string, lane: "official" | "seeded", info: TestInfo) {

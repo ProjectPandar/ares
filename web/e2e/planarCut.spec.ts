@@ -153,7 +153,6 @@ for (const { half, mode, fixture, placement, title } of cases) {
     const heights = half === "both" ? [7, 5] : [half === "upper" ? 7 : 5];
     const request = legacyPlaneRequest(half, mode, placement);
     const { receipt, project } = runCut(probe!, fixture, request, info);
-    expect(receipt.schema).toBe(10);
     expect(receipt).toMatchObject({ bed_z: z, object_count: heights.length, volume_count: heights.length });
     expect(receipt.objects.map(({ bed_z_min, bed_z_max }) => [bed_z_min, bed_z_max])).toEqual(
       heights.map((height) => (fixture === frustum ? [expect.closeTo(0, 8), expect.closeTo(height, 8)] : [0, height])),
@@ -257,7 +256,6 @@ for (const [half, choice, mode, placement] of tiltedCases) {
     });
     const { receipt, project } = runCut(probe!, frustum, request, info);
     expect(receipt).toMatchObject({
-      schema: 10,
       plane_center: center,
       bed_z: center[2],
       rotation_degrees: horizontal ? [0, 0, 0] : [-18, 12, 0],
@@ -353,7 +351,7 @@ for (const mode of ["horizontal-parts", "tilted-parts", "horizontal-separate-kee
       slice: false,
     });
     const { receipt, project } = runCut(probe!, frustum, request, info);
-    expect(receipt).toMatchObject({ schema: 10, object_count: grouped ? 1 : 2, volume_count: 2 });
+    expect(receipt).toMatchObject({ object_count: grouped ? 1 : 2, volume_count: 2 });
     expect(receipt.objects.map(({ volumes }) => volumes.length)).toEqual(grouped ? [2] : [1, 1]);
     expectCutArchive(await exportedGeometry(page, project), receipt.objects);
 

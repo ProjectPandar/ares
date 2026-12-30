@@ -113,7 +113,7 @@ for (const [member, role] of ["upper", "lower", "pin"].entries()) {
       "Both OrcaSlicer references are required",
     );
     const { receipt, project } = runCut(probe!, fixture, dowelRequest, info);
-    expect(receipt).toMatchObject({ schema: 10, bed_z: 5, object_count: 3, volume_count: 5 });
+    expect(receipt).toMatchObject({ bed_z: 5, object_count: 3, volume_count: 5 });
     expect(receipt.objects.map(({ volumes }) => volumes.map(({ model_part }) => model_part))).toEqual([
       [true, false],
       [true, false],

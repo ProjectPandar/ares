@@ -8,7 +8,8 @@ import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { firstDifferentLine, normalize } from "./orcaGcode";
 import { familyArchive, lanes, nativeMember } from "./planarCutDowelArchive";
-import { expectCutArchive, expectCutScene, exportedGeometry, nativeCut, type PublicScene } from "./planarCutOracle";
+import { expectCutArchive, expectCutScene, exportedGeometry, type PublicScene } from "./planarCutOracle";
+import { connectorAt, cutPlane, planeRequest, runCut, type CutRequest } from "./cutProbe";
 import { expectTiltedCutFamily, type TiltedConnector } from "./planarCutTiltedFamily";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
@@ -84,32 +85,31 @@ function native(info: TestInfo, tilt: number, variant?: { name: string; proporti
   );
   test.skip(probe === null, "The frame-scoped connector cut probe is required");
   mkdirSync(info.outputDir, { recursive: true });
-  const name = variant?.name ?? (tilt ? "tilted-snap" : "horizontal-snap-control");
   const value = variant ? horizontalSnap.value : snap;
   const input = info.outputPath("native-request.json");
-  writeFileSync(
-    input,
-    JSON.stringify({
-      name,
-      bed_z: bedZ,
-      rotation_degrees: [0, tilt, 0],
-      snap_space_proportion: variant?.proportions.spaceProportion ?? 0.3,
-      snap_bulge_proportion: variant?.proportions.bulgeProportion ?? 0.15,
-      connectors: [
-        {
-          type: "Snap",
-          style: "Prism",
-          shape: "Circle",
-          center: value.center,
-          radius: value.radius,
-          height: value.depth,
-          radius_tolerance: value.radiusTolerance,
-          height_tolerance: value.heightTolerance,
-        },
-      ],
-    }),
-  );
-  return nativeCut(probe!, fixture, name, info, input);
+  const planeSpec = cutPlane(bedZ, [0, tilt, 0]);
+  const request: CutRequest = planeRequest({
+    plane: planeSpec,
+    snap: {
+      space: variant?.proportions.spaceProportion ?? 0.3,
+      bulge: variant?.proportions.bulgeProportion ?? 0.15,
+    },
+    connectors: [
+      connectorAt(planeSpec, {
+        type: "snap",
+        style: "prism",
+        shape: "circle",
+        center: value.center as [number, number] | [number, number, number],
+        radius: value.radius,
+        height: value.depth,
+        radius_tolerance: value.radiusTolerance,
+        height_tolerance: value.heightTolerance,
+      }),
+    ],
+    slice: false,
+  });
+  void input;
+  return runCut(probe!, fixture, request, info);
 }
 
 async function archive(page: Page, path: string) {
@@ -149,7 +149,6 @@ for (const tilted of [true, false]) {
     const tilt = tilted ? degrees : 0;
     const reference = native(info, tilt);
     expect(reference.receipt).toMatchObject({
-      schema: 10,
       bed_z: bedZ,
       plane_center: center,
       rotation_degrees: [0, tilt, 0],

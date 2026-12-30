@@ -2,13 +2,14 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CutPlug, PlaterLayout } from "@ares-slicer/wasm";
-import { expect, type Page, type TestInfo } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { build, preview, type PreviewServer } from "vite";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
 import { expectFamilyScene, lanes } from "./planarCutDowelArchive";
-import { nativeCut, type PublicScene } from "./planarCutOracle";
+import { type PublicScene } from "./planarCutOracle";
+import { connectorAt, cutPlane, planeRequest, runCut, type CutRequest } from "./cutProbe";
 import { orcaPlate, orcaPlateReference } from "./platerOracle";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
@@ -41,29 +42,23 @@ function firstDifferentLine(actual: string, expected: string) {
   return null;
 }
 
-function hexagonPlugInput(info: TestInfo) {
-  const input = info.outputPath("horizontal-hexagon-plug.json");
-  writeFileSync(
-    input,
-    JSON.stringify({
-      name: "horizontal-hexagon-plug",
-      bed_z: 5,
-      connectors: [
-        {
-          type: "Plug",
-          style: "Prism",
-          shape: "Hexagon",
+function plugRequest(style: "prism" | "frustum", round: boolean, include = true): CutRequest {
+  const plane = cutPlane();
+  const connectors = include
+    ? [
+        connectorAt(plane, {
+          type: "plug",
+          style,
+          shape: round ? "circle" : "square",
           center: [136.75, 135],
           radius: 1.5,
           height: 1.5,
           radius_tolerance: 0.25,
           height_tolerance: 0.5,
-          z_angle: 0,
-        },
-      ],
-    }),
-  );
-  return input;
+        }),
+      ]
+    : [];
+  return planeRequest({ plane, connectors, slice: false });
 }
 
 let server: PreviewServer;
@@ -89,8 +84,25 @@ test("Planar Cut accepts a typed horizontal Hexagon Prism Plug like Native", asy
     lanes.some((lane) => orcaPlateReference(lane) === null),
     "Both OrcaSlicer references are required",
   );
-  const { receipt } = nativeCut(probe!, fixture, "horizontal-hexagon-plug", info, hexagonPlugInput(info));
-  expect(receipt).toMatchObject({ schema: 10, bed_z: 5, object_count: 2, volume_count: 4 });
+  const plane = cutPlane();
+  const request = planeRequest({
+    plane,
+    connectors: [
+      connectorAt(plane, {
+        type: "plug",
+        style: "prism",
+        shape: "hexagon",
+        center: [136.75, 135],
+        radius: 1.5,
+        height: 1.5,
+        radius_tolerance: 0.25,
+        height_tolerance: 0.5,
+      }),
+    ],
+    slice: false,
+  });
+  const { receipt } = runCut(probe!, fixture, request, info);
+  expect(receipt).toMatchObject({ bed_z: 5, object_count: 2, volume_count: 4 });
 
   await page.goto(server.resolvedUrls!.local[0]);
   await expect(page.getByTestId("ready")).toHaveText("ready", { timeout: 60_000 });
@@ -112,8 +124,8 @@ for (const style of ["prism", "frustum"] as const) {
       lanes.some((lane) => orcaPlateReference(lane) === null),
       "Both OrcaSlicer references are required",
     );
-    const { receipt, project } = nativeCut(probe!, fixture, `plug-${style}`, info);
-    expect(receipt).toMatchObject({ schema: 8, bed_z: 5, object_count: 2, volume_count: 4 });
+    const { receipt, project } = runCut(probe!, fixture, plugRequest(style, false), info);
+    expect(receipt).toMatchObject({ bed_z: 5, object_count: 2, volume_count: 4 });
     expect(receipt.objects.map(({ volumes }) => volumes.map(({ model_part }) => model_part))).toEqual([
       [true, false],
       [true, true],
@@ -187,9 +199,14 @@ for (const { mode, member } of [
       "Both OrcaSlicer references are required",
     );
 
-    const { receipt, project } = nativeCut(probe!, fixture, mode, info);
+    const { receipt, project } = runCut(
+      probe!,
+      fixture,
+      plugRequest(frustum ? "frustum" : "prism", round, mode !== "no-connector"),
+      info,
+    );
     const volumeCount = mode === "no-connector" ? 2 : 4;
-    expect(receipt).toMatchObject({ schema: 8, bed_z: 5, object_count: 2, volume_count: volumeCount });
+    expect(receipt).toMatchObject({ bed_z: 5, object_count: 2, volume_count: volumeCount });
     if (round) {
       expect(receipt.objects.map(({ volumes: [, part] }) => [part.vertices, part.triangles])).toEqual([
         [722, 1440],

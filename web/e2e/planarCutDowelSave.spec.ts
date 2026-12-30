@@ -87,7 +87,7 @@ test("Save Project reopens a dowel cut family and slices each member like Native
     "Both OrcaSlicer references are required",
   );
   const { project, receipt } = runCut(probe!, fixture, requestFor([dowel]), info);
-  expect(receipt).toMatchObject({ schema: 10, bed_z: 5, object_count: 3, volume_count: 5 });
+  expect(receipt).toMatchObject({ bed_z: 5, object_count: 3, volume_count: 5 });
   expect(receipt.reopened_objects).toHaveLength(3);
   const reopened = receipt.reopened_objects!;
 
