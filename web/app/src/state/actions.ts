@@ -15,7 +15,7 @@ import {
   updateCompatible,
 } from "./presets";
 import { mayReplaceProcess } from "./processDraft";
-import { overrideTokens, sliceWithPresets } from "./presetSlice";
+import { filamentPresetEdits, overrideTokens, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
 import {
@@ -151,7 +151,7 @@ export async function importFile(file: File, strategy = 30) {
         : selection && replacesProject && !geometry
           ? { ...selection, filamentProject: undefined }
           : selection,
-      ...(projectPresets ? { compatible: null, printerPanel: null, processDraft: {} } : {}),
+      ...(projectPresets ? { compatible: null, printerPanel: null, processDraft: {}, filamentDrafts: {} } : {}),
       file: { kind: "single", name: file.name, bytes },
       scene,
       plater,
@@ -345,16 +345,23 @@ async function slicePlates(indices: number[]) {
       );
     try {
       let result: SliceResult;
+      const projectEdits = async () => {
+        const edits = await filamentPresetEdits(useApp.getState().filamentDrafts);
+        return {
+          overrides: await overrideTokens(overrides),
+          ...(edits.length ? { preset_edits: edits } : {}),
+        };
+      };
       if (presetSelection) {
         result = await sliceWithPresets(file, scene, presetSelection, processDraft, plate, onStatus);
       } else if (file.kind === "stl-batch" || file.kind === "step" || file.kind === "model") {
         result = await plater!.slice(plate, await overrideTokens(overrides), onStatus);
       } else if (plater) {
-        const tokens = await overrideTokens(overrides);
+        const scoped = await projectEdits();
         result = await plater.sliceWithProfiles(
           await presetCatalog(),
           FROM_PROJECT,
-          { plate, seed: 0, placement: "none", overrides: tokens, render_thumbnails: true },
+          { plate, seed: 0, placement: "none", ...scoped, render_thumbnails: true },
           onStatus,
         );
       } else {

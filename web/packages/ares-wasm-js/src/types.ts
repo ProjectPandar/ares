@@ -394,6 +394,12 @@ export interface ProfileSliceOptions {
    * string from `encodeConfigValues`, or one string per element of a vector option.
    */
   overrides?: Record<string, string | string[]>;
+  /** Draft edits of a named preset, applied to its resolved config before slots compose. */
+  preset_edits?: {
+    kind: "filament" | "process" | "machine";
+    name: string;
+    overrides: Record<string, string | string[]>;
+  }[];
   /**
    * `"center"` centers the model on the bed center (the `printable_area` bounding-box center) and
    * drops it to the bed, like the OrcaSlicer CLI's `--center`; `"none"` (default) slices it where it is.

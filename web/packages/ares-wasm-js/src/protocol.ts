@@ -158,7 +158,73 @@ export type WorkerRequest =
     }
   | { id: number; kind: "catalogProcessConfig" | "catalogProcessNameTaken"; catalogId: number; name: string }
   | { id: number; kind: "catalogProcessDirtyOptions"; catalogId: number; name: string; edits: string }
-  | { id: number; kind: "catalogProcessSaveAs"; catalogId: number; source: string; name: string; edits: string }
+  | {
+      id: number;
+      kind: "catalogProcessSaveAs";
+      catalogId: number;
+      source: string;
+      name: string;
+      edits: string;
+      options: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetConfig" | "catalogPresetNameTaken";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetCheckName";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      selected?: string;
+      context?: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetInfo";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetCanDelete" | "catalogDeletePreset" | "catalogPresetDeletePrompt";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetTemperatureWarning";
+      catalogId: number;
+      name: string;
+      edits: string;
+    }
+  | { id: number; kind: "catalogReplaceImport"; catalogId: number; input: Uint8Array; filename: string }
+  | {
+      id: number;
+      kind: "catalogPresetDirtyOptions";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      edits: string;
+      deep: boolean;
+      extrudersCount?: number;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetSaveAs";
+      catalogId: number;
+      presetKind: PresetKind;
+      source: string;
+      name: string;
+      edits: string;
+      options: string;
+    }
   | { id: number; kind: "catalogPrinterModelInfo"; catalogId: number; model: string }
   | { id: number; kind: "catalogInstalledFilaments"; catalogId: number; installed: string[] }
   | {

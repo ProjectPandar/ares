@@ -34,10 +34,10 @@ import { freeSnapshots, handlePlaterEdit, handlePlaterMisc, sessionFor } from ".
 import { handlePlaterFixModel } from "./platerFixModel.js";
 import { handleBrimEars } from "./workerBrimEars.js";
 import { handleModelFile } from "./modelFileWorker.js";
-import type { WorkerRequest, WorkerResponse } from "./protocol.js";
+import type { WorkerRequest } from "./protocol.js";
+import { startWorker } from "./workerQueue.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
-import { crash, trapped } from "./workerCrash.js";
-import { errorMessage, failureOf, postResponse, reportStatus } from "./workerErrors.js";
+import { errorMessage, reportStatus } from "./workerErrors.js";
 import { bytesResult, exportStlResult, picturePayload } from "./workerExport.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { paintStep, paintedFacets } from "./workerPaint.js";
@@ -60,7 +60,6 @@ import {
   processedResult,
   replaceViewer,
 } from "./workerViewer.js";
-declare const self: DedicatedWorkerGlobalScope;
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
 const modelFiles = new Map<number, ModelFileHandle>();
@@ -232,6 +231,17 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "catalogProcessNameTaken":
     case "catalogProcessDirtyOptions":
     case "catalogProcessSaveAs":
+    case "catalogPresetConfig":
+    case "catalogPresetNameTaken":
+    case "catalogPresetDirtyOptions":
+    case "catalogPresetSaveAs":
+    case "catalogPresetCheckName":
+    case "catalogPresetInfo":
+    case "catalogPresetCanDelete":
+    case "catalogDeletePreset":
+    case "catalogPresetDeletePrompt":
+    case "catalogPresetTemperatureWarning":
+    case "catalogReplaceImport":
     case "catalogPrinterModelInfo":
     case "catalogInstalledFilaments":
     case "catalogSelectCompatibleFilaments":
@@ -460,34 +470,4 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [undefined, []];
   }
 }
-let messageQueue = Promise.resolve();
-async function processMessage(request: WorkerRequest): Promise<void> {
-  if (crash !== undefined) {
-    postResponse(self, request.id, { id: request.id, ok: false, error: crash }, []);
-    return;
-  }
-  let response: WorkerResponse;
-  let transfer: Transferable[] = [];
-  try {
-    const [value, buffers] = await handle(request);
-    response = { id: request.id, ok: true, value };
-    transfer = buffers;
-  } catch (error) {
-    if (trapped(error)) return;
-    const failure = failureOf(error);
-    response = {
-      id: request.id,
-      ok: false,
-      error: errorMessage(error),
-      ...(failure === undefined ? {} : { failure }),
-    };
-  }
-  postResponse(self, request.id, response, transfer);
-}
-
-self.onmessage = ({ data: request }: MessageEvent<WorkerRequest>) => {
-  // After a trap the earlier promise never settles; answer the new request directly.
-  messageQueue = crash === undefined ? messageQueue.then(() => processMessage(request)) : processMessage(request);
-};
-
-export default self;
+startWorker(handle);

@@ -39,6 +39,17 @@ export type CatalogRequest = Extract<
       | "catalogProcessNameTaken"
       | "catalogProcessDirtyOptions"
       | "catalogProcessSaveAs"
+      | "catalogPresetConfig"
+      | "catalogPresetNameTaken"
+      | "catalogPresetDirtyOptions"
+      | "catalogPresetSaveAs"
+      | "catalogPresetCheckName"
+      | "catalogPresetInfo"
+      | "catalogPresetCanDelete"
+      | "catalogDeletePreset"
+      | "catalogPresetDeletePrompt"
+      | "catalogPresetTemperatureWarning"
+      | "catalogReplaceImport"
       | "catalogPrinterModelInfo"
       | "catalogInstalledFilaments"
       | "catalogSelectCompatibleFilaments"
@@ -102,7 +113,50 @@ export function handleCatalog(
     case "catalogProcessDirtyOptions":
       return [JSON.parse(catalog.processDirtyOptions(request.name, request.edits)), []];
     case "catalogProcessSaveAs": {
-      const bytes = catalog.processSaveAs(request.source, request.name, request.edits);
+      const bytes = catalog.processSaveAs(request.source, request.name, request.edits, request.options);
+      return [bytes, [bytes.buffer]];
+    }
+    case "catalogPresetConfig":
+      return [JSON.parse(catalog.presetConfig(request.presetKind, request.name)), []];
+    case "catalogPresetNameTaken":
+      return [catalog.presetNameTaken(request.presetKind, request.name), []];
+    case "catalogPresetCheckName":
+      return [
+        JSON.parse(catalog.presetCheckName(request.presetKind, request.name, request.selected, request.context)),
+        [],
+      ];
+    case "catalogPresetInfo":
+      return [JSON.parse(catalog.presetInfo(request.presetKind, request.name)), []];
+    case "catalogPresetCanDelete":
+      return [catalog.presetCanDelete(request.presetKind, request.name), []];
+    case "catalogPresetDeletePrompt":
+      return [JSON.parse(catalog.presetDeletePrompt(request.presetKind, request.name)), []];
+    case "catalogDeletePreset":
+      return [catalog.deletePreset(request.presetKind, request.name), []];
+    case "catalogPresetTemperatureWarning":
+      return [catalog.presetTemperatureWarning(request.name, request.edits), []];
+    case "catalogReplaceImport":
+      catalog.replaceImport(request.input, request.filename);
+      return [undefined, []];
+    case "catalogPresetDirtyOptions":
+      return [
+        JSON.parse(
+          catalog.presetDirtyOptions(
+            request.presetKind,
+            request.name,
+            request.edits,
+            JSON.stringify({ deep: request.deep, extrudersCount: request.extrudersCount }),
+          ),
+        ),
+        [],
+      ];
+    case "catalogPresetSaveAs": {
+      const bytes = catalog.presetSaveAs(
+        request.presetKind,
+        request.source,
+        request.name,
+        JSON.stringify({ edits: request.edits, options: request.options }),
+      );
       return [bytes, [bytes.buffer]];
     }
     case "catalogPrinterModelInfo":

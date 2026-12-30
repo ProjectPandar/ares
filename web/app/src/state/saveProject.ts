@@ -1,6 +1,6 @@
 import { download } from "./actions";
 import { presetCatalog } from "./presetCatalog";
-import { overrideTokens, profileSliceRequest } from "./presetSlice";
+import { filamentPresetEdits, overrideTokens, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { presetSliceBlocker } from "./presets";
 import { modelFileStem } from "./modelFiles";
@@ -53,7 +53,9 @@ export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; 
     if (!stillOpen()) return;
     bytes = await plater!.saveProjectWithProfiles(await presetCatalog(), profiles, request, pictures);
   } else {
+    const { filamentDrafts } = state;
     const tokens = await overrideTokens(overrides);
+    const preset_edits = await filamentPresetEdits(filamentDrafts);
     if (!stillOpen()) return;
     bytes =
       file!.kind === "stl-batch" || file!.kind === "step" || file!.kind === "model"
@@ -61,7 +63,12 @@ export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; 
         : await plater!.saveProjectWithProfiles(
             await presetCatalog(),
             FROM_PROJECT,
-            { seed: 0, placement: "none", overrides: tokens },
+            {
+              seed: 0,
+              placement: "none",
+              overrides: tokens,
+              ...(preset_edits.length ? { preset_edits } : {}),
+            },
             pictures,
           );
   }

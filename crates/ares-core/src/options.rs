@@ -98,7 +98,7 @@ pub(crate) use model_config_deserialize::{
     deserialize_object_model_field, deserialize_region_model_field,
 };
 pub use object_options::ObjectOptionOverrides;
-pub use overrides::{CliFilamentMaps, ConfigOverrides};
+pub use overrides::{CliFilamentMaps, ConfigOverrides, PresetEdit};
 use parsing::parse_numeric_vector;
 pub(crate) use part_cooling_fan::{
     InternalBridgeFanSpeed, PartCoolingFanRamp, PartCoolingFanRampConfig,
