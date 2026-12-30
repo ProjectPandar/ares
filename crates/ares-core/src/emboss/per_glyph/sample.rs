@@ -202,6 +202,20 @@ pub(super) fn sample_slice(
     samples
 }
 
+fn push_polygon_lines<'a>(
+    polygon: &'a Polygon,
+    lines: &mut Vec<[[f64; 2]; 2]>,
+    owners: &mut Vec<(&'a Polygon, usize)>,
+) {
+    let points = polygon.points();
+    for index in 0..points.len() {
+        let a = points[index];
+        let b = points[(index + 1) % points.len()];
+        lines.push([[a.x() as f64, a.y() as f64], [b.x() as f64, b.y() as f64]]);
+        owners.push((polygon, index));
+    }
+}
+
 pub(super) fn select_closest_contour(
     line_contours: &[Vec<ExPolygon>],
 ) -> Result<Vec<TextLine>, EmbossError> {
@@ -215,13 +229,7 @@ pub(super) fn select_closest_contour(
         let mut owners: Vec<(&Polygon, usize)> = Vec::new();
         for expolygon in expolygons {
             for polygon in std::iter::once(expolygon.contour()).chain(expolygon.holes()) {
-                let points = polygon.points();
-                for index in 0..points.len() {
-                    let a = points[index];
-                    let b = points[(index + 1) % points.len()];
-                    lines.push([[a.x() as f64, a.y() as f64], [b.x() as f64, b.y() as f64]]);
-                    owners.push((polygon, index));
-                }
+                push_polygon_lines(polygon, &mut lines, &mut owners);
             }
         }
         let tree = FloatLineDistanceTree::<f64>::new(lines);
