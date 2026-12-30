@@ -67,6 +67,15 @@ test("Add STL/STEP files to recent files list adds model copies to the recent st
   await page.addInitScript((config) => {
     localStorage.setItem("ares.config", JSON.stringify({ ...config, preferences: { enableStepMeshSetting: false } }));
   }, FIRST_RUN_CONFIG);
+  await page.addInitScript(() => {
+    const original = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = function (this: File) {
+      const delay = this.name.endsWith(".step") ? 150 : 0;
+      return new Promise<ArrayBuffer>((resolve, reject) => {
+        setTimeout(() => original.call(this).then(resolve, reject), delay);
+      });
+    };
+  });
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
   const preferences = await openPreferences(page);
@@ -75,16 +84,17 @@ test("Add STL/STEP files to recent files list adds model copies to the recent st
   await checkbox.check();
   await page.keyboard.press("Escape");
 
-  await page.getByTestId("import-input").setInputFiles(STL);
-  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-  await page.getByTestId("import-input").setInputFiles(STEP);
+  await page.getByTestId("import-input").setInputFiles([STEP, STL]);
+  const multiple = page.getByRole("dialog", { name: "An object with multiple parts was detected" });
+  await expect(multiple).toBeVisible({ timeout: 120_000 });
+  await multiple.getByRole("button", { name: "No", exact: true }).click();
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 120_000 });
+  await expect(page.getByTestId("object-count")).toHaveText("2");
   await openRecent(page);
   await expect(
     recentMenu(page).getByRole("menuitem", { name: "security_classification.step", exact: true }),
   ).toBeVisible();
-  expect(await recentItems(page)).toEqual(["security_classification.step", "cube10.stl", "Clear Recent Files"]);
-  await expect(page.getByTestId("object-count")).toHaveText("2");
+  expect(await recentItems(page)).toEqual(["cube10.stl", "security_classification.step", "Clear Recent Files"]);
   await recentMenu(page).getByRole("menuitem", { name: "cube10.stl", exact: true }).click();
   const unsaved = page.getByRole("alertdialog", { name: "Ares - Save", exact: true });
   await expect(unsaved).toBeVisible();

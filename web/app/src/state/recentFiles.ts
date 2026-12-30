@@ -145,6 +145,14 @@ export async function addRecentProject(filename: string, bytes: Uint8Array) {
   await refreshRecentFiles();
 }
 
+/** Adds model files in selection order, awaiting each copy so the last file is newest. */
+export async function addRecentModelFiles(files: readonly File[]) {
+  for (const file of files) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    await addRecentProject(file.name, bytes);
+  }
+}
+
 /** Reads one project copy; undefined when its file record is missing. */
 export async function readRecentProject(id: number): Promise<Uint8Array | undefined> {
   const db = await openDb();
