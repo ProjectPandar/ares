@@ -212,23 +212,29 @@ pub(super) fn load_models(
                 Some(model) => model,
                 None => {
                     let log = std::cell::RefCell::new(&mut args.diagnostics);
-                    ares_core::CliModel::obj_with_mtl(&bytes, name, |_, mtl| {
+                    let model = ares_core::CliModel::obj_with_mtl(&bytes, name, |_, mtl| {
                         crate::preset_sources::resolve_obj_mtl_logged(
                             path,
                             mtl,
                             &mut log.borrow_mut(),
                         )
                     })
+                    .map_err(|error| {
+                        args.diagnostics.obj_load_error(path, &error);
+                        CliFailure::invalid_model_input(
+                            path,
+                            #[cfg(target_os = "linux")]
+                            output,
+                        )
+                        .with_stderr(format!("{}: {error}\n", path.display()))
+                    })?;
+                    if let ares_core::CliModel::Obj(volume, _) = &model
+                        && volume.convex_hull_failed()
+                    {
+                        args.diagnostics.convex_hull_failed();
+                    }
+                    model
                 }
-                .map_err(|error| {
-                    args.diagnostics.obj_load_error(path, &error);
-                    CliFailure::invalid_model_input(
-                        path,
-                        #[cfg(target_os = "linux")]
-                        output,
-                    )
-                    .with_stderr(format!("{}: {error}\n", path.display()))
-                })?,
             };
             staged.push(StagedModel::Ready(prepare(
                 model,
