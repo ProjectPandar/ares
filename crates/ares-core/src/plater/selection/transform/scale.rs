@@ -79,7 +79,9 @@ pub(in crate::plater) fn scale_relative(
             let mut old_transforms = Vec::new();
             for (object, instance) in unique_instances(keys) {
                 let old = project.objects()[object].instances()[instance].transform();
-                project.set_instance_transform(object, instance, trafo.then(old));
+                let new_transform = trafo.then(old);
+                project.set_instance_transform(object, instance, new_transform);
+                project.update_instance_assemble_scaling(object, instance, new_transform);
                 old_transforms.push(((object, instance), old));
             }
             selection::synchronize_unselected_instances(
@@ -134,6 +136,7 @@ pub(super) fn scale_object(
             .then(scale_trafo)
             .then(translation_transform(local_pivot.map(|value| -value)));
         project.set_instance_transform(object, instance, edited);
+        project.update_instance_assemble_scaling(object, instance, edited);
         old_transforms.push((key, old));
     }
     selection::synchronize_unselected_instances(

@@ -246,7 +246,7 @@ pub(crate) fn scaling_factor(transform: Transform3d) -> [f64; 3] {
 
 /// `Transformation::set_scaling_factor(const Vec3d&)` (`Geometry.cpp:528-535`):
 /// `extract_rotation_matrix(m) * scale_transform(scaling_factor)`, the offset kept.
-pub(super) fn with_scaling_factor(transform: Transform3d, scaling_factor: [f64; 3]) -> Transform3d {
+pub(crate) fn with_scaling_factor(transform: Transform3d, scaling_factor: [f64; 3]) -> Transform3d {
     let rotation = rotation_scale(transform).0;
     let scale = linear(scale_transform(scaling_factor));
     affine(multiply(rotation, scale), offset(transform))
