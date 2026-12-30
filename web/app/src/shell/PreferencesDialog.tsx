@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PREVIEW_VIEW_TYPE_CHOICES } from "../preview/viewTypes";
 import { setTheme } from "../state/actions";
+import { pruneRecentProjects } from "../state/recentFiles";
 import { saveConfig, storedConfig } from "../state/persistence";
 import { setPreference, setUseInches } from "../state/preferenceActions";
 import { setGcodeWindow } from "../state/previewActions";
@@ -40,6 +41,7 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
   const [orbitText, setOrbitText] = useState(preferences.cameraOrbitMult);
   const [autoSliceDelayText, setAutoSliceDelayText] = useState(String(preferences.autoSliceChangeDelaySeconds));
   const [primitiveDialog, setPrimitiveDialog] = useState(storedConfig.enablePrimitiveSizeDialog !== false);
+  const [maxRecentText, setMaxRecentText] = useState(String(preferences.maxRecentCount));
   const [step, setStep] = useState(savedStepImportOptions);
   const [stepText, setStepText] = useState(() => ({
     linear: String(savedStepImportOptions().linearDeflection),
@@ -75,6 +77,14 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
     const text = Math.min(2, Math.max(0.05, parsed)).toFixed(2);
     setOrbitText(text);
     setPreference({ cameraOrbitMult: text });
+  };
+
+  const commitMaxRecent = () => {
+    const parsed = Number(maxRecentText.trim());
+    const count = Number.isInteger(parsed) ? Math.min(999, Math.max(0, parsed)) : 18;
+    setMaxRecentText(String(count));
+    setPreference({ maxRecentCount: count });
+    void pruneRecentProjects(count);
   };
 
   const commitAutoSliceDelay = () => {
@@ -202,6 +212,21 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
                     }}
                   />
                   <span>STEP importing: Split into multiple objects</span>
+                </label>
+                <label className="field">
+                  <span>Maximum recent files</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    aria-label="Maximum recent files"
+                    title="Maximum count of recent files"
+                    value={maxRecentText}
+                    onChange={(event) => setMaxRecentText(event.target.value)}
+                    onBlur={() => commitMaxRecent()}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") commitMaxRecent();
+                    }}
+                  />
                 </label>
               </section>
               <section className="preferences-group">

@@ -12,6 +12,8 @@ export interface PreferencesConfig {
   autoSliceChangeDelaySeconds: number;
   /** `remember_print_action` (`AppConfig.cpp:556-557`), default false. */
   rememberPrintAction: boolean;
+  /** `max_recent_count` (`AppConfig.cpp:628-630`), default 18, clamped 0..999. */
+  maxRecentCount: number;
   /** `auto_calculate_flush` (`AppConfig.cpp:536-538`). */
   autoCalculateFlush: AutoCalculateFlush;
   /** `auto_arrange` (`AppConfig.cpp:512-513`). */
@@ -58,6 +60,7 @@ export const DEFAULT_PREFERENCES: PreferencesConfig = {
   autoSliceAfterChange: false,
   autoSliceChangeDelaySeconds: 1,
   rememberPrintAction: false,
+  maxRecentCount: 18,
   autoCalculateFlush: "all",
   autoArrange: true,
   projectLoadBehaviour: "ask_when_relevant",
@@ -121,6 +124,13 @@ export function cleanPreferencesConfig(value: unknown): Partial<PreferencesConfi
     clean.autoSliceAfterChange = value.autoSliceAfterChange;
   if ("rememberPrintAction" in value && typeof value.rememberPrintAction === "boolean")
     clean.rememberPrintAction = value.rememberPrintAction;
+  if ("maxRecentCount" in value)
+    clean.maxRecentCount =
+      Number.isInteger(value.maxRecentCount) &&
+      (value.maxRecentCount as number) >= 0 &&
+      (value.maxRecentCount as number) <= 999
+        ? (value.maxRecentCount as number)
+        : DEFAULT_PREFERENCES.maxRecentCount;
   if ("autoSliceChangeDelaySeconds" in value)
     clean.autoSliceChangeDelaySeconds =
       Number.isInteger(value.autoSliceChangeDelaySeconds) &&

@@ -3,6 +3,7 @@
  * database), newest first, at most 18 (`MainFrame.cpp:412,458,4485-4499`); the oldest copy
  * goes when the store is full. Opening and clearing touch only the records involved.
  */
+import { currentPreferences } from "./preferenceActions";
 import { useApp } from "./store";
 
 export interface RecentProject {
@@ -14,7 +15,10 @@ export interface RecentProject {
 const DB = "ares-recent";
 const ENTRIES = "entries";
 const FILES = "files";
-const MAX_RECENT = 18;
+export function maxRecentCount(): number {
+  const value = currentPreferences().maxRecentCount;
+  return Math.min(999, Math.max(0, Number.isInteger(value) ? value : 18));
+}
 
 let lastSavedAt = 0;
 const nextSavedAt = () => {
@@ -46,6 +50,32 @@ function done(transaction: IDBTransaction): Promise<void> {
 const newestFirst = (entries: RecentProject[]) =>
   entries.sort((left, right) => right.savedAt - left.savedAt || right.id - left.id);
 
+/** Keeps the newest `max` entries (and their files); 0 clears the history. */
+export async function pruneRecentProjects(max = maxRecentCount()): Promise<RecentProject[]> {
+  const limit = Math.min(999, Math.max(0, max));
+  const db = await openDb();
+  let kept: RecentProject[] = [];
+  try {
+    const transaction = db.transaction([ENTRIES, FILES], "readwrite");
+    const entries = transaction.objectStore(ENTRIES);
+    const files = transaction.objectStore(FILES);
+    const request = entries.getAll();
+    request.onsuccess = () => {
+      const all = newestFirst(request.result as RecentProject[]);
+      kept = all.slice(0, limit);
+      for (const entry of all.slice(limit)) {
+        entries.delete(entry.id);
+        files.delete(entry.id);
+      }
+    };
+    await done(transaction);
+  } finally {
+    db.close();
+  }
+  useApp.setState({ recentFiles: kept });
+  return kept;
+}
+
 /** Metadata only: the project bytes are never read to list the menu. */
 export async function loadRecentProjects(): Promise<RecentProject[]> {
   const db = await openDb();
@@ -60,7 +90,7 @@ export async function loadRecentProjects(): Promise<RecentProject[]> {
 }
 
 export async function refreshRecentFiles() {
-  useApp.setState({ recentFiles: await loadRecentProjects() });
+  await pruneRecentProjects();
 }
 
 export function recentError(error: unknown) {
@@ -79,8 +109,10 @@ function putProject(db: IDBDatabase, filename: string, bytes: Uint8Array): Promi
         entries.delete(entry.id);
         files.delete(entry.id);
       }
+      const limit = maxRecentCount();
+      if (limit <= 0) return;
       const remaining = existing.filter((entry) => entry.filename !== filename);
-      for (const entry of remaining.slice(MAX_RECENT - 1)) {
+      for (const entry of remaining.slice(limit - 1)) {
         entries.delete(entry.id);
         files.delete(entry.id);
       }
