@@ -36,7 +36,8 @@ impl Hull {
         let target = &mut self.facets[into];
         target.max_outside = target.max_outside.max(max);
         let wide_facet = 6.0 * self.precision.visible;
-        target.keep_centrum |= max > wide_facet || -min > wide_facet;
+        let keep = target.keep_centrum() || max > wide_facet || -min > wide_facet;
+        target.set_keep_centrum(keep);
         Some(())
     }
 

@@ -3,6 +3,7 @@
 //! Copyright (c) 1993-2020 C.B. Barber.
 //! See `QHULL-LICENSE.txt` for distribution and modification notices.
 
+use super::storage::remove;
 use super::{Hull, Id, Ridge, TAIL, matching::MERGE_RIDGE};
 
 impl Ridge {
@@ -30,7 +31,7 @@ impl Hull {
         let start = self.new?;
         let order: Vec<_> = self.suffix(start).collect();
         for id in order {
-            if self.facets[id].has_plane || self.facets[id].visible {
+            if self.facets[id].has_plane() || self.facets[id].visible() {
                 continue;
             }
             let horizon = self.facets[id].neighbors[0];
@@ -51,7 +52,7 @@ impl Hull {
             if member == TAIL || cycle.len() >= self.facets.len() {
                 return None;
             }
-            if !self.facets[member].has_plane {
+            if !self.facets[member].has_plane() {
                 cycle.push(member);
             }
             member = self.facets[member].cycle_next;
@@ -63,10 +64,10 @@ impl Hull {
     // qh_makeridges: preserve earlier explicit ridges, then append absent
     // ridges in simplex neighbor-slot order.
     pub(super) fn make_ridges(&mut self, id: Id) {
-        if !self.facets[id].simplicial {
+        if !self.facets[id].simplicial() {
             return;
         }
-        self.facets[id].simplicial = false;
+        self.facets[id].set_simplicial(false);
         let neighbors = self.facets[id].neighbors.clone();
         for (slot, neighbor) in neighbors.into_iter().enumerate() {
             if neighbor != MERGE_RIDGE
@@ -87,19 +88,26 @@ impl Hull {
             1 => [0, 2],
             _ => [0, 1],
         };
-        let (top, bottom) = if simplex.top ^ !skip.is_multiple_of(2) {
+        let (top, bottom) = if simplex.top() ^ !skip.is_multiple_of(2) {
             (side, neighbor)
         } else {
             (neighbor, side)
         };
-        let id = self.ridges.len();
-        self.ridges.push(Ridge {
-            vertices: [simplex.vertices[x], simplex.vertices[y]],
+        let vertices = [simplex.vertices[x], simplex.vertices[y]];
+        let tested = self.facets[source].tested();
+        let ridge = Ridge {
+            vertices,
             top,
             bottom,
-            tested: self.facets[source].tested,
+            tested,
             nonconvex: false,
-        });
+        };
+        let id = self.free_ridges.pop().unwrap_or(self.ridges.len());
+        if id == self.ridges.len() {
+            self.ridges.push(ridge);
+        } else {
+            self.ridges[id] = ridge;
+        }
         self.facets[side].push_ridge(id);
         self.facets[neighbor].push_ridge(id);
     }
@@ -185,14 +193,15 @@ impl Hull {
             self.ridges[ridge].tested = false;
         }
         let facet = &mut self.facets[into];
-        facet.tested = false;
-        if facet.centrum.is_none() {
+        facet.set_tested(false);
+        if !facet.flags.centrum_set() {
             return;
         }
         let size = facet.vertices.len();
-        facet.keep_centrum = size > 8 || (size != 3 && facet.keep_centrum);
-        if !facet.keep_centrum {
-            facet.centrum = None;
+        let keep = size > 8 || (size != 3 && facet.keep_centrum());
+        facet.set_keep_centrum(keep);
+        if !facet.keep_centrum() {
+            facet.flags.set_centrum_set(false);
             for &ridge in &facet.ridges {
                 self.ridges[ridge].tested = false;
             }
@@ -253,7 +262,7 @@ impl Hull {
         }
         self.facets[into]
             .ridges
-            .retain(|&r| !cycle.contains(&self.ridges[r].other(into)));
+            .retain(|r| !cycle.contains(&self.ridges[*r].other(into)));
         for &from in cycle {
             self.merge_cycle_ridges(from, into, cycle);
         }
@@ -277,7 +286,7 @@ impl Hull {
             self.incidence[apex].insert(into);
         }
         if self.facets[into].vertices.len() <= 8 {
-            self.facets[into].centrum = None;
+            self.facets[into].flags.set_centrum_set(false);
         }
         self.finish_merge(into, cycle);
         Some(())
@@ -294,7 +303,7 @@ impl Hull {
             return Some(());
         }
         let exists = self.facets[into].neighbors.contains(&neighbor);
-        if self.facets[neighbor].simplicial && !exists {
+        if self.facets[neighbor].simplicial() && !exists {
             self.append_merge_neighbor(neighbor, from, into)?;
             let ridge = self.facets[neighbor]
                 .ridges
@@ -329,11 +338,11 @@ impl Hull {
                 self.facets[into].push_ridge(ridge);
             }
         }
-        if !self.facets[from].simplicial {
+        if !self.facets[from].simplicial() {
             return;
         }
         for (slot, neighbor) in self.facets[from].neighbors.clone().into_iter().enumerate() {
-            if !cycle.contains(&neighbor) && self.facets[neighbor].simplicial {
+            if !cycle.contains(&neighbor) && self.facets[neighbor].simplicial() {
                 self.new_ridge(from, slot, into, neighbor);
             }
         }
@@ -344,10 +353,10 @@ impl Hull {
         self.unlink(into);
         self.append(into);
         let dest = &mut self.facets[into];
-        dest.new = true;
-        dest.tested = false;
-        dest.new_merge = true;
-        dest.simplicial = false;
+        dest.set_new(true);
+        dest.set_tested(false);
+        dest.set_new_merge(true);
+        dest.set_simplicial(false);
         for &from in deleted {
             self.will_delete(from, into);
         }
@@ -361,17 +370,19 @@ impl Hull {
             self.incidence[vertex].remove(&id);
             self.record_lost_vertex(vertex);
         }
-        let facet = &mut self.facets[id];
-        facet.visible = true;
-        facet.replacement = replacement;
-        facet.neighbors.clear();
-        facet.ridges.clear();
-    }
-}
-
-fn remove(set: &mut Vec<Id>, id: Id) {
-    if let Some(index) = set.iter().position(|&i| i == id) {
-        set.swap_remove(index);
+        let (neighbors, ridges) = {
+            let facet = &mut self.facets[id];
+            facet.set_visible(true);
+            facet.replacement = replacement;
+            facet.neighbors.clear();
+            facet.ridges.clear();
+            (
+                std::mem::take(&mut facet.neighbors),
+                std::mem::take(&mut facet.ridges),
+            )
+        };
+        self.facet_buffers.recycle_neighbors(neighbors);
+        self.facet_buffers.recycle_ridges(ridges);
     }
 }
 

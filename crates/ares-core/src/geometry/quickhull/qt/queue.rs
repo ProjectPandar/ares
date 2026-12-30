@@ -3,7 +3,9 @@
 //! Copyright (c) 1993-2020 C.B. Barber.
 //! See `QHULL-LICENSE.txt` for distribution and modification notices.
 
-use std::{cmp::Ordering, collections::BTreeSet};
+use std::cmp::Ordering;
+
+use smallvec::SmallVec;
 
 use super::{Hull, Id, Point, TAIL};
 
@@ -28,41 +30,43 @@ impl Hull {
         let forced = self.mark_duplicate_ridges(duplicates)?;
         self.merge_horizons()?;
         self.merge_duplicate_ridges(forced, duplicates)?;
-        let horizons: Vec<_> = self
-            .suffix(self.new.unwrap_or(TAIL))
-            .filter(|&f| self.facets[f].coplanar_horizon)
-            .collect();
-        for id in horizons {
+        let mut scratch = Vec::new();
+        scratch.extend(
+            self.suffix(self.new.unwrap_or(TAIL))
+                .filter(|&f| self.facets[f].coplanar_horizon()),
+        );
+        for id in scratch.drain(..) {
             self.check_redundant_neighbors(id);
-            self.facets[id].coplanar_horizon = false;
+            self.facets[id].set_coplanar_horizon(false);
         }
         self.merge_structural()?;
 
-        let flipped: Vec<_> = self
-            .suffix(self.new.unwrap_or(TAIL))
-            .filter(|&id| self.facets[id].flipped)
-            .collect();
-        for id in flipped {
-            if !self.facets[id].visible {
+        scratch.extend(
+            self.suffix(self.new.unwrap_or(TAIL))
+                .filter(|&id| self.facets[id].flipped()),
+        );
+        for id in scratch.drain(..) {
+            if !self.facets[id].visible() {
                 let (into, _) = self.best_neighbor(id)?;
                 self.merge_width(id, into)?;
                 self.merge_facets(id, into, false)?;
             }
         }
         self.merge_structural()?;
-        let mut queue = self.merge_set(true);
+        let mut queue = Vec::new();
+        self.merge_set(true, &mut queue);
         loop {
             while let Some(merge) = queue.pop() {
                 self.merge_candidate(merge)?;
             }
-            queue = self.merge_set(false);
+            self.merge_set(false, &mut queue);
             if !queue.is_empty() {
                 continue;
             }
             if !self.reduce_and_merge()? {
                 break;
             }
-            queue = self.merge_set(false);
+            self.merge_set(false, &mut queue);
         }
         Some(())
     }
@@ -77,13 +81,14 @@ impl Hull {
     ) -> Option<()> {
         let fa = &self.facets[a];
         let fb = &self.facets[b];
-        if fa.visible
-            || fb.visible
-            || (kind == Kind::Coplanar && ((fa.new && !fa.tested) || (fb.new && !fb.tested)))
+        if fa.visible()
+            || fb.visible()
+            || (kind == Kind::Coplanar
+                && ((fa.is_new() && !fa.tested()) || (fb.is_new() && !fb.tested())))
         {
             return Some(());
         }
-        if !fa.new {
+        if !fa.is_new() {
             std::mem::swap(&mut a, &mut b);
         }
         let (na, da) = self.best_neighbor(a)?;
@@ -109,7 +114,7 @@ impl Hull {
         self.suffix(start).all(|id| {
             let facet = &self.facets[id];
             let horizon = &self.facets[facet.neighbors[0]];
-            !facet.merge_horizon && !facet.flipped && horizon.simplicial
+            !facet.merge_horizon() && !facet.flipped() && horizon.simplicial()
         }) && self.suffix(start).all(|id| {
             let facet = &self.facets[id];
             let horizon = &self.facets[facet.neighbors[0]];
@@ -126,8 +131,8 @@ impl Hull {
 
     fn centrum(&mut self, id: Id) -> Point {
         let facet = &self.facets[id];
-        if let Some(centrum) = facet.centrum {
-            return centrum;
+        if facet.flags.centrum_set() {
+            return facet.centrum;
         }
         let count = facet.vertices.len() as f64;
         let mut center = [0.0; 3];
@@ -140,12 +145,13 @@ impl Hull {
         center = center.map(|coord| coord / count);
         let dist = facet.distance(center);
         let centrum = std::array::from_fn(|axis| center[axis] - dist * facet.plane.normal[axis]);
-        self.facets[id].centrum = Some(centrum);
+        self.facets[id].centrum = centrum;
+        self.facets[id].flags.set_centrum_set(true);
         centrum
     }
 
     fn test_pair(&mut self, mut a: Id, mut b: Id) -> Option<Merge> {
-        if self.facets[a].redundant || self.facets[b].redundant {
+        if self.facets[a].redundant() || self.facets[b].redundant() {
             return None;
         }
         let p = self.centrum(a);
@@ -173,15 +179,15 @@ impl Hull {
         })
     }
 
-    fn merge_set(&mut self, initial: bool) -> Vec<Merge> {
-        let mut result = Vec::new();
+    fn merge_set(&mut self, initial: bool, result: &mut Vec<Merge>) {
+        result.clear();
         let visit = self.next_visit();
         let mut id = self.new.unwrap_or(TAIL);
         while id != TAIL {
-            if initial || !self.facets[id].tested {
+            if initial || !self.facets[id].tested() {
                 self.facets[id].visit = visit;
-                self.facet_candidates(id, visit, initial, &mut result);
-                self.facets[id].tested = true;
+                self.facet_candidates(id, visit, initial, result);
+                self.facets[id].set_tested(true);
             }
             id = self.facets[id].next;
         }
@@ -194,7 +200,6 @@ impl Hull {
                     .unwrap_or(Ordering::Equal)
             })
         });
-        result
     }
 
     fn facet_candidates(&mut self, id: Id, visit: usize, initial: bool, result: &mut Vec<Merge>) {
@@ -202,7 +207,7 @@ impl Hull {
             self.initial_candidates(id, visit, result);
             return;
         }
-        let mut seen = BTreeSet::new();
+        let mut seen = SmallVec::<[Id; 8]>::new();
         for index in 0..self.facets[id].ridges.len() {
             let ridge = self.facets[id].ridges[index];
             if self.ridges[ridge].tested && !self.ridges[ridge].nonconvex {
@@ -212,7 +217,7 @@ impl Hull {
             let merged = if seen.contains(&neighbor) {
                 None
             } else if self.facets[neighbor].visit != visit {
-                seen.insert(neighbor);
+                seen.push(neighbor);
                 self.test_pair(id, neighbor)
             } else {
                 continue;
@@ -264,9 +269,9 @@ impl Hull {
             .flatten()
             .chain(all)
         {
-            if facet.flipped
-                && self.facets[neighbor].flipped
-                && best.is_some_and(|f: Id| !self.facets[f].flipped)
+            if facet.flipped()
+                && self.facets[neighbor].flipped()
+                && best.is_some_and(|f: Id| !self.facets[f].flipped())
             {
                 continue;
             }

@@ -35,7 +35,7 @@ impl Hull {
         for &id in facets {
             // qh_makeridges skips the unmatched half while it creates explicit
             // ridges. Non-simplicial facets can now discard that placeholder.
-            self.facets[id].neighbors.retain(|&id| id != MERGE_RIDGE);
+            self.facets[id].neighbors.retain(|id| *id != MERGE_RIDGE);
         }
         Some(forced)
     }
@@ -101,8 +101,8 @@ impl Hull {
         let ab = self.facet_width(a, b);
         let ba = self.facet_width(b, a);
         let limit = self.duplicate_ridge_limit();
-        let af = self.facets[a].flipped;
-        let bf = self.facets[b].flipped;
+        let af = self.facets[a].flipped();
+        let bf = self.facets[b].flipped();
         let from_a = if ab < ba {
             !(bf && !af && ba < limit)
         } else {

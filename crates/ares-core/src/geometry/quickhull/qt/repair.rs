@@ -4,21 +4,23 @@
 //! Copyright (c) 1993-2020 C.B. Barber.
 //! See `QHULL-LICENSE.txt` for distribution and modification notices.
 
+use smallvec::SmallVec;
+
 use super::{Hull, Id, TAIL};
 
 impl Hull {
     pub(super) fn add_structural_merge(&mut self, id: Id, into: Option<Id>) {
-        if self.facets[id].visible || self.facets[id].redundant {
+        if self.facets[id].visible() || self.facets[id].redundant() {
             return;
         }
         if let Some(other) = into {
-            if self.facets[other].redundant || self.facets[other].visible {
+            if self.facets[other].redundant() || self.facets[other].visible() {
                 return;
             }
-            self.facets[id].redundant = true;
+            self.facets[id].set_redundant(true);
             self.structural_merges.push_back((id, into));
-        } else if !self.facets[id].degenerate {
-            self.facets[id].degenerate = true;
+        } else if !self.facets[id].degenerate() {
+            self.facets[id].set_degenerate(true);
             if self
                 .structural_merges
                 .back()
@@ -46,9 +48,9 @@ impl Hull {
         }
         for neighbor in self.facets[id].neighbors.clone() {
             let f = &self.facets[neighbor];
-            if !f.degenerate
-                && !f.redundant
-                && (!self.facets[id].flipped || f.flipped)
+            if !f.degenerate()
+                && !f.redundant()
+                && (!self.facets[id].flipped() || f.flipped())
                 && self.subset_of(neighbor, id)
             {
                 self.add_structural_merge(neighbor, Some(id));
@@ -57,13 +59,12 @@ impl Hull {
     }
 
     pub(super) fn check_redundant(&mut self, id: Id) {
-        if self.facets[id].visible || self.facets[id].flipped {
+        if self.facets[id].visible() || self.facets[id].flipped() {
             return;
         }
-        let other =
-            self.facets[id].neighbors.iter().copied().find(|&n| {
-                !self.facets[n].flipped && !self.facets[n].visible && self.subset_of(id, n)
-            });
+        let other = self.facets[id].neighbors.iter().copied().find(|&n| {
+            !self.facets[n].flipped() && !self.facets[n].visible() && self.subset_of(id, n)
+        });
         if other.is_some() || self.facets[id].neighbors.len() < 3 {
             self.add_structural_merge(id, other);
         }
@@ -72,11 +73,11 @@ impl Hull {
     pub(super) fn merge_structural(&mut self) -> Option<bool> {
         let mut changed = false;
         while let Some((id, into)) = self.structural_merges.pop_back() {
-            if self.facets[id].visible {
+            if self.facets[id].visible() {
                 continue;
             }
-            self.facets[id].degenerate = false;
-            self.facets[id].redundant = false;
+            self.facets[id].set_degenerate(false);
+            self.facets[id].set_redundant(false);
             if let Some(other) = into {
                 changed |= self.merge_redundant(id, other)?;
             } else if self.facets[id].neighbors.is_empty() {
@@ -106,7 +107,7 @@ impl Hull {
 
     pub(super) fn replacement(&self, mut id: Id) -> Option<Id> {
         for _ in 0..self.facets.len() {
-            if !self.facets[id].visible {
+            if !self.facets[id].visible() {
                 return Some(id);
             }
             id = self.facets[id].replacement;
@@ -137,6 +138,7 @@ impl Hull {
             let index = set.iter().position(|&r| r == ridge).unwrap();
             set.swap_remove(index);
         }
+        self.free_ridges.push(ridge);
     }
 
     pub(super) fn record_lost_vertex(&mut self, vertex: Id) {
@@ -154,7 +156,7 @@ impl Hull {
     }
 
     fn remove_extra_vertices(&mut self, id: Id) -> bool {
-        let mut present = std::collections::BTreeSet::new();
+        let mut present = SmallVec::<[Id; 8]>::new();
         for &ridge in &self.facets[id].ridges {
             present.extend(self.ridges[ridge].vertices);
         }
@@ -175,7 +177,7 @@ impl Hull {
     pub(super) fn reduce_vertices(&mut self) -> Vec<Id> {
         let new: Vec<_> = self
             .suffix(self.new.unwrap_or(TAIL))
-            .filter(|&id| self.facets[id].new_merge)
+            .filter(|&id| self.facets[id].new_merge())
             .collect();
         let mut changed = Vec::new();
         for &id in &new {
@@ -190,7 +192,7 @@ impl Hull {
     }
 
     fn reduce_shared(&mut self, id: Id, changed: &mut Vec<Id>) {
-        self.facets[id].new_merge = false;
+        self.facets[id].set_new_merge(false);
         for vertex in self.facets[id].vertices.clone() {
             if self.lost_ridge[vertex]
                 && self.incidence[vertex].len() == 2

@@ -3,6 +3,7 @@
 //! Copyright (c) 1993-2020 The Geometry Center.
 //! See `QHULL-LICENSE.txt` for distribution and modification notices.
 
+use super::storage::ShortList;
 use super::{Facet, Hull, Id, Point, TAIL, dot};
 
 struct HorizonSearch {
@@ -97,8 +98,8 @@ impl Hull {
     }
 
     fn move_outside_facet(&mut self, id: Id) {
-        if self.facets[id].new {
-            if self.facets[self.cursor].new {
+        if self.facets[id].is_new() {
+            if self.facets[self.cursor].is_new() {
                 self.cursor = self.new.unwrap_or(TAIL);
             }
             return;
@@ -106,7 +107,7 @@ impl Hull {
         self.unlink(id);
         self.append(id);
         if self.new.is_some() {
-            self.facets[id].new = true;
+            self.facets[id].set_new(true);
         }
     }
 
@@ -175,7 +176,7 @@ impl Hull {
         let cycle = self.next_visit();
         let mut current = start;
         self.facets[start].visit = cycle;
-        if !self.facets[start].flipped {
+        if !self.facets[start].flipped() {
             best.1 = self.facets[start].distance(sample);
             if !best_outside && best.1 >= self.precision.outside {
                 return best;
@@ -215,11 +216,11 @@ impl Hull {
         for i in 0..self.facets[from].neighbors.len() {
             let id = self.facets[from].neighbors[i];
             let f = &mut self.facets[id];
-            if f.visit == cycle || (new_only && !f.new) {
+            if f.visit == cycle || (new_only && !f.is_new()) {
                 continue;
             }
             f.visit = cycle;
-            if f.flipped {
+            if f.flipped() {
                 continue;
             }
             let distance = f.distance(sample);
@@ -249,7 +250,7 @@ impl Hull {
                 .take_while(|&id| id != start),
         ) {
             let facet = &self.facets[id];
-            if facet.flipped {
+            if facet.flipped() {
                 continue;
             }
             let dist = facet.distance(sample);
@@ -281,12 +282,13 @@ impl Hull {
         };
         let cycle = self.next_visit();
         self.facets[best.0].visit = cycle;
+        let remaining = std::mem::take(&mut self.horizon_remaining);
         let mut walk = HorizonSearch {
             best,
             limit,
             span,
             check_max,
-            remaining: Vec::new(),
+            remaining,
             next: Some(best.0),
         };
         while let Some(id) = walk.next.take().or_else(|| walk.remaining.pop()) {
@@ -295,7 +297,9 @@ impl Hull {
                 self.visit_horizon_candidate(neighbor, sample, cycle, &mut walk);
             }
         }
-        walk.best
+        let best = walk.best;
+        self.horizon_remaining = walk.remaining;
+        best
     }
 
     fn visit_horizon_candidate(
@@ -308,7 +312,7 @@ impl Hull {
         let f = &mut self.facets[id];
         if f.visit != cycle {
             f.visit = cycle;
-            walk.visit(id, (!f.flipped).then(|| f.distance(sample)));
+            walk.visit(id, (!f.flipped()).then(|| f.distance(sample)));
         }
     }
 
@@ -338,7 +342,7 @@ impl Hull {
     }
 }
 
-fn insert_penultimate(set: &mut Vec<Id>, point: Id) {
+fn insert_penultimate(set: &mut ShortList, point: Id) {
     let last = set.len() - 1;
     let previous = std::mem::replace(&mut set[last], point);
     set.push(previous);

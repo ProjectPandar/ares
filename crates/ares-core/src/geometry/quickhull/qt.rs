@@ -7,8 +7,6 @@ use super::{
     ConvexHull3d, HullError,
     precision::{Plane, Point, Precision, dot},
 };
-use std::collections::BTreeSet;
-
 mod cone;
 mod matching;
 mod merge;
@@ -17,11 +15,12 @@ mod partition;
 mod precision_check;
 mod queue;
 mod repair;
+mod storage;
 mod triangulation_links;
 
 type Id = usize;
 const TAIL: Id = 0;
-
+use storage::{FacetBuffers, FacetFlags, Incidence, List, ShortList, recompute_furthest};
 pub(super) fn triangulate(input: &[[f32; 3]]) -> Result<Option<ConvexHull3d>, HullError> {
     let points = input.iter().map(|p| p.map(f64::from)).collect();
     let Some(mut hull) = Hull::initial(points) else {
@@ -33,77 +32,49 @@ pub(super) fn triangulate(input: &[[f32; 3]]) -> Result<Option<ConvexHull3d>, Hu
 }
 
 struct Facet {
-    vertices: Vec<Id>,
-    neighbors: Vec<Id>,
-    ridges: Vec<Id>,
-    ridge_set_exists: bool,
     plane: Plane,
-    has_plane: bool,
-    top: bool,
+    furthest: f64,
+    max_outside: f64,
     next: Id,
     prev: Id,
-    outside: Vec<Id>,
-    coplanar: Vec<Id>,
-    furthest: f64,
-    not_furthest: bool,
-    visible: bool,
-    coplanar_horizon: bool,
-    merge_horizon: bool,
     cycle_next: Id,
-    simplicial: bool,
     replacement: Id,
     visit: usize,
-    new: bool,
-    flipped: bool,
-    tested: bool,
-    centrum: Option<Point>,
-    keep_centrum: bool,
-    max_outside: f64,
-    new_merge: bool,
-    degenerate: bool,
-    redundant: bool,
+    centrum: Point,
+    vertices: List,
+    neighbors: List,
+    ridges: Vec<Id>,
+    outside: ShortList,
+    coplanar: ShortList,
+    flags: FacetFlags,
 }
 
 impl Facet {
     fn push_ridge(&mut self, ridge: Id) {
-        self.ridge_set_exists = true;
+        self.set_ridge_set_exists(true);
         self.ridges.push(ridge);
     }
 
-    fn new(vertices: Vec<Id>, neighbors: Vec<Id>, top: bool) -> Self {
+    fn new(vertices: impl Into<List>, neighbors: impl Into<List>, top: bool) -> Self {
         Self {
-            vertices,
-            neighbors,
-            ridges: Vec::new(),
-            ridge_set_exists: false,
             plane: Plane {
                 normal: [0.0; 3],
                 offset: 0.0,
             },
-            has_plane: false,
-            top,
+            furthest: -f64::MAX,
+            max_outside: 0.0,
             next: TAIL,
             prev: TAIL,
-            outside: Vec::new(),
-            coplanar: Vec::new(),
-            furthest: -f64::MAX,
-            not_furthest: false,
-            visible: false,
-            coplanar_horizon: false,
-            merge_horizon: false,
             cycle_next: TAIL,
-            simplicial: true,
             replacement: TAIL,
             visit: 0,
-            new: false,
-            flipped: false,
-            tested: false,
-            centrum: None,
-            keep_centrum: false,
-            max_outside: 0.0,
-            new_merge: false,
-            degenerate: false,
-            redundant: false,
+            centrum: [0.0; 3],
+            vertices: vertices.into(),
+            neighbors: neighbors.into(),
+            ridges: Vec::new(),
+            outside: ShortList::new(),
+            coplanar: ShortList::new(),
+            flags: FacetFlags::initial(top),
         }
     }
 
@@ -123,12 +94,15 @@ struct Ridge {
 struct Hull {
     points: Vec<Point>,
     vertices: Vec<Id>,
-    incidence: Vec<BTreeSet<Id>>,
+    incidence: Vec<Incidence>,
     lost_ridge: Vec<bool>,
     deleted_vertices: Vec<Id>,
     structural_merges: std::collections::VecDeque<(Id, Option<Id>)>,
     facets: Vec<Facet>,
     ridges: Vec<Ridge>,
+    free_ridges: Vec<Id>,
+    facet_buffers: FacetBuffers,
+    horizon_remaining: Vec<Id>,
     cursor: Id,
     new: Option<Id>,
     visible: Option<Id>,
@@ -160,7 +134,7 @@ impl Hull {
             let search = if self.merges > 50
                 || self
                     .suffix(self.new.unwrap_or(TAIL))
-                    .any(|f| !self.facets[f].simplicial)
+                    .any(|f| !self.facets[f].simplicial())
             {
                 partition::Search::AllNew
             } else {
@@ -182,12 +156,15 @@ impl Hull {
         let mut hull = Self {
             points,
             vertices: [TAIL].into_iter().chain(seed).collect(),
-            incidence: vec![BTreeSet::new(); 5],
+            incidence: vec![Incidence::default(); 5],
             lost_ridge: vec![false; 5],
             deleted_vertices: Vec::new(),
             structural_merges: Default::default(),
-            facets: vec![Facet::new(Vec::new(), Vec::new(), false)],
+            facets: vec![Facet::new(List::new(), List::new(), false)],
             ridges: Vec::new(),
+            free_ridges: Vec::new(),
+            facet_buffers: FacetBuffers::default(),
+            horizon_remaining: Vec::new(),
             cursor: TAIL,
             new: Some(TAIL),
             visible: None,
@@ -210,18 +187,19 @@ impl Hull {
             hull.inside[axis] /= 4.0;
         }
         for skip in 0..4 {
-            let vertices = (1..=4)
+            let vertices: List = (1..=4)
                 .rev()
                 .enumerate()
                 .filter_map(|(i, v)| (i != skip).then_some(v))
                 .collect();
-            let neighbors = (1..=4).filter(|&f| f != skip + 1).collect();
+            let neighbors: List = (1..=4).filter(|&f| f != skip + 1).collect();
             hull.push_facet(vertices, neighbors, skip % 2 == 0);
         }
         hull.set_plane(1);
         if hull.facets[1].distance(hull.inside) > hull.precision.round {
             for facet in &mut hull.facets[1..] {
-                facet.top = !facet.top;
+                let top = facet.top();
+                facet.set_top(!top);
             }
             hull.set_plane(1);
         }
@@ -233,7 +211,8 @@ impl Hull {
             .any(|f| f.distance(hull.inside) > hull.precision.round)
         {
             for facet in &mut hull.facets[1..] {
-                facet.top = !facet.top;
+                let top = facet.top();
+                facet.set_top(!top);
                 facet.plane.orient_outside(hull.inside);
             }
         }
@@ -267,13 +246,13 @@ impl Hull {
         let vertices: [Id; 3] = facet.vertices.as_slice().try_into().unwrap();
         let plane = Plane::new(
             vertices.map(|v| self.vertex(v)),
-            facet.top,
+            facet.top(),
             self.inside,
             &self.precision,
         );
         self.facets[id].plane = plane;
-        self.facets[id].has_plane = true;
-        self.facets[id].flipped = plane.distance(self.inside) >= -self.precision.round;
+        self.facets[id].set_has_plane(true);
+        self.facets[id].set_flipped(plane.distance(self.inside) >= -self.precision.round);
     }
 
     fn first(&self) -> Id {
@@ -287,13 +266,23 @@ impl Hull {
         })
     }
 
-    fn push_facet(&mut self, vertices: Vec<Id>, neighbors: Vec<Id>, top: bool) -> Id {
+    fn push_facet(
+        &mut self,
+        vertices: impl Into<List>,
+        neighbors: impl Into<List>,
+        top: bool,
+    ) -> Id {
         let id = self.facets.len();
-        for &vertex in &vertices {
+        let vertices = vertices.into();
+        let neighbors = self.facet_buffers.take_neighbors(neighbors);
+        let mut facet = Facet::new(vertices, neighbors, top);
+        facet.ridges = self.facet_buffers.take_ridges();
+        facet.outside = self.facet_buffers.take_outside();
+        facet.coplanar = self.facet_buffers.take_coplanar();
+        for &vertex in &facet.vertices {
             self.incidence[vertex].insert(id);
         }
-        let mut facet = Facet::new(vertices, neighbors, top);
-        facet.new = true;
+        facet.set_new(true);
         self.facets.push(facet);
         self.append(id);
         id
@@ -339,7 +328,7 @@ impl Hull {
     fn reset_new(&mut self) {
         let mut facet = self.new.take().unwrap_or(TAIL);
         while facet != TAIL {
-            self.facets[facet].new = false;
+            self.facets[facet].set_new(false);
             facet = self.facets[facet].next;
         }
     }
@@ -368,7 +357,7 @@ impl Hull {
                 self.cursor = facet.next;
                 continue;
             }
-            if self.narrow && facet.not_furthest {
+            if self.narrow && facet.not_furthest() {
                 recompute_furthest(facet, &self.points);
             }
             if self.narrow && facet.furthest < self.precision.outside {
@@ -380,18 +369,4 @@ impl Hull {
         }
         None
     }
-}
-
-fn recompute_furthest(facet: &mut Facet, points: &[Point]) {
-    let mut maximum = (0, -f64::MAX);
-    for (i, &point) in facet.outside.iter().enumerate() {
-        let dist = facet.distance(points[point]);
-        if dist > maximum.1 {
-            maximum = (i, dist);
-        }
-    }
-    let point = facet.outside.swap_remove(maximum.0);
-    facet.outside.push(point);
-    facet.furthest = maximum.1;
-    facet.not_furthest = false;
 }

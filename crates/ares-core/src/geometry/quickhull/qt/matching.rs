@@ -4,7 +4,9 @@
 //! Copyright (c) 1993-2020 C.B. Barber.
 //! See `QHULL-LICENSE.txt` for distribution and modification notices.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+
+use smallvec::SmallVec;
 
 use super::{Hull, HullError, Id, TAIL};
 
@@ -37,7 +39,7 @@ impl Hull {
         tricoplanar: bool,
     ) -> Result<Vec<Id>, HullError> {
         let mut spokes = BTreeMap::new();
-        let mut duplicates = BTreeSet::new();
+        let mut duplicates = SmallVec::<[Id; 16]>::new();
         let mut id = start;
         while id != TAIL {
             for slot in 1..3 {
@@ -45,6 +47,7 @@ impl Hull {
             }
             id = self.facets[id].next;
         }
+        duplicates.sort_unstable();
         let duplicates: Vec<_> = duplicates.into_iter().collect();
         for &id in &duplicates {
             self.resolve_spokes(id, &spokes, tricoplanar)?;
@@ -54,7 +57,7 @@ impl Hull {
             if self.facets[id].neighbors[1..].contains(&TAIL) {
                 return Err(HullError::Topology);
             }
-            if !self.facets[id].merge_horizon && !self.facets[id].has_plane {
+            if !self.facets[id].merge_horizon() && !self.facets[id].has_plane() {
                 self.set_plane(id);
             }
             id = self.facets[id].next;
@@ -65,7 +68,7 @@ impl Hull {
     fn match_spoke(
         &mut self,
         spokes: &mut BTreeMap<Id, Spokes>,
-        duplicates: &mut BTreeSet<Id>,
+        duplicates: &mut SmallVec<[Id; 16]>,
         spoke @ (id, slot): Spoke,
     ) {
         let edge = self.facets[id].vertices[3 - slot];
@@ -91,9 +94,11 @@ impl Hull {
         *entry = Spokes::Duplicated(group);
     }
 
-    fn mark_spoke(&mut self, (id, slot): Spoke, duplicates: &mut BTreeSet<Id>) {
+    fn mark_spoke(&mut self, (id, slot): Spoke, duplicates: &mut SmallVec<[Id; 16]>) {
         self.facets[id].neighbors[slot] = DUPLICATE_RIDGE;
-        duplicates.insert(id);
+        if !duplicates.contains(&id) {
+            duplicates.push(id);
+        }
     }
 
     fn resolve_spokes(
@@ -116,7 +121,7 @@ impl Hull {
     }
 
     fn opposite(&self, (a, i): Spoke, (b, j): Spoke) -> bool {
-        (i == j) != (self.facets[a].top == self.facets[b].top)
+        (i == j) != (self.facets[a].top() == self.facets[b].top())
     }
 
     fn link_spokes(&mut self, (a, i): Spoke, (b, j): Spoke, force: bool) {
@@ -137,10 +142,12 @@ impl Hull {
             .ok_or(HullError::DuplicateRidge)?;
         self.link_spokes(a, b, false);
         let mut deferred = choice.close.map(|(_, into, _)| into);
-        let mut visited = BTreeSet::new();
+        let mut visited = SmallVec::<[Id; 8]>::new();
         let mut next = Some(start);
         while let Some(anchor) = next.take() {
-            visited.insert(anchor.0);
+            if !visited.contains(&anchor.0) {
+                visited.push(anchor.0);
+            }
             next = self.link_remaining(
                 anchor,
                 group,
@@ -153,10 +160,12 @@ impl Hull {
 
     fn choose_spokes(&mut self, start: Spoke, group: &[Spoke]) -> Result<PairChoice, HullError> {
         let mut choice = PairChoice::default();
-        let mut visited = BTreeSet::new();
+        let mut visited = SmallVec::<[Id; 8]>::new();
         let mut next = Some(start);
         while let Some(anchor) = next.take() {
-            visited.insert(anchor.0);
+            if !visited.contains(&anchor.0) {
+                visited.push(anchor.0);
+            }
             next = self.scan_spokes(anchor, group, &visited, &mut choice)?;
         }
         Ok(choice)
@@ -166,7 +175,7 @@ impl Hull {
         &mut self,
         anchor @ (a, i): Spoke,
         group: &[Spoke],
-        visited: &BTreeSet<Id>,
+        visited: &SmallVec<[Id; 8]>,
         choice: &mut PairChoice,
     ) -> Result<Option<Spoke>, HullError> {
         let mut next = None;
@@ -188,7 +197,7 @@ impl Hull {
 
     fn consider_pair(&mut self, a: Spoke, b: Spoke, choice: &mut PairChoice) -> bool {
         for id in [b.0, a.0] {
-            if !self.facets[id].has_plane {
+            if !self.facets[id].has_plane() {
                 self.set_plane(id);
             }
         }
@@ -199,8 +208,8 @@ impl Hull {
             choice.far = Some((b, a, ab.min(ba)));
             return true;
         }
-        let af = self.facets[a.0].flipped;
-        let bf = self.facets[b.0].flipped;
+        let af = self.facets[a.0].flipped();
+        let bf = self.facets[b.0].flipped();
         let limit = self.duplicate_ridge_limit();
         let preferred = if bf && !af && ba < limit {
             Some((b, a, ba, true))
@@ -215,7 +224,7 @@ impl Hull {
         };
         if let Some((from, into, width, prefer_flipped)) = preferred {
             if choice.close.is_none_or(|(prior, _, distance)| {
-                let flipped = self.facets[prior.0].flipped;
+                let flipped = self.facets[prior.0].flipped();
                 (prefer_flipped && !flipped) || ((!flipped || prefer_flipped) && width < distance)
             }) {
                 choice.close = Some((from, into, width));
@@ -233,7 +242,7 @@ impl Hull {
         &mut self,
         anchor @ (a, i): Spoke,
         group: &[Spoke],
-        visited: &BTreeSet<Id>,
+        visited: &SmallVec<[Id; 8]>,
         mut deferred: Option<&mut Option<Spoke>>,
     ) -> Result<Option<Spoke>, HullError> {
         let mut next = None;

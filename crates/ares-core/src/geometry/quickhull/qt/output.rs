@@ -54,7 +54,7 @@ impl Hull {
         // Null children consume IDs and are removed before vertex packing.
         for id in self
             .suffix(self.first())
-            .filter(|&id| self.facets[id].simplicial)
+            .filter(|&id| self.facets[id].simplicial())
         {
             let facet = &self.facets[id];
             triangles.push(Triangle {
@@ -69,7 +69,7 @@ impl Hull {
         }
         for id in self
             .suffix(self.first())
-            .filter(|&id| !self.facets[id].simplicial)
+            .filter(|&id| !self.facets[id].simplicial())
         {
             let facet = &self.facets[id];
             let apex = facet.vertices[0];

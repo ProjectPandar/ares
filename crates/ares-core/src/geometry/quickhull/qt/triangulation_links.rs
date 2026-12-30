@@ -25,7 +25,7 @@ impl Hull {
         };
         let mut parent = self.first();
         while parent != TAIL {
-            if self.facets[parent].simplicial {
+            if self.facets[parent].simplicial() {
                 self.link_simplicial_neighbors(parent, &mut links);
             } else {
                 self.link_qt_children(parent, &mut links)?;
@@ -45,7 +45,7 @@ impl Hull {
 
     fn link_simplicial_neighbors(&self, parent: Id, links: &mut TriangulationLinks) {
         for (slot, &peer) in self.facets[parent].neighbors.iter().enumerate() {
-            if self.facets[peer].simplicial {
+            if self.facets[peer].simplicial() {
                 links.neighbors[parent][slot] = peer;
             }
         }
@@ -66,7 +66,7 @@ impl Hull {
             let node = links.append(self, parent, ridge)?;
             let mut child = Facet::new(vec![apex, a, b], vec![TAIL; 3], edge.top == parent);
             child.plane = plane;
-            child.has_plane = true;
+            child.set_has_plane(true);
             if node > start {
                 self.facets[node - 1].next = node;
             }
@@ -91,7 +91,7 @@ impl TriangulationLinks {
         let node = self.neighbors.len();
         let other = hull.ridges[ridge].other(parent);
         let facet = &hull.facets[other];
-        let peer = if facet.simplicial {
+        let peer = if facet.simplicial() {
             let slot = facet
                 .neighbors
                 .iter()
