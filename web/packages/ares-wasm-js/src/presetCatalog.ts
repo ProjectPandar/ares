@@ -23,6 +23,8 @@ import type {
   CreatePrinterPresetsRequest,
   PrinterCreateChoices,
   PrinterCreateInput,
+  PrinterPage2Choices,
+  PrinterPage2Presets,
   PrinterCreateOptions,
   PrinterCreatePlan,
   CustomFilament,
@@ -39,6 +41,9 @@ export type {
   PrinterCreateChoice,
   PrinterCreateChoices,
   PrinterCreateInput,
+  PrinterPage2Choices,
+  PrinterPage2Model,
+  PrinterPage2Presets,
   PrinterCreateOptions,
   PrinterCreatePlan,
   CustomFilament,
@@ -573,6 +578,46 @@ export class PresetCatalog extends PresetCatalogBase {
       kind: "catalogPrinterCreateChoices",
       catalogId: this.catalogId,
     })) as PrinterCreateChoices;
+  }
+
+  async printerPage2Choices(
+    vendor: string | null,
+    selectedPrinter: string | null,
+    nozzle: number,
+  ): Promise<PrinterPage2Choices> {
+    return (await this.call({
+      kind: "catalogPrinterPage2Choices",
+      catalogId: this.catalogId,
+      vendor,
+      selectedPrinter,
+      nozzle,
+    })) as PrinterPage2Choices;
+  }
+
+  async printerPage2Presets(basePrinter: string | null, template: boolean): Promise<PrinterPage2Presets> {
+    return (await this.call({
+      kind: "catalogPrinterPage2Presets",
+      catalogId: this.catalogId,
+      basePrinter,
+      template,
+    })) as PrinterPage2Presets;
+  }
+
+  async printerCreateNameExists(printerName: string): Promise<boolean> {
+    return (await this.call({
+      kind: "catalogPrinterCreateNameExists",
+      catalogId: this.catalogId,
+      printerName,
+    })) as boolean;
+  }
+
+  async printerCreateMessage(kind: string, failures: string[] = []): Promise<string> {
+    return (await this.call({
+      kind: "catalogPrinterCreateMessage",
+      catalogId: this.catalogId,
+      messageKind: kind,
+      failures: JSON.stringify(failures),
+    })) as string;
   }
 
   async printerCreatePlan(input: PrinterCreateInput): Promise<PrinterCreatePlan> {

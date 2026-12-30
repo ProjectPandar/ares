@@ -327,6 +327,10 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "catalogPrinterCreateChoices":
     case "catalogPrinterCreatePlan":
     case "catalogCreatePrinterPresets":
+    case "catalogPrinterPage2Choices":
+    case "catalogPrinterPage2Presets":
+    case "catalogPrinterCreateNameExists":
+    case "catalogPrinterCreateMessage":
     case "catalogProcessConfig":
     case "catalogProcessNameTaken":
     case "catalogProcessDirtyOptions":

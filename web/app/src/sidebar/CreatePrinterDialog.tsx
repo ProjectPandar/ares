@@ -5,6 +5,7 @@ import type {
   PrinterCreateInput,
   PrinterCreateOptions,
   PrinterCreatePlan,
+  PrinterPage2Choices,
 } from "@ares-slicer/wasm";
 import { DialogHeader } from "../shell/DialogHeader";
 import { commitCreatedPresets } from "../state/presetBatch";
@@ -55,6 +56,9 @@ export function CreatePrinterDialog({ initialNozzle, onClose }: { initialNozzle:
   const [maxHeight, setMaxHeight] = useState("200");
   const [plan, setPlan] = useState<PrinterCreatePlan>();
   const [basePrinter, setBasePrinter] = useState("");
+  const [page2Vendor, setPage2Vendor] = useState("");
+  const [page2Model, setPage2Model] = useState("");
+  const [page2Choices, setPage2Choices] = useState<PrinterPage2Choices>();
   const [template, setTemplate] = useState(false);
   const [compatible, setCompatible] = useState<CompatiblePresets>();
   const [filaments, setFilaments] = useState<string[]>([]);
@@ -104,12 +108,12 @@ export function CreatePrinterDialog({ initialNozzle, onClose }: { initialNozzle:
       const result = await catalog.printerCreatePlan(input());
       setPlan(result);
       const base = choices?.printers.find((entry) => entry.name === sourcePrinter) ?? choices?.printers[0];
+      setPage("second");
       if (base) {
         setBasePrinter((current) => current || base.name);
         const current = choices?.printers.find((entry) => entry.name === (sourcePrinter || base.name));
         setTemplate(current?.default_template ?? base.default_template);
       }
-      setPage("second");
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
@@ -118,20 +122,40 @@ export function CreatePrinterDialog({ initialNozzle, onClose }: { initialNozzle:
   }
 
   useEffect(() => {
-    if (page !== "second" || !basePrinter) return;
+    if (page !== "second") return;
     let stale = false;
     void presetCatalog()
-      .then(async (catalog) => ({
-        current: await catalog.filterCompatible(basePrinter),
-        templates: choices,
-      }))
-      .then(({ current }) => {
-        if (!stale) setCompatible(current);
+      .then((catalog) => catalog.printerPage2Choices(page2Vendor || null, basePrinter || null, Number(nozzle)))
+      .then((result) => {
+        if (stale) return;
+        setPage2Choices(result);
+        if (!page2Vendor && result.vendors.length > 0) setPage2Vendor(result.vendors[0]);
       });
     return () => {
       stale = true;
     };
-  }, [page, basePrinter, choices]);
+  }, [page, basePrinter, page2Vendor, nozzle]);
+
+  useEffect(() => {
+    if (page !== "second" || !basePrinter) return;
+    let stale = false;
+    void presetCatalog()
+      .then((catalog) => catalog.printerPage2Presets(basePrinter, template))
+      .then((result) => {
+        if (stale) return;
+        setCompatible({
+          processes: result.processes,
+          filaments: result.filaments,
+          diagnostics: [],
+          missing_parents: [],
+        });
+        setFilaments([]);
+        setProcesses([]);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [page, basePrinter, template]);
 
   const baseInfo = choices?.printers.find((entry) => entry.name === basePrinter);
   const templateDisabled = Boolean(baseInfo && !baseInfo.template_allowed);
@@ -144,6 +168,31 @@ export function CreatePrinterDialog({ initialNozzle, onClose }: { initialNozzle:
     setBusy(true);
     try {
       const catalog = await presetCatalog();
+      if (!force) {
+        if (filaments.length === 0) {
+          setError(await catalog.printerCreateMessage("missing_filament"));
+          return;
+        }
+        if (processes.length === 0) {
+          setError(await catalog.printerCreateMessage("missing_process"));
+          return;
+        }
+        if (!force && (await catalog.printerCreateNameExists(plan.printer_name))) {
+          const proceed = await new Promise<boolean>((resolve) =>
+            setQuestion({
+              message: "",
+              resolve: (yes) => {
+                setQuestion(undefined);
+                resolve(yes);
+              },
+            }),
+          );
+          const message = await catalog.printerCreateMessage("name_exists");
+          setQuestion(undefined);
+          if (!proceed) return;
+          void message;
+        }
+      }
       const result = await catalog.createPrinterPresets({
         input: { ...input(), source_printer: basePrinter || sourcePrinter },
         filament_sources: filaments,
@@ -306,43 +355,90 @@ export function CreatePrinterDialog({ initialNozzle, onClose }: { initialNozzle:
           </>
         ) : (
           <>
-            <label className="field">
+            <div className="field">
               <span>Printer Preset</span>
-              <select
-                aria-label="Printer Preset"
-                value={basePrinter}
-                onChange={(event) => {
-                  setBasePrinter(event.target.value);
-                  const selected = choices?.printers.find((entry) => entry.name === event.target.value);
-                  setTemplate(Boolean(selected?.default_template));
-                }}
-              >
-                {(choices?.printers ?? []).map((entry) => (
-                  <option key={entry.name} value={entry.name}>
-                    {entry.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="field" role="radiogroup" aria-label="Base preset mode">
+              <label className="field">
+                <span>Select Vendor</span>
+                <select
+                  aria-label="Printer Preset Vendor"
+                  value={page2Vendor}
+                  onChange={(event) => setPage2Vendor(event.target.value)}
+                >
+                  <option value="">Select Vendor</option>
+                  {(page2Choices?.vendors ?? []).map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>Select Model</span>
+                <select
+                  aria-label="Printer Preset Model"
+                  value={page2Model}
+                  onChange={(event) => {
+                    setPage2Model(event.target.value);
+                    const chosen = page2Choices?.models.find((entry) => entry.label === event.target.value);
+                    setFilaments([]);
+                    setProcesses([]);
+                    if (chosen) {
+                      setBasePrinter(chosen.preset);
+                      const selected = choices?.printers.find((entry) => entry.name === chosen.preset);
+                      setTemplate(Boolean(selected?.default_template));
+                    }
+                  }}
+                >
+                  <option value="">Select Model</option>
+                  {(page2Choices?.models ?? []).map((entry) => (
+                    <option key={entry.label} value={entry.label}>
+                      {entry.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="field" role="radiogroup" aria-label="Presets">
+              <span>Presets</span>
               <label className="check">
                 <input
                   type="radio"
                   checked={template}
                   disabled={templateDisabled}
-                  onChange={() => template && setTemplate(true)}
-                  onClick={() => !templateDisabled && setTemplate(true)}
+                  onClick={() => {
+                    if (!templateDisabled) {
+                      setTemplate(true);
+                      setFilaments([]);
+                      setProcesses([]);
+                    }
+                  }}
+                  readOnly
                 />
                 <span>Create from Template</span>
               </label>
               <label className="check">
-                <input type="radio" checked={!template} onChange={() => setTemplate(false)} />
+                <input
+                  type="radio"
+                  checked={!template}
+                  onClick={() => {
+                    setTemplate(false);
+                    setFilaments([]);
+                    setProcesses([]);
+                  }}
+                  readOnly
+                />
                 <span>Create Based on Current Printer</span>
               </label>
             </div>
             {plan && <p>Printer name: {plan.printer_name}</p>}
             <fieldset className="field">
-              <legend>Filament Presets</legend>
+              <legend>Filament Preset Template</legend>
+              <button type="button" className="button" onClick={() => setFilaments(availableFilaments)}>
+                Select All
+              </button>
+              <button type="button" className="button" onClick={() => setFilaments([])}>
+                Deselect All
+              </button>
               {availableFilaments.map((name) => (
                 <label key={name} className="check">
                   <input
@@ -355,7 +451,13 @@ export function CreatePrinterDialog({ initialNozzle, onClose }: { initialNozzle:
               ))}
             </fieldset>
             <fieldset className="field">
-              <legend>Process Presets</legend>
+              <legend>Process Preset Template</legend>
+              <button type="button" className="button" onClick={() => setProcesses(availableProcesses)}>
+                Select All
+              </button>
+              <button type="button" className="button" onClick={() => setProcesses([])}>
+                Deselect All
+              </button>
               {availableProcesses.map((name) => (
                 <label key={name} className="check">
                   <input

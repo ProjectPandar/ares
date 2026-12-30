@@ -182,3 +182,16 @@ export interface ClonePresetsResult {
   presets: GeneratedPreset[];
   failures: string[];
 }
+
+export interface PrinterPage2Model {
+  label: string;
+  preset: string;
+}
+export interface PrinterPage2Choices {
+  vendors: string[];
+  models: PrinterPage2Model[];
+}
+export interface PrinterPage2Presets {
+  filaments: string[];
+  processes: string[];
+}

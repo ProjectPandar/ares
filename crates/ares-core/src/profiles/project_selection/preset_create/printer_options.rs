@@ -204,46 +204,47 @@ pub fn printer_page2_choices(
             }
         }
     }
-    let mut models = Vec::new();
-    if let Some(index) = nearest {
-        let mut left = Some(index);
-        let mut right = index + 1;
-        while left.is_some() || right < pairs.len() {
-            let pick = match (left, right < pairs.len()) {
-                (Some(l), true) => {
-                    let ld = (nozzle - pairs[l].0).abs();
-                    let rd = (nozzle - pairs[right].0).abs();
-                    if ld < rd {
-                        left = l.checked_sub(1);
-                        l
-                    } else {
-                        let r = right;
-                        right += 1;
-                        r
-                    }
-                }
-                (Some(l), false) => {
-                    left = l.checked_sub(1);
-                    l
-                }
-                (None, true) => {
-                    let r = right;
-                    right += 1;
-                    r
-                }
-                _ => break,
-            };
-            let (_, label, preset) = &pairs[pick];
-            models.push(PrinterPage2Model {
-                label: label.clone(),
-                preset: preset.clone(),
-            });
-        }
-    }
+    let models = match nearest {
+        Some(index) => ordered_page2_models(&pairs, nozzle, index),
+        None => Vec::new(),
+    };
     Ok(PrinterPage2Choices {
         vendors: vendors.into_iter().collect(),
         models,
     })
+}
+
+fn ordered_page2_models(
+    pairs: &[(f64, String, String)],
+    nozzle: f64,
+    index: usize,
+) -> Vec<PrinterPage2Model> {
+    let mut models = Vec::new();
+    let mut left = Some(index);
+    let mut right = index + 1;
+    while left.is_some() || right < pairs.len() {
+        let pick = match (left, right < pairs.len()) {
+            (Some(l), true) if (nozzle - pairs[l].0).abs() < (nozzle - pairs[right].0).abs() => {
+                left = l.checked_sub(1);
+                l
+            }
+            (_, true) => {
+                right += 1;
+                right - 1
+            }
+            (Some(l), false) => {
+                left = l.checked_sub(1);
+                l
+            }
+            (None, false) => break,
+        };
+        let (_, label, preset) = &pairs[pick];
+        models.push(PrinterPage2Model {
+            label: label.clone(),
+            preset: preset.clone(),
+        });
+    }
+    models
 }
 
 #[derive(Clone, Debug, Serialize)]

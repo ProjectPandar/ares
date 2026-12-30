@@ -56,21 +56,23 @@ test("Create Printer adds filament, process and printer presets that slice with 
   if (process.env.ARES_PRINTER_SCREENSHOT_DIR)
     await page.screenshot({ path: `${process.env.ARES_PRINTER_SCREENSHOT_DIR}/page1.png` });
   await dialog.getByRole("button", { name: "Next", exact: true }).click();
-  const base = dialog.getByLabel("Printer Preset");
-  await expect(base.locator("option")).not.toHaveCount(0, { timeout: 30_000 });
-  const optionNames = await base
-    .locator("option")
-    .evaluateAll((options) => options.map((o) => o.getAttribute("value") ?? ""));
-  const preferred = optionNames.find((name) => name === "Anycubic Kobra 2 Max 0.4 nozzle") ?? optionNames[0];
-  await base.selectOption(preferred);
+  const vendor = dialog.getByLabel("Printer Preset Vendor");
+  await expect(vendor.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
+  await vendor.selectOption({ index: 1 });
+  const model = dialog.getByLabel("Printer Preset Model");
+  await expect(model.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
+  await model.selectOption({ index: 1 });
   await dialog.getByText("Create Based on Current Printer", { exact: true }).click();
-  await expect(dialog.getByRole("group", { name: "Filament Presets" }).getByRole("checkbox")).not.toHaveCount(0, {
-    timeout: 30_000,
-  });
-  const filament = dialog.getByRole("group", { name: "Filament Presets" }).getByRole("checkbox").first();
+  await expect(dialog.getByRole("group", { name: "Filament Preset Template" }).getByRole("checkbox")).not.toHaveCount(
+    0,
+    {
+      timeout: 30_000,
+    },
+  );
+  const filament = dialog.getByRole("group", { name: "Filament Preset Template" }).getByRole("checkbox").first();
   const filamentLabel = await filament.evaluate((el) => el.closest("label")?.textContent?.trim() ?? "");
   await filament.check();
-  const processBox = dialog.getByRole("group", { name: "Process Presets" }).getByRole("checkbox").first();
+  const processBox = dialog.getByRole("group", { name: "Process Preset Template" }).getByRole("checkbox").first();
   const processLabel = await processBox.evaluate((el) => el.closest("label")?.textContent?.trim() ?? "");
   await processBox.check();
   if (process.env.ARES_PRINTER_SCREENSHOT_DIR)

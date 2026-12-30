@@ -44,6 +44,10 @@ export type CatalogRequest = Extract<
       | "catalogPrinterCreateChoices"
       | "catalogPrinterCreatePlan"
       | "catalogCreatePrinterPresets"
+      | "catalogPrinterPage2Choices"
+      | "catalogPrinterPage2Presets"
+      | "catalogPrinterCreateNameExists"
+      | "catalogPrinterCreateMessage"
       | "catalogProcessConfig"
       | "catalogProcessNameTaken"
       | "catalogProcessDirtyOptions"
@@ -165,6 +169,14 @@ export function handleCatalog(
       return [JSON.parse(catalog.printerCreatePlan(request.request)), []];
     case "catalogCreatePrinterPresets":
       return [JSON.parse(catalog.createPrinterPresets(request.request)), []];
+    case "catalogPrinterPage2Choices":
+      return [JSON.parse(catalog.printerPage2Choices(request.vendor, request.selectedPrinter, request.nozzle)), []];
+    case "catalogPrinterPage2Presets":
+      return [JSON.parse(catalog.printerPage2Presets(request.basePrinter, request.template)), []];
+    case "catalogPrinterCreateNameExists":
+      return [catalog.printerCreateNameExists(request.printerName), []];
+    case "catalogPrinterCreateMessage":
+      return [catalog.printerCreateMessage(request.messageKind, request.failures), []];
     case "catalogPresetInfo":
       return [JSON.parse(catalog.presetInfo(request.presetKind, request.name)), []];
     case "catalogPresetCanDelete":
