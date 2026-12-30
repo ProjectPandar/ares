@@ -319,13 +319,19 @@ pub(super) fn apply_process_printer(
 pub fn apply_published_overlay(
     input: &PublishedOverlayInput,
 ) -> Result<PublishedOverlayOutput, SliceError> {
-    let _ = input.catalog;
     let mut process = raw_map(input.process);
     let mut printer = raw_map(input.printer);
     let receiver_printer = printer.clone();
     let mut project = raw_map(input.project);
+    let published_config = raw_map(&input.published.config);
+    for key in ["wipe_tower_x", "wipe_tower_y", "wipe_tower_rotation_angle"] {
+        if let Some(value) = published_config.get(key) {
+            project.insert(key.to_owned(), value.clone());
+        }
+    }
     let receiver_project = project.clone();
     let mut skipped = Vec::new();
+    let mut process_skipped = Vec::new();
     let mut material_replacements = Vec::new();
     let mut mixed_slot_relocations = std::collections::BTreeMap::new();
     apply_process_printer(
@@ -336,7 +342,7 @@ pub fn apply_published_overlay(
             project: &receiver_project,
         },
         input.published,
-        &mut skipped,
+        &mut process_skipped,
     );
     let mut slots = strings(&project, "filament_settings_id");
     let mut filaments = input.filaments.iter().map(raw_map).collect::<Vec<_>>();
@@ -345,6 +351,7 @@ pub fn apply_published_overlay(
     }
     filaments.truncate(slots.len());
     super::overlay_materials::apply_materials(super::overlay_materials::MaterialInput {
+        catalog: input.catalog,
         selection: input.selection,
         receiver_printer: &receiver_printer,
         published: input.published,
@@ -354,7 +361,8 @@ pub fn apply_published_overlay(
         skipped: &mut skipped,
         replacements: &mut material_replacements,
         relocations: &mut mixed_slot_relocations,
-    });
+    })?;
+    skipped.extend(process_skipped);
     let output_filaments = filaments
         .into_iter()
         .map(overrides_from_raw)

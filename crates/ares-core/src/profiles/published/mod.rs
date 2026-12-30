@@ -1,6 +1,7 @@
 //! `PublishSettings.cpp:22-628`: published-3MF key sets, variant columns,
 //! payload filtering/masking and extruder-layout mapping.
 
+mod catalog;
 mod filter;
 mod keys;
 mod layout;
@@ -8,6 +9,7 @@ mod overlay;
 mod overlay_growth;
 mod overlay_materials;
 mod overlay_place;
+mod overlay_relocate;
 mod overlay_slot;
 mod variant;
 
@@ -82,14 +84,6 @@ pub(crate) fn set_strings(map: &mut ConfigMap, key: &str, values: Vec<String>) {
     map.insert(
         key.to_owned(),
         RawConfigValue::List(values.into_iter().map(RawConfigValue::Text).collect()),
-    );
-}
-
-pub(crate) fn set_integers(map: &mut ConfigMap, key: &str, values: Vec<i64>) {
-    set_strings(
-        map,
-        key,
-        values.into_iter().map(|value| value.to_string()).collect(),
     );
 }
 

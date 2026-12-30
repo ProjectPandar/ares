@@ -99,6 +99,7 @@ pub use options::{
     ProjectRuntimeOptions, ProjectSettings, RammingParameters, RawOverhangFanThreshold,
     RegionOptionOverrides, RegionOptions, RetractLiftEnforce, RetractLiftEnforces, SliceOptions,
     SpaceTuple, ThumbnailDefinitions, VariantStride, WipeTowerType, ZHopType, ZHopTypes,
+    is_printer_option_key,
 };
 pub use options::{
     BeltRotationAxis, FanDirection, FilamentPresetSourceOptions, ImexVizTheme,

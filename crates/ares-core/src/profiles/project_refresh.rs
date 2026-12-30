@@ -13,6 +13,9 @@ pub(in crate::profiles) use filament_dev::dev_key;
 pub(crate) use filament_dev::{
     FilamentDevValueSplitter, dev_key as is_filament_dev_key, set_filament_dev_options,
 };
+pub(crate) fn is_printer_option_key(key: &str) -> bool {
+    keys::machine_keys().contains(&key)
+}
 pub(crate) use keys::{
     default_value as filament_preset_default_value,
     definition_default as filament_definition_default_value, full_config_value,

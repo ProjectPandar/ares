@@ -6,6 +6,10 @@ mod process_last;
 use crate::project::raw_settings::RawConfigValue;
 use crate::{OptionValueKind, ProfileKind, SliceError, option_definition};
 
+pub(crate) fn machine_keys() -> &'static [&'static str] {
+    machine::KEYS
+}
+
 pub(crate) fn names(kind: ProfileKind) -> impl Iterator<Item = &'static str> {
     let (first, last) = match kind {
         ProfileKind::Process => (process_first::KEYS, process_last::KEYS),

@@ -16,11 +16,12 @@ impl ConfigOverrides {
             .collect()
     }
 
-    /// Builds a validated override set from a raw config map.
+    /// Builds a validated override set from a raw config map. Raw lists already
+    /// hold per-element tokens, so they bypass the single-token wire decode of
+    /// [`Self::from_json`] (which would split a one-element string token).
     pub(crate) fn from_raw_map(
         map: std::collections::BTreeMap<String, RawConfigValue>,
     ) -> Result<Self, SliceError> {
-        use super::OverrideEntry;
         fn raw_token(value: &RawConfigValue) -> Option<String> {
             match value {
                 RawConfigValue::Text(text) => Some(text.clone()),
@@ -30,24 +31,65 @@ impl ConfigOverrides {
                 RawConfigValue::List(_) | RawConfigValue::Object(_) => None,
             }
         }
-        fn raw_entry(value: &RawConfigValue) -> Option<OverrideEntry> {
-            match value {
-                RawConfigValue::List(items) => items
-                    .iter()
-                    .map(raw_token)
-                    .collect::<Option<Vec<_>>>()
-                    .map(OverrideEntry::List),
-                other => raw_token(other).map(OverrideEntry::Text),
-            }
-        }
-        let mut entries = std::collections::BTreeMap::new();
-        for (key, value) in map {
-            let Some(entry) = raw_entry(&value) else {
-                return Err(super::invalid(&key, "list contains a non-single value"));
+        fn raw_list_value(
+            key: &str,
+            items: &[RawConfigValue],
+        ) -> Result<super::OverrideValue, SliceError> {
+            let tokens = items
+                .iter()
+                .map(raw_token)
+                .collect::<Option<Vec<_>>>()
+                .ok_or_else(|| super::invalid(key, "list contains a non-single value"))?;
+            let Some(definition) = option_definition(key) else {
+                let reason = if crate::options::typed_legacy::transform_obsolete(key).is_some() {
+                    "obsolete Orca option key"
+                } else {
+                    "unknown Orca option key"
+                };
+                return Err(super::invalid(key, reason));
             };
-            entries.insert(key, entry);
+            if is_scalar(definition.kind) {
+                return super::validate_entry(key, tokens, false);
+            }
+            let decoded = super::WireValue::Sequence(tokens);
+            let cli_numbers = super::validate_numeric_range(key, definition.kind, &decoded)?;
+            crate::options::model_config_deserialize::validate_decoded_model_config_value(
+                key, &decoded,
+            )?;
+            let tokens = match decoded {
+                super::WireValue::Scalar(value) => vec![value],
+                super::WireValue::Sequence(values) => values,
+            };
+            Ok(super::OverrideValue {
+                tokens,
+                cli_numbers,
+                cli_error: None,
+            })
         }
-        Self::from_entries(entries, false)
+        let mut values = std::collections::BTreeMap::new();
+        for (key, value) in map {
+            let override_value = match &value {
+                RawConfigValue::List(items) => raw_list_value(&key, items)?,
+                other => {
+                    let Some(token) = raw_token(other) else {
+                        return Err(super::invalid(&key, "list contains a non-single value"));
+                    };
+                    super::validate_entry(&key, vec![token], false)?
+                }
+            };
+            values.insert(key, override_value);
+        }
+        Ok(Self {
+            values,
+            ..Self::empty()
+        })
+    }
+
+    /// Applies another validated override set on top of this one.
+    pub fn with_overrides(&self, overrides: &Self) -> Result<Self, SliceError> {
+        let mut map = self.raw_map();
+        map.extend(overrides.raw_map());
+        Self::from_raw_map(map)
     }
 
     /// Settings-shaped JSON object (`Metadata/project_settings.config`).

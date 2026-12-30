@@ -1,23 +1,23 @@
-//! `PresetBundle.cpp:6940-8037`: published material entries, type gate,
+//! `PresetBundle.cpp:6940-8082`: published material entries, type gate,
 //! full detach, colour, slot growth/capacity and mixed definitions.
 
+mod entry;
 mod full;
-mod partial;
-mod state;
+pub(super) mod state;
 
 use std::collections::BTreeMap;
 
 use crate::PublishedConfig;
-use crate::profiles::PresetSelection;
-use crate::profiles::project_selection::PresetRecord;
+use crate::SliceError;
+use crate::profiles::{PresetCatalogHandle, PresetSelection};
 
-use super::ConfigMap;
-use super::overlay_growth::is_mixed_slot;
-use super::overlay_place::place_materials;
-use super::overlay_slot::finalize_placeholder;
+use super::catalog::candidates;
+use super::{ConfigMap, strings};
+use entry::apply_entries;
 use state::MaterialState;
 
 pub(super) struct MaterialInput<'a> {
+    pub catalog: &'a PresetCatalogHandle,
     pub selection: &'a PresetSelection,
     pub receiver_printer: &'a ConfigMap,
     pub published: &'a PublishedConfig,
@@ -29,8 +29,9 @@ pub(super) struct MaterialInput<'a> {
     pub relocations: &'a mut BTreeMap<usize, usize>,
 }
 
-pub(super) fn apply_materials(input: MaterialInput<'_>) {
+pub(super) fn apply_materials(input: MaterialInput<'_>) -> Result<(), SliceError> {
     let MaterialInput {
+        catalog,
         selection,
         receiver_printer,
         published,
@@ -41,53 +42,31 @@ pub(super) fn apply_materials(input: MaterialInput<'_>) {
         replacements,
         relocations,
     } = input;
-    let Some(placement) = place_materials(super::overlay_place::PlacementInput {
+    let project_map = project.clone();
+    let slot_names = strings(&project_map, "filament_settings_id");
+    *slots = slot_names.clone();
+    let input_filaments = filaments.clone();
+    let resolved_candidates = candidates(catalog, selection);
+    let mut state = MaterialState::new(
         selection,
         receiver_printer,
         published,
-        slots: &mut *slots,
-        filaments: &mut *filaments,
-        project: &mut *project,
-        skipped: &mut *skipped,
-        replacements: &mut *replacements,
-        relocations: &mut *relocations,
-    }) else {
-        return;
-    };
-    let super::overlay_place::Placement {
-        payload,
-        entries,
-        records,
-        physical_capacity,
-        mixed_final,
-        placeholders,
-        virtual_gaps,
-    } = placement;
-    let mut extra_records: Vec<PresetRecord> = Vec::new();
-    let mut full_dedup: BTreeMap<String, (String, ConfigMap)> = BTreeMap::new();
-    let mut mixed_final = mixed_final;
-    let mut state = MaterialState {
-        payload: &payload,
-        slots,
-        filaments,
-        project,
-        records: &records,
-        extra_records: &mut extra_records,
-        full_dedup: &mut full_dedup,
-        skipped,
-        replacements,
-        mixed_final: &mut mixed_final,
-        placeholders: placeholders.clone(),
-    };
-    for entry in &entries {
-        partial::apply_entry(entry, &mut state);
-    }
-    for gap in virtual_gaps {
-        if !is_mixed_slot(state.project, gap) {
-            finalize_placeholder(state.project, gap, state.mixed_final);
-            state.replacements.push(format!(
-                "slot {gap}: unassigned mixed filament (the printer's filament limit is {physical_capacity})"
-            ));
-        }
-    }
+        slot_names,
+        &input_filaments,
+        project_map,
+        resolved_candidates,
+        std::mem::take(skipped),
+        std::mem::take(replacements),
+        std::mem::take(relocations),
+    );
+    super::overlay_place::place_materials(&mut state, receiver_printer)?;
+    apply_entries(&mut state);
+    let (out_slots, out_filaments) = state.finish();
+    *slots = out_slots;
+    *filaments = out_filaments;
+    *project = state.project;
+    *skipped = state.skipped;
+    *replacements = state.replacements;
+    *relocations = state.relocations;
+    Ok(())
 }

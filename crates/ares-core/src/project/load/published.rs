@@ -27,6 +27,8 @@ pub struct PublishedMaterialEntry {
     pub publish_type_value: String,
     pub publish_color: bool,
     pub color: String,
+    #[serde(skip)]
+    pub mixed_placeholder: bool,
 }
 
 /// `PublishedExtruderLayout` (`PublishSettings.hpp:101-107`).
@@ -197,6 +199,7 @@ fn parse_published_config(text: &str) -> (ConfigOverrides, Vec<ConfigSubstitutio
         }
     }
     super::settings::normalize_embedded(&mut raw, &mut substitutions);
+    raw.normalize_filament_values_to_variants();
     let config = ConfigOverrides::from_raw_map(raw.into_entries()).unwrap_or_default();
     (config, substitutions)
 }

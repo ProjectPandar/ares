@@ -210,3 +210,14 @@ impl Catalog {
         Ok(())
     }
 }
+
+impl Catalog {
+    pub(in crate::profiles) fn all_positions(&self, kind: ProfileKind) -> Vec<usize> {
+        self.records
+            .iter()
+            .enumerate()
+            .filter(|(_, record)| record.kind == kind)
+            .map(|(position, _)| position)
+            .collect()
+    }
+}

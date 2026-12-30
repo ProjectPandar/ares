@@ -72,3 +72,139 @@ impl super::PresetCatalogHandle {
             .map(PresetValues)
     }
 }
+
+impl super::PresetCatalogHandle {
+    /// Normalized resolved configuration of the named presets, including
+    /// hidden records, as one JSON object per name.
+    pub fn preset_config_json(
+        &self,
+        kind: ProfileKind,
+        names: &[String],
+    ) -> Result<serde_json::Value, SliceError> {
+        let catalog = self.catalog();
+        let mut out = Vec::new();
+        for name in names {
+            let position = catalog
+                .all_positions(kind)
+                .into_iter()
+                .find(|position| {
+                    catalog.document(*position).name == *name
+                        && catalog.missing_parent(*position).is_none()
+                })
+                .ok_or_else(|| invalid(format!("preset '{name}' was not found")))?;
+            let mut raw = crate::profiles::project_refresh::preset::resolved_preset_config(
+                catalog, kind, position,
+            )?;
+            raw.normalize_option_scalars()
+                .map_err(SliceError::InvalidInput)?;
+            normalize_preset_config(kind, &mut raw);
+            out.push(
+                serde_json::to_value(raw.as_map()).map_err(|error| invalid(error.to_string()))?,
+            );
+        }
+        Ok(serde_json::Value::Array(out))
+    }
+
+    /// Normalized resolved configuration of the named presets as validated
+    /// overrides, preserving raw list tokens instead of re-decoding them.
+    pub fn preset_config_overrides(
+        &self,
+        kind: ProfileKind,
+        names: &[String],
+    ) -> Result<Vec<crate::ConfigOverrides>, SliceError> {
+        let catalog = self.catalog();
+        let mut out = Vec::new();
+        for name in names {
+            let position = catalog
+                .all_positions(kind)
+                .into_iter()
+                .find(|position| {
+                    catalog.document(*position).name == *name
+                        && catalog.missing_parent(*position).is_none()
+                })
+                .ok_or_else(|| invalid(format!("preset '{name}' was not found")))?;
+            let mut raw = crate::profiles::project_refresh::preset::resolved_preset_config(
+                catalog, kind, position,
+            )?;
+            normalize_preset_config(kind, &mut raw);
+            out.push(crate::ConfigOverrides::from_raw_map(raw.into_entries())?);
+        }
+        Ok(out)
+    }
+}
+
+/// `Preset::normalize` (`Preset.cpp:533-577`): filament presets size their
+/// per-filament vectors to the filament count and carry the identity key.
+pub(in crate::profiles) fn normalize_preset_config(
+    kind: ProfileKind,
+    raw: &mut crate::project::raw_settings::ProjectSettingsRaw,
+) {
+    use crate::OptionValueKind;
+    use crate::project::raw_settings::RawConfigValue;
+    let identity = match kind {
+        ProfileKind::Process => "print_settings_id",
+        ProfileKind::Machine => "printer_settings_id",
+        ProfileKind::Filament => "filament_settings_id",
+    };
+    let mut filament_count = 1usize;
+    if kind == ProfileKind::Filament {
+        filament_count = match raw.get("filament_diameter") {
+            Some(RawConfigValue::List(items)) => items.len().max(1),
+            _ => 1,
+        };
+        let variant_keys = crate::filament_options_with_variant();
+        let keys = raw
+            .entries()
+            .map(|(key, _)| key.clone())
+            .collect::<Vec<_>>();
+        for key in keys {
+            if matches!(key.as_str(), "compatible_prints" | "compatible_printers")
+                || variant_keys.contains(&key.as_str())
+                || crate::profiles::project_refresh::filament_dev::dev_key(&key)
+            {
+                continue;
+            }
+            let Some(definition) = crate::option_definition(&key) else {
+                continue;
+            };
+            if matches!(
+                definition.kind,
+                OptionValueKind::Float
+                    | OptionValueKind::FloatOrPercent
+                    | OptionValueKind::Percent
+                    | OptionValueKind::Int
+                    | OptionValueKind::Bool
+                    | OptionValueKind::Enum
+                    | OptionValueKind::String
+                    | OptionValueKind::Point
+            ) {
+                continue;
+            }
+            let Some(RawConfigValue::List(items)) = raw.get_mut(&key) else {
+                continue;
+            };
+            if items.len() > filament_count {
+                items.truncate(filament_count);
+            } else if items.len() < filament_count {
+                let fill = crate::profiles::project_refresh::keys::default_value(&key)
+                    .ok()
+                    .flatten()
+                    .and_then(|value| match value {
+                        RawConfigValue::List(items) => items.first().cloned(),
+                        other => Some(other),
+                    })
+                    .or_else(|| items.first().cloned())
+                    .unwrap_or_else(|| RawConfigValue::Text(String::new()));
+                while items.len() < filament_count {
+                    items.push(fill.clone());
+                }
+            }
+        }
+    }
+    let identity_value = if kind == ProfileKind::Filament {
+        RawConfigValue::List(vec![RawConfigValue::Text(String::new()); filament_count])
+    } else {
+        RawConfigValue::List(vec![RawConfigValue::Text(String::new())])
+    };
+    raw.insert(identity.to_owned(), identity_value);
+}
