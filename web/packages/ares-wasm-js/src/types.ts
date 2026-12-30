@@ -254,6 +254,7 @@ export interface PlaterLayout {
   wipeTower: [number[], number[]];
   /** The current plate's `print_volume` and per-volume partly-inside flags. */
   printVolume: ScenePrintVolume;
+  supportNormalZ: number;
 }
 
 /** `print_volume` (`GLCanvas3D.cpp:9719-9745`): type 0 rectangle, 1 circle, 2 custom/off. */
@@ -409,6 +410,7 @@ export interface Scene {
   plateRuleValues?: Record<string, string>;
   /** The current plate's `print_volume` (`GLCanvas3D.cpp:9719-9745`). */
   printVolume?: ScenePrintVolume;
+  supportNormalZ?: number;
   settings: ProjectSettings | null;
   /** Embedded 3MF settings replaced during load, omitted when none were replaced. */
   substitutedSettings?: string[];

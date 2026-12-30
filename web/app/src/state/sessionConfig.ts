@@ -2,8 +2,9 @@ import type { PlaterSession, ProjectSettings, Scene } from "@ares-slicer/wasm";
 import { loadArrangeSettings } from "./arrange";
 import { applyLayoutKeepingSlices } from "./plates";
 import { presetCatalog } from "./presetCatalog";
-import { profileSliceRequest } from "./presetSlice";
+import { overrideTokens, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
+import type { ConfigOverrides } from "@ares-slicer/wasm";
 import { type PresetSelection, useApp } from "./store";
 
 const appliedPrinters = new WeakMap<PlaterSession, string>();
@@ -35,9 +36,10 @@ export function applySessionConfig(
   plater: PlaterSession,
   scene: Scene,
   selection: PresetSelection | null,
+  overrides: ConfigOverrides,
   isCurrent: () => boolean,
 ): Promise<void> {
-  const applied = applyConfig(plater, scene, selection, isCurrent);
+  const applied = applyConfig(plater, scene, selection, overrides, isCurrent);
   applying = applied.catch(() => undefined);
   return applied;
 }
@@ -46,15 +48,20 @@ async function applyConfig(
   plater: PlaterSession,
   scene: Scene,
   selection: PresetSelection | null,
+  overrides: ConfigOverrides,
   isCurrent: () => boolean,
 ): Promise<void> {
+  const openedOverrides = Object.keys(overrides).length > 0 ? await overrideTokens(overrides) : undefined;
   const { profiles, request } = selection
     ? await profileSliceRequest(scene, selection, useApp.getState().processDraft)
-    : { profiles: FROM_PROJECT, request: { seed: 0, placement: "none" as const } };
+    : {
+        profiles: FROM_PROJECT,
+        request: { seed: 0, placement: "none" as const, ...(openedOverrides ? { overrides: openedOverrides } : {}) },
+      };
   if (!isCurrent()) return;
   const catalog = await presetCatalog();
   if (selection) composedSessions.add(plater);
-  else if (!composedSessions.delete(plater)) return;
+  else if (!composedSessions.delete(plater) && !openedOverrides) return;
   const printer = selection?.printer ?? printerOf(scene.settings);
   const before = useApp.getState();
   const previousPrinter = appliedPrinters.get(plater) ?? printerOf(before.sessionSettings ?? scene.settings);

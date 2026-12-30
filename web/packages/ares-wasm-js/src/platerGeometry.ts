@@ -59,10 +59,6 @@ export class PlaterGeometryMethods extends PlaterGroupingMethods {
     });
   }
 
-  async selectionSupportNormalZ(): Promise<number> {
-    return (await this.request({ kind: "platerSelectionSupportNormalZ", sessionId: this.sessionId })) as number;
-  }
-
   /** The world-space selection box and bounding sphere of `keys` (`Selection::get_bounding_box` / `get_bounding_sphere`). */
   async selectionGeometry(keys: readonly number[]): Promise<SelectionGeometry> {
     const request = {

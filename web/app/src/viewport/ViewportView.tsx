@@ -447,21 +447,7 @@ export function ViewportView({
   useEffect(() => {
     viewport?.setOutline(viewMenu.outline);
   }, [viewport, viewMenu.outline]);
-  const [overhangNormalZ, setOverhangNormalZ] = useState(0.0);
-  const settings = scene?.settings ?? loaded?.settings;
-  useEffect(() => {
-    if (!editable || !plater || !settings) return;
-    let cancelled = false;
-    void plater
-      .selectionSupportNormalZ()
-      .then((value) => {
-        if (!cancelled) setOverhangNormalZ(value);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [editable, plater, settings]);
+  const overhangNormalZ = scene?.supportNormalZ ?? loaded?.supportNormalZ ?? 0;
   useEffect(() => {
     if (editable) viewport?.setOverhang(viewMenu.overhang, overhangNormalZ);
   }, [viewport, viewMenu.overhang, editable, overhangNormalZ]);

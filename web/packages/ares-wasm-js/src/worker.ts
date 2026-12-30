@@ -395,8 +395,6 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return handlePlaterQueries(request, sessions);
     case "platerSelectionGeometry":
       return [JSON.parse(session(request.sessionId).selectionGeometry(Uint32Array.from(request.keys))), []];
-    case "platerSelectionSupportNormalZ":
-      return [session(request.sessionId).selectionSupportNormalZ(), []];
     case "platerApplyConfigChange": {
       const plater = session(request.sessionId);
       const bedChanged = await plater.applyConfigChange(
