@@ -322,15 +322,14 @@ impl PlaterSession {
             )));
         }
         let id = item.id();
+        let instances = item.instances().len();
         self.project.delete_volume(object, volume)?;
-        if self.project.objects()[object].volumes().is_empty() {
-            self.delete_object(object)?;
-            return Ok(());
-        }
         if !self.split_objects.contains(&id) {
             self.split_objects.push(id);
         }
-        self.notify_instance_update((object, 0), false);
+        for instance in 0..instances {
+            self.notify_instance_update((object, instance), false);
+        }
         self.project
             .ensure_objects_on_bed_allow_negative_z(&[object]);
         Ok(())

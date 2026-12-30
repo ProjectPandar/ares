@@ -25,7 +25,6 @@ impl Project {
             .iter()
             .map(|&index| {
                 let mut instance = source_object.instances[index].clone();
-                instance.auto_drop = true;
                 instance.print_volume_state = InstancePvs::Inside;
                 instance
             })

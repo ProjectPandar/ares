@@ -131,11 +131,11 @@ impl Project {
     }
 
     /// `ModelObject::ensure_on_bed(false)` (`Model.cpp:1896-1919`) for the
-    /// listed objects: each shifts by its first instance's minimum Z.
+    /// listed objects: auto-drop objects shift by their first instance's minimum Z.
     pub(crate) fn ensure_objects_on_bed(&mut self, objects: &[usize]) {
         for &object in objects {
             if let Some(object) = self.objects.get_mut(object) {
-                ground_object(object);
+                object.ensure_on_bed();
             }
         }
     }

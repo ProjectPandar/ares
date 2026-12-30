@@ -162,8 +162,8 @@ the same copy-once/paste-N shape.
 - **Core, new `project/domain/clipboard_object.rs`.** `Project::clipboard_object(source,
   instances)` builds the stage-1 snapshot with only the selected instances: clone the source,
   reset `module`, `cut_identity`, `backup_id`, `multi_groove` once here; keep only the selected
-  instances in index order, copying transform/assemble and `printable` and resetting `auto_drop`
-  to `true`; copy-time fields stay. `Project::append_clipboard_object` is the stage-2 paste:
+  instances in index order, copying transform/assemble, `printable` and `auto_drop`; copy-time
+  fields stay. `Project::append_clipboard_object` is the stage-2 paste:
   fresh object id, volume ids and identify ids, default `extruder = 1` when missing/zero, the
   snapshot's assemble state kept until placement assigns it once, appended at the end of the
   model as `Model::add_object` does, so a clipboard survives a project switch and a fresh id
