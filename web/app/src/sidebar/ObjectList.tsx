@@ -93,9 +93,7 @@ function ObjectNode({
           className="object-name"
           onDoubleClick={(event) => {
             event.stopPropagation();
-            useApp.setState({
-              renameDialog: { object: index, name: object.name },
-            });
+            useApp.setState({ renameDialog: { object: index, name: object.name } });
           }}
         >
           {name}
@@ -287,10 +285,7 @@ function PlateNodes({ scene, object }: { scene: Scene; object: (object: SceneObj
                 optionJump: null,
               });
               void selectPlate(index);
-              setPlateMenu({
-                plate: index,
-                at: [event.clientX, event.clientY],
-              });
+              setPlateMenu({ plate: index, at: [event.clientX, event.clientY] });
             }}
           >
             <span
@@ -421,9 +416,7 @@ export function ObjectList() {
       const index = current?.objects.findIndex(({ id }) => id === selectedObject) ?? -1;
       if (selectedObject !== null && index >= 0) {
         event.preventDefault();
-        useApp.setState({
-          renameDialog: { object: index, name: current!.objects[index].name },
-        });
+        useApp.setState({ renameDialog: { object: index, name: current!.objects[index].name } });
       }
     };
     window.addEventListener("keydown", onKey);
