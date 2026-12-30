@@ -220,6 +220,7 @@ fn project_and_remembered_choices_follow_the_source_masks() {
         inherits: String::new(),
         alias: String::new(),
         from_bundle,
+        base: String::new(),
     };
     assert!(!ares_core::save_needs_name_dialog(&info(
         false, false, false

@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ares_core::{InstalledPrinters, PresetCatalogHandle, ProfileKind};
+use ares_core::{InstalledPrinters, PresetCatalogHandle};
 use serde_json::json;
 
 fn catalog() -> String {
@@ -75,9 +75,7 @@ fn handle() -> PresetCatalogHandle {
 fn delete_replacement_skips_uninstalled_next_printer() {
     let handle = handle();
     assert_eq!(
-        handle
-            .delete_replacement(ProfileKind::Machine, "C Root", &[])
-            .unwrap(),
+        handle.delete_replacement("machine", "C Root", &[]).unwrap(),
         Some("E Visible".to_owned())
     );
 }
@@ -87,7 +85,7 @@ fn delete_replacement_hidden_parent_takes_first_visible_printer() {
     let handle = handle();
     assert_eq!(
         handle
-            .delete_replacement(ProfileKind::Machine, "Z Child", &[])
+            .delete_replacement("machine", "Z Child", &[])
             .unwrap(),
         Some("A Visible".to_owned())
     );
@@ -97,9 +95,7 @@ fn delete_replacement_hidden_parent_takes_first_visible_printer() {
 fn delete_replacement_last_printer_takes_previous_visible() {
     let handle = handle();
     assert_eq!(
-        handle
-            .delete_replacement(ProfileKind::Machine, "Z Root", &[])
-            .unwrap(),
+        handle.delete_replacement("machine", "Z Root", &[]).unwrap(),
         Some("Z Child".to_owned())
     );
 }
@@ -110,7 +106,7 @@ fn delete_replacement_orders_generic_filament_first() {
     let installed = ["Generic PLA".to_owned(), "Z PLA".to_owned()];
     assert_eq!(
         handle
-            .delete_replacement(ProfileKind::Filament, "A Filament", &installed)
+            .delete_replacement("filament", "A Filament", &installed)
             .unwrap(),
         Some("Z PLA".to_owned())
     );

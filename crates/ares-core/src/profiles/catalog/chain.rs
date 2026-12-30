@@ -93,6 +93,7 @@ impl Catalog {
         let position = self.selectable_position(kind, name)?;
         let record = &self.records[position];
         let from = super::document_text(&record.document, "from");
+        let base = super::printer_models::preset_base_position(self, position);
         Some(super::super::project_selection::PresetInfo {
             system: record.scope != Scope::User,
             project_embedded: from.eq_ignore_ascii_case("project"),
@@ -100,6 +101,7 @@ impl Catalog {
             inherits: record.document.inherits.clone().unwrap_or_default(),
             alias: super::document_text(&record.document, "alias"),
             from_bundle: record.document.from_bundle,
+            base: self.document(base).name.clone(),
         })
     }
 
@@ -165,21 +167,6 @@ impl Catalog {
             .as_deref()
             .is_none_or(str::is_empty);
         !root || !self.has_children(kind, name)
-    }
-
-    /// `Tab::select_preset("", true)`: replacement after deleting a preset.
-    pub(in crate::profiles) fn delete_replacement(
-        &self,
-        kind: ProfileKind,
-        name: &str,
-        installed_filaments: &[String],
-    ) -> Result<Option<String>, SliceError> {
-        crate::profiles::project_selection::delete_replacement_in(
-            self,
-            kind,
-            name,
-            installed_filaments,
-        )
     }
 
     pub(in crate::profiles) fn selectable_position(
@@ -392,18 +379,5 @@ impl Catalog {
             });
         }
         Ok(result)
-    }
-}
-
-impl super::PresetCatalogHandle {
-    /// `Tab::select_preset("", true)`: replacement after deleting a preset.
-    pub fn delete_replacement(
-        &self,
-        kind: ProfileKind,
-        name: &str,
-        installed_filaments: &[String],
-    ) -> Result<Option<String>, SliceError> {
-        self.catalog()
-            .delete_replacement(kind, name, installed_filaments)
     }
 }
