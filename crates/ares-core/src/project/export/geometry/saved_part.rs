@@ -90,7 +90,7 @@ pub(in crate::project::export) fn model_part(volume: &crate::ProjectVolume) -> P
         source_file: String::new(),
         source_object: -1,
         source_volume: -1,
-        precise_source_offsets: false,
+        precise_source_offsets: true,
         metadata: Vec::new(),
         precise_seam: volume.precise_seam(),
         mesh_stat: None,
