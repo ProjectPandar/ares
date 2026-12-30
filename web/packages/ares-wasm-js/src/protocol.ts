@@ -26,8 +26,9 @@ export type WorkerRequest =
   | { id: number; kind: "resolveDefaultBedType"; hint: string; modelId: string }
   | { id: number; kind: "orcaSlicerVersion" }
   | { id: number; kind: "bedShapeCreate"; points: string; texture: string; model: string }
-  | { id: number; kind: "bedShapeRequest"; state: string; request: string }
-  | { id: number; kind: "bedShapeLoadStl"; state: string; filename: string; input: Uint8Array }
+  | { id: number; kind: "bedShapeRequest"; sessionId: number; op: string; a: string; b: string }
+  | { id: number; kind: "bedShapeLoadStl"; sessionId: number; filename: string; input: Uint8Array }
+  | { id: number; kind: "bedShapeClose"; sessionId: number }
   | { id: number; kind: "cadTriangleCount"; input: Uint8Array; linearDeflection?: number; angleDeflection?: number }
   | { id: number; kind: "loadScene"; input: Uint8Array }
   | {
