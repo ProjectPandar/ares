@@ -16,6 +16,9 @@ mod orca_job_appdir;
 #[path = "orca_parity/standalone_thin_gap_fill.rs"]
 mod standalone_thin_gap_fill;
 
+#[path = "orca_parity/bed_assets.rs"]
+mod bed_assets;
+
 #[path = "orca_parity/chamber_used_extruder.rs"]
 mod chamber_used_extruder;
 #[path = "orca_parity/endpoint_contact.rs"]

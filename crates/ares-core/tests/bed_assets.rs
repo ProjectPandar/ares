@@ -4,9 +4,6 @@
 use ares_core::{BedAssets, BedFile, ConfigOverrides};
 use serde_json::{Value, json};
 
-#[path = "bed_assets_probe.rs"]
-mod probe;
-
 fn vendor(id: &str, model: Value, machine: Value) -> Value {
     json!({
         "id": id,
@@ -156,6 +153,16 @@ fn custom_files_replace_computed_files_and_check_only_suffix() {
     );
     assert_eq!(invalid.model, None);
     assert_eq!(invalid.texture, None);
+
+    let smaller_list = assets(
+        "BBL Printer",
+        json!({"printable_area": ["0x0", "200x0", "200x200", "0x200"]}),
+    );
+    let smaller_text = assets(
+        "BBL Printer",
+        json!({"printable_area": "0x0,200x0,200x200,0x200"}),
+    );
+    assert_eq!(smaller_text, smaller_list);
 
     let edited = assets(
         "BBL Printer",

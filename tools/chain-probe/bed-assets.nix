@@ -87,12 +87,12 @@ pkgs.orca-slicer.overrideAttrs (old: {
   doCheck = false;
   installPhase = ''
     mkdir -p $out/bin $out/share/bed-assets
-    install -m755 bed-assets-actions $out/bin/bed-assets-actions
+    install -m755 bed-assets-actions $out/bin/bed-assets
     printf '%s\n' '${pin}' > $out/share/bed-assets/source-pin
   '';
   postInstall = "";
   postFixup = ''
-    ${pkgs.removeReferencesTo}/bin/remove-references-to -t ${source} $out/bin/bed-assets-actions
+    ${pkgs.removeReferencesTo}/bin/remove-references-to -t ${source} $out/bin/bed-assets
   '';
   preFixup = "";
   dontWrapGApps = true;

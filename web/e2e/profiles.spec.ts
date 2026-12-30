@@ -59,9 +59,25 @@ test("@ares-slicer/profiles mirrors OrcaSlicer resources/profiles as lazy per-ve
   expect(data.vendors.map((vendor: { id: string }) => vendor.id)).toEqual(ids);
   const vendorFiles = packedFiles.filter((path) => path.startsWith("dist/vendors/"));
   expect(vendorFiles).toHaveLength(ids.length);
-  const bedFiles = packedFiles.filter((path) => path.startsWith("dist/files/"));
-  expect(bedFiles).toHaveLength(523);
-  expect(bedFiles.some((path) => path.endsWith("/Snapmaker U1_bed.svg"))).toBe(false);
+  const expectedBedFiles = new Set<string>();
+  for (const id of ids) {
+    const source = readJson(`${profilesDir}${id}.json`) as VendorIndex;
+    for (const list of LISTS) {
+      for (const { sub_path: subPath } of source[list] ?? []) {
+        const document = readJson(`${profilesDir}${id}/${subPath}`) as Record<string, unknown>;
+        for (const key of ["bed_model", "bed_texture"]) {
+          const file = document[key];
+          if (typeof file === "string" && file && existsSync(`${profilesDir}${id}/${file}`))
+            expectedBedFiles.add(`dist/files/${id}/${file}`);
+        }
+      }
+    }
+  }
+  const imagesDir = `${orca}/resources/images/`;
+  for (const file of readdirSync(imagesDir).sort())
+    if (/^(?:bbl_bed_|orca_bed_).*\.svg$/.test(file)) expectedBedFiles.add(`dist/files/images/${file}`);
+  const bedFiles = packedFiles.filter((path) => path.startsWith("dist/files/")).sort();
+  expect(bedFiles).toEqual([...expectedBedFiles].sort());
   let profileCount = 0;
   for (const id of ids) {
     const source = readJson(`${profilesDir}${id}.json`) as VendorIndex;

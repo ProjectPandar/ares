@@ -38,29 +38,28 @@ fn raw_text(value: Option<&RawConfigValue>) -> String {
     }
 }
 
-fn parse_point(token: &str) -> Option<[f64; 2]> {
-    let token = token.trim();
-    let (x, y) = token.split_once('x').or_else(|| token.split_once(','))?;
-    Some([x.trim().parse().ok()?, y.trim().parse().ok()?])
-}
-
 fn point_list(value: Option<&RawConfigValue>) -> Vec<[f64; 2]> {
-    let tokens: Vec<String> = match value {
-        Some(RawConfigValue::List(values)) => values
+    let Some(value) = value else {
+        return Vec::new();
+    };
+    let serialized = match value {
+        RawConfigValue::Text(text) => text.clone(),
+        RawConfigValue::Number(number) => number.to_string(),
+        RawConfigValue::List(values) => values
             .iter()
             .filter_map(|value| match value {
                 RawConfigValue::Text(text) => Some(text.clone()),
                 RawConfigValue::Number(number) => Some(number.to_string()),
                 _ => None,
             })
-            .collect(),
-        Some(RawConfigValue::Text(text)) => text.split(';').map(str::to_owned).collect(),
-        _ => Vec::new(),
+            .collect::<Vec<_>>()
+            .join(","),
+        _ => return Vec::new(),
     };
-    tokens
-        .iter()
-        .filter_map(|token| parse_point(token))
-        .collect()
+    let Ok(decoded) = crate::decode_config_value_by_key("printable_area", &serialized) else {
+        return Vec::new();
+    };
+    serde_json::from_str(&decoded).unwrap_or_default()
 }
 
 /// `make_counter_clockwise` (`ClipperUtils.cpp:1568-1576`): `Polygon::new_scale`
