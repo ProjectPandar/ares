@@ -2,8 +2,8 @@
 //! (`ObjectList::load_modifier`) through the named model-file boundary.
 
 use ares_core::{
-    ConfigOverrides, ModelFileDecisions, PartType, PlaterSession, ProjectVolumeType,
-    read_model_file,
+    ArrangeScope, ArrangeSettings, ConfigOverrides, ModelFileDecisions, ModelUnitScale, PartType,
+    PlaterSession, ProjectVolumeType, read_model_file,
 };
 
 use super::{TWO_PLATES, assert_oracle_like_native, load};
@@ -242,4 +242,55 @@ fn load_part_file_negative_and_modifier_extruder_and_refusals() {
             .load_part_file((0, 0), "bad.stl", b"not an stl", PartType::NegativeVolume,)
             .is_err()
     );
+}
+
+fn arrange_settings() -> ArrangeSettings {
+    ArrangeSettings {
+        distance: 0.0,
+        enable_rotation: false,
+        allow_multi_materials_on_same_plate: true,
+        avoid_extrusion_cali_region: false,
+        align_to_y_axis: false,
+    }
+}
+
+fn added_and_arranged(bytes: &[u8], decisions: ModelFileDecisions) -> [f64; 3] {
+    let mut session = load(ENDER3);
+    session.delete_all_objects().unwrap();
+    session
+        .add_model_file(read_model_file("part.stl", bytes).unwrap(), decisions, true)
+        .unwrap();
+    assert!(
+        session.unprintable_instances().is_empty(),
+        "converted instance must stay on the plate"
+    );
+    assert_eq!(session.plates()[0].instances.len(), 1);
+    session
+        .arrange(ArrangeScope::All, arrange_settings())
+        .unwrap();
+    let matrix = session.instance_transform(0, 0).unwrap().to_column_major();
+    [matrix[12], matrix[13], matrix[14]]
+}
+
+#[test]
+fn unit_conversion_keeps_instances_on_the_plate_and_arranges_like_millimeters() {
+    let mm_position = added_and_arranged(
+        &stl([0., 0., 0.], [25.4, 25.4, 25.4]),
+        ModelFileDecisions::default(),
+    );
+    for (name, size, unit) in [
+        ("inches.stl", 1.0_f32, ModelUnitScale::Inches),
+        ("meters.stl", 0.0254_f32, ModelUnitScale::Meters),
+    ] {
+        let position = added_and_arranged(
+            &stl([0., 0., 0.], [size, size, size]),
+            ModelFileDecisions {
+                unit_scale: Some(unit),
+                merge_multipart: false,
+            },
+        );
+        for (actual, expected) in position.iter().zip(mm_position) {
+            assert!((actual - expected).abs() < 1e-3, "{name} arrange position");
+        }
+    }
 }
