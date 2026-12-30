@@ -137,6 +137,21 @@ impl ProjectObject {
         self.cut_identity.is_some()
     }
 
+    /// `ModelObject::has_connectors()`: any volume carries cut connector information.
+    pub fn has_connectors(&self) -> bool {
+        self.volumes
+            .iter()
+            .any(|volume| volume.cut_connector.is_some())
+    }
+
+    /// `GLGizmoSimplify::add_simplify_suggestion_notification`: exactly one volume with at
+    /// least 1,000,000 triangles.
+    pub fn simplify_suggestion(&self) -> bool {
+        self.volumes.len() == 1
+            && self.volumes[0].mesh().triangles().len()
+                >= crate::model::SIMPLIFY_SUGGESTION_TRIANGLES
+    }
+
     pub fn module(&self) -> &str {
         &self.module
     }

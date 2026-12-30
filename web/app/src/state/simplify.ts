@@ -1,4 +1,4 @@
-import type { PlaterLayout, Scene } from "@ares-slicer/wasm";
+import type { PlaterLayout } from "@ares-slicer/wasm";
 import wasmUrl from "@ares-slicer/wasm/ares_wasm_bg.wasm?url";
 import { keepPaintingAfterMeshChange } from "./persistence";
 import { applyRefreshed } from "./platerOps";
@@ -287,13 +287,6 @@ export async function applySimplify() {
         current.simplify ? { simplify: { ...current.simplify, running: false, error: (error as Error).message } } : {},
       );
   }
-}
-
-/** Objects with exactly one volume and at least 1,000,000 triangles (`add_simplify_suggestion_notification`). */
-export function simplifyNoticeObjects(scene: Scene | null) {
-  return (
-    scene?.objects.filter((object) => object.volumes.length === 1 && object.volumes[0].indexCount >= 1_000_000) ?? []
-  );
 }
 
 useApp.subscribe(({ plater }, previous) => {

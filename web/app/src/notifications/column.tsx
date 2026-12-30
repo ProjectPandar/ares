@@ -1,7 +1,8 @@
 import type { ObjectInfoResult, ObjectInfoSelection, Scene } from "@ares-slicer/wasm";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fixModel, type FixModelTarget } from "../state/fixModel";
-import { openSimplify, simplifyNoticeObjects } from "../state/simplify";
+import { openSimplify } from "../state/simplify";
+import { simplifyNoticeObjects } from "../state/simplifyNotices";
 import { useApp } from "../state/store";
 import { type NotificationInput, notifications } from "./center";
 
@@ -170,16 +171,17 @@ function useSimplifyNotices() {
         onClose: () => useApp.setState({ simplifyNotice: null }),
       });
     for (const object of objects) {
-      const volume = object.volumes[0];
       inputs.push({
         type: "simplify-suggestion",
         key: `simplify-${object.id}`,
-        level: "regular",
+        level: "print-info",
+        durationMs: 0,
+        stack: true,
         text: `Processing model '${object.name}' with more than 1M triangles could be slow. It is highly recommended to simplify the model.`,
         role: "status",
         testId: "simplify-notice",
         closable: true,
-        link: { label: "Simplify model", onClick: () => openSimplify(object.id, volume.id) },
+        link: { label: "Simplify model", onClick: () => openSimplify(object.id, object.volumeId) },
         onClose: () =>
           useApp.setState((state) => ({
             dismissedSimplifyNotices: [...new Set([...state.dismissedSimplifyNotices, object.id])],
@@ -188,6 +190,42 @@ function useSimplifyNotices() {
     }
     notifications.syncSource("simplify", inputs);
   }, [message, notice, objects]);
+}
+
+function useUpdatedItemsNotice() {
+  const scene = useApp((state) => state.scene);
+  const plater = useApp((state) => state.plater);
+  const seen = useRef<{ plater: unknown; ids: Set<number> }>({ plater: null, ids: new Set() });
+  useEffect(() => {
+    if (seen.current.plater !== plater) seen.current = { plater, ids: new Set() };
+    if (!scene) {
+      seen.current.ids.clear();
+      return;
+    }
+    const added = scene.objects.filter(
+      (object) =>
+        !seen.current.ids.has(object.id) &&
+        object.isCut === true &&
+        object.hasCutConnectors === true &&
+        object.volumes.length > 1,
+    );
+    for (const object of scene.objects) seen.current.ids.add(object.id);
+    if (added.length === 0) return;
+    const text =
+      added.length === 1
+        ? "1 object was loaded as a part of cut object."
+        : `${added.length} objects were loaded as parts of cut object.`;
+    notifications.publish({
+      type: "updated-items-info",
+      level: "print-info",
+      text,
+      role: "status",
+      testId: "updated-items-notice",
+      durationMs: 10_000,
+      closable: true,
+      attrs: { "data-level": "print-info" },
+    });
+  }, [scene, plater]);
 }
 
 function useExportNotice() {
@@ -240,6 +278,7 @@ export function useColumnNotices() {
   useObjectInfoNotice();
   useFixModelNotices();
   useSimplifyNotices();
+  useUpdatedItemsNotice();
   useExportNotice();
   usePresetLoadNotice();
 }

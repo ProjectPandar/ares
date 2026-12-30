@@ -208,6 +208,8 @@ pub(super) fn pack_project_scene(
                 used_filaments: used_filaments(project, object),
                 painted: painted_channels(object),
                 is_cut: object.is_cut(),
+                has_cut_connectors: object.has_connectors(),
+                simplify_suggestion: object.simplify_suggestion(),
                 has_variable_layer: object.has_variable_layer_height(),
                 health: SceneHealth::of(object.mesh_health()),
             })
@@ -307,6 +309,8 @@ pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
             used_filaments: vec![1],
             painted: PaintedChannels::default(),
             is_cut: false,
+            has_cut_connectors: false,
+            simplify_suggestion: model.simplify_suggestion(),
             has_variable_layer: false,
             health: SceneHealth::none(),
         }],

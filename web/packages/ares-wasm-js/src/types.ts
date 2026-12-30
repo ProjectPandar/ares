@@ -198,6 +198,10 @@ export interface SceneObject {
   painted: PaintedChannels;
   /** `ModelObject::is_cut`: valid cut information is attached. */
   isCut?: boolean;
+  /** `ModelObject::has_connectors`: cut connector information is present. */
+  hasCutConnectors?: boolean;
+  /** Core says this loaded object has one volume with at least 1,000,000 triangles. */
+  simplifySuggestion?: boolean;
   /** `ModelObject::layer_height_profile` has more than four values. */
   hasVariableLayer?: boolean;
   /** Object-level `get_object_stl_stats` health (all volumes summed). */
