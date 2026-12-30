@@ -66,6 +66,7 @@ fn motion_view_types_expose_processor_values_and_ranges() {
         },
         print_statistics: Default::default(),
         archive: None,
+        prime_tower_outside: false,
     });
     let mut vertices = output.take_vertices();
     let values = vertices.values_range(0, vertices.count() as u32).unwrap();
@@ -141,6 +142,7 @@ fn preview_layer_colors_keep_filament_colors_when_pause_is_part_of_toolchange() 
             },
             print_statistics: Default::default(),
             archive: None,
+            prime_tower_outside: false,
         });
         let mut vertices = output.take_vertices();
         vertices

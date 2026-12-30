@@ -17,6 +17,7 @@ pub struct SliceOutput {
     print_statistics: Option<PrintEstimatedStatistics>,
     path_conflict: Option<PathConflict>,
     gcode_check_result: GCodeCheckResult,
+    prime_tower_outside: bool,
     estimation: crate::estimation::Estimation,
     pub(crate) custom_gcode_overview: Vec<CustomGCodeOverviewRow>,
     filename: String,
@@ -68,6 +69,12 @@ impl SliceOutput {
         serde_json::to_string(&self.gcode_check_result).expect("GCodeCheckResult serializes")
     }
 
+    /// `PrimeTowerOutside`'s real generated-tower footprint check.
+    #[wasm_bindgen(getter, js_name = primeTowerOutside)]
+    pub fn prime_tower_outside(&self) -> bool {
+        self.prime_tower_outside
+    }
+
     /// Core slicing and validation warnings as JSON.
     #[wasm_bindgen(getter, js_name = warnings)]
     pub fn warnings(&self) -> String {
@@ -112,10 +119,15 @@ pub struct VertexBuffers {
     layer_zs: Vec<f32>,
     layer_times: Vec<f32>,
     pub(crate) filament_legend: FilamentLegend,
+    center_of_mass: Option<crate::CenterOfMassBuffers>,
 }
 
 impl VertexBuffers {
-    fn from_viewer(mut viewer: ViewerImpl, spiral_vase_mode: bool) -> Self {
+    fn from_viewer(
+        mut viewer: ViewerImpl,
+        spiral_vase_mode: bool,
+        result: &ares_core::GCodeProcessorResult,
+    ) -> Self {
         let tool_colors: Vec<u8> = viewer
             .get_tool_colors()
             .iter()
@@ -146,6 +158,7 @@ impl VertexBuffers {
             layer_times: viewer.get_layers_estimated_times(),
             moves_slider: MovesSlider::new(&viewer),
             viewer,
+            center_of_mass: Some(crate::CenterOfMassBuffers::from_result(result)),
             ..Self::default()
         }
     }
@@ -298,12 +311,17 @@ impl VertexBuffers {
     pub fn take_layer_zs(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.layer_zs)
     }
-
     /// Float32Array: libvgcode `ViewerImpl::get_layers_estimated_times`, one
     /// estimated time per layer in the current time mode.
     #[wasm_bindgen(js_name = takeLayerTimes)]
     pub fn take_layer_times(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.layer_times)
+    }
+
+    /// Center-of-mass records as typed arrays (`CenterOfMassBuffers`).
+    #[wasm_bindgen(js_name = takeCenterOfMass)]
+    pub fn take_center_of_mass(&mut self) -> crate::CenterOfMassBuffers {
+        self.center_of_mass.take().unwrap_or_default()
     }
 }
 

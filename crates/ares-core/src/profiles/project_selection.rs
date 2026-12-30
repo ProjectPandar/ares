@@ -5,6 +5,8 @@ mod external;
 pub(super) use external::filament_name_conversion;
 mod groups;
 mod loaded;
+mod new_tools;
+pub use new_tools::add_process_columns_for_new_tools;
 mod preset_delete_replacement;
 pub(in crate::profiles) mod preset_editor;
 mod preset_name;
@@ -28,10 +30,10 @@ pub use preset_save::{
 pub use preset_temperature::preset_temperature_warning;
 pub use preset_transfer::{
     NO_TRANSFER_VARIANT_MESSAGE, PROJECT_UNSAVED_QUESTION, PresetChangeRow, PresetTransfer,
-    ProjectPresetPrompt, SAVE_PRESET_CHOICE_KEY, SAVE_PROJECT_CHOICE_KEY, TransferTarget,
-    UnsavedAction, UnsavedLeave, preset_change_rows, preset_keep_config, preset_saved_config,
-    preset_transfer, project_preset_prompt, remembered_preset_action, save_needs_name_dialog,
-    unsaved_header,
+    ProjectPresetPrompt, RowVariant, SAVE_PRESET_CHOICE_KEY, SAVE_PROJECT_CHOICE_KEY,
+    TransferSwitch, TransferTarget, UnsavedAction, UnsavedLeave, preset_change_rows,
+    preset_keep_config, preset_saved_config, preset_transfer, project_preset_prompt,
+    remembered_preset_action, save_needs_name_dialog, unsaved_header,
 };
 pub(crate) use project_presets::project_embedded_presets;
 mod typed;

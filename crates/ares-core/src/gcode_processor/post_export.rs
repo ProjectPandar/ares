@@ -20,7 +20,7 @@ pub(crate) struct Inputs<'a> {
 }
 
 pub(crate) fn finalize(
-    result: &GCodeProcessorResult,
+    result: &mut GCodeProcessorResult,
     inputs: Inputs<'_>,
     check: &mut GCodeCheckResult,
 ) -> Result<(), SliceError> {
@@ -38,15 +38,17 @@ pub(crate) fn finalize(
         .any(|m| m.move_type == EMoveType::Extrude && m.extrusion_role != ExtrusionRole::Custom);
     let machine_frame_active =
         crate::project_slice::MachineFrameTransform::from_printer(printer).is_active();
-    let (last_layer_z, contained) = match belt::analyze(result, project, settings, model_bbox) {
-        Some(belt) => (belt.last_layer_z, belt.contained),
-        None => {
-            let (_, z) = layers::viewer_layers(&result.moves, None);
-            let contained =
-                crate::project_slice::PrintVolume::new(project)?.all_paths_inside(&result.moves);
-            (z, contained)
-        }
-    };
+    let (last_layer_z, contained, belt_view_transform) =
+        match belt::analyze(result, project, settings, model_bbox) {
+            Some(belt) => (belt.last_layer_z, belt.contained, belt.transform),
+            None => {
+                let (_, z) = layers::viewer_layers(&result.moves, None);
+                let contained = crate::project_slice::PrintVolume::new(project)?
+                    .all_paths_inside(&result.moves);
+                (z, contained, None)
+            }
+        };
+    result.belt_view_transform = belt_view_transform;
     let z = last_layer_z.unwrap_or(0.0);
     check.tool_height_outside = has_data && !machine_frame_active && (z - max_print_height) >= 1e-6;
     check.toolpath_outside = has_data && !contained && (max_print_height - z) >= 1e-6;

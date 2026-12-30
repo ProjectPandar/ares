@@ -180,6 +180,8 @@ impl PlaterSession {
         Ok(raw)
     }
 
+    /// Writes the session's own model with the settings and project presets of `project`, the
+    /// copy composed from the presets (`Plater::export_3mf`, `Plater.cpp:20682-20690`).
     fn save_with_config(
         &self,
         project: &Project,
@@ -189,13 +191,14 @@ impl PlaterSession {
     ) -> Result<Vec<u8>, SliceError> {
         let raw = self.window_project_settings(raw)?;
         write_plater_project(
-            project,
+            self.project(),
             &raw,
             Some(&self.plates()),
             ProjectExtras {
                 mode,
                 pictures,
                 auxiliary: self.auxiliary(),
+                presets: &project.documents().project_presets,
             },
         )
     }
@@ -211,7 +214,6 @@ impl PlaterSession {
         let (mut project, _) =
             self.source()
                 .load(overrides, None, None, (false, false, None, ""))?;
-        project.apply_plater_edits(&self.edits_with_reloaded_towers()?);
         project.apply_purge_mode(self.purge_mode);
         project.apply_nozzle_stats(
             self.nozzle_stats
@@ -249,7 +251,6 @@ impl PlaterSession {
                         .retain(|entry| !(entry.kind == preset.kind && entry.name == preset.name));
                     existing.push(preset);
                 }
-                project.apply_plater_edits(&self.edits_with_reloaded_towers()?);
                 project.apply_purge_mode(self.purge_mode);
                 project.apply_nozzle_stats(
                     self.nozzle_stats

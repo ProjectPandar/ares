@@ -1,5 +1,6 @@
 //! `Tab::select_preset("", true)` (`Tab.cpp:7537-7558`): the preset selected after deleting one.
 
+use super::preset_editor::spec;
 use super::preset_name::PresetNameContext;
 use crate::{
     ProfileKind, SliceError,
@@ -17,16 +18,7 @@ impl PresetCatalogHandle {
         name: &str,
         installed_filaments: &[String],
     ) -> Result<Option<String>, SliceError> {
-        let kind = match kind {
-            "process" => ProfileKind::Process,
-            "filament" => ProfileKind::Filament,
-            "machine" => ProfileKind::Machine,
-            other => {
-                return Err(SliceError::InvalidInput(format!(
-                    "invalid preset kind: {other}"
-                )));
-            }
-        };
+        let kind = spec(kind)?.kind;
         let catalog = self.catalog();
         let context = PresetNameContext {
             printer: None,

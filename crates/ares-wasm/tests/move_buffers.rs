@@ -28,6 +28,7 @@ fn processed_buffers_preserve_ids_and_owned_data() {
         },
         print_statistics: Default::default(),
         archive: None,
+        prime_tower_outside: false,
     });
     assert_eq!(output.take_gcode(), b"G1 X1\n");
     assert!(output.take_gcode().is_empty());
@@ -93,6 +94,7 @@ fn vertex_buffers_carry_libvgcode_layer_zs() {
         },
         print_statistics: Default::default(),
         archive: None,
+        prime_tower_outside: false,
     });
     let mut vertices = output.take_vertices();
     assert_eq!(
@@ -133,6 +135,7 @@ fn vertex_buffers_view_range_follows_the_layer_range() {
         },
         print_statistics: Default::default(),
         archive: None,
+        prime_tower_outside: false,
     });
     let mut vertices = output.take_vertices();
     let tags = vertices.tags_range(0, vertices.count() as u32).unwrap();
@@ -202,6 +205,7 @@ fn filament_legend_json_carries_core_legend_stats() {
         warnings: Vec::new(),
         validation_warnings: Vec::new(),
         gcode: Vec::new(),
+        prime_tower_outside: false,
         result,
         print_statistics: Default::default(),
         archive: None,

@@ -142,18 +142,19 @@ pub use plater::{
     ObjectTableRow, ObjectTableRowRef, ObjectTableRowType, ObjectTableSideCategory,
     ObjectTableSideOption, ObjectTableSidePanel, ObjectTableSnapshot, ObjectTableSort,
     ObjectTableSortColumn, ObjectTableValue, PASTE_MULTI_CELL_WARNING, PASTE_SAME_COLUMN_WARNING,
-    PaintBrushPress, PaintSample, PaintStep, PaintTool, PaintedFacets, PartType,
+    PaintBrushPress, PaintSample, PaintStep, PaintTool, PaintedFacets, PartType, PlacementNotices,
     PlateFilamentGrouping, PlateGrouping, PlateSequences, PlateSpiralMode, PlateSpiralModeChoice,
-    PlaterEdits, PlaterPlate, PlaterSession, PlaterSlice, PlaterSnapshot, PositionEdit,
-    PreparedGeometry, PrimitiveShape, PrimitiveSizeField, ProcessExtruderSwitch, PurgeModePrinter,
-    PurgeModeState, ScaleEdit, SceneRuleFacts, SlotPalette, SpiralVaseNotice, StlFile,
-    StlImportOptions, closest_facet, create_primitive_mesh, lay_on_face_planes,
-    lay_on_face_rotation, recalculate_flushing_volumes, slice_plater_plate,
-    slice_plater_with_profiles,
+    PlateValidationOutcome, PlaterEdits, PlaterPlate, PlaterSession, PlaterSlice, PlaterSnapshot,
+    PlaterValidation, PositionEdit, PreparedGeometry, PrimitiveShape, PrimitiveSizeField,
+    ProcessExtruderSwitch, PurgeModePrinter, PurgeModeState, ScaleEdit, SceneRuleFacts,
+    SlotPalette, SpiralVaseNotice, StlFile, StlImportOptions, closest_facet, create_primitive_mesh,
+    lay_on_face_planes, lay_on_face_rotation, recalculate_flushing_volumes, slice_plater_plate,
+    slice_plater_with_profiles, validate_plater_plate, validate_plater_with_profiles,
 };
 pub use print::validate::{validate_print, validate_project_plate, validate_stl};
 pub use print::warnings::{
-    ObjectRef, PrintWarning, SlicingNotificationType, ValidationWarning, WarningLevel, WarningLink,
+    BedFilamentMismatch, ObjectRef, PrintWarning, SlicingNotificationType, ValidationWarning,
+    WarningLevel, WarningLink,
 };
 
 pub use profiles::entry::load_settings::{
@@ -163,6 +164,7 @@ pub use profiles::entry::{export_assembly_3mf, export_assembly_stls, slice_assem
 pub use project::assembly::{Assembly, AssemblyError, AssemblyFile, AssemblyList};
 pub use project::obj::MtlLookup;
 pub use project::{PlatePictureSet, PlatePictures};
+pub use project_slice::center_of_mass;
 pub use project_slice::gcode_emit::sliced_export_filename;
 pub use project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 pub use project_slice::inspect_project::{
@@ -208,15 +210,16 @@ pub use profiles::{
     profile_placed_project, profile_settings, sanitize_preset_document,
     slice_imported_stl_with_load_settings_processed, slice_with_load_settings,
     slice_with_load_settings_processed, slice_with_profiles, slice_with_profiles_processed,
-    validate_stl_export_presets, validate_with_profiles,
+    validate_stl_export_presets, validate_with_profiles, validate_with_profiles_processed,
 };
 pub use profiles::{LoadedPresetSources, PresetVendorMiss, ProjectPresetLookup};
 pub use profiles::{
     NO_TRANSFER_VARIANT_MESSAGE, PROJECT_UNSAVED_QUESTION, PresetChangeRow, PresetCollectionState,
     PresetConfig, PresetDeletePrompt, PresetInfo, PresetNameCheck, PresetNameContext,
     PresetNameStatus, PresetOutcome, PresetRecord, PresetRef, PresetSaveOptions, PresetSelection,
-    PresetTransfer, ProjectPresetPrompt, SAVE_PRESET_CHOICE_KEY, SAVE_PROJECT_CHOICE_KEY,
-    TransferTarget, UnsavedAction, UnsavedLeave, load_preset_bundle, preset_can_delete,
+    PresetTransfer, ProjectPresetPrompt, RowVariant, SAVE_PRESET_CHOICE_KEY,
+    SAVE_PROJECT_CHOICE_KEY, TransferSwitch, TransferTarget, UnsavedAction, UnsavedLeave,
+    UserPresetForPrinter, add_process_columns_for_new_tools, load_preset_bundle, preset_can_delete,
     preset_change_rows, preset_check_name, preset_config, preset_delete_prompt,
     preset_dirty_options, preset_dirty_options_deep, preset_dirty_options_with_count, preset_info,
     preset_keep_config, preset_name_taken, preset_save_as, preset_save_as_with_options,
