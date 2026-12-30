@@ -109,3 +109,49 @@ The WASM binding is `crates/ares-wasm/src/bed_shape.rs`; JS wrappers are
   texture/model upload/missing/remove, 2D preview grid/axes/labels, OK/Cancel
   `onAccept` values and byte-identical stored values; no Set-button wiring
   until slice C.
+
+## Slice C: printer settings `Set...`
+
+Source: `Tab.cpp:5540-5541,8755-8796`; row colour/revert `Tab.cpp:936-958,993-1074,1554-1556`,
+`OG_CustomCtrl.cpp:479-492`, `OptionsGroup.cpp:796-858`; search entries `Tab.cpp:8786-8790`.
+The printer row "Printable area" (`PRINTER_PAGES` widget, Basic information / Printable space)
+shows `Set...` and opens `BedShapeDialog` with the preset's `printable_area`,
+`bed_custom_texture` and `bed_custom_model` overlaid with `printerDraft`. `onAccept(value)`
+writes all three keys into `printerDraft` in one state change (`setPrinterOverrides`); keys equal
+to the preset's own value are removed from the draft (no change), and `null` writes nothing.
+`Cancel`/Escape writes nothing.
+
+- **Revert arrow.** The row's modified colour and revert arrow follow `printable_area` alone
+  (`Tab.cpp:949-953,1069-1074`): the arrow calls `back_to_initial_value("printable_area")`
+  (`OG_CustomCtrl.cpp:486-489`, `OptionsGroup.cpp:849`), so it puts back only `printable_area`
+  and leaves `bed_custom_texture`/`bed_custom_model` edits in the draft.
+- **Changed texture alone.** A changed texture or model alone does not recolour the Printable
+  area row or show its arrow (its flags come from `printable_area` only, `Tab.cpp:936-958`); it
+  still counts as a modified option, is saved by Save As and saved projects, and is listed by
+  the unsaved-changes dialog.
+- **Search.** `bed_custom_texture` and `bed_custom_model` entries are exported by
+  `web/app/src/sidebar/bedShapeSearch.ts` in TODO 715's `SettingsSearchEntry` shape (printer,
+  Basic information / Printable space / line Printable area) for W33 to spread into the search
+  catalog; selecting either must open Basic information and focus the `printable_area` row
+  (`optionFocusKey` in `warningLinks.ts` and `SettingsPages.tsx` maps both keys to that row).
+  TODO 715 is not on this base, so the search browser witness is left to W33 after it takes
+  this slice.
+- **View, slice, project and Save As.** `usePlacedScene` depends on `printerDraft`, so after OK
+  the 3D plate (`Viewport.setBed`, also exposed as `data-bed` for the browser witness) and the
+  placed scene update immediately; `ObjectList` filters plate membership through
+  `filterPlatesByBed` (`placedBed.ts`) with the drafted `printable_area`, so an object outside
+  the new plate moves to the Outside list and returns on revert. `printerDraft` already flows
+  through `presetEdits` to `sliceWithProfiles`, `placementScene` and `saveProjectWithProfiles`,
+  and Save As publishes the same draft; the unsaved-changes dialog reads the same draft keys.
+- **Slice B review fixes.** Storage transactions reject on `abort`/`error` and close the
+  database in every case; a failed write restores the old texture/model and shows the error;
+  the file is hashed and checked by the core before it is stored, so a refused file stays out
+  of IndexedDB; OK with an invalid field stays open with its message; existence checks use
+  `objectStore.count`; the preview pixel witness covers origin dot, bed colour and background.
+- **Browser specs.** `web/e2e/bedShapePrinter.spec.ts` covers P1S 200 × 150 with the view
+  plate, saved `printable_area` and revert; Cancel; a user printer with a texture after Save
+  As, reload and cleared IndexedDB; and an object outside the new plate returning on revert.
+  `web/e2e/bedShapeDialog.spec.ts` opens the dialog through `Set...` for the page/field/STL,
+  invalid OK, texture/model storage abort/refusal/count and preview checks; the temporary
+  `web/e2e/bed-shape-page` entry, its `web/tsconfig.json` lines and the Vite build inside the
+  spec are removed. Search is covered by W33 after joining `bedShapeSearchEntries`.
