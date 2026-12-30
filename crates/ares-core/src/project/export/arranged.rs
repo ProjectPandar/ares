@@ -162,7 +162,8 @@ pub fn export_arranged_sliced_3mf(
         total_plates.saturating_sub(1) as u32
     };
     let mut next_print_object_id = if inputs == 1 {
-        max_identify_id + 9 + 4 * total_plates as u32 - if arranged { 0 } else { 2 }
+        max_identify_id + model.cli_repair_id_offset + 9 + 4 * total_plates as u32
+            - if arranged { 0 } else { 2 }
     } else {
         model.cli_loaded_object_id + 7 + 4 * (constructed_plates + model.saved_plate_count)
             - if arranged { 0 } else { 2 }

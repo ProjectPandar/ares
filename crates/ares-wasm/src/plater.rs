@@ -12,6 +12,7 @@ use crate::scene::{self, ScenePlate};
 
 mod assemble;
 mod brim_ears;
+mod center_of_mass;
 mod clipboard;
 mod config_rules;
 mod custom_gcodes;
@@ -66,6 +67,7 @@ pub use stl_files::{
     create_plater_session_from_stl_files, create_plater_session_from_stl_files_with_profiles,
 };
 
+pub use center_of_mass::CenterOfMassPrepareData;
 pub use clipboard::PlaterClipboard;
 pub use snapshot::PlaterSnapshot;
 

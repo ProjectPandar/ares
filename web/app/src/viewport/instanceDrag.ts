@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { showToolError } from "../state/toolError";
 import type { CoordinateType, InstanceFrame } from "@ares-slicer/wasm";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { ConvexHull } from "three/addons/math/ConvexHull.js";
@@ -25,9 +26,9 @@ export type EditHandlers = {
   start: (target: InstanceRef) => void;
   sphere: (target: InstanceRef) => Promise<Sphere>;
   frame: (target: InstanceRef, coordinates: CoordinateType) => Promise<InstanceFrame>;
-  move: (target: InstanceRef, displacement: Vec3, coordinates: CoordinateType) => void;
-  rotate: (target: InstanceRef, radians: Vec3) => void;
-  scale: (target: InstanceRef, factor: Vec3, coordinates: CoordinateType) => void;
+  move: (target: InstanceRef, displacement: Vec3, coordinates: CoordinateType) => Promise<void>;
+  rotate: (target: InstanceRef, radians: Vec3) => Promise<void>;
+  scale: (target: InstanceRef, factor: Vec3, coordinates: CoordinateType) => Promise<void>;
 };
 
 /** What a pointer press landed on: an instance body, or one of its gizmo's handles, and the instance's model group. */
@@ -48,8 +49,16 @@ export function instanceDragHit(
   return group ? { target: group.userData.ref as InstanceRef, group, point: gizmo?.point ?? hit!.point, gizmo } : null;
 }
 
-/** The viewport's side of a drag: its hit test, and the redraw after the previewed group moved. */
-export type DragScene = { hit: (raycaster: THREE.Raycaster) => DragHit | null; previewed: () => void };
+/** What a drag preview shows: the instance and its world delta since the press. */
+export type DragPreview = { target: InstanceRef; delta: THREE.Matrix4 };
+
+/** The viewport's side of a drag: its hit test, the redraw after the previewed group moved, its end and a press blocker. */
+export type DragScene = {
+  hit: (raycaster: THREE.Raycaster) => DragHit | null;
+  previewed: (preview: DragPreview) => void;
+  ended: (committed: boolean) => void;
+  blocked?: (event: PointerEvent) => boolean;
+};
 
 /**
  * A drag in progress. Like `Selection::setup_cache` it keeps from the press the group's matrix, its
@@ -171,13 +180,14 @@ export function attachInstanceDrag(
       }
     }
     canvas.dataset.dragMatrix = JSON.stringify(current.group.matrix.toArray());
-    scene.previewed();
+    const delta = current.group.matrix.clone().multiply(current.matrix.clone().invert());
+    scene.previewed({ target: current.target, delta });
   };
   // Capture phase: decided before OrbitControls sees the press.
   canvas.addEventListener(
     "pointerdown",
     (event) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || scene.blocked?.(event)) return;
       const pressed = scene.hit(ray(event));
       if (!pressed) return;
       const { gizmo, group } = pressed;
@@ -225,11 +235,22 @@ export function attachInstanceDrag(
   );
   const end = () => {
     if (!drag) return;
+    const current = drag;
     const handlers = edit();
-    if (drag.started && handlers) commit(drag, handlers);
     drag = null;
     delete canvas.dataset.dragMatrix;
     controls.enabled = true;
+    if (!current.started || !handlers) {
+      scene.ended(false);
+      return;
+    }
+    void commit(current, handlers).then(
+      () => scene.ended(true),
+      (error: unknown) => {
+        showToolError(error);
+        scene.ended(false);
+      },
+    );
   };
   canvas.addEventListener("pointerup", end, { signal });
   canvas.addEventListener("pointercancel", end, { signal });
@@ -295,20 +316,21 @@ function objectPreview(drag: Drag): THREE.Matrix4 | null {
   return null;
 }
 
-function commit(drag: Drag, handlers: EditHandlers) {
+function commit(drag: Drag, handlers: EditHandlers): Promise<void> {
   const { gizmo, target } = drag;
   if (gizmo?.kind === "grabber") {
-    handlers.scale(target, scaleFactor(gizmo.grabber, drag.ratio), gizmo.coordinates);
-  } else if (gizmo?.kind === "ring") {
-    handlers.rotate(target, gizmo.axis.toArray().map((component) => component * drag.angle) as Vec3);
-  } else if (gizmo?.kind === "axis" && gizmo.coordinates === "object" && gizmo.frame) {
+    return handlers.scale(target, scaleFactor(gizmo.grabber, drag.ratio), gizmo.coordinates);
+  }
+  if (gizmo?.kind === "ring") {
+    return handlers.rotate(target, gizmo.axis.toArray().map((component) => component * drag.angle) as Vec3);
+  }
+  if (gizmo?.kind === "axis" && gizmo.coordinates === "object" && gizmo.frame) {
     const scalar = drag.displacement.dot(gizmo.axis);
     const displacement: Vec3 = [0, 0, 0];
     displacement[gizmo.axisIndex] = scalar;
-    handlers.move(target, displacement, "object");
-  } else {
-    handlers.move(target, drag.displacement.toArray(), "world");
+    return handlers.move(target, displacement, "object");
   }
+  return handlers.move(target, drag.displacement.toArray(), "world");
 }
 
 /** The grabber's axes scaled by `ratio`, the others kept. */

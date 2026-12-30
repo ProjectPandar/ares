@@ -67,30 +67,6 @@ impl MoveRecorder<'_> {
         (volume, rewritten)
     }
 
-    pub(super) fn add_mass(&mut self, start: [f64; 4], end: [f64; 4], volume: f32) {
-        if let Some(locator) = self.mass_locator {
-            let offset = self.extruder_offsets[self.filament];
-            let midpoint = std::array::from_fn(|axis| {
-                0.5 * (start[axis] + end[axis])
-                    + f64::from([offset[0], offset[1], -self.z_offset][axis])
-            });
-            let density = self
-                .filament_densities
-                .get(self.filament)
-                .unwrap_or(&self.filament_densities[0])
-                .0 as f32;
-            locator.add(
-                &mut self.masses,
-                self.role,
-                midpoint,
-                (
-                    f64::from(volume),
-                    crate::gcode_processor::density(&[density], 0),
-                ),
-            );
-        }
-    }
-
     pub(in crate::project_slice::gcode_emit::processor) fn travel_distance(&self) -> f32 {
         self.total_travel_distance
     }

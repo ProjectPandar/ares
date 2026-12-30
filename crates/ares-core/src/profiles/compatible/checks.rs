@@ -105,6 +105,11 @@ pub(super) struct Candidate {
 }
 
 impl Candidate {
+    /// The candidate's merged `compatible_printers` list (`Preset.cpp:771-851`).
+    pub(in crate::profiles) fn compatible_printers(&self) -> Option<&[String]> {
+        self.compatible.compatible_printers.as_deref()
+    }
+
     pub(super) fn load(catalog: &Catalog, position: usize) -> Result<Self, SliceError> {
         let mut compatible =
             crate::profiles::fragment::metadata::ProfileConfigMetadataPatch::default();

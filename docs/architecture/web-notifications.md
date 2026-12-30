@@ -1,0 +1,106 @@
+# Web notification host
+
+Status: implemented host and migration of the five existing notices. Upstream:
+OrcaSlicer 2.5.5 `src/slic3r/GUI/NotificationManager.{hpp,cpp}`.
+
+## 1. Upstream boundary
+
+- Levels are ordered by importance (`NotificationManager.hpp:207-234`):
+  progress, hint, regular, print-info, print-info-short, important, warning, serious,
+  error. `NotificationManager::sort_notifications` (`NotificationManager.cpp:3282-3292`)
+  stable-sorts ascending by level, so the most important notifications sit at the
+  bottom of the stack.
+- Default fade times are `get_standard_duration` (`NotificationManager.hpp:1048-1062`):
+  error 0 s, warning 0 s, important 20 s, progress 2 s, print-info-short 5 s,
+  regular 10 s, print-info 10 s, hint 300 s, and the switch default 10 s (used by
+  serious when a caller does not pass duration 0). Duration 0 means persistent until
+  closed or cleared.
+- Notification delivery (`NotificationManager.cpp:1899-1921`, `3112-3145`,
+  `3294-3328`):
+  - one notification per type by default; a new same-type notification replaces the
+    existing one and moves it to the end of the stack;
+  - `m_multiple_types` (`NotificationManager.hpp:1088-1100`: custom, plater warning,
+    progress bar, print-host upload, simplify suggestion, validation warning, 3MF
+    info) allows distinct texts of the same type, comparing texts after removing all
+    whitespace (`PopNotification::compare_text`, `NotificationManager.cpp:1079-1088`);
+  - slicing warnings group by warning message type; repeated warnings append a line
+    (`PopNotification::append`, `NotificationManager.cpp:1069-1077`) except the
+    precise-seam warning, which replaces its text. The current slice producer already
+    groups messages by message type before handing them to the host.
+- Links are a text callback (`NotificationData.hypertext`/`callback`); native
+  callbacks return false so clicking a link does not close the notification. The
+  close button is independent and always closes the one notice.
+
+## 2. Host model
+
+`web/app/src/notifications/center.ts` owns the host state and is independent of
+React. `NotificationCenter` exposes `publish`, `syncSource`, `close`, `dismiss`,
+`pauseFade`, `resumeFade`, `closeType`, `clear`, `subscribe` and `getSnapshot`.
+
+- **Levels.** `NotificationLevel` has the nine native levels. Each stored
+  notification stores its level and optional fade duration; `defaultDurationMs`
+  mirrors the table above. The stable sort is by level rank, then insertion sequence;
+  publishing an update re-sequences the matched notification to the end.
+- **Delivery.** `publish` implements the native matching rules:
+  - default: match the first notification of the same type, replace its data and
+    reschedule its fade;
+  - `stack: true`: match the same type only when the whitespace-stripped texts are
+    equal; otherwise add another notification;
+  - `append: true` with `group`: match the same type and group, append the new text
+    with a newline, move the matched notification to the end and reschedule its fade.
+  - All direct notifications belong to no source and share the same `type` namespace.
+- **Fade.** A positive `durationMs` (defaulted from the level when omitted) dismisses the
+  notification when the timer expires, so its source callback runs just as for the close
+  button and the source removes it from its state. Updating, closing or replacing a
+  notification clears its old timer; `publish` restarts it. A pointer over the card
+  (`pointerenter`) clears the timer, and leaving it (`pointerleave`) starts the full
+  duration again (`NotificationManager.cpp:1117-1119`). The timer is injectable on
+  `NotificationCenter` for deterministic unit tests; the app uses browser timers.
+- **Close and links.** `dismiss(id)` calls the optional `onClose` callback and then
+  removes the notice; `close(id)` only removes it. `closeType(type)` removes all
+  notices of a type, and `clear()` removes everything. The host renders `link` as the
+  existing `.notification-link` button and does not close the notice when the link is
+  clicked. A notification can set `closable: false` where the current browser notice
+  has no close button yet; new notices default to closable.
+- **Source sync.** State-derived notices call `syncSource(sourceId, inputs)`. Each
+  input has a stable key within that source. Existing keys keep their notification id
+  and sequence while updating content; keys no longer present are removed. This keeps
+  derived notices from flickering or losing their order when unrelated app state
+  changes. Closing a derived notice is handled by its source's dismissal/callback, as
+  with the existing notices.
+
+## 3. Existing notices moved into the host
+
+`web/app/src/shell/NotificationHost.tsx` is mounted once in `Shell`; the five old
+component files are removed and `web/app/src/notifications/sources.tsx`
+(`useNotificationSources`) synchronizes their state into the host. Source ids are
+`load-warning`, `tower-notices` and `slice-notices`; live validation uses its own
+`live-validation` source (`web-live-validation.md`). Texts, test ids, attributes,
+roles and close behavior are unchanged.
+
+| Source | Type | Level / role | Test id / attributes | Close |
+| --- | --- | --- | --- | --- |
+| `LoadWarning` (`state.loadWarning`) | `load-warning` | warning, `alert` | `load-warning` | clears `loadWarning` |
+| `TowerNotices` (`state.wipeTowerNotices`) | `wipe-tower-notice` per id | notice level (`regular`/`warning`), warning is `alert`, regular is `status` | `wipe-tower-notice`, `data-level`, `data-plate`, `data-overlaps-objects` | removes that tower notice |
+| `SliceWarnings` (slice result warnings) | slicing warning, slice error | warning / serious / error, `status` | `slice-warning`, `data-kind`, `data-level`, `data-message-type` | dismisses that notice for the current slice result |
+| `SliceConflictNotice` (slice path conflict) | `slice-conflict` | warning, `status` | none | not closable yet |
+| `SliceCheckNotice` (slice G-code check) | `slice-check` | error, `alert` | `slice-check-notice` | not closable yet |
+
+`SliceWarnings` keeps its existing grouping: slicing warnings group by `messageType`,
+a non-validation error result keeps its `Error:` card, and `Jump to …` links select
+the target and navigate to Prepare without closing the card. Validation warnings and
+validation errors come from the live validation source instead. Dismissal is
+remembered per result object and cleared by a new result. The host renders all notices
+in its `.notifications` region; the region stays click-through (`pointer-events: none`)
+so the gaps between cards pass clicks to the viewer, while each card itself catches the
+mouse (`pointer-events: auto`) so hovering pauses its fade timer and its links/buttons
+remain clickable.
+
+## 4. Deferred
+
+The host is the base for the later notification slices; live validation is
+described in [web-live-validation.md](web-live-validation.md). Later slices add
+pre-slice compatibility and placement notices, exact G-code result notices/links,
+sequence/export notices, object/simplify info, and repair notices.
+Native types not yet surfaced keep their later slice behavior; the existing notice
+texts and selectors do not change here.

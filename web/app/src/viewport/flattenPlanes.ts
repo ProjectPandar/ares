@@ -156,7 +156,7 @@ export class FlattenPlanes {
     });
   }
 
-  private hit(canvas: HTMLCanvasElement, event: PointerEvent) {
+  hit(canvas: HTMLCanvasElement, event: PointerEvent) {
     if (!this.#group || !this.#pick) return undefined;
     const rect = canvas.getBoundingClientRect();
     const pointer = new THREE.Vector2(

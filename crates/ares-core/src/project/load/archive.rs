@@ -3,7 +3,7 @@
 use super::{
     ArchiveLimits, MODEL_RELATIONSHIP_TYPE, ModelSettings, PackagePath, Project, ProjectArchive,
     ProjectDocuments, ProjectSettingsRaw, ROOT_RELATIONSHIPS_PATH, Relationships, XmlRole,
-    assemble, graph, metadata, read_optional, read_xml, settings,
+    assemble, graph, metadata, read_located, read_xml, settings,
 };
 use crate::project::{
     domain::ConfigComposer,
@@ -256,7 +256,7 @@ fn read_archive(
         embedded_post_process_nonempty,
         embedded_process_compatible,
         config_substitutions,
-        filament_sequences: match read_optional(&mut archive, super::FILAMENT_SEQUENCE_PATH)? {
+        filament_sequences: match read_located(&mut archive, super::FILAMENT_SEQUENCE_PATH) {
             Some(bytes) => {
                 FilamentSequences::read(&bytes, metadata.plates.iter().map(|plate| plate.id()))?
             }

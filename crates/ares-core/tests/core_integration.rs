@@ -34,6 +34,8 @@ mod cancel_slice;
 #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
 #[path = "catalog_vendor_error_order.rs"]
 mod catalog_vendor_error_order;
+#[path = "center_of_mass.rs"]
+mod center_of_mass;
 #[path = "compatible_print.rs"]
 mod compatible_print;
 #[path = "cubicon_empty_filament_colour_loads_empty_vector.rs"]
@@ -171,6 +173,9 @@ mod preset_catalog_defaults;
 mod preset_catalog_handle;
 #[path = "preset_catalog_printers.rs"]
 mod preset_catalog_printers;
+#[path = "user_presets_for_printer.rs"]
+mod user_presets_for_printer;
+
 #[path = "preset_delete_replacement.rs"]
 mod preset_delete_replacement;
 #[path = "preset_editor_corrections.rs"]
@@ -256,3 +261,7 @@ mod nlohmann_json_stream;
 
 #[path = "assembly_view_writers.rs"]
 mod assembly_view_writers;
+#[path = "live_validation.rs"]
+mod live_validation;
+#[path = "placement_validation.rs"]
+mod placement_validation;

@@ -268,3 +268,74 @@ fn layer_combined_away(changes: &[super::result::ToolChangeResult]) -> bool {
 fn layer_is_sparse(changes: &[super::result::ToolChangeResult]) -> bool {
     changes.len() == 1 && changes[0].initial_tool == changes[0].new_tool
 }
+
+impl Integration {
+    /// `GLVolumeCollection::check_wipe_tower_outside_state`
+    /// (`3DScene.cpp:1408-1440`): the generated tower's real bottom (brim
+    /// included) axis-parallel box against the plate's printable area or the
+    /// union of its extruder areas.
+    pub(in crate::project_slice::gcode_emit) fn outside_printable(
+        &self,
+        traversal: &PreparedPostClassicTraversal,
+    ) -> Result<bool, SliceError> {
+        use crate::geometry::{
+            BoundingBox, Point, Polygon, difference_polygons_paths, union_polygons_paths,
+        };
+        let settings = &traversal.resolved.views.full;
+        let scale = traversal.scale;
+        let geometry_error = |error: crate::geometry::ClipperError| {
+            SliceError::InvalidInput(format!("wipe tower mesh bottom: {error:?}"))
+        };
+        let mut bottom = self
+            .data
+            .bottom_polygon(settings, scale)
+            .map_err(geometry_error)?;
+        if bottom.points().is_empty() {
+            return Ok(false);
+        }
+        let (sin, cos) = f64::from(self.angle).sin_cos();
+        bottom.rotate(cos, sin);
+        let origin = traversal.project.plate_origin();
+        let sx = ((f64::from(self.position[0]) + origin.0) / scale.factor()).round() as i64;
+        let sy = ((f64::from(self.position[1]) + origin.1) / scale.factor()).round() as i64;
+        for point in bottom.points_mut() {
+            *point = Point::new(point.x() + sx, point.y() + sy);
+        }
+        let bounds = BoundingBox::from_polygon(&bottom).expect("tower bottom is non-empty");
+        let (min, max) = (bounds.min(), bounds.max());
+        let bbox = Polygon::new(vec![
+            Point::new(min.x(), min.y()),
+            Point::new(max.x(), min.y()),
+            Point::new(max.x(), max.y()),
+            Point::new(min.x(), max.y()),
+        ]);
+        let printer = &settings.printer.remaining;
+        let polygon = |points: &[crate::Point2d]| {
+            Polygon::new(
+                points
+                    .iter()
+                    .map(|point| {
+                        Point::new(
+                            ((point.x + origin.0) / scale.factor()) as i64,
+                            ((point.y + origin.1) / scale.factor()) as i64,
+                        )
+                    })
+                    .collect(),
+            )
+        };
+        let areas = &printer.extruder_printable_area.0;
+        let printable = if areas.is_empty() || areas.iter().any(Vec::is_empty) {
+            vec![polygon(&printer.printable_area.0)]
+        } else {
+            let polygons: Vec<Polygon> = areas.iter().map(|area| polygon(area)).collect();
+            let union = union_polygons_paths(&polygons).map_err(geometry_error)?;
+            let Some(first) = union.into_iter().next() else {
+                return Ok(true);
+            };
+            vec![first]
+        };
+        let remaining = difference_polygons_paths(std::slice::from_ref(&bbox), &printable)
+            .map_err(geometry_error)?;
+        Ok(!remaining.is_empty())
+    }
+}

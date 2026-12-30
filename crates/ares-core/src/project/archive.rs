@@ -50,6 +50,19 @@ impl<'a> ProjectArchive<'a> {
         self.read_index_with_crc(index, true)
     }
 
+    /// `mz_zip_reader_extract_file_to_mem(stat.m_filename)`: the entry is looked up
+    /// again by its name and must fit the buffer of its own size.
+    pub(crate) fn read_located(&mut self, index: usize) -> Result<Vec<u8>, SliceError> {
+        let entry = &self.entries[index];
+        let located = self
+            .locate_name(&entry.raw_name)
+            .ok_or_else(|| invalid_entry(&entry.path, "is missing"))?;
+        if self.entries[located].uncompressed_size > entry.uncompressed_size {
+            return Err(invalid_entry(&entry.path, "is larger than its buffer"));
+        }
+        self.read_index(located)
+    }
+
     fn read_index_with_crc(
         &mut self,
         index: usize,
@@ -169,7 +182,10 @@ impl<'a> ProjectArchive<'a> {
     }
 
     pub(crate) fn locate_index(&self, path: &PackagePath) -> Option<usize> {
-        let query = path.as_str().as_bytes();
+        self.locate_name(path.as_str().as_bytes())
+    }
+
+    fn locate_name(&self, query: &[u8]) -> Option<usize> {
         let mut low = 0i64;
         let mut high = self.sorted.len() as i64 - 1;
         while low <= high {

@@ -1,3 +1,5 @@
+import type { CenterOfMassMarkers, PackedCenterOfMassMarkers } from "./centerOfMass.js";
+import { wrapCenterOfMassMarkers } from "./centerOfMass.js";
 import type { PlaterEdit, RequestBody } from "./protocol.js";
 import type { PlaterLayout, SlicingStatus } from "./types.js";
 
@@ -65,6 +67,16 @@ export class PlaterSessionHandle {
   /** Releases snapshots no longer needed. */
   async dropSnapshots(snapshotIds: number[]): Promise<void> {
     await this.#call({ kind: "platerDropSnapshots", sessionId: this.#sessionId, snapshotIds });
+  }
+
+  /** Prepare-view center-of-mass markers of the session for the selected filament densities. */
+  async centerOfMassMarkers(densities: readonly number[]): Promise<CenterOfMassMarkers> {
+    const packed = (await this.request({
+      kind: "platerCenterOfMass",
+      sessionId: this.#sessionId,
+      densities: [...densities],
+    })) as PackedCenterOfMassMarkers;
+    return wrapCenterOfMassMarkers(packed, (body) => this.#call(body), this.#sessionId);
   }
 
   /** Releases the worker's session. */

@@ -1,23 +1,23 @@
-use crate::{
-    Project, SliceError,
-    project::effective_config::{
-        resolve_bounded_project_config, types::BoundedResolvedProjectConfig,
-    },
-};
+use crate::{Project, SliceError, project::effective_config::types::BoundedResolvedProjectConfig};
 
 mod applied;
+mod apply;
+pub(super) use apply::apply_plate;
 mod entry;
 mod manual_filament;
+pub(crate) use manual_filament::used_slots;
 mod mixed_filament;
 mod placement;
 pub(super) use placement::prints_by_object;
 mod print_volume;
 mod report;
 mod validation;
-pub(super) use entry::prepare_project_source;
-pub(crate) use print_volume::{BedShape, Circle, PrintVolume, instance_partly_outside};
+pub(super) use entry::{prepare_project_plate, prepare_project_source};
+pub(crate) use print_volume::{
+    BedShape, Circle, ObjectState, PrintVolume, instance_partly_outside,
+};
 use report::ReportConfig;
-pub(super) use validation::{PlateValidation, prepare_loaded_project_slice_with_validation};
+pub(super) use validation::{PlateValidation, prepare_loaded_project_plate_with_validation};
 
 pub(crate) use entry::LoadedSlice;
 pub(crate) use entry::ProjectSliceState;
@@ -71,7 +71,7 @@ pub(super) fn load_project_source(
     project.apply_purge_mode(source.edits.purge_mode);
     project.apply_nozzle_stats(source.edits.nozzle_stats.clone());
     project.replay_slot_options(&source.edits.slot_changes)?;
-    if project.documents().bbl_family_3mf {
+    if !source.edits.slot_changes.is_empty() && project.documents().bbl_family_3mf {
         preparation.refresh_current(
             &project.documents().project_settings_raw,
             project.settings().project.print.nozzle_diameter.0.len(),
@@ -151,6 +151,9 @@ pub(super) fn load_project_source(
             saved_project_input,
         );
     }
+    if saved_project_input {
+        project.ensure_saved_load_prefix(&preparation, source.overrides);
+    }
     // CLI::run translates once before transforms and any forced arrangement.
     let bed_changed = old_bed.is_some_and(|bed| bed.changed(&project));
     let old_clearance = old_clearance.filter(|_| !bed_changed);
@@ -218,120 +221,20 @@ pub(super) fn load_project_source(
     })
 }
 
-pub(super) struct AppliedPlate {
+pub(crate) struct AppliedPlate {
     pub(super) project: Project,
     resolved: BoundedResolvedProjectConfig,
     validation_warnings: Vec<crate::ValidationWarning>,
+    placement: crate::plater::PlacementNotices,
     report_config: ReportConfig,
+    blocking_error: Option<SliceError>,
 }
 
-pub(super) fn apply_plate(
-    mut project: Project,
-    (selected_printer, slicedata_load): (Option<&str>, super::slicedata::load::SliceDataAccess<'_>),
-    validation: PlateValidation,
-    preparation: Option<(&Preparation, &crate::ConfigOverrides)>,
-    after_volume_checks: impl FnOnce(&Project),
-) -> Result<AppliedPlate, SliceError> {
-    let plate_id = project.first_plate_id();
-    // `OrcaSlicer.cpp:6562-6573`: unconditional — if no model-part instance
-    // is fully inside the plate's print volume, reject with the upstream
-    // -50 family (`Model.cpp:839–852`). Only this pre-apply check uses arrange provenance.
-    print_volume::check_volume_gate(&mut project, &validation)?;
-    let triangle_count = print_volume::check_instances(
-        &mut project,
-        validation.max_triangle_count,
-        &validation.skip_objects,
-    )?;
-    let sliced_count = if project.cli_repetitions_arranged {
-        project.cli_sliced_count
-    } else {
-        validation.sliced_count
-    };
-    if validation.fresh_plate_map_mode {
-        project.apply_fresh_plate_map_mode();
-    }
-    let loaded_default_volume_types = project
-        .settings()
-        .printer
-        .remaining
-        .default_nozzle_volume_type
-        .0
-        .clone();
-    let base_report_config = ReportConfig::from_project(&project, triangle_count, sliced_count);
-    project.apply_assembly_plate_settings(preparation.map(|(_, overrides)| overrides))?;
-    let new_extruder_count = preparation.map_or_else(
-        || project.settings().project.print.nozzle_diameter.0.len(),
-        |(context, _)| context.extruder_count(project.settings()),
-    );
-    if validation.cli_mixed_filament_checks {
-        mixed_filament::check_plate(&project, plate_id)?;
-    }
-    if let Some((_, overrides)) = preparation {
-        if validation.cli {
-            project.reapply_plate_cli_overrides(overrides)?;
+impl AppliedPlate {
+    pub(crate) fn validation_outcome(&self) -> crate::plater::PlateValidationOutcome {
+        crate::plater::PlateValidationOutcome {
+            warnings: self.validation_warnings.clone(),
+            placement: self.placement.clone(),
         }
-        project.normalize_cli_nozzle_volume_types(
-            overrides,
-            new_extruder_count,
-            &loaded_default_volume_types,
-        )?;
-        project.apply_cli_filament_maps(overrides, new_extruder_count)?;
     }
-    if validation.cli_manual_filament_check {
-        manual_filament::check(&project, new_extruder_count)?;
-    }
-    after_volume_checks(&project);
-    if !validation.cli {
-        project.clamp_filament_selectors();
-    }
-    let resolved = match preparation {
-        Some((context, overrides)) => crate::project::effective_config::phases::resolve_bounded_project_config_with_preparation(&project, context, overrides)?,
-        None => resolve_bounded_project_config(&project)?,
-    };
-    for event in &resolved.saved_diagnostics {
-        project.push_saved_project_diagnostic(event.clone());
-    }
-    super::belt::admit(&project, &resolved)?;
-    // OrcaSlicer.cpp:6564-6573: an empty plate is rejected before Print::validate
-    // (the after-validate check at 7047-7055 remains as well).
-    if resolved
-        .objects
-        .iter()
-        .all(|object| object.print_objects.is_empty())
-    {
-        return Err(SliceError::NoSuitableObjects(
-            SliceError::EMPTY_PLATE_REASON.to_owned(),
-        ));
-    }
-    let validation_warnings = if validation.print {
-        crate::print::validate::validate_applied_project(
-            &project,
-            &resolved,
-            plate_id,
-            selected_printer,
-            validation.allow_mix_temp,
-        )?
-    } else {
-        Vec::new()
-    };
-    crate::project::reject_empty_slicing_vectors(&project)?;
-    // OrcaSlicer.cpp:7047–7055 checks `Print::empty()` after apply and
-    // validation, including in the all-plates precheck. Volume membership
-    // alone can count an instance whose build item is not printable.
-    if resolved
-        .objects
-        .iter()
-        .all(|object| object.print_objects.is_empty())
-    {
-        return Err(SliceError::NoSuitableObjects(
-            SliceError::EMPTY_PLATE_REASON.to_owned(),
-        ));
-    }
-    super::slicedata::load::admit_plate(&project, &resolved, slicedata_load)?;
-    Ok(AppliedPlate {
-        project,
-        resolved,
-        validation_warnings,
-        report_config: base_report_config,
-    })
 }
