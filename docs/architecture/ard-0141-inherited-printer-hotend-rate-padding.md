@@ -138,9 +138,11 @@ preset without step 5. Ares ports the rule once in
    or empty vectors.
 
 The merge is used by the user layers of `resolved_fields` (CLI data-folder
-presets), by the user layers of `compose.rs::merge` and the browser GUI preset
-collection load (catalog imports), and by the browser `GuiProfileSliceRequest`
-composition. The previous `skip_user_extend` shortcut is removed: the user
+presets, `compose.rs::merge` for an inherited user preset as its single
+resolved layer, and the browser GUI preset collection load), and by the
+browser `GuiProfileSliceRequest` composition. `preset_values` and
+`resolved_preset_config` return the same merged fields for an inherited user
+preset. The previous `skip_user_extend` shortcut is removed: the user
 layer is no longer laid directly over the flattened parent; its own vectors
 are extended alone, merged by variant, then padded. The earlier sentence that
 the user file "has no provider-side vector to resize" was wrong: the original
@@ -160,3 +162,18 @@ all variant key sets, id/name mapping and fallback, child-only resizing,
 parent nozzle growth and inherited padding. Deferred: project-embedded preset
 resolution (Ares uses the project settings directly) and no change to effective
 slicing config values.
+
+## Known differences (2.5.5)
+
+Two extra-nozzle printer rows (case `e`, one nozzle more than the printer's
+own `nozzle_diameter` count) stay outside the 66 compared rows:
+
+- Bambu Lab H2D 0.4: Native CLI exits 0 and slices; Ares CLI and browser
+  reject with `unsupported automatic filament grouping context`
+  (`project_slice/gcode_emit/tool_ordering/filament_group/context.rs:399`),
+  because the extra-nozzle tool ordering reaches the unported automatic
+  filament-grouping context.
+- Bambu Lab X1 Carbon 0.4 (browser): Native CLI exits 154 after writing G-code;
+  Ares CLI matches it, but the browser `GuiProfileSliceRequest` returns
+  `ToolpathOutsidePrintableArea` with no G-code.
+
