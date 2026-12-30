@@ -36,7 +36,8 @@ the single `f32` implementation. All callers use it:
 
 - `calc_volume_state` (the print-volume gate) passes the actual mesh,
   `may_be_below_bed = true`, and the bed callback; Circle/Convex are convex,
-  Custom is not. Rectangle keeps its bbox path and below-bed check.
+  Custom is not. Rectangle keeps its bbox path. Every bed shape returns `Below`
+  when the transformed hull's maximum Z is below zero (including `Invalid`).
 - `PrintVolume::volume_state` (placement scene) uses the cached convex hull for
   non-sinking volumes and the actual mesh for sinking volumes, with
   `may_be_below_bed = sinking`.
