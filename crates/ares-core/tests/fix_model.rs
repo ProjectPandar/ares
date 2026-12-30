@@ -230,3 +230,23 @@ fn selection_info_derives_type_mode_and_counts_like_update_type() {
         "Number of currently selected parts: 2\n"
     );
 }
+
+#[test]
+fn selection_info_formats_inches_like_show_object_info() {
+    let session = PlaterSession::load(NON_ROUND.to_vec()).unwrap();
+    let inches = session
+        .selection_info_inches(&[item(0, None, None)], true)
+        .unwrap()
+        .text;
+    assert!(
+        inches.contains("Size: 0.486024 x 0.486024 x 0.486024 in\n"),
+        "{inches}"
+    );
+    assert!(inches.contains("Volume: 0.114808 in³\n"), "{inches}");
+    assert!(!inches.contains(" mm"));
+    let millimetres = session
+        .selection_info_inches(&[item(0, None, None)], false)
+        .unwrap()
+        .text;
+    assert!(millimetres.contains("Size: 12.345 x 12.345 x 12.345 mm\n"));
+}

@@ -13,7 +13,9 @@ import { withoutCliGroups } from "./platerExport";
 import { shownTab } from "./shownTab";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
+const fixture = `${repositoryRoot}tests/parity/summary/time-cost.3mf`;
 const toolFixture = `${repositoryRoot}tests/parity/object-layer-profiles/dome.3mf`;
+const generator = `${repositoryRoot}tests/parity/simplify-model/prepare.py`;
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/simplify-model/", import.meta.url));
 const panel = (page: Page) => page.getByRole("region", { name: "Simplify", exact: true });
 const count = (page: Page) => panel(page).getByTestId("simplify-count");
@@ -190,4 +192,37 @@ test("Simplify Model previews by level and ratio, cancels unchanged, applies and
     })
     .toBe(936);
   info.annotations.push({ type: "note", description: `preview high=${high}` });
+});
+
+test("a generated 1M+ triangle mesh shows the suggestion, opens Simplify, and the page responds while it runs", async ({
+  page,
+}, info) => {
+  test.setTimeout(600_000);
+  page.setDefaultTimeout(60_000);
+  const work = fresh("notice");
+  const huge = `${work}huge.3mf`;
+  execFileSync(process.env.ARES_PYTHON_BIN ?? "python3", ["-I", generator, "708", fixture, huge]);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(huge);
+  await expect(status(page)).toHaveText("Ready to slice", { timeout: 180_000 });
+  const notice = page.getByTestId("simplify-notice");
+  await expect(notice).toBeVisible({ timeout: 60_000 });
+  await expect(notice).toContainText(
+    "Processing model 'ksr_fdmtest_v4.drc' with more than 1M triangles could be slow. It is highly recommended to simplify the model.",
+  );
+  await notice.getByRole("button", { name: "Simplify model", exact: true }).click();
+  await expect(panel(page)).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await expect(panel(page).getByTestId("simplify-running")).toHaveAttribute("data-running", "true", {
+    timeout: 120_000,
+  });
+  // The separate worker computes; a click elsewhere on the page is handled while it runs.
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await expect(page.getByRole("menu", { name: "File", exact: true })).toBeVisible({ timeout: 5_000 });
+  await expect(panel(page).getByTestId("simplify-running")).toHaveAttribute("data-running", "true");
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await panel(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(panel(page)).toHaveCount(0);
+  info.annotations.push({ type: "note", description: "1,002,528 triangle generated mesh" });
 });

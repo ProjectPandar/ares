@@ -220,7 +220,7 @@ test("several selected instances of one object count objects not rows", async ({
   const info = page.getByTestId("object-info-notice");
   await expect(info).toContainText("Object name: cut-prism.stl");
   await instance(2).click({ modifiers: ["Control"] });
-  await expect(info).toHaveText("Number of currently selected objects: 1");
+  await expect(info.locator(".notification-body p")).toHaveText("Number of currently selected objects: 1");
   await instance(3).click({ modifiers: ["Control"] });
   await expect(info).toHaveCount(0);
   writeFileSync(
