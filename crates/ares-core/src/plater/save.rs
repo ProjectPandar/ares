@@ -146,6 +146,7 @@ impl PlaterSession {
                 settings,
                 selected,
                 pictures,
+                self.auxiliary(),
             )
         })
     }
