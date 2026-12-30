@@ -169,7 +169,7 @@ export class PlateIcons {
       files.add(normal);
       files.add(hover);
       this.#add(
-        6,
+        "rename",
         plate,
         ox + minX + nameWidth + editSize / 2,
         oy + maxY + offsetY + editSize / 2,

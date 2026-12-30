@@ -2,6 +2,19 @@ use std::collections::BTreeMap;
 
 use super::{DynamicPrintConfig, Model, PlaterPlate, PlaterSession, SliceError};
 
+fn moved_plate_index(index: usize, old_index: usize, new_index: usize) -> usize {
+    if index == old_index {
+        return new_index;
+    }
+    if old_index < new_index && index > old_index && index <= new_index {
+        return index - 1;
+    }
+    if old_index > new_index && index >= new_index && index < old_index {
+        return index + 1;
+    }
+    index
+}
+
 impl PlaterSession {
     /// "Add plate" (`PartPlateList::create_plate`). In GUI mode the new plate takes its default
     /// tower position (`set_default_wipe_tower_pos_for_plate(new_index, true)`,
@@ -160,19 +173,7 @@ impl PlaterSession {
         }
         let mut old_to_new = vec![0; len];
         for (old, new) in old_to_new.iter_mut().enumerate() {
-            *new = if old == old_index {
-                new_index
-            } else if old_index < new_index {
-                if old > old_index && old <= new_index {
-                    old - 1
-                } else {
-                    old
-                }
-            } else if old >= new_index && old < old_index {
-                old + 1
-            } else {
-                old
-            };
+            *new = moved_plate_index(old, old_index, new_index);
         }
         self.project.remap_plate_custom_gcodes(&old_to_new);
         let mut positions = self.tower_positions();
