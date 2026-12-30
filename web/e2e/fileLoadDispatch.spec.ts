@@ -360,3 +360,24 @@ test("dropped files use plain byte order and only Import of non-3MF files names 
   await expect(saveAs.getByRole("textbox", { name: "Project name" })).toHaveValue("cube10");
   await saveAs.getByRole("button", { name: "Cancel", exact: true }).click();
 });
+
+test("Import of a mixed batch names no project even when the project file is cancelled", async ({ page }) => {
+  test.setTimeout(120_000);
+  const cube = readFileSync(STL);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await dropFiles(page, [{ name: "existing.stl", bytes: cube }]);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles([
+    { name: "p.3mf", buffer: readFileSync(PROJECT), mimeType: "model/3mf" },
+    { name: "a.stl", buffer: cube, mimeType: "model/stl" },
+  ]);
+  await dialog(page).getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.getByTestId("object-count")).toHaveText("2");
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Save Project as…", exact: true }).click();
+  const saveAs = page.getByRole("dialog", { name: "Save file as" });
+  await expect(saveAs.getByRole("textbox", { name: "Project name" })).toHaveValue("Untitled");
+  await saveAs.getByRole("button", { name: "Cancel", exact: true }).click();
+});
