@@ -193,6 +193,12 @@ fn load_models_inner(
         args.diagnostics
             .variant_misses(None, (&settings, Some(&presets.sources)));
     }
+    let settings = as_load_settings_files(&presets.settings);
+    args.diagnostics.bed_default_warning(
+        &args.print_overrides,
+        !args.print_overrides.has_override("curr_bed_type"),
+        crate::preset_sources::has_named_machine(&settings, &presets.sources),
+    );
     if args.selection.is_none() {
         crate::direct_stl::repetitions::admit(args, report)?;
     }
