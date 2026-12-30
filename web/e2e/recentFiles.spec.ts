@@ -52,7 +52,7 @@ test("recent files store copies newest first, reopen, report a missing copy and 
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
-    expect(db.version).toBe(1);
+    if (db.version !== 1) throw new Error(`recent database version ${db.version}`);
     await new Promise<void>((resolve, reject) => {
       const transaction = db.transaction(["entries", "files"], "readwrite");
       const entries = transaction.objectStore("entries");
