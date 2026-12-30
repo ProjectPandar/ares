@@ -37,6 +37,12 @@ pub(super) fn full_fff_config(
     );
     // PresetBundle.cpp:5799-5818: clamp GUI selector values to the slot count.
     crate::options::clamp_raw_filament_selectors(result, presets.len());
+    // PresetBundle.cpp:6145: the sidebar's two AMS count tables, empty without a connected AMS
+    // (Plater.cpp:1526-1535).
+    result.insert_strings(
+        "extruder_ams_count",
+        &["1#0|4#0".to_owned(), "1#0|4#0".to_owned()],
+    );
     Ok(())
 }
 

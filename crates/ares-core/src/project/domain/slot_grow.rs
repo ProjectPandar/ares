@@ -143,11 +143,6 @@ fn grow_filament_slots(
         set_values(&mut raw, key, values.into_iter().map(text).collect());
     }
     expand_filament_options(&mut raw, target, preset_columns);
-    // Sidebar ExtruderGroup::UpdateAMSCount (Plater.cpp:1526-1535) keeps two empty AMS tables.
-    raw.insert_strings(
-        "extruder_ams_count",
-        &["1#0|4#0".to_owned(), "1#0|4#0".to_owned()],
-    );
     project.refresh_slot_settings(&raw)?;
     project.documents.project_settings_raw = raw;
     Ok(())

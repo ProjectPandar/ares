@@ -280,20 +280,6 @@ fn resolve_with_observer(
     );
     // Temporary applied-map snapshot until ToolOrdering runs after validation.
     let applied_filament_map = first.project.gcode.filament_map.clone();
-    if first.project.gcode.filament_map_mode != crate::ProjectFilamentMapMode::NozzleManual
-        && first
-            .project
-            .gcode
-            .extruder_ams_count
-            .0
-            .iter()
-            .all(|value| value.is_empty())
-    {
-        crate::options::filament_map_recommend::prepare_multi_extruder_cli_defaults(
-            &mut first,
-            new_extruder_count,
-        );
-    }
     // ToolOrdering::initialize re-derives the map before G-code export
     // (ToolOrdering.cpp:1288-1303; Print::update_filament_maps_to_config).
     crate::options::filament_map_recommend::apply_recommended_filament_map(

@@ -277,6 +277,9 @@ pub(super) fn apply_plate(
         )?;
         project.apply_cli_filament_maps(overrides, new_extruder_count)?;
     }
+    if validation.cli {
+        project.prepare_cli_extruder_ams_counts(new_extruder_count);
+    }
     if validation.cli_manual_filament_check {
         manual_filament::check(&project, new_extruder_count)?;
     }
