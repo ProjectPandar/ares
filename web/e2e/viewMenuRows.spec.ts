@@ -113,3 +113,21 @@ test("View menu X-Ray replaces the shaded face with see-through coverage", async
   await xray.click();
   await expect.poll(() => pixel(page, face)).toEqual([199, 96, 64]);
 });
+
+test("View menu Labels shows the object name label in Prepare", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  await importAppFixture(page, "one-cube.3mf", fixture("one-cube.3mf"));
+  await expect(page.locator(".object-label")).toHaveCount(0);
+  const menu = await viewMenu(page);
+  const labels = menu.getByRole("menuitemcheckbox", { name: "Labels", exact: true });
+  await expect(labels).toBeVisible({ timeout: 5000 });
+  await labels.click();
+  await expect(labels).toHaveAttribute("aria-checked", "true");
+  const label = page.locator(".object-label");
+  await expect(label).toHaveCount(1);
+  await expect(label).toBeVisible();
+  await expect(label).toHaveText("Mirror");
+  await labels.click();
+  await expect(page.locator(".object-label")).toHaveCount(0);
+});
