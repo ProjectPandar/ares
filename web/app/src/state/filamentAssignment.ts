@@ -9,6 +9,7 @@ import type {
 import { reconcileFilamentSelectors } from "../sidebar/dynamicFilamentList";
 import { filamentNames, stringList } from "../sidebar/options";
 import { applyLayout } from "./plates";
+import { setSelectionMode } from "./selectionMode";
 import { useApp, type PresetSelection } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
@@ -87,7 +88,7 @@ export function normalizeFilamentSelectors(
 export async function remapFilaments(object: number, targets: readonly number[]) {
   const { plater, currentPlate } = useApp.getState();
   if (!plater) return;
-  takeSnapshot("Remap filament assignments");
+  takeSnapshot("Remap filament assignments", true);
   try {
     const layout = await plater.remapFilaments(object, targets);
     if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
@@ -108,10 +109,14 @@ export function chooseFilamentTarget(target: FilamentSelection, mode: "select" |
   const targets =
     mode === "toggle" ? (index === -1 ? [...previous, target] : previous.filter((_, i) => i !== index)) : [target];
   const active = targets.at(-1);
+  setSelectionMode(active?.volume !== undefined ? "volume" : "instance");
   useApp.setState({
     filamentSelection: targets,
     selectedObject: active?.object ?? null,
     selectedInstance: active?.instance ?? null,
+    objectInfoLoad: null,
+    layerRangeSelection: null,
+    layerRangeHint: null,
     optionJump: null,
   });
 }

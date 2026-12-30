@@ -78,33 +78,21 @@ pub(super) fn apply_cli_filament_maps(
         && multiple_extruders
         && gcode.filament_map_mode == ProjectFilamentMapMode::Manual
     {
-        // OrcaSlicer.cpp:3417–3431,6838–6867 starts from the effective head
-        // types and keeps any saved manual volume choices.
+        // OrcaSlicer.cpp:3478–3487,6901–6928 starts from the sized head types and the
+        // command-line volume map; the saved map of the plate does not count.
         let types = gcode.nozzle_volume_type.0.clone();
         let inventory = NozzleInventory::read(raw);
         let count = settings.project.preset.filament_settings_id.0.len();
-        let mut volumes = maps.volumes.clone().unwrap_or_else(|| {
-            gcode
-                .filament_volume_map
-                .0
-                .iter()
-                .map(|value| value.0)
-                .collect()
-        });
+        let mut volumes = maps.volumes.clone().unwrap_or_default();
         volumes.resize(count, NozzleVolumeType::Standard as i32);
         for (volume, head) in volumes.iter_mut().zip(&gcode.filament_map.0) {
-            let Some(index) = usize::try_from(head.0)
+            // A nozzle outside the printer means nozzle 1 (OrcaSlicer.cpp:6872-6876).
+            let index = usize::try_from(head.0)
                 .ok()
-                .and_then(|id| id.checked_sub(1))
-            else {
-                continue;
-            };
-            let nozzle = types
-                .get(index)
-                .copied()
-                .unwrap_or(NozzleVolumeType::Standard);
-            if index < extruder_count
-                && nozzle != NozzleVolumeType::Hybrid
+                .filter(|id| (1..=extruder_count).contains(id))
+                .map_or(0, |id| id - 1);
+            let nozzle = types[index];
+            if nozzle != NozzleVolumeType::Hybrid
                 && inventory
                     .counts()
                     .get(index)
@@ -120,7 +108,7 @@ pub(super) fn apply_cli_filament_maps(
 
 /// The plate metadata keys OrcaSlicer deserializes into `PartPlate::config`
 /// (`bbs_3mf.cpp:4418-4565`); each maps to the owning settings group field.
-pub(super) fn apply_plate_config_overrides(settings: &mut ProjectSettings, metadata: &[Metadata]) {
+pub(crate) fn apply_plate_config_overrides(settings: &mut ProjectSettings, metadata: &[Metadata]) {
     let mut bed_type = ProjectBedType::DefaultPlate;
     // PartPlate::init (PartPlate.cpp:264) sets the mode before applying saved metadata.
     settings.project.gcode.filament_map_mode = ProjectFilamentMapMode::AutoForFlush;

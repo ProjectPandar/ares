@@ -233,7 +233,7 @@ pub(super) fn set_extruder(
 /// temperature for firmware that changes it on T.
 pub(in crate::project_slice::gcode_emit) fn append_semm_temperature(
     output: &mut Vec<u8>,
-    state: &motion::EmitState,
+    state: &mut motion::EmitState,
     traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
     filament: usize,
 ) {
@@ -313,7 +313,12 @@ fn append_filament(
             state.in_head_wrap_detect_zone,
         ),
         Some(&state.template_rng),
-        (layer_count, writer_temperatures, non_support),
+        (
+            layer_count,
+            writer_temperatures,
+            non_support,
+            state.filament_map_layers,
+        ),
     )?;
     motion::refresh_writer_state(&mut config, state);
     if start {
@@ -352,16 +357,10 @@ fn append_filament(
         filament as i64
     } else {
         // End-template uses old physical extruder ID; start uses logical (`GCode.cpp:7770,8027`).
-        let map = &context
-            .traversal
-            .resolved
-            .views
-            .full
-            .project
-            .gcode
-            .filament_map
-            .0;
-        map.get(filament).map_or(0, |value| i64::from(value.0 - 1))
+        let full = &context.traversal.resolved.views.full;
+        let map = &full.project.gcode.filament_map.0;
+        map.get(filament)
+            .map_or(0, |value| i64::from(value.0.wrapping_sub(1)))
     };
     config.insert(
         "filament_extruder_id",

@@ -1,33 +1,32 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useRef, useState } from "react";
+import { canCloneObjects, canDeleteSelection, deleteSelection, selectedInstanceKeys } from "../state/clipboard";
 import {
-  canCloneObjects,
-  canCopyObjects,
-  canDeleteSelection,
-  canPasteClipboard,
-  copyObjects,
-  cutObjects,
-  deleteSelection,
-  pasteClipboard,
-  selectedInstanceKeys,
-} from "../state/clipboard";
-import { deleteAllObjects } from "../state/plates";
+  canCopySelection,
+  canPasteSelection,
+  copySelection,
+  cutSelection,
+  pasteSelection,
+} from "../state/clipboardActions";
+import { deleteLayerRangeSelection } from "../state/layerRanges";
+import { deleteAllObjects, duplicatePlate } from "../state/plates";
+import { canDeselect, canSelectAll, deselectAll, selectCurrentPlateAll } from "../state/selection";
 import { useApp } from "../state/store";
 import { canRedo, canUndo, redo, undo } from "../state/undoRedo";
-import { ctrlLabel } from "./keys";
+import { shortcutAria, shortcutDisplay } from "../shortcuts/labels";
 import { useMenuDismiss } from "./useMenuDismiss";
 
 interface Row {
   label: string;
-  key?: string;
+  shortcut?: string;
   enabled: boolean;
   run: () => void;
 }
 
 /**
  * MainFrame's Edit menu (`MainFrame.cpp:3188-3395`), the rows the web can run: Undo, Redo,
- * Cut, Copy, Paste, Delete Selected, Delete All and Clone Selected. Duplicate Current Plate,
- * Select All and Deselect All stay unported.
+ * Cut, Copy, Paste, Delete Selected, Delete All, Clone Selected, Duplicate Current Plate,
+ * Select All and Deselect All.
  */
 export function EditMenu() {
   const [open, setOpen] = useState(false);
@@ -55,27 +54,32 @@ export function EditMenu() {
 function EditMenuRows({ onClose }: { onClose: () => void }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const state = useApp();
-  const one = (label: string, run: () => void, enabled: boolean, key?: string): Row => ({
+  const one = (label: string, run: () => void, enabled: boolean, shortcut?: string): Row => ({
     label,
     run,
     enabled,
-    key,
+    shortcut,
   });
   const prepare = pathname === "/prepare";
   const slicing = state.slice.status === "slicing";
   const rows: (Row | "-")[] = [
-    one("Undo", () => void undo(), prepare && canUndo(), "Z"),
-    one("Redo", () => void redo(), prepare && canRedo(), "Y"),
+    one("Undo", () => void undo(), prepare && canUndo(), "Undo"),
+    one("Redo", () => void redo(), prepare && canRedo(), "Redo"),
     "-",
-    one("Cut", () => void cutObjects(), prepare && canCopyObjects(state), "X"),
-    one("Copy", () => void copyObjects(), prepare && canCopyObjects(state), "C"),
-    one("Paste", () => void pasteClipboard(), prepare && canPasteClipboard(state), "V"),
-    one("Delete Selected", () => void deleteSelection(), prepare && canDeleteSelection(state)),
+    one("Cut", () => void cutSelection(), prepare && canCopySelection(state), "Cut"),
+    one("Copy", () => void copySelection(), prepare && canCopySelection(state), "Copy"),
+    one("Paste", () => void pasteSelection(), prepare && canPasteSelection(state), "Paste"),
+    one(
+      "Delete Selected",
+      () => void (state.layerRangeSelection ? deleteLayerRangeSelection() : deleteSelection()),
+      prepare && (state.layerRangeSelection ? true : canDeleteSelection(state)),
+      "DeleteSelected",
+    ),
     one(
       "Delete All",
       () => void deleteAllObjects(),
       prepare && !!state.plater && (state.scene?.objects.length ?? 0) > 0 && !slicing,
-      "D",
+      "DeleteAll",
     ),
     "-",
     one(
@@ -85,8 +89,13 @@ function EditMenuRows({ onClose }: { onClose: () => void }) {
         if (selection.length > 0) useApp.setState({ cloneDialog: selection });
       },
       prepare && canCloneObjects(state),
-      "K",
+      "CloneSelected",
     ),
+    "-",
+    one("Duplicate Current Plate", () => void duplicatePlate(), true),
+    "-",
+    one("Select All", () => selectCurrentPlateAll(), prepare && canSelectAll(state), "SelectAll"),
+    one("Deselect All", () => deselectAll(), prepare && canDeselect(state)),
   ];
   const pick = (row: Row) => () => {
     onClose();
@@ -103,11 +112,12 @@ function EditMenuRows({ onClose }: { onClose: () => void }) {
             type="button"
             role="menuitem"
             aria-label={row.label}
+            aria-keyshortcuts={row.shortcut ? shortcutAria(row.shortcut) : undefined}
             disabled={!row.enabled}
             onClick={row.enabled ? pick(row) : undefined}
           >
             <span className="menu-label">{row.label}</span>
-            {row.key && <span className="menu-shortcut">{`${ctrlLabel}${row.key}`}</span>}
+            {row.shortcut && <span className="menu-shortcut">{shortcutDisplay(row.shortcut)}</span>}
           </button>
         ),
       )}

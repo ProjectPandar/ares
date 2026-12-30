@@ -199,10 +199,27 @@ pub(super) fn open_3mf_failure(
         );
     }
     match error {
-        SliceError::ModelRead(_) if !legacy_model_read => CliFailure::invalid_model_input(
+        SliceError::ModelRead(inner) if !legacy_model_read => {
+            if matches!(inner.as_ref(), SliceError::EmptyInput) {
+                CliFailure::invalid_model_input_detail(
+                    first,
+                    #[cfg(target_os = "linux")]
+                    path,
+                    "The supplied file couldn't be read because it's empty.".to_owned(),
+                )
+            } else {
+                CliFailure::invalid_model_input(
+                    first,
+                    #[cfg(target_os = "linux")]
+                    path,
+                )
+            }
+        }
+        SliceError::EmbeddedPresetIni(detail) => CliFailure::invalid_model_input_detail(
             first,
             #[cfg(target_os = "linux")]
             path,
+            detail,
         ),
         SliceError::FileVersionNotSupported
             if ares_core::saved_project_is_empty(bytes, filename) =>
@@ -254,4 +271,25 @@ pub(super) fn report_failure(
         Some(_) => Err(failure),
         None => failure.report_without_result(),
     }
+}
+
+pub(super) fn reject_later_amf_inches(
+    index: usize,
+    model: Option<&CliModel>,
+    report: &Path,
+) -> Result<(), CliFailure> {
+    if index > 0
+        && model.is_some_and(|model| {
+            matches!(
+                model,
+                CliModel::Amf {
+                    use_inches: true,
+                    ..
+                }
+            )
+        })
+    {
+        return Err(CliFailure::invalid_file_list_order(report));
+    }
+    Ok(())
 }

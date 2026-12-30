@@ -1,8 +1,8 @@
+use crate::runner::native_command::Command;
 use std::{
     fs,
     io::{Cursor, Read, Write},
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
@@ -81,7 +81,13 @@ pub(super) fn run_pair(
         command.args(case.extra);
         let input_arg = "../input.3mf";
         command.arg(input_arg);
-        let (code, stderr) = run_inputs(&mut command, &dir, side, &[input_arg], &dir.join("tmp"));
+        let (code, stderr) = run_inputs(
+            command.as_std_mut(),
+            &dir,
+            side,
+            &[input_arg],
+            &dir.join("tmp"),
+        );
         let stdout = fs::read(dir.with_extension("stdout")).unwrap();
         let files = inventory(&dir);
         let log = fs::read_to_string(log).unwrap_or_default();

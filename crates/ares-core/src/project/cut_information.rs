@@ -3,7 +3,7 @@
 use std::{collections::BTreeSet, fmt::Write};
 
 use super::{
-    PackagePath, ProjectArchive, ProjectObject,
+    ProjectArchive, ProjectObject,
     official_attributes::{ptree_f32, ptree_i32, ptree_u64},
     property_tree::{Node, parse},
 };
@@ -92,20 +92,16 @@ impl ParsedConnector {
 // XML or missing `<objects>`, and retaining the first entry per 1-based ordinal.
 pub(super) fn load(
     archive: &mut ProjectArchive<'_>,
-    paths: &BTreeSet<PackagePath>,
     objects: &mut [ProjectObject],
 ) -> Result<(), SliceError> {
-    let mut matches = paths
-        .iter()
-        .filter(|path| path.as_str().eq_ignore_ascii_case(PATH))
-        .collect::<Vec<_>>();
-    matches.sort_by_key(|path| archive.entry_index(path));
     let mut ordinals = BTreeSet::<i32>::new();
-    for path in matches {
-        let bytes = archive.read(path)?;
-        if bytes.is_empty() {
+    for path in archive.matching_entries(PATH) {
+        if archive.declared_size(path) == 0 {
             continue;
         }
+        let Ok(bytes) = archive.read_index(path) else {
+            continue;
+        };
         let document = parse(&bytes).map_err(invalid)?;
         let root = document.child(b"objects").map_err(invalid)?;
         let mut members = Vec::new();

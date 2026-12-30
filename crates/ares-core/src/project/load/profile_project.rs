@@ -17,9 +17,8 @@ pub(super) struct LoadedProjectData {
 pub(super) fn prefetch_root(
     archive: &mut ProjectArchive<'_>,
 ) -> Result<Option<Vec<u8>>, SliceError> {
-    Ok(PackagePath::root()
-        .resolve(ROOT_RELATIONSHIPS_PATH)
-        .and_then(|path| archive.read(&path))
+    Ok(archive
+        .read(&PackagePath::entry(ROOT_RELATIONSHIPS_PATH.as_bytes()))
         .ok())
 }
 
@@ -97,7 +96,7 @@ impl LoadedProfileProject {
                 target.insert_strings("print_compatible_printers", &[]);
             }
             if reset_filament_variants {
-                target.resize_refreshed_self_index(0);
+                let _ = target.resize_refreshed_self_index(0);
                 target.normalize_filament_values_to_variants();
             }
         }
@@ -127,6 +126,15 @@ impl LoadedProfileProject {
         let (filament_count, entries) =
             crate::project::embedded_mixed_metadata(self.embedded_raw.as_ref()?);
         crate::project::inherits_group_warning(filament_count, entries)
+    }
+
+    pub(crate) fn saved_project_load_diagnostics(
+        &self,
+        overrides: &crate::ConfigOverrides,
+    ) -> Vec<crate::SavedProjectDiagnostic> {
+        let preparation = self.preparation.clone().for_overrides(overrides);
+        self.project
+            .saved_project_load_events_for(&preparation, overrides)
     }
 
     pub(crate) fn open(

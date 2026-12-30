@@ -8,16 +8,25 @@ pub(in crate::project) fn read_optional(
     archive: &mut ProjectArchive<'_>,
     path: &str,
 ) -> Result<Option<Vec<u8>>, SliceError> {
-    let path = PackagePath::entry(path.as_bytes())?;
-    if archive.locate(&path).is_some() {
-        archive.read(&path).map(Some)
-    } else {
-        Ok(None)
+    for index in archive.matching_entries(path) {
+        if let Ok(bytes) = archive.read_index(index) {
+            return Ok(Some(bytes));
+        }
     }
+    Ok(None)
+}
+
+/// `_extract_xml_from_archive`, `_extract_filament_sequence_from_archive`
+/// (`bbs_3mf.cpp:2636,3509`) read the entry their name leads to.
+pub(super) fn read_located(archive: &mut ProjectArchive<'_>, path: &str) -> Option<Vec<u8>> {
+    archive
+        .matching_entries(path)
+        .into_iter()
+        .find_map(|index| archive.read_located(index).ok())
 }
 
 pub(super) fn read(archive: &mut ProjectArchive<'_>, path: &str) -> Result<Vec<u8>, SliceError> {
-    archive.read(&PackagePath::entry(path.as_bytes())?)
+    archive.read(&PackagePath::entry(path.as_bytes()))
 }
 
 pub(super) fn read_xml<T: serde::de::DeserializeOwned>(

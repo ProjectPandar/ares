@@ -271,17 +271,31 @@ pub(super) fn keeps_default_thumbnails(
             .any(|layer| layer.fields.contains_key("thumbnails"))
 }
 
-fn resolved_fields(
+pub(in crate::profiles) fn resolved_fields(
     catalog: &Catalog,
     position: usize,
     kind: ProfileKind,
 ) -> Result<ProjectSettingsRaw, SliceError> {
+    let layers = catalog.resolved_layers_with_scope(position)?;
     let mut raw = ProjectSettingsRaw::default();
     raw.extend(super::super::project_refresh::default_preset_fields(kind)?);
-    for layer in catalog.resolved_layers(position)? {
+    for (scope, layer) in layers {
+        let inherited_user = scope == Scope::User
+            && layer
+                .inherits
+                .as_deref()
+                .is_some_and(|parent| !parent.is_empty());
         let mut authored = ProjectSettingsRaw::default();
         authored.extend(layer.fields.clone());
         authored.handle_legacy();
+        authored
+            .normalize_authored_preset_vectors()
+            .map_err(SliceError::InvalidInput)?;
+        if inherited_user {
+            super::super::preset_merge::merge_inherited_preset(&mut raw, &authored, kind)?;
+            super::super::preset_normalization::normalize(&mut raw, kind)?;
+            continue;
+        }
         super::super::preset_normalization::replace_nil_from_defaults(&mut authored, &raw)?;
         raw.extend_raw(&authored);
         super::super::preset_normalization::extend_default_config_length(&mut raw)?;
@@ -289,9 +303,7 @@ fn resolved_fields(
             super::super::preset_normalization::normalize_machine(&mut raw)?;
         }
     }
-    if kind == ProfileKind::Machine {
-        super::super::preset_normalization::normalize_machine(&mut raw)?;
-    }
+    super::super::preset_normalization::normalize(&mut raw, kind)?;
     let default_keys = super::super::project_refresh::default_preset_fields_ref(kind)?;
     let invalid: Vec<String> = raw
         .entries()

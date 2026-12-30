@@ -2,11 +2,12 @@
 use super::super::{OrcaRunner, archive_members, compare_archive_members};
 use crate::load_settings_cli::preset_files;
 use crate::native_wall_clock::result_comparison_bytes;
+use crate::runner::native_command::Command;
 use crate::runner::repo_root;
 use std::fs;
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 pub(super) fn plain() -> Vec<u8> {
     fs::read(repo_root().join("tests/parity/export-stl-plain-raw/plain.3mf")).unwrap()

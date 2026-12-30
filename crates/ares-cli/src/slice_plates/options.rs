@@ -115,6 +115,7 @@ pub(super) struct SliceLog<'a, 'd> {
     pub(super) diagnostics: &'a RefCell<Option<&'d mut DiagnosticLog>>,
     pub(super) pipe: &'a crate::progress_pipe::ProgressPipe,
     pub(super) directory: Option<&'a Path>,
+    pub(super) load_slicedata: bool,
 }
 
 impl SliceLog<'_, '_> {
@@ -149,6 +150,25 @@ impl SliceLog<'_, '_> {
             if let Some(log) = self.diagnostics.borrow_mut().as_deref_mut() {
                 log.slicedata_load_fallback(event);
             }
+        }
+    }
+
+    pub(super) fn saved_project_diagnostic(
+        &self,
+    ) -> impl Fn(ares_core::SavedProjectDiagnostic) + '_ {
+        move |event| self.log_saved(event)
+    }
+
+    fn log_saved(&self, event: ares_core::SavedProjectDiagnostic) {
+        let mut diagnostics = self.diagnostics.borrow_mut();
+        let Some(log) = diagnostics.as_deref_mut() else {
+            return;
+        };
+        match event {
+            ares_core::SavedProjectDiagnostic::LoadGroupDone => {
+                log.saved_project_load_done(self.load_slicedata);
+            }
+            event => log.saved_project_diagnostic(event),
         }
     }
 }

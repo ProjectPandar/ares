@@ -163,8 +163,34 @@ impl Project {
             .iter()
             .filter_map(|&id| u32::try_from(id).ok())
             .collect();
-        let mut runtime_ids = self.import_instance_ids();
-        let mut counter = ObjectIdCounter::saved_arrange(self);
+        let assembled = self.is_cli_assembled();
+        let mut runtime_ids = if assembled {
+            self.objects
+                .iter()
+                .map(|object| {
+                    object
+                        .instances()
+                        .iter()
+                        .map(ProjectInstance::labeled_id)
+                        .collect()
+                })
+                .collect()
+        } else {
+            self.import_instance_ids()
+        };
+        let mut counter = if assembled {
+            let original_label = self
+                .objects
+                .first()
+                .and_then(|object| object.instances().first())
+                .map_or(0, ProjectInstance::labeled_id);
+            // `OrcaSlicer.cpp:5627,5635`: after the assembled instance id L,
+            // `original_model`, the moved `m_models` wipe tower and the backup
+            // manager's `m_temp_model` allocate five more ids before cloning.
+            ObjectIdCounter::loaded(original_label.saturating_add(5))
+        } else {
+            ObjectIdCounter::saved_arrange(self)
+        };
 
         let mut entries = records.clone();
         let ordered: Vec<(usize, usize)> = if self.cli_assembled_plate_entries.is_empty() {
@@ -237,7 +263,15 @@ impl Project {
         entries: &mut Vec<[u32; 3]>,
         counter: &mut ObjectIdCounter,
     ) -> Vec<u32> {
+        let assemble: Vec<_> = self.objects[object]
+            .instances
+            .iter()
+            .map(|instance| instance.assemble.clone())
+            .collect();
         let appended = self.append_clone_object(object, 0);
+        for (instance, assemble) in self.objects[appended].instances.iter_mut().zip(assemble) {
+            instance.assemble = assemble;
+        }
         self.objects[appended].name = format!("{source_name}_{copy}");
         let object = &mut self.objects[appended];
         let first = counter.copy_object(object.volumes.len(), object.instances.len());

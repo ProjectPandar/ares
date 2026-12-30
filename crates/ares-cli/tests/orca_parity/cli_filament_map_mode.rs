@@ -1,4 +1,5 @@
-use std::{fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{fs, path::Path};
 
 use super::direct_stl_slice::{inventory, normalized_report};
 use crate::{OrcaRunner, golden};

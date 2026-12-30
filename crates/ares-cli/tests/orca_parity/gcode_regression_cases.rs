@@ -360,6 +360,11 @@ mod config_presets_255;
 mod gcode_emission_255;
 #[path = "gcode_travel_255.rs"]
 mod gcode_travel_255;
+#[path = "preset_editor_probe/mod.rs"]
+mod preset_editor_probe;
 
 #[path = "solid_infill_flow_spacing.rs"]
 mod solid_infill_flow_spacing;
+
+#[path = "preset_merge_255/mod.rs"]
+mod preset_merge_255;

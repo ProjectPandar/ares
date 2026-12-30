@@ -1,4 +1,4 @@
-use super::{Project, ProjectInstance, ProjectVolume};
+use super::{PaintChannel, Project, ProjectInstance, ProjectVolume};
 use crate::{
     ObjectOptionOverrides, RegionOptionOverrides, project::layer_config_ranges::LayerConfigRange,
 };
@@ -38,15 +38,15 @@ pub struct ProjectObject {
     pub(in crate::project) backup_id: Option<i32>,
     pub(in crate::project) cut_identity: Option<crate::project::cut_information::CutIdentity>,
     pub(in crate::project) multi_groove: bool,
-    pub(super) name: String,
+    pub(crate) name: String,
     pub(super) module: String,
     pub(super) object_overrides: ObjectOptionOverrides,
     pub(super) region_overrides: RegionOptionOverrides,
     pub(super) layer_config_ranges: Vec<LayerConfigRange>,
     pub(super) layer_height_profile: Vec<f64>,
-    pub(super) volumes: Vec<ProjectVolume>,
-    pub(super) instances: Vec<ProjectInstance>,
-    pub(super) import_instances: Vec<ProjectInstance>,
+    pub(crate) volumes: Vec<ProjectVolume>,
+    pub(crate) instances: Vec<ProjectInstance>,
+    pub(crate) import_instances: Vec<ProjectInstance>,
     pub(in crate::project) brim_points: Vec<crate::project::brim_ear_points::BrimPoint>,
     /// The ModelConfig keys the plater set (`Some`) or erased (`None`) since the load.
     pub(crate) config_edits: std::collections::BTreeMap<String, Option<String>>,
@@ -54,6 +54,8 @@ pub struct ProjectObject {
     /// (`bbs_3mf.cpp:2173`): the object IDs the importer spent on discarded
     /// instances while it built the copy.
     pub(in crate::project) split_allocation: Option<u32>,
+    /// `ModelObject::origin_translation` accumulated by the non-3MF window load.
+    pub(in crate::project) origin_translation: crate::Point3d,
 }
 
 impl Project {
@@ -89,6 +91,7 @@ impl ProjectObject {
             brim_points: Vec::new(),
             config_edits: Default::default(),
             split_allocation: None,
+            origin_translation: crate::Point3d::new(0.0, 0.0, 0.0),
         }
     }
 
@@ -101,6 +104,15 @@ impl ProjectObject {
         let mut clone = self.clone();
         clone.instances.clear();
         clone.import_instances.clear();
+        // Model.cpp:649-655 (Model::add_object(const ModelObject&)).
+        if clone
+            .region_overrides
+            .extruder
+            .as_ref()
+            .is_none_or(|extruder| extruder.0 == 0)
+        {
+            clone.region_overrides.extruder = Some(crate::OrcaInt(1));
+        }
         clone
     }
 
@@ -120,7 +132,7 @@ impl ProjectObject {
         &self.name
     }
 
-    /// `ModelObject::is_cut()` (`Model.hpp:577` at v2.5.0): valid cut information is attached.
+    /// `ModelObject::is_cut()` (`Model.hpp:580` at v2.5.5): valid cut information is attached.
     pub fn is_cut(&self) -> bool {
         self.cut_identity.is_some()
     }
@@ -129,19 +141,18 @@ impl ProjectObject {
         &self.module
     }
 
+    /// Any model part carries paint on `channel` (`ModelObject::is_*_painted`).
+    pub fn is_painted(&self, channel: PaintChannel) -> bool {
+        self.volumes.iter().any(|volume| volume.is_painted(channel))
+    }
+
     /// PrintApply.cpp:998 and PrintObjectSlice.cpp:1208–1210.
     pub(crate) fn is_mm_painted(&self, logical_filament_count: usize) -> bool {
-        logical_filament_count > 1
-            && self
-                .volumes
-                .iter()
-                .any(|v| !v.mesh().mmu_segmentation_facets.mapping.is_empty())
+        logical_filament_count > 1 && self.is_painted(PaintChannel::Color)
     }
 
     pub(crate) fn is_fuzzy_skin_painted(&self) -> bool {
-        self.volumes
-            .iter()
-            .any(|volume| !volume.mesh().fuzzy_skin_facets.mapping.is_empty())
+        self.is_painted(PaintChannel::Fuzzy)
     }
 
     pub fn object_overrides(&self) -> &ObjectOptionOverrides {

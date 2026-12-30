@@ -9,13 +9,8 @@
 use std::borrow::Cow;
 
 use crate::{
-    CancelToken, Point3d, ProjectObject, ProjectVolume, SliceError, Transform3d,
-    geometry::{CoordinateScale, ExPolygon, FillRule, union_ex},
-    mesh_slicer::{
-        chain_lines_by_triangle_connectivity, coplanar_edges, index_mesh_edges, make_loops,
-        slice_mesh_on_planes,
-    },
-    project::PreciseSeamType,
+    CancelToken, ProjectObject, ProjectVolume, SliceError, Transform3d, geometry::CoordinateScale,
+    mesh_slicer::slice_mesh_ex, project::PreciseSeamType,
 };
 
 use super::{ModifierRegions, StrongModifier, WeakModifier, prepare_modifier_regions};
@@ -74,14 +69,13 @@ fn slice_volume_layers(
     if mesh.triangles().is_empty() {
         return Ok(layer_zs.iter().map(|_| ModifierRegions::new()).collect());
     }
-    let max_gap_scaled = scale
-        .checked_scale(2.0)
-        .expect("2 mm loop-repair radius must fit the selected coordinate scale");
     let plane_transform = object_transform.then(volume.transform());
-    let slicing_transform = plane_transform.prescaled_xy(scale.factor());
-    let vertices = transformed_vertices(mesh.vertices(), slicing_transform)?;
-    // PrintObjectSlice.cpp:118-123 via `slice_single_volume_regions`:
-    // `params2.trafo.rotation().determinant() < 0.` tests Eigen's rotation factor.
+    let vertices: Vec<[f32; 3]> = mesh
+        .vertices()
+        .iter()
+        .map(|p| [p.x as f32, p.y as f32, p.z as f32])
+        .collect();
+    // PrintObjectSlice.cpp:118-123 via `slice_single_volume_regions`.
     let triangles = if plane_transform.rotation_determinant() < 0.0 {
         Cow::Owned(
             mesh.triangles()
@@ -92,61 +86,14 @@ fn slice_volume_layers(
     } else {
         Cow::Borrowed(mesh.triangles())
     };
-    let topology = index_mesh_edges(&triangles)?;
-    let plane_vertices = mesh
-        .vertices()
-        .iter()
-        .map(|p| {
-            let p = plane_transform.transform_point(Point3d::new(
-                f64::from(p.x as f32),
-                f64::from(p.y as f32),
-                f64::from(p.z as f32),
-            ));
-            [p.x, p.y, p.z]
-        })
-        .collect::<Vec<_>>();
-    let coplanar = coplanar_edges(&plane_vertices, &triangles, &topology, scale.factor());
-    let layers = slice_mesh_on_planes(&vertices, &triangles, layer_zs, &topology, cancel)?;
-    let mut regions: Vec<ModifierRegions> = Vec::with_capacity(layers.len());
-    for lines in layers {
-        let loops = make_loops(
-            chain_lines_by_triangle_connectivity(lines, &coplanar),
-            max_gap_scaled,
-        );
-        // Regular slicing mode unions loop polygons into ExPolygons
-        // with holes (`pre_closing_unions::union_layer_polygons`).
-        let expolygons: Vec<ExPolygon> =
-            union_ex(loops.polygons(), FillRule::NonZero).map_err(|_| {
-                SliceError::InvalidInput(
-                    "precise seam modifier slice is outside the supported Clipper range".to_owned(),
-                )
-            })?;
-        regions.push(prepare_modifier_regions(expolygons));
-    }
-    Ok(regions)
-}
-
-fn transformed_vertices(
-    vertices: &[Point3d],
-    transform: Transform3d,
-) -> Result<Vec<[f32; 3]>, SliceError> {
-    // Same recipe as `raw_intersections::transformed_vertices`.
-    vertices
-        .iter()
-        .map(|vertex| {
-            let transformed = transform.transform_point_f32(*vertex);
-            let xy_is_valid = transformed[..2]
-                .iter()
-                .copied()
-                .all(|value| (i64::MIN as f64..-(i64::MIN as f64)).contains(&f64::from(value)));
-            if xy_is_valid && transformed[2].is_finite() {
-                Ok(transformed)
-            } else {
-                Err(SliceError::InvalidInput(
-                    "project mesh slicing coordinate is nonfinite or outside the scaled coordinate range"
-                        .to_owned(),
-                ))
-            }
-        })
-        .collect()
+    let layers = slice_mesh_ex(
+        (&vertices, &triangles),
+        layer_zs,
+        (plane_transform, scale),
+        cancel,
+    )?;
+    Ok(layers
+        .into_iter()
+        .map(prepare_modifier_regions)
+        .collect::<Vec<_>>())
 }

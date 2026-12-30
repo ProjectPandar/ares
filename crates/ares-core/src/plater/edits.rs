@@ -12,6 +12,8 @@ use crate::{ProjectObject, Transform3d};
 pub(crate) struct EditedPlate {
     /// The loaded plate whose per-plate documents this plate keeps.
     pub(crate) source: Option<usize>,
+    /// `PartPlate::get_plate_name` (`m_name`), written as `plater_name` metadata.
+    pub(crate) name: String,
     /// `[object_id, instance_id, identify_id]` of each instance on the plate.
     pub(crate) instances: Vec<[u32; 3]>,
     /// The grouping the plate's dialog set, written over the source plate's keys.
@@ -57,8 +59,14 @@ pub struct PlaterEdits {
     pub(crate) added_objects: Vec<ProjectObject>,
     /// Current object profiles by model id, including empty profiles after Reset.
     pub(crate) layer_height_profiles: BTreeMap<u32, Vec<f64>>,
+    /// Current painted brim ears by model id.
+    pub(crate) brim_points: BTreeMap<u32, Vec<crate::brim_ears::BrimPoint>>,
     /// The object tab's config edits by model id; `None` erases the key.
     pub(crate) object_config: BTreeMap<u32, BTreeMap<String, Option<String>>>,
+    /// The part tab's config edits by `(object id, volume id)`; `None` erases the key.
+    pub(crate) volume_config: BTreeMap<(u32, u32), BTreeMap<String, Option<String>>>,
+    /// Height ranges by model id, including an empty list after deleting them all.
+    pub(crate) layer_config_ranges: BTreeMap<u32, Vec<crate::LayerConfigRange>>,
     pub(crate) filament: super::FilamentEdits,
     /// The painting of each model part a Color Painting remap changed, by object and part id.
     pub(crate) paint: super::PaintEdits,
@@ -86,7 +94,10 @@ impl PlaterEdits {
         auto_drop: std::collections::BTreeMap::new(),
         added_objects: Vec::new(),
         layer_height_profiles: BTreeMap::new(),
+        brim_points: BTreeMap::new(),
         object_config: BTreeMap::new(),
+        volume_config: BTreeMap::new(),
+        layer_config_ranges: BTreeMap::new(),
         filament: std::collections::BTreeMap::new(),
         paint: std::collections::BTreeMap::new(),
         slot_changes: Vec::new(),

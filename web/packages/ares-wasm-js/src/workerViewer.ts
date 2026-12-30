@@ -7,18 +7,20 @@ import {
   viewTypes,
 } from "./wasm/ares_wasm.js";
 import type { WorkerRequest } from "./protocol.js";
-import type {
-  ActualSpeedProfile,
-  ColorRange,
-  GCodeCheckResult,
-  MovesSlider,
-  MovesView,
-  PathConflict,
-  SliceResult,
-  SlicingWarning,
-  Toolpaths,
-  ViewColors,
-  ViewRange,
+import {
+  type ActualSpeedProfile,
+  type CenterOfMass,
+  type ColorRange,
+  emptyGCodeCheckResult,
+  type GCodeCheckResult,
+  type MovesSlider,
+  type MovesView,
+  type PathConflict,
+  type SliceResult,
+  type SlicingWarning,
+  type Toolpaths,
+  type ViewColors,
+  type ViewRange,
 } from "./toolpaths.js";
 import { colorsProbe, packTextures, prepareViewerTextures, rawSegmentArraysRequested } from "./toolpathTextures.js";
 import { readColors, readEnabled, readRanges, readVertexArrays } from "./workerTransfer.js";
@@ -86,15 +88,8 @@ export function activatePlateViewer(sessionId: number, plate: number): boolean {
 
 /** A plain STL slice records no moves, so it has neither preview data nor a printable-area check. */
 export function stlResult(gcode: Uint8Array<ArrayBuffer>): [SliceResult, Transferable[]] {
-  const gcodeCheckResult: GCodeCheckResult = {
-    errorCode: 0,
-    printAreaErrorInfos: {},
-    printHeightErrorInfos: {},
-    toolpathOutside: false,
-    toolHeightOutside: false,
-    filamentPrintableConflict: [],
-  };
-  return [{ gcode, toolpaths: null, gcodeCheckResult, warnings: [] }, [gcode.buffer]];
+  const gcodeCheckResult = emptyGCodeCheckResult();
+  return [{ gcode, toolpaths: null, gcodeCheckResult, primeTowerOutside: false, warnings: [] }, [gcode.buffer]];
 }
 
 export function processedResult(output: SliceOutput): [SliceResult, Transferable[]] {
@@ -104,6 +99,7 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
     let gcode: Uint8Array<ArrayBuffer>;
     let estimation: Toolpaths["estimation"];
     let conflictJson: string | undefined;
+    let primeTowerOutside: boolean;
     let checkJson: string;
     let warnings: SlicingWarning[];
     let customGcodeOverview: Toolpaths["customGcodeOverview"];
@@ -112,6 +108,7 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
       vertices = output.takeVertices();
       estimation = JSON.parse(output.estimation);
       conflictJson = output.pathConflict;
+      primeTowerOutside = output.primeTowerOutside;
       checkJson = output.gcodeCheckResult;
       warnings = JSON.parse(output.warnings) as SlicingWarning[];
       customGcodeOverview = JSON.parse(output.customGcodeOverview());
@@ -121,6 +118,16 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
     const pathConflict = conflictJson === undefined ? undefined : (JSON.parse(conflictJson) as PathConflict);
     const gcodeCheckResult = JSON.parse(checkJson) as GCodeCheckResult;
     const arrays = readVertexArrays(vertices, rawSegmentArraysRequested());
+    const center = vertices.takeCenterOfMass();
+    const centerOfMass: CenterOfMass = {
+      count: center.count,
+      headers: center.takeHeaders() as Uint32Array<ArrayBuffer>,
+      boxes: center.takeBoxes() as Float64Array<ArrayBuffer>,
+      boxFlags: center.takeBoxFlags() as Uint8Array<ArrayBuffer>,
+      sums: center.takeSums() as Float64Array<ArrayBuffer>,
+      names: center.takeNames(),
+    };
+    center.free();
     const toolpaths: Toolpaths = {
       vertexCount: vertices.count,
       values: arrays.values,
@@ -135,6 +142,7 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
       roleColors: owned(roleColors()),
       optionColors: owned(optionColors()),
       layerZs: vertices.takeLayerZs() as Float32Array<ArrayBuffer>,
+      layerTimes: vertices.takeLayerTimes() as Float32Array<ArrayBuffer>,
       spiralVaseMode: vertices.spiralVaseMode,
       filamentLegend: JSON.parse(vertices.filamentLegend()),
       estimation,
@@ -147,6 +155,7 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
       travelsTime: vertices.travelsTime,
       estimatedTime: vertices.estimatedTime,
       textures: packTextures(vertices, arrays),
+      centerOfMass,
     };
     const {
       values,
@@ -158,18 +167,20 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
       roleColors: roles,
       optionColors: optionRgb,
       layerZs,
+      layerTimes,
       extrusionRoles,
       extrusionRoleTimes,
       heightsWidths,
       segmentPositions,
       segmentAngles,
       textures,
+      centerOfMass: centerArrays,
     } = toolpaths;
     const rawTransfers = heightsWidths.byteLength
       ? [heightsWidths.buffer, segmentPositions.buffer, segmentAngles.buffer]
       : [];
     const result: [SliceResult, Transferable[]] = [
-      { gcode, toolpaths, pathConflict, gcodeCheckResult, warnings },
+      { gcode, toolpaths, pathConflict, gcodeCheckResult, primeTowerOutside, warnings },
       [
         gcode.buffer,
         values.buffer,
@@ -181,8 +192,13 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
         roles.buffer,
         optionRgb.buffer,
         layerZs.buffer,
+        layerTimes.buffer,
         extrusionRoles.buffer,
         extrusionRoleTimes.buffer,
+        centerArrays.headers.buffer,
+        centerArrays.boxes.buffer,
+        centerArrays.boxFlags.buffer,
+        centerArrays.sums.buffer,
         ...rawTransfers,
         ...(textures ? [textures.positions.buffer, textures.heightsWidthsAngles.buffer, textures.segments.buffer] : []),
       ],
@@ -197,7 +213,16 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
 
 export type ViewerRequest = Extract<
   WorkerRequest,
-  { kind: "viewRange" | "viewColors" | "prepareViewerTextures" | "movesSlider" | "movesHigher" }
+  {
+    kind:
+      | "canExportToolpaths"
+      | "viewRange"
+      | "viewColors"
+      | "prepareViewerTextures"
+      | "movesSlider"
+      | "movesHigher"
+      | "exportToolpathsObj";
+  }
 >;
 
 export interface WireMovesView extends Omit<MovesView, "colors"> {
@@ -205,8 +230,20 @@ export interface WireMovesView extends Omit<MovesView, "colors"> {
   colors?: Uint8Array<ArrayBuffer>;
 }
 
-export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] {
+function applyRenderSettings(vertices: VertexBuffers, request: ViewerRequest) {
+  if (request.kind !== "viewColors" && request.kind !== "movesHigher") return;
+  vertices.setDimPreviousLayers(request.dimPreviousLayers ?? false);
+  vertices.setDimPreviousLayersBrightness(request.dimBrightness ?? 0.4);
+  vertices.setTranslucentFilaments(request.translucent ?? true);
+}
+
+export function handleViewer(
+  request: ViewerRequest,
+  onChunk?: (chunk: Uint8Array<ArrayBuffer>) => void,
+): [unknown, Transferable[]] {
   switch (request.kind) {
+    case "canExportToolpaths":
+      return [viewer?.canExportToolpaths() ?? false, []];
     case "viewRange": {
       if (!viewer) throw new Error("No toolpaths: slice a project first");
       viewerColorEpoch++;
@@ -216,6 +253,7 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
     case "viewColors": {
       if (!viewer) throw new Error("No toolpaths: slice a project first");
       const { viewType, visibleRoles, visibleOptions } = request;
+      applyRenderSettings(viewer, request);
       const colors = readColors(viewer, viewType, visibleRoles, visibleOptions);
       const value: ViewColors = {
         colors,
@@ -241,9 +279,19 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
       const value: MovesSlider = { thumbs: [lower, high], gcodeIds };
       return [value, [value.gcodeIds.buffer]];
     }
+    case "exportToolpathsObj": {
+      if (!viewer) throw new Error("No toolpaths: slice a project first");
+      if (!onChunk) throw new Error("exportToolpathsObj requires a chunk callback");
+      const value = viewer.exportToolpathsObj(request.filename, (chunk: Uint8Array) => onChunk(owned(chunk))) as {
+        names: string[];
+        size: number;
+      };
+      return [value, []];
+    }
     case "movesHigher": {
       if (!viewer) throw new Error("No toolpaths: slice a project first");
       const { higher, viewType, visibleRoles, visibleOptions, cachedColors } = request;
+      applyRenderSettings(viewer, request);
       const [lower, high] = viewer.setMovesHigher(higher);
       const range = [...viewer.setMovesRange()] as ViewRange;
       viewer.prepareVertexColors(viewType, visibleRoles, visibleOptions);
@@ -252,11 +300,14 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
         sentColorsEpoch = viewerColorEpoch;
         sentMovesColors.clear();
       }
-      const colorKey = `${viewerColorEpoch}:${viewType}:${visibleRoles}:${visibleOptions}:${grayed ? 1 : 0}`;
+      const settingsKey = `${request.dimPreviousLayers ? 1 : 0}:${request.dimBrightness ?? 0.4}:${request.translucent === false ? 0 : 1}`;
+      const colorKey = `${viewerColorEpoch}:${viewType}:${visibleRoles}:${visibleOptions}:${grayed ? 1 : 0}:${settingsKey}`;
       const reuseColors = cachedColors === true && sentMovesColors.has(colorKey);
       const colors = reuseColors
         ? undefined
-        : readRanges(new Uint8Array(3 * viewer.count), 3, (first, count) => viewer!.vertexColorsRange(first, count));
+        : readRanges(new Uint8Array(4 * viewer.count), 4, (first, count) =>
+            viewer!.vertexColorsRgbaRange(first, count),
+          );
       const value: WireMovesView = {
         range,
         thumbs: [lower, high],

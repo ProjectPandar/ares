@@ -234,7 +234,7 @@ fn web_handle_frame_and_drag_bindings_match_core() {
     let core_saved = core
         .save_project(&ares_core::ConfigOverrides::default())
         .unwrap();
-    assert_eq!(core_saved, expect(wasm.save_project(None)));
+    assert_eq!(core_saved, expect(wasm.save_project(None, None, None)));
 
     expect(wasm.scale(0, 0, vec![1.2, 1.0, 1.0], "object"));
     core.scale_instance_in(0, 0, [1.2, 1.0, 1.0], CoordinateType::Object)
@@ -242,7 +242,7 @@ fn web_handle_frame_and_drag_bindings_match_core() {
     let core_saved = core
         .save_project(&ares_core::ConfigOverrides::default())
         .unwrap();
-    assert_eq!(core_saved, expect(wasm.save_project(None)));
+    assert_eq!(core_saved, expect(wasm.save_project(None, None, None)));
 }
 
 fn expect<T, E>(result: Result<T, E>) -> T {

@@ -135,6 +135,60 @@ fn non_bbl_multi_nozzle_rebuilds_flush_matrix_across_routes() {
     );
 }
 
+#[test]
+fn h2d_left_high_flow_cli_rebuild_uses_raw_nozzle_volume() {
+    let Some(_) = native_environment::binary("ARES_ORCA_BIN") else {
+        return;
+    };
+    let root = artifact_root("flush-rebuild-left-high-flow-");
+    let source = repo().join("tests/parity/master-extruder-id/stock-right-only.3mf");
+    let project = rewrite_archive(&root, "left-high-flow.3mf", (&source, false), |settings| {
+        settings.insert("master_extruder_id".to_owned(), json!("2"));
+    });
+    let machine_process = format!(
+        "{};{}",
+        profile("BBL/machine/Bambu Lab H2D 0.4 nozzle.json"),
+        profile("BBL/process/0.20mm Standard @BBL H2D.json"),
+    );
+    let filaments = format!(
+        "{};{}",
+        profile("BBL/filament/Generic TPU @BBL H2D.json"),
+        profile("BBL/filament/Bambu PLA Basic @BBL H2D.json"),
+    );
+    compare_slice(
+        &subdir(&root, "left-high-flow-slice"),
+        &[
+            "--load-settings",
+            &machine_process,
+            "--load-filaments",
+            &filaments,
+            "--nozzle-volume-type",
+            "High Flow,Standard",
+            "--slice",
+            "1",
+            "--outputdir",
+            "out",
+        ],
+        &project,
+    );
+    compare_settings(
+        &subdir(&root, "left-high-flow-settings"),
+        &[
+            "--load-settings",
+            &machine_process,
+            "--load-filaments",
+            &filaments,
+            "--nozzle-volume-type",
+            "High Flow,Standard",
+            "--export-settings",
+            "out/s.json",
+            "--outputdir",
+            "out",
+        ],
+        &project,
+    );
+}
+
 fn subdir(root: &Path, name: &str) -> PathBuf {
     let dir = root.join(name);
     fs::create_dir_all(&dir).unwrap();

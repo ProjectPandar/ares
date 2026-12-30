@@ -11,14 +11,8 @@ pub(crate) struct LoadedStl {
 }
 
 impl LoadedStl {
-    pub(crate) fn has_non_finite_vertex(&self) -> bool {
-        self.vertices
-            .iter()
-            .any(|point| point.iter().any(|coordinate| !coordinate.is_finite()))
-    }
-
     pub(crate) fn is_splittable(&self) -> bool {
-        crate::mesh_slicer::has_second_patch(&self.triangles)
+        crate::mesh_slicer::has_second_patch(&self.triangles, self.vertices.len())
     }
 
     pub(crate) fn into_model(self) -> Model {

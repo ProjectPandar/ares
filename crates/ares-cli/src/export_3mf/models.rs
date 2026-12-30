@@ -95,17 +95,23 @@ pub(super) fn export_sliced_models(
         log.borrow_mut()
             .warning(format_args!("got warnings: {}", warning.message));
     };
+    let directory = gate.directory;
+    let log_gcode =
+        |event: ares_core::GCodeDiagnostic<'_>| log.borrow_mut().gcode_diagnostic(directory, event);
     let mut progress = slice_options.pipe.begin_slice();
     let context = crate::progress_pipe::with_callback(
         stl_context(arrange, slice_options, &gate, custom_gcodes)
+            .with_cli_repetitions(slice_options.cli_repetitions)
             .with_enable_timelapse(enable_timelapse)
             .with_cli_saved_transforms(transforms)
             .with_cli_ensure_on_bed(ensure_on_bed)
             .with_cli_slicedata_fallback(&log_slicedata)
             .with_validation_warning(&mut log_warning)
+            .with_gcode_diagnostic(&log_gcode)
             .with_orientation_diagnostic(&crate::orientation::print),
         &mut progress,
     );
+    let input_count = models.len();
     let sliced = ares_core::slice_stl_models_with_load_settings(
         models,
         stl_slice_request(
@@ -209,7 +215,7 @@ pub(super) fn export_sliced_models(
         upward_report.clone_from(&sliced_plate.upward_machines);
     }
     Ok(ares_core::export_arranged_sliced_3mf(
-        plates,
+        (plates, input_count),
         slice_options.catalog,
         slice_options.model_metadata,
         (

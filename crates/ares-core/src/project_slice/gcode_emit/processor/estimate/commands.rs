@@ -76,7 +76,9 @@ pub(super) fn nozzle_hrc_too_low(
                 0
             };
             // GCodeProcessor.cpp:3268-3272,8291-8292: 1-based filament_map to 0-based extruder.
-            let extruder_id = filament_map.get(id).map_or(-1, |value| value.0 - 1);
+            let extruder_id = filament_map
+                .get(id)
+                .map_or(-1, |value| value.0.wrapping_sub(1));
             let extruder_hrc = usize::try_from(extruder_id)
                 .ok()
                 .and_then(|idx| nozzle_hrcs.get(idx).copied())

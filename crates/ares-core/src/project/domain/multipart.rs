@@ -18,10 +18,8 @@ pub(super) fn stl_volume(
     id: u32,
 ) -> Result<(ProjectVolume, Option<f32>), SliceError> {
     let loaded = crate::load_stl_model(input)?;
-    if loaded.has_non_finite_vertex() {
-        return Err(SliceError::NonFiniteStlGeometry);
-    }
-    let volume = stl_model_volume(loaded.vertices, loaded.triangles, name, id);
+    let mut volume = stl_model_volume(loaded.vertices, loaded.triangles, name, id);
+    volume.set_stats_volume(loaded.volume);
     Ok((volume, Some(loaded.volume)))
 }
 
@@ -31,10 +29,8 @@ pub(super) fn stl_oltp_volume(
     id: u32,
 ) -> Result<(ProjectVolume, Option<f32>), SliceError> {
     let loaded = crate::stl::load_oltp(input)?;
-    if loaded.has_non_finite_vertex() {
-        return Err(SliceError::NonFiniteStlGeometry);
-    }
-    let volume = stl_model_volume(loaded.vertices, loaded.triangles, name, id);
+    let mut volume = stl_model_volume(loaded.vertices, loaded.triangles, name, id);
+    volume.set_stats_volume(loaded.volume);
     Ok((volume, Some(loaded.volume)))
 }
 
@@ -58,10 +54,26 @@ impl ProjectVolume {
     }
 
     pub(crate) fn indexed_model_part_named(
-        mut vertices: Vec<[f32; 3]>,
+        vertices: Vec<[f32; 3]>,
         triangles: Vec<[u32; 3]>,
         source_model_path: &str,
         name: &str,
+        id: u32,
+    ) -> Self {
+        Self::indexed_volume_named(
+            vertices,
+            triangles,
+            source_model_path,
+            (name, ProjectVolumeType::ModelPart),
+            id,
+        )
+    }
+
+    pub(crate) fn indexed_volume_named(
+        mut vertices: Vec<[f32; 3]>,
+        triangles: Vec<[u32; 3]>,
+        source_model_path: &str,
+        (name, volume_type): (&str, ProjectVolumeType),
         id: u32,
     ) -> Self {
         // Model.cpp:2793–2809 centers a fresh volume and retains its offset.
@@ -101,7 +113,7 @@ impl ProjectVolume {
             Transform3d::IDENTITY.pretranslated(Point3d::new(center[0], center[1], center[2])),
             (
                 name.to_owned(),
-                ProjectVolumeType::ModelPart,
+                volume_type,
                 Default::default(),
                 Transform3d::IDENTITY,
             ),
@@ -151,6 +163,31 @@ impl Project {
         Ok(Self::from_stl_objects(files[0].name, objects))
     }
 
+    /// Multi-file load (`Plater.cpp:9000-10075`): each named model is read
+    /// through the model-file boundary, then combined and placed like the
+    /// STL batch below.  Questions are answered by the caller's decisions
+    /// on the single-file route; the batch keeps the original raw model.
+    pub(crate) fn from_model_files(files: &[StlFile<'_>]) -> Result<Self, SliceError> {
+        if files.len() < 2 {
+            return Err(SliceError::InvalidInput(
+                "select at least two STL files".to_owned(),
+            ));
+        }
+        let mut objects = Vec::new();
+        for file in files {
+            let loaded = crate::read_model_file(file.name, file.bytes)?;
+            objects.extend(loaded.project.objects);
+        }
+        if objects.is_empty() {
+            return Err(SliceError::InvalidInput(
+                "The supplied file couldn't be read because it's empty.".to_owned(),
+            ));
+        }
+        let mut project = Self::from_stl_objects(files[0].name, objects);
+        super::model_file::normalize_identity(&mut project.objects, &mut project.models);
+        Ok(project)
+    }
+
     pub(crate) fn from_stl_objects(name: &str, objects: Vec<ProjectObject>) -> Self {
         Self::new(
             vec![ProjectModel::new(
@@ -177,6 +214,7 @@ impl Project {
                 has_painted_layer_height_profile: false,
                 bbl_family_3mf: false,
                 cli_bbl_3mf: false,
+                amf_inches_seen: false,
                 preset_file_version: None,
                 model_metadata: Default::default(),
                 preset_selection: None,
@@ -199,6 +237,7 @@ impl Project {
         project
             .cli_used_filaments
             .clone_from(&self.cli_used_filaments);
+        project.import_scope = self.import_scope;
         project.has_plate_records = self.has_plate_records;
         project.cli_loaded_object_id = self.cli_loaded_object_id;
         project.cli_saved_plate_count = self.cli_saved_plate_count;
@@ -208,6 +247,9 @@ impl Project {
         project
             .cli_assembled_plate_entries
             .clone_from(&self.cli_assembled_plate_entries);
+        project
+            .cli_assembled_plate_contained
+            .clone_from(&self.cli_assembled_plate_contained);
         project
     }
 
@@ -267,6 +309,7 @@ impl Project {
             } else {
                 -min[2].min(0.0)
             };
+            object.origin_translation = Point3d::new(-center[0], -center[1], -center[2]);
             let transform =
                 Transform3d::IDENTITY.pretranslated(Point3d::new(bed[0], bed[1], center[2] + lift));
             object.instances = vec![ProjectInstance::new(

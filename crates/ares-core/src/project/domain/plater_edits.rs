@@ -65,6 +65,24 @@ impl Project {
         Ok(())
     }
 
+    /// Replaces one volume's transformation and refreshes its prepared mesh copy
+    /// (`GLCanvas3D::do_scale` / `do_rotate` Volume mode).
+    pub(crate) fn set_volume_transform(
+        &mut self,
+        object: usize,
+        volume: usize,
+        transform: crate::Transform3d,
+    ) {
+        let object = &mut self.objects[object];
+        let vol = &mut object.volumes[volume];
+        if vol.transform == transform {
+            return;
+        }
+        vol.transform = transform;
+        vol.reset_live_mesh_preparation();
+        object.import_instances = object.instances.clone();
+    }
+
     /// Sets one instance's `printable` flag (`ModelInstance::printable`,
     /// `Model.hpp:1432`); indices are validated by the caller.
     pub(crate) fn set_instance_printable(
@@ -111,10 +129,37 @@ impl Project {
             if let Some(profile) = edits.layer_height_profiles.get(&object.id()) {
                 object.set_layer_height_profile(profile.clone());
             }
+            if let Some(points) = edits.brim_points.get(&object.id()) {
+                object.set_brim_points(points.clone());
+            }
+            if let Some(ranges) = edits.layer_config_ranges.get(&object.id()) {
+                object.set_layer_config_ranges(ranges.clone());
+            }
             for (key, value) in edits.object_config.get(&object.id()).into_iter().flatten() {
                 object
                     .set_option(key, value.as_deref())
                     .expect("the object tab validated the edit");
+            }
+        }
+        for ((object_id, volume_id), changes) in &edits.volume_config {
+            let Some(object) = self
+                .objects
+                .iter_mut()
+                .find(|object| object.id() == *object_id)
+            else {
+                continue;
+            };
+            let Some(volume) = object
+                .volumes
+                .iter_mut()
+                .find(|volume| volume.id() == *volume_id)
+            else {
+                continue;
+            };
+            for (key, value) in changes {
+                volume
+                    .set_option(key, value.as_deref())
+                    .expect("the part tab validated the edit");
             }
         }
         for &change in &edits.slot_remaps {
@@ -208,12 +253,17 @@ impl Project {
         let mut new_plates = Vec::with_capacity(plates.len());
         for (index, plate) in plates.iter().enumerate() {
             let id = index as u32 + 1;
-            let mut metadata = PlateMetadata::new(id, plate.instances.clone());
             let source = plate.source;
-            if let Some(old) = source.and_then(|source| old_plates.get(source)) {
-                metadata.assembly_settings = old.assembly_settings.clone();
-            }
-            new_plates.push(metadata);
+            let assembly_settings = source
+                .and_then(|source| old_plates.get(source))
+                .or_else(|| old_plates.get(index))
+                .map(|old| old.assembly_settings.clone())
+                .unwrap_or_default();
+            new_plates.push(PlateMetadata::new_with_assembly_settings(
+                id,
+                plate.instances.clone(),
+                assembly_settings,
+            ));
             let mut settings = source
                 .and_then(|source| old_settings.get(source).cloned())
                 .unwrap_or(PlateSettings {
@@ -234,6 +284,20 @@ impl Project {
                     .push(crate::project::model_settings::Metadata {
                         key: "plater_id".to_owned(),
                         value: id_text,
+                    });
+            }
+            if let Some(entry) = settings
+                .metadata
+                .iter_mut()
+                .rfind(|item| item.key == "plater_name")
+            {
+                entry.value.clone_from(&plate.name);
+            } else if !plate.name.is_empty() {
+                settings
+                    .metadata
+                    .push(crate::project::model_settings::Metadata {
+                        key: "plater_name".to_owned(),
+                        value: plate.name.clone(),
                     });
             }
             if let Some(grouping) = &plate.grouping {
@@ -300,6 +364,16 @@ impl Project {
     pub(crate) fn order_objects(&mut self, order: &[u32]) {
         self.objects
             .sort_by_key(|object| order.iter().position(|id| *id == object.id()));
+    }
+
+    pub(crate) fn clear_object_backup_ids(&mut self) {
+        for object in &mut self.objects {
+            object.backup_id = None;
+        }
+    }
+
+    pub(crate) fn retain_objects(&mut self, ids: &std::collections::BTreeSet<u32>) {
+        self.objects.retain(|object| ids.contains(&object.id()));
     }
 }
 

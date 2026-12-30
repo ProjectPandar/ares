@@ -13,22 +13,26 @@ mod saved_presets;
 mod scene;
 pub(crate) mod sliced;
 mod stl;
+pub(crate) mod window_stl;
 mod xml;
 mod zip_records;
 
 pub use arranged::export_arranged_sliced_3mf;
-pub(crate) use arranged::{ArrangedExportLayout, arranged_plate_instances};
+pub(crate) use arranged::{ArrangedExportLayout, arranged_export_layout};
 pub use assemble::{
-    AssembleExportRequest, CliAssembleExportRequest, export_assembled_project_3mf,
-    export_cli_assemble_3mf,
+    AssembleArchiveAssets, AssembleExportRequest, CliAssembleExportRequest,
+    export_assembled_project_3mf, export_cli_assemble_3mf,
 };
+pub(crate) use saved_assets::archive_auxiliaries;
 pub use saved_presets::CliUnsliced3mf;
 pub(crate) use saved_presets::sliced_plate_instances;
 pub use scene::export_project_3mf;
-pub(crate) use scene::write as write_plater_project;
+pub(crate) use scene::{ProjectExportMode, ProjectExtras, write as write_plater_project};
+pub(crate) use sliced::export_window_sliced_3mf;
 pub use sliced::{
     CliSavedSlicedProject, SavedSlicedReplacement, export_saved_sliced_3mf,
     export_saved_sliced_3mf_with_gcode, export_sliced_3mf, print_object_id,
+    print_object_id_for_project,
 };
 pub use stl::{
     export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
@@ -37,6 +41,7 @@ pub use stl::{
     export_imported_stl_models_3mf_with_arrange_options,
     export_imported_stl_models_3mf_with_custom_gcodes, validate_stl_preset_stages,
 };
+pub use window_stl::{WindowStlExport, WindowStlFile, WindowStlTarget};
 
 use std::collections::BTreeMap;
 use std::io::Cursor;
@@ -67,6 +72,14 @@ pub(crate) fn write_project_settings_raw(
     raw: &crate::project::raw_settings::ProjectSettingsRaw,
 ) -> Result<Vec<u8>, SliceError> {
     project_settings::write_raw(raw)
+}
+
+/// Serializes the window `full_config_secure` settings bytes, the same
+/// serializer Save Project and Generic 3MF use.
+pub(crate) fn write_secure_project_settings(
+    raw: &crate::project::raw_settings::ProjectSettingsRaw,
+) -> Result<Vec<u8>, SliceError> {
+    project_settings::write_secure(raw)
 }
 
 /// The G-code members of a sliced package. `skip_model` is `SaveStrategy::SkipModel`
@@ -128,7 +141,7 @@ type PackageMetadata<'a> = (
     &'a BTreeMap<String, String>,
     Vec<SavedPlate>,
     Option<PlateImages>,
-    Vec<(String, Vec<u8>)>,
+    &'a [(String, Vec<u8>)],
     Vec<(String, Vec<u8>)>,
     Option<MeshResources>,
     Option<String>,
@@ -153,7 +166,7 @@ fn write_package(
         project_presets,
         cut_information,
     ): PackageMetadata<'_>,
-    (scene, skip_model): (Option<&scene::SceneLayout<'_>>, bool),
+    (scene, skip_model, split_model): (Option<&scene::SceneLayout<'_>>, bool, bool),
 ) -> Result<Vec<u8>, SliceError> {
     let sharing = sliced
         .as_mut()
@@ -222,21 +235,24 @@ fn write_package(
             loaded_metadata,
             &cover_targets,
             &model_metadata,
+            split_model,
         )
         .into_bytes(),
     ));
-    if !skip_model {
+    if !skip_model && split_model {
         entries.push((
             "3D/_rels/3dmodel.model.rels".to_owned(),
             xml::relationships(objects.iter().map(|object| object.path.as_str())).into_bytes(),
         ));
     }
-    entries.extend(model_objects.iter().map(|object| {
-        (
-            object.path.clone(),
-            xml::mesh_model(object, &model_metadata).into_bytes(),
-        )
-    }));
+    if split_model {
+        entries.extend(model_objects.iter().map(|object| {
+            (
+                object.path.clone(),
+                xml::mesh_model(object, &model_metadata).into_bytes(),
+            )
+        }));
+    }
     if let Some(custom_gcodes) = custom_gcodes {
         entries.push(("Metadata/custom_gcode_per_layer.xml".into(), custom_gcodes));
     }
@@ -328,16 +344,29 @@ fn write_package(
         auxiliary.iter().map(|(name, _)| name.as_str()),
         one_plate,
     );
-    entries.extend(auxiliary);
+    let auxiliary_at = entries.len();
     entries.push(("_rels/.rels".to_owned(), relationships.into_bytes()));
     if sliced_output {
-        let stream = members::write_members(ZipWriter::new_stream(Vec::new()), entries)?;
+        let (stream, renames) = members::write_members(
+            ZipWriter::new_stream(Vec::new()),
+            entries,
+            auxiliary,
+            auxiliary_at,
+        )?;
         let mut bytes = stream.into_inner();
         zip_records::write_native_fields(&mut bytes)?;
+        members::restore_duplicate_names(&mut bytes, &renames)?;
         Ok(bytes)
     } else {
-        members::write_members(ZipWriter::new(Cursor::new(Vec::new())), entries)
-            .map(Cursor::into_inner)
+        let (cursor, renames) = members::write_members(
+            ZipWriter::new(Cursor::new(Vec::new())),
+            entries,
+            auxiliary,
+            auxiliary_at,
+        )?;
+        let mut bytes = cursor.into_inner();
+        members::restore_duplicate_names(&mut bytes, &renames)?;
+        Ok(bytes)
     }
 }
 

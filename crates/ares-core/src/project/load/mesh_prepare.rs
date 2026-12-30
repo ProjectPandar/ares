@@ -26,6 +26,7 @@ pub(super) fn prepare(
     let mut triangles = source.triangles.clone();
 
     indexed_winding::flip_if_negative(&vertices, &mut triangles, |index| index as usize);
+    let pre_center_volume = crate::its_volume::its_volume(&vertices, triangles.iter().copied());
 
     let shift = center_shift(&vertices);
     let shift_f32 = [shift.x as f32, shift.y as f32, shift.z as f32];
@@ -45,6 +46,7 @@ pub(super) fn prepare(
         source.face_properties.clone(),
         repair_statistics,
     );
+    mesh.stats_volume = Some(pre_center_volume);
     if let Some(raw_vertices) = raw_vertices {
         mesh.set_raw_vertices(raw_vertices);
     }

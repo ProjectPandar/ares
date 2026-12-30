@@ -17,6 +17,7 @@ pub(super) struct ExportSliceOptions<'a> {
     pub(super) catalog: Option<&'a ares_core::PresetCatalogHandle>,
     pub(super) model_metadata: &'a [(String, String)],
     pub(super) pipe: &'a crate::progress_pipe::ProgressPipe,
+    pub(super) cli_repetitions: i32,
 }
 
 /// Shared compatibility reports and completed plate list for `--export-3mf`.

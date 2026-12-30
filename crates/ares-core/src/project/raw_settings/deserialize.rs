@@ -22,7 +22,7 @@ impl ProjectSettingsRaw {
         Self::from_embedded(bytes, true)
     }
 
-    /// A mixed array ends the load of an embedded preset like Native (`Config.cpp:1054-1058`).
+    /// A malformed value ends the load of an embedded preset like Native (`Config.cpp:1054-1058`).
     pub(in crate::project) fn from_embedded_preset_json(
         bytes: &[u8],
     ) -> Result<Self, EmbeddedLoadError> {
@@ -31,10 +31,10 @@ impl ProjectSettingsRaw {
 
     fn from_embedded(
         bytes: &[u8],
-        reset_mixed: bool,
+        reset_malformed: bool,
     ) -> Result<(Self, Vec<crate::ConfigSubstitution>), EmbeddedLoadError> {
         let mut raw = Self::from_stream_json(bytes)?;
-        let substitutions = raw.load_embedded_values(reset_mixed)?;
+        let substitutions = raw.load_embedded_values(reset_malformed)?;
         if !raw.load_interrupted()
             && let Some(curves) = raw.0.get_mut("filament_mixed_gradient_curve")
         {
@@ -46,7 +46,7 @@ impl ProjectSettingsRaw {
     pub(crate) fn from_stream_json(bytes: &[u8]) -> Result<Self, EmbeddedLoadError> {
         let map: BTreeMap<String, RawConfigValue> =
             crate::nlohmann_json::parse_prefer_serde(bytes).map_err(EmbeddedLoadError::Parse)?;
-        Ok(Self(map, false, None, None, Vec::new(), false))
+        Ok(Self(map, false, None, None, Vec::new(), false, None))
     }
 
     pub(crate) fn load_interrupted(&self) -> bool {
@@ -59,10 +59,10 @@ impl ProjectSettingsRaw {
 
     pub(in crate::project) fn load_embedded_values(
         &mut self,
-        reset_mixed: bool,
+        reset_malformed: bool,
     ) -> Result<Vec<crate::ConfigSubstitution>, EmbeddedLoadError> {
         let load =
-            crate::options::json_deserialize::load_embedded_values(&mut self.0, reset_mixed)?;
+            crate::options::json_deserialize::load_embedded_values(&mut self.0, reset_malformed)?;
         self.2 = load.interrupted_at;
         self.4 = load.type_errors;
         Ok(load.substitutions)

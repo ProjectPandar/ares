@@ -1,11 +1,12 @@
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
+use std::process::Output;
 use std::{
     ffi::OsString,
     fs,
     io::{Cursor, Read, Write},
     path::Path,
-    process::{Command, Output},
 };
 
 use serde_json::{Value, json};
@@ -279,7 +280,6 @@ fn run(bin: &Path, root: &Path, engine: &str, argv: Vec<OsString>) -> Output {
     let appdir = crate::orca_job_appdir::job_appdir(work.join("app"));
     let output = Command::new(bin)
         .current_dir(&cwd)
-        .env("TMPDIR", &tmp)
         .env("ORCA_250_JOB_APPDIR", &appdir)
         .env("ORCA_JOB_APPDIR", &appdir)
         .args(&argv)

@@ -38,13 +38,8 @@ pub(in crate::first_3mf) fn take_first_model(
         }
         None => return input.into_model(report),
     };
-    let plain = opened.is_plain_3mf();
     let project = take_first_project(opened, &input.path, args, report, presets)?;
-    Ok(if plain {
-        CliModel::plain_from_project(project, &input.filename)
-    } else {
-        CliModel::Saved(Box::new(project))
-    })
+    Ok(CliModel::first_open_project(project, &input.filename))
 }
 
 /// Compose or open the admitted first 3MF after preset files and optional

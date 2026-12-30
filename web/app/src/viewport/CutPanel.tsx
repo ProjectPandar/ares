@@ -2,6 +2,7 @@ import type { CutPlacement } from "@ares-slicer/wasm";
 import { useId, useState } from "react";
 import { cutObject, cutObjectToParts } from "../state/cutOps";
 import { useApp } from "../state/store";
+import { lengthFromDisplay, lengthToDisplay, lengthUnit } from "../state/units";
 import "./cutPanel.css";
 
 function transform(matrix: readonly number[], point: readonly [number, number, number]) {
@@ -12,13 +13,18 @@ function transform(matrix: readonly number[], point: readonly [number, number, n
   ] as const;
 }
 
-function instanceCenterZ(objectIndex: number, instanceIndex: number): number {
+function instanceBounds(objectIndex: number, instanceIndex: number) {
   const scene = useApp.getState().scene;
   const object = scene?.objects[objectIndex];
   const instance = object?.instances[instanceIndex];
-  if (!scene || !object || !instance) return 0;
-  let minimum = Number.POSITIVE_INFINITY;
-  let maximum = Number.NEGATIVE_INFINITY;
+  const empty = {
+    center: [0, 0, 0] as [number, number, number],
+    centerZ: 0,
+    size: [0, 0, 0] as [number, number, number],
+  };
+  if (!scene || !object || !instance) return empty;
+  const minimum = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
+  const maximum = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
   for (const volume of object.volumes) {
     if (volume.type !== "ModelPart") continue;
     for (let index = 0; index < volume.vertexCount; index += 1) {
@@ -29,11 +35,18 @@ function instanceCenterZ(objectIndex: number, instanceIndex: number): number {
         scene.positions[offset + 2],
       ]);
       const world = transform(instance.matrix, local);
-      minimum = Math.min(minimum, world[2]);
-      maximum = Math.max(maximum, world[2]);
+      for (let axis = 0; axis < 3; axis += 1) {
+        minimum[axis] = Math.min(minimum[axis]!, world[axis]!);
+        maximum[axis] = Math.max(maximum[axis]!, world[axis]!);
+      }
     }
   }
-  return Number.isFinite(minimum) ? (minimum + maximum) / 2 : 0;
+  if (!Number.isFinite(minimum[0]!)) return empty;
+  return {
+    center: [0, 1, 2].map((axis) => (minimum[axis]! + maximum[axis]!) / 2) as [number, number, number],
+    centerZ: (minimum[2]! + maximum[2]!) / 2,
+    size: [maximum[0]! - minimum[0]!, maximum[1]! - minimum[1]!, maximum[2]! - minimum[2]!] as [number, number, number],
+  };
 }
 
 function SideControls({
@@ -104,7 +117,10 @@ function SideControls({
  */
 export function CutPanel({ object, instance, onClose }: { object: number; instance: number; onClose: () => void }) {
   const titleId = useId();
-  const [initialZ] = useState(() => instanceCenterZ(object, instance));
+  const useInches = useApp((state) => state.useInches);
+  const [bounds] = useState(() => instanceBounds(object, instance));
+  const center = bounds.center;
+  const initialZ = bounds.centerZ;
   const [z, setZ] = useState(initialZ);
   const [keepUpper, setKeepUpper] = useState(true);
   const [keepLower, setKeepLower] = useState(true);
@@ -135,9 +151,13 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
       upper: placeUpper ? "placeOnCut" : flipUpper ? "flip" : "keepOrientation",
       lower: placeLower ? "placeOnCut" : flipLower ? "flip" : "keepOrientation",
     };
+    const plane = {
+      center: [center[0], center[1], z] as const,
+      rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1] as const,
+    };
     try {
-      if (keepAsParts) await cutObjectToParts(object, instance, z);
-      else await cutObject(object, instance, z, keepUpper, keepLower, placement);
+      if (keepAsParts) await cutObjectToParts(object, instance, plane);
+      else await cutObject(object, instance, plane, keepUpper, keepLower, placement);
       onClose();
     } catch (failure) {
       setError((failure as Error).message);
@@ -152,6 +172,10 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
         </div>
       </header>
       <div className="dialog-body">
+        <div className="cut-size">
+          Size: {bounds.size.map((value) => lengthToDisplay(value, useInches).toFixed(2)).join(" x ")}{" "}
+          {lengthUnit(useInches)}
+        </div>
         <label className="cut-field">
           <span>Cut position</span>
           <input
@@ -159,11 +183,13 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
             className="option-field"
             aria-label="Cut position"
             step="0.01"
-            value={Number.isFinite(z) ? z : ""}
+            value={Number.isFinite(z) ? (useInches ? lengthToDisplay(z, true).toFixed(2) : z) : ""}
             disabled={busy}
-            onChange={(event) => setZ(event.target.value === "" ? Number.NaN : Number(event.target.value))}
+            onChange={(event) =>
+              setZ(event.target.value === "" ? Number.NaN : lengthFromDisplay(Number(event.target.value), useInches))
+            }
           />
-          <span className="cut-unit">mm</span>
+          <span className="cut-unit">{lengthUnit(useInches)}</span>
         </label>
         <button
           type="button"

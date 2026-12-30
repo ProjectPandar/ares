@@ -80,6 +80,9 @@ impl Towers<'_> {
 /// least `offset` inside `bed`.
 fn move_box_inside_polygon((min, max): (Point, Point), bed: &Polygon, offset: i64) -> [f32; 2] {
     let points = bed.points();
+    if points.is_empty() {
+        return [0.0, 0.0];
+    }
     let bed_min = [
         points.iter().map(|p| p.x()).min().expect("bed"),
         points.iter().map(|p| p.y()).min().expect("bed"),

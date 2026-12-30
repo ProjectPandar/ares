@@ -33,6 +33,8 @@
     "!dist/workerPaint.d.ts",
     "!dist/workerCrash.d.ts",
     "!dist/workerTransfer.d.ts",
+    "!dist/platerCenterOfMass.d.ts",
+    "!dist/workerCenterOfMass.d.ts",
     "!dist/workerViewer.d.ts",
     "!dist/toolpathTextures.d.ts"
   ],
@@ -41,9 +43,17 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./simplify": {
+      "types": "./dist/simplify.d.ts",
+      "import": "./dist/simplify.js"
+    },
     "./worker": {
       "types": "./dist/worker.d.ts",
       "import": "./dist/worker.js"
+    },
+    "./configRulesWasm": {
+      "types": "./dist/configRulesWasm.d.ts",
+      "import": "./dist/configRulesWasm.js"
     },
     "./ares_wasm_bg.wasm": "./dist/ares_wasm_bg.wasm",
     "./ares-gcode-js-runner.wasm": "./dist/ares-gcode-js-runner.wasm",
@@ -55,7 +65,7 @@
   },
   "scripts": {
     "build:wasm": "bun scripts/build-wasm.mjs",
-    "build": "vite build && tsc -p tsconfig.build.json",
+    "build": "vite build && vite build --config vite.worker.config.ts && vite build --config vite.simplify.config.ts && tsc -p tsconfig.build.json",
     "prepack": "bun run build && bun -e \"require('node:fs').copyFileSync('../../../LICENSES/AGPL-3.0.txt', 'LICENSE')\"",
     "typecheck": "bun check --no-script -p tsconfig.json"
   }

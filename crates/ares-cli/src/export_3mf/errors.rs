@@ -96,6 +96,10 @@ pub(super) fn map_export_error(err: SliceError, mut ctx: ExportErrorContext<'_>)
         err if crate::failure::is_preset_stage_error(&err) => {
             crate::failure::preset_stage_failure(err, &mut ctx.args.diagnostics, ctx.version_report)
         }
+        SliceError::Slicing { .. }
+        | SliceError::FilamentHeadGrouping { .. }
+        | SliceError::WipeTowerOutsidePrintableArea { .. }
+        | SliceError::CustomGCode { .. } => slice_failure(err, ctx.version_report, selected_plate),
         SliceError::MixedFilamentInvalid { .. } => slice_failure(err, ctx.version_report, 0)
             .with_upward_report(std::mem::take(&mut ctx.upward_report)),
         SliceError::PresetAdmission(_)

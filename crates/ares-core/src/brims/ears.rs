@@ -7,6 +7,7 @@ use crate::geometry::{
 };
 
 mod auto;
+pub(crate) use auto::candidates;
 pub(crate) mod paths;
 
 pub(crate) struct EarArea {

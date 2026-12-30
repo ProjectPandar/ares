@@ -42,7 +42,7 @@ pub(super) fn load_with_profile_preparation(
         default_bed_type: profile.default_bed_type,
         process_sets_bed_type: profile.process_sets_bed_type,
     };
-    let (mut loaded, preparation) = match project.input {
+    let (mut loaded, mut preparation) = match project.input {
         super::ProjectInput::Assembly(assembly) => match &assembly.source {
             crate::project::assembly::AssemblySource::Archive(file) => {
                 let (mut loaded, preparation) = Project::from_3mf_with_profiles(
@@ -83,12 +83,29 @@ pub(super) fn load_with_profile_preparation(
         super::ProjectInput::SavedModel(model) => {
             load_helpers::saved_model(model, selected, project, upward_report)
         }
-        super::ProjectInput::Model(model) => model
+        super::ProjectInput::Model(model, _) => model
             .with_stl_profiles(selected, project.overrides)
             .map(|(mut loaded, preparation)| {
                 loaded.apply_plater_edits(project.edits);
                 (loaded, preparation)
             }),
+        super::ProjectInput::LoadedModel(loaded, decisions) => {
+            let (project, preparation) = loaded
+                .project
+                .with_stl_profiles(selected, project.overrides)?;
+            let orientation = project.settings().printer.remaining.preferred_orientation.0;
+            let bed = super::bed_center(&project.settings().printer.remaining.printable_area);
+            let project = crate::finish_model_file(
+                crate::LoadedModelFile {
+                    project,
+                    info: loaded.info().clone(),
+                },
+                decisions,
+                orientation,
+                bed,
+            )?;
+            Ok((project, preparation))
+        }
         super::ProjectInput::ImportedObj(volume) => {
             Project::from_obj_with_profiles(volume, selected, project.overrides)
         }
@@ -140,6 +157,12 @@ pub(super) fn load_with_profile_preparation(
     loaded.apply_purge_mode(project.edits.purge_mode);
     loaded.apply_nozzle_stats(project.edits.nozzle_stats.clone());
     loaded.replay_slot_options(&project.edits.slot_changes)?;
+    if !project.edits.slot_changes.is_empty() && loaded.documents().bbl_family_3mf {
+        preparation.refresh_current(
+            &loaded.documents().project_settings_raw,
+            loaded.settings().project.print.nozzle_diameter.0.len(),
+        )?;
+    }
     if profile.full_fff_config.is_some() {
         loaded.compose_as_full_fff_config();
     }
@@ -152,8 +175,7 @@ pub(super) fn load_with_profile_preparation(
     );
     let plain_input =
         plain_load || matches!(project.input, super::ProjectInput::SavedCliBytes { .. });
-    let ground_cli_load = (plain_input && !loaded.documents().bbl_family_3mf)
-        || (plain_load && loaded.plates().is_empty());
+    let ground_cli_load = plain_input && !loaded.documents().bbl_family_3mf;
     if ground_cli_load {
         loaded.ensure_import_objects_on_bed();
     }
@@ -171,8 +193,22 @@ pub(super) fn prepare_profile_slice(
     profile: ProfileInput<'_>,
     cli_manual_filament_check: bool,
     context: &mut crate::SlicerContext<'_>,
-    mut report: Option<&mut crate::SlicedPlate>,
+    report: Option<&mut crate::SlicedPlate>,
 ) -> Result<ProjectSliceState, SliceError> {
+    let cancel = context.cancel_token();
+    let reuse_shared = context.reuses_shared_clone_geometry();
+    let applied =
+        prepare_profile_plate(project, profile, cli_manual_filament_check, context, report)?;
+    applied.prepare(&cancel, reuse_shared)
+}
+
+pub(super) fn prepare_profile_plate(
+    project: &mut ProjectSource<'_>,
+    profile: ProfileInput<'_>,
+    cli_manual_filament_check: bool,
+    context: &mut crate::SlicerContext<'_>,
+    mut report: Option<&mut crate::SlicedPlate>,
+) -> Result<state::AppliedPlate, SliceError> {
     let cancel = context.cancel_token();
     cancel.check()?;
     let state::LoadedSlice {
@@ -188,7 +224,10 @@ pub(super) fn prepare_profile_slice(
             .as_deref_mut()
             .map(|report| &mut report.upward_machines),
         (false, None, false),
-        context.cli_bed_reduction(),
+        (
+            context.cli_bed_reduction(),
+            context.saved_project_diagnostic_callback(),
+        ),
     )?;
     let cli_precheck = context.cli_precheck_enabled();
     if let Some(report) = context.cli_bed_reduction()
@@ -197,7 +236,8 @@ pub(super) fn prepare_profile_slice(
         report(old, new);
     }
     crate::downward::check_project(&loaded, project.plate, project.downward.take());
-    state::prepare_loaded_project_slice_with_validation(
+    let saved_callback = context.saved_project_diagnostic_callback();
+    state::prepare_loaded_project_plate_with_validation(
         (loaded, fit_tower),
         (plate, Some(profile.printer_name())),
         state::PlateValidation {
@@ -215,6 +255,7 @@ pub(super) fn prepare_profile_slice(
             cli_precheck,
             cli_selected_import: profile.full_fff_config.is_none()
                 && plate.is_some_and(|plate| plate > 0),
+            placement_checks: context.gui_toolpath_outside_ok,
         },
         // The CLI prepares the loaded config before Print::apply (OrcaSlicer.cpp:3851-4023); the
         // plater applies full_fff_config as it holds it.
@@ -227,11 +268,11 @@ pub(super) fn prepare_profile_slice(
         ),
         (
             &cancel,
-            context.reuses_shared_clone_geometry(),
             super::slicedata::load::SliceDataAccess {
                 load: context.slicedata_load.as_mut(),
                 fallback: context.cli_slicedata_fallback,
             },
+            saved_callback,
         ),
     )
 }
@@ -241,8 +282,9 @@ pub(super) fn load_profile_slice(
     profile: ProfileInput<'_>,
     upward_report: Option<&mut Vec<String>>,
     (allow_rotations, align_to_y_axis, ensure_on_bed): (bool, Option<bool>, bool),
-    bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
+    callbacks: super::saved_diagnostics::LoadCallbacks<'_>,
 ) -> Result<state::LoadedSlice, SliceError> {
+    let (bed_reduction, saved_diagnostic) = callbacks;
     let imported = project.loaded.take();
     let fit_tower = super::fit_tower::should_fit_tower(project, Some(profile.placement));
     let orient_in_load = project.orient;
@@ -297,7 +339,10 @@ pub(super) fn load_profile_slice(
     if let Some(upward) = project.upward.take() {
         upward.commit()?;
     }
-    if let Some(report) = bed_reduction
+    let saved_project_input = bbl_family || loaded.has_plate_records;
+    let defer_bed = saved_project_input && saved_diagnostic.is_some();
+    if !defer_bed
+        && let Some(report) = bed_reduction
         && let Some((old, new)) = loaded.pending_bed_reduction.take()
     {
         report(old, new);
@@ -312,10 +357,19 @@ pub(super) fn load_profile_slice(
         )?;
     }
     if project.skip_modified_gcodes {
-        loaded.remove_custom_plate_gcodes();
+        let removed = loaded.remove_custom_plate_gcodes();
+        super::saved_diagnostics::record_removed_custom_gcodes(
+            &mut loaded,
+            removed,
+            saved_project_input,
+        );
+    }
+    if saved_project_input {
+        super::saved_diagnostics::push_load_events(&mut loaded, &preparation, project.overrides);
     }
     if let Err(error) = project.input.admit_repetitions(project.plate) {
         crate::downward::check_project(&loaded, project.plate, project.downward.take());
+        super::saved_diagnostics::flush_pending(&mut loaded, saved_diagnostic);
         return Err(error);
     }
     let (mut loaded, arranged_without_rotations) = load_helpers::arrange_profile_loaded(
@@ -331,12 +385,16 @@ pub(super) fn load_profile_slice(
             placed_without_rotations,
         ),
     )?;
+    super::saved_diagnostics::flush(&mut loaded, saved_diagnostic);
     // OrcaSlicer.cpp:6272–6281 grounds the final pose before running slice actions.
     if ensure_on_bed
         || matches!(project.input, super::ProjectInput::ImportedStl(stl) if stl.cli_ensure_on_bed)
         || matches!(
             project.input,
             super::ProjectInput::ReplacementCliBytes {
+                ensure_on_bed: true,
+                ..
+            } | super::ProjectInput::SavedCliBytes {
                 ensure_on_bed: true,
                 ..
             }
@@ -361,5 +419,12 @@ pub(crate) fn load_assembly_project_for_export(
         .profile
         .take()
         .ok_or_else(|| SliceError::InvalidInput("missing export profile".into()))?;
-    load_profile_slice(&mut source, profile, None, (false, None, false), None).map(|s| s.project)
+    load_profile_slice(
+        &mut source,
+        profile,
+        None,
+        (false, None, false),
+        (None, None),
+    )
+    .map(|s| s.project)
 }

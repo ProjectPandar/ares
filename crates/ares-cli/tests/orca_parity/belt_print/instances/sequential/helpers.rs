@@ -1,13 +1,16 @@
-use std::io::{Cursor, Read, Write};
+use std::{
+    fs,
+    io::{Cursor, Read, Write},
+};
 
 use ares_core::GenerationMetadata;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
-use super::super::OrcaRunner;
+use super::super::{OrcaRunner, golden, result_code, write_input};
 use super::{CANTILEVER, DISTINCT, STOCK, with_settings};
-use crate::runner::native_api_cli::NativeCase;
+use crate::runner::{native_api_cli::NativeCase, stages};
 
 pub(super) fn compare_custom_gcode(sequence: &str, kind: &str, prefix: &str) {
     let input = custom_gcode_project(sequence, kind);
@@ -134,4 +137,43 @@ pub(super) fn compare(label: &str, input: &[u8], stock: bool) {
             .all(|line| { line.starts_with("G1 X") && line.contains(" Y") && line.contains(" Z") })
     );
     native.compare(GenerationMetadata::default());
+}
+
+pub(super) fn compare_arranged(runner: &OrcaRunner, prefix: &str, input: &[u8]) {
+    let work = runner.work_dir().join(prefix);
+    fs::create_dir_all(&work).unwrap();
+    let out = write_input(&work, input);
+    let args = [
+        "--arrange",
+        "1",
+        "--slice",
+        "0",
+        "--outputdir",
+        "out",
+        "input.3mf",
+    ];
+    stages::run(
+        runner.bin(),
+        args.map(str::to_owned),
+        stages::Stage::Slice,
+        &work,
+    )
+    .unwrap();
+    let native = work.join("native");
+    fs::rename(&out, &native).unwrap();
+    fs::create_dir(&out).unwrap();
+    let result = super::super::super::run_ares_with_args(&work, &args);
+    assert!(
+        result.status.success(),
+        "Ares exited {} in {work:?}: {}",
+        result.status,
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert_eq!(result_code(&native), 0, "{work:?}");
+    assert_eq!(result_code(&out), 0, "{work:?}");
+    golden::compare_ordered_bytes_generator_only(
+        &fs::read(native.join("plate_1.gcode")).unwrap(),
+        &fs::read(out.join("plate_1.gcode")).unwrap(),
+    )
+    .unwrap_or_else(|error| panic!("{error}; {work:?}"));
 }

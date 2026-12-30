@@ -1,12 +1,21 @@
 //! Print.cpp:2779–2806: current-bed compatibility of used logical filaments.
-use crate::{PrintValidationKind, ProjectSettings, ValidationWarning, options::ProjectBedType};
+use crate::{
+    BedFilamentMismatch, PrintValidationKind, ProjectSettings, ValidationWarning,
+    options::ProjectBedType,
+};
+
+pub(super) struct BedFilamentError {
+    pub(super) kind: PrintValidationKind,
+    pub(super) message: String,
+    pub(super) bed_filament: Option<BedFilamentMismatch>,
+}
 
 pub(super) fn validate(
     settings: &ProjectSettings,
     bbl: bool,
     used: &[usize],
     plate_number: u32,
-) -> Result<Vec<ValidationWarning>, (PrintValidationKind, String)> {
+) -> Result<Vec<ValidationWarning>, BedFilamentError> {
     if !bbl && !settings.printer.gcode.support_multi_bed_types.0 {
         return Ok(Vec::new());
     }
@@ -25,10 +34,11 @@ pub(super) fn validate(
         }
         // Accepted deviation: preserve the existing public diagnostic, not native UB.
         ProjectBedType::DefaultPlate => {
-            return Err((
-                PrintValidationKind::Generic,
-                "curr_bed_type Default Plate has no first-layer temperature".to_owned(),
-            ));
+            return Err(BedFilamentError {
+                kind: PrintValidationKind::Generic,
+                message: "curr_bed_type Default Plate has no first-layer temperature".to_owned(),
+                bed_filament: None,
+            });
         }
     };
     // Print::extruders() supplies sorted/deduplicated logical indices. No map.
@@ -39,12 +49,24 @@ pub(super) fn validate(
                 "Plate {plate_number}: {bed} does not support filament {}\n",
                 filament + 1
             );
+            let bed_filament = BedFilamentMismatch {
+                plate: plate_number,
+                bed: bed.to_owned(),
+                filament: filament as u32 + 1,
+                warning: !bbl,
+            };
             if bbl {
-                return Err((PrintValidationKind::FilamentNotMatchBedType, message));
+                return Err(BedFilamentError {
+                    kind: PrintValidationKind::FilamentNotMatchBedType,
+                    message,
+                    bed_filament: Some(bed_filament),
+                });
             }
             // v2.5.5 43c34c8c: non-BBL with support_multi_bed_types warns
             // instead of refusing, as zero can mean an unheated bed.
-            warnings.push(ValidationWarning::from_check(message, None, None));
+            let mut warning = ValidationWarning::from_check(message, None, None);
+            warning.bed_filament = Some(bed_filament);
+            warnings.push(warning);
         }
     }
     Ok(warnings)

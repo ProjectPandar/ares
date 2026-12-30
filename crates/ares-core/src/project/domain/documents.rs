@@ -26,10 +26,18 @@ pub struct PlateMetadata {
 
 impl PlateMetadata {
     pub(crate) fn new(id: u32, instances: Vec<[u32; 3]>) -> Self {
+        Self::new_with_assembly_settings(id, instances, ProjectSettingsRaw::default())
+    }
+
+    pub(super) fn new_with_assembly_settings(
+        id: u32,
+        instances: Vec<[u32; 3]>,
+        assembly_settings: ProjectSettingsRaw,
+    ) -> Self {
         Self {
             id,
             instances,
-            assembly_settings: ProjectSettingsRaw::default(),
+            assembly_settings,
         }
     }
 
@@ -43,6 +51,27 @@ impl PlateMetadata {
 }
 
 impl super::Project {
+    /// `bbs_3mf.cpp:4774-4780, 4848-4850, 4968-4976`: a slice-info plate
+    /// attaches only by an `index` naming a project plate; the first plate
+    /// without one stops the parser, so its and later plates are not read.
+    pub(crate) fn slice_info_plate(&self, plate: usize) -> Option<&SliceInfoPlate> {
+        let id = self
+            .plates
+            .get(plate)
+            .map_or(plate as i32 + 1, |metadata| metadata.id() as i32);
+        self.documents
+            .slice_plates
+            .iter()
+            .take_while(|info| {
+                info.index.is_some_and(|index| {
+                    self.plates
+                        .iter()
+                        .any(|metadata| metadata.id() as i32 == index)
+                })
+            })
+            .find(|info| info.index == Some(id))
+    }
+
     pub(crate) fn replace_plate_instances(&mut self, index: usize, instances: Vec<[u32; 3]>) {
         self.plates[index].instances = instances;
     }
@@ -75,6 +104,7 @@ pub(crate) struct SliceInfoPlate {
     pub(crate) index: Option<i32>,
     pub(crate) has_nozzle: bool,
     pub(crate) has_valid_filament_info: bool,
+    pub(crate) filament_count: usize,
 }
 
 impl SliceInfoPlate {
@@ -110,6 +140,7 @@ pub(crate) struct ProjectDocuments {
     /// positional file (`OrcaSlicer.cpp:1740`): the last input decides it, while
     /// [`Self::bbl_family_3mf`] keeps what this file was.
     pub cli_bbl_3mf: bool,
+    pub amf_inches_seen: bool,
     pub preset_file_version: Option<String>,
     /// The opened file's `ModelInfo::metadata_items` (bbs_3mf.cpp:1967-1970), which Open Project
     /// keeps (Plater.cpp:9488-9496) and Save Project seeds its model metadata from.
@@ -145,6 +176,7 @@ impl ProjectDocuments {
             has_painted_layer_height_profile: self.has_painted_layer_height_profile,
             bbl_family_3mf: self.bbl_family_3mf,
             cli_bbl_3mf: self.cli_bbl_3mf,
+            amf_inches_seen: self.amf_inches_seen,
             preset_file_version: self.preset_file_version.clone(),
             model_metadata: self.model_metadata.clone(),
             preset_selection: self.preset_selection.clone(),

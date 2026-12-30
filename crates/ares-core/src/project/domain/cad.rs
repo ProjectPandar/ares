@@ -72,6 +72,7 @@ impl Project {
                 has_painted_layer_height_profile: false,
                 bbl_family_3mf: false,
                 cli_bbl_3mf: false,
+                amf_inches_seen: false,
                 preset_file_version: None,
                 model_metadata: Default::default(),
                 preset_selection: None,
@@ -122,7 +123,7 @@ impl Project {
         overrides: &ConfigOverrides,
     ) -> Result<(Self, PreparationContext), SliceError> {
         let (settings, raw, preparation) =
-            super::profile_input::compose_stl_settings(profile, overrides)?;
+            super::profile_input::compose_stl_settings(profile, overrides, false, false)?;
         let (volumes, ground_z) = cad::build_cad_volumes(filename, meshes)?;
         Ok((
             Self::from_cad_volumes(filename, volumes, ground_z, settings, raw),

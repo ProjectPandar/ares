@@ -11,29 +11,43 @@ use crate::profiles::{PresetCatalog, ProfileSliceOptions};
 use crate::scene::{self, ScenePlate};
 
 mod assemble;
+mod brim_ears;
+mod center_of_mass;
 mod clipboard;
+mod config_rules;
 mod custom_gcodes;
 mod filament;
 mod flushing_volumes;
 mod grouping;
 mod sequences;
 pub use flushing_volumes::recalculate_flushing_volumes;
+mod export;
 mod extruder_switch;
 mod import;
 mod layer_height;
+pub(crate) mod layer_ranges;
 mod layout;
+mod measure;
+mod menu_commands;
+mod model_file;
 mod paint;
+mod pictures;
+mod primitives;
 pub use extruder_switch::process_extruder_switch;
 mod nozzle_count;
 pub use nozzle_count::{choose_nozzle_count, printer_nozzle_count};
+mod object_table;
 mod purge_mode;
 pub use purge_mode::printer_purge_mode;
 mod error;
 pub(crate) use error::js_error;
 mod fill_bed;
+mod fix_model;
 mod save;
 mod settings;
+mod simplify;
 pub(super) use settings::SettingsJson;
+mod model_files;
 mod slice;
 mod snapshot;
 mod spiral_vase;
@@ -41,13 +55,19 @@ mod split;
 mod step;
 mod stl_files;
 mod transform;
+mod volume_config;
 pub use import::{import_three_mf, import_three_mf_with_catalog};
 
+pub use model_files::{
+    create_plater_session_from_model_file_with_profiles, create_plater_session_from_model_files,
+    create_plater_session_from_model_files_with_profiles,
+};
 pub use step::{create_plater_session_from_step, create_plater_session_from_step_with_profiles};
 pub use stl_files::{
     create_plater_session_from_stl_files, create_plater_session_from_stl_files_with_profiles,
 };
 
+pub use center_of_mass::CenterOfMassPrepareData;
 pub use clipboard::PlaterClipboard;
 pub use snapshot::PlaterSnapshot;
 
@@ -93,12 +113,18 @@ impl PlaterSession {
     }
 
     /// The `loadScene` scene of the edited project, with the session's plates and origins.
-    pub fn scene(&self) -> SceneData {
+    pub fn scene(&self) -> Result<SceneData, JsValue> {
+        let format = ares_core::ModelFileFormat::from_filename(&self.filename)
+            .map_or("3mf", |format| format.word());
+        let plate_rule_values = self.session.plate_rule_values().map_err(js_error)?;
         scene::project_scene_with_plates(
             self.session.project(),
             self.plates(),
             Some(self.session.filament_slots()),
+            format,
+            plate_rule_values,
         )
+        .map_err(js_error)
     }
 
     /// The installed system vendors (`PresetBundle::vendors`) the arrange job's vendor test reads.
@@ -118,6 +144,12 @@ impl PlaterSession {
     #[wasm_bindgen(js_name = addPlate)]
     pub fn add_plate(&mut self) -> Result<(), JsValue> {
         self.session.add_plate().map_err(js_error)
+    }
+
+    /// "Duplicate Current Plate" (`PartPlateList::duplicate_plate`).
+    #[wasm_bindgen(js_name = duplicatePlate)]
+    pub fn duplicate_plate(&mut self) -> Result<usize, JsValue> {
+        self.session.duplicate_plate().map_err(js_error)
     }
 
     /// "Add instance" (`Plater::increase_instances`): `num` copies of the object's last instance.
@@ -227,15 +259,23 @@ impl PlaterSession {
 }
 
 impl PlaterSession {
+    pub(crate) fn from_core(session: ares_core::PlaterSession, filename: String) -> Self {
+        Self { session, filename }
+    }
+
     /// Native-testable counterpart of `PlaterSession::new`, preserving `filename` for STEP.
     pub fn from_bytes(input: Vec<u8>, filename: String) -> Result<Self, ares_core::SliceError> {
-        let session = match ares_core::InputFormat::detect(&input) {
-            ares_core::InputFormat::Step => ares_core::PlaterSession::load_step(
-                &input,
-                &filename,
-                ares_core::CadImportOptions::default(),
-            )?,
-            _ => ares_core::PlaterSession::load(input)?,
+        let session = if ares_core::uses_model_file(&filename) {
+            ares_core::PlaterSession::load_model_file(&input, &filename)?
+        } else {
+            match ares_core::InputFormat::detect(&input) {
+                ares_core::InputFormat::Step => ares_core::PlaterSession::load_step(
+                    &input,
+                    &filename,
+                    ares_core::CadImportOptions::default(),
+                )?,
+                _ => ares_core::PlaterSession::load(input)?,
+            }
         };
         Ok(Self { session, filename })
     }
@@ -263,6 +303,7 @@ impl PlaterSession {
             .zip(1..)
             .map(|(plate, id)| ScenePlate {
                 id,
+                name: plate.name.clone(),
                 origin: Some(plate.origin),
                 locked: Some(
                     self.session

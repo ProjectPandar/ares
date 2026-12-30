@@ -1,11 +1,9 @@
 mod export_config;
 mod state;
 mod tower;
-
 use super::*;
-use crate::project_slice::ArchiveSource;
-use crate::project_slice::SlicedPlate;
 use crate::project_slice::island_print_order::PreparedPostIslandPrintOrder;
+use crate::project_slice::{ArchiveSource, SlicedPlate};
 use crate::{
     GCodeSink, GenerationMetadata, PrintWarning, SliceError, SlicingNotificationType,
     StreamedGCode, WarningLevel,
@@ -214,6 +212,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         sliced_layer_count,
         tail_layer_count,
     })?;
+    let mut saved_diagnostics = std::mem::take(&mut schedule.tool_ordering.saved_diagnostics);
     state.auto_lift.observe(traversal, context)?;
     let output_capacity = sliced_layer_count
         .saturating_mul(24_576)
@@ -284,7 +283,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         &nozzle_groups,
         &nozzle_counts,
         record_moves,
-    );
+    )?;
     let full = &traversal.resolved.views.full;
     let load_time = full.printer.gcode.machine_load_filament_time.0;
     let inline_only = context.gcode_diagnostic.is_some();
@@ -383,20 +382,14 @@ pub(in crate::project_slice) fn emit_to_sink(
     )?;
     result.result.path_conflict = path_conflict;
     result.result.traditional_timelapse_unsupported = state.traditional_timelapse_unsupported;
-    result.archive = archive_facts
-        .map(|mut facts| {
-            archive::fill_limits(
-                &mut facts,
-                traversal,
-                &used_filaments,
-                &result.result.limit_filament_maps,
-            );
-            archive::sliced_archive(
-                facts,
-                (&result.result, context.export_statistics),
-                &traversal.resolved.views.full,
-            )
-        })
-        .transpose()?;
+    archive::attach_result_archive(
+        &mut result,
+        archive_facts,
+        traversal,
+        &used_filaments,
+        context.export_statistics,
+    )?;
+    saved_diagnostics.append(&mut state.saved_diagnostics);
+    result.saved_diagnostics = saved_diagnostics;
     Ok(result)
 }

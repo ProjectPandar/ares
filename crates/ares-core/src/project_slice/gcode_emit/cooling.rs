@@ -60,6 +60,7 @@ pub(super) struct CoolingState {
     auxiliary_fan: bool,
     part_cooling_fan_min_pwm: u8,
     gcode_comments: bool,
+    gcode_flavor: crate::GCodeFlavor,
     equalizer: Option<crate::project_slice::pressure_equalizer::PressureEqualizerPass>,
     feedrate: feedrate::State,
     belt_fan_off: bool,
@@ -270,13 +271,13 @@ impl CoolingState {
                 .current_part_speed
                 .is_none_or(|speed| f32::from(speed) != fan_speed_new);
         let mut replacement = if emit_part {
-            let speed = clamped_part_speed(part_speed, self.part_cooling_fan_min_pwm);
-            let comment = match (self.gcode_comments, speed == 0) {
-                (false, _) => "",
-                (true, true) => " ; disable fan",
-                (true, false) => " ; enable fan",
-            };
-            format!("M106 S{}{comment}\n", part_fan_pwm(speed)).into_bytes()
+            super::fan::command(
+                self.gcode_flavor,
+                u32::from(part_speed),
+                self.gcode_comments,
+                u32::from(self.part_cooling_fan_min_pwm),
+            )
+            .into_bytes()
         } else {
             Vec::new()
         };
@@ -380,18 +381,6 @@ impl CoolingState {
             .copied()
             .unwrap_or(0)
     }
-}
-
-fn clamped_part_speed(speed: u8, minimum: u8) -> u8 {
-    if speed > 0 && speed < minimum {
-        minimum
-    } else {
-        speed
-    }
-}
-
-fn part_fan_pwm(speed: u8) -> u32 {
-    (255.5 * f64::from(speed) / 100.0).floor() as u32
 }
 
 fn additional_fan_pwm(speed: u8) -> u32 {

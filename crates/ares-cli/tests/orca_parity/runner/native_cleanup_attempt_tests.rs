@@ -219,11 +219,9 @@ fn unsupported_output_flags_fail_loudly() {
     let source = temp.path().join("cwd");
     fs::create_dir_all(&source).unwrap();
     fs::write(source.join("input.3mf"), b"input").unwrap();
-    let cases: [(&str, &[&str]); 5] = [
+    let cases: [(&str, &[&str]); 3] = [
         ("--output", &["--output", "g.gcode"]),
         ("-o", &["-o", "g.gcode"]),
-        ("--pipe", &["--pipe", "p"]),
-        ("--export-obj", &["--export-obj", "m.obj"]),
         ("--dump-other", &["--dump-other", "x"]),
     ];
     for (index, (flag, extra)) in cases.iter().enumerate() {
