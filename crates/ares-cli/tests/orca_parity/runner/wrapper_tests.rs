@@ -96,3 +96,52 @@ fn wrapper_rejects_non_numeric_replay_selector() {
         "{output:?}"
     );
 }
+
+/// The original can abort by itself: its backup thread creates `3D/Objects` again (`bbs_3mf.cpp:9474-9483`) after the
+/// main thread has deleted it and before it deletes `3D` (`Model.cpp:1147-1158`). The stand-in is in that state when
+/// it deletes `3D`. Other folders with content have to stay.
+#[test]
+fn launchers_delete_a_backup_folder_that_came_back() {
+    for launcher in ["orca-parity.sh", "orca-seeded-parity.sh"] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("reference");
+        fs::create_dir_all(root.join("bin")).unwrap();
+        let binary = root.join("bin/orca-slicer");
+        fs::write(
+            &binary,
+            r#"#!/usr/bin/env python3
+import os
+for folder in "3D/Objects", "Metadata/Objects", "used/3D/Objects/mesh":
+    os.makedirs(folder)
+here, used = os.open(".", os.O_RDONLY), os.open("used", os.O_RDONLY)
+for parent, name in (here, "3D"), (here, "Metadata"), (used, "3D"):
+    try:
+        os.rmdir(name, dir_fd=parent)
+        print("deleted")
+    except OSError as error:
+        print(error.strerror)
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+        let cache = temp.path().join("cache");
+        fs::write(&cache, temp.path().to_str().unwrap()).unwrap();
+        let output = Command::new("bash")
+            .arg(super::repo_root().join("scripts").join(launcher))
+            .current_dir(temp.path())
+            .env("ORCA_APPDIR", &root)
+            .env("ORCA_REPLAY_BIN", &binary)
+            .env("ORCA_REPLAY_SEED", "0")
+            .env("ORCA_LIB_CACHE", &cache)
+            .env("ORCA_REPLAY_CPU", allowed_cpu())
+            .env("LC_ALL", "C")
+            .env_remove("ORCA_LIB_REFRESH")
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "deleted\nDirectory not empty\nDirectory not empty\n",
+            "{launcher}: {output:?}"
+        );
+    }
+}
