@@ -283,7 +283,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         &nozzle_groups,
         &nozzle_counts,
         record_moves,
-    );
+    )?;
     let full = &traversal.resolved.views.full;
     let load_time = full.printer.gcode.machine_load_filament_time.0;
     let inline_only = context.gcode_diagnostic.is_some();

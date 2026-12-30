@@ -33,6 +33,8 @@
     "!dist/workerPaint.d.ts",
     "!dist/workerCrash.d.ts",
     "!dist/workerTransfer.d.ts",
+    "!dist/platerCenterOfMass.d.ts",
+    "!dist/workerCenterOfMass.d.ts",
     "!dist/workerViewer.d.ts",
     "!dist/toolpathTextures.d.ts"
   ],

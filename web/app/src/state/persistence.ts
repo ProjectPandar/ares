@@ -76,6 +76,8 @@ export interface StoredConfig {
   stepImport?: CadImportOptions;
   /** `use_inches` (`AppConfig.cpp:210-211`); also the Measure and Assemble tools' unit (`StoredConfig.useInches`). */
   useInches?: boolean;
+  /** `show_center_of_mass` (`AppConfig.cpp:427-428`), default false. */
+  showCenterOfMass?: boolean;
   /** `primitive_size` per shape: space separated values (`GUI_ObjectList.cpp:2566-2582,2600-2601`). */
   primitiveSize?: Record<string, string>;
   /** `enable_primitive_size_dialog`, seeded true (`AppConfig.cpp:708-710`). */
@@ -173,6 +175,7 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
       (isRecord(value.arrange) && Object.values(value.arrange).every((item) => typeof item === "string"))) &&
     (value.stepImport === undefined || isStepImport(value.stepImport)) &&
     (value.useInches === undefined || typeof value.useInches === "boolean") &&
+    (value.showCenterOfMass === undefined || typeof value.showCenterOfMass === "boolean") &&
     (value.primitiveSize === undefined ||
       (isRecord(value.primitiveSize) &&
         Object.values(value.primitiveSize).every((item) => typeof item === "string"))) &&
