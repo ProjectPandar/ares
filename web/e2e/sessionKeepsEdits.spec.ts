@@ -136,6 +136,14 @@ test("moved, rotated, scaled and pasted objects keep their state and undo across
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(async () => (await objectsOf(page)).length).toBe(1);
   expect(await objectsOf(page)).toEqual(single);
+  await expect
+    .poll(async () => JSON.parse((await page.locator("[data-bed]").getAttribute("data-bed"))!).polygon)
+    .toEqual([
+      [0, 0],
+      [180, 0],
+      [180, 180],
+      [0, 180],
+    ]);
 
   await page.goto("/?probes=1");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
