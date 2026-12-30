@@ -36,9 +36,23 @@ flushing-volume warning. Upstream: OrcaSlicer 2.5.5 `GLCanvas3D.cpp:3780-3835,
   reads `flush_volumes_matrix` and `flush_multiplier` from the project config
   and warns when a used pair's block entry or a multiplier is zero. The notice
   links `Flushing Volume` to the existing flushing-volumes dialog.
-- All five notices are window-only (`GLCanvas3D::_set_warning_notification`).
-  They are not produced on CLI or plain-file slicing; only V8 is a blocking
-  error on the window slice route through `AppliedPlate::blocking_error`.
+- `PartPlate::check_compatible_of_nozzle_and_filament` (`PartPlate.cpp:3890-3970`):
+  the filament preset aliases (text before `@`, trimmed) are compared against
+  `Print::get_incompatible_filaments_by_nozzle` (`Print.cpp:4692-4731`), which
+  reads `resources/info/nozzle_incompatibles.json` by nozzle diameter and
+  volume type. One matching volume type produces the singular/plural warning
+  line; several produce the combination list. The table is embedded at build
+  time from `OrcaSlicer/resources/info/nozzle_incompatibles.json`; the sparse
+  OrcaSlicer checkout includes `resources/info`.
+- `Sidebar::update_mixed_filament_list` (`Plater.cpp:4346-4421`): with at
+  least two physical filaments and a mixed slot, integrity (missing components,
+  fewer than two components, or a component outside the physical slot count)
+  and type consistency (`FilamentMixer.cpp:493-518,584-613`) produce the error
+  `Mixed filament has invalid or mismatched components. Please re-edit affected entries.`
+  It blocks slicing through `AppliedPlate::blocking_error` like V8.
+- All seven notices are window-only (`GLCanvas3D::_set_warning_notification`).
+  They are not produced on CLI or plain-file slicing; V8 and V13 are blocking
+  errors on the window slice route through `AppliedPlate::blocking_error`.
 
 ## 2. Core and WASM boundary
 
@@ -50,6 +64,8 @@ function per check under `plate_notices/`:
 - `mixture::check`
 - `mixed_single::check`
 - `flushing_zero::check`
+- `nozzle_incompatible::check`
+- `mixed_broken::check`
 
 Texts are built in core. The full config comes from the resolved `ProjectSettings`
 (`resolved.views.full`, with edited presets and overrides); the project config
@@ -72,15 +88,18 @@ pub struct PlateNotices {
     pub mixture_filament_incompatible: Option<String>,
     pub single_extruder_mixed_filament: Option<String>,
     pub flushing_volume_zero: Option<String>,
+    pub nozzle_filament_incompatible: Option<String>,
+    pub mixed_filament_broken: Option<String>,
 }
 ```
 
 V8 is copied to `AppliedPlate::blocking_error` as a validation error carrying
 the full placement notices (the same blocking path as the V6 geometry error).
-The other four are non-blocking warnings. WASM serializes the nested `plate`
-object in the placement payload of validation results and slice failures
-(`filamentPrintable`, `plaPetgMixed`, `mixtureFilamentIncompatible`,
-`singleExtruderMixedFilament`, `flushingVolumeZero`).
+V13 is also copied to `blocking_error`; the other four are non-blocking
+warnings. WASM serializes the nested `plate` object in the placement payload of
+validation results and slice failures (`filamentPrintable`, `plaPetgMixed`,
+`mixtureFilamentIncompatible`, `singleExtruderMixedFilament`,
+`flushingVolumeZero`, `nozzleFilamentIncompatible`, `mixedFilamentBroken`).
 
 ## 3. Browser notices and actions
 
@@ -101,6 +120,10 @@ the shared notification host, all as `slice-warning` cards:
   link `Flushing Volume` loading the current flushing data and opening the
   existing `FlushingVolumesDialog` over the shell (its OK writes through the
   same edit route as the sidebar button).
+- V10: `Warning:\n<text>`, warning level, `data-kind="nozzle-filament-incompatible"`.
+- V13: raw native text (no `Error:` prefix, as `push_notification` sends it),
+  error level, `data-kind="mixed-filament-broken"`, blocking in
+  `liveValidationHasError`.
 
 Each notice clears when the underlying live validation result changes and the
 condition is gone.
@@ -109,6 +132,7 @@ condition is gone.
 
 Core `plate_notices` tests cover each row's positive and negative case
 (including the tool-changer suppression for V9, one-nozzle condition for V12,
-button/gating for V14 and V8's blocking slice error). Web unit tests pin the
+button/gating for V14, V8's blocking slice error, the nozzle compatibility
+resource cases for V10 and integrity/type mismatch for V13). Web unit tests pin the
 blocking predicate, and `plateNotices.spec.ts` switches an object's filament to
 show the PLA/PETG warning appear and disappear.
