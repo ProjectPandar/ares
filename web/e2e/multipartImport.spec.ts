@@ -220,7 +220,8 @@ test("batch replacement, cancellation and malformed input preserve the right pro
   await drop(page, [files[0], { name: "other.3mf", bytes: Buffer.from("not a project") }]);
   await pickProjectDrop(projectDropDialog(page), "Open as project");
   const close = page.getByRole("alertdialog", { name: "Ares - Save" });
-  if (await close.isVisible()) await close.getByRole("button", { name: "No", exact: true }).click();
+  await expect(close).toBeVisible();
+  await close.getByRole("button", { name: "No", exact: true }).click();
   await expect(page.getByTestId("status")).toContainText("Import failed");
   await expect(projectDropDialog(page)).toHaveCount(0);
   await page.getByTestId("object-list").getByRole("button", { name: "Toggle parts", exact: true }).last().click();
