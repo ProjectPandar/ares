@@ -12,6 +12,7 @@ use super::super::{
 pub(super) struct ModelGraph {
     pub models: Vec<LoadedModel>,
     pub root_backup_ids: BTreeMap<u32, i32>,
+    pub warnings: Vec<String>,
     identities: BTreeMap<(PackagePath, u32), (usize, usize)>,
     import_paths: BTreeMap<String, PackagePath>,
 }
@@ -173,6 +174,7 @@ pub(super) fn load(
     let mut loaded_paths = BTreeSet::new();
     let mut models = Vec::new();
     let mut root_backup_ids = BTreeMap::new();
+    let mut warnings = Vec::new();
 
     while let Some(path) = queue.pop_front() {
         if !loaded_paths.insert(path.clone()) {
@@ -183,7 +185,7 @@ pub(super) fn load(
                 invalid_xml(XmlRole::Model, reason)
             }
         };
-        let (xml, meshes) = if let Some((_, cached)) = prefetched_root
+        let (xml, meshes, stream_warnings) = if let Some((_, cached)) = prefetched_root
             .as_mut()
             .filter(|(cached, _)| *cached == path)
         {
@@ -201,6 +203,7 @@ pub(super) fn load(
                 stream_model_document(reader, XmlRole::Model, backup_ids, size).map_err(map_stream)
             })?
         };
+        warnings.extend(stream_warnings);
         let mut document = if path == root {
             deserialize_normalized::<ModelDocument>(&xml, XmlRole::Model)?
         } else {
@@ -258,6 +261,7 @@ pub(super) fn load(
     Ok(ModelGraph {
         models,
         root_backup_ids,
+        warnings,
         identities,
         import_paths,
     })

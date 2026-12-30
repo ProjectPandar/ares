@@ -325,6 +325,7 @@ fn load_project_from_archive(
             config_composer: crate::project::domain::ConfigComposer::CliRun,
             project_presets,
             slice_plates: super::load::slice_info::parse(&mut *archive),
+            load_warnings: graph.warnings,
         },
     );
     project.embedded_config_nonempty = embedded_config_nonempty;

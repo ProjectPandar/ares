@@ -119,6 +119,7 @@ struct ModelSink {
     in_resources: bool,
     in_mesh: bool,
     mesh: Option<StreamedMesh>,
+    warnings: Vec<String>,
 }
 
 impl ModelSink {
@@ -131,6 +132,7 @@ impl ModelSink {
             in_resources: false,
             in_mesh: false,
             mesh: None,
+            warnings: Vec::new(),
         }
     }
 
@@ -161,26 +163,39 @@ impl ModelSink {
         let v1 = attribute_int(attr(attrs, b"v1")) as u32;
         let v2 = attribute_int(attr(attrs, b"v2")) as u32;
         let v3 = attribute_int(attr(attrs, b"v3")) as u32;
-        let parse = |key: &[u8]| -> Result<Option<TriangleCodes<32>>, String> {
-            let Some(text) = attr(attrs, key) else {
-                return Ok(None);
-            };
+        let mut dropped = 0usize;
+        let mut parse = |key: &[u8]| -> Option<TriangleCodes> {
+            let text = attr(attrs, key)?;
             if text.is_empty() {
-                return Ok(None);
+                return None;
             }
-            TriangleCodes::<32>::from_wire(text)
-                .map(Some)
-                .map_err(str::to_owned)
+            match TriangleCodes::from_wire(text) {
+                Some(codes) => Some(codes),
+                None => {
+                    dropped += 1;
+                    None
+                }
+            }
         };
-        let supported = parse(b"paint_supports")?;
-        let color = parse(b"paint_color")?;
-        let fuzzy = parse(b"paint_fuzzy_skin")?;
-        let seam = parse(b"paint_seam")?;
+        let supported = parse(b"paint_supports");
+        let seam = parse(b"paint_seam");
+        let color = parse(b"paint_color");
+        let fuzzy = parse(b"paint_fuzzy_skin");
+        let face_property = attr(attrs, b"face_property").unwrap_or_default();
         mesh.triangles.push([v1, v2, v3]);
-        mesh.face_properties
-            .push(attr(attrs, b"face_property").unwrap_or_default().into());
+        if !face_property.is_empty() {
+            if mesh.face_properties.is_empty() {
+                mesh.face_properties.resize_with(index, || "".into());
+            }
+            mesh.face_properties.push(face_property.into());
+        } else if !mesh.face_properties.is_empty() {
+            mesh.face_properties.push("".into());
+        }
         if let Some(codes) = supported {
             mesh.supported.push(index, codes.as_slice());
+        }
+        if let Some(codes) = seam {
+            mesh.seam.push(index, codes.as_slice());
         }
         if let Some(codes) = color {
             mesh.mmu.push(index, codes.as_slice());
@@ -188,8 +203,10 @@ impl ModelSink {
         if let Some(codes) = fuzzy {
             mesh.fuzzy.push(index, codes.as_slice());
         }
-        if let Some(codes) = seam {
-            mesh.seam.push(index, codes.as_slice());
+        let warning =
+            format!("set_triangle_from_string: dropping malformed paint data of triangle {index}");
+        for _ in 0..dropped {
+            self.warnings.push(warning.clone());
         }
         Ok(())
     }
@@ -291,8 +308,8 @@ pub(crate) fn stream_model_document(
     role: XmlRole,
     backup_ids: Option<&mut std::collections::BTreeMap<u32, i32>>,
     size_hint: u64,
-) -> Result<(Vec<u8>, Vec<Option<StreamedMesh>>), StreamError> {
+) -> Result<(Vec<u8>, Vec<Option<StreamedMesh>>, Vec<String>), StreamError> {
     let mut sink = ModelSink::new();
     stream_model(reader, role, backup_ids, size_hint, &mut sink)?;
-    Ok((sink.xml, sink.meshes))
+    Ok((sink.xml, sink.meshes, sink.warnings))
 }

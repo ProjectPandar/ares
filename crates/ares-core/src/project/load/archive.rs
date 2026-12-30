@@ -236,6 +236,7 @@ fn read_archive(
         .resolve();
     let bbl_family_3mf = matches!(identity.origin, ThreeMfOrigin::Bambu | ThreeMfOrigin::Orca);
     let documents = ProjectDocuments {
+        load_warnings: Vec::new(),
         model_settings,
         project_settings_raw: raw,
         embedded_post_process_nonempty,

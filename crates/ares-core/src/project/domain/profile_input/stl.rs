@@ -154,6 +154,7 @@ impl Project {
             vec![PlateMetadata::new(1, vec![[1, 0, label_id]])],
             settings,
             ProjectDocuments {
+                load_warnings: Vec::new(),
                 model_settings: ModelSettings {
                     objects: Vec::new(),
                     plates: Vec::new(),

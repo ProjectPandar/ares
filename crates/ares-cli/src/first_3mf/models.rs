@@ -228,6 +228,9 @@ pub(super) fn log_loaded_diagnostics(
     diagnostics: &mut crate::diagnostics::DiagnosticLog,
     loaded: &ares_core::Project,
 ) {
+    for warning in loaded.load_warnings() {
+        diagnostics.warning(format_args!("{warning}"));
+    }
     if let Some(reason) = loaded.embedded_settings_parse_error() {
         diagnostics.embedded_settings_parse_error(reason);
     }

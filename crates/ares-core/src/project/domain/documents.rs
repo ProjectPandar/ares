@@ -120,6 +120,8 @@ pub(crate) struct ProjectDocuments {
     /// and the unloaded process preset appended by a machine switch (`OrcaSlicer.cpp:3009-3054`).
     pub project_presets: Vec<ProjectPreset>,
     pub(crate) slice_plates: Vec<SliceInfoPlate>,
+    /// Warnings recorded while reading the 3MF model (logged by the CLI at warning level).
+    pub(crate) load_warnings: Vec<String>,
 }
 
 /// What composed `project_settings_raw`: the CLI run, whose resize creates the absent dirty and
@@ -149,6 +151,7 @@ impl ProjectDocuments {
             config_composer: self.config_composer,
             project_presets: self.project_presets.clone(),
             slice_plates: self.slice_plates.clone(),
+            load_warnings: self.load_warnings.clone(),
         }
     }
 }

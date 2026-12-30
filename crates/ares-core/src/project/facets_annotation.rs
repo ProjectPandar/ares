@@ -1,6 +1,6 @@
 //! Model.cpp::FacetsAnnotation and TriangleSelector::TriangleSplittingData.
 
-use serde::{Deserialize, Deserializer, de::Error};
+use serde::{Deserialize, Deserializer};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 mod selector;
@@ -29,29 +29,29 @@ fn is_leaf_entry(entry: &[u8]) -> bool {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct TriangleCodes<const MAX_STATE: u8 = SELECTOR_MAX_STATE>(Vec<u8>);
+pub(crate) struct TriangleCodes(Vec<u8>);
 
-impl<const MAX_STATE: u8> TriangleCodes<MAX_STATE> {
-    pub(crate) fn from_wire(text: &str) -> Result<Self, &'static str> {
+impl TriangleCodes {
+    /// Model.cpp:4164-4191: characters outside 0-9/A-F read as zero, the whole
+    /// value is a row of one or more trees, and a truncated tree or invalid
+    /// split code drops that triangle's paint.
+    pub(crate) fn from_wire(text: &str) -> Option<Self> {
+        if text.is_empty() {
+            return None;
+        }
         let codes = text
             .bytes()
             .rev()
             .map(|digit| match digit {
-                b'0'..=b'9' => Ok(digit - b'0'),
-                b'A'..=b'F' => Ok(digit - b'A' + 10),
-                _ => Err("invalid support painting hexadecimal code"),
+                b'0'..=b'9' => digit - b'0',
+                b'A'..=b'F' => digit - b'A' + 10,
+                _ => 0,
             })
-            .collect::<Result<Vec<_>, _>>()?;
-        let mut pending = usize::from(!codes.is_empty());
-        let mut cursor = 0;
-        while pending != 0 {
-            pending -= 1;
-            pending += validate_node::<MAX_STATE>(&codes, &mut cursor)?;
+            .collect::<Vec<_>>();
+        if !valid_trees(&codes) {
+            return None;
         }
-        if cursor != codes.len() {
-            return Err("trailing facet painting codes");
-        }
-        Ok(Self(codes))
+        Some(Self(codes))
     }
 
     pub(crate) fn as_slice(&self) -> &[u8] {
@@ -59,34 +59,67 @@ impl<const MAX_STATE: u8> TriangleCodes<MAX_STATE> {
     }
 }
 
-impl<'de, const MAX_STATE: u8> Deserialize<'de> for TriangleCodes<MAX_STATE> {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let text = String::deserialize(deserializer)?;
-        Self::from_wire(&text).map_err(D::Error::custom)
+fn valid_trees(codes: &[u8]) -> bool {
+    let mut cursor = 0;
+    while cursor < codes.len() {
+        let mut pending = 1usize;
+        while pending > 0 {
+            pending -= 1;
+            let Some(&code) = codes.get(cursor) else {
+                return false;
+            };
+            cursor += 1;
+            let splits = code & 3;
+            if splits != 0 {
+                if splits != 3 && code >> 2 == 3 {
+                    return false;
+                }
+                pending += usize::from(splits) + 1;
+                continue;
+            }
+            if code >> 2 == 3 {
+                let Some(&nibble) = codes.get(cursor) else {
+                    return false;
+                };
+                cursor += 1;
+                if nibble == 15 {
+                    if cursor >= codes.len() {
+                        return false;
+                    }
+                    cursor += 1;
+                }
+            }
+        }
     }
+    true
 }
 
-fn validate_node<const MAX_STATE: u8>(
-    codes: &[u8],
-    cursor: &mut usize,
-) -> Result<usize, &'static str> {
-    let code = *codes
-        .get(*cursor)
-        .ok_or("truncated support painting tree")?;
-    *cursor += 1;
-    let splits = code & 3;
-    if splits != 0 {
-        let special = code >> 2;
-        if special > 2 || (splits == 3 && special != 0) {
-            return Err("invalid support painting split side");
+fn first_tree_end(codes: &[u8], start: usize) -> usize {
+    let mut cursor = start;
+    let mut pending = 1usize;
+    while pending > 0 {
+        pending -= 1;
+        let code = codes[cursor];
+        cursor += 1;
+        let splits = code & 3;
+        if splits != 0 {
+            pending += usize::from(splits) + 1;
+        } else if code >> 2 == 3 {
+            let nibble = codes[cursor];
+            cursor += 1;
+            if nibble == 15 {
+                cursor += 1;
+            }
         }
-        return Ok(usize::from(splits) + 1);
     }
-    let state = leaf_state(code, codes, cursor).ok_or("truncated support painting state")?;
-    if state > MAX_STATE {
-        return Err("invalid support painting state");
+    cursor
+}
+
+impl<'de> Deserialize<'de> for TriangleCodes {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Ok(Self::from_wire(&text).unwrap_or_default())
     }
-    Ok(0)
 }
 
 // TriangleSelector.cpp:1855–1870: F escapes into the second extension nibble.
@@ -151,21 +184,29 @@ impl FacetsAnnotation {
     }
 
     pub(crate) fn remap_states(&mut self, remap: impl Fn(u8) -> u8) {
-        let mut cursor = 0;
         let mut codes = Vec::with_capacity(self.codes.len());
-        let mut entries = self.mapping.iter_mut().peekable();
-        while let Some(&code) = self.codes.get(cursor) {
-            if entries.peek().is_some_and(|entry| entry.1 == cursor) {
-                entries.next().unwrap().1 = codes.len();
+        for index in 0..self.mapping.len() {
+            let start = self.mapping[index].1;
+            let end = self
+                .mapping
+                .get(index + 1)
+                .map_or(self.codes.len(), |entry| entry.1);
+            self.mapping[index].1 = codes.len();
+            let first_end = first_tree_end(&self.codes, start);
+            let mut cursor = start;
+            while cursor < first_end {
+                let code = self.codes[cursor];
+                cursor += 1;
+                if code & 3 != 0 {
+                    codes.push(code);
+                    continue;
+                }
+                let state = remap(
+                    leaf_state(code, &self.codes, &mut cursor).expect("validated facet state"),
+                );
+                push_state(&mut codes, state);
             }
-            cursor += 1;
-            if code & 3 != 0 {
-                codes.push(code);
-                continue;
-            }
-            let state =
-                remap(leaf_state(code, &self.codes, &mut cursor).expect("validated facet state"));
-            push_state(&mut codes, state);
+            codes.extend_from_slice(&self.codes[first_end..end]);
         }
         if codes != self.codes {
             self.codes = codes;

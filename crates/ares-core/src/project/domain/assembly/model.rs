@@ -21,6 +21,7 @@ pub(super) fn model(
         plates,
         Default::default(),
         ProjectDocuments {
+            load_warnings: Vec::new(),
             model_settings: ModelSettings {
                 objects: Vec::new(),
                 plates: names

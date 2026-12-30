@@ -161,6 +161,7 @@ impl Project {
             vec![PlateMetadata::new(1, Vec::new())],
             Default::default(),
             ProjectDocuments {
+                load_warnings: Vec::new(),
                 model_settings: crate::project::model_settings::ModelSettings {
                     objects: Vec::new(),
                     plates: Vec::new(),

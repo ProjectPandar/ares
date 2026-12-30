@@ -110,6 +110,11 @@ impl Project {
         failures
     }
 
+    /// Warnings recorded while reading the 3MF model.
+    pub fn load_warnings(&self) -> &[String] {
+        &self.documents().load_warnings
+    }
+
     /// Embedded `Metadata/project_settings.config` parse error captured at load
     /// (`bbs_3mf.cpp:2806-2810`), logged once during first-3MF admission.
     pub fn embedded_settings_parse_error(&self) -> Option<&str> {
