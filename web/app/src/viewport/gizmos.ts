@@ -71,7 +71,10 @@ function buildRotateGizmo(sphere: THREE.Sphere, pixel: number) {
     const ring = new THREE.Group();
     const line = new THREE.Mesh(
       new THREE.TorusGeometry(radius, pixel, 6, 96),
-      new THREE.MeshBasicMaterial({ color: AXIS_COLORS[index], depthTest: false }),
+      new THREE.MeshBasicMaterial({
+        color: AXIS_COLORS[index],
+        depthTest: false,
+      }),
     );
     const sleeve = new THREE.Mesh(
       new THREE.TorusGeometry(radius, RING_HIT_PX * pixel, 6, 48),
@@ -160,7 +163,11 @@ export class Gizmos {
       void sphereQuery(group.userData.ref as InstanceRef)
         .then(([x, y, z, radius]) => {
           if (sphereRequest !== this.#sphereRequest) return;
-          this.#sphere = { group, center: new THREE.Vector3(x, y, z).applyMatrix4(toLocal), radius };
+          this.#sphere = {
+            group,
+            center: new THREE.Vector3(x, y, z).applyMatrix4(toLocal),
+            radius,
+          };
           this.placed();
         })
         .catch(() => undefined);
@@ -174,7 +181,11 @@ export class Gizmos {
     void frameQuery(group.userData.ref as InstanceRef, coordinates)
       .then((frame) => {
         if (frameRequest !== this.#frameRequest) return;
-        this.#frame = { group, frame: handleFrame(frame), matrix: group.matrix.clone() };
+        this.#frame = {
+          group,
+          frame: handleFrame(frame),
+          matrix: group.matrix.clone(),
+        };
         this.placed();
       })
       .catch(() => undefined);
@@ -211,7 +222,10 @@ export class Gizmos {
       const corner = (i: number) =>
         new THREE.Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z);
       const corners = [...Array(8).keys()].map((i) => this.#screen(corner(i)));
-      this.container.dataset.gizmo = JSON.stringify({ mode: this.mode, corners });
+      this.container.dataset.gizmo = JSON.stringify({
+        mode: this.mode,
+        corners,
+      });
       return;
     }
     const objectHandles = (this.mode === "move" || this.mode === "scale") && this.coordinates === "object";

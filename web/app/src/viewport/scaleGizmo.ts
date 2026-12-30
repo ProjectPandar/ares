@@ -97,7 +97,10 @@ export function buildScaleGizmo(frame: GizmoFrame, pixel: number, axisEnabled = 
         toWorld(offsets.get(from)!).sub(center),
         toWorld(offsets.get(to)!).sub(center),
       ]),
-      new THREE.LineBasicMaterial({ color: AXIS_COLORS[axis], depthTest: false }),
+      new THREE.LineBasicMaterial({
+        color: AXIS_COLORS[axis],
+        depthTest: false,
+      }),
     );
     line.renderOrder = 1;
     gizmo.add(line);
