@@ -27,6 +27,8 @@ impl PalettePlan {
 /// Shared palette and flush-matrix predicate (`OrcaSlicer.cpp:3850-4032`).
 /// `prepare` applies it and the saved-project diagnostics query reports it.
 pub(super) struct PaletteBase {
+    pub(super) filament_count: usize,
+    pub(super) palette: OrcaStrings,
     pub(super) grown: bool,
     pub(super) project_palette: bool,
     pub(super) project_filament_count: usize,
@@ -44,7 +46,8 @@ pub(super) fn palette_base(
             0
         }
     });
-    let has_palette = raw.contains_key("filament_colour");
+    let cli_palette_only = raw.cli_palette_only();
+    let has_palette = raw.contains_key("filament_colour") && !cli_palette_only;
     let palette = load_palette(raw)?;
     let grown = raw.palette_grown()
         || (filament_count > 0 && (!has_palette || palette.0.len() < filament_count));
@@ -57,6 +60,8 @@ pub(super) fn palette_base(
         0
     };
     Ok(PaletteBase {
+        filament_count,
+        palette,
         grown,
         project_palette,
         project_filament_count,
@@ -70,6 +75,8 @@ pub(super) fn plan_palette(
     _overrides: &crate::ConfigOverrides,
 ) -> Result<PalettePlan, SliceError> {
     let PaletteBase {
+        filament_count: _,
+        palette: _,
         grown,
         project_palette,
         project_filament_count,
