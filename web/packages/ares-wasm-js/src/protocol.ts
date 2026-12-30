@@ -683,6 +683,17 @@ export type WorkerRequest =
       options: string;
       pictures?: PlatePictures;
     }
+  | {
+      id: number;
+      kind: "platerExportSlicedWithProfiles";
+      sessionId: number;
+      catalog: string | number;
+      selection: string;
+      options: string;
+      plateIds: number[];
+      gcodes: Uint8Array[];
+      pictures?: PlatePictures;
+    }
   | { id: number; kind: "platerPreview"; sessionId: number; plate: number }
   | {
       id: number;

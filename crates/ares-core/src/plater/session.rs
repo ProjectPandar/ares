@@ -47,6 +47,8 @@ pub struct PlaterSession {
     /// only `release_paint` serialises it into the annotation.
     pub(super) paint_selectors: super::paint::PaintSelectors,
     pub(super) slot_changes: Vec<super::SlotEdit>,
+    /// The slot edits of the opened project's own presets while others are selected.
+    pub(super) project_slot_changes: Option<Vec<super::SlotEdit>>,
     /// The Add/Delete/Merge changes applied to the model's and the plates' slot references
     /// (`on_filaments_delete`, `PartPlate::on_filament_deleted`): model state, unlike the slot log.
     pub(super) slot_remaps: Vec<super::SlotChange>,
@@ -276,6 +278,7 @@ impl PlaterSession {
             paint_edits: BTreeMap::new(),
             paint_selectors: BTreeMap::new(),
             slot_changes: Vec::new(),
+            project_slot_changes: None,
             slot_remaps: Vec::new(),
             purge_mode: None,
             nozzle_stats: None,
