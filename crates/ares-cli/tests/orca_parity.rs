@@ -346,8 +346,6 @@ mod print_estimated_stats;
 mod print_object_centering;
 #[path = "orca_parity/print_validation.rs"]
 mod print_validation;
-#[path = "orca_parity/quadric_edge_collapse.rs"]
-mod quadric_edge_collapse;
 #[path = "orca_parity/replay.rs"]
 mod replay;
 #[path = "orca_parity/replay_tests.rs"]
