@@ -253,9 +253,10 @@ impl<'a> CliUnsliced3mf<'a> {
                 (catalog, uptodate, self.enable_timelapse),
             )?;
             let log_bed_reduction = |project: &mut crate::Project| {
-                if let Some((old, new)) = project.take_pending_bed_reduction()
-                    && let Some(callback) = on_bed_reduction
-                {
+                let Some((old, new)) = project.take_pending_bed_reduction() else {
+                    return;
+                };
+                if let Some(callback) = on_bed_reduction {
                     callback(old, new);
                 }
             };

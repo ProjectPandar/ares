@@ -6,7 +6,8 @@ use super::{archive, errors, model, options};
 
 pub(super) type Flags = (bool, bool, bool, bool, bool, bool, bool, bool);
 
-pub(super) type ErrorFlags = (bool, bool, bool, bool, bool, bool, bool, bool, bool);
+pub(super) type MapErrorContext<'a> =
+    (&'a Path, &'a Path, bool, bool, bool, bool, bool, bool, bool);
 
 pub(super) fn map_error(
     err: ares_core::SliceError,
@@ -21,7 +22,7 @@ pub(super) fn map_error(
         plain_sliced,
         multi_sliced,
         unsliced_export,
-    ): (&Path, &Path, bool, bool, bool, bool, bool, bool, bool),
+    ): (&Path, &Path, ErrorFlags),
     downward_failure: &mut Option<CliFailure>,
     (upward_report, downward_report): (&mut Vec<String>, &mut Vec<String>),
 ) -> CliFailure {

@@ -110,13 +110,14 @@ pub fn export_cli_assemble_3mf(
             req.refresh
                 .map(|refresh| crate::profiles::ProjectPresetRefresh::native(refresh, false))
                 .or_else(|| {
-                    req.catalog.map(|catalog| {
+                    let catalog = req.catalog?;
+                    Some(
                         crate::profiles::ProjectPresetRefresh::saved_catalog(
                             catalog,
                             merged.documents().bbl_family_3mf,
                         )
-                        .with_cli_uptodate(req.uptodate)
-                    })
+                        .with_cli_uptodate(req.uptodate),
+                    )
                 })
         } else {
             None
