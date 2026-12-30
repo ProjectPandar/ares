@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { importAppFixture, openApp, uiProbe } from "./platerOpsOracle";
+import { lastBodyFloating } from "./platerSplitOracle";
 
 const fixture = (name: string) =>
   new Uint8Array(readFileSync(fileURLToPath(new URL(`../../tests/parity/planar-cut/${name}`, import.meta.url))));
@@ -12,11 +13,13 @@ const mainToolbar = (page: Page) => page.getByRole("toolbar", { name: "Main tool
 const splitObjects = (page: Page) => mainToolbar(page).getByRole("button", { name: "Split to objects", exact: true });
 const dialogName = "Object with floating parts was detected";
 const zOffsets = async (page: Page) =>
-  (await uiProbe(page)).objects.flatMap((object) => object.instances.map((instance) => instance.matrix[14]));
+  (await uiProbe(page)).objects.flatMap((object) =>
+    object.instances.map((instance) => Math.round(instance.matrix[14] * 1e4) / 1e4),
+  );
 
-async function loadAndSelect(page: Page, name: string) {
+async function loadAndSelect(page: Page, name: string, bytes = fixture(name)) {
   await openApp(page);
-  await importAppFixture(page, name, fixture(name));
+  await importAppFixture(page, name, bytes);
   const row = rows(page).nth(1);
   await row.click();
   await expect(row).toHaveAttribute("aria-selected", "true");
@@ -24,8 +27,8 @@ async function loadAndSelect(page: Page, name: string) {
 
 test("Split to objects prompt Yes keeps Z and No or close grounds", async ({ page }) => {
   test.setTimeout(180_000);
-  await loadAndSelect(page, "split-floating-auto.3mf");
-  await expect.poll(() => zOffsets(page)).toEqual([6.06]);
+  await loadAndSelect(page, "last-body-floating.3mf", lastBodyFloating());
+  await expect.poll(() => zOffsets(page)).toEqual([6.03]);
 
   await splitObjects(page).click();
   const dialog = page.getByRole("dialog", { name: dialogName });
@@ -37,7 +40,7 @@ test("Split to objects prompt Yes keeps Z and No or close grounds", async ({ pag
   await dialog.getByRole("button", { name: "Yes", exact: true }).click();
   await expect.poll(async () => (await uiProbe(page)).objects.length).toBe(3);
   expect((await uiProbe(page)).objects.every((object) => object.instances.every((item) => !item.auto_drop))).toBe(true);
-  expect(await zOffsets(page)).toEqual([6.06, 6.06, 6.06]);
+  expect(await zOffsets(page)).toEqual([6, 6, 6.06]);
 
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(async () => (await uiProbe(page)).objects.length).toBe(1);

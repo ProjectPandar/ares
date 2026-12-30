@@ -3,6 +3,7 @@ import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { beginSessionImport, handOffPreviousSession, invalidValuesWarning } from "./importSession";
 import { askFileDecisions } from "./modelFileQuestions";
 import { presetCatalog } from "./presetCatalog";
+import { withoutProject } from "./presetPersistence";
 import { filamentPicksCommitted, installVendors, sessionRestored, updateCompatible } from "./presets";
 import { overrideTokens } from "./presetSlice";
 import { seedNozzleCount } from "./nozzleCount";
@@ -50,7 +51,7 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
     // Plater.cpp:9451-9622 loads project presets only for a project; a model file keeps the selection,
     // while a replaced project's palette and flush data go with that project.
     const selection = state.presetSelection;
-    const nextSelection = selection && replacesProject ? { ...selection, filamentProject: undefined } : selection;
+    const nextSelection = selection && replacesProject ? withoutProject(selection) : selection;
     const complete = Boolean(
       nextSelection &&
       nextSelection.process &&

@@ -27,7 +27,6 @@ export function SaveFilamentDialog({
   const imports = useApp((state) => state.presetImports);
   const vendors = useApp((state) => state.vendors);
   const [name, setName] = useState("");
-  const touched = useRef(false);
   const [info, setInfo] = useState<import("@ares-slicer/wasm").PresetInfo>();
   const [detach, setDetach] = useState(false);
   const [project, setProject] = useState(false);
@@ -57,7 +56,7 @@ export function SaveFilamentDialog({
         if (stale) return;
         setInfo(loaded);
         setProject(loaded.project_embedded);
-        if (!touched.current) setName(initialSaveName(source, loaded));
+        setName(initialSaveName(source, loaded));
       });
     return () => {
       stale = true;
@@ -165,7 +164,6 @@ export function SaveFilamentDialog({
             name={name}
             nameDisabled={busy}
             onName={(next) => {
-              touched.current = true;
               setName(next);
               setValidation(undefined);
               setSaveError(undefined);

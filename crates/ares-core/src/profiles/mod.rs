@@ -46,7 +46,7 @@ pub use project_selection::{
 };
 
 mod filament_slots;
-pub use filament_slots::FilamentSlotState;
+pub use filament_slots::{FilamentSlotState, MixedSlots};
 mod fragment;
 mod inheritance;
 

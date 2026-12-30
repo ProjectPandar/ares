@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { unzipSync } from "fflate";
 import { expect, type Download, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { test } from "./failureDiagnostics";
+import { discardProject } from "./projectDrop";
 import {
   exportStlProbeForLane,
   type ExportStlLane,
@@ -19,6 +20,12 @@ const lanes: ExportStlLane[] = ["official", "seeded"];
 
 async function load(page: Page, path: string) {
   await page.getByTestId("project-input").setInputFiles(fixture(path));
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+}
+
+async function loadChanged(page: Page, path: string) {
+  await page.getByTestId("project-input").setInputFiles(fixture(path));
+  await discardProject(page);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
 }
 
@@ -117,7 +124,7 @@ for (const lane of lanes) {
     await checkBranches(page, probe!, lane, cutPath, "edit-cut:5", info);
 
     const splitPath = "tests/parity/window-export/several-parts.3mf";
-    await load(page, splitPath);
+    await loadChanged(page, splitPath);
     await rows(page).nth(0).click({ button: "right" });
     await page
       .getByRole("menu", { name: "Object menu" })
@@ -126,7 +133,7 @@ for (const lane of lanes) {
     await checkBranches(page, probe!, lane, splitPath, "edit-split", info);
 
     const assemblePath = "tests/parity/window-export/edit-nonzero-three.3mf";
-    await load(page, assemblePath);
+    await loadChanged(page, assemblePath);
     const assembleRows = rows(page);
     await expect(assembleRows).toHaveCount(3);
     await assembleRows.nth(0).click();
@@ -139,13 +146,13 @@ for (const lane of lanes) {
     await checkBranches(page, probe!, lane, assemblePath, "edit-assemble", info);
 
     const pastePath = "tests/parity/window-export/several-parts.3mf";
-    await load(page, pastePath);
+    await loadChanged(page, pastePath);
     await rows(page).nth(0).click();
     await editMenu(page, "Copy");
     await editMenu(page, "Paste");
     await checkBranches(page, probe!, lane, pastePath, "edit-paste", info);
 
-    await load(page, pastePath);
+    await loadChanged(page, pastePath);
     await rows(page).nth(0).click();
     await page.keyboard.press("ControlOrMeta+k");
     const dialog = page.getByRole("dialog");

@@ -28,8 +28,19 @@ pub(super) fn project_config(project: &[u8]) -> Map<String, Value> {
     serde_json::from_str(&text).unwrap()
 }
 
-/// `native` without the group lines the saved config lacks; every entry of a removed line is empty.
+/// `native` as the plater prints `config`: without the group lines the saved config lacks, every entry of a removed
+/// line being empty, and with the AMS counts it holds, which the CLI replaces for the automatic maps of several
+/// nozzles (`OrcaSlicer.cpp:7001-7026`).
 pub(super) fn without_cli_groups(native: &str, config: &Map<String, Value>) -> String {
+    let ams_counts = config.get("extruder_ams_count").map(|counts| {
+        let counts: Vec<&str> = counts
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|count| count.as_str().unwrap())
+            .collect();
+        format!("; extruder_ams_count = {}\n", counts.join(";"))
+    });
     native
         .split_inclusive('\n')
         .filter(|line| {
@@ -50,6 +61,10 @@ pub(super) fn without_cli_groups(native: &str, config: &Map<String, Value>) -> S
                 "every Native {group} entry is empty: {line:?}"
             );
             false
+        })
+        .map(|line| match &ams_counts {
+            Some(counts) if line.starts_with("; extruder_ams_count = ") => counts,
+            _ => line,
         })
         .collect()
 }

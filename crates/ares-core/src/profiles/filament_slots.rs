@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 /// Selection and project flush data updated by `PresetBundle::update_multi_material_filament_presets`
 /// (40ecc66f7, PresetBundle.cpp:8598-8671). Matrices are contiguous per nozzle.
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
 pub struct FilamentSlotState {
     pub filaments: Vec<String>,
@@ -15,6 +15,29 @@ pub struct FilamentSlotState {
     pub filament_map: Vec<i32>,
     pub filament_nozzle_map: Vec<i32>,
     pub filament_volume_map: Vec<i32>,
+    #[serde(flatten)]
+    pub mixed: MixedSlots,
+}
+
+/// `filament_is_mixed` and the `filament_mixed_*` options by slot, which `export_selections` stores
+/// beside the filament list (v2.5.5, PresetBundle.cpp:4527-4560); empty without a mixed slot.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default)]
+pub struct MixedSlots {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub filament_is_mixed: Vec<bool>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub filament_mixed_components: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub filament_mixed_sublayer_ratios: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub filament_mixed_gradient: Vec<bool>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub filament_mixed_gradient_range: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub filament_mixed_gradient_curve: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub filament_mixed_gradient_per_part: Vec<bool>,
 }
 
 impl Default for FilamentSlotState {
@@ -31,6 +54,7 @@ impl Default for FilamentSlotState {
             filament_map: vec![1],
             filament_nozzle_map: vec![0],
             filament_volume_map: vec![0],
+            mixed: MixedSlots::default(),
         }
     }
 }
