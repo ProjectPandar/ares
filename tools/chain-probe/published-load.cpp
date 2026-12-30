@@ -379,6 +379,180 @@ static Json overlay_mode(const Json &request)
                 {"mixed_slot_relocations", relocations}};
 }
 
+
+static PublishedMaterialEntry material_from_writer(const Json &value)
+{
+    if (!value.contains("material"))
+        return material_from(value);
+    PublishedMaterialEntry entry;
+    const Json &mat = value["material"];
+    entry.filament_type = mat.value("filament_type", std::string());
+    entry.filament_vendor = mat.value("filament_vendor", std::string());
+    entry.filament_id = mat.value("filament_id", std::string());
+    entry.setting_id = mat.value("setting_id", std::string());
+    entry.preset_name = mat.value("name", std::string());
+    entry.slot = value.value("slot", -1);
+    entry.keys = value.value("keys", std::vector<std::string>());
+    entry.full = value.value("full", false);
+    entry.full_keys = value.value("full_keys", std::vector<std::string>());
+    entry.publish_type = value.value("publish_type", false);
+    entry.publish_type_value = value.value("type", std::string());
+    entry.publish_color = value.value("publish_color", false);
+    entry.color = value.value("color", std::string());
+    return entry;
+}
+
+static Json writer_mode(const Json &request)
+{
+    set_data_dir(request.value("data_dir", std::string()));
+    const std::string input_path = request.value("model_3mf", std::string());
+    const std::string output_path = request.value("output", std::string());
+    Model model;
+    DynamicPrintConfig ignored;
+    ConfigSubstitutionContext load_substitutions{ForwardCompatibilitySubstitutionRule::Enable};
+    PlateDataPtrs plates;
+    std::vector<Preset *> loaded_presets;
+    bool is_bbl = false;
+    bool is_orca = false;
+    Semver version;
+    if (!load_bbs_3mf(input_path.c_str(), &ignored, &load_substitutions, &model, &plates,
+                      &loaded_presets, &is_bbl, &is_orca, &version, nullptr,
+                      LoadStrategy::LoadModel))
+        throw std::runtime_error("failed to load model_3mf");
+    if (!model.model_info)
+        model.model_info = std::make_shared<ModelInfo>();
+    if (request.contains("metadata")) {
+        for (auto it = request["metadata"].begin(); it != request["metadata"].end(); ++it)
+            model.model_info->metadata_items[it.key()] = it.value().get<std::string>();
+    }
+    DynamicPrintConfig full = DynamicPrintConfig::full_print_config();
+    full = config_from(request.value("full_config", Json::object()), full);
+    const std::vector<std::string> keys = request.value("published_keys", std::vector<std::string>());
+    std::vector<PublishedMaterialEntry> entries;
+    for (const Json &item : request.value("material_keys", Json::array()))
+        entries.push_back(material_from_writer(item));
+    std::vector<std::string> notices;
+    publish_normalize_material_entries(entries, full, &notices);
+    DynamicPrintConfig filtered = filter_published_config(full, keys, entries);
+    std::string payload;
+    std::vector<std::string> warnings;
+    for (const std::string &key : filtered.keys()) {
+        std::string value = filtered.opt_serialize(key);
+        if (value.find('\n') != std::string::npos) {
+            warnings.push_back("publish: dropping key \"" + key + "\" from the published payload (value contains a newline)");
+            continue;
+        }
+        payload += key + " = " + value + "\n";
+    }
+    Json j = Json::array();
+    for (const std::string &key : keys)
+        j.push_back(key);
+    Json jm = Json::array();
+    for (const PublishedMaterialEntry &e : entries)
+        jm.push_back({{"material",
+                       {{"filament_type", e.filament_type},
+                        {"filament_vendor", e.filament_vendor},
+                        {"filament_id", e.filament_id},
+                        {"setting_id", e.setting_id},
+                        {"name", e.preset_name}}},
+                      {"slot", e.slot},
+                      {"keys", e.keys},
+                      {"full", e.full},
+                      {"full_keys", e.full_keys},
+                      {"publish_type", e.publish_type},
+                      {"type", e.publish_type_value},
+                      {"publish_color", e.publish_color},
+                      {"color", e.color}});
+    model.model_info->metadata_items[ORCA_PUBLISHED_TAG] = "1";
+    model.model_info->metadata_items[ORCA_PUBLISHED_KEYS_TAG] = j.dump();
+    model.model_info->metadata_items[ORCA_PUBLISHED_MATERIAL_TAG] = jm.dump();
+    model.model_info->metadata_items[ORCA_PUBLISHED_CONFIG_TAG] = std::move(payload);
+    const auto *layout_ids = full.option<ConfigOptionInts>("printer_extruder_id");
+    const auto *layout_variants = full.option<ConfigOptionStrings>("printer_extruder_variant");
+    const auto *print_ids = full.option<ConfigOptionInts>("print_extruder_id");
+    const auto *print_variants = full.option<ConfigOptionStrings>("print_extruder_variant");
+    if (layout_ids && layout_variants && print_ids && print_variants)
+        model.model_info->metadata_items[ORCA_PUBLISHED_LAYOUT_TAG] =
+            Json{{"extruder_ids", layout_ids->values},
+                 {"variants", layout_variants->values},
+                 {"print_extruder_ids", print_ids->values},
+                 {"print_variants", print_variants->values}}.dump();
+    Preset project_preset(Preset::TYPE_PRINT, "ProbePreset");
+    if (request.value("with_presets", false))
+        loaded_presets.push_back(&project_preset);
+    if (request.value("with_plate", false)) {
+        PlateData *one_plate = new PlateData();
+        one_plate->plate_index = 0;
+        for (unsigned int object_index = 0; object_index < model.objects.size(); ++object_index)
+            for (unsigned int instance_index = 0;
+                 instance_index < model.objects[object_index]->instances.size(); ++instance_index)
+                one_plate->objects_and_instances.emplace_back(int(object_index), int(instance_index));
+        one_plate->config.set_key_value(
+            "filament_map_mode", new ConfigOptionEnum<FilamentMapMode>(fmmAutoForFlush));
+        plates.push_back(one_plate);
+    }
+    StoreParams params;
+    params.path = output_path;
+    params.model = &model;
+    params.plate_data_list = plates;
+    params.project_presets = loaded_presets;
+    params.config = &full;
+    params.strategy = SaveStrategy::SplitModel | SaveStrategy::ShareMesh |
+                      SaveStrategy::Silence | SaveStrategy::MinimalPublished;
+    if (request.value("full_pathnames", false))
+        params.strategy = params.strategy | SaveStrategy::FullPathSources;
+    if (request.contains("loaded_identify_id")) {
+        const int loaded_id = request.value("loaded_identify_id", 0);
+        for (ModelObject *object : model.objects)
+            for (ModelInstance *instance : object->instances)
+                instance->loaded_id = loaded_id;
+        params.strategy = params.strategy | SaveStrategy::UseLoadedId;
+    }
+    const bool ok = store_bbs_3mf(params);
+    release_PlateData_list(plates);
+    return Json{{"ok", ok},
+                {"published", bbs_3mf_is_published(output_path)},
+                {"notices", notices},
+                {"warnings", warnings}};
+}
+
+
+static Json archive_mode(const Json &request)
+{
+    set_data_dir(request.value("data_dir", std::string()));
+    const std::string path = request.value("path", std::string());
+    DynamicPrintConfig config;
+    ConfigSubstitutionContext substitutions{ForwardCompatibilitySubstitutionRule::Enable};
+    Model model;
+    PlateDataPtrs plates;
+    std::vector<Preset *> presets;
+    bool is_bbl = false;
+    bool is_orca = false;
+    Semver version;
+    if (!load_bbs_3mf(path.c_str(), &config, &substitutions, &model, &plates, &presets,
+                      &is_bbl, &is_orca, &version, nullptr, LoadStrategy::LoadModel))
+        throw std::runtime_error("failed to load archive");
+    Json metadata = Json::object();
+    if (model.model_info)
+        for (const auto &[key, value] : model.model_info->metadata_items)
+            metadata[key] = value;
+    PublishedConfig published_config;
+    DynamicPrintConfig config_loaded;
+    parse_published_block(metadata, published_config, config_loaded, substitutions);
+    Json materials = Json::array();
+    for (const PublishedMaterialEntry &entry : published_config.material_keys)
+        materials.push_back(material_json(entry));
+    release_PlateData_list(plates);
+    return Json{{"bbs_is_published", bbs_3mf_is_published(path)},
+                {"published", published_config.published},
+                {"published_keys", published_config.published_keys},
+                {"material_keys", materials},
+                {"layout", layout_json(published_config.printer_layout)},
+                {"config", settings(config_loaded)},
+                {"metadata", metadata},
+                {"objects", model.objects.size()}};
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2) {
@@ -401,6 +575,10 @@ int main(int argc, char **argv)
             result = layout_mode(request);
         else if (mode == "overlay")
             result = overlay_mode(request);
+        else if (mode == "writer")
+            result = writer_mode(request);
+        else if (mode == "archive")
+            result = archive_mode(request);
         else
             throw std::runtime_error("unknown mode: " + mode);
         std::cout << result.dump() << "\n";
