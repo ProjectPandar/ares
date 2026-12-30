@@ -52,12 +52,16 @@ pub fn create_temperature_calibration_session(
         test_model,
         ..CalibParams::default()
     };
-    let session = crate::poll_ready(ares_core::PlaterSession::calibrate_temperature(
-        input, request, params,
-    ))
+    let (session, calibration_edits) = crate::poll_ready(
+        ares_core::PlaterSession::calibrate_temperature(input, request, params),
+    )
     .map_err(js_error)?
     .map_err(js_error)?;
-    Ok(PlaterSession { session, filename })
+    Ok(PlaterSession {
+        session,
+        filename,
+        calibration_edits: Some(calibration_edits),
+    })
 }
 
 #[derive(serde::Deserialize)]
@@ -102,10 +106,14 @@ pub fn create_pressure_advance_calibration_session(
         step,
         ..CalibParams::default()
     };
-    let session = crate::poll_ready(ares_core::PlaterSession::calibrate_pressure_advance(
-        input, request, params,
-    ))
+    let (session, calibration_edits) = crate::poll_ready(
+        ares_core::PlaterSession::calibrate_pressure_advance(input, request, params),
+    )
     .map_err(js_error)?
     .map_err(js_error)?;
-    Ok(PlaterSession { session, filename })
+    Ok(PlaterSession {
+        session,
+        filename,
+        calibration_edits: Some(calibration_edits),
+    })
 }

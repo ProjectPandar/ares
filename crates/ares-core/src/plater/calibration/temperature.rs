@@ -3,6 +3,7 @@
 //! edited through the ordinary plater operations. The model bytes are given
 //! by the caller; `ares-core` has no filesystem access.
 
+use crate::calibration::CalibrationPresetEdits;
 use crate::calibration::temperature;
 use crate::{
     CalibMode, CalibParams, CustomGCodeInfo, CustomGCodeMode, ProcessBrimType,
@@ -20,24 +21,27 @@ impl PlaterSession {
         input: Vec<u8>,
         request: impl crate::ProfileRequest<'a>,
         params: CalibParams,
-    ) -> Result<Self, SliceError> {
+    ) -> Result<(Self, CalibrationPresetEdits), SliceError> {
         let base = request.request();
         let placed = crate::GuiProfileSliceRequest(ProfileSliceRequest {
             placement: crate::Placement::Center,
             ..base
         });
         let mut session = Self::load_with_profiles(input, placed).await?;
-        session.prepare_temperature(params)?;
+        let edits = session.prepare_temperature(params)?;
         if params.mode == CalibMode::TempTower {
             session.project.refresh_calibration_settings()?;
             session.refresh_calibration_input();
         }
-        Ok(session)
+        Ok((session, edits))
     }
 
-    fn prepare_temperature(&mut self, params: CalibParams) -> Result<(), SliceError> {
+    fn prepare_temperature(
+        &mut self,
+        params: CalibParams,
+    ) -> Result<CalibrationPresetEdits, SliceError> {
         if params.mode != CalibMode::TempTower {
-            return Ok(());
+            return Ok(CalibrationPresetEdits::default());
         }
         self.project.fold_calibration_volume_translation();
         if self.project.settings().printer.remaining.belt_printer.0 {
@@ -74,7 +78,7 @@ impl PlaterSession {
         }
         self.project.ensure_objects_on_bed(&[0]);
 
-        self.project.apply_temperature_calibration_settings(
+        let edits = self.project.apply_temperature_calibration_settings(
             start_temp,
             nozzle,
             params.nozzle_based_resize,
@@ -113,7 +117,7 @@ impl PlaterSession {
             self.set_object_option(0, key, Some(&token))?;
         }
         self.finish_temperature_calibration(Some(params))?;
-        Ok(())
+        Ok(edits)
     }
 
     pub(super) fn refresh_calibration_input(&mut self) {
@@ -189,7 +193,10 @@ impl PlaterSession {
         }
     }
 
-    fn prepare_belt_temperature(&mut self, params: CalibParams) -> Result<(), SliceError> {
+    fn prepare_belt_temperature(
+        &mut self,
+        params: CalibParams,
+    ) -> Result<CalibrationPresetEdits, SliceError> {
         if params.test_model < 1 {
             self.prepare_belt_sectioned(params)
         } else {
@@ -197,7 +204,10 @@ impl PlaterSession {
         }
     }
 
-    fn prepare_belt_sectioned(&mut self, params: CalibParams) -> Result<(), SliceError> {
+    fn prepare_belt_sectioned(
+        &mut self,
+        params: CalibParams,
+    ) -> Result<CalibrationPresetEdits, SliceError> {
         let nozzle = self.nozzle_diameter(params.extruder_id);
         let start_temp = temperature::rounded_temperature(params.start);
         let end_temp = temperature::rounded_temperature(params.end);
@@ -283,13 +293,17 @@ impl PlaterSession {
             self.translate_instance(object, 0, [0.0, cursor - min[1], 0.0])?;
             cursor += size_y + size_z * cot + 5.0;
         }
-        self.project
+        let edits = self
+            .project
             .apply_belt_sectioned_calibration_settings(start_temp, nozzle)?;
         self.finish_temperature_calibration(Some(params))?;
-        Ok(())
+        Ok(edits)
     }
 
-    fn prepare_belt_overhang(&mut self, params: CalibParams) -> Result<(), SliceError> {
+    fn prepare_belt_overhang(
+        &mut self,
+        params: CalibParams,
+    ) -> Result<CalibrationPresetEdits, SliceError> {
         let start_temp = temperature::rounded_temperature(params.start);
         let end_temp = temperature::rounded_temperature(params.end);
         let step = if start_temp >= end_temp {
@@ -325,7 +339,8 @@ impl PlaterSession {
         ] {
             self.set_object_option(0, key, Some(&token))?;
         }
-        self.project
+        let edits = self
+            .project
             .apply_belt_overhang_calibration_settings(temps[0])?;
         const PITCH_Y: f64 = 74.718;
         let angle = self
@@ -359,6 +374,6 @@ impl PlaterSession {
             },
         );
         self.finish_temperature_calibration(None)?;
-        Ok(())
+        Ok(edits)
     }
 }

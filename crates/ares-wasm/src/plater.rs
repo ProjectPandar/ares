@@ -72,6 +72,7 @@ pub struct PlaterSession {
     session: ares_core::PlaterSession,
     /// The loaded file's name, for preset slicing (`ProfileSliceRequest::filename`).
     filename: String,
+    calibration_edits: Option<ares_core::CalibrationPresetEdits>,
 }
 
 /// Loads a model with selected presets into a plater session: an STL lands on the bed centre
@@ -97,7 +98,11 @@ pub fn create_plater_session_with_profiles(
     let session = crate::poll_ready(ares_core::PlaterSession::load_with_profiles(input, request))
         .map_err(js_error)?
         .map_err(js_error)?;
-    Ok(PlaterSession { session, filename })
+    Ok(PlaterSession {
+        session,
+        filename,
+        calibration_edits: None,
+    })
 }
 
 #[wasm_bindgen]
@@ -112,11 +117,12 @@ impl PlaterSession {
     pub fn scene(&self) -> SceneData {
         let format = ares_core::ModelFileFormat::from_filename(&self.filename)
             .map_or("3mf", |format| format.word());
-        scene::project_scene_with_plates(
+        scene::project_scene_with_calibration(
             self.session.project(),
             self.plates(),
             Some(self.session.filament_slots()),
             format,
+            self.calibration_edits.as_ref(),
         )
     }
 
@@ -253,7 +259,11 @@ impl PlaterSession {
 
 impl PlaterSession {
     pub(crate) fn from_core(session: ares_core::PlaterSession, filename: String) -> Self {
-        Self { session, filename }
+        Self {
+            session,
+            filename,
+            calibration_edits: None,
+        }
     }
 
     /// Native-testable counterpart of `PlaterSession::new`, preserving `filename` for STEP.
@@ -270,7 +280,11 @@ impl PlaterSession {
                 _ => ares_core::PlaterSession::load(input)?,
             }
         };
-        Ok(Self { session, filename })
+        Ok(Self {
+            session,
+            filename,
+            calibration_edits: None,
+        })
     }
 
     /// The custom G-codes of plate `plate` (1-based; the first when omitted), which

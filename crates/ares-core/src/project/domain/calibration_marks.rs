@@ -1,110 +1,7 @@
-//! Preset dirty-key bookkeeping for calibration edits.
+//! Calibration helpers: project colours and model placement.
 
 use super::{Point3d, Project, Transform3d};
-use crate::SliceError;
 use crate::project::raw_settings::RawConfigValue;
-
-/// Marks keys as authored in the project `different_settings_to_system`
-/// list (the preset dirty-tracking key used by project refresh/export).
-pub(super) fn mark_preset_dirty(
-    raw: &mut crate::project::raw_settings::ProjectSettingsRaw,
-    slot: usize,
-    keys: &[&str],
-) -> Result<(), SliceError> {
-    let mut list = match raw.get("different_settings_to_system") {
-        Some(RawConfigValue::List(items)) => items.clone(),
-        _ => Vec::new(),
-    };
-    let filaments = raw
-        .get("filament_settings_id")
-        .map_or(1, RawConfigValue::len);
-    let slots = (filaments + 2).max(slot + 1);
-    while list.len() < slots {
-        list.push(RawConfigValue::Text(String::new()));
-    }
-    let mut parts: Vec<String> = list[slot]
-        .token()
-        .unwrap_or_default()
-        .split(';')
-        .filter(|part| !part.is_empty())
-        .map(str::to_owned)
-        .collect();
-    for key in keys {
-        if !parts.iter().any(|part| part == key) {
-            parts.push((*key).to_owned());
-        }
-    }
-    parts.sort();
-    list[slot] = RawConfigValue::Text(parts.join(";"));
-    raw.insert(
-        "different_settings_to_system".to_owned(),
-        RawConfigValue::List(list),
-    );
-    Ok(())
-}
-
-pub(super) fn mark_filament_dirty(
-    raw: &mut crate::project::raw_settings::ProjectSettingsRaw,
-    filament_slot: usize,
-    keys: &[&str],
-) -> Result<(), SliceError> {
-    mark_preset_dirty(raw, filament_slot + 1, keys)
-}
-
-pub(super) fn printer_dirty_slot(raw: &crate::project::raw_settings::ProjectSettingsRaw) -> usize {
-    raw.get("filament_settings_id")
-        .map_or(1, |value| value.len() + 1)
-}
-
-/// Slots sharing slot 1's selected filament preset (`PresetBundle.cpp:5955-5966`).
-pub(super) fn matching_filament_slots(
-    raw: &crate::project::raw_settings::ProjectSettingsRaw,
-) -> Vec<usize> {
-    let Some(value) = raw.get("filament_settings_id") else {
-        return vec![0];
-    };
-    if value.len() == 0 {
-        return vec![0];
-    }
-    let first = value.element(0).and_then(RawConfigValue::token);
-    (0..value.len())
-        .filter(|&slot| value.element(slot).and_then(RawConfigValue::token) == first)
-        .collect()
-}
-
-pub(super) fn mark_matching_filament_dirty(
-    raw: &mut crate::project::raw_settings::ProjectSettingsRaw,
-    keys: &[&str],
-) -> Result<(), SliceError> {
-    for slot in matching_filament_slots(raw) {
-        mark_filament_dirty(raw, slot, keys)?;
-    }
-    Ok(())
-}
-
-/// The saved project options do not carry empty preset metadata groups; the
-/// GUI's `full_config()` drops them before the G-code config block.
-pub(crate) fn strip_empty_metadata_groups(
-    raw: &mut crate::project::raw_settings::ProjectSettingsRaw,
-) {
-    for key in [
-        "inherits_group",
-        "compatible_machine_expression_group",
-        "compatible_process_expression_group",
-    ] {
-        let empty = raw.get(key).is_some_and(|value| {
-            (0..value.len()).all(|index| {
-                value
-                    .element(index)
-                    .and_then(RawConfigValue::token)
-                    .is_none_or(|token| token.is_empty())
-            })
-        });
-        if empty {
-            raw.remove(key);
-        }
-    }
-}
 
 fn fold_object_translation(object: &mut super::ProjectObject, bed_center: [f64; 2]) {
     if object.volumes.len() != 1 || object.instances.len() != 1 {
@@ -181,12 +78,9 @@ impl Project {
             self.settings.project.preset.filament_multi_colour = colours;
         }
     }
-}
 
-impl Project {
     /// `Plater::priv::load_model_objects` centers the fresh model around the
-    /// origin and keeps only the bed placement on the instance. Fold a fresh
-    /// volume translation into its instance so cut transforms match the GUI.
+    /// origin and keeps only the bed placement on the instance.
     pub(crate) fn fold_calibration_volume_translation(&mut self) {
         let area = &self.settings.printer.remaining.printable_area.0;
         let bed_center = if let Some(first) = area.first() {
@@ -225,7 +119,7 @@ impl Project {
         }
     }
 
-    pub(crate) fn refresh_calibration_settings(&mut self) -> Result<(), SliceError> {
+    pub(crate) fn refresh_calibration_settings(&mut self) -> Result<(), crate::SliceError> {
         self.sync_calibration_filament_colours();
         let raw = self.documents.project_settings_raw.clone();
         self.apply_project_config(raw, &crate::ConfigOverrides::default(), false)

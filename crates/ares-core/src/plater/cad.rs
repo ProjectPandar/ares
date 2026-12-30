@@ -94,8 +94,6 @@ impl PlaterSession {
         project.center_window_volumes();
         project.ensure_window_on_bed(false);
         let original = project.copy_stl_model();
-        let mut session = Self::from_source(SessionInput::Model(Box::new(original)), project);
-        session.clear_calibration();
-        session
+        Self::from_source(SessionInput::Model(Box::new(original)), project)
     }
 }

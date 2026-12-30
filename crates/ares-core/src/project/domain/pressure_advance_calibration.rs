@@ -1,14 +1,13 @@
-//! Persistent project-config edits of `Plater::calib_pa` / `_calib_pa_tower`
+//! Calibration preset edits of `Plater::calib_pa` / `_calib_pa_tower`
 //! (`Plater.cpp:16903-17249`) and `CalibUtils::update_speed_parameter`.
 
 use super::Project;
-use super::calibration::insert_scalar;
-use super::calibration_marks::{
-    mark_matching_filament_dirty, mark_preset_dirty, matching_filament_slots, printer_dirty_slot,
-};
+use super::calibration::matching_filament_slots;
 use crate::SliceError;
+use crate::calibration::CalibrationPresetEdits;
+use crate::calibration::edits::{scalar_token, vector_tokens};
 use crate::options::{
-    ExtruderType, FloatOrPercent, NozzleVolumeType, Nullable, OrcaBool, OrcaFloat, OrcaInt,
+    ExtruderType, FloatOrPercent, NozzleVolumeType, Nullable, OrcaFloat, OrcaInt,
 };
 use crate::project::raw_settings::RawConfigValue;
 
@@ -54,16 +53,6 @@ fn parameter_index(
         stride,
     )
     .unwrap_or(0)
-}
-
-fn single_float_token(key: &str, value: &Nullable<OrcaFloat>) -> Result<String, SliceError> {
-    let json = match value {
-        Nullable::Value(number) => serde_json::json!([number.0]),
-        Nullable::Nil => serde_json::json!([null]),
-    };
-    let typed = serde_json::to_string(&json)
-        .map_err(|error| SliceError::InvalidInput(error.to_string()))?;
-    crate::options::encode_config_value_by_key(key, &typed).map_err(SliceError::InvalidInput)
 }
 
 impl Project {
@@ -132,86 +121,58 @@ impl Project {
         }
         updates
     }
-}
 
-fn set_slow_down_values(values: &mut Vec<OrcaFloat>, matching: &[usize]) -> bool {
-    let changed = matching.iter().any(|&slot| {
-        values
-            .get(slot)
-            .or_else(|| values.first())
-            .is_none_or(|value| value.0 != 1.0)
-    });
-    if values.is_empty() {
-        values.push(OrcaFloat(1.0));
-        return changed;
-    }
-    for &slot in matching {
-        match values.get_mut(slot) {
-            Some(value) => *value = OrcaFloat(1.0),
-            None if slot == 0 => values[0] = OrcaFloat(1.0),
-            None => {}
+    fn slow_down_edit(
+        &self,
+        matching: &[usize],
+    ) -> Result<Option<CalibrationPresetEdits>, SliceError> {
+        let values = &self.settings.filament.print.slow_down_layer_time.0;
+        let changed = matching.iter().any(|&slot| {
+            values
+                .get(slot)
+                .or_else(|| values.first())
+                .is_none_or(|value| value.0 != 1.0)
+        });
+        if !changed {
+            return Ok(None);
         }
-    }
-    changed
-}
-
-fn update_speed_slots(
-    target: &mut [Nullable<OrcaFloat>],
-    updates: Vec<(usize, f64)>,
-    key: &str,
-) -> Result<bool, SliceError> {
-    let mut changed = false;
-    for (index, max_speed) in updates {
-        let slot = if let Some(slot) = target.get_mut(index) {
-            slot
-        } else if let Some(first) = target.first_mut() {
-            first
+        let filament_count = self
+            .documents
+            .project_settings_raw
+            .get("filament_settings_id")
+            .map_or(1, RawConfigValue::len)
+            .max(1);
+        let raw_len = self
+            .documents
+            .project_settings_raw
+            .get("slow_down_layer_time")
+            .map_or(1, RawConfigValue::len);
+        let variants = if raw_len.is_multiple_of(filament_count) {
+            (raw_len / filament_count).max(1)
         } else {
-            return Err(SliceError::InvalidInput(format!("{key} is empty")));
+            1
         };
-        if *slot != Nullable::Value(OrcaFloat(max_speed)) {
-            changed = true;
-            *slot = Nullable::Value(OrcaFloat(max_speed));
-        }
-    }
-    Ok(changed)
-}
-
-fn raw_speed_values(target: &[Nullable<OrcaFloat>]) -> Vec<RawConfigValue> {
-    target
-        .iter()
-        .map(|value| {
-            RawConfigValue::Text(match value {
-                Nullable::Value(number) => number.0.to_string(),
-                Nullable::Nil => "nil".to_owned(),
-            })
-        })
-        .collect()
-}
-
-impl Project {
-    /// `Plater::calib_pa` + `_calib_pa_tower` setting writes
-    /// (`Plater.cpp:16903-16940,17200-17249`): printer/filament/process keys
-    /// written into the project settings raw map and typed settings.
-    pub(crate) fn apply_pressure_advance_calibration_settings(&mut self) -> Result<(), SliceError> {
-        super::calibration_marks::strip_empty_metadata_groups(
-            &mut self.documents.project_settings_raw,
+        let mut edits = CalibrationPresetEdits::default();
+        edits.filament_scalar(
+            self,
+            "slow_down_layer_time",
+            vector_tokens("slow_down_layer_time", &vec![1.0; variants])?,
         );
-        self.sync_calibration_filament_colours();
-        let resonance_changed = self.settings.printer.machine.resonance_avoidance.0;
-        self.settings.printer.machine.resonance_avoidance = OrcaBool(false);
-        insert_scalar(
-            &mut self.documents.project_settings_raw,
-            "resonance_avoidance",
-            false.into(),
-        )?;
-        if resonance_changed {
-            let slot = printer_dirty_slot(&self.documents.project_settings_raw);
-            mark_preset_dirty(
-                &mut self.documents.project_settings_raw,
-                slot,
-                &["resonance_avoidance"],
-            )?;
+        Ok(Some(edits))
+    }
+
+    /// `Plater::calib_pa` + `_calib_pa_tower` setting writes
+    /// (`Plater.cpp:16903-16940,17200-17249`).
+    pub(crate) fn apply_pressure_advance_calibration_settings(
+        &mut self,
+    ) -> Result<CalibrationPresetEdits, SliceError> {
+        let mut edits = CalibrationPresetEdits::default();
+        if self.settings.printer.machine.resonance_avoidance.0 {
+            edits.printer_scalar(
+                self,
+                "resonance_avoidance",
+                scalar_token("resonance_avoidance", &false)?,
+            );
         }
         let process_flags = [
             (
@@ -228,91 +189,39 @@ impl Project {
                 self.settings.process.gcode.enable_wrapping_detection.0,
             ),
         ];
-        let mut changed_process = Vec::new();
         for (key, old) in process_flags {
-            match key {
-                "overhang_reverse" => {
-                    self.settings.process.region.overhang_reverse = OrcaBool(false)
-                }
-                "precise_z_height" => {
-                    self.settings.process.object.precise_z_height = OrcaBool(false)
-                }
-                "wipe_inward" => self.settings.process.region.wipe_inward = OrcaBool(false),
-                _ => self.settings.process.gcode.enable_wrapping_detection = OrcaBool(false),
-            }
-            insert_scalar(&mut self.documents.project_settings_raw, key, false.into())?;
             if old {
-                changed_process.push(key);
+                edits.process_scalar(self, key, scalar_token(key, &false)?);
             }
         }
-        let slope_changed = self
+        if self
             .settings
             .process
             .gcode
             .max_volumetric_extrusion_rate_slope
             .0
-            != 0.0;
-        self.settings
-            .process
-            .gcode
-            .max_volumetric_extrusion_rate_slope = OrcaFloat(0.0);
-        insert_scalar(
-            &mut self.documents.project_settings_raw,
-            "max_volumetric_extrusion_rate_slope",
-            0.0.into(),
-        )?;
-        if slope_changed {
-            changed_process.push("max_volumetric_extrusion_rate_slope");
-        }
-        if !changed_process.is_empty() {
-            mark_preset_dirty(
-                &mut self.documents.project_settings_raw,
-                0,
-                &changed_process,
-            )?;
+            != 0.0
+        {
+            edits.process_scalar(
+                self,
+                "max_volumetric_extrusion_rate_slope",
+                scalar_token("max_volumetric_extrusion_rate_slope", &0.0)?,
+            );
         }
         let matching = matching_filament_slots(&self.documents.project_settings_raw);
-        let slow_down = &mut self.settings.filament.print.slow_down_layer_time.0;
-        let slow_down_changed = set_slow_down_values(slow_down, &matching);
-        let slow_down_item =
-            single_float_token("slow_down_layer_time", &Nullable::Value(OrcaFloat(1.0)))?;
-        let existing_slow_down = self
-            .documents
-            .project_settings_raw
-            .get("slow_down_layer_time")
-            .and_then(|value| match value {
-                RawConfigValue::List(items) => Some(items.clone()),
-                _ => None,
-            });
-        let mut slow_down_raw = existing_slow_down.unwrap_or_default();
-        if slow_down_raw.is_empty() {
-            slow_down_raw.push(RawConfigValue::Text(slow_down_item.clone()));
+        if let Some(slow_down) = self.slow_down_edit(&matching)? {
+            edits.merge(slow_down);
         }
-        for &slot in &matching {
-            if slow_down_raw.len() <= slot {
-                let pad = slow_down_raw
-                    .first()
-                    .cloned()
-                    .unwrap_or_else(|| RawConfigValue::Text(slow_down_item.clone()));
-                slow_down_raw.resize(slot + 1, pad);
-            }
-            slow_down_raw[slot] = RawConfigValue::Text(slow_down_item.clone());
+        if let Some(value) = self.update_speed_parameter("outer_wall_speed")? {
+            edits.process_scalar(self, "outer_wall_speed", value);
         }
-        self.documents.project_settings_raw.insert(
-            "slow_down_layer_time".to_owned(),
-            RawConfigValue::List(slow_down_raw),
-        );
-        if slow_down_changed {
-            mark_matching_filament_dirty(
-                &mut self.documents.project_settings_raw,
-                &["slow_down_layer_time"],
-            )?;
+        if let Some(value) = self.update_speed_parameter("inner_wall_speed")? {
+            edits.process_scalar(self, "inner_wall_speed", value);
         }
-        self.update_speed_parameter("outer_wall_speed")?;
-        self.update_speed_parameter("inner_wall_speed")
+        Ok(edits)
     }
 
-    fn update_speed_parameter(&mut self, key: &str) -> Result<(), SliceError> {
+    fn update_speed_parameter(&self, key: &str) -> Result<Option<serde_json::Value>, SliceError> {
         let extruder_nums = self.settings.project.print.nozzle_diameter.0.len().max(1);
         let nozzle_diameter = self
             .settings
@@ -336,38 +245,47 @@ impl Project {
         )?;
         let updates = self.speed_updates(key, extruder_nums, flow_volume);
         let target = match key {
-            "outer_wall_speed" => &mut self.settings.process.region.outer_wall_speed.0,
-            _ => &mut self.settings.process.region.inner_wall_speed.0,
-        };
-        if update_speed_slots(target, updates, key)? {
-            mark_preset_dirty(&mut self.documents.project_settings_raw, 0, &[key])?;
-        }
-        let raw_values = raw_speed_values(match key {
             "outer_wall_speed" => &self.settings.process.region.outer_wall_speed.0,
             _ => &self.settings.process.region.inner_wall_speed.0,
-        });
-        self.documents
-            .project_settings_raw
-            .insert(key.to_owned(), RawConfigValue::List(raw_values));
-        Ok(())
+        };
+        let mut values = target.clone();
+        let mut changed = false;
+        for (index, max_speed) in updates {
+            let slot = if let Some(slot) = values.get_mut(index) {
+                slot
+            } else if let Some(first) = values.first_mut() {
+                first
+            } else {
+                return Err(SliceError::InvalidInput(format!("{key} is empty")));
+            };
+            if *slot != Nullable::Value(OrcaFloat(max_speed)) {
+                changed = true;
+                *slot = Nullable::Value(OrcaFloat(max_speed));
+            }
+        }
+        if !changed {
+            return Ok(None);
+        }
+        let tokens: Vec<serde_json::Value> = values
+            .iter()
+            .map(|value| {
+                serde_json::Value::String(match value {
+                    Nullable::Value(number) => number.0.to_string(),
+                    Nullable::Nil => "nil".to_owned(),
+                })
+            })
+            .collect();
+        Ok(Some(serde_json::Value::Array(tokens)))
     }
 
     /// `_calib_apply_belt_mode` print-config write (`Plater.cpp:16808-16812`).
-    pub(crate) fn disable_belt_calibration_skirt(&mut self) -> Result<(), SliceError> {
-        let changed = self.settings.process.print.skirt_loops.0 != 0;
-        self.settings.process.print.skirt_loops = OrcaInt(0);
-        insert_scalar(
-            &mut self.documents.project_settings_raw,
-            "skirt_loops",
-            0.into(),
-        )?;
-        if changed {
-            mark_preset_dirty(
-                &mut self.documents.project_settings_raw,
-                0,
-                &["skirt_loops"],
-            )?;
+    pub(crate) fn disable_belt_calibration_skirt(
+        &self,
+    ) -> Result<CalibrationPresetEdits, SliceError> {
+        let mut edits = CalibrationPresetEdits::default();
+        if self.settings.process.print.skirt_loops.0 != 0 {
+            edits.process_scalar(self, "skirt_loops", scalar_token("skirt_loops", &0)?);
         }
-        Ok(())
+        Ok(edits)
     }
 }

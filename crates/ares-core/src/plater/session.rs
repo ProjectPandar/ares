@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::plate_list::{BoundingBox, InstanceKey, PlateList, PlateModel};
-use super::{CoordinateType, PositionEdit, coordinates, eigen, selection};
+use super::plate_list::{InstanceKey, PlateList};
+use super::{CoordinateType, PositionEdit, coordinates, eigen};
 use crate::project::SplitPreview;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{Project, SliceError, Transform3d};
@@ -22,7 +22,9 @@ mod transform;
 use super::arrange_job;
 mod input;
 mod measure;
+mod model;
 pub(super) use input::SessionInput;
+pub(crate) use model::Model;
 
 pub struct PlaterSession {
     pub(super) input: SessionInput,
@@ -104,39 +106,7 @@ pub struct PlaterPlate {
     pub locked: bool,
 }
 
-/// One `GLCanvas3D.cpp:3647-3661` prime-tower relocation notice, queued for the web layer.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TowerMoveNotice {
-    /// 1-based plate number (`plate_id + 1`).
-    pub plate: u32,
-    pub overlaps_objects: bool,
-}
-
-pub(super) struct Model<'a>(pub(super) &'a mut Project);
-
-impl PlateModel for Model<'_> {
-    fn keys(&self) -> Vec<InstanceKey> {
-        keys(self.0)
-    }
-    fn convex_hull_bounding_box(&self, key: InstanceKey) -> BoundingBox {
-        selection::instance_bounding_box(self.0, key)
-    }
-    fn valid_instance(&self, key: InstanceKey) -> bool {
-        self.0
-            .objects()
-            .get(key.0)
-            .is_some_and(|object| key.1 < object.instances().len())
-    }
-    fn translate(&mut self, key: InstanceKey, offset: [f64; 2]) {
-        let mut rows = *self.0.objects()[key.0].instances()[key.1]
-            .transform()
-            .as_matrix();
-        rows[0][3] += offset[0];
-        rows[1][3] += offset[1];
-        self.0
-            .set_instance_transform(key.0, key.1, Transform3d::from_rows(rows));
-    }
-}
+pub use plates::TowerMoveNotice;
 
 pub(super) fn keys(project: &Project) -> Vec<InstanceKey> {
     project
@@ -173,11 +143,6 @@ impl PlaterSession {
         let mut session = Self::with_project(input, project);
         session.reload_wipe_tower_positions()?;
         Ok(session)
-    }
-
-    /// Marks this session's plate list as the CLI `PartPlateList` (`m_plater == nullptr`).
-    pub(super) fn mark_command_line(&mut self) {
-        self.plates.mark_command_line();
     }
 
     pub(super) fn from_source(input: SessionInput, project: Project) -> Self {

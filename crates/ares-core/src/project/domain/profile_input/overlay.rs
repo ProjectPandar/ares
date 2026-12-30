@@ -6,7 +6,6 @@ mod device;
 mod filament_slot;
 mod identity_slots;
 mod machine_switch;
-mod preserved;
 mod variant;
 
 use crate::{
@@ -19,7 +18,6 @@ use cli_bookkeeping::{DifferentSettingsContext, expression_group_slot};
 use filament_slot::overlay_non_variant_filament_vector;
 use identity_slots::{inherits_group, name_slot};
 use machine_switch::MachineSwitch;
-pub(super) use preserved::preserve_embedded_edits;
 use variant::SparseVariants;
 
 /// The selected profile's composed pieces shared by the STL and 3MF

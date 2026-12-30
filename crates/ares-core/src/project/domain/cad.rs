@@ -120,7 +120,7 @@ impl Project {
         overrides: &ConfigOverrides,
     ) -> Result<(Self, PreparationContext), SliceError> {
         let (settings, raw, preparation) =
-            super::profile_input::compose_stl_settings(None, profile, overrides)?;
+            super::profile_input::compose_stl_settings(profile, overrides)?;
         let (volumes, ground_z) = cad::build_cad_volumes(filename, meshes)?;
         Ok((
             Self::from_cad_volumes(filename, volumes, ground_z, settings, raw),

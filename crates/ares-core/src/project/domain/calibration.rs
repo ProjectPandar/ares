@@ -1,18 +1,26 @@
-//! Persistent project-config edits of `Plater::calib_temp`
-//! (`Plater.cpp:17448-17647`): printer/filament/process keys written into
-//! the project settings raw map so they survive save, not slice overrides.
+//! Calibration preset edits of `Plater::calib_temp` (`Plater.cpp:17448-17740`).
+//! The edits are returned for the browser's preset drafts; the session keeps
+//! the model, object options and calibration parameters.
 
 use super::Project;
-use super::calibration_marks::{
-    mark_matching_filament_dirty, mark_preset_dirty, matching_filament_slots, printer_dirty_slot,
-};
 use crate::SliceError;
-use crate::options::{OrcaBool, OrcaFloat, OrcaInt, OrcaInts};
+use crate::calibration::CalibrationPresetEdits;
+use crate::calibration::edits::{scalar_token, vector_tokens};
 use crate::project::raw_settings::RawConfigValue;
 
-fn scalar_token(key: &str, value: serde_json::Value) -> Result<String, SliceError> {
-    crate::options::encode_config_value_by_key(key, &value.to_string())
-        .map_err(SliceError::InvalidInput)
+pub(super) fn matching_filament_slots(
+    raw: &crate::project::raw_settings::ProjectSettingsRaw,
+) -> Vec<usize> {
+    let Some(value) = raw.get("filament_settings_id") else {
+        return vec![0];
+    };
+    if value.len() == 0 {
+        return vec![0];
+    }
+    let first = value.element(0).and_then(|value| value.token());
+    (0..value.len())
+        .filter(|&slot| value.element(slot).and_then(|value| value.token()) == first)
+        .collect()
 }
 
 fn filament_self_indices(
@@ -22,7 +30,7 @@ fn filament_self_indices(
     (0..ids.len())
         .map(|index| {
             ids.element(index)
-                .and_then(RawConfigValue::token)
+                .and_then(|value| value.token())
                 .and_then(|id| id.parse::<i32>().ok())
         })
         .collect()
@@ -54,159 +62,55 @@ fn active_slots(
         .collect()
 }
 
-fn active_slot(mask: Option<&[bool]>, index: usize) -> bool {
-    mask.is_none_or(|mask| mask.get(index).copied().unwrap_or(false))
-}
-
-fn expand_values(source: &[OrcaInt], target_len: usize, filament_count: usize) -> Vec<OrcaInt> {
-    if source.len() == target_len {
-        return source.to_vec();
-    }
-    if source.len().is_multiple_of(filament_count) && target_len.is_multiple_of(filament_count) {
-        let old_width = source.len() / filament_count;
-        let new_width = target_len / filament_count;
-        return source
-            .chunks(old_width)
-            .flat_map(|chunk| {
-                (0..new_width)
-                    .map(|index| chunk[index.min(old_width - 1)])
-                    .collect::<Vec<_>>()
-            })
-            .collect();
-    }
-    let mut source = source.to_vec();
-    source.resize(target_len, source[0]);
-    source
-}
-
-fn expand_raw_items(
-    items: Vec<RawConfigValue>,
-    target_len: usize,
-    filament_count: usize,
-) -> Vec<RawConfigValue> {
-    if items.len() == target_len {
-        return items;
-    }
-    if items.len().is_multiple_of(filament_count) && target_len.is_multiple_of(filament_count) {
-        let old_width = items.len() / filament_count;
-        let new_width = target_len / filament_count;
-        return items
-            .chunks(old_width)
-            .flat_map(|chunk| {
-                (0..new_width)
-                    .map(|index| chunk[index.min(old_width - 1)].clone())
-                    .collect::<Vec<_>>()
-            })
-            .collect();
-    }
-    let mut items = items;
-    items.resize(target_len, RawConfigValue::Text(String::new()));
-    items
-}
-
-fn temperature_slots(
-    project: &mut Project,
-    key: &str,
-    start_temp: i32,
-    (target_len, filament_count): (usize, usize),
-    mask: Option<&[bool]>,
-) -> Result<bool, SliceError> {
-    let values = match key {
-        "nozzle_temperature_initial_layer" => {
-            &mut project
-                .settings
-                .filament
-                .print
-                .nozzle_temperature_initial_layer
-                .0
-        }
-        _ => &mut project.settings.filament.print.nozzle_temperature.0,
-    };
-    let existing = project
-        .documents
-        .project_settings_raw
-        .get(key)
-        .and_then(|value| match value {
-            RawConfigValue::List(items) => Some(items.clone()),
-            _ => None,
-        });
-    let expanded = expand_values(values, target_len, filament_count);
-    values.clear();
-    values.extend(expanded.iter().enumerate().map(|(index, value)| {
-        if active_slot(mask, index) {
-            OrcaInt(start_temp)
-        } else {
-            *value
-        }
-    }));
-    let existing_items = existing.unwrap_or_else(|| {
-        values
-            .iter()
-            .map(|value| RawConfigValue::Text(value.0.to_string()))
-            .collect()
-    });
-    let rendered = expand_raw_items(existing_items, target_len, filament_count)
-        .into_iter()
-        .enumerate()
-        .map(|(index, item)| {
-            if active_slot(mask, index) {
-                RawConfigValue::Text(start_temp.to_string())
-            } else {
-                item
-            }
-        })
-        .collect();
-    project
-        .documents
-        .project_settings_raw
-        .insert(key.to_owned(), RawConfigValue::List(rendered));
-    Ok(expanded
-        .iter()
-        .enumerate()
-        .any(|(index, value)| active_slot(mask, index) && value.0 != start_temp))
+fn active_slot(mask: &[bool], index: usize) -> bool {
+    mask.get(index).copied().unwrap_or(false)
 }
 
 impl Project {
-    /// `Plater::calib_temp` upright setting writes (`Plater.cpp:17610-17633`):
-    /// printer `resonance_avoidance = false`; every filament temperature slot
-    /// set to the start temperature; `enable_wrapping_detection = false`; and
-    /// when resizing, `initial_layer_print_height = nozzle / 2`.
-    pub(crate) fn apply_temperature_calibration_settings(
-        &mut self,
-        start_temp: i32,
-        nozzle_diameter: f64,
-        resize: bool,
-    ) -> Result<(), SliceError> {
-        super::calibration_marks::strip_empty_metadata_groups(
-            &mut self.documents.project_settings_raw,
-        );
-        self.sync_calibration_filament_colours();
-        let resonance_changed = self.settings.printer.machine.resonance_avoidance.0;
-        self.settings.printer.machine.resonance_avoidance = OrcaBool(false);
-        insert_scalar(
-            &mut self.documents.project_settings_raw,
-            "resonance_avoidance",
-            false.into(),
-        )?;
-        if resonance_changed {
-            let slot = printer_dirty_slot(&self.documents.project_settings_raw);
-            mark_preset_dirty(
-                &mut self.documents.project_settings_raw,
-                slot,
-                &["resonance_avoidance"],
-            )?;
-        }
-
-        let ids = filament_self_indices(&self.documents.project_settings_raw);
-        let filament_count = self
-            .documents
+    pub(crate) fn calibration_printer_name(&self) -> String {
+        self.documents
             .project_settings_raw
+            .get("printer_settings_id")
+            .and_then(|value| value.token())
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| self.settings.project.preset.printer_settings_id.0.clone())
+    }
+
+    pub(crate) fn calibration_process_name(&self) -> String {
+        self.documents
+            .project_settings_raw
+            .get("print_settings_id")
+            .and_then(|value| value.token())
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| self.settings.project.preset.print_settings_id.0.clone())
+    }
+
+    pub(crate) fn calibration_filament_name(&self) -> String {
+        self.settings
+            .project
+            .preset
+            .filament_settings_id
+            .0
+            .first()
+            .cloned()
+            .or_else(|| {
+                self.documents
+                    .project_settings_raw
+                    .get("filament_settings_id")
+                    .and_then(|value| value.element(0))
+                    .and_then(|value| value.token())
+            })
+            .unwrap_or_default()
+    }
+
+    fn temperature_mask(&self) -> Vec<bool> {
+        let raw = &self.documents.project_settings_raw;
+        let ids = filament_self_indices(raw);
+        let filament_count = raw
             .get("filament_settings_id")
             .map_or(1, RawConfigValue::len)
             .max(1);
-        let raw_printer_variants = self
-            .documents
-            .project_settings_raw
+        let raw_printer_variants = raw
             .get("printer_extruder_variant")
             .map_or(1, RawConfigValue::len);
         let printer_variants = self
@@ -219,178 +123,161 @@ impl Project {
             .max(raw_printer_variants)
             .max(1);
         let target_len = filament_count * printer_variants;
-        let matching_slots = matching_filament_slots(&self.documents.project_settings_raw);
-        let matching_mask: Vec<bool> = (0..filament_count)
+        let matching_slots = matching_filament_slots(raw);
+        let matching: Vec<bool> = (0..filament_count)
             .map(|slot| matching_slots.contains(&slot))
             .collect();
-        let mask = active_slots(ids.as_deref(), target_len, filament_count, &matching_mask);
-        for key in ["nozzle_temperature_initial_layer", "nozzle_temperature"] {
-            if temperature_slots(
-                self,
-                key,
-                start_temp,
-                (target_len, filament_count),
-                Some(mask.as_slice()),
-            )? {
-                mark_matching_filament_dirty(
-                    &mut self.documents.project_settings_raw,
-                    &["nozzle_temperature", "nozzle_temperature_initial_layer"],
-                )?;
-            }
-        }
+        active_slots(ids.as_deref(), target_len, filament_count, &matching)
+    }
 
-        let wrapping_changed = self.settings.process.gcode.enable_wrapping_detection.0;
-        self.settings.process.gcode.enable_wrapping_detection = OrcaBool(false);
-        insert_scalar(
-            &mut self.documents.project_settings_raw,
-            "enable_wrapping_detection",
-            false.into(),
-        )?;
-        if wrapping_changed {
-            mark_preset_dirty(
-                &mut self.documents.project_settings_raw,
-                0,
-                &["enable_wrapping_detection"],
-            )?;
+    fn printer_variant_count(&self) -> usize {
+        let raw = self
+            .documents
+            .project_settings_raw
+            .get("printer_extruder_variant");
+        self.settings
+            .printer
+            .gcode
+            .printer_extruder_variant
+            .0
+            .len()
+            .max(raw.map_or(1, RawConfigValue::len))
+            .max(1)
+    }
+
+    fn filament_temperatures_differ(&self, start_temp: i32, mask: &[bool]) -> bool {
+        let current = [
+            &self
+                .settings
+                .filament
+                .print
+                .nozzle_temperature_initial_layer
+                .0,
+            &self.settings.filament.print.nozzle_temperature.0,
+        ];
+        current.iter().any(|values| {
+            values
+                .iter()
+                .enumerate()
+                .any(|(index, value)| active_slot(mask, index) && value.0 != start_temp)
+        })
+    }
+
+    fn filament_temperature_edits(
+        &self,
+        start_temp: i32,
+        variants: usize,
+    ) -> Result<CalibrationPresetEdits, SliceError> {
+        let mut edits = CalibrationPresetEdits::default();
+        let values = vec![start_temp; variants];
+        for key in ["nozzle_temperature_initial_layer", "nozzle_temperature"] {
+            edits.filament_scalar(self, key, vector_tokens(key, &values)?);
+        }
+        Ok(edits)
+    }
+
+    /// `Plater::calib_temp` upright setting writes (`Plater.cpp:17610-17633`):
+    /// printer `resonance_avoidance = false`; every filament temperature slot
+    /// set to the start temperature; `enable_wrapping_detection = false`; and
+    /// when resizing, `initial_layer_print_height = nozzle / 2`.
+    pub(crate) fn apply_temperature_calibration_settings(
+        &mut self,
+        start_temp: i32,
+        nozzle_diameter: f64,
+        resize: bool,
+    ) -> Result<CalibrationPresetEdits, SliceError> {
+        let mut edits = CalibrationPresetEdits::default();
+        if self.settings.printer.machine.resonance_avoidance.0 {
+            edits.printer_scalar(
+                self,
+                "resonance_avoidance",
+                scalar_token("resonance_avoidance", &false)?,
+            );
+        }
+        let mask = self.temperature_mask();
+        if self.filament_temperatures_differ(start_temp, &mask) {
+            edits.merge(self.filament_temperature_edits(start_temp, self.printer_variant_count())?);
+        }
+        if self.settings.process.gcode.enable_wrapping_detection.0 {
+            edits.process_scalar(
+                self,
+                "enable_wrapping_detection",
+                scalar_token("enable_wrapping_detection", &false)?,
+            );
         }
         if resize {
             let height = nozzle_diameter / 2.0;
-            let height_changed = self.settings.process.print.initial_layer_print_height.0 != height;
-            self.settings.process.print.initial_layer_print_height = OrcaFloat(height);
-            insert_scalar(
-                &mut self.documents.project_settings_raw,
-                "initial_layer_print_height",
-                serde_json::json!(height),
-            )?;
-            if height_changed {
-                mark_preset_dirty(
-                    &mut self.documents.project_settings_raw,
-                    0,
-                    &["initial_layer_print_height"],
-                )?;
+            if self.settings.process.print.initial_layer_print_height.0 != height {
+                edits.process_scalar(
+                    self,
+                    "initial_layer_print_height",
+                    scalar_token("initial_layer_print_height", &height)?,
+                );
             }
         }
-        Ok(())
-    }
-}
-
-impl Project {
-    fn set_single_filament_temperature(&mut self, temperature: i32) -> Result<(), SliceError> {
-        let values = OrcaInts(vec![OrcaInt(temperature)]);
-        self.settings
-            .filament
-            .print
-            .nozzle_temperature_initial_layer = values.clone();
-        self.settings.filament.print.nozzle_temperature = values;
-        for key in ["nozzle_temperature_initial_layer", "nozzle_temperature"] {
-            self.documents.project_settings_raw.insert(
-                key.to_owned(),
-                RawConfigValue::List(vec![RawConfigValue::Text(temperature.to_string())]),
-            );
-        }
-        mark_matching_filament_dirty(
-            &mut self.documents.project_settings_raw,
-            &["nozzle_temperature", "nozzle_temperature_initial_layer"],
-        )
+        Ok(edits)
     }
 
-    /// `_calib_temp_belt_sectioned` (`Plater.cpp:17648-17738`): printer/filament/process
-    /// settings of the belt Standard temperature tower.
+    /// `_calib_temp_belt_sectioned` (`Plater.cpp:17648-17738`).
     pub(crate) fn apply_belt_sectioned_calibration_settings(
         &mut self,
         start_temp: i32,
         nozzle_diameter: f64,
-    ) -> Result<(), SliceError> {
-        let resonance_changed = self.settings.printer.machine.resonance_avoidance.0;
-        self.settings.printer.machine.resonance_avoidance = OrcaBool(false);
-        insert_scalar(
-            &mut self.documents.project_settings_raw,
-            "resonance_avoidance",
-            false.into(),
-        )?;
-        if resonance_changed {
-            let slot = printer_dirty_slot(&self.documents.project_settings_raw);
-            mark_preset_dirty(
-                &mut self.documents.project_settings_raw,
-                slot,
-                &["resonance_avoidance"],
-            )?;
+    ) -> Result<CalibrationPresetEdits, SliceError> {
+        let mut edits = CalibrationPresetEdits::default();
+        if self.settings.printer.machine.resonance_avoidance.0 {
+            edits.printer_scalar(
+                self,
+                "resonance_avoidance",
+                scalar_token("resonance_avoidance", &false)?,
+            );
         }
-        self.set_single_filament_temperature(start_temp)?;
-        let wrapping_changed = self.settings.process.gcode.enable_wrapping_detection.0;
-        self.settings.process.gcode.enable_wrapping_detection = OrcaBool(false);
-        insert_scalar(
-            &mut self.documents.project_settings_raw,
-            "enable_wrapping_detection",
-            false.into(),
-        )?;
+        let mask = self.temperature_mask();
+        if self.filament_temperatures_differ(start_temp, &mask) {
+            edits.merge(self.filament_temperature_edits(start_temp, 1)?);
+        }
+        if self.settings.process.gcode.enable_wrapping_detection.0 {
+            edits.process_scalar(
+                self,
+                "enable_wrapping_detection",
+                scalar_token("enable_wrapping_detection", &false)?,
+            );
+        }
         let height = nozzle_diameter / 2.0;
-        let height_changed = self.settings.process.print.initial_layer_print_height.0 != height;
-        self.settings.process.print.initial_layer_print_height = OrcaFloat(height);
-        insert_scalar(
-            &mut self.documents.project_settings_raw,
-            "initial_layer_print_height",
-            serde_json::json!(height),
-        )?;
-        let skirt_changed = self.settings.process.print.skirt_loops.0 != 0;
-        self.settings.process.print.skirt_loops = OrcaInt(0);
-        insert_scalar(
-            &mut self.documents.project_settings_raw,
-            "skirt_loops",
-            0.into(),
-        )?;
-        let mut keys = Vec::new();
-        if wrapping_changed {
-            keys.push("enable_wrapping_detection");
+        if self.settings.process.print.initial_layer_print_height.0 != height {
+            edits.process_scalar(
+                self,
+                "initial_layer_print_height",
+                scalar_token("initial_layer_print_height", &height)?,
+            );
         }
-        if height_changed {
-            keys.push("initial_layer_print_height");
+        if self.settings.process.print.skirt_loops.0 != 0 {
+            edits.process_scalar(self, "skirt_loops", scalar_token("skirt_loops", &0)?);
         }
-        if skirt_changed {
-            keys.push("skirt_loops");
-        }
-        if !keys.is_empty() {
-            mark_preset_dirty(&mut self.documents.project_settings_raw, 0, &keys)?;
-        }
-        Ok(())
+        Ok(edits)
     }
 
-    /// The belt Overhang branch (`Plater.cpp:17541-17552`): filament temperatures reset to
-    /// a one-value vector holding the first temperature, printer resonance avoidance off.
+    /// The belt Overhang branch (`Plater.cpp:17541-17552`).
     pub(crate) fn apply_belt_overhang_calibration_settings(
         &mut self,
         first_temp: i32,
-    ) -> Result<(), SliceError> {
-        let resonance_changed = self.settings.printer.machine.resonance_avoidance.0;
-        self.settings.printer.machine.resonance_avoidance = OrcaBool(false);
-        insert_scalar(
-            &mut self.documents.project_settings_raw,
-            "resonance_avoidance",
-            false.into(),
-        )?;
-        if resonance_changed {
-            let slot = printer_dirty_slot(&self.documents.project_settings_raw);
-            mark_preset_dirty(
-                &mut self.documents.project_settings_raw,
-                slot,
-                &["resonance_avoidance"],
-            )?;
+    ) -> Result<CalibrationPresetEdits, SliceError> {
+        let mut edits = CalibrationPresetEdits::default();
+        if self.settings.printer.machine.resonance_avoidance.0 {
+            edits.printer_scalar(
+                self,
+                "resonance_avoidance",
+                scalar_token("resonance_avoidance", &false)?,
+            );
         }
-        self.set_single_filament_temperature(first_temp)?;
-        Ok(())
+        let mask = self.temperature_mask();
+        if self.filament_temperatures_differ(first_temp, &mask) {
+            edits.merge(self.filament_temperature_edits(first_temp, 1)?);
+        }
+        Ok(edits)
     }
 
     pub(crate) fn rename_object(&mut self, object: usize, name: &str) {
         self.objects[object].name = name.to_owned();
     }
-}
-
-pub(super) fn insert_scalar(
-    raw: &mut crate::project::raw_settings::ProjectSettingsRaw,
-    key: &str,
-    value: serde_json::Value,
-) -> Result<(), SliceError> {
-    let token = scalar_token(key, value)?;
-    raw.insert(key.to_owned(), RawConfigValue::Text(token));
-    Ok(())
 }

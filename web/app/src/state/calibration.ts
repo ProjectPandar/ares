@@ -5,7 +5,7 @@ import { beginSessionImport, invalidValuesWarning } from "./importSession";
 import { overrideTokens } from "./presetSlice";
 import { installVendors, presetCatalog, sessionRestored, updateCompatible, filamentPicksCommitted } from "./presets";
 import { slicer } from "./slicer";
-import { decodeSettings } from "./typedSettings";
+import { decodeOptions, decodeSettings } from "./typedSettings";
 import { invalidatedSlices, useApp } from "./store";
 
 export interface TemperatureCalibrationParams {
@@ -79,6 +79,12 @@ async function startCalibration<Params>(params: Params, mode: CalibrationMode<Pa
     const invalid = await plater.invalidValues();
     const defs = useApp.getState().configDefs;
     const typedSettings = scene.settings && defs ? await decodeSettings(defs, scene.settings) : null;
+    const edits = scene.calibrationEdits;
+    const decodeEdit = async (edit: { values: Record<string, unknown> } | undefined) =>
+      edit && defs ? await decodeOptions(defs, edit.values) : {};
+    const processDraft = await decodeEdit(edits?.process);
+    const printerDraft = await decodeEdit(edits?.printer);
+    const filamentDraft = await decodeEdit(edits?.filament);
     const previous = useApp.getState().plater;
     const session = plater;
     plater = null;
@@ -92,7 +98,9 @@ async function startCalibration<Params>(params: Params, mode: CalibrationMode<Pa
       arrangeError: undefined,
       orienting: false,
       orientError: undefined,
-      processDraft: {},
+      processDraft,
+      printerDraft,
+      filamentDrafts: edits?.filament ? { [edits.filament.name]: filamentDraft } : {},
       typedSettings,
       loadWarning: invalidValuesWarning(invalid),
       selectedObject: null,

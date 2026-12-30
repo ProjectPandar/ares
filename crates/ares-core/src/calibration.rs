@@ -2,7 +2,9 @@
 //! `Print.hpp:1348-1351,1588`, `Print.cpp:661-663`). They are caller state
 //! handed to one slice; they are never serialized into a project.
 
+pub(crate) mod edits;
 pub(crate) mod temperature;
+pub use edits::{CalibrationPresetEdit, CalibrationPresetEdits};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum CalibMode {

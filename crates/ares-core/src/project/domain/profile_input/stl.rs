@@ -18,11 +18,7 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
-        let (settings, raw, preparation) = super::stl_settings::compose(
-            Some(&self.documents.project_settings_raw),
-            profile,
-            overrides,
-        )?;
+        let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides)?;
         let mut project = self.copy_stl_model();
         project.settings = settings;
         project.documents.project_settings_raw = raw;
@@ -48,7 +44,7 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
-        let (settings, raw, preparation) = super::stl_settings::compose(None, profile, overrides)?;
+        let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides)?;
         let imported = crate::ImportedStl::read(input, filename).map_err(SliceError::model_read)?;
         Ok((
             Self::from_imported_stl(imported, settings, raw),
@@ -65,7 +61,7 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
-        let (settings, raw, preparation) = super::stl_settings::compose(None, profile, overrides)?;
+        let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides)?;
         let volume = crate::project::drc::read(input, filename).map_err(SliceError::model_read)?;
         let transform = volume.on_bed_transform();
         Ok((
@@ -89,7 +85,7 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
-        let (settings, raw, preparation) = super::stl_settings::compose(None, profile, overrides)?;
+        let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides)?;
         Ok((
             Self::from_imported_stl(imported.clone(), settings, raw),
             preparation,
@@ -128,7 +124,7 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
-        let (settings, raw, preparation) = super::stl_settings::compose(None, profile, overrides)?;
+        let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides)?;
         Ok((
             Self::from_model_part(
                 volume.clone(),

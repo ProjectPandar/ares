@@ -4,10 +4,13 @@
 use std::collections::BTreeMap;
 
 use ares_core::{
-    FilamentOptions, Model, ModelFileInfo, PrinterOptions, ProcessOptions, Project, ProjectObject,
-    ProjectRuntimeOptions, ProjectVolumeType, SliceError, Transform3d,
+    FilamentOptions, ModelFileInfo, PrinterOptions, ProcessOptions, Project, ProjectObject,
+    ProjectRuntimeOptions, SliceError,
 };
+mod model;
 mod model_file;
+use model::model_scene;
+pub(super) use model::model_scene_with_name;
 pub use model_file::scene_from_bytes_named;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
@@ -36,6 +39,8 @@ struct SceneMetadata<'a> {
     filament_slots: Option<ares_core::FilamentSlots>,
     #[serde(rename = "modelFile", skip_serializing_if = "Option::is_none")]
     model_file: Option<ModelFileInfo>,
+    #[serde(rename = "calibrationEdits", skip_serializing_if = "Option::is_none")]
+    calibration_edits: Option<&'a ares_core::CalibrationPresetEdits>,
 }
 
 #[derive(Serialize)]
@@ -181,7 +186,7 @@ pub(crate) fn project_scene_data(project: &Project) -> SceneData {
 }
 
 pub(super) fn cad_scene(project: &Project, format: &'static str) -> SceneData {
-    pack_project_scene(project, format, Vec::new(), None, None)
+    pack_project_scene(project, format, Vec::new(), (None, None, None))
 }
 
 pub(super) fn project_scene(project: &Project) -> SceneData {
@@ -207,15 +212,33 @@ pub(crate) fn project_scene_with_plates(
     filament_slots: Option<ares_core::FilamentSlots>,
     format: &'static str,
 ) -> SceneData {
-    pack_project_scene(project, format, plates, filament_slots, None)
+    pack_project_scene(project, format, plates, (filament_slots, None, None))
+}
+
+pub(crate) fn project_scene_with_calibration(
+    project: &Project,
+    plates: Vec<ScenePlate>,
+    filament_slots: Option<ares_core::FilamentSlots>,
+    format: &'static str,
+    calibration_edits: Option<&ares_core::CalibrationPresetEdits>,
+) -> SceneData {
+    pack_project_scene(
+        project,
+        format,
+        plates,
+        (filament_slots, None, calibration_edits),
+    )
 }
 
 pub(super) fn pack_project_scene(
     project: &Project,
     format: &'static str,
     plates: Vec<ScenePlate>,
-    filament_slots: Option<ares_core::FilamentSlots>,
-    model_file: Option<ModelFileInfo>,
+    (filament_slots, model_file, calibration_edits): (
+        Option<ares_core::FilamentSlots>,
+        Option<ModelFileInfo>,
+        Option<&ares_core::CalibrationPresetEdits>,
+    ),
 ) -> SceneData {
     let include_settings = format == "3mf";
     let (total_vertices, total_triangles) = project
@@ -298,6 +321,7 @@ pub(super) fn pack_project_scene(
         objects,
         plates,
         model_file,
+        calibration_edits,
         settings: include_settings.then_some(SceneSettings {
             printer: &settings.printer,
             process: &settings.process,
@@ -327,73 +351,4 @@ pub(crate) fn scene_instances(object: &ProjectObject, runtime_ids: &[u32]) -> Ve
             matrix: column_major(instance.transform()),
         })
         .collect()
-}
-
-fn model_scene(model: &Model) -> SceneData {
-    model_scene_with_name(model, "model")
-}
-
-pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneData {
-    let positions = model
-        .triangles()
-        .iter()
-        .flat_map(|triangle| triangle.vertices().iter())
-        .flat_map(|vertex| [vertex.x, vertex.y, vertex.z])
-        .collect::<Vec<_>>();
-    let vertex_count = positions.len() / 3;
-    let identity = column_major(Transform3d::IDENTITY);
-    let metadata = SceneMetadata {
-        format: "stl",
-        substituted_settings: Vec::new(),
-        filament_slots: None,
-        objects: vec![SceneObject {
-            id: 1,
-            name: object_name,
-            filament: None,
-            enable_support: None,
-            options: BTreeMap::new(),
-            volumes: vec![SceneVolume {
-                id: 0,
-                name: "model",
-                volume_type: volume_type_name(ProjectVolumeType::ModelPart),
-                filaments: SceneVolumeFilaments {
-                    filament: None,
-                    effective_filament: 1,
-                    paint_timestamps: PaintTimestamps::default(),
-                },
-                matrix: identity,
-                vertex_offset: 0,
-                vertex_count,
-                index_offset: 0,
-                index_count: vertex_count,
-                splittable: model.is_splittable(),
-                precise_seam: None,
-                is_text: None,
-                is_svg: None,
-                health: SceneHealth::none(),
-            }],
-            instances: vec![SceneInstance {
-                id: [1, 0, 0],
-                identify_id: 0,
-                runtime_identify_id: 0,
-                printable: true,
-                auto_drop: true,
-                matrix: identity,
-            }],
-            used_filaments: vec![1],
-            painted: PaintedChannels::default(),
-            is_cut: false,
-            has_variable_layer: false,
-            health: SceneHealth::none(),
-        }],
-        plates: Vec::new(),
-        model_file: None,
-        settings: None,
-    }
-    .to_json();
-    SceneData {
-        metadata,
-        positions,
-        indices: (0..vertex_count as u32).collect(),
-    }
 }

@@ -48,22 +48,11 @@ impl PlaterSession {
             },
         )
     }
-
-    pub(in crate::plater) fn with_project(input: Vec<u8>, project: Project) -> Self {
-        Self::from_source(SessionInput::Bytes(input), project)
-    }
-
-    /// Marks this session's plate list as the CLI `PartPlateList` (`m_plater == nullptr`).
-    pub(in crate::plater) fn mark_command_line(&mut self) {
-        self.plates.mark_command_line();
-    }
 }
 
 impl PlaterSession {
     pub(in crate::plater) fn with_project(input: Vec<u8>, project: Project) -> Self {
-        let mut session = Self::from_source(SessionInput::Bytes(input), project);
-        session.clear_calibration();
-        session
+        Self::from_source(SessionInput::Bytes(input), project)
     }
 
     /// `Plater.cpp:9004` (`load_files`): loading a model ends calibration mode.

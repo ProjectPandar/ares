@@ -88,6 +88,7 @@ impl PlaterSession {
         finished: crate::Project,
         auto_drop: bool,
     ) -> Result<Vec<usize>, SliceError> {
+        self.clear_calibration();
         let plate_empty = self
             .plates
             .plates

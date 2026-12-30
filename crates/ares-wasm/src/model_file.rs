@@ -97,8 +97,7 @@ impl ModelFileHandle {
             &project,
             format,
             Vec::new(),
-            None,
-            Some(info),
+            (None, Some(info), None),
         ))
     }
 

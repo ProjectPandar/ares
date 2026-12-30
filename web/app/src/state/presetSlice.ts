@@ -15,7 +15,10 @@ import { decodeOptions } from "./typedSettings";
 import { type ModelFile, type PresetSelection, useApp } from "./store";
 
 /** Installed vendors and imported presets of the engine catalog. */
-export type CatalogSources = { vendors: readonly string[]; presetImports: readonly ParsedPresetBundle[] };
+export type CatalogSources = {
+  vendors: readonly string[];
+  presetImports: readonly ParsedPresetBundle[];
+};
 
 /** The `sliceWithProfiles` / `profileSettings` arguments of a complete selection. */
 export async function profileRequest(
@@ -32,10 +35,16 @@ export async function profileRequest(
     placement: scene.format === "3mf" ? "none" : "center",
     ...(preset_edits.length ? { preset_edits } : {}),
     overrides: includeOverrides
-      ? await overrideTokens({ ...filamentProject, ...useApp.getState().processDraft })
+      ? await overrideTokens({
+          ...filamentProject,
+          ...useApp.getState().processDraft,
+        })
       : undefined,
   };
-  return { selection: { machine: printer, process: process!, filaments }, options };
+  return {
+    selection: { machine: printer, process: process!, filaments },
+    options,
+  };
 }
 
 export type PresetEdit = {
@@ -65,7 +74,11 @@ export async function presetEdits(
       })),
   );
   if (selectedPrinter && Object.keys(printerDraft).length > 0) {
-    edits.push({ kind: "machine", name: selectedPrinter, overrides: await overrideTokens(printerDraft) });
+    edits.push({
+      kind: "machine",
+      name: selectedPrinter,
+      overrides: await overrideTokens(printerDraft),
+    });
   }
   return edits;
 }
@@ -80,10 +93,24 @@ export async function overrideTokens(overrides: ConfigOverrides): Promise<Record
   const isText = (value: OptionValue): value is string | string[] =>
     typeof value === "string" || (Array.isArray(value) && value.every((element) => typeof element === "string"));
   const typed = edits.filter(([, value]) => !isText(value));
-  const encoded = typed.length > 0 ? await slicer.encodeConfigValues(typed) : [];
+  const isExact = (value: OptionValue): value is number | (number | null)[] =>
+    typeof value === "number" ||
+    (Array.isArray(value) && value.every((element) => typeof element === "number" || element === null));
+  const exact = typed.filter(([, value]) => isExact(value));
+  const engine = typed.filter(([, value]) => !isExact(value));
+  const encoded = engine.length > 0 ? await slicer.encodeConfigValues(engine) : [];
   return Object.fromEntries([
     ...edits.filter((edit): edit is [string, string | string[]] => isText(edit[1])),
-    ...typed.map(([key], at) => [key, encoded[at]]),
+    ...exact.map(([key, value]) => {
+      const exactValue = value as number | (number | null)[];
+      return [
+        key,
+        typeof exactValue === "number"
+          ? String(exactValue)
+          : exactValue.map((element: number | null) => (element === null ? "nil" : String(element))),
+      ];
+    }),
+    ...engine.map(([key], at) => [key, encoded[at]]),
   ]);
 }
 
@@ -108,7 +135,13 @@ export async function profileSliceRequest(
     ...selection.filamentProject,
     ...extruderOverrides(selection, selection.filaments.length),
   };
-  return { profiles, request: { ...options, overrides: await overrideTokens({ ...overrides, ...project }) } };
+  return {
+    profiles,
+    request: {
+      ...options,
+      overrides: await overrideTokens({ ...overrides, ...project }),
+    },
+  };
 }
 
 export async function sliceWithPresets(
@@ -142,7 +175,10 @@ export async function presetValues(file: ModelFile, scene: Scene, selection: Pre
     file.kind === "stl-batch" || file.kind === "step" || file.kind === "model" || (plater && scene.format === "3mf")
       ? await plater!.profileSettings(catalog, profiles, options)
       : await catalog.profileSettings(file.bytes, file.name, profiles, options);
-  return { ...settings, ...(await decodeOptions(useApp.getState().configDefs!, settings)) };
+  return {
+    ...settings,
+    ...(await decodeOptions(useApp.getState().configDefs!, settings)),
+  };
 }
 
 /**

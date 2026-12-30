@@ -4,6 +4,7 @@
 //! counter-rotation/support setup. Calibration parameters stay execution-local.
 
 use super::super::selection;
+use crate::calibration::CalibrationPresetEdits;
 use crate::calibration::temperature;
 use crate::{
     BeltRotationAxis, CalibMode, CalibParams, CutPlacement, CutPlacementChoice, PlaterSession,
@@ -17,7 +18,7 @@ impl PlaterSession {
         input: Vec<u8>,
         request: impl crate::ProfileRequest<'a>,
         params: CalibParams,
-    ) -> Result<Self, SliceError> {
+    ) -> Result<(Self, CalibrationPresetEdits), SliceError> {
         let base = request.request();
         let placed = crate::GuiProfileSliceRequest(ProfileSliceRequest {
             placement: crate::Placement::Center,
@@ -25,17 +26,20 @@ impl PlaterSession {
         });
         let mut session = Self::load_with_profiles(input, placed).await?;
         if params.mode != CalibMode::PaTower {
-            return Ok(session);
+            return Ok((session, CalibrationPresetEdits::default()));
         }
-        session.prepare_pa_tower(params)?;
+        let edits = session.prepare_pa_tower(params)?;
         session.project.refresh_calibration_settings()?;
         session.refresh_calibration_input();
-        Ok(session)
+        Ok((session, edits))
     }
 
-    fn prepare_pa_tower(&mut self, params: CalibParams) -> Result<(), SliceError> {
+    fn prepare_pa_tower(
+        &mut self,
+        params: CalibParams,
+    ) -> Result<CalibrationPresetEdits, SliceError> {
         self.project.fold_calibration_volume_translation();
-        self.project.apply_pressure_advance_calibration_settings()?;
+        let mut edits = self.project.apply_pressure_advance_calibration_settings()?;
         for (key, token) in [
             (
                 "alternate_extra_wall",
@@ -87,31 +91,31 @@ impl PlaterSession {
         if new_height < max[2] - min[2] {
             self.cut_with_placement((0, 0), new_height, [false, true], placement)?;
         }
-        self.apply_belt_calibration_mode()?;
+        edits.merge(self.apply_belt_calibration_mode()?);
         self.finish_pressure_advance_calibration(Some(params))?;
-        Ok(())
+        Ok(edits)
     }
 
     /// `_calib_apply_belt_mode` (`Plater.cpp:16806-16900`): counter-rotate
     /// the test objects in slicing space and enable the tree-support wedge.
-    fn apply_belt_calibration_mode(&mut self) -> Result<(), SliceError> {
+    fn apply_belt_calibration_mode(&mut self) -> Result<CalibrationPresetEdits, SliceError> {
         let settings = self.project.settings();
         if !settings.printer.remaining.belt_printer.0 {
-            return Ok(());
+            return Ok(CalibrationPresetEdits::default());
         }
         if !matches!(
             settings.printer.remaining.belt_slice_rotation,
             BeltRotationAxis::X | BeltRotationAxis::Y
         ) {
-            return Ok(());
+            return Ok(CalibrationPresetEdits::default());
         }
         let angle_rad =
             -settings.printer.remaining.belt_slice_rotation_angle.0 * std::f64::consts::PI / 180.0;
         if angle_rad.abs() <= temperature::EPSILON {
-            return Ok(());
+            return Ok(CalibrationPresetEdits::default());
         }
         let axis = settings.printer.remaining.belt_slice_rotation;
-        self.project.disable_belt_calibration_skirt()?;
+        let edits = self.project.disable_belt_calibration_skirt()?;
         let mut object_idxs = Vec::new();
         for object in 0..self.project.objects().len() {
             if self.project.objects()[object].instances().len() != 1 {
@@ -123,7 +127,7 @@ impl PlaterSession {
         if object_idxs.len() > 1 {
             shift_belt_rows(&mut self.project, &object_idxs, angle_rad);
         }
-        Ok(())
+        Ok(edits)
     }
 
     fn prepare_belt_object(

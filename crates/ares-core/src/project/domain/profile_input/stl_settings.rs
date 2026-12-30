@@ -1,7 +1,6 @@
 use super::{ProjectSettingsRaw, RawConfigValue, SelectedProfile, SliceError};
 
 pub(in crate::project::domain) fn compose(
-    embedded: Option<&ProjectSettingsRaw>,
     profile: SelectedProfile<'_>,
     overrides: &crate::ConfigOverrides,
 ) -> Result<
@@ -115,12 +114,6 @@ pub(in crate::project::domain) fn compose(
     if let Some(groups) = profile.full_fff_config {
         groups.apply(&mut raw);
     }
-    let preserved = match embedded {
-        Some(embedded) if profile.full_fff_config.is_some() => {
-            super::overlay::preserve_embedded_edits(embedded, &mut raw, profile.settings)?
-        }
-        _ => false,
-    };
     for (key, values) in [
         ("filament_map", &project.gcode.filament_map.0),
         ("filament_self_index", &project.preset.filament_self_index.0),
@@ -143,7 +136,7 @@ pub(in crate::project::domain) fn compose(
         raw.ensure_filament_variant_columns(logical_filaments);
     }
     preparation.bind_loaded_nozzle_count(&raw)?;
-    let mut settings = if overrides.is_empty() && !preserved {
+    let mut settings = if overrides.is_empty() {
         // The composed profile raw is already the post-`handle_legacy`
         // view (`Config.cpp:577-579` normalizes every loaded preset at
         // compose, before any overlay).
