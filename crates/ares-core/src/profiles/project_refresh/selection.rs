@@ -1,5 +1,8 @@
 use super::super::PresetSelection;
-use crate::{ConfigOverrides, Project, project::raw_settings::ProjectSettingsRaw};
+use crate::{
+    ConfigOverrides, Project,
+    project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
+};
 
 use super::{ProjectPresetPolicy, SliceError};
 
@@ -83,19 +86,36 @@ pub(crate) fn select_imported_project_presets(
     opened.apply(project, &ConfigOverrides::default())?;
     if let Some(columns) = crate::project::grow_opened_project_filaments(project, &original_names)?
     {
-        let slots = crate::profiles::project_refresh::preset::strings(
-            &project.documents().project_settings_raw,
-            "filament_settings_id",
-        )
-        .len();
-        if let Some(last) = opened.selection.filaments.last().cloned() {
-            opened.selection.filaments.resize(slots, last);
+        let raw = project.documents().project_settings_raw.clone();
+        let names = crate::profiles::project_refresh::preset::strings(&raw, "filament_settings_id");
+        let old_len = opened.selection.filaments.len();
+        if names.len() > old_len {
+            let last_physical = (0..old_len)
+                .rev()
+                .find(|&slot| !crate::options::slot_is_mixed(&raw, slot))
+                .unwrap_or(old_len - 1);
+            if let Some(template) = opened.selection.filaments.get(last_physical).cloned() {
+                for name in &names[old_len..] {
+                    let mut state = template.clone();
+                    state.selected.name.clone_from(name);
+                    state.edited.name.clone_from(name);
+                    for record in [&mut state.selected, &mut state.edited] {
+                        record.config.0.insert(
+                            "filament_settings_id".to_owned(),
+                            RawConfigValue::Text(name.clone()),
+                        );
+                    }
+                    opened.selection.filaments.push(state);
+                }
+            }
         }
         if let Some(first) = opened.selection.filaments.first() {
             opened.selection.filament = first.clone();
         }
         opened.grown_columns = columns;
-        opened.raw = project.documents().project_settings_raw.clone();
+        opened.raw = raw;
+        project.documents_mut().preset_selection =
+            Some(std::sync::Arc::new(opened.selection.clone()));
     }
     Ok(opened)
 }
