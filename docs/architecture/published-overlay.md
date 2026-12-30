@@ -63,7 +63,7 @@ first and process/printer entries last (`PresetBundle.cpp:8057-8070`).
   finalization. Growth and the gap check use the post-relocation entries.
 - `overlay_growth.rs`: project array growth and flush-volume synchronization
   through `FilamentSlotState::resize_flush`, matching
-  `update_multi_material_filament_presets` (`PresetBundle.cpp:8598-8671`).
+  `update_multi_material_filament_presets` (`PresetBundle.cpp:7444-7445, 8933-9006`).
 - `overlay_relocate.rs`: mixed-definition cell moves from a frozen snapshot
   (`PresetBundle.cpp:6330-6364`) and receiver mixed-slot moves after growth,
   colour and colour-type updates (`:6375-6455`). The physical boundary starts
