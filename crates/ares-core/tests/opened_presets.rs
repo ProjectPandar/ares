@@ -76,8 +76,8 @@ async fn p2_without_list_ignores_project_layer_height() {
     assert_eq!(presets.process.name, "0.20mm Standard @BBL X1C");
     assert!(!presets.process.dirty);
     assert!(presets.process.dirty_options.is_empty());
-    assert_eq!(presets.filaments[0].name, "P2 PLA");
-    assert_eq!(presets.filaments[0].origin, OpenedOrigin::ProjectEmbedded);
+    assert_eq!(presets.filaments[0].name, "P2 PLA(p2.3mf)");
+    assert_eq!(presets.filaments[0].origin, OpenedOrigin::External);
     assert!(presets.filaments[0].dirty);
 }
 
@@ -92,7 +92,7 @@ async fn p2_with_list_is_dirty_at_open() {
         presets.process.values.get("layer_height"),
         Some(&OpenedValue::Text("0.3".to_owned()))
     );
-    assert_eq!(presets.filaments[0].name, "P2 PLA");
+    assert_eq!(presets.filaments[0].name, "P2 PLA(p2b.3mf)");
     assert_eq!(presets.filaments[0].colour.as_deref(), Some("#F2754E"));
 }
 
@@ -100,7 +100,10 @@ async fn p2_with_list_is_dirty_at_open() {
 async fn p3_missing_printer_has_empty_filament_boxes() {
     let session = open(P3, "p3.3mf").await;
     let presets = session.opened_presets().unwrap();
-    assert_eq!(presets.printer.name, "Bambu Lab Not Installed 0.4 nozzle");
+    assert_eq!(
+        presets.printer.name,
+        "Bambu Lab Not Installed 0.4 nozzle(p3.3mf)"
+    );
     assert_eq!(presets.process.name, "0.20mm Standard @BBL X1C");
     assert!(presets.filaments.is_empty());
 }

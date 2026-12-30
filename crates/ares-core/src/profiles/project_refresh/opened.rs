@@ -90,8 +90,18 @@ fn preset(
     state: &super::super::project_selection::PresetCollectionState,
     colour: Option<String>,
 ) -> OpenedPreset {
-    let values = state
+    let dirty_options: Vec<String> = state
         .dirty_options
+        .iter()
+        .filter(|key| {
+            !matches!(
+                key.as_str(),
+                "print_settings_id" | "filament_settings_id" | "printer_settings_id" | "inherits"
+            )
+        })
+        .cloned()
+        .collect();
+    let values = dirty_options
         .iter()
         .filter_map(|key| {
             state
@@ -105,10 +115,16 @@ fn preset(
     OpenedPreset {
         name: state.edited.name.clone(),
         dirty: state.dirty,
-        dirty_options: state.dirty_options.clone(),
+        dirty_options,
         values,
         origin: origin(&state.selected),
-        inherits: state.selected.inherits.clone(),
+        inherits: state
+            .selected
+            .config
+            .0
+            .get("inherits")
+            .and_then(|value| value.token())
+            .filter(|value| !value.is_empty()),
         colour,
     }
 }
