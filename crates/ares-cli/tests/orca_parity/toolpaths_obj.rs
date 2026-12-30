@@ -126,14 +126,29 @@ fn toolpaths_obj_bytes_match_native_probe() {
         let mut viewer = ViewerImpl::default();
         viewer.load(converted);
         apply_options(&mut viewer, &options);
-        let actual = export_toolpaths_obj(&mut viewer, "native.obj");
+        let mut actual_obj = Vec::new();
+        let mut actual_mtl = Vec::new();
+        export_toolpaths_obj(
+            &mut viewer,
+            "native.obj",
+            ares_core::ORCA_SLICER_COMPATIBILITY_VERSION,
+            |chunk| {
+                actual_obj.extend_from_slice(chunk);
+                Ok::<(), std::io::Error>(())
+            },
+            |chunk| {
+                actual_mtl.extend_from_slice(chunk);
+                Ok::<(), std::io::Error>(())
+            },
+        )
+        .unwrap();
         assert_eq!(
-            without_version_lines(&actual.obj),
+            without_version_lines(&actual_obj),
             without_version_lines(&expected_obj),
             "{label}: OBJ bytes"
         );
         assert_eq!(
-            without_version_lines(&actual.mtl),
+            without_version_lines(&actual_mtl),
             without_version_lines(&expected_mtl),
             "{label}: MTL bytes"
         );

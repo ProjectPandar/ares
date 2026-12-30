@@ -1,8 +1,8 @@
 //! `GCodeViewer.cpp:2794-3094` `ToolpathsObjExporter` bytes.
 
 use ares_vgcode::{
-    ColorWithAlpha, GCodeExtrusionRole, GCodeInputData, MoveType, PathVertex, ViewType, ViewerImpl,
-    export_toolpaths_obj,
+    ColorWithAlpha, EXPORT_CHUNK_SIZE, GCodeExtrusionRole, GCodeInputData, MoveType, PathVertex,
+    ViewType, ViewerImpl, export_toolpaths_obj,
 };
 
 fn vertex(
@@ -49,8 +49,35 @@ fn without_version(bytes: &[u8]) -> Vec<u8> {
     out.into_bytes()
 }
 
+fn collect_export(
+    viewer: &mut ViewerImpl,
+    filename: &str,
+) -> (Vec<u8>, Vec<u8>, Vec<usize>, Vec<usize>) {
+    let mut obj = Vec::new();
+    let mut mtl = Vec::new();
+    let mut obj_chunks = Vec::new();
+    let mut mtl_chunks = Vec::new();
+    export_toolpaths_obj(
+        viewer,
+        filename,
+        "2.5.5",
+        |chunk| {
+            obj_chunks.push(chunk.len());
+            obj.extend_from_slice(chunk);
+            Ok::<(), std::io::Error>(())
+        },
+        |chunk| {
+            mtl_chunks.push(chunk.len());
+            mtl.extend_from_slice(chunk);
+            Ok::<(), std::io::Error>(())
+        },
+    )
+    .unwrap();
+    (obj, mtl, obj_chunks, mtl_chunks)
+}
+
 fn expect_native(label: &str, viewer: &mut ViewerImpl, name: &str) {
-    let result = export_toolpaths_obj(viewer, &format!("{name}.obj"));
+    let (obj, mtl, _, _) = collect_export(viewer, &format!("{name}.obj"));
     let expected_obj: &[u8] = match name {
         "caps" => include_bytes!("../../../tests/parity/toolpaths-obj/synthetic/caps.obj"),
         "straight" => include_bytes!("../../../tests/parity/toolpaths-obj/synthetic/straight.obj"),
@@ -67,6 +94,9 @@ fn expect_native(label: &str, viewer: &mut ViewerImpl, name: &str) {
             include_bytes!("../../../tests/parity/toolpaths-obj/synthetic/partial-gray.obj")
         }
         "numbers" => include_bytes!("../../../tests/parity/toolpaths-obj/synthetic/numbers.obj"),
+        "non-planar" => {
+            include_bytes!("../../../tests/parity/toolpaths-obj/synthetic/non-planar.obj")
+        }
         _ => unreachable!(),
     };
     let expected_mtl: &[u8] = match name {
@@ -85,15 +115,18 @@ fn expect_native(label: &str, viewer: &mut ViewerImpl, name: &str) {
             include_bytes!("../../../tests/parity/toolpaths-obj/synthetic/partial-gray.mtl")
         }
         "numbers" => include_bytes!("../../../tests/parity/toolpaths-obj/synthetic/numbers.mtl"),
+        "non-planar" => {
+            include_bytes!("../../../tests/parity/toolpaths-obj/synthetic/non-planar.mtl")
+        }
         _ => unreachable!(),
     };
     assert_eq!(
-        without_version(&result.obj),
+        without_version(&obj),
         without_version(expected_obj),
         "{label} OBJ"
     );
     assert_eq!(
-        without_version(&result.mtl),
+        without_version(&mtl),
         without_version(expected_mtl),
         "{label} MTL"
     );
@@ -188,6 +221,15 @@ fn materials_view_and_float_format_match_native() {
         vec![[1, 2, 254, 255]],
     );
     expect_native("numbers", &mut numbers, "numbers");
+
+    let mut non_planar = viewer(
+        vec![
+            vertex([0.0, 0.0, 0.0], [0.5, 0.3], 1, 0, (0, 0)),
+            vertex([66.007141, 34.061111, -39.326298], [0.5, 0.3], 1, 0, (0, 0)),
+        ],
+        vec![[220, 40, 40, 255]],
+    );
+    expect_native("non-planar", &mut non_planar, "non-planar");
 }
 
 #[test]
@@ -204,8 +246,57 @@ fn two_million_visible_travel_vertices_scan_without_intermediate_buffers() {
     vertices[last + 1] = vertex([10.0, 0.0, 0.2], [0.5, 0.3], 1, 0, (0, 0));
     let mut viewer = viewer(vertices, vec![[220, 40, 40, 255]]);
     viewer.toggle_top_layer_only_view_range();
-    let result = export_toolpaths_obj(&mut viewer, "native.obj");
-    assert!(result.obj.len() > 100);
-    assert!(result.obj.len() < 16 * 1024);
-    assert_eq!(result.mtl.windows(6).filter(|w| *w == b"newmtl").count(), 1);
+    let (obj, mtl, _, _) = collect_export(&mut viewer, "native.obj");
+    assert!(obj.len() > 100);
+    assert!(obj.len() < 16 * 1024);
+    assert_eq!(mtl.windows(6).filter(|w| *w == b"newmtl").count(), 1);
+}
+
+#[test]
+fn streaming_export_emits_bounded_chunks() {
+    let mut vertices = Vec::new();
+    for index in 0..40_000 {
+        vertices.push(vertex(
+            [index as f32 * 0.5, 0.0, 0.2],
+            [0.5, 0.3],
+            index / 1_000 + 1,
+            0,
+            (0, 0),
+        ));
+    }
+    let mut viewer = viewer(vertices, vec![[220, 40, 40, 255]]);
+    let (obj, mtl, obj_chunks, mtl_chunks) = collect_export(&mut viewer, "large.obj");
+    assert!(obj_chunks.len() > 1, "large OBJ arrives in several chunks");
+    assert!(
+        obj_chunks
+            .iter()
+            .chain(&mtl_chunks)
+            .all(|&len| len > 0 && len <= EXPORT_CHUNK_SIZE + 4096)
+    );
+    assert_eq!(obj.len(), obj_chunks.iter().sum::<usize>());
+    assert_eq!(mtl.len(), mtl_chunks.iter().sum::<usize>());
+    assert!(mtl.windows(6).any(|w| w == b"newmtl"));
+}
+
+#[test]
+fn can_export_toolpaths_checks_only_the_visible_range() {
+    let travel = || PathVertex {
+        move_type: MoveType::Travel,
+        ..PathVertex::default()
+    };
+    let mut vertices = vec![
+        travel(),
+        travel(),
+        vertex([10.0, 0.0, 0.2], [0.5, 0.3], 1, 0, (0, 0)),
+        vertex([20.0, 0.0, 0.2], [0.5, 0.3], 1, 0, (0, 0)),
+        travel(),
+    ];
+    vertices.truncate(5);
+    let mut viewer = viewer(vertices, vec![[220, 40, 40, 255]]);
+    viewer.set_view_visible_range(0, 1);
+    assert!(!viewer.can_export_toolpaths());
+    viewer.set_view_visible_range(2, 3);
+    assert!(viewer.can_export_toolpaths());
+    viewer.set_view_visible_range(3, 4);
+    assert!(viewer.can_export_toolpaths());
 }

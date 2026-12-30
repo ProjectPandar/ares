@@ -10,12 +10,17 @@ const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/toolpaths-obj/", import.meta.url));
 const PROJECT = "tests/parity/orca_cli_ender3.3mf";
 
-async function exportFromMenu(page: Page) {
+async function openExportItem(page: Page) {
   await page.getByRole("button", { name: "File", exact: true }).click();
   const file = page.getByRole("menu", { name: "File", exact: true });
   await file.getByRole("menuitem", { name: "Export", exact: true }).hover();
-  const exportMenu = page.getByRole("menu", { name: "Export", exact: true });
-  const item = exportMenu.getByRole("menuitem", { name: "Export toolpaths as OBJ…", exact: true });
+  return page
+    .getByRole("menu", { name: "Export", exact: true })
+    .getByRole("menuitem", { name: "Export toolpaths as OBJ…", exact: true });
+}
+
+async function exportFromMenu(page: Page) {
+  const item = await openExportItem(page);
   await expect(item).toBeEnabled();
   const [download] = await Promise.all([page.waitForEvent("download"), item.click()]);
   return download;
@@ -31,7 +36,9 @@ test("Export toolpaths as OBJ is disabled until preview toolpaths exist, then do
 }) => {
   test.setTimeout(300_000);
   await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({
+    timeout: 60_000,
+  });
   const file = page.getByRole("button", { name: "File", exact: true });
   await file.click();
   await page
@@ -47,9 +54,13 @@ test("Export toolpaths as OBJ is disabled until preview toolpaths exist, then do
   await page.keyboard.press("Escape");
 
   await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}${PROJECT}`);
-  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", {
+    timeout: 60_000,
+  });
   await page.getByRole("button", { name: "Slice plate", exact: true }).click();
-  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
+  await expect(page.getByTestId("status")).toContainText("Slice complete", {
+    timeout: 240_000,
+  });
   await expect(page).toHaveURL(/#\/preview$/);
 
   const download = await exportFromMenu(page);
@@ -79,6 +90,29 @@ test("Export toolpaths as OBJ is disabled until preview toolpaths exist, then do
   const secondArchive = unzipSync(new Uint8Array(readFileSync(`${artifacts}${stem}-second.obj.zip`)));
   expect(strFromU8(secondArchive[`${stem}.obj`])).toBe(obj);
   expect(strFromU8(secondArchive[`${stem}.mtl`])).toBe(mtl);
+
+  // The row follows the engine's visible range: stop 0 has no extrusion in view.
+  const slider = page.getByRole("slider", { name: "Moves" });
+  await expect(page.locator("[data-testid=moves-slider][aria-busy=true]")).toHaveCount(0);
+  await slider.fill("0");
+  await expect(page.locator("[data-testid=moves-slider][aria-busy=true]")).toHaveCount(0);
+  const noExtrusion = await openExportItem(page);
+  await expect(noExtrusion).toHaveAttribute("aria-disabled", "true");
+  await expect(noExtrusion).toHaveAccessibleDescription("No toolpaths in the preview.");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await slider.fill(await slider.getAttribute("max")!);
+  await expect(page.locator("[data-testid=moves-slider][aria-busy=true]")).toHaveCount(0);
+  const exportFailure = await openExportItem(page);
+  await expect(exportFailure).toBeEnabled();
+  await page.evaluate(() => {
+    URL.createObjectURL = () => {
+      throw new Error("download blocked");
+    };
+  });
+  await exportFailure.click();
+  await expect(page.getByTestId("status")).toHaveText("Export failed: download blocked");
+
   writeFileSync(
     `${artifacts}result.json`,
     `${JSON.stringify({ fixture: PROJECT, names, objBytes: obj.length, mtlBytes: mtl.length }, null, 2)}\n`,
