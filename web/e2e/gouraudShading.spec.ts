@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { project, setView } from "./groupTransformPointer";
-import { canvas } from "./groupTransformSupport";
+import { canvas, viewport } from "./groupTransformSupport";
 import { importAppFixture, openApp } from "./platerOpsOracle";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -191,4 +191,53 @@ test("the overhang highlight is in the gouraud shader", async ({ page }) => {
   // Selected brightened base (0.983,0.822,0.772); normal_z=-1 < -cos(30): base*0.5 + LightRed(0.78,0,0)*0.5;
   // bottom eye normal +Z -> intensity .7917279; the opaque pass ignores alpha 0.8.
   await expectPixel(page, face, [178, 83, 78], "overhang");
+});
+
+async function countNear(page: Page, point: readonly [number, number], rgb: Rgb): Promise<number> {
+  return canvas(page).evaluate(
+    (node, { at, want }) => {
+      const source = node as HTMLCanvasElement;
+      const rect = source.getBoundingClientRect();
+      const copy = document.createElement("canvas");
+      copy.width = source.width;
+      copy.height = source.height;
+      const context = copy.getContext("2d")!;
+      context.drawImage(source, 0, 0);
+      const sx = source.width / rect.width;
+      const sy = source.height / rect.height;
+      const x = Math.round(at[0] * sx) - 24;
+      const y = Math.round(at[1] * sy) - 24;
+      const data = context.getImageData(x, y, 49, 49).data;
+      let count = 0;
+      for (let i = 0; i < data.length; i += 4)
+        if (
+          Math.max(Math.abs(data[i] - want[0]), Math.abs(data[i + 1] - want[1]), Math.abs(data[i + 2] - want[2])) <= 2
+        )
+          count++;
+      return count;
+    },
+    { at: point, want: rgb },
+  );
+}
+
+test("gizmo grabbers use the 140 gouraud_light light", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  await importAppFixture(page, "one-cube.3mf", fixture("one-cube.3mf"));
+  await page.getByTestId("object-list").getByRole("treeitem").nth(1).click();
+  await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Scale", exact: true }).click();
+  await expect
+    .poll(async () => JSON.parse((await viewport(page).getAttribute("data-gizmo")) ?? "{}").mode)
+    .toBe("scale");
+  const handles = JSON.parse((await viewport(page).getAttribute("data-gizmo"))!) as Record<string, [number, number]>;
+  // Official 2.5.5 plate-view scale cube top faces: gouraud_light with emission 0.1 gives colour * 0.9208.
+  const expected: Record<string, Rgb> = {
+    x: [235, 55, 84],
+    y: [92, 184, 22],
+    z: [43, 125, 215],
+    uniform: [0, 235, 235],
+  };
+  for (const [name, rgb] of Object.entries(expected)) {
+    await expect.poll(async () => countNear(page, handles[name], rgb), `${name} ${rgb}`).toBeGreaterThan(5);
+  }
 });
