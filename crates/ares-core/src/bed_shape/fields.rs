@@ -98,18 +98,8 @@ pub(super) fn parse_point_field(
         return invalid_point(previous);
     };
     if !value_valid(x, min, max) || !value_valid(y, min, max) {
-        if x < min {
-            x = min;
-        }
-        if x > max {
-            x = max;
-        }
-        if y < min {
-            y = min;
-        }
-        if y > max {
-            y = max;
-        }
+        x = x.clamp(min, max);
+        y = y.clamp(min, max);
         return (
             Some(BedShapeFieldError::OutOfRange),
             [format_point_coordinate(x), format_point_coordinate(y)],
@@ -158,12 +148,7 @@ pub(super) fn parse_diameter_field(
         );
     };
     if !value_valid(value, -FLOAT_LIMIT, FLOAT_LIMIT) {
-        if value < -FLOAT_LIMIT {
-            value = -FLOAT_LIMIT;
-        }
-        if value > FLOAT_LIMIT {
-            value = FLOAT_LIMIT;
-        }
+        value = value.clamp(-FLOAT_LIMIT, FLOAT_LIMIT);
         return (
             Some(BedShapeFieldError::OutOfRange),
             format_double(value),

@@ -3,6 +3,8 @@ export type BedShapePage = "rectangle" | "circle" | "custom";
 
 /** Serialized `BedShapeDialog` state; text fields are the shown strings. */
 export type BedShapeState = {
+  /** The WASM dialog session; opaque to the UI. */
+  sessionId: number;
   page: BedShapePage;
   pageName: string;
   rectSizeText: [string, string];
@@ -40,3 +42,27 @@ export type BedShapeResponse = {
   message: string | null;
   accept: BedShapeAccept | null;
 };
+
+/** Maps one operation to the wasm session's `(op, a, b)` arguments. */
+export function bedShapeArgs(operation: BedShapeOperation): [op: string, a: string, b: string] {
+  switch (operation.op) {
+    case "setPage":
+      return ["setPage", operation.page, ""];
+    case "setRectSize":
+      return ["setRectSize", operation.x, operation.y];
+    case "setRectOrigin":
+      return ["setRectOrigin", operation.x, operation.y];
+    case "setDiameter":
+      return ["setDiameter", operation.text, ""];
+    case "loadTexture":
+      return ["loadTexture", operation.value, ""];
+    case "removeTexture":
+      return ["removeTexture", "", ""];
+    case "loadModel":
+      return ["loadModel", operation.value, ""];
+    case "removeModel":
+      return ["removeModel", "", ""];
+    case "accept":
+      return ["accept", "", ""];
+  }
+}
