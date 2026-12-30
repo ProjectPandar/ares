@@ -3,7 +3,7 @@ import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, use
 import { importFile, importPathFiles, openThreeMf } from "../state/actions";
 import { attachShortcutDispatcher } from "../shortcuts/dispatcher";
 import { registerShortcutHost } from "../shortcuts/host";
-import { isProjectDirty } from "../state/projectDirty";
+import { isProjectUpToDate } from "../state/projectDirty";
 import { withUnsavedProjectConfirm } from "../state/projectClose";
 import { refreshRecentFiles } from "../state/recentFiles";
 import { extractDroppedPathFiles } from "./dropEntries";
@@ -42,7 +42,7 @@ import { PrimitiveSizeDialog } from "./PrimitiveSizeDialog";
 import { ModelFileQuestionDialog } from "./ModelFileQuestionDialog";
 import { RenameDialog } from "./RenameDialog";
 import { PlateNameDialog } from "./PlateNameDialog";
-import { CloseProjectDialog } from "./ProjectDialogs";
+import { CloseProjectDialog, SaveProjectAsDialog } from "./ProjectDialogs";
 import { ThreeMfImportDialog } from "./ThreeMfImportDialog";
 import { TabBar, TitleBar } from "./TopBar";
 
@@ -95,7 +95,7 @@ export function Shell() {
   // Only the browser's own beforeunload question, and only while the project is dirty.
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (!isProjectDirty()) return;
+      if (isProjectUpToDate()) return;
       event.preventDefault();
       event.returnValue = "";
     };
@@ -190,6 +190,7 @@ export function Shell() {
         )}
       </main>
       <CloseProjectDialog />
+      <SaveProjectAsDialog />
       {pendingImportFile && (
         <ThreeMfImportDialog
           filename={pendingImportFile.name}

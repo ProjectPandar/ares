@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { projectStem, saveProjectAs } from "../state/saveProject";
+import { projectStem } from "../state/saveProject";
 import { useApp } from "../state/store";
 import { DialogHeader } from "./DialogHeader";
 
@@ -46,19 +46,32 @@ export function CloseProjectDialog() {
 }
 
 /** Save Project as… asks for the project name before the download (`Plater::save_project(true)`). */
-export function SaveProjectAsDialog({ onClose }: { onClose: () => void }) {
+export function SaveProjectAsDialog() {
+  const prompt = useApp((state) => state.saveAsPrompt);
   const projectName = useApp((state) => state.projectName);
+  if (!prompt) return null;
+  return <SaveProjectAsDialogOpen prompt={prompt} defaultName={projectStem(projectName)} />;
+}
+
+function SaveProjectAsDialogOpen({
+  prompt,
+  defaultName,
+}: {
+  prompt: (name: string | null) => void;
+  defaultName: string;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [name, setName] = useState(projectStem(projectName));
+  const [name, setName] = useState(defaultName);
   useEffect(() => dialog.current!.showModal(), []);
   const close = () => {
     dialog.current!.close();
-    onClose();
+    prompt(null);
   };
-  const save = async () => {
+  const save = () => {
     const chosen = name.trim();
     if (!chosen) return;
-    if (await saveProjectAs(chosen)) close();
+    dialog.current!.close();
+    prompt(chosen);
   };
   return (
     <dialog
@@ -80,7 +93,7 @@ export function SaveProjectAsDialog({ onClose }: { onClose: () => void }) {
             aria-label="Project name"
             onChange={(event) => setName(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter") void save();
+              if (event.key === "Enter") save();
             }}
           />
         </label>
@@ -89,7 +102,7 @@ export function SaveProjectAsDialog({ onClose }: { onClose: () => void }) {
         <button className="button" onClick={close}>
           Cancel
         </button>
-        <button className="button primary" onClick={() => void save()}>
+        <button className="button primary" onClick={save}>
           Save
         </button>
       </div>

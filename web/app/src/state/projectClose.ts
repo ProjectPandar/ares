@@ -1,9 +1,10 @@
 /** `Plater::close_with_confirm` and `save_project_choise` (`Plater.cpp:19265-19305`). */
-import { newProject } from "./actions";
+import { importFile, newProject } from "./actions";
 import { mayReplaceProcess } from "./processDraft";
 import { saveConfig, storedConfig } from "./persistence";
-import { isProjectDirty } from "./projectDirty";
+import { isProjectUpToDate } from "./projectDirty";
 import { saveProject } from "./saveProject";
+import { readRecentProject, removeRecentProject, type RecentProject } from "./recentFiles";
 import { useApp } from "./store";
 
 /** The second question, called with whether the project was just saved (`:19300-19304`). */
@@ -17,7 +18,7 @@ export type ProjectCloseCheck = (projectSaved: boolean) => Promise<boolean>;
 export async function confirmUnsavedProject(
   secondCheck: ProjectCloseCheck = () => Promise.resolve(true),
 ): Promise<boolean> {
-  if (!isProjectDirty()) return secondCheck(false);
+  if (isProjectUpToDate()) return secondCheck(false);
   const remembered = storedConfig.saveProjectChoice;
   const chosen = storedConfig.saveProjectChoice !== undefined;
   let answer: "save" | "discard" | "cancel";
@@ -36,8 +37,7 @@ export async function confirmUnsavedProject(
     saved = await saveProject();
     if (!saved && !chosen) return false;
   }
-  if (!(await secondCheck(saved))) return false;
-  return true;
+  return secondCheck(saved);
 }
 
 function askProjectClose() {
@@ -64,4 +64,17 @@ export async function newProjectWithConfirm() {
 export async function withUnsavedProjectConfirm(action: () => unknown) {
   if (!(await confirmUnsavedProject(() => mayReplaceProcess(undefined)))) return;
   await action();
+}
+
+/** `open_recent_project` (`MainFrame.cpp:4590-4618`): missing copy reports the Error and leaves the list. */
+export async function openRecentProject(entry: RecentProject) {
+  const bytes = await readRecentProject(entry.id);
+  if (!bytes) {
+    await removeRecentProject(entry.id);
+    useApp.setState({ recentError: "The project is no longer available." });
+    return;
+  }
+  await withUnsavedProjectConfirm(() =>
+    importFile(new File([new Uint8Array(bytes)], entry.filename, { type: "model/3mf" }), 30),
+  );
 }

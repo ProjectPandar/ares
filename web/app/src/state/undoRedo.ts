@@ -33,8 +33,8 @@ type GizmoId = string | null;
 let snapshots: Snapshot[] = [];
 /** The index of the shown state; `snapshots.length` while it is not saved (the topmost state). */
 let active = 0;
-/** The meaningful stack index recorded by the last Save or load (`UndoRedo::Stack::m_saved`). */
-let savedIndex = -1;
+/** The saved stack position (`UndoRedo::Stack::m_saved_snapshot_time`); null = unknown/modified. */
+let savedIndex: number | null = 0;
 let restoring = false;
 /** Index of the first GizmoAction snapshot since the tool opened, or null. */
 let gizmoFloor: number | null = null;
@@ -53,14 +53,15 @@ export function onUndoStackChange(listener: () => void) {
 
 const changed = () => dirtyListener?.();
 const modifiesProject = (snapshot: Snapshot) => !snapshot.name?.endsWith("!");
-const meaningful = (index: number) => {
-  let candidate = Math.min(index, snapshots.length - 1);
-  while (candidate >= 0 && !modifiesProject(snapshots[candidate])) candidate -= 1;
-  return candidate;
+/** `StackImpl::project_modified` (`UndoRedo.cpp:1302-1337`): saved is a state position. */
+export const isUndoStackModified = () => {
+  if (savedIndex === null) return true;
+  if (savedIndex === active) return false;
+  const [begin, end] = savedIndex < active ? [savedIndex, active] : [active, savedIndex];
+  return snapshots.slice(begin, end).some(modifiesProject);
 };
-export const isUndoStackModified = () => meaningful(active) !== savedIndex;
 export function markUndoStackSaved() {
-  savedIndex = meaningful(active);
+  savedIndex = active;
   changed();
 }
 
@@ -68,7 +69,8 @@ useApp.subscribe(({ plater }, previous) => {
   if (plater === previous.plater) return;
   snapshots = [];
   active = 0;
-  savedIndex = -1;
+  // A new plater from load_project becomes clean explicitly; imports stay changed.
+  savedIndex = plater ? null : 0;
   restoring = false;
   gizmoFloor = null;
   currentGizmo = null;
@@ -129,6 +131,13 @@ export function takeSnapshot(name?: string, gizmoAction = false) {
   previousGizmo = undefined;
   const dropped = snapshots.splice(active);
   if (dropped.length) void useApp.getState().plater!.dropSnapshots(dropped.map(({ id }) => id));
+  if (savedIndex !== null && savedIndex >= active) {
+    const at = savedIndex - active;
+    if (at < dropped.length)
+      // `StackImpl::release_snapshots` (`UndoRedo.cpp:1153-1180`): keep the saved state
+      // only when no dropped snapshot before it changes the project.
+      savedIndex = dropped.slice(0, at).some(modifiesProject) ? null : active;
+  }
   snapshots.push(capture(name, gizmoAction));
   active = snapshots.length;
   changed();
@@ -239,6 +248,7 @@ export async function discardSnapshot() {
   if (!plater || active === 0 || active !== snapshots.length) return;
   const snapshot = snapshots.pop()!;
   active = snapshots.length;
+  if (savedIndex !== null && savedIndex > active) savedIndex = active;
   changed();
   await plater.dropSnapshots([snapshot.id]);
 }

@@ -7,7 +7,7 @@ import { modelFileStem } from "./modelFiles";
 import { stlSessionOpened } from "./stlSession";
 import { captureExportPlatePictures } from "../viewport/plateCapture";
 import { markProjectSaved } from "./projectDirty";
-import { addRecentProject } from "./recentFiles";
+import { addRecentProject, recentError } from "./recentFiles";
 import { useApp } from "./store";
 
 export function saveProjectBlocker({
@@ -87,9 +87,9 @@ async function saveProjectNamed(name?: string) {
     if (!project) return false;
     const stem = projectStem(name ?? useApp.getState().projectName);
     download(project.bytes, `${stem}.3mf`, "model/3mf");
-    await addRecentProject(`${stem}.3mf`, project.bytes).catch(() => undefined);
     useApp.setState({ projectFile: stem, ...(name !== undefined ? { projectName: stem } : {}) });
     markProjectSaved();
+    void addRecentProject(`${stem}.3mf`, project.bytes).catch(recentError);
     return true;
   } catch (error) {
     if (useApp.getState().file === file) useApp.setState({ saveError: (error as Error).message });
@@ -97,8 +97,26 @@ async function saveProjectNamed(name?: string) {
   }
 }
 
-/** `Plater::save_project(false)`: writes `<project name>.3mf`; only enabled while dirty. */
+/** Save Project as… asks for the name first (`Plater::save_project(true)`). */
+export function promptSaveProjectAs(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (useApp.getState().saveAsPrompt) {
+      resolve(false);
+      return;
+    }
+    useApp.setState({
+      saveAsPrompt: (name) => {
+        useApp.setState({ saveAsPrompt: null });
+        if (name === null) resolve(false);
+        else void saveProjectAs(name).then(resolve);
+      },
+    });
+  });
+}
+
+/** `Plater::save_project(false)`: without a project file name it behaves as Save As. */
 export async function saveProject() {
+  if (!useApp.getState().projectFile) return promptSaveProjectAs();
   return saveProjectNamed();
 }
 

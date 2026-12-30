@@ -156,6 +156,8 @@ export interface AppState {
   projectDirty: boolean;
   /** The open `close_with_confirm` prompt and its answer callback. */
   closeProjectPrompt: ((answer: CloseProjectAnswer, remember: boolean) => void) | null;
+  /** The open Save As name prompt; null cancels. */
+  saveAsPrompt: ((name: string | null) => void) | null;
   /** Recent project copies (metadata; bytes live in IndexedDB). */
   recentFiles: { id: number; filename: string; savedAt: number }[];
   /** Missing recent copy error (`The project is no longer available.`). */
@@ -339,6 +341,7 @@ export const useApp = create<AppState>(() => ({
   projectFile: null,
   projectDirty: false,
   closeProjectPrompt: null,
+  saveAsPrompt: null,
   recentFiles: [],
   recentError: null,
   scene: null,
