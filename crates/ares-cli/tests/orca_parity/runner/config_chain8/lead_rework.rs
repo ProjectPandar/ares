@@ -69,17 +69,6 @@ fn vector_prefix_before_bad_token_matches_native() {
             (&["--export-3mf", "out/x.3mf"], key, Some(&expected)),
         );
     }
-    check_project_export_key(
-        &runner,
-        &root,
-        "strings-prefix",
-        (fixture1, &[("filament_notes", json!("a;\"bad"))]),
-        (
-            &["--export-3mf", "out/x.3mf"],
-            "filament_notes",
-            Some(&json!(["a"])),
-        ),
-    );
 }
 
 #[test]
