@@ -274,13 +274,41 @@ pub(super) async fn run(
     *admission = crate::first_3mf::admit_direct(&mut direct, warnings)?;
     admission.record_warnings(&report, warnings);
     if admission.project().is_none()
-        && let Some(selection) = direct.selection.filter(|&selection| selection < 0)
+        && (direct.saved_transform.invalid_scale_ratio().is_some()
+            || direct.selection.is_some_and(|selection| selection < 0))
     {
-        direct.diagnostics.invalid_plate_selection(selection, 1);
-        return Err(CliFailure::invalid_slice_selection(
-            #[cfg(target_os = "linux")]
-            &report,
-        ));
+        let palette = ares_core::Project::cli_palette_diagnostics_for_settings(
+            &[],
+            &[],
+            None,
+            &direct.print_overrides,
+        )
+        .map_err(|error| {
+            crate::failure::slice_error_to_failure(
+                error,
+                &report,
+                #[cfg(target_os = "linux")]
+                0,
+            )
+        })?;
+        direct.diagnostics.saved_project_diagnostics(palette);
+        if let Some(ratio) = direct.saved_transform.invalid_scale_ratio() {
+            direct
+                .diagnostics
+                .error(format_args!("Invalid params:invalid scale ratio {ratio}"));
+            return Err(CliFailure::invalid_parameters(
+                #[cfg(target_os = "linux")]
+                &report,
+                String::new(),
+            ));
+        }
+        if let Some(selection) = direct.selection.filter(|&selection| selection < 0) {
+            direct.diagnostics.invalid_plate_selection(selection, 1);
+            return Err(CliFailure::invalid_slice_selection(
+                #[cfg(target_os = "linux")]
+                &report,
+            ));
+        }
     }
     let overrides = if admission.project().is_some()
         && (direct.load_settings.is_some() || direct.load_filaments.is_some())

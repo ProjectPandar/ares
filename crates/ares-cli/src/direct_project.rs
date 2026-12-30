@@ -116,6 +116,13 @@ pub(super) async fn run(
     )?;
     let presets = presets::load(&mut project, make_refresh(), files, &mut args.diagnostics)?;
     let targets = presets.downward_targets(&project, (args, &output), warnings)?;
+    if let Err(failure) = args.saved_transform.validate_scale(&output) {
+        if let Some(ratio) = args.saved_transform.invalid_scale_ratio() {
+            args.diagnostics
+                .error(format_args!("Invalid params:invalid scale ratio {ratio}"));
+        }
+        return Err(failure);
+    }
     let plate = match project.validate_plate_selection(selection) {
         Ok(plate) => plate,
         Err(error) => {
