@@ -201,3 +201,44 @@ fn edit_groups_collect_same_filament_id_presets_by_printer() {
     assert_eq!(info.groups.len(), 1);
     assert_eq!(info.groups[0].printer, "Acme M 0.4 nozzle");
 }
+
+#[test]
+fn printer_plan_reports_each_upstream_refusal() {
+    let c = catalog();
+    // CreatePresetsDialog.cpp:3423 nozzle mode needs a selected base printer.
+    let message = printer_create_plan(
+        &c,
+        &PrinterCreateInput {
+            create_nozzle: true,
+            source_printer: String::new(),
+            ..nozzle_input()
+        },
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(message.contains(
+        "You have not yet selected the printer to replace the nozzle for; please choose a printer."
+    ));
+    // CreatePresetsDialog.cpp:3392, 3416, 3443 are exercised in printer_plan_checks_names_nozzle_and_printable_area.
+    let system = json!({"vendors": [{
+        "id": "Sys",
+        "index": {"name": "Sys", "version": "1", "machine_model_list": [], "process_list": [], "filament_list": [], "machine_list": [
+            {"name": "New Printer 0.6 nozzle", "sub_path": "machine/M.json"}
+        ]},
+        "files": {"machine/M.json": {
+            "type": "machine", "name": "New Printer 0.6 nozzle", "printer_settings_id": "New Printer 0.6 nozzle",
+            "version": "2.5.5.0", "from": "system", "inherits": "", "printer_model": "New Printer",
+            "printer_variant": "0.6", "nozzle_diameter": ["0.6"], "instantiation": "true"
+        }}
+    }], "imports": [{"profiles": [
+        {"type": "machine", "name": "Acme M 0.4 nozzle", "printer_settings_id": "Acme M 0.4 nozzle", "version": "2.5.5.0", "from": "User", "inherits": "", "printer_model": "Acme M", "printer_variant": "0.4", "nozzle_diameter": ["0.4"]}
+    ]}]}).to_string();
+    // CreatePresetsDialog.cpp:3460 existing system printer refuses creation with available nozzles.
+    let message = printer_create_plan(&system, &nozzle_input())
+        .unwrap_err()
+        .to_string();
+    assert!(message.starts_with("The system preset does not allow creation."));
+    assert!(message.contains("Available nozzle profiles for this printer:"));
+    assert!(message.contains("0.6  "));
+    assert!(message.ends_with("Choose YES to switch existing preset:\nNew Printer 0.6 nozzle"));
+}
