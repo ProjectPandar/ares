@@ -3,6 +3,7 @@ import { applyRefreshed } from "./platerOps";
 import { keepPaintingAfterMeshChange } from "./persistence";
 import { takeSnapshot, discardSnapshot } from "./undoRedo";
 import { useApp } from "./store";
+import { refuseWhenGizmoOpen } from "./toolbarConflict";
 
 export type FixModelTarget =
   | { kind: "objects"; objects: readonly number[] }
@@ -22,6 +23,7 @@ function busy(): boolean {
  */
 export async function fixModel(target: FixModelTarget) {
   if (busy()) return;
+  if (refuseWhenGizmoOpen()) return;
   const { plater, currentPlate } = useApp.getState();
   if (!plater) return;
   const keepPainting = keepPaintingAfterMeshChange();
@@ -40,6 +42,7 @@ export async function fixModel(target: FixModelTarget) {
     useApp.setState({
       cgalFinishedNotice: result.outcome.message,
       paintingRemovedNotice: result.outcome.paintingNotice,
+      toolbarConflictNotice: null,
     });
   } catch (error) {
     await discardSnapshot();
@@ -47,6 +50,14 @@ export async function fixModel(target: FixModelTarget) {
       useApp.setState({
         cgalFinishedNotice: error instanceof Error ? error.message : String(error),
         paintingRemovedNotice: null,
+        toolbarConflictNotice: null,
       });
   }
+}
+
+/** Native `(Repair)` queues `EVT_REPAIR_MODEL`; run after the click event on the same target. */
+export function queueObjectInfoRepair(target: FixModelTarget) {
+  queueMicrotask(() => {
+    void fixModel(target);
+  });
 }

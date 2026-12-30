@@ -237,6 +237,8 @@ export interface AppState {
   cgalFinishedNotice: string | null;
   /** CustomSupportsAndSeamRemovedAfterRepair (`Plater.cpp:22354-22360`), PrintInfo 10 s. */
   paintingRemovedNotice: string | null;
+  /** Reused CustomSupportsAndSeamRemovedAfterRepair conflict text (`GLGizmosManager.cpp:483-488`). */
+  toolbarConflictNotice: string | null;
   /** Object shown by `show_object_info` for the load itself, cleared by selection/Escape. */
   objectInfoLoad: number | null;
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
@@ -419,6 +421,7 @@ export const useApp = create<AppState>(() => ({
   wipeTowerNotices: [],
   cgalFinishedNotice: null,
   paintingRemovedNotice: null,
+  toolbarConflictNotice: null,
   objectInfoLoad: null,
   mixedSublayerWarning: false,
   selectedObject: null,

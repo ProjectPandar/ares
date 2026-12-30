@@ -69,7 +69,12 @@
   pointer-events: auto;
 }
 .notification[data-warning="true"] {
+  border-color: var(--warning);
   border-left: 4px solid var(--warning);
+  color: var(--warning);
+}
+.notification[data-warning="true"] p {
+  color: var(--warning);
 }
 .notification[hidden] {
   display: none;

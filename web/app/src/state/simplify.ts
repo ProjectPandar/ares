@@ -3,6 +3,7 @@ import wasmUrl from "@ares-slicer/wasm/ares_wasm_bg.wasm?url";
 import { keepPaintingAfterMeshChange } from "./persistence";
 import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
+import { refuseWhenGizmoOpen } from "./toolbarConflict";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
 import type { SimplifyWorkerRequest, SimplifyWorkerResponse } from "./simplifyWorker";
 
@@ -142,6 +143,7 @@ function startPreview(
 
 /** Starts the tool on a volume; the ratio resets to 50 % for every newly worked volume. */
 export function openSimplify(objectId: number, volumeId?: number) {
+  if (refuseWhenGizmoOpen()) return;
   const { scene } = useApp.getState();
   const object = scene?.objects.find(({ id }) => id === objectId);
   if (!object) return;

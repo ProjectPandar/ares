@@ -1,7 +1,7 @@
 import type { ObjectInfoResult, ObjectInfoSelection, Scene } from "@ares-slicer/wasm";
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fixModel, type FixModelTarget } from "../state/fixModel";
+import { queueObjectInfoRepair, type FixModelTarget } from "../state/fixModel";
 import { openSimplify } from "../state/simplify";
 import { simplifyNoticeObjects } from "../state/simplifyNotices";
 import { useApp } from "../state/store";
@@ -115,7 +115,7 @@ function useObjectInfoNotice() {
         attrs: { "data-warning": String(result.warning) },
         link:
           result.warning && repair
-            ? { label: " (Repair)", testId: "object-info-repair", onClick: () => void fixModel(repair) }
+            ? { label: " (Repair)", testId: "object-info-repair", onClick: () => queueObjectInfoRepair(repair) }
             : undefined,
       },
     ]);
@@ -125,19 +125,20 @@ function useObjectInfoNotice() {
 function useFixModelNotices() {
   const cgal = useApp((state) => state.cgalFinishedNotice);
   const painting = useApp((state) => state.paintingRemovedNotice);
+  const conflict = useApp((state) => state.toolbarConflictNotice);
   useEffect(() => {
     const inputs: NotificationInput[] = [];
-    if (painting)
+    if (painting || conflict)
       inputs.push({
         type: "painting-removed",
         key: "painting-removed",
         level: "print-info",
         durationMs: 10_000,
-        text: painting,
+        text: (conflict ?? painting)!,
         role: "status",
-        testId: "painting-removed-notice",
+        testId: conflict ? "toolbar-conflict-notice" : "painting-removed-notice",
         closable: true,
-        onClose: () => useApp.setState({ paintingRemovedNotice: null }),
+        onClose: () => useApp.setState({ paintingRemovedNotice: null, toolbarConflictNotice: null }),
       });
     if (cgal)
       inputs.push({
@@ -152,7 +153,7 @@ function useFixModelNotices() {
         onClose: () => useApp.setState({ cgalFinishedNotice: null }),
       });
     notifications.syncSource("fix-model", inputs);
-  }, [cgal, painting]);
+  }, [cgal, painting, conflict]);
 }
 
 function useSimplifyNotices() {
