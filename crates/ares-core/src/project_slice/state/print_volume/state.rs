@@ -1,10 +1,10 @@
 use super::super::PlateValidation;
 use super::bounds::transformed_hull_bounds;
-use super::convex::point_in_convex;
-use super::{Circle, ObjectState, PrintVolume, SCENE_EPSILON};
+use super::object_state::ObjectStateOptions;
+use super::{ObjectState, PrintVolume, SCENE_EPSILON};
 use crate::{
-    Point3d, Project, ProjectObject, ProjectVolume, ProjectVolumeType, SliceError, Transform3d,
-    geometry::CoordinateScale, project::InstancePvs,
+    Project, ProjectObject, ProjectVolume, ProjectVolumeType, SliceError, Transform3d,
+    project::InstancePvs,
 };
 
 impl PrintVolume {
@@ -54,70 +54,6 @@ impl PrintVolume {
             return ObjectState::Colliding;
         }
         ObjectState::Outside
-    }
-
-    /// `BuildVolume::object_state` Circle branch (`BuildVolume.cpp:393-396`):
-    /// per-vertex containment against the circle (radius + SceneEpsilon) and
-    /// z < max_print_height + SceneEpsilon. All inside → Inside; all
-    /// outside → Outside; mixed → Colliding.
-    pub(super) fn object_state_circle(&self, vertices: &[Point3d], circle: &Circle) -> ObjectState {
-        let z_max = self.max_z + SCENE_EPSILON;
-        // Native adds SceneEpsilon in scaled units, then unscales to Circlef.
-        let factor = CoordinateScale::Normal.factor() as f32;
-        let center = circle.center.map(|c| c as f32 * factor);
-        let r = (circle.radius + SCENE_EPSILON) as f32 * factor;
-        let mut inside = false;
-        let mut outside = false;
-        for vertex in vertices {
-            if vertex.z <= -SCENE_EPSILON {
-                continue; // below the bed; doesn't prevent Inside
-            }
-            let dx = vertex.x as f32 - center[0];
-            let dy = vertex.y as f32 - center[1];
-            let xy_inside = dx * dx + dy * dy <= r * r;
-            let z_inside = vertex.z < z_max;
-            if xy_inside && z_inside {
-                inside = true;
-            } else {
-                outside = true;
-            }
-        }
-        classify(inside, outside)
-    }
-
-    /// Convex branch: per-vertex convex-hull containment.
-    pub(super) fn object_state_convex(
-        &self,
-        vertices: &[Point3d],
-        hull: &[[f64; 2]],
-    ) -> ObjectState {
-        let z_max = self.max_z + SCENE_EPSILON;
-        let mut inside = false;
-        let mut outside = false;
-        for vertex in vertices {
-            if vertex.z <= -SCENE_EPSILON {
-                continue;
-            }
-            let xy_inside = point_in_convex(hull, [vertex.x, vertex.y]);
-            let z_inside = vertex.z < z_max;
-            if xy_inside && z_inside {
-                inside = true;
-            } else {
-                outside = true;
-            }
-        }
-        classify(inside, outside)
-    }
-}
-
-/// Aggregates per-vertex inside/outside flags: all inside → Inside, all
-/// outside → Outside, mixed → Colliding (`object_state_templ`).
-fn classify(inside: bool, outside: bool) -> ObjectState {
-    match (inside, outside) {
-        (true, false) => ObjectState::Inside,
-        (false, true) => ObjectState::Outside,
-        (true, true) => ObjectState::Colliding,
-        (false, false) => ObjectState::Below,
     }
 }
 
@@ -278,17 +214,14 @@ fn calc_volume_state(
     matrix: Transform3d,
     (hull_min, hull_max): ([f64; 3], [f64; 3]),
 ) -> ObjectState {
-    if hull_max[2] < 0.0 {
-        return ObjectState::Below;
-    }
-    volume.hull_state(hull_min, hull_max, || {
-        vol.mesh()
-            .vertices()
-            .iter()
-            .map(|vertex| {
-                let [x, y, z] = matrix.transform_point_f32(*vertex);
-                Point3d::new(f64::from(x), f64::from(y), f64::from(z))
-            })
-            .collect()
-    })
+    volume.mesh_state(
+        vol,
+        matrix,
+        (hull_min, hull_max),
+        ObjectStateOptions {
+            use_hull: false,
+            may_be_below_bed: true,
+            convex: false,
+        },
+    )
 }

@@ -8,6 +8,7 @@ mod convex;
 mod extruders;
 mod height;
 mod instances;
+mod object_state;
 
 pub(super) use instances::check_instances;
 
