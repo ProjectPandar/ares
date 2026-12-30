@@ -230,21 +230,3 @@ pub fn idex_by_object_two_colours() -> Vec<u8> {
         bytes
     })
 }
-
-pub const IDEX_TWO_COLOURS: &[u8] =
-    include_bytes!("../../../../tests/parity/imex-plate-routing/idex-two-colours.3mf");
-
-pub fn idex_second_below_bed() -> Vec<u8> {
-    rewrite(IDEX_TWO_COLOURS, |name, bytes| {
-        if name == "3D/3dmodel.model" {
-            let text = String::from_utf8(bytes).unwrap();
-            return text
-                .replace(
-                    "transform=\"1 0 0 0 1 0 0 0 1 174 263 0\" printable=\"1\" auto_drop=\"1\"",
-                    "transform=\"1 0 0 0 1 0 0 0 1 174 263 -2.00005\" printable=\"1\" auto_drop=\"0\"",
-                )
-                .into_bytes();
-        }
-        bytes
-    })
-}
