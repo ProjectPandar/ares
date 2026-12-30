@@ -54,6 +54,7 @@
       "import": "./dist/configRulesWasm.js"
     },
     "./ares_wasm_bg.wasm": "./dist/ares_wasm_bg.wasm",
+    "./ares_step_bg.wasm": "./dist/ares_step_bg.wasm",
     "./ares-gcode-js-runner.wasm": "./dist/ares-gcode-js-runner.wasm",
     "./package.json": "./package.json"
   },

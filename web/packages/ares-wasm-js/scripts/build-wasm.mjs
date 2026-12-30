@@ -1,6 +1,7 @@
 // Builds crates/ares-wasm for wasm32 and runs wasm-bindgen into ./src/wasm.
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { buildStepWasm } from "./build-step-wasm.mjs";
 
 const repositoryRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const outDir = fileURLToPath(new URL("../src/wasm/", import.meta.url));
@@ -22,3 +23,4 @@ run("wasm-bindgen", [
   outDir,
   "target/wasm32-unknown-unknown/wasm-release/ares_wasm.wasm",
 ]);
+buildStepWasm();

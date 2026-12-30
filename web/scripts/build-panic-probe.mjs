@@ -28,6 +28,21 @@ run("wasm-bindgen", [
   outDir,
   "target/wasm32-unknown-unknown/wasm-release/ares_wasm.wasm",
 ]);
+run(
+  "cargo",
+  ["build", "-p", "ares-cad", "--features", "wasm-bridge,trap-probe", "--target", "wasm32-unknown-unknown", "--profile", "wasm-release"],
+  wasmEnv,
+);
+run("wasm-bindgen", [
+  "--target",
+  "web",
+  "--omit-default-module-path",
+  "--out-name",
+  "ares_step",
+  "--out-dir",
+  outDir,
+  "target/wasm32-unknown-unknown/wasm-release/ares_cad.wasm",
+]);
 await build({
   configFile: false,
   publicDir: false,
