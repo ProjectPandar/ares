@@ -32,6 +32,13 @@ export interface ModelFileInfo {
   mustNotCenter: boolean;
 }
 
+/** One member of an opened ZIP archive listing (`FileArchiveDialog`). */
+export interface ZipArchiveEntry {
+  index: number;
+  name: string;
+  size: number;
+}
+
 /** Answers to the model-file questions (`Plater.cpp:9908-9964`). */
 export interface ModelFileDecisions {
   unitScale?: ModelUnitScale | null;

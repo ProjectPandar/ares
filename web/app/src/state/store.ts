@@ -40,6 +40,7 @@ import type { ModelFilePrompt } from "./modelPrompt";
 import type { ModelFileQuestion } from "./modelFilePrompt";
 import type { PrimitivePrompt } from "./primitiveSize";
 import type { LayerRangeHint, LayerRangeSelection } from "./layerRanges";
+import type { ArchivePrompt } from "./zipArchive";
 
 export type Theme = "dark" | "light";
 
@@ -205,6 +206,8 @@ export interface AppState {
   stepImport: { id: number; name: string; bytes: Uint8Array; add?: boolean; snapshot?: string } | null;
   /** A model-file question awaiting its answer (`Plater.cpp:9908-9964`). */
   modelFilePrompt?: ModelFilePrompt | null;
+  /** The open `FileArchiveDialog` prompt and its selection callback. */
+  archivePrompt: ArchivePrompt | null;
   /** A single 3MF from File > Import awaiting the project/geometry choice on an occupied plate. */
   pendingImportFile: File | null;
   /** The spiral-vase notice of objects moved onto a spiral plate (`ConfigManipulation.cpp:1449-1467`). */
@@ -364,6 +367,7 @@ export const useApp = create<AppState>(() => ({
   openingStlSession: false,
   stlImport: null,
   stepImport: null,
+  archivePrompt: null,
   pendingImportFile: null,
   spiralVasePrompt: null,
   simplify: null,

@@ -1,4 +1,5 @@
 mod archive;
+pub use archive::{ArchiveBrowseEntry, ZipArchiveReader};
 mod brim_ear_points;
 pub use brim_ear_points::BrimPoint;
 mod cut_information;

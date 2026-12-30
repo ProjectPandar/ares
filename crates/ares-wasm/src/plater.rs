@@ -62,7 +62,8 @@ pub use model_files::{
 };
 pub use step::{create_plater_session_from_step, create_plater_session_from_step_with_profiles};
 pub use stl_files::{
-    create_plater_session_from_stl_files, create_plater_session_from_stl_files_with_profiles,
+    create_plater_session_empty_with_profiles, create_plater_session_from_stl_files,
+    create_plater_session_from_stl_files_with_profiles,
 };
 
 pub use clipboard::PlaterClipboard;

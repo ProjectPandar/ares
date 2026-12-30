@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { exportAllGcode, exportGcode, setTheme, sliceAllPlates, slicePlate } from "../state/actions";
-import { importFiles, openProjectFile } from "../state/loadFiles";
+import { importFiles, importZipFiles, openProjectFile } from "../state/loadFiles";
 import { importPresetFiles, presetSliceBlocker } from "../state/presets";
 import { sliceReadyForPrint } from "../state/sliceCheck";
 import { useApp } from "../state/store";
@@ -17,6 +17,7 @@ import { shortcutDisplay } from "../shortcuts/labels";
 /** BBLTopbar: the File and Cloud menus and the project title. */
 export function TitleBar({
   importInput: input,
+  zipInput,
   projectInput,
   onShortcuts,
   onAbout,
@@ -24,6 +25,7 @@ export function TitleBar({
   onPreferences,
 }: {
   importInput: RefObject<HTMLInputElement | null>;
+  zipInput: RefObject<HTMLInputElement | null>;
   projectInput: RefObject<HTMLInputElement | null>;
   onShortcuts: () => void;
   onAbout: () => void;
@@ -39,7 +41,7 @@ export function TitleBar({
           <span className="brand-mark">A</span>
           Ares
         </span>
-        <FileMenu importInput={input} projectInput={projectInput} presetInput={presetInput} />
+        <FileMenu importInput={input} zipInput={zipInput} projectInput={projectInput} presetInput={presetInput} />
         <EditMenu />
         <MainMenu onPreferences={onPreferences} />
         <CloudMenu onSignIn={onSignIn} />
@@ -52,6 +54,19 @@ export function TitleBar({
           data-testid="import-input"
           onChange={(event) => {
             importFiles([...(event.target.files ?? [])]);
+            event.target.value = "";
+          }}
+        />
+        {/* Plater::import_zip_archive (File > Import > Import ZIP Archive). */}
+        <input
+          ref={zipInput}
+          type="file"
+          accept=".zip"
+          hidden
+          data-testid="zip-import-input"
+          onChange={(event) => {
+            const picked = [...(event.target.files ?? [])];
+            if (picked.length) void importZipFiles(picked, "import");
             event.target.value = "";
           }}
         />

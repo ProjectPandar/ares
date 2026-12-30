@@ -13,6 +13,7 @@ import type {
   ParsedPresetBundle,
   ModelFileDecisions,
   ModelFileInfo,
+  ZipArchiveEntry,
   ProfileSelection,
   ProfileSliceOptions,
   ProjectPresetSelection,
@@ -40,6 +41,7 @@ export class AresSlicer extends ConfigMethods {
   #nextCatalogId = 0;
   #nextSessionId = 0;
   #nextModelFileId = 0;
+  #nextZipArchiveId = 0;
   /** Reads the app's edited global process config for every plater session this slicer creates. */
   readGlobalProcessOverrides?: () => Promise<Record<string, string | string[]>>;
 
@@ -199,6 +201,28 @@ export class AresSlicer extends ConfigMethods {
   /** Releases a read model file whose questions were abandoned. */
   discardModelFile(handleId: number): Promise<void> {
     return this.#client.call({ kind: "modelFileDiscard", handleId });
+  }
+
+  /** Opens a ZIP archive for listing; entries stay compressed until `readZipArchiveEntry`. */
+  async openZipArchive(input: Uint8Array): Promise<{ archiveId: number; entries: ZipArchiveEntry[] }> {
+    await this.#client.ready();
+    const archiveId = this.#nextZipArchiveId++;
+    const entries = await this.#client.send<ZipArchiveEntry[]>({
+      kind: "zipArchiveOpen",
+      archiveId,
+      input: input.slice(),
+    });
+    return { archiveId, entries };
+  }
+
+  /** Reads one chosen archive entry by its listing index. */
+  readZipArchiveEntry(archiveId: number, index: number): Promise<Uint8Array> {
+    return this.#client.send<Uint8Array>({ kind: "zipArchiveRead", archiveId, index });
+  }
+
+  /** Releases an opened archive handle in the worker. */
+  closeZipArchive(archiveId: number): Promise<void> {
+    return this.#client.call({ kind: "zipArchiveClose", archiveId });
   }
 
   /** Loads a named model file with presets and its question answers. */

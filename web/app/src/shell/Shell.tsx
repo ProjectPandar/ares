@@ -43,6 +43,7 @@ import { ModelFileQuestionDialog } from "./ModelFileQuestionDialog";
 import { RenameDialog } from "./RenameDialog";
 import { PlateNameDialog } from "./PlateNameDialog";
 import { CloseProjectDialog, SaveProjectAsDialog } from "./ProjectDialogs";
+import { FileArchiveDialog } from "./FileArchiveDialog";
 import { ProjectDropDialog } from "./ProjectDropDialog";
 import { TabBar, TitleBar } from "./TopBar";
 
@@ -70,6 +71,7 @@ export function Shell() {
   const [preferencesTab, setPreferencesTab] = useState<"general" | "control" | "graphics">("general");
   const [cloudDialog, setCloudDialog] = useState<"sign-in" | "sign-in-to-send" | "send" | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
+  const zipInput = useRef<HTMLInputElement>(null);
   const projectInput = useRef<HTMLInputElement>(null);
   const router = useRouter();
   // One Sidebar and both tab panes, built once; the route shows one (Plater::priv::set_current_panel,
@@ -131,6 +133,7 @@ export function Shell() {
     <div className="shell">
       <TitleBar
         importInput={importInput}
+        zipInput={zipInput}
         projectInput={projectInput}
         onShortcuts={() => {
           setShortcutsPage(undefined);
@@ -247,6 +250,7 @@ export function Shell() {
         message={partMessage}
         onClose={() => useApp.setState({ partMessage: null })}
       />
+      <FileArchiveDialog />
       <ModelFileQuestionDialog />
       <RenameDialog />
       <PlateNameDialog />

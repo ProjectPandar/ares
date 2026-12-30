@@ -74,6 +74,17 @@ export type WorkerRequest =
   | { id: number; kind: "modelFileDiscard"; handleId: number }
   | {
       id: number;
+      kind: "platerCreateEmptyWithProfiles";
+      sessionId: number;
+      catalog: string | number;
+      selection: string;
+      options: string;
+    }
+  | { id: number; kind: "zipArchiveOpen"; archiveId: number; input: Uint8Array }
+  | { id: number; kind: "zipArchiveRead"; archiveId: number; index: number }
+  | { id: number; kind: "zipArchiveClose"; archiveId: number }
+  | {
+      id: number;
       kind: "sliceProject";
       input: Uint8Array;
       plate: number | undefined;

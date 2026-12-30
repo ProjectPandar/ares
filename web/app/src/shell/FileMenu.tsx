@@ -39,10 +39,12 @@ const focusFirst = (menu: HTMLElement) => {
  */
 export function FileMenu({
   importInput,
+  zipInput,
   projectInput,
   presetInput,
 }: {
   importInput: RefObject<HTMLInputElement | null>;
+  zipInput: RefObject<HTMLInputElement | null>;
   projectInput: RefObject<HTMLInputElement | null>;
   presetInput: RefObject<HTMLInputElement | null>;
 }) {
@@ -111,7 +113,10 @@ export function FileMenu({
           shortcut: "ImportModel",
           run: ready && !loadingFile ? () => importInput.current!.click() : undefined,
         },
-        { label: "Import ZIP Archive…", reason: "ZIP archives cannot be imported yet." },
+        {
+          label: "Import ZIP Archive…",
+          run: ready && !loadingFile ? () => zipInput.current!.click() : undefined,
+        },
         { label: "Import Configs…", run: ready ? () => presetInput.current!.click() : undefined },
       ],
     },

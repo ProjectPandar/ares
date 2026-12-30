@@ -6,6 +6,7 @@ import init, {
   type PlaterSession,
   type PresetCatalog,
   type PreparedGeometry,
+  type ZipArchiveHandle,
   allPlatesStats,
   cadTriangleCount,
   decodeConfigValuesJson,
@@ -18,6 +19,7 @@ import init, {
   orcaSlicerVersion,
   parseLayerRangeBound,
   parsePresetBundle,
+  openZipArchive,
   placementScene,
   printConfigDef,
   processExtruderSwitch,
@@ -74,6 +76,7 @@ const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
 const modelFiles = new Map<number, ModelFileHandle>();
 const preparedGeometry = new Map<string, PreparedGeometry>();
+const zipArchives = new Map<number, ZipArchiveHandle>();
 const session = (id: number) => sessionFor(id, sessions);
 
 function takeModelFile(handleId: number): ModelFileHandle {
@@ -196,6 +199,26 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "modelFileDiscard":
       modelFiles.get(request.handleId)?.free();
       modelFiles.delete(request.handleId);
+      return [undefined, []];
+    case "zipArchiveOpen": {
+      const archiveHandle = openZipArchive(request.input);
+      try {
+        const entries = JSON.parse(archiveHandle.entries());
+        zipArchives.set(request.archiveId, archiveHandle);
+        return [entries, []];
+      } catch (error) {
+        archiveHandle.free();
+        throw error;
+      }
+    }
+    case "zipArchiveRead": {
+      const archiveHandle = zipArchives.get(request.archiveId);
+      if (!archiveHandle) throw new Error("ZIP archive handle is closed");
+      return [archiveHandle.read(request.index), []];
+    }
+    case "zipArchiveClose":
+      zipArchives.get(request.archiveId)?.free();
+      zipArchives.delete(request.archiveId);
       return [undefined, []];
     case "placementScene": {
       const { input, filename, catalog, selection, options } = request;
