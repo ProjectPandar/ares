@@ -138,7 +138,7 @@ export function applySelectionMaterials(
 ) {
   models.traverse((node) => {
     if (!(node instanceof THREE.Mesh) || node.name === "paint-overlay") return;
-    const instance = (node.parent?.userData.ref as { instance?: number } | undefined)?.instance ?? 0;
+    const instance = (node.parent?.userData.ref as InstanceRef | undefined)?.instance ?? 0;
     const selected = selection.some(
       (target) =>
         target.object === node.userData.objectId &&
