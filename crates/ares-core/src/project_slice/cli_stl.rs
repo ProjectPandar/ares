@@ -337,17 +337,19 @@ fn precheck(
                     ..Default::default()
                 },
                 Some((&preparation, source.overrides)),
-                context.saved_project_diagnostic_callback(),
-                |project| {
-                    // OrcaSlicer.cpp:6925–6932 updates shared result fields after the
-                    // volume and triangle checks, before applying the per-plate config.
-                    let (layer_height, wall_loops, sparse_infill_density) =
-                        project.report_settings();
-                    *print_settings = Some((
-                        f64::from(layer_height),
-                        wall_loops,
-                        f64::from(sparse_infill_density),
-                    ));
+                state::ApplyCallbacks {
+                    saved_diagnostic: context.saved_project_diagnostic_callback(),
+                    after_volume_checks: |project| {
+                        // OrcaSlicer.cpp:6925–6932 updates shared result fields after the
+                        // volume and triangle checks, before applying the per-plate config.
+                        let (layer_height, wall_loops, sparse_infill_density) =
+                            project.report_settings();
+                        *print_settings = Some((
+                            f64::from(layer_height),
+                            wall_loops,
+                            f64::from(sparse_infill_density),
+                        ));
+                    },
                 },
             )?;
             Ok((id, state))

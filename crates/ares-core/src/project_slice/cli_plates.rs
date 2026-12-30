@@ -365,14 +365,16 @@ fn prepare_plates(
                 (selected_printer, access, None),
                 validation,
                 Some((&loaded.preparation, overrides)),
-                context.saved_project_diagnostic_callback(),
-                |project| {
-                    let (layer_height, wall_loops, sparse_infill_density) =
-                        project.report_settings();
-                    metadata_report.layer_height = f64::from(layer_height);
-                    metadata_report.wall_loops = wall_loops;
-                    metadata_report.sparse_infill_density = f64::from(sparse_infill_density);
-                    progress(plate, Some(&metadata_report));
+                state::ApplyCallbacks {
+                    saved_diagnostic: context.saved_project_diagnostic_callback(),
+                    after_volume_checks: |project| {
+                        let (layer_height, wall_loops, sparse_infill_density) =
+                            project.report_settings();
+                        metadata_report.layer_height = f64::from(layer_height);
+                        metadata_report.wall_loops = wall_loops;
+                        metadata_report.sparse_infill_density = f64::from(sparse_infill_density);
+                        progress(plate, Some(&metadata_report));
+                    },
                 },
             )?;
             super::saved_diagnostics::flush_pending(

@@ -2,6 +2,12 @@ use super::{AppliedPlate, PlateValidation, Preparation, ReportConfig, print_volu
 use crate::project::effective_config::{phases, resolve_bounded_project_config};
 use crate::{Project, SliceError};
 
+pub(in crate::project_slice) struct ApplyCallbacks<'a, F> {
+    pub(in crate::project_slice) saved_diagnostic:
+        Option<&'a dyn Fn(crate::SavedProjectDiagnostic)>,
+    pub(in crate::project_slice) after_volume_checks: F,
+}
+
 pub(in crate::project_slice) fn apply_plate(
     mut project: Project,
     (selected_printer, slicedata_load, scene): (
@@ -11,9 +17,12 @@ pub(in crate::project_slice) fn apply_plate(
     ),
     validation: PlateValidation,
     preparation: Option<(&Preparation, &crate::ConfigOverrides)>,
-    saved_diagnostic: Option<&dyn Fn(crate::SavedProjectDiagnostic)>,
-    after_volume_checks: impl FnOnce(&Project),
+    callbacks: ApplyCallbacks<'_, impl FnOnce(&Project)>,
 ) -> Result<AppliedPlate, SliceError> {
+    let ApplyCallbacks {
+        saved_diagnostic,
+        after_volume_checks,
+    } = callbacks;
     let plate_id = project.first_plate_id();
     let placement_checks = validation.placement_checks;
     let mut early_triangle_count = None;
