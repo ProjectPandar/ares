@@ -1,11 +1,13 @@
 mod archive;
 mod brim_ear_points;
+pub use brim_ear_points::BrimPoint;
 mod cut_information;
 
 mod domain;
 pub(crate) use domain::assembly;
+pub(crate) use domain::placement::instance_convex_hull_bbox;
 pub(crate) use domain::split::SplitPreview;
-pub(crate) use domain::{ConfigComposer, ProjectPreset, ProjectPresetKind};
+pub(crate) use domain::{ConfigComposer, MappingOutcome, ProjectPreset, ProjectPresetKind};
 pub(crate) mod amf;
 pub(crate) mod drc;
 pub(crate) mod effective_config;
@@ -20,6 +22,7 @@ pub use json_float::pretty_json_with_nlohmann_floats;
 mod layer_config_ranges;
 mod layer_height_profiles;
 mod load;
+pub(crate) mod model_file;
 mod model_identity;
 mod model_settings;
 pub(crate) mod obj;
@@ -38,12 +41,19 @@ mod paint_summary;
 pub(crate) mod plate_bounds;
 pub(crate) mod plate_config;
 mod plate_custom_gcodes;
+mod plate_pictures;
 pub(crate) mod preset_version;
 mod property_tree;
 pub(crate) mod raw_settings;
 pub(crate) mod region_graph;
 mod relationships;
 mod settings_export;
+pub use model_file::{
+    LoadedModelFile, ModelFileDecisions, ModelFileFormat, ModelFileInfo, ModelUnitHint,
+    ModelUnitScale, finish_model_file, leaf_name, read_model_file, uses_model_file,
+};
+mod geometry_file;
+pub use geometry_file::{read_model_file_geometry, read_step_geometry, read_three_mf_geometry};
 pub use settings_export::{
     SettingsArrange, export_project_settings, export_project_settings_with_catalog,
 };
@@ -63,22 +73,27 @@ pub(crate) use domain::mixed_filament::{
 pub(crate) use domain::stl_units::PlainInstance;
 pub(crate) use domain::text::TextVolumeData;
 pub use domain::{
-    CliModel, CliModelLoad, CliTransformTarget, ImportedStl, PlateMetadata, Point3d,
-    PreciseSeamType, Project, ProjectInstance, ProjectMesh, ProjectModel, ProjectObject,
-    ProjectVolume, ProjectVolumeType, StlUnit, apply_cli_transforms, pad_wipe_tower_positions,
+    CliModel, CliModelLoad, CliTransformTarget, ImportedStl, MeshHealth, PaintChannel,
+    PlateMetadata, Point3d, PreciseSeamType, Project, ProjectInstance, ProjectMesh, ProjectModel,
+    ProjectObject, ProjectVolume, ProjectVolumeType, StlUnit, apply_cli_transforms,
+    pad_wipe_tower_positions,
 };
-pub(crate) use domain::{CliPlatePlacement, InstancePvs, ModelSnapshot, SelectedProfile};
+pub(crate) use domain::{
+    CliPlatePlacement, FixSelection, InstancePvs, ModelSnapshot, ProjectFix, SelectedProfile,
+    uses_plate_name,
+};
 pub(crate) use domain::{compute_colum_count, plate_dimensions, plate_origin_at};
 pub use export::{
-    AssembleExportRequest, CliAssembleExportRequest, CliSavedSlicedProject, CliUnsliced3mf,
-    SavedSlicedReplacement, export_3mf, export_arranged_sliced_3mf, export_assembled_project_3mf,
-    export_cli_assemble_3mf, export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
+    AssembleArchiveAssets, AssembleExportRequest, CliAssembleExportRequest, CliSavedSlicedProject,
+    CliUnsliced3mf, SavedSlicedReplacement, WindowStlExport, WindowStlFile, WindowStlTarget,
+    export_3mf, export_arranged_sliced_3mf, export_assembled_project_3mf, export_cli_assemble_3mf,
+    export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
     export_imported_stl_3mf_with_orientation, export_imported_stl_3mf_with_overrides,
     export_imported_stl_3mf_with_refresh, export_imported_stl_models_3mf,
     export_imported_stl_models_3mf_with_arrange_options,
     export_imported_stl_models_3mf_with_custom_gcodes, export_project_3mf, export_saved_sliced_3mf,
     export_saved_sliced_3mf_with_gcode, export_sliced_3mf, print_object_id,
-    validate_stl_preset_stages,
+    print_object_id_for_project, validate_stl_preset_stages,
 };
 pub use export_stl::{
     SavedStlExportOptions, StlArrangeOptions, StlExport, export_project_stls,
@@ -91,7 +106,10 @@ pub use import::{
     LoadStrategy, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin,
     import_three_mf,
 };
-pub use layer_config_ranges::LayerConfigRange;
+pub use layer_config_ranges::{
+    LayerConfigRange,
+    edit::{LayerRangeBoundSide, edit_layer_range_bound, parse_layer_range_bound},
+};
 pub fn is_bbl_family_3mf_input(input: &[u8]) -> bool {
     load::is_bbl_family_archive(input).unwrap_or(false)
 }
@@ -104,5 +122,6 @@ pub(crate) use load::{
 };
 pub use paint_summary::{paint_summary, paint_summary_json, replace_invalid_utf8};
 pub use plate_custom_gcodes::{CustomGCodeInfo, CustomGCodeMode};
+pub use plate_pictures::{PlatePictureSet, PlatePictures};
 pub use preset_version::validate_project_version;
 pub use transform::Transform3d;

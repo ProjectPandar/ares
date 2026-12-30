@@ -1,9 +1,10 @@
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
+use std::process::Output;
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::{Command, Output},
 };
 
 use super::cli_no_check::inventory;
@@ -37,12 +38,9 @@ fn case_root(name: &str) -> PathBuf {
     .keep()
 }
 
-fn execute(bin: &Path, cwd: &Path, tmp: &Path, args: &[&str]) -> Output {
+fn execute(bin: &Path, cwd: &Path, args: &[&str]) -> Output {
     Command::new(bin)
         .current_dir(cwd)
-        .env("TMPDIR", tmp)
-        .env("TMP", tmp)
-        .env("TEMP", tmp)
         .args(args)
         .output()
         .unwrap()
@@ -56,8 +54,6 @@ fn run_pair(
     (native_args, ares_args): (&[&str], &[&str]),
 ) -> Outcome {
     let root = case_root(name);
-    let tmp = root.join("tmp");
-    fs::create_dir(&tmp).unwrap();
     let native_dir = root.join("native");
     let ares_dir = root.join("ares");
     fs::create_dir(&native_dir).unwrap();
@@ -73,13 +69,8 @@ fn run_pair(
         fs::create_dir(native_dir.join("out")).unwrap();
         fs::create_dir(ares_dir.join("out")).unwrap();
     }
-    let native = execute(runner.bin(), &native_dir, &tmp, native_args);
-    let ares = execute(
-        Path::new(env!("CARGO_BIN_EXE_ares")),
-        &ares_dir,
-        &tmp,
-        ares_args,
-    );
+    let native = execute(runner.bin(), &native_dir, native_args);
+    let ares = execute(Path::new(env!("CARGO_BIN_EXE_ares")), &ares_dir, ares_args);
     Outcome {
         root,
         native_dir,

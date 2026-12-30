@@ -6,7 +6,8 @@ mod belt;
 mod layers;
 
 use crate::{
-    ExtrusionRole, Project, ProjectBedType, ProjectSettings, SliceError, gcode_processor::EMoveType,
+    ExtrusionRole, Project, ProjectBedType, ProjectSettings, SliceError,
+    gcode_processor::EMoveType, options::vector_at::int_def,
 };
 
 use super::{GCodeCheckResult, GCodeProcessorResult};
@@ -19,7 +20,7 @@ pub(crate) struct Inputs<'a> {
 }
 
 pub(crate) fn finalize(
-    result: &GCodeProcessorResult,
+    result: &mut GCodeProcessorResult,
     inputs: Inputs<'_>,
     check: &mut GCodeCheckResult,
 ) -> Result<(), SliceError> {
@@ -37,15 +38,17 @@ pub(crate) fn finalize(
         .any(|m| m.move_type == EMoveType::Extrude && m.extrusion_role != ExtrusionRole::Custom);
     let machine_frame_active =
         crate::project_slice::MachineFrameTransform::from_printer(printer).is_active();
-    let (last_layer_z, contained) = match belt::analyze(result, project, settings, model_bbox) {
-        Some(belt) => (belt.last_layer_z, belt.contained),
-        None => {
-            let (_, z) = layers::viewer_layers(&result.moves, None);
-            let contained =
-                crate::project_slice::PrintVolume::new(project)?.all_paths_inside(&result.moves);
-            (z, contained)
-        }
-    };
+    let (last_layer_z, contained, belt_view_transform) =
+        match belt::analyze(result, project, settings, model_bbox) {
+            Some(belt) => (belt.last_layer_z, belt.contained, belt.transform),
+            None => {
+                let (_, z) = layers::viewer_layers(&result.moves, None);
+                let contained = crate::project_slice::PrintVolume::new(project)?
+                    .all_paths_inside(&result.moves);
+                (z, contained, None)
+            }
+        };
+    result.belt_view_transform = belt_view_transform;
     let z = last_layer_z.unwrap_or(0.0);
     check.tool_height_outside = has_data && !machine_frame_active && (z - max_print_height) >= 1e-6;
     check.toolpath_outside = has_data && !contained && (max_print_height - z) >= 1e-6;
@@ -69,28 +72,37 @@ pub(crate) fn check_result(
 }
 
 fn filament_conflicts(settings: &ProjectSettings, first_layer_filaments: &[usize]) -> Vec<i32> {
-    let temperatures = match settings.project.print.curr_bed_type {
-        ProjectBedType::SupertackPlate => {
-            &settings.filament.print.supertack_plate_temp_initial_layer.0
-        }
-        ProjectBedType::CoolPlate => &settings.filament.print.cool_plate_temp_initial_layer.0,
-        ProjectBedType::TexturedCoolPlate => {
-            &settings
-                .filament
-                .print
-                .textured_cool_plate_temp_initial_layer
-                .0
-        }
-        ProjectBedType::EngineeringPlate => &settings.filament.print.eng_plate_temp_initial_layer.0,
-        ProjectBedType::HighTempPlate => &settings.filament.print.hot_plate_temp_initial_layer.0,
-        ProjectBedType::TexturedPeiPlate => {
-            &settings.filament.print.textured_plate_temp_initial_layer.0
-        }
+    let print = &settings.filament.print;
+    let (temperatures, key) = match settings.project.print.curr_bed_type {
+        ProjectBedType::SupertackPlate => (
+            &print.supertack_plate_temp_initial_layer.0,
+            "supertack_plate_temp_initial_layer",
+        ),
+        ProjectBedType::CoolPlate => (
+            &print.cool_plate_temp_initial_layer.0,
+            "cool_plate_temp_initial_layer",
+        ),
+        ProjectBedType::TexturedCoolPlate => (
+            &print.textured_cool_plate_temp_initial_layer.0,
+            "textured_cool_plate_temp_initial_layer",
+        ),
+        ProjectBedType::EngineeringPlate => (
+            &print.eng_plate_temp_initial_layer.0,
+            "eng_plate_temp_initial_layer",
+        ),
+        ProjectBedType::HighTempPlate => (
+            &print.hot_plate_temp_initial_layer.0,
+            "hot_plate_temp_initial_layer",
+        ),
+        ProjectBedType::TexturedPeiPlate => (
+            &print.textured_plate_temp_initial_layer.0,
+            "textured_plate_temp_initial_layer",
+        ),
         ProjectBedType::DefaultPlate => return Vec::new(),
     };
     first_layer_filaments
         .iter()
-        .filter(|id| temperatures.get(**id).unwrap_or(&temperatures[0]).0 == 0)
+        .filter(|id| int_def(temperatures, **id, key) == 0)
         .map(|id| *id as i32)
         .collect()
 }

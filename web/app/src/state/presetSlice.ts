@@ -8,6 +8,7 @@ import type {
   SliceResult,
   SlicingStatus,
 } from "@ares-slicer/wasm";
+import { currentPreferences } from "./preferenceActions";
 import { extruderOverrides } from "./extruders";
 import { presetCatalog } from "./presetCatalog";
 import { slicer } from "./slicer";
@@ -24,13 +25,49 @@ export async function profileRequest(
   plate = scene.plates[0]?.id,
   includeOverrides = true,
 ) {
+  const { filamentDrafts, printerDraft, processDraft } = useApp.getState();
+  const preset_edits = await presetEdits(filamentDrafts, printerDraft, printer);
   const options: ProfileSliceOptions = {
     plate,
     seed: 0,
     placement: scene.format === "3mf" ? "none" : "center",
-    overrides: includeOverrides && filamentProject ? await overrideTokens(filamentProject) : undefined,
+    allow_mix_temp: currentPreferences().enableHighLowTempMixedPrinting,
+    ...(preset_edits.length ? { preset_edits } : {}),
+    overrides: includeOverrides ? await overrideTokens({ ...filamentProject, ...processDraft }) : undefined,
   };
   return { selection: { machine: printer, process: process!, filaments }, options };
+}
+
+export type PresetEdit = {
+  kind: "machine" | "filament";
+  name: string;
+  overrides: Record<string, string | string[]>;
+};
+
+/** Edited preset drafts sent with every slice, settings and project request. */
+export async function presetEdits(
+  filamentDrafts: Readonly<Record<string, ConfigOverrides>> = useApp.getState().filamentDrafts,
+  printerDraft: ConfigOverrides = useApp.getState().printerDraft,
+  printer?: string | null,
+): Promise<PresetEdit[]> {
+  const state = useApp.getState();
+  const settings = state.scene?.settings;
+  const projectPrinter = settings?.printer?.printer_settings_id ?? settings?.project?.printer_settings_id;
+  const selectedPrinter =
+    printer ?? state.presetSelection?.printer ?? (typeof projectPrinter === "string" ? projectPrinter : undefined);
+  const edits: PresetEdit[] = await Promise.all(
+    Object.entries(filamentDrafts)
+      .filter(([, draft]) => Object.keys(draft).length > 0)
+      .map(async ([name, draft]) => ({
+        kind: "filament" as const,
+        name,
+        overrides: await overrideTokens(draft),
+      })),
+  );
+  if (selectedPrinter && Object.keys(printerDraft).length > 0) {
+    edits.push({ kind: "machine", name: selectedPrinter, overrides: await overrideTokens(printerDraft) });
+  }
+  return edits;
 }
 
 /**
@@ -86,7 +123,7 @@ export async function sliceWithPresets(
   const request = { ...options, render_thumbnails: true };
   const catalog = await presetCatalog();
   const { plater } = useApp.getState();
-  if (file.kind === "stl-batch" || file.kind === "step")
+  if (file.kind === "stl-batch" || file.kind === "step" || file.kind === "model")
     return plater!.sliceWithProfiles(catalog, profiles, request, onStatus);
   return plater
     ? plater.sliceWithProfiles(catalog, profiles, request, onStatus)
@@ -102,7 +139,7 @@ export async function presetValues(file: ModelFile, scene: Scene, selection: Pre
   const catalog = await presetCatalog();
   const { plater } = useApp.getState();
   const settings =
-    file.kind === "stl-batch" || (plater && scene.format === "3mf")
+    file.kind === "stl-batch" || file.kind === "step" || file.kind === "model" || (plater && scene.format === "3mf")
       ? await plater!.profileSettings(catalog, profiles, options)
       : await catalog.profileSettings(file.bytes, file.name, profiles, options);
   return { ...settings, ...(await decodeOptions(useApp.getState().configDefs!, settings)) };
@@ -114,7 +151,8 @@ export async function presetValues(file: ModelFile, scene: Scene, selection: Pre
  */
 export async function placedScene(file: ModelFile, scene: Scene, selection: PresetSelection): Promise<Scene> {
   const { selection: profiles, options } = await profileRequest(scene, selection);
-  if (file.kind === "stl-batch" || file.kind === "step") return useApp.getState().plater!.scene();
+  if (file.kind === "stl-batch" || file.kind === "step" || file.kind === "model")
+    return useApp.getState().plater!.scene();
   const catalog = await presetCatalog();
   return catalog.placementScene(file.bytes, file.name, profiles, options);
 }

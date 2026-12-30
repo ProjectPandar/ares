@@ -1,4 +1,4 @@
-import type { PlaterEdit, WorkerRequest } from "./protocol.js";
+import type { PlaterEdit, RequestBody, WorkerRequest } from "./protocol.js";
 import type { PlaterClipboard, PlaterSession, PlaterSnapshot } from "./wasm/ares_wasm.js";
 import { dropPlateViewer, dropPlateViewers } from "./workerViewer.js";
 
@@ -34,6 +34,12 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.setSize(edit.object, edit.instance, JSON.stringify(edit.edit), edit.coordinates);
     case "scale":
       return session.scale(edit.object, edit.instance, new Float64Array(edit.factor), edit.coordinates);
+    case "measureScale":
+      return session.measureScale(edit.ratio);
+    case "assembleAction":
+      return session.assembleAction(edit.action, edit.value);
+    case "assembleSetXyz":
+      return session.assembleSetXyz(edit.axis, edit.value);
     case "mirror":
       return session.mirror(edit.object, edit.instance, edit.axis);
     case "scaleToFit":
@@ -46,18 +52,62 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.setObjectOption(edit.object, edit.key, edit.value);
     case "resetObjectOptions":
       return session.resetObjectOptions(edit.object);
+    case "setVolumeOption":
+      return session.setVolumeOption(edit.object, edit.volume, edit.key, edit.value);
+    case "resetVolumeOptions":
+      return session.resetVolumeOptions(edit.object, edit.volume);
+    case "layersEditing":
+      return session.layersEditing(edit.object);
+    case "editLayerRangeBounds":
+      return session.editLayerRangeBounds(
+        edit.object,
+        JSON.stringify([edit.oldMin, edit.oldMax]),
+        JSON.stringify([edit.newMin, edit.newMax]),
+      );
+    case "addLayerRangeAfterCurrent":
+      return session.addLayerRangeAfterCurrent(edit.object, edit.minZ, edit.maxZ);
+    case "deleteLayerRange":
+      return session.deleteLayerRange(edit.object, edit.minZ, edit.maxZ);
+    case "deleteAllLayerRanges":
+      return session.deleteAllLayerRanges(edit.object);
+    case "setLayerRangeOption":
+      return session.setLayerRangeOption(edit.object, JSON.stringify([edit.minZ, edit.maxZ]), edit.key, edit.value);
+    case "resetLayerRangeOptions":
+      return session.resetLayerRangeOptions(edit.object, edit.minZ, edit.maxZ);
+    case "copyLayerRanges":
+      return session.copyLayerRanges(edit.object, edit.ranges === undefined ? undefined : JSON.stringify(edit.ranges));
+    case "pasteLayerRanges":
+      return session.pasteLayerRanges(edit.object);
     case "setFilamentCell":
       return session.setFilamentCell(JSON.stringify(edit.target), edit.slot, edit.count);
     case "remapFilaments":
       return session.remapFilaments(edit.object, new Int32Array(edit.targets));
-    case "paintFacets":
-      return session.paintFacets(edit.object, edit.volume, JSON.stringify(edit.press));
+    case "beginPaintTool":
+      return session.beginPaintTool(edit.object, edit.channel);
+    case "releasePaint":
+      return session.releasePaint(edit.object, edit.channel);
+    case "closePaintTool":
+      return session.closePaintTool(edit.object, edit.channel);
+    case "gapFill":
+      return session.gapFill(edit.object, edit.channel, edit.gapArea);
     case "erasePaint":
-      return session.erasePaint(edit.object);
+      return session.erasePaint(edit.object, edit.channel);
     case "editFilamentSlots":
       return session.editFilamentSlots(JSON.stringify(edit.edit));
     case "addPlate":
       return session.addPlate();
+    case "duplicatePlate":
+      return session.duplicatePlate();
+    case "renameObject":
+      return session.renameObject(edit.object, edit.name);
+    case "renamePart":
+      return session.renamePart(edit.object, edit.volume, edit.name);
+    case "renamePlate":
+      return session.renamePlate(edit.plate, edit.name);
+    case "orderObjects":
+      return session.orderObjects(edit.order, edit.allPlates);
+    case "invalidateCut":
+      return session.invalidateCut(edit.object);
     case "deletePlate":
       return session.deletePlate(edit.index);
     case "lockPlate":
@@ -73,9 +123,20 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
     case "deleteObject":
       return session.deleteObject(edit.object);
     case "splitToObjects":
-      return session.splitToObjects(edit.object, edit.keepZ);
+      return session.splitToObjects(edit.object, edit.keepZ, edit.keepPainting ?? false);
     case "splitToParts":
-      return session.splitToParts(edit.object, edit.volume);
+      return session.splitToParts(edit.object, edit.volume, edit.keepPainting ?? false);
+    case "addPrimitive":
+      return session.addPrimitive(edit.shape, JSON.stringify(edit.size), edit.selectionActive);
+    case "checkPrimitiveSize":
+      return session.checkPrimitiveSize(edit.shape, JSON.stringify(edit.size));
+    case "addPart":
+      return session.addPart(
+        edit.object,
+        edit.instance,
+        edit.shape,
+        JSON.stringify({ size: edit.size, volumeType: edit.volumeType }),
+      );
     case "centerObject":
       return session.centerObject(edit.object);
     case "centerObjects":
@@ -291,13 +352,81 @@ export function handlePlaterEdit(
   const session = sessionFor(request.sessionId, sessions);
   if (request.globalOverrides) session.setGlobalProcessOverrides(JSON.stringify(request.globalOverrides));
   applyEdit(session, request.edit, clipboard());
-  // A tick change invalidates its own plate's slice alone (Plater.cpp:8205-8210).
-  // Switching the active plate or copying the selection never invalidates cached slices
+  // A tick change invalidates its own plate's slice alone for ToolChange/Custom/Template/Pause
+  // (Plater.cpp:8205-8210). ColorChange/Unknown, plate switches and selection copies keep slices
   // (PartPlate.cpp:4761, Plater.cpp:18185-18189).
-  if (request.edit.op === "setPlateTicks") dropPlateViewer(request.sessionId, request.edit.plate + 1, true);
-  else if (request.edit.op !== "copySelection" && request.edit.op !== "selectPlate")
+  if (request.edit.op === "setPlateTicks") {
+    const kind = request.edit.eventType;
+    if (
+      kind === undefined ||
+      kind === "ToolChange" ||
+      kind === "Custom" ||
+      kind === "Template" ||
+      kind === "PausePrint"
+    )
+      dropPlateViewer(request.sessionId, request.edit.plate + 1, true);
+  } else if (
+    request.edit.op !== "copySelection" &&
+    request.edit.op !== "copyLayerRanges" &&
+    request.edit.op !== "selectPlate"
+  )
     dropPlateViewers(request.sessionId);
   return [JSON.parse(session.layout()), []];
+}
+
+function handlePlaterPrimitive(
+  request: Extract<RequestBody, { kind: "platerPrimitiveSizeFields" | "platerSetPartType" }>,
+  sessions: Map<number, PlaterSession>,
+): [unknown, Transferable[]] {
+  const active = sessionFor(request.sessionId, sessions);
+  if (request.kind === "platerPrimitiveSizeFields") return [JSON.parse(active.primitiveSizeFields(request.shape)), []];
+  if (request.check) return [active.checkPartType(JSON.stringify(request.selection), request.target), []];
+  const changed = active.setPartType(JSON.stringify(request.selection), request.target);
+  if (changed) dropPlateViewers(request.sessionId);
+  return [{ changed, layout: JSON.parse(active.layout()) }, []];
+}
+
+function handlePlaterArrangeSettings(
+  request: Extract<RequestBody, { kind: "platerArrangeSettings" | "platerShownArrangeSettings" }>,
+  sessions: Map<number, PlaterSession>,
+): [unknown, Transferable[]] {
+  const active = sessionFor(request.sessionId, sessions);
+  if (request.kind === "platerShownArrangeSettings")
+    return [JSON.parse(active.shownArrangeSettings(JSON.stringify(request.settings))), []];
+  return [
+    {
+      defaults: JSON.parse(active.defaultArrangeSettings()),
+      key: active.arrangeSettingsKey(),
+      showsCalibrationRegion: active.showsCalibrationRegion(),
+    },
+    [],
+  ];
+}
+
+type MiscRequest = Extract<
+  WorkerRequest,
+  {
+    kind:
+      | "platerPrimitiveSizeFields"
+      | "platerSetPartType"
+      | "platerArrangeSettings"
+      | "platerShownArrangeSettings"
+      | "platerTakeSnapshot"
+      | "platerLoadSnapshot"
+      | "platerDropSnapshots";
+  }
+>;
+
+/** Primitive add/change-type, arrange settings and undo snapshot requests. */
+export function handlePlaterMisc(
+  request: MiscRequest,
+  sessions: Map<number, PlaterSession>,
+): [unknown, Transferable[]] {
+  if (request.kind === "platerPrimitiveSizeFields" || request.kind === "platerSetPartType")
+    return handlePlaterPrimitive(request, sessions);
+  if (request.kind === "platerArrangeSettings" || request.kind === "platerShownArrangeSettings")
+    return handlePlaterArrangeSettings(request, sessions);
+  return handlePlaterSnapshots(request, sessions);
 }
 
 /** Reads a text volume's stored settings; null for a non-text volume. */

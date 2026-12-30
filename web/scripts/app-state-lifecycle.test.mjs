@@ -89,6 +89,9 @@ describe("app state undo/redo, session import, catalog, and split lifecycle", ()
       async printConfigDef() {
         return { options: [] };
       },
+      async optionScopes() {
+        return { object: [], part: [], heightRange: [] };
+      },
       async createPlaterSessionFromStlFiles(files) {
         return makePlater(files[0].name, stlGates);
       },
@@ -123,7 +126,7 @@ describe("app state undo/redo, session import, catalog, and split lifecycle", ()
       loadImports: async () => [],
       loadSavedProcesses: () => [],
       saveConfig: () => undefined,
-      saveImports: async () => undefined,
+      saveImports: async () => [],
       deleteImport: async () => undefined,
       saveProcessDocuments: () => undefined,
     }));
@@ -150,7 +153,6 @@ describe("app state undo/redo, session import, catalog, and split lifecycle", ()
       presetSliceBlocker: () => undefined,
     }));
     mock.module("../app/src/state/processDraft.ts", () => ({
-      mayReplaceProcess: async () => true,
       setProcessOverride: () => undefined,
     }));
     mock.module("../app/src/state/engineRecovery.ts", () => ({ recoverSession: async () => undefined }));
@@ -294,7 +296,13 @@ describe("app state undo/redo, session import, catalog, and split lifecycle", ()
     expect(cancelledPlater.freed).toBe(1);
 
     // 2c. keepNozzleCount throwing during import handoff still frees previous PlaterSession.
-    const prevPlater = { tag: "prev", freed: 0, free() { this.freed++; } };
+    const prevPlater = {
+      tag: "prev",
+      freed: 0,
+      free() {
+        this.freed++;
+      },
+    };
     store.setState({ plater: prevPlater });
     failKeepNozzle = true;
     await importStepFile({ name: "handoff.step", bytes: new Uint8Array([9]) }, {});

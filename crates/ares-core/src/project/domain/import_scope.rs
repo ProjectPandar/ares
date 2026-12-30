@@ -62,7 +62,12 @@ impl Project {
     pub fn prepare_cli_plate_scope(&mut self, selection: i32) -> Result<(), crate::SliceError> {
         let bbl_family = self.documents.bbl_family_3mf;
         let plate = self.validate_plate_selection(selection, bbl_family)?;
-        if plate > 0 && bbl_family {
+        let populated = self
+            .plates
+            .iter()
+            .find(|saved| saved.id() == plate)
+            .is_none_or(|saved| !saved.instances().is_empty());
+        if plate > 0 && bbl_family && populated {
             self.prepare_import_scope(Some(plate));
         }
         Ok(())

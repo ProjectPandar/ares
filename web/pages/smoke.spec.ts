@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
+import { PAGES_FILE_LIMIT_BYTES } from "./pagesLimit";
 
 test("Pages serves the production app, isolated WASM and module worker", async ({ page, request }, testInfo) => {
   const errors: string[] = [];
@@ -29,7 +30,7 @@ test("Pages serves the production app, isolated WASM and module worker", async (
   await importMenuItem.click();
   await expect(importItem).toBeEnabled();
   for (const asset of readdirSync("app/dist/assets")) {
-    expect(statSync(`app/dist/assets/${asset}`).size).toBeLessThanOrEqual(25 * 1024 * 1024);
+    expect(statSync(`app/dist/assets/${asset}`).size).toBeLessThanOrEqual(PAGES_FILE_LIMIT_BYTES);
     const result = await request.get(`/assets/${asset}`);
     expect(result.ok(), asset).toBe(true);
   }

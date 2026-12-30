@@ -1,13 +1,17 @@
 mod actual_speed_profile;
-mod color_print;
+mod all_plates_stats;
+mod center_of_mass;
 mod colors;
+mod config_rules;
 mod custom_gcode_overview;
 mod direct_project;
 mod estimation;
 mod filament_legend;
 mod heights_widths;
 mod layer_colors;
+mod model_file;
 mod moves;
+mod option_scopes;
 mod panic_hook;
 #[cfg(feature = "panic-probe")]
 mod panic_probe;
@@ -18,23 +22,31 @@ mod raw_moves;
 mod resident_project;
 mod role_times;
 mod scene;
+mod search;
+mod simplify;
 mod status;
+mod toolpaths_obj;
 mod warnings;
 
+pub use all_plates_stats::all_plates_stats;
+pub use center_of_mass::CenterOfMassBuffers;
 pub use colors::{option_colors, role_colors, view_types};
+pub use config_rules::config_rules_text;
 pub use direct_project::{
     slice_project_plate_processed_with_catalog, slice_project_plate_processed_with_catalog_bytes,
     slice_project_plate_processed_with_catalog_failure_bytes,
     slice_project_plate_processed_with_catalog_handle, slice_project_plate_with_catalog,
 };
 pub use moves::{SliceOutput, VertexBuffers, option_types};
+pub use option_scopes::option_scopes;
 pub use plater::{
-    PlaterClipboard, PlaterSession, PlaterSnapshot, choose_nozzle_count,
-    create_plater_session_from_step, create_plater_session_from_step_with_profiles,
-    create_plater_session_from_stl_files, create_plater_session_from_stl_files_with_profiles,
-    create_plater_session_with_profiles, import_three_mf, import_three_mf_with_catalog,
-    printer_nozzle_count, printer_purge_mode, process_extruder_switch,
-    recalculate_flushing_volumes,
+    CenterOfMassPrepareData, PlaterClipboard, PlaterSession, PlaterSnapshot, choose_nozzle_count,
+    create_plater_session_from_model_file_with_profiles, create_plater_session_from_model_files,
+    create_plater_session_from_model_files_with_profiles, create_plater_session_from_step,
+    create_plater_session_from_step_with_profiles, create_plater_session_from_stl_files,
+    create_plater_session_from_stl_files_with_profiles, create_plater_session_with_profiles,
+    import_three_mf, import_three_mf_with_catalog, printer_nozzle_count, printer_purge_mode,
+    process_extruder_switch, recalculate_flushing_volumes,
 };
 pub use raw_moves::MoveBuffers;
 pub use warnings::SliceFailure;
@@ -42,12 +54,19 @@ pub use warnings::SliceFailure;
 use ares_core::{SliceError, SliceOptions};
 use wasm_bindgen::prelude::*;
 
+pub use model_file::{
+    GeometryFileBatch, ModelFileBatch, ModelFileHandle, PreparedGeometry,
+    read_model_file_geometry_wasm, read_model_file_wasm, read_step_geometry_wasm,
+    read_three_mf_geometry_wasm,
+};
 pub use profiles::{
     PresetCatalog, filter_compatible_presets_json, guide_models, guide_models_json,
     parse_preset_bundle, parse_preset_bundle_json, placement_scene, profile_settings,
     resolve_default_bed_type, slice_with_profiles_bytes, slice_with_profiles_processed,
 };
-pub use scene::{SceneData, load_scene, scene_from_bytes};
+pub use scene::{SceneData, load_scene, scene_from_bytes, scene_from_bytes_named};
+pub use search::{search_settings, search_settings_text};
+pub use simplify::{SimplifiedMeshData, simplify_mesh};
 
 /// Preview facet count for a STEP CAD file (`Step::get_triangle_num`).
 #[wasm_bindgen(js_name = cadTriangleCount)]

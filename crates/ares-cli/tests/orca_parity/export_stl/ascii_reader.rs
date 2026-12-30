@@ -1,7 +1,7 @@
+use crate::runner::native_command::Command;
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use super::write_native_presets;

@@ -55,7 +55,7 @@ pub(super) fn export_saved(
     // object adds 3, Model.hpp:582–588; the first instance allocates 8).
     // Only the first entry per object per plate carries a loaded label
     // upstream (`obj_inst_map.emplace`, bbs_3mf.cpp:5002, applied at
-    // :2498; the loader mirrors this), so later instances of one object
+    // :2499; the loader mirrors this), so later instances of one object
     // emit their allocated label here too, not the saved identify ID.
     let saved_plates = match saved_plates {
         Some(saved_plates) => saved_plates,
@@ -80,7 +80,7 @@ pub(super) fn export_saved(
             &project.documents().model_metadata,
             saved_plates,
             Some(previews),
-            auxiliary,
+            &auxiliary,
             stored_members,
             MeshResources::for_project(project, true),
             None,
@@ -88,6 +88,6 @@ pub(super) fn export_saved(
             project.documents().project_presets.clone(),
             saved.cut_information,
         ),
-        (None, context.min_save),
+        (None, context.min_save, true),
     )
 }

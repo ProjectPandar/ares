@@ -21,8 +21,7 @@ pub(super) fn write_artifacts(
             format!("Model export to {} failed: {err}", path.display()),
         )
     };
-    if !artifacts.is_empty()
-        && !dir.exists()
+    if !dir.exists()
         && let Err(err) = fs::create_dir_all(dir)
     {
         diagnostics.error(format_args!(

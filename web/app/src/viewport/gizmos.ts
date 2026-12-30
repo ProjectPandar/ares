@@ -13,8 +13,21 @@ import type { InstanceRef, Sphere } from "./instanceDrag";
 import { buildMoveGizmo } from "./moveGizmo";
 import { buildScaleGizmo, type ScaleHit } from "./scaleGizmo";
 
-/** GLGizmosManager's Move (M), Rotate (R), Scale (S), Flatten (F), Cut (C) and Color Painting (N) gizmos. */
-export type GizmoMode = "move" | "rotate" | "scale" | "flatten" | "cut" | "mmuSegmentation" | "emboss";
+/** GLGizmosManager's Move (M), Rotate (R), Scale (S), Flatten (F), Cut (C), Support Painting (L), Color Painting (N), Brim Ears (E), Seam Painting (P), Fuzzy Skin (H), Measure (U), Assemble (Y) and Emboss (T) gizmos. */
+export type GizmoMode =
+  | "move"
+  | "rotate"
+  | "scale"
+  | "flatten"
+  | "cut"
+  | "supportPainting"
+  | "seamPainting"
+  | "fuzzyPainting"
+  | "mmuSegmentation"
+  | "brimEars"
+  | "measure"
+  | "assemble"
+  | "emboss";
 
 /** A press on a gizmo: a move arrow, a rotate ring, or a scale grabber. */
 export type GizmoHit =
@@ -161,9 +174,23 @@ export class Gizmos {
     this.#scale = null;
     this.#handleFrame = null;
     delete this.container.dataset.gizmo;
-    if (!group || !this.mode || this.mode === "flatten" || this.mode === "cut") return;
+    if (
+      !group ||
+      !this.mode ||
+      this.mode === "flatten" ||
+      this.mode === "cut" ||
+      this.mode === "brimEars" ||
+      this.mode === "measure" ||
+      this.mode === "assemble"
+    )
+      return;
     const box = new THREE.Box3().setFromObject(group);
-    if (this.mode === "mmuSegmentation") {
+    if (
+      this.mode === "mmuSegmentation" ||
+      this.mode === "supportPainting" ||
+      this.mode === "seamPainting" ||
+      this.mode === "fuzzyPainting"
+    ) {
       const { min, max } = box;
       const corner = (i: number) =>
         new THREE.Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z);
@@ -209,9 +236,12 @@ export class Gizmos {
       publishedCenter = center;
     }
     const height = this.container.clientHeight;
-    // World length of one screen pixel at the gizmo centre.
+    // World length of one screen pixel at the gizmo centre (`GLGizmoBase::INV_ZOOM`, GLCanvas3D.cpp:10477).
     const pixel =
-      (2 * this.camera.position.distanceTo(center) * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / height;
+      (2 *
+        this.camera.position.distanceTo(center) *
+        Math.tan(THREE.MathUtils.degToRad(this.camera.getEffectiveFOV() / 2))) /
+      height;
     const handles: Record<string, THREE.Vector3> = {};
     let ring: { center: number[]; radius: number } | undefined;
     if (this.mode === "move") {

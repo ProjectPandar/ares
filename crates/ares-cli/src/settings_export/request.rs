@@ -6,6 +6,7 @@ use crate::{
     args::{Action, DirectSliceArgs, ProjectActionArgs},
     diagnostics::DiagnosticLog,
     failure::{CliFailure, slice_error_to_failure},
+    preset_sources::ExportPresets,
 };
 
 pub(super) fn settings_export_failure(
@@ -71,7 +72,7 @@ pub(crate) fn warn_bed_default(
     project: &ares_core::CliPresetProject,
     overrides: &ares_core::ConfigOverrides,
     settings: &[ares_core::LoadSettingsFile<'_>],
-    files: &super::ExportPresets,
+    files: &ExportPresets,
 ) {
     if let Some(log) = log {
         log.bed_default_warning(

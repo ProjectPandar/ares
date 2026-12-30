@@ -86,9 +86,11 @@ test("OrcaSlicer keyboard shortcuts drive import, camera, slicing, export and pr
   await page.keyboard.press("?");
   const dialog = page.getByRole("dialog", { name: "Keyboard Shortcuts" });
   await expect(dialog).toBeVisible();
-  for (const group of ["Global shortcuts", "Plater", "Preview"]) {
-    await expect(dialog.getByRole("heading", { name: group })).toBeVisible();
+  for (const label of ["Global", "Prepare", "Painting", "Objects list", "Preview"]) {
+    await expect(dialog.getByRole("tab", { name: label, exact: true })).toBeVisible();
   }
+  await expect(dialog.getByRole("tab", { name: "Prepare", exact: true })).toHaveAttribute("aria-selected", "true");
+  await dialog.getByRole("tab", { name: "Global", exact: true }).click();
   await expect(dialog).toContainText("Slice plate");
   await page.screenshot({ path: `${artifacts}dialog.png` });
   await page.keyboard.press("Escape");
@@ -141,7 +143,7 @@ test("OrcaSlicer keyboard shortcuts drive import, camera, slicing, export and pr
 
   // Ctrl+G: export plate sliced file.
   const [download] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("ControlOrMeta+g")]);
-  expect(download.suggestedFilename()).toBe("orca_cli_ender3_plate_1.gcode");
+  expect(download.suggestedFilename()).toBe("orca_cli_ender3_plate_1.gcode.3mf");
   const gcodePath = `${artifacts}${download.suggestedFilename()}`;
   await download.saveAs(gcodePath);
 

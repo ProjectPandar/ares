@@ -1,0 +1,82 @@
+.preferences-dialog {
+  --width: 720px;
+}
+
+.preferences-body {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 14px;
+  min-height: 360px;
+}
+
+.preferences-tabs {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--dialog-muted);
+}
+
+.preferences-tab {
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-weight: 550;
+  text-align: start;
+  cursor: pointer;
+}
+
+.preferences-tab:hover {
+  color: var(--text);
+}
+
+.preferences-tab.active {
+  border-color: var(--border);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.preferences-page {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.preferences-group {
+  display: grid;
+  gap: 10px;
+}
+
+.preferences-group h2 {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.preferences-number {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.preferences-number input {
+  flex: 1;
+}
+
+@media (max-width: 640px) {
+  .preferences-body {
+    grid-template-columns: 1fr;
+  }
+  .preferences-tabs {
+    display: flex;
+    overflow-x: auto;
+  }
+}

@@ -25,4 +25,11 @@ export interface PlateTicks {
  */
 export interface PlateSliderTicks extends PlateTicks {
   canChangeColour: boolean;
+  /** One-based filament printing the whole plate, or -1 (`m_only_extruder`). */
+  onlyExtruder: number;
+  /** Print sequence is by object (`m_draw_mode == dmSequentialFffPrint`). */
+  sequential: boolean;
+  spiralVase: boolean;
+  templateCustomGcode: string;
+  machinePauseGcode: string;
 }

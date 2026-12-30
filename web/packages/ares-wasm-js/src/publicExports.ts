@@ -1,11 +1,28 @@
 export * from "./toolpaths.js";
+export type { CenterOfMassMarkers } from "./centerOfMass.js";
 export { ProjectSliceSession, type ProjectSessionSliceResult } from "./projectSliceSession.js";
 export { PlaterSession } from "./platerSession.js";
 export { PlaterGroupingMethods, type PlateFilamentGrouping } from "./platerGrouping.js";
-export { PlaterPaintMethods, type PaintedFacets, type PaintPress } from "./platerPaint.js";
+export { PlaterPaintMethods, type PaintedFacets, type PaintPress, type PaintStepResult } from "./platerPaint.js";
+export type {
+  BrimEarEntry,
+  BrimEarExPolygon,
+  BrimEarsOperation,
+  BrimEarsResponse,
+  BrimEarsView,
+} from "./brimEarsProtocol.js";
 export { PlaterSequenceMethods, type LayerSequence, type PlateFilamentSequences } from "./platerSequences.js";
 export { PlaterSpiralVaseMethods } from "./platerSpiralVase.js";
 export { PresetCatalog } from "./presetCatalog.js";
+export type {
+  PresetChangeRow,
+  PresetInfo,
+  PresetNameCheck,
+  PresetSaveOptions,
+  PresetTransferResult,
+  PresetUnsavedAction,
+  ProjectPresetPrompt,
+} from "./presetCatalog.js";
 export {
   type AmsNoticeCode,
   type AmsSyncProject,
@@ -20,13 +37,24 @@ export {
   type FilamentSlotState,
 } from "./amsSync.js";
 export type { ExtruderSwitchTag, ProcessExtruderSwitch, ProcessExtruderSwitchInput } from "./extruderSwitch.js";
+export { DEFAULT_RULE_STATE } from "./configRules.js";
+export type * from "./configRules.js";
 export type { NozzleCountDialog, NozzleCountState, NozzleVolumeType } from "./nozzleCount.js";
 export type { PurgeMode, PurgeModeState } from "./purgeMode.js";
 export type * from "./configDef.js";
+export type * from "./settingsSearch.js";
 export type * from "./filamentSlots.js";
 export type * from "./layerTicks.js";
+export type * from "./objectTable.js";
 export type * from "./types.js";
 export type * from "./textVolume.js";
+export type {
+  FixModelOutcome,
+  FixModelResult,
+  ObjectInfoResult,
+  ObjectInfoSelection,
+  PlaterFixModelEdit,
+} from "./fixModelProtocol.js";
 
 /** A centered Dovetail groove. Dimensions and clearances are in millimetres. */
 export type CutGroove = {

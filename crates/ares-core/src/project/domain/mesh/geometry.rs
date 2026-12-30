@@ -18,7 +18,10 @@ pub(in crate::project::domain) struct MeshGeometry {
     /// drops it; `scale` changes the vertices but keeps it, so a sharer without an own hull
     /// keeps the pre-conversion hull state until its own conversion visit.
     convex_hull: OnceLock<Option<ConvexHull3d>>,
+    open_edges: OnceLock<usize>,
     pre_center_hull: Option<PreCenterHull>,
+    splittable: OnceLock<bool>,
+    local_bounds: OnceLock<Option<([f64; 3], [f64; 3])>>,
     raw_vertices: Option<Arc<[[f32; 3]]>>,
 }
 
@@ -34,6 +37,20 @@ fn shift_hull(hull: &mut ConvexHull3d, shift: [f32; 3]) {
             *value -= shift[axis];
         }
     }
+}
+
+fn vertex_bounds(vertices: &[Point3d]) -> Option<([f64; 3], [f64; 3])> {
+    let first = vertices.first()?;
+    let mut min = [first.x, first.y, first.z];
+    let mut max = min;
+    for vertex in &vertices[1..] {
+        let values = [vertex.x, vertex.y, vertex.z];
+        for (axis, value) in values.into_iter().enumerate() {
+            min[axis] = min[axis].min(value);
+            max[axis] = max[axis].max(value);
+        }
+    }
+    Some((min, max))
 }
 
 impl PartialEq for MeshGeometry {
@@ -60,7 +77,10 @@ impl MeshGeometry {
             face_properties,
             repair_statistics,
             convex_hull: OnceLock::new(),
+            open_edges: OnceLock::new(),
             pre_center_hull: None,
+            splittable: OnceLock::new(),
+            local_bounds: OnceLock::new(),
             raw_vertices: None,
         }
     }
@@ -78,9 +98,13 @@ impl MeshGeometry {
             vertices,
             triangles,
             face_properties,
-            repair_statistics: self.repair_statistics.clone(),
+            // `TriangleMesh(std::move(result))` (MeshRepair.cpp:1218) has fresh stats.
+            repair_statistics: MeshStatistics::default(),
             convex_hull: OnceLock::new(),
+            open_edges: OnceLock::new(),
             pre_center_hull: None,
+            splittable: OnceLock::new(),
+            local_bounds: OnceLock::new(),
             raw_vertices: self.raw_vertices.clone(),
         }
     }
@@ -114,12 +138,16 @@ impl MeshGeometry {
     pub(in crate::project::domain) fn vertices_mut(&mut self) -> &mut [Point3d] {
         self.convex_hull = OnceLock::new();
         self.pre_center_hull = None;
+        self.splittable = OnceLock::new();
+        self.local_bounds = OnceLock::new();
         &mut self.vertices
     }
 
     /// `TriangleMesh::scale` on the shared float vertices. The cached hull is deliberately
     /// left unchanged: a sharer without an own hull keeps it until its conversion visit.
     pub(in crate::project::domain) fn scale(&mut self, factor: f32) {
+        self.splittable = OnceLock::new();
+        self.local_bounds = OnceLock::new();
         for vertex in &mut self.vertices {
             *vertex = Point3d::new(
                 f64::from(vertex.x as f32 * factor),
@@ -133,7 +161,29 @@ impl MeshGeometry {
         &self.repair_statistics
     }
 
-    /// `TriangleMesh::convex_hull_3d` of the float hull input; none for a flat or non-finite mesh.
+    pub(super) fn open_edges(&self) -> usize {
+        *self.open_edges.get_or_init(|| {
+            super::super::print_info::open_edges(&self.triangles, self.vertices.len())
+        })
+    }
+
+    /// `ModelVolume::is_splittable` (`Model.cpp:2703-2710`): a second disconnected patch in the
+    /// triangle topology, cached until triangle or vertex geometry is replaced.
+    pub(super) fn is_splittable(&self) -> bool {
+        *self.splittable.get_or_init(|| {
+            crate::mesh_slicer::has_second_patch(&self.triangles, self.vertices.len())
+        })
+    }
+
+    /// Local f64 vertex bounds used for exact instance boxes
+    /// (`ModelObject::instance_bounding_box`, `Model.cpp:1778-1796`).
+    pub(super) fn local_bounds(&self) -> Option<([f64; 3], [f64; 3])> {
+        *self
+            .local_bounds
+            .get_or_init(|| vertex_bounds(&self.vertices))
+    }
+
+    /// `TriangleMesh::convex_hull_3d` of the float vertices; none for a flat or non-finite mesh.
     pub(super) fn convex_hull_3d(&self) -> Option<&ConvexHull3d> {
         let pre_center = self.pre_center_hull.as_ref();
         self.convex_hull

@@ -11,6 +11,7 @@ use super::layers::{transform_position_f32, viewer_layers};
 pub(super) struct BeltAnalysis {
     pub(super) last_layer_z: Option<f64>,
     pub(super) contained: bool,
+    pub(super) transform: Option<Transform3d>,
 }
 
 const ANCHOR_CLIP_MARGIN_MM: f64 = 10.0;
@@ -62,6 +63,7 @@ pub(super) fn analyze(
     Some(BeltAnalysis {
         last_layer_z,
         contained,
+        transform,
     })
 }
 

@@ -70,37 +70,6 @@ pub(super) fn export_upward(
     Ok(source.select(input).map_err(io::Error::other)?)
 }
 
-pub(super) fn log_missing_original_presets(
-    source: Option<&UpwardMachineSource>,
-    resources: &Path,
-    log: Option<&mut crate::diagnostics::DiagnosticLog>,
-) {
-    let Some(source) = source else { return };
-    let Some(log) = log else { return };
-    if !source.system_printer().is_empty() {
-        let path = resources
-            .join("profiles/BBL/machine_full")
-            .join(format!("{}.json", source.system_printer()));
-        if !path.exists() {
-            log.warning(format_args!(
-                "run:2864, can not find system preset file: {} ",
-                path.display()
-            ));
-        }
-    }
-    if !source.system_process().is_empty() {
-        let path = resources
-            .join("profiles/BBL/process_full")
-            .join(format!("{}.json", source.system_process()));
-        if !path.exists() {
-            log.warning(format_args!(
-                "run:2888, can not find system preset file: {} ",
-                path.display()
-            ));
-        }
-    }
-}
-
 pub(super) fn read_machine_full(
     source: Option<&UpwardMachineSource>,
     resources: &Path,

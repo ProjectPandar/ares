@@ -7,6 +7,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { slicePlate } from "./mixedFilamentProject";
@@ -79,11 +80,8 @@ async function click(page: Page, object: string, item: Item) {
 
 /** Saves the project; returns its path and each object's metadata by name, as Save writes the object's keys. */
 async function save(page: Page, info: TestInfo, name: string) {
-  await page.getByRole("button", { name: "File", exact: true }).click();
-  const pending = page.waitForEvent("download");
-  await page.getByRole("menuitem", { name: "Save Project", exact: true }).click();
   const path = info.outputPath(`${name}.3mf`);
-  await (await pending).saveAs(path);
+  await downloadProjectFile(page, path);
   const xml = strFromU8(unzipSync(readFileSync(path))[MODEL_SETTINGS]!);
   const keys = await page.evaluate((text) => {
     const config = new DOMParser().parseFromString(text, "application/xml");

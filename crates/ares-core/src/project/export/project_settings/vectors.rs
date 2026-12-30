@@ -1,28 +1,22 @@
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 
 pub(super) fn resize_export_nozzle_volume_types(raw: &mut ProjectSettingsRaw) {
-    // OrcaSlicer.cpp:3415-3441 sizes the project's nozzle volume types to one
-    // entry per nozzle before any export writes the config.
-    let nozzle_count = raw.get("nozzle_diameter").map_or(0, RawConfigValue::len);
+    // OrcaSlicer.cpp:485-499,3478-3489 sizes the nozzle volume types of the project to one
+    // entry per loaded nozzle before any export writes the config.
+    let nozzle_count = raw.loaded_nozzle_count();
     if nozzle_count == 0 {
         return;
     }
-    let existing = raw.get("nozzle_volume_type").cloned();
-    let fallback = raw.get("default_nozzle_volume_type").cloned();
-    let first = existing
-        .as_ref()
-        .and_then(|value| value.element(0))
-        .or_else(|| fallback.as_ref().and_then(|value| value.element(0)))
-        .cloned()
-        .unwrap_or_else(|| RawConfigValue::Text("Standard".to_owned()));
+    let types = ["nozzle_volume_type", "default_nozzle_volume_type"]
+        .into_iter()
+        .find_map(|key| raw.get(key).filter(|types| types.len() > 0));
+    let standard = RawConfigValue::Text("Standard".to_owned());
     let values = (0..nozzle_count)
         .map(|index| {
-            existing
-                .as_ref()
-                .and_then(|value| value.element(index))
-                .or_else(|| fallback.as_ref().and_then(|value| value.element(index)))
-                .cloned()
-                .unwrap_or_else(|| first.clone())
+            types
+                .and_then(|types| types.element(index).or_else(|| types.element(0)))
+                .unwrap_or(&standard)
+                .clone()
         })
         .collect();
     raw.insert(

@@ -8,7 +8,7 @@ const runnerAssets = ["ares-gcode-js-runner.wasm", "ares-gcode-js-runner.LICENSE
 export default defineConfig({
   build: {
     lib: {
-      entry: { index: "src/index.ts", worker: "src/worker.ts" },
+      entry: { index: "src/index.ts", worker: "src/worker.ts", configRulesWasm: "src/configRulesWasm.ts" },
       formats: ["es"],
     },
     target: "es2022",

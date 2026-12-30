@@ -2,11 +2,11 @@
 //! (`Config.cpp:150-171,983-990`, `Config.cpp:886-930,1035-1052`,
 //! `Config.hpp:1177-1181,1219`).
 
+use crate::runner::native_command::Command;
 use std::{
     fs,
     io::{Cursor, Read},
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use serde_json::{Value, json};

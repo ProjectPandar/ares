@@ -55,19 +55,40 @@ impl<'a> MoveRecorder<'a> {
                 })
                 .collect()
         };
+        let masses = if full {
+            config
+                .mass_locator
+                .as_ref()
+                .map_or_else(Vec::new, |locator| locator.masses())
+        } else {
+            Vec::new()
+        };
+        let support_masses = vec![crate::gcode_processor::ObjectMass::default(); masses.len()];
+        let belt_linear = settings.printer.remaining.belt_printer.0.then(|| {
+            let transform = crate::project_slice::belt::back_transform::build_gcode_back_transform(
+                &settings.printer.remaining,
+            );
+            let matrix = transform.as_matrix();
+            [
+                [matrix[0][0], matrix[0][1], matrix[0][2]],
+                [matrix[1][0], matrix[1][1], matrix[1][2]],
+                [matrix[2][0], matrix[2][1], matrix[2][2]],
+            ]
+        });
         Self {
             mode,
             mass_locator: full.then_some(config.mass_locator.as_ref()).flatten(),
-            masses: if full {
-                config
-                    .mass_locator
-                    .as_ref()
-                    .map_or_else(Vec::new, |locator| locator.masses())
-            } else {
-                Vec::new()
-            },
+            plate_mass: Default::default(),
+            masses,
+            body_masses: Vec::new(),
+            support_masses,
+            x_offset: config.xy_offset[0],
+            y_offset: config.xy_offset[1],
+            belt_linear,
+            mass_last: None,
             filament_densities: &settings.filament.gcode.filament_density.0,
             total_travel_distance: 0.0,
+            total_travel_moves: 0,
             moves: if full {
                 [MoveVertex::default()].into_iter().collect()
             } else {

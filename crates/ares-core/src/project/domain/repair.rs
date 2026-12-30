@@ -4,20 +4,14 @@
 //! Every volume runs through `MeshRepair.cpp::repair_its`, shared with STL
 //! export (`docs/architecture/cli-repair-soup-order.md`).
 
-use std::{
-    collections::{HashMap, hash_map::Entry},
-    sync::Arc,
-};
+use std::{collections::HashMap, sync::Arc};
 
 use super::{
     CliModel, ImportedStl, Point3d, Project, ProjectObject, ProjectVolume, mesh::MeshGeometry,
 };
 use crate::{
     SliceError,
-    project::{
-        export_stl::{RepairFailure, repair_volume},
-        facets_annotation::FacetsAnnotation,
-    },
+    project::export_stl::{RepairFailure, repair_volume},
 };
 
 impl Project {
@@ -35,7 +29,7 @@ impl Project {
 
 impl ImportedStl {
     pub fn repair_volume(&mut self) -> Result<(), SliceError> {
-        if self.volume.repair_mesh(&mut HashMap::new())? {
+        if self.volume.repair_mesh(&mut RepairCache::default())? {
             self.cli_repair_id_offset = self
                 .cli_repair_id_offset
                 .saturating_add(super::object_id::ObjectIdCounter::volume_ids(1));
@@ -51,9 +45,9 @@ impl CliModel {
         match self {
             Self::Stl(stl) => stl.repair_volume(),
             Self::Obj(volume, _) | Self::Drc(volume, _) => {
-                volume.repair_mesh(&mut HashMap::new()).map(|_| ())
+                volume.repair_mesh(&mut RepairCache::default()).map(|_| ())
             }
-            Self::Amf(objects, _, _) => repair_objects(objects).map(|_| ()),
+            Self::Amf { objects, .. } => repair_objects(objects).map(|_| ()),
             Self::Plain(project, _) | Self::Saved(project) => project.repair_volumes(),
             Self::Prepared(prepared) => repair_objects(&mut prepared.objects).map(|_| ()),
         }
@@ -61,7 +55,7 @@ impl CliModel {
 }
 
 fn repair_objects(objects: &mut [ProjectObject]) -> Result<usize, SliceError> {
-    let mut cache = HashMap::new();
+    let mut cache = RepairCache::default();
     let mut repaired = 0;
     for object in objects {
         for volume in &mut object.volumes {
@@ -75,82 +69,77 @@ fn repair_objects(objects: &mut [ProjectObject]) -> Result<usize, SliceError> {
 
 type CleanedGeometry = (Vec<Point3d>, Vec<[u32; 3]>, Vec<Vec<usize>>);
 
-type FaceCache = HashMap<usize, Option<CleanedGeometry>>;
+#[derive(Default)]
+pub(crate) struct RepairCache(HashMap<usize, GeometryRepair>);
+
+#[derive(Clone)]
+enum GeometryRepair {
+    Unchanged,
+    Repaired(CleanedGeometry),
+    Failed(String),
+}
+
+/// One `ModelVolume::repair` result (Model.cpp:3042-3059).
+pub(crate) enum VolumeRepair {
+    Unchanged,
+    Repaired,
+    Failed(String),
+}
 
 impl ProjectVolume {
-    fn repair_mesh(&mut self, cache: &mut FaceCache) -> Result<bool, SliceError> {
+    pub(crate) fn repair_mesh(&mut self, cache: &mut RepairCache) -> Result<bool, SliceError> {
+        Ok(matches!(
+            self.repair_mesh_detailed(cache, true)?,
+            VolumeRepair::Repaired
+        ))
+    }
+
+    /// `ModelVolume::repair(keep_painting, ...)`: failure leaves the mesh and paint intact.
+    pub(crate) fn repair_mesh_detailed(
+        &mut self,
+        cache: &mut RepairCache,
+        keep_painting: bool,
+    ) -> Result<VolumeRepair, SliceError> {
         let geometry = self.mesh.geometry.clone();
         let key = self.mesh.geometry_identity();
-        let cleaned = match cache.entry(key) {
-            Entry::Occupied(entry) => entry.into_mut(),
-            Entry::Vacant(entry) => entry.insert(repair_geometry(&geometry)?),
+        let cleaned = match cache.0.get(&key) {
+            Some(entry) => entry.clone(),
+            None => {
+                let entry = repair_geometry(&geometry)?;
+                cache.0.insert(key, entry.clone());
+                entry
+            }
         };
-        let Some((vertices, faces, provenance)) = cleaned.clone() else {
-            // Model.cpp:3029-3048 keeps the mesh and its painting intact.
-            return Ok(false);
+        let (vertices, faces, provenance) = match cleaned {
+            GeometryRepair::Unchanged => return Ok(VolumeRepair::Unchanged),
+            GeometryRepair::Failed(reason) => return Ok(VolumeRepair::Failed(reason)),
+            GeometryRepair::Repaired(cleaned) => cleaned,
         };
-        let source_vertices: Vec<[f32; 3]> = geometry
-            .vertices()
-            .iter()
-            .map(|point| [point.x as f32, point.y as f32, point.z as f32])
-            .collect();
-        let target_vertices: Vec<[f32; 3]> = vertices
-            .iter()
-            .map(|point| [point.x as f32, point.y as f32, point.z as f32])
-            .collect();
-        let remap_geometry = RemapGeometry {
-            source_vertices: &source_vertices,
-            source_triangles: &geometry.triangles,
-            target_vertices: &target_vertices,
-            target_triangles: &faces,
+        let saved_painting = if keep_painting {
+            self.save_painting()
+        } else {
+            None
         };
-        // Cleanup dropped faces. Leaf paint transplants by face provenance;
-        // split trees and conflicting duplicate paint use the spatial remap.
-        let supported =
-            remap_annotation(&self.mesh.supported_facets, &provenance, &remap_geometry)?;
-        let mmu = remap_annotation(
-            &self.mesh.mmu_segmentation_facets,
-            &provenance,
-            &remap_geometry,
-        )?;
-        let fuzzy = remap_annotation(&self.mesh.fuzzy_skin_facets, &provenance, &remap_geometry)?;
-        let seam = remap_annotation(&self.mesh.seam_facets, &provenance, &remap_geometry)?;
-        let face_properties = remap_face_properties(&geometry.face_properties, &provenance);
+        let face_properties = if keep_painting {
+            remap_face_properties(&geometry.face_properties, &provenance)
+        } else {
+            Vec::new()
+        };
         let replacement = Arc::new(geometry.with_triangles(vertices, faces, face_properties));
-        self.mesh.supported_facets = supported;
-        self.mesh.mmu_segmentation_facets = mmu;
-        self.mesh.fuzzy_skin_facets = fuzzy;
-        self.mesh.seam_facets = seam;
         self.mesh.geometry = replacement.clone();
         self.mesh.stats_volume = None;
         self.mesh.clear_own_hull();
         self.mesh_preparation.set_geometry(replacement);
-        Ok(true)
+        let target_shift = self.mesh_preparation.init_shift;
+        let provenance = keep_painting.then_some(provenance.as_slice());
+        super::painting::restore_painting(
+            &mut self.mesh,
+            saved_painting.as_ref(),
+            target_shift,
+            provenance,
+        )?;
+        Ok(VolumeRepair::Repaired)
     }
-}
-
-struct RemapGeometry<'a> {
-    source_vertices: &'a [[f32; 3]],
-    source_triangles: &'a [[u32; 3]],
-    target_vertices: &'a [[f32; 3]],
-    target_triangles: &'a [[u32; 3]],
-}
-
-fn remap_annotation(
-    annotation: &FacetsAnnotation,
-    provenance: &[Vec<usize>],
-    geometry: &RemapGeometry<'_>,
-) -> Result<FacetsAnnotation, SliceError> {
-    if let Some(remapped) = annotation.remap_onto(provenance) {
-        return Ok(remapped);
-    }
-    crate::project::facets_annotation::remap_painting(
-        annotation,
-        geometry.source_vertices,
-        geometry.source_triangles,
-        geometry.target_vertices,
-        geometry.target_triangles,
-    )
 }
 
 fn remap_face_properties(properties: &[Box<str>], provenance: &[Vec<usize>]) -> Vec<Box<str>> {
@@ -169,7 +158,7 @@ fn remap_face_properties(properties: &[Box<str>], provenance: &[Vec<usize>]) -> 
         .collect()
 }
 
-fn repair_geometry(geometry: &MeshGeometry) -> Result<Option<CleanedGeometry>, SliceError> {
+fn repair_geometry(geometry: &MeshGeometry) -> Result<GeometryRepair, SliceError> {
     if geometry
         .vertices()
         .iter()
@@ -189,7 +178,12 @@ fn repair_geometry(geometry: &MeshGeometry) -> Result<Option<CleanedGeometry>, S
         .collect();
     let provenance = match repair_volume(&mut vertices, &mut faces) {
         Ok(Some(provenance)) => provenance,
-        Ok(None) | Err(RepairFailure::NoVolume) => return Ok(None),
+        Ok(None) => return Ok(GeometryRepair::Unchanged),
+        Err(RepairFailure::NoVolume) => {
+            return Ok(GeometryRepair::Failed(
+                "The mesh does not enclose any volume.".to_owned(),
+            ));
+        }
         Err(RepairFailure::Unsupported(error)) => return Err(error),
     };
     let faces: Result<Vec<[u32; 3]>, SliceError> = faces
@@ -209,7 +203,7 @@ fn repair_geometry(geometry: &MeshGeometry) -> Result<Option<CleanedGeometry>, S
         .into_iter()
         .map(|[x, y, z]| Point3d::new(f64::from(x), f64::from(y), f64::from(z)))
         .collect();
-    Ok(Some((vertices, faces?, provenance)))
+    Ok(GeometryRepair::Repaired((vertices, faces?, provenance)))
 }
 
 fn unsupported(reason: &str) -> SliceError {

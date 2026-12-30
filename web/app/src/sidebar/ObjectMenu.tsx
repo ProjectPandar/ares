@@ -1,4 +1,4 @@
-import type { SceneObject } from "@ares-slicer/wasm";
+import { instanceEdits } from "./instanceEdits";
 import { useEffect, useRef, useState } from "react";
 import {
   centerObject,
@@ -10,19 +10,26 @@ import {
   scaleToFit,
 } from "../state/plates";
 import { assembleAvailability, assembleSelection } from "../state/assemble";
+import { ObjectMenuStlExport } from "./ObjectMenuStlExport";
 import { setAutoDrop, setPrintable, toggleAutoDrop, togglePrintable } from "../state/printable";
 import { useApp } from "../state/store";
-import { requestEmbossOpen } from "../state/embossController";
-import { addEmbossVolumeFromMenu } from "../state/embossText";
 import { sameTarget } from "../state/filamentAssignment";
+import { ObjectMenuHeightRange } from "./ObjectMenuHeightRange";
 import { partsSelection } from "../state/partsSelection";
+import { invalidateCut } from "../state/menuCommands";
 import { FilamentAssignment } from "./FilamentAssignment";
 import { ObjectFlushOptions } from "./ObjectFlushOptions";
 import { ObjectMenuAlignDistribute } from "./ObjectMenuAlignDistribute";
 import { ObjectMenuFillBed } from "./ObjectMenuFillBed";
 import { DropItem, VolumeDropItems, useDropMenu } from "./ObjectMenuDrop";
 import { ObjectMenuSplit } from "./ObjectMenuSplit";
-
+import { ObjectMenuVolumes } from "./ObjectMenuVolumes";
+import { FixModelMenuItem } from "./FixModelMenu";
+import { SimplifyMenuItem } from "./SimplifyMenuItem";
+import { ObjectMenuParameterTable } from "./ObjectMenuParameterTable";
+import { shortcutAria } from "../shortcuts/labels";
+import { requestEmbossOpen } from "../state/embossController";
+import { addEmbossVolumeFromMenu } from "../state/embossText";
 /** MenuFactory::append_menu_item_transform's mirror items (GUI_Factories.cpp:1353-1363). */
 const MIRROR = [
   { label: "Along X Axis", tooltip: "Mirror along the X axis" },
@@ -30,27 +37,26 @@ const MIRROR = [
   { label: "Along Z Axis", tooltip: "Mirror along the Z axis" },
 ] as const;
 
-/**
- * `can_increase_instances` / `can_decrease_instances` (Plater.cpp:15097-15118): "Add instance" needs
- * every instance printable, "Remove instance" more than one instance.
- */
-export function instanceEdits(object: SceneObject | undefined): { add: boolean; remove: boolean } {
-  return {
-    add: !!object && object.instances.every((instance) => instance.printable),
-    remove: !!object && object.instances.length > 1,
-  };
-}
-
-/** The instance items (GUI_Factories.cpp:2310-2315), with their shortcuts. */
 const ADD_TEXT_MENUS: [string, "ModelPart" | "NegativeVolume" | "ParameterModifier"][] = [
   ["Add Part", "ModelPart"],
   ["Add Negative Part", "NegativeVolume"],
   ["Add Modifier", "ParameterModifier"],
 ];
 
+/** The instance items (GUI_Factories.cpp:2310-2315), with their shortcuts. */
 const INSTANCE_ITEMS = [
-  { label: "Add instance", shortcut: "+", tooltip: "Add one more instance of the selected object", more: true },
-  { label: "Remove instance", shortcut: "-", tooltip: "Remove one instance of the selected object", more: false },
+  {
+    label: "Add instance",
+    shortcut: "AddInstance",
+    tooltip: "Add one more instance of the selected object",
+    more: true,
+  },
+  {
+    label: "Remove instance",
+    shortcut: "RemoveInstance",
+    tooltip: "Remove one instance of the selected object",
+    more: false,
+  },
 ] as const;
 
 /**
@@ -76,8 +82,8 @@ export function ObjectMenu({
   onClose: () => void;
   /** Opens the "Set number of instances" dialog. */
   onCopies: () => void;
-  /** Opens the "Clone" dialog for the object at its scene index. */
-  onClone: (index: number) => void;
+  /** Opens the "Clone" dialog for the object or instance at its scene index. */
+  onClone: (index: number, instance?: number) => void;
 }) {
   const menu = useRef<HTMLDivElement>(null);
   const selected = useApp((state) => state.filamentSelection);
@@ -175,6 +181,40 @@ export function ObjectMenu({
         overflowY: "auto",
       }}
     >
+      {object >= 0 && sceneObjects?.[object]?.isCut === true && (
+        <button
+          type="button"
+          role="menuitem"
+          title="Invalidate cut info"
+          disabled={slicing}
+          onClick={() => {
+            onClose();
+            void invalidateCut(object);
+          }}
+        >
+          Invalidate cut info
+        </button>
+      )}
+      {volume !== undefined && targets.length === 1 && object >= 0 && (
+        <button
+          type="button"
+          role="menuitem"
+          title="Rename the selected part"
+          onClick={() => {
+            onClose();
+            const volumeIndex = sceneObjects?.[object]?.volumes.findIndex(({ id }) => id === volume) ?? -1;
+            useApp.setState({
+              renameDialog: {
+                object,
+                volume,
+                name: volumeIndex >= 0 ? sceneObjects![object].volumes[volumeIndex].name : "",
+              },
+            });
+          }}
+        >
+          Rename
+        </button>
+      )}
       {volume !== undefined && isTextVolume && (
         <button
           type="button"
@@ -188,34 +228,46 @@ export function ObjectMenu({
         </button>
       )}
       <FilamentAssignment targets={targets} onClose={onClose} />
+      <ObjectMenuVolumes targets={targets} volume={volume} objectId={objectId} disabled={busy} onClose={onClose} />
       {wholeObject && flush?.object === object && flush.shown && (
         <ObjectFlushOptions object={object} onClose={onClose} />
       )}
       {volume === undefined && targets.length === 1 && (
         <>
-          {/* MenuFactory::append_menu_item_clone (GUI_Factories.cpp:2375-2385):
-              an object item only; an instance item's clone is deferred. */}
-          {instance === undefined && (
-            <button
-              type="button"
-              role="menuitem"
-              title="Clone the selected object"
-              aria-keyshortcuts="Control+K"
-              disabled={slicing || object < 0}
-              onClick={() => {
-                onClose();
-                onClone(object);
-              }}
-            >
-              Clone
-            </button>
-          )}
+          <button
+            type="button"
+            role="menuitem"
+            title="Rename the selected object"
+            onClick={() => {
+              onClose();
+              useApp.setState({
+                renameDialog: { object, name: sceneObjects?.[object]?.name ?? "" },
+              });
+            }}
+          >
+            Rename
+          </button>
+          {/* MenuFactory::append_menu_item_clone (GUI_Factories.cpp:2375-2385). */}
+          <button
+            type="button"
+            role="menuitem"
+            title={instance === undefined ? "Clone the selected object" : "Clone the selected instance"}
+            aria-keyshortcuts={shortcutAria("CloneSelected")}
+            disabled={slicing || object < 0}
+            onClick={() => {
+              onClose();
+              onClone(object, instance);
+            }}
+          >
+            Clone
+          </button>
+          <ObjectMenuParameterTable {...{ objectId, volume, disabled: slicing || targets.length !== 1, onClose }} />
           {/* MenuFactory::append_menu_item_delete (GUI_Factories.cpp:584-595). */}
           <button
             type="button"
             role="menuitem"
             title="Delete the selected object"
-            aria-keyshortcuts="Delete Backspace"
+            aria-keyshortcuts={shortcutAria("DeleteSelected")}
             disabled={slicing || object < 0}
             onClick={() => {
               onClose();
@@ -265,7 +317,7 @@ export function ObjectMenu({
               type="button"
               role="menuitem"
               title={tooltip}
-              aria-keyshortcuts={shortcut}
+              aria-keyshortcuts={shortcut ? shortcutAria(shortcut) : undefined}
               disabled={slicing || !(more ? edits.add : edits.remove)}
               onClick={() => {
                 onClose();
@@ -327,6 +379,7 @@ export function ObjectMenu({
           </button>
           {/* MenuFactory::append_menu_item_drop (GUI_Factories.cpp:2478-2496). */}
           <DropItem disabled={dropDisabled} onDrop={drop.onDropSelection} />
+          <ObjectMenuHeightRange objectId={objectId} disabled={slicing || object < 0} onClose={onClose} />
           {/* MenuFactory::append_menu_item_scale_selection_to_fit_print_volume (GUI_Factories.cpp:1189-1193, :1732). */}
           <button
             type="button"
@@ -345,7 +398,7 @@ export function ObjectMenu({
             type="button"
             role="menuitemcheckbox"
             aria-checked={sceneObjects?.[object]?.instances[instance ?? 0]?.printable ?? false}
-            aria-keyshortcuts="V"
+            aria-keyshortcuts={shortcutAria("TogglePrintable")}
             title="Toggle printable for the selected object"
             disabled={slicing || object < 0 || !sceneObjects?.[object]?.instances[instance ?? 0]}
             onClick={() => {
@@ -360,6 +413,7 @@ export function ObjectMenu({
             type="button"
             role="menuitemcheckbox"
             aria-checked={sceneObjects?.[object]?.instances[0]?.auto_drop ?? true}
+            aria-keyshortcuts={shortcutAria("ToggleAutoDrop")}
             title="Automatically drops the selected object to the build plate"
             disabled={slicing || object < 0 || !sceneObjects?.[object]?.instances[0]}
             onClick={() => {
@@ -384,7 +438,19 @@ export function ObjectMenu({
       {parts && multiObjects.length <= 1 && (
         <ObjectMenuAlignDistribute parts={parts} slicing={busy} onClose={onClose} />
       )}
-      {singleTarget && <ObjectMenuSplit target={singleTarget} disabled={busy} onClose={onClose} />}
+      {singleTarget && (
+        <>
+          <ObjectMenuSplit target={singleTarget} disabled={busy} onClose={onClose} />
+          <SimplifyMenuItem objectId={objectId} volume={volume} disabled={busy} onClose={onClose} />
+        </>
+      )}
+      <FixModelMenuItem
+        objectId={objectId}
+        volume={volume}
+        multiObjects={multiObjects}
+        disabled={busy}
+        onClose={onClose}
+      />
       {volume === undefined && targets.length > 1 && assembleAvailability(scene ?? null, targets) && (
         <button
           type="button"
@@ -460,6 +526,9 @@ export function ObjectMenu({
             onClose={onClose}
           />
         </>
+      )}
+      {volume === undefined && (
+        <ObjectMenuStlExport targets={targets} busy={busy} onClose={onClose} multiple={targets.length > 1} />
       )}
     </div>
   );

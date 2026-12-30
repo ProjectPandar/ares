@@ -7,7 +7,7 @@ use crate::{
     NativeRefreshPresets, PresetCatalogHandle, SliceError, UpwardMachineSource,
     options::flush_matrix,
     profiles::ProjectPresetRefresh,
-    project::{ArchiveLimits, LoadedProfileProject, PackagePath, ProjectArchive},
+    project::{ArchiveLimits, LoadedProfileProject, ProjectArchive},
 };
 
 #[path = "saved_presets/options.rs"]
@@ -18,6 +18,7 @@ mod orient;
 mod plates;
 #[path = "saved_presets/saved_export.rs"]
 mod saved_export;
+pub(in crate::project::export) use plates::saved_plates;
 pub(crate) use plates::sliced_plate_instances;
 pub(super) use plates::{assign_geometric, plate_maps};
 
@@ -46,9 +47,9 @@ fn open_saved<'a>(
     }
     let mut archive =
         ProjectArchive::open(input, ArchiveLimits::PROJECT).map_err(SliceError::model_read)?;
-    let has_model_settings = archive
-        .locate(&PackagePath::entry(b"Metadata/model_settings.config")?)
-        .is_some();
+    let has_model_settings = !archive
+        .matching_entries("Metadata/model_settings.config")
+        .is_empty();
     if !has_model_settings && !crate::project::is_bbl_family_3mf_input(input) {
         return Ok(None);
     }
@@ -179,6 +180,22 @@ impl<'a> CliUnsliced3mf<'a> {
 
     /// Apply explicit CLI config overrides after saved preset composition.
     pub fn export_with_refresh_and_overrides(
+        self,
+        presets: (LoadSettingsRequest<'_>, &ConfigOverrides),
+        refresh: Option<&NativeRefreshPresets>,
+        catalog: Option<&PresetCatalogHandle>,
+        flags: (
+            bool,
+            bool,
+            Option<crate::OrientationDiagnostic<'_>>,
+            orient::ArrangeFlags,
+        ),
+    ) -> Result<Vec<u8>, SliceError> {
+        self.export_with_refresh_and_overrides_diagnostics(presets, refresh, catalog, flags)
+            .map(|(bytes, _)| bytes)
+    }
+
+    pub fn export_with_refresh_and_overrides_diagnostics(
         mut self,
         (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
         refresh: Option<&NativeRefreshPresets>,
@@ -189,7 +206,7 @@ impl<'a> CliUnsliced3mf<'a> {
             Option<crate::OrientationDiagnostic<'_>>,
             orient::ArrangeFlags,
         ),
-    ) -> Result<Vec<u8>, SliceError> {
+    ) -> Result<(Vec<u8>, Vec<crate::SavedProjectDiagnostic>), SliceError> {
         let catalog = catalog.filter(|_| {
             refresh.is_none() && presets.settings.is_empty() && presets.filaments.is_empty()
         });
@@ -198,6 +215,7 @@ impl<'a> CliUnsliced3mf<'a> {
             .iter()
             .filter(|file| !file.json.is_empty())
             .count();
+        let mut saved_load_events = Vec::new();
         let saved_settings = if let Some((archive, mut loaded)) = self.saved.take() {
             let is_bbl_family = loaded.is_bbl_family_3mf();
             if uptodate && !is_bbl_family {
@@ -223,7 +241,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 .as_ref()
                 .and_then(|many| many.first())
                 .map_or(self.input, |(bytes, _)| *bytes);
-            let (project, preparation) = crate::profiles::project_for_3mf_export(
+            let (mut project, preparation) = crate::profiles::project_for_3mf_export(
                 (first_input, &presets, overrides),
                 loaded,
                 retained,
@@ -240,6 +258,7 @@ impl<'a> CliUnsliced3mf<'a> {
             // OrcaSlicer.cpp:1767-1896,3167-3200: a leading saved 3MF supplies
             // the composed project settings and system-preset fills even when
             // trailing STL/plain inputs follow.
+            saved_load_events = project.take_saved_project_load_events();
             let raw = project_settings::saved_settings(
                 &project,
                 &preparation,
@@ -269,7 +288,11 @@ impl<'a> CliUnsliced3mf<'a> {
         } else {
             geometry::load_with_presets(self.input, self.filename, options, &presets, overrides)?
         };
-        let (objects, project_presets) = (loaded.objects, loaded.project_presets);
+        let (objects, project_presets, writer_members) = (
+            loaded.objects,
+            loaded.project_presets,
+            loaded.writer_members,
+        );
         let (embedded, bbl_family, mut loaded_metadata) = match loaded.embedded {
             Some(embedded) => (embedded.settings, embedded.bbl_family, embedded.metadata),
             None => (None, false, BTreeMap::new()),
@@ -288,7 +311,7 @@ impl<'a> CliUnsliced3mf<'a> {
         };
         loaded_metadata.extend(self.model_metadata.iter().cloned());
         let saved_plates = loaded.plates;
-        write_package(
+        let bytes = write_package(
             &objects,
             (settings, &self.model_metadata),
             None,
@@ -296,16 +319,17 @@ impl<'a> CliUnsliced3mf<'a> {
                 &loaded_metadata,
                 saved_plates,
                 None,
-                Vec::new(),
-                Vec::new(),
+                &[],
+                writer_members.stored_members,
                 loaded.mesh_resources,
                 None,
-                None,
+                writer_members.custom_gcodes,
                 project_presets,
-                None,
+                writer_members.cut_information,
             ),
-            (None, self.min_save),
-        )
+            (None, self.min_save, true),
+        )?;
+        Ok((bytes, saved_load_events))
     }
 
     fn finish_single_saved(
@@ -319,7 +343,7 @@ impl<'a> CliUnsliced3mf<'a> {
             bool,
             bool,
         ),
-    ) -> Result<Vec<u8>, SliceError> {
+    ) -> Result<(Vec<u8>, Vec<crate::SavedProjectDiagnostic>), SliceError> {
         if !is_bbl_family {
             // OrcaSlicer.cpp:1978 grounds non-BBL 3MF objects onto the bed at load.
             project.ensure_import_objects_on_bed();
@@ -347,7 +371,8 @@ impl<'a> CliUnsliced3mf<'a> {
         if self.ensure_on_bed {
             project.ensure_import_objects_on_bed();
         }
-        saved_export::export_saved(
+        let events = project.take_saved_project_load_events();
+        let bytes = saved_export::export_saved(
             (archive, self.filename),
             (&project, saved_plates),
             preparation,
@@ -358,6 +383,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 min_save: self.min_save,
                 loaded_filament_count,
             },
-        )
+        )?;
+        Ok((bytes, events))
     }
 }

@@ -28,6 +28,7 @@ fn processed_buffers_preserve_ids_and_owned_data() {
         },
         print_statistics: Default::default(),
         archive: None,
+        prime_tower_outside: false,
     });
     assert_eq!(output.take_gcode(), b"G1 X1\n");
     assert!(output.take_gcode().is_empty());
@@ -42,12 +43,8 @@ fn processed_buffers_preserve_ids_and_owned_data() {
     assert!(moves.take_tags().is_empty());
     let legend: serde_json::Value =
         serde_json::from_str(&vertices.filament_legend().unwrap()).unwrap();
-    assert_eq!(legend["colorPrint"]["visible"], false);
-    assert_eq!(legend["colorPrint"]["partialUsage"]["status"], "available");
-    assert_eq!(
-        legend["colorPrint"]["extruders"][0]["segments"][0]["color"],
-        serde_json::json!([255, 48, 48])
-    );
+    assert_eq!(legend["stats"]["totalFilamentChanges"], 0);
+    assert_eq!(legend["stats"]["moveTypeTimes"][0], 0.0);
     assert_eq!(vertices.count(), 2);
     assert!(vertices.spiral_vase_mode());
     assert_eq!(
@@ -97,6 +94,7 @@ fn vertex_buffers_carry_libvgcode_layer_zs() {
         },
         print_statistics: Default::default(),
         archive: None,
+        prime_tower_outside: false,
     });
     let mut vertices = output.take_vertices();
     assert_eq!(
@@ -137,6 +135,7 @@ fn vertex_buffers_view_range_follows_the_layer_range() {
         },
         print_statistics: Default::default(),
         archive: None,
+        prime_tower_outside: false,
     });
     let mut vertices = output.take_vertices();
     let tags = vertices.tags_range(0, vertices.count() as u32).unwrap();
@@ -173,4 +172,59 @@ fn vertex_buffers_view_range_follows_the_layer_range() {
     assert_eq!(last as usize, ids.len() / 2 - 1);
     // Hiding every role leaves nothing visible: `Range()`.
     assert_eq!(vertices.view_range(0, 2, 0, seams), [0, 0, 0]);
+}
+
+#[test]
+fn filament_legend_json_carries_core_legend_stats() {
+    let result = GCodeProcessorResult {
+        moves: vec![
+            MoveVertex::default(),
+            MoveVertex {
+                move_type: EMoveType::Travel,
+                time: 2.0,
+                travel_dist: 15.0,
+                ..MoveVertex::default()
+            },
+        ]
+        .into(),
+        print_statistics: ares_core::PrintEstimatedStatistics {
+            total_travel_distance: 15.0,
+            total_travel_moves: 1,
+            total_filament_changes: 2,
+            total_extruder_changes: 1,
+            total_filament_load_time: 0.5,
+            total_filament_unload_time: 0.25,
+            total_tool_change_time: 1.5,
+            total_seam_gap_distance: 0.4,
+            total_seam_scarf_distance: 0.6,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut output = SliceOutput::from_processed(ProcessedGCode {
+        warnings: Vec::new(),
+        validation_warnings: Vec::new(),
+        gcode: Vec::new(),
+        prime_tower_outside: false,
+        result,
+        print_statistics: Default::default(),
+        archive: None,
+    });
+    let vertices = output.take_vertices();
+    let legend: serde_json::Value =
+        serde_json::from_str(&vertices.filament_legend().unwrap()).unwrap();
+    assert!(legend.get("colorPrint").is_none());
+    let stats = &legend["stats"];
+    assert_eq!(stats["totalFilamentChanges"], 2);
+    assert_eq!(stats["totalExtruderChanges"], 1);
+    assert_eq!(stats["totalFilamentLoadTime"], 0.5);
+    assert_eq!(stats["totalFilamentUnloadTime"], 0.25);
+    assert_eq!(stats["totalToolChangeTime"], 1.5);
+    assert_eq!(stats["totalTravelDistance"], 15.0);
+    assert_eq!(stats["totalTravelMoves"], 1);
+    assert_eq!(stats["totalSeamGapDistance"], 0.4);
+    assert_eq!(stats["totalSeamScarfDistance"], 0.6);
+    assert_eq!(stats["moveTypeTimes"][8], 2.0);
+    assert_eq!(stats["moveTypeDistances"][8], 15.0);
+    assert_eq!(stats["roleUsages"], serde_json::json!([]));
 }

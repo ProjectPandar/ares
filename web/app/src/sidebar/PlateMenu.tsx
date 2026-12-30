@@ -1,10 +1,16 @@
 import { useEffect, useRef } from "react";
-import { deletePlateObjects } from "../state/plates";
+import { autoOrient, deletePlateObjects, selectPlate } from "../state/plates";
+import { selectAllPlates, selectCurrentPlateAll } from "../state/selection";
+import { fixModel } from "../state/fixModel";
 import { useApp } from "../state/store";
+import { AddModelsItem } from "./AddModelsItem";
+import { AddPrimitiveMenu } from "./AddPrimitiveMenu";
+import { OrderByMenu } from "./OrderByMenu";
 
 /**
  * The object list's plate menu (MenuFactory::create_plate_menu, GUI_Factories.cpp:1958), as far as
- * ported: "Delete All" (:1980-1987). Closes on a pick, Escape or a click elsewhere.
+ * ported: "Select All", "Select All Plates" (:1978-1993) and "Delete All" (:1995-2004). Closes on
+ * a pick, Escape or a click elsewhere.
  */
 export function PlateMenu({
   plate,
@@ -18,7 +24,15 @@ export function PlateMenu({
   const menu = useRef<HTMLDivElement>(null);
   // `!plate->get_objects().empty()`: PartPlate::get_objects is the model's objects (PartPlate.hpp:477).
   const hasObjects = useApp((state) => (state.scene?.objects.length ?? 0) > 0);
+  const plateCount = useApp((state) => state.scene?.plates.length ?? 0);
+  const plateName = useApp((state) => state.scene?.plates[plate]?.name ?? "");
+  const currentPlateHasObjects = useApp((state) => (state.scene?.plates[plate]?.instances.length ?? 0) > 0);
+  const plateHasObjects = currentPlateHasObjects;
   const slicing = useApp((state) => state.slice.status === "slicing");
+  const busy = useApp(
+    ({ slice, arranging, orienting, loadingFile }) =>
+      slice.status === "slicing" || arranging || orienting || loadingFile,
+  );
   useEffect(() => {
     const close = (event: Event) => {
       if (event instanceof KeyboardEvent ? event.key === "Escape" : !menu.current?.contains(event.target as Node))
@@ -42,14 +56,92 @@ export function PlateMenu({
       <button
         type="button"
         role="menuitem"
+        title="Select all objects on the current plate"
+        disabled={!hasObjects}
+        onClick={() => {
+          onClose();
+          selectCurrentPlateAll();
+        }}
+      >
+        Select All
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        title="Select all objects on all plates"
+        disabled={!hasObjects || plateCount <= 1}
+        onClick={() => {
+          onClose();
+          selectAllPlates();
+        }}
+      >
+        Select All Plates
+      </button>
+      <div role="separator" className="menu-separator" />
+      <button
+        type="button"
+        role="menuitem"
+        title="Edit the plate name"
+        onClick={() => {
+          onClose();
+          useApp.setState({ plateNameDialog: { plate, name: plateName } });
+        }}
+      >
+        Edit Plate Name
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        title="Auto rotate current plate"
+        disabled={slicing || !currentPlateHasObjects}
+        onClick={() => {
+          onClose();
+          void autoOrient(true);
+        }}
+      >
+        Auto Rotate
+      </button>
+      <OrderByMenu plate={plate} disabled={slicing} onClose={onClose} />
+      <div role="separator" className="menu-separator" />
+      <AddPrimitiveMenu disabled={slicing} onClose={onClose} />
+      <AddModelsItem disabled={slicing} onClose={onClose} />
+      <button
+        type="button"
+        role="menuitem"
         title="Delete all objects on the current plate"
-        disabled={slicing || !hasObjects}
+        disabled={busy || !hasObjects}
         onClick={() => {
           onClose();
           void deletePlateObjects(plate);
         }}
       >
         Delete All
+      </button>
+      <div role="separator" className="menu-separator" />
+      {/* MenuFactory::create_plate_menu Modify submenu: Fix All / Fix All Plates (`GUI_Factories.cpp:2050-2068`). */}
+      <button
+        type="button"
+        role="menuitem"
+        title="Fix all models on the current plate"
+        disabled={busy || !plateHasObjects}
+        onClick={() => {
+          onClose();
+          void selectPlate(plate).then(() => fixModel({ kind: "all", allPlates: false }));
+        }}
+      >
+        Fix All
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        title="Fix all models on all plates"
+        disabled={busy || !hasObjects}
+        onClick={() => {
+          onClose();
+          void fixModel({ kind: "all", allPlates: true });
+        }}
+      >
+        Fix All Plates
       </button>
     </div>
   );

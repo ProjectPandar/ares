@@ -113,7 +113,7 @@ fn paeth(left: u8, above: u8, upper_left: u8) -> u8 {
     }
 }
 
-fn downsample(image: &ThumbnailData) -> Result<ThumbnailData, SliceError> {
+pub(super) fn downsample(image: &ThumbnailData) -> Result<ThumbnailData, SliceError> {
     let step = image.width() / SMALL_EDGE;
     if step == 0 || step != image.height() / SMALL_EDGE {
         return Err(deferred(

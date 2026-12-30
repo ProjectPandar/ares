@@ -4,10 +4,10 @@
 //! (`:535-586`), with a missing output directory ignored.
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use crate::{cli_retained_input::normalize_generator, native_wall_clock::result_comparison_bytes};

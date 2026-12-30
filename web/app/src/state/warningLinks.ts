@@ -20,6 +20,18 @@ function scopeOf(optionKey: string): OptionJump["scope"] {
   return "process";
 }
 
+/** Jumps to an option from settings search (Sidebar::jump_to_option). */
+export function jumpToSetting(optionKey: string, scope: NonNullable<OptionJump["scope"]>, page?: string) {
+  useApp.setState({
+    optionJump: {
+      optionKey,
+      scope,
+      ...(page ? { page } : {}),
+      token: ++jumpToken,
+    },
+  });
+}
+
 /** Clears a consumed jump when it is still the current one. */
 export function clearOptionJump(token?: number) {
   const current = useApp.getState().optionJump;

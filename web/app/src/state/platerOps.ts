@@ -1,5 +1,6 @@
 import type { PlaterLayout, PlaterSession } from "@ares-slicer/wasm";
 import { applyLayout } from "./plates";
+import { keepPaintingAfterMeshChange } from "./persistence";
 import { useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
@@ -37,7 +38,7 @@ export async function splitToObjects(object: number) {
     if (useApp.getState().plater !== plater) return;
     takeSnapshot("Split to Objects");
     snapshot = true;
-    const layout = await plater.splitToObjects(object, keepZ);
+    const layout = await plater.splitToObjects(object, keepZ, keepPaintingAfterMeshChange());
     const refreshed = await applyRefreshed(plater, layout, currentPlate);
     if (!refreshed) return;
     // Plater selects the newly loaded objects (`Plater.cpp:11043-11046`).
@@ -60,7 +61,7 @@ export async function splitToParts(object: number, volume: number) {
   if (!plater) return;
   takeSnapshot("Split to parts");
   try {
-    const layout = await plater.splitToParts(object, volume);
+    const layout = await plater.splitToParts(object, volume, keepPaintingAfterMeshChange());
     if (!(await applyRefreshed(plater, layout, currentPlate))) return;
     useApp.setState({ selectedInstance: null, filamentSelection: [] });
   } catch (error) {

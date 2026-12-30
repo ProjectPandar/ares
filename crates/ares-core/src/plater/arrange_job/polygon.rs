@@ -266,7 +266,7 @@ pub(in crate::plater) fn instance_arrange_polygon(
     let temp_types = ap
         .extrude_ids
         .iter()
-        .map(|&id| filament_temp_type(get_at_str(types, (id - 1) as usize)))
+        .map(|&id| filament_temp_type(get_at_str(types, (id - 1) as usize, "filament_type")))
         .collect();
     ap.filament_temp_type = compatible_filament_type(&temp_types);
     ap.brim_width = 1.0;
@@ -290,6 +290,6 @@ pub(in crate::plater) fn instance_arrange_polygon(
     ap
 }
 
-fn get_at_str(values: &[String], index: usize) -> &str {
-    values.get(index).unwrap_or(&values[0])
+fn get_at_str<'a>(values: &'a [String], index: usize, key: &str) -> &'a str {
+    crate::options::vector_at::str_def(values, index, key)
 }

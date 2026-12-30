@@ -207,8 +207,12 @@ test("selecting another object clears the object jump and returning does not foc
     .locator(".object-name")
     .click();
   await page.getByTestId("object-list").locator('[data-object-id="3"]').click();
-  await expect(page.getByTestId("object-process-settings")).toBeVisible();
-  await expect(page.locator('[data-option="brim_type"]')).toHaveCount(0);
+  // The object tab keeps its page (Tab::restore_last_select_item, Tab.cpp:7994-8000); a jump focuses within two frames.
+  await expect(field).toBeVisible();
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))),
+  );
+  await expect(field).not.toBeFocused();
 });
 
 test("loading another project clears the old jump", async ({ page }) => {
@@ -246,13 +250,13 @@ test("a jump focuses once and typing in other fields keeps focus and text", asyn
   await expect(brim).toBeFocused();
   await link.click();
   await expect(brim).toBeFocused();
-  const layerHeight = panel.locator('[data-option="layer_height"]');
-  await layerHeight.click();
-  await layerHeight.fill("");
-  await layerHeight.pressSequentially("0.25");
+  const brimWidth = panel.locator('[data-option="brim_width"]');
+  await brimWidth.click();
+  await brimWidth.fill("");
+  await brimWidth.pressSequentially("0.25");
   await page.waitForTimeout(250);
-  await expect(layerHeight).toBeFocused();
-  await expect(layerHeight).toHaveValue("0.25");
+  await expect(brimWidth).toBeFocused();
+  await expect(brimWidth).toHaveValue("0.25");
   const positionX = page.getByRole("textbox", { name: "Position X", exact: true });
   await positionX.click();
   await positionX.fill("12.5");

@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, unzipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { oraclePath, runParityNextest } from "./oracleEnv";
@@ -180,13 +181,8 @@ test("Custom grouping on one plate is that plate's, slices and saves like OrcaSl
   expect(gcode.filter((line) => line.startsWith("; NOZZLE_CHANGE_START"))).toEqual([]);
 
   await page.getByRole("link", { name: "Prepare" }).click();
-  await page.getByRole("button", { name: "File", exact: true }).click();
-  const [projectDownload] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("menuitem", { name: "Save Project", exact: true }).click(),
-  ]);
   const saved = `${work}saved.3mf`;
-  await projectDownload.saveAs(saved);
+  await downloadProjectFile(page, saved);
   // Save writes the plate's mode, and its maps alongside a Manual mode (bbs_3mf.cpp:8507-8530).
   expect(savedPlateGrouping(saved)).toEqual([
     { filament_map_mode: "Manual", filament_maps: "1 1" },

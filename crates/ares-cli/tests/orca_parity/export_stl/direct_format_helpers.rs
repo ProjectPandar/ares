@@ -1,7 +1,7 @@
+use crate::runner::native_command::Command;
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use super::default_placement::{inventory, report};
@@ -99,7 +99,13 @@ pub(super) fn run_pair(
         command.args(case.extra);
         let input_arg = format!("../{filename}");
         command.arg(&input_arg);
-        let (code, stderr) = run_inputs(&mut command, &dir, side, &[input_arg], &dir.join("tmp"));
+        let (code, stderr) = run_inputs(
+            command.as_std_mut(),
+            &dir,
+            side,
+            &[input_arg],
+            &dir.join("tmp"),
+        );
         let stdout = fs::read(dir.with_extension("stdout")).unwrap();
         let files = inventory(&dir);
         let log = fs::read_to_string(log).unwrap_or_default();

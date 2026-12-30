@@ -17,6 +17,11 @@ impl TreeModelVolumes<'_> {
         }
         let (radius, minimum_xy) = self.wall_key(original_radius, minimum_xy);
         if self.wall_cache(minimum_xy).area(radius, layer).is_none() {
+            if self.precalculated {
+                self.report(
+                    crate::TreeSupportDiagnostic::NotPrecalculatedWallRestriction { minimum_xy },
+                );
+            }
             self.calculate_wall_restrictions(radius, layer)?;
         }
         Ok(self

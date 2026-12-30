@@ -38,10 +38,6 @@ impl ProjectVolume {
     pub fn text_configuration(&self) -> Option<&TextConfiguration> {
         self.text_configuration.as_ref()
     }
-
-    pub fn is_text(&self) -> bool {
-        self.emboss_shape.is_some() && self.text_configuration.is_some()
-    }
 }
 
 impl Project {

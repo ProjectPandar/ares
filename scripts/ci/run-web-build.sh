@@ -19,12 +19,14 @@ if [[ ${WASM_CACHE_HIT:-} != true ]]; then
   rm -rf web/packages/ares-wasm-js/src/wasm
   bun run --cwd web build:wasm
 fi
+bun web/scripts/check-pages-size.mjs web/packages/ares-wasm-js/src/wasm
 if [[ ${PANIC_PROBE_CACHE_HIT:-} != true ]]; then
   rm -rf target/web-e2e/panic-probe
   bun web/scripts/build-panic-probe.mjs
 fi
 
 bun run --cwd web build
+bun web/scripts/check-pages-size.mjs web/app/dist
 bun run --cwd web typecheck
 
 mkdir -p target/ci-web-bundle

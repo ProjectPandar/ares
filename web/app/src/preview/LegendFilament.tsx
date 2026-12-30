@@ -1,12 +1,14 @@
-import type { FilamentLegend } from "@ares-slicer/wasm";
+import type { Estimation, FilamentLegend } from "@ares-slicer/wasm";
+import { compactCount } from "./legendRows";
 import { css } from "./LegendRange";
-import ColorPrintDetails from "./LegendColorPrint";
+import { IN_TO_MM, OZ_TO_G } from "../state/units";
+import { printf } from "./toolPositionFormat";
 import "./filament.css";
 
 type Usage = [m: number, g: number];
 
-/** `format_compact_weight` (GCodeViewer.cpp:128-150), metric display. */
-function weight(grams: number) {
+function weight(grams: number, useInches: boolean) {
+  if (useInches) return `${(grams / OZ_TO_G).toFixed(2)} oz`;
   const abs = Math.abs(grams);
   const [value, unit] = abs >= 1e6 ? [abs / 1e6, "t"] : abs >= 1000 ? [abs / 1000, "kg"] : [abs, "g"];
   return `${grams < 0 ? "-" : ""}${value.toFixed(2)}${unit}`;
@@ -15,10 +17,18 @@ function weight(grams: number) {
 /**
  * ColorPrint's dense table inherits the preview's tokens and swatches. Engine
  * columns/rows are authoritative; only metric units and text are composed here.
- * GCodeViewer.cpp:3443-3448, 4044-4141; metadata loaded at :2622-2627.
+ * GCodeViewer.cpp:3443-3448, 4044-4141, 5086-5106; metadata loaded at :2622-2627.
  */
-export default function FilamentRows({ legend }: { legend: FilamentLegend }) {
-  const { columns, rows, filamentDiameters, filamentDensities } = legend;
+export default function FilamentRows({
+  legend,
+  estimation,
+  useInches = false,
+}: {
+  legend: FilamentLegend;
+  estimation: Estimation;
+  useInches?: boolean;
+}) {
+  const { columns, rows, filamentDiameters, filamentDensities, stats } = legend;
   const summed = columns.includes("Total");
   const totals: Usage[] = columns.filter((column) => column !== "Total").map(() => [0, 0]);
   const usageRows = rows.map(({ extruderId, volumes }) => {
@@ -40,7 +50,10 @@ export default function FilamentRows({ legend }: { legend: FilamentLegend }) {
     return cells;
   });
   if (summed) totals.push(totals.reduce<Usage>(([m, g], value) => [m + value[0], g + value[1]], [0, 0]));
-  const cell = ([m, g]: Usage) => `${m.toFixed(2)} m${summed ? "\n" : "    "}${weight(g)}`;
+  const cell = ([m, g]: Usage) => {
+    const length = useInches ? m / (IN_TO_MM / 1000) : m;
+    return `${length.toFixed(2)} ${useInches ? "in" : "m"}${summed ? "\n" : "    "}${weight(g, useInches)}`;
+  };
   return (
     <>
       <table className="filament-legend" data-testid="filament-legend" aria-label="Filament usage">
@@ -52,7 +65,6 @@ export default function FilamentRows({ legend }: { legend: FilamentLegend }) {
                 {column}
               </th>
             ))}
-            <th scope="col">Display</th>
           </tr>
         </thead>
         <tbody>
@@ -77,7 +89,11 @@ export default function FilamentRows({ legend }: { legend: FilamentLegend }) {
           )}
         </tbody>
       </table>
-      <ColorPrintDetails legend={legend} />
+      <div className="filament-footer" data-testid="filament-footer">
+        <div data-testid="filament-changes">Filament change times: {compactCount(stats.totalFilamentChanges)}</div>
+        <div data-testid="tool-changes">Tool changes: {compactCount(stats.totalExtruderChanges)}</div>
+        <div data-testid="filament-cost">Cost: {printf(estimation.totalCost, 2)}</div>
+      </div>
     </>
   );
 }

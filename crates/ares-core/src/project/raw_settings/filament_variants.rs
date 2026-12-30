@@ -2,6 +2,7 @@
 
 use super::{ProjectSettingsRaw, RawConfigValue};
 use crate::SliceError;
+mod diagnostic;
 
 mod variant_columns;
 
@@ -95,34 +96,30 @@ impl ProjectSettingsRaw {
     pub(crate) fn normalize_preset_filament_config(
         &mut self,
         self_index_rule: SelfIndexRule,
-    ) -> Result<(), SliceError> {
+    ) -> Result<Option<crate::SavedProjectDiagnostic>, SliceError> {
         if matches!(
             self.get("filament_self_index"),
             Some(RawConfigValue::List(values)) if values.is_empty()
         ) {
-            return Ok(());
+            return Ok(None);
         }
         let diameter_count = self.decoded_vector_len("filament_diameter");
         if diameter_count == 0 || self.get("filament_diameter").is_none() {
-            return Ok(());
+            return Ok(None);
         }
         let count = match self_index_rule {
             // `OrcaSlicer.cpp:1823,1893,3516-3548`: CLI refresh counts authored
             // `filament_settings_id` slots rather than `filament_diameter`.
-            SelfIndexRule::Refresh => {
-                let authored = self.decoded_vector_len("filament_settings_id");
-                if authored > 0 {
-                    authored
-                } else {
-                    diameter_count
-                }
-            }
+            SelfIndexRule::Refresh => self.refreshed_self_index_count(diameter_count),
             SelfIndexRule::PresetBundleLoad => diameter_count,
         };
-        match self_index_rule {
+        let warning = match self_index_rule {
             SelfIndexRule::Refresh => self.resize_refreshed_self_index(count),
-            SelfIndexRule::PresetBundleLoad => self.resize_loaded_self_index(count),
-        }
+            SelfIndexRule::PresetBundleLoad => {
+                self.resize_loaded_self_index(count);
+                None
+            }
+        };
         // `Preset::normalize` sizes a preset's own settings-id list to its
         // diameter count (`Preset.cpp:592-598`). A loaded project keeps the
         // authored list: the CLI takes `filament_count` from
@@ -142,25 +139,17 @@ impl ProjectSettingsRaw {
             self.ensure_filament_variant_columns(count);
         }
         self.normalize_filament_values_to_variants();
-        Ok(())
+        Ok(warning)
     }
     /// `OrcaSlicer.cpp:3516-3548` regenerates an absent or out-of-range
     /// `filament_self_index` at the composed filament count before the
     /// variant mapping at `:3836-3847` rewrites a present one.
-    pub(crate) fn resize_refreshed_self_index(&mut self, count: usize) {
-        let (max_self_index, min_self_index, present) = self
-            .get("filament_self_index")
-            .map_or((0, 1, false), self_index_bounds);
-        let length = self
-            .get("filament_self_index")
-            .map_or(0, RawConfigValue::len);
-        let count_i64 = count as i64;
-        let regenerated = !present
-            || max_self_index > count_i64
-            || min_self_index < 1
-            || max_self_index < count_i64
-            || length < count;
-        if regenerated {
+    pub(crate) fn resize_refreshed_self_index(
+        &mut self,
+        count: usize,
+    ) -> Option<crate::SavedProjectDiagnostic> {
+        let plan = self.refreshed_self_index_plan(count);
+        if plan.regenerate {
             let indices = (1..=count)
                 .map(|index| index.to_string())
                 .collect::<Vec<_>>();
@@ -174,6 +163,14 @@ impl ProjectSettingsRaw {
             let indices = vec!["1".to_owned(); variant_count];
             self.insert_strings("filament_self_index", &indices);
         }
+        (plan.present && plan.regenerate && count > 0).then_some(
+            crate::SavedProjectDiagnostic::FilamentSelfIndexRegenerated {
+                min: plan.min,
+                max: plan.max,
+                count: plan.count,
+                size: plan.size,
+            },
+        )
     }
     /// `OrcaSlicer.cpp:3541-3546,3836-3839`: without filaments `--uptodate` empties the
     /// index, then gives every stored variant the first filament.
@@ -318,6 +315,7 @@ impl ProjectSettingsRaw {
         overrides: &crate::ConfigOverrides,
         post: impl Fn(&mut Self) -> Result<(), SliceError>,
     ) -> Result<Self, SliceError> {
+        overrides.note_loaded_nozzles(self);
         let mut materialized = self.clone();
         materialized.complete_filament_variant_defaults(false)?;
         for (key, value) in overrides.raw_entries() {
@@ -348,7 +346,7 @@ fn completion_value(key: &str, composed: bool) -> Result<Option<RawConfigValue>,
     crate::profiles::full_config_value(key)
 }
 
-fn self_index_bounds(value: &RawConfigValue) -> (i64, i64, bool) {
+pub(super) fn self_index_bounds(value: &RawConfigValue) -> (i64, i64, bool) {
     let parsed = (0..value.len()).map(|index| {
         value
             .element(index)

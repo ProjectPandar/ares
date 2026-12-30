@@ -1,8 +1,8 @@
+use crate::runner::native_command::Command;
 use std::{
     fs,
     io::{Cursor, Write},
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use zip::{ZipWriter, write::SimpleFileOptions};
@@ -127,8 +127,13 @@ fn compare_plain_raw_orient(
                 "../filament.json",
             ])
             .args(&input_args);
-        let (status, stderr) =
-            super::run_inputs(&mut command, &dir, side, &input_args, &dir.join("tmp"));
+        let (status, stderr) = super::run_inputs(
+            command.as_std_mut(),
+            &dir,
+            side,
+            &input_args,
+            &dir.join("tmp"),
+        );
         assert_eq!(
             status,
             Some(0),

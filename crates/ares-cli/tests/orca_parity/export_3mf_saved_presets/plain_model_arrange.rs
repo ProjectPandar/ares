@@ -1,4 +1,5 @@
-use std::{fs, io::Write, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{fs, io::Write, path::Path};
 
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -49,7 +50,8 @@ fn compare_sliced_export(
         let out = work.join(format!("{tag}-{side}"));
         fs::create_dir_all(&out).unwrap();
         let mut cmd = Command::new(bin);
-        cmd.env_remove("DISPLAY")
+        cmd.current_dir(&out)
+            .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
             .args([
                 "--load-settings",

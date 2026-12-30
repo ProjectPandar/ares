@@ -3,6 +3,8 @@ use super::{ProjectSettingsRaw, RawConfigValue, SelectedProfile, SliceError};
 pub(in crate::project::domain) fn compose(
     profile: SelectedProfile<'_>,
     overrides: &crate::ConfigOverrides,
+    bbl_flag: bool,
+    seed_bbl_defaults: bool,
 ) -> Result<
     (
         crate::ProjectSettings,
@@ -11,8 +13,10 @@ pub(in crate::project::domain) fn compose(
     ),
     SliceError,
 > {
+    let loaded_filament_count = profile.settings.project.preset.filament_settings_id.0.len();
     let mut preparation =
         crate::options::flush_matrix::PreparationContext::without_saved_project(overrides);
+    preparation.bind_filament_count(loaded_filament_count);
     // STL --load-settings is not the BBL 3MF filament-mapping branch
     // (OrcaSlicer.cpp:2275–2277); apply user edits to the composed profile.
     // CLI preset identities are injected after loading settings
@@ -44,6 +48,9 @@ pub(in crate::project::domain) fn compose(
     let missing_filament = profile.load_names.is_some() && profile.filament_raws.is_empty();
     let mut raw = profile.profile_raw.clone();
     raw.extend_raw(&ordinary);
+    if seed_bbl_defaults {
+        crate::project::load::initialize_bbl_family_defaults(&mut raw);
+    }
     if let Some(names) = profile.load_names {
         let filament_count = project.preset.filament_settings_id.0.len();
         let column_count = match (&names.process_listed, &names.machine_listed) {
@@ -62,7 +69,7 @@ pub(in crate::project::domain) fn compose(
             (None, None) => filament_count + 2,
         };
         let mut columns = vec![String::new(); column_count];
-        if let Some(different) = names.process_column(false)?
+        if let Some(different) = names.process_column(bbl_flag)?
             && let Some(column) = columns.first_mut()
         {
             *column = different.to_owned();
@@ -86,6 +93,21 @@ pub(in crate::project::domain) fn compose(
         }
         raw.insert_strings("different_settings_to_system", &columns);
     }
+    let mut inherits: Vec<String> = match raw.get("inherits_group") {
+        Some(RawConfigValue::List(items)) => items
+            .iter()
+            .map(|item| match item {
+                RawConfigValue::Text(text) => text.clone(),
+                other => other.token().unwrap_or_default(),
+            })
+            .collect(),
+        Some(RawConfigValue::Text(text)) => {
+            crate::options::unescape_strings_cstyle(text).unwrap_or_default()
+        }
+        _ => Vec::new(),
+    };
+    inherits.resize(loaded_filament_count + 2, String::new());
+    raw.insert_strings("inherits_group", &inherits);
     let capped = super::cli_machine_limits::apply(&mut raw, profile.load_names, "");
     preparation.sparse_filament_slots = sparse;
     for (key, value) in [
@@ -136,6 +158,18 @@ pub(in crate::project::domain) fn compose(
         raw.ensure_filament_variant_columns(logical_filaments);
     }
     preparation.bind_loaded_nozzle_count(&raw)?;
+    let disable_tower = bbl_flag
+        && !profile.filament_raws.is_empty()
+        && profile.full_fff_config.is_none()
+        && raw.contains_key("different_settings_to_system")
+        && super::mapped_prime_tower::disable_after_mapping(
+            &mut raw,
+            profile.settings,
+            overrides,
+            profile.enable_timelapse,
+            (bbl_flag, profile.load_names, false),
+        )
+        .single_filament;
     let mut settings = if overrides.is_empty() {
         // The composed profile raw is already the post-`handle_legacy`
         // view (`Config.cpp:577-579` normalizes every loaded preset at
@@ -191,7 +225,10 @@ pub(in crate::project::domain) fn compose(
         }
         settings
     };
-    let nozzle_count = settings.project.print.nozzle_diameter.0.len().max(1);
+    if disable_tower {
+        settings.process.print.enable_prime_tower = crate::OrcaBool(false);
+    }
+    let nozzle_count = preparation.extruder_count(&settings).max(1);
     let volume_types = crate::options::nozzle_types::normalize_cli_volume_types(
         &mut raw,
         overrides,
@@ -239,7 +276,7 @@ pub(in crate::project::domain) fn compose(
         crate::profiles::FullFffGroups::store(&mut raw);
     }
     // CLI:4243-4244 normalizes mixed metadata for the loaded logical slots.
-    let filament_count = settings.project.preset.filament_settings_id.0.len();
+    let filament_count = loaded_filament_count;
     crate::project::check_mixed_load_raw(&raw, filament_count)?;
     if missing_filament {
         // OrcaSlicer.cpp:3202–3206 allocates the process and machine columns

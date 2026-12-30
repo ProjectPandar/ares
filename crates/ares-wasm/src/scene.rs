@@ -4,11 +4,25 @@
 use std::collections::BTreeMap;
 
 use ares_core::{
-    FilamentOptions, Model, PrinterOptions, ProcessOptions, Project, ProjectInstance,
-    ProjectObject, ProjectRuntimeOptions, ProjectVolumeType, SliceError, Transform3d,
+    FilamentOptions, Model, ModelFileInfo, PrinterOptions, ProcessOptions, Project, ProjectObject,
+    ProjectRuntimeOptions, ProjectVolumeType, SliceError, Transform3d,
 };
+mod model_file;
+pub use model_file::scene_from_bytes_named;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
+
+mod paint;
+use paint::PaintTimestamps;
+pub(crate) use paint::{
+    PaintedChannels, SceneVolumeFilaments, painted_channels, used_filaments, volume_filaments,
+};
+mod fields;
+
+pub(crate) use fields::instance_identity;
+use fields::{column_major, volume_type_name};
+mod health;
+pub(crate) use health::SceneHealth;
 
 #[derive(Serialize)]
 struct SceneMetadata<'a> {
@@ -20,6 +34,10 @@ struct SceneMetadata<'a> {
     substituted_settings: Vec<&'a str>,
     #[serde(rename = "filamentSlots", skip_serializing_if = "Option::is_none")]
     filament_slots: Option<ares_core::FilamentSlots>,
+    #[serde(rename = "modelFile", skip_serializing_if = "Option::is_none")]
+    model_file: Option<ModelFileInfo>,
+    #[serde(rename = "plateRuleValues")]
+    plate_rule_values: BTreeMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -31,16 +49,22 @@ struct SceneObject<'a> {
     enable_support: Option<bool>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     options: BTreeMap<String, String>,
+    #[serde(rename = "layerConfigRanges")]
+    layer_config_ranges: Vec<crate::plater::layer_ranges::LayerRangeJson>,
     volumes: Vec<SceneVolume<'a>>,
     instances: Vec<SceneInstance>,
     #[serde(rename = "usedFilaments")]
     used_filaments: Vec<i32>,
-    /// `ModelObject::is_mm_painted`: a model part has Color Painting.
-    #[serde(rename = "mmPainted")]
-    mm_painted: bool,
+    /// `ModelObject::is_*_painted` per paint channel.
+    painted: PaintedChannels,
     /// `ModelObject::is_cut`: valid cut information is attached.
     #[serde(rename = "isCut")]
     is_cut: bool,
+    /// `ModelObject::layer_height_profile` has more than four values.
+    #[serde(rename = "hasVariableLayer")]
+    has_variable_layer: bool,
+    #[serde(flatten)]
+    health: SceneHealth,
 }
 
 #[derive(Serialize)]
@@ -59,36 +83,24 @@ struct SceneVolume<'a> {
     index_count: usize,
     /// `ModelVolume::is_splittable` (Model.cpp:2703-2710).
     splittable: bool,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct SceneVolumeFilaments {
-    pub(crate) filament: Option<i32>,
-    pub(crate) effective_filament: i32,
-    /// The Color Painting's timestamp, to redraw changed paint (`GLVolume::simple_render`).
-    pub(crate) paint_timestamp: u64,
-}
-
-/// Color Painting's used filaments (`update_used_filaments`) below the project's filament count.
-pub(crate) fn used_filaments(project: &Project, object: &ProjectObject) -> Vec<i32> {
-    object.used_filaments(project.settings().filament.gcode.filament_colour.0.len())
-}
-
-pub(crate) fn volume_filaments(
-    object: &ProjectObject,
-    volume: &ares_core::ProjectVolume,
-) -> SceneVolumeFilaments {
-    SceneVolumeFilaments {
-        filament: volume.filament(),
-        effective_filament: volume.effective_filament(object),
-        paint_timestamp: volume.mmu_segmentation_timestamp(),
-    }
+    options: BTreeMap<String, String>,
+    /// Precise Seam subtype wire name when `ModelVolume::is_precise_seam`.
+    #[serde(rename = "preciseSeam", skip_serializing_if = "Option::is_none")]
+    precise_seam: Option<&'static str>,
+    /// `ModelVolume::is_text` / `is_svg` (`Model.hpp:1042-1043`).
+    #[serde(rename = "isText", skip_serializing_if = "Option::is_none")]
+    is_text: Option<bool>,
+    #[serde(rename = "isSvg", skip_serializing_if = "Option::is_none")]
+    is_svg: Option<bool>,
+    #[serde(flatten)]
+    health: SceneHealth,
 }
 
 #[derive(Serialize)]
 pub(crate) struct SceneInstance {
     id: [u32; 3],
+    #[serde(rename = "identifyId")]
+    identify_id: u32,
     printable: bool,
     auto_drop: bool,
     matrix: [f64; 16],
@@ -97,6 +109,8 @@ pub(crate) struct SceneInstance {
 #[derive(Serialize)]
 pub(crate) struct ScenePlate {
     pub(crate) id: u32,
+    /// `PartPlate::get_plate_name`; empty when unset.
+    pub(crate) name: String,
     /// The plate's origin in the plater scene; plater sessions only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) origin: Option<[f64; 2]>,
@@ -146,18 +160,18 @@ impl SceneData {
 }
 
 #[wasm_bindgen(js_name = loadScene)]
-pub fn load_scene(input: Vec<u8>) -> Result<SceneData, JsValue> {
-    scene_from_bytes(&input).map_err(|error| JsValue::from_str(&error.to_string()))
+pub fn load_scene(input: Vec<u8>, filename: String) -> Result<SceneData, JsValue> {
+    scene_from_bytes_named(&filename, &input).map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
 pub fn scene_from_bytes(input: &[u8]) -> Result<SceneData, SliceError> {
     match ares_core::InputFormat::detect(input) {
         ares_core::InputFormat::ThreeMf => {
-            ares_core::load_project(input).map(|project| project_scene(&project))
+            ares_core::load_project(input).and_then(|project| project_scene(&project))
         }
         ares_core::InputFormat::Step => {
             ares_core::load_step_project(input, "model", ares_core::CadImportOptions::default())
-                .map(|project| cad_scene(&project, "step"))
+                .and_then(|project| cad_scene(&project, "step"))
         }
         ares_core::InputFormat::Stl | ares_core::InputFormat::Unknown => {
             ares_core::load_model(input).map(|model| model_scene(&model))
@@ -165,26 +179,43 @@ pub fn scene_from_bytes(input: &[u8]) -> Result<SceneData, SliceError> {
     }
 }
 
-pub(crate) fn project_scene_data(project: &Project) -> SceneData {
+pub(crate) fn project_scene_data(project: &Project) -> Result<SceneData, SliceError> {
     project_scene(project)
 }
 
-fn cad_scene(project: &Project, format: &'static str) -> SceneData {
-    pack_project_scene(project, format, Vec::new(), None, false)
+pub(super) struct SceneExtras {
+    pub(super) filament_slots: Option<ares_core::FilamentSlots>,
+    pub(super) model_file: Option<ModelFileInfo>,
+    pub(super) plate_rule_values: BTreeMap<String, String>,
 }
 
-fn project_scene(project: &Project) -> SceneData {
+pub(super) fn cad_scene(project: &Project, format: &'static str) -> Result<SceneData, SliceError> {
+    pack_project_scene(
+        project,
+        format,
+        Vec::new(),
+        SceneExtras {
+            filament_slots: None,
+            model_file: None,
+            plate_rule_values: BTreeMap::new(),
+        },
+    )
+}
+
+pub(super) fn project_scene(project: &Project) -> Result<SceneData, SliceError> {
     let plates = project
         .plates()
         .iter()
-        .map(|plate| ScenePlate {
+        .enumerate()
+        .map(|(index, plate)| ScenePlate {
             id: plate.id(),
+            name: project.plate_name(index).to_owned(),
             origin: None,
             locked: None,
             instances: plate.instances().to_vec(),
         })
         .collect();
-    project_scene_with_plates(project, plates, None)
+    project_scene_with_plates(project, plates, None, "3mf", BTreeMap::new())
 }
 
 /// `project`'s scene with `plates` in place of its loaded plates.
@@ -192,17 +223,33 @@ pub(crate) fn project_scene_with_plates(
     project: &Project,
     plates: Vec<ScenePlate>,
     filament_slots: Option<ares_core::FilamentSlots>,
-) -> SceneData {
-    pack_project_scene(project, "3mf", plates, filament_slots, true)
+    format: &'static str,
+    plate_rule_values: BTreeMap<String, String>,
+) -> Result<SceneData, SliceError> {
+    pack_project_scene(
+        project,
+        format,
+        plates,
+        SceneExtras {
+            filament_slots,
+            model_file: None,
+            plate_rule_values,
+        },
+    )
 }
 
-fn pack_project_scene(
+pub(super) fn pack_project_scene(
     project: &Project,
     format: &'static str,
     plates: Vec<ScenePlate>,
-    filament_slots: Option<ares_core::FilamentSlots>,
-    include_settings: bool,
-) -> SceneData {
+    extras: SceneExtras,
+) -> Result<SceneData, SliceError> {
+    let SceneExtras {
+        filament_slots,
+        model_file,
+        plate_rule_values,
+    } = extras;
+    let include_settings = format == "3mf" || filament_slots.is_some();
     let (total_vertices, total_triangles) = project
         .objects()
         .iter()
@@ -244,10 +291,15 @@ fn pack_project_scene(
                             index_offset,
                             index_count: mesh.triangles().len() * 3,
                             splittable: volume.is_splittable(),
+                            options: project.volume_options_for_id(index, volume.id()),
+                            precise_seam: volume.precise_seam().map(|seam| seam.wire()),
+                            is_text: volume.is_text().then_some(true),
+                            is_svg: volume.is_svg().then_some(true),
+                            health: SceneHealth::of(volume.mesh_health()),
                         }
                     })
                     .collect();
-            SceneObject {
+            Ok(SceneObject {
                 id: object.id(),
                 name: object.name(),
                 volumes,
@@ -257,13 +309,18 @@ fn pack_project_scene(
                     .enable_support
                     .map(|enabled| enabled.0),
                 options: project.object_options(index),
+                layer_config_ranges: crate::plater::layer_ranges::ranges_json(
+                    object.layer_config_ranges(),
+                )?,
                 instances: scene_instances(object),
                 used_filaments: used_filaments(project, object),
-                mm_painted: object.volumes().iter().any(|volume| volume.is_mm_painted()),
+                painted: painted_channels(object),
                 is_cut: object.is_cut(),
-            }
+                has_variable_layer: object.has_variable_layer_height(),
+                health: SceneHealth::of(object.mesh_health()),
+            })
         })
-        .collect();
+        .collect::<Result<Vec<_>, SliceError>>()?;
     let settings = project.settings();
     let metadata = SceneMetadata {
         format,
@@ -275,6 +332,8 @@ fn pack_project_scene(
         filament_slots,
         objects,
         plates,
+        model_file,
+        plate_rule_values,
         settings: include_settings.then_some(SceneSettings {
             printer: &settings.printer,
             process: &settings.process,
@@ -283,11 +342,11 @@ fn pack_project_scene(
         }),
     }
     .to_json();
-    SceneData {
+    Ok(SceneData {
         metadata,
         positions,
         indices,
-    }
+    })
 }
 
 pub(crate) fn scene_instances(object: &ProjectObject) -> Vec<SceneInstance> {
@@ -296,6 +355,7 @@ pub(crate) fn scene_instances(object: &ProjectObject) -> Vec<SceneInstance> {
         .iter()
         .map(|instance| SceneInstance {
             id: instance_identity(instance),
+            identify_id: instance.identify_id(),
             printable: instance.printable(),
             auto_drop: instance.auto_drop(),
             matrix: column_major(instance.transform()),
@@ -303,16 +363,11 @@ pub(crate) fn scene_instances(object: &ProjectObject) -> Vec<SceneInstance> {
         .collect()
 }
 
-/// `[object_id, instance_id, identify_id]`, the saved plate identity of an instance.
-pub(crate) fn instance_identity(instance: &ProjectInstance) -> [u32; 3] {
-    [
-        instance.object_id(),
-        instance.instance_id(),
-        instance.saved_identify_id().unwrap_or(0),
-    ]
+fn model_scene(model: &Model) -> SceneData {
+    model_scene_with_name(model, "model")
 }
 
-fn model_scene(model: &Model) -> SceneData {
+pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneData {
     let positions = model
         .triangles()
         .iter()
@@ -325,12 +380,14 @@ fn model_scene(model: &Model) -> SceneData {
         format: "stl",
         substituted_settings: Vec::new(),
         filament_slots: None,
+        plate_rule_values: BTreeMap::new(),
         objects: vec![SceneObject {
             id: 1,
-            name: "model",
+            name: object_name,
             filament: None,
             enable_support: None,
             options: BTreeMap::new(),
+            layer_config_ranges: Vec::new(),
             volumes: vec![SceneVolume {
                 id: 0,
                 name: "model",
@@ -338,7 +395,7 @@ fn model_scene(model: &Model) -> SceneData {
                 filaments: SceneVolumeFilaments {
                     filament: None,
                     effective_filament: 1,
-                    paint_timestamp: 0,
+                    paint_timestamps: PaintTimestamps::default(),
                 },
                 matrix: identity,
                 vertex_offset: 0,
@@ -346,18 +403,27 @@ fn model_scene(model: &Model) -> SceneData {
                 index_offset: 0,
                 index_count: vertex_count,
                 splittable: model.is_splittable(),
+                options: BTreeMap::new(),
+                precise_seam: None,
+                is_text: None,
+                is_svg: None,
+                health: SceneHealth::none(),
             }],
             instances: vec![SceneInstance {
                 id: [1, 0, 0],
+                identify_id: 0,
                 printable: true,
                 auto_drop: true,
                 matrix: identity,
             }],
             used_filaments: vec![1],
-            mm_painted: false,
+            painted: PaintedChannels::default(),
             is_cut: false,
+            has_variable_layer: false,
+            health: SceneHealth::none(),
         }],
         plates: Vec::new(),
+        model_file: None,
         settings: None,
     }
     .to_json();
@@ -366,20 +432,4 @@ fn model_scene(model: &Model) -> SceneData {
         positions,
         indices: (0..vertex_count as u32).collect(),
     }
-}
-
-fn volume_type_name(volume_type: ProjectVolumeType) -> &'static str {
-    match volume_type {
-        ProjectVolumeType::ModelPart => "ModelPart",
-        ProjectVolumeType::NegativeVolume => "NegativeVolume",
-        ProjectVolumeType::ParameterModifier => "ParameterModifier",
-        ProjectVolumeType::SupportEnforcer => "SupportEnforcer",
-        ProjectVolumeType::SupportBlocker => "SupportBlocker",
-    }
-}
-
-/// Affine matrix in Three.js column-major order (`Geometry::Transformation::get_matrix`,
-/// `Geometry.hpp:477`).
-fn column_major(transform: Transform3d) -> [f64; 16] {
-    transform.to_column_major()
 }

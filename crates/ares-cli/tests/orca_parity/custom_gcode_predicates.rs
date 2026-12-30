@@ -1,8 +1,9 @@
+use crate::runner::native_command::Command;
+use std::process::Output;
 use std::{
     fs,
     io::{Cursor, Read, Write},
     path::PathBuf,
-    process::{Command, Output},
 };
 
 use crate::{

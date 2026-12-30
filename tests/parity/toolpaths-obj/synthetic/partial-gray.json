@@ -1,0 +1,71 @@
+{
+  "tools_colors": [
+    [
+      220,
+      40,
+      40,
+      255
+    ]
+  ],
+  "vertices": [
+    {
+      "x": 0,
+      "y": 0,
+      "z": 0.2,
+      "width": 0.5,
+      "height": 0.3,
+      "gcode_id": 1,
+      "layer_id": 0,
+      "type": 10,
+      "role": 1,
+      "extruder_id": 0,
+      "color_id": 0
+    },
+    {
+      "x": 10,
+      "y": 0,
+      "z": 0.2,
+      "width": 0.5,
+      "height": 0.3,
+      "gcode_id": 1,
+      "layer_id": 0,
+      "type": 10,
+      "role": 1,
+      "extruder_id": 0,
+      "color_id": 0
+    },
+    {
+      "x": 10,
+      "y": 0,
+      "z": 0.4,
+      "width": 0.5,
+      "height": 0.3,
+      "gcode_id": 2,
+      "layer_id": 1,
+      "type": 10,
+      "role": 1,
+      "extruder_id": 0,
+      "color_id": 0
+    },
+    {
+      "x": 0,
+      "y": 0,
+      "z": 0.4,
+      "width": 0.5,
+      "height": 0.3,
+      "gcode_id": 3,
+      "layer_id": 1,
+      "type": 10,
+      "role": 1,
+      "extruder_id": 0,
+      "color_id": 0
+    }
+  ],
+  "options": {
+    "top_layer_only": true,
+    "layers": [
+      1,
+      1
+    ]
+  }
+}

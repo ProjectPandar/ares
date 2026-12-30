@@ -6,6 +6,13 @@ import { filamentOptionEditable, filamentOptionVisible, isFilamentSelectorKey } 
 import type { LayoutGroup, LayoutPage, LayoutRow } from "./layoutTypes";
 import { lineVisible, pageVisible } from "./modes";
 import { OptionControl, OptionField } from "./OptionField";
+import {
+  ConfigRulesDialog,
+  type FieldRulesState,
+  type RuleChangeWriter,
+  type RuleKind,
+  useFieldRules,
+} from "./fieldRules";
 import { clearOptionJump, optionPage } from "../state/warningLinks";
 
 interface RowContext {
@@ -15,24 +22,48 @@ interface RowContext {
   slot?: number;
   /** The extruder switch's slot for options with an index (Tab::switch_excluder, Tab.cpp:9340–9344). */
   variantSlot?: number;
+  /** The keys this tab offers (`TabPrintModel::has_key`, Tab.cpp:3967-3970). */
+  keys?: ReadonlySet<string>;
+  /** Writes one edited option for a settings dialog with its own draft. */
+  onWrite?: (key: string, value: OptionValue | undefined) => void;
+  /** Applies a core rule edit to this tab's target; used once per user edit, with a snapshot. */
+  ruleEditWriter?: (key: string) => RuleChangeWriter;
+  /** The object tab keeps Enable support's legacy checkbox name and Reset button. */
+  supportReset?: boolean;
 }
 
 /**
  * The slot an option with `index` binds and the props of its control. An edit of a bound vector slot stores
  * the whole vector with that slot replaced; the slot is modified when it differs from the original.
  */
-function bound(context: RowContext, def: ConfigOptionDef, index?: number) {
+function bound(context: RowContext, def: ConfigOptionDef, index: number | undefined, modelTarget: boolean) {
   const at = index === undefined ? undefined : (context.variantSlot ?? index);
   const original = slotValue(context, def, at);
   const values = context.values[def.key];
   const edited = context.overrides?.[def.key];
   if (at === undefined || !Array.isArray(values)) return { index: at, original, edited };
+  if (modelTarget) {
+    const targetVector = Array.isArray(edited) ? edited : undefined;
+    const slot = targetVector?.[at];
+    const marked = slot !== undefined && slot !== null;
+    const target = Array.from({ length: values.length }, (_, slotIndex) => targetVector?.[slotIndex] ?? null);
+    return {
+      index: at,
+      original,
+      edited: marked ? slot : undefined,
+      vector: { at, values: target, original: values, model: true },
+    };
+  }
   const element = Array.isArray(edited) ? edited[at] : undefined;
   return {
     index: at,
     original,
     edited: element === undefined || JSON.stringify(element) === JSON.stringify(original) ? undefined : element,
-    vector: { at, values: Array.isArray(edited) ? edited : values, original: values },
+    vector: {
+      at,
+      values: Array.isArray(edited) ? edited : values,
+      original: values,
+    },
   };
 }
 
@@ -62,39 +93,71 @@ function optionLocked(def: ConfigOptionDef, values: Record<string, unknown>): bo
   return isFilamentSelectorKey(def.key) && !filamentOptionEditable(def.key, values);
 }
 
+type RuleEditor = Pick<FieldRulesState, "fields" | "editOption">;
+
 function Row({
   row,
   context,
   values,
   defs,
+  rules,
+  modelTarget,
 }: {
   row: LayoutRow;
   context: RowContext;
   values: Record<string, unknown>;
   defs: ReadonlyMap<string, ConfigOptionDef>;
+  rules?: RuleEditor;
+  modelTarget: boolean;
 }) {
   const readOnly = !context.overrides;
   switch (row.kind) {
     case "separator":
       return <hr className="optgroup-separator" />;
     case "line": {
-      const options = row.options.filter(({ key }) => key in context.values);
+      const options = row.options.filter(
+        ({ key }) => key in context.values && defs.has(key) && (!context.keys || context.keys.has(key)),
+      );
+      if (row.custom && options.length === 0) {
+        const key = row.options[0]?.key;
+        return (
+          <div className="option-row option-line" data-testid={`line-${row.label}`} data-option={key}>
+            <span className="option-label">{row.label}</span>
+            <span className="option-line-fields">
+              {key === "imex_pre_slice_warnings" ? (
+                <input type="checkbox" disabled defaultChecked readOnly aria-label={row.label} />
+              ) : (
+                <span>{row.label}</span>
+              )}
+            </span>
+          </div>
+        );
+      }
       return (
         <div className="option-row option-line" data-testid={`line-${row.label}`}>
           <span className="option-label">{row.label}</span>
           <span className="option-line-fields">
             {options.map(({ key, index, label }) => {
               const def = defs.get(key)!;
-              const text = label ?? def.label ?? "";
+              const rule = rules?.fields[key];
+              const text = rule?.label ?? label ?? def.label ?? "";
               return (
                 <span className="option-subfield" key={key}>
                   <span className="option-sublabel">{text}</span>
                   <OptionControl
                     def={def}
-                    {...bound(context, def, index)}
+                    {...bound(context, def, index, modelTarget)}
                     label={text}
                     readOnly={readOnly}
-                    disabled={optionLocked(def, values)}
+                    disabled={optionLocked(def, values) || rule?.enabled === false}
+                    ruleReason={rule?.enabled === false ? rule.reason : undefined}
+                    onEdit={
+                      rules &&
+                      ((value, original) => rules.editOption(key, value, original, context.ruleEditWriter?.(key)))
+                    }
+                    onWrite={context.onWrite && ((value) => context.onWrite!(key, value))}
+                    supportReset={context.supportReset}
+                    modelTarget={modelTarget}
                   />
                 </span>
               );
@@ -104,21 +167,48 @@ function Row({
       );
     }
     default: {
-      const def = defs.get(row.key)!;
+      const def = defs.get(row.key);
+      if (!def) {
+        return (
+          <div className="option-row" data-option={row.key} data-testid={`option-${row.key}`}>
+            <span className="option-label">{row.label ?? row.key}</span>
+            <span className="option-line-fields">
+              <input
+                type="number"
+                disabled
+                defaultValue={Number(context.values[row.key] ?? 1)}
+                aria-label={row.label ?? row.key}
+              />
+            </span>
+          </div>
+        );
+      }
       return (
         <OptionField
           def={def}
-          {...bound(context, def, row.index)}
-          label={row.label ?? def.label ?? ""}
+          {...bound(context, def, row.index, modelTarget)}
+          label={rules?.fields[row.key]?.label ?? row.label ?? def.label ?? ""}
           readOnly={readOnly || row.kind === "widget"}
-          disabled={optionLocked(def, values)}
+          disabled={optionLocked(def, values) || rules?.fields[row.key]?.enabled === false}
+          ruleReason={rules?.fields[row.key]?.enabled === false ? rules.fields[row.key].reason : undefined}
           code={row.kind === "option" && row.code}
           full={row.kind === "option" && row.full}
+          onEdit={
+            rules &&
+            ((value, original) => rules.editOption(def.key, value, original, context.ruleEditWriter?.(def.key)))
+          }
+          onWrite={context.onWrite && ((value) => context.onWrite!(def.key, value))}
+          supportReset={context.supportReset}
+          modelTarget={modelTarget}
         />
       );
     }
   }
 }
+
+const searchTargetPage = (visible: LayoutPage[], focusKey: string | undefined, focusPage: string | undefined) =>
+  (focusPage ? visible.find((page) => page.title === focusPage) : undefined) ??
+  (focusKey ? optionPage(visible, focusKey) : undefined);
 
 const rowKeys = (row: LayoutRow) =>
   row.kind === "line" ? row.options.map(({ key }) => key) : row.kind === "separator" ? [] : [row.key];
@@ -129,21 +219,27 @@ function Group({
   values,
   mode,
   focusKey,
+  rules,
+  modelTarget,
 }: {
   group: LayoutGroup;
   context: RowContext;
   values: Record<string, unknown>;
   mode: ViewMode;
   focusKey?: string;
+  rules?: RuleEditor;
+  modelTarget: boolean;
 }) {
   const defs = useApp((state) => state.configDefs);
   // Lines hidden by the mode, dependency rules or missing config keys are skipped.
   const rows = group.rows.filter(
     (row) =>
       row.kind === "separator" ||
-      (((lineVisible(defs, row, mode) && rowKeys(row).every((key) => filamentOptionVisible(key, values))) ||
+      (((lineVisible(defs, row, mode) &&
+        rowKeys(row).every((key) => filamentOptionVisible(key, values)) &&
+        (row.custom || !rowKeys(row).some((key) => rules?.fields[key]?.visible === false))) ||
         (focusKey !== undefined && rowKeys(row).includes(focusKey))) &&
-        rowKeys(row).some((key) => key in context.values)),
+        (row.custom || rowKeys(row).some((key) => key in context.values && (!context.keys || context.keys.has(key))))),
   );
   if (!rows.some((row) => row.kind !== "separator")) return null;
   return (
@@ -156,7 +252,15 @@ function Group({
       </div>
       <div className="frame-content">
         {rows.map((row, index) => (
-          <Row key={index} row={row} context={context} values={values} defs={defs} />
+          <Row
+            key={index}
+            row={row}
+            context={context}
+            values={values}
+            defs={defs}
+            rules={rules}
+            modelTarget={modelTarget}
+          />
         ))}
       </div>
     </div>
@@ -171,6 +275,9 @@ export function SettingsPages({
   switcher,
   focusKey,
   focusToken,
+  ruleKind,
+  focusPage,
+  ruleWriter: explicitRuleWriter,
 }: {
   pages: LayoutPage[];
   context: RowContext | null;
@@ -181,6 +288,12 @@ export function SettingsPages({
   focusKey?: string;
   /** Warning-link click token: each jump acts once. */
   focusToken?: number;
+  /** Evaluate the core field rules for this settings kind. */
+  ruleKind?: RuleKind;
+  /** Target page title of a search jump (Extruder N for printer nozzles). */
+  focusPage?: string;
+  /** Applies the core's rule corrections to this tab's target (process overrides by default). */
+  ruleWriter?: RuleChangeWriter;
 }) {
   const defs = useApp((state) => state.configDefs);
   const mode = useApp((state) => state.mode);
@@ -193,24 +306,49 @@ export function SettingsPages({
     () =>
       defs.size
         ? pages.filter(
-            (page) => pageVisible(defs, page, mode) || (focusKey !== undefined && optionPage([page], focusKey)),
+            (page) =>
+              pageVisible(defs, page, mode) ||
+              (focusKey !== undefined && (optionPage([page], focusKey) || page.title === focusPage)),
           )
         : pages,
-    [defs, pages, mode, focusKey],
+    [defs, pages, mode, focusKey, focusPage],
   );
   const current = shown.find((page) => page.title === title) ?? shown[0];
+  const filamentPage =
+    current?.title === "Cooling"
+      ? "cooling"
+      : current?.title === "Setting Overrides"
+        ? "setting_overrides"
+        : current?.title === "Multimaterial"
+          ? "multimaterial"
+          : "filament";
+  const contextRuleWriter = context?.onWrite
+    ? async (edits: { key: string; value: OptionValue | undefined }[]) => {
+        for (const edit of edits) context.onWrite!(edit.key, edit.value);
+      }
+    : undefined;
+  const modelTarget = ruleKind === "object" || ruleKind === "part" || ruleKind === "heightRange";
+  const rules = useFieldRules(
+    ruleKind ?? "process",
+    ruleKind ? (context?.values ?? null) : null,
+    context?.overrides,
+    context?.variantSlot,
+    filamentPage,
+    explicitRuleWriter ?? contextRuleWriter,
+  );
   const appliedTitle = useRef<number | undefined>(undefined);
   const appliedFocus = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (focusToken === undefined || appliedTitle.current === focusToken) return;
-    const target = focusKey ? optionPage(shown, focusKey) : undefined;
+    const target = searchTargetPage(shown, focusKey, focusPage);
     if (!target) return;
     appliedTitle.current = focusToken;
     if (title !== target.title) queueMicrotask(() => setTitle(target.title));
-  }, [focusToken, focusKey, shown, title]);
+  }, [focusToken, focusKey, focusPage, shown, title]);
+  const hasContext = context !== null;
   useEffect(() => {
-    if (focusToken === undefined || !focusKey || appliedFocus.current === focusToken) return;
-    const target = optionPage(shown, focusKey);
+    if (!hasContext || focusToken === undefined || !focusKey || appliedFocus.current === focusToken) return;
+    const target = searchTargetPage(shown, focusKey, focusPage);
     if (target && title !== target.title) return;
     let inner = 0;
     const frame = requestAnimationFrame(() => {
@@ -218,7 +356,13 @@ export function SettingsPages({
         const field = document.querySelector(`[data-option="${CSS.escape(focusKey)}"]`) as HTMLElement | null;
         if (!field) return;
         field.scrollIntoView({ block: "center" });
-        field.focus();
+        const row = field.closest<HTMLElement>(".option-row");
+        if (field.matches(":disabled") && row) {
+          row.tabIndex = -1;
+          row.focus();
+        } else {
+          field.focus();
+        }
         appliedFocus.current = focusToken;
       });
     });
@@ -226,7 +370,7 @@ export function SettingsPages({
       cancelAnimationFrame(frame);
       cancelAnimationFrame(inner);
     };
-  }, [focusToken, focusKey, title, shown]);
+  }, [focusToken, focusKey, focusPage, title, shown, hasContext]);
   return (
     <>
       <div className="process-tabs" role="tablist">
@@ -249,8 +393,23 @@ export function SettingsPages({
       {context && switched(current) && switcher}
       {context &&
         current.groups.map((group, index) => (
-          <Group key={index} group={group} context={context} values={values} mode={mode} focusKey={focusKey} />
+          <Group
+            key={index}
+            group={group}
+            context={context}
+            values={values}
+            mode={mode}
+            focusKey={focusKey}
+            rules={ruleKind ? rules : undefined}
+            modelTarget={modelTarget}
+          />
         ))}
+      {ruleKind && rules.error && (
+        <p className="preset-error" role="alert" data-testid="config-rules-error">
+          {rules.error}
+        </p>
+      )}
+      {ruleKind && <ConfigRulesDialog dialog={rules.dialog} />}
     </>
   );
 }

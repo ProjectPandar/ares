@@ -2,6 +2,7 @@
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, unzipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { shownTab } from "./shownTab";
@@ -51,17 +52,9 @@ test("Assemble merges the selected objects into one multipart Assembly object an
 
   await rows(page).nth(1).getByRole("button", { name: "Toggle parts" }).click();
   await expect(rows(page)).toHaveCount(4); // Assembly and its two parts
-  const saved = await (async () => {
-    await page.getByRole("link", { name: "Prepare" }).click();
-    await page.getByRole("button", { name: "File", exact: true }).click();
-    const [download] = await Promise.all([
-      page.waitForEvent("download"),
-      page.getByRole("menuitem", { name: "Save Project", exact: true }).click(),
-    ]);
-    const path = `${artifacts}assembly.3mf`;
-    await download.saveAs(path);
-    return path;
-  })();
+  await page.getByRole("link", { name: "Prepare" }).click();
+  const saved = `${artifacts}assembly.3mf`;
+  await downloadProjectFile(page, saved);
   const settings = strFromU8(unzipSync(readFileSync(saved))["Metadata/model_settings.config"]);
   expect(settings).toContain('<metadata key="name" value="Assembly"/>');
 
@@ -85,16 +78,8 @@ test("Assemble takes the lower row first but the first list object wins settings
   await menu.getByRole("menuitem", { name: "Assemble", exact: true }).click();
   await expect(rows(page)).toHaveCount(2);
   await expect.poll(() => translations(page)).toEqual([[[140, 65, 6]]]);
-  const saved = await (async () => {
-    await page.getByRole("button", { name: "File", exact: true }).click();
-    const [download] = await Promise.all([
-      page.waitForEvent("download"),
-      page.getByRole("menuitem", { name: "Save Project", exact: true }).click(),
-    ]);
-    const path = `${artifacts}order.3mf`;
-    await download.saveAs(path);
-    return path;
-  })();
+  const saved = `${artifacts}order.3mf`;
+  await downloadProjectFile(page, saved);
   const settings = strFromU8(unzipSync(readFileSync(saved))["Metadata/model_settings.config"]);
   expect(settings).toContain('<metadata key="wall_loops" value="3"/>');
   expect(settings).not.toContain('<metadata key="wall_loops" value="5"/>');

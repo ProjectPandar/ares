@@ -1,11 +1,19 @@
 //! `--center` placement: `Model.cpp:704-722` (`center_instances_around_point`)
 //! and `OrcaSlicer.cpp:4378-4392` (Z ground drop after centering).
 
-use super::{Point3d, Project, ProjectObject, ProjectVolume};
+mod instance_box;
+
+use instance_box::merge_instance_volume_bounds;
+
+use super::{Point3d, Project, ProjectInstance, ProjectObject, ProjectVolume};
 use crate::plater::transformation::{rotation, with_rotation};
 
 /// `libslic3r.h:52`: the no-op threshold for centering shifts.
 const EPSILON: f64 = 1e-4;
+/// `SINKING_Z_THRESHOLD` (`Model.hpp:1972`, a `float`).
+const SINKING_Z_THRESHOLD: f64 = -0.001_f32 as f64;
+/// `SINKING_MIN_Z_THRESHOLD` (`Model.hpp:1973`).
+const SINKING_MIN_Z_THRESHOLD: f64 = 0.05;
 
 impl Project {
     /// `Model::center_instances_around_point`: shift every instance offset by
@@ -63,6 +71,25 @@ impl Project {
             }
         }
         (min, max)
+    }
+
+    /// `ModelObject::instance_bounding_box` (`Model.cpp:1607-1619`) of one
+    /// instance over the object's model parts.
+    pub(crate) fn instance_bounding_box(
+        &self,
+        object: usize,
+        instance: usize,
+    ) -> ([f64; 3], [f64; 3]) {
+        let transform = self.objects[object].instances[instance].transform();
+        let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
+        for volume in self.objects[object]
+            .volumes
+            .iter()
+            .filter(|volume| volume.volume_type() == super::ProjectVolumeType::ModelPart)
+        {
+            merge_instance_volume_bounds(&mut bbox, transform, volume);
+        }
+        bbox
     }
 
     /// `ModelObject::instance_bounding_box` (`Model.cpp:1607-1619`) merged
@@ -131,7 +158,7 @@ impl Project {
     }
 
     /// `ModelObject::ensure_on_bed(false)` (`Model.cpp:1896-1919`) for the
-    /// listed objects: auto-drop objects shift by their first instance's minimum Z.
+    /// listed objects: each shifts by its first instance's minimum Z.
     pub(crate) fn ensure_objects_on_bed(&mut self, objects: &[usize]) {
         for &object in objects {
             if let Some(object) = self.objects.get_mut(object) {
@@ -145,7 +172,7 @@ impl Project {
     pub(crate) fn ensure_objects_on_bed_allow_negative_z(&mut self, objects: &[usize]) {
         for &object in objects {
             if let Some(object) = self.objects.get_mut(object) {
-                object.ensure_on_bed_with_negative_z();
+                object.ensure_on_bed_allow_negative_z();
             }
         }
     }
@@ -178,21 +205,26 @@ pub(super) fn ground_object(object: &mut super::ProjectObject) {
     }
 }
 
-/// `SINKING_Z_THRESHOLD` / `SINKING_MIN_Z_THRESHOLD` (`Model.hpp:1972-1973`).
-const SINKING_Z_THRESHOLD: f64 = -0.001_f32 as f64;
-const SINKING_MIN_Z_THRESHOLD: f64 = 0.05;
+impl super::Project {
+    /// `ModelObject::ensure_on_bed()` (`Model.cpp:1909-1926`) for one session object.
+    pub(crate) fn ensure_object_on_bed(&mut self, index: usize) {
+        if let Some(object) = self.objects.get_mut(index) {
+            object.ensure_on_bed();
+        }
+    }
+}
 
 impl super::ProjectObject {
-    pub(in crate::project) fn ensure_on_bed(&mut self) {
+    pub(crate) fn ensure_on_bed(&mut self) {
         if self.instances.iter().all(|instance| instance.auto_drop) {
             ground_object(self);
         }
     }
 
-    /// `ModelObject::ensure_on_bed(true)` (`Model.cpp:1909-1932`) for FFF
-    /// `changed_object`: a single part returns to the bed unless it sinks;
-    /// several parts move up only when the whole object is below the print bed.
-    pub(in crate::project) fn ensure_on_bed_with_negative_z(&mut self) {
+    /// `ModelObject::ensure_on_bed(true)` (`Model.cpp:1896-1933`) used by
+    /// `Plater::changed_object` for FFF: keep a floating object when it has
+    /// several model parts, but drop it when its last part is above the bed.
+    pub(in crate::project) fn ensure_on_bed_allow_negative_z(&mut self) {
         if !self.instances.iter().all(|instance| instance.auto_drop) {
             return;
         }
@@ -279,6 +311,69 @@ pub(super) fn rotate_volumes_and_recenter(volumes: &mut [ProjectVolume], delta: 
     for volume in &mut *volumes {
         volume.transform = volume.transform.pretranslated(shift);
     }
+}
+
+/// `ModelObject::instance_convex_hull_bounding_box` (`Model.cpp:1803-1813`):
+/// the model-part convex-hull box in world coordinates, starting from the
+/// default zero box when no model-part hull exists.
+pub(crate) fn instance_convex_hull_bbox(
+    object: &ProjectObject,
+    instance: &ProjectInstance,
+) -> crate::project::plate_bounds::BoundingBox {
+    let instance = instance.transform();
+    let mut bounds: crate::project::plate_bounds::BoundingBox = ([0.0; 3], [0.0; 3]);
+    let mut any = false;
+    for volume in object
+        .volumes()
+        .iter()
+        .filter(|volume| volume.volume_type() == super::ProjectVolumeType::ModelPart)
+    {
+        let matrix = instance.then(volume.transform());
+        let mut add = |point: Point3d| {
+            if any {
+                merge_bbox_point(&mut bounds.0, &mut bounds.1, point);
+            } else {
+                bounds = ([point.x, point.y, point.z], [point.x, point.y, point.z]);
+                any = true;
+            }
+        };
+        if let Some(hull) = volume.mesh().convex_hull_3d() {
+            for vertex in &hull.vertices {
+                add(matrix.transform_point(Point3d::new(
+                    f64::from(vertex[0]),
+                    f64::from(vertex[1]),
+                    f64::from(vertex[2]),
+                )));
+            }
+        }
+    }
+    bounds
+}
+
+/// First plate whose build volume intersects the instance's convex-hull box
+/// (`PartPlateList::reload_all_objects`, `PartPlate.cpp:7490-7544`).
+pub(crate) fn geometric_plate_index(
+    project: &Project,
+    object_index: usize,
+    instance_index: usize,
+) -> Option<usize> {
+    let object = project.objects().get(object_index)?;
+    let instance = object.instances().get(instance_index)?;
+    let bbox = instance_convex_hull_bbox(object, instance);
+    let plate_count = project.plates().len();
+    if plate_count == 0 {
+        return None;
+    }
+    let settings = project.settings();
+    let shape = crate::project::plate_bounds::shape(settings);
+    let size = crate::project::plate_bounds::dimensions(shape);
+    let cols = crate::project::compute_colum_count(plate_count);
+    let height = settings.printer.remaining.printable_height.0 as i32;
+    (0..plate_count).find(|&index| {
+        let (x, y) = crate::project::plate_origin_at(index, cols, size);
+        let volume = crate::project::plate_bounds::build_volume(shape, [x, y], height);
+        crate::project::plate_bounds::intersects(volume, &bbox)
+    })
 }
 
 /// `Model.cpp:1603-1618 instance_bounding_box`: model-part volume vertices

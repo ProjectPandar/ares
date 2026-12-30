@@ -166,6 +166,7 @@ fn emit_entity(
             &loop_.extrusion_loop,
             loop_.unsupported_distance,
             wipe_support,
+            true,
         ),
         geometry,
         state,

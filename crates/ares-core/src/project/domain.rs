@@ -11,19 +11,30 @@ mod import_slice;
 pub(crate) use archive_import::finish_bambu_import;
 mod documents;
 mod facet_paint;
+mod fix_model;
+pub(crate) use fix_model::{FixSelection, ProjectFix};
 mod filament;
 mod filament_remap;
 mod filament_selectors;
 mod flushing_volumes;
 mod layer_height_profile;
+mod menu_commands;
+pub(crate) use menu_commands::uses_plate_name;
+mod layer_range_clipboard;
+mod layer_ranges;
 mod mesh;
+mod mesh_health;
+pub use mesh_health::MeshHealth;
 pub(crate) mod mixed_filament;
 mod mixed_slot;
 mod multipart;
-mod placement;
+mod paint_channel;
+pub(crate) mod painting;
+pub(crate) mod placement;
 mod repair;
 mod shared_mesh;
 mod sharing;
+mod simplify;
 mod slot_colour;
 mod slot_options;
 mod slot_references;
@@ -34,6 +45,7 @@ pub use mesh::ProjectMesh;
 pub(crate) use shared_mesh::{center_vertices, materialize_meshes};
 mod import_scope;
 mod instance;
+pub(crate) mod model_file;
 pub(crate) use instance::InstancePvs;
 pub use instance::ProjectInstance;
 mod instance_copies;
@@ -42,22 +54,31 @@ pub(crate) use model_snapshot::ModelSnapshot;
 mod object;
 mod object_config;
 pub(super) mod object_id;
+mod object_table;
 mod plate_selection;
 mod plater_edits;
+mod point3d;
+mod saved_load;
 use import_scope::ImportScope;
 pub(crate) use plate_selection::{
     CliPlatePlacement, compute_colum_count, plate_dimensions, plate_origin_at,
 };
+pub use point3d::Point3d;
+use saved_load::SavedLoadState;
 mod mesh_keys;
 mod precise_seam;
 pub use precise_seam::PreciseSeamType;
 mod preset_refresh;
+mod primitive_object;
 mod print_info;
 mod profile_input;
-pub(crate) use profile_input::SavedCliBed;
+pub(crate) use profile_input::{MappingOutcome, SavedCliBed};
 mod purge_mode;
 pub(crate) mod stl_units;
+mod volume_config;
 mod volume_offsets;
+mod volume_type;
+mod window_origin;
 mod wipe_tower_positions;
 mod wrapping;
 pub use cli_transform::{CliTransformTarget, apply_cli_transforms};
@@ -72,24 +93,14 @@ pub(crate) use documents::{
     ConfigComposer, ProjectDocuments, ProjectPreset, ProjectPresetKind, SliceInfoPlate,
 };
 pub use object::{ProjectModel, ProjectObject};
+pub use paint_channel::PaintChannel;
 pub(crate) use profile_input::SelectedProfile;
 pub(crate) use volume_offsets::normalize_volume_offsets;
 pub use wipe_tower_positions::pad_wipe_tower_positions;
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Point3d {
-    pub x: f64,
-    pub y: f64,
-    pub z: f64,
-}
-impl Point3d {
-    pub fn new(x: f64, y: f64, z: f64) -> Self {
-        Self { x, y, z }
-    }
-}
 #[derive(Clone, Debug)]
 pub struct Project {
     models: Vec<ProjectModel>,
-    objects: Vec<ProjectObject>,
+    pub(crate) objects: Vec<ProjectObject>,
     plates: Vec<PlateMetadata>,
     settings: ProjectSettings,
     documents: ProjectDocuments,
@@ -101,8 +112,15 @@ pub struct Project {
     /// Final CLI copy count decision when repetitions were arranged (`OrcaSlicer.cpp:8130`).
     pub(crate) cli_sliced_count: Option<u32>,
     pub(crate) cli_repetitions_arranged: bool,
+    /// Copy IDs allocated by failed repetition arrange attempts (`OrcaSlicer.cpp:6100-6140`).
+    pub(crate) cli_arrange_retry_ids: u32,
+    /// Saved plate-list reloads after failed repetition arrange attempts (`OrcaSlicer.cpp:6100-6140`).
+    pub(crate) cli_arranged_plate_reloads: u32,
     pub(crate) pending_bed_reduction: Option<([i32; 3], [i32; 3])>,
+    saved_load: SavedLoadState,
     pub(crate) cli_saved_bed: Option<SavedCliBed>,
+    /// `OrcaSlicer.cpp:1638-1640`: the CLI `enable_timelapse` flag, gating smooth-timelapse towers.
+    pub(crate) cli_enable_timelapse: bool,
     /// `OrcaSlicer.cpp:1782-1788`: `!config.empty()` before CLI defaults are seeded.
     pub(in crate::project) embedded_config_nonempty: bool,
     /// The load turned off the file's wrapping detection.
@@ -118,6 +136,7 @@ pub struct Project {
     /// `duplicate_plate_instances` mirrors `PartPlate::duplicate_all_instance`
     /// (`PartPlate.cpp:4785-4821`).
     pub(in crate::project) cli_assembled_plate_entries: Vec<(usize, usize)>,
+    pub(in crate::project) cli_assembled_plate_contained: Vec<bool>,
     pub(crate) import_skipped_ids: Vec<u32>,
     /// Selected plate's grid origin in project-global space (`PartPlate.cpp:3914-3962`).
     plate_origin: (f64, f64),
@@ -166,8 +185,12 @@ impl Project {
             cli_clearance_changed: false,
             cli_sliced_count: None,
             cli_repetitions_arranged: false,
+            cli_arrange_retry_ids: 0,
+            cli_arranged_plate_reloads: 0,
             pending_bed_reduction: None,
+            saved_load: SavedLoadState::default(),
             cli_saved_bed: None,
+            cli_enable_timelapse: false,
             embedded_config_nonempty: false,
             wrapping_removed: false,
             merged_saved_first: false,
@@ -178,6 +201,7 @@ impl Project {
             cli_orient_marks: None,
             cli_repair_id_offset: 0,
             cli_assembled_plate_entries: Vec::new(),
+            cli_assembled_plate_contained: Vec::new(),
             import_skipped_ids: Vec::new(),
             plate_origin: (0.0, 0.0),
             plates_custom_gcodes: Default::default(),
@@ -283,12 +307,16 @@ pub struct ProjectVolume {
     region_overrides: RegionOptionOverrides,
     source_transform: Transform3d,
     mesh_preparation: shared_mesh::MeshPreparation,
+    /// Simplify replaced this volume's mesh; its 3MF `mesh_stat` follows the current mesh.
+    mesh_stat_reset: bool,
     stl_conversion: Option<(StlUnit, [f32; 3])>,
     pub(in crate::project) source_provenance: super::model_settings::SourceProvenance,
     /// Known options that `region_overrides` has no field for, as loaded.
     pub(in crate::project) other_options: Vec<super::model_settings::Metadata>,
     pub(in crate::project) emboss_shape: Option<EmbossShape>,
     pub(in crate::project) text_configuration: Option<TextConfiguration>,
+    /// The part tab's keys the plater set (`Some`) or erased (`None`) since the load.
+    pub(crate) config_edits: std::collections::BTreeMap<String, Option<String>>,
 }
 
 impl ProjectVolume {
@@ -315,6 +343,7 @@ impl ProjectVolume {
             source_model_path,
             id,
             mesh_preparation: shared_mesh::MeshPreparation::new(&mesh, transform, id as i32),
+            mesh_stat_reset: false,
             stl_conversion: None,
             mesh,
             transform,
@@ -328,6 +357,7 @@ impl ProjectVolume {
             other_options: Vec::new(),
             emboss_shape: None,
             text_configuration: None,
+            config_edits: std::collections::BTreeMap::new(),
         }
     }
     pub fn id(&self) -> u32 {
@@ -335,6 +365,10 @@ impl ProjectVolume {
     }
     pub fn source_model_path(&self) -> &str {
         &self.source_model_path
+    }
+
+    pub(in crate::project) fn detach_mesh_geometry(&mut self) {
+        std::sync::Arc::make_mut(&mut self.mesh.geometry);
     }
 
     pub fn mesh(&self) -> &ProjectMesh {
@@ -393,6 +427,8 @@ impl ProjectVolume {
             .set_geometry(self.mesh.geometry.clone());
         self.mesh_preparation.init_shift = Point3d::new(0.0, 0.0, 0.0);
         self.mesh_preparation.component = self.transform;
+        self.mesh_preparation
+            .set_geometry(self.mesh.geometry.clone());
         self.mesh_preparation.key = self.id as i32;
     }
 }
