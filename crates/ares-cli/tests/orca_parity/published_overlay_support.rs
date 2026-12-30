@@ -226,10 +226,7 @@ fn override_map(
 
 struct Runtime;
 impl Runtime {
-    fn new() -> Self {
-        Self
-    }
-    fn block<F: std::future::Future>(self, future: F) -> F::Output {
+    fn block<F: std::future::Future>(future: F) -> F::Output {
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -239,12 +236,7 @@ impl Runtime {
 }
 
 pub(super) fn neutral_metadata() -> Value {
-    json!({
-        "orca_published": "1",
-        "orca_published_keys": "[]",
-        "orca_published_material_keys": "[]",
-        "orca_published_config": "layer_height = 0.2\n"
-    })
+    json!({"orca_published":"1","orca_published_keys":"[]","orca_published_material_keys":"[]","orca_published_config":"layer_height = 0.2\n"})
 }
 
 fn receiver_session(fixture: &Fixture, overrides: &ConfigOverrides) -> PlaterSession {
@@ -265,7 +257,7 @@ pub(super) fn try_published_session(
         overrides,
         placement: Placement::None,
     };
-    let imported = Runtime::new().block(import_three_mf(
+    let imported = Runtime::block(import_three_mf(
         &bytes,
         LoadStrategy::CHECK_VERSION
             | LoadStrategy::LOAD_MODEL
