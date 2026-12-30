@@ -3,12 +3,13 @@
 
 use std::collections::BTreeSet;
 
-use crate::Project;
+use super::session::Model;
 use crate::arrangement::imex_zones::ImexZoneLayout;
 pub(super) use crate::project::plate_bounds::BoundingBox;
 use crate::project::plate_bounds::{self, SCENE_EPSILON, Shape};
 use crate::project::{compute_colum_count, plate_origin_at};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
+use crate::{Project, SliceError};
 #[path = "plate_list/arrange.rs"]
 mod arrange;
 mod exclusion_filaments;
@@ -98,6 +99,36 @@ impl PlateList {
     }
     pub(super) fn plate_origin(&self, index: usize) -> [f64; 2] {
         self.plates[index].origin
+    }
+
+    /// `PartPlateList::reset_size` + `set_shapes` for a changed bed: new size/shape/origins,
+    /// instances reassigned to the first plate they intersect, outside flags refreshed.
+    pub(in crate::plater) fn apply_bed_change(
+        &mut self,
+        size: (i32, i32),
+        height: i32,
+        shape: Shape,
+        project: &mut Project,
+        config: &DynamicPrintConfig,
+    ) -> Result<bool, SliceError> {
+        let size_changed = self.size != size || self.height != height;
+        let shape_changed = self.shape != shape;
+        if !size_changed && !shape_changed {
+            return Ok(false);
+        }
+        self.size = size;
+        self.height = height;
+        self.shape = shape;
+        if size_changed {
+            self.update_all_plates_pos(false, false, &mut Model(project));
+            self.reload_all_objects(&Model(project));
+        }
+        let zones = self.imex_zones(project, config);
+        for index in 0..self.plates.len() {
+            let keys: Vec<_> = self.plates[index].instances.iter().copied().collect();
+            self.update_outside(index, keys, (project, config, &zones))?;
+        }
+        Ok(true)
     }
 
     /// `compute_origin_for_unprintable` (`PartPlate.cpp:3942-3949`).

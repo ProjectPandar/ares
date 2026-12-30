@@ -12,6 +12,7 @@ mod auto_orient;
 mod axis;
 pub(super) use axis::check_axis;
 mod brim_ears;
+mod config_change;
 mod edit_state;
 mod fix_model;
 mod object_info;

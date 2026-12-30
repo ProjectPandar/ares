@@ -126,6 +126,29 @@ impl PlaterSession {
         .map_err(js_error)
     }
 
+    /// `Plater::on_config_change`: keep the session and take over the composed presets/drafts.
+    /// Returns whether the bed keys changed (the page then refreshes its scene).
+    #[wasm_bindgen(js_name = applyConfigChange)]
+    pub fn apply_config_change(
+        &mut self,
+        catalog: &PresetCatalog,
+        selection_json: String,
+        options_json: String,
+    ) -> Result<bool, JsValue> {
+        let options =
+            crate::profiles::ProfileSliceOptions::parse(&options_json).map_err(js_error)?;
+        let overrides = options.overrides();
+        let request = ares_core::GuiProfileSliceRequest(ProfileSliceRequest {
+            filename: &self.filename,
+            catalog_json: catalog.catalog_json(),
+            selection_json: &selection_json,
+            plate: options.plate,
+            overrides: &overrides,
+            placement: options.placement(),
+        });
+        self.session.apply_config_change(request).map_err(js_error)
+    }
+
     /// The installed system vendors (`PresetBundle::vendors`) the arrange job's vendor test reads.
     /// Call it after creating the session and after every change of the installed vendors.
     #[wasm_bindgen(js_name = setInstalledVendors)]
