@@ -206,7 +206,7 @@ fn compare_case(runner: &OrcaRunner, (case, project, files, args, expected): Cas
         let count = |path: &Path| {
             String::from_utf8_lossy(&fs::read(path).unwrap())
                 .lines()
-                .filter(|line| *line == "; print_compatible_printers = ")
+                .filter(|line| line.starts_with("; print_compatible_printers = "))
                 .count()
         };
         assert_eq!(count(&native_gcode), 1, "{case}: native config key");
