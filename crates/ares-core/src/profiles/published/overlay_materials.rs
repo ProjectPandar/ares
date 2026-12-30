@@ -222,6 +222,40 @@ pub(super) fn apply_materials(
                 config: PresetConfig(record_raw),
             });
             replacements.push(format!("slot {slot}: {old} -> {new_name}"));
+            if entry.publish_color && !entry.color.is_empty() {
+                let mut colours = strings(project, "filament_colour");
+                if slot < colours.len() {
+                    colours[slot] = entry.color.clone();
+                    set_strings(project, "filament_colour", colours);
+                }
+                let mut multi = strings(project, "filament_multi_colour");
+                if slot < multi.len() {
+                    multi[slot] = entry.color.clone();
+                    set_strings(project, "filament_multi_colour", multi);
+                }
+            } else if new_name != old {
+                let seed = strings(&new_cfg, "filament_colour")
+                    .into_iter()
+                    .next()
+                    .unwrap_or_default();
+                if !seed.is_empty() {
+                    let mut colours = strings(project, "filament_colour");
+                    if slot < colours.len() {
+                        colours[slot] = seed.clone();
+                        set_strings(project, "filament_colour", colours);
+                    }
+                    let mut multi = strings(project, "filament_multi_colour");
+                    if slot < multi.len() {
+                        multi[slot] = seed;
+                        set_strings(project, "filament_multi_colour", multi);
+                    }
+                }
+            }
+            let mut colour_types = strings(project, "filament_colour_type");
+            if slot < colour_types.len() {
+                colour_types[slot] = "1".to_owned();
+                set_strings(project, "filament_colour_type", colour_types);
+            }
             continue;
         }
         let mut effective = filaments[slot].clone();

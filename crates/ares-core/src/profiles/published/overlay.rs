@@ -97,12 +97,6 @@ pub(super) fn apply_process_printer(
     let mut applied = BTreeSet::new();
     let mut contract_excluded = BTreeSet::new();
     let printer_keys = publishable_printer_keys();
-    let printer_option_set = crate::printer_options_with_variant_1()
-        .iter()
-        .chain(crate::printer_options_with_variant_2())
-        .chain(crate::printer_extruder_options())
-        .copied()
-        .collect::<BTreeSet<_>>();
     let printer_count = raw_tokens(receiver_printer.get("nozzle_diameter"))
         .len()
         .max(1);
@@ -129,7 +123,7 @@ pub(super) fn apply_process_printer(
                 continue;
             }
             if let Some(allowlist) = allowlist
-                && printer_option_set.contains(base)
+                && crate::options::printer_options::PrinterOptionsBuilder::is_known_field(base)
                 && !allowlist.contains(&base)
             {
                 contract_excluded.insert(base.to_owned());

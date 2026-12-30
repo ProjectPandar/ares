@@ -80,7 +80,7 @@ pub(super) fn grow_project(
         ("filament_multi_colour", RawConfigValue::Text(String::new())),
         ("filament_colour_type", RawConfigValue::Text("1".to_owned())),
         ("filament_map", RawConfigValue::Text("1".to_owned())),
-        ("filament_nozzle_map", RawConfigValue::Text("0".to_owned())),
+        ("filament_nozzle_map", RawConfigValue::Text("1".to_owned())),
         ("filament_volume_map", RawConfigValue::Text("0".to_owned())),
         ("filament_is_mixed", RawConfigValue::Text("0".to_owned())),
         (
@@ -137,7 +137,7 @@ pub(super) fn grow_project(
     }
     let mut nozzle = integers(project, "filament_nozzle_map");
     if nozzle.len() < count {
-        nozzle.resize(count, 0);
+        nozzle.resize(count, 1);
         set_integers(project, "filament_nozzle_map", nozzle);
     }
     let mut volume = integers(project, "filament_volume_map");
