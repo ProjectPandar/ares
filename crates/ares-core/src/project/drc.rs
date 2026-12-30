@@ -130,11 +130,6 @@ pub(crate) fn write(
     faces: &[[usize; 3]],
     bits: i32,
 ) -> Result<Vec<u8>, SliceError> {
-    if !(0..=30).contains(&bits) {
-        return Err(SliceError::InvalidInput(format!(
-            "invalid Draco quantization bits {bits}"
-        )));
-    }
     let mut mesh = Mesh::new();
     let mut positions = PointAttribute::new();
     positions.init(

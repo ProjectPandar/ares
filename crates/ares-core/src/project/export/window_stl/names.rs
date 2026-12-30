@@ -94,7 +94,7 @@ pub(super) fn suggested_stl_name(
     } else {
         project_name.clone()
     };
-    if output.is_empty() && project_name != "Untitled" {
+    if project_name != "Untitled" {
         output = format!("{project_name}.3mf");
     }
     if output.is_empty() {
@@ -126,7 +126,7 @@ pub(super) fn suggested_drc_name(
     let project_name = project_stem(project_filename);
     let object_idx = selection::single_selected_object(project, targets);
     let mut output = String::new();
-    if output.is_empty() && project_name != "Untitled" {
+    if project_name != "Untitled" {
         output = format!("{project_name}.3mf");
     }
     if output.is_empty() {
