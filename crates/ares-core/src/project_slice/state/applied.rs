@@ -27,6 +27,7 @@ impl AppliedPlate {
             project,
             resolved,
             validation_warnings,
+            placement: _,
             report_config,
         } = self;
         // OrcaSlicer writes the config block into every sliced G-code and uses it

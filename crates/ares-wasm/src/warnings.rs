@@ -1,8 +1,8 @@
 use std::{cell::RefCell, fmt, rc::Rc};
 
 use ares_core::{
-    BedFilamentMismatch, ObjectRef, PrintWarning, SliceError, SlicingNotificationType,
-    ValidationWarning, WarningLevel, WarningLink,
+    BedFilamentMismatch, ObjectRef, PlacementNotices, PlateValidationOutcome, PrintWarning,
+    SliceError, SlicingNotificationType, ValidationWarning, WarningLevel, WarningLink,
 };
 use serde_json::{Map, Value, json};
 
@@ -14,6 +14,7 @@ pub struct SliceFailure {
     pub target: Option<Box<WarningLink>>,
     pub warnings: Vec<ValidationWarning>,
     pub bed_filament: Option<Box<BedFilamentMismatch>>,
+    pub placement: Option<Box<PlacementNotices>>,
     pub validation: bool,
 }
 
@@ -36,6 +37,7 @@ impl SliceFailure {
             target: error.warning_link().cloned().map(Box::new),
             warnings,
             bed_filament: error.validation_bed_filament().cloned().map(Box::new),
+            placement: error.validation_placement().cloned().map(Box::new),
             validation: error.is_validation_error(),
         }
     }
@@ -63,6 +65,11 @@ impl SliceFailure {
         }
         if let Some(bed_filament) = &self.bed_filament {
             map.insert("bedFilament".to_owned(), bed_filament_json(bed_filament));
+        }
+        if let Some(placement) = &self.placement
+            && !placement.is_empty()
+        {
+            map.insert("placement".to_owned(), placement_json(placement));
         }
         if self.validation {
             map.insert("validation".to_owned(), Value::Bool(true));
@@ -105,6 +112,7 @@ impl From<String> for SliceFailure {
             target: None,
             warnings: Vec::new(),
             bed_filament: None,
+            placement: None,
             validation: false,
         }
     }
@@ -167,16 +175,16 @@ fn bed_filament_json(bed: &BedFilamentMismatch) -> Value {
     })
 }
 
-/// Live validation result JSON: `{warnings: [...], error?: {message, target?, bedFilament?, validation?}}`.
+/// Live validation result JSON: `{warnings: [...], error?: {...}, placement?: {...}}`.
 pub(crate) fn validation_outcome_json(
-    result: Result<Vec<ValidationWarning>, SliceError>,
+    result: Result<PlateValidationOutcome, SliceError>,
 ) -> String {
-    let (warnings, error) = match result {
-        Ok(warnings) => (warnings, None),
+    let (warnings, placement, error) = match result {
+        Ok(outcome) => (outcome.warnings, Some(outcome.placement), None),
         Err(error) => {
             let failure = SliceFailure::from_error(error);
             let warnings = failure.warnings.clone();
-            (warnings, Some(failure))
+            (warnings, None, Some(failure))
         }
     };
     let mut map = Map::new();
@@ -184,10 +192,38 @@ pub(crate) fn validation_outcome_json(
         "warnings".to_owned(),
         Value::Array(warnings.iter().map(validation_record).collect()),
     );
+    let placement = placement.or_else(|| {
+        error
+            .as_ref()
+            .and_then(|failure| failure.placement.as_deref().cloned())
+    });
+    if let Some(placement) = placement.filter(|placement| !placement.is_empty()) {
+        map.insert("placement".to_owned(), placement_json(&placement));
+    }
     if let Some(error) = error {
         map.insert("error".to_owned(), error.error_json());
     }
     Value::Object(map).to_string()
+}
+
+fn placement_json(placement: &PlacementNotices) -> Value {
+    let mut fields = Map::new();
+    for (key, text) in [
+        ("objectClashed", &placement.object_clashed),
+        ("leftExtruder", &placement.left_extruder_unprintable),
+        ("rightExtruder", &placement.right_extruder_unprintable),
+    ] {
+        if let Some(text) = text {
+            fields.insert(key.to_owned(), Value::String(text.clone()));
+        }
+    }
+    if placement.prime_tower_outside {
+        fields.insert("primeTowerOutside".to_owned(), Value::Bool(true));
+    }
+    if placement.regroup {
+        fields.insert("regroup".to_owned(), Value::Bool(true));
+    }
+    Value::Object(fields)
 }
 
 fn slicing_record(warning: &PrintWarning) -> Value {

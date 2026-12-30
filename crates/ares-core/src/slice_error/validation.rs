@@ -1,3 +1,4 @@
+use crate::PlacementNotices;
 use crate::print::warnings::{BedFilamentMismatch, ValidationWarning, WarningLink};
 
 use super::SliceError;
@@ -9,6 +10,7 @@ pub struct ValidationData {
     pub link: Option<WarningLink>,
     pub warnings: Vec<ValidationWarning>,
     pub bed_filament: Option<BedFilamentMismatch>,
+    pub placement: Option<PlacementNotices>,
 }
 
 impl ValidationData {
@@ -17,6 +19,7 @@ impl ValidationData {
             link,
             warnings: Vec::new(),
             bed_filament: None,
+            placement: None,
         }
     }
 
@@ -66,6 +69,18 @@ impl SliceError {
 
     pub fn is_validation_error(&self) -> bool {
         self.validation().is_some()
+    }
+
+    pub fn validation_placement(&self) -> Option<&PlacementNotices> {
+        self.validation()
+            .and_then(|validation| validation.placement.as_ref())
+    }
+
+    pub fn with_validation_placement(mut self, placement: PlacementNotices) -> Self {
+        if let Some(validation) = self.validation_mut() {
+            validation.placement = Some(placement);
+        }
+        self
     }
 
     pub fn with_validation_bed_filament(mut self, bed_filament: BedFilamentMismatch) -> Self {

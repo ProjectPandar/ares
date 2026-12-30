@@ -30,7 +30,7 @@ import { slicer } from "./slicer";
 import { recoverSession } from "./engineRecovery";
 import { decodeSettings } from "./typedSettings";
 import { setSliceResult } from "./gcodeExport";
-import { liveValidationFromSlice } from "./liveValidation";
+import { liveValidationFromSlice, liveValidationHasError } from "./liveValidation";
 import { invalidatedSlices, type SlicedPlate, type Theme, useApp, type ViewMode } from "./store";
 
 const configDefs = slicer.printConfigDef().then(({ options }) => {
@@ -252,7 +252,7 @@ export function selectObject(id: number | null) {
 /** Slices the current plate ("Slice plate", BackgroundSlicingProcess::start in the worker). */
 export async function slicePlate() {
   const { currentPlate, liveValidation } = useApp.getState();
-  if (liveValidation?.result.error) return;
+  if (liveValidationHasError(liveValidation?.result)) return;
   await slicePlates([currentPlate]);
 }
 

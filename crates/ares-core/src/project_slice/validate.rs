@@ -1,14 +1,15 @@
 //! Validation-only entry sharing the slice's load/apply/validate preparation.
 
 use super::ProjectSource;
-use crate::{SliceError, SlicerContext, ValidationWarning};
+use super::state::AppliedPlate;
+use crate::{SliceError, SlicerContext};
 
 use super::{profile_entry, state};
 
 pub(crate) fn validate_source(
     mut source: ProjectSource<'_>,
     context: &mut SlicerContext<'_>,
-) -> Result<Vec<ValidationWarning>, SliceError> {
+) -> Result<AppliedPlate, SliceError> {
     let cancel = context.cancel_token();
     cancel.check()?;
     let skip_modified_gcodes = context.skip_modified_gcodes();
@@ -41,5 +42,5 @@ pub(crate) fn validate_source(
             (None, None),
         )?
     };
-    Ok(applied.validation_warnings().to_vec())
+    Ok(applied)
 }

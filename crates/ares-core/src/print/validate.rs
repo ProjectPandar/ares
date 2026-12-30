@@ -22,7 +22,8 @@ mod support_warnings;
 mod tower;
 
 pub(super) use errors::{
-    into_validate_message, spiral_material_error, validation_error_bed, validation_error_link,
+    into_validate_message, spiral_material_error, validation_error, validation_error_bed,
+    validation_error_link,
 };
 pub(crate) use identity::project_is_bbl;
 
@@ -61,6 +62,14 @@ pub fn validate_print(settings: &ProjectSettings, bbl_printer: bool) -> Result<(
                 failure.bed_filament,
             )
         })
+}
+
+pub(crate) fn placement_validation_error(
+    settings: &ProjectSettings,
+    plate: u32,
+    message: String,
+) -> SliceError {
+    validation_error(settings, PrintValidationKind::Generic, message, plate)
 }
 
 mod api;

@@ -187,7 +187,7 @@ pub fn validate_with_profiles_processed<'a>(
     input: impl AsRef<[u8]>,
     request: impl ProfileRequest<'a>,
     mut context: SlicerContext<'_>,
-) -> Result<Vec<crate::ValidationWarning>, SliceError> {
+) -> Result<crate::PlateValidationOutcome, SliceError> {
     with_profile_source(
         input.as_ref(),
         request.request(),
@@ -197,6 +197,7 @@ pub fn validate_with_profiles_processed<'a>(
             source.validate_post_process = source.input.has_embedded_3mf();
             source.validate_config = false;
             crate::project_slice::validate_source(source, &mut context)
+                .map(|applied| applied.validation_outcome())
         },
     )
 }

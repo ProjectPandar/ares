@@ -152,6 +152,8 @@ export interface AppState {
    * (`refreshPlateGrouping`); null without a plate to target.
    */
   plateGrouping: GroupingInput | null;
+  /** Incremented when a plate's grouping is written, to rerun live validation. */
+  plateGroupingRevision: number;
   /** `scene.settings` options decoded for typed fields. */
   typedSettings: TypedSettings | null;
   loadingFile: boolean;
@@ -173,6 +175,8 @@ export interface AppState {
   loadWarning?: string;
   /** Latest live `Print::validate` result (`Plater.cpp:11525-11560`). */
   liveValidation?: { id: number; result: ValidationOutcome };
+  /** The Filament grouping dialog opened from a placement notice's regroup link. */
+  plateGroupingDialog: GroupingInput | null;
   filamentSelection: FilamentSelection[];
   /** The worker clipboard holds a copied object selection (`Plater::can_paste_from_clipboard`). */
   clipboardFilled: boolean;
@@ -270,6 +274,8 @@ export const useApp = create<AppState>(() => ({
   optionJump: null,
   plateThumbnails: [],
   plateGrouping: null,
+  plateGroupingRevision: 0,
+  plateGroupingDialog: null,
   typedSettings: null,
   loadingFile: false,
   openingStlSession: false,

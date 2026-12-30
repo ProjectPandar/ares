@@ -16,7 +16,9 @@ mod print_volume;
 mod report;
 mod validation;
 pub(super) use entry::{prepare_project_plate, prepare_project_source};
-pub(crate) use print_volume::{BedShape, Circle, PrintVolume, instance_partly_outside};
+pub(crate) use print_volume::{
+    BedShape, Circle, ObjectState, PrintVolume, instance_partly_outside,
+};
 use report::ReportConfig;
 pub(super) use validation::{PlateValidation, prepare_loaded_project_plate_with_validation};
 
@@ -210,16 +212,20 @@ pub(super) fn load_project_source(
     })
 }
 
-pub(super) struct AppliedPlate {
+pub(crate) struct AppliedPlate {
     project: Project,
     resolved: BoundedResolvedProjectConfig,
     validation_warnings: Vec<crate::ValidationWarning>,
+    placement: crate::plater::PlacementNotices,
     report_config: ReportConfig,
 }
 
 impl AppliedPlate {
-    pub(super) fn validation_warnings(&self) -> &[crate::ValidationWarning] {
-        &self.validation_warnings
+    pub(crate) fn validation_outcome(&self) -> crate::plater::PlateValidationOutcome {
+        crate::plater::PlateValidationOutcome {
+            warnings: self.validation_warnings.clone(),
+            placement: self.placement.clone(),
+        }
     }
 }
 
@@ -298,17 +304,32 @@ pub(super) fn apply_plate(
             SliceError::EMPTY_PLATE_REASON.to_owned(),
         ));
     }
-    let validation_warnings = if validation.print {
+    let placement = crate::plater::validate_placement(&project, &resolved)?;
+    let validation_result = if validation.print {
         crate::print::validate::validate_applied_project(
             &project,
             &resolved,
             plate_id,
             selected_printer,
             validation.allow_mix_temp,
-        )?
+        )
     } else {
-        Vec::new()
+        Ok(Vec::new())
     };
+    let validation_warnings = match validation_result {
+        Ok(warnings) => warnings,
+        Err(error) => {
+            return Err(error.with_validation_placement(placement.clone()));
+        }
+    };
+    if let Some(message) = placement.imex_error.clone() {
+        return Err(crate::print::validate::placement_validation_error(
+            &resolved.views.full,
+            plate_id,
+            message,
+        )
+        .with_validation_placement(placement));
+    }
     crate::project::reject_empty_slicing_vectors(&project)?;
     // OrcaSlicer.cpp:7047–7055 checks `Print::empty()` after apply and
     // validation, including in the all-plates precheck. Volume membership
@@ -327,6 +348,7 @@ pub(super) fn apply_plate(
         project,
         resolved,
         validation_warnings,
+        placement,
         report_config: base_report_config,
     })
 }

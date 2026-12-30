@@ -322,9 +322,19 @@ export interface ValidationErrorInfo {
   validation?: boolean;
 }
 
+/** Window-only placement notices (`GLCanvas3D.cpp:3780-3848`). */
+export interface PlacementNotices {
+  objectClashed?: string;
+  leftExtruder?: string;
+  rightExtruder?: string;
+  primeTowerOutside?: boolean;
+  regroup?: boolean;
+}
+
 export interface ValidationOutcome {
   warnings: Extract<SlicingWarning, { kind: "validation" }>[];
   error?: ValidationErrorInfo;
+  placement?: PlacementNotices;
 }
 
 export type SlicingWarning =
@@ -349,6 +359,7 @@ export interface SliceFailure {
   target?: WarningTarget;
   warnings: SlicingWarning[];
   bedFilament?: BedFilamentMismatch;
+  placement?: PlacementNotices;
   validation?: boolean;
 }
 
@@ -357,6 +368,7 @@ export class SliceFailureError extends Error {
   readonly warnings: SlicingWarning[];
   readonly target?: WarningTarget;
   readonly bedFilament?: BedFilamentMismatch;
+  readonly placement?: PlacementNotices;
   readonly validation: boolean;
 
   constructor(message: string, failure?: Partial<SliceFailure>) {
@@ -365,6 +377,7 @@ export class SliceFailureError extends Error {
     this.warnings = failure?.warnings ?? [];
     this.target = failure?.target;
     this.bedFilament = failure?.bedFilament;
+    this.placement = failure?.placement;
     this.validation = failure?.validation ?? false;
   }
 }

@@ -3,6 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { bedTypeLabel, formatBedFilamentMessage } from "../state/bedFilament";
 import { LiveValidationScheduler, type LiveValidationUpdate } from "../state/liveValidation";
+import { openPlateGroupingDialog } from "../state/plateGrouping";
 import { FROM_PROJECT } from "../state/projectPresets";
 import { presetCatalog } from "../state/presetCatalog";
 import { overrideTokens, profileSliceRequest } from "../state/presetSlice";
@@ -43,7 +44,8 @@ const sameInputs = (left: LiveState, right: LiveState): boolean =>
   left.currentPlate === right.currentPlate &&
   left.presetSelection === right.presetSelection &&
   left.processDraft === right.processDraft &&
-  left.overrides === right.overrides;
+  left.overrides === right.overrides &&
+  left.plateGroupingRevision === right.plateGroupingRevision;
 
 async function validateState(state: LiveState): Promise<ValidationOutcome> {
   const file = state.file!;
@@ -102,12 +104,17 @@ function updateFromState(state: LiveState): ValidationUpdate {
       state.presetSelection,
       state.processDraft,
       state.overrides,
+      state.plateGroupingRevision,
     ],
     run: () => validateState(state),
     onResult: (result) =>
       useApp.setState(({ liveValidation }) => ({
         liveValidation:
-          result.error || result.warnings.length > 0 ? { id: (liveValidation?.id ?? 0) + 1, result } : undefined,
+          result.error ||
+          result.warnings.length > 0 ||
+          (result.placement !== undefined && Object.keys(result.placement).length > 0)
+            ? { id: (liveValidation?.id ?? 0) + 1, result }
+            : undefined,
       })),
   };
 }
@@ -160,6 +167,7 @@ export function useLiveValidationNotices() {
   const presetSelection = useApp((state) => state.presetSelection);
   const scene = useApp((state) => state.scene);
   const bedDef = useApp((state) => state.configDefs.get("curr_bed_type"));
+  const currentPlate = useApp((state) => state.currentPlate);
   const [dismissed, setDismissed] = useState<{ id?: number; keys: Set<string> }>({
     id: undefined,
     keys: new Set(),
@@ -219,7 +227,57 @@ export function useLiveValidationNotices() {
           onClose: () => dismiss(key),
         });
       }
+      const placement = live.result.placement;
+      if (placement) {
+        const push = (
+          key: string,
+          type: string,
+          level: "error" | "warning",
+          text: string,
+          link?: NotificationInput["link"],
+        ) => {
+          if (hidden.has(key)) return;
+          inputs.push({
+            type,
+            key,
+            level,
+            text,
+            role: "status",
+            testId: "slice-warning",
+            closable: true,
+            attrs: { "data-kind": key, "data-level": level },
+            link,
+            onClose: () => dismiss(key),
+          });
+        };
+        const regroup =
+          placement.regroup && (placement.leftExtruder || placement.rightExtruder)
+            ? {
+                label: "Click here to regroup",
+                onClick: () => {
+                  void openPlateGroupingDialog(currentPlate).catch(() => undefined);
+                },
+              }
+            : undefined;
+        if (placement.objectClashed) {
+          push("object-clashed", "object-clashed", "error", `Error:\n${placement.objectClashed}`);
+        }
+        if (placement.leftExtruder) {
+          push("left-extruder", "left-extruder", "error", `Error:\n${placement.leftExtruder}`, regroup);
+        }
+        if (placement.rightExtruder) {
+          push("right-extruder", "right-extruder", "error", `Error:\n${placement.rightExtruder}`, regroup);
+        }
+        if (placement.primeTowerOutside) {
+          push(
+            "prime-tower-outside",
+            "prime-tower-outside",
+            "warning",
+            "Warning:\nThe prime tower extends beyond the plate boundary.",
+          );
+        }
+      }
     }
     notifications.syncSource("live-validation", inputs);
-  }, [live, presetSelection, scene, bedDef, router, dismissed]);
+  }, [live, presetSelection, scene, bedDef, currentPlate, router, dismissed]);
 }

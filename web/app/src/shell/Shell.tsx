@@ -5,6 +5,7 @@ import { extractDroppedPathFiles } from "./dropEntries";
 import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
 import { Sidebar } from "../sidebar/Sidebar";
+import { PlateGroupingDialog } from "../sidebar/PlateGroupingDialog";
 import { DevicesPage } from "../devices/DevicesPage";
 import { useApp } from "../state/store";
 import { usePlacedScene } from "../viewport/usePlacedScene";
@@ -36,6 +37,7 @@ export function Shell() {
   const stlImport = useApp((state) => state.stlImport);
   const stepImport = useApp((state) => state.stepImport);
   const pendingImportFile = useApp((state) => state.pendingImportFile);
+  const plateGroupingDialog = useApp((state) => state.plateGroupingDialog);
   const [dragging, setDragging] = useState(false);
   const [dropFile, setDropFile] = useState<File | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -177,6 +179,12 @@ export function Shell() {
       <EngineCrashDialog />
       <DiscardProcessDialog />
       <SpiralVaseDialog />
+      {plateGroupingDialog && (
+        <PlateGroupingDialog
+          input={plateGroupingDialog}
+          onClose={() => useApp.setState({ plateGroupingDialog: null })}
+        />
+      )}
       <SplitAutoDropDialog />
       <SplitMessageDialog />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />

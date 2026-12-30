@@ -1,6 +1,6 @@
 /** Debounced, serialized scheduler for live validation; independent of React and the worker. */
 
-import type { SlicingWarning, ValidationErrorInfo, ValidationOutcome } from "@ares-slicer/wasm";
+import type { PlacementNotices, SlicingWarning, ValidationErrorInfo, ValidationOutcome } from "@ares-slicer/wasm";
 
 export interface LiveValidationTimers {
   setTimeout(callback: () => void, delayMs: number): number;
@@ -167,7 +167,14 @@ export interface LiveValidationFailure {
   message: string;
   target?: ValidationErrorInfo["target"];
   bedFilament?: ValidationErrorInfo["bedFilament"];
+  placement?: PlacementNotices;
   validation?: boolean;
+}
+
+/** True when the live check blocks slicing (`can_slice` / `model_fits`). */
+export function liveValidationHasError(result: ValidationOutcome | undefined): boolean {
+  const placement = result?.placement;
+  return Boolean(result?.error || placement?.objectClashed || placement?.leftExtruder || placement?.rightExtruder);
 }
 
 /** Builds the stored live-validation state from a slice result or failure. */
@@ -186,9 +193,15 @@ export function liveValidationFromSlice(
         validation: true,
       }
     : undefined;
-  if (!error && validationWarnings.length === 0) return undefined;
+  const placement = failure?.placement;
+  if (!error && validationWarnings.length === 0 && (!placement || Object.keys(placement).length === 0))
+    return undefined;
   return {
     id: (previous?.id ?? 0) + 1,
-    result: { warnings: validationWarnings, ...(error === undefined ? {} : { error }) },
+    result: {
+      warnings: validationWarnings,
+      ...(error === undefined ? {} : { error }),
+      ...(placement === undefined || Object.keys(placement).length === 0 ? {} : { placement }),
+    },
   };
 }

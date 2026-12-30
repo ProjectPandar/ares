@@ -5,6 +5,7 @@ mod all_paths;
 mod bounds;
 mod circle;
 mod convex;
+mod extruders;
 mod height;
 mod instances;
 
@@ -55,6 +56,7 @@ pub(crate) struct PrintVolume {
     bed_min: [f64; 2],
     bed_max: [f64; 2],
     open_edge: Option<crate::project_slice::bed_open_edge::BedOpenEdge>,
+    extruders: Vec<extruders::ExtruderVolume>,
 }
 
 impl PrintVolume {
@@ -82,10 +84,18 @@ impl PrintVolume {
 
     pub(crate) fn at_with_edge(
         project: &Project,
-        (origin_x, origin_y): (f64, f64),
+        origin: (f64, f64),
         open_edge: Option<crate::project_slice::bed_open_edge::BedOpenEdge>,
     ) -> Result<Self, SliceError> {
-        let printer = &project.settings().printer.remaining;
+        Self::from_settings(project.settings(), origin, open_edge)
+    }
+
+    pub(crate) fn from_settings(
+        settings: &crate::ProjectSettings,
+        origin: (f64, f64),
+        open_edge: Option<crate::project_slice::bed_open_edge::BedOpenEdge>,
+    ) -> Result<Self, SliceError> {
+        let printer = &settings.printer.remaining;
         let area = &printer.printable_area.0;
         let max_z = height::scene_limit(printer.printable_height.0);
         // The bed shape is translated to the plate's grid position before
@@ -95,8 +105,8 @@ impl PrintVolume {
         let translated = area
             .iter()
             .map(|point| crate::Point2d {
-                x: point.x + origin_x,
-                y: point.y + origin_y,
+                x: point.x + origin.0,
+                y: point.y + origin.1,
             })
             .collect::<Vec<_>>();
         let area = &translated;
@@ -118,12 +128,14 @@ impl PrintVolume {
                 BedShape::Custom { hull }
             }
         };
+        let extruders = extruders::extruder_volumes(settings, origin, area, max_z);
         Ok(Self {
             shape,
             max_z,
             bed_min,
             bed_max,
             open_edge,
+            extruders,
         })
     }
 

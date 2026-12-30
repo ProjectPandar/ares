@@ -10,6 +10,7 @@ import {
   slicePlate,
 } from "../state/actions";
 import { importPresetFiles, presetSliceBlocker } from "../state/presets";
+import { liveValidationHasError } from "../state/liveValidation";
 import { sliceReadyForPrint } from "../state/sliceCheck";
 import { useApp } from "../state/store";
 import { CloudMenu } from "./CloudMenu";
@@ -161,7 +162,7 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
     void navigate({ to: "/preview" });
   };
   const sliceDisabled = !scene || slicing || printerSelectionPending || engine !== "ready" || blocker !== null;
-  const slicePlateDisabled = sliceDisabled || Boolean(liveValidation?.result.error);
+  const slicePlateDisabled = sliceDisabled || liveValidationHasError(liveValidation?.result);
   const outputActions: [ToolbarAction, ...ToolbarAction[]] = [
     {
       label: "Export G-code file",
