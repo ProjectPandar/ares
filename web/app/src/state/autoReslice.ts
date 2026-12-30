@@ -6,6 +6,30 @@ import { useApp } from "./store";
 let timer: ReturnType<typeof setTimeout> | undefined;
 let queued = false;
 let afterCancel = false;
+let previewShown = false;
+
+export function setAutoReslicePreview(preview: boolean) {
+  previewShown = preview;
+  if (!preview) {
+    clearTimer();
+    queued = false;
+  }
+}
+
+function printableInstanceOnPlate(state: ReturnType<typeof useApp.getState>): boolean {
+  const scene = state.scene;
+  const plate = scene?.plates[state.currentPlate];
+  if (!scene || !plate) return false;
+  return plate.instances.some(([objectId, instanceId]) =>
+    scene.objects.some(
+      (object) =>
+        object.id === objectId &&
+        object.instances.some(
+          (instance) => instance.id[0] === objectId && instance.id[1] === instanceId && instance.printable,
+        ),
+    ),
+  );
+}
 
 function clearTimer() {
   if (timer !== undefined) {
@@ -17,10 +41,9 @@ function clearTimer() {
 function canAutoSlice(): boolean {
   const state = useApp.getState();
   if (!state.preferences.autoSliceAfterChange) return false;
-  if (window.location.hash !== "#/preview") return false;
+  if (!previewShown) return false;
   if (!state.file || !state.scene || state.scene.objects.length === 0) return false;
-  const plate = state.scene.plates[state.currentPlate];
-  return plate !== undefined && plate.instances.length > 0;
+  return printableInstanceOnPlate(state);
 }
 
 function triggerAutoReslice() {
@@ -35,7 +58,8 @@ function triggerAutoReslice() {
 }
 
 /** `Plater::priv::schedule_auto_reslice_if_needed` (`Plater.cpp:11164-11238`). */
-export function scheduleAutoReslice() {
+export function scheduleAutoReslice(preview: boolean) {
+  setAutoReslicePreview(preview);
   if (!canAutoSlice()) return;
   const state = useApp.getState();
   if (state.slice.status === "slicing") {
@@ -62,7 +86,7 @@ export function scheduleAutoReslice() {
 export function autoResliceAfterSliceStopped() {
   if (!afterCancel) return;
   afterCancel = false;
-  scheduleAutoReslice();
+  scheduleAutoReslice(previewShown);
 }
 
 export function resetAutoReslice() {
@@ -73,9 +97,6 @@ export function resetAutoReslice() {
 
 /** Watches the slicing config inputs and the preview route; mounted once in Shell. */
 export function useAutoReslice(preview: boolean) {
-  const file = useApp((state) => state.file);
-  const scene = useApp((state) => state.scene);
-  const currentPlate = useApp((state) => state.currentPlate);
   const presetSelection = useApp((state) => state.presetSelection);
   const processDraft = useApp((state) => state.processDraft);
   const printerDraft = useApp((state) => state.printerDraft);
@@ -83,10 +104,14 @@ export function useAutoReslice(preview: boolean) {
   const overrides = useApp((state) => state.overrides);
   const enabled = useApp((state) => state.preferences.autoSliceAfterChange);
   const sliceStatus = useApp((state) => state.slice.status);
+  const plateNames = useApp((state) => state.scene?.plates.map((plate) => plate.name ?? "").join("\u0000") ?? "");
   const previousPreview = useRef(preview);
   const previousConfig = useRef<unknown[]>([]);
   useEffect(() => {
-    const config = [file, scene, currentPlate, presetSelection, processDraft, printerDraft, filamentDrafts, overrides];
+    setAutoReslicePreview(preview);
+  }, [preview]);
+  useEffect(() => {
+    const config = [presetSelection, processDraft, printerDraft, filamentDrafts, overrides, plateNames];
     const changed =
       previousConfig.current.length > 0 &&
       config.some((value, index) => !Object.is(value, previousConfig.current[index]));
@@ -94,19 +119,8 @@ export function useAutoReslice(preview: boolean) {
     previousPreview.current = preview;
     previousConfig.current = config;
     if (!preview || previewChanged || !enabled || !changed) return;
-    scheduleAutoReslice();
-  }, [
-    file,
-    scene,
-    currentPlate,
-    presetSelection,
-    processDraft,
-    printerDraft,
-    filamentDrafts,
-    overrides,
-    enabled,
-    preview,
-  ]);
+    scheduleAutoReslice(preview);
+  }, [presetSelection, processDraft, printerDraft, filamentDrafts, overrides, plateNames, enabled, preview]);
   useEffect(() => {
     if (sliceStatus === "slicing") return;
     autoResliceAfterSliceStopped();

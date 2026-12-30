@@ -37,10 +37,10 @@ function seedAutoSlice(page: Page, enabled: boolean, delaySeconds: number) {
   );
 }
 
-async function openPreview(page: Page) {
+async function openPreview(page: Page, fixture = FIXTURE) {
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
-  await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}${FIXTURE}`);
+  await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}${fixture}`);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await page.getByRole("link", { name: "Preview", exact: true }).click();
   await expect(page).toHaveURL(/\/preview$/);
@@ -123,4 +123,40 @@ test("a zero delay slices as soon as the setting changes", async ({ page }) => {
   expect(await sliceRequests(page)).toBe(1);
   const gcode = await exportGcode(page);
   expect(gcode).toMatch(/^; layer_height = 0\.11$/m);
+});
+
+test("choosing plate 2 in Preview starts no slice, and the next edit slices the shown plate", async ({ page }) => {
+  test.setTimeout(300_000);
+  await seedAutoSlice(page, true, 0);
+  await openPreview(page, "tests/parity/custom-gcode-overview/two-plates.3mf");
+  const plate2 = page.getByRole("navigation", { name: "Plates" }).getByRole("button", { name: "Plate 2", exact: true });
+  await plate2.click();
+  await expect(plate2).toHaveAttribute("aria-current", "true");
+  await page.waitForTimeout(800);
+  expect(await sliceRequests(page)).toBe(0);
+  await setLayerHeight(page, "0.12");
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
+  expect(await sliceRequests(page)).toBe(1);
+  await expect(plate2).toHaveAttribute("aria-current", "true");
+});
+
+test("an unprintable object on the shown plate starts no auto slice", async ({ page }) => {
+  test.setTimeout(300_000);
+  await seedAutoSlice(page, true, 0);
+  await openPreview(page);
+  const row = page
+    .getByTestId("object-list")
+    .getByRole("treeitem")
+    .filter({ hasNotText: /^Plate/ })
+    .first();
+  await row.click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "Object menu" })
+    .getByRole("menuitemcheckbox", { name: /Printable/ })
+    .click();
+  await expect(page.locator(".object-row.unprintable")).toHaveCount(1);
+  await setLayerHeight(page, "0.11");
+  await page.waitForTimeout(800);
+  expect(await sliceRequests(page)).toBe(0);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
 });
