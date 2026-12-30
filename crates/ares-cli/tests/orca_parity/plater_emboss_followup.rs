@@ -123,3 +123,36 @@ fn emboss_text_delete_volume_updates_every_instance_plate() {
         "second instance stayed on a plate after the text volume was deleted"
     );
 }
+
+#[test]
+fn emboss_text_delete_negative_volume_on_source_offset_object_slices_like_native() {
+    use super::assert_oracle_like_native;
+    use ares_core::ConfigOverrides;
+    let mut session = PlaterSession::load(
+        std::fs::read(repo_root().join("tests/parity/print-object-centering/single.3mf")).unwrap(),
+    )
+    .unwrap();
+    session
+        .register_text_font(FONT_PATH, &font_bytes())
+        .unwrap();
+    let negative = session
+        .add_text_volume(
+            0,
+            ProjectVolumeType::NegativeVolume,
+            &settings("Hi", 6.0),
+            None,
+        )
+        .unwrap();
+    assert_eq!(session.project().objects()[0].volumes().len(), 2);
+    session.close_text_volume(0, negative, "").unwrap();
+    assert_eq!(session.project().objects()[0].volumes().len(), 1);
+    let matrix = session.project().objects()[0].instances()[0]
+        .transform()
+        .to_column_major();
+    assert!(
+        (matrix[12] - 127.0).abs() < 1e-6 && (matrix[13] - 107.0).abs() < 1e-6,
+        "{matrix:?}"
+    );
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    assert_oracle_like_native("emboss-text-neg-delete-source-offset", &session, saved, 1);
+}
