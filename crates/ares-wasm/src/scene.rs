@@ -162,39 +162,40 @@ pub(super) fn pack_project_scene(
         .enumerate()
         .map(|(index, object)| {
             let object_shading = &shading.partly_inside[index];
-            let volumes =
-                object
-                    .volumes()
-                    .iter()
-                    .enumerate()
-                    .map(|(volume_index, volume)| {
-                        let mesh = volume.mesh();
-                        let vertex_offset = positions.len() / 3;
-                        let index_offset = indices.len();
-                        positions.extend(mesh.vertices().iter().flat_map(|vertex| {
-                            [vertex.x as f32, vertex.y as f32, vertex.z as f32]
-                        }));
-                        indices.extend(mesh.triangles().iter().flatten());
-                        SceneVolume {
-                            id: volume.id(),
-                            name: volume.name(),
-                            volume_type: volume_type_name(volume.volume_type()),
-                            filaments: volume_filaments(object, volume),
-                            matrix: column_major(volume.transform()),
-                            vertex_offset,
-                            vertex_count: mesh.vertices().len(),
-                            index_offset,
-                            index_count: mesh.triangles().len() * 3,
-                            splittable: volume.is_splittable(),
-                            options: project.volume_options_for_id(index, volume.id()),
-                            precise_seam: volume.precise_seam().map(|seam| seam.wire()),
-                            is_text: volume.is_text().then_some(true),
-                            is_svg: volume.is_svg().then_some(true),
-                            health: SceneHealth::of(volume.mesh_health()),
-                            partly_inside: object_shading.iter().any(|parts| parts[volume_index]),
-                        }
-                    })
-                    .collect();
+            let volumes = object
+                .volumes()
+                .iter()
+                .enumerate()
+                .map(|(volume_index, volume)| {
+                    let mesh = volume.mesh();
+                    let vertex_offset = positions.len() / 3;
+                    let index_offset = indices.len();
+                    positions.extend(
+                        mesh.vertices()
+                            .iter()
+                            .flat_map(|vertex| [vertex.x as f32, vertex.y as f32, vertex.z as f32]),
+                    );
+                    indices.extend(mesh.triangles().iter().flatten());
+                    SceneVolume {
+                        id: volume.id(),
+                        name: volume.name(),
+                        volume_type: volume_type_name(volume.volume_type()),
+                        filaments: volume_filaments(object, volume),
+                        matrix: column_major(volume.transform()),
+                        vertex_offset,
+                        vertex_count: mesh.vertices().len(),
+                        index_offset,
+                        index_count: mesh.triangles().len() * 3,
+                        splittable: volume.is_splittable(),
+                        options: project.volume_options_for_id(index, volume.id()),
+                        precise_seam: volume.precise_seam().map(|seam| seam.wire()),
+                        is_text: volume.is_text().then_some(true),
+                        is_svg: volume.is_svg().then_some(true),
+                        health: SceneHealth::of(volume.mesh_health()),
+                        partly_inside: object_shading.iter().any(|instance| instance[volume_index]),
+                    }
+                })
+                .collect();
             Ok(SceneObject {
                 id: object.id(),
                 name: object.name(),
@@ -208,7 +209,17 @@ pub(super) fn pack_project_scene(
                 layer_config_ranges: crate::plater::layer_ranges::ranges_json(
                     object.layer_config_ranges(),
                 )?,
-                instances: apply_partly_inside(scene_instances(object), object_shading),
+                instances: scene_instances(object)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(instance_index, mut instance)| {
+                        instance.partly_inside = object_shading
+                            .get(instance_index)
+                            .cloned()
+                            .unwrap_or_default();
+                        instance
+                    })
+                    .collect(),
                 used_filaments: used_filaments(project, object),
                 painted: painted_channels(object),
                 is_cut: object.is_cut(),
@@ -231,7 +242,6 @@ pub(super) fn pack_project_scene(
         model_file,
         plate_rule_values,
         print_volume: ScenePrintVolume::from_shading(&shading),
-        support_normal_z: ares_core::plater::selection_support_normal_z(project.settings()),
         settings: include_settings.then_some(SceneSettings {
             printer: &settings.printer,
             process: &settings.process,
@@ -340,7 +350,6 @@ pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
             xy_data: [0.0; 4],
             z_data: [0.0; 2],
         },
-        support_normal_z: 0.0,
         settings: None,
     }
     .to_json();
