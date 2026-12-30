@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import { bedTypeLabel, formatBedFilamentMessage } from "../app/src/state/bedFilament.ts";
+import {
+  bedTypeLabel,
+  formatBedFilamentMessage,
+} from "../app/src/state/bedFilament.ts";
 import {
   LiveValidationScheduler,
   liveValidationFromSlice,
@@ -237,7 +240,11 @@ test("empty or inactive state clears notices without running validation", async 
 test("bed/filament mismatch builds the window text from the core parameters", () => {
   const def = /** @type {import("@ares-slicer/wasm").ConfigOptionDef} */ ({
     enum_values: ["Cool Plate", "High Temp Plate", "Supertack Plate"],
-    enum_labels: ["Smooth Cool Plate", "Smooth High Temp Plate", "Cool Plate (SuperTack)"],
+    enum_labels: [
+      "Smooth Cool Plate",
+      "Smooth High Temp Plate",
+      "Cool Plate (SuperTack)",
+    ],
   });
   expect(bedTypeLabel(def, "Cool Plate")).toBe("Smooth Cool Plate");
   expect(bedTypeLabel(def, "Textured PEI Plate")).toBe("Textured PEI Plate");
@@ -275,7 +282,14 @@ test("slice result or failure builds one live validation state", () => {
   expect(
     liveValidationFromSlice({
       plate: 1,
-      warnings: [{ kind: "slicing", level: "non_critical", messageType: "default", message: "ignored" }],
+      warnings: [
+        {
+          kind: "slicing",
+          level: "non_critical",
+          messageType: "default",
+          message: "ignored",
+        },
+      ],
     }),
   ).toBeUndefined();
   const warning = { kind: "validation", message: "W" };
@@ -291,7 +305,12 @@ test("slice result or failure builds one live validation state", () => {
         message: "Error",
         validation: true,
         target: { optionKey: "layer_height" },
-        bedFilament: { plate: 1, bed: "Cool Plate", filament: 1, warning: false },
+        bedFilament: {
+          plate: 1,
+          bed: "Cool Plate",
+          filament: 1,
+          warning: false,
+        },
       },
     }),
   ).toEqual({
@@ -301,7 +320,12 @@ test("slice result or failure builds one live validation state", () => {
       error: {
         message: "Error",
         target: { optionKey: "layer_height" },
-        bedFilament: { plate: 1, bed: "Cool Plate", filament: 1, warning: false },
+        bedFilament: {
+          plate: 1,
+          bed: "Cool Plate",
+          filament: 1,
+          warning: false,
+        },
         validation: true,
       },
     },
@@ -319,8 +343,39 @@ test("placement errors block slicing while the tower warning alone does not", ()
   expect(liveValidationHasError(undefined)).toBe(false);
   expect(liveValidationHasError({ warnings: [] })).toBe(false);
   expect(liveValidationHasError({ warnings: [], placement: {} })).toBe(false);
-  expect(liveValidationHasError({ warnings: [], placement: { objectClashed: "clash" } })).toBe(true);
-  expect(liveValidationHasError({ warnings: [], placement: { leftExtruder: "left" } })).toBe(true);
-  expect(liveValidationHasError({ warnings: [], placement: { rightExtruder: "right" } })).toBe(true);
-  expect(liveValidationHasError({ warnings: [], error: { message: "Error" } })).toBe(true);
+  expect(
+    liveValidationHasError({
+      warnings: [],
+      placement: { objectClashed: "clash" },
+    }),
+  ).toBe(true);
+  expect(
+    liveValidationHasError({
+      warnings: [],
+      placement: { leftExtruder: "left" },
+    }),
+  ).toBe(true);
+  expect(
+    liveValidationHasError({
+      warnings: [],
+      placement: { rightExtruder: "right" },
+    }),
+  ).toBe(true);
+  expect(
+    liveValidationHasError({
+      warnings: [],
+      placement: {
+        plate: { filamentPrintable: "The left nozzle cannot print PLA." },
+      },
+    }),
+  ).toBe(true);
+  expect(
+    liveValidationHasError({
+      warnings: [],
+      placement: { plate: { plaPetgMixed: "mixed" } },
+    }),
+  ).toBe(false);
+  expect(
+    liveValidationHasError({ warnings: [], error: { message: "Error" } }),
+  ).toBe(true);
 });
