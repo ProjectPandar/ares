@@ -182,7 +182,10 @@ export async function confirmProcessLeave(nextProcess: string): Promise<{
     if (result.action === "cancel") {
       if (!compatible) return { allowed: false, processDraft, filamentDrafts };
     } else if (result.action === "transfer") {
-      filamentDrafts = { ...useApp.getState().filamentDrafts, [destination]: result.overrides ?? {} };
+      filamentDrafts = {
+        ...withoutFilamentDraft(useApp.getState().filamentDrafts, source),
+        [destination]: result.overrides ?? {},
+      };
     } else {
       filamentDrafts = withoutFilamentDraft(useApp.getState().filamentDrafts, source);
     }
@@ -255,7 +258,7 @@ export async function confirmPrinterLeave(
     if (result.action === "cancel") return { allowed: false, processDraft, filamentDrafts };
     if (result.action === "transfer") {
       filamentDrafts = {
-        ...useApp.getState().filamentDrafts,
+        ...withoutFilamentDraft(useApp.getState().filamentDrafts, source),
         [destination ?? source]: result.overrides ?? {},
       };
     } else {

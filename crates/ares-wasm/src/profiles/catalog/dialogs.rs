@@ -178,6 +178,7 @@ impl PresetCatalog {
             inherits: String::new(),
             alias: String::new(),
             from_bundle: info.from_bundle,
+            base: String::new(),
         }))
     }
 
