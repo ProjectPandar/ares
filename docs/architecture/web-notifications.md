@@ -104,3 +104,57 @@ pre-slice compatibility and placement notices, exact G-code result notices/links
 sequence/export notices, object/simplify info, and repair notices.
 Native types not yet surfaced keep their later slice behavior; the existing notice
 texts and selectors do not change here.
+
+## 5. G-code result, load and column notices (N4)
+
+### Path conflict (S5)
+
+`gcode_processor::PathConflict` carries the checker's ordered names, bottom Z,
+`layer`, and both object/instance identities (`object_ids`, `instance_ids`).
+The layer is the viewer layer index at bottom Z: the count of extrusion layers
+whose Z is at or below the conflict bottom (`libvgcode Layers::get_layer_id_at`).
+The browser renders `Serious warning:\nConflicts of G-code paths have been found
+at layer <layer>, Z = <height:.2f>mm. Please separate the conflicted objects
+farther (<name1> <-> <name2>).` at serious level, with `Jump to [<second name>]`
+selecting the second conflict instance (falling back to its object) on Prepare,
+and a close button. The notice belongs to the completed slice result.
+
+### G-code check notices (S6-S10)
+
+Each G-code check produces its own closable error notice with the `Error:\n`
+prefix: max print height, plate boundaries, bed first-layer incompatibility
+(`Click for more.` opens `https://wiki.bambulab.com/en/general/filament-guide-material-table`),
+multi-extruder printable range (one notice with newline-joined lines per
+extruder; BBL only `Click here to regroup` opens the grouping dialog), and
+multi-extruder printable height (joined lines plus `Open wiki for more
+information.` as plain text). The notices use `slice-check-notice` and stack
+separately by kind. The bed incompatibility keeps only the dedicated
+`BBLBedFilamentIncompatible` notice; native's accidental duplicate
+`SlicingError` from the following fallback branch is not mirrored.
+
+### Load notices (L1, L3, L4)
+
+- Invalid 3MF values (`Plater.cpp:9466-9481`) are an error-level, persistent,
+  closable `load-warning` notice (`Invalid values found in the 3MF:...`), separate
+  from substitution information.
+- Substitutions (`GUI.cpp:427-474`) open the modal information dialog with the
+  native title and body (`The configuration file "<name>" was loaded, but some
+  values were not recognized.`; each changed option lists key, label, old and new
+  value). `Scene.substitutedSettings` now carries `{ key, oldValue, newValue }`
+  so the browser can build the table; labels come from `configDefs`.
+- An invalid configuration while importing settings (`Plater.cpp:18282-18288`)
+  is a warning notice `Failed loading file "<name>". An invalid configuration was
+  found.\n<exception>` instead of the status-bar error line.
+
+### Column notices (TODO 759)
+
+`ToolErrorNotice`, `ObjectInfoNotice`, `FixModelNotices`, `SimplifyNotices`,
+`ExportNotice` and `PresetLoadNotice` are synchronized into the host as
+`tool-error`, `object-info`, `fix-model`, `simplify-*`, `export-notice` and
+`preset-load-notice` sources. They sort with every other notification by level
+and insertion sequence. Existing texts, test ids, attributes, close behavior and
+links are preserved: object info keeps `data-warning` and `(Repair)`; Simplify
+keeps its suggestion link and dismissals; Fix Model keeps one closable notice
+per item; Export keeps its warning card; Preset Load stays non-closable; Tool
+Error clears on close. `NotificationHost` still accepts optional children for
+callers that need to place extra content in the stack.
