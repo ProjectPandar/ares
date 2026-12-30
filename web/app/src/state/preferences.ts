@@ -16,6 +16,8 @@ export interface PreferencesConfig {
   enableHighLowTempMixedPrinting: boolean;
   /** `enable_step_mesh_setting` (`AppConfig.cpp:699-706`), default true. */
   enableStepMeshSetting: boolean;
+  /** `no_warn_when_modified_gcodes` (`Plater.cpp:9590-9607`, `Preferences.cpp:1768`), default false. */
+  noWarnWhenModifiedGcodes: boolean;
   /** `remember_printer_config` (`AppConfig.cpp:544-545`), default true. */
   rememberPrinterConfig: boolean;
   /** `group_filament_presets` (`AppConfig.cpp:548-550`): 0 All, 1 None, 2 By type, 3 By vendor. */
@@ -54,6 +56,7 @@ export const DEFAULT_PREFERENCES: PreferencesConfig = {
   projectLoadBehaviour: "ask_when_relevant",
   enableHighLowTempMixedPrinting: false,
   enableStepMeshSetting: true,
+  noWarnWhenModifiedGcodes: false,
   rememberPrinterConfig: true,
   groupFilamentPresets: "1",
   previewDefaultViewType: "auto",
@@ -115,7 +118,12 @@ export function cleanPreferencesConfig(value: unknown): Partial<PreferencesConfi
     )
       ? (value.projectLoadBehaviour as ProjectLoadBehaviour)
       : "load_all";
-  for (const key of ["enableHighLowTempMixedPrinting", "enableStepMeshSetting", "rememberPrinterConfig"] as const)
+  for (const key of [
+    "enableHighLowTempMixedPrinting",
+    "enableStepMeshSetting",
+    "rememberPrinterConfig",
+    "noWarnWhenModifiedGcodes",
+  ] as const)
     if (key in value) {
       if (typeof value[key] === "boolean") clean[key] = value[key] as boolean;
     }

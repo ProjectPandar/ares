@@ -7,7 +7,8 @@ import { isThreeMfFile } from "./modelFiles";
 import { projectStem } from "./fileNames";
 import { resetLayerRangeState, selectObjectState } from "./layerRanges";
 import { setSelectionMode } from "./selectionMode";
-import { currentPreferences } from "./preferenceActions";
+import { currentPreferences, setPreference } from "./preferenceActions";
+import { askProjectPresetWarning } from "./projectPresetWarning";
 import { storedConfig } from "./persistence";
 import { setOverride } from "./overrideEdits";
 import { presetCatalog } from "./presetCatalog";
@@ -93,6 +94,15 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     // A pending filament pick commits before the load reads the selection, as its event ends before this one.
     await filamentPicksCommitted();
     if (!isCurrent()) return;
+    if (/\.3mf$/i.test(file.name) && strategy === OPEN_AS_PROJECT && !currentPreferences().noWarnWhenModifiedGcodes) {
+      const warning = await slicer.projectPresetWarning(bytes, await presetCatalog());
+      if (!isCurrent()) return;
+      if (warning) {
+        const dontShow = await askProjectPresetWarning(warning);
+        if (!isCurrent()) return;
+        if (dontShow) setPreference({ noWarnWhenModifiedGcodes: true });
+      }
+    }
     const imported = /\.3mf$/i.test(file.name) ? await importThreeMf(bytes, file.name, strategy) : null;
     const plater = imported?.session ?? null;
     pending = plater;

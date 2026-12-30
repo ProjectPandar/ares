@@ -355,6 +355,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "catalogGuideFilaments":
     case "catalogFree":
       return handleCatalog(request, catalogs);
+    case "projectPresetWarning":
+      return [JSON.parse(catalogHandleFor(request.catalog, catalogs).projectPresetWarning(request.input)), []];
     case "importThreeMf":
       return [importArchive(request, sessions, catalogs), []];
     case "platerCurrentProfiles":

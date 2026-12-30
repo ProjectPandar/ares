@@ -409,6 +409,12 @@ export type WorkerRequest =
   | { id: number; kind: "catalogFree"; catalogId: number }
   | {
       id: number;
+      kind: "projectPresetWarning";
+      input: Uint8Array;
+      catalog: string | number;
+    }
+  | {
+      id: number;
       kind: "importThreeMf";
       sessionId: number;
       input: Uint8Array;

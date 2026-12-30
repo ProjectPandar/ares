@@ -13,6 +13,7 @@ import type {
   OptionMap,
   OptionScopes,
   ParsedPresetBundle,
+  ProjectPresetWarning,
   SliceResult,
   PlaterSession,
   SpiralVaseNotice,
@@ -229,6 +230,8 @@ export interface AppState {
   archivePrompt: ArchivePrompt | null;
   /** A single 3MF from File > Import awaiting the project/geometry choice on an occupied plate. */
   pendingImportFile: File | null;
+  /** The open project preset warning dialog (`Modified G-code` / `Customized Preset`). */
+  projectPresetWarning: ProjectPresetWarning | null;
   /** The spiral-vase notice of objects moved onto a spiral plate (`ConfigManipulation.cpp:1449-1467`). */
   spiralVasePrompt: SpiralVaseNotice[] | null;
   /** The open Simplify Model tool, or null. */
@@ -403,6 +406,7 @@ export const useApp = create<AppState>(() => ({
   stepImport: null,
   archivePrompt: null,
   pendingImportFile: null,
+  projectPresetWarning: null,
   spiralVasePrompt: null,
   simplify: null,
   simplifyMessage: null,

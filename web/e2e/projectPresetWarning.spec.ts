@@ -4,7 +4,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { expect, type Page } from "@playwright/test";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 
-test.use({ firstRunConfig: false });
+test.use({ firstRunConfig: false, autoDismissProjectPresetWarning: false });
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const X1C_PROJECT = `${root}tests/parity/adaptive-octree-spacing/baseline.3mf`;

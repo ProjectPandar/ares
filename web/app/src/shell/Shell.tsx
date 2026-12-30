@@ -25,6 +25,7 @@ import { NoticeDialog } from "./NoticeDialog";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
 import { PreferencesDialog } from "./PreferencesDialog";
+import { ProjectPresetWarningDialog } from "./ProjectPresetWarningDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { ExportNotice } from "./ExportNotice";
 import { NotificationHost } from "./NotificationHost";
@@ -225,6 +226,7 @@ export function Shell() {
       <NoticeDialog />
       <SpiralVaseDialog />
       <MixedSublayerDialog />
+      <ProjectPresetWarningDialog />
       <ObjectTableDialog />
       {plateGroupingDialog && (
         <PlateGroupingDialog

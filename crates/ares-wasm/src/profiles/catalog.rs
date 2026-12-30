@@ -443,4 +443,15 @@ impl PresetCatalog {
         self.guide_filaments_json()
             .map_err(|error| JsValue::from_str(&error))
     }
+
+    /// `PresetBundle::validate_presets` over a project archive's embedded settings
+    /// and this installed catalog, as JSON `null` or `{kind, names}`.
+    #[wasm_bindgen(js_name = projectPresetWarning)]
+    pub fn project_preset_warning(&self, input: Vec<u8>) -> Result<String, JsValue> {
+        let warning = self
+            .handle
+            .project_preset_warning(&input)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&warning).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
 }

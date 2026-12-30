@@ -179,3 +179,20 @@ fn published_projects_and_archives_without_project_config_do_not_ask() {
         "empty project config skips the warning"
     );
 }
+
+#[test]
+fn a_real_orca_project_with_no_installed_presets_warns() {
+    let bytes = include_bytes!("../../../tests/parity/adaptive-octree-spacing/baseline.3mf");
+    let catalog = PresetCatalogHandle::new();
+    let result = catalog.project_preset_warning(bytes).unwrap();
+    assert_eq!(
+        result,
+        Some(ProjectPresetWarning {
+            kind: ProjectPresetWarningKind::CustomizedPresets,
+            names: vec![
+                "Bambu Lab X1 Carbon 0.4 nozzle".to_owned(),
+                "Bambu PLA Basic @BBL X1C".to_owned()
+            ]
+        })
+    );
+}
