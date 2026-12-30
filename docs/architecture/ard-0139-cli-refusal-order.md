@@ -59,6 +59,36 @@ Citations are OrcaSlicer v2.5.0 with the v2.5.5 line range in parentheses.
 - `crates/ares-cli/src/args/saved_transform.rs` keeps `--repetitions` and
   `--scale` in command-line transform order.
 
+
+### Refusals before the plate-number check (`OrcaSlicer.cpp:5354-5362` / `5291-5299`)
+
+The original reads the CLI plate number only at `OrcaSlicer.cpp:5354-5362`
+(v2.5.0 `5291-5299`). Everything below refuses before that point:
+
+| Refusal before selecting the plate | Upstream (2.5.5; 2.5.0) | Ares refusal site | Ares refuses after its plate check? |
+| --- | --- | --- | --- |
+| Input, preset and filament file load/parse, colored-OBJ filament checks, wrong preset type/name | `1400-2105,2280-2540`; `1400-2060,2240-2500` | CLI args and `direct_project::presets` before the core call | No |
+| Empty import, unsupported post-process, printer-technology mismatch, 3MF version/file-list errors | `1758,1800-1809,1851,2026-2060`; `1758,1800-1809,1810-2020` | `direct_project` / loader before the core call | No |
+| Bed printable size exceeds the default during `--uptodate` machine refresh | `2620-2637`; `2580-2597` | Core `profiles::project_refresh` inside the slice load | **Yes** |
+| Printer/process compatibility (`NewMachineNotSupported`, `ProcessNotCompatible`) | `3026,3039-3041`; `2988,3001-3003` | Core `state::load_project_source` / `profile_entry::load_profile_slice` compatibility | **Yes** |
+| Mixed-filament slot without its own filament | `4286-4290`; `4236-4242` | Core `state` / `profile_entry` mixed check | **Yes** |
+| `validate(true)` invalid project values | `4329-4336`; `4277-4284` | Core `validate_loaded_config` | **Yes** |
+| Downward-target config load/type errors | `4800-4811`; `4738-4748` | `direct_project::presets::downward_targets` before the core call | No |
+| Transform loop: `--assemble` constraints and repetitions | `4976-5016`; `4913-4951` | Core `apply_cli_saved_transforms_checked` / `admit_cli_repetitions` | **Yes** |
+| Transform loop: copy/arrange failure | `5086-5087`; `5023-5024` | Core / CLI arrangement | **Yes** |
+| Transform loop: ground-face syntax and point miss | `5162-5164,5200-5202`; `5099-5101,5137-5139` | Core ground transform (syntax is pre-parsed by the direct-CLI option guard) | **Yes** (point miss) |
+| Transform loop: `--scale` ratio and `--scale-to-fit` volume | `5208-5210,5219-5221`; `5145-5147,5156-5158` | Core ordered transform / CLI validation | **Yes** |
+| Transform loop: unsupported transform option | `5324-5326`; `5261-5263` | CLI transform admission | No |
+| Selected plate id (`invalid plate id %1%, total %2%`) | `5354-5362`; `5291-5299` | Single core check after the preceding refusals | n/a |
+
+Marked refusals are the ones that the pre-717 Ares route reached after
+`direct_project::validate_plate_selection`; with a too-large plate the early
+check pre-empted them. The regression matrix in `cli_refusal_plate.rs` gives
+each marked refusal a plate larger than the project count and compares exit
+code, stdout, stderr, log and `result.json`; it also covers `--slice -1` and
+an STL with `--slice 2`, where `OrcaSlicer.cpp:2080` (`:2042` in 2.5.0) resets
+the number for non-Bambu-3MF inputs.
+
 ## Decision
 
 1. The core owns one repetition admission; CLI early `repetitions::admit` and
@@ -89,3 +119,5 @@ Citations are OrcaSlicer v2.5.0 with the v2.5.5 line range in parentheses.
 9. Refresh/preset routes emit the variant-miss and vendor-miss lines before
    refusal; non-BBL saved CLI projects keep an empty
    `print_compatible_printers` key through slicing, G-code and settings export.
+10. The CLI plate number is validated once, in core, after preset/filament/bed checks, mixed-slot/config validation, downward admission and the ordered transform loop, immediately before orient/arrange (`OrcaSlicer.cpp:5354-5362`). No CLI route validates the plate number before those refusals; the invalid-plate admission workaround is removed.
+11. The signed CLI selection is carried through `SlicerContext::cli_plate_selection` so negative selections reach the late check in `state` and `profile_entry`; positive non-Bambu inputs reset the plate number to all-plates as at `OrcaSlicer.cpp:2080`.
