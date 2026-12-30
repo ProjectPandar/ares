@@ -58,6 +58,13 @@ pub(super) struct PlateList {
     /// config regions and IMEX zones.
     command_line: bool,
 }
+/// The bed geometry a config change applies (`on_config_change`).
+pub(in crate::plater) struct BedGeometry {
+    pub(in crate::plater) size: (i32, i32),
+    pub(in crate::plater) height: i32,
+    pub(in crate::plater) shape: Shape,
+}
+
 impl PlateList {
     pub(super) fn size_width(&self) -> i32 {
         self.size.0
@@ -127,12 +134,15 @@ impl PlateList {
     /// instances reassigned to the first plate they intersect, outside flags refreshed.
     pub(in crate::plater) fn apply_bed_change(
         &mut self,
-        size: (i32, i32),
-        height: i32,
-        shape: Shape,
+        geometry: BedGeometry,
         project: &mut Project,
         config: &DynamicPrintConfig,
     ) -> Result<(bool, bool), SliceError> {
+        let BedGeometry {
+            size,
+            height,
+            shape,
+        } = geometry;
         let size_changed = self.size != size || self.height != height;
         let shape_changed = self.shape != shape;
         self.size = size;
