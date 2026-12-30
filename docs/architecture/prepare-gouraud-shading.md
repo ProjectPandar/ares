@@ -1,0 +1,48 @@
+# Prepare model shading: the 140 `gouraud` light
+
+Port of the model-volume light in OrcaSlicer 2.5.5 `resources/shaders/140/gouraud.vs/.fs`
+and its CPU colour rules in `src/slic3r/GUI/3DScene.cpp:114-127, 195-203, 242-300,
+333-405, 1265-1358` (TODO 765). The Prepare view draws every model part, modifier volume and
+painted part through one material with the original terms:
+
+- `gouraud.vs`: eye-space lights (`LIGHT_TOP_DIR=(-0.4574957,0.4574957,0.7624929)`,
+  `LIGHT_FRONT_DIR=(0.6985074,0.1397015,0.6985074)`), `ambient 0.3`, top diffuse
+  `0.8*0.6 = 0.48` and specular `0.125*0.6 = 0.075` with exponent 20, front diffuse
+  `0.3*0.6 = 0.18`. The vertex shader computes the original `intensity` pair in EYE space and
+  interpolates it; `gouraud.fs` writes `vec3(intensity.y) + color.rgb * intensity.x` with
+  `color.a` unchanged.
+- The original works in display-space sRGB numbers and writes them unchanged. The material
+  takes filament/modifier colours as raw 0..1 bytes (no `THREE.Color` sRGB/linear round trip)
+  and its raw `ShaderMaterial` has no tone-mapping or colour-space include; the renderer's
+  other materials keep their normal Three colour path.
+- Modifier colours and alphas are the `3DScene.cpp:195-203` constants:
+  negative `(0.3,0.3,0.3,0.4)`, parameter modifier `(1,1,0,0.6)`, support enforcer
+  `(0.3,0.3,1,0.4)`, support blocker `(1,0.3,0.3,0.4)`. Modifier volumes are transparent,
+  sorted back-to-front and depth-written as the original's transparent pass
+  (`3DScene.cpp:1230-1248, 1400`).
+- `adjust_color_for_rendering` (`3DScene.cpp:114-127`): alpha is lifted to 0.1 (0.3 when the
+  source was fully transparent in the transparent pass), and colours whose RGB are all below
+  0.2 are lifted to grey `0.2 + 0.3 * (1 - alpha)` so a black filament still shades.
+- Selected volumes use `GLVolume::brighten_color` (`3DScene.cpp:242-300, 377-383`): HSL
+  lightness +0.25 capped at 1; there is no orange tint and no outline yet (slice 2 adds the
+  silhouette).
+- The old `HemisphereLight` and two world-fixed `DirectionalLight`s in `Viewport.ts` are
+  removed; the Preview tool marker becomes unlit `MeshBasicMaterial` because no material in
+  the scene uses lights any more.
+
+Tests (`web/e2e/gouraudShading.spec.ts`) read the middle of the cube face from the WebGL
+canvas and compare with the official 2.5.5 pixels at tolerance 2 per channel:
+
+| View | Unselected | Selected |
+| --- | --- | --- |
+| Top / Front / Bottom (orthographic) | `(192,93,62)` | `(199,166,156)` |
+| Default plate, top / front | `(199,96,64)` / `(115,56,37)` | `(206,172,162)` / `(119,99,93)` |
+
+The black fixture (`#000000` lifted to 0.2) checks `(42,42,42)` / `(94,94,94)` on the plate
+top and `(40,40,40)` / `(91,91,91)` in the top view. The modifier fixture checks the
+`(1,1,0,0.6)` blend over the scene backdrop against the exact lit colour. The bottom view
+fixture sits at z 4.9 (bottom face -0.1) so the bed plane does not cover the face; the bed
+itself stays with W29.
+
+Deferred to later slices: selected silhouette and outside-bed darkening and overhang slope
+(`gouraud.fs:254-296`, slice 2); gizmo handle `gouraud_light` (slice 3).
