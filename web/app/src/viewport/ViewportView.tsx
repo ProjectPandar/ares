@@ -83,6 +83,7 @@ export function ViewportView({
   const loaded = useApp((state) => state.scene);
   const selection = useApp((state) => state.presetSelection);
   const selected = useApp((state) => state.selectedObject);
+  const assembleView = useApp((state) => state.assembleView);
   const selectedInstance = useApp((state) => state.selectedInstance);
   const selectedTargets = useApp((state) => state.filamentSelection);
   const coordinates = useApp((state) => state.coordinates);
@@ -101,7 +102,7 @@ export function ViewportView({
   }
   // GLCanvas3D::deselect_all closes the open gizmo (GLCanvas3D.cpp:3063-3071), and so does switching
   // to Preview (gizmos.reset_all_states, Plater.cpp:12789-12793).
-  if (gizmo && ((selected === null && gizmo !== "measure") || !shown)) setGizmo(null);
+  if (gizmo && (assembleView || (selected === null && gizmo !== "measure") || !shown)) setGizmo(null);
   // A new scene or slice result resets the camera to the plate view; plater edits keep the
   // session's settings and the camera.
   const frame = plater ? scene?.settings : scene;
@@ -208,6 +209,12 @@ export function ViewportView({
   useEffect(() => viewport?.setColors(themeColors()), [viewport, theme]);
   useEffect(() => viewport?.setPreferences(preferences), [viewport, preferences]);
   useEffect(() => viewport?.setPreview(!editable), [viewport, editable]);
+  useEffect(() => {
+    viewport?.setAssemblyView(assembleView);
+  }, [viewport, assembleView]);
+  useEffect(() => {
+    if (assembleView && (!scene || scene.objects.length === 0)) useApp.setState({ assembleView: false });
+  }, [assembleView, scene]);
   useEffect(() => {
     if (!shown) return;
     return registerGizmoRestorer((next) => {
@@ -409,7 +416,7 @@ export function ViewportView({
         }}
         canFitObjects={scene !== null}
       />
-      {editable && plater && (
+      {editable && plater && !assembleView && (
         <PlaterToolbar
           gizmo={gizmo}
           viewport={viewport}
@@ -417,7 +424,22 @@ export function ViewportView({
           brushWidth={brushWidth}
           layerHeightControls={layerHeightControls}
           onLayerHeightOpenChange={setLayerHeightOpen}
+          assembleView={assembleView}
+          onAssembleView={(on) => useApp.setState({ assembleView: on })}
         />
+      )}
+      {editable && assembleView && (
+        <button
+          type="button"
+          className="button assemble-return"
+          style={{ position: "absolute", top: 12, left: 12, zIndex: 5 }}
+          onClick={() => {
+            setGizmo(null);
+            useApp.setState({ assembleView: false });
+          }}
+        >
+          Return
+        </button>
       )}
       {emptyMenu && <DefaultMenu position={emptyMenu} onClose={() => setEmptyMenu(null)} />}
       {menu && (

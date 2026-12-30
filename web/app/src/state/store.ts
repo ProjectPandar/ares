@@ -270,6 +270,8 @@ export interface AppState {
   /** Illegal rename characters warning (`Plater::show_illegal_characters_warning`). */
   renameMessage: string | null;
   importMessage?: string;
+  /** `select_view_3D("Assemble")`: the Prepare page shows the Assemble panel. */
+  assembleView: boolean;
   selectedObject: number | null;
   /** World or Object field choice of the Object operations panel, shared with the viewport gizmos. */
   coordinates: CoordinateType;
@@ -412,6 +414,7 @@ export const useApp = create<AppState>(() => ({
   fixModelNotices: [],
   objectInfoLoad: null,
   mixedSublayerWarning: false,
+  assembleView: false,
   selectedObject: null,
   selectedInstance: null,
   filamentSelection: [],

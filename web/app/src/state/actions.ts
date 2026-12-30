@@ -128,13 +128,21 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     // Plater.cpp:9451–9622 only loads the project presets and project config when config was loaded; any other file
     // adds its model only (Model::read_from_file, Plater.cpp:9835), so the selection keeps its palette and flush data.
     useApp.setState({
+      assembleView: false,
       presetSelection: projectPresets
         ? null
         : selection && replacesProject && !geometry
           ? { ...selection, filamentProject: undefined }
           : selection,
       ...(projectPresets
-        ? { compatible: null, printerPanel: null, processDraft: {}, printerDraft: {}, filamentDrafts: {} }
+        ? {
+            assembleView: false,
+            compatible: null,
+            printerPanel: null,
+            processDraft: {},
+            printerDraft: {},
+            filamentDrafts: {},
+          }
         : {}),
       file: { kind: "single", name: file.name, bytes },
       scene,
@@ -230,6 +238,7 @@ export async function newProject() {
     plateErrors: {},
     allPlatesStats: false,
     typedSettings: null,
+    assembleView: false,
     selectedObject: null,
     selectedInstance: null,
     filamentSelection: [],

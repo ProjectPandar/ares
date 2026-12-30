@@ -113,6 +113,8 @@ export function PlaterToolbar({
   brushWidth,
   layerHeightControls,
   onLayerHeightOpenChange,
+  assembleView,
+  onAssembleView,
 }: {
   gizmo: GizmoMode | null;
   viewport: Viewport | null;
@@ -298,7 +300,15 @@ export function PlaterToolbar({
         </Bar>
         <span className="toolbar-separator" />
         <Bar name="Assembly view">
-          <Item name="Assembly View" title="Assembly View" icon="toolbar_assemble" themePair enabled={false} />
+          <Item
+            name="Assembly View"
+            title="Assembly View"
+            icon="toolbar_assemble"
+            themePair
+            enabled={scene?.hasAssembleView === true}
+            pressed={assembleView}
+            onClick={() => onAssembleView(!assembleView)}
+          />
         </Bar>
       </div>
       {popup === "arrange" && <ArrangePopup onClose={() => setPopup(null)} />}
