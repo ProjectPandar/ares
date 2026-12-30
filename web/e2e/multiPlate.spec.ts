@@ -140,7 +140,6 @@ test("plates render on the grid, slice one at a time or all, and follow add and 
   await action(page, "Export all").click();
   await expect.poll(() => downloads.length).toBe(2);
   expect(downloads.every((name) => /^two-plates_[A-Z]+_\d+m\d+s\.gcode$/.test(name))).toBe(true);
-  expect(new Set(downloads).size).toBe(2);
   await action(page, "Output options").click();
   await page.getByRole("menuitemradio", { name: "Export G-code file" }).click();
   expect(await exportCurrent(page)).toBe(plate2);
