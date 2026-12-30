@@ -20,6 +20,16 @@ slot list, project config, `skipped_keys`, `material_replacements` and
 `mixed_slot_relocations`. The receiver's existing catalog and preset types are
 reused; no second preset store is introduced.
 
+`PresetCatalogHandle::preset_config_overrides` resolves a preset chain and
+applies `Preset::normalize` (`Preset.cpp:533-577`) to the result: filament
+vectors are sized to the filament count except variant, compatible and
+filament-dev keys, and the collection identity key is present. Published
+payload loading (`project/load/published.rs`) also runs
+`normalize_filament_values_to_variants` (`PrintConfig.cpp:11439-11457`) after
+`ConfigBase::load`'s legacy composite pass (`PrintConfig.cpp:10081-10135`).
+`ConfigOverrides::from_raw_map` keeps raw list tokens as decoded elements
+instead of re-running the single-token wire split used by settings JSON.
+
 ## Process and printer pass (`S3a`)
 
 `overlay.rs::apply_process_printer` ports
@@ -32,50 +42,69 @@ onto slot 0 and the rest are reported as skipped; on a multi-extruder receiver
 the element maps positionally. When the file carries the pass layout,
 `layout.rs::resolve_slot_with_raw` resolves the author's extruder identity and
 variant to the receiver element. The printer pass is restricted to the
-publishable retraction/z-hop allowlist; other printer keys are contract
-excluded and never reported. Every unapplied published key that is neither
-structural nor contract excluded is appended to `skipped_keys` in published
-order.
+publishable retraction/z-hop allowlist; printer-class keys outside it are
+contract excluded and never reported. The printer class is
+`Preset::printer_options()`, matched by the sorted machine key set
+(`options::is_printer_option_key`). Material keys are handled before process
+and printer keys; the final skipped list therefore carries material entries
+first and process/printer entries last (`PresetBundle.cpp:8057-8070`).
 
 ## Material pass (`S3b`)
 
 `overlay_materials.rs` orchestrates the port of
-`PresetBundle.cpp:6940-8037` in four small modules:
+`PresetBundle.cpp:6940-8037` across small modules:
 
-- `overlay_place.rs`: slot growth up to the extruder maximum, physical
-  capacity limits, unassigned-mixed placeholders, receiver mixed-slot
-  relocation and authored mixed-definition relocation.
-- `overlay_growth.rs`: project array growth with default fills and colour
-  seeding, and cell movement for mixed definitions.
-- `overlay_slot.rs`: candidate scoring, full-detach deduplication, mixed
-  component validation, mixed placeholder finalization and per-slot key
-  application.
-- `overlay_materials.rs`: per-entry processing, full material detach with
-  `(Published)` naming, partial material type gate with compatible then visible
-  search, colour-only updates, mixed definitions and skipped key reporting.
+- `catalog.rs`: loaded-collection candidates, `find_preset2` resolution,
+  alias/setting-id/renamed scoring tiers and compatible/any searches.
+  Non-instantiated system bases and `OrcaFilamentLibrary` bases are not
+  collection presets (`PresetBundle.cpp:8189-8196`); user fixtures remain.
+- `overlay_place.rs`: slot growth, physical capacity limits, aliased-slot
+  de-aliasing, project vector growth, colour seeding, placeholders and gap
+  finalization. Growth and the gap check use the post-relocation entries.
+- `overlay_growth.rs`: project array growth and flush-volume synchronization
+  through `FilamentSlotState::resize_flush`, matching
+  `update_multi_material_filament_presets` (`PresetBundle.cpp:8598-8671`).
+- `overlay_relocate.rs`: mixed-definition cell moves from a frozen snapshot
+  (`PresetBundle.cpp:6330-6364`) and receiver mixed-slot moves after growth,
+  colour and colour-type updates (`:6375-6455`). The physical boundary starts
+  at colours minus mixes (`:4720-4724`). Source cells of mixed config moves
+  stay in place; receiver moves clear their source. Relocations are recorded
+  only when the slot changes.
+- `overlay_slot.rs`: per-slot key application, full-detach deduplication and
+  `stoi`-style mixed component parsing.
+- `overlay_materials.rs` + `entry.rs`/`full.rs`/`state.rs`: per-entry
+  processing, full detach, partial type gate, colour-only updates and mixed
+  validation. Shared preset values stay shared by keeping values per preset
+  name and building the per-slot list at the end.
 
-Full entries start from the receiver slot's config, overlay `full_keys`,
-apply colour, make the preset universal and detach under a unique base name;
-duplicate full entries reuse the first detached preset. Partial entries apply
-only when the receiver type matches the published type, or a catalog candidate
-with a compatible type is found; otherwise every entry key is reported as
-skipped. Colour-only entries update `filament_colour` and
-`filament_multi_colour`. Project slot vectors grow in lockstep and preserve
-existing values. Mixed definitions follow the receiver slot, move to free tail
-slots when needed, validate two-or-more components against the final mixed
-layout, and finalize rejected or capacity placeholders as virtual empty mixed
-slots.
+Type-gate replacement scores exact name, `find_preset2` resolved name, alias or
+bare name, `setting_id`, `filament_id`, vendor+type and type only; compatible
+presets are scanned before all others, referenced-by-other-slot presets are
+skipped, hidden presets are allowed from tier 3 upward, and a visible
+same-family fallback re-points unavoidable aliases with the
+`slot %1%: %2% -> %3%` notice. Published colour applies even when the type gate
+refuses the keys. Full entries copy only keys the file carries for the
+author's variant columns (`PresetBundle.cpp:7671-7865`), drop keys the copy
+cannot align with `the file carries no value for its variant`, use the author
+variant list as layout, include slot fallback and variants in the dedup key,
+and seed the second slot's colour and colour type. Mixed definitions are
+validated only when the file has a `filament_mixed_components` cell for the
+slot (`:7629-7640`); negative or non-numeric components follow `stoi`.
 
 ## Comparison program
 
-`tools/chain-probe/published-load.nix` builds `published-load-actions` with the
-`overlay` mode alongside parse/keys/filter/variant/layout; the recipe writes
-`share/published-load/source-pin` and removes the pinned source path from its
-store references. Overlay test cases live in
-`crates/ares-cli/tests/orca_parity/published_overlay.rs` and
-`published_materials.rs` and cover scalar, whole vector equal/other size,
-two-to-one and one-to-two extruder keys with and without layout, structural
-and printer contract keys, full material, partial material matching and other
-type with and without a catalog replacement, colour only, growth beyond the
-nozzle count, growth beyond the slot maximum and a mixed definition that must
-move slots.
+`tools/chain-probe/published-load.nix` builds `published-load-actions` with
+`parse`, `keys`, `filter`, `variant`, `layout` and `overlay` modes; the recipe
+writes `share/published-load/source-pin` and removes the pinned source path
+from its store references. `keys` prints `Preset::printer_options()` and the
+class of every `print_config_def` key; `overlay` loads real vendor presets
+through `load_presets` (`PresetBundle.cpp:3546-3585`) and applies the payload
+through the same `Plater.cpp:9152-9260` parse path.
+
+Tests in `crates/ares-cli/tests/orca_parity/published_overlay.rs`,
+`published_materials.rs`, `published_materials_rest.rs` and
+`published_load.rs` compare real Creality Ender-3, Bambu A1 and Bambu H2D
+receivers against the probe. Whole filament configurations are compared in
+both directions; no keys are dropped from the comparison. The
+`published_overlay_support.rs` / `published_overlay_fixture.rs` helpers build
+the receiver from the real catalog and report every mismatch.
