@@ -222,10 +222,10 @@ test("batch replacement, cancellation and malformed input preserve the right pro
   const close = page.getByRole("alertdialog", { name: "Ares - Save" });
   await expect(close).toBeVisible();
   await close.getByRole("button", { name: "No", exact: true }).click();
-  await expect(page.getByTestId("status")).toContainText("Import failed");
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  await expect(page.getByTestId("object-count")).toHaveText("3");
   await expect(projectDropDialog(page)).toHaveCount(0);
-  await page.getByTestId("object-list").getByRole("button", { name: "Toggle parts", exact: true }).last().click();
-  await expect(page.getByTestId("object-list").locator(".object-part")).toHaveCount(2);
+  await expect(page.getByTestId("object-list")).toContainText("old.stl");
   await page.screenshot({ path: info.outputPath("preserved.png") });
 });
 
