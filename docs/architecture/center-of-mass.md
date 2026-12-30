@@ -41,8 +41,11 @@ Source: `GLCanvas3D.cpp:1162-1440`, `GLCanvas3D.hpp:486-525`.
   off and back faces are culled. Kinds are drawn in the order plate, object,
   support, body; set 0 is drawn first with alpha 0.4 while printing, else 1,
   then set 1 with alpha 1.
-- Radius is in screen pixels: `[plate 9, object 7, support 6, body 5]` times
-  the canvas scale (`:1027`, `:1030-1037`, `:1225-1226`), independent of zoom.
+- Radius is in CSS screen pixels: `[plate 9, object 7, support 6, body 5]`
+  (`:1027`, `:1225-1226`). The world radius of each marker is that radius times
+  the size of a pixel on the plane through the camera target
+  (`Camera.cpp:292-331`), independent of the marker's distance, so nearer
+  markers project a little larger.
 - Colours (`:1229-1234`): plate `(0.1, 0.1, 0.1)` / white; object
   `(0x5A/255, 0x9B/255, 0xD4/255)` / white; support `(0, 0.6, 0)` /
   `(0.1, 0.1, 0.1)`; body `(0.7, 0, 0)` / yellow.
@@ -107,8 +110,8 @@ Source: `GLCanvas3D.cpp:1162-1440`, `GLCanvas3D.hpp:486-525`.
   browser branch yet; no stand-in is built. When it arrives, erase markers whose
   centre is clipped by the active section plane (the same plane and test as the
   toolpath option markers).
-- When the engine is asked: one effect on the session's change counter plus the
-  densities, not a list of actions. Densities are `filament_density[0]` of each
+- When the engine is asked: one effect on the plater scene and the densities,
+  not a list of actions. Densities are `filament_density[0]` of each
   selected filament preset including unsaved edits (`GLCanvas3D.cpp:1063-1067`,
   redraw at an edit `Plater.cpp:21769`); without a preset selection they are the
   project's values. An answer that arrives after a newer request is dropped.
