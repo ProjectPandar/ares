@@ -115,3 +115,12 @@ program, then by unit cases over every option kind.
   (`replaceFilamentSlotName`). The desktop save path changes only slot 1 (`Tab.cpp:7790`).
 - Value labels for non-infill enums follow the enumerator number (`enum_labels[value]`) like the desktop; options whose
   enumerator numbers and token positions differ can therefore show a different label from the settings field.
+
+## Source comparisons
+
+`tools/chain-probe/value-text.nix` builds `ARES_VALUE_TEXT_BIN` from the pinned
+`ConfigValueFormatter.cpp:73-319`, the `Field.cpp` number/thumbnail helpers and the
+`UnsavedChangesDialog.cpp:1879-1949` label span. With that variable set,
+`preset-value-text-oracle.test.mjs` compares every option of the three preset types with
+two values plus indexed, empty and nil cases, and `preset-label-oracle.test.mjs` compares
+H2D four-variant, two-nozzle-without-variants and X1C labels.
