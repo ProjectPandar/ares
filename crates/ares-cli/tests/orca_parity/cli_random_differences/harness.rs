@@ -143,7 +143,7 @@ fn assert_files_equal(
 fn compare_3mf(case: &Case, root: &Path, path: &str, native: &[u8], ares: &[u8]) {
     let mut left = zip::ZipArchive::new(std::io::Cursor::new(native)).unwrap();
     let mut right = zip::ZipArchive::new(std::io::Cursor::new(ares)).unwrap();
-    let mut names = |archive: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>| {
+    let names = |archive: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>| {
         let mut names: Vec<String> = (0..archive.len())
             .map(|index| archive.by_index(index).unwrap().name().to_owned())
             .collect();
