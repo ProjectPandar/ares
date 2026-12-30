@@ -59,3 +59,17 @@ had split centre `(38264258,223918184)` and produced `128.000001 mm` in Y;
 the bottom-surface move then printed `Y134.873` instead of `Y134.872`. With
 the tower gate both programs print the reference line byte-for-byte after
 generator normalization.
+
+## Saved non-Bambu project (`fa-n2sup.3mf`)
+
+`cli-arrange-copies/fa-n2sup.3mf --inspect-mesh` is a saved non-Bambu
+project with two cubes at `(110,116,5)` and `(110,104,5)`. The single-input
+`CliModel::Saved` merge early return left `merged_saved_first` false, so
+`build_inspect_project` discarded the embedded 220 mm bed, recentered to the
+default 200 mm bed and skipped arrangement: Ares emitted `(100,106,5)` and
+`(100.000001,94,5)`. Native keeps the saved bed and runs the plain-arrangement
+branch (`OrcaSlicer.cpp:2005-2017`): `(121,110,5)` and `(99,110.000001,5)`.
+The fix marks the merged first project saved even with no trailing inputs,
+and only skips the single-file auto-arrange for Bambu-family saved projects.
+The exact split `_Box::center` (`min/2 + max/2`) then preserves Native's
+`110.000001` on the second item; summing halves first would erase that digit.
