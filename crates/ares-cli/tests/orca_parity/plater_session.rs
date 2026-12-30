@@ -38,6 +38,8 @@ mod emboss_followup;
 mod emboss_ground;
 #[path = "plater_emboss_rules.rs"]
 mod emboss_rules;
+#[path = "plater_emboss_svg.rs"]
+mod emboss_svg;
 #[path = "plater_emboss_text.rs"]
 mod emboss_text;
 #[path = "plater_fill_bed.rs"]
