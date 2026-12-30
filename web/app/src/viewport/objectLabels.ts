@@ -27,7 +27,7 @@ export class ObjectLabels {
     const width = this.#root.clientWidth || 1;
     const height = this.#root.clientHeight || 1;
     const plate = scene.plates[currentPlate];
-    const rows: { text: string; x: number; y: number; selected: boolean }[] = [];
+    const rows: { text: string; x: number; y: number; selected: boolean; eyeZ: number }[] = [];
     const projected = new THREE.Vector3();
     models.updateMatrixWorld(true);
     for (const group of models.children) {
@@ -40,7 +40,9 @@ export class ObjectLabels {
         continue;
       const box = new THREE.Box3().setFromObject(group);
       if (box.isEmpty()) continue;
-      projected.copy(box.getCenter(new THREE.Vector3())).project(camera);
+      const center = box.getCenter(new THREE.Vector3());
+      const eyeZ = center.clone().applyMatrix4(camera.matrixWorldInverse).z;
+      projected.copy(center).project(camera);
       const x = (0.5 + 0.5 * projected.x) * width;
       const y = (0.5 - 0.5 * projected.y) * height;
       if (x < 0 || x > width || y < 0 || y > height) continue;
@@ -54,9 +56,12 @@ export class ObjectLabels {
           ),
         );
       const text = object.instances.length > 1 ? `${object.name} (${ref.instance + 1})` : object.name;
-      rows.push({ text, x, y, selected });
+      rows.push({ text, x, y, selected, eyeZ });
     }
-    rows.sort((left, right) => Number(left.selected) - Number(right.selected));
+    rows.sort((left, right) => {
+      if (left.selected !== right.selected) return left.selected ? 1 : -1;
+      return left.eyeZ - right.eyeZ;
+    });
     this.#root.replaceChildren(
       ...rows.map((row) => {
         const label = document.createElement("div");
