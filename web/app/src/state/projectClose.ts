@@ -79,7 +79,11 @@ export async function openRecentProject(entry: RecentProject) {
   }
   await withUnsavedProjectConfirm(async () => {
     const file = new File([new Uint8Array(bytes)], entry.filename, { type: "model/3mf" });
-    if (isThreeMfFile(entry.filename)) await importFile(file, 30);
-    else await (await import("./loadFiles")).importFiles([file], "import");
+    if (isThreeMfFile(entry.filename)) {
+      await importFile(file, 30);
+      return;
+    }
+    await newProject();
+    await (await import("./loadFiles")).importFiles([file], "import");
   });
 }

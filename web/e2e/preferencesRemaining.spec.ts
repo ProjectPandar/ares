@@ -84,9 +84,16 @@ test("Add STL/STEP files to recent files list adds model copies to the recent st
     recentMenu(page).getByRole("menuitem", { name: "security_classification.step", exact: true }),
   ).toBeVisible();
   expect(await recentItems(page)).toEqual(["security_classification.step", "cube10.stl", "Clear Recent Files"]);
+  await expect(page.getByTestId("object-count")).toHaveText("2");
   await recentMenu(page).getByRole("menuitem", { name: "cube10.stl", exact: true }).click();
+  const unsaved = page.getByRole("alertdialog", { name: "Ares - Save", exact: true });
+  await expect(unsaved).toBeVisible();
+  await unsaved.getByRole("button", { name: "No", exact: true }).click();
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.getByTestId("object-count")).toHaveText("1");
   await expect(page.getByTestId("object-list")).toContainText("cube10");
+  await expect(page.getByTestId("object-list")).not.toContainText("security_classification");
+  await expect(page.locator(".titlebar-title")).toContainText("cube10");
 });
 
 test("the Keyboard shortcuts Preferences button opens the existing editor", async ({ page }) => {
