@@ -167,8 +167,14 @@ test("plate name draws the orange Untitled label and a plate picture has no bed"
   );
   await viewTop(page);
   expect(await countIn(page, [242, 117, 78], 6, 0, 0.5)).toBeGreaterThan(100);
-  expect(await countIn(page, [242, 117, 78], 6, 0.5, 1)).toBe(0);
+  expect(await countIn(page, [242, 117, 78], 6, 0.5, 1)).toBeGreaterThan(10);
   expect(await countIn(page, [0, 0, 0], 5, 0, 0.5)).toBe(0);
+  await page.getByRole("button", { name: "Dark theme", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await viewTop(page);
+  expect(await countIn(page, [242, 117, 78], 6, 0.5, 1)).toBeGreaterThan(10);
+  await page.screenshot({ path: `${artifacts}plate-number-dark.png` });
+  await page.getByRole("button", { name: "Light theme", exact: true }).click();
   await page.screenshot({ path: `${artifacts}plate-name.png` });
   await downloadProjectFile(page, info.outputPath("name-saved.3mf"));
   const archive = unzipSync(readFileSync(info.outputPath("name-saved.3mf")));
