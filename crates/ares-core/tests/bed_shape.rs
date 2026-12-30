@@ -236,6 +236,14 @@ fn diameter_field_follows_textctrl_cofloat_rules() {
     assert_eq!(dialog.shape()[0][0], expected[0][0]);
 
     assert_eq!(
+        dialog.set_diameter("12abc"),
+        Some(BedShapeFieldError::InvalidNumeric)
+    );
+    assert_eq!(dialog.diameter_text(), "12");
+    let expected_12 = circle_points(12.0);
+    assert!((dialog.shape()[0][0] - expected_12[0][0]).abs() < 1e-9);
+
+    assert_eq!(
         dialog.set_diameter("1e39"),
         Some(BedShapeFieldError::OutOfRange)
     );
