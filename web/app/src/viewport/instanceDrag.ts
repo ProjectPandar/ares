@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { showToolError } from "../state/toolError";
 import type { CoordinateType, InstanceFrame } from "@ares-slicer/wasm";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { ConvexHull } from "three/addons/math/ConvexHull.js";
@@ -25,9 +26,9 @@ export type EditHandlers = {
   start: (target: InstanceRef) => void;
   sphere: (target: InstanceRef) => Promise<Sphere>;
   frame: (target: InstanceRef, coordinates: CoordinateType) => Promise<InstanceFrame>;
-  move: (target: InstanceRef, displacement: Vec3, coordinates: CoordinateType) => void | Promise<void>;
-  rotate: (target: InstanceRef, radians: Vec3) => void | Promise<void>;
-  scale: (target: InstanceRef, factor: Vec3, coordinates: CoordinateType) => void | Promise<void>;
+  move: (target: InstanceRef, displacement: Vec3, coordinates: CoordinateType) => Promise<void>;
+  rotate: (target: InstanceRef, radians: Vec3) => Promise<void>;
+  scale: (target: InstanceRef, factor: Vec3, coordinates: CoordinateType) => Promise<void>;
 };
 
 /** What a pointer press landed on: an instance body, or one of its gizmo's handles, and the instance's model group. */
@@ -55,7 +56,7 @@ export type DragPreview = { target: InstanceRef; delta: THREE.Matrix4 };
 export type DragScene = {
   hit: (raycaster: THREE.Raycaster) => DragHit | null;
   previewed: (preview: DragPreview) => void;
-  ended?: (committed: boolean) => void;
+  ended: (committed: boolean) => void;
   blocked?: (event: PointerEvent) => boolean;
 };
 
@@ -240,22 +241,16 @@ export function attachInstanceDrag(
     delete canvas.dataset.dragMatrix;
     controls.enabled = true;
     if (!current.started || !handlers) {
-      scene.ended?.(false);
+      scene.ended(false);
       return;
     }
-    try {
-      const committed = commit(current, handlers);
-      if (committed && typeof (committed as Promise<void>).then === "function") {
-        void (committed as Promise<void>).then(
-          () => scene.ended?.(true),
-          () => scene.ended?.(false),
-        );
-      } else {
-        scene.ended?.(true);
-      }
-    } catch {
-      scene.ended?.(false);
-    }
+    void commit(current, handlers).then(
+      () => scene.ended(true),
+      (error: unknown) => {
+        showToolError(error);
+        scene.ended(false);
+      },
+    );
   };
   canvas.addEventListener("pointerup", end, { signal });
   canvas.addEventListener("pointercancel", end, { signal });
@@ -321,7 +316,7 @@ function objectPreview(drag: Drag): THREE.Matrix4 | null {
   return null;
 }
 
-function commit(drag: Drag, handlers: EditHandlers): void | Promise<void> {
+function commit(drag: Drag, handlers: EditHandlers): Promise<void> {
   const { gizmo, target } = drag;
   if (gizmo?.kind === "grabber") {
     return handlers.scale(target, scaleFactor(gizmo.grabber, drag.ratio), gizmo.coordinates);
