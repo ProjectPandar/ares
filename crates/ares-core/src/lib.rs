@@ -192,14 +192,14 @@ pub use profiles::{
     AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef, HubAmsDevice,
 };
 pub use profiles::{
-    BundleMetadata, CliPresetProject, CliProfileSliceRequest, ComposedProfile, Composition,
-    CurrentPrinter, FilamentSlotState, FilteredPresets, GuiModelFileRequest,
+    BedAssets, BedFile, BundleMetadata, CliPresetProject, CliProfileSliceRequest, ComposedProfile,
+    Composition, CurrentPrinter, FilamentSlotState, FilteredPresets, GuiModelFileRequest,
     GuiProfileSliceRequest, GuideFilament, GuideModel, InstalledPrinters, LoadSettingsFile,
     LoadSettingsRequest, LoadSettingsSliceRequest, MergedProfile, MergedProfileMetadata,
     MissingParent, ParsedPresetBundle, PresetCatalogHandle, PresetDocumentError,
     PresetInheritanceSource, PresetValues, PrinterModelInfo, ProfileFragment, ProfileGroupMetadata,
     ProfileKind, ProfileRequest, ProfileSelection, ProfileSettings, ProfileSliceRequest,
-    SanitizedPresetDocument, SelectablePrinter, SourceIdentity, VendorManifest,
+    SanitizedPresetDocument, SelectablePrinter, SourceIdentity, VendorManifest, bed_assets,
     cli_printer_technology, compose_profile_fragments, export_cli_stl_settings,
     export_stl_settings, filter_compatible_presets, guide_models, merge_profile_fragments,
     parse_bundle_metadata, parse_preset_bundle, parse_preset_json, preset_inheritance_source,
