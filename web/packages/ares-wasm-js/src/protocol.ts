@@ -166,6 +166,14 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "catalogPresetDeleteReplacement";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      installed: string;
+    }
+  | {
+      id: number;
       kind: "catalogPresetTemperatureWarning";
       catalogId: number;
       name: string;

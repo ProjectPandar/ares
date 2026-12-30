@@ -1,4 +1,5 @@
 mod chain;
+pub(in crate::profiles) use chain::filament_installed;
 mod cli_metadata;
 mod cli_slots;
 mod compose;

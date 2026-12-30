@@ -28,7 +28,7 @@ fn system_alias_matches(document: &ProfileDocument, name: &str) -> bool {
     }
 }
 
-fn filament_installed(
+pub(in crate::profiles) fn filament_installed(
     document: &ProfileDocument,
     context: Option<&super::super::project_selection::PresetNameContext>,
 ) -> bool {
@@ -165,6 +165,21 @@ impl Catalog {
             .as_deref()
             .is_none_or(str::is_empty);
         !root || !self.has_children(kind, name)
+    }
+
+    /// `Tab::select_preset("", true)`: replacement after deleting a preset.
+    pub(in crate::profiles) fn delete_replacement(
+        &self,
+        kind: ProfileKind,
+        name: &str,
+        installed_filaments: &[String],
+    ) -> Result<Option<String>, SliceError> {
+        crate::profiles::project_selection::delete_replacement_in(
+            self,
+            kind,
+            name,
+            installed_filaments,
+        )
     }
 
     pub(in crate::profiles) fn selectable_position(
@@ -377,5 +392,18 @@ impl Catalog {
             });
         }
         Ok(result)
+    }
+}
+
+impl super::PresetCatalogHandle {
+    /// `Tab::select_preset("", true)`: replacement after deleting a preset.
+    pub fn delete_replacement(
+        &self,
+        kind: ProfileKind,
+        name: &str,
+        installed_filaments: &[String],
+    ) -> Result<Option<String>, SliceError> {
+        self.catalog()
+            .delete_replacement(kind, name, installed_filaments)
     }
 }

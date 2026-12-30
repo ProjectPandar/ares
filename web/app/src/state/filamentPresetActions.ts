@@ -80,7 +80,8 @@ export async function saveFilamentPreset(
     },
     options,
   );
-  if (useApp.getState().presetSelection?.filaments[slot] === name) await updateCompatible();
+  if (useApp.getState().presetSelection?.filaments[slot] === name)
+    await updateCompatible(undefined, () => true, "never");
 }
 
 /** Delete a saved user Filament preset and replace its slot with a compatible filament. */
@@ -111,13 +112,19 @@ export async function deleteFilamentPreset(name: string) {
     }));
     return;
   }
+  const before = useApp.getState();
+  const single = before.presetSelection?.filaments.length === 1 && before.presetSelection.filaments[0] === name;
+  const catalog = await presetCatalog();
+  const replacement = single
+    ? await catalog.presetDeleteReplacement("filament", name, [...before.installedFilaments])
+    : null;
   await deleteSavedPreset("filament", name);
   const state = useApp.getState();
   const current = state.presetSelection;
   if (!current) return;
   const filaments = clearFilamentSlotName(current.filaments, name);
-  if (filaments.some((filament) => filament === "")) {
-    const catalog = await presetCatalog();
+  if (single && replacement) filaments[0] = replacement;
+  else if (filaments.some((filament) => filament === "")) {
     const chosen = await catalog.selectCompatibleFilaments(current.printer, current.process, filaments, [
       ...useApp.getState().installedFilaments,
     ]);
