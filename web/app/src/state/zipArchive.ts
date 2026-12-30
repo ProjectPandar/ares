@@ -32,47 +32,66 @@ function compareBytes(left: string, right: string) {
   return a.length - b.length;
 }
 
-/** Filters and folds one listing like `FileArchiveDialog` (sorted paths, folder nodes, single preselection). */
+/** `FileArchiveDialog.cpp:225-272` (`adjust_stack`): folders from every entry with an extension, then model leaves. */
 export function archiveTree(
   entries: readonly ZipArchiveEntry[],
   fallback: (entry: ZipArchiveEntry) => string,
 ): ArchiveNode[] {
-  const shown = entries
-    .filter((entry) => {
-      const name = entry.name || fallback(entry);
-      if (!name || name.endsWith("/") || name.startsWith("__MACOSX")) return false;
-      const leaf = name.split("/").at(-1) ?? "";
-      return leaf.lastIndexOf(".") > 0 && SHOWN_ENTRY.test(leaf);
-    })
+  const hasExtension = (path: string) => {
+    const file = path.slice(path.lastIndexOf("/") + 1);
+    const dot = file.lastIndexOf(".");
+    return dot > 0 && dot < file.length;
+  };
+  const parentPath = (path: string) => {
+    const slash = path.lastIndexOf("/");
+    return slash > 0 ? path.slice(0, slash) : "";
+  };
+  const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+  const filtered = entries
     .map((entry) => ({ entry, name: entry.name || fallback(entry) }))
+    .filter(({ name }) => name && hasExtension(name) && !name.startsWith("__MACOSX"))
     .sort((left, right) => compareBytes(left.name, right.name));
   const roots: ArchiveNode[] = [];
-  const folders = new Map<string, ArchiveNode>();
-  for (const { entry, name } of shown) {
-    const parts = name.split("/");
-    const leaf = parts.pop()!;
-    let parent = roots;
-    let prefix = "";
-    for (const part of parts) {
-      prefix = prefix ? `${prefix}/${part}` : part;
-      let folder = folders.get(prefix);
-      if (!folder) {
-        folder = { name: part, path: prefix, container: true, toggle: false, children: [] };
-        folders.set(prefix, folder);
-        parent.push(folder);
-      }
-      parent = folder.children;
+  const stack: ArchiveNode[] = [];
+  const reduceStack = (size: number) => {
+    if (size === 0) stack.length = 0;
+    while (stack.length > size) stack.pop();
+  };
+  const adjustStack = (path: string): number => {
+    const parent = parentPath(path);
+    const structSize = parent ? adjustStack(parent) : 0;
+    const file = fileName(path);
+    if (stack.length > structSize && (hasExtension(path) || file !== stack[structSize].name)) reduceStack(structSize);
+    if (!hasExtension(path) && stack.length === structSize) {
+      const node: ArchiveNode = {
+        name: file,
+        path,
+        container: true,
+        toggle: false,
+        children: [],
+      };
+      (stack.length ? stack[stack.length - 1].children : roots).push(node);
+      stack.push(node);
     }
-    parent.push({
+    return structSize + 1;
+  };
+  let entryCount = 0;
+  for (const { entry, name } of filtered) {
+    adjustStack(name);
+    if (!SHOWN_ENTRY.test(fileName(name))) continue;
+    const leaf = fileName(name);
+    const node: ArchiveNode = {
       name: leaf,
       path: name,
       container: false,
       toggle: false,
       entry: { ...entry, name, size: entry.size },
       children: [],
-    });
+    };
+    (stack.length ? stack[stack.length - 1].children : roots).push(node);
+    entryCount += 1;
   }
-  if (shown.length === 1) setAll(roots, true);
+  if (entryCount === 1) setAll(roots, true);
   return roots;
 }
 
