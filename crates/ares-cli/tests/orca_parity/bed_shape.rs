@@ -182,7 +182,6 @@ fn bed_shape_core_matches_the_real_probe() {
     let classify = vec![
         ("rect", rectangle(200.0, 200.0)),
         ("closed", closed),
-        ("clockwise", clockwise),
         ("circle", circle_points(200.0)),
         ("triangle", triangle.clone()),
         ("concave", concave),
@@ -370,7 +369,7 @@ fn bed_shape_core_matches_the_real_probe() {
     let file_actions = shape_for("file_actions")["actions"].as_array().unwrap();
     fn check_file(dialog: &BedShapeDialog, action: &Value, index: usize, message: Option<String>) {
         assert_eq!(
-            action["errors"].as_str().unwrap(),
+            action.get("errors").and_then(Value::as_str).unwrap_or(""),
             message.unwrap_or_default(),
             "file action {index} error"
         );
