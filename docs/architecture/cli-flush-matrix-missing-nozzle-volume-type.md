@@ -2,31 +2,29 @@
 
 ## Upstream observation
 
-OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) rebuilds the
-flush matrix in `OrcaSlicer.cpp:3966-3978`. It assigns the raw
-`nozzle_volume_type` vector to `volume_types` and then reads
-`volume_types[eidx]` for every extruder without checking the vector length.
-With two extruders and one stored `nozzle_volume_type` value (as in
-`filament-group-flush-mechanisms/h2c_auto_flush_h2c_thirteen_defined_xy.3mf`),
-head 0 reads the stored value while head 1 reads past the end of the vector.
-The resulting `NozzleVolumeType` selects a different `nozzle_flush_dataset`
-entry for head 1. The matrix values in Native output change when the stored
-vector is extended from one Standard entry to two Standard entries even though
-head 1's logical value is unchanged, confirming the out-of-bounds read.
+OrcaSlicer v2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`) rebuilds the
+flush matrix in `OrcaSlicer.cpp:4004-4072`. Unlike 2.5.0, it no longer copies
+the raw `nozzle_volume_type` vector into `volume_types` and reads
+`volume_types[eidx]` without a length check. It uses the per-nozzle
+`new_nozzle_volume_type` vector (initialized at `:3482`, including the
+command-line value) and `new_extruder_types[eidx]` when calling
+`get_index_for_extruder` (`:4020-4026`), then clamps a missing or out-of-range
+variant index to `0` (`:4026-4028`) after resizing `nozzle_flush_dataset_full`
+to at least one entry (`:4017-4018`).
+
+With two extruders and one stored `nozzle_volume_type` value, both heads now
+use a defined per-nozzle type and the missing variant selects dataset entry 0
+instead of reading past the vector. The old 2.5.0 out-of-bounds read is gone.
 
 ## Ares boundary
 
-`crates/ares-core/src/project_slice/gcode_emit/tool_ordering/filament_group/context.rs`
-bounds the volume-type lookup and falls back to `Standard` for missing heads
-(matching the first entry when it is Standard). Ares therefore computes head 1's
-matrix from the Standard dataset while Native's head 1 reads unspecified memory.
-Do not port the out-of-bounds read. This is the only remaining difference on
-matrix row 840 (`h2c_auto_flush_h2c_thirteen_defined_xy`); its G-code time and
-valve purge differences follow from the differing head-1 matrix block.
+`crates/ares-core/src/options/flush_matrix/context.rs` and
+`options/flush_matrix/preparation.rs` already derive per-nozzle volume types
+and bound the `nozzle_flush_dataset` index with fallback to the first entry;
+Ares follows the 2.5.5 bounded rule.
 
 ## Verification
 
-Native output remains deterministic under `MALLOC_PERTURB_`, but varies with
-the length/content of `nozzle_volume_type` and can segfault for some values
-(`Hybrid` single-entry). Ares stays bounded and deterministic. This row is
-documented as an upstream undefined-behavior divergence, not a parity target.
+Native output remains deterministic under `MALLOC_PERTURB_`. The
+`h2c_auto_flush_h2c_thirteen_defined_xy` row now compares the bounded 2.5.5
+behavior rather than the old undefined read.

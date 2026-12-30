@@ -202,3 +202,115 @@ fn sliced_export_logs_once_before_thumbnail_diagnostics() {
     };
     assert_eq!(report("native"), report("ares"), "{root:?}");
 }
+
+#[test]
+fn direct_and_assemble_routes_report_invalid_tool_commands_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = artifact_dir("invalid-tool-direct-routes-");
+    let presets = repo_root().join("tests/parity/arachne");
+    let settings = format!(
+        "{};{}",
+        presets.join("machine.json").display(),
+        presets.join("process.json").display()
+    );
+    let filament = presets.join("filament.json");
+    let stl = fs::read(repo_root().join("tests/parity/arachne/hole.stl")).unwrap();
+    let plain = fs::read(
+        repo_root().join("tests/parity/three-mf-geometry-import/other-components-instances.3mf"),
+    )
+    .unwrap();
+    let routes: &[(&str, &[&str], bool)] = &[
+        (
+            "stl",
+            &["--slice", "1", "--outputdir", "out", "input.stl"],
+            false,
+        ),
+        (
+            "plain-3mf",
+            &["--slice", "1", "--outputdir", "out", "input.3mf"],
+            false,
+        ),
+        (
+            "several-models",
+            &[
+                "--slice",
+                "1",
+                "--outputdir",
+                "out",
+                "input.stl",
+                "second.stl",
+            ],
+            false,
+        ),
+        (
+            "assemble",
+            &[
+                "--assemble",
+                "--slice",
+                "1",
+                "--outputdir",
+                "out",
+                "input.stl",
+                "second.stl",
+            ],
+            false,
+        ),
+        (
+            "assemble-list",
+            &[
+                "--load-assemble-list",
+                "list.json",
+                "--slice",
+                "1",
+                "--outputdir",
+                "out",
+            ],
+            true,
+        ),
+    ];
+    for &(name, route, list) in routes {
+        let mut observed = Vec::new();
+        for (side, bin) in [
+            ("native", runner.bin().as_path()),
+            ("ares", Path::new(env!("CARGO_BIN_EXE_ares"))),
+        ] {
+            let dir = root.join(name).join(side).join("cwd");
+            fs::create_dir_all(dir.join("out")).unwrap();
+            fs::write(dir.join("input.stl"), &stl).unwrap();
+            fs::write(dir.join("second.stl"), &stl).unwrap();
+            fs::write(dir.join("input.3mf"), &plain).unwrap();
+            if list {
+                fs::write(
+                    dir.join("list.json"),
+                    r#"{"plates":[{"plate_name":"p1","need_arrange":true,"objects":[{"path":"input.stl","count":1,"filaments":[1]}]}]}"#,
+                )
+                .unwrap();
+            }
+            let mut argv = vec![
+                "--debug",
+                "2",
+                "--logfile",
+                "logs/tools.log",
+                "--load-settings",
+                settings.as_str(),
+                "--load-filaments",
+                filament.to_str().unwrap(),
+                "--machine-start-gcode",
+                "T1",
+            ];
+            argv.extend_from_slice(route);
+            assert_eq!(invoke(bin, &dir, &argv), Some(0), "{name} {side}: {dir:?}");
+            let log = fs::read_to_string(dir.join("logs/tools.log")).unwrap();
+            let invalid: String = log
+                .lines()
+                .filter(|line| line.starts_with("Invalid T command"))
+                .map(|line| format!("{line}\n"))
+                .collect();
+            assert_eq!(invalid, INVALID, "{name} {side}");
+            observed.push(invalid);
+        }
+        assert_eq!(observed[0], observed[1], "{name}");
+    }
+}

@@ -2,7 +2,12 @@
 //! Names and constructor shapes below are source-derived from Preset.hpp:573-579,
 //! Preset.cpp:1766-1824 and PresetBundle.cpp:484-554, not observed GUI state.
 
-use ares_core::{PresetCatalogHandle, ProfileKind};
+use std::collections::BTreeMap;
+
+use ares_core::{
+    PresetCatalogHandle, ProfileKind,
+    config_rules::{PRINTER_RULE_KEYS, PrinterRuleFacts, config_from_option_map},
+};
 use serde_json::{Value, json};
 
 #[path = "preset_catalog_defaults/selection.rs"]
@@ -134,6 +139,48 @@ fn source_defined_boolean_defaults_use_orca_wire_tokens() {
         actual,
         json!([{"belt_printer": "0", "support_multi_bed_types": "0"}])
     );
+}
+
+/// A preset without a parent starts from the default preset (`PresetBundle.cpp:4919-4924`), so
+/// the settings rules can read a printer that leaves out most of its switches.
+#[test]
+fn a_printer_preset_with_missing_keys_answers_the_settings_rules() {
+    let catalog = machine();
+    let keys = [
+        "belt_printer",
+        "purge_in_prime_tower",
+        "single_extruder_multi_material",
+        "extruder_variant_list",
+        "retract_before_wipe",
+    ];
+    assert_eq!(
+        values(
+            &catalog,
+            ProfileKind::Machine,
+            "Single",
+            &keys,
+            "printer-missing-keys"
+        ),
+        json!([{
+            "belt_printer": "0", "purge_in_prime_tower": "1",
+            "single_extruder_multi_material": "0",
+            "extruder_variant_list": ["Direct Drive Standard"], "retract_before_wipe": ["100%"]
+        }])
+    );
+    let rule_values = values(
+        &catalog,
+        ProfileKind::Machine,
+        "Single",
+        PRINTER_RULE_KEYS,
+        "printer-rule-keys",
+    );
+    let rule_values: BTreeMap<String, Value> =
+        serde_json::from_value(rule_values[0].clone()).unwrap();
+    let config = config_from_option_map(&rule_values).unwrap();
+    let facts = PrinterRuleFacts::from_config(&config, false).unwrap();
+    assert!(!facts.belt_printer);
+    assert!(facts.purge_in_prime_tower);
+    assert_eq!(facts.nozzle_diameter, [0.4]);
 }
 
 #[test]

@@ -225,7 +225,8 @@ function ObjectNode({
 
 /** An object sits under the plate holding its first instance (ObjectDataViewModel::AddPlate, `contain_instance_totally(obj_idx, 0)`). */
 const onPlate = ({ instances: [first] }: SceneObject, plate: ScenePlate) =>
-  plate.instances.some(([id, instance]) => id === first.id[0] && instance === first.id[1]);
+  plate.instances.some(([id, instance]) => id === first.id[0] && instance === first.id[1]) &&
+  !plate.outside?.some(([id, instance]) => id === first.id[0] && instance === first.id[1]);
 
 /**
  * The plater's plates, each listing its objects (ObjectList::reload_all_plates), and the "Outside"

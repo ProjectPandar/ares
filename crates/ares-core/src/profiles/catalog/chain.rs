@@ -343,7 +343,10 @@ impl Catalog {
     pub(in crate::profiles) fn project_embedded_presets(
         &self,
     ) -> Result<Vec<crate::project::ProjectPreset>, SliceError> {
-        use crate::project::{ProjectPreset, ProjectPresetKind, raw_settings::ProjectSettingsRaw};
+        use crate::project::{
+            ProjectPreset, ProjectPresetKind,
+            raw_settings::{ProjectSettingsRaw, RawConfigValue},
+        };
         let mut result = Vec::new();
         for record in self.records.iter() {
             let from = super::document_text(&record.document, "from");
@@ -363,6 +366,9 @@ impl Catalog {
                     .iter()
                     .map(|(key, value)| (key.clone(), value.clone())),
             );
+            if let Some(parent) = &record.document.inherits {
+                raw.extend([("inherits".to_owned(), RawConfigValue::Text(parent.clone()))]);
+            }
             let version = record
                 .document
                 .fields

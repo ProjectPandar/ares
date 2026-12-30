@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { chooseProjectDrop } from "./projectDrop";
 import { test } from "./failureDiagnostics";
 import { nativeSelection, presetSelectProbe } from "./presetSelectOracle";
 import { shownTab } from "./shownTab";
@@ -72,7 +73,7 @@ test("preset combo boxes show the project's embedded presets", async ({ page }) 
     const expected = nativePresets(probe!, fixture.path, fixture.name);
     results[fixture.name] = expected;
     await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}${fixture.path}`);
-    if (fixtureIndex > 0) await page.getByRole("button", { name: "Open as project", exact: true }).click();
+    if (fixtureIndex > 0) await chooseProjectDrop(page, "Open as project");
     await expect(page.getByTestId("status")).toHaveText("Ready to slice");
 
     const unique = [...new Set(expected.filaments)];

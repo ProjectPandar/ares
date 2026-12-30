@@ -354,3 +354,30 @@
     }
   }
 }
+
+.archive-dialog {
+  & .dialog-body {
+    min-width: min(520px, 80vw);
+  }
+  & .archive-columns {
+    display: grid;
+    grid-template-columns: 2.5rem 1fr;
+    padding: 0 0.75rem 0.25rem;
+    font-weight: 600;
+  }
+  & .archive-tree {
+    max-height: 50vh;
+    overflow: auto;
+  }
+  & .archive-row {
+    padding: 0.15rem 0;
+  }
+  & .archive-footer {
+    display: flex;
+    gap: 0.5rem;
+    justify-content: flex-start;
+  }
+  & .archive-footer .spacer {
+    flex: 1;
+  }
+}

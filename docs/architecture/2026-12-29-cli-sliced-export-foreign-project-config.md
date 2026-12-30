@@ -2,23 +2,23 @@
 
 ## Upstream boundary
 
-OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`):
+OrcaSlicer v2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`):
 
-- `src/OrcaSlicer.cpp:1742-1758`: the first positional `.3mf` is loaded with
+- `src/OrcaSlicer.cpp:1787-1803`: the first positional `.3mf` is loaded with
   `LoadConfig`, then `Model::read_from_archive` selects the Prusa or
   BBL/Other importer (`src/libslic3r/Model.cpp:522-558`,
   `src/libslic3r/Format/3mf.cpp:319-378`).
-- `src/libslic3r/Format/bbs_3mf.cpp:2790-2810`: a foreign
+- `src/libslic3r/Format/bbs_3mf.cpp:2791-2811`: a foreign
   `Metadata/project_settings.config` is read non-fatally; malformed foreign
   JSON does not reject the model.
-- `src/OrcaSlicer.cpp:1759-1926`: the saved-project configuration branch is
+- `src/OrcaSlicer.cpp:1804-1971`: the saved-project configuration branch is
   entered only when the root metadata marks the 3MF as Bambu/Orca family
-  (`!is_bbl_3mf` takes the plain-model branch at `:1924-1980`, which grounds
+  (`!is_bbl_3mf` takes the plain-model branch at `:1962-2018`, which grounds
   the objects and keeps `need_arrange = true`). The loaded CLI preset files
   supply the effective print configuration, including `layer_height` and
   `wall_loops`, even when the foreign archive carries `layer_height` or an
   unknown key and when that JSON is malformed.
-- `src/OrcaSlicer.cpp:4039-4056,6423,8081`: the plain model is arranged as
+- `src/OrcaSlicer.cpp:4089-4106,6480,8147`: the plain model is arranged as
   requested (`--arrange 1` forces it, default is non-BBL arrange) and the
   sliced `--export-3mf` archive, G-code, and `result.json` are written.
 

@@ -162,6 +162,11 @@ fn unclosed_string_vector_reset_exports_settings_from_native_valid_counterpart()
     );
 }
 
+#[test]
+fn string_vector_prefix_is_reset_like_the_native_valid_counterpart() {
+    check_reset("different_settings_to_system", "a;\"bad", json!("a;\"bad"));
+}
+
 fn check_reset(key: &str, old_wire: &str, malformed: Value) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;

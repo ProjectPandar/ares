@@ -292,14 +292,19 @@ pub(in crate::profiles) fn preset_base_position(
     catalog: &super::Catalog,
     position: usize,
 ) -> usize {
-    if !catalog.is_user_scope(position) {
-        return position;
+    let mut current = position;
+    let mut seen = std::collections::BTreeSet::new();
+    while catalog.is_user_scope(current) && seen.insert(current) {
+        let Some(parent) = catalog.leaf_inherits(current) else {
+            break;
+        };
+        let Some(parent_position) = catalog.parent_position(&catalog.records[current], &parent)
+        else {
+            break;
+        };
+        current = parent_position;
     }
-    catalog
-        .chain_positions(position)
-        .ok()
-        .and_then(|chain| chain.first().copied())
-        .unwrap_or(position)
+    current
 }
 
 fn catalog_printer_preset_variant(

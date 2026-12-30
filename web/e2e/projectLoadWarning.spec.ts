@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
+import { chooseProjectDrop } from "./projectDrop";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 
@@ -25,7 +26,7 @@ function projectFile(malformed: boolean) {
 async function openProject(page: Page, malformed: boolean, replacing = false) {
   const file = projectFile(malformed);
   await page.getByTestId("import-input").setInputFiles(file);
-  if (replacing) await page.getByRole("button", { name: "Open as project", exact: true }).click();
+  if (replacing) await chooseProjectDrop(page, "Open as project");
   await expect(page.getByText(`${file.name} - Ares`, { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   const process = page.getByTestId("process-settings");
