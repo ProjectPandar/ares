@@ -19,7 +19,9 @@ export function NotificationHost({ children }: { children?: ReactNode }) {
           className={`notification ${notice.level}`}
           role={notice.role}
           {...notice.attrs}
+          data-level={notice.level}
           data-testid={notice.testId}
+          hidden={notice.hidden}
         >
           <div className="notification-body">
             <p>{notice.text}</p>

@@ -68,3 +68,9 @@
   padding: 0 2px;
   pointer-events: auto;
 }
+.notification[data-warning="true"] {
+  border-left: 4px solid var(--warning);
+}
+.notification[hidden] {
+  display: none;
+}

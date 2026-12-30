@@ -209,7 +209,7 @@ export function useLiveValidationNotices() {
           role: "status",
           testId: "slice-warning",
           closable: true,
-          attrs: { "data-kind": "error", "data-level": "error" },
+          attrs: { "data-kind": "error" },
           link: linkFor(error.target, "error"),
           onClose: () => dismiss("error"),
         });
@@ -230,7 +230,7 @@ export function useLiveValidationNotices() {
           role: "status",
           testId: "slice-warning",
           closable: true,
-          attrs: { "data-kind": "validation", "data-level": "warning" },
+          attrs: { "data-kind": "validation" },
           link: linkFor(warning.target, "validation"),
           onClose: () => dismiss(key),
         });
@@ -253,7 +253,7 @@ export function useLiveValidationNotices() {
             role: "status",
             testId: "slice-warning",
             closable: true,
-            attrs: { "data-kind": key, "data-level": level },
+            attrs: { "data-kind": key },
             link,
             onClose: () => dismiss(key),
           });
@@ -267,7 +267,7 @@ export function useLiveValidationNotices() {
             role: "alert",
             testId: "slice-warning",
             closable: true,
-            attrs: { "data-kind": "error", "data-level": "error" },
+            attrs: { "data-kind": "error" },
           });
         };
         const openRegroup = () => {

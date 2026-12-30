@@ -28,7 +28,6 @@ function useSeqPrintNotice() {
               testId: "seq-print-info-notice",
               durationMs: 864_000_000,
               closable: true,
-              attrs: { "data-level": "print-info" },
             },
           ]
         : [],
@@ -51,7 +50,6 @@ function usePlateInfoNotice() {
               role: "alert",
               testId: "plate-info-notice",
               closable: true,
-              attrs: { "data-level": "warning" },
               onClose: () => useApp.setState({ plateInfoNotice: undefined }),
             },
           ]
@@ -76,7 +74,6 @@ function useExportFinishedNotice() {
               testId: "export-finished-notice",
               durationMs: 20_000,
               closable: true,
-              attrs: { "data-level": "regular" },
               onClose: () => useApp.setState({ exportFinishedNotice: undefined }),
             },
           ]

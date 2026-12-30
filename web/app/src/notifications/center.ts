@@ -62,6 +62,8 @@ export interface NotificationInput {
   /** Append to the matching type/group instead of replacing it. */
   append?: boolean;
   group?: string;
+  /** Kept in the stack but not rendered (e.g. object info outside Prepare). */
+  hidden?: boolean;
   onClose?: () => void;
 }
 
@@ -122,6 +124,7 @@ export class NotificationCenter {
       stack: input.stack,
       append: input.append,
       group: input.group,
+      hidden: input.hidden,
       onClose: input.onClose,
     };
   }

@@ -89,6 +89,9 @@ export function ViewportView({
   const layerHeightOverlay = useApp((state) => state.layerHeightOverlay);
   const layerRangeHint = useApp((state) => state.layerRangeHint);
   const gizmoReset = useApp((state) => state.gizmoReset);
+  useEffect(() => {
+    useApp.setState({ activeGizmo: gizmo });
+  }, [gizmo]);
   const [layerHeightOpen, setLayerHeightOpen] = useState(false);
   const currentPlate = useApp((state) => state.currentPlate);
   const plater = useApp((state) => state.plater);

@@ -82,7 +82,6 @@ function useLoadNotices() {
         role: "alert",
         testId: "load-warning",
         closable: true,
-        attrs: { "data-level": "error" },
         onClose: () => useApp.setState({ invalidValues: undefined }),
       });
     notifications.syncSource("load-warning", inputs);
@@ -103,7 +102,6 @@ function useTowerNotices() {
         testId: "wipe-tower-notice",
         closable: true,
         attrs: {
-          "data-level": notice.level,
           "data-plate": String(notice.plate),
           "data-overlaps-objects": String(notice.overlapsObjects),
         },
@@ -150,7 +148,6 @@ function useSliceNotices() {
           closable: true,
           attrs: {
             "data-kind": notice.kind,
-            "data-level": notice.level,
             ...(notice.messageType === undefined ? {} : { "data-message-type": notice.messageType }),
           },
           link:
@@ -176,7 +173,7 @@ function useSliceNotices() {
           role: "status",
           testId: "slice-warning",
           closable: true,
-          attrs: { "data-kind": "prime-tower-outside", "data-level": "warning" },
+          attrs: { "data-kind": "prime-tower-outside" },
           onClose: () => setDismissed({ slice, keys: new Set([...hidden, "prime-tower-outside"]) }),
         });
       }
@@ -203,7 +200,7 @@ function useSliceNotices() {
           role: "status",
           testId: "slice-warning",
           closable: true,
-          attrs: { "data-kind": "path-conflict", "data-level": "serious" },
+          attrs: { "data-kind": "path-conflict" },
           link: target
             ? {
                 label: `Jump to [${targetName}]`,
@@ -229,7 +226,7 @@ function useSliceNotices() {
             role: "alert",
             testId: "slice-check-notice",
             closable: true,
-            attrs: { "data-kind": `check-${notice.kind}`, "data-level": "error" },
+            attrs: { "data-kind": `check-${notice.kind}` },
             link:
               notice.link === "wiki"
                 ? {
@@ -254,7 +251,7 @@ function useSliceNotices() {
                             role: "alert",
                             testId: "slice-warning",
                             closable: true,
-                            attrs: { "data-kind": "error", "data-level": "error" },
+                            attrs: { "data-kind": "error" },
                           });
                         });
                       },

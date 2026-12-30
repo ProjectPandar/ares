@@ -266,6 +266,8 @@ export interface AppState {
   clipboardKind: ClipboardKind;
   /** Incremented when a Layers/range focus closes the open gizmo (`GLCanvas3D.cpp:6250-6256`). */
   gizmoReset: number;
+  /** The open viewport gizmo (`GLGizmosManager::m_current`); `assemble` hides object info. */
+  activeGizmo: string | null;
   /** Open Clone dialog: the selected instances, or null. */
   cloneDialog: InstanceKey[] | null;
   /** Open Rename dialog (`ObjectList::rename_item`), with the target object/part and current name. */
@@ -427,6 +429,7 @@ export const useApp = create<AppState>(() => ({
   coordinates: "world",
   clipboardKind: "none",
   gizmoReset: 0,
+  activeGizmo: null,
   cloneDialog: null,
   renameDialog: null,
   plateNameDialog: null,

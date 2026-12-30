@@ -1,4 +1,5 @@
 import type { ObjectInfoResult, ObjectInfoSelection, Scene } from "@ares-slicer/wasm";
+import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fixModel, type FixModelTarget } from "../state/fixModel";
 import { openSimplify } from "../state/simplify";
@@ -64,16 +65,19 @@ function useObjectInfoNotice() {
   const plater = useApp((state) => state.plater);
   const selection = useApp((state) => state.filamentSelection);
   const loadObject = useApp((state) => state.objectInfoLoad);
+  const useInches = useApp((state) => state.useInches);
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const activeGizmo = useApp((state) => state.activeGizmo);
   const items = useMemo(
     () => (scene ? objectInfoItems(scene, selection, loadObject) : null),
     [scene, selection, loadObject],
   );
-  const key = items ? JSON.stringify(items) : "";
+  const key = items ? `${JSON.stringify(items)}|${useInches}` : "";
   const [loaded, setLoaded] = useState<{ key: string; result: ObjectInfoResult | null }>({ key: "", result: null });
   useEffect(() => {
     if (!plater || !items) return;
     let stale = false;
-    void plater.objectInfo(items).then(
+    void plater.objectInfo(items, useInches).then(
       (result) => {
         if (!stale) setLoaded({ key, result });
       },
@@ -84,7 +88,7 @@ function useObjectInfoNotice() {
     return () => {
       stale = true;
     };
-  }, [plater, key, items]);
+  }, [plater, key, items, useInches]);
   const result = loaded.key === key ? loaded.result : null;
   useEffect(() => {
     if (!result?.text) {
@@ -101,11 +105,13 @@ function useObjectInfoNotice() {
       {
         type: "object-info",
         key: "object-info",
-        level: result.warning ? "warning" : "print-info",
+        level: "print-info",
+        durationMs: 864_000_000,
         text: result.text,
-        role: result.warning ? "alert" : "status",
+        role: "status",
         testId: "object-info-notice",
-        closable: false,
+        closable: true,
+        hidden: pathname !== "/prepare" || activeGizmo === "assemble",
         attrs: { "data-warning": String(result.warning) },
         link:
           result.warning && repair
@@ -113,7 +119,7 @@ function useObjectInfoNotice() {
             : undefined,
       },
     ]);
-  }, [result]);
+  }, [result, pathname, activeGizmo]);
 }
 
 function useFixModelNotices() {
@@ -131,7 +137,6 @@ function useFixModelNotices() {
         role: "status",
         testId: "painting-removed-notice",
         closable: true,
-        attrs: { "data-level": "print-info" },
         onClose: () => useApp.setState({ paintingRemovedNotice: null }),
       });
     if (cgal)
@@ -144,7 +149,6 @@ function useFixModelNotices() {
         role: "status",
         testId: "fix-model-notice",
         closable: true,
-        attrs: { "data-level": "print-info-short" },
         onClose: () => useApp.setState({ cgalFinishedNotice: null }),
       });
     notifications.syncSource("fix-model", inputs);
@@ -209,8 +213,12 @@ function useUpdatedItemsNotice() {
   const scene = useApp((state) => state.scene);
   const plater = useApp((state) => state.plater);
   const seen = useRef<{ plater: unknown; ids: Set<number> }>({ plater: null, ids: new Set() });
+  const visible = useRef<{ id: string | null; count: number }>({ id: null, count: 0 });
   useEffect(() => {
-    if (seen.current.plater !== plater) seen.current = { plater, ids: new Set() };
+    if (seen.current.plater !== plater) {
+      seen.current = { plater, ids: new Set() };
+      visible.current = { id: null, count: 0 };
+    }
     if (!scene) {
       seen.current.ids.clear();
       return;
@@ -224,11 +232,17 @@ function useUpdatedItemsNotice() {
     );
     for (const object of scene.objects) seen.current.ids.add(object.id);
     if (added.length === 0) return;
+    const stillVisible =
+      visible.current.id !== null &&
+      notifications
+        .getSnapshot()
+        .some((notice) => notice.id === visible.current.id && notice.type === "updated-items-info");
+    const count = (stillVisible ? visible.current.count : 0) + added.length;
     const text =
-      added.length === 1
+      count === 1
         ? "1 object was loaded as a part of cut object."
-        : `${added.length} objects were loaded as parts of cut object.`;
-    notifications.publish({
+        : `${count} objects were loaded as parts of cut object.`;
+    const id = notifications.publish({
       type: "updated-items-info",
       level: "print-info",
       text,
@@ -236,8 +250,8 @@ function useUpdatedItemsNotice() {
       testId: "updated-items-notice",
       durationMs: 10_000,
       closable: true,
-      attrs: { "data-level": "print-info" },
     });
+    visible.current = { id, count };
   }, [scene, plater]);
 }
 

@@ -110,7 +110,11 @@ impl PlaterSession {
 
     /// `Plater::show_object_info` for the browser selection model (empty for no line).
     #[wasm_bindgen(js_name = selectionInfo)]
-    pub fn selection_info(&self, selection_json: &str) -> Result<String, JsValue> {
+    pub fn selection_info(
+        &self,
+        selection_json: &str,
+        use_inches: bool,
+    ) -> Result<String, JsValue> {
         let input: Vec<SelectionInput> = serde_json::from_str(selection_json).map_err(js_error)?;
         let selection: Vec<ObjectInfoSelection> = input
             .into_iter()
@@ -120,7 +124,10 @@ impl PlaterSession {
                 volume: item.volume.map(|volume| volume as usize),
             })
             .collect();
-        let report = self.session.selection_info(&selection).map_err(js_error)?;
+        let report = self
+            .session
+            .selection_info_inches(&selection, use_inches)
+            .map_err(js_error)?;
         info_json(report)
     }
 }

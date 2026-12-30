@@ -10,5 +10,5 @@ export interface SimplifySuggestion {
 export function simplifyNoticeObjects(scene: Scene | null): SimplifySuggestion[] {
   return (scene?.objects ?? [])
     .filter((object) => object.simplifySuggestion === true)
-    .map((object) => ({ id: object.id, name: object.name, volumeId: object.volumes[0]?.id ?? 0 }));
+    .map((object) => ({ id: object.id, name: object.name, volumeId: object.volumes[0].id }));
 }

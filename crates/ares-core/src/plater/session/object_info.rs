@@ -43,6 +43,15 @@ impl PlaterSession {
         &self,
         selection: &[ObjectInfoSelection],
     ) -> Result<ObjectInfoReport, SliceError> {
+        self.selection_info_inches(selection, false)
+    }
+
+    /// `Plater::show_object_info` with `use_inches` formatting.
+    pub fn selection_info_inches(
+        &self,
+        selection: &[ObjectInfoSelection],
+        use_inches: bool,
+    ) -> Result<ObjectInfoReport, SliceError> {
         let state = self.selection_state(selection)?;
         let sel_count = state.volumes.len();
         if sel_count > 1 && state.kind != SelectionKind::SingleFullObject {
@@ -79,9 +88,9 @@ impl PlaterSession {
             let [volume] = state.volumes.as_slice() else {
                 return Ok(closed());
             };
-            self.part_line(object_idx, instance_idx, volume.volume)
+            self.part_line(object_idx, instance_idx, volume.volume, use_inches)
         } else {
-            self.object_line(object_idx, instance_idx)
+            self.object_line(object_idx, instance_idx, use_inches)
         }
     }
 
@@ -99,6 +108,24 @@ impl PlaterSession {
         }])
     }
 
+    /// `Plater::show_object_info` for one object/instance/volume with `use_inches`.
+    pub fn object_info_inches(
+        &self,
+        object: usize,
+        instance: usize,
+        volume: Option<usize>,
+        use_inches: bool,
+    ) -> Result<ObjectInfoReport, SliceError> {
+        self.selection_info_inches(
+            &[ObjectInfoSelection {
+                object,
+                instance: Some(instance),
+                volume,
+            }],
+            use_inches,
+        )
+    }
+
     fn object(&self, object: usize) -> Result<&ProjectObject, SliceError> {
         self.project
             .objects()
@@ -106,7 +133,12 @@ impl PlaterSession {
             .ok_or_else(|| SliceError::InvalidInput(format!("there is no object {object}")))
     }
 
-    fn object_line(&self, object: usize, instance: usize) -> Result<ObjectInfoReport, SliceError> {
+    fn object_line(
+        &self,
+        object: usize,
+        instance: usize,
+        use_inches: bool,
+    ) -> Result<ObjectInfoReport, SliceError> {
         let item = self.object(object)?;
         let instance_transform = item
             .instances()
@@ -154,6 +186,7 @@ impl PlaterSession {
                     volume: None,
                 }),
             },
+            use_inches,
         ))
     }
 
@@ -162,6 +195,7 @@ impl PlaterSession {
         object: usize,
         instance: usize,
         volume: usize,
+        use_inches: bool,
     ) -> Result<ObjectInfoReport, SliceError> {
         let item = self.object(object)?;
         let instance_transform = item
@@ -191,6 +225,7 @@ impl PlaterSession {
                     volume: Some(volume),
                 }),
             },
+            use_inches,
         ))
     }
 }
@@ -221,7 +256,7 @@ struct LineMetrics {
     repair: Option<ObjectInfoRepair>,
 }
 
-fn line(mut text: String, metrics: LineMetrics) -> ObjectInfoReport {
+fn line(mut text: String, metrics: LineMetrics, use_inches: bool) -> ObjectInfoReport {
     let LineMetrics {
         face_count,
         size,
@@ -229,15 +264,26 @@ fn line(mut text: String, metrics: LineMetrics) -> ObjectInfoReport {
         health,
         repair,
     } = metrics;
+    let koef = if use_inches {
+        super::measure::MM_TO_IN
+    } else {
+        1.0
+    };
+    let (size_unit, volume_unit) = if use_inches {
+        ("in", "in³")
+    } else {
+        ("mm", "mm³")
+    };
+    let size = size.map(|value| value * koef);
     text.push_str(&format!(
-        "Size: {} x {} x {} mm\n",
+        "Size: {} x {} x {} {size_unit}\n",
         crate::ostream::ostream(size[0]),
         crate::ostream::ostream(size[1]),
         crate::ostream::ostream(size[2])
     ));
     text.push_str(&format!(
-        "Volume: {} mm³\n",
-        crate::ostream::ostream(volume_value)
+        "Volume: {} {volume_unit}\n",
+        crate::ostream::ostream(volume_value * koef * koef * koef)
     ));
     text.push_str(&format!("Triangles: {face_count}\n"));
     let non_manifold_edges = health.open_edges;

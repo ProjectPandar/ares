@@ -404,7 +404,10 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerFixModel":
       return [handlePlaterFixModel(request, session(request.sessionId)), []];
     case "platerObjectInfo":
-      return [JSON.parse(session(request.sessionId).selectionInfo(JSON.stringify(request.selection))), []];
+      return [
+        JSON.parse(session(request.sessionId).selectionInfo(JSON.stringify(request.selection), request.useInches)),
+        [],
+      ];
     case "platerAddModelFile":
     case "platerLoadPartFile":
     case "platerPrepareGeometryFiles":
