@@ -238,6 +238,8 @@ mod cli_mtcpp;
 pub(crate) mod cli_no_check;
 #[path = "cli_preset_parents.rs"]
 pub(crate) mod cli_preset_parents;
+#[path = "cli_saved_project_debug_lines.rs"]
+mod cli_saved_project_debug_lines;
 #[cfg(target_os = "linux")]
 #[path = "loose_preset_saved.rs"]
 mod loose_preset_saved;
