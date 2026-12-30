@@ -72,6 +72,11 @@ pub use gcode_thumbnails::{
 pub use generation::{GenerationMetadata, ORCA_SLICER_COMPATIBILITY_VERSION};
 pub use model::{Model, Point3, Triangle, ZBounds};
 pub use options::bed_exclusion;
+pub use options::object_table::categories::{
+    SimpleSettingData, all_visible_options, object_category_settings, object_table_key,
+    part_category_settings, part_table_key, visible_options,
+};
+pub use options::object_table::{ObjectTableColumn, ObjectTableColumnType};
 pub use options::registry::{
     OptionDefinition, OptionGuiType, OptionMetadata, OptionMode, OptionValueKind,
     extruder_option_keys, extruder_retract_keys, filament_option_keys,
@@ -131,6 +136,11 @@ pub use plater::{
     FlushData, FlushNozzle, FlushingVolumes, InstanceFrame, LayOnFacePlane, LayerHeightProfileEdit,
     LayerSequence, LayerSliderMode, NozzleCountDialog, NozzleCountPrinter, NozzleCountRow,
     NozzleCountState, ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection, ObjectOrder,
+    ObjectTableCell, ObjectTableColumnDef, ObjectTableOptionEdit, ObjectTableOutcome,
+    ObjectTablePasteCell, ObjectTablePasteInput, ObjectTablePastePlan, ObjectTableRequest,
+    ObjectTableRow, ObjectTableRowRef, ObjectTableRowType, ObjectTableSideCategory,
+    ObjectTableSideOption, ObjectTableSidePanel, ObjectTableSnapshot, ObjectTableSort,
+    ObjectTableSortColumn, ObjectTableValue, PASTE_MULTI_CELL_WARNING, PASTE_SAME_COLUMN_WARNING,
     PaintBrushPress, PaintSample, PaintStep, PaintTool, PaintedFacets, PartType,
     PlateFilamentGrouping, PlateGrouping, PlateSequences, PlateSpiralMode, PlateSpiralModeChoice,
     PlaterEdits, PlaterPlate, PlaterSession, PlaterSlice, PlaterSnapshot, PositionEdit,

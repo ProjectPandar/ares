@@ -225,6 +225,8 @@ export interface AppState {
   plateNameDialog: { plate: number; name: string } | null;
   /** Illegal rename characters warning (`Plater::show_illegal_characters_warning`). */
   renameMessage: string | null;
+  /** The open Object/Part Parameter Table, with its initial object/volume selection. */
+  objectTable: { object?: number; volume?: number } | null;
   importMessage?: string;
   selectedObject: number | null;
   /** World or Object field choice of the Object operations panel, shared with the viewport gizmos. */
@@ -360,6 +362,7 @@ export const useApp = create<AppState>(() => ({
   renameDialog: null,
   plateNameDialog: null,
   renameMessage: null,
+  objectTable: null,
   overrides: {},
   processDraft: {},
   processBaseValues: null,
