@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Encoding {
+pub(super) enum Encoding {
     Utf8,
     UsAscii,
     Iso88591,
@@ -12,7 +12,7 @@ enum Encoding {
     Utf16,
 }
 
-fn known_encoding(name: &str) -> Result<Encoding, String> {
+pub(super) fn known_encoding(name: &str) -> Result<Encoding, String> {
     match name.to_ascii_lowercase().as_str() {
         "utf-8" => Ok(Encoding::Utf8),
         "us-ascii" => Ok(Encoding::UsAscii),
@@ -24,12 +24,12 @@ fn known_encoding(name: &str) -> Result<Encoding, String> {
     }
 }
 
-struct Declaration {
-    encoding: Option<Encoding>,
-    consumed: usize,
+pub(super) struct Declaration {
+    pub(super) encoding: Option<Encoding>,
+    pub(super) consumed: usize,
 }
 
-fn parse_declaration(text: &str) -> Result<Option<Declaration>, String> {
+pub(super) fn parse_declaration(text: &str) -> Result<Option<Declaration>, String> {
     if !text.starts_with("<?xml") {
         return Ok(None);
     }
@@ -130,7 +130,7 @@ fn parse_declaration(text: &str) -> Result<Option<Declaration>, String> {
     }))
 }
 
-fn decode_utf16(bytes: &[u8], big_endian: bool, bom: bool) -> Result<String, String> {
+pub(super) fn decode_utf16(bytes: &[u8], big_endian: bool, bom: bool) -> Result<String, String> {
     let bytes = if bom { &bytes[2..] } else { bytes };
     if !bytes.len().is_multiple_of(2) {
         return Err("odd UTF-16 byte count".to_owned());

@@ -1,4 +1,4 @@
-pub(super) fn escape_text(out: &mut Vec<u8>, bytes: &[u8]) {
+pub(crate) fn escape_text(out: &mut Vec<u8>, bytes: &[u8]) {
     for &byte in bytes {
         match byte {
             b'&' => out.extend_from_slice(b"&amp;"),
@@ -9,7 +9,7 @@ pub(super) fn escape_text(out: &mut Vec<u8>, bytes: &[u8]) {
     }
 }
 
-pub(super) fn escape_attribute(out: &mut Vec<u8>, bytes: &[u8]) {
+pub(crate) fn escape_attribute(out: &mut Vec<u8>, bytes: &[u8]) {
     for &byte in bytes {
         match byte {
             b'&' => out.extend_from_slice(b"&amp;"),
@@ -23,7 +23,7 @@ pub(super) fn escape_attribute(out: &mut Vec<u8>, bytes: &[u8]) {
     }
 }
 
-pub(super) fn write_tag(
+pub(crate) fn write_tag(
     out: &mut Vec<u8>,
     open: u8,
     name: &[u8],

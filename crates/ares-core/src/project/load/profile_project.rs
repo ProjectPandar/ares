@@ -30,13 +30,10 @@ pub(super) fn prefetch_root(
     let Ok(rels) = deserialize_xml::<Relationships>(&rels_bytes, XmlRole::Relationships) else {
         return Ok((Some(rels_bytes), None));
     };
-    let Ok(model_path) = rels.resolve_required(&root, MODEL_RELATIONSHIP_TYPE) else {
+    let Ok(_model_path) = rels.resolve_required(&root, MODEL_RELATIONSHIP_TYPE) else {
         return Ok((Some(rels_bytes), None));
     };
-    let Ok(model_bytes) = archive.read(&model_path) else {
-        return Ok((Some(rels_bytes), None));
-    };
-    Ok((Some(rels_bytes), Some((model_path, model_bytes))))
+    Ok((Some(rels_bytes), None))
 }
 
 pub(crate) struct LoadedProfileProject {

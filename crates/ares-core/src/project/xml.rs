@@ -6,12 +6,10 @@ use serde::de::DeserializeOwned;
 
 use crate::SliceError;
 
-use super::model_xml::ModelDocument;
-
 mod attribute;
 mod element;
 mod encoding;
-mod expat;
+pub(crate) mod expat;
 mod model;
 mod role;
 
@@ -25,13 +23,6 @@ pub(crate) fn deserialize_xml<T: DeserializeOwned>(
     role: XmlRole,
 ) -> Result<T, SliceError> {
     deserialize_with_backup_ids(input, role, None)
-}
-
-pub(super) fn deserialize_root_model(
-    input: &[u8],
-    backup_ids: &mut BTreeMap<u32, i32>,
-) -> Result<ModelDocument, SliceError> {
-    deserialize_with_backup_ids(input, XmlRole::Model, Some(backup_ids))
 }
 
 fn deserialize_with_backup_ids<T: DeserializeOwned>(
@@ -59,6 +50,14 @@ pub(crate) fn normalize_xml<'a>(
     expat::normalize(input, role, None).map_err(|error| invalid_xml(role, error))
 }
 
+pub(crate) fn deserialize_normalized<T: DeserializeOwned>(
+    input: &[u8],
+    role: XmlRole,
+) -> Result<T, SliceError> {
+    let mut deserializer = quick_xml::de::Deserializer::borrowing(configured_reader(input));
+    T::deserialize(&mut deserializer).map_err(|error| invalid_xml(role, error))
+}
+
 pub(crate) fn normalize_xml_tolerant(input: &[u8], role: XmlRole) -> Vec<u8> {
     expat::normalize_tolerant(input, role)
 }
@@ -71,6 +70,6 @@ pub(super) fn configured_reader(input: &[u8]) -> NsReader<&[u8]> {
     reader
 }
 
-fn invalid_xml(role: XmlRole, reason: impl std::fmt::Display) -> SliceError {
+pub(crate) fn invalid_xml(role: XmlRole, reason: impl std::fmt::Display) -> SliceError {
     SliceError::InvalidInput(format!("invalid project {} XML: {reason}", role.name()))
 }

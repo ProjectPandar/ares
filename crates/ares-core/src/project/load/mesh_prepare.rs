@@ -1,7 +1,7 @@
 use crate::project::{
     Point3d, ProjectMesh, indexed_winding,
     model_settings::MeshStatistics,
-    model_xml::{Mesh, ModelUnit},
+    model_xml::{ModelUnit, StreamedMesh},
     transform::Transform3d,
 };
 
@@ -12,7 +12,7 @@ pub(super) struct PreparedMesh {
 }
 
 pub(super) fn prepare(
-    source: &Mesh,
+    source: &StreamedMesh,
     unit: ModelUnit,
     component_transform: Transform3d,
     repair_statistics: MeshStatistics,
@@ -20,16 +20,10 @@ pub(super) fn prepare(
     let factor = unit.millimeter_factor();
     let mut vertices = source
         .vertices
-        .vertices
         .iter()
-        .map(|vertex| [vertex.x * factor, vertex.y * factor, vertex.z * factor])
+        .map(|vertex| [vertex[0] * factor, vertex[1] * factor, vertex[2] * factor])
         .collect::<Vec<_>>();
-    let mut triangles = source
-        .triangles
-        .triangles
-        .iter()
-        .map(|triangle| [triangle.v1, triangle.v2, triangle.v3])
-        .collect::<Vec<_>>();
+    let mut triangles = source.triangles.clone();
 
     indexed_winding::flip_if_negative(&vertices, &mut triangles, |index| index as usize);
 
@@ -48,46 +42,16 @@ pub(super) fn prepare(
             })
             .collect(),
         triangles,
-        source
-            .triangles
-            .triangles
-            .iter()
-            .map(|triangle| triangle.face_property.clone())
-            .collect(),
+        source.face_properties.clone(),
         repair_statistics,
     );
     if let Some(raw_vertices) = raw_vertices {
         mesh.set_raw_vertices(raw_vertices);
     }
-    mesh.supported_facets = crate::project::facets_annotation::FacetsAnnotation::from_triangles(
-        source
-            .triangles
-            .triangles
-            .iter()
-            .map(|triangle| &triangle.paint_supports),
-    );
-    mesh.mmu_segmentation_facets =
-        crate::project::facets_annotation::FacetsAnnotation::from_triangles(
-            source
-                .triangles
-                .triangles
-                .iter()
-                .map(|triangle| &triangle.paint_color),
-        );
-    mesh.fuzzy_skin_facets = crate::project::facets_annotation::FacetsAnnotation::from_triangles(
-        source
-            .triangles
-            .triangles
-            .iter()
-            .map(|triangle| &triangle.paint_fuzzy_skin),
-    );
-    mesh.seam_facets = crate::project::facets_annotation::FacetsAnnotation::from_triangles(
-        source
-            .triangles
-            .triangles
-            .iter()
-            .map(|triangle| &triangle.paint_seam),
-    );
+    mesh.supported_facets = source.supported.clone().finish();
+    mesh.mmu_segmentation_facets = source.mmu.clone().finish();
+    mesh.fuzzy_skin_facets = source.fuzzy.clone().finish();
+    mesh.seam_facets = source.seam.clone().finish();
     PreparedMesh {
         mesh,
         transform: component_transform.translated(shift),
@@ -106,9 +70,6 @@ fn center_shift(vertices: &[[f32; 3]]) -> Point3d {
             bounds
         },
     );
-    // `TriangleMesh::bounding_box` widens float min/max to double before
-    // `BoundingBoxf3::center` averages them. Retain this double shift for
-    // the volume offset; only the mesh vertex subtraction narrows to f32.
     Point3d::new(
         (f64::from(bounds[0][0]) + f64::from(bounds[1][0])) / 2.0,
         (f64::from(bounds[0][1]) + f64::from(bounds[1][1])) / 2.0,

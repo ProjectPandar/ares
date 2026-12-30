@@ -61,10 +61,10 @@ pub(super) fn collect_volumes(
             }
             continue;
         }
-        let Some(mesh) = &object.mesh else {
+        let Some(mesh) = model.mesh(object.id) else {
             continue;
         };
-        if mesh.vertices.vertices.is_empty() || mesh.triangles.triangles.is_empty() {
+        if mesh.vertices.is_empty() || mesh.triangles.is_empty() {
             continue;
         }
         mesh.validate_indices()?;

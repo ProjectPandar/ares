@@ -5,7 +5,7 @@ use crate::options::RegionOptionOverrides;
 use crate::project::{
     PackagePath, ProjectArchive, ProjectInstance, ProjectModel, ProjectObject, ProjectVolume,
     model_settings::MeshStatistics,
-    model_xml::{Mesh, ModelUnit, Triangle, Triangles, Vertex, Vertices},
+    model_xml::{ModelUnit, PaintBuild, StreamedMesh},
     xml::{XmlRole, deserialize_xml},
 };
 use crate::{OrcaInt, Point3d, SliceError, Transform3d};
@@ -19,7 +19,7 @@ type Instances = BTreeMap<(PackagePath, u32), Vec<(Transform3d, bool)>>;
 struct ObjectSource<'a> {
     path: &'a PackagePath,
     id: u32,
-    mesh: &'a Mesh,
+    mesh: &'a StreamedMesh,
     unit: ModelUnit,
     default_name: &'a str,
     config: Option<&'a PrusaObject>,
@@ -68,7 +68,7 @@ pub(in crate::project::load) fn prusa_domain(
     let mut ordinal = 0;
     for model in &graph.models {
         for source in &model.document.resources.objects {
-            let Some(mesh) = &source.mesh else {
+            let Some(mesh) = model.mesh(source.id) else {
                 continue;
             };
             ordinal += 1;
@@ -123,7 +123,7 @@ fn collect_instances(
         return Err(failed());
     }
     let (model, object) = graph.object(path, id)?;
-    if object.mesh.is_some() {
+    if model.mesh(id).is_some() {
         output
             .entry((path.clone(), id))
             .or_default()
@@ -253,61 +253,59 @@ fn make_volume(
     let triangles = if let Some(range) = range {
         source
             .triangles
-            .triangles
             .get(range.first..=range.last)
             .ok_or_else(failed)?
     } else {
-        source.triangles.triangles.as_slice()
+        source.triangles.as_slice()
     };
     if triangles.is_empty() {
         return Err(failed());
     }
     let indices = triangles
         .iter()
-        .flat_map(|triangle| [triangle.v1, triangle.v2, triangle.v3]);
+        .flat_map(|triangle| [triangle[0], triangle[1], triangle[2]]);
     let (min, max) = indices.fold((u32::MAX, 0), |(min, max), index| {
         (min.min(index), max.max(index))
     });
-    let vertices = source.vertices.vertices[min as usize..=max as usize]
+    let factor = unit.millimeter_factor();
+    let vertices = source.vertices[min as usize..=max as usize]
         .iter()
         .map(|vertex| {
-            let factor = unit.millimeter_factor();
             let point = Point3d::new(
-                f64::from(vertex.x * factor),
-                f64::from(vertex.y * factor),
-                f64::from(vertex.z * factor),
+                f64::from(vertex[0] * factor),
+                f64::from(vertex[1] * factor),
+                f64::from(vertex[2] * factor),
             );
-            let xyz = if version == 0 {
+            if version == 0 {
                 transform.transform_point_f32(point)
             } else {
                 [point.x as f32, point.y as f32, point.z as f32]
-            };
-            Vertex {
-                x: xyz[0],
-                y: xyz[1],
-                z: xyz[2],
             }
         })
         .collect();
-    let triangles = triangles
-        .iter()
-        .map(|triangle| Triangle {
-            v1: triangle.v1 - min,
-            v2: triangle.v2 - min,
-            v3: triangle.v3 - min,
-            paint_supports: triangle.paint_supports.clone(),
-            paint_color: triangle.paint_color.clone(),
-            paint_fuzzy_skin: triangle.paint_fuzzy_skin.clone(),
-            paint_seam: triangle.paint_seam.clone(),
-            face_property: triangle.face_property.clone(),
-        })
-        .collect();
-    let mesh = Mesh {
-        vertices: Vertices { vertices },
-        triangles: Triangles { triangles },
+    let mut streamed = StreamedMesh {
+        vertices,
+        triangles: triangles
+            .iter()
+            .map(|triangle| [triangle[0] - min, triangle[1] - min, triangle[2] - min])
+            .collect(),
+        face_properties: source.face_properties[range.map_or(0, |range| range.first)..]
+            .iter()
+            .take(triangles.len())
+            .cloned()
+            .collect(),
+        supported: PaintBuild::default(),
+        mmu: PaintBuild::default(),
+        fuzzy: PaintBuild::default(),
+        seam: PaintBuild::default(),
     };
+    let start = range.map_or(0, |range| range.first);
+    streamed.supported = source.supported.subset(start, triangles.len());
+    streamed.mmu = source.mmu.subset(start, triangles.len());
+    streamed.fuzzy = source.fuzzy.subset(start, triangles.len());
+    streamed.seam = source.seam.subset(start, triangles.len());
     let prepared = mesh_prepare::prepare(
-        &mesh,
+        &streamed,
         ModelUnit::Millimeter,
         Transform3d::IDENTITY,
         MeshStatistics::default(),

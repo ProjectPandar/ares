@@ -99,6 +99,51 @@ impl<'a> ProjectArchive<'a> {
         Ok(bytes)
     }
 
+    pub(crate) fn stream_entry<T>(
+        &mut self,
+        path: &PackagePath,
+        f: impl FnOnce(&mut dyn Read, u64) -> Result<T, SliceError>,
+    ) -> Result<T, SliceError> {
+        let located = self
+            .locate(path)
+            .cloned()
+            .ok_or_else(|| invalid_entry(path, "is missing"))?;
+        let &(index, declared_size) = self
+            .entries
+            .get(&located)
+            .ok_or_else(|| invalid_entry(path, "is missing"))?;
+        let file = self
+            .archive
+            .by_index(index)
+            .map_err(|error| invalid_entry(path, &format!("cannot be opened: {error}")))?;
+        let limit = declared_size
+            .checked_add(1)
+            .ok_or_else(|| invalid_entry(path, "has an overflowing size"))?;
+        let mut reader = EntryReader {
+            inner: file.take(limit),
+            count: 0,
+            error: None,
+        };
+        let result = f(&mut reader, declared_size);
+        let mut scratch = [0u8; 8192];
+        while reader.error.is_none() {
+            match reader.read(&mut scratch) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {}
+            }
+        }
+        if let Some(error) = reader.error {
+            return Err(invalid_entry(
+                path,
+                &format!("failed CRC-checked expansion: {error}"),
+            ));
+        }
+        if reader.count != declared_size {
+            return Err(invalid_entry(path, "expanded size differs from metadata"));
+        }
+        result
+    }
+
     pub(crate) fn paths(&self) -> impl Iterator<Item = &PackagePath> {
         self.entries.keys()
     }
@@ -130,6 +175,30 @@ impl<'a> ProjectArchive<'a> {
         std::str::from_utf8(file.name_raw())
             .map(str::to_owned)
             .map_err(|_| invalid_entry(path, "does not have a UTF-8 name"))
+    }
+}
+
+struct EntryReader<R> {
+    inner: std::io::Take<R>,
+    count: u64,
+    error: Option<String>,
+}
+
+impl<R: Read> Read for EntryReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.error.is_some() {
+            return Ok(0);
+        }
+        match self.inner.read(buf) {
+            Ok(n) => {
+                self.count += n as u64;
+                Ok(n)
+            }
+            Err(error) => {
+                self.error = Some(error.to_string());
+                Ok(0)
+            }
+        }
     }
 }
 

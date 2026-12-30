@@ -4,9 +4,9 @@ use crate::SliceError;
 
 use super::super::{
     PackagePath, ProjectArchive,
-    model_xml::{ModelDocument, ModelObject},
+    model_xml::{ModelDocument, ModelObject, StreamedMesh, stream_model_document},
     relationships::{Relationships, is_model_relationship_type},
-    xml::{XmlRole, deserialize_root_model, deserialize_xml},
+    xml::{XmlRole, deserialize_normalized, expat::stream::StreamError, invalid_xml},
 };
 
 pub(super) struct ModelGraph {
@@ -19,7 +19,20 @@ pub(super) struct ModelGraph {
 pub(super) struct LoadedModel {
     pub path: PackagePath,
     pub document: ModelDocument,
+    pub meshes: Vec<Option<StreamedMesh>>,
     authorized_targets: BTreeSet<PackagePath>,
+}
+
+impl LoadedModel {
+    pub fn mesh(&self, object_id: u32) -> Option<&StreamedMesh> {
+        let index = self
+            .document
+            .resources
+            .objects
+            .iter()
+            .position(|object| object.id == object_id)?;
+        self.meshes.get(index)?.as_ref()
+    }
 }
 
 impl ModelGraph {
@@ -165,20 +178,42 @@ pub(super) fn load(
         if !loaded_paths.insert(path.clone()) {
             continue;
         }
-        let bytes = match prefetched_root
+        let map_stream = |error: StreamError| match error {
+            StreamError::Xml(reason) | StreamError::Sink(reason) => {
+                invalid_xml(XmlRole::Model, reason)
+            }
+        };
+        let (xml, meshes) = if let Some((_, cached)) = prefetched_root
             .as_mut()
             .filter(|(cached, _)| *cached == path)
         {
-            Some((_, cached)) => std::mem::take(cached),
-            None => archive.read(&path)?,
+            let bytes = std::mem::take(cached);
+            stream_model_document(
+                &mut bytes.as_slice(),
+                XmlRole::Model,
+                None,
+                bytes.len() as u64,
+            )
+            .map_err(map_stream)?
+        } else {
+            archive.stream_entry(&path, |reader, size| {
+                let backup_ids = (path == root).then_some(&mut root_backup_ids);
+                stream_model_document(reader, XmlRole::Model, backup_ids, size).map_err(map_stream)
+            })?
         };
         let mut document = if path == root {
-            deserialize_root_model(&bytes, &mut root_backup_ids)?
+            deserialize_normalized::<ModelDocument>(&xml, XmlRole::Model)?
         } else {
-            deserialize_xml::<ModelDocument<Option<serde::de::IgnoredAny>>>(&bytes, XmlRole::Model)?
-                .into_resource_document()
+            deserialize_normalized::<ModelDocument<Option<serde::de::IgnoredAny>>>(
+                &xml,
+                XmlRole::Model,
+            )?
+            .into_resource_document()
         };
         document.inherit_metadata_names();
+        for mesh in meshes.iter().flatten() {
+            mesh.validate_vertices(document.unit.millimeter_factor())?;
+        }
         document.validate()?;
 
         let mut authorized_targets = BTreeSet::new();
@@ -200,6 +235,7 @@ pub(super) fn load(
         models.push(LoadedModel {
             path,
             document,
+            meshes,
             authorized_targets,
         });
     }

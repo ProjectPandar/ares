@@ -10,6 +10,8 @@ use build_transform::BuildTransform;
 
 pub(super) mod build_transform;
 mod document;
+mod stream;
+pub(crate) use stream::{PaintBuild, StreamedMesh, stream_model_document};
 
 #[derive(Debug, PartialEq)]
 pub(crate) struct ModelDocument<B = Build> {
@@ -173,6 +175,7 @@ pub(crate) struct ModelObject {
     pub pid: i32,
     #[serde(rename = "@type", default)]
     pub object_type: ModelObjectType,
+    #[serde(default)]
     pub mesh: Option<Mesh>,
     pub components: Option<Components>,
     #[serde(rename = "metadatagroup", default)]
@@ -211,20 +214,6 @@ impl Mesh {
             return Err(SliceError::InvalidInput(
                 "project mesh vertices must be finite".to_owned(),
             ));
-        }
-        Ok(())
-    }
-
-    pub(crate) fn validate_indices(&self) -> Result<(), SliceError> {
-        let vertex_count = self.vertices.vertices.len();
-        if self.triangles.triangles.iter().any(|triangle| {
-            [triangle.v1, triangle.v2, triangle.v3]
-                .into_iter()
-                .any(|index| usize::try_from(index).map_or(true, |index| index >= vertex_count))
-        }) {
-            return Err(SliceError::model_read(SliceError::InvalidInput(
-                "project mesh triangle references a missing vertex".to_owned(),
-            )));
         }
         Ok(())
     }

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 #[derive(Default)]
-pub(super) struct Entities {
+pub(crate) struct Entities {
     map: BTreeMap<Vec<u8>, Vec<u8>>,
 }
 
@@ -15,7 +15,7 @@ impl Entities {
     }
 }
 
-pub(super) fn parse_doctype(input: &[u8], entities: &mut Entities) -> Result<(), String> {
+pub(crate) fn parse_doctype(input: &[u8], entities: &mut Entities) -> Result<(), String> {
     let Some(start) = input.iter().position(|&byte| byte == b'[') else {
         return Ok(());
     };
@@ -159,7 +159,7 @@ fn resolve_basic(input: &[u8], pos: usize) -> Result<Option<(Vec<u8>, usize)>, S
     Ok(Some((value, end + 1)))
 }
 
-pub(super) fn expand_text(
+pub(crate) fn expand_text(
     input: &[u8],
     entities: &Entities,
     expanded: &mut usize,
@@ -170,7 +170,7 @@ pub(super) fn expand_text(
     Ok(out)
 }
 
-pub(super) fn expand_attribute(
+pub(crate) fn expand_attribute(
     input: &[u8],
     entities: &Entities,
     expanded: &mut usize,

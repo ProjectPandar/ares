@@ -8,10 +8,12 @@ use quick_xml::{Reader, events::Event};
 
 use super::XmlRole;
 
+mod decoder;
 mod entities;
-mod escape;
+pub(crate) mod escape;
 mod normalizer;
 mod output;
+pub(crate) mod stream;
 mod validate;
 
 pub(crate) fn normalize<'a>(
