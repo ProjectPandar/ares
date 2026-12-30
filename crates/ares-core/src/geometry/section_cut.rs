@@ -5,7 +5,7 @@ use crate::mesh_slicer::{
     chain_lines_by_triangle_connectivity, coplanar_edges, index_mesh_edges, make_loops,
     slice_mesh_on_planes,
 };
-use crate::plater::eigen::two_vector_transform;
+use crate::plater::eigen::{norm3, normalized3, two_vector_transform};
 use crate::{CancelToken, Point3d, SliceError, Transform3d};
 
 use super::{
@@ -91,8 +91,7 @@ pub fn cut_mesh<V: SectionVertex>(
     fill: bool,
 ) -> Result<SectionCut, SliceError> {
     // World plane n · (M v) = offset -> local plane up · v = height_mesh (float in the original).
-    let (up, height_mesh_f64) = local_plane(&plane, &trafo)?;
-    let height_mesh = height_mesh_f64 as f32;
+    let (up, height_mesh) = local_plane(&plane, &trafo)?;
     let slice_trafo = two_vector_transform(up, [0.0, 0.0, 1.0]);
     let result_trafo = two_vector_transform([0.0, 0.0, 1.0], up);
     let matrix = Transform3d::from_rows(trafo);
@@ -139,8 +138,8 @@ pub fn cut_mesh<V: SectionVertex>(
             &plane,
         )?;
     }
-    let lifted = lift_matrix(&plane_rows, plane.normal(), 0.001);
-    let flip = determinant(&trafo) < 0.0;
+    let lifted = lift_matrix(&plane_rows, normalized3(plane.normal()), 0.001);
+    let flip = Transform3d::from_rows(trafo).linear_determinant() < 0.0;
     let mut islands = Vec::new();
     for exp in expolys {
         let outline = exp
@@ -166,11 +165,12 @@ pub fn cut_mesh<V: SectionVertex>(
                 let pts = tri.map(|p| {
                     let x = p[0] as f32;
                     let y = p[1] as f32;
-                    let w = transform_point(
-                        lifted,
-                        [f64::from(x), f64::from(y), f64::from(height_mesh)],
-                    );
-                    [w[0] as f32, w[1] as f32, w[2] as f32]
+                    let w = Transform3d::from_rows(lifted).transform_point(Point3d::new(
+                        f64::from(x),
+                        f64::from(y),
+                        f64::from(height_mesh),
+                    ));
+                    [w.x as f32, w.y as f32, w.z as f32]
                 });
                 cap_triangles.push(pts);
             }
@@ -190,22 +190,38 @@ pub fn cut_mesh<V: SectionVertex>(
 fn local_plane(
     plane: &ClippingPlane,
     matrix: &[[f64; 4]; 4],
-) -> Result<([f64; 3], f64), SliceError> {
-    let m = matrix;
+) -> Result<([f64; 3], f32), SliceError> {
+    let m = Transform3d::from_rows(*matrix);
+    let inv = m
+        .try_inverse_affine()
+        .ok_or_else(|| SliceError::InvalidInput("singular section plane".into()))?;
+    let inv_rows = *inv.as_matrix();
+    let mut lin = [[0.0_f64; 4]; 4];
+    for r in 0..3 {
+        for c in 0..3 {
+            lin[r][c] = inv_rows[r][c];
+        }
+    }
+    lin[3][3] = 1.0;
+    let a_inv = Transform3d::from_rows(lin)
+        .try_inverse_affine()
+        .ok_or_else(|| SliceError::InvalidInput("singular section plane".into()))?;
+    let ar = *a_inv.as_matrix();
     let n = plane.normal();
     let raw = [
-        m[0][0] * n[0] + m[1][0] * n[1] + m[2][0] * n[2],
-        m[0][1] * n[0] + m[1][1] * n[1] + m[2][1] * n[2],
-        m[0][2] * n[0] + m[1][2] * n[1] + m[2][2] * n[2],
+        ar[0][0] * n[0] + ar[1][0] * n[1] + ar[2][0] * n[2],
+        ar[0][1] * n[0] + ar[1][1] * n[1] + ar[2][1] * n[2],
+        ar[0][2] * n[0] + ar[1][2] * n[1] + ar[2][2] * n[2],
     ];
-    let len = (raw[0] * raw[0] + raw[1] * raw[1] + raw[2] * raw[2]).sqrt();
+    let len = norm3(raw);
     if len == 0.0 || !len.is_finite() {
         return Err(SliceError::InvalidInput("singular section plane".into()));
     }
-    let up = [raw[0] / len, raw[1] / len, raw[2] / len];
-    let t = [m[0][3], m[1][3], m[2][3]];
-    let height = (plane.offset() - (n[0] * t[0] + n[1] * t[1] + n[2] * t[2])) / len;
-    Ok((up, height))
+    let up = normalized3(raw);
+    let mut offset = -plane.offset();
+    let t = [inv_rows[0][3], inv_rows[1][3], inv_rows[2][3]];
+    offset -= up[0] * t[0] + up[1] * t[1] + up[2] * t[2];
+    Ok((up, (-offset) as f32))
 }
 
 fn limit_expolys(
@@ -217,7 +233,7 @@ fn limit_expolys(
 ) -> Result<Vec<ExPolygon>, SliceError> {
     let normal_old = limiting.normal();
     let m = plane_trafo;
-    let normal_new = normalize([
+    let normal_new = normalized3([
         m[0][0] * normal_old[0] + m[1][0] * normal_old[1] + m[2][0] * normal_old[2],
         m[0][1] * normal_old[0] + m[1][1] * normal_old[1] + m[2][1] * normal_old[2],
         m[0][2] * normal_old[0] + m[1][2] * normal_old[1] + m[2][2] * normal_old[2],
@@ -297,26 +313,6 @@ fn lift_matrix(m: &[[f64; 4]; 4], normal: [f64; 3], distance: f64) -> [[f64; 4];
         out[i][3] += normal[i] * distance;
     }
     out
-}
-
-fn transform_point(m: [[f64; 4]; 4], p: [f64; 3]) -> [f64; 3] {
-    [
-        m[0][0] * p[0] + m[0][1] * p[1] + m[0][2] * p[2] + m[0][3],
-        m[1][0] * p[0] + m[1][1] * p[1] + m[1][2] * p[2] + m[1][3],
-        m[2][0] * p[0] + m[2][1] * p[1] + m[2][2] * p[2] + m[2][3],
-    ]
-}
-
-fn determinant(m: &[[f64; 4]; 4]) -> f64 {
-    let a = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]);
-    let b = m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]);
-    let c = m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-    a - b + c
-}
-
-fn normalize(v: [f64; 3]) -> [f64; 3] {
-    let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-    [v[0] / l, v[1] / l, v[2] / l]
 }
 
 #[cfg(test)]
