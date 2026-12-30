@@ -282,6 +282,7 @@ pub(super) async fn export_stl(
         slice_options.report,
         sliced_plate,
         slice_options.tab_slicedata,
+        *log.borrow_mut(),
     )?;
     slice_options.pipe.plate_finished();
     let repair_offset = processed

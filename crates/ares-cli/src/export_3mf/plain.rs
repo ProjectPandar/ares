@@ -178,6 +178,7 @@ pub(super) fn export(
         report,
         plate,
         args.diagnostics.debug_level() >= 4,
+        &mut args.diagnostics,
     )?;
     let repair_offset = processed
         .archive

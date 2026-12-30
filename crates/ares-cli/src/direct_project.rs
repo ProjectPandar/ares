@@ -329,14 +329,17 @@ pub(super) async fn run(
     time_limit::check(timer, &output, &mut log, plate, &sliced_plate)?;
     drop(log);
     let tab_slicedata = diagnostics.borrow().debug_level() >= 4;
-    crate::slice_cache::export(
+    let mut export_log = diagnostics.borrow_mut();
+    let exported = crate::slice_cache::export(
         args.slice_export_slicedata(),
         plate,
         &output,
         &sliced_plate,
         tab_slicedata,
-    )
-    .map_err(|failure| {
+        &mut export_log,
+    );
+    drop(export_log);
+    exported.map_err(|failure| {
         failure
             .with_upward_report(upward_machines.clone())
             .with_downward_report(downward_machines.clone())

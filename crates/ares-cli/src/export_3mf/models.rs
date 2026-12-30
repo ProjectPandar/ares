@@ -196,6 +196,7 @@ pub(super) fn export_sliced_models(
             slice_options.report,
             &plate.report,
             slice_options.tab_slicedata,
+            *log.borrow_mut(),
         )?;
         completed.push((plate.id, plate.report.clone()));
         slice_options.pipe.plate_finished();

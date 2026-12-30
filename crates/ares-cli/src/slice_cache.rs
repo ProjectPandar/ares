@@ -45,9 +45,10 @@ pub(crate) type ExportPlate<'a> = (Option<&'a Path>, u32, &'a Path, &'a SlicedPl
 pub(crate) fn export_plate(
     request: ExportPlate<'_>,
     publish_failure: &mut Option<CliFailure>,
+    log: &mut crate::diagnostics::DiagnosticLog,
 ) -> Result<(), SliceError> {
     let (root, plate, output, report, tab) = request;
-    if let Err(failure) = export(root, plate, output, report, tab) {
+    if let Err(failure) = export(root, plate, output, report, tab, log) {
         *publish_failure = Some(failure);
         return Err(SliceError::InvalidInput(
             "cannot export slicing cache data".to_owned(),
@@ -65,6 +66,7 @@ pub(crate) fn export(
     output: &Path,
     report: &SlicedPlate,
     tab: bool,
+    log: &mut crate::diagnostics::DiagnosticLog,
 ) -> Result<(), CliFailure> {
     let Some(root) = root else {
         return Ok(());
@@ -74,6 +76,10 @@ pub(crate) fn export(
     let leaf = root.join(plate.to_string());
     let _ = fs::remove_dir_all(&leaf);
     if fs::create_dir(&leaf).is_err() {
+        log.error(format_args!("create directory {} failed", leaf.display()));
+        log.error(format_args!(
+            "plate {plate}: export Slicing data error, ret=-53"
+        ));
         return Err(CliFailure::export_slicedata_failure(
             #[cfg(target_os = "linux")]
             output,
