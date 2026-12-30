@@ -119,9 +119,10 @@ test("clone, move and split STL export reloads to the same slice as the session"
     .getByRole("menu", { name: "File", exact: true })
     .getByRole("menuitem", { name: "New Project", exact: true })
     .click();
-  const discard = page.getByRole("alertdialog", { name: "Discard the current project?" });
+  // Plater.cpp:19265-19305: the dirty-project question is "Ares - Save"; No discards.
+  const discard = page.getByRole("alertdialog", { name: "Ares - Save" });
   await expect(discard).toBeVisible();
-  await discard.getByRole("button", { name: "Discard", exact: true }).click();
+  await discard.getByRole("button", { name: "No", exact: true }).click();
   await expect(discard).toHaveCount(0);
   await importAppFixture(page, stl.suggestedFilename(), new Uint8Array(readFileSync(stlPath)));
   const reloadedGcode = `${artifactDir}reloaded.gcode`;
