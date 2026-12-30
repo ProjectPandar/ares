@@ -1,7 +1,7 @@
 //! `Plater::show_object_info` text (`Plater.cpp:23757-23852`) from the source-cut
 //! probe (`tools/chain-probe/fix-model.nix`, `show_object_info_span.inc`).
 
-use std::{fs, path::PathBuf, process::Command};
+use std::{fs, process::Command};
 
 use ares_core::{ObjectInfoSelection, PlaterSession};
 use serde_json::Value;
@@ -160,8 +160,7 @@ const CASES: &[Case] = &[
 ];
 #[test]
 fn show_object_info_text_matches_native_probe() {
-    let Some(probe) = std::env::var_os("ARES_ORCA_FIX_MODEL_BIN").map(PathBuf::from) else {
-        eprintln!("SKIPPED: ARES_ORCA_FIX_MODEL_BIN is unset; object info probe not executed");
+    let Some(probe) = crate::native_environment::binary("ARES_ORCA_FIX_MODEL_BIN") else {
         return;
     };
     let repo = crate::runner::repo_root();

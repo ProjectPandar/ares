@@ -124,6 +124,8 @@ pkgs.orca-slicer.overrideAttrs (old: {
   installPhase = ''
     mkdir -p $out/bin $out/share/config-rules
     install -m755 config-rules-actions $out/bin/config-rules-actions
+    # Lambda names carry the path of the source, which would put the whole tree into the CI image.
+    ${pkgs.removeReferencesTo}/bin/remove-references-to -t ${source} $out/bin/config-rules-actions
     printf '%s\n' '${pin}' > $out/share/config-rules/source-pin
   '';
   postBuild = "";

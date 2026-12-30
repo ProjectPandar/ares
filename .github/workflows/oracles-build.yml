@@ -18,7 +18,7 @@ on:
       - "scripts/ci/fetch-orca-appimage.sh"
       - "scripts/ci/oracle-image.env"
       - "scripts/ci/oracle-image.sh"
-      - "scripts/ci/oracle-variant-key.sh"
+      - "scripts/ci/oracles.tsv"
       - "scripts/ci/setup-moonraker.sh"
       - "scripts/create-project-preset-catalog.mjs"
       - "tools/chain-probe/**"
@@ -40,7 +40,7 @@ jobs:
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       already_published: ${{ steps.tag.outputs.already_published }}
-      variant_keys: ${{ steps.variant-keys.outputs.keys }}
+      variants: ${{ steps.variants.outputs.variants }}
     steps:
       - uses: actions/checkout@v4
       - id: tag
@@ -61,17 +61,8 @@ jobs:
             fi
           fi
           echo "already_published=$already_published" >> "$GITHUB_OUTPUT"
-      - name: Compute oracle variant cache keys
-        id: variant-keys
-        run: |
-          set -euo pipefail
-          args=()
-          for variant in merged-oracle seed-replay plate-custom-gcodes preheat-move-durations segment-colors preset-select three-mf-import triangle-paint cut-groove split split-seeded center center-seeded drop drop-seeded center-multi center-multi-seeded align-front align-front-seeded align-back align-back-seeded align-left-right align-left-right-seeded align-center align-center-seeded distribute distribute-seeded align-z align-z-seeded extruder-clip extruder-clip-seeded align-cross-plate align-cross-plate-seeded align-centerz-distributez align-centerz-distributez-seeded align-to-plate align-to-plate-seeded printable-auto-drop printable-auto-drop-seeded clone-selection clone-selection-seeded brim-ears gcode-thumbnails config-rules measure-probe toolpaths-obj export-stl export-stl-seeded export-3mf export-3mf-seeded; do
-            key="$(bash scripts/ci/oracle-variant-key.sh "$variant")"
-            args+=(--arg "$variant" "$key")
-          done
-          keys="$(jq -cn "${args[@]}" '$ARGS.named')"
-          printf 'keys=%s\n' "$keys" >> "$GITHUB_OUTPUT"
+      - id: variants
+        run: echo "variants=$(bash scripts/ci/build-oracle.sh --list | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
 
   build-variant:
     name: build-${{ matrix.variant }}
@@ -81,57 +72,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant:
-          - merged-oracle
-          - seed-replay
-          - plate-custom-gcodes
-          - preheat-move-durations
-          - segment-colors
-          - preset-select
-          - three-mf-import
-          - triangle-paint
-          - cut-groove
-          - split
-          - split-seeded
-          - center
-          - center-seeded
-          - drop
-          - drop-seeded
-          - center-multi
-          - center-multi-seeded
-          - align-front
-          - align-front-seeded
-          - align-back
-          - align-back-seeded
-          - align-left-right
-          - align-left-right-seeded
-          - align-center
-          - align-center-seeded
-          - distribute
-          - distribute-seeded
-          - align-z
-          - align-z-seeded
-          - align-cross-plate
-          - align-cross-plate-seeded
-          - align-centerz-distributez
-          - align-centerz-distributez-seeded
-          - extruder-clip
-          - extruder-clip-seeded
-          - align-to-plate
-          - align-to-plate-seeded
-          - printable-auto-drop
-          - printable-auto-drop-seeded
-          - clone-selection
-          - clone-selection-seeded
-          - brim-ears
-          - export-stl
-          - export-stl-seeded
-          - export-3mf
-          - export-3mf-seeded
-          - gcode-thumbnails
-          - config-rules
-          - measure-probe
-          - toolpaths-obj
+        variant: ${{ fromJSON(needs.plan.outputs.variants) }}
     steps:
       - name: Free disk space for OrcaSlicer build
         run: |
@@ -141,14 +82,19 @@ jobs:
         with:
           filter: blob:none
           persist-credentials: false
+      - uses: NixOS/nix-installer-action@main
+      # The derivation names everything the program is built from, so a cached export is reused until one of its inputs changes.
+      - id: key
+        run: |
+          set -euo pipefail
+          drv="$(bash scripts/ci/build-oracle.sh --key "${{ matrix.variant }}")"
+          echo "key=oracle-variant-${{ matrix.variant }}-$(basename "$drv" | cut -c1-32)" >> "$GITHUB_OUTPUT"
       - name: Restore cached oracle variant export
         id: variant-cache
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/imports/${{ matrix.variant }}
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)[matrix.variant] }}
-      - if: steps.variant-cache.outputs.cache-hit != 'true'
-        uses: NixOS/nix-installer-action@main
+          key: ${{ steps.key.outputs.key }}
       - name: Build and export custom oracle store path
         if: steps.variant-cache.outputs.cache-hit != 'true'
         run: |
@@ -158,13 +104,18 @@ jobs:
           export_dir="$RUNNER_TEMP/imports/${{ matrix.variant }}"
           mkdir -p "$export_dir"
           printf '%s\n' "$out" > "$export_dir/store-path.txt"
-          # Split runtime closure into upstream cache.nixos.org paths vs custom oracle paths.
-          nix path-info -r "$out" > "$export_dir/all-paths.txt"
-          custom_paths='orca-|opencascade-occt-8\.0\.1|libslvs-orca|wxinspector-orca|three-mf-import|triangle-paint|libslvs-cut-plane|python-cut-plane|split-actions|center-actions|drop-actions|center-multi-actions|align-front-actions|align-back-actions|align-left-right-actions|align-center-actions|distribute-actions|align-z-actions|extruder-clip-actions|align-cross-plate-actions|align-centerz-distributez-actions|align-to-plate-actions|printable-auto-drop-actions|clone-selection-actions|brim-ears-probe|gcode-thumbnail-observer|config-rules-actions|toolpaths-obj-actions|export-stl-actions|libslvs-export-stl-actions|export-3mf-actions|libslvs-export-3mf-actions'
-          grep -E "$custom_paths" "$export_dir/all-paths.txt" > "$export_dir/custom-paths.txt"
-          grep -vE "$custom_paths" "$export_dir/all-paths.txt" > "$export_dir/upstream-paths.txt"
+          # The package job substitutes what cache.nixos.org has signed and imports the rest.
+          nix path-info -r --sigs "$out" \
+            | awk -v dir="$export_dir" '{ print $1 > (dir (/cache\.nixos\.org-1:/ ? "/upstream-paths.txt" : "/custom-paths.txt")) }'
           xargs -a "$export_dir/custom-paths.txt" nix-store --export | zstd -3 -T0 -o "$export_dir/custom.nar.zst"
           ls -lh "$export_dir/custom.nar.zst"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.variant }}
+          path: ${{ runner.temp }}/imports/${{ matrix.variant }}
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
 
   package-image:
     needs: [plan, build-variant]
@@ -198,264 +149,17 @@ jobs:
         run: bash scripts/ci/fetch-orca-appimage.sh "$RUNNER_TEMP/orca-appdir"
       - name: Stage pinned Moonraker metadata extractors and Pillow
         run: bash scripts/ci/setup-moonraker.sh "$RUNNER_TEMP/moonraker" "$RUNNER_TEMP/moonraker.env"
-      - uses: actions/cache/restore@v4
+      - uses: actions/download-artifact@v4
         with:
-          path: ${{ runner.temp }}/imports/merged-oracle
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['merged-oracle'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/seed-replay
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['seed-replay'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/plate-custom-gcodes
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['plate-custom-gcodes'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/preheat-move-durations
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['preheat-move-durations'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/segment-colors
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['segment-colors'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/preset-select
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['preset-select'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/three-mf-import
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['three-mf-import'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/triangle-paint
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['triangle-paint'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/cut-groove
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['cut-groove'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/split
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['split'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/split-seeded
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['split-seeded'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/center
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['center'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/center-seeded
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['center-seeded'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/drop
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['drop'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/drop-seeded
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['drop-seeded'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/center-multi
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['center-multi'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/center-multi-seeded
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['center-multi-seeded'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/align-front
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-front'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/align-front-seeded
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-front-seeded'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/align-back
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-back'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/align-back-seeded
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-back-seeded'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/align-left-right
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-left-right'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/align-left-right-seeded
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-left-right-seeded'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/align-center
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-center'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/align-center-seeded
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-center-seeded'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/distribute
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['distribute'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/distribute-seeded
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['distribute-seeded'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/align-z
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-z'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/align-z-seeded
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-z-seeded'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/extruder-clip
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['extruder-clip'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/extruder-clip-seeded
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['extruder-clip-seeded'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/align-cross-plate
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-cross-plate'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/align-cross-plate-seeded
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-cross-plate-seeded'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/align-centerz-distributez
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-centerz-distributez'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/align-centerz-distributez-seeded
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-centerz-distributez-seeded'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/align-to-plate
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-to-plate'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/align-to-plate-seeded
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['align-to-plate-seeded'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/printable-auto-drop
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['printable-auto-drop'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/printable-auto-drop-seeded
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['printable-auto-drop-seeded'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/clone-selection
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['clone-selection'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/clone-selection-seeded
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['clone-selection-seeded'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/brim-ears
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['brim-ears'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/export-stl
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['export-stl'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/export-stl-seeded
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['export-stl-seeded'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/export-3mf
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['export-3mf'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/export-3mf-seeded
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['export-3mf-seeded'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/gcode-thumbnails
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['gcode-thumbnails'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/config-rules
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['config-rules'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/measure-probe
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['measure-probe'] }}
-          fail-on-cache-miss: true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/imports/toolpaths-obj
-          key: ${{ fromJSON(needs.plan.outputs.variant_keys)['toolpaths-obj'] }}
-          fail-on-cache-miss: true
+          path: ${{ runner.temp }}/imports
       - name: Import custom oracles, substitute nixpkgs deps, and stage OCI rootfs
         run: |
           set -euo pipefail
           # 1. Realise upstream cache.nixos.org runtime deps first so nix-store --import validates references.
           sort -u "$RUNNER_TEMP"/imports/*/upstream-paths.txt | xargs -r nix-store --realise >/dev/null
           # 2. Import the custom oracle derivations and their custom dependencies.
-          for v in merged-oracle seed-replay plate-custom-gcodes preheat-move-durations segment-colors preset-select three-mf-import triangle-paint cut-groove split split-seeded center center-seeded drop drop-seeded center-multi center-multi-seeded align-front align-front-seeded align-back align-back-seeded align-left-right align-left-right-seeded align-center align-center-seeded distribute distribute-seeded align-z align-z-seeded extruder-clip extruder-clip-seeded align-cross-plate align-cross-plate-seeded align-centerz-distributez align-centerz-distributez-seeded align-to-plate align-to-plate-seeded printable-auto-drop printable-auto-drop-seeded clone-selection clone-selection-seeded brim-ears gcode-thumbnails config-rules measure-probe toolpaths-obj export-stl export-stl-seeded export-3mf export-3mf-seeded; do
-            zstd -d -c "$RUNNER_TEMP/imports/$v/custom.nar.zst" | nix-store --import >/dev/null
+          for export in "$RUNNER_TEMP"/imports/*/custom.nar.zst; do
+            zstd -d -c "$export" | nix-store --import >/dev/null
           done
           export ORACLE_SUBSTITUTE_ONLY=1
           gdb_path="$(bash scripts/ci/build-oracle.sh gdb | tail -1)"
@@ -472,11 +176,8 @@ jobs:
               "patchelf": patchelf,
               "glibcLocales": locales,
           }
-          for name in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-                       "segment-colors", "preset-select", "three-mf-import", "triangle-paint", "cut-groove",
-                       "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi",
-                       "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "align-to-plate", "align-to-plate-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded", "brim-ears", "gcode-thumbnails", "config-rules", "measure-probe", "toolpaths-obj", "export-stl", "export-stl-seeded", "export-3mf", "export-3mf-seeded"):
-              variants[name] = (Path(imports) / name / "store-path.txt").read_text().strip()
+          for path in sorted(Path(imports).glob("*/store-path.txt")):
+              variants[path.parent.name] = path.read_text().strip()
           print(json.dumps({"variants": variants, "official_libs": libs}, indent=2))
           PYEOF
 
