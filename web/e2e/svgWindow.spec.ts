@@ -293,12 +293,12 @@ test("svg mirror, operation and closing after a pending edit", async ({ page }) 
     .toBe(-before[0]);
   await dialog.getByRole("button", { name: "Mirror horizontally", exact: true }).click();
   await expect
-    .poll(async () => (await uiProbe(page)).objects[0].volumes.find(({ id }) => id === volume.id)?.matrix[4])
-    .toBe(-before[4]);
+    .poll(async () => (await uiProbe(page)).objects[0].volumes.find(({ id }) => id === volume.id)?.matrix[5])
+    .toBe(-before[5]);
   await page.keyboard.press("Control+z");
   await expect
-    .poll(async () => (await uiProbe(page)).objects[0].volumes.find(({ id }) => id === volume.id)?.matrix[4])
-    .toBe(before[4]);
+    .poll(async () => (await uiProbe(page)).objects[0].volumes.find(({ id }) => id === volume.id)?.matrix[5])
+    .toBe(before[5]);
   await page.keyboard.press("Control+y");
 
   await dialog.getByRole("radio", { name: "Join", exact: true }).check();
