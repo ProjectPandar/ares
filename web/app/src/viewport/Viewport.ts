@@ -141,12 +141,7 @@ export class Viewport {
     this.#controls.addEventListener("change", () => this.#placeGizmo());
     this.#controls.addEventListener("start", () => this.onOrbit?.());
     this.#camera.position.set(0, -500, 500);
-    const hemisphere = new THREE.HemisphereLight(0xffffff, 0x404048, 1.6);
-    const key = new THREE.DirectionalLight(0xffffff, 1.6);
-    key.position.set(-0.6, -1, 1.4);
-    const fill = new THREE.DirectionalLight(0xffffff, 0.5);
-    fill.position.set(1, 0.8, 0.6);
-    this.#scene.add(hemisphere, key, fill, this.#models, this.#bed, this.#wireframe);
+    this.#scene.add(this.#models, this.#bed, this.#wireframe);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());

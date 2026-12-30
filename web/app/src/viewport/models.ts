@@ -3,20 +3,17 @@ import * as THREE from "three";
 import type { FilamentSelection } from "../state/filamentAssignment";
 import type { InstanceRef } from "./instanceDrag";
 import type { PaintedVolumes } from "./paintedVolumes";
+import { gouraudMaterial, hexToRgba, parseHex, renderColor, type Rgba } from "./gouraud";
 
-// GLVolume::render colours for non-part volumes (3DScene.cpp).
-const VOLUME_STYLE: Record<Exclude<VolumeType, "ModelPart">, [number, number]> = {
-  NegativeVolume: [0x606060, 0.45],
-  ParameterModifier: [0xffff00, 0.25],
-  SupportEnforcer: [0x4d80ff, 0.45],
-  SupportBlocker: [0xff4d4d, 0.45],
+// GLVolume::MODEL_* colours and alphas for non-part volumes (`3DScene.cpp:195-203`).
+const VOLUME_STYLE: Record<Exclude<VolumeType, "ModelPart">, Rgba> = {
+  NegativeVolume: [0.3, 0.3, 0.3, 0.4],
+  ParameterModifier: [1, 1, 0, 0.6],
+  SupportEnforcer: [0.3, 0.3, 1, 0.4],
+  SupportBlocker: [1, 0.3, 0.3, 0.4],
 };
 
-const SELECTED = new THREE.Color(0xffa040);
-
-/** A volume colour, blended towards the selection colour when its object is selected. */
-const shade = (color: number, selected: boolean) =>
-  selected ? new THREE.Color(color).lerp(SELECTED, 0.65) : new THREE.Color(color);
+const FALLBACK = "#29b2a3";
 
 /**
  * The instance materials, one per volume type and selection state, built on first use and kept for the
@@ -24,34 +21,26 @@ const shade = (color: number, selected: boolean) =>
  * (GLCanvas3D.cpp:9677-9679), which GLShadersManager::init compiles once (GLShadersManager.cpp:22).
  */
 export class ModelMaterials {
-  readonly #materials = new Map<string, THREE.MeshStandardMaterial>();
+  readonly #materials = new Map<string, THREE.ShaderMaterial>();
   #filaments: number[] = [];
 
   get(type: VolumeType, selected: boolean, slot: number) {
-    const color = this.#filaments[slot - 1] ?? this.#filaments[0] ?? 0x29b2a3;
-    const [tint, opacity] = type === "ModelPart" ? [color, 1] : VOLUME_STYLE[type];
+    const hex = this.#filaments[slot - 1] ?? this.#filaments[0] ?? parseHex(FALLBACK, FALLBACK);
+    const base = type === "ModelPart" ? hexToRgba(hex) : VOLUME_STYLE[type];
+    const color = renderColor(base, selected);
     const key = `${type}:${selected}:${type === "ModelPart" ? slot : 0}`;
     const kept = this.#materials.get(key);
     if (kept) {
-      kept.color.copy(shade(tint, selected));
+      kept.uniforms.uniformColor.value.set(...color);
       return kept;
     }
-    const material = new THREE.MeshStandardMaterial({
-      opacity,
-      transparent: opacity < 1,
-      depthWrite: opacity === 1,
-      flatShading: true,
-      roughness: 0.75,
-      metalness: 0.05,
-      side: THREE.DoubleSide,
-    });
-    material.color.copy(shade(tint, selected));
+    const material = gouraudMaterial(color, color[3] < 1);
     this.#materials.set(key, material);
     return material;
   }
 
   setFilaments(colours: readonly string[]) {
-    this.#filaments = colours.map((colour) => new THREE.Color(colour || "#29b2a3").getHex());
+    this.#filaments = colours.map((colour) => parseHex(colour, FALLBACK));
   }
 
   /** The display colour hex values in filament slot order. */
@@ -65,18 +54,20 @@ export function buildInstances(scene: Scene, materials: ModelMaterials): THREE.G
   const groups: THREE.Group[] = [];
   for (const [objectIndex, object] of scene.objects.entries()) {
     const geometries = object.volumes.map((volume, volumeIndex) => {
-      const geometry = new THREE.BufferGeometry();
+      const indexed = new THREE.BufferGeometry();
       const start = volume.vertexOffset * 3;
-      geometry.setAttribute(
+      indexed.setAttribute(
         "position",
         new THREE.BufferAttribute(scene.positions.subarray(start, start + volume.vertexCount * 3), 3),
       );
-      geometry.setIndex(
+      indexed.setIndex(
         new THREE.BufferAttribute(
           scene.indices.subarray(volume.indexOffset, volume.indexOffset + volume.indexCount),
           1,
         ),
       );
+      const geometry = indexed.toNonIndexed();
+      geometry.computeVertexNormals();
       return { volume, volumeIndex, geometry };
     });
     for (const [instanceIndex, instance] of object.instances.entries()) {
