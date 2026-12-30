@@ -1,4 +1,5 @@
-//! Grouping never reads static PrintConfig-only `has_filament_switcher`.
+//! A filament switcher lifts the AMS capacity limit of the grouping
+//! (`ToolOrdering.cpp:1632-1639` at v2.5.5, read from the full configuration).
 use std::fs;
 use std::process::Command;
 
@@ -75,7 +76,7 @@ fn run(runner: &OrcaRunner, root: &std::path::Path, name: &str, bin: &std::path:
 }
 
 #[test]
-fn h2c_match_grouping_ignores_filament_switcher_flag() {
+fn h2c_match_grouping_lifts_the_ams_limit_with_a_filament_switcher() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -84,7 +85,7 @@ fn h2c_match_grouping_ignores_filament_switcher_flag() {
         .tempdir_in(crate::artifacts::root_from_env().unwrap())
         .unwrap()
         .keep();
-    for flag in ["0", "1"] {
+    for (flag, map) in [("0", "1,2,2,2,1,1,2,1"), ("1", "1,1,2,1,1,1,1,1")] {
         run(&runner, &root, "native", runner.bin(), flag);
         run(
             &runner,
@@ -125,7 +126,7 @@ fn h2c_match_grouping_ignores_filament_switcher_flag() {
             "{flag} gcode {root:?}"
         );
         assert!(
-            String::from_utf8_lossy(&native_gcode).contains("; filament_map = 1,2,2,2,1,1,2,1\n"),
+            String::from_utf8_lossy(&native_gcode).contains(&format!("; filament_map = {map}\n")),
             "{flag} native map {root:?}"
         );
     }

@@ -13,12 +13,13 @@ pub(crate) fn process_nozzle_config_index(
 ) -> usize {
     let variant = variant_string(&settings.printer.gcode.extruder_type.0, nozzle);
     let region = &settings.process.region;
-    find_variant_index(
+    config_index(find_variant_index(
         &variant,
         i32::try_from(nozzle.physical).expect("validated physical extruder index") + 1,
         &region.print_extruder_variant.0,
         &region.print_extruder_id.0,
-    )
+        |value| value.0,
+    ))
 }
 
 /// `GCodeProcessor::get_machine_config_idx` (`GCodeProcessor.cpp:7765-7769`)
@@ -34,12 +35,13 @@ pub(crate) fn printer_machine_config_index(
     }
     let variant = variant_string(extruders, nozzle);
     let printer = &settings.printer.gcode;
-    find_variant_index(
+    config_index(find_variant_index(
         &variant,
         i32::try_from(nozzle.physical).expect("validated physical extruder index") + 1,
         &printer.printer_extruder_variant.0,
         &printer.printer_extruder_id.0,
-    )
+        |value| value.0,
+    ))
 }
 
 fn variant_string(extruders: &[ExtruderType], nozzle: ProcessNozzle) -> String {
@@ -100,34 +102,52 @@ pub(crate) fn filament_config_index_in(
         normalized.as_slice()
     };
     let variant = variant_string(extruders, nozzle);
-    find_variant_index(
+    config_index(find_variant_index(
         &variant,
         i32::try_from(filament).expect("validated filament index") + 1,
         variants,
         ids,
-    )
+        |value| value.0,
+    ))
 }
 
-fn find_variant_index(
+fn config_index(index: i32) -> usize {
+    usize::try_from(index.max(0)).expect("nonnegative variant index")
+}
+
+/// `PrintConfig.cpp:812-830` `find_variant_index`; callers applying
+/// `get_config_index_base` clamp a negative result with `config_index`.
+pub(crate) fn find_variant_index<T: Copy>(
     variant: &str,
-    id: i32,
-    variants: &[String],
-    ids: &[crate::OrcaInt],
-) -> usize {
-    let same_id = |index: usize| {
-        id < 0 || ids.is_empty() || ids.get(index).is_some_and(|value| value.0 == id)
+    variant_id_1based: i32,
+    variant_list: &[String],
+    variant_ids_1based: &[T],
+    id_of: impl Fn(T) -> i32,
+) -> i32 {
+    let count = if variant_list.is_empty() {
+        variant_ids_1based.len()
+    } else {
+        variant_list.len()
     };
-    variants
-        .iter()
-        .enumerate()
-        .find_map(|(index, value)| (value == variant && same_id(index)).then_some(index))
-        .or_else(|| {
-            let count = if variants.is_empty() {
-                ids.len()
-            } else {
-                variants.len()
-            };
-            (0..count).find(|&index| same_id(index))
-        })
-        .unwrap_or(0)
+    if count == 0 {
+        return 0;
+    }
+    let same_id = |index: usize| {
+        variant_id_1based < 0
+            || variant_ids_1based.is_empty()
+            || variant_ids_1based
+                .get(index)
+                .is_some_and(|value| id_of(*value) == variant_id_1based)
+    };
+    for (index, value) in variant_list.iter().enumerate() {
+        if value == variant && same_id(index) {
+            return i32::try_from(index).expect("variant index fits in i32");
+        }
+    }
+    for index in 0..count {
+        if same_id(index) {
+            return i32::try_from(index).expect("variant index fits in i32");
+        }
+    }
+    -1
 }

@@ -7,19 +7,20 @@ import {
   viewTypes,
 } from "./wasm/ares_wasm.js";
 import type { WorkerRequest } from "./protocol.js";
-import type {
-  ActualSpeedProfile,
-  CenterOfMass,
-  ColorRange,
-  GCodeCheckResult,
-  MovesSlider,
-  MovesView,
-  PathConflict,
-  SliceResult,
-  SlicingWarning,
-  Toolpaths,
-  ViewColors,
-  ViewRange,
+import {
+  type ActualSpeedProfile,
+  type CenterOfMass,
+  type ColorRange,
+  emptyGCodeCheckResult,
+  type GCodeCheckResult,
+  type MovesSlider,
+  type MovesView,
+  type PathConflict,
+  type SliceResult,
+  type SlicingWarning,
+  type Toolpaths,
+  type ViewColors,
+  type ViewRange,
 } from "./toolpaths.js";
 import { colorsProbe, packTextures, prepareViewerTextures, rawSegmentArraysRequested } from "./toolpathTextures.js";
 import { readColors, readEnabled, readRanges, readVertexArrays } from "./workerTransfer.js";
@@ -87,14 +88,7 @@ export function activatePlateViewer(sessionId: number, plate: number): boolean {
 
 /** A plain STL slice records no moves, so it has neither preview data nor a printable-area check. */
 export function stlResult(gcode: Uint8Array<ArrayBuffer>): [SliceResult, Transferable[]] {
-  const gcodeCheckResult: GCodeCheckResult = {
-    errorCode: 0,
-    printAreaErrorInfos: {},
-    printHeightErrorInfos: {},
-    toolpathOutside: false,
-    toolHeightOutside: false,
-    filamentPrintableConflict: [],
-  };
+  const gcodeCheckResult = emptyGCodeCheckResult();
   return [{ gcode, toolpaths: null, gcodeCheckResult, primeTowerOutside: false, warnings: [] }, [gcode.buffer]];
 }
 

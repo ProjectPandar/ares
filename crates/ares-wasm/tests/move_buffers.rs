@@ -205,6 +205,7 @@ fn filament_legend_json_carries_core_legend_stats() {
         warnings: Vec::new(),
         validation_warnings: Vec::new(),
         gcode: Vec::new(),
+        prime_tower_outside: false,
         result,
         print_statistics: Default::default(),
         archive: None,

@@ -121,9 +121,9 @@ program, then by unit cases over every option kind.
 `tools/chain-probe/value-text.nix` builds `ARES_VALUE_TEXT_BIN` from the pinned
 `ConfigValueFormatter.cpp:73-319`, the `Field.cpp` number/thumbnail helpers and the
 `UnsavedChangesDialog.cpp:1879-1949` label span. With that variable set,
-`preset-value-text-oracle.test.mjs` compares every option of the three preset types with
-two values plus indexed, empty and nil cases, and `preset-label-oracle.test.mjs` compares
-H2D four-variant, two-nozzle-without-variants and X1C labels.
+`web/e2e/presetValueText.spec.ts` compares every option of the three preset types with
+two values plus indexed, empty and nil cases, and `orca_parity/preset_editor_probe/row_labels.rs`
+compares the row labels of H2D and X1 Carbon presets.
 
 ## Creating or opening a project: the second question
 

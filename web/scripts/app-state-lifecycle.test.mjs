@@ -153,7 +153,6 @@ describe("app state undo/redo, session import, catalog, and split lifecycle", ()
       presetSliceBlocker: () => undefined,
     }));
     mock.module("../app/src/state/processDraft.ts", () => ({
-      mayReplaceProcess: async () => true,
       setProcessOverride: () => undefined,
     }));
     mock.module("../app/src/state/engineRecovery.ts", () => ({ recoverSession: async () => undefined }));

@@ -22,7 +22,6 @@ export function TitleBar({
   projectInput,
   onShortcuts,
   onAbout,
-  onPreferences,
   onSignIn,
 }: {
   importInput: RefObject<HTMLInputElement | null>;
@@ -30,7 +29,6 @@ export function TitleBar({
   projectInput: RefObject<HTMLInputElement | null>;
   onShortcuts: () => void;
   onAbout: () => void;
-  onPreferences: () => void;
   onSignIn: () => void;
 }) {
   const { theme, file, projectName, projectDirty } = useApp();

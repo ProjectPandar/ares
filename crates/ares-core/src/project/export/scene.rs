@@ -47,6 +47,8 @@ pub(crate) struct ProjectExtras<'a> {
     pub(crate) pictures: Option<&'a PlatePictures>,
     /// Auxiliary archive files carried from the opened project.
     pub(crate) auxiliary: &'a [(String, Vec<u8>)],
+    /// `PresetBundle::get_current_project_embedded_presets`.
+    pub(crate) presets: &'a [crate::project::ProjectPreset],
 }
 
 /// Writes an unsliced project from the model and project options already in memory.
@@ -59,6 +61,7 @@ pub fn export_project_3mf(project: &Project) -> Result<Vec<u8>, SliceError> {
             mode: ProjectExportMode::Project,
             pictures: None,
             auxiliary: &[],
+            presets: &project.documents().project_presets,
         },
     )
 }
@@ -184,7 +187,7 @@ pub(crate) fn write(
             },
             None,
             None,
-            project.documents().project_presets.clone(),
+            extras.presets.to_vec(),
             scene.cut_information()?,
         ),
         (Some(&scene), false, !generic),

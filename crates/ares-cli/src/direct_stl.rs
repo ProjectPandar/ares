@@ -169,7 +169,6 @@ pub(super) async fn run(
                 return Ok(None);
             }
             gcode.flush(&mut args.diagnostics);
-            gcode.flush(&mut args.diagnostics);
             validation_warnings.flush(&mut args.diagnostics);
             let processed = processed.map_err(|error| {
                 plates::slice_failure(
@@ -305,7 +304,6 @@ pub(super) async fn run(
                 return Ok(None);
             }
             gcode.flush(&mut args.diagnostics);
-            gcode.flush(&mut args.diagnostics);
             validation_warnings.flush(&mut args.diagnostics);
             let processed = processed.map_err(|error| {
                 plates::slice_failure(
@@ -343,7 +341,6 @@ pub(super) async fn run(
                 limit,
                 &mut completed,
             );
-            gcode.flush(&mut args.diagnostics);
             gcode.flush(&mut args.diagnostics);
             validation_warnings.flush(&mut args.diagnostics);
             arranged?;
