@@ -16,12 +16,18 @@ impl PresetCatalog {
 
     pub fn add_import_json(&mut self, input: &[u8], filename: &str) -> Result<(), String> {
         let bundle = ares_core::parse_preset_bundle(input, filename).map_err(|e| e.to_string())?;
-        let serialized = serde_json::to_string(&bundle)
+        let value = serde_json::to_value(&bundle)
             .map_err(|error| format!("preset bundle result cannot serialize: {error}"))?;
+        let serialized = value.to_string();
         self.handle
             .add_import(input, filename)
             .map_err(|e| e.to_string())?;
         self.json.push_import(&serialized);
+        let mut changes = Vec::new();
+        profile_changes(&value, false, &mut changes)?;
+        self.handle
+            .refresh_loaded_bundle(self.json.as_str(), &changes)
+            .map_err(|e| e.to_string())?;
         Ok(())
     }
 
@@ -41,6 +47,11 @@ impl PresetCatalog {
             let name = profile["name"].as_str().unwrap_or("");
             self.json.replace_profile(kind, name, Some(&serialized));
         }
+        let mut changes = Vec::new();
+        profile_changes(&value, false, &mut changes)?;
+        self.handle
+            .refresh_loaded_bundle(self.json.as_str(), &changes)
+            .map_err(|e| e.to_string())?;
         Ok(())
     }
 
@@ -57,6 +68,9 @@ impl PresetCatalog {
             .map_err(|error| error.to_string())?;
         if deleted {
             self.json.replace_profile(kind, name, None);
+            self.handle
+                .refresh_loaded_bundle(self.json.as_str(), &[(kind_value, name.to_owned(), true)])
+                .map_err(|error| error.to_string())?;
         }
         Ok(deleted)
     }
@@ -112,4 +126,24 @@ impl PresetCatalog {
         serde_json::to_string(&self.handle.printer_preset_of_variant(variant, current))
             .unwrap_or_else(|_| "null".to_owned())
     }
+}
+
+fn profile_changes(
+    value: &serde_json::Value,
+    removed: bool,
+    changes: &mut Vec<(ares_core::ProfileKind, String, bool)>,
+) -> Result<(), String> {
+    for profile in value["profiles"].as_array().into_iter().flatten() {
+        let kind = match profile["type"].as_str() {
+            Some("process") => ares_core::ProfileKind::Process,
+            Some("filament") => ares_core::ProfileKind::Filament,
+            Some("machine") => ares_core::ProfileKind::Machine,
+            other => return Err(format!("invalid preset kind: {other:?}")),
+        };
+        let name = profile["name"]
+            .as_str()
+            .ok_or_else(|| "preset name is required".to_owned())?;
+        changes.push((kind, name.to_owned(), removed));
+    }
+    Ok(())
 }

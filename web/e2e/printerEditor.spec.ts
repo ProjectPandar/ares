@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
-import { openProject, project, saveProject, slicePlate } from "./mixedFilamentProject";
+import { project, saveProject, slicePlate } from "./mixedFilamentProject";
 
 test.use({ firstRunConfig: false });
 
@@ -17,11 +17,29 @@ const nozzleFilaments = (page: Page, nozzle: string) =>
     .getByRole("button")
     .evaluateAll((buttons) => buttons.map((button) => button.textContent!.trim()));
 
+const INSTALLED_PRINTERS = {
+  BBL: {
+    "Bambu Lab P1S": ["0.4"],
+    "Bambu Lab X1 Carbon": ["0.4"],
+    "Bambu Lab H2C": ["0.4"],
+    "Bambu Lab H2D": ["0.4"],
+  },
+  Custom: { "Generic Klipper Printer": ["0.2", "0.4", "0.6", "0.8"] },
+};
+
 async function developerConfig(page: Page) {
   await page.addInitScript((config) => localStorage.setItem("ares.config", JSON.stringify(config)), {
     ...FIRST_RUN_CONFIG,
+    installedPrinters: INSTALLED_PRINTERS,
     developerMode: true,
   });
+}
+
+async function openFixture(page: Page, path: string) {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(path);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
 }
 
 async function openPrinterSettings(page: Page) {
@@ -35,7 +53,10 @@ async function savePrinter(page: Page, name: string, detach = false) {
   const dialog = await openPrinterSettings(page);
   await dialog.getByRole("button", { name: "Save As", exact: true }).click();
   const save = page.getByRole("dialog", { name: "Save preset", exact: true });
-  await save.getByRole("textbox").fill(name);
+  const nameField = save.getByRole("textbox");
+  await expect.poll(() => nameField.inputValue()).not.toBe("");
+  await nameField.fill(name);
+  await expect(nameField).toHaveValue(name);
   if (detach) await save.getByRole("checkbox").check();
   await save.getByRole("button", { name: "OK", exact: true }).click();
   await expect(save).toHaveCount(0, { timeout: 60_000 });
@@ -54,14 +75,11 @@ async function deletePrinter(page: Page) {
   await expect(dialog).toHaveCount(0);
 }
 
-test("printer draft reaches G-code and different_settings; switching, Save As and Delete follow it", async ({
-  page,
-}) => {
-  test.setTimeout(900_000);
+test("printer draft reaches G-code and different_settings and clears on printer switch", async ({ page }) => {
   mkdirSync(artifacts, { recursive: true });
   await developerConfig(page);
   const input = project(`${artifacts}input.3mf`, () => {});
-  await openProject(page, input);
+  await openFixture(page, input);
 
   const printer = page.getByRole("button", { name: "Printer preset", exact: true });
   await printer.click();
@@ -91,6 +109,19 @@ test("printer draft reaches G-code and different_settings; switching, Save As an
   await expect(cleared.getByTestId("printer-edited")).toContainText("0 modified options");
   await expect(cleared.getByRole("textbox", { name: "printable_height", exact: true })).not.toHaveValue("200");
   await cleared.locator("header button.close").first().click();
+});
+
+test("printer Save As follows the base and detached roots; Delete selects the base or neighbours", async ({ page }) => {
+  mkdirSync(artifacts, { recursive: true });
+  await developerConfig(page);
+  await openFixture(
+    page,
+    project(`${artifacts}saves.3mf`, () => {}),
+  );
+  const printer = page.getByRole("button", { name: "Printer preset", exact: true });
+  await printer.click();
+  await page.getByRole("option", { name: "Bambu Lab P1S", exact: true }).click();
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
 
   await savePrinter(page, "Printer A");
   await expect(printer).toHaveAttribute("title", "Printer A", { timeout: 60_000 });
@@ -123,10 +154,9 @@ test("printer draft reaches G-code and different_settings; switching, Save As an
 test("H2C Save As keeps flow types, manual map, nozzle counts and selection; Delete returns to base", async ({
   page,
 }) => {
-  test.setTimeout(300_000);
   mkdirSync(artifacts, { recursive: true });
   await developerConfig(page);
-  await openProject(page, h2cFixture);
+  await openFixture(page, h2cFixture);
   const printer = page.getByRole("button", { name: "Printer preset", exact: true });
   await printer.click();
   await page.getByRole("option", { name: "Bambu Lab H2C", exact: true }).click();
@@ -142,6 +172,7 @@ test("H2C Save As keeps flow types, manual map, nozzle counts and selection; Del
   await countDialog.getByRole("combobox").first().selectOption("3");
   await countDialog.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(countDialog).toHaveCount(0);
+  await expect(card(page, "Right Nozzle").locator("legend")).toHaveText("Right Nozzle (3)");
   const rightLegend = (await card(page, "Right Nozzle").locator("legend").textContent())!;
   const rightFilaments = await nozzleFilaments(page, "Right Nozzle");
   const leftFilaments = await nozzleFilaments(page, "Left Nozzle");
@@ -177,10 +208,9 @@ test("H2C Save As keeps flow types, manual map, nozzle counts and selection; Del
 });
 
 test("process Save As and Delete select the base process again", async ({ page }) => {
-  test.setTimeout(300_000);
   mkdirSync(artifacts, { recursive: true });
   await developerConfig(page);
-  await openProject(
+  await openFixture(
     page,
     project(`${artifacts}process.3mf`, () => {}),
   );
@@ -192,7 +222,10 @@ test("process Save As and Delete select the base process again", async ({ page }
   await expect(process).toHaveAttribute("title", "0.20mm Standard @BBL X1C", { timeout: 60_000 });
   await page.getByTestId("process-settings").getByRole("button", { name: "Save As", exact: true }).click();
   const save = page.getByRole("dialog", { name: "Save preset", exact: true });
-  await save.getByRole("textbox").fill("Custom Process");
+  const nameField = save.getByRole("textbox");
+  await expect.poll(() => nameField.inputValue()).not.toBe("");
+  await nameField.fill("Custom Process");
+  await expect(nameField).toHaveValue("Custom Process");
   await save.getByRole("button", { name: "OK", exact: true }).click();
   await expect(save).toHaveCount(0, { timeout: 60_000 });
   await expect(process).toHaveAttribute("title", "Custom Process", { timeout: 60_000 });
@@ -237,10 +270,9 @@ const filamentPreset = (name: string, compatible: string[], inherits: string) =>
 });
 
 test("deleting a root user printer asks with attached presets and deletes only those made for it", async ({ page }) => {
-  test.setTimeout(300_000);
   mkdirSync(artifacts, { recursive: true });
   await developerConfig(page);
-  await openProject(
+  await openFixture(
     page,
     project(`${artifacts}attached.3mf`, () => {}),
   );
@@ -304,10 +336,9 @@ test("deleting a root user printer asks with attached presets and deletes only t
 });
 
 test("deleting a copy of a system printer asks plainly and keeps its attached process", async ({ page }) => {
-  test.setTimeout(300_000);
   mkdirSync(artifacts, { recursive: true });
   await developerConfig(page);
-  await openProject(
+  await openFixture(
     page,
     project(`${artifacts}copy.3mf`, () => {}),
   );
@@ -342,10 +373,9 @@ test("deleting a copy of a system printer asks plainly and keeps its attached pr
 });
 
 test("deleting a printer from which another inherits shows an error and deletes nothing", async ({ page }) => {
-  test.setTimeout(300_000);
   mkdirSync(artifacts, { recursive: true });
   await developerConfig(page);
-  await openProject(
+  await openFixture(
     page,
     project(`${artifacts}inherits.3mf`, () => {}),
   );

@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 fn profile(kind: &str, name: &str, extra: Value) -> Value {
     let mut value = json!({
         "type": kind, "name": name, "version": "2.5.5.0", "from": "User",
-        "inherits": "", "compatible_printers": []
+        "inherits": ""
     });
     for (key, field) in extra.as_object().unwrap() {
         value[key] = field.clone();
@@ -42,7 +42,13 @@ fn catalog() -> String {
             "process",
             "Project Shop",
             json!({"from": "project", "compatible_printers": ["Shop Printer"]})
-        )
+        ),
+        profile(
+            "process",
+            "Tree Root",
+            json!({"compatible_printers": ["Shop Printer"]})
+        ),
+        profile("process", "Tree Child", json!({"inherits": "Tree Root"}))
     ]);
     let filaments = json!([profile(
         "filament",
@@ -70,13 +76,18 @@ fn entry(kind: ProfileKind, name: &str) -> UserPresetForPrinter {
 fn user_presets_follow_compatible_list_chain_and_user_scope() {
     let handle = PresetCatalogHandle::from_json(&catalog()).unwrap();
     let shop = handle.user_presets_for_printer("Shop Printer").unwrap();
-    assert_eq!(
-        shop,
-        vec![
-            entry(ProfileKind::Process, "Only Shop"),
-            entry(ProfileKind::Filament, "Shop Filament"),
-        ]
-    );
+    assert_eq!(shop.len(), 4);
+    assert!(shop.contains(&entry(ProfileKind::Process, "Only Shop")));
+    assert!(shop.contains(&entry(ProfileKind::Filament, "Shop Filament")));
+    let child = shop
+        .iter()
+        .position(|preset| preset.name == "Tree Child")
+        .unwrap();
+    let parent = shop
+        .iter()
+        .position(|preset| preset.name == "Tree Root")
+        .unwrap();
+    assert!(child < parent, "{shop:?}");
     let other = handle.user_presets_for_printer("Other Printer").unwrap();
     assert_eq!(other, vec![entry(ProfileKind::Process, "Chain Child")]);
 }

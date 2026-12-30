@@ -364,7 +364,7 @@ export function SettingsDialog({
                       }
                       const { name: nameToDelete, attached } = deletePrompt;
                       confirmDelete.current?.close();
-                      void deletePrinterPreset(nameToDelete, attached);
+                      void deletePrinterPreset(nameToDelete, attached ?? []);
                     }}
                   >
                     Delete
@@ -386,7 +386,7 @@ export function SettingsDialog({
                     onClick={() => {
                       const { kind, name: nameToDelete, attached } = deletePrompt;
                       confirmDelete.current?.close();
-                      if (kind === "machine") void deletePrinterPreset(nameToDelete, attached);
+                      if (kind === "machine") void deletePrinterPreset(nameToDelete, attached ?? []);
                       else void deleteFilamentPreset(nameToDelete);
                     }}
                   >

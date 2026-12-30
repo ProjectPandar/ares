@@ -3,7 +3,7 @@
 //! any parent another (not deleted) preset still inherits from.
 
 use super::{Catalog, PresetCatalogHandle, ProfileKind, document_text};
-use crate::{SliceError, project::raw_settings::RawConfigValue};
+use crate::SliceError;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UserPresetForPrinter {
@@ -46,6 +46,14 @@ fn kept_positions(
             kept.push(position);
         }
     }
+    kept.sort_by_key(|&position| {
+        std::cmp::Reverse(
+            catalog
+                .chain_positions(position)
+                .map(|chain| chain.len())
+                .unwrap_or(0),
+        )
+    });
     while let Some(removed) = kept
         .iter()
         .copied()
@@ -84,24 +92,7 @@ fn compatible_only_with(
     position: usize,
     printer: &str,
 ) -> Result<bool, SliceError> {
-    let values = catalog.resolved_values(position, &["compatible_printers"])?;
-    let names = match values.get("compatible_printers") {
-        Some(RawConfigValue::List(items)) => items
-            .iter()
-            .filter_map(RawConfigValue::token)
-            .collect::<Vec<_>>(),
-        Some(value) => value
-            .token()
-            .map(|text| {
-                crate::options::unescape_strings_cstyle(&text).unwrap_or_else(|_| {
-                    text.split([';', ','])
-                        .map(|entry| entry.trim().to_owned())
-                        .filter(|entry| !entry.is_empty())
-                        .collect()
-                })
-            })
-            .unwrap_or_default(),
-        None => Vec::new(),
-    };
+    let names = crate::profiles::compatible::compatible_printers_for(catalog, position)?
+        .unwrap_or_default();
     Ok(!names.is_empty() && names.iter().all(|name| name == printer))
 }
