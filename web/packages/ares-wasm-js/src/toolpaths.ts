@@ -368,3 +368,9 @@ export interface SliceResult {
   /** Core slicing and validation warnings for this plate, in report order. */
   warnings: SlicingWarning[];
 }
+
+/** `AresSlicer.exportToolpathsObj` result: one stored ZIP of the OBJ and MTL and their file names. */
+export interface ToolpathsObjFile {
+  bytes: Uint8Array<ArrayBuffer>;
+  names: [string, string];
+}

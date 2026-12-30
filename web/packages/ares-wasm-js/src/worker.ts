@@ -360,6 +360,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "prepareViewerTextures":
     case "movesSlider":
     case "movesHigher":
+    case "exportToolpathsObj":
       return handleViewer(request);
   }
 }

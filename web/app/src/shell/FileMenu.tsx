@@ -1,8 +1,9 @@
-import { useRouter } from "@tanstack/react-router";
+import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type KeyboardEvent, type MouseEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { exportGcode, newProject } from "../state/actions";
 import { saveProject, saveProjectBlocker } from "../state/saveProject";
+import { exportToolpathsObj } from "../state/toolpathExport";
 import { useApp } from "../state/store";
 import { DialogHeader } from "./DialogHeader";
 import { OrcaIcon } from "./icons";
@@ -49,6 +50,9 @@ export function FileMenu({
   const state = useApp();
   const { engine, file, loadingFile, slice } = state;
   const router = useRouter();
+  const previewShown = useRouterState({ select: (route) => route.location.pathname === "/preview" });
+  const canExportToolpaths =
+    previewShown && slice.status === "done" && slice.toolpaths !== null && slice.toolpaths.extrusionRoles.length > 0;
   const [open, setOpen] = useState(false);
   const [submenu, setSubmenu] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -104,7 +108,11 @@ export function FileMenu({
         { label: "Export all plate sliced file…", reason: WRITER },
         // Ctrl+G runs the G-code export until the sliced file export takes it (Shortcuts.cpp:70).
         { label: "Export G-code…", key: "G", run: slice.status === "done" ? exportGcode : undefined },
-        { label: "Export toolpaths as OBJ…", reason: "Toolpath OBJ export is not available yet." },
+        {
+          label: "Export toolpaths as OBJ…",
+          run: canExportToolpaths ? () => void exportToolpathsObj() : undefined,
+          reason: canExportToolpaths ? undefined : "No toolpaths in the preview.",
+        },
         { label: "Export Preset Bundle…", reason: "Preset bundle export is not available yet." },
       ],
     },

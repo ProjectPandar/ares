@@ -393,6 +393,7 @@ export type WorkerRequest =
       visibleRoles: number;
       visibleOptions: number;
       cachedColors?: boolean;
-    };
+    }
+  | { id: number; kind: "exportToolpathsObj"; filename: string };
 
 export type { RequestBody, WorkerResponse } from "./workerMessages.js";

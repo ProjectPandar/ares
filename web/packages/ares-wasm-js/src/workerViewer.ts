@@ -197,7 +197,7 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
 
 export type ViewerRequest = Extract<
   WorkerRequest,
-  { kind: "viewRange" | "viewColors" | "prepareViewerTextures" | "movesSlider" | "movesHigher" }
+  { kind: "viewRange" | "viewColors" | "prepareViewerTextures" | "movesSlider" | "movesHigher" | "exportToolpathsObj" }
 >;
 
 export interface WireMovesView extends Omit<MovesView, "colors"> {
@@ -240,6 +240,14 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
       const gcodeIds = readRanges(new Uint32Array(count), 1, (first, size) => viewer!.sliderGcodeIdsRange(first, size));
       const value: MovesSlider = { thumbs: [lower, high], gcodeIds };
       return [value, [value.gcodeIds.buffer]];
+    }
+    case "exportToolpathsObj": {
+      if (!viewer) throw new Error("No toolpaths: slice a project first");
+      const value = viewer.exportToolpathsObj(request.filename) as {
+        bytes: Uint8Array<ArrayBuffer>;
+        names: [string, string];
+      };
+      return [value, [value.bytes.buffer]];
     }
     case "movesHigher": {
       if (!viewer) throw new Error("No toolpaths: slice a project first");

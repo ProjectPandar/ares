@@ -1,4 +1,11 @@
-import type { MovesSlider, MovesView, ViewColors, ViewRange, ViewerTextureOptions } from "./toolpaths.js";
+import type {
+  MovesSlider,
+  MovesView,
+  ToolpathsObjFile,
+  ViewColors,
+  ViewRange,
+  ViewerTextureOptions,
+} from "./toolpaths.js";
 import type { RequestBody } from "./protocol.js";
 
 export interface ViewerChannel {
@@ -38,6 +45,15 @@ export class ViewerMethods {
    */
   viewColors(viewType: string, visibleRoles: number, visibleOptions: number): Promise<ViewColors> {
     return this.#client.call({ kind: "viewColors", viewType, visibleRoles, visibleOptions });
+  }
+
+  /**
+   * File > Export toolpaths as OBJ (`GCodeViewer::export_toolpaths_to_obj`):
+   * the current viewer paths, colors and visible range as a stored ZIP of
+   * `filename` and its `.mtl`.
+   */
+  exportToolpathsObj(filename: string): Promise<ToolpathsObjFile> {
+    return this.#client.call({ kind: "exportToolpathsObj", filename });
   }
 
   /** From now on the worker packs `Toolpaths.textures` of each slice result, in rows of up to `maxTextureSize` texels. */
