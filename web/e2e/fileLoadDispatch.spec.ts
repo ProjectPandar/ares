@@ -266,11 +266,12 @@ test("STEP files in a batch ask their own dialog, await it, and Cancel leaves on
     await expect(page.getByTestId("object-count")).toHaveText("3");
   };
   const stepDialog = page.getByRole("dialog", { name: "STEP file import parameters", exact: true });
-  const okStep = async () => {
+  const okStep = async (next?: string) => {
     await expect(stepDialog).toBeVisible();
     await expect(stepDialog.getByRole("button", { name: "OK", exact: true })).toBeEnabled({ timeout: 30_000 });
     await stepDialog.getByRole("button", { name: "OK", exact: true }).click();
-    await expect(stepDialog).toHaveCount(0);
+    if (next) await expect(stepDialog).toHaveAttribute("data-step-file", next);
+    else await expect(stepDialog).toHaveCount(0);
   };
   const multiple = page.getByRole("dialog", { name: "An object with multiple parts was detected" });
 
@@ -305,7 +306,7 @@ test("STEP files in a batch ask their own dialog, await it, and Cancel leaves on
       fileOf(STEP_B, "cone.step"),
     ]);
   await dialog(page).getByRole("button", { name: "Cancel", exact: true }).click();
-  await okStep();
+  await okStep("cone.step");
   await okStep();
   await expect(multiple).toHaveCount(0);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
