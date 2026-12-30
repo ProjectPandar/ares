@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
-import { test } from "./failureDiagnostics";
+import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { shownTab } from "./shownTab";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -381,4 +381,28 @@ test("Import of a mixed batch names no project even when the project file is can
   const saveAs = page.getByRole("dialog", { name: "Save file as" });
   await expect(saveAs.getByRole("textbox", { name: "Project name" })).toHaveValue("Untitled");
   await saveAs.getByRole("button", { name: "Cancel", exact: true }).click();
+});
+
+test("a model picked while the stored presets are still being selected waits for them", async ({ page }) => {
+  const printer = "Bambu Lab H2C 0.4 nozzle";
+  // The stored filament is no longer among the profiles, so the start replaces it (PresetBundle.cpp:8650-8673).
+  await page.addInitScript((config) => localStorage.setItem("ares.config", JSON.stringify(config)), {
+    ...FIRST_RUN_CONFIG,
+    installedPrinters: { BBL: { "Bambu Lab H2C": ["0.4"] } },
+    installedFilaments: [],
+    printer,
+    printers: {
+      [printer]: { filaments: ["Bambu PLA Basic @BBL H2C 0.4 nozzle"], process: "0.20mm Standard @BBL H2C" },
+    },
+  });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toHaveAttribute("title", printer, {
+    timeout: 60_000,
+  });
+  await page.getByTestId("import-input").setInputFiles(STL);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.getByRole("button", { name: "Filament 1 preset", exact: true })).toHaveAttribute(
+    "title",
+    "Bambu PLA Basic @BBL H2C",
+  );
 });

@@ -5,9 +5,12 @@ import { fileURLToPath } from "node:url";
 const repositoryRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const outDir = fileURLToPath(new URL("../src/wasm/", import.meta.url));
 // Cloudflare Pages refuses files above 25 MiB; the wasm-release profile keeps the engine small.
+// The export of a sliced project needs more than the linker's 1 MiB of stack.
 const wasmEnv = {
   ...process.env,
-  RUSTFLAGS: [process.env.RUSTFLAGS, "-C target-feature=+simd128"].filter(Boolean).join(" "),
+  RUSTFLAGS: [process.env.RUSTFLAGS, "-C target-feature=+simd128 -C link-arg=-zstack-size=4194304"]
+    .filter(Boolean)
+    .join(" "),
 };
 const run = (command, args, env = process.env) =>
   execFileSync(command, args, { cwd: repositoryRoot, stdio: "inherit", env });
