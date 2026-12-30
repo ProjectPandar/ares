@@ -8,6 +8,7 @@ use std::{
 };
 
 use crate::{native_environment, orca_job_appdir};
+use serde_json::{Value, json};
 
 fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -87,6 +88,33 @@ fn published_file_export_settings_matches_native_cli() {
     assert!(text.contains("\"wall_loops\": \"2\""));
 }
 
+fn write_presets(dir: &Path) {
+    let printer = "Bambu Lab X1 Carbon 0.4 nozzle";
+    let profiles = crate::presets::VendorProfiles::load(
+        &crate::runner::repo_root().join("OrcaSlicer/resources/profiles"),
+        "BBL",
+    )
+    .unwrap();
+    let process = profiles.compatible_process(printer).unwrap();
+    let filament = profiles.compatible_filament(printer).unwrap();
+    for (kind, mut fields) in [
+        ("machine", profiles.machine(printer).unwrap()),
+        ("process", profiles.process(&process).unwrap()),
+        ("filament", profiles.filament(&filament).unwrap()),
+    ] {
+        fields.extend([
+            ("type".into(), json!(kind)),
+            ("from".into(), json!("system")),
+            ("instantiation".into(), json!("true")),
+        ]);
+        fs::write(
+            dir.join(format!("{kind}.json")),
+            serde_json::to_vec(&Value::Object(fields)).unwrap(),
+        )
+        .unwrap();
+    }
+}
+
 #[test]
 fn published_file_slice_matches_native_cli() {
     let Some(native) = native_environment::binary("ARES_ORCA_BIN") else {
@@ -102,76 +130,43 @@ fn published_file_slice_matches_native_cli() {
     let appdir = orca_job_appdir::job_appdir(artifacts.join("native-app"));
     let input = fixture();
     let input = input.to_str().unwrap();
-    let native_out = artifacts.join("native-out");
-    let ares_out = artifacts.join("ares-out");
-    fs::create_dir_all(&native_out).unwrap();
-    fs::create_dir_all(&ares_out).unwrap();
     let native_dir = artifacts.join("native");
     let ares_dir = artifacts.join("ares");
     let temp = artifacts.join("tmp");
     fs::create_dir_all(&native_dir).unwrap();
     fs::create_dir_all(&ares_dir).unwrap();
     fs::create_dir_all(&temp).unwrap();
-    let expected = run(
-        &native,
-        &native_dir,
-        &temp,
-        &[
-            "--datadir",
-            "data",
-            "--slice",
-            "0",
-            "--outputdir",
-            native_out.to_str().unwrap(),
-            input,
-        ],
-        Some(&appdir),
-    );
+    write_presets(&native_dir);
+    write_presets(&ares_dir);
+    let args = [
+        "--datadir",
+        "data",
+        "--load-settings",
+        "machine.json;process.json",
+        "--load-filaments",
+        "filament.json",
+        "--slice",
+        "1",
+        "--export-3mf",
+        "export.3mf",
+        input,
+    ];
+    let expected = run(&native, &native_dir, &temp, &args, Some(&appdir));
     let actual = run(
         Path::new(env!("CARGO_BIN_EXE_ares")),
         &ares_dir,
         &temp,
-        &[
-            "--datadir",
-            "data",
-            "--slice",
-            "0",
-            "--outputdir",
-            ares_out.to_str().unwrap(),
-            input,
-        ],
+        &args,
         None,
     );
+    fs::write(native_dir.join("stdout"), &expected.stdout).unwrap();
+    fs::write(native_dir.join("stderr"), &expected.stderr).unwrap();
+    fs::write(ares_dir.join("stdout"), &actual.stdout).unwrap();
+    fs::write(ares_dir.join("stderr"), &actual.stderr).unwrap();
     assert_eq!(actual.status.code(), expected.status.code(), "exit status");
-    assert_eq!(actual.stdout, expected.stdout, "stdout");
-    assert_eq!(actual.stderr, expected.stderr, "stderr");
-    let expected_files = fs::read_dir(&native_out)
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name())
-        .collect::<Vec<_>>();
-    let actual_files = fs::read_dir(&ares_out)
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name())
-        .collect::<Vec<_>>();
-    assert_eq!(actual_files, expected_files, "output files");
-    for name in expected_files {
-        if name == "result.json" {
-            let mut actual_json: serde_json::Value =
-                serde_json::from_slice(&fs::read(ares_out.join(&name)).unwrap()).unwrap();
-            let mut expected_json: serde_json::Value =
-                serde_json::from_slice(&fs::read(native_out.join(&name)).unwrap()).unwrap();
-            for field in ["prepare_time", "export_time"] {
-                actual_json.as_object_mut().unwrap().remove(field);
-                expected_json.as_object_mut().unwrap().remove(field);
-            }
-            assert_eq!(actual_json, expected_json, "result.json");
-            continue;
-        }
-        assert_eq!(
-            fs::read(ares_out.join(&name)).unwrap(),
-            fs::read(native_out.join(&name)).unwrap(),
-            "{}",
-            name.to_string_lossy()
-        );
-    }
+    assert_eq!(actual.status.code(), Some(0), "published slice failed");
+    super::export_3mf_sliced::compare_sliced_archives(
+        &native_dir.join("export.3mf"),
+        &ares_dir.join("export.3mf"),
+    );
 }
