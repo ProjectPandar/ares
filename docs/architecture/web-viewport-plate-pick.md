@@ -10,6 +10,12 @@ Every `file:line` is at OrcaSlicer v2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8
   (`GUI/GLCanvas3D.cpp:5532-5539`), so the Preview canvas never changes the current plate through
   this path. `Plater::select_plate_by_hover_id` (`GUI/Plater.cpp:23411-23428`) dispatches action 0 to
   `PartPlateList::select_plate` (`GUI/PartPlate.cpp:6997-7046`).
+- **The Preview canvas has no picking at all.** `m_picking_enabled` starts as `false`
+  (`GUI/GLCanvas3D.cpp:1664`) and only the View3D (`GUI_Preview.cpp:94`) and assemble view
+  (`:795`) canvases switch it on; `_picking_pass` returns at once while it is false
+  (`GLCanvas3D.cpp:8109`) and the empty-space deselect branch also requires it (`:5526`). A click in
+  Preview therefore neither selects nor deselects an object and does not pick a plate; the web
+  Preview canvas leaves both `onPick` and `onPickPlate` unset.
 - **What an empty-plate click does.** `PartPlateList::select_plate` always makes the clicked plate
   current, even when it is already current; it takes a snapshot only when the index changes
   (`PartPlate.cpp:7006-7009`), sets `m_current_plate` and the selected state (`:7011-7017`), updates
