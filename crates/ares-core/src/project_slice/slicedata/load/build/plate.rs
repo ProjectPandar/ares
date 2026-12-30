@@ -109,7 +109,7 @@ pub(in crate::project_slice) fn build(
     );
     let compensated = PreparedPostCompensation {
         project,
-        resolved,
+        resolved: Box::new(resolved),
         config_block,
         scale,
         objects: vec![compensated],

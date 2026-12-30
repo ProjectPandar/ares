@@ -167,6 +167,7 @@ pub(super) fn finish_post_perimeter_inputs(
         reuse_shared,
         loaded,
     } = prepared;
+    let resolved = *resolved;
     if loaded.is_some() {
         return Ok(PreparedPostPerimeterInputs {
             project,
