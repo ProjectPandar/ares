@@ -118,7 +118,9 @@ fn normalize(bytes: &[u8], cwd: &Path, base: &Path) -> String {
     let mut out = String::new();
     for line in text.split_inclusive('\n') {
         if let Some((prefix, rest)) = line.split_once("setting file: ")
-            && let Some((_, tail)) = rest.split_once("/resources/")
+            && let Some((_, tail)) = rest
+                .split_once("/resources/")
+                .or_else(|| rest.split_once("/share/OrcaSlicer/"))
         {
             out.push_str(prefix);
             out.push_str("setting file: <install>/resources/");
