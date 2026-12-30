@@ -45,6 +45,7 @@ use crate::{
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 pub use collection::{PresetCollectionState, PresetOutcome, PresetRecord};
+pub(in crate::profiles) use collection::{filament_id as published_filament_id, load_config};
 pub use config::PresetConfig;
 pub(in crate::profiles) use explicit::compose as explicit;
 pub(crate) use groups::FullFffGroups;
@@ -54,9 +55,9 @@ pub(in crate::profiles) use groups::{
 };
 pub use loaded::load_preset_bundle;
 pub(crate) use loaded::{LoadedCatalog, loaded_catalog};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct PresetSelection {
     pub process: PresetCollectionState,
     pub printer: PresetCollectionState,

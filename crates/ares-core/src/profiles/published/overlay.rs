@@ -2,51 +2,42 @@
 
 use std::collections::BTreeSet;
 
-use crate::{ConfigOverrides, PresetCatalogHandle, PresetSelection, SliceError, option_definition};
+use crate::project::raw_settings::ProjectSettingsRaw;
+use crate::{PresetCatalogHandle, PresetSelection, SliceError, option_definition};
 
 use super::keys::{
     is_structural_key, publish_base_key, publish_key_index, publishable_printer_keys,
 };
 use super::layout::resolve_slot_with_raw;
-use super::{ConfigMap, raw_map, raw_tokens, strings};
+use super::{ConfigMap, raw_tokens, strings};
 
 #[derive(Clone)]
-pub struct PublishedOverlayInput<'a> {
+pub(crate) struct PublishedOverlayInput<'a> {
     pub catalog: &'a PresetCatalogHandle,
+    pub installed_filaments: &'a [String],
     pub selection: &'a PresetSelection,
-    pub process: &'a ConfigOverrides,
-    pub printer: &'a ConfigOverrides,
-    pub filaments: &'a [ConfigOverrides],
-    pub project: &'a ConfigOverrides,
+    pub process: &'a ProjectSettingsRaw,
+    pub printer: &'a ProjectSettingsRaw,
+    pub filaments: &'a [ProjectSettingsRaw],
+    pub project: &'a ProjectSettingsRaw,
     pub published: &'a crate::PublishedConfig,
 }
 
 #[derive(Clone, Debug)]
-pub struct PublishedOverlayOutput {
-    pub process: ConfigOverrides,
-    pub printer: ConfigOverrides,
-    pub filaments: Vec<ConfigOverrides>,
+pub(crate) struct PublishedOverlayOutput {
+    pub process: ProjectSettingsRaw,
+    pub printer: ProjectSettingsRaw,
+    pub filaments: Vec<ProjectSettingsRaw>,
     pub slots: Vec<String>,
-    pub project: ConfigOverrides,
+    pub project: ProjectSettingsRaw,
     pub skipped_keys: Vec<String>,
     pub material_replacements: Vec<String>,
     pub mixed_slot_relocations: std::collections::BTreeMap<usize, usize>,
 }
 
 pub(super) fn is_vector_key(key: &str) -> bool {
-    option_definition(key).is_some_and(|definition| {
-        !matches!(
-            definition.kind,
-            crate::OptionValueKind::Float
-                | crate::OptionValueKind::FloatOrPercent
-                | crate::OptionValueKind::Percent
-                | crate::OptionValueKind::Int
-                | crate::OptionValueKind::Bool
-                | crate::OptionValueKind::Enum
-                | crate::OptionValueKind::String
-                | crate::OptionValueKind::Point
-        )
-    })
+    option_definition(key)
+        .is_some_and(|definition| crate::profiles::project_refresh::is_vector(definition.kind))
 }
 
 pub(super) fn copy_element(
@@ -244,7 +235,7 @@ pub(super) fn apply_process_printer(
     published: &crate::PublishedConfig,
     skipped: &mut Vec<String>,
 ) {
-    let payload = raw_map(&published.config);
+    let payload = published.config.as_map().clone();
     let mut applied = BTreeSet::new();
     let mut contract_excluded = BTreeSet::new();
     let printer_keys = publishable_printer_keys();
@@ -319,11 +310,11 @@ pub(super) fn apply_process_printer(
 pub fn apply_published_overlay(
     input: &PublishedOverlayInput,
 ) -> Result<PublishedOverlayOutput, SliceError> {
-    let mut process = raw_map(input.process);
-    let mut printer = raw_map(input.printer);
+    let mut process = input.process.as_map().clone();
+    let mut printer = input.printer.as_map().clone();
     let receiver_printer = printer.clone();
-    let mut project = raw_map(input.project);
-    let published_config = raw_map(&input.published.config);
+    let mut project = input.project.as_map().clone();
+    let published_config = input.published.config.as_map().clone();
     for key in ["wipe_tower_x", "wipe_tower_y", "wipe_tower_rotation_angle"] {
         if let Some(value) = published_config.get(key) {
             project.insert(key.to_owned(), value.clone());
@@ -345,13 +336,18 @@ pub fn apply_published_overlay(
         &mut process_skipped,
     );
     let mut slots = strings(&project, "filament_settings_id");
-    let mut filaments = input.filaments.iter().map(raw_map).collect::<Vec<_>>();
+    let mut filaments = input
+        .filaments
+        .iter()
+        .map(|filament| filament.as_map().clone())
+        .collect::<Vec<_>>();
     if filaments.len() < slots.len() {
         filaments.resize(slots.len(), ConfigMap::new());
     }
     filaments.truncate(slots.len());
     super::overlay_materials::apply_materials(super::overlay_materials::MaterialInput {
         catalog: input.catalog,
+        installed_filaments: input.installed_filaments,
         selection: input.selection,
         receiver_printer: &receiver_printer,
         published: input.published,
@@ -363,22 +359,20 @@ pub fn apply_published_overlay(
         relocations: &mut mixed_slot_relocations,
     })?;
     skipped.extend(process_skipped);
-    let output_filaments = filaments
-        .into_iter()
-        .map(overrides_from_raw)
-        .collect::<Result<Vec<_>, _>>()?;
+    let wrap = |map: ConfigMap| {
+        let mut raw = ProjectSettingsRaw::default();
+        raw.extend(map);
+        raw
+    };
+    let output_filaments = filaments.into_iter().map(&wrap).collect::<Vec<_>>();
     Ok(PublishedOverlayOutput {
-        process: overrides_from_raw(process)?,
-        printer: overrides_from_raw(printer)?,
+        process: wrap(process),
+        printer: wrap(printer),
         filaments: output_filaments,
         slots,
-        project: overrides_from_raw(project)?,
+        project: wrap(project),
         skipped_keys: skipped,
         material_replacements,
         mixed_slot_relocations,
     })
-}
-
-fn overrides_from_raw(map: ConfigMap) -> Result<ConfigOverrides, SliceError> {
-    super::overrides_from_raw(map)
 }

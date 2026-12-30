@@ -1,12 +1,13 @@
 //! Catalog view used by the published material overlay.
 
 use crate::PublishedMaterialEntry;
+use crate::SliceError;
+use crate::profiles::catalog::generic_library_name;
 use crate::profiles::compatible::published_filament_candidates;
 use crate::profiles::project_selection::PresetRecord;
 use crate::profiles::{PresetCatalogHandle, PresetSelection};
 
 use super::keys::{normalize_filament_type, publish_base_key};
-use super::{ConfigMap, first_string};
 
 pub(super) fn uniquify(base: &str, exists: &impl Fn(&str) -> bool) -> String {
     if !exists(base) {
@@ -34,56 +35,35 @@ pub(super) struct Candidate {
     pub visible: bool,
     pub compatible: bool,
     pub filament_id: String,
-    pub config: ConfigMap,
+    pub filament_type: String,
+    pub filament_vendor: String,
+    pub position: Option<usize>,
 }
 
 pub(super) fn candidates(
     catalog: &PresetCatalogHandle,
     selection: &PresetSelection,
-) -> Vec<Candidate> {
+    installed: &[String],
+) -> Result<Vec<Candidate>, SliceError> {
     let printer = selection.printer.selected.name.as_str();
     let process = selection.process.selected.name.as_str();
-    let real = published_filament_candidates(catalog.catalog(), Some(printer), Some(process))
-        .unwrap_or_default();
-    if !real.is_empty() {
-        return real
-            .into_iter()
-            .map(|candidate| Candidate {
-                name: candidate.name,
-                alias: candidate.alias,
-                setting_id: candidate.setting_id,
-                renamed_from: candidate.renamed_from,
-                visible: candidate.visible,
-                compatible: candidate.compatible,
-                filament_id: candidate.filament_id,
-                config: candidate.config,
-            })
-            .collect();
-    }
-    selection
-        .filament
-        .records
-        .iter()
-        .filter(|record| !record.default)
-        .map(fallback_candidate)
-        .collect()
-}
-
-fn fallback_candidate(record: &PresetRecord) -> Candidate {
-    let config = record.config.0.as_map().clone();
-    Candidate {
-        name: record.name.clone(),
-        alias: record
-            .name
-            .split_once('@')
-            .map_or(record.name.clone(), |(bare, _)| bare.trim_end().to_owned()),
-        setting_id: String::new(),
-        renamed_from: Vec::new(),
-        visible: record.visible,
-        compatible: true,
-        filament_id: record.filament_id.clone(),
-        config,
-    }
+    let real =
+        published_filament_candidates(catalog.catalog(), Some(printer), Some(process), installed)?;
+    Ok(real
+        .into_iter()
+        .map(|candidate| Candidate {
+            name: candidate.name,
+            alias: candidate.alias,
+            setting_id: candidate.setting_id,
+            renamed_from: candidate.renamed_from,
+            visible: candidate.visible,
+            compatible: candidate.compatible,
+            filament_id: candidate.filament_id,
+            filament_type: candidate.filament_type,
+            filament_vendor: candidate.filament_vendor,
+            position: Some(candidate.position),
+        })
+        .collect())
 }
 
 pub(super) fn resolve_preset2(
@@ -91,37 +71,31 @@ pub(super) fn resolve_preset2(
     name: &str,
     auto_match: bool,
 ) -> Option<String> {
-    fn resolve(
-        candidates: &[Candidate],
-        name: &str,
-        auto_match: bool,
-        depth: usize,
-    ) -> Option<String> {
-        if depth > 8 {
-            return None;
-        }
-        if let Some(candidate) = candidates.iter().find(|candidate| candidate.name == name) {
-            return Some(candidate.name.clone());
-        }
+    let mut current = name.to_owned();
+    let mut seen = std::collections::BTreeSet::new();
+    while seen.insert(current.clone()) {
         if let Some(candidate) = candidates
             .iter()
-            .find(|candidate| candidate.renamed_from.iter().any(|old| old == name))
+            .find(|candidate| candidate.name == current)
         {
-            return resolve(candidates, &candidate.name, auto_match, depth + 1);
+            return Some(candidate.name.clone());
         }
-        if !auto_match || !name.contains("Generic") {
-            return None;
-        }
-        static GENERIC: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-            regex::Regex::new(
-                r"^(?:.*?(?-u:\b)(?:(?-u:\w)+_)?)(Generic)(?-u:\b)[\t-\r ]+([^@]+?)[\t-\r ]*(?:@.*)?$",
-            )
-            .unwrap()
-        });
-        let altered = GENERIC.replace(name, "Generic ${2} @System");
-        resolve(candidates, &altered, false, depth + 1)
+        let Some(candidate) = candidates
+            .iter()
+            .find(|candidate| candidate.renamed_from.iter().any(|old| old == &current))
+        else {
+            break;
+        };
+        current = candidate.name.clone();
     }
-    resolve(candidates, name, auto_match, 0)
+    if !auto_match {
+        return None;
+    }
+    let altered = generic_library_name(name)?;
+    candidates
+        .iter()
+        .find(|candidate| candidate.name == altered.as_ref())
+        .map(|candidate| candidate.name.clone())
 }
 
 pub(super) fn candidate_score(
@@ -152,8 +126,8 @@ pub(super) fn candidate_score(
     if !entry.setting_id.is_empty() && candidate.setting_id == entry.setting_id {
         return 3;
     }
-    let type_ = first_string(&candidate.config, "filament_type");
-    let vendor = first_string(&candidate.config, "filament_vendor");
+    let type_ = candidate.filament_type.as_str();
+    let vendor = candidate.filament_vendor.as_str();
     if !entry.filament_id.is_empty() && candidate.filament_id == entry.filament_id {
         return 2;
     }
@@ -162,7 +136,7 @@ pub(super) fn candidate_score(
     } else {
         normalize_filament_type(&entry.filament_type)
     };
-    if !required.is_empty() && normalize_filament_type(&type_) == required {
+    if !required.is_empty() && normalize_filament_type(type_) == required {
         if !entry.filament_vendor.is_empty() && vendor == entry.filament_vendor {
             return 1;
         }

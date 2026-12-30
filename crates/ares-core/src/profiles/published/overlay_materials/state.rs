@@ -2,14 +2,17 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::PublishedConfig;
 use crate::PublishedMaterialEntry;
+use crate::SliceError;
+use crate::profiles::PresetCatalogHandle;
 use crate::profiles::PresetSelection;
 use crate::profiles::project_selection::PresetRecord;
 
 use super::super::catalog::Candidate;
 use super::super::{ConfigMap, booleans, set_booleans, set_strings, strings};
 
-pub(crate) struct MaterialState {
+pub(crate) struct MaterialState<'a> {
     pub catalog: Vec<Candidate>,
+    pub catalog_source: &'a PresetCatalogHandle,
     pub payload: ConfigMap,
     pub entries: Vec<PublishedMaterialEntry>,
     pub slots: Vec<String>,
@@ -32,6 +35,7 @@ pub(crate) struct MaterialState {
 
 pub(crate) struct MaterialStateInit<'a> {
     pub selection: &'a PresetSelection,
+    pub catalog_source: &'a PresetCatalogHandle,
     pub receiver_printer: &'a ConfigMap,
     pub published: &'a PublishedConfig,
     pub slots: Vec<String>,
@@ -43,10 +47,11 @@ pub(crate) struct MaterialStateInit<'a> {
     pub relocations: BTreeMap<usize, usize>,
 }
 
-impl MaterialState {
-    pub(crate) fn new(input: MaterialStateInit<'_>) -> Self {
+impl<'a> MaterialState<'a> {
+    pub(crate) fn new(input: MaterialStateInit<'a>) -> Self {
         let MaterialStateInit {
             selection,
+            catalog_source,
             receiver_printer,
             published,
             slots,
@@ -59,9 +64,6 @@ impl MaterialState {
         } = input;
         let records = selection.filament.records.as_ref().clone();
         let mut configs = BTreeMap::new();
-        for candidate in &catalog {
-            configs.insert(candidate.name.clone(), candidate.config.clone());
-        }
         for record in &records {
             configs
                 .entry(record.name.clone())
@@ -74,7 +76,7 @@ impl MaterialState {
         }
         let edited_name = selection.filament.edited.name.clone();
         let edited_config = selection.filament.edited.config.0.as_map().clone();
-        let payload = super::super::raw_map(&published.config);
+        let payload = published.config.as_map().clone();
         let entries = published.material_keys.clone();
         let nozzles = super::super::raw_tokens(receiver_printer.get("nozzle_diameter"))
             .len()
@@ -89,6 +91,7 @@ impl MaterialState {
         };
         Self {
             catalog,
+            catalog_source,
             payload,
             entries,
             slots,
@@ -149,8 +152,26 @@ impl MaterialState {
         self.material_applied = true;
     }
 
-    pub(crate) fn ensure_config(&mut self, name: &str) {
-        self.configs.entry(name.to_owned()).or_default();
+    pub(crate) fn ensure_config(&mut self, name: &str) -> Result<(), SliceError> {
+        if self.configs.contains_key(name) {
+            return Ok(());
+        }
+        let Some(candidate) = self.catalog.iter().find(|candidate| candidate.name == name) else {
+            self.configs.entry(name.to_owned()).or_default();
+            return Ok(());
+        };
+        let Some(position) = candidate.position else {
+            self.configs.entry(name.to_owned()).or_default();
+            return Ok(());
+        };
+        let (config, _) = crate::profiles::project_selection::load_config(
+            self.catalog_source.catalog(),
+            crate::ProfileKind::Filament,
+            position,
+        )?;
+        self.configs
+            .insert(name.to_owned(), config.0.as_map().clone());
+        Ok(())
     }
 
     pub(crate) fn set_project_colour(&mut self, slot: usize, colour: &str) {
@@ -167,17 +188,26 @@ impl MaterialState {
     }
 
     pub(crate) fn add_detached(&mut self, name: String, config: ConfigMap, filament_id: String) {
-        self.configs.insert(name.clone(), config.clone());
-        self.catalog.push(Candidate {
-            name,
+        let filament_type = super::super::first_string(&config, "filament_type");
+        let filament_vendor = super::super::first_string(&config, "filament_vendor");
+        self.configs.insert(name.clone(), config);
+        let candidate = Candidate {
+            name: name.clone(),
             alias: String::new(),
             setting_id: String::new(),
             renamed_from: Vec::new(),
             visible: true,
             compatible: true,
             filament_id,
-            config,
-        });
+            filament_type,
+            filament_vendor,
+            position: None,
+        };
+        let key = crate::profiles::catalog::sort_key(&name);
+        let index = self
+            .catalog
+            .partition_point(|existing| crate::profiles::catalog::sort_key(&existing.name) <= key);
+        self.catalog.insert(index, candidate);
     }
 
     pub(crate) fn finish(&self) -> (Vec<String>, Vec<ConfigMap>) {

@@ -14,6 +14,7 @@ impl PlaterSession {
         mut imported: ThreeMfImport,
         filename: &str,
         catalog_json: &str,
+        installed_filaments: &[String],
     ) -> Result<Self, crate::SliceError> {
         if imported.info.effective_strategy != ThreeMfImportDecision::Project {
             return Self::from_import(imported);
@@ -35,7 +36,7 @@ impl PlaterSession {
         let mut report = None;
         if let Some(published) = published {
             let catalog = crate::PresetCatalogHandle::from_json(catalog_json)?;
-            let output = opened.apply_published(&catalog, &published)?;
+            let output = opened.apply_published(&catalog, &published, installed_filaments)?;
             imported
                 .model
                 .remap_published_filament_slots(&output.mixed_slot_relocations);

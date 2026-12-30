@@ -5,8 +5,8 @@
 use serde_json::json;
 
 use crate::{
-    ConfigOverrides, Project, PublishedMaterialEntry, SliceError,
-    profiles::published::{filter_published_config, publish_normalize_material_entries},
+    Project, PublishedMaterialEntry, SliceError,
+    profiles::published::{filter_published_config_raw, publish_normalize_material_entries_raw},
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
@@ -35,15 +35,15 @@ pub struct PublishedExport {
 pub(crate) fn export_published_3mf(
     request: PublishedExportRequest<'_>,
 ) -> Result<PublishedExport, SliceError> {
-    let full = ConfigOverrides::from_raw_map(request.raw.as_map().clone())?;
     let mut entries = request.material_entries.to_vec();
     let mut notices = Vec::new();
-    publish_normalize_material_entries(&mut entries, &full, &mut notices);
+    publish_normalize_material_entries_raw(&mut entries, request.raw.as_map(), &mut notices);
 
-    let filtered = filter_published_config(&full, request.published_keys, &entries)?;
+    let filtered =
+        filter_published_config_raw(request.raw.as_map(), request.published_keys, &entries)?;
     let mut payload = String::new();
     let mut warnings = Vec::new();
-    for (key, value) in filtered.raw_map() {
+    for (key, value) in filtered {
         let token = match value.option_token(&key).map_err(SliceError::InvalidInput)? {
             Some(token) => token,
             None if all_nil(&value) => "nil".to_owned(),

@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::super::config::PresetConfig;
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct PresetRecord {
     pub name: String,
     pub version: String,
@@ -23,14 +23,14 @@ pub enum LoadAndSelect {
     Never,
     OnlyIfModified,
 }
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PresetOutcome {
     ExistingClean,
     ExistingEdited,
     ProjectLocal,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct PresetCollectionState {
     pub outcome: PresetOutcome,
     pub selected: PresetRecord,
@@ -39,7 +39,6 @@ pub struct PresetCollectionState {
     pub modified: bool,
     pub dirty_options: Vec<String>,
     #[serde(serialize_with = "serialize_records")]
-    #[serde(deserialize_with = "super::selection::deserialize_arc_records")]
     pub records: Arc<Vec<PresetRecord>>,
 }
 fn serialize_records<S: serde::Serializer>(

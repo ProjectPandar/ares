@@ -18,6 +18,7 @@ use state::{MaterialState, MaterialStateInit};
 
 pub(super) struct MaterialInput<'a> {
     pub catalog: &'a PresetCatalogHandle,
+    pub installed_filaments: &'a [String],
     pub selection: &'a PresetSelection,
     pub receiver_printer: &'a ConfigMap,
     pub published: &'a PublishedConfig,
@@ -32,6 +33,7 @@ pub(super) struct MaterialInput<'a> {
 pub(super) fn apply_materials(input: MaterialInput<'_>) -> Result<(), SliceError> {
     let MaterialInput {
         catalog,
+        installed_filaments,
         selection,
         receiver_printer,
         published,
@@ -46,9 +48,10 @@ pub(super) fn apply_materials(input: MaterialInput<'_>) -> Result<(), SliceError
     let slot_names = strings(&project_map, "filament_settings_id");
     *slots = slot_names.clone();
     let input_filaments = filaments.clone();
-    let resolved_candidates = candidates(catalog, selection);
+    let resolved_candidates = candidates(catalog, selection, installed_filaments)?;
     let mut state = MaterialState::new(MaterialStateInit {
         selection,
+        catalog_source: catalog,
         receiver_printer,
         published,
         slots: slot_names,
@@ -60,7 +63,7 @@ pub(super) fn apply_materials(input: MaterialInput<'_>) -> Result<(), SliceError
         relocations: std::mem::take(relocations),
     });
     super::overlay_place::place_materials(&mut state, receiver_printer)?;
-    apply_entries(&mut state);
+    apply_entries(&mut state)?;
     let (out_slots, out_filaments) = state.finish();
     *slots = out_slots;
     *filaments = out_filaments;

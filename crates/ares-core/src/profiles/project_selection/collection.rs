@@ -6,7 +6,7 @@ mod selection;
 pub(super) use selection::SelectionArgs;
 use selection::{FinishArgs, apply_non_connection, inherited_name};
 use std::sync::Arc;
-mod load;
+pub(in crate::profiles) mod load;
 use super::{
     super::{catalog::Catalog, project_refresh::preset::connection},
     config::PresetConfig,
@@ -14,7 +14,8 @@ use super::{
 use crate::{ProfileKind, SliceError, project::raw_settings::ProjectSettingsRaw};
 pub(super) use helpers::version;
 use helpers::{affected_names, catalog_affected, copy_compatible, loaded_record};
-pub(in crate::profiles::project_selection) use load::{identity, load_config};
+pub(in crate::profiles::project_selection) use load::identity;
+pub(in crate::profiles) use load::{filament_id, load_config};
 pub(super) use record::LoadAndSelect;
 pub use record::{PresetCollectionState, PresetOutcome, PresetRecord};
 #[derive(Clone)]

@@ -1,5 +1,10 @@
+use std::collections::BTreeMap;
+
 use super::super::PresetSelection;
-use crate::{ConfigOverrides, Project, project::raw_settings::ProjectSettingsRaw};
+use crate::{
+    ConfigOverrides, Project,
+    project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
+};
 
 use super::{ProjectPresetPolicy, SliceError};
 
@@ -53,6 +58,7 @@ pub(crate) struct OpenedSelection {
     selection: PresetSelection,
     retained_thumbnails: bool,
     grown_columns: usize,
+    published_project: BTreeMap<String, RawConfigValue>,
 }
 
 /// PresetBundle::load_config_model (Plater.cpp:9622) selects presets at open.
@@ -75,6 +81,7 @@ pub(crate) fn select_imported_project_presets(
         selection,
         retained_thumbnails,
         grown_columns: 1,
+        published_project: BTreeMap::new(),
     };
     let original_names = crate::profiles::project_refresh::preset::strings(
         &project.documents().project_settings_raw,
@@ -138,6 +145,9 @@ impl OpenedSelection {
             &selection.printer,
             &selection.filaments,
         )?;
+        for (key, value) in &self.published_project {
+            raw.insert(key.clone(), value.clone());
+        }
         if self.grown_columns > 1 {
             crate::project::expand_filament_options(
                 &mut raw,
@@ -184,29 +194,36 @@ impl OpenedSelection {
         &mut self,
         catalog: &crate::PresetCatalogHandle,
         published: &crate::PublishedConfig,
-    ) -> Result<crate::PublishedOverlayOutput, SliceError> {
-        let to_overrides =
-            |raw: &ProjectSettingsRaw| crate::ConfigOverrides::from_raw_map(raw.as_map().clone());
-        let process = to_overrides(&self.selection.process.edited.config.0)?;
-        let printer = to_overrides(&self.selection.printer.edited.config.0)?;
+        installed_filaments: &[String],
+    ) -> Result<crate::profiles::published::PublishedOverlayOutput, SliceError> {
         let filaments = self
             .selection
             .filaments
             .iter()
-            .map(|state| to_overrides(&state.edited.config.0))
-            .collect::<Result<Vec<_>, _>>()?;
-        let project = to_overrides(&self.raw)?;
-        let output = crate::apply_published_overlay(&crate::PublishedOverlayInput {
-            catalog,
-            selection: &self.selection,
-            process: &process,
-            printer: &printer,
-            filaments: &filaments,
-            project: &project,
-            published,
-        })?;
-        set_config(&mut self.selection.process.edited.config, &output.process)?;
-        set_config(&mut self.selection.printer.edited.config, &output.printer)?;
+            .map(|state| state.edited.config.0.clone())
+            .collect::<Vec<_>>();
+        let receiver_raw = self.raw.clone();
+        let output = crate::profiles::published::apply_published_overlay(
+            &crate::profiles::published::PublishedOverlayInput {
+                catalog,
+                installed_filaments,
+                selection: &self.selection,
+                process: &self.selection.process.edited.config.0,
+                printer: &self.selection.printer.edited.config.0,
+                filaments: &filaments,
+                project: &self.raw,
+                published,
+            },
+        )?;
+        self.published_project = output
+            .project
+            .as_map()
+            .iter()
+            .filter(|(key, value)| receiver_raw.as_map().get(*key) != Some(*value))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        self.selection.process.edited.config.0 = output.process.clone();
+        self.selection.printer.edited.config.0 = output.printer.clone();
         while self.selection.filaments.len() < output.filaments.len() {
             let clone = self
                 .selection
@@ -225,7 +242,7 @@ impl OpenedSelection {
             .zip(output.filaments.iter())
             .enumerate()
         {
-            set_config(&mut state.edited.config, config)?;
+            state.edited.config.0 = config.clone();
             let name = output.slots.get(index).cloned().unwrap_or_default();
             if name.is_empty() {
                 continue;
@@ -237,27 +254,19 @@ impl OpenedSelection {
         if let Some(first) = self.selection.filaments.first().cloned() {
             self.selection.filament = first;
         }
-        let mut raw = ProjectSettingsRaw::default();
-        raw.extend(output.project.raw_map());
+        let mut raw = output.project.clone();
         super::super::full_fff_config::full_fff_config(
             &mut raw,
             &self.selection.process,
             &self.selection.printer,
             &self.selection.filaments,
         )?;
+        for (key, value) in &self.published_project {
+            raw.insert(key.clone(), value.clone());
+        }
         self.raw = raw;
         Ok(output)
     }
-}
-
-fn set_config(
-    target: &mut crate::profiles::PresetConfig,
-    config: &crate::ConfigOverrides,
-) -> Result<(), SliceError> {
-    let mut raw = ProjectSettingsRaw::default();
-    raw.extend(config.raw_map());
-    target.0 = raw;
-    Ok(())
 }
 
 fn ensure_filament_record(state: &mut crate::profiles::PresetCollectionState, name: &str) {

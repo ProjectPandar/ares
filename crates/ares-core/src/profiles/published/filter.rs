@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::PublishedMaterialEntry;
 use crate::project::raw_settings::RawConfigValue;
-use crate::{ConfigOverrides, OptionValueKind, SliceError, option_definition};
+use crate::{ConfigOverrides, SliceError, option_definition};
 
 use super::keys::{is_printer_key, publish_base_key, publish_key_index};
 use super::variant::{columns_from_config_raw, resolved_column_raw};
@@ -21,23 +21,9 @@ const MATERIAL_IDENTITY_KEYS: &[&str] = &[
 
 const PLATE_GEOMETRY_KEYS: &[&str] = &["wipe_tower_x", "wipe_tower_y", "wipe_tower_rotation_angle"];
 
-fn is_vector_kind(kind: OptionValueKind) -> bool {
-    !matches!(
-        kind,
-        OptionValueKind::Float
-            | OptionValueKind::FloatOrPercent
-            | OptionValueKind::Percent
-            | OptionValueKind::Int
-            | OptionValueKind::Bool
-            | OptionValueKind::Enum
-            | OptionValueKind::String
-            | OptionValueKind::Point
-    )
-}
-
 fn default_vector(key: &str) -> Option<Vec<RawConfigValue>> {
     let definition = option_definition(key)?;
-    if !is_vector_kind(definition.kind) {
+    if !crate::profiles::project_refresh::is_vector(definition.kind) {
         return None;
     }
     let value = crate::profiles::project_refresh::keys::definition_default(key).ok()??;
@@ -74,8 +60,17 @@ pub fn filter_published_config(
     full_config: &ConfigOverrides,
     published_keys: &[String],
     material_keys: &[PublishedMaterialEntry],
-) -> Result<ConfigOverrides, SliceError> {
-    let full = full_config.raw_map();
+) -> Result<serde_json::Value, SliceError> {
+    let filtered =
+        filter_published_config_raw(&full_config.raw_map(), published_keys, material_keys)?;
+    serde_json::to_value(filtered).map_err(|error| SliceError::InvalidInput(error.to_string()))
+}
+
+pub(crate) fn filter_published_config_raw(
+    full: &std::collections::BTreeMap<String, RawConfigValue>,
+    published_keys: &[String],
+    material_keys: &[PublishedMaterialEntry],
+) -> Result<std::collections::BTreeMap<String, RawConfigValue>, SliceError> {
     let mut base_keys = BTreeSet::new();
     let mut mask_exempt = BTreeSet::new();
     let mut slot_mask: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
@@ -103,17 +98,7 @@ pub fn filter_published_config(
         }
     }
 
-    let self_index: Vec<i64> = match full.get("filament_self_index") {
-        Some(RawConfigValue::List(items)) => items
-            .iter()
-            .filter_map(|item| match item {
-                RawConfigValue::Text(text) => text.parse().ok(),
-                RawConfigValue::Number(number) => number.as_i64(),
-                _ => None,
-            })
-            .collect(),
-        _ => Vec::new(),
-    };
+    let self_index = super::integers(full, "filament_self_index");
     let identity_layout = self_index.is_empty()
         || self_index
             .iter()
@@ -139,7 +124,7 @@ pub fn filter_published_config(
             material_masked.insert(base);
             return;
         }
-        let columns = columns_from_config_raw(&full, entry.slot as usize);
+        let columns = columns_from_config_raw(full, entry.slot as usize);
         let supplied = publish_key_index(key);
         if let Some(column) = supplied {
             let valid = if columns.is_empty() {
@@ -186,7 +171,7 @@ pub fn filter_published_config(
             }
             return;
         }
-        let resolved = resolved_column_raw(&full, entry.slot as usize);
+        let resolved = resolved_column_raw(full, entry.slot as usize);
         if let Some(column) = resolved.file_column
             && !columns.is_empty()
         {
@@ -254,5 +239,5 @@ pub fn filter_published_config(
         }
         filtered.insert(key, cloned);
     }
-    ConfigOverrides::from_raw_map(filtered)
+    Ok(filtered)
 }

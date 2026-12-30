@@ -14,13 +14,14 @@ mod overlay_slot;
 mod variant;
 
 pub use filter::filter_published_config;
+pub(crate) use filter::filter_published_config_raw;
 pub use keys::{
     PublishablePrinterOption, collect_dirty_settings_keys, normalize_filament_type,
     publish_base_key, publish_key_index, publish_material_base_name, publish_mixed_keys,
     publish_structural_keys, publishable_printer_keys, publishable_printer_retraction_options,
     publishable_printer_z_hop_options,
 };
-pub use overlay::{PublishedOverlayInput, PublishedOverlayOutput, apply_published_overlay};
+pub(crate) use overlay::{PublishedOverlayInput, PublishedOverlayOutput, apply_published_overlay};
 pub use variant::{PublishResolvedColumn, publish_filament_columns};
 
 use std::collections::BTreeMap;
@@ -29,14 +30,6 @@ use crate::ConfigOverrides;
 use crate::project::raw_settings::RawConfigValue;
 
 pub(crate) type ConfigMap = BTreeMap<String, RawConfigValue>;
-
-pub(crate) fn raw_map(overrides: &ConfigOverrides) -> ConfigMap {
-    overrides.raw_map()
-}
-
-pub(crate) fn overrides_from_raw(map: ConfigMap) -> Result<ConfigOverrides, crate::SliceError> {
-    ConfigOverrides::from_raw_map(map)
-}
 
 pub(crate) fn raw_tokens(value: Option<&RawConfigValue>) -> Vec<String> {
     let Some(value) = value else {
@@ -127,7 +120,15 @@ pub fn publish_normalize_material_entries(
     uncompacted: &ConfigOverrides,
     notices: &mut Vec<String>,
 ) {
-    variant::normalize_material_entries_raw(entries, &uncompacted.raw_map(), notices);
+    publish_normalize_material_entries_raw(entries, &uncompacted.raw_map(), notices);
+}
+
+pub(crate) fn publish_normalize_material_entries_raw(
+    entries: &mut [crate::PublishedMaterialEntry],
+    uncompacted: &ConfigMap,
+    notices: &mut Vec<String>,
+) {
+    variant::normalize_material_entries_raw(entries, uncompacted, notices);
 }
 
 pub fn resolve_published_extruder_slot(
@@ -168,10 +169,4 @@ pub fn resolve_published_extruder_slot_with(request: &PublishedSlotRequest<'_>) 
             variant: request.variant_key,
         },
     )
-}
-
-pub fn make_publish_universal(config: &mut ConfigOverrides) {
-    let mut map = config.raw_map();
-    keys::make_publish_universal_raw(&mut map);
-    *config = ConfigOverrides::from_raw_map(map).expect("published universal raw map is valid");
 }

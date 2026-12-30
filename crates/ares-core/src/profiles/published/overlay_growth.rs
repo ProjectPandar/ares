@@ -1,9 +1,9 @@
 //! `PresetBundle.cpp:4510-4610, 7370-7445`: project vector growth and
 //! flush-volume synchronization.
 
-use crate::FilamentSlotState;
 use crate::profiles::project_refresh::keys::definition_default;
 use crate::project::raw_settings::RawConfigValue;
+use crate::{FilamentSlotState, SliceError};
 
 use super::overlay_materials::state::MaterialState;
 use super::{ConfigMap, raw_tokens, set_strings, strings};
@@ -24,11 +24,33 @@ pub(super) fn num_physical_filaments(project: &ConfigMap) -> usize {
 }
 
 pub(super) fn grow_list(map: &mut ConfigMap, key: &str, count: usize, fill: RawConfigValue) {
-    let Some(RawConfigValue::List(items)) = map.get_mut(key) else {
+    let Some(value) = map.get_mut(key) else {
+        let first = definition_default(key)
+            .ok()
+            .flatten()
+            .and_then(|value| match value {
+                RawConfigValue::List(items) => items.into_iter().next(),
+                value => Some(value),
+            })
+            .unwrap_or_else(|| fill.clone());
+        let mut items = vec![first];
+        items.resize(count, fill);
+        map.insert(key.to_owned(), RawConfigValue::List(items));
         return;
     };
-    if items.len() < count {
-        items.resize(count, fill);
+    match value {
+        RawConfigValue::List(items) => {
+            if items.len() < count {
+                items.resize(count, fill);
+            }
+        }
+        RawConfigValue::Null => {}
+        other => {
+            let first = other.clone();
+            let mut items = vec![first];
+            items.resize(count, fill);
+            *other = RawConfigValue::List(items);
+        }
     }
 }
 
@@ -59,7 +81,10 @@ fn write_floats(map: &mut ConfigMap, key: &str, values: &[f64]) {
     );
 }
 
-pub(super) fn update_multi_material(state: &mut MaterialState, receiver_printer: &ConfigMap) {
+pub(super) fn update_multi_material(
+    state: &mut MaterialState<'_>,
+    receiver_printer: &ConfigMap,
+) -> Result<(), SliceError> {
     let mut slots = FilamentSlotState::default();
     slots.filaments = state.slots.clone();
     slots.flush_multiplier = float_tokens(&state.project, "flush_multiplier");
@@ -77,21 +102,21 @@ pub(super) fn update_multi_material(state: &mut MaterialState, receiver_printer:
     let nozzles = raw_tokens(receiver_printer.get("nozzle_diameter"))
         .len()
         .max(1);
-    if slots.resize_flush(state.slots.len(), nozzles, Some).is_ok() {
-        write_floats(
-            &mut state.project,
-            "flush_multiplier",
-            &slots.flush_multiplier,
-        );
-        write_floats(
-            &mut state.project,
-            "flush_volumes_vector",
-            &slots.flush_volumes_vector,
-        );
-        write_floats(
-            &mut state.project,
-            "flush_volumes_matrix",
-            &slots.flush_volumes_matrix,
-        );
-    }
+    slots.resize_flush(state.slots.len(), nozzles, Some)?;
+    write_floats(
+        &mut state.project,
+        "flush_multiplier",
+        &slots.flush_multiplier,
+    );
+    write_floats(
+        &mut state.project,
+        "flush_volumes_vector",
+        &slots.flush_volumes_vector,
+    );
+    write_floats(
+        &mut state.project,
+        "flush_volumes_matrix",
+        &slots.flush_volumes_matrix,
+    );
+    Ok(())
 }

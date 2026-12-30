@@ -22,7 +22,7 @@ pub(super) use installed::installed_filaments;
 pub(super) use print_selection::compatible_print;
 pub(super) use selection::select_compatible_filaments;
 
-use super::catalog::{Catalog, normalize_preset_config};
+use super::catalog::Catalog;
 use super::fragment::ProfileKind;
 use crate::SliceError;
 use checks::{
@@ -257,7 +257,9 @@ fn invalid(message: impl Into<String>) -> SliceError {
     SliceError::InvalidInput(message.into())
 }
 
-/// One filament preset candidate for the published 3MF material overlay.
+/// One filament preset candidate for the published 3MF material overlay: the
+/// identity score fields only; `project_selection::load_config` loads the
+/// complete config when the candidate is taken.
 pub(in crate::profiles) struct PublishedFilamentCandidate {
     pub name: String,
     pub alias: String,
@@ -266,30 +268,44 @@ pub(in crate::profiles) struct PublishedFilamentCandidate {
     pub visible: bool,
     pub compatible: bool,
     pub filament_id: String,
-    pub config: std::collections::BTreeMap<String, crate::project::raw_settings::RawConfigValue>,
+    pub filament_type: String,
+    pub filament_vendor: String,
+    pub position: usize,
 }
 
-fn candidate_text(catalog: &Catalog, position: usize, key: &str) -> String {
+fn first_token(value: &crate::project::raw_settings::RawConfigValue) -> Option<String> {
+    value.element(0).and_then(|item| item.token())
+}
+
+fn published_filament_field(
+    catalog: &Catalog,
+    position: usize,
+    key: &str,
+) -> Result<String, SliceError> {
+    let mut result = String::new();
+    for layer in catalog.resolved_layers(position)? {
+        if let Some(value) = layer.fields.get(key)
+            && let Some(text) = first_token(value)
+            && !text.is_empty()
+        {
+            result = text;
+        }
+    }
+    if result.is_empty()
+        && let Some(value) = crate::profiles::project_refresh::keys::default_value(key)?
+        && let Some(text) = first_token(&value)
+    {
+        result = text;
+    }
+    Ok(result)
+}
+
+fn candidate_own_text(catalog: &Catalog, position: usize, key: &str) -> String {
     catalog
-        .chain_positions(position)
-        .ok()
-        .into_iter()
-        .flatten()
-        .rev()
-        .find_map(|member| {
-            catalog
-                .document(member)
-                .fields
-                .get(key)
-                .and_then(|value| match value {
-                    crate::project::raw_settings::RawConfigValue::Text(text)
-                        if !text.is_empty() =>
-                    {
-                        Some(text.clone())
-                    }
-                    _ => None,
-                })
-        })
+        .document(position)
+        .fields
+        .get(key)
+        .and_then(crate::project::raw_settings::RawConfigValue::token)
         .unwrap_or_default()
 }
 
@@ -307,6 +323,7 @@ pub(in crate::profiles) fn published_filament_candidates(
     catalog: &Catalog,
     printer: Option<&str>,
     process: Option<&str>,
+    installed: &[String],
 ) -> Result<Vec<PublishedFilamentCandidate>, SliceError> {
     let active_printer = printer
         .and_then(|name| catalog.selectable_position(ProfileKind::Machine, name))
@@ -324,22 +341,23 @@ pub(in crate::profiles) fn published_filament_candidates(
         _ => None,
     };
     let excluded = library_exclusions(catalog);
+    let installed: BTreeSet<&str> = installed.iter().map(String::as_str).collect();
     let mut result = Vec::new();
     for position in catalog.all_positions(ProfileKind::Filament) {
         if catalog.is_default(position) || catalog.missing_parent(position).is_some() {
             continue;
         }
         let document = catalog.document(position);
-        // Library bases and non-instantiated system bases only feed inheritance;
-        // they are not presets in the loaded collection (`PresetBundle.cpp:8189-8196`).
         let from_user = document
             .fields
             .get("from")
             .and_then(crate::project::raw_settings::RawConfigValue::token)
             .is_some_and(|from| from == "user");
-        if catalog.vendor_name(position) == ORCA_FILAMENT_LIBRARY
-            || (document.instantiation.as_deref() == Some("false") && !from_user)
-        {
+        // Only `instantiation: false` records are absent from the loaded
+        // collection (`PresetBundle.cpp:8189-8196`); Orca Filament Library
+        // presets are ordinary catalogue presets (user records have no
+        // instantiation flag).
+        if document.instantiation.as_deref() == Some("false") && !from_user {
             continue;
         }
         let candidate = Candidate::load(catalog, position)?;
@@ -353,23 +371,26 @@ pub(in crate::profiles) fn published_filament_candidates(
                     compatible_with_print(&candidate, Some(active_process), &mut diagnostics);
             }
         }
-        let mut raw = crate::profiles::project_refresh::preset::resolved_preset_config(
-            catalog,
-            ProfileKind::Filament,
-            position,
-        )?;
-        normalize_preset_config(ProfileKind::Filament, &mut raw);
-        let config = raw.into_entries();
-        let filament_id = candidate_text(catalog, position, "filament_id");
+        let renamed_from = candidate_renamed_from(catalog, position);
+        // `Preset::set_visible_from_appconfig` (`Preset.cpp:978-1006`): user
+        // presets have no vendor and stay visible; system presets are visible
+        // through the AppConfig `filaments` section by current or old name.
+        let visible = from_user
+            || installed.contains(candidate.name.as_str())
+            || renamed_from
+                .iter()
+                .any(|old| installed.contains(old.as_str()));
         result.push(PublishedFilamentCandidate {
             name: candidate.name,
             alias: candidate.alias,
-            setting_id: candidate_text(catalog, position, "setting_id"),
-            renamed_from: candidate_renamed_from(catalog, position),
-            visible: catalog.document(position).instantiation.as_deref() != Some("false"),
+            setting_id: candidate_own_text(catalog, position, "setting_id"),
+            renamed_from,
+            visible,
             compatible,
-            filament_id,
-            config,
+            filament_id: super::project_selection::published_filament_id(catalog, position)?,
+            filament_type: published_filament_field(catalog, position, "filament_type")?,
+            filament_vendor: published_filament_field(catalog, position, "filament_vendor")?,
+            position,
         });
     }
     Ok(result)

@@ -5,10 +5,10 @@ use crate::project::raw_settings::RawConfigValue;
 
 use super::super::catalog::uniquify;
 use super::super::keys::{is_structural_key, publish_base_key, publish_material_base_name};
-use super::super::overlay_slot::is_vector_key;
 use super::super::variant::publish_filament_columns;
 use super::super::{ConfigMap, integers, set_strings, strings};
 use super::state::MaterialState;
+use crate::profiles::project_refresh::is_vector;
 
 struct FullCopyContext<'a> {
     entry: &'a PublishedMaterialEntry,
@@ -36,7 +36,7 @@ fn copy_full_key(
     let Some(src) = payload.get(base_key) else {
         return;
     };
-    if !is_vector_key(base_key) {
+    if !crate::option_definition(base_key).is_some_and(|definition| is_vector(definition.kind)) {
         return;
     }
     let RawConfigValue::List(src_items) = src else {
@@ -103,7 +103,7 @@ fn drop_unaligned_keys(
 }
 
 pub(super) fn apply_full_entry(
-    state: &mut MaterialState,
+    state: &mut MaterialState<'_>,
     entry: &PublishedMaterialEntry,
     slot: usize,
     label: &str,

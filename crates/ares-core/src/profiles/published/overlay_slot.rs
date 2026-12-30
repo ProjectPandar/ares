@@ -4,7 +4,6 @@ use crate::PublishedMaterialEntry;
 use crate::project::raw_settings::RawConfigValue;
 
 use super::keys::{is_structural_key, publish_base_key, publish_key_index};
-use super::variant::match_variant_raw;
 use super::{ConfigMap, integers, strings};
 
 pub(super) struct SlotKeyContext<'a> {
@@ -23,7 +22,7 @@ pub(super) fn apply_slot_keys(
     let skipped = &mut *context.skipped;
     let label = context.label;
     let mut applied = false;
-    let target_snapshot = target.clone();
+    let target_variants = strings(target, "filament_extruder_variant");
     let author_slot = entry.slot as usize;
     let self_index = integers(context.payload, "filament_self_index");
     let variants = strings(context.payload, "filament_extruder_variant");
@@ -79,45 +78,17 @@ pub(super) fn apply_slot_keys(
             continue;
         }
         let variant = &variants[column];
-        let Some(local) = match_variant_raw(&target_snapshot, None, variant) else {
+        let Some(local) = target_variants.iter().position(|value| value == variant) else {
             skipped.push(format!(
                 "material:{label} ({key}, variant \"{variant}\" not in receiver preset)"
             ));
             continue;
         };
         if local >= dst_items.len() {
-            skipped.push(format!("material:{label} ({key})"));
-            continue;
+            dst_items.resize(local + 1, dst_items[0].clone());
         }
         dst_items[local] = src_items[column].clone();
         applied = true;
     }
     applied
-}
-
-/// `FilamentMixer.cpp:172-190` `parse_mixed_components`: `stoi` prefixes,
-/// negative values dropped, malformed tokens skipped.
-pub(super) fn parse_components(text: &str) -> Vec<u32> {
-    text.split(',')
-        .filter_map(|token| {
-            let token = token.trim_start();
-            let (sign, rest) = match token.strip_prefix('-') {
-                Some(rest) => (-1i64, rest),
-                None => (1i64, token.strip_prefix('+').unwrap_or(token)),
-            };
-            let digits = rest
-                .bytes()
-                .take_while(u8::is_ascii_digit)
-                .collect::<Vec<_>>();
-            if digits.is_empty() {
-                return None;
-            }
-            let value = std::str::from_utf8(&digits).ok()?.parse::<i64>().ok()? * sign;
-            (value >= 0).then_some(value as u32)
-        })
-        .collect()
-}
-
-pub(super) fn is_vector_key(key: &str) -> bool {
-    super::overlay::is_vector_key(key)
 }

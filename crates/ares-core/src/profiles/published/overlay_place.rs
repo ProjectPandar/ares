@@ -11,7 +11,7 @@ use super::catalog::{
 };
 use super::keys::{normalize_filament_type, publish_base_key, publish_mixed_keys};
 use super::overlay_materials::state::MaterialState;
-use super::{ConfigMap, first_string, set_strings, strings};
+use super::{ConfigMap, set_strings, strings};
 
 pub(super) use super::overlay_relocate::{
     MAX_SLOTS, apply_mixed_config_relocations, apply_receiver_mix_relocations, material_label,
@@ -21,9 +21,10 @@ pub(super) use super::overlay_growth::default_colour;
 use super::overlay_growth::{array_len, grow_list, num_physical_filaments, update_multi_material};
 
 pub(super) fn place_materials(
-    state: &mut MaterialState,
+    state: &mut MaterialState<'_>,
     receiver_printer: &ConfigMap,
 ) -> Result<(), SliceError> {
+    update_multi_material(state, receiver_printer)?;
     let mixed_definitions = publish_mixed_keys();
     let has_published_entries = !state.entries.is_empty();
     let mut grow_target = 0usize;
@@ -178,13 +179,13 @@ pub(super) fn place_materials(
                 state.slots.last().cloned().unwrap_or_default()
             };
             state.slots.push(initial.clone());
-            state.ensure_config(&initial);
+            state.ensure_config(&initial)?;
         }
         for slot in 1..state.slots.len() {
             if published_slots.contains(&slot)
                 && referenced_elsewhere(&state.slots, &state.slots[slot], slot)
             {
-                repoint_slot(state, slot, &exact, mixed_definitions);
+                repoint_slot(state, slot, &exact, mixed_definitions)?;
             }
         }
         let old_colour_count = array_len(&state.project, "filament_colour");
@@ -246,7 +247,7 @@ pub(super) fn place_materials(
                 set_strings(&mut state.project, "filament_colour_type", types);
             }
         }
-        update_multi_material(state, receiver_printer);
+        update_multi_material(state, receiver_printer)?;
         state.edited_survives_load =
             state.slots.is_empty() || state.slots.first() == Some(&state.edited_name);
         apply_receiver_mix_relocations(&mut state.project, &receiver_mix_moves);
@@ -269,11 +270,11 @@ pub(super) fn place_materials(
 }
 
 fn repoint_slot(
-    state: &mut MaterialState,
+    state: &mut MaterialState<'_>,
     slot: usize,
     exact: &std::collections::BTreeMap<i32, String>,
     mixed_definitions: &[&str],
-) {
+) -> Result<(), SliceError> {
     let writes_preset_keys = state.entries.iter().any(|entry| {
         entry.slot == slot as i32
             && entry
@@ -282,10 +283,10 @@ fn repoint_slot(
                 .any(|key| !mixed_definitions.contains(&publish_base_key(key)))
     });
     if !writes_preset_keys {
-        return;
+        return Ok(());
     }
     let Some(entry) = state.entries.iter().find(|entry| entry.slot == slot as i32) else {
-        return;
+        return Ok(());
     };
     let name = exact.get(&entry.slot).cloned().unwrap_or_default();
     let search = CandidateSearch {
@@ -308,18 +309,19 @@ fn repoint_slot(
         replacement = fallback_slot_candidate(state, slot);
     }
     if replacement.is_empty() {
-        return;
+        return Ok(());
     }
     let aliased = state.slots[slot].clone();
     state.slots[slot] = replacement.clone();
-    state.ensure_config(&replacement);
+    state.ensure_config(&replacement)?;
     state.material_applied = true;
     state
         .replacements
         .push(format!("slot {slot}: {aliased} -> {replacement}"));
+    Ok(())
 }
 
-fn fallback_slot_candidate(state: &MaterialState, slot: usize) -> String {
+fn fallback_slot_candidate(state: &MaterialState<'_>, slot: usize) -> String {
     let slot_family = state
         .entries
         .iter()
@@ -336,11 +338,10 @@ fn fallback_slot_candidate(state: &MaterialState, slot: usize) -> String {
         if !candidate.visible || referenced_elsewhere(&state.slots, &candidate.name, usize::MAX) {
             continue;
         }
-        if !slot_family.is_empty() {
-            let type_ = first_string(&candidate.config, "filament_type");
-            if normalize_filament_type(&type_) != slot_family {
-                continue;
-            }
+        if !slot_family.is_empty()
+            && normalize_filament_type(&candidate.filament_type) != slot_family
+        {
+            continue;
         }
         return candidate.name.clone();
     }

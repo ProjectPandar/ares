@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::project::raw_settings::ProjectSettingsRaw;
-use crate::{ConfigOverrides, ConfigSubstitution, project::model_xml::ModelMetadata};
+use crate::{ConfigSubstitution, project::model_xml::ModelMetadata};
 
 fn default_material_slot() -> i32 {
     -1
@@ -87,7 +87,7 @@ pub struct PublishedConfig {
     pub material_keys: Vec<PublishedMaterialEntry>,
     pub printer_layout: PublishedExtruderLayout,
     pub print_layout: PublishedExtruderLayout,
-    pub config: ConfigOverrides,
+    pub(crate) config: ProjectSettingsRaw,
 }
 
 fn last_value<'a>(entries: &'a [ModelMetadata], name: &str) -> Option<&'a str> {
@@ -200,9 +200,9 @@ fn parse_layout(
     })
 }
 
-fn parse_published_config(text: &str) -> (ConfigOverrides, Vec<ConfigSubstitution>) {
+fn parse_published_config(text: &str) -> (ProjectSettingsRaw, Vec<ConfigSubstitution>) {
     let Ok(entries) = super::embedded_presets::legacy_ini_entries(text.as_bytes()) else {
-        return (ConfigOverrides::default(), Vec::new());
+        return (ProjectSettingsRaw::default(), Vec::new());
     };
     let mut raw = ProjectSettingsRaw::default();
     let mut substitutions = Vec::new();
@@ -241,8 +241,7 @@ fn parse_published_config(text: &str) -> (ConfigOverrides, Vec<ConfigSubstitutio
     }
     super::settings::normalize_embedded(&mut raw, &mut substitutions);
     raw.normalize_filament_values_to_variants();
-    let config = ConfigOverrides::from_raw_map(raw.into_entries()).unwrap_or_default();
-    (config, substitutions)
+    (raw, substitutions)
 }
 
 /// Reads the five published metadata fields, isolating malformed fields as the

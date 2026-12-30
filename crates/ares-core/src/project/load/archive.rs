@@ -136,14 +136,8 @@ fn read_archive(
     } else {
         Default::default()
     };
-    if published_loaded {
-        loaded_raw.extend(
-            published
-                .as_ref()
-                .expect("published config was checked")
-                .config
-                .raw_map(),
-        );
+    if published_loaded && let Some(published) = published.as_ref() {
+        loaded_raw.extend(published.config.as_map().clone());
     }
     config_substitutions.extend(published_substitutions);
     let config_loaded = loaded_raw
@@ -267,8 +261,8 @@ fn read_archive(
     // (Plater.cpp:9463-9465,9514-9515).
     let no_edits = ConfigOverrides::default();
     let overrides = match info.effective_strategy {
-        ThreeMfImportDecision::Project => &no_edits,
-        ThreeMfImportDecision::Geometry => request.overrides,
+        ThreeMfImportDecision::Project if !published_loaded => &no_edits,
+        ThreeMfImportDecision::Project | ThreeMfImportDecision::Geometry => request.overrides,
     };
     overrides.apply(&mut raw)?;
     raw.handle_legacy_after_overrides(overrides);

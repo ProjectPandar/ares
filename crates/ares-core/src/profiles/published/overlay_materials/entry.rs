@@ -4,13 +4,15 @@ use crate::project::raw_settings::RawConfigValue;
 use super::super::catalog::{CandidateSearch, is_mixed_definition};
 use super::super::keys::{normalize_filament_type, publish_base_key, publish_mixed_keys};
 use super::super::overlay_place::material_label;
-use super::super::overlay_slot::{SlotKeyContext, apply_slot_keys, parse_components};
+use super::super::overlay_slot::{SlotKeyContext, apply_slot_keys};
 use super::super::{first_string, set_strings, strings};
 use super::full::apply_full_entry;
 use super::state::MaterialState;
+use crate::SliceError;
+use crate::project_slice::gcode_emit::wipe_tower_estimate::parse_mixed_components;
 
 fn mixed_error(
-    state: &MaterialState,
+    state: &MaterialState<'_>,
     entry: &PublishedMaterialEntry,
     slot: usize,
 ) -> Option<&'static str> {
@@ -21,7 +23,7 @@ fn mixed_error(
         return None;
     }
     let text = cells[slot].token().unwrap_or_default();
-    let parsed = parse_components(&text);
+    let parsed = parse_mixed_components(&text);
     if parsed.len() < 2 {
         return Some("needs at least two components");
     }
@@ -33,7 +35,7 @@ fn mixed_error(
     invalid.then_some("components reference missing slots")
 }
 
-fn apply_colour(state: &mut MaterialState, entry: &PublishedMaterialEntry, slot: usize) {
+fn apply_colour(state: &mut MaterialState<'_>, entry: &PublishedMaterialEntry, slot: usize) {
     if !entry.publish_color || entry.color.is_empty() {
         return;
     }
@@ -51,20 +53,20 @@ fn apply_colour(state: &mut MaterialState, entry: &PublishedMaterialEntry, slot:
     state.set_project_colour(slot, &entry.color);
 }
 
-fn apply_type_gate(
-    state: &mut MaterialState,
+fn apply_type_gate<'a>(
+    state: &mut MaterialState<'a>,
     entry: &PublishedMaterialEntry,
     slot: usize,
     label: &str,
     is_payload_mix: bool,
-) -> bool {
+) -> Result<bool, SliceError> {
     if !entry.publish_type || entry.publish_type_value.is_empty() {
-        return true;
+        return Ok(true);
     }
     let effective = state.effective_config(slot);
     let recv_type = first_string(&effective, "filament_type");
     if normalize_filament_type(&recv_type) == entry.publish_type_value {
-        return true;
+        return Ok(true);
     }
     let resolved = state
         .exact_names
@@ -95,11 +97,11 @@ fn apply_type_gate(
                 "slot {slot}: mixed filament definition could not be imported"
             ));
         }
-        return false;
+        return Ok(false);
     }
     let old = state.slots[slot].clone();
     state.slots[slot] = replacement.clone();
-    state.ensure_config(&replacement);
+    state.ensure_config(&replacement)?;
     state.material_applied = true;
     let substitute =
         score < 2 && (!entry.filament_id.is_empty() || !entry.filament_vendor.is_empty());
@@ -108,11 +110,11 @@ fn apply_type_gate(
     } else {
         format!("slot {slot}: {old} -> {replacement}")
     });
-    true
+    Ok(true)
 }
 
-fn apply_slot_values(
-    state: &mut MaterialState,
+fn apply_slot_values<'a>(
+    state: &mut MaterialState<'a>,
     entry: &PublishedMaterialEntry,
     slot: usize,
     label: &str,
@@ -150,6 +152,12 @@ fn apply_slot_values(
     }
     let target_name = state.slots[slot].clone();
     let use_edited = state.edited_survives_load && target_name == state.edited_name;
+    if !use_edited
+        && !state.configs.contains_key(&target_name)
+        && state.ensure_config(&target_name).is_err()
+    {
+        return;
+    }
     let mut target_config = if use_edited {
         std::mem::take(&mut state.edited_config)
     } else {
@@ -171,7 +179,7 @@ fn apply_slot_values(
     }
 }
 
-pub(super) fn apply_entries(state: &mut MaterialState) {
+pub(super) fn apply_entries(state: &mut MaterialState<'_>) -> Result<(), SliceError> {
     let entries = state.entries.clone();
     for entry in &entries {
         if entry.slot < 0 || entry.slot as usize >= state.slots.len() {
@@ -212,7 +220,7 @@ pub(super) fn apply_entries(state: &mut MaterialState) {
             apply_full_entry(state, entry, slot, &label);
             continue;
         }
-        let apply_slot = apply_type_gate(state, entry, slot, &label, is_payload_mix);
+        let apply_slot = apply_type_gate(state, entry, slot, &label, is_payload_mix)?;
         apply_colour(state, entry, slot);
         if apply_slot {
             apply_slot_values(state, entry, slot, &label);
@@ -228,4 +236,5 @@ pub(super) fn apply_entries(state: &mut MaterialState) {
             ));
         }
     }
+    Ok(())
 }
