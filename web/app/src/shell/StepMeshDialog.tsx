@@ -129,6 +129,7 @@ export function StepMeshDialog({
     <dialog
       ref={dialog}
       className="dialog"
+      data-step-file={file.name}
       aria-labelledby="step-mesh-title"
       onClose={onClose}
       onKeyDown={(event) => {
