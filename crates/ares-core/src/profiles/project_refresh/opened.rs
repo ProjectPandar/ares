@@ -163,8 +163,6 @@ impl OpenedSelection {
                     &self.selection.printer.edited.config,
                     self.selection.printer.selected.system,
                     printer_inherits.as_deref(),
-                    None,
-                    None,
                 );
                 preset
             })

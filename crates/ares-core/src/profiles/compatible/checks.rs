@@ -212,7 +212,6 @@ pub(super) fn library_exclusions(catalog: &Catalog) -> BTreeMap<usize, BTreeSet<
     excluded
 }
 
-/// `Preset.cpp:809-840` `is_compatible_with_printer`.
 /// `Preset::is_compatible_with_printer` (`Preset.cpp:936-957`) over resolved configs.
 pub(in crate::profiles) fn config_compatible_with_printer(
     candidate: &crate::profiles::project_selection::PresetConfig,
@@ -220,15 +219,7 @@ pub(in crate::profiles) fn config_compatible_with_printer(
     printer_config: &crate::profiles::project_selection::PresetConfig,
     printer_system: bool,
     printer_inherits: Option<&str>,
-    candidate_vendor: Option<&str>,
-    printer_vendor: Option<&str>,
 ) -> bool {
-    if let (Some(candidate_vendor), Some(printer_vendor)) = (candidate_vendor, printer_vendor)
-        && candidate_vendor != printer_vendor
-        && candidate_vendor != ORCA_FILAMENT_LIBRARY
-    {
-        return false;
-    }
     let list = match candidate.0.get("compatible_printers") {
         Some(RawConfigValue::List(items)) => items
             .iter()
@@ -253,6 +244,7 @@ pub(in crate::profiles) fn config_compatible_with_printer(
     printer_rule_matches(&condition, list, &rule, false).unwrap_or(true)
 }
 
+/// `Preset.cpp:809-840` `is_compatible_with_printer`.
 pub(super) fn compatible_with_printer(
     candidate: &Candidate,
     printer: &ActivePrinter,
@@ -415,8 +407,6 @@ mod opened_compatibility_tests {
             &printer("Bambu Lab X1 Carbon"),
             false,
             Some("Bambu Lab X1 Carbon 0.4 nozzle"),
-            Some("Bambu Lab"),
-            Some("Bambu Lab"),
         ));
     }
 
@@ -428,30 +418,6 @@ mod opened_compatibility_tests {
             &printer("My Model"),
             false,
             None,
-            Some("Bambu Lab"),
-            Some("Bambu Lab"),
-        ));
-    }
-
-    #[test]
-    fn another_vendor_is_not_compatible_unless_template_vendor() {
-        assert!(!config_compatible_with_printer(
-            &filament(&[], ""),
-            "Printer",
-            &printer("Model"),
-            true,
-            None,
-            Some("Acme"),
-            Some("Bambu Lab"),
-        ));
-        assert!(config_compatible_with_printer(
-            &filament(&[], ""),
-            "Printer",
-            &printer("Model"),
-            true,
-            None,
-            Some("OrcaFilamentLibrary"),
-            Some("Bambu Lab"),
         ));
     }
 
@@ -463,8 +429,6 @@ mod opened_compatibility_tests {
             &printer("Model"),
             true,
             None,
-            Some("Bambu Lab"),
-            Some("Bambu Lab"),
         ));
     }
 
@@ -476,8 +440,6 @@ mod opened_compatibility_tests {
             &printer("Model"),
             true,
             None,
-            Some("Bambu Lab"),
-            Some("Bambu Lab"),
         ));
     }
 }
