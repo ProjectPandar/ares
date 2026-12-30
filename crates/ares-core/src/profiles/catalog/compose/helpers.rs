@@ -1,7 +1,24 @@
-use crate::{
-    options::FilamentOptions,
-    project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
-};
+use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
+
+use crate::options::FilamentOptions;
+
+/// `OrcaSlicer.cpp:546` gcodes key set created on the machine config by
+/// `load_default_gcodes_to_config` (`:548-586`).
+pub(super) const PRINTER_GCODE_KEYS: [&str; 10] = [
+    "change_filament_gcode",
+    "layer_change_gcode",
+    "machine_end_gcode",
+    "machine_pause_gcode",
+    "machine_start_gcode",
+    "template_custom_gcode",
+    "printing_by_object_gcode",
+    "before_layer_change_gcode",
+    "time_lapse_gcode",
+    "wrapping_detection_gcode",
+];
+
+/// `OrcaSlicer.cpp:587-606` filament keys resized to one empty slot.
+pub(super) const FILAMENT_GCODE_KEYS: [&str; 2] = ["filament_start_gcode", "filament_end_gcode"];
 
 /// OrcaSlicer.cpp:710-728, `load_default_gcodes_to_config(TYPE_FILAMENT)`:
 /// resize empty start/end G-code vectors in both raw and merged filament options.

@@ -9,10 +9,12 @@ use crate::{
 };
 
 use super::{
-    PackagePath, ProjectArchive,
+    ProjectArchive,
     domain::ProjectObject,
     property_tree::{Document, Node, parse},
 };
+
+pub mod edit;
 
 const LAYER_CONFIG_RANGES_PATH: &str = "Metadata/layer_config_ranges.xml";
 const INVALID_PREFIX: &str = "invalid project layer configuration ranges XML: ";
@@ -162,61 +164,53 @@ impl LayerConfigRange {
 
 pub(crate) fn load(
     archive: &mut ProjectArchive<'_>,
-    archive_paths: &BTreeSet<PackagePath>,
     objects: &mut [ProjectObject],
     substitutions: &mut Vec<ConfigSubstitution>,
 ) -> Result<(), SliceError> {
-    let Some(document) = read_document(archive, archive_paths)? else {
-        return Ok(());
-    };
-    associate(&document, objects, substitutions)
+    let documents = read_documents(archive)?;
+    let mut seen = BTreeSet::new();
+    for document in &documents {
+        associate(document, objects, substitutions, &mut seen)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn read_substitutions(
     archive: &mut ProjectArchive<'_>,
-    archive_paths: &BTreeSet<PackagePath>,
     substitutions: &mut Vec<ConfigSubstitution>,
 ) -> Result<(), SliceError> {
-    let Some(document) = read_document(archive, archive_paths)? else {
-        return Ok(());
-    };
-    let root = document.child(b"objects").map_err(invalid)?;
-    let mut ordinals = BTreeSet::new();
-    for object in &root.children {
-        let Some(ordinal) = object_ordinal(object) else {
-            continue;
-        };
-        if ordinals.contains(&ordinal) {
-            continue;
-        }
-        let ranges = parse_ranges(object, substitutions)?;
-        if !ranges.is_empty() {
-            ordinals.insert(ordinal);
+    let documents = read_documents(archive)?;
+    let mut seen = BTreeSet::new();
+    for document in &documents {
+        let root = document.child(b"objects").map_err(invalid)?;
+        for object in &root.children {
+            let Some(ordinal) = object_ordinal(object) else {
+                continue;
+            };
+            if seen.contains(&ordinal) {
+                continue;
+            }
+            let ranges = parse_ranges(object, substitutions)?;
+            if !ranges.is_empty() {
+                seen.insert(ordinal);
+            }
         }
     }
     Ok(())
 }
 
-fn read_document(
-    archive: &mut ProjectArchive<'_>,
-    archive_paths: &BTreeSet<PackagePath>,
-) -> Result<Option<Document>, SliceError> {
-    let mut paths = archive_paths
-        .iter()
-        .filter(|path| path.as_str().eq_ignore_ascii_case(LAYER_CONFIG_RANGES_PATH));
-    let Some(path) = paths.next().cloned() else {
-        return Ok(None);
-    };
-    if paths.next().is_some() {
-        return Err(invalid(format!(
-            "ambiguous archive path {LAYER_CONFIG_RANGES_PATH}"
-        )));
+fn read_documents(archive: &mut ProjectArchive<'_>) -> Result<Vec<Document>, SliceError> {
+    let mut documents = Vec::new();
+    for path in archive.matching_entries(LAYER_CONFIG_RANGES_PATH) {
+        if archive.declared_size(path) == 0 {
+            continue;
+        }
+        let Ok(bytes) = archive.read_index(path) else {
+            continue;
+        };
+        documents.push(parse(&bytes).map_err(invalid)?);
     }
-    let bytes = archive.read(&path)?;
-    if bytes.is_empty() {
-        return Ok(None);
-    }
-    parse(&bytes).map(Some).map_err(invalid)
+    Ok(documents)
 }
 
 fn object_ordinal(object: &Node) -> Option<usize> {
@@ -232,19 +226,19 @@ fn associate(
     document: &Document,
     objects: &mut [ProjectObject],
     substitutions: &mut Vec<ConfigSubstitution>,
+    seen: &mut BTreeSet<usize>,
 ) -> Result<(), SliceError> {
     let root = document.child(b"objects").map_err(invalid)?;
-    let mut ordinals = BTreeSet::new();
     for object in &root.children {
         let Some(ordinal) = object_ordinal(object) else {
             continue;
         };
-        if ordinals.contains(&ordinal) {
+        if seen.contains(&ordinal) {
             continue;
         }
         let ranges = parse_ranges(object, substitutions)?;
         if !ranges.is_empty() {
-            ordinals.insert(ordinal);
+            seen.insert(ordinal);
             if ordinal <= objects.len() {
                 objects[ordinal - 1].set_layer_config_ranges(ranges);
             }

@@ -1,6 +1,5 @@
-import { useEffect } from "react";
 import { OrcaIcon } from "../shell/icons";
-import { cmdDown, isShortcut } from "../shell/keys";
+import { withShortcut } from "../shortcuts/labels";
 import { arrange, editArrangeSettings, resetArrangeSettings, showArrangeSettings } from "../state/arrange";
 import { useApp } from "../state/store";
 
@@ -15,16 +14,6 @@ const MAX_SPACING = 100;
 export function ArrangeButton({ open, onToggle }: { open: boolean; onToggle: (open: boolean) => void }) {
   const ready = useApp((app) => !!app.arrange && !!app.scene?.objects.length && !app.arranging);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!isShortcut(event) || cmdDown(event) || event.altKey || event.key.toLowerCase() !== "a") return;
-      event.preventDefault();
-      void arrange(event.shiftKey ? useApp.getState().currentPlate : undefined);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
   return (
     <button
       type="button"
@@ -33,7 +22,7 @@ export function ArrangeButton({ open, onToggle }: { open: boolean; onToggle: (op
       aria-pressed={open}
       aria-haspopup="dialog"
       disabled={!ready}
-      title={"Arrange all objects [A]\nArrange objects on selected plates [Shift+A]"}
+      title={`${withShortcut("Arrange all objects", "Arrange")}\n${withShortcut("Arrange objects on selected plates", "ArrangePlate")}`}
       onClick={() => {
         if (!open) void showArrangeSettings();
         onToggle(!open);

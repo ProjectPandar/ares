@@ -2,7 +2,7 @@ import { PlaterSession } from "./platerSession.js";
 import { PresetCatalog } from "./presetCatalog.js";
 import type { RequestBody } from "./protocol.js";
 import { ProjectSliceSession } from "./projectSliceSession.js";
-import type { SliceResult } from "./toolpaths.js";
+import type { AllPlatesInput, AllPlatesStats, SliceResult, ValidationOutcome } from "./toolpaths.js";
 import type {
   AresSlicerOptions,
   CadImportOptions,
@@ -11,6 +11,9 @@ import type {
   GuideModel,
   OptionMap,
   ParsedPresetBundle,
+  ModelFileDecisions,
+  ModelFileInfo,
+  ZipArchiveEntry,
   ProfileSelection,
   ProfileSliceOptions,
   ProjectPresetSelection,
@@ -22,6 +25,9 @@ import type {
 import { profilePayload, stlBatchPayload, WorkerClient } from "./workerClient.js";
 import { ConfigMethods } from "./configMethods.js";
 
+function modelDecisions(decisions: ModelFileDecisions) {
+  return { unitScale: decisions.unitScale ?? null, mergeMultipart: decisions.mergeMultipart ?? false };
+}
 export * from "./publicExports.js";
 
 /**
@@ -34,6 +40,8 @@ export class AresSlicer extends ConfigMethods {
   readonly #client: WorkerClient;
   #nextCatalogId = 0;
   #nextSessionId = 0;
+  #nextModelFileId = 0;
+  #nextZipArchiveId = 0;
   /** Reads the app's edited global process config for every plater session this slicer creates. */
   readGlobalProcessOverrides?: () => Promise<Record<string, string | string[]>>;
 
@@ -48,9 +56,24 @@ export class AresSlicer extends ConfigMethods {
     return this.#client.ready();
   }
 
+  /** True while any worker request is waiting for its response. */
+  get busy(): boolean {
+    return this.#client.busy;
+  }
+
+  /** Called when the last waiting worker request settles. */
+  subscribeIdle(listener: () => void): () => void {
+    return this.#client.subscribeIdle(listener);
+  }
+
   /** The OrcaSlicer release whose behaviour the engine ports, such as `"2.5.0"`. */
   orcaSlicerVersion(): Promise<string> {
     return this.#client.call({ kind: "orcaSlicerVersion" });
+  }
+
+  /** Statistics of All Plates from the core slice results (`GCodeViewer.cpp:3452-3760`). */
+  allPlatesStats(plates: AllPlatesInput[], useInches = false): Promise<AllPlatesStats> {
+    return this.#client.call({ kind: "allPlatesStats", plates, useInches });
   }
 
   /** Preview facet count for a STEP CAD file (`Step::get_triangle_num`). */
@@ -67,8 +90,215 @@ export class AresSlicer extends ConfigMethods {
   }
 
   /** Loads a 3MF project or STL model into plater scene data. */
-  loadScene(input: Uint8Array): Promise<Scene> {
-    return this.#client.call({ kind: "loadScene", input: input.slice() });
+  loadScene(input: Uint8Array, filename = "model"): Promise<Scene> {
+    return this.#client.call({ kind: "loadScene", input: input.slice(), filename });
+  }
+
+  /** Reads a named model file once and keeps its parsed value for questions. */
+  async readModelFile(input: Uint8Array, filename: string): Promise<{ handleId: number; info: ModelFileInfo }> {
+    await this.#client.ready();
+    const handleId = this.#nextModelFileId++;
+    const info = await this.#client.send<ModelFileInfo>({
+      kind: "modelFileRead",
+      handleId,
+      input: input.slice(),
+      filename,
+    });
+    return { handleId, info };
+  }
+
+  /** Reads a named model file as geometry for adding to the open plater. */
+  async readModelFileGeometry(input: Uint8Array, filename: string): Promise<{ handleId: number; info: ModelFileInfo }> {
+    await this.#client.ready();
+    const handleId = this.#nextModelFileId++;
+    const info = await this.#client.send<ModelFileInfo>({
+      kind: "geometryFileRead",
+      handleId,
+      geometry: "model",
+      input: input.slice(),
+      filename,
+    });
+    return { handleId, info };
+  }
+
+  /** Reads a STEP file as geometry for adding to the open plater. */
+  async readStepGeometry(
+    input: Uint8Array,
+    filename: string,
+    options: CadImportOptions,
+  ): Promise<{ handleId: number; info: ModelFileInfo }> {
+    await this.#client.ready();
+    const handleId = this.#nextModelFileId++;
+    const info = await this.#client.send<ModelFileInfo>({
+      kind: "geometryFileRead",
+      handleId,
+      geometry: "step",
+      input: input.slice(),
+      filename,
+      linearDeflection: options.linearDeflection,
+      angleDeflection: options.angleDeflection,
+      splitCompound: options.splitCompound,
+    });
+    return { handleId, info };
+  }
+
+  /** Opens an empty plater session with selected presets for one geometry load on an empty page. */
+  createPlaterSessionEmptyWithProfiles(
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+  ): Promise<PlaterSession> {
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    return this.#openSession((sessionId) => ({
+      kind: "platerCreateEmptyWithProfiles",
+      sessionId,
+      catalog: ref,
+      selection: JSON.stringify(selection),
+      options: JSON.stringify(options),
+    }));
+  }
+
+  /** Reads a 3MF geometry (`LoadStrategy::LoadModel`) for adding to the open plater. */
+  async readThreeMfGeometry(
+    input: Uint8Array,
+    filename: string,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+    currentCatalog?: string,
+  ): Promise<{ handleId: number; info: ModelFileInfo }> {
+    await this.#client.ready();
+    const handleId = this.#nextModelFileId++;
+    const info = await this.#client.send<ModelFileInfo>({
+      kind: "geometryFileRead",
+      handleId,
+      geometry: "threeMf",
+      input: input.slice(),
+      filename,
+      catalog: typeof catalog === "string" ? catalog : catalog.workerId,
+      selection: JSON.stringify(selection),
+      options: JSON.stringify({ ...options, seed: options.seed ?? 0 }),
+      currentCatalog,
+    });
+    return { handleId, info };
+  }
+
+  /** Finishes a read model file into scene data without reading the bytes again. */
+  finishModelFile(
+    handleId: number,
+    decisions: ModelFileDecisions = {},
+    preferredOrientation = 0,
+    bedX = 0,
+    bedY = 0,
+  ): Promise<Scene> {
+    return this.#client.call({
+      kind: "modelFileFinish",
+      handleId,
+      decisions: JSON.stringify(modelDecisions(decisions)),
+      preferredOrientation,
+      bedX,
+      bedY,
+    });
+  }
+
+  /** Finishes a read model file with the selected presets and returns its plater session. */
+  async finishModelFileWithProfiles(
+    handleId: number,
+    decisions: ModelFileDecisions,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+  ): Promise<{ scene: Scene; session: PlaterSession }> {
+    await this.#client.ready();
+    const sessionId = this.#nextSessionId++;
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    const result = (await this.#client.send({
+      kind: "modelFileFinishWithProfiles",
+      handleId,
+      sessionId,
+      decisions: JSON.stringify(modelDecisions(decisions)),
+      catalog: ref,
+      selection: JSON.stringify(selection),
+      options: JSON.stringify(options),
+    })) as { scene: Scene };
+    return { scene: result.scene, session: this.#newSession(sessionId) };
+  }
+
+  /** Releases a read model file whose questions were abandoned. */
+  discardModelFile(handleId: number): Promise<void> {
+    return this.#client.call({ kind: "modelFileDiscard", handleId });
+  }
+
+  /** Opens a ZIP archive for listing; entries stay compressed until `readZipArchiveEntry`. */
+  async openZipArchive(input: Uint8Array): Promise<{ archiveId: number; entries: ZipArchiveEntry[] }> {
+    await this.#client.ready();
+    const archiveId = this.#nextZipArchiveId++;
+    const entries = await this.#client.send<ZipArchiveEntry[]>({
+      kind: "zipArchiveOpen",
+      archiveId,
+      input: input.slice(),
+    });
+    return { archiveId, entries };
+  }
+
+  /** Reads one chosen archive entry by its listing index. */
+  readZipArchiveEntry(archiveId: number, index: number): Promise<Uint8Array> {
+    return this.#client.send<Uint8Array>({ kind: "zipArchiveRead", archiveId, index });
+  }
+
+  /** Releases an opened archive handle in the worker. */
+  closeZipArchive(archiveId: number): Promise<void> {
+    return this.#client.call({ kind: "zipArchiveClose", archiveId });
+  }
+
+  /** Loads a named model file with presets and its question answers. */
+  createPlaterSessionFromModelFileWithProfiles(
+    input: Uint8Array,
+    filename: string,
+    decisions: ModelFileDecisions,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+  ): Promise<PlaterSession> {
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    return this.#openSession((sessionId) => ({
+      kind: "platerCreateFromModelFileWithProfiles",
+      sessionId,
+      input: input.slice(),
+      filename,
+      decisions: JSON.stringify(modelDecisions(decisions)),
+      catalog: ref,
+      selection: JSON.stringify(selection),
+      options: JSON.stringify(options),
+    }));
+  }
+
+  /** Loads several named model files through the multipart batch path. */
+  createPlaterSessionFromModelFiles(files: readonly StlFile[], choices: StlImportOptions): Promise<PlaterSession> {
+    return this.#openSession((sessionId) => ({
+      kind: "platerCreateFromModelFiles",
+      sessionId,
+      ...stlBatchPayload(files, choices),
+    }));
+  }
+
+  /** Loads several named model files onto the selected printer's bed. */
+  createPlaterSessionFromModelFilesWithProfiles(
+    files: readonly StlFile[],
+    choices: StlImportOptions,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+  ): Promise<PlaterSession> {
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    return this.#openSession((sessionId) => ({
+      kind: "platerCreateFromModelFilesWithProfiles",
+      sessionId,
+      ...stlBatchPayload(files, choices),
+      catalog: ref,
+      selection: JSON.stringify(selection),
+      options: JSON.stringify(options),
+    }));
   }
 
   /**
@@ -119,6 +349,20 @@ export class AresSlicer extends ConfigMethods {
    * `{"vendors": [...], "imports": [...]}`; the engine resolves inheritance and
    * composes the config. Serialize a large catalog once and reuse the string.
    */
+  validateWithProfiles(
+    input: Uint8Array,
+    filename: string,
+    catalogJson: string,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+    allowMixTemp = false,
+  ): Promise<ValidationOutcome> {
+    return this.#client.call({
+      kind: "validateWithProfiles",
+      ...profilePayload(input, filename, catalogJson, selection, { ...options, allow_mix_temp: allowMixTemp }),
+    });
+  }
+
   sliceWithProfiles(
     input: Uint8Array,
     filename: string,

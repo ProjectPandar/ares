@@ -1,7 +1,7 @@
+use crate::runner::native_command::Command;
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use crate::{
@@ -26,7 +26,6 @@ fn run_side(root: &Path, label: &str, side: &str, mut command: Command, args: &[
     fs::create_dir_all(&dir).unwrap();
     command
         .current_dir(&dir)
-        .env("TMPDIR", dir.join("tmp"))
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
         .arg("--logfile")
@@ -34,7 +33,7 @@ fn run_side(root: &Path, label: &str, side: &str, mut command: Command, args: &[
         .args(args)
         .arg("../saved.3mf");
     let (code, stderr) = run_inputs(
-        &mut command,
+        command.as_std_mut(),
         &dir,
         side,
         &["../saved.3mf"],

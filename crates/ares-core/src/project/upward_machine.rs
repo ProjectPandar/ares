@@ -9,6 +9,7 @@ use crate::SliceError;
 
 /// Original BBL machine identity and its embedded upward vector. Adapters
 /// supply optional machine_full JSON bytes; core never resolves filesystem paths.
+#[derive(Clone)]
 pub struct UpwardMachineSource {
     pub(crate) printer_id: String,
     pub(crate) printer_variant_counts: (usize, usize),
@@ -121,6 +122,31 @@ impl UpwardMachineSource {
 
     pub fn hybrid_head_count(&self) -> usize {
         self.hybrid_heads
+    }
+
+    /// `OrcaSlicer.cpp:3476-3493` sizes the new nozzle volume types by the
+    /// CLI override or the project's own list, falling back to the printer
+    /// default list; each Hybrid head calls `get_extruder_variant_string`.
+    pub fn new_hybrid_head_count(&self) -> usize {
+        use super::raw_settings::RawConfigValue;
+        let raw = &self.settings;
+        let volumes = raw
+            .get("nozzle_volume_type")
+            .filter(|value| value.len() > 0)
+            .or_else(|| {
+                raw.get("default_nozzle_volume_type")
+                    .filter(|value| value.len() > 0)
+            });
+        let Some(volumes) = volumes else {
+            return 0;
+        };
+        let heads = raw.get("nozzle_diameter").map_or(1, RawConfigValue::len);
+        (0..heads)
+            .filter(|&head| {
+                matches!(volumes.element(head).or_else(|| volumes.element(0)),
+                    Some(RawConfigValue::Text(volume)) if volume == "Hybrid")
+            })
+            .count()
     }
 
     pub fn system_printer(&self) -> &str {

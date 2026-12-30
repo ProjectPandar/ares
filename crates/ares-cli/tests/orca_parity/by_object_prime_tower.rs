@@ -49,7 +49,7 @@ fn by_object_layer_tool_change_leaves_the_planned_tower_out() {
 }
 
 #[test]
-fn by_object_copies_share_layers_with_the_printed_tower() {
+fn by_object_copies_switch_the_prime_tower_off() {
     for (label, base) in [
         (
             "two-filaments",
@@ -70,14 +70,21 @@ fn by_object_copies_share_layers_with_the_printed_tower() {
             None,
         );
         compare(&with_second_copy(&project), label, |gcode| {
-            assert!(gcode.contains("Prime tower"), "{label}");
+            assert!(!gcode.contains("Prime tower"), "{label}");
             let visits = gcode
                 .lines()
                 .filter(|line| line.starts_with("; printing object"))
-                .take(3)
                 .map(|line| line.rsplit(' ').next().unwrap())
                 .collect::<Vec<_>>();
-            assert_eq!(visits, ["0", "1", "0"], "{label}");
+            let first_copy = visits.iter().position(|copy| *copy == "1").unwrap();
+            assert!(
+                visits[..first_copy].iter().all(|copy| *copy == "0"),
+                "{label}"
+            );
+            assert!(
+                visits[first_copy..].iter().all(|copy| *copy == "1"),
+                "{label}"
+            );
         });
     }
 }

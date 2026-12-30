@@ -1,6 +1,7 @@
 #![cfg(target_os = "linux")]
 
-use std::{ffi::OsString, fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{ffi::OsString, fs, path::Path};
 
 use crate::{artifacts, native_wall_clock::result_comparison_bytes, runner::OrcaRunner};
 
@@ -26,6 +27,10 @@ mod parent;
 mod retained_write_stage;
 #[path = "cli_debug_logfile/route_messages.rs"]
 mod route_messages;
+#[path = "cli_debug_logfile/saved_project_arrange.rs"]
+mod saved_project_arrange;
+#[path = "cli_debug_logfile/saved_project_debug.rs"]
+mod saved_project_debug;
 #[path = "cli_debug_logfile/saved_template.rs"]
 mod saved_template;
 #[path = "cli_debug_logfile/saved_validation.rs"]
@@ -195,10 +200,14 @@ fn compare_startup(debug: Option<&str>, logfile: Option<&str>, triangle: bool) {
         let expected = if triangle {
             concat!(
                 "cli mode, Current OrcaSlicer Version 2.5.5\n",
+                "CLI: no preset bundle for curr_bed_type default: boost::filesystem::directory_iterator::construct: No such file or directory [system:2]: \"system\"\n",
                 "plate 1: triangle count 12 exceeds the limit:11\n"
             )
         } else {
-            "cli mode, Current OrcaSlicer Version 2.5.5\n"
+            concat!(
+                "cli mode, Current OrcaSlicer Version 2.5.5\n",
+                "CLI: no preset bundle for curr_bed_type default: boost::filesystem::directory_iterator::construct: No such file or directory [system:2]: \"system\"\n"
+            )
         };
         let native_log = fs::read(native_cwd.join(path)).unwrap();
         assert_eq!(native_log, expected.as_bytes(), "{root:?}");
@@ -319,7 +328,6 @@ fn run(
     let appdir = crate::orca_job_appdir::job_appdir(work.join("app"));
     let result = Command::new(bin)
         .current_dir(&cwd)
-        .env("TMPDIR", tmp)
         .env("ORCA_250_JOB_APPDIR", &appdir)
         .env("ORCA_JOB_APPDIR", &appdir)
         .args(argv)

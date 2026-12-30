@@ -1,20 +1,27 @@
 import type { SliceResult } from "@ares-slicer/wasm";
+import { defaultPreviewView } from "../preview/viewTypes";
+import { projectStem } from "./fileNames";
+import { currentPreferences } from "./preferenceActions";
 import { DEFAULT_PREVIEW, useApp } from "./store";
 
 /** `<project>_plate_<n>.gcode` of plate `index`, the current plate by default. */
 export function gcodeFileName(index = useApp.getState().currentPlate): string {
   const { file, scene } = useApp.getState();
-  const stem = file?.name.replace(/\.(3mf|stl|step|stp)$/i, "") ?? "plate";
+  const stem = projectStem(file?.name, "plate");
   return `${stem}_plate_${scene?.plates[index]?.id ?? 1}.gcode`;
 }
 
-export function download(bytes: Uint8Array<ArrayBuffer>, name: string, type = "text/x-gcode") {
-  const url = URL.createObjectURL(new Blob([bytes], { type }));
+export function downloadBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+export function download(bytes: Uint8Array<ArrayBuffer>, name: string, type = "text/x-gcode") {
+  downloadBlob(new Blob([bytes], { type }), name);
 }
 
 export function exportGcode() {
@@ -28,9 +35,20 @@ export function exportAllGcode() {
     download(gcode, gcodeFileName(Number(index)));
 }
 
+let appliedDefaultViewTypeKey = "";
+
 /** Shows a slice result and resets the preview to every layer (GCodeViewer::load). */
 export function setSliceResult(result: SliceResult, elapsedMs: number) {
   const top = Math.max(0, (result.toolpaths?.layerZs.length ?? 1) - 1);
+  const preferences = currentPreferences();
+  const multiMaterial = (result.toolpaths?.filamentLegend.rows.length ?? 0) > 1;
+  const applied = defaultPreviewView(
+    preferences.previewDefaultViewType,
+    preferences.previewLastViewType,
+    multiMaterial,
+  );
+  const viewType = applied.key === appliedDefaultViewTypeKey ? useApp.getState().preview.viewType : applied.viewType;
+  appliedDefaultViewTypeKey = applied.key;
   useApp.setState(({ plateErrors, currentPlate }) => ({
     plateErrors: Object.fromEntries(Object.entries(plateErrors).filter(([index]) => Number(index) !== currentPlate)),
     slice: { ...result, status: "done", elapsedMs },
@@ -40,8 +58,8 @@ export function setSliceResult(result: SliceResult, elapsedMs: number) {
       layers: [0, top],
       oneLayerValue: Math.floor(top / 2),
       visibleOptions: result.toolpaths?.visibleOptions ?? 0,
-      // The view type is a viewer setting a new G-code keeps.
-      viewType: useApp.getState().preview.viewType,
+      // The default applies only when its key changes (GCodeViewer.cpp:1303-1307); a hand pick survives a reslice.
+      viewType,
     },
   }));
 }

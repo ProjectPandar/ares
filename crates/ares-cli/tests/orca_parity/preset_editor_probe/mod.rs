@@ -4,6 +4,7 @@
 //! filament and process presets of several vendors (including the two-nozzle
 //! BBL H2D), plus SavePresetDialog name checks and delete rules.
 
+mod row_labels;
 mod support;
 use support::*;
 

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { build, preview, type PreviewServer } from "vite";
-import { normalize } from "./orcaGcode";
+import { normalize, probeGcode } from "./orcaGcode";
 import { test } from "./failureDiagnostics";
 import type { InstanceKey } from "@ares-slicer/wasm";
 import { type PublicScene } from "./planarCutOracle";
@@ -135,11 +135,11 @@ async function expectLane(page: Page, info: TestInfo, lane: Lane, name: string) 
   if (name === "clone a painted object") {
     // The grafted paint_color facets ride the cloned mesh:
     // every object reports MMU segmentation painting.
-    expect(after.objects.map(({ mmPainted }) => mmPainted)).toEqual(after.objects.map(() => true));
+    expect(after.objects.map(({ painted }) => painted.color)).toEqual(after.objects.map(() => true));
   }
   expect(probeSliced(receipt), `${lane} ${name} probe slice`).toBe(true);
   const actual = await call<string>(page, "slice", 1);
-  const expected = readFileSync(join(info.outputPath("native", lane, testCase.mode), "result.gcode"), "utf8");
+  const expected = probeGcode(join(info.outputPath("native", lane, testCase.mode), "result.gcode"));
   expect(normalize(actual, "Ares"), `${lane} ${name} whole G-code`).toBe(normalize(expected, "OrcaSlicer"));
 }
 

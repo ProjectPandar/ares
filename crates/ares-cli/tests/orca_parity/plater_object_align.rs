@@ -316,14 +316,14 @@ fn plater_object_align_web_bindings_match_core() {
     expect(wasm.align_instances("[[0,0],[0,1]]", 2, 0, "object"));
     assert_eq!(
         core.save_project(&ConfigOverrides::default()).unwrap(),
-        expect(wasm.save_project(None))
+        expect(wasm.save_project(None, None, None))
     );
 
     let parts = super::super::align_parts::parts_input();
     let mut core = PlaterSession::load(parts.clone()).unwrap();
     let mut wasm = WasmSession::from_bytes(parts, "parts.3mf".to_owned()).unwrap();
     core.split_to_parts(0, 0).unwrap();
-    expect(wasm.split_to_parts(0, 0));
+    expect(wasm.split_to_parts(0, 0, None));
     core.rotate_instance(0, 0, [0.0, 0.0, FRAC_PI_6]).unwrap();
     expect(wasm.rotate(0, 0, vec![0.0, 0.0, FRAC_PI_6]));
     core.align_parts(
@@ -344,6 +344,6 @@ fn plater_object_align_web_bindings_match_core() {
     ));
     assert_eq!(
         core.save_project(&ConfigOverrides::default()).unwrap(),
-        expect(wasm.save_project(None))
+        expect(wasm.save_project(None, None, None))
     );
 }

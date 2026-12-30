@@ -7,16 +7,6 @@ use serde::{Serialize, Serializer, ser::SerializeMap};
 use super::{EMoveType, GCodeProcessorResult};
 use crate::ExtrusionRole;
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct ObjectMass {
-    pub name: String,
-    pub instance: usize,
-    pub volume: f64,
-    pub mass: f64,
-    pub support_volume: f64,
-    pub support_mass: f64,
-}
-
 #[derive(Serialize)]
 pub struct GCodeStatistics<'a> {
     version: u32,
@@ -104,7 +94,7 @@ struct Usage {
 #[derive(Serialize)]
 struct Object<'a> {
     name: &'a str,
-    instance: usize,
+    instance: i32,
     volume: f64,
     weight: f64,
     support_volume: f64,
@@ -256,13 +246,22 @@ impl GCodeProcessorResult {
             objects: self
                 .object_masses
                 .iter()
-                .map(|object| Object {
-                    name: &object.name,
-                    instance: object.instance,
-                    volume: rounded(object.volume, 1000.0),
-                    weight: rounded(0.001 * object.mass, 10000.0),
-                    support_volume: rounded(object.support_volume, 1000.0),
-                    support_weight: rounded(0.001 * object.support_mass, 10000.0),
+                .enumerate()
+                .map(|(index, object)| {
+                    let part = object.total();
+                    let support = self
+                        .support_masses
+                        .get(index)
+                        .map(|mass| mass.total())
+                        .unwrap_or_default();
+                    Object {
+                        name: &object.name,
+                        instance: object.instance,
+                        volume: rounded(part.volume, 1000.0),
+                        weight: rounded(0.001 * part.mass, 10000.0),
+                        support_volume: rounded(support.volume, 1000.0),
+                        support_weight: rounded(0.001 * support.mass, 10000.0),
+                    }
                 })
                 .collect(),
         }

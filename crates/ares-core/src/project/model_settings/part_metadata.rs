@@ -47,6 +47,22 @@ impl PartSettingsWire {
 }
 
 impl PartSettings {
+    pub(crate) fn synthetic(id: u32) -> Self {
+        Self {
+            id,
+            subtype: String::new(),
+            region_overrides: Default::default(),
+            retained_metadata: Vec::new(),
+            source_provenance: SourceProvenance::default(),
+            other_options: Vec::new(),
+            substitutions: Vec::new(),
+            dormant_metadata: Vec::new(),
+            mesh_stat: None,
+            emboss_shape: None,
+            text_configuration: None,
+        }
+    }
+
     fn from_ordered_metadata(
         id: u32,
         subtype: String,
@@ -98,6 +114,7 @@ pub(in crate::project) struct SourceProvenance {
     pub(in crate::project) offset: [Option<f64>; 3],
     pub(in crate::project) converted_from_inches: bool,
     pub(in crate::project) converted_from_meters: bool,
+    pub(in crate::project) is_from_builtin_objects: bool,
 }
 
 impl Default for SourceProvenance {
@@ -109,6 +126,7 @@ impl Default for SourceProvenance {
             offset: [None; 3],
             converted_from_inches: false,
             converted_from_meters: false,
+            is_from_builtin_objects: false,
         }
     }
 }
@@ -137,6 +155,7 @@ impl SourceProvenance {
             offset: [None; 3],
             converted_from_inches: false,
             converted_from_meters: false,
+            is_from_builtin_objects: false,
         };
         // bbs_3mf.cpp:5440–5455 assigns each field in encounter order.
         for entry in metadata {

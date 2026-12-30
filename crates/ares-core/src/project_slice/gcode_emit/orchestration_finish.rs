@@ -5,13 +5,16 @@ pub(in crate::project_slice) struct FinalAnalysis {
     limits: processor::ProcessorLimits,
     settings: Box<crate::ProjectSettings>,
     record_moves: bool,
+    prime_tower_outside: bool,
 }
 
 impl FinalAnalysis {
     pub(in crate::project_slice) fn process(&self, text: String) -> crate::ProcessedGCode {
         let mut result = analyze_replacement(&text, self.limits, &self.settings, self.record_moves);
         result.result.extruder_colors = processor::extruder_colors(&self.settings.filament.gcode);
-        result.into_processed(text.into_bytes())
+        let mut output = result.into_processed(text.into_bytes());
+        output.prime_tower_outside = self.prime_tower_outside;
+        output
     }
 }
 
@@ -104,6 +107,14 @@ pub(super) fn emit_tail(
             position: end_position,
         },
     )?;
+    super::progress::finish(
+        &mut tail,
+        state,
+        traversal.resolved.views.full.printer.gcode.disable_m73.0,
+    );
+    if state.options.gcode_flavor == crate::GCodeFlavor::Machinekit {
+        tail.extend_from_slice(b"M2 ; end of program\n");
+    }
     machine::append_completion_controls(&mut tail, traversal, state);
     tail.extend_from_slice(super::processor::LAST_M73_TAG.as_bytes());
     tail.extend_from_slice(b"\n; EXECUTABLE_BLOCK_END\n\n");
@@ -135,9 +146,14 @@ pub(super) fn build_processor_config<'a>(
     nozzle_groups: &'a [tool_ordering::NozzleGroup],
     nozzle_counts: &'a [i64],
     record_moves: bool,
-) -> (processor::ProcessorLimits, processor::ProcessorConfig<'a>) {
+) -> Result<(processor::ProcessorLimits, processor::ProcessorConfig<'a>), SliceError> {
     let settings = &traversal.resolved.views.full;
     let limits = processor::ProcessorLimits::from_traversal(traversal, is_bbl);
+    let mass_locator = if record_moves {
+        Some(super::object_mass::Locator::new(traversal)?)
+    } else {
+        None
+    };
     let config = limits
         .with_settings(settings)
         .retraction(processor::RetractionValues::from_gcode(
@@ -150,7 +166,7 @@ pub(super) fn build_processor_config<'a>(
         })
         .checking_printable_area()
         .recording_moves(record_moves)
-        .mass_locator(record_moves.then(|| super::object_mass::Locator::new(traversal)))
+        .mass_locator(mass_locator)
         .pre_heating(traversal.resolved.views.runtime_gcode.enable_pre_heating.0)
         .nozzle_groups(nozzle_groups)
         .layered_group(layered_group)
@@ -162,7 +178,7 @@ pub(super) fn build_processor_config<'a>(
                 .map(|maps| &maps.nozzles),
         )
         .nozzle_counts(nozzle_counts);
-    (limits, config)
+    Ok((limits, config))
 }
 
 pub(super) fn finish_to_sink<'a>(
@@ -183,7 +199,15 @@ pub(super) fn finish_to_sink<'a>(
 ) -> Result<crate::StreamedGCode, SliceError> {
     let settings = &traversal.resolved.views.full;
     let load_time = settings.printer.gcode.machine_load_filament_time.0;
-    let post_process = (true, load_time, tower_statistics);
+    let post_process = (
+        true,
+        load_time,
+        tower_statistics,
+        (
+            state.total_seam_gap_distance,
+            state.total_seam_scarf_distance,
+        ),
+    );
     let diagnostics = context
         .gcode_diagnostic
         .map(|report| hybrid::ExportDiagnostics {
@@ -205,12 +229,21 @@ pub(super) fn finish_to_sink<'a>(
             traversal,
         ));
     }
+    let prime_tower_outside = if context.gui_toolpath_outside_ok {
+        match state.wipe_tower.as_ref() {
+            Some(tower) => tower.outside_printable(traversal)?,
+            None => false,
+        }
+    } else {
+        false
+    };
     let step = SlicingPipelineStep::GCodePostProcess;
     if let Some(capture) = context.export_capture.as_deref_mut() {
         capture.analysis = Some(FinalAnalysis {
             limits,
             settings: Box::new(settings.clone()),
             record_moves,
+            prime_tower_outside,
         });
     }
     let mut result = if context.export_capture.is_none() && context.uses_plugin_step(step) {
@@ -259,6 +292,7 @@ pub(super) fn finish_to_sink<'a>(
         )?
     };
     result.result.extruder_colors = processor::extruder_colors(&settings.filament.gcode);
+    result.prime_tower_outside = prime_tower_outside;
     if let Some(warning) = processor::exclusion_volume_result::export_warning(&result.result) {
         context.record_export_warning(warning);
     }

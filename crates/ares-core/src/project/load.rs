@@ -12,9 +12,9 @@ mod io;
 mod mesh_prepare;
 mod metadata;
 mod model_settings;
-mod previews;
 mod profile_project;
 mod settings;
+mod slice_info;
 mod volume_metadata;
 pub(crate) use embedded_presets::is_member;
 pub(crate) use profile_project::LoadedProfileProject;
@@ -23,8 +23,6 @@ pub(crate) use settings::{
     reject_empty_crash_slicing_vectors, reject_empty_slicing_vectors, supply_wipe_tower_defaults,
 };
 pub(crate) use settings::{materialize_embedded, normalize_embedded};
-
-use std::collections::BTreeSet;
 
 use crate::{SliceError, profiles::RetainedConnectionFields};
 
@@ -37,7 +35,7 @@ use super::{
     relationships::{MODEL_RELATIONSHIP_TYPE, Relationships},
     xml::{XmlRole, deserialize_xml},
 };
-use io::read_xml;
+use io::{read_located, read_xml};
 
 const ROOT_RELATIONSHIPS_PATH: &str = "_rels/.rels";
 const MODEL_SETTINGS_PATH: &str = "Metadata/model_settings.config";
@@ -143,8 +141,7 @@ fn load_project_from_archive(
     } else {
         (None, None)
     };
-    let archive_paths = archive.paths().cloned().collect::<BTreeSet<_>>();
-    let has_painted_layer_height_profile = archive_paths.iter().any(|path| {
+    let has_painted_layer_height_profile = archive.visible_entries().any(|(_, path)| {
         path.as_str()
             .eq_ignore_ascii_case(LAYER_HEIGHT_PROFILE_PATH)
     });
@@ -157,21 +154,21 @@ fn load_project_from_archive(
     let root_model = root_relationships
         .resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)
         .map_err(model_read)?;
-    previews::validate_root_previews(&root_relationships)?;
 
     let graph = graph::load(archive, root_model, &root_relationships, prefetched_root)
         .map_err(model_read)?;
 
     let generator_version = embedded_presets::generator_version(&graph);
-    let project_presets =
-        embedded_presets::load(archive, &archive_paths, generator_version.as_deref())?;
-    let mut model_settings = model_settings::load(archive)
-        .map_err(model_read)?
-        .unwrap_or_default();
-    previews::validate_plate_previews(&model_settings)?;
+    let project_presets = embedded_presets::load(archive, generator_version.as_deref())?;
+    let root_is_bbl_family = is_bbl_family_metadata(&graph.root().document.metadata);
+    let mut model_settings = match model_settings::load(archive) {
+        Ok(settings) => settings.unwrap_or_default(),
+        Err(_) if !root_is_bbl_family => ModelSettings::default(),
+        Err(error) => return Err(model_read(error)),
+    };
     let metadata = metadata::index(&model_settings)?;
     let saved_plate_count = metadata.plates.len() as u32;
-    let filament_sequences = read_optional(archive, FILAMENT_SEQUENCE_PATH)?
+    let filament_sequences = read_located(archive, FILAMENT_SEQUENCE_PATH)
         .map(|bytes| {
             FilamentSequences::read(&bytes, metadata.plates.iter().map(|plate| plate.id()))
         })
@@ -180,7 +177,6 @@ fn load_project_from_archive(
 
     // bbs_3mf.cpp:4160-4187: a parsed root OrcaSlicer tag sets the same bit as
     // a BBL Application prefix, independently of version admission.
-    let root_is_bbl_family = is_bbl_family_metadata(&graph.root().document.metadata);
     let embedded = settings::read_project_settings(archive)?;
     let project_settings_present = embedded.is_some();
     let (mut project_settings_raw, mut substitutions) = embedded.unwrap_or_default();
@@ -271,12 +267,12 @@ fn load_project_from_archive(
     assemble::record_split_copies(&objects, &mut model_settings);
     super::domain::materialize_meshes(&mut objects);
     super::domain::normalize_volume_offsets(&mut objects);
-    super::cut_information::load(archive, &archive_paths, &mut objects)?;
-    super::layer_config_ranges::load(archive, &archive_paths, &mut objects, &mut substitutions)?;
+    super::cut_information::load(archive, &mut objects)?;
+    super::layer_config_ranges::load(archive, &mut objects, &mut substitutions)?;
     ConfigSubstitution::sort_remove_duplicates(&mut substitutions);
-    super::layer_height_profiles::load(archive, &archive_paths, &mut objects)?;
-    super::brim_ear_points::load(archive, &archive_paths, &mut objects).map_err(model_read)?;
-    let plates_custom_gcodes = super::plate_custom_gcodes::load(archive, &archive_paths)?;
+    super::layer_height_profiles::load(archive, &mut objects)?;
+    super::brim_ear_points::load(archive, &mut objects).map_err(model_read)?;
+    let plates_custom_gcodes = super::plate_custom_gcodes::load(archive)?;
     if check_version {
         super::preset_version::check_root_model_metadata(&graph.root().document.metadata)?;
     }
@@ -318,11 +314,13 @@ fn load_project_from_archive(
             has_painted_layer_height_profile,
             bbl_family_3mf,
             cli_bbl_3mf: bbl_family_3mf,
+            amf_inches_seen: false,
             preset_file_version,
             model_metadata: graph.model_info(&root_relationships),
             preset_selection: None,
             config_composer: crate::project::domain::ConfigComposer::CliRun,
             project_presets,
+            slice_plates: super::load::slice_info::parse(&mut *archive),
         },
     );
     project.embedded_config_nonempty = embedded_config_nonempty;
@@ -331,6 +329,17 @@ fn load_project_from_archive(
     project.apply_legacy_bbl_wrapping_disable();
     project.cli_saved_bed = project.capture_cli_refresh_bed(&saved_bed_raw);
     project.plates_custom_gcodes = plates_custom_gcodes;
+    // Native seeds these fields for every archive (`bbs_3mf.cpp:2361-2375`), but the plain
+    // route fills them itself in `build_plain_load`, so leave `model_settings.config`-less
+    // non-BBL files alone. A plater session seeds them after its load.
+    if !filename.is_empty()
+        && (root_is_bbl_family
+            || !archive
+                .matching_entries("Metadata/model_settings.config")
+                .is_empty())
+    {
+        project.seed_missing_part_sources(filename);
+    }
     Ok(profile_project::LoadedProjectData {
         project,
         preparation,

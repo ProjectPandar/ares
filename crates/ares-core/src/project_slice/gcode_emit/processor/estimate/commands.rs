@@ -1,5 +1,6 @@
 use super::super::filament_change::unloads_filament;
 use super::super::motion::{IndexedMotion, KlipperConfig, MotionBlock, MotionKind};
+use super::super::motion_util::strtod_word;
 use super::{SeamDetector, command_word, is_command, word};
 use crate::GCodeFlavor;
 
@@ -75,7 +76,9 @@ pub(super) fn nozzle_hrc_too_low(
                 0
             };
             // GCodeProcessor.cpp:3268-3272,8291-8292: 1-based filament_map to 0-based extruder.
-            let extruder_id = filament_map.get(id).map_or(-1, |value| value.0 - 1);
+            let extruder_id = filament_map
+                .get(id)
+                .map_or(-1, |value| value.0.wrapping_sub(1));
             let extruder_hrc = usize::try_from(extruder_id)
                 .ok()
                 .and_then(|idx| nozzle_hrcs.get(idx).copied())
@@ -211,7 +214,7 @@ pub(super) fn synchronizes_planner(
     let command = command_word(code);
     if skip_end_gcode_delays
         && is_command(command, "M400")
-        && (word(code, 'S').is_some() || word(code, 'P').is_some())
+        && (strtod_word(code, 'S').is_some() || strtod_word(code, 'P').is_some())
     {
         return false;
     }
@@ -222,10 +225,10 @@ pub(super) fn synchronizes_planner(
             || is_command(command, "M190"))
             && flavor == GCodeFlavor::Klipper)
         || ((is_command(command, "G4") || is_command(command, "M400"))
-            && (word(code, 'S').is_some() || word(code, 'P').is_some()))
+            && (strtod_word(code, 'S').is_some() || strtod_word(code, 'P').is_some()))
         || measured_g29
-        || (is_command(command, "M191") && word(code, 'S').unwrap_or(0.0) > 40.0)
+        || (is_command(command, "M191") && strtod_word(code, 'S').unwrap_or(0.0) > 40.0)
         || (is_command(command, "G92") && word(code, 'E').is_none())
         || unloads_filament(code)
-        || (is_command(command, "SYNC") && word(code, 'T').is_some())
+        || (is_command(command, "SYNC") && strtod_word(code, 'T').is_some())
 }

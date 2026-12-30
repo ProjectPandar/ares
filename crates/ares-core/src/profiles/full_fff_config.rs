@@ -37,6 +37,10 @@ pub(super) fn full_fff_config(
     );
     // PresetBundle.cpp:5799-5818: clamp GUI selector values to the slot count.
     crate::options::clamp_raw_filament_selectors(result, presets.len());
+    // PresetBundle.cpp:6145: the sidebar's two AMS count tables, empty without a connected AMS
+    // (Plater.cpp:1526-1535).
+    let ams_counts = super::window_ams_counts();
+    result.insert_strings("extruder_ams_count", &ams_counts);
     Ok(())
 }
 
@@ -149,7 +153,9 @@ fn compose_filaments(
             continue;
         }
         let value = match value {
-            RawConfigValue::List(_) if super::project_refresh::filament_dev::dev_key(key) => {
+            RawConfigValue::List(_)
+                if presets.len() > 1 && super::project_refresh::filament_dev::dev_key(key) =>
+            {
                 let mut joined = Vec::new();
                 for preset in presets {
                     joined.extend(super::project_refresh::filament_dev::filled_list(
@@ -186,8 +192,11 @@ fn compose_filaments(
             .map(|preset| preset.filament_id.clone())
             .collect::<Vec<_>>(),
     );
-    let raw_presets: Vec<&ProjectSettingsRaw> =
-        presets.iter().map(|preset| &preset.config.0).collect();
-    super::project_refresh::filament_dev::store_counts(result, &raw_presets)?;
+    // PresetBundle.cpp:5973-6000, 6076: a single filament is applied as it is, without counts.
+    if presets.len() > 1 {
+        let raw_presets: Vec<&ProjectSettingsRaw> =
+            presets.iter().map(|preset| &preset.config.0).collect();
+        super::project_refresh::filament_dev::store_counts(result, &raw_presets)?;
+    }
     Ok(())
 }

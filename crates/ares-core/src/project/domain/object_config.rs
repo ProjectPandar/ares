@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use super::{Project, ProjectObject};
 use crate::SliceError;
 use crate::options::deserialize_object_model_field;
+use crate::options::object_accepts;
 use crate::profiles::is_print_option;
 use crate::project::model_settings::Metadata;
 
@@ -19,7 +20,7 @@ impl Project {
     ) -> Result<(), SliceError> {
         // The tab only edits its own keys (`has_key`, Tab.cpp:3993-3994): the print options
         // among the object and region config keys (Tab.cpp:3761-3768, 4309-4310).
-        if !is_print_option(key) {
+        if !object_accepts(key) {
             return Err(not_an_object_option(key));
         }
         self.objects
@@ -43,13 +44,30 @@ impl Project {
         Ok(())
     }
 
-    /// The object tab's keys the object holds, with their values (`TabPrintModel::m_all_keys`).
-    pub fn object_options(&self, object: usize) -> BTreeMap<String, String> {
+    /// Every print option the object holds (`ModelObject::config`), also one the object tab does not show.
+    pub fn object_config(&self, object: usize) -> BTreeMap<String, String> {
         self.object_metadata(object)
             .into_iter()
             .filter(|item| is_print_option(&item.key))
             .map(|Metadata { key, value }| (key, value))
             .collect()
+    }
+
+    /// Writes one print option of the object (`ModelConfig::set_key_value`), also one the object tab does not show.
+    pub(crate) fn set_object_config(
+        &mut self,
+        object: usize,
+        key: &str,
+        value: &str,
+    ) -> Result<(), SliceError> {
+        self.objects[object].set_option(key, Some(value))
+    }
+
+    /// The object tab's keys the object holds, with their values (`TabPrintModel::m_all_keys`).
+    pub fn object_options(&self, object: usize) -> BTreeMap<String, String> {
+        let mut options = self.object_config(object);
+        options.retain(|key, _| object_accepts(key));
+        options
     }
 
     /// The object's config as saved: the loaded metadata with the plater's edits replacing their

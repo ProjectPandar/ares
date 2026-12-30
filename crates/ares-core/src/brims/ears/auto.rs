@@ -54,7 +54,7 @@ pub(super) fn make_auto(
     ears
 }
 
-fn candidates(points: &[Point], threshold: f64, outer: bool) -> Vec<Point> {
+pub(crate) fn candidates(points: &[Point], threshold: f64, outer: bool) -> Vec<Point> {
     let mut point = points[points.len() - 1];
     let mut incoming = vector(points[points.len() - 2], point);
     let cosine = threshold.next_up().cos();

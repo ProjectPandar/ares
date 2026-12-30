@@ -1,6 +1,6 @@
 //! `GCodeProcessor.cpp:383-387,6795-6808,6870-6916`: live Klipper toolhead limits.
 use super::MotionState;
-use crate::project_slice::gcode_emit::processor::motion_util::word;
+use crate::project_slice::gcode_emit::processor::motion_util::strtod_word;
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -29,7 +29,8 @@ impl MotionState {
     /// `process_M204:6795-6808`: Klipper replaces its live acceleration unclamped, from `S` or
     /// else `min(P, T)`, and leaves the retract acceleration unchanged.
     pub(super) fn klipper_m204(&mut self, code: &str) {
-        let value = word(code, 'S').or_else(|| Some(word(code, 'P')?.min(word(code, 'T')?)));
+        let value = strtod_word(code, 'S')
+            .or_else(|| Some(strtod_word(code, 'P')?.min(strtod_word(code, 'T')?)));
         if let Some(value) = value.filter(|value| *value > 0.0) {
             self.acceleration = value;
             self.travel_acceleration = value;

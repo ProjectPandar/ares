@@ -220,11 +220,13 @@ fn bookkeeping_matches_complete_configured_filament_output() {
         .unwrap();
         let reference = std::fs::read(directory.join("plate_1.gcode")).unwrap();
         if absolute {
-            assert!(
-                std::str::from_utf8(&reference)
-                    .unwrap()
-                    .contains(";START_E_BEFORE_RESET 12\nT0\nG92 E0\n")
-            );
+            // The tool command and its E reset precede the filament start G-code, so the position set there stays.
+            let (_, start) = std::str::from_utf8(&reference)
+                .unwrap()
+                .split_once("\nT0\nG92 E0\n")
+                .unwrap();
+            assert!(start.contains("\n;START_E_BEFORE_RESET 12\nM106 S0\n;LAYER_CHANGE\n"));
+            assert!(start.contains("\n;LAYER_E 12\n"));
         }
         let expected = if supplied {
             "outer_wall_speed;;;".to_owned()

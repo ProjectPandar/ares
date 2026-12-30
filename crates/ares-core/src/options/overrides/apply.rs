@@ -36,12 +36,19 @@ impl ConfigOverrides {
             })
     }
 
+    pub(crate) fn note_loaded_nozzles(&self, raw: &mut ProjectSettingsRaw) {
+        if self.contains_key("nozzle_diameter") {
+            raw.note_loaded_nozzle_count();
+        }
+    }
+
     /// Applies the overrides onto the raw project-settings view
     /// (`ConfigBase::apply_only`, `Config.cpp:461`: later values win).
     pub(crate) fn apply(&self, raw: &mut ProjectSettingsRaw) -> Result<(), SliceError> {
         if self.cli_print_option_keys.contains(FILAMENT_COLOUR) {
             raw.merge_filament_colours(&self.values[FILAMENT_COLOUR].tokens)?;
         }
+        self.note_loaded_nozzles(raw);
         let mut changed = Vec::new();
         for (key, value) in self.raw_entries() {
             if !dirty_columns::same_value(key, raw.get(key), &value)? {

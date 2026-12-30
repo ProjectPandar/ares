@@ -43,7 +43,7 @@ pub(super) fn normalized(v: Vertex) -> Vertex {
     }
 }
 
-pub(super) fn write_binary(vertices: &[Vertex], faces: &[Face]) -> Result<Vec<u8>, SliceError> {
+pub(crate) fn write_binary(vertices: &[Vertex], faces: &[Face]) -> Result<Vec<u8>, SliceError> {
     // TriangleMesh::write_binary -> its_write_stl_binary: empty label and attributes.
     let count = u32::try_from(faces.len()).map_err(|_| invalid("too many STL faces"))?;
     let mut bytes = Vec::with_capacity(84 + 50 * faces.len());
@@ -53,9 +53,6 @@ pub(super) fn write_binary(vertices: &[Vertex], faces: &[Face]) -> Result<Vec<u8
         let [a, b, c] = face.map(|index| vertices[index]);
         let normal = normalized(cross(minus(b, a), minus(c, b)));
         for component in [normal, a, b, c].into_iter().flatten() {
-            if !component.is_finite() {
-                return Err(invalid("non-finite STL output component"));
-            }
             bytes.extend(component.to_le_bytes());
         }
         bytes.extend([0, 0]);

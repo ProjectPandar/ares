@@ -1,8 +1,6 @@
-use std::{
-    fs,
-    path::Path,
-    process::{Command, Output},
-};
+use crate::runner::native_command::Command;
+use std::process::Output;
+use std::{fs, path::Path};
 
 use serde_json::{Value, json};
 
@@ -84,7 +82,6 @@ fn run(bin: &Path, directory: &Path, input: &[u8], route: Route) -> Output {
     let result = Command::new(bin)
         .args(argv)
         .current_dir(directory)
-        .env("TMPDIR", tmp)
         .output()
         .unwrap();
     fs::write(

@@ -136,6 +136,14 @@ impl ViewerImpl {
         self.get_vertex_at(self.get_current_vertex_id())
     }
 
+    /// `GCodeViewer::can_export_toolpaths` (`GCodeViewer.cpp:2589-2598`): whether the
+    /// current visible range contains an extrusion vertex.
+    pub fn can_export_toolpaths(&self) -> bool {
+        let visible = self.view_range.get_visible();
+        (visible[0]..=visible[1])
+            .any(|i| self.vertices.get(i).is_some_and(PathVertex::is_extrusion))
+    }
+
     /// `ViewerImpl::get_extrusion_roles_count` (`ViewerImpl.hpp:183`).
     pub fn get_extrusion_roles_count(&self) -> usize {
         self.extrusion_roles.get_roles_count()

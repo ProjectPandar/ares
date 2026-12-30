@@ -81,9 +81,13 @@ export interface ExpectedField {
 const rowOptions = (row: LayoutRow): (LayoutOption & { code?: boolean })[] =>
   row.kind === "line" ? row.options : row.kind === "separator" ? [] : [row];
 
-/** Line visibility: the mode of its first option (OG_CustomCtrl.cpp:715-721). */
-const lineVisible = (defs: Map<string, ConfigOptionDef>, row: LayoutRow, mode: ViewMode) =>
-  row.kind !== "separator" && RANK[defs.get(rowOptions(row)[0].key)!.mode] <= RANK[mode];
+/** Line visibility: the mode of its first option (OG_CustomCtrl.cpp:715-721), or a custom row's own mode. */
+const lineVisible = (defs: Map<string, ConfigOptionDef>, row: LayoutRow, mode: ViewMode) => {
+  if (row.kind === "separator") return false;
+  const first = rowOptions(row)[0];
+  const rowMode = row.kind === "line" ? (row.mode ?? first?.mode) : (row.mode ?? defs.get(row.key)?.mode);
+  return RANK[defs.get(first?.key ?? "")?.mode ?? rowMode ?? "simple"] <= RANK[mode];
+};
 
 /**
  * A page is listed while one of its lines is visible: `m_options_mode` holds each line's first
@@ -153,6 +157,7 @@ function expectedField(
   stored: unknown,
   typed: unknown,
   slot?: number,
+  disabledReason?: string,
 ): ExpectedField {
   const control = controlOf(def, option.code, option.index);
   const raw = bound(def, option, stored, slot);
@@ -163,7 +168,7 @@ function expectedField(
     control,
     label: option.label ?? def.label ?? "",
     unit: def.sidetext,
-    tooltip: tooltipOf(def, option.index),
+    tooltip: disabledReason ? `${disabledReason}\n\n${tooltipOf(def, option.index)}` : tooltipOf(def, option.index),
   };
   if (control === "filament") {
     const rawValue = raw ?? bound(def, option, typed, slot);
@@ -206,8 +211,22 @@ const intValue = (value: unknown) => {
   return Number.isFinite(parsed) ? Math.trunc(parsed) : 0;
 };
 
-/** The three ConfigManipulation rules the web exposes (1101-1131, 1245). */
+/**
+ * The ConfigManipulation rules the web exposes: 854-857 (`gyroid_optimized`), 1101-1131 and 1245.
+ * `ConfigManipulation.cpp:854-857` hides the whole line unless sparse infill is Gyroid without adaptive density.
+ */
 function filamentRowVisible(key: string, values: Record<string, unknown>) {
+  if (key === "gyroid_optimized") {
+    const density = Number(String(values.sparse_infill_density ?? "0").replace(/%$/, ""));
+    const haveInfill = Number.isFinite(density) && density > 0;
+    const pattern = String(values.sparse_infill_pattern ?? "");
+    const adaptive =
+      haveInfill &&
+      density < 100 &&
+      ["gyroid", "tpmsd", "tpmsfk"].includes(pattern) &&
+      String(values.adaptive_infill_mode ?? "disabled") !== "disabled";
+    return haveInfill && pattern === "gyroid" && !adaptive;
+  }
   if (key !== "support_interface_not_for_body") return true;
   return intValue(values.support_interface_filament) !== 0 && intValue(values.support_filament) === 0;
 }
@@ -223,6 +242,8 @@ export function expectedPage(
   config: Record<string, unknown>,
   typed: Decoded,
   slot?: number,
+  hidden?: ReadonlySet<string>,
+  disabledReasons?: ReadonlyMap<string, string>,
 ) {
   const groups: string[] = [];
   const fields: ExpectedField[] = [];
@@ -230,11 +251,21 @@ export function expectedPage(
   for (const group of page.groups) {
     const rows = group.rows.filter(
       (row) =>
-        lineVisible(defs, row, mode) && rowOptions(row).every((option) => filamentRowVisible(option.key, effective)),
+        lineVisible(defs, row, mode) &&
+        rowOptions(row).every((option) => filamentRowVisible(option.key, effective) && !hidden?.has(option.key)),
     );
     if (rows.length) groups.push(group.title);
-    for (const option of rows.flatMap(rowOptions))
-      fields.push(expectedField(defs.get(option.key)!, option, config[option.key], typed[option.key], slot));
+    for (const option of rows.flatMap(rowOptions).filter((entry) => defs.has(entry.key)))
+      fields.push(
+        expectedField(
+          defs.get(option.key)!,
+          option,
+          config[option.key],
+          typed[option.key],
+          slot,
+          disabledReasons?.get(option.key),
+        ),
+      );
   }
   return { groups, fields };
 }

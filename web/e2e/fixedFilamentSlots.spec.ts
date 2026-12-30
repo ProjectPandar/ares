@@ -63,7 +63,8 @@ test("U1 has four fixed filament slots and edits them directly", async ({ page }
   await page.keyboard.press("End");
   const density = editor.getByLabel("filament_density", { exact: true });
   await expect(density).toBeVisible();
-  await expect(density).toHaveAttribute("readonly", "");
+  // Filament preset fields edit the draft (TODO 676), including a fixed slot's preset.
+  await expect(density).toBeEditable();
   const originalDensity = Number(await density.inputValue());
   await page.screenshot({ path: `${artifacts}/u1-edit.png` });
   await page.keyboard.press("Escape");

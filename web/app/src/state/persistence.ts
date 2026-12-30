@@ -5,6 +5,8 @@
  * record or import entry that does not match its schema is deleted.
  */
 import type { CadImportOptions, InstalledPrinters } from "@ares-slicer/wasm";
+import { cleanPreferencesConfig, type PreferencesConfig } from "./preferences";
+import { cleanShortcutOverrides } from "../shortcuts/overrides";
 import type { Theme, ViewMode } from "./store";
 
 const CONFIG_KEY = "ares.config";
@@ -52,6 +54,10 @@ export interface StoredConfig {
   developerMode?: boolean;
   /** `show_gcode_window` (AppConfig.cpp:301-302). */
   gcodeWindow: boolean;
+  /** Wired Preferences dialog values in AppConfig; missing keys use `DEFAULT_PREFERENCES`. */
+  preferences?: Partial<PreferencesConfig>;
+  /** AppConfig `[shortcuts]` overrides by config key; absent key = default, `none` = unbound. */
+  shortcuts?: Partial<Record<string, string>>;
   /** Section `vendors` (`AppConfig::VendorMap`): the setup wizard's installed printer models and nozzles. */
   installedPrinters: InstalledPrinters;
   /** Section `presets`: the selected printer, if a preset printer is selected. */
@@ -68,8 +74,22 @@ export interface StoredConfig {
   arrange?: Record<string, string>;
   /** STEP import defaults (`linear_deflection`, `angle_deflection`, `is_split_compound`, AppConfig.cpp:699-706). */
   stepImport?: CadImportOptions;
+  /** `use_inches` (`AppConfig.cpp:210-211`); also the Measure and Assemble tools' unit (`StoredConfig.useInches`). */
+  useInches?: boolean;
+  /** `show_center_of_mass` (`AppConfig.cpp:427-428`), default false. */
+  showCenterOfMass?: boolean;
+  /** `primitive_size` per shape: space separated values (`GUI_ObjectList.cpp:2566-2582,2600-2601`). */
+  primitiveSize?: Record<string, string>;
+  /** `enable_primitive_size_dialog`, seeded true (`AppConfig.cpp:708-710`). */
+  enablePrimitiveSizeDialog?: boolean;
+  /** `save_project_choise` (`"yes"`/`"no"`): the remembered answer of `close_with_confirm`. */
+  saveProjectChoice?: "yes" | "no";
   /** The Pandar Hub of the Cloud menu; absent until a first sign-in. */
   cloud?: CloudConfig;
+  /** `no_warn_mixed_sublayer_variable_layer` (ConfigManipulation.cpp:675). */
+  noWarnMixedSublayerVariableLayer?: boolean;
+  /** `save_preset_choise` (1 Transfer, 2 Discard, 3 Save). */
+  savePresetChoice?: number;
 }
 
 const DEFAULTS: StoredConfig = {
@@ -85,6 +105,7 @@ const DEFAULTS: StoredConfig = {
   nozzleVolumeTypes: {},
   // AppConfig.cpp:456-457.
   preferredFilamentMapMode: "Auto For Flush",
+  useInches: false,
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -155,7 +176,19 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
     (value.arrange === undefined ||
       (isRecord(value.arrange) && Object.values(value.arrange).every((item) => typeof item === "string"))) &&
     (value.stepImport === undefined || isStepImport(value.stepImport)) &&
-    (value.cloud === undefined || isCloudConfig(value.cloud))
+    (value.useInches === undefined || typeof value.useInches === "boolean") &&
+    (value.showCenterOfMass === undefined || typeof value.showCenterOfMass === "boolean") &&
+    (value.primitiveSize === undefined ||
+      (isRecord(value.primitiveSize) &&
+        Object.values(value.primitiveSize).every((item) => typeof item === "string"))) &&
+    (value.enablePrimitiveSizeDialog === undefined || typeof value.enablePrimitiveSizeDialog === "boolean") &&
+    (value.saveProjectChoice === undefined || value.saveProjectChoice === "yes" || value.saveProjectChoice === "no") &&
+    (value.shortcuts === undefined ||
+      (isRecord(value.shortcuts) && Object.values(value.shortcuts).every((item) => typeof item === "string"))) &&
+    (value.cloud === undefined || isCloudConfig(value.cloud)) &&
+    (value.noWarnMixedSublayerVariableLayer === undefined ||
+      typeof value.noWarnMixedSublayerVariableLayer === "boolean") &&
+    (value.savePresetChoice === undefined || [1, 2, 3].includes(value.savePresetChoice as number))
   );
 }
 
@@ -173,6 +206,8 @@ function loadConfig(): StoredConfig | null {
       // The manual Pandar print host of earlier builds is dropped: the Cloud sign-in replaces it.
       delete config.printHost;
       config.installedPrinters ??= {};
+      if ("preferences" in config) config.preferences = cleanPreferencesConfig(config.preferences);
+      if ("shortcuts" in config) config.shortcuts = cleanShortcutOverrides(config.shortcuts);
       if (version === VERSION && isStoredConfig(config)) return config as unknown as StoredConfig;
     } catch {
       // Not JSON: dropped below.
@@ -189,9 +224,28 @@ export const storedConfigExists = loaded !== null;
 
 export const storedConfig: StoredConfig = loaded ?? DEFAULTS;
 
+/** The one read of the `keep_painting` preference (`AppConfig::get_bool`; missing is off). */
+export function keepPaintingAfterMeshChange(): boolean {
+  return storedConfig.preferences?.keepPainting ?? false;
+}
+
 export function saveConfig(patch: Partial<StoredConfig>) {
   localStorage.setItem(CONFIG_KEY, JSON.stringify({ version: VERSION, ...storedConfig, ...patch }));
   Object.assign(storedConfig, patch);
+}
+function clearStoredConfigKey(key: string) {
+  const record = storedConfig as unknown as Record<string, unknown>;
+  delete record[key];
+  localStorage.setItem(CONFIG_KEY, JSON.stringify({ version: VERSION, ...record }));
+}
+
+/** Preferences Clear my choice on... buttons (Preferences.cpp:1975-1990). */
+export function clearSavePresetChoice() {
+  clearStoredConfigKey("savePresetChoice");
+}
+
+export function clearSaveProjectChoice() {
+  clearStoredConfigKey("saveProjectChoice");
 }
 
 export type SavedPresetKind = "process" | "machine" | "filament";

@@ -7,6 +7,7 @@ mod commands;
 pub(super) mod dynamics;
 mod extrusion;
 pub(super) mod insert;
+mod mass;
 mod timing;
 pub(in crate::project_slice::gcode_emit::processor) use extrusion::move_type;
 pub(super) mod tags;
@@ -45,14 +46,20 @@ pub(super) struct RecordedMotion {
 pub(super) struct MoveRecorder<'a> {
     mode: RecordMode,
     mass_locator: Option<&'a super::super::object_mass::Locator<'a>>,
+    plate_mass: crate::gcode_processor::ObjectMass,
     masses: Vec<crate::gcode_processor::ObjectMass>,
+    body_masses: Vec<crate::gcode_processor::ObjectMass>,
+    support_masses: Vec<crate::gcode_processor::ObjectMass>,
+    x_offset: f64,
+    y_offset: f64,
+    belt_linear: Option<[[f64; 3]; 3]>,
+    mass_last: Option<super::super::object_mass::Hit>,
     filament_densities: &'a [crate::OrcaFloat],
     total_travel_distance: f32,
+    total_travel_moves: usize,
     moves: crate::gcode_processor::ChunkedMoves,
     custom_gcode_per_print_z: Vec<CustomGCodeItem>,
     last_default_color: usize,
-    color_change_volume: f64,
-    color_change_volumes: Vec<f64>,
     /// The `custom_gcode_per_print_z` item of a pending `set()`.
     pending_option: Option<usize>,
     options_z: Corrector,
@@ -182,6 +189,7 @@ impl<'a> MoveRecorder<'a> {
                 let delta_xyz =
                     (delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2]).sqrt() as f32;
                 self.total_travel_distance += delta_xyz;
+                self.total_travel_moves += 1;
             }
             return rewritten;
         }
@@ -202,6 +210,7 @@ impl<'a> MoveRecorder<'a> {
         } else {
             if move_type == EMoveType::Travel {
                 self.total_travel_distance += delta_xyz;
+                self.total_travel_moves += 1;
             }
             None
         };
@@ -289,6 +298,10 @@ impl<'a> MoveRecorder<'a> {
         self.moves.len()
     }
 
+    pub(super) fn travel_moves(&self) -> usize {
+        self.total_travel_moves
+    }
+
     pub(super) fn moves(&self) -> &crate::gcode_processor::ChunkedMoves {
         &self.moves
     }
@@ -305,7 +318,6 @@ impl<'a> MoveRecorder<'a> {
     /// input lines onto the exported file's 1-based lines
     /// (`ExportLines::synchronize_moves`, `:951-960`).
     pub(super) fn finish(mut self, map_line: impl Fn(u32) -> u32) -> GCodeProcessorResult {
-        self.flush_color_change_volume();
         for vertex in &mut self.moves {
             if vertex.move_type == EMoveType::Wipe {
                 vertex.width = WIPE_WIDTH;
@@ -321,14 +333,24 @@ impl<'a> MoveRecorder<'a> {
                 vertex.gcode_id = map_line(vertex.gcode_id) + u32::from(marker);
             }
         }
+        self.plate_mass.finalize_layers();
+        for mass in &mut self.masses {
+            mass.finalize_layers();
+        }
+        for mass in &mut self.body_masses {
+            mass.finalize_layers();
+        }
+        for mass in &mut self.support_masses {
+            mass.finalize_layers();
+        }
         GCodeProcessorResult {
             moves: self.moves,
+            plate_mass: self.plate_mass,
             object_masses: self.masses,
+            body_masses: self.body_masses,
+            support_masses: self.support_masses,
             custom_gcode_per_print_z: self.custom_gcode_per_print_z,
-            print_statistics: crate::PrintEstimatedStatistics {
-                volumes_per_color_change: self.color_change_volumes,
-                ..Default::default()
-            },
+            print_statistics: crate::PrintEstimatedStatistics::default(),
             spiral_vase_mode: self.spiral_vase_mode,
             belt_tilt_angle: self.belt_tilt_angle,
             belt_z_origin: self.belt_z_origin,

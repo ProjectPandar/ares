@@ -50,7 +50,7 @@ const OPTION_ROWS = [
   { option: "Retractions", type: 1, label: "Retract" },
   { option: "Unretractions", type: 2, label: "Unretract" },
   { option: "Seams", type: 3, label: "Seams" },
-  { option: "ToolChanges", type: 4, label: "Filament Changes" },
+  { option: "ToolChanges", type: 4, label: "Filament changes" },
 ] as const;
 /** Option markers (libvgcode `PathVertex::is_option`, `PathVertex.cpp:26-41`) by `EOptionType` name. */
 const MARKER_TYPES: Record<string, number> = {
@@ -124,7 +124,8 @@ async function checkOptions(page: Page, moves: Move[], roles: number, artifacts:
     const row = buttons.nth(roles + index);
     await expect(row).toHaveAttribute("data-option", option);
     await expect(row.locator(".legend-label")).toHaveText(label);
-    await expect(row.locator(".legend-count")).toHaveText(option === "Travels" ? "" : String(counts.get(type)));
+    await expect(row.locator(".legend-count")).toHaveText(String(counts.get(type)));
+    await expect(row.locator(".legend-usage")).toHaveCount(2);
     await expect(row).toHaveAttribute("aria-pressed", String(option === "Seams"));
   }
   const markers = JSON.parse(

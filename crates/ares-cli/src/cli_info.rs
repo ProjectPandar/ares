@@ -166,8 +166,9 @@ fn info_text(
                 )
                 .with_upward_report(upward.clone())
             })?;
+        let first_name = crate::first_3mf::first_input_name(args);
         let models = admission.take_models_with_first(
-            Some(CliModel::Saved(Box::new(refreshed))),
+            Some(CliModel::first_open_project(refreshed, &first_name)),
             args,
             &report,
             presets.as_ref(),

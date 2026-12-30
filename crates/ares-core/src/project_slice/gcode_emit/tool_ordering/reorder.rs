@@ -14,7 +14,6 @@ use crate::{OrcaInt, ProcessToolChangeOrdering, ProjectSettings, SliceError, Wip
 pub(super) fn apply(
     layers: &mut [LayerTools],
     traversal: &PreparedPostClassicTraversal,
-    scoped: bool,
     seeded: bool,
 ) -> Result<(), SliceError> {
     if layers.is_empty() {
@@ -31,14 +30,22 @@ pub(super) fn apply(
     let maps = (0..count)
         .map(|id| {
             if bbl {
-                settings.project.gcode.filament_map.0[id].0 as usize - 1
+                settings
+                    .project
+                    .gcode
+                    .filament_map
+                    .0
+                    .get(id)
+                    .and_then(|value| value.0.checked_sub(1))
+                    .and_then(|slot| usize::try_from(slot).ok())
+                    .unwrap_or(0)
             } else {
                 0
             }
         })
         .collect::<Vec<_>>();
     let matrices = matrices(settings, count, bbl);
-    let custom = custom_sequences(layers, settings, &ranges, scoped, seeded);
+    let custom = custom_sequences(layers, settings, &ranges, seeded);
     groups::reorder(layers, &maps, &matrices, &custom);
     super::mixed::enforce_component_order(layers);
     Ok(())
@@ -95,10 +102,8 @@ pub(super) fn custom_sequences(
     layers: &[LayerTools],
     settings: &ProjectSettings,
     ranges: &[&[OrcaInt]],
-    scoped: bool,
     seeded: bool,
 ) -> BTreeMap<usize, Vec<usize>> {
-    let ranges: &[&[OrcaInt]] = if scoped { &[] } else { ranges };
     let process = &settings.process.print;
     let cyclic = (process.toolchange_ordering == ProcessToolChangeOrdering::Cyclic).then(|| {
         parse_cyclic_order(
@@ -111,21 +116,17 @@ pub(super) fn custom_sequences(
         if layer.extruders.is_empty() {
             continue;
         }
-        if index == 0 {
-            // `ToolOrdering.cpp:2982`: a seeded ordering's first layer is
-            // decided by the flush reorder, not fixed to the dontcare
-            // order, unless the cyclic first layer is opted in.
+        if index == 0 && !seeded {
+            // `ToolOrdering.cpp:2982`: an unseeded first layer returns the
+            // first-layer filaments (optionally cyclic) before range lookup.
             let cyclic_first = cyclic
                 .as_ref()
                 .filter(|_| process.toolchange_cyclic_first_layer.0);
-            let fixed = !seeded || cyclic_first.is_some();
             let mut sequence = layer.extruders.clone();
             if let Some(order) = cyclic_first {
                 sort_cyclic(&mut sequence, order);
             }
-            if fixed {
-                custom.insert(index, sequence);
-            }
+            custom.insert(index, sequence);
             continue;
         }
         let layer_number = index as i32 + 1;
@@ -143,7 +144,9 @@ pub(super) fn custom_sequences(
             if !sequence.is_empty() {
                 custom.insert(index, sequence);
             }
-        } else if let Some(order) = &cyclic {
+        } else if let Some(order) = &cyclic
+            && (index != 0 || process.toolchange_cyclic_first_layer.0)
+        {
             let mut sequence = layer.extruders.clone();
             sort_cyclic(&mut sequence, order);
             custom.insert(index, sequence);

@@ -79,3 +79,8 @@ fn has_skirt_extrusion(gcode: &str) -> bool {
             })
     })
 }
+
+#[path = "brim_ears_geometry.rs"]
+mod brim_ears_geometry;
+#[path = "brim_ears_session.rs"]
+mod brim_ears_session;

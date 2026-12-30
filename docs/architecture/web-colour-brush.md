@@ -76,17 +76,18 @@ or filament 1's when there is no filament `n`.
     a `FacetsAnnotation`. An undivided triangle's children become unreachable; nothing reads them again.
   - `FacetsAnnotation` gains its timestamp: `set` touches it when the data changes, a loaded painting is touched,
     and equality stays `equals` (the data only).
-  - `PlaterSession::paint_facets(object, volume, (triangle, hit), (tool, state))` ports one left press for the
-    Triangle and Fill tools: select at the hit, apply the state, `set`. `PlaterSession::erase_paint(object)` ports
+  - `PlaterSession::paint_facets(object, volume, channel, (triangle, hit), (tool, state))` ports one left press for the
+    Triangle and Fill tools: select at the hit, apply the state, `set`. `PlaterSession::erase_paint(object, channel)` ports
     Erase all: every model part's selector is reset and `update_model_object` (`:699-721`) `set`s each part's
-    painting, so only the parts that had painting change. Both store each changed part's painting in `paint_edits`, which every reload replays and every
-    snapshot keeps, as Remap does.
-  - `ProjectVolume::is_mm_painted` (`Model.hpp:1155`); an object is painted when any of its volumes is
-    (`ModelObject::is_mm_painted`).
-- **WASM**, `crates/ares-wasm/src/plater/`: `paintFacets` and `erasePaint` edits returning the layout. Each layout
-  and scene volume carries its painting's timestamp, and each object `mmPainted`. A new `paintedFacets(object,
-  volume)` returns a part's leaves grouped by state: the timestamp, the triangle count of each state 0-16, and the
-  positions in mesh coordinates.
+    painting, so only the parts that had painting change. Both store each changed part's painting in `paint_edits`, keyed
+    by channel, which every reload replays and every snapshot keeps, as Remap does.
+  - `ProjectVolume::is_painted(channel)` generalizes `Model.hpp:1153-1156`; an object is painted when any of its volumes
+    is (`ModelObject::is_*_painted`).
+- **WASM**, `crates/ares-wasm/src/plater/`: `paintFacets`, `erasePaint` and `paintedFacets` take the paint channel and
+  return the layout. Each layout and scene volume carries `paintTimestamps` for all four channels, and each object
+  `painted` booleans. `paintedFacets(object, volume, channel)` returns a part's leaves grouped by state: the
+  timestamp, the triangle count of each state 0 to the channel maximum (Color 0..=32), and the positions in mesh
+  coordinates.
 - **Package**, `web/packages/ares-wasm-js`: the two edits and the `paintedFacets` request.
 - **Web**:
   - `ColorPaintingPanel.tsx`: the Filaments row (one button per filament, filament 1 picked on open), the Tool type
@@ -192,3 +193,18 @@ The Native slices use the saved-project runner of the Remap slice.
 9. **A paint edit is lost on reload.** The save or slice reloads the source project without the painting (all).
 10. **Undo takes more than one step**, or a press takes none (case 1).
 11. **The viewport keeps stale colours** when the timestamp is not compared (cases 1-2).
+
+## Corrections: Color window tools and cursor
+
+Color Painting opens on Circle (`GLGizmoMmuSegmentation.cpp:186`) and enables all six tools: Circle,
+Sphere, Triangle, Height Range, Fill and Gap Fill. Circle/Sphere use the brush engine with radius
+0.1..8.0 and show the brush cursor in the selected filament's colour; Vertical and Horizontal
+constrain Circle/Sphere/Triangle drags and are mutually exclusive. Fill's Edge detection checkbox
+(default on) controls the Smart fill angle slider (0..90°, default 30°); off sends -1, disabling the
+angle limit (`:598-621`). Height Range has a 0.1..8.0 slab slider (default 0.2) and selects the
+world-Z slab starting at the hit across every model part (`get_projected_height_range`,
+`GLGizmoPainterBase.cpp:666-730`). Its cursor collects every facet of a part touching the slab and
+walks from each, and `select_patch` gives it edge limit 0.1 (`TriangleSelector.cpp:308-375`); the
+double `EPSILON` bounds and double-quotient `radius_sqr` match `TriangleSelector.cpp:1167-1197`.
+Press errors propagate through the viewport handler; release also propagates a commit error while
+keeping the snapshot so the failed stroke can be undone.

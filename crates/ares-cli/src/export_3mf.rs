@@ -273,6 +273,7 @@ pub(super) async fn run_direct(
                         catalog: catalog.as_ref(),
                         model_metadata: &metadata,
                         pipe,
+                        cli_repetitions: args.repetitions.unwrap_or(1),
                     },
                 )
                 .await?
@@ -303,23 +304,28 @@ pub(super) async fn run_direct(
         )?;
         upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
         repetitions::admit(args, &version_report)?;
-        project.export_with_refresh_and_overrides(
-            (presets, &overrides),
-            refresh.as_ref(),
-            catalog.as_ref(),
-            (
-                args.uptodate,
-                args.project_actions.skip_modified_gcodes,
-                crate::orientation::diagnostic(orient_saved),
+        project
+            .export_with_refresh_and_overrides_diagnostics(
+                (presets, &overrides),
+                refresh.as_ref(),
+                catalog.as_ref(),
                 (
-                    arrange_saved,
-                    args.arrange.disabled(),
-                    args.arrange.allow_rotations,
-                    args.arrange.allow_multicolor_oneplate,
-                    args.arrange.align_to_y_axis,
+                    args.uptodate,
+                    args.project_actions.skip_modified_gcodes,
+                    crate::orientation::diagnostic(orient_saved),
+                    (
+                        arrange_saved,
+                        args.arrange.disabled(),
+                        args.arrange.allow_rotations,
+                        args.arrange.allow_multicolor_oneplate,
+                        args.arrange.align_to_y_axis,
+                    ),
                 ),
-            ),
-        )
+            )
+            .map(|(bytes, events)| {
+                args.diagnostics.saved_project_diagnostics(events);
+                bytes
+            })
     } else {
         let (bytes, filename) = models.into_iter().next().unwrap();
         let filename = filename.to_owned();

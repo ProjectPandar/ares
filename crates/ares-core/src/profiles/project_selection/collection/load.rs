@@ -9,7 +9,27 @@ pub(in crate::profiles::project_selection) fn load_config(
 ) -> Result<(PresetConfig, String), SliceError> {
     let system = !catalog.is_user_scope(position);
     let mut config = PresetConfig::defaults(kind)?;
-    for layer in catalog.resolved_layers(position)? {
+    let mut filament_id = String::new();
+    let layers = catalog.resolved_layers(position)?;
+    for layer in &layers {
+        if let Some(value) = layer.fields.get("filament_id") {
+            filament_id = value.token().unwrap_or_default();
+        }
+    }
+    if !system {
+        let resolved = crate::profiles::catalog::resolved_fields(catalog, position, kind)?;
+        for (key, value) in resolved.entries() {
+            if config.0.contains_key(key) {
+                config.0.insert(key.clone(), value.clone());
+            }
+        }
+        config.set_string(
+            "inherits",
+            catalog.leaf_inherits(position).unwrap_or_default(),
+        );
+        return Ok((config, filament_id));
+    }
+    for layer in layers {
         let mut raw = ProjectSettingsRaw::default();
         raw.extend(layer.fields.clone());
         raw.handle_legacy();
@@ -27,14 +47,7 @@ pub(in crate::profiles::project_selection) fn load_config(
             }
         }
     }
-    config.set_string(
-        "inherits",
-        if system {
-            String::new()
-        } else {
-            catalog.leaf_inherits(position).unwrap_or_default()
-        },
-    );
+    config.set_string("inherits", String::new());
     config
         .0
         .normalize_wire_vector_shapes()

@@ -34,6 +34,8 @@ pub(crate) struct SelectedProfile<'a> {
     pub(crate) load_names: Option<&'a crate::project_slice::compatibility::LoadedPresetNames>,
     pub(crate) retained_refresh: Option<crate::profiles::ProjectPresetRefresh<'a>>,
     pub(crate) full_fff_config: Option<&'a crate::profiles::FullFffGroups>,
+    pub(crate) default_bed_type: Option<crate::ProjectBedType>,
+    pub(crate) process_sets_bed_type: bool,
 }
 
 /// The counts and machine-switch state the overlay needs beyond the
@@ -205,8 +207,10 @@ pub(super) fn merged_profile_raw(
             slots.filament_indices.last().map_or(0, |slot| slot + 1)
         };
         let len = embedded_len.max(embedded_count).max(loaded_span);
-        // OrcaSlicer.cpp:3593-3622 writes these keys per loaded filament only.
-        if len == 0 && !embedded_raw.contains_key(key) {
+        // OrcaSlicer.cpp:3650,3675-3680 writes these keys per loaded filament only.
+        // An absent embedded key with no loaded filename stays absent so the
+        // full-config default (empty `filament_ids` list) survives to export.
+        if len == 0 || (!embedded_raw.contains_key(key) && loaded_span == 0) {
             continue;
         }
         let values = (0..len)

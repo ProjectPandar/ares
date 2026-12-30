@@ -1,6 +1,6 @@
+use crate::runner::native_command::Command;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 use super::{archive_members, compare_archive_members, geometry_3mf};
 use crate::{OrcaRunner, runner::repo_root};

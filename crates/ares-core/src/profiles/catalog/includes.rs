@@ -25,6 +25,17 @@ impl Catalog {
         &self,
         position: usize,
     ) -> Result<Vec<Cow<'_, ProfileDocument>>, SliceError> {
+        Ok(self
+            .resolved_layers_with_scope(position)?
+            .into_iter()
+            .map(|(_, document)| document)
+            .collect())
+    }
+
+    pub(in crate::profiles) fn resolved_layers_with_scope(
+        &self,
+        position: usize,
+    ) -> Result<Vec<(Scope, Cow<'_, ProfileDocument>)>, SliceError> {
         let mut layers = Vec::new();
         self.collect_layers(position, &mut BTreeSet::new(), &mut layers)?;
         Ok(layers)
@@ -34,7 +45,7 @@ impl Catalog {
         &'a self,
         position: usize,
         visiting: &mut BTreeSet<usize>,
-        layers: &mut Vec<Cow<'a, ProfileDocument>>,
+        layers: &mut Vec<(Scope, Cow<'a, ProfileDocument>)>,
     ) -> Result<(), SliceError> {
         if !visiting.insert(position) {
             return Err(invalid("profile inheritance cycle"));
@@ -54,7 +65,7 @@ impl Catalog {
             })?;
             self.collect_layers(parent_position, visiting, layers)?;
         }
-        layers.push(self.resolved_document(position, visiting)?);
+        layers.push((record.scope, self.resolved_document(position, visiting)?));
         visiting.remove(&position);
         Ok(())
     }
@@ -119,7 +130,7 @@ impl Catalog {
         let mut layers = Vec::new();
         self.collect_layers(position, visiting, &mut layers)?;
         let mut raw = ProjectSettingsRaw::default();
-        for layer in layers {
+        for (_, layer) in layers {
             raw.extend(
                 layer
                     .fields

@@ -1,14 +1,15 @@
 use std::path::Path;
 
 mod checks;
+mod failure;
 mod masked;
+mod passive;
 mod preflight;
 mod report;
 use checks::{precheck_inputs_supported, with_last_slice};
-use report::{
-    conflict_failure, invalid, is_saved_3mf, report_path, write_deferred_slice_success,
-    write_success,
-};
+use failure::{conflict_failure, is_saved_3mf};
+pub(super) use failure::{invalid, report_path};
+use report::{write_deferred_slice_success, write_success};
 
 use crate::{
     args::{Action, DirectSliceArgs},
@@ -76,6 +77,7 @@ async fn run_actions(
             .unwrap_or_else(|| Path::new("."));
         crate::export_stl::reject_unloadable_inputs(&direct.inputs, outputdir)?;
     }
+    let passive_actions = passive::only(&actions);
     let checkable = [
         Action::Help,
         Action::Info,
@@ -88,11 +90,12 @@ async fn run_actions(
     let first = actions
         .iter()
         .find(|action| checkable.contains(action) && **action != Action::Export3mf);
-    if checkable
-        .iter()
-        .filter(|action| direct.actions.contains(**action))
-        .count()
-        >= 2
+    if !direct.inputs.is_empty()
+        && checkable
+            .iter()
+            .filter(|action| direct.actions.contains(**action))
+            .count()
+            >= 2
         && first != Some(&Action::Slice)
         && (direct.actions.contains(Action::Slice) || precheck_inputs_supported(&direct))
     {
@@ -165,7 +168,10 @@ async fn run_actions(
                 export_seen = true;
             }
             Action::LoadSlicedata => {
-                if export_seen || direct.repetitions.is_some_and(|count| count > 1) {
+                if export_seen {
+                    direct.diagnostics.error(format_args!(
+                        "should not set load_slicedata and export_slicedata together."
+                    ));
                     return Err(conflict_failure(
                         &mut direct,
                         admission,
@@ -173,6 +179,18 @@ async fn run_actions(
                         warnings,
                     ));
                 }
+                if direct.repetitions.is_some_and(|count| count > 1) {
+                    direct.diagnostics.error(format_args!(
+                        "should not set load_slicedata when set repetitions."
+                    ));
+                    return Err(conflict_failure(
+                        &mut direct,
+                        admission,
+                        last_slice.as_ref(),
+                        warnings,
+                    ));
+                }
+                direct.diagnostics.log_pending_load_slicedata_shrink();
                 load_seen = true;
             }
             Action::Slice if combined_at_slice => {
@@ -215,6 +233,9 @@ async fn run_actions(
             .await
             .map_err(|failure| with_last_slice(&last_slice, failure))?;
         report_written = true;
+    }
+    if passive_actions && !slice_ran && !report_written && !direct.inputs.is_empty() {
+        upward = passive::load(&mut direct, admission)?;
     }
     if let Some(failure) = pending_3mf_failure {
         return Err(failure);
@@ -275,7 +296,13 @@ pub(super) async fn run(
         && admission
             .project()
             .is_some_and(|project| !project.is_plain_3mf());
+    let amf_plate = matches!(direct.selection, Some(plate) if plate > 0)
+        && direct
+            .inputs
+            .iter()
+            .any(|input| crate::input_extension(input).as_deref() == Some("amf"));
     if !saved_slice_all
+        && !amf_plate
         && (!matches!(direct.selection, Some(plate) if plate > 0)
             || direct
                 .inputs

@@ -65,7 +65,8 @@ pub(super) fn configure(project: &[u8], slots: &[u32]) -> Vec<u8> {
     rewrite_archive(project, |name, text| match name {
         "Metadata/project_settings.config" => {
             let mut settings: Value = serde_json::from_str(text).unwrap();
-            assert_eq!(settings["curr_bed_type"], "Cool Plate");
+            // 2.5.5 Snapmaker profile fdm_U1.json:249 sets default_bed_type Textured PEI Plate.
+            assert_eq!(settings["curr_bed_type"], "Textured PEI Plate");
             settings["curr_bed_type"] = json!("High Temp Plate");
             if let Some(&last) = slots.last() {
                 settings["filament_map_mode"] = json!("Manual");
@@ -199,17 +200,24 @@ fn u1_mixed_slices_outer_walls_at_both_nozzle_sizes() {
 }
 
 #[test]
-fn u1_default_bed_rejects_used_filament() {
+fn u1_default_bed_accepts_used_filament() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
+    // 2.5.5 Snapmaker profile fdm_U1.json:249 defaults to Textured PEI Plate,
+    // which supports the used filament, so the stock slice succeeds.
     let project = export(&runner, "0.2", &[]);
-    let input = runner.work_dir().join("cool-plate.3mf");
-    let native_dir = runner.work_dir().join("native");
-    let ares = runner.work_dir().join("ares.gcode");
+    let root = tempfile::Builder::new()
+        .prefix("snapmaker-u1-default-bed-")
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let input = root.join("default-bed.3mf");
+    let native_dir = root.join("native");
+    let ares = root.join("ares.gcode");
     fs::create_dir(&native_dir).unwrap();
     fs::write(&input, project).unwrap();
-    let error = stages::run_live(
+    stages::run_live(
         runner.bin(),
         [
             "--slice",
@@ -220,28 +228,22 @@ fn u1_default_bed_rejects_used_filament() {
         ]
         .map(str::to_owned),
         stages::Stage::Slice,
-        runner.work_dir(),
+        &root,
     )
-    .unwrap_err();
-    let captured = error.captured.unwrap();
+    .unwrap();
     let cli = application::cli_command()
         .args(["slice", "-o"])
         .arg(&ares)
         .arg(&input)
         .output()
         .unwrap();
-    fs::write(runner.work_dir().join("ares.stderr"), &cli.stderr).unwrap();
-    let code = if cfg!(unix) { 195 } else { -61 };
-    assert_eq!(captured.code, Some(code));
-    assert_eq!(
-        captured.stderr,
-        b"Plate 1: Cool Plate does not support filament 1\n\n"
-    );
-    assert_eq!(cli.status.code(), Some(code));
-    assert_eq!(cli.stderr, captured.stderr);
-    assert!(!native_dir.join("plate_1.gcode").exists() && !ares.exists());
+    assert_eq!(cli.status.code(), Some(0), "{root:?}");
+    assert_eq!(cli.stderr, b"", "{root:?}");
+    let native_gcode = fs::read(native_dir.join("plate_1.gcode")).unwrap();
+    let ares_gcode = fs::read(&ares).unwrap();
+    crate::golden::compare_ordered_bytes_generator_only(&native_gcode, &ares_gcode)
+        .unwrap_or_else(|error| panic!("{error}; {root:?}"));
 }
-
 #[test]
 fn u1_two_filament_variant_fan_columns_match_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {

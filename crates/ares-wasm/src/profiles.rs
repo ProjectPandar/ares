@@ -65,6 +65,9 @@ pub(crate) struct ProfileSliceOptions {
     /// Model placement (`--center` transform); "none" by default.
     #[serde(default)]
     placement: Option<String>,
+    /// `Print::set_check_multi_filaments_compatibility(!allow)` (`Print.hpp:1360`).
+    #[serde(default)]
+    pub(crate) allow_mix_temp: bool,
     /// Named preset drafts applied to that preset's resolved config before slots compose.
     #[serde(default)]
     preset_edits: Vec<serde_json::Value>,
@@ -130,6 +133,30 @@ impl ProfileSliceOptions {
     }
 }
 
+#[wasm_bindgen(js_name = validateWithProfilesProcessed)]
+pub fn validate_with_profiles_processed_wasm(
+    input: Vec<u8>,
+    filename: String,
+    catalog: &PresetCatalog,
+    selection_json: String,
+    options_json: String,
+) -> Result<String, JsValue> {
+    let options =
+        ProfileSliceOptions::parse(&options_json).map_err(|error| JsValue::from_str(&error))?;
+    let overrides = options.overrides();
+    let request = ares_core::GuiProfileSliceRequest(ares_core::ProfileSliceRequest {
+        filename: &filename,
+        catalog_json: catalog.catalog_json(),
+        selection_json: &selection_json,
+        plate: options.plate,
+        overrides: &overrides,
+        placement: options.placement(),
+    });
+    let context = SlicerContext::new(options.seed).with_allow_mix_temp(options.allow_mix_temp);
+    let result = ares_core::validate_with_profiles_processed(input, request, context);
+    Ok(crate::warnings::validation_outcome_json(result))
+}
+
 pub async fn slice_with_profiles_bytes(
     input: Vec<u8>,
     filename: &str,
@@ -151,7 +178,9 @@ pub async fn slice_with_profiles_bytes(
         input,
         request,
         GenerationMetadata::default(),
-        SlicerContext::new(options.seed).with_render_thumbnails(options.render_thumbnails),
+        SlicerContext::new(options.seed)
+            .with_render_thumbnails(options.render_thumbnails)
+            .with_allow_mix_temp(options.allow_mix_temp),
     )
     .await
     .map_err(|error| error.to_string())
@@ -210,6 +239,7 @@ async fn slice_with_profiles_processed_with_custom_gcodes_bytes(
         SlicerContext::new(options.seed)
             .with_gui_path_conflict_check()
             .with_render_thumbnails(options.render_thumbnails)
+            .with_allow_mix_temp(options.allow_mix_temp)
             .with_validation_warning(&mut collect),
     )
     .await
@@ -288,5 +318,6 @@ pub fn placement_scene(
     ))
     .map_err(|error| JsValue::from_str(&error))?
     .map_err(|error| JsValue::from_str(&error.to_string()))?;
-    Ok(crate::scene::project_scene_data(&project))
+    crate::scene::project_scene_data(&project)
+        .map_err(|error| JsValue::from_str(&error.to_string()))
 }

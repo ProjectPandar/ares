@@ -140,7 +140,7 @@ pub fn export_imported_stl_models_3mf_with_arrange_options(
     };
     let merged = crate::Project::from_cli_stl_models(models.to_vec());
     with_load_settings_source(
-        (ProjectInput::Model(&merged), &[], None),
+        (ProjectInput::Model(&merged, 1), &[], None),
         request,
         None,
         false,
@@ -191,7 +191,7 @@ pub fn export_imported_stl_models_3mf_with_arrange_options(
                     &loaded_metadata,
                     saved_plates,
                     None,
-                    Vec::new(),
+                    &[],
                     Vec::new(),
                     None,
                     None,
@@ -199,7 +199,7 @@ pub fn export_imported_stl_models_3mf_with_arrange_options(
                     Vec::new(),
                     model.cut_information,
                 ),
-                (None, false),
+                (None, false, true),
             )
         },
     )
@@ -279,14 +279,14 @@ pub fn export_imported_stl_models_3mf_with_custom_gcodes(
         .then(|| {
             models[0]
                 .cli_source_offset()
-                .or_else(|| orient.map(|_| models[0].volume().stl_source_offset()))
+                .or_else(|| orient.map(|_| models[0].source_offset()))
         })
         .and_then(|offset| offset);
     let base = (!single).then(|| crate::Project::from_cli_stl_models(models.to_vec()));
     let input = if single {
         ProjectInput::ImportedStl(&models[0])
     } else {
-        ProjectInput::Model(base.as_ref().unwrap())
+        ProjectInput::Model(base.as_ref().unwrap(), 1)
     };
     with_load_settings_source((input, &[], None), request, None, false, |source| {
         let source = ProjectSource {
@@ -345,7 +345,7 @@ pub fn export_imported_stl_models_3mf_with_custom_gcodes(
                 &loaded_metadata,
                 saved_plates,
                 None,
-                Vec::new(),
+                &[],
                 Vec::new(),
                 MeshResources::for_clones(&model.objects),
                 None,
@@ -353,7 +353,7 @@ pub fn export_imported_stl_models_3mf_with_custom_gcodes(
                 Vec::new(),
                 model.cut_information,
             ),
-            (None, min_save),
+            (None, min_save, true),
         )
     })
 }

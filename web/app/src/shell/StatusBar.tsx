@@ -26,6 +26,8 @@ export function StatusBar() {
     orienting,
     orientError,
     saveError,
+    plateTicksError,
+    exportError,
   } = useApp();
   const blocker = scene && presetSelection ? presetSliceBlocker(presetSelection, scene) : null;
   const progress = slice.status === "slicing" ? slice.progress : undefined;
@@ -36,6 +38,8 @@ export function StatusBar() {
   else if (loadingFile || openingStlSession) message = "Loading model…";
   else if (loadError) message = `Import failed: ${loadError}`;
   else if (saveError) message = `Save Project failed: ${saveError}`;
+  else if (plateTicksError) message = `Layer ticks failed: ${plateTicksError}`;
+  else if (exportError) message = `Export failed: ${exportError}`;
   // `PartPlate.cpp:5476-5480`: the running plate's latest slicing status.
   else if (progress) message = `Slicing plate ${currentPlate + 1}: ${progress.text}`;
   else if (slice.status === "slicing") message = "Slicing plate…";
@@ -52,6 +56,8 @@ export function StatusBar() {
     engine === "error" ||
     !!loadError ||
     !!saveError ||
+    !!plateTicksError ||
+    !!exportError ||
     (!arranging && !!arrangeError) ||
     (!orienting && !!orientError) ||
     slice.status === "error";

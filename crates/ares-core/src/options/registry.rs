@@ -188,7 +188,7 @@ pub fn option_cli_spellings(key: &str) -> impl Iterator<Item = String> {
             Ok(index) => (CLI_SPELLING_OVERRIDES[index].1, None),
             Err(_) => (
                 &[][..],
-                option_metadata(key).map(|metadata| metadata.key.replace('_', "-")),
+                option_definition(key).map(|definition| definition.key.replace('_', "-")),
             ),
         };
     explicit.iter().map(|&name| name.to_owned()).chain(default)

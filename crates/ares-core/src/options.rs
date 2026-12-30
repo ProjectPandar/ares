@@ -38,6 +38,7 @@ mod part_cooling_fan;
 option_modules!(layer_change_retraction, pub(crate) legacy, parameter_size);
 mod object_fields;
 mod object_options;
+pub mod object_table;
 pub(crate) mod option_group;
 pub(crate) mod overrides;
 pub(crate) mod parsing;
@@ -50,6 +51,7 @@ pub(crate) use {
     project_runtime_options::ProjectRuntimeOptionsBuilder,
     project_settings::ProjectSettingsBuilder,
 };
+mod membership;
 pub(crate) mod project_config_views;
 mod project_deserialize;
 pub(crate) mod project_fdm_normalization;
@@ -60,6 +62,7 @@ mod region_fields;
 mod region_options;
 
 pub mod registry;
+pub mod search;
 mod support_different_extruders;
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
 mod typed_legacy;
@@ -73,7 +76,7 @@ mod vector_resize;
 pub(crate) use bed_temperature::first_layer_bed_temperature_key_for;
 pub(crate) use config_types::{
     canonical_point, canonical_point_group, canonical_scalar_point, format_number,
-    format_number_precision,
+    format_number_precision, nonfinite_number,
 };
 pub(crate) use validation::slot_is_mixed;
 mod arc_fitting;
@@ -86,14 +89,16 @@ pub use decode::{
 };
 use defaults::*;
 pub use encode::{encode_config_value, encode_config_value_by_key};
+pub use extruder_count::{effective_physical_extruder_map, has_multi_nozzle_extruder};
 pub use model_config_deserialize::wire::{
     decode_float_or_percent_vector, decode_numeric_vector, decode_string_vector,
 };
 
-pub use extruder_count::{effective_physical_extruder_map, has_multi_nozzle_extruder};
 pub(crate) use infill::ExtraSolidInfills;
 pub(crate) use legacy::handle_legacy;
 pub use legacy::{cli_scalar_uses_legacy, normalize_cli_scalar_operand};
+#[cfg_attr(not(test), allow(unused_imports))]
+pub use membership::{layer_range_accepts, object_accepts, part_accepts};
 pub(crate) use model_config_deserialize::{
     deserialize_object_model_field, deserialize_region_model_field,
 };
@@ -105,15 +110,14 @@ pub(crate) use part_cooling_fan::{
 };
 pub(crate) use project_variants::{
     FilamentVariantUse, MaterializedProjectVariants, NozzleInventory, ProcessNozzle,
-    StaticFilamentMapInput, canonical_variant, filament_config_index_in, format_nozzle_counts,
-    get_index_for_extruder, mapped_extruder_id, materialize_project_variants,
+    StaticFilamentMapInput, canonical_variant, filament_config_index_in, find_variant_index,
+    format_nozzle_counts, get_index_for_extruder, mapped_extruder_id, materialize_project_variants,
     normalize_cli_filament_map, parse_nozzle_counts, printer_machine_config_index,
     printer_variants_materialize, process_filament_config_index, process_nozzle_config_index,
     refresh_dynamic_filament_variants, refresh_filament_map, refresh_filament_variants,
     update_static_filament_maps,
 };
 pub use region_options::RegionOptionOverrides;
-#[cfg_attr(not(test), allow(unused_imports))]
 pub(crate) use region_options::{RegionBase, RegionOverrideSources, unescape_strings_cstyle};
 pub use support_different_extruders::DifferentExtrudersSupport;
 pub use update_multi_to_multi::{MultiToMulti2Update, MultiToMultiUpdate};

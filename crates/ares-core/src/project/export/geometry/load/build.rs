@@ -1,4 +1,4 @@
-use super::super::plain_labels::fresh_volumes;
+use super::super::plain_labels::{PlainWriterMembers, fresh_volumes};
 use super::*;
 
 /// One retained build-item instance of a loaded plain object.
@@ -93,6 +93,8 @@ pub(crate) fn build_plain_load(
         saved_count,
     } = inputs;
     let project_presets = project.documents().project_presets.clone();
+    let bbl_family = embedded.as_ref().is_some_and(|entry| entry.bbl_family)
+        || project.documents().bbl_family_3mf;
     let mut loaded: Vec<_> = project.objects().iter().collect();
     loaded.sort_by_key(|object| object.id());
     if loaded.is_empty() {
@@ -101,20 +103,31 @@ pub(crate) fn build_plain_load(
     let mut objects = Vec::with_capacity(loaded.len());
     for (position, loaded_object) in loaded.into_iter().enumerate() {
         let saved_object = position < saved_count;
-        let source = plain_loaded_object(loaded_object, ground && !published && !saved_object)?;
+        let use_provenance = saved_object
+            || loaded_object
+                .source_model_path()
+                .to_ascii_lowercase()
+                .ends_with(".amf");
+        let source = plain_loaded_object(
+            loaded_object,
+            ground && !published && !saved_object && !bbl_family,
+        )?;
         let mut parts = Vec::with_capacity(source.volumes.len());
         for (index, volume) in source.volumes.iter().enumerate() {
             let mut part = model_part(volume);
             part.mesh.paint_seam = volume.mesh().seam_facets.clone();
             part.mesh.paint_fuzzy_skin = volume.mesh().fuzzy_skin_facets.clone();
+            let amf_provenance_offset =
+                use_provenance && volume.source_provenance.offset != [None, None, None];
             if fresh.contains(&(loaded_object.id(), index))
                 || !volume.source_provenance.input_file.is_empty()
+                || amf_provenance_offset
             {
                 part.mesh.source_offset = source_offset(volume, obj_offsets);
             }
             part.metadata
                 .extend(volume.source_provenance.unit_metadata());
-            if saved_object && !volume.source_provenance.input_file.is_empty() {
+            if use_provenance && !volume.source_provenance.input_file.is_empty() {
                 part.source_file
                     .clone_from(&volume.source_provenance.input_file);
                 part.source_object = volume.source_provenance.object_index;
@@ -245,6 +258,7 @@ pub(crate) fn build_plain_load(
         mesh_resources,
         plates,
         project_presets,
+        writer_members: PlainWriterMembers::default(),
     })
 }
 
@@ -261,6 +275,7 @@ pub(in crate::project::export) struct FinishPlainLoad<'a> {
     pub(in crate::project::export) obj_offsets: bool,
     pub(in crate::project::export) source_origins: Option<&'a [(String, i32)]>,
     pub(in crate::project::export) saved_count: usize,
+    pub(in crate::project::export) ground_from: usize,
 }
 
 pub(in crate::project::export) fn finish_plain_load(
@@ -279,6 +294,7 @@ pub(in crate::project::export) fn finish_plain_load(
         obj_offsets,
         source_origins,
         saved_count,
+        ground_from,
     } = inputs;
     project = compose_plain(project, filename, presets, overrides, options.uptodate)?;
     if presets.settings.is_empty()
@@ -288,8 +304,17 @@ pub(in crate::project::export) fn finish_plain_load(
         project.apply_project_config(settings, overrides, false)?;
     }
     // OrcaSlicer.cpp:1969-1978 grounds the objects at load, before the transforms.
-    if ground {
-        project.ensure_import_objects_on_bed();
+    let amf_grounded = filename.to_ascii_lowercase().ends_with(".amf")
+        && embedded.is_none()
+        && source_origins.is_none()
+        && saved_count == 0;
+    if ground && !amf_grounded {
+        if ground_from == 0 {
+            project.ensure_import_objects_on_bed();
+        } else {
+            let indices: Vec<usize> = (ground_from..project.objects().len()).collect();
+            project.ensure_objects_on_bed(&indices);
+        }
     }
     if !options.transforms.is_empty() {
         project.apply_cli_saved_transforms(None, options.transforms)?;
@@ -326,14 +351,35 @@ pub(in crate::project::export) fn finish_plain_load(
     if options.ensure_on_bed {
         project.ensure_import_objects_on_bed();
     }
-    let own_settings = embedded
-        .as_ref()
-        .is_some_and(|entry| entry.settings.is_some());
-    let settings = (!own_settings && composes_presets(filename, presets))
+    let settings = composes_presets(filename, presets)
         .then(|| composed_settings(&project, overrides, options.uptodate))
         .transpose()?;
     let fresh = fresh.unwrap_or_else(|| fresh_volumes(project.objects()));
-    build_plain_load(
+    let writer_members = PlainWriterMembers::from_project(&project)?;
+    if project.merged_saved_first {
+        let mut saved = super::super::saved_model((&project, &project), filename, false, true)?;
+        for object in &mut saved.objects {
+            object.backup_id = None;
+        }
+        let mut plates = super::super::saved_plates(&project).unwrap_or_default();
+        if !arrange_enabled && project.cli_plate_records_cleared {
+            for plate in &mut plates {
+                plate.instances.clear();
+            }
+        }
+        let mesh_resources = crate::project::export::MeshResources::for_project(&project, true);
+        let project_presets = project.documents().project_presets.clone();
+        return Ok(PlainLoad {
+            objects: saved.objects,
+            embedded,
+            settings,
+            mesh_resources,
+            plates,
+            project_presets,
+            writer_members,
+        });
+    }
+    let mut loaded = build_plain_load(
         project,
         PlainBuildInputs {
             filename,
@@ -348,5 +394,7 @@ pub(in crate::project::export) fn finish_plain_load(
             source_origins,
             saved_count,
         },
-    )
+    )?;
+    loaded.writer_members = writer_members;
+    Ok(loaded)
 }

@@ -6,12 +6,12 @@ import type {
   ScaleEdit,
   Scene,
   SceneObject,
-  WipeTowerNotice,
 } from "@ares-slicer/wasm";
 import type { InstanceRef } from "../viewport/instanceDrag";
 import { setSliceResult } from "./actions";
 import { invalidatedSlices, useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
+import { mergeWipeTowerNotices } from "./platesNotices";
 
 /** `PartPlateList::MAX_PLATES_COUNT` (PartPlate.hpp:36, 682): "Add plate" stops there (Plater.cpp:11413-11416). */
 export const MAX_PLATES = 36;
@@ -24,11 +24,15 @@ export async function selectPlate(index: number) {
   const { plater, plateSlices, slice } = useApp.getState();
   if (!plater || slice.status === "slicing") return;
   const sliced = plateSlices[index];
+  // Send the worker switch before any preview request and publish the plate at once,
+  // so a menu action opened by the same click targets the new current plate.
+  const selecting = plater.selectPlate(index);
+  useApp.setState({ currentPlate: index });
   if (sliced?.toolpaths) await plater.preview(index + 1);
   if (useApp.getState().plater !== plater) return;
-  useApp.setState({ currentPlate: index });
+  useApp.setState({ currentPlate: index, allPlatesStats: false });
   // The worker runs requests in order, so an arrange after this reads the new current plate.
-  const layout = await plater.selectPlate(index);
+  const layout = await selecting;
   if (useApp.getState().plater !== plater) return;
   applySelectedLayout(layout, index);
   if (sliced) setSliceResult(sliced, sliced.elapsedMs);
@@ -39,25 +43,6 @@ export async function selectPlate(index: number) {
  * The scene with an edit's instance matrices and plates, its objects in the layout's model order
  * (an arrange sorts them) looked up in `objects`; every slice result is stale.
  */
-let nextWipeTowerNoticeId = 0;
-
-/** NotificationManager::activate_existing: the same text replaces the notice still shown. */
-function mergeWipeTowerNotices(
-  current: readonly (WipeTowerNotice & { id: number })[],
-  incoming: readonly WipeTowerNotice[],
-) {
-  const notices = [...current];
-  for (const notice of incoming) {
-    const index = notices.findIndex((item) => item.text === notice.text);
-    if (index === -1) {
-      notices.push({ ...notice, id: ++nextWipeTowerNoticeId });
-    } else {
-      notices[index] = { ...notice, id: notices[index].id };
-    }
-  }
-  return notices;
-}
-
 export function applyLayout(
   layout: PlaterLayout,
   currentPlate: number,
@@ -72,6 +57,11 @@ function applySelectedLayout(layout: PlaterLayout, currentPlate: number) {
   applyLayoutState(layout, currentPlate, useApp.getState().scene!.objects, undefined, false);
 }
 
+/** Applies a layout that leaves every plate's slice result as it was. */
+export function applyLayoutKeepingSlices(layout: PlaterLayout, currentPlate: number) {
+  applyLayoutState(layout, currentPlate, useApp.getState().scene!.objects, undefined, false);
+}
+
 function applyLayoutState(
   layout: PlaterLayout,
   currentPlate: number,
@@ -82,8 +72,10 @@ function applyLayoutState(
   useApp.setState(({ scene, slice, wipeTowerNotices }) => ({
     scene: {
       ...(refreshed ?? scene!),
+      format: scene?.format ?? refreshed?.format ?? "3mf",
+      settings: (scene?.format ?? refreshed?.format) === "3mf" ? ((refreshed ?? scene!)?.settings ?? null) : null,
       objects: layout.objects.map(
-        ({ id, instances, filament, enableSupport, usedFilaments, mmPainted, options, volumes }) => {
+        ({ id, instances, filament, enableSupport, usedFilaments, painted, options, layerConfigRanges, volumes }) => {
           const object = objects.find((candidate) => candidate.id === id)!;
           return {
             ...object,
@@ -91,8 +83,9 @@ function applyLayoutState(
             filament,
             enableSupport,
             usedFilaments,
-            mmPainted,
+            painted,
             options,
+            layerConfigRanges: layerConfigRanges ?? [],
             volumes: object.volumes.map((volume, index) => ({ ...volume, ...volumes[index] })),
           };
         },
@@ -101,6 +94,7 @@ function applyLayoutState(
       wipeTower: layout.wipeTower,
       filamentSlots: layout.filamentSlots,
       filamentSettings: layout.filamentSettings,
+      plateRuleValues: layout.plateRuleValues ?? scene!.plateRuleValues,
     },
     currentPlate,
     ...(layout.spiralVaseNotices?.length ? { spiralVasePrompt: layout.spiralVaseNotices } : {}),
@@ -161,6 +155,21 @@ export async function addPlate() {
 }
 
 /**
+ * Edit menu "Duplicate Current Plate" (`Plater::duplicate_plate`, `Plater.cpp:23698-23709`,
+ * `PartPlate.cpp:6712-6737`): a new plate copies every object on the current plate shifted by
+ * the plate-to-plate offset. The current plate stays.
+ */
+export async function duplicatePlate() {
+  const { plater, currentPlate } = useApp.getState();
+  if (!plater) return;
+  const layout = await plater.duplicatePlate();
+  if (useApp.getState().plater !== plater) return;
+  const refreshed = await plater.scene();
+  if (useApp.getState().plater !== plater) return;
+  applyLayout(layout, currentPlate, refreshed.objects, refreshed);
+}
+
+/**
  * "Delete plate" (Plater::delete_plate, Plater.cpp:18149-18171): later plates move up; a
  * current plate at or after the deleted one moves up with them (PartPlate.cpp:4619-4625).
  */
@@ -192,6 +201,37 @@ export async function rotateInstance(target: InstanceRef, radians: Vec3) {
   await runSnapshottedEdit((plater) => plater.rotate(target.object, target.instance, radians));
 }
 
+/** One undo snapshot for a keyboard selection move (`GLCanvas3D::apply_selection_move`). */
+export async function translateInstances(
+  keys: readonly InstanceKey[],
+  displacement: Vec3,
+  coordinates: CoordinateType = "world",
+) {
+  if (!keys.length) return;
+  await runPlaterEdit(
+    async (plater) => {
+      let layout: PlaterLayout | null = null;
+      for (const [object, instance] of keys)
+        layout = await plater.translate(object, instance, displacement, coordinates);
+      return layout;
+    },
+    { snapshot: "Tool move" },
+  );
+}
+
+/** One undo snapshot for a keyboard selection rotation (`GLCanvas3D::apply_selection_rotate`). */
+export async function rotateInstances(keys: readonly InstanceKey[], radians: Vec3) {
+  if (!keys.length) return;
+  await runPlaterEdit(
+    async (plater) => {
+      let layout: PlaterLayout | null = null;
+      for (const [object, instance] of keys) layout = await plater.rotate(object, instance, radians);
+      return layout;
+    },
+    { snapshot: "Tool Rotate" },
+  );
+}
+
 /** A selected grouped face rotates down and the one instance is placed on the bed. */
 export async function layOnFaceInstance(target: InstanceRef, normal: Vec3) {
   await runPlaterEdit((plater) => plater.layOnFace(target.object, target.instance, normal));
@@ -208,7 +248,7 @@ export async function autoOrient(currentPlateOnly = false) {
       ? null
       : scene.objects.findIndex(({ id }) => id === selectedObject);
   if (!currentPlateOnly && object === -1) return;
-  takeSnapshot("Auto Orient");
+  takeSnapshot("Orient");
   useApp.setState({ orienting: true, orientError: undefined });
   try {
     const layout = await plater.autoOrient(object, currentPlateOnly ? currentPlate : null);

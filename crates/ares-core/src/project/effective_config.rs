@@ -50,18 +50,32 @@ pub(crate) fn resolve_bounded_project_config(
     phases::resolve_bounded_project_config(project)
 }
 
+pub(crate) fn resolve_session_bounded_project_config(
+    project: &Project,
+) -> Result<BoundedResolvedProjectConfig, SliceError> {
+    phases::resolve_session_bounded_project_config(project)
+}
+
 pub(crate) fn prepared_source(
     project: &Project,
     context: &crate::options::flush_matrix::PreparationContext,
     overrides: &crate::ConfigOverrides,
 ) -> Result<ProjectSettings, SliceError> {
     let mut source = project.settings().clone();
-    crate::options::flush_matrix::prepare(
-        &mut source,
-        &project.documents().project_settings_raw,
-        context,
-        overrides,
-    )?;
+    let mut raw = project.documents().project_settings_raw.clone();
+    crate::options::flush_matrix::prepare(&mut source, &mut raw, context, overrides)?;
+    crate::options::normalize_cli_filament_map(
+        &mut source.project.gcode.filament_map,
+        source.filament.gcode.filament_diameter.0.len(),
+        context.extruder_count(project.settings()) == 1,
+    );
+    Ok(source)
+}
+
+/// The session slice's config: the project's stored matrix and settings, without the CLI
+/// flush preparation (`OrcaSlicer.cpp:3851-4023`), only the filament map normalization.
+pub(crate) fn session_source(project: &Project) -> Result<ProjectSettings, SliceError> {
+    let mut source = project.settings().clone();
     crate::options::normalize_cli_filament_map(
         &mut source.project.gcode.filament_map,
         source.filament.gcode.filament_diameter.0.len(),

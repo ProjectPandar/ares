@@ -2,10 +2,10 @@
 //! same/other printer names on saved 3MF and STL (`OrcaSlicer.cpp:2922-3004`).
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use serde_json::{Value, json};

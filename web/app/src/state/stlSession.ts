@@ -1,8 +1,8 @@
-import type { PlaterSession, Scene } from "@ares-slicer/wasm";
+import type { Scene } from "@ares-slicer/wasm";
 import { loadArrangeSettings } from "./arrange";
 import { keepNozzleCount } from "./nozzleCount";
 import { presetCatalog } from "./presetCatalog";
-import { type CatalogSources, profileRequest } from "./presetSlice";
+import { profileRequest } from "./presetSlice";
 import { slicer } from "./slicer";
 import { invalidatedSlices, type ModelFile, type PresetSelection, useApp } from "./store";
 
@@ -12,46 +12,19 @@ import { invalidatedSlices, type ModelFile, type PresetSelection, useApp } from 
  * per plate; the store keeps it as an STL scene without project settings. Returns the session's
  * scene, whose `settings` are the composed config.
  */
-export function openStlSession(
-  file: ModelFile,
-  scene: Scene,
-  selection: PresetSelection,
-  sources: CatalogSources,
-): Promise<Scene> {
-  // The shell places the model for both tabs; the plater keeps the session it holds for the same
-  // inputs, as switching tabs reloads nothing upstream.
-  const held = openedSession;
-  if (held && held.plater === useApp.getState().plater && sameInputs(held, file, selection, sources)) {
-    return Promise.resolve(held.placed);
-  }
-  // A request for the same inputs while they are still opening takes that opening.
-  if (inFlight && sameInputs(inFlight, file, selection, sources)) return inFlight.placed;
+export function openStlSession(file: ModelFile, scene: Scene, selection: PresetSelection): Promise<Scene> {
   const token = ++nextOpening;
   const isCurrent = () => token === nextOpening && useApp.getState().file === file;
-  const opening = { file, selection, sources, placed: openSession(file, scene, selection, sources, isCurrent) };
-  inFlight = opening;
   // Plater::load_files places a loaded model before the plate is ready to slice; the status waits for
   // the first session of a file.
-  useApp.setState({ openingStlSession: openedSession?.file !== file });
-  const settled = () => {
-    if (inFlight !== opening) return;
-    inFlight = null;
-    useApp.setState({ openingStlSession: false });
-  };
-  opening.placed.then(settled, settled);
-  stlSessionOpening = opening.placed.catch(() => undefined);
-  return opening.placed;
-}
-
-type SessionInputs = { file: ModelFile; selection: PresetSelection; sources: CatalogSources };
-
-function sameInputs(held: SessionInputs, file: ModelFile, selection: PresetSelection, sources: CatalogSources) {
-  return (
-    held.file === file &&
-    held.selection === selection &&
-    held.sources.vendors === sources.vendors &&
-    held.sources.presetImports === sources.presetImports
-  );
+  useApp.setState({ openingStlSession: true });
+  const opening = openSession(file, scene, selection, isCurrent);
+  stlSessionOpening = opening
+    .catch(() => undefined)
+    .finally(() => {
+      if (token === nextOpening && useApp.getState().openingStlSession) useApp.setState({ openingStlSession: false });
+    });
+  return opening;
 }
 
 /**
@@ -60,28 +33,31 @@ function sameInputs(held: SessionInputs, file: ModelFile, selection: PresetSelec
  * opening replaces that session, and a slice of it is then discarded (`slicePlates`).
  */
 let stlSessionOpening: Promise<unknown> = Promise.resolve();
-/** The session the plater holds and the inputs it was opened for. */
-let openedSession: (SessionInputs & { plater: PlaterSession; placed: Scene }) | null = null;
-/** The opening still running and its inputs. */
-let inFlight: (SessionInputs & { placed: Promise<Scene> }) | null = null;
 let nextOpening = 0;
 
 export function stlSessionOpened(): Promise<unknown> {
   return stlSessionOpening;
 }
 
+/** Remembers a plater session created while a model file was imported with presets. */
+export function rememberOpenedModelSession() {
+  stlSessionOpening = Promise.resolve();
+  useApp.setState({ openingStlSession: false });
+}
+
 async function openSession(
   file: ModelFile,
   scene: Scene,
   selection: PresetSelection,
-  sources: CatalogSources,
   isCurrent: () => boolean,
 ): Promise<Scene> {
   const { selection: profiles, options } = await profileRequest(scene, selection);
   const catalog = await presetCatalog();
   const plater =
     file.kind === "stl-batch"
-      ? await slicer.createPlaterSessionFromStlFilesWithProfiles(file.files, file.choices, catalog, profiles, options)
+      ? await (file.files.every(({ name }) => /\.stl$/i.test(name))
+          ? slicer.createPlaterSessionFromStlFilesWithProfiles(file.files, file.choices, catalog, profiles, options)
+          : slicer.createPlaterSessionFromModelFilesWithProfiles(file.files, file.choices, catalog, profiles, options))
       : file.kind === "step"
         ? await slicer.createPlaterSessionFromStepWithProfiles(
             file.bytes,
@@ -91,14 +67,19 @@ async function openSession(
             profiles,
             options,
           )
-        : await slicer.createPlaterSessionWithProfiles(file.bytes, file.name, catalog, profiles, options);
+        : file.kind === "model"
+          ? await slicer.createPlaterSessionFromModelFileWithProfiles(
+              file.bytes,
+              file.name,
+              file.decisions,
+              catalog,
+              profiles,
+              options,
+            )
+          : await slicer.createPlaterSessionWithProfiles(file.bytes, file.name, catalog, profiles, options);
   let placed: Scene;
   try {
     await plater.setInstalledVendors(catalog);
-    const held = openedSession;
-    if (isCurrent() && held?.file === file && useApp.getState().plater === held.plater) {
-      await plater.inheritPurgeMode(held.plater);
-    }
     placed = await plater.scene();
   } catch (error) {
     void plater.free();
@@ -112,11 +93,11 @@ async function openSession(
   useApp.setState(({ slice }) => ({
     plater,
     scene: { ...placed, format: scene.format, settings: null },
+    sessionSettings: placed.settings ?? null,
     currentPlate: 0,
     arrange: null,
     ...invalidatedSlices(slice),
   }));
-  openedSession = { plater, file, selection, sources, placed };
   await loadArrangeSettings(plater);
   // A model load or a preset change keeps the edited printer's nozzle stats.
   await keepNozzleCount(plater, previous);

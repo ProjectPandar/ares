@@ -150,28 +150,29 @@ impl CatalogJson {
                 })
                 .unwrap_or(0);
             replaced = true;
-            if let Some(replacement) = replacement {
-                let replacement_value: serde_json::Value =
-                    serde_json::from_str(replacement).expect("validated replacement bundle JSON");
-                let added = replacement_value
+            let Some(replacement) = replacement else {
+                let non_empty = value
                     .get("profiles")
                     .and_then(serde_json::Value::as_array)
-                    .cloned()
-                    .unwrap_or_default();
-                if let Some(profiles) = value
-                    .get_mut("profiles")
-                    .and_then(serde_json::Value::as_array_mut)
-                {
-                    profiles.splice(matched..matched, added);
-                }
-                imports.push(value.to_string());
-            } else if value
+                    .is_some_and(|profiles| !profiles.is_empty());
+                imports.extend(non_empty.then(|| value.to_string()));
+                continue;
+            };
+            let replacement_value: serde_json::Value =
+                serde_json::from_str(replacement).expect("validated replacement bundle JSON");
+            let added = replacement_value
                 .get("profiles")
                 .and_then(serde_json::Value::as_array)
-                .is_some_and(|profiles| !profiles.is_empty())
-            {
-                imports.push(value.to_string());
-            }
+                .cloned()
+                .unwrap_or_default();
+            let Some(profiles) = value
+                .get_mut("profiles")
+                .and_then(serde_json::Value::as_array_mut)
+            else {
+                continue;
+            };
+            profiles.splice(matched..matched, added);
+            imports.push(value.to_string());
         }
         if let Some(replacement) = replacement
             && !replaced

@@ -1,8 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  suppressTemperatureWarning,
-  temperatureWarningSuppressed,
-} from "../app/src/state/temperatureWarnings.ts";
+import { suppressTemperatureWarning, temperatureWarningSuppressed } from "../app/src/state/temperatureWarnings.ts";
 
 describe("filament temperature warning dismissal", () => {
   test("remembers only the chosen preset for the page session", () => {

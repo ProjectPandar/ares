@@ -99,9 +99,6 @@ pub(crate) fn record_changed(
     if changed.is_empty() {
         return Ok(());
     }
-    let count = raw
-        .get("filament_settings_id")
-        .map_or(0, RawConfigValue::len);
     let mut columns = match raw.get("different_settings_to_system") {
         Some(RawConfigValue::List(values)) => {
             values.iter().map(text).collect::<Result<Vec<_>, _>>()
@@ -110,6 +107,12 @@ pub(crate) fn record_changed(
         None => Ok(Vec::new()),
     }
     .map_err(SliceError::InvalidInput)?;
+    let count = if columns.len() >= 2 {
+        columns.len() - 2
+    } else {
+        raw.get("filament_settings_id")
+            .map_or(0, RawConfigValue::len)
+    };
     columns.resize(count + 2, String::new());
     for &key in changed {
         for kind in [

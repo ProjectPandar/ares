@@ -1,6 +1,6 @@
 //! The flushing volumes dialog's defaults and least volume per nozzle (`WipingDialog`,
 //! `slic3r/GUI/WipeTowerDialog.cpp:335-401, 620-682`).
-use super::calculation::{dataset, minimum_volumes};
+use super::calculation::{dataset, flush_column, minimum_volumes};
 use crate::ProjectSettings;
 use crate::options::flush_volume::{calculate, minimum_volume, rgba};
 use crate::project::raw_settings::ProjectSettingsRaw;
@@ -22,7 +22,7 @@ pub(crate) fn default_matrix(
 ) -> Vec<f64> {
     let filament = &settings.filament.gcode;
     let dataset = dataset(settings, raw, nozzle);
-    let minima = minimum_volumes(settings, raw, nozzle);
+    let minima = minimum_volumes(settings, raw, flush_column(settings, raw, nozzle));
     // `is_support_filament` is false past the slots (`GUI_App.cpp:10491-10496`).
     let is_support = |slot: usize| {
         filament
@@ -60,7 +60,7 @@ pub(crate) fn min_flush_volume(
     raw: &ProjectSettingsRaw,
     nozzle: usize,
 ) -> i32 {
-    let from_nozzle = minimum_volumes(settings, raw, nozzle)
+    let from_nozzle = minimum_volumes(settings, raw, flush_column(settings, raw, nozzle))
         .into_iter()
         .min()
         .unwrap_or(i32::MAX);

@@ -1,10 +1,10 @@
+use crate::runner::native_command::Command;
 use std::{
     collections::BTreeSet,
     ffi::OsString,
     fs,
     io::{Cursor, Read, Write},
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};

@@ -16,6 +16,16 @@ pub(super) fn settings_failure(
     if crate::failure::is_preset_stage_error(&error) {
         return crate::failure::preset_stage_failure(error, &mut args.diagnostics, output);
     }
+    if matches!(error, SliceError::InvalidScaleRatio(_)) {
+        // OrcaSlicer.cpp:5205-5212 refuses the scale before the first action.
+        args.diagnostics.project_slice_error(None, 0, &error);
+        return slice_error_to_failure(
+            error,
+            output,
+            #[cfg(target_os = "linux")]
+            0,
+        );
+    }
     match error {
         SliceError::PresetAdmission(_)
         | SliceError::InvalidValuesInProject(_)

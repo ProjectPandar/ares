@@ -1,4 +1,5 @@
 import type { PresetCatalog } from "./presetCatalog.js";
+import type { ObjectTableWorkerRequest } from "./objectTableProtocol.js";
 import type { RequestBody, WorkerRequest, WorkerResponse } from "./protocol.js";
 import type {
   AresSlicerOptions,
@@ -21,6 +22,7 @@ type Pending = {
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
   onStatus?: (status: SlicingStatus) => void;
+  onChunk?: (chunk: Uint8Array<ArrayBuffer>) => void;
 };
 
 /** Request-response transport over the slicer Web Worker. */
@@ -29,6 +31,7 @@ export class WorkerClient {
   readonly #pending = new Map<number, Pending>();
   readonly #ready: Promise<void>;
   readonly #onCrash: ((message: string) => void) | undefined;
+  readonly #idleListeners = new Set<() => void>();
   #nextId = 0;
   #crash: string | undefined;
 
@@ -41,6 +44,10 @@ export class WorkerClient {
         this.#pending.get(data.id)?.onStatus?.(data.status);
         return;
       }
+      if ("chunk" in data) {
+        this.#pending.get(data.id)?.onChunk?.(data.chunk);
+        return;
+      }
       if ("crash" in data) {
         this.#failAll(data.crash, true);
         return;
@@ -49,6 +56,7 @@ export class WorkerClient {
       this.#pending.delete(data.id);
       if (data.ok) pending?.resolve(data.value);
       else pending?.reject(new SliceFailureError(data.error, data.failure));
+      this.#notifyIdle();
     };
     worker.onerror = (event) => {
       this.#failAll(event.message || "Ares worker failed", true);
@@ -69,22 +77,49 @@ export class WorkerClient {
     const error = new Error(message);
     for (const pending of this.#pending.values()) pending.reject(error);
     this.#pending.clear();
+    this.#notifyIdle();
     if (notifyCrash && first) this.#onCrash?.(message);
+  }
+
+  /** True while any worker request is waiting for its response. */
+  get busy(): boolean {
+    return this.#pending.size > 0;
+  }
+
+  /** Called when the last waiting worker request settles. */
+  subscribeIdle(listener: () => void): () => void {
+    this.#idleListeners.add(listener);
+    return () => {
+      this.#idleListeners.delete(listener);
+    };
+  }
+
+  #notifyIdle() {
+    if (this.#pending.size > 0) return;
+    for (const listener of [...this.#idleListeners]) listener();
   }
 
   ready(): Promise<void> {
     return this.#ready;
   }
 
-  async call<T>(body: RequestBody, onStatus?: (status: SlicingStatus) => void): Promise<T> {
+  async call<T>(
+    body: RequestBody,
+    onStatus?: (status: SlicingStatus) => void,
+    onChunk?: (chunk: Uint8Array<ArrayBuffer>) => void,
+  ): Promise<T> {
     await this.#ready;
-    return this.send<T>(body, onStatus);
+    return this.send<T>(body, onStatus, onChunk);
   }
 
-  send<T = unknown>(body: RequestBody, onStatus?: (status: SlicingStatus) => void): Promise<T> {
+  send<T = unknown>(
+    body: RequestBody,
+    onStatus?: (status: SlicingStatus) => void,
+    onChunk?: (chunk: Uint8Array<ArrayBuffer>) => void,
+  ): Promise<T> {
     if (this.#crash !== undefined) return Promise.reject(new Error(this.#crash));
     const id = this.#nextId++;
-    const request = { ...body, id } as WorkerRequest;
+    const request = { ...body, id } as WorkerRequest | ObjectTableWorkerRequest;
     const transfer =
       "inputs" in request
         ? request.inputs.map((input) => input.buffer)
@@ -96,13 +131,20 @@ export class WorkerClient {
     if ((request.kind === "sliceProject" || request.kind === "projectSessionReplace") && request.plugin) {
       transfer.push(request.plugin.wasm.buffer);
     }
+    if ("pictures" in request && request.pictures) {
+      transfer.push(request.pictures.pixels.buffer);
+    }
+    if (request.kind === "platerApplySimplifiedMesh") {
+      transfer.push(request.vertices.buffer, request.indices.buffer);
+    }
     return new Promise<T>((resolve, reject) => {
-      this.#pending.set(id, { resolve: resolve as (value: unknown) => void, reject, onStatus });
+      this.#pending.set(id, { resolve: resolve as (value: unknown) => void, reject, onStatus, onChunk });
       try {
         this.#worker.postMessage(request, transfer);
       } catch (error) {
         this.#pending.delete(id);
         reject(error instanceof Error ? error : new Error(String(error)));
+        this.#notifyIdle();
       }
     });
   }
@@ -149,31 +191,51 @@ export function presetFields(
 }
 
 export function presetRequest<
-  Kind extends "platerProfileSettings" | "platerSaveProjectWithProfiles" | "platerSliceWithProfiles",
+  Kind extends
+    | "platerProfileSettings"
+    | "platerValidateWithProfiles"
+    | "platerSaveProjectWithProfiles"
+    | "platerExportGeneric3mfWithProfiles"
+    | "platerSliceWithProfiles",
 >(
   kind: Kind,
   sessionId: number,
   catalog: string | PresetCatalog,
   selection: ProfileSelection | ProjectPresetSelection,
   options: ProfileSliceOptions,
+  pictures?: import("./types.js").PlatePictures,
 ) {
-  return { kind, sessionId, ...presetFields(catalog, selection, options) };
+  return {
+    kind,
+    sessionId,
+    ...presetFields(catalog, selection, options),
+    ...(pictures ? { pictures } : {}),
+  };
 }
 
-export function platerOverridesRequest<Kind extends "platerCurrentProfiles" | "platerSaveProject">(
+export function platerOverridesRequest<
+  Kind extends "platerCurrentProfiles" | "platerSaveProject" | "platerExportGeneric3mf" | "platerExportSliced",
+>(
   kind: Kind,
   sessionId: number,
   overrides: Record<string, string | string[]>,
+  pictures?: import("./types.js").PlatePictures,
 ) {
-  return { kind, sessionId, overrides: JSON.stringify(overrides) };
+  return {
+    kind,
+    sessionId,
+    overrides: JSON.stringify(overrides),
+    ...(pictures ? { pictures } : {}),
+  };
 }
 
 export function sliceRequest(
   sessionId: number,
   plate: number | undefined,
   overrides: Record<string, string | string[]>,
+  allowMixTemp = false,
 ) {
-  return { kind: "platerSlice", sessionId, plate, overrides: JSON.stringify(overrides) } as const;
+  return { kind: "platerSlice", sessionId, plate, overrides: JSON.stringify(overrides), allowMixTemp } as const;
 }
 
 export function layerHeightProfileRequest(
@@ -186,6 +248,14 @@ export function layerHeightProfileRequest(
     ? profileSettingsPayload(settings[0].workerId, settings[1], settings[2])
     : { overrides: JSON.stringify(settings) };
   return { kind: "platerLayerHeightProfile", sessionId, object, edit, settings: payload } as const;
+}
+
+export function plateTicksRequest(sessionId: number, plate: number, settings?: LayerHeightProfileSettings) {
+  if (!settings) return { kind: "platerPlateTicks", sessionId, plate } as const;
+  const payload = Array.isArray(settings)
+    ? profileSettingsPayload(settings[0].workerId, settings[1], settings[2])
+    : { overrides: JSON.stringify(settings) };
+  return { kind: "platerPlateTicks", sessionId, plate, settings: payload } as const;
 }
 
 export function flushingVolumesRequest(sessionId: number, route: FlushingVolumesRoute<PresetCatalog>) {

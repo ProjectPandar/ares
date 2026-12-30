@@ -1,8 +1,6 @@
-use std::{
-    fs,
-    path::Path,
-    process::{Command, Output},
-};
+use crate::runner::native_command::Command;
+use std::process::Output;
+use std::{fs, path::Path};
 
 use super::{default_placement::report, write_native_presets};
 use crate::{OrcaRunner, runner::repo_root};

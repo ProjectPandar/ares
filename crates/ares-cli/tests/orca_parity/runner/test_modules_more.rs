@@ -59,3 +59,7 @@ mod type1_nozzle_change_ramming_position;
 #[cfg(test)]
 #[path = "spiral_vase_loop_orientation.rs"]
 mod spiral_vase_loop_orientation;
+
+#[cfg(test)]
+#[path = "web_height_range_modifier.rs"]
+mod web_height_range_modifier;

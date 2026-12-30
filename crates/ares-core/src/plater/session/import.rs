@@ -13,6 +13,7 @@ impl PlaterSession {
         if imported.info.effective_strategy != ThreeMfImportDecision::Project {
             return Self::from_import(imported);
         }
+        imported.model.ensure_window_on_bed(true);
         imported.model.initialize_import_plate();
         // Slice the original config with the actual request overrides and plater edits.
         let original = Box::new(imported.model.copy_for_slice());
@@ -43,7 +44,7 @@ impl PlaterSession {
             // geometry on the current bed after the config-load decision.
             let project = &mut imported.model;
             let center = bed_center(&project.settings().printer.remaining.printable_area);
-            project.ensure_import_objects_on_bed();
+            project.ensure_window_on_bed(false);
             project.center_instances_around_point(center);
         }
         imported.model.initialize_import_plate();
@@ -52,8 +53,9 @@ impl PlaterSession {
         Ok(session)
     }
 
-    fn hold_import(imported: ThreeMfImport, input: SessionInput) -> Self {
-        let mut session = Self::from_source(input, imported.model);
+    fn hold_import(mut imported: ThreeMfImport, input: SessionInput) -> Self {
+        let auxiliary = std::mem::take(&mut imported.auxiliary);
+        let mut session = Self::from_source(input, imported.model).with_auxiliary(auxiliary);
         session.import_info = Some(imported.info);
         session.apply_on_project_load();
         // `PartPlateList::load_from_3mf_structure` -> `reload_all_objects` (`PartPlate.cpp:7490-7537,8690`).

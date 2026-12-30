@@ -16,6 +16,7 @@ pub(in crate::profiles) mod full_fff_config;
 mod import;
 pub(crate) use import::project_profile_bundle;
 mod load_settings;
+mod preset_merge;
 mod preset_normalization;
 mod project_refresh;
 mod project_selection;
@@ -35,18 +36,18 @@ pub use project_selection::{
     PresetDeletePrompt, PresetInfo, PresetNameCheck, PresetNameContext, PresetNameStatus,
     PresetOutcome, PresetRecord, PresetRef, PresetSaveOptions, PresetSelection, PresetTransfer,
     PrinterCreateInput, PrinterCreatePlan, PrinterFilamentChoice, PrinterPresetRow,
-    ProjectPresetPrompt, SAVE_PRESET_CHOICE_KEY, SAVE_PROJECT_CHOICE_KEY, UnsavedAction,
-    UnsavedLeave, all_digits, clone_presets_for_filament, create_printer_presets,
-    filament_alias_exists, filament_blocked_keys, filament_create_choices, filament_create_id,
-    filament_create_id_step, filament_create_name, filament_create_plan, filament_edit_groups,
-    filament_vendors_sorted, generate_process_presets_data, load_preset_bundle, preset_can_delete,
-    preset_change_rows, preset_check_name, preset_config, preset_delete_prompt,
-    preset_dirty_options, preset_dirty_options_deep, preset_dirty_options_with_count, preset_info,
+    ProjectPresetPrompt, RowVariant, SAVE_PRESET_CHOICE_KEY, SAVE_PROJECT_CHOICE_KEY,
+    TransferSwitch, TransferTarget, UnsavedAction, UnsavedLeave, add_process_columns_for_new_tools,
+    all_digits, clone_presets_for_filament, create_printer_presets, filament_alias_exists,
+    filament_blocked_keys, filament_create_choices, filament_create_id, filament_create_id_step,
+    filament_create_name, filament_create_plan, filament_edit_groups, filament_vendors_sorted,
+    generate_process_presets_data, load_preset_bundle, preset_can_delete, preset_change_rows,
+    preset_check_name, preset_config, preset_delete_prompt, preset_dirty_options,
+    preset_dirty_options_deep, preset_dirty_options_with_count, preset_info, preset_keep_config,
     preset_name_taken, preset_save_as, preset_save_as_with_options, preset_saved_config,
     preset_temperature_warning, preset_transfer, printer_create_plan, process_config,
     process_dirty_options, process_save_as, process_save_as_with_options, project_preset_prompt,
-    remembered_preset_action, remove_special_key, save_needs_name_dialog, transfer_missing,
-    unsaved_header,
+    remembered_preset_action, remove_special_key, save_needs_name_dialog, unsaved_header,
 };
 pub(crate) use project_selection::{FullFffGroups, project_embedded_presets};
 
@@ -55,11 +56,17 @@ pub use filament_slots::FilamentSlotState;
 mod fragment;
 mod inheritance;
 
+/// `Plater.cpp:1526-1535`, `PresetBundle.cpp:6145`: the window's sidebar keeps two empty AMS tables.
+fn window_ams_counts() -> [String; 2] {
+    ["1#0|4#0".to_owned(), "1#0|4#0".to_owned()]
+}
+
 pub use catalog::LoadedPresetSources;
 pub use catalog::{
     CurrentPrinter, GuideFilament, GuideModel, InstalledPrinters, PresetCatalogHandle,
-    PresetInheritanceSource, PresetValues, PrinterModelInfo, SelectablePrinter, VendorManifest,
-    guide_models, preset_inheritance_source, printer_preset_variant_value,
+    PresetInheritanceSource, PresetValues, PrinterModelInfo, SelectablePrinter,
+    UserPresetForPrinter, VendorManifest, guide_models, preset_inheritance_source,
+    printer_preset_variant_value,
 };
 pub(crate) use catalog::{VendorType, is_print_option};
 pub use compatible::{FilteredPresets, MissingParent, filter_compatible_presets};
@@ -68,15 +75,16 @@ pub use composition::{
 };
 pub(crate) use entry::with_edited_profile_source;
 pub use entry::{
-    CliPresetProject, CliProfileSliceRequest, Composition, GuiProfileSliceRequest,
-    LoadSettingsSliceRequest, Placement, ProfileRequest, ProfileSliceRequest,
-    cli_printer_technology, export_cli_stl_settings, export_stl_settings, printer_technology_byte,
-    profile_placed_project, slice_cli_with_profiles_validated,
-    slice_imported_stl_with_load_settings_processed, slice_with_load_settings,
-    slice_with_load_settings_and_refresh, slice_with_load_settings_processed, slice_with_profiles,
-    slice_with_profiles_processed, slice_with_profiles_processed_validated,
+    CliPresetProject, CliProfileSliceRequest, Composition, GuiModelFileRequest,
+    GuiProfileSliceRequest, LoadSettingsSliceRequest, Placement, ProfileRequest,
+    ProfileSliceRequest, cli_printer_technology, export_cli_stl_settings, export_stl_settings,
+    printer_technology_byte, profile_placed_loaded_project, profile_placed_project,
+    slice_cli_with_profiles_validated, slice_imported_stl_with_load_settings_processed,
+    slice_with_load_settings, slice_with_load_settings_and_refresh,
+    slice_with_load_settings_processed, slice_with_profiles, slice_with_profiles_processed,
+    slice_with_profiles_processed_validated,
     slice_with_profiles_processed_validated_with_custom_gcodes, slice_with_profiles_validated,
-    validate_with_profiles,
+    validate_with_profiles, validate_with_profiles_processed,
 };
 pub use fragment::{ProfileFragment, ProfileKind, merge_profile_fragments};
 pub use import::{BundleMetadata, ParsedPresetBundle, parse_bundle_metadata, parse_preset_bundle};

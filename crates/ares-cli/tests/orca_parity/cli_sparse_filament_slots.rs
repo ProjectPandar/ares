@@ -1,6 +1,7 @@
 #![cfg(target_os = "linux")]
 
-use std::{fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{fs, path::Path};
 
 use serde_json::{Value, json};
 
@@ -24,9 +25,11 @@ fn cli_sparse_filament_slots_preserve_trailing_gap_with_full_support_vector() {
     compare("trailing", "a.json;b.json;", true, 0);
 }
 
+// v2.5.5 OrcaSlicer.cpp:3984-3987 pads a short filament_is_support vector
+// with false entries, so the trailing gap slices successfully.
 #[test]
-fn cli_sparse_filament_slots_reject_trailing_gap_with_short_support_vector() {
-    compare("short-support", "a.json;b.json;", false, 251);
+fn cli_sparse_filament_slots_accept_trailing_gap_with_short_support_vector() {
+    compare("short-support", "a.json;b.json;", false, 0);
 }
 
 fn compare(label: &str, list: &str, padded_support: bool, exit: i32) {

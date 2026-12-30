@@ -1,4 +1,5 @@
 import type { RequestBody } from "./protocol.js";
+import type { OptionMap } from "./types.js";
 
 export type Call = (body: RequestBody) => Promise<unknown>;
 
@@ -26,67 +27,32 @@ export interface PresetInfo {
   inherits: string;
   alias: string;
   from_bundle: boolean;
+  base: string;
 }
 
-export interface FilamentCreateInput {
-  vendor: string;
-  custom_vendor: boolean;
-  filament_type: string;
-  serial: string;
-  has_selection: boolean;
-}
-
-export interface FilamentCreatePlan {
-  vendor: string;
-  filament_type: string;
-  serial: string;
-  preset_name: string;
-  alias_exists: boolean;
-}
-
-export interface PrinterPresetRow {
-  printer: string;
-  preset: string;
-}
-
-export interface FilamentBaseChoice {
-  label: string;
-  filament_id: string;
-  printers: PrinterPresetRow[];
-}
-
-export interface PrinterFilamentChoice {
-  printer: string;
-  presets: string[];
-}
-
-export interface FilamentCreateChoices {
-  types: string[];
-  base: FilamentBaseChoice[];
-  by_printer: PrinterFilamentChoice[];
-}
-
-export interface FilamentCloneSource {
-  preset: string;
-  compatible_printer: string;
-}
-
-export interface CloneFilamentPresetsRequest {
-  sources: FilamentCloneSource[];
+export type PresetUnsavedAction = "transfer" | "discard" | "save";
+export interface RowVariant {
   name: string;
-  filament_id: string;
-  vendor: string;
-  filament_type: string;
-  force_rewritten?: boolean;
+  extruder_id: number | null;
+  several_on_extruder: boolean;
+  ambiguous: boolean;
 }
-
-export interface GeneratedPreset {
-  kind: "process" | "machine" | "filament";
-  name: string;
-  document: Record<string, unknown>;
+export interface PresetChangeRow {
+  key: string;
+  old: unknown;
+  new: unknown;
+  variant: RowVariant | null;
 }
-
-export interface ClonePresetsResult {
-  presets: GeneratedPreset[];
-  failures: string[];
+export interface PresetTransferResult {
+  rows: PresetChangeRow[];
+  transferable: boolean;
+  no_transfer_variant: boolean;
+  dropped_variant_options: string[];
+  config: OptionMap;
+}
+export interface ProjectPresetPrompt {
+  title: string;
+  header: string;
+  actions: PresetUnsavedAction[];
+  remember: boolean;
 }

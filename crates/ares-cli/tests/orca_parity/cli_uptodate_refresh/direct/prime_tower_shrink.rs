@@ -1,8 +1,8 @@
+use crate::runner::native_command::Command;
 use std::{
     fs,
     io::{Cursor, Read, Write},
     path::Path,
-    process::Command,
 };
 
 use serde_json::{Value, json};
@@ -94,7 +94,6 @@ fn compare(shrink: bool, layout: Layout) {
             .args(argv)
             .arg(&model)
             .current_dir(&dir)
-            .env("TMPDIR", dir.join("tmp"))
             .output()
             .unwrap();
         fs::write(dir.join("stdout"), &output.stdout).unwrap();

@@ -1,4 +1,7 @@
 mod chain;
+mod user_presets_for_printer;
+pub(in crate::profiles) use chain::filament_installed;
+pub use user_presets_for_printer::UserPresetForPrinter;
 mod cli_metadata;
 mod cli_slots;
 mod compose;
@@ -23,6 +26,7 @@ pub(super) use raw::applies as applies_loaded_option;
 mod source_records;
 mod store;
 pub use source_records::LoadedPresetSources;
+pub(in crate::profiles) use source_records::resolved_fields;
 mod vendor_install;
 mod vendor_models;
 
@@ -122,6 +126,12 @@ pub struct SelectablePrinter {
     pub name: String,
     pub printer_model: String,
     pub printer_variant: String,
+}
+
+/// Filament preset ordering (`Preset.hpp:1023-1041`): Generic prefixed names first,
+/// then lexicographic byte order.
+pub(in crate::profiles) fn sort_key(name: &str) -> (bool, &str) {
+    (!name.starts_with("Generic "), name)
 }
 
 pub(super) fn document_text(document: &ProfileDocument, key: &str) -> String {

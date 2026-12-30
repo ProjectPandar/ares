@@ -31,7 +31,7 @@ pub(super) fn resolve_bounded_project_config(
     let context = crate::options::flush_matrix::PreparationContext::current(
         project.settings(),
         &project.documents().project_settings_raw,
-    );
+    )?;
     resolve_bounded_project_config_with_preparation(
         project,
         &context,
@@ -48,6 +48,18 @@ pub(crate) fn resolve_bounded_project_config_with_preparation(
     resolve_with_observer(
         project,
         super::prepared_source(project, context, overrides)?,
+        new_extruder_count,
+        &mut NoopObserver,
+    )
+}
+
+pub(crate) fn resolve_session_bounded_project_config(
+    project: &Project,
+) -> Result<BoundedResolvedProjectConfig, SliceError> {
+    let new_extruder_count = project.settings().project.print.nozzle_diameter.0.len();
+    resolve_with_observer(
+        project,
+        super::session_source(project)?,
         new_extruder_count,
         &mut NoopObserver,
     )
@@ -128,6 +140,7 @@ fn resolve_with_observer(
         full: materialized,
         checkpoint: filament_variant_checkpoint,
         process_variant_indices,
+        diagnostics: saved_diagnostics,
     } = materialize(
         first,
         &project.documents().project_settings_raw,
@@ -279,12 +292,6 @@ fn resolve_with_observer(
     );
     // Temporary applied-map snapshot until ToolOrdering runs after validation.
     let applied_filament_map = first.project.gcode.filament_map.clone();
-    if first.project.gcode.filament_map_mode != crate::ProjectFilamentMapMode::NozzleManual {
-        crate::options::filament_map_recommend::prepare_multi_extruder_cli_defaults(
-            &mut first,
-            new_extruder_count,
-        );
-    }
     // ToolOrdering::initialize re-derives the map before G-code export
     // (ToolOrdering.cpp:1288-1303; Print::update_filament_maps_to_config).
     crate::options::filament_map_recommend::apply_recommended_filament_map(
@@ -328,6 +335,7 @@ fn resolve_with_observer(
         print_object_count,
         new_extruder_count,
         objects,
+        saved_diagnostics,
     })
 }
 

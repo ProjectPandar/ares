@@ -11,7 +11,9 @@ use crate::project_slice::gcode_emit::processor::elegoo;
 use crate::project_slice::gcode_emit::processor::exclusion_volume_check::ExclusionVolumePathChecker;
 use crate::project_slice::gcode_emit::processor::filament_change::FilamentChange;
 use crate::project_slice::gcode_emit::processor::motion::{IndexedMotion, MotionState};
-use crate::project_slice::gcode_emit::processor::motion_util::{command_word, is_command, word};
+use crate::project_slice::gcode_emit::processor::motion_util::{
+    command_word, is_command, strtod_word,
+};
 use crate::project_slice::gcode_emit::processor::moves::MoveRecorder;
 use crate::project_slice::gcode_emit::processor::moves::tags::ParsedLine;
 use crate::project_slice::gcode_emit::processor::schedule::{DelayTarget, PendingDelay};
@@ -182,7 +184,7 @@ impl<'a> EstimateSession<'a> {
         let command = command_word(code);
         // GCodeProcessor.cpp:2871-2921,6728-6742: record M140/M190's greatest S value.
         if (is_command(command, "M140") || is_command(command, "M190"))
-            && let Some(temperature) = word(code, 'S')
+            && let Some(temperature) = strtod_word(code, 'S')
         {
             self.highest_bed_temperature = self.highest_bed_temperature.max(temperature as i32);
         }
@@ -202,7 +204,14 @@ impl<'a> EstimateSession<'a> {
             self.timing
                 .custom(self.g1_line_id, kind, self.state.klipper, recorder);
         }
-        if is_command(command, "M622") && word(code, 'J').unwrap_or(0.0).round() == 1.0 {
+        if matches!(
+            parsed.custom,
+            Some(super::super::moves::tags::CustomTag::ColorChange { filament, .. })
+                if filament == self.filaments.selection().1
+        ) {
+            self.used_filaments.flush_color_change_cache();
+        }
+        if is_command(command, "M622") && strtod_word(code, 'J').unwrap_or(0.0).round() == 1.0 {
             self.measure_g29_time = true;
         } else if is_command(command, "M623") {
             self.measure_g29_time = false;
@@ -316,7 +325,12 @@ impl<'a> EstimateSession<'a> {
             highest_bed_temperature: self.highest_bed_temperature,
             print_statistics: crate::PrintEstimatedStatistics {
                 total_filament_changes: self.filaments.changes,
+                total_extruder_changes: self.filaments.extruder_changes,
+                total_filament_load_time: self.filaments.total_load_time,
+                total_filament_unload_time: self.filaments.total_unload_time,
+                total_tool_change_time: self.filaments.total_tool_change_time,
                 total_travel_distance: recorder.travel_distance(),
+                total_travel_moves: recorder.travel_moves(),
                 ..self.used_filaments.finish(self.filaments.selection().1)
             },
             printable_area: self.printable_area,

@@ -86,7 +86,7 @@ fn split_parts(session: &mut CoreSession) {
 }
 
 fn wasm_split_parts(session: &mut WasmSession) {
-    expect(session.split_to_parts(0, 0));
+    expect(session.split_to_parts(0, 0, None));
 }
 
 fn offsets(session: &CoreSession) -> Vec<[f64; 3]> {
@@ -102,7 +102,7 @@ fn offsets(session: &CoreSession) -> Vec<[f64; 3]> {
 
 fn assert_saved_equal(core: &CoreSession, wasm: &WasmSession) -> Vec<u8> {
     let core_saved = core.save_project(&ConfigOverrides::default()).unwrap();
-    let wasm_saved = expect(wasm.save_project(None));
+    let wasm_saved = expect(wasm.save_project(None, None, None));
     assert_eq!(
         wasm_saved, core_saved,
         "wasm adapter project diverged from core"

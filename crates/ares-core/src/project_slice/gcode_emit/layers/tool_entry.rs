@@ -22,7 +22,7 @@ pub(super) struct Input<'a, 'b> {
     pub(super) pass: tool_buckets::Pass,
     pub(super) purging_finished: bool,
     pub(super) extruder_id: usize,
-    pub(super) support_layers: &'a mut [Vec<InstalledSupportLayer>],
+    pub(super) support_layers: &'a [Vec<InstalledSupportLayer>],
     pub(super) labels: &'a [Vec<Option<ObjectLabels>>],
     pub(super) emit_labels: bool,
     pub(super) traditional_interlude: bool,
@@ -259,7 +259,7 @@ pub(super) fn emit(
         support_entry::emit(
             output,
             state,
-            &mut support_layers[object_index][support_index],
+            &support_layers[object_index][support_index],
             selected_role,
             traversal,
             object_index,

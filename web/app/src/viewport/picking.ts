@@ -1,12 +1,13 @@
 import * as THREE from "three";
 
-type PickTarget = { object: number; volume: number } | null;
+type PickTarget = { object: number; volume: number } | { plate: number } | null;
 
-/** The object and volume under a pointer event on `canvas`, or `null`. */
+/** The object/volume or plate surface under a pointer event on `canvas`, or `null`. */
 function pick(
   canvas: HTMLCanvasElement,
   camera: THREE.Camera,
   models: THREE.Object3D,
+  plates: () => THREE.Object3D | null,
   event: PointerEvent,
 ): PickTarget {
   const rect = canvas.getBoundingClientRect();
@@ -16,23 +17,37 @@ function pick(
   );
   const raycaster = new THREE.Raycaster();
   raycaster.setFromCamera(pointer, camera);
-  const hit = raycaster.intersectObject(models, true)[0];
-  return hit
-    ? { object: hit.object.userData.objectId as number, volume: hit.object.userData.volumeId as number }
+  const objectHit = raycaster.intersectObject(models, true)[0];
+  const bed = plates();
+  // SceneRaycaster.cpp:222: Picking tests the bed only while Camera::is_looking_downward
+  // (Camera.hpp:174: forward z < 0).
+  const plateHit =
+    bed && camera.getWorldDirection(new THREE.Vector3()).z < 0
+      ? raycaster.intersectObject(bed, true).find((hit) => hit.object.userData.plateIndex !== undefined)
+      : undefined;
+  if (plateHit && (!objectHit || plateHit.distance < objectHit.distance))
+    return { plate: plateHit.object.userData.plateIndex as number };
+  return objectHit
+    ? { object: objectHit.object.userData.objectId as number, volume: objectHit.object.userData.volumeId as number }
     : null;
 }
 
 /**
  * A click without a drag picks the object under it: the left button `onPick`, the right button
  * `onContextPick` at its client position where instances can be edited (GLCanvas3D::on_mouse).
+ * A left click on a plate bed selects the plate (`GLCanvas3D.cpp:5532-5539`). While layers editing
+ * is enabled, a canvas click neither selects a plate nor clears the selection (`:5524,5532,5541`).
  */
 export function attachPicking(
   canvas: HTMLCanvasElement,
   camera: THREE.Camera,
   models: THREE.Object3D,
+  plates: () => THREE.Object3D | null,
   handlers: {
     onPick: (objectId: number | null) => void;
-    onContextPick: (target: PickTarget, at: [number, number]) => void;
+    onPickPlate?: (plate: number) => void;
+    onContextPick: (target: { object: number; volume: number } | null, at: [number, number]) => void;
+    layerEditing?: () => boolean;
   },
   signal: AbortSignal,
 ) {
@@ -50,9 +65,16 @@ export function attachPicking(
       const start = down;
       down = null;
       if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) return;
-      const target = pick(canvas, camera, models, event);
-      if (event.button === 0) handlers.onPick(target?.object ?? null);
-      else if (event.button === 2) handlers.onContextPick(target, [event.clientX, event.clientY]);
+      const editing = handlers.layerEditing?.() ?? false;
+      const target = pick(canvas, camera, models, plates, event);
+      if (event.button === 0) {
+        if (editing) {
+          if (target && "object" in target) handlers.onPick(target.object);
+        } else if (target && "plate" in target) handlers.onPickPlate?.(target.plate);
+        else handlers.onPick(target?.object ?? null);
+      } else if (event.button === 2 && !editing) {
+        handlers.onContextPick(target && "object" in target ? target : null, [event.clientX, event.clientY]);
+      }
     },
     { signal },
   );

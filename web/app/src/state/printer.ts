@@ -6,7 +6,6 @@ import {
   accordBedType,
   bedTypeOptions,
   diameterString,
-  PANEL_KEYS,
   type PrinterPanel,
   printerPanel,
   showsBedTypes,
@@ -24,7 +23,11 @@ export async function updatePrinterPanel(stillSelected = () => true) {
   const catalog = await presetCatalog();
   // A printer whose parent is not loaded has no values (the compatible filter reports why).
   const values = selection
-    ? (await catalog.presetValues("machine", [selection.printer], PANEL_KEYS).catch(() => null))?.[0]
+    ? (
+        await catalog
+          .presetValues("machine", [selection.printer], await slicer.configRulePrinterKeys())
+          .catch(() => null)
+      )?.[0]
     : scene?.settings && { ...scene.settings.project, ...scene.settings.printer };
   if (!values) {
     if (panelStillSelected()) useApp.setState({ printerPanel: null });
@@ -56,6 +59,13 @@ export async function updatePrinterPanel(stillSelected = () => true) {
       options: selection ? values : undefined,
     },
   });
+  // Plater.cpp:3907-3912: a printer without a plate combo always takes its default
+  // plate type, including when a project is opened without a preset selection.
+  if (!selection && !showsBedTypes(panel)) {
+    const stored = firstString(scene?.settings?.project, "curr_bed_type");
+    if (panel.defaultBedType && stored !== panel.defaultBedType)
+      setOverride("curr_bed_type", panel.defaultBedType, stored);
+  }
 }
 
 /**

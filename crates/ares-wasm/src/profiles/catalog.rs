@@ -1,3 +1,4 @@
+mod dialogs;
 mod methods;
 
 use wasm_bindgen::prelude::*;
@@ -220,6 +221,44 @@ impl PresetCatalog {
         let prompt = ares_core::preset_delete_prompt(self.catalog_json(), kind, name)
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
         serde_json::to_string(&prompt).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = presetDeleteReplacement)]
+    pub fn preset_delete_replacement(
+        &self,
+        kind: &str,
+        name: &str,
+        installed: &str,
+    ) -> Result<String, JsValue> {
+        let installed: Vec<String> = serde_json::from_str(installed)
+            .map_err(|error| JsValue::from_str(&format!("invalid installed filaments: {error}")))?;
+        let replacement = self
+            .handle
+            .delete_replacement(kind, name, &installed)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&replacement).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = presetUserPresetsForPrinter)]
+    pub fn preset_user_presets_for_printer(&self, printer: &str) -> Result<String, JsValue> {
+        let presets = self
+            .handle
+            .user_presets_for_printer(printer)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let entries: Vec<serde_json::Value> = presets
+            .into_iter()
+            .map(|preset| {
+                serde_json::json!({
+                    "kind": match preset.kind {
+                        ares_core::ProfileKind::Process => "process",
+                        ares_core::ProfileKind::Filament => "filament",
+                        ares_core::ProfileKind::Machine => "machine",
+                    },
+                    "name": preset.name,
+                })
+            })
+            .collect();
+        serde_json::to_string(&entries).map_err(|error| JsValue::from_str(&error.to_string()))
     }
 
     #[wasm_bindgen(js_name = presetTemperatureWarning)]

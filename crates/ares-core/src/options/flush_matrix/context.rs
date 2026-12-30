@@ -6,7 +6,7 @@ use crate::options::nozzle_types;
 use crate::project::raw_settings::ProjectSettingsRaw;
 use crate::{ConfigOverrides, NozzleVolumeType, OrcaFloat, ProjectSettings, SliceError};
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct PreparationContext {
     pub(super) current_nozzle_count: usize,
     pub(super) new_nozzle_count: Option<usize>,
@@ -14,6 +14,7 @@ pub(crate) struct PreparationContext {
     pub(super) current_volume_types: Vec<NozzleVolumeType>,
     pub(crate) sparse_filament_slots: bool,
     pub(super) filament_count: Option<usize>,
+    pub(super) loaded_support: Option<Vec<crate::OrcaBool>>,
 }
 
 #[derive(Deserialize)]
@@ -49,7 +50,9 @@ impl PreparationContext {
         let loaded = LoadedNozzles::read(raw)?;
         let count = loaded.nozzle_diameter.map_or(1, |values| values.len());
         let types = nozzle_types::current_volume_types(raw, count)?;
-        Ok(Self::new(count, types, overrides))
+        let mut context = Self::new(count, types, overrides);
+        context.loaded_support = super::preparation::loaded_support(raw);
+        Ok(context)
     }
 
     /// Old-side context for inputs without a saved project: Native starts
@@ -80,6 +83,17 @@ impl PreparationContext {
             .unwrap_or(settings.project.print.nozzle_diameter.0.len())
     }
 
+    /// Re-reads the project's current nozzle types after GUI slot edits were replayed onto it.
+    pub(crate) fn refresh_current(
+        &mut self,
+        raw: &ProjectSettingsRaw,
+        nozzle_count: usize,
+    ) -> Result<(), SliceError> {
+        self.current_nozzle_count = nozzle_count;
+        self.current_volume_types = nozzle_types::current_volume_types(raw, nozzle_count)?;
+        Ok(())
+    }
+
     pub(crate) fn palette_changed(&mut self) {
         self.colour_override = true;
     }
@@ -89,11 +103,16 @@ impl PreparationContext {
         self
     }
 
-    pub(crate) fn current(settings: &ProjectSettings, raw: &ProjectSettingsRaw) -> Self {
+    pub(crate) fn current(
+        settings: &ProjectSettings,
+        raw: &ProjectSettingsRaw,
+    ) -> Result<Self, SliceError> {
         let count = settings.project.print.nozzle_diameter.0.len();
         let types = nozzle_types::current_volume_types(raw, count)
             .unwrap_or_else(|_| vec![NozzleVolumeType::Standard; count]);
-        Self::new(count, types, &ConfigOverrides::default())
+        let mut context = Self::new(count, types, &ConfigOverrides::default());
+        context.loaded_support = super::preparation::loaded_support(raw);
+        Ok(context)
     }
 
     fn new(count: usize, mut types: Vec<NozzleVolumeType>, overrides: &ConfigOverrides) -> Self {
@@ -107,6 +126,7 @@ impl PreparationContext {
             current_volume_types: types,
             sparse_filament_slots: false,
             filament_count: None,
+            loaded_support: None,
         }
     }
 }

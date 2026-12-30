@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { build, preview, type PreviewServer } from "vite";
-import { normalize } from "./orcaGcode";
+import { normalize, probeGcode } from "./orcaGcode";
 import { test } from "./failureDiagnostics";
 import { type PublicScene } from "./planarCutOracle";
 import { dropProbeForLane, expectDropScene, runDropProbe } from "./platerDropOracle";
@@ -66,7 +66,7 @@ async function expectLane(page: Page, info: TestInfo, lane: Lane) {
   expectDropScene(after, receipt);
 
   const actual = await call<string>(page, "slice", 1);
-  const expected = readFileSync(gcode, "utf8");
+  const expected = probeGcode(gcode);
   expect(normalize(actual, "Ares"), `${lane} dropped whole G-code`).toBe(normalize(expected, "OrcaSlicer"));
 }
 
@@ -88,7 +88,7 @@ async function expectMultiLane(page: Page, info: TestInfo, lane: Lane) {
   const after = await call<PublicScene>(page, "scene");
   expectDropScene(after, receipt);
   const actual = await call<string>(page, "slice", 1);
-  const expected = readFileSync(gcode, "utf8");
+  const expected = probeGcode(gcode);
   expect(normalize(actual, "Ares"), `${lane} dropped group G-code`).toBe(normalize(expected, "OrcaSlicer"));
 }
 
@@ -101,7 +101,7 @@ async function expectInstanceLane(page: Page, info: TestInfo, lane: Lane) {
   const after = await call<PublicScene>(page, "scene");
   expectDropScene(after, receipt);
   const actual = await call<string>(page, "slice", 1);
-  const expected = readFileSync(gcode, "utf8");
+  const expected = probeGcode(gcode);
   expect(normalize(actual, "Ares"), `${lane} dropped instance G-code`).toBe(normalize(expected, "OrcaSlicer"));
 }
 
@@ -114,7 +114,7 @@ async function expectOneLane(page: Page, info: TestInfo, lane: Lane) {
   const after = await call<PublicScene>(page, "scene");
   expectDropScene(after, receipt);
   const actual = await call<string>(page, "slice", 1);
-  const expected = readFileSync(gcode, "utf8");
+  const expected = probeGcode(gcode);
   expect(normalize(actual, "Ares"), `${lane} dropped one object G-code`).toBe(normalize(expected, "OrcaSlicer"));
 }
 
@@ -127,7 +127,7 @@ async function expectPartLane(page: Page, info: TestInfo, lane: Lane) {
   const after = await call<PublicScene>(page, "scene");
   expectDropScene(after, receipt);
   const actual = await call<string>(page, "slice", 1);
-  const expected = readFileSync(gcode, "utf8");
+  const expected = probeGcode(gcode);
   expect(normalize(actual, "Ares"), `${lane} dropped part G-code`).toBe(normalize(expected, "OrcaSlicer"));
 }
 

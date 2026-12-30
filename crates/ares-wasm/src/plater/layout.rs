@@ -15,6 +15,8 @@ struct Layout<'a> {
     filament_slots: ares_core::FilamentSlots,
     #[serde(rename = "filamentSettings", skip_serializing_if = "Option::is_none")]
     filament_settings: Option<&'a ares_core::FilamentOptions>,
+    #[serde(rename = "plateRuleValues")]
+    plate_rule_values: std::collections::BTreeMap<String, String>,
     #[serde(rename = "spiralVaseNotices", skip_serializing_if = "Vec::is_empty")]
     spiral_vase_notices: Vec<NoticeJson>,
     #[serde(rename = "wipeTowerNotices", skip_serializing_if = "Vec::is_empty")]
@@ -52,11 +54,13 @@ struct LayoutObject {
     /// The object tab's keys the object holds.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     options: std::collections::BTreeMap<String, String>,
+    /// `ModelObject::layer_config_ranges`.
+    #[serde(rename = "layerConfigRanges")]
+    layer_config_ranges: Vec<super::layer_ranges::LayerRangeJson>,
     volumes: Vec<LayoutVolume>,
     #[serde(rename = "usedFilaments")]
     used_filaments: Vec<i32>,
-    #[serde(rename = "mmPainted")]
-    mm_painted: bool,
+    painted: scene::PaintedChannels,
 }
 
 #[derive(Serialize)]
@@ -64,6 +68,7 @@ struct LayoutVolume {
     id: u32,
     #[serde(flatten)]
     filaments: scene::SceneVolumeFilaments,
+    options: std::collections::BTreeMap<String, String>,
 }
 
 #[wasm_bindgen]
@@ -148,39 +153,49 @@ impl PlaterSession {
                 }
             })
             .collect();
+        let plate_rule_values = self.session.plate_rule_values().map_err(super::js_error)?;
         let project = self.session.project();
         let layout = Layout {
             objects: project
                 .objects()
                 .iter()
                 .enumerate()
-                .map(|(index, object)| LayoutObject {
-                    id: object.id(),
-                    instances: scene::scene_instances(object),
-                    filament: object.filament(),
-                    enable_support: object
-                        .object_overrides()
-                        .enable_support
-                        .map(|enabled| enabled.0),
-                    options: project.object_options(index),
-                    volumes: object
-                        .volumes()
-                        .iter()
-                        .map(|volume| LayoutVolume {
-                            id: volume.id(),
-                            filaments: scene::volume_filaments(object, volume),
-                        })
-                        .collect(),
-                    used_filaments: scene::used_filaments(self.session.project(), object),
-                    mm_painted: object.volumes().iter().any(|volume| volume.is_mm_painted()),
+                .map(|(index, object)| -> Result<LayoutObject, JsValue> {
+                    let layer_config_ranges =
+                        super::layer_ranges::ranges_json(object.layer_config_ranges())
+                            .map_err(super::js_error)?;
+                    Ok(LayoutObject {
+                        id: object.id(),
+                        instances: scene::scene_instances(object),
+                        filament: object.filament(),
+                        enable_support: object
+                            .object_overrides()
+                            .enable_support
+                            .map(|enabled| enabled.0),
+                        options: project.object_options(index),
+                        layer_config_ranges,
+                        volumes: object
+                            .volumes()
+                            .iter()
+                            .enumerate()
+                            .map(|(volume_index, volume)| LayoutVolume {
+                                id: volume.id(),
+                                filaments: scene::volume_filaments(object, volume),
+                                options: project.volume_options(index, volume_index),
+                            })
+                            .collect(),
+                        used_filaments: scene::used_filaments(self.session.project(), object),
+                        painted: scene::painted_channels(object),
+                    })
                 })
-                .collect(),
+                .collect::<Result<Vec<_>, JsValue>>()?,
             plates: self.plates(),
             wipe_tower: self.session.tower_positions(),
             filament_settings: filament_slots
                 .edited
                 .then_some(&self.session.project().settings().filament),
             filament_slots,
+            plate_rule_values,
             spiral_vase_notices,
             tower_notices,
         };

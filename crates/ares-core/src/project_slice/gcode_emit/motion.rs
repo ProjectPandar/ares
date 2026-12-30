@@ -29,7 +29,6 @@ pub(super) use path::route_origin_external;
 mod perimeter;
 mod scan;
 mod scarf;
-mod shared_reversals;
 mod skirt_brim;
 mod state;
 mod support;
@@ -52,7 +51,6 @@ pub(super) use origin::{
 pub use overhang::CurledLine;
 pub(in crate::project_slice::gcode_emit) use overhang::LowerBoundaryIndex;
 pub(in crate::project_slice) use overhang::{CurlEstimate, ExternalEntityPoints, estimate_object};
-pub(super) use shared_reversals::{EmissionPhase, SharedLayerId};
 pub(super) use skirt_brim::{SkirtLoopParameters, emit_belt_brim, emit_brim_loop, emit_skirt_loop};
 pub(super) use state::{
     AvoidCrossingGeometry, EmitState, LayerBegin, LayerGeometry, LiftMode, OriginBoundary,
@@ -258,7 +256,7 @@ fn emit_variable_width_entity(
                 },
                 geometry.scale,
             );
-            loop_paths::emit(output, (&loop_, None, None), geometry, state, &[])
+            loop_paths::emit(output, (&loop_, None, None, false), geometry, state, &[])
         }
     }
 }

@@ -39,26 +39,7 @@ impl ModelGraph {
             .filter(|item| !item.name.is_empty())
             .map(|item| (item.name.clone(), xml_unescape(&item.value)))
             .collect();
-        for (name, kind) in [
-            ("Thumbnail_Small", "cover-thumbnail-small"),
-            ("Thumbnail_Middle", "cover-thumbnail-middle"),
-        ] {
-            if let Some(cover) = root_relationships
-                .relationships
-                .iter()
-                .rfind(|relationship| {
-                    relationship
-                        .relationship_type
-                        .starts_with("http://schemas.bambulab.com/")
-                        && relationship.relationship_type.ends_with(kind)
-                })
-                && !cover.target.is_empty()
-            {
-                items
-                    .entry(name.to_owned())
-                    .or_insert_with(|| cover.target.clone());
-            }
-        }
+        root_relationships.fill_cover_metadata(&mut items);
         items
     }
 
@@ -108,13 +89,9 @@ impl ModelGraph {
         }
     }
 
-    pub fn component_target(
-        &self,
-        owner: &LoadedModel,
-        path: Option<&str>,
-    ) -> Result<PackagePath, SliceError> {
+    pub fn component_target(&self, owner: &LoadedModel, path: Option<&str>) -> PackagePath {
         let Some(path) = path else {
-            return Ok(owner.path.clone());
+            return owner.path.clone();
         };
         PackagePath::entry(path.as_bytes())
     }
@@ -124,7 +101,7 @@ impl ModelGraph {
         owner: &LoadedModel,
         path: Option<&str>,
     ) -> Result<PackagePath, SliceError> {
-        let target = self.component_target(owner, path)?;
+        let target = self.component_target(owner, path);
         if target != owner.path && !owner.authorized_targets.contains(&target) {
             return Err(SliceError::InvalidInput(format!(
                 "component path {:?} is not authorized by relationships owned by {:?}",
@@ -144,14 +121,16 @@ pub(super) fn load(
 ) -> Result<ModelGraph, SliceError> {
     let mut import_paths = BTreeMap::from([(String::new(), root.clone())]);
     let mut queue = VecDeque::from([root.clone()]);
-    let root_relationship_part = relationship_part(&root)?;
-    let has_root_relationships = archive.locate(&root_relationship_part).is_some();
+    let root_relationship_part = relationship_part(&root);
+    let has_root_relationships = archive
+        .locate_relationship(&root_relationship_part)
+        .is_some();
     for relationship in package_relationships
         .relationships
         .iter()
         .filter(|entry| is_model_relationship_type(&entry.relationship_type))
     {
-        let target = PackagePath::entry(relationship.target.as_bytes())?;
+        let target = PackagePath::entry(relationship.target.as_bytes());
         import_paths.insert(relationship.target.clone(), target.clone());
         if has_root_relationships && target != root {
             queue.push_back(target);
@@ -165,15 +144,28 @@ pub(super) fn load(
         if !loaded_paths.insert(path.clone()) {
             continue;
         }
-        let bytes = match prefetched_root
-            .as_mut()
-            .filter(|(cached, _)| *cached == path)
-        {
-            Some((_, cached)) => std::mem::take(cached),
-            None => archive.read(&path)?,
+        let directory_shortcut = archive.locate_index(&path).is_some_and(|index| {
+            archive.entry_is_directory(index) && archive.declared_size(index) > 0
+        });
+        if path == root && directory_shortcut {
+            return Err(SliceError::EmptyInput);
+        }
+        let empty_directory = path != root && directory_shortcut;
+        let bytes = if empty_directory {
+            Vec::new()
+        } else {
+            match prefetched_root
+                .as_mut()
+                .filter(|(cached, _)| *cached == path)
+            {
+                Some((_, cached)) => std::mem::take(cached),
+                None => archive.read(&path)?,
+            }
         };
         let mut document = if path == root {
             deserialize_root_model(&bytes, &mut root_backup_ids)?
+        } else if empty_directory {
+            ModelDocument::empty()
         } else {
             deserialize_xml::<ModelDocument<Option<serde::de::IgnoredAny>>>(&bytes, XmlRole::Model)?
                 .into_resource_document()
@@ -183,14 +175,14 @@ pub(super) fn load(
 
         let mut authorized_targets = BTreeSet::new();
         if path == root {
-            let relationship_part = relationship_part(&path)?;
+            let relationship_part = relationship_part(&path);
             let relationships = load_relationships(archive, &relationship_part);
             for relationship in relationships
                 .relationships
                 .iter()
                 .filter(|entry| is_model_relationship_type(&entry.relationship_type))
             {
-                let target = PackagePath::entry(relationship.target.as_bytes())?;
+                let target = PackagePath::entry(relationship.target.as_bytes());
                 import_paths.insert(relationship.target.clone(), target.clone());
                 authorized_targets.insert(target.clone());
                 queue.push_back(target);
@@ -231,7 +223,7 @@ fn load_relationships(
     archive: &mut ProjectArchive<'_>,
     relationship_part: &PackagePath,
 ) -> Relationships {
-    let Ok(bytes) = archive.read(relationship_part) else {
+    let Ok(bytes) = archive.read_relationship(relationship_part) else {
         return Relationships {
             relationships: Vec::new(),
         };
@@ -239,7 +231,7 @@ fn load_relationships(
     crate::project::relationships::parse_tolerant(&bytes)
 }
 
-fn relationship_part(owner: &PackagePath) -> Result<PackagePath, SliceError> {
+fn relationship_part(owner: &PackagePath) -> PackagePath {
     let value = match owner.as_str().rsplit_once('/') {
         Some((directory, file)) => format!("{directory}/_rels/{file}.rels"),
         None => format!("_rels/{}.rels", owner.as_str()),

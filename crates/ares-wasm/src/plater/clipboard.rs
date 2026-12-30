@@ -48,11 +48,12 @@ impl PlaterSession {
     /// Copy of the selected whole instances (`Plater::copy_selection_to_clipboard`).
     #[wasm_bindgen(js_name = copySelection)]
     pub fn copy_selection(
-        &self,
+        &mut self,
         selection: Vec<usize>,
         clipboard: &mut PlaterClipboard,
     ) -> Result<(), JsValue> {
         let selection = selection_pairs(selection)?;
+        self.session.clear_layer_range_clipboard();
         self.session
             .copy_objects(&selection, &mut clipboard.clipboard)
             .map_err(js_error)
@@ -66,6 +67,7 @@ impl PlaterSession {
         clipboard: &mut PlaterClipboard,
     ) -> Result<(), JsValue> {
         let selection = selection_pairs(selection)?;
+        self.session.clear_layer_range_clipboard();
         self.session
             .cut_objects(&selection, &mut clipboard.clipboard)
             .map_err(js_error)

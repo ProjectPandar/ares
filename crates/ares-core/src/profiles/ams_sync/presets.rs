@@ -5,7 +5,7 @@ use crate::{
     ProfileKind, SliceError,
     options::unescape_strings_cstyle,
     profiles::{
-        catalog::Catalog,
+        catalog::{Catalog, sort_key},
         compatible::{ORCA_FILAMENT_LIBRARY, compatible_ams_filaments},
     },
     project::raw_settings::RawConfigValue,
@@ -232,10 +232,6 @@ impl<'a> Preset<'a> {
             renamed_from,
         })
     }
-}
-
-fn sort_key(name: &str) -> (bool, &str) {
-    (!name.starts_with(GENERIC), name)
 }
 
 // PresetBundle.cpp:1137–1155 reads the first matching filament's support flag.

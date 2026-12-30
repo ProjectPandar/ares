@@ -54,6 +54,7 @@ pub fn input(large: bool) -> ProcessedGCode {
         },
         print_statistics: Default::default(),
         archive: None,
+        prime_tower_outside: false,
     }
 }
 

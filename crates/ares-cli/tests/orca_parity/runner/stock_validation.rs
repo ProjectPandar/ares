@@ -18,6 +18,7 @@ async fn compare(vendor_name: &str, printer: &str, expected: &str, loaded_error:
     let Some(_) = crate::native_environment::binary("ARES_ORCA_BIN") else {
         return;
     };
+    let accepted = expected.is_empty();
     let runner = OrcaRunner::from_env().unwrap().unwrap();
     let root = super::repo_root();
     let profiles_root = root.join("OrcaSlicer/resources/profiles");
@@ -88,10 +89,9 @@ async fn compare(vendor_name: &str, printer: &str, expected: &str, loaded_error:
         stages::Stage::Export,
         &directory,
     );
-    let failure = if loaded_error {
-        export.unwrap_err()
-    } else {
-        export.unwrap();
+    let failure = if accepted {
+        export.unwrap_or_else(|error| panic!("native rejected: {error:?}; {directory:?}"));
+        assert!(directory.join("native.3mf").is_file(), "{directory:?}");
         stages::run(
             runner.bin(),
             [
@@ -104,14 +104,31 @@ async fn compare(vendor_name: &str, printer: &str, expected: &str, loaded_error:
             stages::Stage::Slice,
             &directory,
         )
-        .unwrap_err()
-    };
-    let captured = failure.captured.as_ref().unwrap();
-    let expected_code: i32 = if loaded_error { -18 } else { -51 };
-    let expected_frame = if loaded_error {
-        format!("Param values in 3mf/config error: \n{expected}\n")
+        .unwrap_or_else(|error| panic!("native slice rejected: {error:?}; {directory:?}"));
+        assert!(
+            directory.join("native-output/plate_1.gcode").is_file(),
+            "{directory:?}"
+        );
+        None
     } else {
-        format!("{expected}\n")
+        Some(if loaded_error {
+            export.unwrap_err()
+        } else {
+            export.unwrap();
+            stages::run(
+                runner.bin(),
+                [
+                    "--slice".to_owned(),
+                    "0".to_owned(),
+                    "--outputdir".to_owned(),
+                    path("native-output"),
+                    path("native.3mf"),
+                ],
+                stages::Stage::Slice,
+                &directory,
+            )
+            .unwrap_err()
+        })
     };
     let catalog_json = serde_json::to_string(&catalog).unwrap();
     let selection_json = serde_json::to_string(&selection).unwrap();
@@ -125,7 +142,7 @@ async fn compare(vendor_name: &str, printer: &str, expected: &str, loaded_error:
         placement: Placement::None,
     };
     let validated = ares_core::validate_with_profiles(&input, request);
-    let sliced = if loaded_error {
+    let sliced = if loaded_error && !accepted {
         ares_core::slice_with_profiles_validated(
             &input,
             request,
@@ -143,6 +160,38 @@ async fn compare(vendor_name: &str, printer: &str, expected: &str, loaded_error:
             SlicerContext::new(0),
         )
         .await
+    };
+    if accepted {
+        let native_gcode = fs::read(directory.join("native-output/plate_1.gcode")).unwrap();
+        let ares_gcode = sliced
+            .as_ref()
+            .unwrap_or_else(|error| panic!("Ares slice rejected: {error:?}; {directory:?}"));
+        crate::golden::compare_ordered_bytes_generator_only(&native_gcode, ares_gcode)
+            .unwrap_or_else(|error| panic!("{error}; {directory:?}"));
+        write_json(
+            &directory.join("result.json"),
+            &json!({
+                "printer": printer, "vendor": vendor_name,
+                "provenance": "RECONSTRUCTED_STOCK_SELECTION_NOT_ORIGINAL_PRESETS",
+                "input_sha256": Sha256::digest(&input).iter().map(|byte| format!("{byte:02x}")).collect::<String>(),
+                "native_code": 0,
+                "ares_validation": validated.as_ref().map(|_| "SUCCESS").map_err(ToString::to_string),
+                "ares_slice": "SUCCESS",
+            }),
+        );
+        assert!(
+            validated.is_ok(),
+            "validation rejected: {validated:?}; {directory:?}"
+        );
+        return;
+    }
+    let failure = failure.unwrap();
+    let captured = failure.captured.as_ref().unwrap();
+    let expected_code: i32 = if loaded_error { -18 } else { -51 };
+    let expected_frame = if loaded_error {
+        format!("Param values in 3mf/config error: \n{expected}\n")
+    } else {
+        format!("{expected}\n")
     };
     if let Ok(bytes) = &sliced {
         fs::write(directory.join("ares.gcode"), bytes).unwrap();

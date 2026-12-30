@@ -22,26 +22,118 @@ pub(in crate::project) fn atoi(text: &str) -> i32 {
     narrowed as i32
 }
 
-/// `atof_decimal_point` (`LocalesUtils.cpp:95-106`): skip ASCII whitespace,
-/// consume one leading `+` (`"+-"` yields zero), then parse the longest
-/// decimal prefix as a double.
-pub(crate) fn atof_decimal_point(text: &str) -> f64 {
-    let bytes = text.as_bytes();
-    let mut start = 0;
-    while start < bytes.len() && (bytes[start] == b' ' || (b'\t'..=b'\r').contains(&bytes[start])) {
-        start += 1;
+/// `string_to_double_decimal_point` (`LocalesUtils.cpp:86-93`): the
+/// `fast_float::from_chars` decimal `general` rule. It returns the longest
+/// valid prefix and `(0.0, 0)` when no number starts at `text[0]`. It takes
+/// no leading whitespace or `+`; `0x...` parses as `0` with one byte consumed.
+pub(crate) fn parse_decimal_prefix_bytes(bytes: &[u8]) -> (f64, usize) {
+    if bytes.is_empty() {
+        return (0.0, 0);
     }
-    let mut rest = &text[start..];
-    if let Some(after) = rest.strip_prefix('+') {
-        if after.starts_with('-') {
-            return 0.0;
+    let negative = bytes[0] == b'-';
+    let start = usize::from(negative);
+    let rest = &bytes[start..];
+    if rest.len() >= 3 && rest[..3].eq_ignore_ascii_case(b"nan") {
+        let value = if negative { -f64::NAN } else { f64::NAN };
+        return (value, nan_payload_end(rest, start));
+    }
+    if rest.len() >= 3 && rest[..3].eq_ignore_ascii_case(b"inf") {
+        let end = if rest.len() >= 8 && rest[3..8].eq_ignore_ascii_case(b"inity") {
+            start + 8
+        } else {
+            start + 3
+        };
+        let value = if negative {
+            f64::NEG_INFINITY
+        } else {
+            f64::INFINITY
+        };
+        return (value, end);
+    }
+    let mut cursor = start;
+    let mut digits = 0_usize;
+    while bytes.get(cursor).is_some_and(u8::is_ascii_digit) {
+        cursor += 1;
+        digits += 1;
+    }
+    if bytes.get(cursor) == Some(&b'.') {
+        cursor += 1;
+        while bytes.get(cursor).is_some_and(u8::is_ascii_digit) {
+            cursor += 1;
+            digits += 1;
         }
-        rest = after;
     }
-    let sign = usize::from(rest.starts_with('-'));
-    let end = mantissa_end(rest.as_bytes(), sign, false);
-    let end = exponent_end(rest.as_bytes(), end, b'e', b'E');
-    rest[..end].parse::<f64>().unwrap_or(0.0)
+    if digits == 0 {
+        return (0.0, 0);
+    }
+    let mut end = cursor;
+    if matches!(bytes.get(cursor), Some(b'e' | b'E')) {
+        let mut exponent = cursor + 1;
+        if matches!(bytes.get(exponent), Some(b'+' | b'-')) {
+            exponent += 1;
+        }
+        let first = exponent;
+        while bytes.get(exponent).is_some_and(u8::is_ascii_digit) {
+            exponent += 1;
+        }
+        if exponent > first {
+            end = exponent;
+        }
+    }
+    let value = std::str::from_utf8(&bytes[..end])
+        .ok()
+        .and_then(|text| text.parse::<f64>().ok())
+        .unwrap_or(0.0);
+    (value, end)
+}
+
+fn nan_payload_end(rest: &[u8], start: usize) -> usize {
+    let after_name = start + 3;
+    if rest.get(3) != Some(&b'(') {
+        return after_name;
+    }
+    for (offset, &byte) in rest.iter().enumerate().skip(4) {
+        match byte {
+            b')' => return start + offset + 1,
+            byte if byte.is_ascii_alphanumeric() || byte == b'_' => {}
+            _ => break,
+        }
+    }
+    after_name
+}
+
+/// `string_to_double_decimal_point` (`LocalesUtils.cpp:86-93`) for text.
+pub(crate) fn string_to_double_decimal_point(text: &str) -> (f64, usize) {
+    parse_decimal_prefix_bytes(text.as_bytes())
+}
+
+/// `strtod_decimal_point` (`LocalesUtils.cpp:108-120`) on a byte cursor:
+/// skip spaces/tabs and one `+` unless the next byte is `-`, then parse with
+/// `string_to_double_decimal_point`. On failure the end pointer stays at
+/// `pos`, matching upstream's original pointer.
+pub(crate) fn strtod_decimal_point_bytes(bytes: &[u8], pos: usize) -> (f64, usize) {
+    let mut begin = pos;
+    while bytes
+        .get(begin)
+        .is_some_and(|byte| *byte == b' ' || (b'\t'..=b'\r').contains(byte))
+    {
+        begin += 1;
+    }
+    if bytes.get(begin) == Some(&b'+') && bytes.get(begin + 1) != Some(&b'-') {
+        begin += 1;
+    }
+    let (value, parsed) = parse_decimal_prefix_bytes(&bytes[begin..]);
+    if parsed == 0 {
+        (value, pos)
+    } else {
+        (value, begin + parsed)
+    }
+}
+
+/// `atof_decimal_point` (`LocalesUtils.cpp:95-106`): the whitespace and
+/// leading-plus wrapper without an end pointer.
+pub(crate) fn atof_decimal_point(text: &str) -> f64 {
+    strtod_decimal_point_bytes(text.as_bytes(), 0).0
 }
 
 pub(in crate::project) fn atof(text: &str) -> f64 {

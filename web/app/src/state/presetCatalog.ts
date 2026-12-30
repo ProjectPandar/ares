@@ -30,6 +30,17 @@ type ImportFile = {
   key?: IDBValidKey;
 };
 const importFiles: ImportFile[] = [];
+let catalogRevision = 0;
+
+/** Changes whenever the preset catalog contents change (import, save, overwrite, delete). */
+export function presetCatalogRevision(): number {
+  return catalogRevision;
+}
+
+export function markPresetCatalogChanged(): void {
+  catalogRevision += 1;
+}
+
 type SavedPreset = {
   kind: SavedPresetKind;
   name: string;
@@ -79,7 +90,50 @@ let synced: {
 let syncing: Promise<unknown> = Promise.resolve();
 
 export function addImportFiles(files: readonly ImportFile[]) {
+  if (files.length === 0) return;
   importFiles.push(...files);
+  markPresetCatalogChanged();
+}
+
+function bundleBytes(profiles: readonly unknown[], bundle: unknown): Uint8Array {
+  const members: Record<string, Uint8Array> = {};
+  profiles.forEach((profile, index) => {
+    members[`preset_${index}.json`] = strToU8(JSON.stringify(profile));
+  });
+  if (bundle) members["bundle_structure.json"] = strToU8(JSON.stringify(bundle));
+  return zipSync(members);
+}
+
+function findImportedPreset(kind: SavedPresetKind, name: string): ImportFile | undefined {
+  return importFiles.find((entry) =>
+    entry.parsed.profiles.some((profile) => profile.type === kind && profile.name === name),
+  );
+}
+
+async function removeImportedPreset(kind: SavedPresetKind, name: string): Promise<boolean> {
+  const entry = findImportedPreset(kind, name);
+  if (!entry) return false;
+  const oldParsed = entry.parsed;
+  const remaining = oldParsed.profiles.filter((profile) => !(profile.type === kind && profile.name === name));
+  let replacement: ParsedPresetBundle | undefined;
+  if (remaining.length === 0) {
+    importFiles.splice(importFiles.indexOf(entry), 1);
+    if (entry.key !== undefined) await deleteImport(entry.key);
+  } else {
+    const bytes = bundleBytes(remaining, oldParsed.bundle);
+    replacement = await slicer.parsePresetBundle(bytes, entry.filename);
+    entry.input = bytes;
+    entry.parsed = replacement;
+    if (!entry.filename.endsWith(".orca_bundle"))
+      entry.filename = `${entry.filename.replace(/\.json$/i, "")}.orca_bundle`;
+    if (entry.key !== undefined) await putImport(entry.key, { filename: entry.filename, bytes });
+  }
+  useApp.setState(({ presetImports }) => ({
+    presetImports: [...presetImports.filter((parsed) => parsed !== oldParsed), ...(replacement ? [replacement] : [])],
+  }));
+  if (synced) synced.imports = importFiles.length;
+  markPresetCatalogChanged();
+  return true;
 }
 
 function bundleBytes(profiles: readonly unknown[], bundle: unknown): Uint8Array {
@@ -163,6 +217,7 @@ export function deleteSavedPreset(kind: SavedPresetKind, name: string) {
       publishSavedPresetImports(kind, admitted);
     }
     await removeImportedPreset(kind, name);
+    markPresetCatalogChanged();
     return true;
   });
 }
@@ -221,23 +276,11 @@ export function publishPreset(
         ...(admittedPresets.get(kind) ?? []).filter((entry) => entry.profiles[0].name !== name),
         parsed,
       ]);
+      markPresetCatalogChanged();
     } finally {
       savingPreset = undefined;
     }
   });
-}
-
-export type CreatedSavedPreset = SavedPreset;
-
-/** Batch commit from presetBatch.ts: keeps W1's in-memory store aligned after generated documents are stored. */
-export function adoptCreatedPresets(entries: readonly CreatedSavedPreset[]) {
-  for (const entry of entries) {
-    const index = savedPresets.findIndex((saved) => saved.kind === entry.kind && saved.name === entry.name);
-    if (index >= 0) savedPresets.splice(index, 1, entry);
-    else savedPresets.push(entry);
-    const admitted = (admittedPresets.get(entry.kind) ?? []).filter((parsed) => parsed.profiles[0].name !== entry.name);
-    publishSavedPresetImports(entry.kind, [...admitted, entry.parsed]);
-  }
 }
 
 export function publishProcess(
@@ -282,9 +325,11 @@ async function syncCatalog(warmBundle: boolean): Promise<PresetCatalog> {
     await useApp.getState().plater?.setInstalledVendors(catalog);
   }
   if (!synced) throw new Error("Preset catalog could not be initialized");
+  let revisionChanged = rebuild;
   if (synced.installed !== installedPrinters) {
     await synced.catalog.setInstalledPrinters(installedPrinters);
     synced.installed = installedPrinters;
+    revisionChanged = true;
   }
   for (const { input, filename } of importFiles.slice(synced.imports)) await synced.catalog.addImport(input, filename);
   synced.imports = importFiles.length;
@@ -311,6 +356,7 @@ async function syncCatalog(warmBundle: boolean): Promise<PresetCatalog> {
   // PresetBundle::load_presets at startup (GUI_App.cpp:3723) and after the wizard (ConfigWizard.cpp:2597):
   // the project load that follows selects from these presets instead of loading them again.
   if (changed && warmBundle) await synced.catalog.loadPresetBundle();
+  if (revisionChanged) markPresetCatalogChanged();
   return synced.catalog;
 }
 
