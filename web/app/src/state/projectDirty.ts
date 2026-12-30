@@ -104,5 +104,5 @@ useApp.subscribe((state, previous) => {
   refreshDirty();
 });
 
-// A module imported by the app subscribes before the first state update; sync the initial value.
-refreshDirty();
+// The undo-redo and store modules may still be initializing in a module cycle; sync on the next turn.
+queueMicrotask(refreshDirty);
