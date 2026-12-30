@@ -12,7 +12,7 @@ async function openProject(page: Page) {
   await page.getByRole("button", { name: "Printer preset", exact: true }).click();
   await page.getByRole("option", { name: "Select/Remove printers (system presets)" }).click();
   const wizard = page.getByRole("dialog", { name: "Printer Selection" });
-  await wizard.getByRole("checkbox", { name: "All Bambu Lab models", exact: true }).check();
+  await wizard.getByRole("checkbox", { name: "All Anycubic models", exact: true }).check();
   await wizard.getByRole("button", { name: "Confirm" }).click();
   await expect(wizard).toHaveCount(0, { timeout: 60_000 });
   await page.getByTestId("import-input").setInputFiles(fixture);
@@ -114,5 +114,5 @@ test("Create Printer adds filament, process and printer presets that slice with 
   const gcode = readFileSync(path, "utf8");
   expect(gcode).toContain(`; printer_settings_id = ${printerName}\n`);
   expect(gcode).toContain(`; print_settings_id = ${newProcess}\n`);
-  expect(gcode).toContain(`; filament_settings_id = ${newFilament}\n`);
+  expect(gcode).toContain(`; filament_settings_id = "${newFilament}"\n`);
 });
