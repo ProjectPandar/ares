@@ -67,34 +67,6 @@ strip = "symbols"
 [profile.wasm-release]
 inherits = "release"
 codegen-units = 1
-opt-level = "z"
-
-[profile.wasm-release.package."ares-core"]
-opt-level = 3
-
-[profile.wasm-release.package."hashbrown"]
-opt-level = 3
-
-[profile.wasm-release.package."ares-vgcode"]
-opt-level = 3
-
-[profile.wasm-release.package."boostvoronoi"]
-opt-level = 3
-
-[profile.wasm-release.package."cadmpeg-codec-step"]
-opt-level = 3
-
-[profile.wasm-release.package."cadmpeg-container"]
-opt-level = 3
-
-[profile.wasm-release.package."cadmpeg-core"]
-opt-level = 3
-
-[profile.wasm-release.package."cadmpeg-ir"]
-opt-level = 3
-
-[profile.wasm-release.package."cadmpeg-tessellate"]
-opt-level = 3
 
 [profile.wasm-release.package."quick-xml"]
 opt-level = "s"
@@ -115,15 +87,6 @@ opt-level = "s"
 opt-level = "s"
 
 [profile.wasm-release.package."wasm-encoder"]
-opt-level = "s"
-
-[profile.wasm-release.package."zip"]
-opt-level = "s"
-
-[profile.wasm-release.package."zlib-rs"]
-opt-level = "s"
-
-[profile.wasm-release.package."miniz_oxide"]
 opt-level = "s"
 
 [profile.wasm-release.package."ruzstd"]
