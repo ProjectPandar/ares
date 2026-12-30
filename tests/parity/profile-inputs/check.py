@@ -13,7 +13,7 @@ import shutil
 import subprocess
 import tempfile
 
-UPSTREAM = '40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19'
+UPSTREAM = '3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a'
 CASE = 'per_object_skirt_support_raft::per_object_skirt_control_matches_native'
 REPO = Path(__file__).resolve().parents[3]
 

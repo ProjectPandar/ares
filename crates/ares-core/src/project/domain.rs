@@ -84,7 +84,9 @@ use super::model_settings::{EmbossShape, TextConfiguration};
 use super::transform::Transform3d;
 use crate::{ProjectSettings, options::RegionOptionOverrides};
 pub use documents::PlateMetadata;
-pub(crate) use documents::{ConfigComposer, ProjectDocuments, ProjectPreset, ProjectPresetKind};
+pub(crate) use documents::{
+    ConfigComposer, ProjectDocuments, ProjectPreset, ProjectPresetKind, SliceInfoPlate,
+};
 pub use object::{ProjectModel, ProjectObject};
 pub use paint_channel::PaintChannel;
 pub(crate) use profile_input::SelectedProfile;

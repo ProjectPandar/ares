@@ -87,6 +87,42 @@ fn saved_project_replacement_printer_nozzle_override_matches_native() {
     );
 }
 
+#[test]
+fn saved_project_nozzle_override_export_settings_matches_native() {
+    compare(
+        "saved-export",
+        true,
+        &[
+            "--debug",
+            "0",
+            "--export-settings",
+            "out/settings.json",
+            "--nozzle-diameter",
+            "0.4,0.4",
+            "input.3mf",
+        ],
+    );
+}
+
+#[test]
+fn saved_project_nozzle_override_sizes_the_volume_type_flag_like_native() {
+    compare(
+        "saved-export-flow",
+        true,
+        &[
+            "--debug",
+            "0",
+            "--export-settings",
+            "out/settings.json",
+            "--nozzle-diameter",
+            "0.4,0.4",
+            "--nozzle-volume-type",
+            "High Flow",
+            "input.3mf",
+        ],
+    );
+}
+
 fn compare(label: &str, saved: bool, args: &[&str]) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;

@@ -32,7 +32,7 @@ impl Project {
         let source = self.settings.clone();
         crate::options::flush_matrix::prepare(
             &mut self.settings,
-            &self.documents.project_settings_raw,
+            &mut self.documents.project_settings_raw,
             context,
             overrides,
         )?;
@@ -48,11 +48,13 @@ impl Project {
         &mut self,
         overrides: &crate::ConfigOverrides,
         nozzle_count: usize,
+        loaded_default: &[crate::NozzleVolumeType],
     ) -> Result<(), SliceError> {
         let types = crate::options::nozzle_types::normalize_cli_volume_types(
             &mut self.documents.project_settings_raw,
             overrides,
             nozzle_count,
+            loaded_default,
         )?;
         self.settings.project.gcode.nozzle_volume_type = crate::NozzleVolumeTypes(types);
         Ok(())

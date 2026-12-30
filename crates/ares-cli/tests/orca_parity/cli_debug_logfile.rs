@@ -195,10 +195,14 @@ fn compare_startup(debug: Option<&str>, logfile: Option<&str>, triangle: bool) {
         let expected = if triangle {
             concat!(
                 "cli mode, Current OrcaSlicer Version 2.5.5\n",
+                "CLI: no preset bundle for curr_bed_type default: boost::filesystem::directory_iterator::construct: No such file or directory [system:2]: \"system\"\n",
                 "plate 1: triangle count 12 exceeds the limit:11\n"
             )
         } else {
-            "cli mode, Current OrcaSlicer Version 2.5.5\n"
+            concat!(
+                "cli mode, Current OrcaSlicer Version 2.5.5\n",
+                "CLI: no preset bundle for curr_bed_type default: boost::filesystem::directory_iterator::construct: No such file or directory [system:2]: \"system\"\n"
+            )
         };
         let native_log = fs::read(native_cwd.join(path)).unwrap();
         assert_eq!(native_log, expected.as_bytes(), "{root:?}");

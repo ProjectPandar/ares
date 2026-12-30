@@ -93,6 +93,13 @@ fn read_archive(
             .locate(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels")?)
             .is_none();
     let identity = ArchiveIdentity::from_metadata(&graph.root().document.metadata, detector);
+    let slice_plates = if strategy.contains(LoadStrategy::LOAD_CONFIG)
+        && identity.origin != ThreeMfOrigin::Prusa
+    {
+        super::slice_info::parse(&mut archive)
+    } else {
+        Vec::new()
+    };
     if identity.origin == ThreeMfOrigin::Prusa && identity.format_version > 1 {
         return Err(SliceError::InvalidInput("The selected 3mf file has been saved with a newer version of OrcaSlicer and is not compatible.".to_owned()));
     }
@@ -187,6 +194,7 @@ fn read_archive(
             model.documents_mut().config_substitutions = config_substitutions;
         }
         model.has_plate_records = !metadata.plates.is_empty();
+        model.documents_mut().slice_plates = slice_plates;
         if !metadata.plates.is_empty() {
             model.replace_plates(metadata.plates);
             model.set_plate_settings(model_settings.plates);
@@ -259,6 +267,7 @@ fn read_archive(
             ThreeMfImportDecision::Geometry => ConfigComposer::FullFffConfig,
         },
         project_presets,
+        slice_plates,
     };
     let mut model = Project::new(models, objects, metadata.plates, settings, documents);
     model.has_plate_records = !model.plates().is_empty();

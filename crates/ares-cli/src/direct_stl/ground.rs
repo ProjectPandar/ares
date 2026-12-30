@@ -31,6 +31,20 @@ impl DirectGroundArgs {
             || self.ground_face_point.is_some()
     }
 
+    pub(crate) fn ground_present_flags(&self) -> Vec<&'static str> {
+        let mut flags = Vec::new();
+        if self.ground_largest_face.is_some() {
+            flags.push("ground-largest-face");
+        }
+        if self.ground_face_normal.is_some() {
+            flags.push("ground-face-normal");
+        }
+        if self.ground_face_point.is_some() {
+            flags.push("ground-face-point");
+        }
+        flags
+    }
+
     pub(crate) fn saved_entries(
         &self,
         matches: &ArgMatches,

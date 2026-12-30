@@ -41,7 +41,7 @@ fn interrupted_tower_and_self_index_match_native() {
             json!(["2"]),
             "wipe_tower_x",
             vec!["--export-settings", "out/s.json"],
-            json!(["44.0998"]),
+            json!(["-5"]),
         ),
         (
             "tower-h2c",
@@ -50,7 +50,7 @@ fn interrupted_tower_and_self_index_match_native() {
             json!(["maybe", "2", "", "true"]),
             "wipe_tower_y",
             vec!["--export-settings", "out/s.json"],
-            json!(["121.447"]),
+            json!(["160"]),
         ),
         (
             "self-index-h2c",
@@ -132,6 +132,7 @@ fn two_region_empty_lists_match_native_or_refuse_only_crash_and_panic_keys() {
         "long_retractions_when_ec",
         "nozzle_flush_dataset",
         "nozzle_type",
+        "nozzle_volume_type",
         "retract_lift_enforce",
         "retract_when_changing_layer",
         "volumetric_speed_coefficients",
@@ -189,7 +190,6 @@ fn two_region_empty_lists_match_native_or_refuse_only_crash_and_panic_keys() {
         "nozzle_temperature",
         "nozzle_temperature_range_high",
         "nozzle_temperature_range_low",
-        "nozzle_volume_type",
     ] {
         refuse_project(
             &runner,

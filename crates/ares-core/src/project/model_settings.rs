@@ -148,17 +148,9 @@ struct ObjectSettingsWire {
 }
 
 #[derive(Deserialize)]
-struct ObjectMetadataWire {
-    #[serde(rename = "@key")]
-    key: Option<String>,
-    #[serde(rename = "@value")]
-    value: Option<String>,
-}
-
-#[derive(Deserialize)]
 enum ObjectChild {
     #[serde(rename = "metadata")]
-    Metadata(ObjectMetadataWire),
+    Metadata(Metadata),
     #[serde(rename = "part")]
     Part(Box<PartSettingsWire>),
     #[serde(other)]
@@ -171,18 +163,7 @@ impl ObjectSettingsWire {
         let mut parts = Vec::new();
         for child in self.children {
             match child {
-                ObjectChild::Metadata(ObjectMetadataWire {
-                    key: Some(key),
-                    value: Some(value),
-                }) if !key.is_empty() => metadata.push(Metadata { key, value }),
-                ObjectChild::Metadata(ObjectMetadataWire {
-                    key: Some(key),
-                    value: None,
-                }) if !key.is_empty() => {
-                    return Err(SliceError::InvalidInput(
-                        "invalid project model settings XML: missing field `@value`".to_owned(),
-                    ));
-                }
+                ObjectChild::Metadata(entry) if !entry.key.is_empty() => metadata.push(entry),
                 ObjectChild::Part(part) => parts.push(part.into_settings()?),
                 ObjectChild::Metadata(_) | ObjectChild::Other => {}
             }

@@ -85,7 +85,7 @@ impl<'a> FilamentChange<'a> {
             // `GCodeProcessor.cpp:1829` binds M1020 to the same
             // filament-change accounting as T (`:5444-5466`).
             .or_else(|| m1020_filament(command, code, self.tools.count))?;
-        let nozzle_id = super::motion_util::word(code, 'H')
+        let nozzle_id = super::motion_util::strtod_word(code, 'H')
             .and_then(|value| usize::try_from(value as i32).ok());
         Some(ParsedToolChange {
             filament,

@@ -1,4 +1,4 @@
-//! Command/axis boundaries from `GCodeReader.hpp:180–195` and `.cpp:292–322`.
+//! Command/word boundaries from `GCodeReader.hpp:180–195` and `.cpp:253–345`.
 
 mod number;
 
@@ -9,7 +9,13 @@ pub(in crate::project_slice::gcode_emit::processor) fn command(line: &str) -> &s
         .unwrap_or_default()
 }
 
-pub(super) fn axis(line: &str, axis: char) -> Option<f32> {
+/// `GCodeLine::has_value(char, float&)` (`GCodeReader.cpp:316-345`): the C
+/// `strtod` rule, including a leading `+`, hex floats, `inf`/`nan`, and a
+/// missing value accepted as `0` at a word boundary.
+pub(in crate::project_slice::gcode_emit::processor) fn strtod_word(
+    line: &str,
+    axis: char,
+) -> Option<f64> {
     let code = line.split([';', '\r', '\n', '\0']).next()?;
     let mut rest = code.trim_start_matches([' ', '\t']);
     rest = rest.split_once([' ', '\t']).map_or("", |(_, tail)| tail);
@@ -22,7 +28,7 @@ pub(super) fn axis(line: &str, axis: char) -> Option<f32> {
                 .next()
                 .unwrap_or_default();
             if let Some(value) = number::parse(word) {
-                return Some(value as f32);
+                return Some(f64::from(value as f32));
             }
             // strtod leaves its end pointer at the original input on failure.
             if !number::consumes_prefix(word)

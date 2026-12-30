@@ -1,10 +1,13 @@
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 
+use crate::options::json_deserialize::with_overrides::deserialize_config_values_ref_with_overrides;
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 use crate::{NozzleVolumeType, OrcaBool, OrcaFloat, OrcaStrings, ProjectSettings, SliceError};
 
 use super::PreparationContext;
-use super::calculation::{dataset, minimum_volumes};
+use super::calculation::{dataset, initialize_nozzle, minimum_volumes};
 use crate::options::{
     flush_volume::{calculate, rgba},
     format_number, json_deserialize, registry,
@@ -44,16 +47,17 @@ pub(crate) fn prepare_stl_settings_export(
             &values.into_iter().map(format_number).collect::<Vec<_>>(),
         );
     }
+    restore_cli_padded_overrides(settings, overrides)?;
     Ok(())
 }
 
 pub(crate) fn prepare(
     settings: &mut ProjectSettings,
-    raw: &ProjectSettingsRaw,
+    raw: &mut ProjectSettingsRaw,
     context: &PreparationContext,
     overrides: &crate::ConfigOverrides,
 ) -> Result<(), SliceError> {
-    if let Some(grown) = prepare_palette(settings, raw, context.filament_count)? {
+    if let Some(grown) = prepare_palette(settings, &*raw, context.filament_count)? {
         rebuild_matrix(settings, raw, context, overrides, grown)?;
     }
     Ok(())
@@ -74,7 +78,8 @@ pub(crate) fn prepare_palette(
             0
         }
     });
-    let has_palette = raw.contains_key("filament_colour");
+    let cli_palette_only = raw.cli_palette_only();
+    let has_palette = raw.contains_key("filament_colour") && !cli_palette_only;
     let mut palette_raw = ProjectSettingsRaw::default();
     // Config.cpp:323–341,1721–1741: option(key, true) clones the registered
     // default before CLI:3862 grows it; a later typed palette is not that option.
@@ -128,9 +133,43 @@ pub(crate) fn recoloured(
         .any(|(saved, selected)| !selected.is_empty() && rgba(saved) != rgba(selected)))
 }
 
+pub(crate) fn palette_warning(
+    settings: &ProjectSettings,
+    raw: &ProjectSettingsRaw,
+    context: &PreparationContext,
+) -> Result<Option<&'static str>, SliceError> {
+    let mut settings = settings.clone();
+    let Some(grown) = prepare_palette(&mut settings, raw, context.filament_count)? else {
+        return Ok(Some("no filament colors found in projects"));
+    };
+    let new_nozzle_count = context.extruder_count(&settings);
+    let colors = &settings.filament.gcode.filament_colour.0;
+    let types = &settings.project.gcode.nozzle_volume_type.0;
+    let configured_types = if types.is_empty() {
+        &settings.printer.remaining.default_nozzle_volume_type.0
+    } else {
+        types
+    };
+    let new_types = crate::options::nozzle_types::per_nozzle(
+        configured_types,
+        NozzleVolumeType::Standard,
+        new_nozzle_count,
+    );
+    let changed = grown
+        || context.colour_override
+        || context.current_nozzle_count != new_nozzle_count
+        || context.current_volume_types != new_types;
+    if changed || !raw.contains_key("flush_volumes_matrix") {
+        return Ok(colors
+            .is_empty()
+            .then_some("filament colors count is 0 in projects"));
+    }
+    Ok(Some("no filament colors found in projects"))
+}
+
 pub(crate) fn rebuild_matrix(
     settings: &mut ProjectSettings,
-    raw: &ProjectSettingsRaw,
+    raw: &mut ProjectSettingsRaw,
     context: &PreparationContext,
     overrides: &crate::ConfigOverrides,
     grown: bool,
@@ -150,11 +189,27 @@ pub(crate) fn rebuild_matrix(
         NozzleVolumeType::Standard,
         new_nozzle_count,
     );
+    let types_changed = context.current_volume_types != new_types;
     let changed = grown
         || context.colour_override
         || context.current_nozzle_count != new_nozzle_count
-        || context.current_volume_types != new_types;
+        || types_changed;
     if colors.is_empty() || (raw.contains_key("flush_volumes_matrix") && !changed) {
+        return Ok(());
+    }
+    if context.plater_flow_calc
+        && types_changed
+        && !grown
+        && !context.colour_override
+        && context.current_nozzle_count == new_nozzle_count
+        && !overrides.contains_key("flush_volumes_matrix")
+    {
+        let mixed = mixed_slots(raw, overrides);
+        for nozzle in 0..new_nozzle_count {
+            if context.current_volume_types.get(nozzle) != new_types.get(nozzle) {
+                initialize_nozzle(settings, raw, nozzle, &mixed);
+            }
+        }
         return Ok(());
     }
     // OrcaSlicer.cpp:3975-3982: standalone filament presets may omit these.
@@ -163,10 +218,17 @@ pub(crate) fn rebuild_matrix(
     if diameter.len() < count {
         let fill = diameter.first().copied().unwrap_or(OrcaFloat(1.75));
         diameter.resize(count, fill);
+        let values: Vec<_> = diameter.iter().map(|v| format_number(v.0)).collect();
+        raw.insert_strings("filament_diameter", &values);
     }
     let support_values = &mut settings.filament.gcode.filament_is_support.0;
     if support_values.len() < count {
         support_values.resize(count, OrcaBool(false));
+        let values: Vec<_> = support_values
+            .iter()
+            .map(|v| if v.0 { "1".to_owned() } else { "0".to_owned() })
+            .collect();
+        raw.insert_strings("filament_is_support", &values);
     }
     let support = &settings.filament.gcode.filament_is_support.0;
     // OrcaSlicer.cpp:3925–3934 checks before completing the FFF defaults.
@@ -217,6 +279,7 @@ pub(crate) fn rebuild_matrix(
         && has_variant_without_type
         && context.current_nozzle_count == new_nozzle_count
     {
+        restore_cli_padded_overrides(settings, overrides)?;
         return Ok(());
     }
     let datasets = requires_dataset.then(|| {
@@ -238,6 +301,7 @@ pub(crate) fn rebuild_matrix(
         ));
     }
     if overrides.contains_key("flush_volumes_matrix") {
+        restore_cli_padded_overrides(settings, overrides)?;
         return Ok(());
     }
     let colors: Vec<_> = colors.iter().map(|color| rgba(color)).collect();
@@ -278,6 +342,29 @@ pub(crate) fn rebuild_matrix(
                 .for_each(|value| *value = 0.0);
         }
     }
+    restore_cli_padded_overrides(settings, overrides)?;
+    Ok(())
+}
+
+/// `OrcaSlicer.cpp:4218` reapplies `m_extra_config` after the flush rebuild
+/// padded `filament_is_support`/`filament_diameter` at `:3984-3987`; the
+/// padded values drive the matrix computation, while a CLI override remains
+/// the final option value and is what the config block prints.
+fn restore_cli_padded_overrides(
+    settings: &mut crate::ProjectSettings,
+    overrides: &crate::ConfigOverrides,
+) -> Result<(), SliceError> {
+    let values: BTreeMap<_, _> = overrides
+        .raw_entries()
+        .filter(|(key, _)| matches!(key.as_str(), "filament_is_support" | "filament_diameter"))
+        .map(|(key, value)| (key.clone(), value))
+        .collect();
+    if values.is_empty() {
+        return Ok(());
+    }
+    deserialize_config_values_ref_with_overrides(&values, overrides)
+        .map_err(SliceError::InvalidInput)?
+        .apply_present(settings);
     Ok(())
 }
 

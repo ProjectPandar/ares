@@ -55,6 +55,9 @@ mod by_object_prime_tower;
 #[path = "by_object_wipe_tower.rs"]
 mod by_object_wipe_tower;
 
+#[path = "by_object_copy_tool_order.rs"]
+mod by_object_copy_tool_order;
+
 #[path = "by_object_painted_extruders.rs"]
 mod by_object_painted_extruders;
 

@@ -93,6 +93,10 @@ mod avoid_crossing_top_surface_union;
 #[path = "avoid_crossing_perimeter_spacing.rs"]
 mod avoid_crossing_perimeter_spacing;
 
+#[path = "cli_open_causes.rs"]
+mod cli_open_causes;
+#[path = "cli_slicing_error_warnings.rs"]
+mod cli_slicing_error_warnings;
 #[path = "timelapse_picker_hole_edge.rs"]
 mod timelapse_picker_hole_edge;
 

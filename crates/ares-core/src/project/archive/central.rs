@@ -73,7 +73,7 @@ pub(super) fn preflight(
         let end = checked_offset(comment_start, comment_len)?;
         let raw_name = slice(input, name_start, name_len)?;
         let extra = slice(input, extra_start, extra_len)?;
-        if !raw_names.insert(raw_name) {
+        if !raw_names.insert(raw_name) && raw_name != b"Metadata/slice_info.config".as_slice() {
             return Err(invalid_archive(format!(
                 "entry {index} repeats an exact raw name"
             )));
@@ -85,7 +85,7 @@ pub(super) fn preflight(
             invalid_entry_metadata(&path, "central-directory extra field", error)
         })?;
         validate_unicode_alias(index, raw_name, &path, extra_fields.unicode_path)?;
-        if !paths.insert(path.clone()) {
+        if !paths.insert(path.clone()) && path.as_str() != "Metadata/slice_info.config" {
             return Err(invalid_entry(&path, "duplicates a normalized package path"));
         }
 

@@ -123,6 +123,13 @@ fn expat_encoding_names_and_widths_match() {
     }
 }
 
+// Expat 2.10.0, `xmltok.c` `checkXmlDeclVersionNum`: only `1.[0-9]+`.
+fn declared_version(version: &str) -> Vec<u8> {
+    text_edit(SIMPLE, MODEL, |text| {
+        text.replacen("version=\"1.0\"", &format!("version=\"{version}\""), 1)
+    })
+}
+
 #[test]
 fn expat_declaration_prolog_and_epilog_match() {
     let Some(runner) = Runner::from_env("r2-declaration") else {
@@ -155,13 +162,13 @@ fn expat_declaration_prolog_and_epilog_match() {
             }),
             0,
         ),
-        (
-            "decl-version-2",
-            text_edit(SIMPLE, MODEL, |text| {
-                text.replacen("version=\"1.0\"", "version=\"2.0\"", 1)
-            }),
-            0,
-        ),
+        ("decl-version-2", declared_version("2.0"), 250),
+        ("decl-version-1-1", declared_version("1.1"), 0),
+        ("decl-version-1-12", declared_version("1.12"), 0),
+        ("decl-version-no-minor", declared_version("1."), 250),
+        ("decl-version-suffix", declared_version("1.0a"), 250),
+        ("decl-version-space", declared_version("1.0 "), 250),
+        ("decl-version-empty", declared_version(""), 250),
         (
             "decl-after-whitespace",
             text_edit(SIMPLE, MODEL, |text| format!(" {text}")),

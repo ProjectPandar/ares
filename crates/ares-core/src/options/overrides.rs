@@ -26,7 +26,7 @@ use crate::{SliceError, project::raw_settings::RawConfigValue};
 /// Boundary-validated `{key: serialized value}` map. `Default`/empty is a
 /// no-op: slicing with no overrides is byte-identical to the unedited
 /// project.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ConfigOverrides {
     /// Per-key element tokens in the document's array-of-strings shape.
     /// Scalar options carry exactly one token; vector options carry one
@@ -38,7 +38,13 @@ pub struct ConfigOverrides {
     cli_print_option_keys: BTreeSet<String>,
     /// `OrcaSlicer.cpp:4246`: the technology state written after the CLI values are recorded.
     printer_technology_state: Option<u8>,
-    pub(crate) preset_bundle_available: bool,
+    pub(crate) preset_bundle_error: Option<String>,
+}
+
+impl Default for ConfigOverrides {
+    fn default() -> Self {
+        Self::empty()
+    }
 }
 
 /// Explicit filament map arguments for the Orca-compatible CLI.
@@ -74,7 +80,7 @@ impl ConfigOverrides {
             cli_print_options: false,
             cli_print_option_keys: BTreeSet::new(),
             printer_technology_state: None,
-            preset_bundle_available: true,
+            preset_bundle_error: None,
         }
     }
 
@@ -120,8 +126,16 @@ impl ConfigOverrides {
         Ok(overrides)
     }
 
-    pub fn set_preset_bundle_available(&mut self, available: bool) {
-        self.preset_bundle_available = available;
+    pub fn has_override(&self, key: &str) -> bool {
+        self.values.contains_key(key)
+    }
+
+    pub fn set_preset_bundle_error(&mut self, error: Option<String>) {
+        self.preset_bundle_error = error;
+    }
+
+    pub fn preset_bundle_error(&self) -> Option<&str> {
+        self.preset_bundle_error.as_deref()
     }
 
     /// `OrcaSlicer.cpp:4035-4036,4246`: the input-loading technology state (`0` FFF, `1` SLA)

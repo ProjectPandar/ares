@@ -7,11 +7,13 @@ use serde_json::json;
 use crate::runner::{OrcaRunner, stages};
 
 fn zero(bed: &str, key: &str) {
+    // 2.5.5 Print.cpp:1751-1781 accepts a zero bed temperature for this
+    // non-Bambu Creality machine and only keeps the compatibility warning.
     super::bed_compatibility::verify(
         super::bed_compatibility::INPUT,
         super::bed_compatibility::INPUT_HASH,
         json!({"curr_bed_type":bed,key:["0"]}),
-        Some(&format!("Plate 1: {bed} does not support filament 1\n")),
+        None,
     );
 }
 

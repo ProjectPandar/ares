@@ -1,33 +1,7 @@
 use super::{
     OverlayContext, Project, SelectedProfile, SliceError, check_variant_change, machine_switch,
-    mapped_prime_tower, merged_profile_raw,
+    mapped_prime_tower, merged_profile_raw, refresh_base,
 };
-
-fn refresh_base(
-    embedded_raw: &crate::project::raw_settings::ProjectSettingsRaw,
-    profile: &super::SelectedProfile<'_>,
-) -> crate::project::raw_settings::ProjectSettingsRaw {
-    let mut base = embedded_raw.clone();
-    let filament_keys: std::collections::BTreeSet<&String> = profile
-        .filament_raws
-        .iter()
-        .flat_map(|raw| raw.entries().map(|(key, _)| key))
-        .collect();
-    for (key, value) in profile.profile_raw.entries() {
-        let dynamic = matches!(
-            key.as_str(),
-            "different_settings_to_system"
-                | "inherits_group"
-                | "compatible_machine_expression_group"
-                | "compatible_process_expression_group"
-        );
-        if filament_keys.contains(key) || dynamic {
-            continue;
-        }
-        base.insert(key.clone(), value.clone());
-    }
-    base
-}
 
 impl Project {
     /// 3MF selected-profile entry (`OrcaSlicer.cpp:1624-1640` loads the
@@ -151,19 +125,23 @@ impl Project {
         } else {
             embedded_count
         };
-        // OrcaSlicer.cpp:4228-4242: reject orphan mixed slots after compatibility
-        // and upward_machines capture (`:3005`), before Ares's filament-count guard.
-        if full_fff_config.is_none() {
-            crate::project::check_mixed_load_raw(&embedded_raw, filament_count)?;
-        }
-        // OrcaSlicer.cpp:2528-2529: with no presets and no filaments loaded the
-        // count stays zero and the CLI run continues.
+        // OrcaSlicer.cpp:3512-3561 builds old_start_indice from the embedded
+        // filament count; loading more files than that reads past it (ARD-0123).
+        // Refuse before the mixed-slot gate can report a different error for the
+        // same undefined input.
         if selected > filament_count {
             return Err(SliceError::LoadedFilamentsExceedProject {
                 loaded: selected,
                 embedded: filament_count,
             });
         }
+        // OrcaSlicer.cpp:4228-4242: reject orphan mixed slots after compatibility
+        // and upward_machines capture (`:3005`).
+        if full_fff_config.is_none() {
+            crate::project::check_mixed_load_raw(&embedded_raw, filament_count)?;
+        }
+        // OrcaSlicer.cpp:2528-2529: with no presets and no filaments loaded the
+        // count stays zero and the CLI run continues.
 
         let filament_indices =
             load_names.map_or(&[][..], |names| names.filament_indices.as_slice());
@@ -265,7 +243,16 @@ impl Project {
         };
         super::cli_machine_limits::apply(&mut merged, load_names, original_printer);
         preparation.bind_loaded_nozzle_count(&merged)?;
+        super::bed_default::apply(
+            &mut merged,
+            profile.default_bed_type,
+            profile.process_sets_bed_type,
+            overrides,
+            original_printer.is_empty(),
+        );
         // User overrides apply last (`Config.cpp:461`).
+        let loaded_default_nozzle_volume_types =
+            crate::options::nozzle_types::raw_volume_types(&merged, "default_nozzle_volume_type")?;
         overrides.apply(&mut merged)?;
         // OrcaSlicer.cpp:3009-3054 creates the retained process preset for a
         // BBL machine switch before the later prime-tower mapping mutates the
@@ -331,13 +318,13 @@ impl Project {
         // merged option tokens before the typed builder and `is_value_valid`
         // loop see them. Already-bound bookkeeping is not an input token.
         merged.handle_legacy_after_merge(overrides);
-        if filament_count > 0 {
-            merged.ensure_filament_variant_columns(filament_count);
-        }
         // Absent variant vectors take the full-config defaults here
         // (`OrcaSlicer.cpp:4250-4259`); a composed preset's bundle nils
         // stay absent and inherit at slice time.
         merged.complete_filament_variant_defaults(false)?;
+        // OrcaSlicer.cpp:4304-4311 applies the FullPrintConfig defaults before
+        // ensure_filament_variant_columns.
+        merged.fill_embedded_variant_columns(filament_count);
         if !merged.load_interrupted() {
             merged.normalize_preset_filament_config(
                 crate::project::raw_settings::SelfIndexRule::PresetBundleLoad,
@@ -359,6 +346,7 @@ impl Project {
             &mut merged,
             overrides,
             nozzle_count,
+            &loaded_default_nozzle_volume_types,
         )?;
         resolved.project.gcode.nozzle_volume_type = crate::NozzleVolumeTypes(volume_types);
         // CLI bed recentering requires the final positional `is_bbl_3mf`

@@ -59,10 +59,7 @@ impl Estimate {
             config.settings,
         );
         result.timelapse_warning_code = commands::timelapse_warning_code(config.settings);
-        let mut statistics = self.print_statistics;
-        statistics.volumes_per_color_change =
-            std::mem::take(&mut result.print_statistics.volumes_per_color_change);
-        result.print_statistics = statistics;
+        result.print_statistics = self.print_statistics;
         result.initial_layer_time = self.initial_layer_time;
         result.custom_gcode_times = self.custom_gcode_times;
     }

@@ -22,14 +22,24 @@ pub(crate) struct ProjectArchive<'a> {
 impl<'a> ProjectArchive<'a> {
     pub(crate) fn open(input: &'a [u8], limits: ArchiveLimits) -> Result<Self, SliceError> {
         let expected = preflight(input, limits)?;
+        let mut collapsed: Vec<central::EntryMetadata> = Vec::with_capacity(expected.len());
+        let mut positions: BTreeMap<PackagePath, usize> = BTreeMap::new();
+        for entry in expected {
+            if let Some(&position) = positions.get(&entry.path) {
+                collapsed[position] = entry;
+            } else {
+                positions.insert(entry.path.clone(), collapsed.len());
+                collapsed.push(entry);
+            }
+        }
         let mut archive = ZipArchive::new(Cursor::new(input))
             .map_err(|error| invalid_archive(format!("ZIP metadata is malformed: {error}")))?;
-        if archive.len() != expected.len() {
+        if archive.len() != collapsed.len() {
             return Err(invalid_archive("central-directory entry count changed"));
         }
 
         let mut entries = BTreeMap::new();
-        for (index, expected) in expected.into_iter().enumerate() {
+        for (index, expected) in collapsed.into_iter().enumerate() {
             let file = archive.by_index_raw(index).map_err(|error| {
                 invalid_archive(format!("entry {index} metadata is unreadable: {error}"))
             })?;

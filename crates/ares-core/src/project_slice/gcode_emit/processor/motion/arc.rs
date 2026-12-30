@@ -1,4 +1,6 @@
-use super::super::motion_util::{argument_words, is_command, parse_numeric_word};
+use super::super::motion_util::{
+    argument_words, has_word, is_command, parse_numeric_word, strtod_word,
+};
 use super::word;
 use crate::{geometry::arc_welder::arc_discretization_steps, options::GCodeFlavor};
 
@@ -21,8 +23,8 @@ pub(in crate::project_slice::gcode_emit::processor) fn admits(code: &str) -> boo
             first[slot] = Some(token);
         }
     }
-    if let Some(r) = first[0] {
-        return parse_numeric_word(&r[1..]).is_some_and(|value| (value as f32) != 0.0);
+    if has_word(code, 'R') {
+        return strtod_word(code, 'R').is_some_and(|value| (value as f32) != 0.0);
     }
     if first[1].is_none() && first[2].is_none() {
         return false;
@@ -96,7 +98,7 @@ pub(in crate::project_slice::gcode_emit::processor) fn relative_center(
     is_g2: bool,
     units: f32,
 ) -> Option<(f32, f32)> {
-    let (mut i, mut j) = if let Some(r) = word(code, 'R').filter(|r| *r != 0.0) {
+    let (mut i, mut j) = if let Some(r) = strtod_word(code, 'R').filter(|r| *r != 0.0) {
         let center = center_from_radius(start, end, r as f32, !is_g2)?;
         (
             (f64::from(center[0]) - start[0]) as f32,

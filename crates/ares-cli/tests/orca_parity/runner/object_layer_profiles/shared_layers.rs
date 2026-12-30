@@ -25,7 +25,8 @@ fn plain_slice_shared_object_reuses_representative_layer_ranges() {
     let Some(gcode) = compare_plain_slice("ranges", RANGES) else {
         return;
     };
-    assert_eq!(layer_zs(&gcode).join(","), "0.3,0.4,0.5,0.6");
+    // v2.5.5 PrintObjectSlice.cpp:194-222 emits the top Z 0.7 as well.
+    assert_eq!(layer_zs(&gcode).join(","), "0.3,0.4,0.5,0.6,0.7");
 }
 
 #[test]
@@ -65,7 +66,7 @@ fn plain_slice_shared_object_per_group_representative_layer_ranges() {
     let Some(gcode) = compare_plain_slice("transform-groups", TRANSFORM_GROUP_RANGES) else {
         return;
     };
-    assert_eq!(layer_zs(&gcode).join(","), "0.3,0.4,0.45,0.5,0.6");
+    assert_eq!(layer_zs(&gcode).join(","), "0.3,0.4,0.45,0.5,0.6,0.7");
 }
 
 fn compare_plain_slice(label: &str, fixture: &[u8]) -> Option<Vec<u8>> {
