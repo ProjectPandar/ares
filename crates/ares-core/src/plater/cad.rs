@@ -1,7 +1,7 @@
 //! STEP plater session loaders (`Model::read_from_step`, `Plater.cpp:9784-9825`).
 
 use super::{PlaterSession, session::SessionInput};
-use crate::{CadImportOptions, InputFormat, ProfileRequest, Project, SliceError};
+use crate::{CadImportOptions, InputFormat, NamedMesh, ProfileRequest, Project, SliceError};
 
 impl PlaterSession {
     pub(super) fn load_detected(input: Vec<u8>) -> Result<Self, SliceError> {
@@ -78,6 +78,21 @@ impl PlaterSession {
         request: impl ProfileRequest<'a>,
     ) -> Result<Self, SliceError> {
         let model = crate::step::load_step_project(input, filename, options)?;
+        Self::load_cad_model_with_profiles(model, request)
+    }
+
+    /// STEP session from the browser STEP module's solid meshes.
+    pub fn load_step_meshes(meshes: Vec<NamedMesh>, filename: &str) -> Result<Self, SliceError> {
+        let project = crate::step::load_step_project_from_meshes(meshes, filename)?;
+        Ok(Self::with_cad_model(project))
+    }
+
+    pub async fn load_step_meshes_with_profiles<'a>(
+        meshes: Vec<NamedMesh>,
+        filename: &str,
+        request: impl ProfileRequest<'a>,
+    ) -> Result<Self, SliceError> {
+        let model = crate::step::load_step_project_from_meshes(meshes, filename)?;
         Self::load_cad_model_with_profiles(model, request)
     }
 

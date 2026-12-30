@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use crate::{Project, SliceError};
 
 use mesh::{InstanceSelection, Mesh};
-use names::{save_file_name, suggested_stl_name};
+use names::{save_file_name_with_extension, suggested_drc_name, suggested_stl_name};
 use selection::{Selection, classify};
 
 /// A scene selection target: object id and optional volume id; `instance` is
@@ -28,7 +28,7 @@ pub struct WindowStlTarget {
 
 /// One file the export writes. `name` is the native `get_save_file` name for
 /// multi-file branches; one-file branches carry the native
-/// `get_export_file_path` suggested STL filename (`Plater.cpp:10507-10553`).
+/// `get_export_file_path` suggested filename (`Plater.cpp:10507-10553`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct WindowStlFile {
     pub name: String,
@@ -52,11 +52,77 @@ impl WindowStlExport {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Format {
+    Stl,
+    Drc { bits: i32 },
+}
+
+impl Format {
+    fn extension(self) -> &'static str {
+        match self {
+            Self::Stl => "stl",
+            Self::Drc { .. } => "drc",
+        }
+    }
+
+    fn encode(self, mesh: &Mesh) -> Result<Vec<u8>, SliceError> {
+        match self {
+            Self::Stl => mesh.to_binary_stl(),
+            Self::Drc { bits } => crate::project::drc::write(&mesh.vertices, &mesh.faces, bits),
+        }
+    }
+
+    fn suggested_name(
+        self,
+        project: &Project,
+        project_filename: &str,
+        selection: &[WindowStlTarget],
+    ) -> String {
+        match self {
+            Self::Stl => suggested_stl_name(project, project_filename, selection),
+            Self::Drc { .. } => suggested_drc_name(project, project_filename, selection),
+        }
+    }
+}
+
 pub(crate) fn export_all(
     project: &Project,
     project_filename: &str,
     selection: &[WindowStlTarget],
     multi_stls: bool,
+) -> Result<WindowStlExport, SliceError> {
+    export_all_format(
+        project,
+        project_filename,
+        selection,
+        multi_stls,
+        Format::Stl,
+    )
+}
+
+pub(crate) fn export_drc_all(
+    project: &Project,
+    project_filename: &str,
+    selection: &[WindowStlTarget],
+    multi_drc: bool,
+    bits: i32,
+) -> Result<WindowStlExport, SliceError> {
+    export_all_format(
+        project,
+        project_filename,
+        selection,
+        multi_drc,
+        Format::Drc { bits },
+    )
+}
+
+fn export_all_format(
+    project: &Project,
+    project_filename: &str,
+    selection: &[WindowStlTarget],
+    multi_stls: bool,
+    format: Format,
 ) -> Result<WindowStlExport, SliceError> {
     if project.objects().is_empty() {
         return Ok(WindowStlExport::empty());
@@ -73,8 +139,8 @@ pub(crate) fn export_all(
         }
         return Ok(WindowStlExport {
             files: vec![WindowStlFile {
-                name: suggested_stl_name(project, project_filename, selection),
-                bytes: merged.to_binary_stl()?,
+                name: format.suggested_name(project, project_filename, selection),
+                bytes: format.encode(&merged)?,
             }],
             notices,
         });
@@ -84,12 +150,14 @@ pub(crate) fn export_all(
     for object in project.objects() {
         let mut out = mesh::mesh_to_export(object, InstanceSelection::All, &mut notices)?;
         out.translate(mesh::negative_instances(object.origin_translation()));
-        let Some(name) = save_file_name(object.name(), &mut used) else {
+        let Some(name) =
+            save_file_name_with_extension(object.name(), &mut used, format.extension())
+        else {
             continue;
         };
         files.push(WindowStlFile {
             name,
-            bytes: out.to_binary_stl()?,
+            bytes: format.encode(&out)?,
         });
     }
     Ok(WindowStlExport { files, notices })
@@ -100,6 +168,32 @@ pub(crate) fn export_selection(
     project_filename: &str,
     targets: &[WindowStlTarget],
     multi_stls: bool,
+) -> Result<WindowStlExport, SliceError> {
+    export_selection_format(project, project_filename, targets, multi_stls, Format::Stl)
+}
+
+pub(crate) fn export_drc_selection(
+    project: &Project,
+    project_filename: &str,
+    targets: &[WindowStlTarget],
+    multi_drc: bool,
+    bits: i32,
+) -> Result<WindowStlExport, SliceError> {
+    export_selection_format(
+        project,
+        project_filename,
+        targets,
+        multi_drc,
+        Format::Drc { bits },
+    )
+}
+
+fn export_selection_format(
+    project: &Project,
+    project_filename: &str,
+    targets: &[WindowStlTarget],
+    multi_stls: bool,
+    format: Format,
 ) -> Result<WindowStlExport, SliceError> {
     if project.objects().is_empty() {
         return Ok(WindowStlExport::empty());
@@ -124,8 +218,8 @@ pub(crate) fn export_selection(
             }
             Ok(WindowStlExport {
                 files: vec![WindowStlFile {
-                    name: suggested_stl_name(project, project_filename, targets),
-                    bytes: out.to_binary_stl()?,
+                    name: format.suggested_name(project, project_filename, targets),
+                    bytes: format.encode(&out)?,
                 }],
                 notices,
             })
@@ -141,8 +235,8 @@ pub(crate) fn export_selection(
             }
             Ok(WindowStlExport {
                 files: vec![WindowStlFile {
-                    name: suggested_stl_name(project, project_filename, targets),
-                    bytes: merged.to_binary_stl()?,
+                    name: format.suggested_name(project, project_filename, targets),
+                    bytes: format.encode(&merged)?,
                 }],
                 notices,
             })
@@ -155,12 +249,14 @@ pub(crate) fn export_selection(
                 let mut out =
                     mesh::mesh_to_export(source, InstanceSelection::One(instance), &mut notices)?;
                 out.translate(mesh::negative_instances(source.origin_translation()));
-                let Some(name) = save_file_name(source.name(), &mut used) else {
+                let Some(name) =
+                    save_file_name_with_extension(source.name(), &mut used, format.extension())
+                else {
                     continue;
                 };
                 files.push(WindowStlFile {
                     name,
-                    bytes: out.to_binary_stl()?,
+                    bytes: format.encode(&out)?,
                 });
             }
             Ok(WindowStlExport { files, notices })

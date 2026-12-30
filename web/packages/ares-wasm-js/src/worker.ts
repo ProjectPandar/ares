@@ -8,11 +8,9 @@ import init, {
   type PreparedGeometry,
   type ZipArchiveHandle,
   allPlatesStats,
-  cadTriangleCount,
   exportPlateSlicedFile,
   filamentTypeDisplay,
   guideModels,
-  loadScene,
   optionScopes,
   orcaSlicerVersion,
   parseLayerRangeBound,
@@ -21,9 +19,7 @@ import init, {
   placementScene,
   printConfigDef,
   processExtruderSwitch,
-  readModelFile,
   readModelFileGeometry,
-  readStepGeometry,
   readThreeMfGeometry,
   profileSettings,
   recalculateFlushingVolumes,
@@ -43,18 +39,19 @@ import { handlePlaterEdit, handlePlaterMisc, sessionFor } from "./platerEdit.js"
 import { handlePlaterFixModel } from "./platerFixModel.js";
 import { handleBrimEars } from "./workerBrimEars.js";
 import { handleCenterOfMass } from "./workerCenterOfMass.js";
-import { handleModelFile } from "./modelFileWorker.js";
+import { handleModelFile, handleNamedModelFile } from "./modelFileWorker.js";
 import { handleLayerRangePlan } from "./layerRangesWorker.js";
 import { handleObjectTable } from "./objectTableWorker.js";
 import { handleConfigValues } from "./workerConfigValues.js";
 import { handlePlaterQueries } from "./workerPlaterQueries.js";
+import { handleStepRequest, readStepGeometryModelFile, setStepWasmUrl } from "./workerStep.js";
 import { sceneResult } from "./workerScene.js";
 import type { ObjectTableWorkerRequest } from "./objectTableProtocol.js";
 import type { WorkerRequest } from "./protocol.js";
 import { startWorker } from "./workerQueue.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { reportStatus } from "./workerErrors.js";
-import { bytesResult, exportStlResult, picturePayload } from "./workerExport.js";
+import { bytesResult, exportDrcResult, exportStlResult, picturePayload } from "./workerExport.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { paintStep, paintedFacets } from "./workerPaint.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
@@ -83,12 +80,6 @@ const preparedGeometry = new Map<string, PreparedGeometry>();
 const zipArchives = new Map<number, ZipArchiveHandle>();
 const session = (id: number) => sessionFor(id, sessions);
 
-function takeModelFile(handleId: number): ModelFileHandle {
-  const modelHandle = modelFiles.get(handleId);
-  if (!modelHandle) throw new Error(`model file handle ${handleId} is not open`);
-  modelFiles.delete(handleId);
-  return modelHandle;
-}
 let clipboard: PlaterClipboard | undefined;
 const platerClipboard = () => (clipboard ??= new PlaterClipboard());
 let jsRunnerUrl: string | undefined;
@@ -102,6 +93,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "init":
       await init({ module_or_path: request.wasmUrl });
       jsRunnerUrl = request.jsRunnerUrl;
+      setStepWasmUrl(request.stepWasmUrl);
       return [undefined, []];
     case "printConfigDef": {
       const definition: PrintConfigDef = JSON.parse(new TextDecoder().decode(printConfigDef()));
@@ -124,66 +116,21 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerLayerRangePlan":
       return [handleLayerRangePlan(request, sessions), []];
     case "cadTriangleCount":
-      return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
     case "loadScene":
-      return sceneResult(loadScene(request.input, request.filename ?? "model"));
-    case "modelFileRead": {
-      const modelHandle = readModelFile(request.input, request.filename);
-      try {
-        const info = JSON.parse(modelHandle.info());
-        modelFiles.set(request.handleId, modelHandle);
-        return [info, []];
-      } catch (error) {
-        modelHandle.free();
-        throw error;
-      }
-    }
-    case "modelFileFinish": {
-      const modelHandle = takeModelFile(request.handleId);
-      try {
-        return sceneResult(
-          modelHandle.finish(request.decisions, request.preferredOrientation, request.bedX, request.bedY),
-        );
-      } finally {
-        modelHandle.free();
-      }
-    }
-    case "modelFileFinishWithProfiles": {
-      const modelHandle = takeModelFile(request.handleId);
-      try {
-        const created = modelHandle.finishWithProfiles(
-          request.decisions,
-          catalogHandleFor(request.catalog, catalogs),
-          request.selection,
-          request.options,
-        );
-        try {
-          sessions.set(request.sessionId, created);
-          const result = sceneResult(created.scene());
-          return [{ scene: result[0], sessionId: request.sessionId }, result[1]];
-        } catch (error) {
-          sessions.delete(request.sessionId);
-          created.free();
-          throw error;
-        }
-      } finally {
-        modelHandle.free();
-      }
-    }
+    case "platerCreateFromStep":
+    case "platerCreateFromStepWithProfiles":
+      return handleStepRequest(request, sessions, catalogs);
+    case "modelFileRead":
+    case "modelFileFinish":
+    case "modelFileFinishWithProfiles":
+    case "modelFileDiscard":
+      return handleNamedModelFile(request, sessions, modelFiles, catalogs);
     case "geometryFileRead": {
       const modelHandle =
         request.geometry === "model"
           ? readModelFileGeometry(request.input, request.filename)
           : request.geometry === "step"
-            ? readStepGeometry(
-                request.input,
-                JSON.stringify({
-                  filename: request.filename,
-                  linearDeflection: request.linearDeflection,
-                  angleDeflection: request.angleDeflection,
-                  splitCompound: request.splitCompound,
-                }),
-              )
+            ? await readStepGeometryModelFile(request)
             : readThreeMfGeometry(
                 request.input,
                 catalogHandleFor(request.catalog!, catalogs),
@@ -203,10 +150,6 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
         throw error;
       }
     }
-    case "modelFileDiscard":
-      modelFiles.get(request.handleId)?.free();
-      modelFiles.delete(request.handleId);
-      return [undefined, []];
     case "zipArchiveOpen": {
       const archiveHandle = openZipArchive(request.input);
       try {
@@ -367,8 +310,6 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerCreateFromModelFilesWithProfiles":
     case "platerCreateFromStlFiles":
     case "platerCreateFromStlFilesWithProfiles":
-    case "platerCreateFromStep":
-    case "platerCreateFromStepWithProfiles":
     case "platerProfileSettings":
       return [handlePlaterSource(request, sessions, catalogs), []];
     case "platerTakeSnapshot":
@@ -531,6 +472,14 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     }
     case "platerExportStl":
       return exportStlResult(session(request.sessionId), request.targetsJson, request.selectionJson, request.multiStls);
+    case "platerExportDrc":
+      return exportDrcResult(
+        session(request.sessionId),
+        request.targetsJson,
+        request.selectionJson,
+        request.multiDrcs,
+        request.bits,
+      );
     case "processExtruderSwitch":
       return [JSON.parse(processExtruderSwitch(request.config)), []];
     case "configRules":
