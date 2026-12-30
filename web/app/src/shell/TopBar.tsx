@@ -173,17 +173,17 @@ function HelpMenu({
   );
 }
 
-/**
- * MainFrame notebook: Prepare/Preview tabs, slice and export SideButtons. A multi-plate project
- * also offers "Slice all" (`eSliceAll`, Plater::priv::on_action_slice_all) and exports every
- * sliced plate.
- */
 const PRINT_ACTION_KEYS: Record<string, string> = {
   "Export G-code file": "export_gcode",
   "Print plate": "print_plate",
   "Export all": "export_all_sliced_file",
 };
 
+/**
+ * MainFrame notebook: Prepare/Preview tabs, slice and export SideButtons. A multi-plate project
+ * also offers "Slice all" (`eSliceAll`, Plater::priv::on_action_slice_all) and exports every
+ * sliced plate.
+ */
 export function TabBar({ onPrint }: { onPrint: () => void }) {
   const {
     engine,
