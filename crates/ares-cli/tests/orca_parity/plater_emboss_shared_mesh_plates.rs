@@ -35,18 +35,15 @@ fn two_plate_text_project() -> Vec<u8> {
         .unwrap();
     let saved = setup.save_project(&ConfigOverrides::default()).unwrap();
     rewrite_archive(&saved, |name, text| {
-        (name == "Metadata/model_settings.config").then(|| {
-            let object_start = text
-                .find(r#"<metadata key="name" value="plate1_box"/>"#)
-                .unwrap();
-            let matrix_key = r#"<metadata key="matrix" value=""#;
-            let start = text[object_start..].find(matrix_key).unwrap() + object_start;
-            let value_start = start + matrix_key.len();
-            let value_end = value_start + text[value_start..].find('"').unwrap();
+        (name == "3D/3dmodel.model").then(|| {
+            let component = text.find("<component ").unwrap();
+            let transform = r#"transform=""#;
+            let start = text[component..].find(transform).unwrap() + component + transform.len();
+            let end = start + text[start..].find('"').unwrap();
             format!(
-                "{}1 0 0 3.5 0 1 0 0 0 0 1 0 0 0 0 1{}",
-                &text[..value_start],
-                &text[value_end..]
+                "{}1 0 0 0 1 0 0 0 1 3.5 0 0{}",
+                &text[..start],
+                &text[end..]
             )
         })
     })
