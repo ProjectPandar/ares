@@ -36,7 +36,9 @@ fn two_plate_text_project() -> Vec<u8> {
     let saved = setup.save_project(&ConfigOverrides::default()).unwrap();
     rewrite_archive(&saved, |name, text| {
         (name == "Metadata/model_settings.config").then(|| {
-            let object_start = text.find("<object id=").unwrap();
+            let object_start = text
+                .find(r#"<metadata key="name" value="plate1_box"/>"#)
+                .unwrap();
             let matrix_key = r#"<metadata key="matrix" value=""#;
             let start = text[object_start..].find(matrix_key).unwrap() + object_start;
             let value_start = start + matrix_key.len();
