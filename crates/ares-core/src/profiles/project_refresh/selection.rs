@@ -49,8 +49,8 @@ pub(crate) fn selection(input: &str) -> Result<Option<ProjectPresetPolicy>, Slic
 /// The presets the plater selected when it opened a project: `PresetBundle`'s state after
 /// `load_config_model`, which every later slice reads (`full_config`, Plater.cpp:11438-11442).
 pub(crate) struct OpenedSelection {
-    raw: ProjectSettingsRaw,
-    selection: PresetSelection,
+    pub(super) raw: ProjectSettingsRaw,
+    pub(super) selection: PresetSelection,
     retained_thumbnails: bool,
 }
 

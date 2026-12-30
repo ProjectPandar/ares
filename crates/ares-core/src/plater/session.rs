@@ -285,6 +285,13 @@ impl PlaterSession {
         }
     }
 
+    /// The presets selected when a project was opened, or `None` for a non-project session.
+    pub fn opened_presets(&self) -> Option<crate::profiles::OpenedPresets> {
+        self.opened_selection
+            .as_ref()
+            .map(crate::profiles::OpenedSelection::presets)
+    }
+
     pub fn project(&self) -> &Project {
         &self.project
     }

@@ -176,6 +176,9 @@ mod preset_catalog_printers;
 #[path = "user_presets_for_printer.rs"]
 mod user_presets_for_printer;
 
+#[path = "opened_presets.rs"]
+mod opened_presets;
+
 #[path = "preset_delete_replacement.rs"]
 mod preset_delete_replacement;
 #[path = "preset_editor_corrections.rs"]

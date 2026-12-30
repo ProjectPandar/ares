@@ -20,6 +20,7 @@ pub(crate) use keys::{
 pub(crate) use preset::{SystemNames, connection as is_connection_option};
 mod native;
 pub use native::{NativeRefreshFile, NativeRefreshPresets};
+pub(crate) mod opened;
 mod retained_defaults;
 mod selection;
 pub(crate) use retained_defaults::{RetainedConnectionFields, apply_retained_preset_defaults};
@@ -31,6 +32,9 @@ use crate::{
     project::raw_settings::ProjectSettingsRaw,
 };
 
+pub(crate) use opened::{
+    OpenedOrigin, OpenedPreset, OpenedPresets, OpenedValue, ProjectEmbeddedPreset,
+};
 pub(crate) use selection::{OpenedSelection, select_imported_project_presets};
 
 #[derive(Clone, Copy)]

@@ -20,6 +20,9 @@ mod preset_merge;
 mod preset_normalization;
 mod project_refresh;
 mod project_selection;
+pub use project_refresh::{
+    OpenedOrigin, OpenedPreset, OpenedPresets, OpenedValue, ProjectEmbeddedPreset,
+};
 pub(crate) use project_refresh::{
     OpenedSelection, ProjectPresetPolicy, ProjectPresetRefresh, RetainedConnectionFields,
     SystemNames, apply_retained_preset_defaults, filament_definition_default_value,
