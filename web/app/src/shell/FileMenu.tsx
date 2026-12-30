@@ -173,7 +173,10 @@ export function FileMenu({
           reason:
             previewShown && slice.status === "done" && toolpathsExportable ? undefined : "No toolpaths in the preview.",
         },
-        { label: "Export Preset Bundle…", reason: "Preset bundle export is not available yet." },
+        {
+          label: "Export Preset Bundle…",
+          run: ready ? () => useApp.setState({ presetExportOpen: true }) : undefined,
+        },
       ],
     },
     "-",

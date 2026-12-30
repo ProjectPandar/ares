@@ -244,6 +244,7 @@ function buildPlateName(text: string, xs: number[], ys: number[]) {
   const depth = Math.max(...ys) - Math.min(...ys);
   const factor = Math.min(depth / 200, (width * 0.2) / (16 + 2 * 3));
   if (!(factor > 0)) return null;
+  if (typeof document === "undefined") return null;
   const iconSize = factor * 9;
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d")!;

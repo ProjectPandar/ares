@@ -31,6 +31,36 @@ export interface ParsedPresetBundle {
   profiles: ImportedPreset[];
   /** Set for `.orca_printer` / `.orca_filament` / `.orca_bundle` archives with `bundle_structure.json`. */
   bundle: PresetBundleMetadata | null;
+  /** Validated bed assets of an imported printer bundle, keyed by printer preset name. */
+  printer_assets?: Record<string, PrinterAssetFile[]>;
+}
+
+export interface PrinterAssetFile {
+  option: string;
+  name: string;
+  /** Base64 payload. */
+  bytes: string;
+}
+
+export type PresetExportKind =
+  "printer_bundle" | "filament_bundle" | "printer_presets" | "filament_presets" | "process_presets";
+
+export interface PresetExportChoices {
+  printers: string[];
+  filament_names: string[];
+  process_printers: string[];
+}
+
+export interface PresetExportArchive {
+  fileName: string;
+  bytes: Uint8Array;
+}
+
+export interface PresetExportRequest {
+  kind: PresetExportKind;
+  selected: string[];
+  bedFiles: Record<string, Uint8Array>;
+  localTime: string;
 }
 
 /** A compatibility condition that failed to evaluate; the preset stays compatible, as upstream. */

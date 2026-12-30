@@ -215,6 +215,55 @@ impl PresetCatalog {
 
     /// Selected printer bed model/texture and BBL flags, with `edits` applied
     /// to the selected printer preset, as JSON `BedAssets`.
+    /// Export dialog choices (`PresetExportChoices`) as JSON.
+    #[wasm_bindgen(js_name = presetExportChoices)]
+    pub fn preset_export_choices(&self) -> Result<String, JsValue> {
+        let choices = self
+            .handle
+            .preset_export_choices()
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&choices).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    /// Export one dialog radio's checked presets as a JS array of
+    /// `{fileName, bytes}` archives.
+    #[wasm_bindgen(js_name = exportPresetBundle)]
+    pub fn export_preset_bundle(&self, request_json: &str) -> Result<js_sys::Array, JsValue> {
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Request {
+            kind: ares_core::PresetExportKind,
+            selected: Vec<String>,
+            #[serde(default)]
+            bed_files: std::collections::BTreeMap<String, Vec<u8>>,
+            local_time: String,
+        }
+        let request: Request = serde_json::from_str(request_json)
+            .map_err(|error| JsValue::from_str(&format!("invalid export request: {error}")))?;
+        let archives = self
+            .handle
+            .export_preset_bundle(&ares_core::PresetExportRequest {
+                kind: request.kind,
+                selected: request.selected,
+                bed_files: request.bed_files,
+                local_time: request.local_time,
+            })
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let result = js_sys::Array::new();
+        for archive in archives {
+            let object = js_sys::Object::new();
+            js_sys::Reflect::set(
+                &object,
+                &JsValue::from_str("fileName"),
+                &JsValue::from_str(&archive.file_name),
+            )?;
+            let bytes = js_sys::Uint8Array::from(archive.bytes.as_slice());
+            js_sys::Reflect::set(&object, &JsValue::from_str("bytes"), &bytes)?;
+            result.push(&object);
+        }
+        Ok(result)
+    }
+
     #[wasm_bindgen(js_name = bedAssets)]
     pub fn bed_assets(&self, name: &str, edits: &str) -> Result<String, JsValue> {
         let edits = ares_core::ConfigOverrides::from_json(edits.as_bytes())

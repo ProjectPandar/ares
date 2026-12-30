@@ -42,6 +42,7 @@ import { ModelFileQuestionDialog } from "./ModelFileQuestionDialog";
 import { RenameDialog } from "./RenameDialog";
 import { PlateNameDialog } from "./PlateNameDialog";
 import { CloseProjectDialog, SaveProjectAsDialog } from "./ProjectDialogs";
+import { ExportPresetBundleDialog } from "./ExportPresetBundleDialog";
 import { FileArchiveDialog } from "./FileArchiveDialog";
 import { ProjectDropDialog } from "./ProjectDropDialog";
 import { TabBar, TitleBar } from "./TopBar";
@@ -245,6 +246,7 @@ export function Shell() {
         message={partMessage}
         onClose={() => useApp.setState({ partMessage: null })}
       />
+      <ExportPresetBundleDialog />
       <FileArchiveDialog />
       <ModelFileQuestionDialog />
       <RenameDialog />

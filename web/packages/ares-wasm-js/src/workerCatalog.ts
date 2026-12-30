@@ -60,6 +60,8 @@ export type CatalogRequest = Extract<
       | "catalogPresetUserPresetsForPrinter"
       | "catalogPresetTemperatureWarning"
       | "catalogBedAssets"
+      | "catalogPresetExportChoices"
+      | "catalogExportPresetBundle"
       | "catalogReplaceImport"
       | "catalogPrinterModelInfo"
       | "catalogInstalledFilaments"
@@ -158,6 +160,10 @@ export function handleCatalog(
       return [catalog.presetTemperatureWarning(request.name, request.edits), []];
     case "catalogBedAssets":
       return [JSON.parse(catalog.bedAssets(request.name, request.edits)), []];
+    case "catalogPresetExportChoices":
+      return [JSON.parse(catalog.presetExportChoices()), []];
+    case "catalogExportPresetBundle":
+      return [catalog.exportPresetBundle(JSON.stringify(request.request)), []];
     case "catalogReplaceImport":
       catalog.replaceImport(request.input, request.filename);
       return [undefined, []];

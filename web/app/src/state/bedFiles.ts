@@ -5,6 +5,8 @@
  * The bytes live in their own IndexedDB database; W44 reuses these functions for
  * Create Printer and preset bundles.
  */
+import type { ParsedPresetBundle } from "@ares-slicer/wasm";
+
 const DB = "ares-bed-files";
 const FILES = "files";
 
@@ -79,5 +81,23 @@ export async function bedFileExists(value: string): Promise<boolean> {
     return request.result > 0;
   } finally {
     db.close();
+  }
+}
+
+/** Stores the validated bed assets of an imported printer bundle in the bed-file store. */
+export async function storeImportedBedFiles(parsed: ParsedPresetBundle): Promise<void> {
+  if (!parsed.printer_assets) return;
+  for (const [printerName, assets] of Object.entries(parsed.printer_assets)) {
+    const profile = parsed.profiles.find((entry) => entry.type === "machine" && entry.name === printerName);
+    for (const asset of assets) {
+      const binary = atob(asset.bytes);
+      const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+      const name = asset.name.split("/").pop() || "bed";
+      const value = await saveBedFile(new File([bytes], name));
+      const original = profile?.[asset.option];
+      if (typeof original === "string" && original && original !== value) {
+        await putBedFile(original, bytes);
+      }
+    }
   }
 }

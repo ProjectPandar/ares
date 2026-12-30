@@ -50,6 +50,13 @@ export type * from "./layerTicks.js";
 export type * from "./objectTable.js";
 export type * from "./types.js";
 export type {
+  PresetExportArchive,
+  PresetExportChoices,
+  PresetExportKind,
+  PresetExportRequest,
+  PrinterAssetFile,
+} from "./typesPresets.js";
+export type {
   FixModelOutcome,
   FixModelResult,
   ObjectInfoResult,

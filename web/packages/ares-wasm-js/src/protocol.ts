@@ -316,6 +316,18 @@ export type WorkerRequest =
       name: string;
       edits: string;
     }
+  | { id: number; kind: "catalogPresetExportChoices"; catalogId: number }
+  | {
+      id: number;
+      kind: "catalogExportPresetBundle";
+      catalogId: number;
+      request: {
+        kind: string;
+        selected: string[];
+        bedFiles: Record<string, number[]>;
+        localTime: string;
+      };
+    }
   | { id: number; kind: "catalogReplaceImport"; catalogId: number; input: Uint8Array; filename: string }
   | {
       id: number;

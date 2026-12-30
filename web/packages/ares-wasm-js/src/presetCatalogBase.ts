@@ -1,6 +1,7 @@
 import type { BedAssets } from "./bedAssets.js";
 import type { OptionMap, PresetKind } from "./types.js";
 import type { PresetInfo, PresetNameCheck } from "./presetCatalogTypes.js";
+import type { PresetExportArchive, PresetExportChoices, PresetExportRequest } from "./typesPresets.js";
 import type { Call } from "./presetCatalogTypes.js";
 
 export class PresetCatalogBase {
@@ -42,6 +43,26 @@ export class PresetCatalogBase {
       name,
       edits: JSON.stringify(edits),
     })) as BedAssets;
+  }
+
+  /** Export Preset Bundle dialog choice lists. */
+  async presetExportChoices(): Promise<PresetExportChoices> {
+    return (await this.call({
+      kind: "catalogPresetExportChoices",
+      catalogId: this.catalogId,
+    })) as PresetExportChoices;
+  }
+
+  /** Export the checked names of one dialog radio as `{fileName, bytes}` archives. */
+  async exportPresetBundle(request: PresetExportRequest): Promise<PresetExportArchive[]> {
+    const bedFiles = Object.fromEntries(
+      Object.entries(request.bedFiles).map(([key, bytes]) => [key, Array.from(bytes)]),
+    );
+    return (await this.call({
+      kind: "catalogExportPresetBundle",
+      catalogId: this.catalogId,
+      request: { ...request, bedFiles },
+    })) as PresetExportArchive[];
   }
 
   async presetConfig(kind: PresetKind, name: string): Promise<OptionMap> {
