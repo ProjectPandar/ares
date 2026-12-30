@@ -8,6 +8,8 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const PROJECT = `${root}tests/parity/three-mf-geometry-import/bambu-modern-nonempty.3mf`;
 const PRISMS = `${root}tests/parity/arachne/default-prisms.3mf`;
 const STL = `${root}tests/parity/cube10.stl`;
+const STEP_A = `${root}crates/ares-core/tests/fixtures/cad/step/security_classification.step`;
+const STEP_B = `${root}crates/ares-core/tests/fixtures/cad/step/cone_tilted_seam_pcurve.step`;
 
 function hugeStl(size: number) {
   const vertices = [
@@ -47,6 +49,21 @@ function hugeStl(size: number) {
   bytes.writeUInt32LE(triangles.length, 80);
   return bytes;
 }
+
+function scaledStl(name: string, factor: number) {
+  const bytes = Buffer.from(readFileSync(STL));
+  for (let facet = 84; facet < bytes.length; facet += 50) {
+    for (let vertex = facet + 12; vertex < facet + 48; vertex += 12) {
+      for (let axis = 0; axis < 3; axis++) {
+        const at = vertex + axis * 4;
+        bytes.writeFloatLE(bytes.readFloatLE(at) * factor, at);
+      }
+    }
+  }
+  return { name, bytes };
+}
+
+const fileOf = (path: string, name: string) => ({ name, buffer: readFileSync(path), mimeType: "model/stl" });
 
 const dropFiles = async (page: Page, files: { name: string; bytes: Buffer }[]) => {
   const payload = files.map(({ name, bytes }) => ({ name, data: bytes.toString("base64") }));
@@ -158,4 +175,186 @@ test("Object too large asks before a geometry add and scales only on Yes", async
   const scaled = await instances(page);
   const scaledHuge = scaled.objects.filter(({ name }) => name.includes("huge.stl")).at(-1)!;
   expect(scaledHuge.instances[0].matrix[0]).toBeLessThan(0.5);
+});
+
+test("Cancel in Drop project file still adds the other files and mixed other models load once", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120_000);
+  const openPrisms = async (target: Page) => {
+    await target.goto("/");
+    await expect(target.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+    await target.getByTestId("import-input").setInputFiles(PRISMS);
+    await expect(target.getByTestId("status")).toHaveText("Ready to slice");
+    await expect(target.getByTestId("object-count")).toHaveText("3");
+  };
+  const cube = readFileSync(STL);
+  await openPrisms(page);
+  await dropFiles(page, [
+    { name: "p.3mf", bytes: readFileSync(PROJECT) },
+    { name: "base.stl", bytes: cube },
+    { name: "upper.stl", bytes: cube },
+  ]);
+  await dialog(page).getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  await expect(page.getByTestId("object-count")).toHaveText("5");
+  await expect(page.getByRole("dialog", { name: "An object with multiple parts was detected" })).toHaveCount(0);
+  const dropped = (await instances(page)).objects.filter(({ name }) => name === "base.stl" || name === "upper.stl");
+  expect(dropped.map(({ name }) => name).sort()).toEqual(["base.stl", "upper.stl"]);
+
+  const second = await context.newPage();
+  await openPrisms(second);
+  await second.getByTestId("import-input").setInputFiles([
+    { name: "base.stl", buffer: cube, mimeType: "model/stl" },
+    { name: "upper.stl", buffer: cube, mimeType: "model/stl" },
+  ]);
+  const question = second.getByRole("dialog", { name: "An object with multiple parts was detected" });
+  await question.getByRole("button", { name: "No", exact: true }).click();
+  await expect(second.getByTestId("status")).toHaveText("Ready to slice");
+  await expect(second.getByTestId("object-count")).toHaveText("5");
+  const imported = (await instances(second)).objects.filter(({ name }) => name === "base.stl" || name === "upper.stl");
+  expect(imported).toEqual(dropped);
+});
+
+test("the questions follow file order and closing the multi-file question still adds the objects", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(PRISMS);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  const small = scaledStl("small.stl", 0.1);
+  await page.getByTestId("import-input").setInputFiles([
+    { name: small.name, buffer: small.bytes, mimeType: "model/stl" },
+    { name: "upper.stl", buffer: readFileSync(STL), mimeType: "model/stl" },
+  ]);
+  const unit = page.getByRole("dialog", { name: "Object too small", exact: true });
+  await expect(unit).toBeVisible();
+  await unit.getByRole("button", { name: "No", exact: true }).click();
+  const multiple = page.getByRole("dialog", { name: "An object with multiple parts was detected" });
+  await expect(multiple).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(multiple).toHaveCount(0);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  await expect(page.getByTestId("object-count")).toHaveText("5");
+  await expect(page.getByTestId("object-list")).toContainText("small.stl");
+  await expect(page.getByTestId("object-list")).toContainText("upper.stl");
+});
+
+test("a file that cannot be read reports its error and the rest of the batch still loads", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(PRISMS);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  await page.getByTestId("import-input").setInputFiles([
+    { name: "broken.stl", buffer: Buffer.from("not an STL"), mimeType: "model/stl" },
+    { name: "good.stl", buffer: readFileSync(STL), mimeType: "model/stl" },
+  ]);
+  await expect(page.getByTestId("status")).toContainText("Import failed");
+  await expect(page.getByTestId("object-count")).toHaveText("4");
+  await expect(page.getByTestId("object-list")).toContainText("good.stl");
+});
+
+test("STEP files in a batch ask their own dialog, await it, and Cancel leaves only that file out", async ({ page }) => {
+  test.setTimeout(180_000);
+  const openPrisms = async () => {
+    await page.goto("/");
+    await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+    await page.getByTestId("import-input").setInputFiles(PRISMS);
+    await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+    await expect(page.getByTestId("object-count")).toHaveText("3");
+  };
+  const stepDialog = page.getByRole("dialog", { name: "STEP file import parameters", exact: true });
+  const okStep = async () => {
+    await expect(stepDialog).toBeVisible();
+    await expect(stepDialog.getByRole("button", { name: "OK", exact: true })).toBeEnabled({ timeout: 30_000 });
+    await stepDialog.getByRole("button", { name: "OK", exact: true }).click();
+  };
+  const multiple = page.getByRole("dialog", { name: "An object with multiple parts was detected" });
+
+  await openPrisms();
+  await page
+    .getByTestId("import-input")
+    .setInputFiles([{ name: "a.stl", buffer: readFileSync(STL), mimeType: "model/stl" }, fileOf(STEP_A, "box.step")]);
+  await okStep();
+  await expect(multiple).toBeVisible();
+  await multiple.getByRole("button", { name: "No", exact: true }).click();
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  await expect(page.getByTestId("object-count")).toHaveText("5");
+  await expect(page.getByTestId("object-list")).toContainText("box.step");
+
+  await openPrisms();
+  await page
+    .getByTestId("import-input")
+    .setInputFiles([{ name: "a.stl", buffer: readFileSync(STL), mimeType: "model/stl" }, fileOf(STEP_A, "box.step")]);
+  await expect(stepDialog).toBeVisible();
+  await stepDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(stepDialog).toHaveCount(0);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  await expect(page.getByTestId("object-count")).toHaveText("4");
+  await expect(page.getByTestId("object-list")).toContainText("a.stl");
+
+  await openPrisms();
+  await page
+    .getByTestId("import-input")
+    .setInputFiles([
+      { name: "p.3mf", buffer: readFileSync(PROJECT), mimeType: "model/3mf" },
+      fileOf(STEP_A, "box.step"),
+      fileOf(STEP_B, "cone.step"),
+    ]);
+  await dialog(page).getByRole("button", { name: "Cancel", exact: true }).click();
+  await okStep();
+  await okStep();
+  await expect(multiple).toHaveCount(0);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  await expect(page.getByTestId("object-count")).toHaveText("5");
+  await expect(page.getByTestId("object-list")).toContainText("box.step");
+  await expect(page.getByTestId("object-list")).toContainText("cone.step");
+
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page
+    .getByTestId("import-input")
+    .setInputFiles([{ name: "a.stl", buffer: readFileSync(STL), mimeType: "model/stl" }, fileOf(STEP_A, "box.step")]);
+  await okStep();
+  await expect(multiple).toBeVisible();
+  await multiple.getByRole("button", { name: "No", exact: true }).click();
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  await expect(page.getByTestId("object-count")).toHaveText("2");
+  await expect(page.getByTestId("object-list")).toContainText("box.step");
+});
+
+test("dropped files use plain byte order and only Import of non-3MF files names an unnamed project", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const cube = readFileSync(STL);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await dropFiles(page, [
+    { name: "a.stl", bytes: cube },
+    { name: "B.stl", bytes: cube },
+  ]);
+  const multiple = page.getByRole("dialog", { name: "An object with multiple parts was detected" });
+  await expect(multiple).toBeVisible();
+  await multiple.getByRole("button", { name: "No", exact: true }).click();
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  const names = (await page.getByTestId("object-list").getByRole("treeitem").allTextContents()).slice(1);
+  expect(names).toEqual(["B.stl", "a.stl"]);
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Save Project as…", exact: true }).click();
+  const saveAs = page.getByRole("dialog", { name: "Save file as" });
+  await expect(saveAs.getByRole("textbox", { name: "Project name" })).toHaveValue("Untitled");
+  await saveAs.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(STL);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  await expect(page.locator(".titlebar-title")).toHaveText("*cube10 - Ares");
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Save Project as…", exact: true }).click();
+  await expect(saveAs.getByRole("textbox", { name: "Project name" })).toHaveValue("cube10");
+  await saveAs.getByRole("button", { name: "Cancel", exact: true }).click();
 });

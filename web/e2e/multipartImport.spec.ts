@@ -207,23 +207,23 @@ test("batch replacement, cancellation and malformed input preserve the right pro
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("object-count")).toHaveText("3");
   await expect(page.getByTestId("object-list")).toContainText("old.stl");
   await drop(page, files);
   await expect(dialog.getByRole("checkbox", { name: "Auto-Drop", exact: true })).toBeChecked();
   await dialog.getByRole("button", { name: "Yes", exact: true }).click();
-  await expect(page.getByTestId("object-count")).toHaveText("2");
+  await expect(page.getByTestId("object-count")).toHaveText("4");
   await expect(page.getByTestId("object-list")).toContainText("old.stl");
   await drop(page, [files[0], { name: "broken.stl", bytes: Buffer.from("not an STL") }]);
-  await dialog.getByRole("button", { name: "Yes", exact: true }).click();
   await expect(page.getByTestId("status")).toContainText("Import failed");
-  await expect(page.getByTestId("object-count")).toHaveText("2");
+  await expect(page.getByTestId("object-count")).toHaveText("5");
   await drop(page, [files[0], { name: "other.3mf", bytes: Buffer.from("not a project") }]);
   await pickProjectDrop(projectDropDialog(page), "Open as project");
   const close = page.getByRole("alertdialog", { name: "Ares - Save" });
   await expect(close).toBeVisible();
   await close.getByRole("button", { name: "No", exact: true }).click();
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
-  await expect(page.getByTestId("object-count")).toHaveText("3");
+  await expect(page.getByTestId("object-count")).toHaveText("6");
   await expect(projectDropDialog(page)).toHaveCount(0);
   await expect(page.getByTestId("object-list")).toContainText("old.stl");
   await page.screenshot({ path: info.outputPath("preserved.png") });
@@ -256,7 +256,7 @@ test("a batch dropped before the closed dialog's close event opens its own dialo
   );
   await expect(dialog.getByRole("checkbox", { name: "Auto-Drop", exact: true })).toBeChecked();
   await dialog.getByRole("button", { name: "Yes", exact: true }).click();
-  await expect(page.getByTestId("object-count")).toHaveText("2");
+  await expect(page.getByTestId("object-count")).toHaveText("4");
   await expect(page.getByTestId("object-list")).toContainText("old.stl");
 });
 

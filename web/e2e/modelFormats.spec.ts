@@ -233,9 +233,9 @@ test("objects without volume show the original notice", async ({ page }) => {
   await page
     .getByTestId("import-input")
     .setInputFiles({ name: "zero.amf", mimeType: "model/amf", buffer: ZERO_VOLUME_AMF });
-  const dialog = page.getByRole("dialog", { name: "Objects with zero volume removed" });
+  const dialog = page.getByRole("dialog", { name: "The volume of the object is zero" });
   await expect(dialog).toBeVisible({ timeout: 60_000 });
-  await expect(dialog).toContainText("The volume of the object is zero");
+  await expect(dialog).toContainText("Objects with zero volume removed");
   await dialog.getByRole("button", { name: "OK", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
