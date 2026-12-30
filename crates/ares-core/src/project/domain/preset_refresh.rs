@@ -8,6 +8,15 @@ use crate::{
 };
 
 impl Project {
+    /// `OrcaSlicer.cpp:6992-7045`: the command line replaces the AMS counts of every
+    /// multi-nozzle automatic-map plate with `1#0|4#1` per nozzle.
+    pub(crate) fn prepare_cli_extruder_ams_counts(&mut self, extruder_count: usize) {
+        crate::options::filament_map_recommend::prepare_multi_extruder_cli_defaults(
+            &mut self.settings,
+            extruder_count,
+        );
+    }
+
     pub fn preset_selection(&self) -> Option<&crate::profiles::PresetSelection> {
         self.documents.preset_selection.as_deref()
     }
