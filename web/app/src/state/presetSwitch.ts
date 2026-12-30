@@ -193,6 +193,44 @@ export async function confirmProcessLeave(nextProcess: string): Promise<{
   return { allowed: true, processDraft, filamentDrafts };
 }
 
+/** Dependent filament question when a process is deleted and `nextProcess` is the replacement. */
+export async function confirmProcessDependentLeave(nextProcess: string): Promise<{
+  allowed: boolean;
+  filamentDrafts: Record<string, ConfigOverrides>;
+}> {
+  const state = useApp.getState();
+  const selection = state.presetSelection;
+  let filamentDrafts = state.filamentDrafts;
+  if (!selection) return { allowed: true, filamentDrafts };
+  const catalog = await presetCatalog();
+  const active = currentFilamentDraft(state);
+  if (!active) return { allowed: true, filamentDrafts };
+  const [source, edits] = active;
+  const compatible = await filamentCompatibleWithProcess(catalog, selection.printer ?? "", nextProcess, source);
+  const destination = compatible
+    ? source
+    : await targetFilamentAfter(catalog, selection.printer ?? "", nextProcess, selection.filaments, source);
+  const result = await askPresetLeave(
+    "filament",
+    source,
+    edits,
+    destination,
+    "process",
+    selection.printer ?? null,
+    null,
+  );
+  if (result.action === "cancel") return { allowed: compatible, filamentDrafts };
+  if (result.action === "transfer") {
+    filamentDrafts = {
+      ...withoutFilamentDraft(useApp.getState().filamentDrafts, source),
+      [destination]: result.overrides ?? {},
+    };
+  } else {
+    filamentDrafts = withoutFilamentDraft(useApp.getState().filamentDrafts, source);
+  }
+  return { allowed: true, filamentDrafts };
+}
+
 export async function confirmFilamentSwitch(
   source: string,
   edits: ConfigOverrides,

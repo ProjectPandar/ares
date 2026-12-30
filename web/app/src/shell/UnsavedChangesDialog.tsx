@@ -226,7 +226,7 @@ function UnsavedChangesDialogBody({
 
   const finish = (result: UnsavedDialogResult) => {
     if (remember && result.action !== "cancel") {
-      rememberPresetAction(result.action as PresetUnsavedAction, req.remember ?? "preset");
+      rememberPresetAction(result.action as PresetUnsavedAction);
     }
     state.resolve(result);
   };
@@ -272,15 +272,10 @@ function UnsavedChangesDialogBody({
       const needs: { section: UnsavedSection; info: import("@ares-slicer/wasm").PresetInfo }[] = [];
       for (const section of req.sections) {
         const info = await catalog.presetInfo(section.kind, section.source);
-        if (req.namesForAll || (await catalog.saveNeedsNameDialog(info))) needs.push({ section, info });
+        if (await catalog.saveNeedsNameDialog(info)) needs.push({ section, info });
       }
       if (needs.length > 0) {
-        if (
-          !req.namesForAll &&
-          needs.length === 1 &&
-          req.sections.length === 1 &&
-          needs[0].section.kind !== "machine"
-        ) {
+        if (needs.length === 1 && req.sections.length === 1 && needs[0].section.kind !== "machine") {
           const section = needs[0].section;
           const selectedRows = chosen[section.id] ?? [];
           const saved = await catalog.presetSavedConfig(section.kind, section.source, section.edits, selectedRows);
@@ -490,7 +485,7 @@ function UnsavedChangesDialogBody({
               title={transferTip}
               onClick={() => act("transfer")}
             >
-              {req.transferLabel ?? "Transfer"}
+              Transfer
             </button>
           )}
           {req.actions.includes("discard") && (

@@ -41,9 +41,7 @@ export interface UnsavedDialogRequest {
   header: string;
   sections: UnsavedSection[];
   actions: PresetUnsavedAction[];
-  remember?: "preset" | "project";
-  transferLabel?: string;
-  namesForAll?: boolean;
+  remember?: boolean;
   onSave?: (
     selected: Record<string, string[]>,
     names: Record<string, string>,
@@ -86,8 +84,7 @@ export function showNotice(title: string, text: string): Promise<void> {
   });
 }
 
-const rememberedPresetValue = (key: "preset" | "project") =>
-  (key === "project" ? storedConfig.saveProjectChoice : storedConfig.savePresetChoice) ?? null;
+const rememberedPresetValue = () => storedConfig.savePresetChoice ?? null;
 let nextUnsavedId = 0;
 
 export async function askUnsavedPresetDialog(request: UnsavedDialogRequest): Promise<UnsavedDialogResult> {
@@ -96,7 +93,7 @@ export async function askUnsavedPresetDialog(request: UnsavedDialogRequest): Pro
   }
   const catalog = await presetCatalog();
   if (request.remember) {
-    const remembered = await catalog.rememberedPresetAction(rememberedPresetValue(request.remember), request.actions);
+    const remembered = await catalog.rememberedPresetAction(rememberedPresetValue(), request.actions);
     if (remembered && remembered !== "save") {
       return { action: remembered, selected: allSelected(request.sections) };
     }
@@ -114,9 +111,9 @@ export async function askUnsavedPresetDialog(request: UnsavedDialogRequest): Pro
   });
 }
 
-export function rememberPresetAction(action: PresetUnsavedAction, key: "preset" | "project" = "preset") {
+export function rememberPresetAction(action: PresetUnsavedAction) {
   const value = action === "transfer" ? 1 : action === "discard" ? 2 : 3;
-  saveConfig(key === "project" ? { saveProjectChoice: value } : { savePresetChoice: value });
+  saveConfig({ savePresetChoice: value });
 }
 
 function rawToOptionValue(value: unknown): OptionValue {

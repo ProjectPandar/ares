@@ -99,8 +99,16 @@ export async function confirmPresetChanges(
   leave: "newproject" | "openproject",
   projectSaved: boolean,
 ): Promise<boolean> {
+  const { printerDraft, processDraft, filamentDrafts } = useApp.getState();
+  const hasDrafts =
+    Object.keys(printerDraft).length > 0 ||
+    Object.keys(processDraft).length > 0 ||
+    Object.values(filamentDrafts).some((edits) => Object.keys(edits).length > 0);
   const sections = await changedSections();
-  if (sections.length === 0) return true;
+  if (sections.length === 0) {
+    if (hasDrafts) clearPresetDrafts();
+    return true;
+  }
   const catalog = await presetCatalog();
   const prompt = await catalog.projectPresetPrompt(leave, projectSaved);
   if (!prompt) return true;
@@ -109,9 +117,7 @@ export async function confirmPresetChanges(
     header: prompt.header,
     sections,
     actions: prompt.actions,
-    remember: prompt.remember ? "project" : undefined,
-    transferLabel: leave === "newproject" ? "Keep" : undefined,
-    namesForAll: true,
+    remember: prompt.remember,
     onSave: async (selected, names, choices) => {
       await saveSections(sections, selected, names, choices);
     },

@@ -24,12 +24,14 @@ export function TitleBar({
   projectInput,
   onShortcuts,
   onAbout,
+  onPreferences,
   onSignIn,
 }: {
   importInput: RefObject<HTMLInputElement | null>;
   projectInput: RefObject<HTMLInputElement | null>;
   onShortcuts: () => void;
   onAbout: () => void;
+  onPreferences: () => void;
   onSignIn: () => void;
 }) {
   const { theme, file } = useApp();
@@ -86,7 +88,7 @@ export function TitleBar({
       </div>
       <span className="titlebar-title">{file ? `${file.name} - Ares` : "Ares"}</span>
       <div className="titlebar-right">
-        <HelpMenu onShortcuts={onShortcuts} onAbout={onAbout} />
+        <HelpMenu onShortcuts={onShortcuts} onAbout={onAbout} onPreferences={onPreferences} />
         <button
           className="bar-button"
           title={theme === "dark" ? "Light theme" : "Dark theme"}
@@ -104,7 +106,15 @@ export function TitleBar({
  * as ported: Keyboard Shortcuts (:2907-2909) and About (:2958-2963). Closes on a pick, Escape or a
  * click elsewhere.
  */
-function HelpMenu({ onShortcuts, onAbout }: { onShortcuts: () => void; onAbout: () => void }) {
+function HelpMenu({
+  onShortcuts,
+  onAbout,
+  onPreferences,
+}: {
+  onShortcuts: () => void;
+  onAbout: () => void;
+  onPreferences: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -136,6 +146,9 @@ function HelpMenu({ onShortcuts, onAbout }: { onShortcuts: () => void; onAbout: 
           </button>
           <button type="button" role="menuitem" onClick={pick(onAbout)}>
             About Ares
+          </button>
+          <button type="button" role="menuitem" onClick={pick(onPreferences)}>
+            Preferences
           </button>
         </div>
       )}

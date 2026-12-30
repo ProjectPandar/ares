@@ -33,7 +33,12 @@ import {
 } from "./flushingVolumes";
 import { seedNozzleCount } from "./nozzleCount";
 import { printerBedType, updatePrinterPanel } from "./printer";
-import { confirmFilamentSwitch, confirmPrinterLeave, confirmProcessLeave } from "./presetSwitch";
+import {
+  confirmFilamentSwitch,
+  confirmPrinterLeave,
+  confirmProcessDependentLeave,
+  confirmProcessLeave,
+} from "./presetSwitch";
 import { slicer } from "./slicer";
 import { invalidatedSlices, type PresetSelection, useApp } from "./store";
 import { canonical } from "./canonical";
@@ -384,16 +389,19 @@ export async function deleteProcessPreset(name: string) {
   }
   const catalog = await presetCatalog();
   const replacement = await catalog.presetDeleteReplacement("process", name, [...state.installedFilaments]);
-  await deleteSavedPreset("process", name);
   const current = useApp.getState().presetSelection;
   if (!current) return;
   const preferred = replacement
     ? await catalog.compatiblePrint(current.printer, replacement).catch(() => replacement)
     : replacement;
   if (!preferred) return;
+  const leave = await confirmProcessDependentLeave(preferred);
+  if (!leave.allowed) return;
+  await deleteSavedPreset("process", name);
   useApp.setState(({ slice }) => ({
     presetSelection: { ...current, process: preferred },
     processDraft: {},
+    filamentDrafts: leave.filamentDrafts,
     ...invalidatedSlices(slice),
   }));
   saveSelection();

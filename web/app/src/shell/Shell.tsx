@@ -15,6 +15,7 @@ import { TowerNotices } from "./TowerNotices";
 import { MultipartDialog } from "./MultipartDialog";
 import { CloudSignInDialog, PrintHostSendDialog } from "./PrintHostDialogs";
 import { NoticeDialog } from "./NoticeDialog";
+import { PreferencesDialog } from "./PreferencesDialog";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
@@ -46,6 +47,7 @@ export function Shell() {
   const [dropFile, setDropFile] = useState<File | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [cloudDialog, setCloudDialog] = useState<"sign-in" | "sign-in-to-send" | "send" | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const projectInput = useRef<HTMLInputElement>(null);
@@ -101,6 +103,7 @@ export function Shell() {
         projectInput={projectInput}
         onShortcuts={() => setShortcutsOpen(true)}
         onAbout={() => setAboutOpen(true)}
+        onPreferences={() => setPreferencesOpen(true)}
         onSignIn={() => setCloudDialog("sign-in")}
       />
       <TabBar onPrint={() => setCloudDialog(useApp.getState().cloud ? "send" : "sign-in-to-send")} />
@@ -194,6 +197,7 @@ export function Shell() {
       <SplitAutoDropDialog />
       <SplitMessageDialog />
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      {preferencesOpen && <PreferencesDialog onClose={() => setPreferencesOpen(false)} />}
       {(cloudDialog === "sign-in" || cloudDialog === "sign-in-to-send") && (
         <CloudSignInDialog
           onClose={() => setCloudDialog((open) => (open === "send" ? open : null))}

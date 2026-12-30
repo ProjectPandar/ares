@@ -1,5 +1,8 @@
 import type { ConfigOverrides, PresetSaveOptions } from "@ares-slicer/wasm";
 import { deleteSavedPreset, presetCatalog, publishPreset } from "./presetCatalog";
+import { storedConfig } from "./persistence";
+import { rememberedSelection } from "./presetPersistence";
+import { confirmPrinterLeave } from "./presetSwitch";
 import { overrideTokens } from "./presetSlice";
 import { saveSelection, selectPrinterAfterDelete, updateCompatible } from "./presets";
 import { updatePrinterPanel } from "./printer";
@@ -53,9 +56,21 @@ export async function deletePrinterPreset(name: string, attached: AttachedPreset
   }
   const catalog = await presetCatalog();
   const replacement = await catalog.presetDeleteReplacement("machine", name, [...state.installedFilaments]);
+  const remembered = rememberedSelection(replacement ? storedConfig.printers[replacement] : undefined);
+  const process = replacement
+    ? ((await catalog.compatiblePrint(replacement, remembered.process).catch(() => null)) ?? undefined)
+    : undefined;
+  const leave = replacement
+    ? await confirmPrinterLeave(replacement, process, remembered.filaments)
+    : { allowed: true, processDraft: {}, filamentDrafts: {} };
+  if (!leave.allowed) return;
   await deleteSavedPreset("machine", name);
   for (const entry of attached) {
     await deleteSavedPreset(entry.kind, entry.name);
   }
   await selectPrinterAfterDelete(replacement);
+  if (replacement && (Object.keys(leave.processDraft).length > 0 || Object.keys(leave.filamentDrafts).length > 0)) {
+    useApp.setState({ processDraft: leave.processDraft, filamentDrafts: leave.filamentDrafts });
+    await updateCompatible();
+  }
 }

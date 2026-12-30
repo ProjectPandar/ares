@@ -441,30 +441,31 @@ pub fn project_preset_prompt(
             )
         }
     };
-    let (title, header) = match leave {
+    let (title, tail) = match leave {
         UnsavedLeave::NewProject => (
             "Creating a new project",
-            if project_saved {
-                "Some presets are modified.\nYou can keep the modified presets for the new project or discard them"
+            if transfer {
+                "You can discard the preset values you have modified, or choose to transfer the modified values to the new project"
             } else {
-                "Some presets are modified.\nYou can keep the modified presets for the new project, discard, or save changes as new presets."
+                "You can save or discard the preset values you have modified."
             },
         ),
-        UnsavedLeave::OpenProject => ("Load project", "Some presets are modified."),
+        UnsavedLeave::OpenProject => (
+            "Load project",
+            "You can save or discard the preset values you have modified.",
+        ),
         UnsavedLeave::Close => (
             "Closing application",
-            "You have previously modified your settings.\nYou can save or discard the preset values you have modified.",
+            "You can save or discard the preset values you have modified.",
         ),
     };
-    let _ = transfer;
     Some(ProjectPresetPrompt {
         title: title.to_owned(),
-        header: header.to_owned(),
+        header: format!("You have previously modified your settings.\n{tail}"),
         actions,
         remember,
     })
 }
-
 /// `UnsavedChangesDialog::update()` title/header texts (`:1270-1310`).
 pub fn unsaved_header(preset_name: &str, transfer: bool) -> String {
     let tail = if transfer {
@@ -495,7 +496,7 @@ pub fn remembered_preset_action(
     };
     let allowed = match action {
         UnsavedAction::Transfer => actions.contains(&UnsavedAction::Transfer),
-        UnsavedAction::Discard => actions.contains(&UnsavedAction::Discard),
+        UnsavedAction::Discard => actions.contains(&UnsavedAction::Save),
         UnsavedAction::Save => true,
     };
     (allowed && !(action == UnsavedAction::Save)).then_some(action)
