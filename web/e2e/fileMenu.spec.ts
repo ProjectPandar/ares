@@ -33,12 +33,11 @@ const IMPORT_ROWS: Row[] = [
   ["Import ZIP Archive…", "", ""],
   ["Import Configs…", "", ""],
 ];
-const DRC = "DRC export is not available yet.";
 const EXPORT_ROWS: Row[] = [
   ["Export all objects as one STL...", "", ""],
   ["Export all objects as STLs...", "", ""],
-  ["Export all objects as one DRC…", "", DRC],
-  ["Export all objects as DRCs…", "", DRC],
+  ["Export all objects as one DRC…", "", ""],
+  ["Export all objects as DRCs…", "", ""],
   ["Export Generic 3MF...", "", ""],
   ["Export plate sliced file...", "G", ""],
   ["Export all plate sliced file...", "", ""],
@@ -225,6 +224,8 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
         "Save Project as…",
         "Export all objects as one STL...",
         "Export all objects as STLs...",
+        "Export all objects as one DRC…",
+        "Export all objects as DRCs…",
         "Export Generic 3MF...",
         "Export plate sliced file...",
         "Export all plate sliced file...",
@@ -240,6 +241,8 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
         ...ENABLED,
         "Export all objects as one STL...",
         "Export all objects as STLs...",
+        "Export all objects as one DRC…",
+        "Export all objects as DRCs…",
         "Export Generic 3MF...",
         "Export plate sliced file...",
         "Export all plate sliced file...",
@@ -260,7 +263,7 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   // treats it as not enabled.
   await fileButton.click();
   await item("File", "Export").hover();
-  await item("Export", "Export all objects as one DRC…").click({ force: true });
+  await item("Export", "Export Preset Bundle…").click({ force: true });
   await expect(menu("Export")).toBeVisible();
   await status.click();
   expect(downloads).toEqual([button.suggestedFilename(), fromMenu.suggestedFilename()]);
