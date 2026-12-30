@@ -45,7 +45,7 @@ const EXPORT_ROWS: Row[] = [
   ["Export plate sliced file…", "", WRITER],
   ["Export all plate sliced file…", "", WRITER],
   ["Export G-code…", "G", ""],
-  ["Export toolpaths as OBJ…", "", "Toolpath OBJ export is not available yet."],
+  ["Export toolpaths as OBJ…", "", "No toolpaths in the preview."],
   ["Export Preset Bundle…", "", "Preset bundle export is not available yet."],
 ];
 const SUBMENUS = ["Recent files", "Import", "Export"];
@@ -213,9 +213,13 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   expect(sliced).toEqual({
-    file: expected(FILE_ROWS, [...ENABLED, "Save Project", "Save Project as…", "Export G-code…"], mac),
+    file: expected(
+      FILE_ROWS,
+      [...ENABLED, "Save Project", "Save Project as…", "Export G-code…", "Export toolpaths as OBJ…"],
+      mac,
+    ),
     import: expected(IMPORT_ROWS, ENABLED, mac),
-    export: expected(EXPORT_ROWS, [...ENABLED, "Export G-code…"], mac),
+    export: expected(EXPORT_ROWS, [...ENABLED, "Export G-code…", "Export toolpaths as OBJ…"], mac),
   });
 
   // File › Export › Export G-code… saves what the side button saves.

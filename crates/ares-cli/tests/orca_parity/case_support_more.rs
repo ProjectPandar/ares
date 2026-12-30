@@ -48,6 +48,8 @@ mod timelapse_picker_remainder;
 mod timelapse_tower_keepout;
 #[path = "timelapse_type2_tower_keepout.rs"]
 mod timelapse_type2_tower_keepout;
+#[path = "toolpaths_obj.rs"]
+mod toolpaths_obj;
 #[path = "type1_change_travel_start.rs"]
 mod type1_change_travel_start;
 #[path = "type1_empty_change_travel.rs"]
