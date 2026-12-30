@@ -194,14 +194,7 @@ pub(super) fn load_project_source(
             source.orientation_diagnostic,
         )?;
     }
-    let plate = match cli_plate_selection {
-        Some(selection) => {
-            let bbl_family = project.documents().bbl_family_3mf;
-            let selected = project.validate_plate_selection(selection, bbl_family)?;
-            (selection > 0 && bbl_family).then_some(selected)
-        }
-        None => source.plate,
-    };
+    let plate = project.resolve_cli_plate_selection(cli_plate_selection, source.plate)?;
     let (mut project, arranged_without_rotations) = placement::arrange(
         project,
         source.input,

@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+mod cli;
 mod metadata;
 mod repetitions;
 

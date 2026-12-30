@@ -333,13 +333,7 @@ pub(super) fn load_profile_slice(
     {
         project.input.admit_repetitions(&loaded, project.plate)?;
     }
-    let plate = match cli_plate_selection {
-        Some(selection) => {
-            let selected = loaded.validate_plate_selection(selection, bbl_family)?;
-            (selection > 0 && bbl_family).then_some(selected)
-        }
-        None => project.plate,
-    };
+    let plate = loaded.resolve_cli_plate_selection(cli_plate_selection, project.plate)?;
     project.plate = plate;
     let (loaded, placed_without_rotations) = load_helpers::place_with_preparation(
         loaded,

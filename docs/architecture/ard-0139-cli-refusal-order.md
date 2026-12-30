@@ -119,5 +119,5 @@ the number for non-Bambu-3MF inputs.
 9. Refresh/preset routes emit the variant-miss and vendor-miss lines before
    refusal; non-BBL saved CLI projects keep an empty
    `print_compatible_printers` key through slicing, G-code and settings export.
-10. The CLI plate number is validated once, in core, after preset/filament/bed checks, mixed-slot/config validation, downward admission and the ordered transform loop, immediately before orient/arrange (`OrcaSlicer.cpp:5354-5362`). No CLI route validates the plate number before those refusals; the invalid-plate admission workaround is removed.
-11. The signed CLI selection is carried through `SlicerContext::cli_plate_selection` so negative selections reach the late check in `state` and `profile_entry`; positive non-Bambu inputs reset the plate number to all-plates as at `OrcaSlicer.cpp:2080`.
+10. The CLI plate number is validated once, in core, after preset/filament/bed checks, mixed-slot/config validation, downward admission and the ordered transform loop, after orientation and before arranging (`OrcaSlicer.cpp:5354-5362`). No CLI route validates the plate number before those refusals; the invalid-plate admission workaround is removed.
+11. The signed CLI selection is carried through `SlicerContext::cli_plate_selection` so negative selections reach the late check in `state` and `profile_entry`; both core loaders resolve it through the one `Project::resolve_cli_plate_selection` helper, and positive non-Bambu inputs reset the plate number to all-plates as at `OrcaSlicer.cpp:2080`.
