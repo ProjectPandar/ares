@@ -22,6 +22,20 @@ fn raw_strings(v: Option<&RawConfigValue>) -> Vec<String> {
         _ => Vec::new(),
     }
 }
+fn compatible_printers(record: &PresetRecord) -> Vec<String> {
+    let printers = raw_strings(record.config.0.get("compatible_printers"));
+    if !printers.is_empty()
+        || record.system
+        || !raw_string(record.config.0.get("inherits")).is_empty()
+    {
+        return printers;
+    }
+    match record.name.find('@') {
+        Some(at) if at + 1 < record.name.len() => vec![record.name[at + 1..].to_owned()],
+        _ => Vec::new(),
+    }
+}
+
 fn installed(loaded: &LoadedCatalog, r: &PresetRecord, names: &[String]) -> bool {
     if !r.system {
         return true;
@@ -71,15 +85,12 @@ fn filter_nozzle(p: &str) -> Option<f32> {
     let t = if let Some(i) = l.find(" nozzle)") {
         let b = &l[..i];
         b.rfind('(').map_or(b, |o| &b[o + 1..])
-    } else if let Some(i) = l.find(" nozzle") {
-        before_space(&l[..i])
     } else {
-        return None;
+        let i = l.find(" nozzle")?;
+        before_space(&l[..i])
     };
-    match nozzle_value(t) {
-        v if v > 0.0 => Some(v),
-        _ => None,
-    }
+    let v = nozzle_value(t);
+    (v > 0.0).then_some(v)
 }
 
 fn sort_nozzle(p: &str) -> Option<f32> {
@@ -190,7 +201,7 @@ pub fn filament_create_choices(
             .collect();
         let mut rows = Vec::new();
         for r in &records {
-            let cp = raw_strings(r.config.0.get("compatible_printers"));
+            let cp = compatible_printers(r);
             let ps: Vec<String> = if cp.is_empty() {
                 valid.clone()
             } else {
@@ -249,7 +260,7 @@ pub fn filament_create_choices(
         if t != filament_type {
             continue;
         }
-        let cp = raw_strings(r.config.0.get("compatible_printers"));
+        let cp = compatible_printers(r);
         let ps: Vec<String> = if cp.is_empty() {
             valid.clone()
         } else {

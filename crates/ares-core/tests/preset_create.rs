@@ -194,7 +194,7 @@ fn printer_order_uses_float32_nozzle_distance() {
             "version":"2.5.5.0","from":"User","inherits":"","printer_model":"Acme M","printer_variant":nozzle,"nozzle_diameter":[nozzle]
         }));
     }
-    profiles.push(json!({"type":"filament","name":"Acme PLA @Acme M 0.4 nozzle","filament_settings_id":["Acme PLA @Acme M 0.4 nozzle"],"version":"2.5.5.0","from":"User","inherits":"","filament_id":"GF1","filament_vendor":["Acme"],"filament_type":["PLA"],"compatible_printers":[]}));
+    profiles.push(json!({"type":"filament","name":"Acme PLA","filament_settings_id":["Acme PLA"],"version":"2.5.5.0","from":"User","inherits":"","filament_id":"GF1","filament_vendor":["Acme"],"filament_type":["PLA"],"compatible_printers":[]}));
     let c = json!({"vendors":[],"imports":[{"profiles":profiles}]}).to_string();
     let expected = [
         "Acme M 0.4 nozzle",

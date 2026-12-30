@@ -36,21 +36,24 @@ pub(super) fn effective_filament_id(
     collection: &super::collection::Collection,
     record: &super::collection::PresetRecord,
 ) -> String {
-    let mut current = record;
-    for _ in 0..20 {
-        if !current.filament_id.is_empty() && current.filament_id != "null" {
-            return current.filament_id.clone();
+    fn resolve(
+        collection: &super::collection::Collection,
+        record: &super::collection::PresetRecord,
+        depth: usize,
+    ) -> String {
+        if depth < 20
+            && let parent = raw_string(record.config.0.get("inherits"))
+            && !parent.is_empty()
+            && let Some(index) = collection.find(&parent)
+        {
+            let inherited = resolve(collection, &collection.records[index], depth + 1);
+            if !inherited.is_empty() {
+                return inherited;
+            }
         }
-        let parent = raw_string(current.config.0.get("inherits"));
-        if parent.is_empty() {
-            break;
-        }
-        let Some(index) = collection.find(&parent) else {
-            break;
-        };
-        current = &collection.records[index];
+        record.filament_id.clone()
     }
-    record.filament_id.clone()
+    resolve(collection, record, 0)
 }
 
 pub(super) fn raw_string(value: Option<&RawConfigValue>) -> String {
@@ -270,10 +273,9 @@ fn id_sources(
         let Some(n) = name_bytes(&r.name) else {
             continue;
         };
-        if r.filament_id != "null" {
-            ids.entry(r.filament_id.clone())
-                .or_default()
-                .insert(n.to_vec());
+        let filament_id = effective_filament_id(loaded.collection(ProfileKind::Filament)?, r);
+        if !filament_id.is_empty() && filament_id != "null" {
+            ids.entry(filament_id).or_default().insert(n.to_vec());
         }
     }
     Ok(ids)
