@@ -1,4 +1,3 @@
-import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
@@ -52,7 +51,15 @@ test("Maximum recent files limits the store and trims existing entries", async (
   await openRecent(page);
   await expect(recentMenu(page).getByRole("menuitem", { name: "p3.3mf", exact: true })).toBeVisible();
   expect(await recentItems(page)).toEqual(["p3.3mf", "p2.3mf", "p1.3mf", "Clear Recent Files"]);
-  expect(basename(PROJECT)).not.toBe("p1.3mf");
+  await page.getByTestId("status").click();
+  const reopened = await openPreferences(page);
+  const maxAgain = reopened.getByRole("textbox", { name: "Maximum recent files", exact: true });
+  await maxAgain.fill("");
+  await maxAgain.blur();
+  await expect(maxAgain).toHaveValue("3");
+  await page.keyboard.press("Escape");
+  await openRecent(page);
+  expect(await recentItems(page)).toEqual(["p3.3mf", "p2.3mf", "p1.3mf", "Clear Recent Files"]);
 });
 
 test("Add STL/STEP files to recent files list adds model copies to the recent store", async ({ page }) => {

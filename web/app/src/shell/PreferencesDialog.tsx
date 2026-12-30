@@ -88,8 +88,12 @@ export function PreferencesDialog({
   };
 
   const commitMaxRecent = () => {
-    const parsed = Number(maxRecentText.trim());
-    const count = Number.isInteger(parsed) ? Math.min(999, Math.max(0, parsed)) : 18;
+    const text = maxRecentText.trim();
+    if (!/^[+-]?\d+$/.test(text)) {
+      setMaxRecentText(String(preferences.maxRecentCount));
+      return;
+    }
+    const count = Math.min(999, Math.max(0, Number(text)));
     setMaxRecentText(String(count));
     setPreference({ maxRecentCount: count });
     void pruneRecentProjects(count);
