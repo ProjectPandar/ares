@@ -62,9 +62,6 @@ pub struct CompatibilityDiagnostic {
     message: String,
 }
 
-/// Filter the catalog's selectable process and filament presets against the
-/// named printer (and optionally the named process), returning the upstream
-/// decision plus diagnostics for expressions that failed to evaluate.
 /// The candidate's merged `compatible_printers` list from the compatibility reader.
 pub(in crate::profiles) fn compatible_printers_for(
     catalog: &crate::profiles::catalog::Catalog,
@@ -75,6 +72,9 @@ pub(in crate::profiles) fn compatible_printers_for(
         .map(<[String]>::to_vec))
 }
 
+/// Filter the catalog's selectable process and filament presets against the
+/// named printer (and optionally the named process), returning the upstream
+/// decision plus diagnostics for expressions that failed to evaluate.
 pub fn filter_compatible_presets(
     catalog_json: &str,
     printer: &str,
