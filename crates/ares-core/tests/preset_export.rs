@@ -394,3 +394,75 @@ fn import_reads_only_valid_printer_asset_files() {
     let parsed = parse_preset_bundle(&missing, "fixture.orca_printer").unwrap();
     assert_eq!(parsed.printer_assets()["Imported Printer"].len(), 1);
 }
+
+#[test]
+fn presets_from_an_imported_bundle_are_not_user_export_choices() {
+    let source = handle();
+    let mut request = make_request(PresetExportKind::PrinterBundle, &["My Printer"]);
+    request.local_time = TIME.to_owned();
+    let archive_bytes = source.export_preset_bundle(&request).unwrap()[0]
+        .bytes
+        .clone();
+
+    let mut target = ares_core::PresetCatalogHandle::new();
+    target
+        .add_vendor(&serde_json::to_vec(&vendor()).unwrap())
+        .unwrap();
+    target
+        .add_import(&archive_bytes, "My Printer.orca_printer")
+        .unwrap();
+    let choices = target.preset_export_choices().unwrap();
+    assert_eq!(choices.printers, Vec::<String>::new());
+    assert_eq!(choices.filament_names, Vec::<String>::new());
+    assert_eq!(choices.process_printers, Vec::<String>::new());
+}
+
+#[test]
+fn fallback_export_writes_the_save_as_parent_diff_form() {
+    let document = json!({
+        "type": "process", "from": "User", "name": "My Process", "version": "2.5.0.0",
+        "instantiation": "true", "inherits": "System Process p1",
+        "print_settings_id": "My Process", "layer_height": "0.25"
+    });
+    let catalog = json!({
+        "vendors": [vendor()],
+        "imports": [{"profiles": [document]}]
+    });
+    let catalog_text = serde_json::to_string(&catalog).unwrap();
+    let mut handle = ares_core::PresetCatalogHandle::from_json(&catalog_text).unwrap();
+    let request = make_request(PresetExportKind::ProcessPresets, &["Printer One"]);
+    let archives = handle.export_preset_bundle(&request).unwrap();
+    let entries = archive(&archives[0].bytes);
+    let exported = entries
+        .iter()
+        .find(|(name, _, _, _)| name == "My Process.json")
+        .unwrap()
+        .3
+        .clone();
+    let saved = ares_core::preset_save_as_with_options(
+        &catalog_text,
+        ares_core::PresetRef {
+            kind: "process",
+            name: "My Process",
+        },
+        "My Process",
+        &ares_core::ConfigOverrides::default(),
+        &ares_core::PresetSaveOptions {
+            overwrite: true,
+            ..ares_core::PresetSaveOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(exported, saved);
+    assert!(
+        exported.starts_with(b"{\n\t\"from\": \"User\",\n"),
+        "{:?}",
+        String::from_utf8_lossy(&exported)
+    );
+    assert!(exported.ends_with(b"\n"));
+    let text = String::from_utf8(exported).unwrap();
+    assert!(text.contains("\n\t\"inherits\": \"System Process p1\",\n"));
+    assert!(text.contains("\n\t\"layer_height\": \"0.25\",\n"));
+    assert!(!text.contains("\"type\""));
+    let _ = &mut handle;
+}
