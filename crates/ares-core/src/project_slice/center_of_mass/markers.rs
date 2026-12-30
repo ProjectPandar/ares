@@ -6,8 +6,9 @@ mod support;
 
 use std::collections::BTreeMap;
 
+use super::MassProperties;
 use crate::gcode_processor::{MassBox, ObjectMassSum};
-use crate::{ProjectObject, SliceError, Transform3d};
+use crate::{Point3d, ProjectObject, SliceError, Transform3d};
 
 pub use cache::CenterOfMassCache;
 use support::mass_sum;
@@ -17,6 +18,12 @@ pub struct CenterOfMassMarker {
     pub sum: ObjectMassSum,
     pub bounds: MassBox,
     pub assembly: bool,
+    /// The model object and instance the marker belongs to, for object and body markers.
+    pub object: Option<usize>,
+    pub instance: Option<usize>,
+    /// The session plate the marker's object instance is on.
+    pub plate: Option<usize>,
+    pub name: String,
 }
 
 impl CenterOfMassMarker {
@@ -31,6 +38,95 @@ pub struct CenterOfMassMarkers {
     pub objects: Vec<CenterOfMassMarker>,
     pub supports: Vec<CenterOfMassMarker>,
     pub bodies: Vec<CenterOfMassMarker>,
+}
+
+impl CenterOfMassMarkers {
+    /// Applies a dragged instance's world delta matrix to its markers on the
+    /// client, as `MassProperties::transformed` does for sums and centres and
+    /// through the transform's box corners for boxes (`GLCanvas3D.cpp:1158`).
+    /// The plate marker is rebuilt from its transformed objects in object order.
+    pub fn transformed_instance(&self, object: usize, instance: usize, delta: Transform3d) -> Self {
+        let belongs = |marker: &CenterOfMassMarker| {
+            marker.object == Some(object) && marker.instance == Some(instance)
+        };
+        let mut moved = self.clone();
+        for marker in moved
+            .objects
+            .iter_mut()
+            .chain(moved.bodies.iter_mut())
+            .chain(moved.supports.iter_mut())
+            .filter(|marker| belongs(marker))
+        {
+            transform_marker(marker, delta);
+        }
+        let mut plates: BTreeMap<usize, CenterOfMassMarker> = BTreeMap::new();
+        for marker in &moved.objects {
+            let Some(plate) = marker.plate else {
+                continue;
+            };
+            let plate_marker = plates.entry(plate).or_insert_with(|| CenterOfMassMarker {
+                sum: ObjectMassSum::default(),
+                bounds: MassBox::default(),
+                assembly: false,
+                object: None,
+                instance: None,
+                plate: Some(plate),
+                name: String::new(),
+            });
+            plate_marker.sum.add(&marker.sum);
+            plate_marker.bounds.merge_box(&marker.bounds);
+        }
+        moved.plates = plates.into_values().collect();
+        moved
+    }
+}
+
+fn transform_marker(marker: &mut CenterOfMassMarker, delta: Transform3d) {
+    if marker.sum.mass <= 0.0 {
+        return;
+    }
+    let mass = marker.sum.mass;
+    let center = marker.center();
+    let moments = marker.sum.second_moments();
+    let spread = std::array::from_fn(|row| {
+        std::array::from_fn(|column| moments[row][column] / mass - center[row] * center[column])
+    });
+    let properties = MassProperties {
+        mass,
+        volume: marker.sum.volume,
+        center,
+        spread,
+    };
+    marker.sum = mass_sum(&properties.transformed(delta));
+    if marker.bounds.defined {
+        marker.bounds = transformed_box(marker.bounds, delta);
+    }
+}
+
+fn transformed_box(bounds: MassBox, delta: Transform3d) -> MassBox {
+    let mut transformed = MassBox::default();
+    for corner in 0..8 {
+        let point = Point3d::new(
+            if corner & 1 == 0 {
+                bounds.min[0]
+            } else {
+                bounds.max[0]
+            },
+            if corner & 2 == 0 {
+                bounds.min[1]
+            } else {
+                bounds.max[1]
+            },
+            if corner & 4 == 0 {
+                bounds.min[2]
+            } else {
+                bounds.max[2]
+            },
+        );
+        let point = delta.transform_point(point);
+        transformed.merge_point([point.x, point.y, point.z]);
+    }
+    transformed
 }
 
 pub(super) struct MarkerSink {
@@ -74,6 +170,10 @@ pub(super) fn assembly_parts(
             sum: mass_sum(&body.transformed(transform)),
             bounds: body.bounding_box(transform),
             assembly: false,
+            object: marker.object,
+            instance: marker.instance,
+            plate: marker.plate,
+            name: marker.name.clone(),
         };
         marker.sum.add(&part.sum);
         parts.push(part);
@@ -89,10 +189,15 @@ pub(super) fn add_instance<F: Fn(usize, usize) -> Option<usize>>(
     sink: &mut MarkerSink,
 ) -> Result<(), SliceError> {
     let instance_transform = instance.transform();
+    let plate = plate_of(context.object_index, instance_index);
     let mut marker = CenterOfMassMarker {
         sum: ObjectMassSum::default(),
         bounds: MassBox::default(),
         assembly: context.assembly,
+        object: Some(context.object_index),
+        instance: Some(instance_index),
+        plate,
+        name: context.object.name().to_owned(),
     };
     for volume in context
         .volumes
@@ -114,7 +219,7 @@ pub(super) fn add_instance<F: Fn(usize, usize) -> Option<usize>>(
     if marker.sum.mass <= 0.0 {
         return Ok(());
     }
-    if let Some(plate) = plate_of(context.object_index, instance_index) {
+    if let Some(plate) = plate {
         let plate_marker = sink
             .plates
             .entry(plate)
@@ -122,6 +227,10 @@ pub(super) fn add_instance<F: Fn(usize, usize) -> Option<usize>>(
                 sum: ObjectMassSum::default(),
                 bounds: MassBox::default(),
                 assembly: false,
+                object: None,
+                instance: None,
+                plate: Some(plate),
+                name: String::new(),
             });
         plate_marker.sum.add(&marker.sum);
         plate_marker.bounds.merge_box(&marker.bounds);

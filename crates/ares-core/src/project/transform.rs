@@ -39,6 +39,16 @@ impl Transform3d {
         std::array::from_fn(|index| self.0[index % 4][index / 4])
     }
 
+    /// A transform from its column-major matrix (Three.js `Matrix4.toArray`).
+    pub fn from_column_major(values: [f64; 16]) -> Self {
+        Self([
+            [values[0], values[4], values[8], values[12]],
+            [values[1], values[5], values[9], values[13]],
+            [values[2], values[6], values[10], values[14]],
+            [values[3], values[7], values[11], values[15]],
+        ])
+    }
+
     pub(crate) fn parse_row_major(value: &str) -> Result<Self, SliceError> {
         let values = parse_values::<16>(value, "row-major transform", true)?;
         Ok(Self([
