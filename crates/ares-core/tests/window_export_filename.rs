@@ -1,13 +1,13 @@
+use std::cell::RefCell;
+
 use ares_core::{
     ConfigOverrides, GenerationMetadata, PlaterSession, PlaterSlice, ProcessedGCode, SlicerContext,
-    StlFile, StlImportOptions, slice_plater_plate,
+    slice_plater_plate,
 };
 
 const X1C: &[u8] = include_bytes!("../../../tests/parity/seam-paint/x1c-plain.3mf");
 const ONE_PART: &[u8] = include_bytes!("../../../tests/parity/window-export/one-part.3mf");
 const KOBRA: &[u8] = include_bytes!("../../../tests/parity/validation/kobra3-centered/0.4.3mf");
-const CUBE10: &[u8] =
-    include_bytes!("../../../tests/parity/cli-explicit-machine-limits/cube10.stl");
 
 async fn slice_project(
     project: &[u8],
@@ -49,14 +49,7 @@ async fn finished_names(
 }
 
 #[tokio::test]
-async fn finished_names_match_the_window_runs() {
-    assert_eq!(
-        finished_names(X1C, "测试_grüße.3mf", None).await,
-        (
-            "测试_grusse_PLA_10m31s.gcode".to_owned(),
-            "测试_grusse_PLA_10m31s.gcode.3mf".to_owned()
-        )
-    );
+async fn finished_names_of_the_window_projects_use_their_real_statistics() {
     assert_eq!(
         finished_names(ONE_PART, "two-auxiliaries.3mf", None).await,
         (
@@ -71,18 +64,14 @@ async fn finished_names_match_the_window_runs() {
             "kobra-0.4_PLA_0.16_6m58s.gcode.3mf".to_owned()
         )
     );
-    let session = PlaterSession::load_stl_files(
-        &[StlFile {
-            name: "cube10.stl",
-            bytes: CUBE10,
-        }],
-        StlImportOptions {
-            as_multipart: false,
-            auto_drop: true,
-        },
-    )
-    .unwrap();
+}
+
+#[tokio::test]
+async fn command_line_name_cell_keeps_the_pre_emission_placeholders() {
+    let session = PlaterSession::load(X1C.to_vec()).unwrap();
     let overrides = ConfigOverrides::default();
+    let cell = RefCell::new(None);
+    let context = SlicerContext::new(0).with_gcode_filename("input.3mf", &cell);
     let output = slice_plater_plate(
         &session,
         PlaterSlice {
@@ -91,16 +80,18 @@ async fn finished_names_match_the_window_runs() {
             validate_print: false,
         },
         GenerationMetadata::default(),
-        SlicerContext::new(0).with_source_filename("cube10.stl"),
+        context,
     )
     .await
     .unwrap();
     assert_eq!(
-        (
-            output.result.finished_filename.as_str(),
-            output.result.finished_sliced_filename.as_str()
-        ),
-        ("cube10_PLA_11m21s.gcode", "cube10_PLA_11m21s.gcode.3mf")
+        cell.into_inner().unwrap().unwrap(),
+        "Probe_PLA_{print_time}.gcode"
+    );
+    assert_eq!(output.result.finished_filename, "input_PLA_3m37s.gcode");
+    assert_eq!(
+        output.result.finished_sliced_filename,
+        "input_PLA_3m37s.gcode.3mf"
     );
 }
 

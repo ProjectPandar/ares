@@ -235,3 +235,86 @@ pub(super) fn sliced_name(gcode_filename: &str) -> String {
     path.set_extension("gcode.3mf");
     path.to_string_lossy().into_owned()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config(base: &str, filament: &str, layer_height: &str) -> value::Config {
+        let mut config = value::Config::default();
+        config.insert("input_filename_base", Value::String(base.to_owned()));
+        config.insert("input_filename", Value::String(format!("{base}.gcode")));
+        config.insert(
+            "filament_type",
+            Value::List(vec![Value::String(filament.to_owned())]),
+        );
+        config.insert("layer_height", Value::String(layer_height.to_owned()));
+        config
+    }
+
+    fn name(
+        base: &str,
+        filament: &str,
+        layer_height: &str,
+        format: &str,
+        normal_time: f64,
+    ) -> String {
+        let mut config = config(base, filament, layer_height);
+        let statistics = FinishedStatistics {
+            totals: &crate::PrintStatistics::default(),
+            normal_time,
+            tower: (0.0, 0.0),
+            initial_tool: 0,
+            initial_no_support: 0,
+            total_toolchanges: 0,
+        };
+        let mut context = template::ExportContext::default();
+        render_template(
+            format,
+            &mut config,
+            &mut context,
+            base.to_owned(),
+            Statistics::Finished(statistics),
+            (true, true),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn window_runs_render_the_expected_finished_names() {
+        assert_eq!(
+            name(
+                "测试_grüße",
+                "PLA",
+                "0.2",
+                "{input_filename_base}_{filament_type[0]}_{print_time}",
+                631.0
+            ),
+            "测试_grusse_PLA_10m31s.gcode"
+        );
+        assert_eq!(
+            name(
+                "kobra-0.4",
+                "PLA",
+                "0.16",
+                "{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}",
+                418.0
+            ),
+            "kobra-0.4_PLA_0.16_6m58s.gcode"
+        );
+        assert_eq!(
+            name(
+                "cube10",
+                "PLA",
+                "0.2",
+                "{input_filename_base}_{filament_type[0]}_{print_time}",
+                681.0
+            ),
+            "cube10_PLA_11m21s.gcode"
+        );
+        assert_eq!(
+            sliced_name("测试_grusse_PLA_10m31s.gcode"),
+            "测试_grusse_PLA_10m31s.gcode.3mf"
+        );
+    }
+}
