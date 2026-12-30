@@ -7,7 +7,7 @@
  */
 import type { AppState } from "./store";
 import { useApp } from "./store";
-import { isUndoStackModified, markUndoStackSaved, onUndoStackChange } from "./undoRedo";
+import { markUndoStackSaved } from "./undoRedo";
 
 type DirtyState = Pick<AppState, "presetSelection" | "overrides" | "processDraft" | "scene" | "projectFile">;
 
@@ -69,7 +69,7 @@ function changedFromBaseline(state: AppState) {
 
 /** Title `*` and Save enablement (`is_project_dirty`): an empty plate stays changed. */
 export function isProjectDirty(state: AppState = useApp.getState()): boolean {
-  return isUndoStackModified() || changedFromBaseline(state);
+  return state.undoModified || changedFromBaseline(state);
 }
 
 /** The close question and page close (`Plater::up_to_date`): an empty plate is up to date. */
@@ -92,8 +92,6 @@ export function markProjectSaved() {
 
 export const markProjectClean = markProjectSaved;
 
-onUndoStackChange(refreshDirty);
-
 useApp.subscribe((state, previous) => {
   if (state.plater !== previous.plater || state.file !== previous.file) {
     baseline(state);
@@ -103,6 +101,3 @@ useApp.subscribe((state, previous) => {
   }
   refreshDirty();
 });
-
-// The undo-redo and store modules may still be initializing in a module cycle; sync on the next turn.
-queueMicrotask(refreshDirty);

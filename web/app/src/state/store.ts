@@ -154,6 +154,8 @@ export interface AppState {
   projectFile: string | null;
   /** ProjectDirtyStateManager's current dirty flag, for the title `*` and Save enablement. */
   projectDirty: boolean;
+  /** The undo stack differs from its saved position (`isUndoStackModified`). */
+  undoModified: boolean;
   /** The open `close_with_confirm` prompt and its answer callback. */
   closeProjectPrompt: ((answer: CloseProjectAnswer, remember: boolean) => void) | null;
   /** The open Save As name prompt; null cancels. */
@@ -340,6 +342,7 @@ export const useApp = create<AppState>(() => ({
   projectName: null,
   projectFile: null,
   projectDirty: false,
+  undoModified: false,
   closeProjectPrompt: null,
   saveAsPrompt: null,
   recentFiles: [],

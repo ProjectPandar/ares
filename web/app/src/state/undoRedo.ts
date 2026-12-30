@@ -44,14 +44,6 @@ let restoreGizmo: ((gizmo: GizmoId) => boolean) | undefined;
 let previousGizmo: GizmoId | undefined;
 /** Gizmo a snapshot load is activating: enter/leave effects from that render must not take snapshots. */
 let restoredGizmo: GizmoId | undefined;
-var dirtyListener: (() => void) | null;
-
-/** Registers the ProjectDirtyStateManager refresh callback. */
-export function onUndoStackChange(listener: () => void) {
-  dirtyListener = listener;
-}
-
-const changed = () => dirtyListener?.();
 const modifiesProject = (snapshot: Snapshot) => !snapshot.name?.endsWith("!");
 /** `StackImpl::project_modified` (`UndoRedo.cpp:1302-1337`): saved is a state position. */
 export const isUndoStackModified = () => {
@@ -59,6 +51,10 @@ export const isUndoStackModified = () => {
   if (savedIndex === active) return false;
   const [begin, end] = savedIndex < active ? [savedIndex, active] : [active, savedIndex];
   return snapshots.slice(begin, end).some(modifiesProject);
+};
+const changed = () => {
+  const modified = isUndoStackModified();
+  if (useApp.getState().undoModified !== modified) useApp.setState({ undoModified: modified });
 };
 export function markUndoStackSaved() {
   savedIndex = active;
