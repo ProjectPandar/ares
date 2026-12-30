@@ -22,10 +22,12 @@ import type { ExtruderSwitchRequest } from "./extruderSwitch.js";
 import type { NozzleCountRequest } from "./nozzleCount.js";
 import type { PlaterProjectOptionRequest } from "./purgeMode.js";
 import type { PlaterAlignEdit } from "./alignProtocol.js";
+import type { TextVolumeSettings, TextVolumeType } from "./textVolume.js";
 type Vec3 = [number, number, number];
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
 export type { PlaterAlignEdit } from "./alignProtocol.js";
+export type { TextVolumeSettings, TextVolumeType } from "./textVolume.js";
 export type { DropEdit } from "./dropProtocol.js";
 /** One plater session edit; `object` and `instance` index `Scene.objects` and its `instances`. */
 export type PlaterEdit =
@@ -73,7 +75,19 @@ export type PlaterEdit =
   | { op: "deleteAllObjects" }
   | { op: "deletePlateObjects" }
   | { op: "setNumberOfCopies"; object: number; num: number }
-  | { op: "arrange"; plate: number | undefined; settings: ArrangeSettings };
+  | { op: "arrange"; plate: number | undefined; settings: ArrangeSettings }
+  | { op: "registerTextFont"; path: string; data: Uint8Array }
+  | { op: "addTextObject"; settings: TextVolumeSettings; bed?: readonly [number, number] }
+  | {
+      op: "addTextVolume";
+      object: number;
+      volumeType: TextVolumeType;
+      settings: TextVolumeSettings;
+      transform?: string;
+    }
+  | { op: "updateTextVolume"; object: number; volume: number; settings: TextVolumeSettings }
+  | { op: "setTextVolumeType"; object: number; volume: number; volumeType: TextVolumeType }
+  | { op: "closeTextVolume"; object: number; volume: number; text: string };
 
 export type WorkerRequest =
   | { id: number; kind: "init"; wasmUrl: string; jsRunnerUrl?: string }
@@ -335,6 +349,9 @@ export type WorkerRequest =
   | { id: number; kind: "platerShowsFlushOptions"; sessionId: number; object: number }
   | { id: number; kind: "platerCanDropObjects"; sessionId: number; selection: readonly InstanceKey[] }
   | { id: number; kind: "platerWouldSplitLeaveFloatingParts"; sessionId: number; object: number }
+  | { id: number; kind: "platerTextVolumeSettings"; sessionId: number; object: number; volume: number }
+  | { id: number; kind: "platerTextFontMetadata"; sessionId: number; path: string; collection: number }
+  | { id: number; kind: "platerTextMissingGlyphs"; sessionId: number; path: string; collection: number; text: string }
   | { id: number; kind: "platerCanDropParts"; sessionId: number; parts: readonly [number, number, number][] }
   | {
       id: number;

@@ -94,6 +94,9 @@ export class WorkerClient {
     if ((request.kind === "sliceProject" || request.kind === "projectSessionReplace") && request.plugin) {
       transfer.push(request.plugin.wasm.buffer);
     }
+    if (request.kind === "platerEdit" && request.edit.op === "registerTextFont") {
+      transfer.push(request.edit.data.buffer);
+    }
     return new Promise<T>((resolve, reject) => {
       this.#pending.set(id, { resolve: resolve as (value: unknown) => void, reject, onStatus });
       try {

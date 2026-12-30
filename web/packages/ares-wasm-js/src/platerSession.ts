@@ -5,6 +5,7 @@ import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { PurgeMode, PurgeModeOperation, PurgeModeState } from "./purgeMode.js";
 import type { SliceResult } from "./toolpaths.js";
+import type { TextFontMetadata, TextVolumeSettings, TextVolumeType } from "./textVolume.js";
 import type {
   ArrangeSettings,
   CoordinateType,
@@ -275,6 +276,72 @@ export class PlaterSession extends PlaterNozzleCountMethods {
    */
   arrange(settings: ArrangeSettings, plate?: number): Promise<PlaterLayout> {
     return this.edit({ op: "arrange", plate, settings });
+  }
+
+  /** Loads one font file once into the worker session; bytes never enter the 3MF. */
+  registerTextFont(path: string, data: Uint8Array): Promise<PlaterLayout> {
+    return this.edit({ op: "registerTextFont", path, data });
+  }
+
+  /** Adds a text object (`EmbossJob.cpp:1063-1180`). */
+  addTextObject(settings: TextVolumeSettings, bed?: [number, number]): Promise<PlaterLayout> {
+    return this.edit({ op: "addTextObject", settings, bed });
+  }
+
+  /** Adds a text part, negative part or modifier to an existing object. */
+  addTextVolume(
+    object: number,
+    volumeType: TextVolumeType,
+    settings: TextVolumeSettings,
+    transform?: string,
+  ): Promise<PlaterLayout> {
+    return this.edit({ op: "addTextVolume", object, volumeType, settings, transform });
+  }
+
+  /** Edits an existing text volume; empty text leaves it unchanged until close. */
+  updateTextVolume(object: number, volume: number, settings: TextVolumeSettings): Promise<PlaterLayout> {
+    return this.edit({ op: "updateTextVolume", object, volume, settings });
+  }
+
+  /** Changes the text volume operation; a switch from or into a part re-embosses it. */
+  setTextVolumeType(object: number, volume: number, volumeType: TextVolumeType): Promise<PlaterLayout> {
+    return this.edit({ op: "setTextVolumeType", object, volume, volumeType });
+  }
+
+  /** Closes a text edit, deleting the volume or sole-volume object when `text` is empty. */
+  closeTextVolume(object: number, volume: number, text: string): Promise<PlaterLayout> {
+    return this.edit({ op: "closeTextVolume", object, volume, text });
+  }
+
+  /** The stored text settings of a text volume, or null for a non-text volume. */
+  async textVolumeSettings(object: number, volume: number): Promise<TextVolumeSettings | null> {
+    return (await this.request({
+      kind: "platerTextVolumeSettings",
+      sessionId: this.sessionId,
+      object,
+      volume,
+    })) as TextVolumeSettings | null;
+  }
+
+  /** Font name-table metadata for `path`'s face. */
+  async textFontMetadata(path: string, collection: number): Promise<TextFontMetadata> {
+    return (await this.request({
+      kind: "platerTextFontMetadata",
+      sessionId: this.sessionId,
+      path,
+      collection,
+    })) as TextFontMetadata;
+  }
+
+  /** Characters of `text` the font face has no glyph for. */
+  async textFontMissingGlyphs(path: string, collection: number, text: string): Promise<string> {
+    return (await this.request({
+      kind: "platerTextMissingGlyphs",
+      sessionId: this.sessionId,
+      path,
+      collection,
+      text,
+    })) as string;
   }
 
   /** The arrange settings defaults, their app-config key and the options the popup offers. */

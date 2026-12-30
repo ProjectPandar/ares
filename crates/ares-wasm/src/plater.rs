@@ -13,6 +13,7 @@ use crate::scene::{self, ScenePlate};
 mod assemble;
 mod clipboard;
 mod custom_gcodes;
+mod emboss_text;
 mod filament;
 mod flushing_volumes;
 mod grouping;

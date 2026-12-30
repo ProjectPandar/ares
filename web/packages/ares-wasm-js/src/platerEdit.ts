@@ -163,6 +163,18 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.setNumberOfCopies(edit.object, edit.num);
     case "arrange":
       return session.arrange(edit.plate, JSON.stringify(edit.settings));
+    case "registerTextFont":
+      return session.registerTextFont(edit.path, edit.data);
+    case "addTextObject":
+      return session.addTextObject(JSON.stringify(edit.settings), edit.bed?.[0], edit.bed?.[1]);
+    case "addTextVolume":
+      return session.addTextVolume(edit.object, edit.volumeType, JSON.stringify(edit.settings), edit.transform);
+    case "updateTextVolume":
+      return session.updateTextVolume(edit.object, edit.volume, JSON.stringify(edit.settings));
+    case "setTextVolumeType":
+      return session.setTextVolumeType(edit.object, edit.volume, edit.volumeType);
+    case "closeTextVolume":
+      return session.closeTextVolume(edit.object, edit.volume, edit.text);
   }
 }
 
@@ -286,4 +298,33 @@ export function handlePlaterEdit(
   else if (request.edit.op !== "copySelection" && request.edit.op !== "selectPlate")
     dropPlateViewers(request.sessionId);
   return [JSON.parse(session.layout()), []];
+}
+
+/** Reads a text volume's stored settings; null for a non-text volume. */
+export function handleTextVolumeSettings(
+  request: Extract<WorkerRequest, { kind: "platerTextVolumeSettings" }>,
+  sessions: Map<number, PlaterSession>,
+): [unknown, Transferable[]] {
+  const raw = sessionFor(request.sessionId, sessions).textVolumeSettings(request.object, request.volume);
+  return [raw === undefined || raw === null ? null : JSON.parse(raw), []];
+}
+
+/** Font name-table metadata of a registered font face (serialized JSON). */
+export function handleTextFontMetadata(
+  request: Extract<WorkerRequest, { kind: "platerTextFontMetadata" }>,
+  sessions: Map<number, PlaterSession>,
+): [unknown, Transferable[]] {
+  const raw = sessionFor(request.sessionId, sessions).textFontMetadata(request.path, request.collection);
+  return [JSON.parse(raw), []];
+}
+
+/** Characters of `text` missing from the registered face. */
+export function handleTextMissingGlyphs(
+  request: Extract<WorkerRequest, { kind: "platerTextMissingGlyphs" }>,
+  sessions: Map<number, PlaterSession>,
+): [unknown, Transferable[]] {
+  return [
+    sessionFor(request.sessionId, sessions).textFontMissingGlyphs(request.path, request.collection, request.text),
+    [],
+  ];
 }

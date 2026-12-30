@@ -28,7 +28,15 @@ import init, {
 } from "./wasm/ares_wasm.js";
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
-import { freeSnapshots, handlePlaterEdit, handlePlaterSnapshots, sessionFor } from "./platerEdit.js";
+import {
+  freeSnapshots,
+  handlePlaterEdit,
+  handlePlaterSnapshots,
+  handleTextFontMetadata,
+  handleTextMissingGlyphs,
+  handleTextVolumeSettings,
+  sessionFor,
+} from "./platerEdit.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
@@ -208,6 +216,12 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(session(request.sessionId).plateTicks(request.plate)), []];
     case "platerEdit":
       return handlePlaterEdit(request, sessions, platerClipboard);
+    case "platerTextVolumeSettings":
+      return handleTextVolumeSettings(request, sessions);
+    case "platerTextFontMetadata":
+      return handleTextFontMetadata(request, sessions);
+    case "platerTextMissingGlyphs":
+      return handleTextMissingGlyphs(request, sessions);
     case "platerTakeSnapshot":
     case "platerLoadSnapshot":
     case "platerDropSnapshots":
