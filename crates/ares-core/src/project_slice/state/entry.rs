@@ -12,8 +12,11 @@ pub(in crate::project_slice) fn prepare_project_source(
     (cli_manual_filament_check, reuse_shared, cli_precheck): (bool, bool, bool),
     cancel: &crate::CancelToken,
     slicedata_load: super::super::slicedata::load::SliceDataAccess<'_>,
-    (bed_reduction, report): (BedReduction<'_>, Option<&mut crate::SlicedPlate>),
-    cli_plate_selection: Option<i32>,
+    (bed_reduction, report, cli_plate_selection): (
+        BedReduction<'_>,
+        Option<&mut crate::SlicedPlate>,
+        Option<i32>,
+    ),
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
     let mut validation = PlateValidation {

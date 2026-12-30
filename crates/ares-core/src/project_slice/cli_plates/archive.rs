@@ -54,8 +54,7 @@ pub(crate) fn slice_saved_archive_plates<P>(
                 profile,
                 upward_report,
                 (false, None, false),
-                bed_reduction,
-                context.cli_plate_selection,
+                (bed_reduction, context.cli_plate_selection),
             );
             if result.is_ok()
                 && let Some(machine) = upward

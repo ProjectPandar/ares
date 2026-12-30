@@ -10,6 +10,14 @@ use crate::{
     project::{ArchiveLimits, LoadedProfileProject, PackagePath, ProjectArchive},
 };
 
+type ExportOptions<'a> = (
+    bool,
+    bool,
+    Option<crate::OrientationDiagnostic<'a>>,
+    orient::ArrangeFlags,
+    Option<&'a dyn Fn([i32; 3], [i32; 3])>,
+);
+
 #[path = "saved_presets/options.rs"]
 mod options;
 #[path = "saved_presets/orient.rs"]
@@ -179,8 +187,8 @@ impl<'a> CliUnsliced3mf<'a> {
                 refresh_options.1,
                 None,
                 (false, false, false, None, None),
+                None,
             ),
-            None,
         )
     }
 
@@ -190,13 +198,7 @@ impl<'a> CliUnsliced3mf<'a> {
         (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
         refresh: Option<&NativeRefreshPresets>,
         catalog: Option<&PresetCatalogHandle>,
-        (uptodate, skip_modified_gcodes, orient, arrange): (
-            bool,
-            bool,
-            Option<crate::OrientationDiagnostic<'_>>,
-            orient::ArrangeFlags,
-        ),
-        on_bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
+        (uptodate, skip_modified_gcodes, orient, arrange, on_bed_reduction): ExportOptions<'_>,
     ) -> Result<Vec<u8>, SliceError> {
         let catalog = catalog.filter(|_| {
             refresh.is_none() && presets.settings.is_empty() && presets.filaments.is_empty()

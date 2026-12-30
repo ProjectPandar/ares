@@ -308,6 +308,8 @@ pub(super) async fn run(
     };
     #[cfg(target_os = "linux")]
     let report_only = matches!(&outcome, Ok(DirectOutcome::ReportOnly));
+    #[cfg(not(target_os = "linux"))]
+    let report_only = false;
     let outcome = outcome::admit(
         outcome,
         (&output, directory, plate, &sliced_plate),
@@ -333,6 +335,7 @@ pub(super) async fn run(
     pipe.plate_finished();
     let strict_mode = args.strict_enabled();
     let slicedata = args.slice_export_slicedata().map(Path::to_path_buf);
+    #[cfg(target_os = "linux")]
     let outcome_warnings = outcome::finish_selected(
         (
             &mut args.diagnostics,
@@ -346,7 +349,18 @@ pub(super) async fn run(
         report_only,
     )?;
     #[cfg(not(target_os = "linux"))]
-    let _ = &outcome_warnings;
+    outcome::finish_selected(
+        (
+            &mut args.diagnostics,
+            warnings,
+            diagnostics,
+            strict_mode,
+            slicedata.as_deref(),
+        ),
+        (timer, &output, plate, &sliced_plate),
+        (&upward_machines, &downward_machines),
+        report_only,
+    )?;
     Ok(SliceOutcome::new(
         vec![(plate, sliced_plate)],
         #[cfg(target_os = "linux")]

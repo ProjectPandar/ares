@@ -131,8 +131,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 profile,
                 Some(upward_report),
                 (false, None, false),
-                context.cli_bed_reduction(),
-                context.cli_plate_selection,
+                (context.cli_bed_reduction(), context.cli_plate_selection),
             )?
         } else {
             state::load_project_source(

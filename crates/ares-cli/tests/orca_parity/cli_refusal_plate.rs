@@ -85,8 +85,7 @@ fn normalize(bytes: &[u8], cwd: &Path, base: &Path) -> String {
 
 fn compare_case(
     runner: &OrcaRunner,
-    case: &str,
-    model: &str,
+    (case, model): (&str, &str),
     args: &[&str],
     expected: i32,
     setup: impl Fn(&Path),
@@ -205,24 +204,21 @@ fn plate_number_is_checked_after_earlier_refusals() {
     };
     compare_case(
         &runner,
-        "process-compatibility",
-        "model.3mf",
+        ("process-compatibility", "model.3mf"),
         &["--slice", "2"],
         239,
         |cwd| write_project(cwd, &fs::read(repo_root().join(COMPAT)).unwrap()),
     );
     compare_case(
         &runner,
-        "compat17-process-compatibility",
-        "model.3mf",
+        ("compat17-process-compatibility", "model.3mf"),
         &["--slice", "2"],
         239,
         |cwd| write_project(cwd, &fs::read(repo_root().join(COMPAT17)).unwrap()),
     );
     compare_case(
         &runner,
-        "bed-printable-size",
-        "model.3mf",
+        ("bed-printable-size", "model.3mf"),
         &[
             "--uptodate",
             "--uptodate-settings",
@@ -237,16 +233,14 @@ fn plate_number_is_checked_after_earlier_refusals() {
     );
     compare_case(
         &runner,
-        "mixed-filament",
-        "model.3mf",
+        ("mixed-filament", "model.3mf"),
         &["--slice", "9"],
         187,
         mix_orphan,
     );
     compare_case(
         &runner,
-        "invalid-values",
-        "model.3mf",
+        ("invalid-values", "model.3mf"),
         &["--slice", "9"],
         238,
         |cwd| {
@@ -257,32 +251,28 @@ fn plate_number_is_checked_after_earlier_refusals() {
     );
     compare_case(
         &runner,
-        "repetitions",
-        "model.3mf",
+        ("repetitions", "model.3mf"),
         &["--slice", "9", "--repetitions", "2"],
         254,
         |cwd| write_project(cwd, &fs::read(repo_root().join(X1C)).unwrap()),
     );
     compare_case(
         &runner,
-        "scale",
-        "model.3mf",
+        ("scale", "model.3mf"),
         &["--slice", "9", "--scale", "0"],
         254,
         |cwd| write_project(cwd, &fs::read(repo_root().join(X1C)).unwrap()),
     );
     compare_case(
         &runner,
-        "assemble-clone",
-        "model.3mf",
+        ("assemble-clone", "model.3mf"),
         &["--slice", "9", "--assemble", "--clone-objects", "2"],
         254,
         |cwd| write_project(cwd, &fs::read(repo_root().join(X1C)).unwrap()),
     );
     compare_case(
         &runner,
-        "new-machine",
-        "model.3mf",
+        ("new-machine", "model.3mf"),
         &[
             "--load-settings",
             "machine-different-name.json;process-compatible-excluding.json",
@@ -311,32 +301,28 @@ fn plate_number_is_checked_after_earlier_refusals() {
     );
     compare_case(
         &runner,
-        "ground-point-miss",
-        "model.3mf",
+        ("ground-point-miss", "model.3mf"),
         &["--slice", "9", "--ground-face-point", "1000,1000,1000"],
         254,
         |cwd| write_project(cwd, &fs::read(repo_root().join(X1C)).unwrap()),
     );
     compare_case(
         &runner,
-        "negative-process",
-        "model.3mf",
+        ("negative-process", "model.3mf"),
         &["--slice", "-1"],
         239,
         |cwd| write_project(cwd, &fs::read(repo_root().join(COMPAT)).unwrap()),
     );
     compare_case(
         &runner,
-        "negative-plate",
-        "model.3mf",
+        ("negative-plate", "model.3mf"),
         &["--slice", "-1"],
         254,
         |cwd| write_project(cwd, &fs::read(repo_root().join(X1C)).unwrap()),
     );
     compare_case(
         &runner,
-        "stl-slice2",
-        "model.stl",
+        ("stl-slice2", "model.stl"),
         &["--slice", "2"],
         0,
         |cwd| {

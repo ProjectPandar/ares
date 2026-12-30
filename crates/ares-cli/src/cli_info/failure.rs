@@ -1,4 +1,6 @@
-use std::{io, io::Write, path::Path};
+use std::io::{self, Write};
+#[cfg(target_os = "linux")]
+use std::path::Path;
 
 use ares_core::SliceError;
 

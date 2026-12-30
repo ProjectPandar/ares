@@ -2,6 +2,9 @@
 //! (`OrcaSlicer.cpp:2972-3005,4228-4284,4723-4960,5142-5148,5291-5299`).
 #![cfg(target_os = "linux")]
 
+#[path = "cli_refusal_order/cases.rs"]
+mod cases;
+
 use std::{
     fs,
     io::{Cursor, Read, Write},
@@ -29,6 +32,14 @@ enum Project {
     Mk4Bad,
     Base,
 }
+
+type Case = (
+    &'static str,
+    Project,
+    &'static [(&'static str, &'static str)],
+    &'static [&'static str],
+    i32,
+);
 
 fn patched(source: &Path, mut edit: impl FnMut(&mut Value)) -> Vec<u8> {
     let mut input = ZipArchive::new(Cursor::new(fs::read(source).unwrap())).unwrap();
@@ -125,14 +136,7 @@ fn copy_files(cwd: &Path, files: &[(&str, &str)]) {
     }
 }
 
-fn compare_case(
-    runner: &OrcaRunner,
-    case: &str,
-    project: Project,
-    files: &[(&str, &str)],
-    args: &[&str],
-    expected: i32,
-) {
+fn compare_case(runner: &OrcaRunner, (case, project, files, args, expected): Case) {
     let dir = tempfile::Builder::new()
         .prefix(&format!("cli-refusal-order-{case}-"))
         .tempdir_in(artifacts::root_from_env().unwrap())
@@ -215,251 +219,7 @@ fn refusal_order_and_logs_match_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    let compat = [
-        (COMPAT, "machine-same-name.json"),
-        (COMPAT, "process-compatible-excluding.json"),
-    ];
-    let excl = [(COMPAT, "process-compatible-excluding.json")];
-    let x1c = [
-        (EXPLICIT, "machine.json"),
-        (EXPLICIT, "process.json"),
-        (EXPLICIT, "pla.json"),
-    ];
-    let cases: [(&str, Project, &[(&str, &str)], &[&str], i32); 22] = [
-        (
-            "info-incompatible-before-repetition",
-            Project::X1c,
-            &compat,
-            &[
-                "--load-settings",
-                "machine-same-name.json;process-compatible-excluding.json",
-                "--info",
-                "--repetitions",
-                "2",
-            ],
-            240,
-        ),
-        (
-            "export3mf-incompatible-before-repetition",
-            Project::X1c,
-            &compat,
-            &[
-                "--load-settings",
-                "machine-same-name.json;process-compatible-excluding.json",
-                "--repetitions",
-                "2",
-                "--export-3mf",
-                "out/o.3mf",
-            ],
-            240,
-        ),
-        (
-            "exportstl-excluding-before-repetition",
-            Project::X1c,
-            &excl,
-            &[
-                "--load-settings",
-                "process-compatible-excluding.json",
-                "--export-stl",
-                "--repetitions",
-                "2",
-            ],
-            239,
-        ),
-        (
-            "slice0-export3mf-incompatible-before-repetition",
-            Project::X1c,
-            &compat,
-            &[
-                "--load-settings",
-                "machine-same-name.json;process-compatible-excluding.json",
-                "--slice",
-                "0",
-                "--repetitions",
-                "2",
-                "--export-3mf",
-                "out/o.3mf",
-            ],
-            240,
-        ),
-        (
-            "slice0-mixed-slot-log",
-            Project::MixOrphan,
-            &[],
-            &["--slice", "0", "--repetitions", "2"],
-            187,
-        ),
-        (
-            "slice0-invalid-value-before-repetition",
-            Project::X1cBad,
-            &[],
-            &["--slice", "0", "--repetitions", "2"],
-            238,
-        ),
-        (
-            "info-invalid-value-before-downward",
-            Project::X1cBad,
-            &[],
-            &["--downward-check", "--info", "--repetitions", "2"],
-            238,
-        ),
-        (
-            "slice0-downward-missing-valid",
-            Project::X1c,
-            &[],
-            &["--downward-check", "--slice", "0", "--repetitions", "2"],
-            253,
-        ),
-        (
-            "info-downward-missing-valid",
-            Project::X1c,
-            &[],
-            &["--downward-check", "--info", "--repetitions", "2"],
-            253,
-        ),
-        (
-            "slice9-repetitions-plate-range",
-            Project::X1c,
-            &[],
-            &["--slice", "9", "--repetitions", "2"],
-            254,
-        ),
-        (
-            "slice9-plate-range",
-            Project::X1c,
-            &[],
-            &["--slice", "9"],
-            254,
-        ),
-        (
-            "slice9-repetitions-preset-warning",
-            Project::X1c,
-            &x1c,
-            &[
-                "--load-settings",
-                "machine.json;process.json",
-                "--load-filaments",
-                "pla.json",
-                "--slice",
-                "9",
-                "--repetitions",
-                "2",
-            ],
-            254,
-        ),
-        (
-            "slice0-orient-after-repetition",
-            Project::X1c,
-            &x1c,
-            &[
-                "--load-settings",
-                "machine.json;process.json",
-                "--load-filaments",
-                "pla.json",
-                "--slice",
-                "0",
-                "--repetitions",
-                "2",
-                "--orient",
-                "1",
-            ],
-            254,
-        ),
-        (
-            "scale-before-repetition",
-            Project::X1c,
-            &[],
-            &["--scale", "0", "--repetitions", "2", "--slice", "0"],
-            254,
-        ),
-        (
-            "repetition-before-scale",
-            Project::X1c,
-            &[],
-            &["--repetitions", "2", "--scale", "0", "--slice", "0"],
-            254,
-        ),
-        (
-            "slice1-export3mf-save-log",
-            Project::X1c,
-            &[],
-            &[
-                "--slice",
-                "1",
-                "--repetitions",
-                "2",
-                "--export-3mf",
-                "out/o.3mf",
-            ],
-            243,
-        ),
-        (
-            "info-scale-incompatible",
-            Project::X1c,
-            &compat,
-            &[
-                "--load-settings",
-                "machine-same-name.json;process-compatible-excluding.json",
-                "--scale",
-                "0",
-                "--info",
-            ],
-            240,
-        ),
-        (
-            "exportstl-scale-excluding",
-            Project::X1c,
-            &excl,
-            &[
-                "--load-settings",
-                "process-compatible-excluding.json",
-                "--scale",
-                "0",
-                "--export-stl",
-            ],
-            239,
-        ),
-        (
-            "mixed-slot-log-and-upward",
-            Project::MixOrphan,
-            &x1c,
-            &[
-                "--load-settings",
-                "machine.json;process.json",
-                "--load-filaments",
-                "pla.json",
-                "--slice",
-                "0",
-                "--repetitions",
-                "2",
-                "--export-3mf",
-                "out/o.3mf",
-            ],
-            187,
-        ),
-        (
-            "vendor-miss-log-slice9",
-            Project::Mk4Bad,
-            &[],
-            &["--slice", "9"],
-            238,
-        ),
-        (
-            "up-to-date-variant-logs-export-stl",
-            Project::X1c,
-            &[],
-            &["--uptodate", "--export-stl", "--repetitions", "2"],
-            254,
-        ),
-        (
-            "non-bbl-slice-keeps-print-compatible-printers",
-            Project::Base,
-            &[],
-            &["--slice", "0"],
-            0,
-        ),
-    ];
-    for (case, project, files, args, expected) in cases {
-        compare_case(&runner, case, project, files, args, expected);
+    for case in cases::cases() {
+        compare_case(&runner, case);
     }
 }

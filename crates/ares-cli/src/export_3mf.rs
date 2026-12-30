@@ -328,8 +328,8 @@ pub(super) async fn run_direct(
                     skip_modified_gcodes,
                     crate::orientation::diagnostic(orient_saved),
                     arrange_flags,
+                    Some(&log_bed),
                 ),
-                Some(&log_bed),
             )
     } else {
         let (bytes, filename) = models.into_iter().next().unwrap();

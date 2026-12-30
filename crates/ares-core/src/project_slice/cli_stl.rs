@@ -251,8 +251,7 @@ fn precheck(
             context.cli_align_to_y_axis.filter(|_| !single_input),
             ensure_on_bed,
         ),
-        context.cli_bed_reduction(),
-        None,
+        (context.cli_bed_reduction(), None),
     );
     if let Some(report) = source.sliced_plate.as_deref_mut() {
         report.upward_machines.clone_from(&upward);

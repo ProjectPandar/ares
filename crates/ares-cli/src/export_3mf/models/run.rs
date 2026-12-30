@@ -206,8 +206,8 @@ pub(crate) fn run_models(run: ModelRun<'_>) -> Result<Result<Vec<u8>, SliceError
                         args.arrange.allow_multicolor_oneplate,
                         args.arrange.align_to_y_axis,
                     ),
+                    None,
                 ),
-                None,
             );
             Ok(output)
         }
