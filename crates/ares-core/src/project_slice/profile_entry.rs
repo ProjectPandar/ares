@@ -339,7 +339,7 @@ pub(super) fn load_profile_slice(
     if let Some(upward) = project.upward.take() {
         upward.commit()?;
     }
-    let saved_project_input = bbl_family || loaded.has_plate_records;
+    let saved_project_input = bbl_family || loaded.has_plate_records || plain_cli_input;
     let defer_bed = saved_project_input && saved_diagnostic.is_some();
     if !defer_bed
         && let Some(report) = bed_reduction

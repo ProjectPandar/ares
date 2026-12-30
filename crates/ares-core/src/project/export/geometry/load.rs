@@ -30,6 +30,7 @@ pub(crate) fn load_with_presets(
         return stl(input, filename).map(|object| PlainLoad {
             objects: vec![object],
             settings: Some(settings),
+            diagnostics: Vec::new(),
             embedded: None,
             mesh_resources: None,
             plates: Vec::new(),

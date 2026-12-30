@@ -364,7 +364,10 @@ fn prepare_plates(
                 project.cli_plate_view(plate, loaded.plate.is_some())?,
                 (selected_printer, access, None),
                 validation,
-                Some((&loaded.preparation, overrides)),
+                state::PlatePreparation {
+                    preparation: Some((&loaded.preparation, overrides)),
+                    saved_diagnostic: context.saved_project_diagnostic_callback(),
+                },
                 |project| {
                     let (layer_height, wall_loops, sparse_infill_density) =
                         project.report_settings();

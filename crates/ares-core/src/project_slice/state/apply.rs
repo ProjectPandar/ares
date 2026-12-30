@@ -4,6 +4,12 @@ use crate::project::effective_config::{
 };
 use crate::{Project, SliceError};
 
+pub(in crate::project_slice) struct PlatePreparation<'a> {
+    pub(in crate::project_slice) preparation: Option<(&'a Preparation, &'a crate::ConfigOverrides)>,
+    pub(in crate::project_slice) saved_diagnostic:
+        Option<&'a dyn Fn(crate::SavedProjectDiagnostic)>,
+}
+
 pub(in crate::project_slice) fn apply_plate(
     mut project: Project,
     (selected_printer, slicedata_load, scene): (
@@ -12,7 +18,10 @@ pub(in crate::project_slice) fn apply_plate(
         Option<&Project>,
     ),
     validation: PlateValidation,
-    preparation: Option<(&Preparation, &crate::ConfigOverrides)>,
+    PlatePreparation {
+        preparation,
+        saved_diagnostic,
+    }: PlatePreparation<'_>,
     after_volume_checks: impl FnOnce(&Project),
 ) -> Result<AppliedPlate, SliceError> {
     let plate_id = project.first_plate_id();
@@ -109,6 +118,7 @@ pub(in crate::project_slice) fn apply_plate(
     for event in &resolved.saved_diagnostics {
         project.push_saved_project_diagnostic(event.clone());
     }
+    super::super::saved_diagnostics::flush_pending(&mut project, saved_diagnostic);
     let placement = if placement_checks {
         crate::plater::validate_placement(scene.unwrap_or(&project), &project, &resolved)?
     } else {
