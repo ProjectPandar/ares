@@ -49,7 +49,15 @@ export function saveStepImportDefaults(options: CadImportOptions) {
 /** Opens a STEP file: its parameters dialog when enabled, else the saved defaults directly (`Plater.cpp:9837`). */
 export function openStepFile(file: File) {
   if (currentPreferences().enableStepMeshSetting) {
-    void openStepImport(file);
+    void file.arrayBuffer().then(
+      (buffer) => {
+        const bytes = new Uint8Array(buffer);
+        void openStepImport(file).then((options) => {
+          if (options) void importStepFile({ name: file.name, bytes }, options);
+        });
+      },
+      (error: Error) => useApp.setState({ loadError: error.message }),
+    );
     return;
   }
   void file.arrayBuffer().then(

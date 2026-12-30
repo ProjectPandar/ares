@@ -118,8 +118,9 @@ export function StepMeshDialog({
     const options = { linearDeflection: linear, angleDeflection: angle, splitCompound };
     if (saveDefault) saveStepImportDefaults(options);
     dialog.current!.close();
+    if (onConfirm) onConfirm(file, options);
+    else void importStepFile(file, options);
     onClose();
-    void (onConfirm ?? importStepFile)(file, options);
   };
 
   const close = () => dialog.current!.close();

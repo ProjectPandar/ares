@@ -1,6 +1,7 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { addStepGeometryFile, cancelPendingImport, importPathFiles, resolvePendingImport } from "../state/loadFiles";
+import { cancelPendingImport, importPathFiles, resolvePendingImport } from "../state/loadFiles";
+import { cancelStepImport, resolveStepImport } from "../state/importSession";
 import { attachShortcutDispatcher } from "../shortcuts/dispatcher";
 import { registerShortcutHost } from "../shortcuts/host";
 import { isProjectUpToDate } from "../state/projectDirty";
@@ -213,12 +214,8 @@ export function Shell() {
         <StepMeshDialog
           key={stepImport.id}
           file={stepImport}
-          onConfirm={
-            stepImport.add ? (file, options) => void addStepGeometryFile(file, options, stepImport.snapshot) : undefined
-          }
-          onClose={() =>
-            useApp.setState((state) => (state.stepImport?.id === stepImport.id ? { stepImport: null } : {}))
-          }
+          onConfirm={(_, options) => resolveStepImport(options)}
+          onClose={() => cancelStepImport(stepImport.id)}
         />
       )}
       {shortcutsOpen && (
