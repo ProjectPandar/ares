@@ -1,7 +1,8 @@
 // Printer settings "Set..." bed shape row (`Tab.cpp:8755-8796`): draft, project save, revert, files.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { project, saveProject } from "./mixedFilamentProject";
 
@@ -9,6 +10,7 @@ test.use({ firstRunConfig: false });
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = `${root}target/web-e2e/bed-shape-printer/`;
+const source = `${root}tests/parity/mixed-filament-runtime/physical-control.3mf`;
 const INSTALLED_PRINTERS = {
   BBL: {
     "Bambu Lab P1S": ["0.4"],
@@ -18,11 +20,17 @@ const INSTALLED_PRINTERS = {
 };
 
 async function developerConfig(page: Page) {
-  await page.addInitScript((config) => localStorage.setItem("ares.config", JSON.stringify(config)), {
-    ...FIRST_RUN_CONFIG,
-    installedPrinters: INSTALLED_PRINTERS,
-    developerMode: true,
-  });
+  await page.addInitScript(
+    (config) => {
+      if (localStorage.getItem("ares.config") === null) localStorage.setItem("ares.config", JSON.stringify(config));
+    },
+    {
+      ...FIRST_RUN_CONFIG,
+      mode: "advanced",
+      installedPrinters: INSTALLED_PRINTERS,
+      developerMode: true,
+    },
+  );
 }
 
 async function openFixture(page: Page, path: string) {
@@ -39,7 +47,7 @@ async function openPrinterSettings(page: Page) {
   return dialog;
 }
 
-async function openBedShape(dialog: ReturnType<typeof openPrinterSettings>) {
+async function openBedShape(dialog: Locator) {
   await dialog.getByRole("button", { name: "Set...", exact: true }).click();
   const bed = dialog.page().getByRole("dialog", { name: "Bed Shape", exact: true });
   await expect(bed).toBeVisible();
@@ -47,7 +55,7 @@ async function openBedShape(dialog: ReturnType<typeof openPrinterSettings>) {
 }
 
 const bedPolygon = async (page: Page) => {
-  const raw = await page.getByTestId("viewport").getAttribute("data-bed");
+  const raw = await page.getByTestId("viewport").first().getAttribute("data-bed");
   return raw ? (JSON.parse(raw) as [number, number][]) : null;
 };
 
@@ -59,6 +67,17 @@ const areaPoints = (value: unknown): [number, number][] => {
     return [x, y];
   });
 };
+
+function projectMoved(path: string, x: number, y: number) {
+  const entries = unzipSync(readFileSync(source));
+  const model = strFromU8(entries["3D/3dmodel.model"]!).replace(
+    'transform="1 0 0 0 1 0 0 0 1 128 134 5"',
+    `transform="1 0 0 0 1 0 0 0 1 ${x} ${y} 5"`,
+  );
+  entries["3D/3dmodel.model"] = strToU8(model);
+  writeFileSync(path, zipSync(entries));
+  return path;
+}
 
 const clearBedFiles = (page: Page) =>
   page.evaluate(
@@ -223,6 +242,11 @@ test("printer bed texture survives Save As and reload, and is red after clearing
 
   await page.reload();
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(`${artifacts}texture.3mf`);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await printer.click();
+  await page.getByRole("option", { name: "Bed Texture Printer", exact: true }).click();
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
   await expect(printer).toHaveAttribute("title", "Bed Texture Printer", { timeout: 60_000 });
   settings = await openPrinterSettings(page);
   bed = await openBedShape(settings);
@@ -236,4 +260,42 @@ test("printer bed texture survives Save As and reload, and is red after clearing
   await expect(bed.getByTestId("bed-texture-name")).toHaveText("logo.png");
   await expect(bed.getByTestId("bed-texture-name")).toHaveCSS("color", "rgb(225, 71, 71)");
   await expect(bed.getByTestId("bed-texture-name")).toHaveAttribute("title", `Not found: ${storedValue}`);
+});
+
+test("printer Set... marks an object outside the new plate and puts it back on revert", async ({ page }) => {
+  mkdirSync(artifacts, { recursive: true });
+  await developerConfig(page);
+  await openFixture(page, projectMoved(`outside.3mf`, 180, 160));
+  const printer = page.getByRole("button", { name: "Printer preset", exact: true });
+  await printer.click();
+  await page.getByRole("option", { name: "Bambu Lab P1S", exact: true }).click();
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  const objects = page.getByTestId("object-list");
+  await expect(objects.getByText("Outside", { exact: true })).toHaveCount(0);
+
+  const settings = await openPrinterSettings(page);
+  const bed = await openBedShape(settings);
+  await bed.getByLabel("Size X").fill("200");
+  await bed.getByLabel("Size Y").fill("150");
+  await bed.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(bed).toHaveCount(0);
+  await expect
+    .poll(() => bedPolygon(page))
+    .toEqual([
+      [0, 0],
+      [200, 0],
+      [200, 150],
+      [0, 150],
+    ]);
+  await expect(objects.getByText("Outside", { exact: true })).toBeVisible();
+  await settings.getByRole("button", { name: "Revert printable_area", exact: true }).click();
+  await expect
+    .poll(() => bedPolygon(page))
+    .toEqual([
+      [0, 0],
+      [256, 0],
+      [256, 256],
+      [0, 256],
+    ]);
+  await expect(objects.getByText("Outside", { exact: true })).toHaveCount(0);
 });

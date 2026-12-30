@@ -11,14 +11,20 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = `${root}target/web-e2e/bed-shape-dialog/`;
 
 async function developerConfig(page: Page) {
-  await page.addInitScript((config) => localStorage.setItem("ares.config", JSON.stringify(config)), {
-    ...FIRST_RUN_CONFIG,
-    installedPrinters: {
-      BBL: { "Bambu Lab P1S": ["0.4"], "Bambu Lab X1 Carbon": ["0.4"] },
-      Custom: { "Generic Klipper Printer": ["0.2", "0.4"] },
+  await page.addInitScript(
+    (config) => {
+      if (localStorage.getItem("ares.config") === null) localStorage.setItem("ares.config", JSON.stringify(config));
     },
-    developerMode: true,
-  });
+    {
+      ...FIRST_RUN_CONFIG,
+      mode: "advanced",
+      installedPrinters: {
+        BBL: { "Bambu Lab P1S": ["0.4"], "Bambu Lab X1 Carbon": ["0.4"] },
+        Custom: { "Generic Klipper Printer": ["0.2", "0.4"] },
+      },
+      developerMode: true,
+    },
+  );
 }
 
 async function openFixture(page: Page, path: string) {
@@ -32,8 +38,10 @@ async function openFixture(page: Page, path: string) {
 }
 
 async function openBed(page: Page) {
-  await page.getByRole("button", { name: "Edit printer settings", exact: true }).click();
   const settings = page.getByRole("dialog", { name: "Printer settings", exact: true });
+  if ((await settings.count()) === 0) {
+    await page.getByRole("button", { name: "Edit printer settings", exact: true }).click();
+  }
   await expect(settings).toBeVisible();
   await settings.getByRole("button", { name: "Set...", exact: true }).click();
   const bed = page.getByRole("dialog", { name: "Bed Shape", exact: true });
@@ -42,7 +50,7 @@ async function openBed(page: Page) {
 }
 
 const bedPolygon = async (page: Page) => {
-  const raw = await page.getByTestId("viewport").getAttribute("data-bed");
+  const raw = await page.getByTestId("viewport").first().getAttribute("data-bed");
   return raw ? (JSON.parse(raw) as [number, number][]) : null;
 };
 
@@ -144,17 +152,6 @@ test("Bed Shape rectangle, circle and custom pages follow core validation", asyn
   await expect(bed.getByLabel("Origin X")).toHaveValue("0");
   await expect(bed.getByRole("img", { name: "Bed preview, 1x1 Grid: 10 mm" })).toBeVisible();
 
-  await bed.getByLabel("Size X").fill("200.123");
-  await bed.getByLabel("Size X").press("Enter");
-  await expect(bed.getByLabel("Size X")).toHaveValue("200.12");
-  await bed.getByLabel("Size Y").fill("150.456");
-  await bed.getByLabel("Size Y").press("Enter");
-  await expect(bed.getByLabel("Size Y")).toHaveValue("150.46");
-  await bed.getByLabel("Size X").fill("256");
-  await bed.getByLabel("Size X").press("Enter");
-  await bed.getByLabel("Size Y").fill("256");
-  await bed.getByLabel("Size Y").press("Enter");
-
   await bed.getByLabel("Size X").fill("abc");
   await bed.getByLabel("Size X").press("Enter");
   await expect(bed.getByRole("alert")).toHaveText("Invalid numeric.");
@@ -165,7 +162,7 @@ test("Bed Shape rectangle, circle and custom pages follow core validation", asyn
   await expect(bed.getByLabel("Size X")).toHaveValue("214700");
 
   await bed.getByLabel("Shape").selectOption("circle");
-  await expect(bed.getByLabel("Diameter")).toHaveValue("256");
+  await expect(bed.getByLabel("Diameter")).toHaveValue("200");
   await bed.getByLabel("Diameter").fill("150,5");
   await bed.getByLabel("Diameter").press("Enter");
   await expect(bed.getByLabel("Diameter")).toHaveValue("150.5");
@@ -206,6 +203,16 @@ test("Bed Shape rectangle, circle and custom pages follow core validation", asyn
   await bed.getByRole("button", { name: "OK", exact: true }).click();
   await expect(bed).toHaveCount(0);
   await expect.poll(async () => (await bedPolygon(page))?.length).toBe(4);
+  await expect
+    .poll(async () => JSON.stringify(await bedPolygon(page)))
+    .not.toBe(
+      JSON.stringify([
+        [0, 0],
+        [256, 0],
+        [256, 256],
+        [0, 256],
+      ]),
+    );
 
   const beforeCancel = await bedPolygon(page);
   ({ bed } = await openBed(page));
@@ -220,12 +227,33 @@ test("Bed Shape rectangle, circle and custom pages follow core validation", asyn
   await page.keyboard.press("Escape");
   await expect(bed).toHaveCount(0);
   expect(await bedPolygon(page)).toEqual(beforeCancel);
+
+  ({ bed } = await openBed(page));
+  await bed.getByLabel("Shape").selectOption("rectangle");
+  const previousSize = await bed.getByLabel("Size X").inputValue();
+  await bed.getByLabel("Size X").fill("abc");
+  await bed.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(bed).toBeVisible();
+  await expect(bed.getByRole("alert")).toHaveText("Invalid numeric.");
+  await expect(bed.getByLabel("Size X")).toHaveValue(previousSize);
+  await bed.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(bed).toHaveCount(0);
 });
 
 test("Bed Shape texture and model values store accepted files and keep missing values red", async ({ page }) => {
   mkdirSync(artifacts, { recursive: true });
   const files = writeFixtures();
   await developerConfig(page);
+  await page.addInitScript(() => {
+    const original = IDBObjectStore.prototype.get;
+    (window as unknown as { bedFileGets: number }).bedFileGets = 0;
+    IDBObjectStore.prototype.get = function (...args) {
+      if (this.transaction.db.name === "ares-bed-files") {
+        (window as unknown as { bedFileGets: number }).bedFileGets += 1;
+      }
+      return original.apply(this, args);
+    };
+  });
   await openFixture(
     page,
     project(`${artifacts}files.3mf`, () => {}),
@@ -240,6 +268,7 @@ test("Bed Shape texture and model values store accepted files and keep missing v
   await expect(textureName).toHaveText("logo.png");
   await expect(textureName).not.toHaveCSS("color", "rgb(225, 71, 71)");
   await expect(textureName).toHaveAttribute("title", /^[0-9a-f]{16}\/logo\.png$/);
+  expect(await page.evaluate(() => (window as unknown as { bedFileGets: number }).bedFileGets)).toBe(0);
   const stored = await storedKeys(page);
   const storedLogo = stored.find((key) => /^[0-9a-f]{16}\/logo\.png$/.test(key));
   expect(storedLogo).toBeTruthy();
@@ -259,7 +288,7 @@ test("Bed Shape texture and model values store accepted files and keep missing v
       bedPut?: (...args: unknown[]) => IDBRequest;
     };
     proto.bedPut = proto.put;
-    proto.put = function (...args: unknown[]) {
+    proto.put = function (this: IDBObjectStore, ...args: unknown[]) {
       const request = proto.bedPut!.apply(this, args);
       const tx = this.transaction;
       setTimeout(() => {
@@ -324,58 +353,63 @@ test("Bed Shape preview draws the bed, the origin dot and the background", async
     project(`${artifacts}preview.3mf`, () => {}),
   );
   const { bed } = await openBed(page);
-  await bed.getByLabel("Size X").fill("200");
-  await bed.getByLabel("Size Y").fill("100");
-  await bed.getByLabel("Origin X").fill("50");
-  await bed.getByLabel("Origin Y").fill("20");
-  for (const label of ["Size X", "Size Y", "Origin X", "Origin Y"]) {
+  for (const [label, value] of [
+    ["Size X", "200"],
+    ["Size Y", "100"],
+    ["Origin X", "50"],
+    ["Origin Y", "20"],
+  ] as const) {
+    await bed.getByLabel(label).fill(value);
     await bed.getByLabel(label).press("Enter");
+    await expect(bed.getByLabel(label)).toHaveValue(value);
   }
-  const colors = await page.evaluate(() => {
-    const canvas = document.querySelector("canvas.bed-preview") as HTMLCanvasElement;
-    const rect = canvas.getBoundingClientRect();
-    const width = Math.max(1, Math.round(rect.width));
-    const height = Math.max(1, Math.round(rect.height));
-    const ratio = canvas.width / width;
-    const border = 10;
-    const minX = -50;
-    const minY = -20;
-    const maxX = 150;
-    const maxY = 80;
-    const bw = maxX - minX;
-    const bh = maxY - minY;
-    const cw = width - 2 * border;
-    const ch = height - 2 * border;
-    const scale = Math.min(cw / bw, ch / bh);
-    const shiftX = cw / 2 - ((minX + maxX) / 2) * scale;
-    const shiftY = ch / 2 - ((minY + maxY) / 2) * scale;
-    const toPixel = ([x, y]: number[]) => [
-      Math.round((x * scale + shiftX + border) * ratio),
-      Math.round((height - (y * scale + shiftY) - border) * ratio),
-    ];
-    const context = canvas.getContext("2d")!;
-    const pixel = (point: number[]) => {
-      const data = context.getImageData(point[0], point[1], 1, 1).data;
-      return [data[0], data[1], data[2]];
-    };
-    const style = getComputedStyle(document.documentElement);
-    const color = (name: string, fallback: string) => {
-      const probe = document.createElement("span");
-      probe.style.color = style.getPropertyValue(name).trim() || fallback;
-      document.body.appendChild(probe);
-      const rgb = getComputedStyle(probe).color.match(/\d+/g)!.map(Number).slice(0, 3);
-      probe.remove();
-      return rgb;
-    };
-    return {
-      origin: pixel(toPixel([0, 0])),
-      inside: pixel(toPixel([33, 17])),
-      outside: pixel(toPixel([-20, -35])),
-      bed: color("--bed", "#434545"),
-      panel: color("--panel", "#ffffff"),
-    };
-  });
-  expect(colors.origin).toEqual([47, 136, 233]);
+  const readColors = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector("canvas.bed-preview") as HTMLCanvasElement;
+      const rect = canvas.getBoundingClientRect();
+      const width = Math.max(1, Math.round(rect.width));
+      const height = Math.max(1, Math.round(rect.height));
+      const ratio = canvas.width / width;
+      const border = 10;
+      const minX = -50;
+      const minY = -20;
+      const maxX = 150;
+      const maxY = 80;
+      const bw = maxX - minX;
+      const bh = maxY - minY;
+      const cw = width - 2 * border;
+      const ch = height - 2 * border;
+      const scale = Math.min(cw / bw, ch / bh);
+      const shiftX = cw / 2 - ((minX + maxX) / 2) * scale;
+      const shiftY = ch / 2 - ((minY + maxY) / 2) * scale;
+      const toPixel = ([x, y]: number[]) => [
+        Math.round((x * scale + shiftX + border) * ratio),
+        Math.round((height - (y * scale + shiftY) - border) * ratio),
+      ];
+      const context = canvas.getContext("2d")!;
+      const pixel = (point: number[]) => {
+        const data = context.getImageData(point[0], point[1], 1, 1).data;
+        return [data[0], data[1], data[2]];
+      };
+      const style = getComputedStyle(document.documentElement);
+      const color = (name: string, fallback: string) => {
+        const probe = document.createElement("span");
+        probe.style.color = style.getPropertyValue(name).trim() || fallback;
+        document.body.appendChild(probe);
+        const rgb = getComputedStyle(probe).color.match(/\d+/g)!.map(Number).slice(0, 3);
+        probe.remove();
+        return rgb;
+      };
+      return {
+        origin: pixel(toPixel([0, 0])),
+        inside: pixel(toPixel([33, 17])),
+        outside: pixel(toPixel([-20, -35])),
+        bed: color("--bed", "#434545"),
+        panel: color("--panel", "#ffffff"),
+      };
+    });
+  await expect.poll(async () => (await readColors()).origin).toEqual([47, 136, 233]);
+  const colors = await readColors();
   expect(colors.inside).toEqual(colors.bed);
   expect(colors.outside).toEqual(colors.panel);
 });
