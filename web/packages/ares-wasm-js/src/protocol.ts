@@ -594,6 +594,11 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "platerSelectionSupportNormalZ";
+      sessionId: number;
+    }
+  | {
+      id: number;
       kind: "platerCenterOfMass";
       sessionId: number;
       densities: number[];

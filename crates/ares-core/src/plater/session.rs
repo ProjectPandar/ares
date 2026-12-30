@@ -303,6 +303,11 @@ impl PlaterSession {
         &self.project
     }
 
+    /// `GLVolumeCollection::get_selection_support_normal_z` (`3DScene.cpp:1161-1205`).
+    pub fn selection_support_normal_z(&self) -> Result<f64, SliceError> {
+        super::selection_support_normal_z(self.project.settings())
+    }
+
     /// `Plater::priv::load_files` (`Plater.cpp:9462-9481`): the loaded project config's
     /// `DynamicPrintConfig::validate()` (`under_cli` false) map, key to message, which the GUI
     /// shows as a warning while the project loads.
