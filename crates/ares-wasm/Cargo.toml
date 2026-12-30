@@ -46,3 +46,7 @@ path = "tests/decoded_settings.rs"
 [[test]]
 name = "encode_roundtrip"
 path = "tests/encode_roundtrip.rs"
+
+[[test]]
+name = "bed_shape"
+path = "tests/bed_shape.rs"
