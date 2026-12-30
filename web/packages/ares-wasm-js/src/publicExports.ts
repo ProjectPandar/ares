@@ -1,4 +1,5 @@
 export * from "./toolpaths.js";
+export type { CenterOfMassMarkers } from "./centerOfMass.js";
 export { ProjectSliceSession, type ProjectSessionSliceResult } from "./projectSliceSession.js";
 export { PlaterSession } from "./platerSession.js";
 export { PlaterGroupingMethods, type PlateFilamentGrouping } from "./platerGrouping.js";

@@ -48,8 +48,15 @@ export function instanceDragHit(
   return group ? { target: group.userData.ref as InstanceRef, group, point: gizmo?.point ?? hit!.point, gizmo } : null;
 }
 
-/** The viewport's side of a drag: its hit test, and the redraw after the previewed group moved. */
-export type DragScene = { hit: (raycaster: THREE.Raycaster) => DragHit | null; previewed: () => void };
+/** What a drag preview shows: the instance and its world delta since the press. */
+export type DragPreview = { target: InstanceRef; delta: THREE.Matrix4 } | null;
+
+/** The viewport's side of a drag: its hit test, the redraw after the previewed group moved and a press blocker. */
+export type DragScene = {
+  hit: (raycaster: THREE.Raycaster) => DragHit | null;
+  previewed: (preview: DragPreview) => void;
+  blocked?: (event: PointerEvent) => boolean;
+};
 
 /**
  * A drag in progress. Like `Selection::setup_cache` it keeps from the press the group's matrix, its
@@ -171,13 +178,14 @@ export function attachInstanceDrag(
       }
     }
     canvas.dataset.dragMatrix = JSON.stringify(current.group.matrix.toArray());
-    scene.previewed();
+    const delta = current.group.matrix.clone().multiply(current.matrix.clone().invert());
+    scene.previewed({ target: current.target, delta });
   };
   // Capture phase: decided before OrbitControls sees the press.
   canvas.addEventListener(
     "pointerdown",
     (event) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || scene.blocked?.(event)) return;
       const pressed = scene.hit(ray(event));
       if (!pressed) return;
       const { gizmo, group } = pressed;
@@ -229,6 +237,7 @@ export function attachInstanceDrag(
     if (drag.started && handlers) commit(drag, handlers);
     drag = null;
     delete canvas.dataset.dragMatrix;
+    scene.previewed(null);
     controls.enabled = true;
   };
   canvas.addEventListener("pointerup", end, { signal });

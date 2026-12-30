@@ -36,6 +36,7 @@ import type { PrintConfigDef } from "./configDef.js";
 import { freeSnapshots, handlePlaterEdit, handlePlaterMisc, sessionFor } from "./platerEdit.js";
 import { handlePlaterFixModel } from "./platerFixModel.js";
 import { handleBrimEars } from "./workerBrimEars.js";
+import { handleCenterOfMass } from "./workerCenterOfMass.js";
 import { handleModelFile } from "./modelFileWorker.js";
 import { handleLayerRangePlan } from "./layerRangesWorker.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
@@ -83,6 +84,8 @@ let jsRunnerUrl: string | undefined;
 async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]> {
   const measured = handleMeasure(request, sessions);
   if (measured) return measured;
+  const centerOfMass = handleCenterOfMass(request, sessions);
+  if (centerOfMass) return centerOfMass;
   switch (request.kind) {
     case "init":
       await init({ module_or_path: request.wasmUrl });

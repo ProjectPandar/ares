@@ -11,7 +11,8 @@ import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
-import { attachInstanceDrag, instanceDragHit, type EditHandlers } from "./instanceDrag";
+import { attachInstanceDrag, instanceDragHit, type DragPreview, type EditHandlers } from "./instanceDrag";
+import { CenterOfMassOverlay, type CenterOfMassView } from "./centerOfMass";
 import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTexture";
 import { LayerRangeHints, type LayerRangeHint } from "./layerRangeHints";
 import { applySelectionMaterials, buildInstances, type ModelMaterials, updateInstances } from "./models";
@@ -80,6 +81,10 @@ export class Viewport {
   #edit?: EditHandlers;
   readonly #gizmos: Gizmos;
   readonly #measure: ViewportMeasure;
+  readonly #centerOfMass: CenterOfMassOverlay;
+  #centerOfMassEnabled = false;
+  /** Called with a dragged instance's world delta (column-major 16 numbers), or null on release. */
+  onCenterOfMassDrag?: ((drag: { object: number; instance: number; delta: number[] } | null) => void) | undefined;
   readonly painted = new PaintedVolumes(() => this.setSelected(this.#selection.object));
   readonly brimEars: BrimEarsTool;
   /** Mesh data of the drawn scene. */
@@ -130,6 +135,7 @@ export class Viewport {
     this.#measure = new ViewportMeasure(this.#renderer, this.#camera, this.#models, this.#scene, container, () =>
       this.render(),
     );
+    this.#centerOfMass = new CenterOfMassOverlay(this.#scene, this.#camera, container, () => this.render());
     this.setColors(colors);
   }
   worldToClient(point: readonly [number, number, number]): [number, number] {
@@ -219,6 +225,7 @@ export class Viewport {
       },
       { signal },
     );
+    this.#centerOfMass.attach(canvas, signal);
     attachCameraNavigation(
       {
         canvas,
@@ -235,6 +242,7 @@ export class Viewport {
       },
       signal,
     );
+    this.#centerOfMass.attachAfterCamera(canvas, signal);
     this.#controls.connect(canvas);
     attachPicking(
       canvas,
@@ -254,14 +262,47 @@ export class Viewport {
       {
         hit: (raycaster) =>
           instanceDragHit(this.#models, !!this.#edit && this.#models.visible, this.#gizmos, this.#selection, raycaster),
-        previewed: () => this.#placeGizmo(),
+        previewed: (preview: DragPreview) => this.#dragPreviewed(preview),
+        blocked: (event) => this.#centerOfMass.detailsContains(event.clientX, event.clientY),
       },
       () => this.#edit,
       signal,
     );
     this.#attached = true;
     this.#size = [0, 0];
+    this.#syncCenterOfMass();
     this.#fitCanvas();
+  }
+  #dragPreviewed(preview: DragPreview) {
+    this.#placeGizmo();
+    this.onCenterOfMassDrag?.(
+      preview
+        ? {
+            object: preview.target.object,
+            instance: preview.target.instance,
+            delta: preview.delta.toArray(),
+          }
+        : null,
+    );
+  }
+  setCenterOfMassDragHandler(
+    handler: ((drag: { object: number; instance: number; delta: number[] } | null) => void) | undefined,
+  ) {
+    this.onCenterOfMassDrag = handler;
+  }
+  /** The center-of-mass markers shown by the current tab, or null. */
+  setCenterOfMass(view: CenterOfMassView | null) {
+    this.#centerOfMass.setView(view);
+    this.#syncCenterOfMass();
+  }
+  setCenterOfMassEnabled(enabled: boolean) {
+    this.#centerOfMassEnabled = enabled;
+    this.#syncCenterOfMass();
+  }
+  #syncCenterOfMass() {
+    const mode = this.#gizmos.mode;
+    const allowed = mode === null || mode === "move" || mode === "rotate" || mode === "scale" || mode === "flatten";
+    this.#centerOfMass.setVisible(this.#centerOfMassEnabled && this.#attached && allowed);
   }
   /** Its tab is hidden: the canvas's events leave it and it draws nothing. */
   detach() {
@@ -477,6 +518,7 @@ export class Viewport {
     );
     this.#selection.refresh(this.#gizmos, this.#edit);
     this.#placeGizmo();
+    this.#syncCenterOfMass();
   }
   setSelected(
     objectId: number | null,
@@ -487,6 +529,7 @@ export class Viewport {
     this.#selection.select(objectId, instance, coordinates);
     const material = this.#layerHeight.select(objectId, overlay ?? undefined);
     applySelectionMaterials(this.#models, this.#modelMaterials, objectId, material, this.painted);
+    this.#centerOfMass.setLayerHeightEditing(overlay !== null);
     this.#selection.refresh(this.#gizmos, this.#edit);
     this.#placeGizmo();
   }
@@ -639,6 +682,8 @@ export class Viewport {
   #draw() {
     this.#dirty = false;
     this.#layerRangeHints.updateCamera(this.#camera);
+    this.#camera.updateMatrixWorld();
+    this.#centerOfMass.update(this.#camera);
     this.#renderer.render(this.#scene, this.#camera);
     this.#camera.updateMatrixWorld();
     delete this.container.dataset.drawing;
@@ -691,6 +736,7 @@ export class Viewport {
     this.#paintOverlay.dispose();
     this.#layerHeight.dispose();
     this.#toolpaths.dispose();
+    this.#centerOfMass.dispose();
   }
   #fitCanvas() {
     const { clientWidth: width, clientHeight: height } = this.container;
