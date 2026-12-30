@@ -69,12 +69,19 @@ pub(crate) fn select_imported_project_presets(
         filename,
         Some(file_version),
     )?;
-    let opened = OpenedSelection {
+    let mut opened = OpenedSelection {
         raw,
         selection,
         retained_thumbnails,
     };
+    let original_names = crate::profiles::project_refresh::preset::strings(
+        &project.documents().project_settings_raw,
+        "filament_settings_id",
+    );
     opened.apply(project, &ConfigOverrides::default())?;
+    if crate::project::grow_opened_project_filaments(project, &original_names)? {
+        opened.raw = project.documents().project_settings_raw.clone();
+    }
     Ok(opened)
 }
 
