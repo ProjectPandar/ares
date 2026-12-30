@@ -9,9 +9,12 @@ use crate::{Point3d, SliceError};
 
 use super::{PlaterSession, selection};
 
+#[path = "emboss_text/metadata.rs"]
+mod metadata;
 #[path = "emboss_text/model.rs"]
 mod model;
 
+pub use metadata::TextFontMetadata;
 use model::{
     TextMesh, emboss_error, mesh_bounds, mesh_from_text, project_mesh, style_shape,
     text_configuration, volume_name,

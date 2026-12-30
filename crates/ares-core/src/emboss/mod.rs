@@ -9,7 +9,7 @@ mod shape;
 
 pub use crate::geometry::{ExPolygon, Point, Polygon};
 
-pub use font::EmbossFont;
+pub use font::{EmbossFont, FontFaceMetadata};
 pub use mesh::EmbossMesh;
 
 /// Errors while loading a font or producing an embossed shape.

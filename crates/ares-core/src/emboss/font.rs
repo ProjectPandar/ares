@@ -57,9 +57,22 @@ pub(crate) type GlyphCache = BTreeMap<char, CachedGlyph>;
 /// (`Emboss.hpp:53-129`, `EmbossStyleManager.cpp:328-333`). Load once and pass
 /// it to `text_shape` / `text_to_mesh`; the cache is reused until height,
 /// gap, boldness, skew or collection changes.
+/// Font name-table/OS-2 metadata written into `FontProp` like `WxFontUtils::update_property`.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FontFaceMetadata {
+    pub face_name: String,
+    pub family: Option<String>,
+    pub style: Option<String>,
+    pub weight: Option<String>,
+    pub bold: bool,
+    pub italic: bool,
+}
+
 pub struct EmbossFont {
     data: Vec<u8>,
     infos: Vec<FontInfo>,
+    metadata: Vec<FontFaceMetadata>,
     cache: GlyphCache,
     cache_key: Option<GlyphCacheKey>,
 }
@@ -72,6 +85,7 @@ impl EmbossFont {
         }
         let count = ttf_parser::fonts_in_collection(data).unwrap_or(1).max(1);
         let mut infos = Vec::with_capacity(count as usize);
+        let mut metadata = Vec::with_capacity(count as usize);
         for index in 0..count {
             let face = Face::parse(data, index).map_err(|error| {
                 EmbossError::InvalidFont(format!("font parse failed: {error:?}"))
@@ -82,10 +96,12 @@ impl EmbossFont {
                 linegap: i32::from(face.line_gap()),
                 unit_per_em: i32::from(face.units_per_em()),
             });
+            metadata.push(face_metadata(&face));
         }
         Ok(Self {
             data: data.to_vec(),
             infos,
+            metadata,
             cache: GlyphCache::new(),
             cache_key: None,
         })
@@ -102,6 +118,24 @@ impl EmbossFont {
     pub fn clear_cache(&mut self) {
         self.cache.clear();
         self.cache_key = None;
+    }
+
+    pub fn face_metadata(&self, collection: u32) -> Result<FontFaceMetadata, EmbossError> {
+        self.metadata
+            .get(collection as usize)
+            .cloned()
+            .ok_or_else(|| EmbossError::InvalidFont("font collection index out of range".into()))
+    }
+
+    /// Characters in `text` the face has no glyph for (`can_write`).
+    pub fn missing_glyphs(&self, collection: u32, text: &str) -> Result<String, EmbossError> {
+        let face = Face::parse(&self.data, collection)
+            .map_err(|error| EmbossError::InvalidFont(format!("font parse failed: {error:?}")))?;
+        Ok(text
+            .chars()
+            .filter(|ch| !ch.is_whitespace())
+            .filter(|ch| face.glyph_index(*ch).is_none_or(|glyph| glyph.0 == 0))
+            .collect())
     }
 
     pub(crate) fn info(&self, collection: u32) -> Result<FontInfo, EmbossError> {
@@ -124,6 +158,69 @@ impl EmbossFont {
         let face = Face::parse(&self.data, options.collection)
             .map_err(|error| EmbossError::InvalidFont(format!("font parse failed: {error:?}")))?;
         run(&face, &mut self.cache)
+    }
+}
+
+fn name_string(face: &Face<'_>, id: u16) -> Option<String> {
+    face.names()
+        .into_iter()
+        .filter(|name| name.name_id == id)
+        .filter_map(|name| name.to_string())
+        .find(|text| !text.trim().is_empty())
+}
+
+fn face_name(face: &Face<'_>) -> String {
+    // `wxFont::GetFaceName()` is the family name written by the UI; the 3MF keeps it to
+    // find a similar face on another machine.
+    [16, 1, 4, 6]
+        .into_iter()
+        .find_map(|id| name_string(face, id))
+        .unwrap_or_default()
+}
+
+fn weight_name(weight: u16) -> Option<&'static str> {
+    match weight {
+        0..=149 => Some("thin"),
+        150..=249 => Some("extraLight"),
+        250..=349 => Some("light"),
+        350..=449 => None,
+        450..=549 => Some("medium"),
+        550..=649 => Some("semibold"),
+        650..=749 => Some("bold"),
+        750..=849 => Some("extraBold"),
+        850..=949 => Some("heavy"),
+        _ => Some("extraHeavy"),
+    }
+}
+
+fn face_metadata(face: &Face<'_>) -> FontFaceMetadata {
+    let style = if face.is_italic() {
+        Some(
+            if face.style() == ttf_parser::Style::Oblique {
+                "slant"
+            } else {
+                "italic"
+            }
+            .to_owned(),
+        )
+    } else {
+        None
+    };
+    let weight = face.weight().to_number();
+    FontFaceMetadata {
+        face_name: face_name(face),
+        family: Some(
+            if face.is_monospaced() {
+                "teletype"
+            } else {
+                "swiss"
+            }
+            .to_owned(),
+        ),
+        style,
+        weight: weight_name(weight).map(str::to_owned),
+        bold: weight >= 600 || face.is_bold(),
+        italic: face.is_italic(),
     }
 }
 

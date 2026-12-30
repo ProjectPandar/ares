@@ -185,6 +185,65 @@ impl Project {
         Ok(())
     }
 
+    /// `ModelVolume::set_type` then `ObjectList::set_volume_type`'s stable volume order.
+    pub(crate) fn set_text_volume_type(
+        &mut self,
+        object: usize,
+        volume: usize,
+        new_type: ProjectVolumeType,
+    ) -> Result<usize, SliceError> {
+        if !matches!(
+            new_type,
+            ProjectVolumeType::ModelPart
+                | ProjectVolumeType::NegativeVolume
+                | ProjectVolumeType::ParameterModifier
+        ) {
+            return Err(SliceError::InvalidInput(
+                "text volume must be a part, negative part or modifier".into(),
+            ));
+        }
+        let object_index = object;
+        let object = self.objects.get_mut(object_index).ok_or_else(|| {
+            SliceError::InvalidInput(format!("there is no object {object_index}"))
+        })?;
+        let target = object.volumes.get(volume).ok_or_else(|| {
+            SliceError::InvalidInput(format!(
+                "there is no volume {volume} of object {object_index}"
+            ))
+        })?;
+        if !target.is_text() {
+            return Err(SliceError::InvalidInput(
+                "the selected volume is not a text volume".into(),
+            ));
+        }
+        if target.volume_type == new_type {
+            return Ok(volume);
+        }
+        if target.volume_type == ProjectVolumeType::ModelPart
+            && new_type != ProjectVolumeType::ModelPart
+            && object
+                .volumes
+                .iter()
+                .filter(|candidate| candidate.volume_type == ProjectVolumeType::ModelPart)
+                .count()
+                == 1
+        {
+            return Err(SliceError::InvalidInput(
+                "The type of the last solid object part cannot be changed.".into(),
+            ));
+        }
+        let volume_id = target.id;
+        object.volumes[volume].volume_type = new_type;
+        object
+            .volumes
+            .sort_by_key(|candidate| volume_order(candidate.volume_type));
+        Ok(object
+            .volumes
+            .iter()
+            .position(|candidate| candidate.id == volume_id)
+            .expect("text volume survives sorting"))
+    }
+
     /// `ModelObject::delete_volume(idx)` (`Model.cpp:1470-1495`) and
     /// `ObjectList::del_subobject_from_object` (`GUI_ObjectList.cpp:3070-3092`):
     /// when one volume remains its config moves to the object and is cleared;
