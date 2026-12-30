@@ -322,37 +322,3 @@ fn mixed_slots(raw: &ProjectSettingsRaw, overrides: &crate::ConfigOverrides) -> 
         _ => Vec::new(),
     }
 }
-
-pub(crate) fn palette_warning(
-    settings: &ProjectSettings,
-    raw: &ProjectSettingsRaw,
-    context: &PreparationContext,
-) -> Result<Option<&'static str>, SliceError> {
-    let mut settings = settings.clone();
-    let Some(grown) = prepare_palette(&mut settings, raw, context.filament_count)? else {
-        return Ok(Some("no filament colors found in projects"));
-    };
-    let new_nozzle_count = context.extruder_count(&settings);
-    let colors = &settings.filament.gcode.filament_colour.0;
-    let types = &settings.project.gcode.nozzle_volume_type.0;
-    let configured_types = if types.is_empty() {
-        &settings.printer.remaining.default_nozzle_volume_type.0
-    } else {
-        types
-    };
-    let new_types = crate::options::nozzle_types::per_nozzle(
-        configured_types,
-        NozzleVolumeType::Standard,
-        new_nozzle_count,
-    );
-    let changed = grown
-        || context.colour_override
-        || context.current_nozzle_count != new_nozzle_count
-        || context.current_volume_types != new_types;
-    if changed || !raw.contains_key("flush_volumes_matrix") {
-        return Ok(colors
-            .is_empty()
-            .then_some("filament colors count is 0 in projects"));
-    }
-    Ok(Some("no filament colors found in projects"))
-}
