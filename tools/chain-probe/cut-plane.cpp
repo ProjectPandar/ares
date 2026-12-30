@@ -497,6 +497,9 @@ int main(int argc, char **argv)
             const Json &selected = request.at("selected");
             if (!selected.is_array() || selected.size() != cut_mo->volumes.size())
                 throw std::runtime_error("selected must have one boolean per cut part");
+            std::vector<Cut::Part> parts;
+            for (size_t id = 0; id < cut_mo->volumes.size(); ++id)
+                parts.push_back({selected[id].get<bool>(), !cut_mo->volumes[id]->is_model_part()});
             if (has_connectors) {
                 for (const auto &item : connectors) {
                     const auto pos = item.at("position").get<std::array<double, 3>>();
@@ -518,9 +521,6 @@ int main(int argc, char **argv)
                 result["stored_connectors"] = connectors.size();
                 result["dowels_count"] = dowels_count;
             }
-            std::vector<Cut::Part> parts;
-            for (size_t id = 0; id < cut_mo->volumes.size(); ++id)
-                parts.push_back({selected[id].get<bool>(), !cut_mo->volumes[id]->is_model_part()});
             update_object_cut_id(cut_mo->cut_id, attributes, dowels_count);
             cut_id = cut_mo->cut_id;
             cut = std::make_unique<Cut>(cut_mo, 0, frame, attributes);
