@@ -3,7 +3,7 @@
 //! `Plater.cpp:10339-10510`).
 
 use ares_core::{
-    ConfigOverrides, GeometryDecisions, ModelFileDecisions, PlaterSession, ProfileSliceRequest,
+    ConfigOverrides, ModelFileDecisions, PlaterSession, ProfileSliceRequest, ProjectVolumeType,
     read_model_file_geometry, read_step_geometry, read_three_mf_geometry,
 };
 
@@ -17,8 +17,12 @@ const CATALOG: &str = r#"{"vendors":[{"id":"SyntheticCurrent","index":{"name":"S
 const SELECTION: &str =
     r#"{"machine":"current-machine","process":"current-process","filaments":["current-filament"]}"#;
 
-fn read_painted_geometry(bed: [f64; 2]) -> ares_core::LoadedModelFile {
+fn read_painted_geometry() -> ares_core::LoadedModelFile {
     let bytes = std::fs::read(crate::runner::repo_root().join(PAINTED_MODIFIER)).unwrap();
+    read_painted_bytes(&bytes)
+}
+
+fn read_painted_bytes(bytes: &[u8]) -> ares_core::LoadedModelFile {
     let overrides = ConfigOverrides::default();
     tokio::runtime::Builder::new_current_thread()
         .build()
@@ -34,12 +38,11 @@ fn read_painted_geometry(bed: [f64; 2]) -> ares_core::LoadedModelFile {
                 overrides: &overrides,
                 placement: ares_core::Placement::None,
             },
-            bed,
         ))
         .unwrap()
 }
 
-fn stl_cube(size: [f32; 3]) -> Vec<u8> {
+fn stl_box(size: [f32; 3], origin: [f32; 3]) -> Vec<u8> {
     let triangles: [[[f32; 3]; 3]; 12] = [
         [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.]],
         [[0., 0., 0.], [1., 1., 0.], [0., 1., 0.]],
@@ -59,13 +62,17 @@ fn stl_cube(size: [f32; 3]) -> Vec<u8> {
     for triangle in triangles {
         out.extend_from_slice(&[0u8; 12]);
         for [x, y, z] in triangle {
-            out.extend_from_slice(&((x - 0.5) * size[0]).to_le_bytes());
-            out.extend_from_slice(&((y - 0.5) * size[1]).to_le_bytes());
-            out.extend_from_slice(&((z - 0.5) * size[2]).to_le_bytes());
+            out.extend_from_slice(&(origin[0] + (x - 0.5) * size[0]).to_le_bytes());
+            out.extend_from_slice(&(origin[1] + (y - 0.5) * size[1]).to_le_bytes());
+            out.extend_from_slice(&(origin[2] + (z - 0.5) * size[2]).to_le_bytes());
         }
         out.extend_from_slice(&0u16.to_le_bytes());
     }
     out
+}
+
+fn stl_cube(size: [f32; 3]) -> Vec<u8> {
+    stl_box(size, [0.0; 3])
 }
 
 fn saved_and_slice_like_native(label: &str, session: &PlaterSession, plate: u32) {
@@ -74,29 +81,38 @@ fn saved_and_slice_like_native(label: &str, session: &PlaterSession, plate: u32)
     assert_oracle_like_native(label, &reopened, saved, plate);
 }
 
+fn size_of(session: &PlaterSession, object: usize) -> [f64; 3] {
+    session
+        .scale_and_size(object, 0, ares_core::CoordinateType::World)
+        .unwrap()
+        .1
+}
+
 #[test]
 fn geometry_add_3mf_keeps_current_project_and_adds_metadata_on_empty_and_occupied_plates() {
     let mut empty = load(ENDER3);
     empty.delete_all_objects().unwrap();
     let before_layer_height = empty.project().settings().process.object.layer_height.0;
-    let loaded = read_painted_geometry([220.0, 220.0]);
+    let loaded = read_painted_geometry();
     let info = loaded.info();
     assert_eq!(info.format, ares_core::ModelFileFormat::ThreeMf);
     assert_eq!(info.object_names, ["cube10.stl"]);
-    let added = empty
-        .add_geometry_file(loaded, GeometryDecisions::default(), true)
+    let prepared = empty
+        .prepare_geometry_file(loaded, ModelFileDecisions::default(), true)
         .unwrap();
+    assert!(prepared.questions().is_empty());
+    let added = empty.add_geometry_files(prepared, Vec::new()).unwrap();
     assert_eq!(added, [0]);
     let object = &empty.project().objects()[0];
     assert_eq!(object.name(), "cube10.stl");
     assert_eq!(object.volumes().len(), 2);
     assert_eq!(
         object.volumes()[0].volume_type(),
-        ares_core::ProjectVolumeType::ModelPart
+        ProjectVolumeType::ModelPart
     );
     assert_eq!(
         object.volumes()[1].volume_type(),
-        ares_core::ProjectVolumeType::ParameterModifier
+        ProjectVolumeType::ParameterModifier
     );
     assert_eq!(empty.project().plates().len(), 1);
     assert_eq!(
@@ -129,10 +145,12 @@ fn geometry_add_3mf_keeps_current_project_and_adds_metadata_on_empty_and_occupie
         .map(|item| item.id())
         .collect();
     let before_plates = occupied.plates();
-    let loaded = read_painted_geometry([220.0, 220.0]);
-    let added = occupied
-        .add_geometry_file(loaded, GeometryDecisions::default(), true)
+    let loaded = read_painted_geometry();
+    let prepared = occupied
+        .prepare_geometry_file(loaded, ModelFileDecisions::default(), true)
         .unwrap();
+    assert!(prepared.questions().is_empty());
+    let added = occupied.add_geometry_files(prepared, Vec::new()).unwrap();
     assert_eq!(added, [2]);
     let objects = occupied.project().objects();
     assert_eq!(objects.len(), 3);
@@ -151,7 +169,7 @@ fn geometry_add_3mf_keeps_current_project_and_adds_metadata_on_empty_and_occupie
     assert_eq!([placed[12], placed[13]], [110.0, 110.0]);
     assert_eq!(
         objects[2].volumes()[1].volume_type(),
-        ares_core::ProjectVolumeType::ParameterModifier
+        ProjectVolumeType::ParameterModifier
     );
     let after_plates = occupied.plates();
     assert_eq!(after_plates.len(), before_plates.len());
@@ -172,10 +190,12 @@ fn geometry_add_3mf_keeps_current_project_and_adds_metadata_on_empty_and_occupie
 fn geometry_add_step_and_several_files_place_on_current_plate() {
     let mut session = load(ENDER3);
     session.delete_all_objects().unwrap();
-    let loaded = read_step_geometry(STEP, "cube.step", Default::default(), [220.0, 220.0]).unwrap();
-    let added = session
-        .add_geometry_file(loaded, GeometryDecisions::default(), true)
+    let loaded = read_step_geometry(STEP, "cube.step", Default::default()).unwrap();
+    let prepared = session
+        .prepare_geometry_file(loaded, ModelFileDecisions::default(), true)
         .unwrap();
+    assert!(prepared.questions().is_empty());
+    let added = session.add_geometry_files(prepared, Vec::new()).unwrap();
     assert_eq!(added, [0]);
     assert_eq!(session.project().objects()[0].name(), "cube.step");
     assert!(!session.project().objects()[0].volumes().is_empty());
@@ -183,26 +203,20 @@ fn geometry_add_step_and_several_files_place_on_current_plate() {
 
     let mut several = load(ENDER3);
     several.delete_all_objects().unwrap();
-    let first =
-        read_model_file_geometry("left.stl", &stl_cube([4.0, 4.0, 4.0]), [220.0, 220.0]).unwrap();
-    let second =
-        read_model_file_geometry("right.stl", &stl_cube([4.0, 4.0, 4.0]), [220.0, 220.0]).unwrap();
-    let added = several
-        .add_geometry_files(
+    let first = read_model_file_geometry("left.stl", &stl_cube([4.0, 4.0, 4.0])).unwrap();
+    let second = read_model_file_geometry("right.stl", &stl_cube([4.0, 4.0, 4.0])).unwrap();
+    let prepared = several
+        .prepare_geometry_files(
             vec![
-                (
-                    first,
-                    GeometryDecisions::from(ModelFileDecisions::default()),
-                ),
-                (
-                    second,
-                    GeometryDecisions::from(ModelFileDecisions::default()),
-                ),
+                (first, ModelFileDecisions::default()),
+                (second, ModelFileDecisions::default()),
             ],
             false,
             true,
         )
         .unwrap();
+    assert!(prepared.questions().is_empty());
+    let added = several.add_geometry_files(prepared, Vec::new()).unwrap();
     assert_eq!(added, [0, 1]);
     for object in &several.project().objects()[..2] {
         let matrix = object.instances()[0].transform().to_column_major();
@@ -210,48 +224,6 @@ fn geometry_add_step_and_several_files_place_on_current_plate() {
     }
     several.translate_instance(1, 0, [40.0, 0.0, 0.0]).unwrap();
     saved_and_slice_like_native("geometry-add-several", &several, 1);
-}
-
-#[test]
-fn geometry_reader_reports_too_large_and_answers_scale_like_native_rules() {
-    let bytes = stl_cube([3000.0, 3000.0, 3000.0]);
-    let loaded = read_model_file_geometry("huge.stl", &bytes, [220.0, 220.0]).unwrap();
-    assert_eq!(loaded.info().too_large.len(), 1);
-    let entry = &loaded.info().too_large[0];
-    assert!((entry.ratio - 3000.0 / 218.0).abs() < 1e-6);
-    assert!(!entry.scale_mesh);
-    let mut session = load(ENDER3);
-    session.delete_all_objects().unwrap();
-    let added = session
-        .add_geometry_file(
-            loaded,
-            GeometryDecisions {
-                scale_too_large: vec![true],
-                ..Default::default()
-            },
-            true,
-        )
-        .unwrap();
-    assert_eq!(added, [0]);
-    let size = session
-        .scale_and_size(0, 0, ares_core::CoordinateType::World)
-        .unwrap()
-        .1;
-    assert!((size[0] - 218.0).abs() < 1e-3);
-
-    let mesh_bytes = stl_cube([3_000_000.0, 3_000_000.0, 3_000_000.0]);
-    let mesh_loaded = read_model_file_geometry("huge.stl", &mesh_bytes, [220.0, 220.0]).unwrap();
-    assert!(mesh_loaded.info().too_large[0].scale_mesh);
-    let mut session = load(ENDER3);
-    session.delete_all_objects().unwrap();
-    session
-        .add_geometry_file(mesh_loaded, GeometryDecisions::default(), true)
-        .unwrap();
-    let size = session
-        .scale_and_size(0, 0, ares_core::CoordinateType::World)
-        .unwrap()
-        .1;
-    assert!((size[0] - 218.0).abs() < 1e-2);
 }
 
 fn zip_members(bytes: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {

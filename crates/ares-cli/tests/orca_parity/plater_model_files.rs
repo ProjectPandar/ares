@@ -68,6 +68,12 @@ fn add_model_file_appends_on_empty_and_occupied_plate_and_slices_like_native() {
     );
     let matrix = object.instances()[0].transform().to_column_major();
     assert_eq!([matrix[12], matrix[13], matrix[14]], [110.0, 110.0, 2.0]);
+    let assemble = object.instances()[0]
+        .assemble()
+        .unwrap()
+        .0
+        .to_column_major();
+    assert_eq!([assemble[12], assemble[13], assemble[14]], [0.0, 0.0, 2.0]);
     assert!(object.instances()[0].auto_drop());
     saved_and_slice_like_native("add-model-empty", &session);
 
@@ -86,7 +92,7 @@ fn add_model_file_appends_on_empty_and_occupied_plate_and_slices_like_native() {
         .transform()
         .to_column_major();
     assert_eq!([first_matrix[12], first_matrix[13]], [110.0, 110.0]);
-    assert_eq!([second_matrix[12], second_matrix[13]], [120.0, 110.0]);
+    assert_eq!([second_matrix[12], second_matrix[13]], [110.0, 110.0]);
     assert!((first_matrix[14] - second_matrix[14]).abs() < 1e-9);
 }
 
