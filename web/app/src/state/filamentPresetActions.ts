@@ -98,8 +98,8 @@ export async function deleteFilamentPreset(name: string) {
     const remaining = clearFilamentSlotName(names, name);
     const catalog = await presetCatalog();
     const chosen = await catalog.selectCompatibleFilaments(
-      String(scene?.settings?.printer?.printer_settings_id ?? ""),
-      String(scene?.settings?.process?.print_settings_id ?? ""),
+      String(scene?.settings?.printer?.printer_settings_id ?? scene?.settings?.project?.printer_settings_id ?? ""),
+      String(scene?.settings?.process?.print_settings_id ?? scene?.settings?.project?.print_settings_id ?? ""),
       remaining.length ? remaining : [""],
       [...state.installedFilaments],
     );

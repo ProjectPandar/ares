@@ -62,6 +62,7 @@ export function SettingsDialog({
   const slots = useApp((state) => state.scene?.filamentSlots);
   const selection = useApp((state) => (printer ? null : state.presetSelection));
   const defs = useApp((state) => state.configDefs)!;
+  const overrides = useApp((state) => state.overrides);
   const [ruleEdits, setRuleEdits] = useState<Record<string, OptionValue>>({});
   const [fetched, setFetched] = useState<{
     selection: typeof selection;
@@ -111,9 +112,11 @@ export function SettingsDialog({
       : null
     : project
       ? edited?.source === project
-        ? { ...settings?.project, ...typed?.project, ...edited.values }
+        ? { ...settings?.project, ...typed?.project, ...edited.values, ...overrides }
         : null
-      : settings && typed && tabValues(settings, typed, printer ? "printer" : "filament");
+      : settings && typed
+        ? { ...tabValues(settings, typed, printer ? "printer" : "filament"), ...(printer ? {} : overrides) }
+        : null;
   const title = printer ? "Printer settings" : "Filament settings";
   const presetKey = printer ? "printer_settings_id" : "filament_settings_id";
   const preset = selection ? (printer ? selection.printer : selection.filaments) : values?.[presetKey];
@@ -122,7 +125,7 @@ export function SettingsDialog({
     : String(values?.filament_settings_id ?? "");
   const name =
     project && !printer && !selection
-      ? (slots?.slots[tab.slot]?.preset ?? fallbackName)
+      ? fallbackName || slots?.slots[tab.slot]?.preset
       : Array.isArray(preset)
         ? preset[printer ? 0 : tab.slot]
         : preset;
@@ -130,9 +133,10 @@ export function SettingsDialog({
   const canSave = editable && typeof name === "string" && name.length > 0;
   const filamentDraft = !printer && typeof name === "string" ? (filamentDrafts[name] ?? {}) : {};
   const modified = Object.keys(filamentDraft).length;
-  const user =
-    typeof name === "string" &&
-    (importedNames(imports, "filament").has(name) || (project !== null && selection === null));
+  const user = typeof name === "string" && importedNames(imports, "filament").has(name);
+  console.log("RENDER", name, user, values?.filament_settings_id, overrides.filament_settings_id, [
+    ...importedNames(imports, "filament"),
+  ]);
   return (
     <dialog
       ref={dialog}
@@ -204,7 +208,7 @@ export function SettingsDialog({
                 slot: printer ? undefined : slot,
                 ...(editable
                   ? {
-                      overrides: filamentDraft,
+                      overrides: { ...(project ? overrides : {}), ...filamentDraft },
                       onWrite: (key: string, value: OptionValue | undefined) => {
                         const projectName = Array.isArray(values.filament_settings_id)
                           ? String(values.filament_settings_id[slot] ?? "")
