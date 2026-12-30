@@ -21,7 +21,7 @@ const editObject = async (page: Page, value = 130) => {
   const position = page.getByRole("textbox", { name: "Position X", exact: true });
   await position.fill(String(value));
   await position.press("Enter");
-  await expect(position).toHaveValue(`${value}.00`, { timeout: 30_000 });
+  await expect(position).toHaveValue(`${value}.00`);
 };
 const undo = async (page: Page) => {
   const before = await shownTab(page).locator(".viewport").getAttribute("data-instances");

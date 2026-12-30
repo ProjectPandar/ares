@@ -157,7 +157,7 @@ test("Ctrl+Z and Ctrl+Y step the plater back and forward through its edits", asy
   await expect(page.getByTestId("status")).toContainText("Slice complete");
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => shown(page)).toEqual(states[4]);
-  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
 
   // A new edit after undoing drops the states ahead.
   await page.keyboard.press("ControlOrMeta+z");

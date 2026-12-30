@@ -101,7 +101,7 @@ export async function paintStamps(page: Page) {
 
 /** Waits for the next paint edit or undo/redo to change the scene's paint timestamps. */
 export async function expectPaintChanged(page: Page, before: string) {
-  await expect.poll(() => paintStamps(page), { timeout: 30_000 }).not.toBe(before);
+  await expect.poll(() => paintStamps(page)).not.toBe(before);
 }
 
 /** The browser slice `capture` equals the Native command-line slice of the browser's save `saved`, whole G-code. */
