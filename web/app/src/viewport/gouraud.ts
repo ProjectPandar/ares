@@ -76,6 +76,58 @@ void main() {
 }
 `;
 
+/** `gouraud_light.vs/.fs` (resources/shaders/140/gouraud_light.*): the gizmo grabbers' light with emission. */
+export const GOURAUD_LIGHT_VERTEX = `
+#define LIGHT_TOP_DIR vec3(-0.4574957, 0.4574957, 0.7624929)
+#define LIGHT_TOP_DIFFUSE (0.8 * 0.6)
+#define LIGHT_TOP_SPECULAR (0.125 * 0.6)
+#define LIGHT_TOP_SHININESS 20.0
+#define LIGHT_FRONT_DIR vec3(0.6985074, 0.1397015, 0.6985074)
+#define LIGHT_FRONT_DIFFUSE (0.3 * 0.6)
+#define INTENSITY_AMBIENT 0.3
+
+varying vec2 vIntensity;
+
+void main() {
+  vec3 normal = normalize(normalMatrix * normal);
+  float NdotL = max(dot(normal, LIGHT_TOP_DIR), 0.0);
+  float diffuse = INTENSITY_AMBIENT + NdotL * LIGHT_TOP_DIFFUSE;
+  vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+  float specular = LIGHT_TOP_SPECULAR * pow(max(dot(-normalize(viewPosition.xyz), reflect(-LIGHT_TOP_DIR, normal)), 0.0), LIGHT_TOP_SHININESS);
+  NdotL = max(dot(normal, LIGHT_FRONT_DIR), 0.0);
+  diffuse += NdotL * LIGHT_FRONT_DIFFUSE;
+  vIntensity = vec2(diffuse, specular);
+  gl_Position = projectionMatrix * viewPosition;
+}
+`;
+
+export const GOURAUD_LIGHT_FRAGMENT = `
+uniform vec4 uniformColor;
+uniform float emissionFactor;
+varying vec2 vIntensity;
+
+void main() {
+  gl_FragColor = vec4(vec3(vIntensity.y) + uniformColor.rgb * (vIntensity.x + emissionFactor), uniformColor.a);
+}
+`;
+
+/** `GLGizmoBase::render_grabbers` (`GLGizmoBase.cpp:428-446`) and `GLGizmoScale.cpp:366`: emission 0.1. */
+export function gouraudLightMaterial(color: Rgba) {
+  return new THREE.ShaderMaterial({
+    vertexShader: GOURAUD_LIGHT_VERTEX,
+    fragmentShader: GOURAUD_LIGHT_FRAGMENT,
+    uniforms: {
+      uniformColor: { value: new THREE.Vector4(...color) },
+      emissionFactor: { value: 0.1 },
+    },
+    transparent: false,
+    blending: THREE.NoBlending,
+    depthTest: true,
+    depthWrite: true,
+    side: THREE.DoubleSide,
+  });
+}
+
 /** `render_with_outline` (`3DScene.cpp:568-693`, `gouraud.fs` `is_outline`): 3 px silhouette in the backface colour. */
 export const OUTLINE_VERTEX = `
 #define LIGHT_TOP_DIR vec3(-0.4574957, 0.4574957, 0.7624929)
