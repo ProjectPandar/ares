@@ -74,11 +74,6 @@ impl MeshPreparation {
     pub(super) fn set_geometry(&mut self, geometry: Arc<MeshGeometry>) {
         self.geometry = geometry;
     }
-
-    pub(super) fn clear_offset(&mut self, component: Transform3d) {
-        self.init_shift = Point3d::new(0.0, 0.0, 0.0);
-        self.component = component;
-    }
 }
 
 impl ProjectVolume {

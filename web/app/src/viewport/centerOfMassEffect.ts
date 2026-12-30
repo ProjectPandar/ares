@@ -106,8 +106,7 @@ export function useCenterOfMassMarkers(
   const show = useApp((state) => state.showCenterOfMass);
   const scene = useApp((state) => state.scene);
   const presetSelection = useApp((state) => state.presetSelection);
-  const overrides = useApp((state) => state.overrides);
-  const processDraft = useApp((state) => state.processDraft);
+  const filamentDrafts = useApp((state) => state.filamentDrafts);
   const plater = useApp((state) => state.plater);
   const topLayer = useApp((state) => state.preview.layers[1]);
   const [densities, setDensities] = useState<number[] | null>(null);
@@ -127,7 +126,7 @@ export function useCenterOfMassMarkers(
       };
     }
     let cancelled = false;
-    void centerOfMassDensities({ scene, presetSelection, overrides, processDraft }).then(
+    void centerOfMassDensities({ scene, presetSelection, filamentDrafts }).then(
       (next) => {
         if (cancelled) return;
         setDensities((previous) => (previous && sameNumbers(previous, next) ? previous : next));
@@ -139,7 +138,7 @@ export function useCenterOfMassMarkers(
     return () => {
       cancelled = true;
     };
-  }, [editable, show, shown, scene, presetSelection, overrides, processDraft]);
+  }, [editable, show, shown, scene, presetSelection, filamentDrafts]);
 
   // Prepare request effect: one effect on the plater scene and the densities.
   useEffect(() => {

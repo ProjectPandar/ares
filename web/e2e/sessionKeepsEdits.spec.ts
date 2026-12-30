@@ -27,6 +27,7 @@ const PRINTERS = {
     "Bambu Lab P1S": ["0.4"],
     "Bambu Lab X1 Carbon": ["0.4"],
     "Bambu Lab A1 mini": ["0.4"],
+    "Bambu Lab H2D": ["0.4"],
   },
   Custom: { "Generic Klipper Printer": ["0.2", "0.4"] },
 };
@@ -319,7 +320,7 @@ test("a stale applyConfigChange answer still shows the new bed and keeps the cho
   await expect.poll(() => bedPolygon(page), { timeout: 60_000 }).toEqual(SQUARE(180));
   await expect(process).toContainText(chosen!);
 });
-test("choosing a printer on an opened project keeps its filament slots, colours, flush matrix and extruder", async ({
+test("choosing the printer of an opened project keeps its filament slots, colours, flush matrix and extruder", async ({
   page,
 }, testInfo) => {
   test.setTimeout(180_000);
@@ -340,20 +341,63 @@ test("choosing a printer on an opened project keeps its filament slots, colours,
     );
   const keptExtruders = extruders(before);
 
-  await pickPrinter(page, "Bambu Lab P1S");
+  await pickPrinter(page, "Bambu Lab H2D");
   const after = testInfo.outputPath("after.3mf");
   await downloadProjectFile(page, after);
   const saved = unzipSync(readFileSync(after));
   const settings = JSON.parse(strFromU8(saved[PROJECT_CONFIG]));
   expect(settings.filament_settings_id).toHaveLength(2);
   expect(settings.filament_colour).toEqual(["#F2754E", "#0000FF"]);
-  const matrix = settings.flush_volumes_matrix.map(Number);
-  expect(matrix).toHaveLength(4);
-  expect(matrix[0]).toBe(0);
-  expect(matrix[3]).toBe(0);
-  expect(matrix[1]).toBeGreaterThan(0);
-  expect(matrix[2]).toBeGreaterThan(0);
+  expect(settings.flush_volumes_matrix).toEqual(["0", "140", "140", "0", "0", "140", "140", "0"]);
   expect(extruders(after)).toEqual(keptExtruders);
+});
+
+test("an opened project's printer comes back with its filaments, bed and slice after another printer", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(300_000);
+  await seed(page);
+  await page.getByTestId("import-input").setInputFiles(DUAL);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const slice = async (name: string) => {
+    await page.getByRole("button", { name: "Slice plate", exact: true }).click();
+    await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: /Export G-code/ }).click(),
+    ]);
+    const path = testInfo.outputPath(name);
+    await download.saveAs(path);
+    return readFileSync(path, "utf8");
+  };
+  const bed = await bedPolygon(page);
+  const opened = await slice("opened.gcode");
+  const filaments = page.getByRole("button", { name: /^Filament \d preset$/ });
+  await expect(filaments).toHaveCount(2);
+
+  await page.getByRole("link", { name: "Prepare" }).click();
+  await pickPrinter(page, "Bambu Lab A1 mini");
+  await expect.poll(() => bedPolygon(page)).toEqual(SQUARE(180));
+  await expect(filaments).toHaveCount(1);
+
+  const printer = page.getByRole("button", { name: "Printer preset", exact: true });
+  await printer.click();
+  await page
+    .getByRole("listbox", { name: "Printer preset", exact: true })
+    .getByRole("group", { name: "Project presets" })
+    .getByRole("option", { name: "Bambu Lab H2D 0.4 nozzle", exact: true })
+    .click();
+  await expect(printer).toHaveText("Bambu Lab H2D 0.4 nozzle", { timeout: 60_000 });
+  await expect.poll(() => bedPolygon(page)).toEqual(bed);
+  await expect(filaments).toHaveCount(2);
+  // Every other printer recalculates the flushing volumes (Plater.cpp:13035-13036) and gives the tower the default
+  // place of the new bed (PartPlate.cpp:6372-6440).
+  const kept = (gcode: string) =>
+    gcode
+      .split("\n")
+      .filter((line) => !/^; (flush_volumes_matrix|wipe_tower_[xy]) = /.test(line))
+      .join("\n");
+  expect(kept(await slice("again.gcode"))).toBe(kept(opened));
 });
 
 test("an STL session draws the bed of the selected printer", async ({ page }) => {

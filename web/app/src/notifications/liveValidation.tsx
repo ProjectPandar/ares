@@ -6,7 +6,7 @@ import { type LiveValidationState, LiveValidationScheduler, type LiveValidationU
 import { openPlateGroupingDialog } from "../state/plateGrouping";
 import { FROM_PROJECT } from "../state/projectPresets";
 import { presetCatalog } from "../state/presetCatalog";
-import { overrideTokens, profileSliceRequest } from "../state/presetSlice";
+import { overrideTokens, presetEdits, profileSliceRequest } from "../state/presetSlice";
 import { presetSliceBlocker } from "../state/presets";
 import { slicer } from "../state/slicer";
 import { type AppState, useApp } from "../state/store";
@@ -44,8 +44,11 @@ const validationInputs = (state: LiveState): readonly unknown[] => [
   state.currentPlate,
   state.presetSelection,
   state.processDraft,
+  state.filamentDrafts,
+  state.printerDraft,
   state.overrides,
   state.plateGroupingRevision,
+  state.preferences.enableHighLowTempMixedPrinting,
 ];
 
 const sameInputs = (left: LiveState, right: LiveState): boolean => {
@@ -62,32 +65,35 @@ async function validateState(state: LiveState): Promise<ValidationOutcome> {
   const plate = scene.plates[state.currentPlate]?.id;
   const captured = state;
   const unchanged = () => sameInputs(captured, useApp.getState());
+  const allowMixTemp = state.preferences.enableHighLowTempMixedPrinting;
 
   if (state.presetSelection) {
     const { profiles, request } = await profileSliceRequest(scene, state.presetSelection, state.processDraft, plate);
     if (!unchanged()) return { warnings: [] };
     const catalog = await presetCatalog();
     if (!unchanged()) return { warnings: [] };
-    if (state.plater) return state.plater.validateWithProfiles(catalog, profiles, request, false);
+    if (state.plater) return state.plater.validateWithProfiles(catalog, profiles, request, allowMixTemp);
     return file.kind === "single"
-      ? catalog.validateWithProfiles(file.bytes, file.name, profiles, request, false)
+      ? catalog.validateWithProfiles(file.bytes, file.name, profiles, request, allowMixTemp)
       : { warnings: [] };
   }
   if (file.kind === "stl-batch" || file.kind === "step") {
     const tokens = await overrideTokens(state.overrides);
     if (!unchanged()) return { warnings: [] };
-    return state.plater!.validate(plate, tokens, false);
+    return state.plater!.validate(plate, tokens, allowMixTemp);
   }
   if (state.plater) {
     const tokens = await overrideTokens(state.overrides);
+    if (!unchanged()) return { warnings: [] };
+    const edits = await presetEdits(state.filamentDrafts, state.printerDraft);
     if (!unchanged()) return { warnings: [] };
     const catalog = await presetCatalog();
     if (!unchanged()) return { warnings: [] };
     return state.plater.validateWithProfiles(
       catalog,
       FROM_PROJECT,
-      { plate, seed: 0, placement: "none", overrides: tokens },
-      false,
+      { plate, seed: 0, placement: "none", overrides: tokens, ...(edits.length ? { preset_edits: edits } : {}) },
+      allowMixTemp,
     );
   }
   return { warnings: [] };

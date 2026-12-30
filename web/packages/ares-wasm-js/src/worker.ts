@@ -411,15 +411,15 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerInvalidValues":
     case "platerArrangeSettings":
       return handlePlaterQueries(request, sessions);
-    case "platerApplyConfigChange":
-      return [
-        await session(request.sessionId).applyConfigChange(
-          catalogHandleFor(request.catalog, catalogs),
-          request.selection,
-          request.options,
-        ),
-        [],
-      ];
+    case "platerApplyConfigChange": {
+      const plater = session(request.sessionId);
+      const bedChanged = await plater.applyConfigChange(
+        catalogHandleFor(request.catalog, catalogs),
+        request.selection,
+        request.options,
+      );
+      return [{ bedChanged, layout: JSON.parse(plater.layout()) }, []];
+    }
     case "platerPlateTicks":
       return plateTicksResult(request, sessions, catalogs);
     case "platerBrimEars":
