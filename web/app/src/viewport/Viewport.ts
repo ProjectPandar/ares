@@ -1,7 +1,14 @@
 import type { CoordinateType, PlatePictures, Scene, Toolpaths } from "@ares-slicer/wasm";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { type BedBuildOptions, buildPlates, type PlateMaterials, recolorPlates, setBedView } from "./bed";
+import {
+  type BedBuildOptions,
+  buildPlates,
+  PlateTextCache,
+  type PlateMaterials,
+  recolorPlates,
+  setBedView,
+} from "./bed";
 import { BedScene } from "./bedScene";
 import type { BedModelAsset } from "./bedModel";
 import type { BedTextureAsset } from "./bedTexture";
@@ -56,6 +63,7 @@ export class Viewport {
   readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
   #bed = new THREE.Group();
   readonly #bedScene: BedScene;
+  readonly #plateTexts = new PlateTextCache();
   #bedView?: { lookingDown: boolean; colors: ViewportColors; hasModel: boolean };
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
@@ -506,7 +514,7 @@ export class Viewport {
     this.#currentPlate = current;
     this.#scene.remove(this.#bed);
     disposeGeometries(this.#bed);
-    this.#bed = buildPlates(shape, origins, current, this.#plateMaterials, options);
+    this.#bed = buildPlates(shape, origins, current, this.#plateMaterials, { ...options, texts: this.#plateTexts });
     this.#scene.add(this.#bed);
     this.#bedScene.place(shape, origins, current);
     this.#bedView = undefined;
@@ -828,7 +836,8 @@ export class Viewport {
     this.#camera.updateMatrixWorld();
     this.#platePicks.update(this.container, this.#camera, this.#bedShape, this.#plateOrigins);
     delete this.container.dataset.drawing;
-    if (viewerProbesEnabled())
+    if (viewerProbesEnabled()) {
+      this.container.dataset.textures = String(this.#renderer.info.memory.textures);
       this.container.dataset.camera = JSON.stringify({
         position: this.#camera.position.toArray(),
         target: this.#controls.target.toArray(),
@@ -837,7 +846,7 @@ export class Viewport {
         zoom: this.#camera.zoom,
         distance: this.#camera.position.distanceTo(this.#controls.target) / this.#camera.zoom,
       });
-    else delete this.container.dataset.camera;
+    } else delete this.container.dataset.camera;
     const turn = camera.cameraTurn(this.#camera);
     if (turn.some((value, index) => value !== this.#turn?.[index])) {
       this.#turn = turn;
@@ -871,6 +880,7 @@ export class Viewport {
     disposeGeometries(this.#models);
     disposeGeometries(this.#bed);
     this.#bedScene.dispose();
+    this.#plateTexts.dispose();
     this.#flatten.dispose();
     this.brimEars.dispose();
     this.#layerRangeHints.dispose();
