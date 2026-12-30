@@ -28,7 +28,7 @@ let active = 0;
 /** The saved stack position (`UndoRedo::Stack::m_saved_snapshot_time`); null = unknown/modified. */
 let savedIndex: number | null = 0;
 let restoring = false;
-let dirtyListener: (() => void) | null = null;
+var dirtyListener: (() => void) | null;
 
 /** Registers the ProjectDirtyStateManager refresh callback. */
 export function onUndoStackChange(listener: () => void) {
