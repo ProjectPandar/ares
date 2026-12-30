@@ -49,7 +49,7 @@ pub(super) fn place_materials(
         return None;
     }
     let single_se = first_string(receiver_printer, "single_extruder_multi_material");
-    let single_se = matches!(single_se.as_str(), "1" | "true");
+    let single_se = !matches!(single_se.as_str(), "0" | "false" | "False");
     let physical_capacity = if single_se {
         MAX_SLOTS
     } else {
