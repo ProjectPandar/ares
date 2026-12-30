@@ -10,6 +10,8 @@ export interface PreferencesConfig {
   autoSliceAfterChange: boolean;
   /** `auto_slice_change_delay_seconds`, default 1 second; 0 slices immediately. */
   autoSliceChangeDelaySeconds: number;
+  /** `remember_print_action` (`AppConfig.cpp:556-557`), default false. */
+  rememberPrintAction: boolean;
   /** `auto_calculate_flush` (`AppConfig.cpp:536-538`). */
   autoCalculateFlush: AutoCalculateFlush;
   /** `auto_arrange` (`AppConfig.cpp:512-513`). */
@@ -55,6 +57,7 @@ export const DEFAULT_PREFERENCES: PreferencesConfig = {
   keepPainting: false,
   autoSliceAfterChange: false,
   autoSliceChangeDelaySeconds: 1,
+  rememberPrintAction: false,
   autoCalculateFlush: "all",
   autoArrange: true,
   projectLoadBehaviour: "ask_when_relevant",
@@ -116,6 +119,8 @@ export function cleanPreferencesConfig(value: unknown): Partial<PreferencesConfi
   if ("keepPainting" in value && typeof value.keepPainting === "boolean") clean.keepPainting = value.keepPainting;
   if ("autoSliceAfterChange" in value && typeof value.autoSliceAfterChange === "boolean")
     clean.autoSliceAfterChange = value.autoSliceAfterChange;
+  if ("rememberPrintAction" in value && typeof value.rememberPrintAction === "boolean")
+    clean.rememberPrintAction = value.rememberPrintAction;
   if ("autoSliceChangeDelaySeconds" in value)
     clean.autoSliceChangeDelaySeconds =
       Number.isInteger(value.autoSliceChangeDelaySeconds) &&

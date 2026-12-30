@@ -315,6 +315,15 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
                   />
                   <span>Remove mixed temperature restriction</span>
                 </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    title="If enabled, OrcaSlicer will remember the last selected option in the print button's dropdown (e.g. Print, Export plate sliced file, Export G-code file) and use it as the default on next startup."
+                    checked={preferences.rememberPrintAction}
+                    onChange={(event) => setPreference({ rememberPrintAction: event.target.checked })}
+                  />
+                  <span>Remember last print action</span>
+                </label>
               </section>
               <section className="preferences-group">
                 <h2>Camera</h2>
