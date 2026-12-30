@@ -73,6 +73,15 @@ impl CutPlane {
         )
     }
 
+    pub(crate) fn normal(&self) -> Point3d {
+        self.rotation.transform_point(Point3d::new(0.0, 0.0, 1.0))
+    }
+
+    pub(crate) fn center(&self) -> Point3d {
+        let [x, y] = self.center.unwrap_or_default();
+        Point3d::new(x, y, self.z)
+    }
+
     pub(crate) fn has_frame(&self) -> bool {
         self.center.is_some()
     }

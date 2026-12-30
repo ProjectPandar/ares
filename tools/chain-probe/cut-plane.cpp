@@ -299,10 +299,12 @@ int main(int argc, char **argv)
         const Json request = Json::parse(read_bytes(argv[1]));
         require_keys(request,
             {"operation", "plane", "upper", "lower", "to_parts", "keep_paint", "snap"},
-            {"connectors", "copies", "groove", "slice", "move_lower"});
+            {"connectors", "copies", "groove", "slice", "move_lower", "selected"});
         const std::string operation = request.at("operation").get<std::string>();
-        if (operation != "plane" && operation != "groove")
-            throw std::runtime_error("operation must be plane or groove");
+        if (operation != "plane" && operation != "groove" && operation != "contour")
+            throw std::runtime_error("operation must be plane, groove or contour");
+        if (operation == "contour" && !request.contains("selected"))
+            throw std::runtime_error("missing key: selected");
         const Json &plane_json = request.at("plane");
         require_keys(plane_json, {"center", "rotation_degrees"});
         const Json center_arr = array3(plane_json.at("center"), "plane.center");
@@ -427,9 +429,9 @@ int main(int argc, char **argv)
         gizmo.m_cut_normal = normal;
         gizmo.m_snap_space_proportion = snap_space;
         gizmo.m_snap_bulge_proportion = snap_bulge;
-        const bool has_connectors = operation == "plane" && !connectors.empty();
+        const bool has_connectors = operation != "groove" && !connectors.empty();
         int dowels_count = 0;
-        if (has_connectors) {
+        if (has_connectors && operation == "plane") {
             for (const auto &item : connectors) {
                 const auto pos = item.at("position").get<std::array<double, 3>>();
                 CutConnector connector;
@@ -459,7 +461,7 @@ int main(int argc, char **argv)
             only_if(flip_upper, Attribute::FlipUpper) |
             only_if(flip_lower, Attribute::FlipLower) |
             only_if(dowels_count > 0, Attribute::CreateDowels) |
-            only_if(!has_connectors && operation != "groove" && source->cut_id.id().invalid(), Attribute::InvalidateCutInfo) |
+            only_if(!has_connectors && operation == "plane" && source->cut_id.id().invalid(), Attribute::InvalidateCutInfo) |
             only_if(keep_paint, Attribute::KeepPaint);
         Json attr_list = Json::array();
         for (auto [flag, name] : {std::pair{Attribute::KeepUpper, "KeepUpper"},
@@ -484,6 +486,49 @@ int main(int argc, char **argv)
             result["entry"] = "Cut::perform_with_plane";
             result["cut_z"] = 0.;
             result["keep_paint"] = keep_paint;
+        } else if (operation == "contour") {
+            Cut selection_cut(source, 0, frame);
+            Model split_model;
+            split_model.add_object(*selection_cut.perform_with_plane().front());
+            ModelObject *cut_mo = split_model.objects.front();
+            for (int id = int(cut_mo->volumes.size()) - 1; id >= 0; --id)
+                if (cut_mo->volumes[id]->is_splittable())
+                    cut_mo->volumes[id]->split(1, false);
+            const Json &selected = request.at("selected");
+            if (!selected.is_array() || selected.size() != cut_mo->volumes.size())
+                throw std::runtime_error("selected must have one boolean per cut part");
+            if (has_connectors) {
+                for (const auto &item : connectors) {
+                    const auto pos = item.at("position").get<std::array<double, 3>>();
+                    CutConnector connector;
+                    connector.pos = Vec3d(pos[0], pos[1], pos[2]);
+                    connector.rotation_m = rotation;
+                    connector.radius = item.at("radius").get<float>();
+                    connector.height = item.at("height").get<float>();
+                    connector.radius_tolerance = item.at("radius_tolerance").get<float>();
+                    connector.height_tolerance = item.at("height_tolerance").get<float>();
+                    connector.z_angle = item.at("z_angle").get<float>();
+                    connector.attribs = CutConnectorAttributes(
+                        connector_type(item.at("type").get<std::string>()),
+                        connector_style(item.at("style").get<std::string>()),
+                        connector_shape(item.at("shape").get<std::string>()));
+                    cut_mo->cut_connectors.push_back(connector);
+                }
+                gizmo.apply_connectors_in_model(cut_mo, dowels_count);
+                result["stored_connectors"] = connectors.size();
+                result["dowels_count"] = dowels_count;
+            }
+            std::vector<Cut::Part> parts;
+            for (size_t id = 0; id < cut_mo->volumes.size(); ++id)
+                parts.push_back({selected[id].get<bool>(), !cut_mo->volumes[id]->is_model_part()});
+            update_object_cut_id(cut_mo->cut_id, attributes, dowels_count);
+            cut_id = cut_mo->cut_id;
+            cut = std::make_unique<Cut>(cut_mo, 0, frame, attributes);
+            cut_objects = cut->perform_by_contour(source, parts, dowels_count);
+            result["entry"] = "Cut::perform_by_contour";
+            result["cut_z"] = 0.;
+            result["keep_paint"] = keep_paint;
+            result["selected_parts"] = selected;
         } else {
             const auto &input = request.at("groove");
             Cut::Groove groove;

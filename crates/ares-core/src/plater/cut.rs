@@ -6,6 +6,7 @@ use crate::project::CutIdentityUpdate;
 
 mod connector_validation;
 mod connectors;
+mod contour;
 mod cut_plane_frame;
 mod dowel;
 mod groove;
@@ -58,6 +59,7 @@ pub struct CutSeparate {
 pub(crate) enum CutOutput<'a> {
     Separate([Option<CutPlacementChoice>; 2]),
     Parts,
+    Selection,
     Groove(CutGroove),
     Connectors(CutConnectors<'a>),
 }
@@ -253,7 +255,10 @@ impl PlaterSession {
         };
         let (keep_upper, keep_lower) = match &output {
             CutOutput::Separate([upper, lower]) => (upper.is_some(), lower.is_some()),
-            CutOutput::Parts | CutOutput::Groove(_) | CutOutput::Connectors(_) => (true, true),
+            CutOutput::Parts
+            | CutOutput::Selection
+            | CutOutput::Groove(_)
+            | CutOutput::Connectors(_) => (true, true),
         };
         let has_connectors = matches!(output, CutOutput::Connectors(_));
         let is_groove = matches!(output, CutOutput::Groove(_));

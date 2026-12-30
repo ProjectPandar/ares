@@ -173,7 +173,7 @@ impl ProjectObject {
         let (from_cut, instance_to_cut) = plane.in_instance_frame(offset);
         let placements = match output {
             CutOutput::Separate(placements) => Some(placements),
-            CutOutput::Parts => None,
+            CutOutput::Parts | CutOutput::Selection => None,
             CutOutput::Groove(_) | CutOutput::Connectors(_) => unreachable!(),
         };
         let mut state = CutState {

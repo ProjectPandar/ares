@@ -297,7 +297,7 @@ pub enum ProjectVolumeType {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectVolume {
     source_model_path: String,
-    id: u32,
+    pub(crate) id: u32,
     mesh: ProjectMesh,
     transform: Transform3d,
     name: String,
