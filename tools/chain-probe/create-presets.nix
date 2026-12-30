@@ -66,9 +66,11 @@ pkgs.orca-slicer.overrideAttrs (old: {
     cp ${./create-presets-probe.cpp} create-presets-probe.cpp
     cp ${./cut_create_presets.py} cut_create_presets.py
     cp ${./cut_custom_filaments.py} cut_custom_filaments.py
+    cp ${./cut_printer_page2.py} cut_printer_page2.py
     mkdir -p create-presets-gen
     ${python}/bin/python3 cut_create_presets.py src/slic3r/GUI/CreatePresetsDialog.cpp > create-presets-gen/OriginalChoices.inc
     ${python}/bin/python3 cut_custom_filaments.py src/slic3r/GUI/WebGuideDialog.cpp > create-presets-gen/CustomFilaments.inc
+    ${python}/bin/python3 cut_printer_page2.py src/slic3r/GUI/CreatePresetsDialog.cpp > create-presets-gen/PrinterPage2.inc
     sed -n '232,278p;420,438p;464,475p' src/slic3r/GUI/CreatePresetsDialog.cpp \
       > create-presets-gen/CreatePresetHelpers.inc
     sed -n '2369,2447p' src/slic3r/GUI/CreatePresetsDialog.cpp \
