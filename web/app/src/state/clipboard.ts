@@ -79,19 +79,29 @@ function serialize(task: () => Promise<void>): Promise<void> {
   return run;
 }
 
+/**
+ * Names the clipboard's kind at the key press instead of when the queued copy starts, so a Paste pressed right
+ * after it is available. Returns the undo for a copy that does not happen.
+ */
+function claimClipboard() {
+  const previous = useApp.getState().clipboardKind;
+  useApp.setState({ clipboardKind: "objects" });
+  return () => {
+    if (useApp.getState().clipboardKind === "objects") useApp.setState({ clipboardKind: previous });
+  };
+}
+
 /** `Plater::copy_selection_to_clipboard`: no snapshot; a successful copy fills the clipboard. */
 export function copyObjects(selection?: readonly InstanceKey[]) {
+  const release = claimClipboard();
   return serialize(async () => {
     const state = useApp.getState();
     const keys = selection ?? selectedInstanceKeys(state);
-    if (!state.plater || state.slice.status === "slicing" || keys.length === 0) return;
-    const previous = state.clipboardKind;
-    useApp.setState({ clipboardKind: "objects" });
+    if (!state.plater || state.slice.status === "slicing" || keys.length === 0) return release();
     try {
       await state.plater.copySelection(keys);
     } catch (error) {
-      if (useApp.getState().plater === state.plater && useApp.getState().clipboardKind === "objects")
-        useApp.setState({ clipboardKind: previous });
+      if (useApp.getState().plater === state.plater) release();
       throw error;
     }
   });
@@ -99,13 +109,12 @@ export function copyObjects(selection?: readonly InstanceKey[]) {
 
 /** `Plater::cut_selection_to_clipboard`: one "Cut Selected Objects" snapshot, copy, erase; selection clears. */
 export function cutObjects(selection?: readonly InstanceKey[]) {
+  const release = claimClipboard();
   return serialize(async () => {
     const state = useApp.getState();
     const { plater, currentPlate } = state;
     const keys = selection ?? selectedInstanceKeys(state);
-    if (!plater || state.slice.status === "slicing" || keys.length === 0) return;
-    const previous = state.clipboardKind;
-    useApp.setState({ clipboardKind: "objects" });
+    if (!plater || state.slice.status === "slicing" || keys.length === 0) return release();
     takeSnapshot("Cut Selected Objects");
     try {
       const layout = await plater.cutSelection(keys);
@@ -118,7 +127,7 @@ export function cutObjects(selection?: readonly InstanceKey[]) {
       applyLayout(layout, currentPlate);
     } catch (error) {
       if (useApp.getState().plater === plater) {
-        if (useApp.getState().clipboardKind === "objects") useApp.setState({ clipboardKind: previous });
+        release();
         await discardSnapshot();
       }
       throw error;
