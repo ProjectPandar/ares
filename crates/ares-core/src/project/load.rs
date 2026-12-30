@@ -367,14 +367,15 @@ pub(super) fn seed_part_sources(objects: &mut [crate::project::ProjectObject], f
             let is_model_part =
                 volume.volume_type() == crate::project::ProjectVolumeType::ModelPart;
             let source = &mut volume.source_provenance;
-            if source.input_file.is_empty() && is_model_part {
-                source.input_file = filename.to_owned();
-                if source.object_index == -1 {
-                    source.object_index = object_index as i32;
-                }
-                if source.volume_index == -1 {
-                    source.volume_index = volume_index as i32;
-                }
+            if !source.input_file.is_empty() || !is_model_part {
+                continue;
+            }
+            source.input_file = filename.to_owned();
+            if source.object_index == -1 {
+                source.object_index = object_index as i32;
+            }
+            if source.volume_index == -1 {
+                source.volume_index = volume_index as i32;
             }
         }
     }

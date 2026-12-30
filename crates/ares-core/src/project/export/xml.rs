@@ -71,9 +71,9 @@ pub(super) fn main_model(
     loaded_metadata: &std::collections::BTreeMap<String, String>,
     cover_targets: &[Option<String>; 2],
     metadata: &[(String, String)],
-    split_model: bool,
-    minimal_published: bool,
+    flags: (bool, bool),
 ) -> String {
+    let (split_model, minimal_published) = flags;
     if !split_model {
         return unsplit::main_model(
             objects,

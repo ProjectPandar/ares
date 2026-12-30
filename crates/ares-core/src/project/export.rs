@@ -171,8 +171,12 @@ fn write_package_with(
         project_presets,
         cut_information,
     ): PackageMetadata<'_>,
-    (scene, skip_model, split_model): (Option<&scene::SceneLayout<'_>>, bool, bool),
-    minimal_published: bool,
+    (scene, skip_model, split_model, minimal_published): (
+        Option<&scene::SceneLayout<'_>>,
+        bool,
+        bool,
+        bool,
+    ),
 ) -> Result<Vec<u8>, SliceError> {
     let sharing = sliced
         .as_mut()
@@ -241,8 +245,7 @@ fn write_package_with(
             loaded_metadata,
             &cover_targets,
             &model_metadata,
-            split_model,
-            minimal_published,
+            (split_model, minimal_published),
         )
         .into_bytes(),
     ));

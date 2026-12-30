@@ -145,13 +145,18 @@ impl Project {
             remap_extruder(&mut object.region_overrides);
             for volume in &mut object.volumes {
                 remap_extruder(&mut volume.region_overrides);
-                volume.mesh.mmu_segmentation_facets.remap_states(|state| {
-                    one_based
-                        .get(&i32::from(state))
-                        .and_then(|target| u8::try_from(*target).ok())
-                        .unwrap_or(state)
-                });
+                volume
+                    .mesh
+                    .mmu_segmentation_facets
+                    .remap_states(|state| remap_published_state(&one_based, state));
             }
         }
     }
+}
+
+fn remap_published_state(one_based: &std::collections::BTreeMap<i32, i32>, state: u8) -> u8 {
+    one_based
+        .get(&i32::from(state))
+        .and_then(|target| u8::try_from(*target).ok())
+        .unwrap_or(state)
 }

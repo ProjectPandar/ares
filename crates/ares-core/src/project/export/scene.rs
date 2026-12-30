@@ -201,8 +201,12 @@ pub(crate) fn write(
             extras.presets.to_vec(),
             scene.cut_information()?,
         ),
-        (Some(&scene), false, !generic),
-        extras.minimal_published.is_some(),
+        (
+            Some(&scene),
+            false,
+            !generic,
+            extras.minimal_published.is_some(),
+        ),
     )
 }
 

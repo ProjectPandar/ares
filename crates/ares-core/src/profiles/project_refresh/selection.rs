@@ -227,27 +227,12 @@ impl OpenedSelection {
         {
             set_config(&mut state.edited.config, config)?;
             let name = output.slots.get(index).cloned().unwrap_or_default();
-            if !name.is_empty() {
-                if state.selected.name != name {
-                    let record = crate::profiles::PresetRecord {
-                        name: name.clone(),
-                        version: "0.0.0.0".to_owned(),
-                        default: false,
-                        system: false,
-                        external: false,
-                        project_local: false,
-                        visible: true,
-                        dirty: false,
-                        filament_id: String::new(),
-                        config: state.edited.config.clone(),
-                    };
-                    let records = std::sync::Arc::make_mut(&mut state.records);
-                    records.retain(|entry| entry.name != name);
-                    records.push(record);
-                }
-                state.selected.name = name.clone();
-                state.edited.name = name;
+            if name.is_empty() {
+                continue;
             }
+            ensure_filament_record(state, &name);
+            state.selected.name = name.clone();
+            state.edited.name = name;
         }
         if let Some(first) = self.selection.filaments.first().cloned() {
             self.selection.filament = first;
@@ -273,4 +258,25 @@ fn set_config(
     raw.extend(config.raw_map());
     target.0 = raw;
     Ok(())
+}
+
+fn ensure_filament_record(state: &mut crate::profiles::PresetCollectionState, name: &str) {
+    if state.selected.name == name {
+        return;
+    }
+    let record = crate::profiles::PresetRecord {
+        name: name.to_owned(),
+        version: "0.0.0.0".to_owned(),
+        default: false,
+        system: false,
+        external: false,
+        project_local: false,
+        visible: true,
+        dirty: false,
+        filament_id: String::new(),
+        config: state.edited.config.clone(),
+    };
+    let records = std::sync::Arc::make_mut(&mut state.records);
+    records.retain(|entry| entry.name != name);
+    records.push(record);
 }

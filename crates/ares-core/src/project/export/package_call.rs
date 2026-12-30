@@ -16,7 +16,6 @@ pub(super) fn write_package(
         (settings, mesh_metadata),
         sliced,
         metadata,
-        (scene, skip_model, split_model),
-        false,
+        (scene, skip_model, split_model, false),
     )
 }
