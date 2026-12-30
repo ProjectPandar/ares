@@ -155,91 +155,21 @@ static Json evaluate(const Json &request)
     return result;
 }
 
-static Json box(const std::array<double, 3> &lo, const std::array<double, 3> &hi)
-{
-    return {{"min", lo}, {"max", hi}};
-}
-
-static Json solid(const std::array<double, 3> &lo, const std::array<double, 3> &hi, double density)
-{
-    return {{"mesh", box(lo, hi)}, {"density", density}};
-}
-
-static Json suite()
-{
-    Json cases = Json::array();
-    Json one_part = {
-        {"name", "one_part"},
-        {"solids", Json::array({solid({-5, 0, 0}, {5, 10, 20}, 1.25)})},
-        {"slabs", 500},
-    };
-    cases.push_back(std::move(one_part));
-    Json touching = {
-        {"name", "two_touching_parts"},
-        {"solids", Json::array({solid({0, 0, 0}, {10, 10, 10}, 1.0),
-                                solid({10, 0, 0}, {20, 10, 10}, 2.0)})},
-        {"slabs", 500},
-    };
-    cases.push_back(std::move(touching));
-    Json separate = {
-        {"name", "two_separate_parts"},
-        {"solids", Json::array({solid({0, 0, 0}, {10, 10, 10}, 1.0),
-                                solid({12, 0, 0}, {22, 10, 10}, 2.0)})},
-        {"slabs", 500},
-    };
-    cases.push_back(std::move(separate));
-    Json overlap = {
-        {"name", "overlap_different_densities"},
-        {"solids", Json::array({solid({0, 0, 0}, {10, 10, 10}, 1.0),
-                                solid({5, 0, 0}, {15, 10, 10}, 2.0)})},
-        {"slabs", 500},
-    };
-    cases.push_back(std::move(overlap));
-    Json negative = {
-        {"name", "negative_cuts_part"},
-        {"solids", Json::array({solid({0, 0, 0}, {20, 10, 10}, 1.3)})},
-        {"negatives", Json::array({{{"mesh", box({8, -1, -1}, {12, 11, 11})}}})},
-        {"slabs", 500},
-    };
-    cases.push_back(std::move(negative));
-    const Json mirrored = Json::array(
-        {-2.0, 0.0, 0.0, 3.0, 0.0, 1.5, 0.0, 4.0, 0.0, 0.0, 0.5, 5.0, 0.0, 0.0, 0.0, 1.0});
-    Json mirrored_case = {
-        {"name", "mirrored_scaled_instance"},
-        {"solids", Json::array({solid({0, 0, 0}, {4, 6, 8}, 1.4)})},
-        {"instances", Json::array({{{"transform", mirrored}, {"plate", 0}, {"solid", 0}}})},
-        {"slabs", 500},
-    };
-    cases.push_back(std::move(mirrored_case));
-    const Json identity = Json::array({1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
-                                      0.0, 0.0, 0.0, 0.0, 1.0});
-    const Json shifted = Json::array({1.0, 0.0, 0.0, 50.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
-                                      0.0, 0.0, 0.0, 0.0, 1.0});
-    Json plates = {
-        {"name", "two_plates"},
-        {"solids", Json::array({solid({0, 0, 0}, {10, 10, 10}, 1.0),
-                                solid({-5, -5, 0}, {5, 5, 20}, 1.5)})},
-        {"instances", Json::array({{{"transform", identity}, {"plate", 0}, {"solid", 0}},
-                                   {{"transform", shifted}, {"plate", 1}, {"solid", 0}}})},
-        {"slabs", 500},
-    };
-    cases.push_back(std::move(plates));
-    return {{"cases", cases}};
-}
-
 int main(int argc, char **argv)
 {
+    if (argc < 2) {
+        std::cerr << "usage: center-of-mass-actions <request.json | ->\n";
+        return 2;
+    }
     try {
         Json request;
-        if (argc > 1 && std::string(argv[1]) != "-") {
+        if (std::string(argv[1]) != "-") {
             std::ifstream stream(argv[1]);
             if (!stream)
                 throw std::runtime_error(std::string("cannot open ") + argv[1]);
             stream >> request;
-        } else if (argc > 1) {
-            std::cin >> request;
         } else {
-            request = suite();
+            std::cin >> request;
         }
         Json result = {{"version", 1}, {"cases", Json::array()}};
         if (request.contains("cases")) {

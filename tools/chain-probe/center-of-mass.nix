@@ -66,7 +66,6 @@ pkgs.orca-slicer.overrideAttrs (old: {
   installPhase = ''
     mkdir -p $out/bin $out/share/center-of-mass-actions
     install -m755 center-of-mass-actions $out/bin/center-of-mass-actions
-    cp -r ../resources $out/share/center-of-mass-actions/resources
     printf '%s\n' '${pin}' > $out/share/center-of-mass-actions/source-pin
   '';
   postInstall = "";
