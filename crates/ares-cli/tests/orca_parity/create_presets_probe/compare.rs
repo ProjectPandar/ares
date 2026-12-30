@@ -13,7 +13,7 @@ fn mixed_nozzle(names: &[String]) -> bool {
         .iter()
         .any(|n| n.to_ascii_lowercase().contains(" nozzle") && !n.contains(" nozzle"))
 }
-fn load_catalog(root: &std::path::Path) -> (String, Vec<String>, Vec<String>) {
+pub(super) fn load_catalog(root: &std::path::Path) -> (String, Vec<String>, Vec<String>) {
     let mut entries: Vec<_> = std::fs::read_dir(root)
         .unwrap()
         .filter_map(|e| {

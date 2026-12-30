@@ -247,6 +247,33 @@ static Json probe_suite(const Json &input) {
     return Json{{"choices", choices_out}, {"ids", ids}};
 }
 
+static Json probe_bundle_clone(const Json &input) {
+    const std::string root = input.at("data_dir").get<std::string>();
+    set_data_dir(root);
+    set_resources_dir(input.at("resources_dir").get<std::string>());
+    wxGetApp().storage.set("preset_folder", input.value("user_dir", "default"));
+    PresetBundle bundle;
+    bundle.load_presets(wxGetApp().storage, ForwardCompatibilitySubstitutionRule::EnableSilent);
+    const std::string source_name = input.at("source").get<std::string>();
+    Preset *source = bundle.filaments.find_preset(source_name, false, true);
+    if (!source) return Json{{"error", "source not found"}};
+    DynamicPrintConfig dynamic;
+    dynamic.set_key_value("filament_vendor", new ConfigOptionStrings({input.at("vendor").get<std::string>()}));
+    dynamic.set_key_value("compatible_printers", new ConfigOptionStrings({input.at("printer").get<std::string>()}));
+    dynamic.set_key_value("filament_type", new ConfigOptionStrings({input.at("filament_type").get<std::string>()}));
+    std::vector<std::string> failures;
+    const std::string name = input.at("name").get<std::string>();
+    const std::string printer = input.at("printer").get<std::string>();
+    bool ok = bundle.filaments.clone_presets_for_filament(source, failures, name,
+        input.at("filament_id").get<std::string>(), dynamic, printer, input.value("force", false));
+    if (!ok) return Json{{"failures", failures}};
+    Preset *saved = bundle.filaments.find_preset(name + " @" + printer, false, true);
+    if (!saved) return Json{{"error", "saved not found"}};
+    std::ifstream in(saved->file, std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    return Json{{"text", text}, {"document", Json::parse(text)}};
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) return 2;
     Json input = Json::parse(std::ifstream(argv[1]));
@@ -268,6 +295,7 @@ int main(int argc, char **argv) {
                 {"nozzle", get_printer_nozzle_diameter("Acme M 0.6 nozzle")}};
         } else if (command == "suite") output = probe_suite(input);
         else if (command == "clone") output = probe_clone(input);
+        else if (command == "bundle-clone") output = probe_bundle_clone(input);
         else if (command == "process") {
             std::vector<Preset> owned;
             std::vector<Preset const *> presets;
