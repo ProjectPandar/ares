@@ -53,10 +53,6 @@ pub(crate) struct CachedGlyph {
 
 pub(crate) type GlyphCache = BTreeMap<char, CachedGlyph>;
 
-/// Font bytes, face metrics and the glyph cache from `FontFileWithCache`
-/// (`Emboss.hpp:53-129`, `EmbossStyleManager.cpp:328-333`). Load once and pass
-/// it to `text_shape` / `text_to_mesh`; the cache is reused until height,
-/// gap, boldness, skew or collection changes.
 /// Font name-table/OS-2 metadata written into `FontProp` like `WxFontUtils::update_property`.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -69,6 +65,10 @@ pub struct FontFaceMetadata {
     pub italic: bool,
 }
 
+/// Font bytes, face metrics and the glyph cache from `FontFileWithCache`
+/// (`Emboss.hpp:53-129`, `EmbossStyleManager.cpp:328-333`). Load once and pass
+/// it to `text_shape` / `text_to_mesh`; the cache is reused until height,
+/// gap, boldness, skew or collection changes.
 pub struct EmbossFont {
     data: Vec<u8>,
     infos: Vec<FontInfo>,
