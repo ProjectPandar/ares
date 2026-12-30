@@ -11,6 +11,7 @@ pub(in crate::project_slice) fn apply_plate(
     ),
     validation: PlateValidation,
     preparation: Option<(&Preparation, &crate::ConfigOverrides)>,
+    saved_diagnostic: Option<&dyn Fn(crate::SavedProjectDiagnostic)>,
     after_volume_checks: impl FnOnce(&Project),
 ) -> Result<AppliedPlate, SliceError> {
     let plate_id = project.first_plate_id();
@@ -101,6 +102,7 @@ pub(in crate::project_slice) fn apply_plate(
     for event in &resolved.saved_diagnostics {
         project.push_saved_project_diagnostic(event.clone());
     }
+    super::super::saved_diagnostics::flush_pending(&mut project, saved_diagnostic);
     let placement = if placement_checks {
         crate::plater::validate_placement(scene.unwrap_or(&project), &project, &resolved)?
     } else {

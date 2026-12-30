@@ -365,6 +365,7 @@ fn prepare_plates(
                 (selected_printer, access, None),
                 validation,
                 Some((&loaded.preparation, overrides)),
+                context.saved_project_diagnostic_callback(),
                 |project| {
                     let (layer_height, wall_loops, sparse_infill_density) =
                         project.report_settings();

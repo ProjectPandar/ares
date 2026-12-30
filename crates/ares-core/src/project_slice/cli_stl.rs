@@ -337,6 +337,7 @@ fn precheck(
                     ..Default::default()
                 },
                 Some((&preparation, source.overrides)),
+                context.saved_project_diagnostic_callback(),
                 |project| {
                     // OrcaSlicer.cpp:6925–6932 updates shared result fields after the
                     // volume and triangle checks, before applying the per-plate config.
