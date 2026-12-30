@@ -237,7 +237,8 @@ pub(super) fn base_project(slots: &[&str]) -> Value {
     json!({
         "filament_settings_id": slots,
         "filament_colour": std::mem::take(&mut colours),
-        "filament_multi_colour": vec![""; slots.len()],
+        "filament_multi_colour": vec!["x"; slots.len()],
+        "filament_nozzle_map": vec!["1"; slots.len()],
         "filament_colour_type": vec!["1"; slots.len()],
         "filament_type": std::mem::take(&mut types),
         "filament_vendor": std::mem::take(&mut vendors),
@@ -248,11 +249,11 @@ pub(super) fn base_project(slots: &[&str]) -> Value {
         "filament_map": maps,
         "filament_volume_map": volumes,
         "filament_is_mixed": mixed,
-        "filament_mixed_components": empty.clone(),
-        "filament_mixed_sublayer_ratios": empty.clone(),
+        "filament_mixed_components": vec!["x"; slots.len()],
+        "filament_mixed_sublayer_ratios": vec!["x"; slots.len()],
         "filament_mixed_gradient": vec!["0"; slots.len()],
-        "filament_mixed_gradient_range": empty.clone(),
-        "filament_mixed_gradient_curve": empty.clone(),
+        "filament_mixed_gradient_range": vec!["x"; slots.len()],
+        "filament_mixed_gradient_curve": vec!["x"; slots.len()],
         "filament_mixed_gradient_per_part": vec!["0"; slots.len()],
         "nozzle_volume_type": vec!["Standard"; slots.len()]
     })

@@ -29,7 +29,7 @@ fn published_overlay_scalar_vectors_and_refusals_match_source() {
 fn published_overlay_extruder_keys_collapse_and_map_match_source() {
     let one = single_receiver(
         json!({"layer_height": "0.2"}),
-        json!({"nozzle_diameter": ["0.4"], "extruder_type": ["Direct Drive"], "retraction_length": ["0.8"]}),
+        json!({"nozzle_diameter": ["0.4"], "extruder_type": ["Direct Drive"], "printer_extruder_id": ["1"], "printer_extruder_variant": ["Direct Drive Standard"], "retraction_length": ["0.8"]}),
     );
     overlay_case(
         one,
