@@ -155,39 +155,75 @@ static Json evaluate(const Json &request)
     return result;
 }
 
+static Json box(const std::array<double, 3> &lo, const std::array<double, 3> &hi)
+{
+    return {{"min", lo}, {"max", hi}};
+}
+
+static Json solid(const std::array<double, 3> &lo, const std::array<double, 3> &hi, double density)
+{
+    return {{"mesh", box(lo, hi)}, {"density", density}};
+}
+
 static Json suite()
 {
     Json cases = Json::array();
-    cases.push_back({{"name", "one_part"},
-                     {"solids", {{{"mesh", {{"min", {-5, 0, 0}}, {"max", {5, 10, 20}}}}, {"density", 1.25}}}},
-                     {"slabs", 500}});
-    cases.push_back({{"name", "two_touching_parts"},
-                     {"solids", {{{"mesh", {{"min", {0, 0, 0}}, {"max", {10, 10, 10}}}}, {"density", 1.0}},
-                                 {{"mesh", {{"min", {10, 0, 0}}, {"max", {20, 10, 10}}}}, {"density", 2.0}}}},
-                     {"slabs", 500}});
-    cases.push_back({{"name", "two_separate_parts"},
-                     {"solids", {{{"mesh", {{"min", {0, 0, 0}}, {"max", {10, 10, 10}}}}, {"density", 1.0}},
-                                 {{"mesh", {{"min", {12, 0, 0}}, {"max", {22, 10, 10}}}}, {"density", 2.0}}}},
-                     {"slabs", 500}});
-    cases.push_back({{"name", "overlap_different_densities"},
-                     {"solids", {{{"mesh", {{"min", {0, 0, 0}}, {"max", {10, 10, 10}}}}, {"density", 1.0}},
-                                 {{"mesh", {{"min", {5, 0, 0}}, {"max", {15, 10, 10}}}}, {"density", 2.0}}}},
-                     {"slabs", 500}});
-    cases.push_back({{"name", "negative_cuts_part"},
-                     {"solids", {{{"mesh", {{"min", {0, 0, 0}}, {"max", {20, 10, 10}}}}, {"density", 1.3}}},
-                     {"negatives", {{{"mesh", {{"min", {8, -1, -1}}, {"max", {12, 11, 11}}}}}}},
-                     {"slabs", 500}});
-    const Json mirrored = Json::array({-2.0, 0.0, 0.0, 3.0, 0.0, 1.5, 0.0, 4.0, 0.0, 0.0, 0.5, 5.0, 0.0, 0.0, 0.0, 1.0});
-    cases.push_back({{"name", "mirrored_scaled_instance"},
-                     {"solids", {{{"mesh", {{"min", {0, 0, 0}}, {"max", {4, 6, 8}}}}, {"density", 1.4}}}},
-                     {"instances", {{{"transform", mirrored}, {"plate", 0}, {"solid", 0}}}},
-                     {"slabs", 500}});
-    cases.push_back({{"name", "two_plates"},
-                     {"solids", {{{"mesh", {{"min", {0, 0, 0}}, {"max", {10, 10, 10}}}}, {"density", 1.0}},
-                                 {{"mesh", {{"min", {-5, -5, 0}}, {"max", {5, 5, 20}}}}, {"density", 1.5}}},
-                     {"instances", {{{"transform", {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}}, {"plate", 0}, {"solid", 0}},
-                                    {{"transform", {1, 0, 0, 50, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}}, {"plate", 1}, {"solid", 0}}}},
-                     {"slabs", 500}});
+    Json one_part = {
+        {"name", "one_part"},
+        {"solids", Json::array({solid({-5, 0, 0}, {5, 10, 20}, 1.25)})},
+        {"slabs", 500},
+    };
+    cases.push_back(std::move(one_part));
+    Json touching = {
+        {"name", "two_touching_parts"},
+        {"solids", Json::array({solid({0, 0, 0}, {10, 10, 10}, 1.0),
+                                solid({10, 0, 0}, {20, 10, 10}, 2.0)})},
+        {"slabs", 500},
+    };
+    cases.push_back(std::move(touching));
+    Json separate = {
+        {"name", "two_separate_parts"},
+        {"solids", Json::array({solid({0, 0, 0}, {10, 10, 10}, 1.0),
+                                solid({12, 0, 0}, {22, 10, 10}, 2.0)})},
+        {"slabs", 500},
+    };
+    cases.push_back(std::move(separate));
+    Json overlap = {
+        {"name", "overlap_different_densities"},
+        {"solids", Json::array({solid({0, 0, 0}, {10, 10, 10}, 1.0),
+                                solid({5, 0, 0}, {15, 10, 10}, 2.0)})},
+        {"slabs", 500},
+    };
+    cases.push_back(std::move(overlap));
+    Json negative = {
+        {"name", "negative_cuts_part"},
+        {"solids", Json::array({solid({0, 0, 0}, {20, 10, 10}, 1.3)})},
+        {"negatives", Json::array({{{"mesh", box({8, -1, -1}, {12, 11, 11})}}})},
+        {"slabs", 500},
+    };
+    cases.push_back(std::move(negative));
+    const Json mirrored = Json::array(
+        {-2.0, 0.0, 0.0, 3.0, 0.0, 1.5, 0.0, 4.0, 0.0, 0.0, 0.5, 5.0, 0.0, 0.0, 0.0, 1.0});
+    Json mirrored_case = {
+        {"name", "mirrored_scaled_instance"},
+        {"solids", Json::array({solid({0, 0, 0}, {4, 6, 8}, 1.4)})},
+        {"instances", Json::array({{{"transform", mirrored}, {"plate", 0}, {"solid", 0}}})},
+        {"slabs", 500},
+    };
+    cases.push_back(std::move(mirrored_case));
+    const Json identity = Json::array({1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+                                      0.0, 0.0, 0.0, 0.0, 1.0});
+    const Json shifted = Json::array({1.0, 0.0, 0.0, 50.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+                                      0.0, 0.0, 0.0, 0.0, 1.0});
+    Json plates = {
+        {"name", "two_plates"},
+        {"solids", Json::array({solid({0, 0, 0}, {10, 10, 10}, 1.0),
+                                solid({-5, -5, 0}, {5, 5, 20}, 1.5)})},
+        {"instances", Json::array({{{"transform", identity}, {"plate", 0}, {"solid", 0}},
+                                   {{"transform", shifted}, {"plate", 1}, {"solid", 0}}})},
+        {"slabs", 500},
+    };
+    cases.push_back(std::move(plates));
     return {{"cases", cases}};
 }
 
