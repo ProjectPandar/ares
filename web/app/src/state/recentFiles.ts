@@ -11,8 +11,6 @@ export interface RecentProject {
   savedAt: number;
 }
 
-interface RecentEntry extends RecentProject {}
-
 const DB = "ares-recent";
 const ENTRIES = "entries";
 const FILES = "files";
@@ -26,12 +24,11 @@ const nextSavedAt = () => {
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB, 2);
+    const request = indexedDB.open(DB, 1);
     request.onupgradeneeded = () => {
       const db = request.result;
-      if (db.objectStoreNames.contains("recent")) db.deleteObjectStore("recent");
-      if (!db.objectStoreNames.contains(ENTRIES)) db.createObjectStore(ENTRIES, { keyPath: "id", autoIncrement: true });
-      if (!db.objectStoreNames.contains(FILES)) db.createObjectStore(FILES);
+      db.createObjectStore(ENTRIES, { keyPath: "id", autoIncrement: true });
+      db.createObjectStore(FILES);
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error!);
@@ -46,7 +43,7 @@ function done(transaction: IDBTransaction): Promise<void> {
   });
 }
 
-const newestFirst = (entries: RecentEntry[]) =>
+const newestFirst = (entries: RecentProject[]) =>
   entries.sort((left, right) => right.savedAt - left.savedAt || right.id - left.id);
 
 /** Metadata only: the project bytes are never read to list the menu. */
@@ -56,11 +53,7 @@ export async function loadRecentProjects(): Promise<RecentProject[]> {
     const transaction = db.transaction(ENTRIES, "readonly");
     const request = transaction.objectStore(ENTRIES).getAll();
     await done(transaction);
-    return newestFirst(request.result as RecentEntry[]).map(({ id, filename, savedAt }) => ({
-      id,
-      filename,
-      savedAt,
-    }));
+    return newestFirst(request.result as RecentProject[]);
   } finally {
     db.close();
   }
@@ -81,7 +74,7 @@ function putProject(db: IDBDatabase, filename: string, bytes: Uint8Array): Promi
     const files = transaction.objectStore(FILES);
     const listRequest = entries.getAll();
     listRequest.onsuccess = () => {
-      const existing = newestFirst(listRequest.result as RecentEntry[]);
+      const existing = newestFirst(listRequest.result as RecentProject[]);
       for (const entry of existing.filter((candidate) => candidate.filename === filename)) {
         entries.delete(entry.id);
         files.delete(entry.id);
