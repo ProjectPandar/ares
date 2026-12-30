@@ -96,3 +96,25 @@ fn user_child_empty_compatible_printers_is_not_rewritten_from_its_name() {
         );
     }
 }
+
+#[test]
+fn custom_filament_list_hides_system_generic_and_marks_base_ids() {
+    let json = json!({"vendors":[],"imports":[{"profiles":[
+        {"type":"filament","name":"Own PLA @Acme M 0.4 nozzle","from":"User","inherits":"","filament_id":"POWN1","filament_vendor":["Acme"],"filament_type":["PLA"],"version":"2.5.5.0","instantiation":"true","filament_settings_id":["Own PLA @Acme M 0.4 nozzle"]},
+        {"type":"filament","name":"Generic PLA @Acme M 0.4 nozzle","from":"User","inherits":"","filament_id":"PGEN","filament_vendor":["Generic"],"filament_type":["PLA"],"version":"2.5.5.0","instantiation":"true","filament_settings_id":["Generic PLA @Acme M 0.4 nozzle"]},
+        {"type":"filament","name":"Needs Base @Acme M 0.4 nozzle","from":"User","inherits":"","filament_id":"PBASE","base_id":"PBASE0","filament_vendor":["Acme"],"filament_type":["PLA"],"version":"2.5.5.0","instantiation":"true","filament_settings_id":["Needs Base @Acme M 0.4 nozzle"]},
+        {"type":"filament","name":"No Id @Acme M 0.4 nozzle","from":"User","inherits":"","filament_id":"null","filament_vendor":["Acme"],"filament_type":["PLA"],"version":"2.5.5.0","instantiation":"true","filament_settings_id":["No Id @Acme M 0.4 nozzle"]}
+    ]}]}).to_string();
+    let rows = ares_core::update_custom_filaments(&json).unwrap();
+    assert_eq!(
+        rows.iter()
+            .map(|r| (r.name.as_str(), r.id.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("No Id", "null"),
+            ("Own PLA", "POWN1"),
+            ("[Action Required] Needs Base", "PBASE"),
+            ("[Action Required]", "null"),
+        ]
+    );
+}

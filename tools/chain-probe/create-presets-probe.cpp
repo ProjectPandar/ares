@@ -28,6 +28,7 @@
 
 using namespace Slic3r;
 using Json = nlohmann::json;
+using json = nlohmann::json;
 #define BOOST_LOG_TRIVIAL(level) if (false) std::cerr
 #define _L(x) wxString(x)
 #define FromDIP(x) (x)
@@ -128,6 +129,7 @@ namespace Slic3r {
 }
 using namespace Slic3r;
 #include "OriginalChoices.inc"
+#include "CustomFilaments.inc"
 
 static DynamicPrintConfig load_config(const Json &object) {
     static int serial = 0;
@@ -274,6 +276,16 @@ static Json probe_bundle_clone(const Json &input) {
     return Json{{"text", text}, {"document", Json::parse(text)}};
 }
 
+static Json probe_custom_filaments(const Json &input) {
+    set_data_dir(input.at("data_dir").get<std::string>());
+    set_resources_dir(input.at("resources_dir").get<std::string>());
+    wxGetApp().storage.set("preset_folder", input.value("user_dir", "default"));
+    PresetBundle bundle;
+    bundle.load_presets(wxGetApp().storage, ForwardCompatibilitySubstitutionRule::EnableSilent);
+    wxGetApp().preset_bundle = &bundle;
+    return Json::parse(update_custom_filaments());
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) return 2;
     Json input = Json::parse(std::ifstream(argv[1]));
@@ -296,6 +308,7 @@ int main(int argc, char **argv) {
         } else if (command == "suite") output = probe_suite(input);
         else if (command == "clone") output = probe_clone(input);
         else if (command == "bundle-clone") output = probe_bundle_clone(input);
+        else if (command == "custom-filaments") output = probe_custom_filaments(input);
         else if (command == "process") {
             std::vector<Preset> owned;
             std::vector<Preset const *> presets;
