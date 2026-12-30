@@ -169,8 +169,8 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   await expect(item("File", "Import")).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  // Nothing is sliced, so no Export item is enabled: the first one takes the focus.
-  await expect(item("Export", "Export all objects as one STL...")).toBeFocused();
+  // Nothing is sliced, so the Export Preset Bundle entry is the only enabled Export item.
+  await expect(item("Export", "Export Preset Bundle…")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu("Export")).toHaveCount(0);
   await expect(item("File", "Export")).toBeFocused();
