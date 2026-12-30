@@ -291,13 +291,15 @@ export function useSvgEditor(onClose: () => void) {
   };
 
   const setFromSurface = async (value: number | null) => {
-    if (!targetRef.current) return;
+    const base = settingsRef.current;
+    if (!targetRef.current || !base) return;
+    putSettings({ ...base, fromSurface: value });
     try {
       await flush();
       await setSvgFromSurface(targetRef.current, value);
-      await loadStored(targetRef.current, false);
       setError(null);
     } catch (failure) {
+      putSettings(base);
       setError(messageOf(failure));
     }
   };
