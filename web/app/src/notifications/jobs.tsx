@@ -85,7 +85,7 @@ function useExportFinishedNotice() {
   }, [notice]);
 }
 
-export function useN5Notices() {
+export function useJobNotices() {
   useSeqPrintNotice();
   usePlateInfoNotice();
   useExportFinishedNotice();

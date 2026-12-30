@@ -145,8 +145,6 @@ struct ArrangeRun<'a> {
 }
 
 impl PlaterSession {
-    /// Arranges the `scope` instances (`ArrangeJob::prepare`, `process` and `finalize`,
-    /// `ArrangeJob.cpp:632-965`).
     fn locked_plate_arrange(&mut self, origin: ArrangeOrigin) -> Result<(), SliceError> {
         if matches!(origin, ArrangeOrigin::Gui) {
             self.plate_info_notices.push(LOCKED_PLATE.to_owned());
@@ -155,6 +153,8 @@ impl PlaterSession {
         Err(SliceError::InvalidInput(LOCKED_PLATE.to_owned()))
     }
 
+    /// Arranges the `scope` instances (`ArrangeJob::prepare`, `process` and `finalize`,
+    /// `ArrangeJob.cpp:632-965`).
     pub fn arrange(
         &mut self,
         scope: ArrangeScope,
