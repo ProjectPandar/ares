@@ -2,7 +2,7 @@ use crate::{Project, SliceError, project::effective_config::types::BoundedResolv
 
 mod applied;
 mod apply;
-pub(super) use apply::apply_plate;
+pub(super) use apply::{PlatePreparation, apply_plate};
 mod entry;
 mod manual_filament;
 pub(crate) use manual_filament::used_slots;

@@ -49,14 +49,14 @@ pub(in crate::project_slice) fn prepare_loaded_project_plate_with_validation(
             validation.placement_checks.then_some(&project),
         ),
         validation,
-        preparation,
-        super::apply::ApplyCallbacks {
+        super::PlatePreparation {
+            preparation,
             saved_diagnostic,
-            after_volume_checks: |project| {
-                if let Some(report) = report {
-                    super::report::fill_report_config(project, report);
-                }
-            },
+        },
+        |project| {
+            if let Some(report) = report {
+                super::report::fill_report_config(project, report);
+            }
         },
     )?;
     super::super::saved_diagnostics::flush_pending(&mut applied.project, saved_diagnostic);
