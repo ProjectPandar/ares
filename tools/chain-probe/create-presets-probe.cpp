@@ -136,6 +136,88 @@ static Json probe_clone(const Json &input) {
     return Json{{"document", Json::parse(text)}};
 }
 
+
+static Json read_json_file_bytes(const std::string &path) {
+    std::ifstream in(path, std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (text.size() >= 3 && (unsigned char)text[0] == 0xef && (unsigned char)text[1] == 0xbb && (unsigned char)text[2] == 0xbf)
+        text = text.substr(3);
+    return Json::parse(text);
+}
+struct LoadedSystem {
+    Json printers = Json::array();
+    Json presets = Json::array();
+    Json table = Json::array();
+};
+static LoadedSystem load_system_profiles(const std::string &data_dir) {
+    LoadedSystem out;
+    std::filesystem::path root = std::filesystem::path(data_dir) / "system";
+    std::vector<std::filesystem::path> indexes;
+    for (auto &entry : std::filesystem::directory_iterator(root))
+        if (entry.path().extension() == ".json") indexes.push_back(entry.path());
+    std::sort(indexes.begin(), indexes.end());
+    std::map<std::string, Json> fields;
+    std::vector<std::string> filament_names;
+    std::vector<std::string> order;
+    for (auto &path : indexes) {
+        Json index;
+        try { index = read_json_file_bytes(path.string()); } catch (...) { continue; }
+        if (!index.contains("name")) continue;
+        std::string vendor = path.stem().string();
+        for (auto &entry : index.value("machine_list", Json::array())) {
+            try { Json f = read_json_file_bytes((root / vendor / entry.at("sub_path").get<std::string>()).string());
+                if (f.contains("name") && f["name"].is_string() && f["instantiation"].get<std::string>() != "false") out.printers.push_back(f["name"]);
+            } catch (...) {}
+        }
+        for (auto &entry : index.value("filament_list", Json::array())) {
+            try { Json f = read_json_file_bytes((root / vendor / entry.at("sub_path").get<std::string>()).string());
+                if (!f.contains("name") || !f["name"].is_string()) continue;
+                std::string name = f["name"].get<std::string>();
+                fields[name] = f; order.push_back(name);
+            } catch (...) {}
+        }
+    }
+    auto resolve = [&](const std::string &name, const std::string &key) -> Json {
+        std::string current = name;
+        for (int depth = 0; depth < 20; ++depth) {
+            auto it = fields.find(current);
+            if (it == fields.end()) break;
+            const Json &f = it->second;
+            auto key_it = f.find(key);
+            if (key_it != f.end() && !key_it->is_null()) {
+                if (!(key_it->is_string() && key_it->get<std::string>().empty())) return *key_it;
+                if (key_it->is_array() && !key_it->empty()) return *key_it;
+            }
+            std::string parent = f.value("inherits", "");
+            if (parent.empty() || parent == current) break;
+            current = parent;
+        }
+        return Json();
+    };
+    int serial = 0;
+    std::set<std::string> brands = {"Bambu", "Generic"};
+    for (auto &name : order) {
+        Json type = resolve(name, "filament_type");
+        std::string type_name = !type.is_null() && type.is_array() && !type.empty() ? type[0].get<std::string>() : "";
+        if (type_name.empty()) continue;
+        Json id = resolve(name, "filament_id");
+        std::string fid = !id.is_null() && id.is_string() ? id.get<std::string>() : "";
+        if (fid.empty()) fid = "null";
+        Json cp = resolve(name, "compatible_printers");
+        Json cp_out = cp.is_array() ? cp : Json::array();
+        Json vendor = resolve(name, "filament_vendor");
+        std::string vendor_name = !vendor.is_null() && vendor.is_array() && !vendor.empty() ? vendor[0].get<std::string>() : "";
+        out.presets.push_back({{"name", name}, {"filament_id", fid}, {"filament_type", type_name}, {"compatible_printers", cp_out}, {"installed", true}, {"vendor", vendor_name}, {"system", true}});
+        size_t at = name.find('@');
+        if (at != std::string::npos) {
+            std::string prefix = name.substr(0, at == 0 ? 0 : at - 1);
+            out.table.push_back({{"name", prefix}, {"filament_id", fid}});
+        }
+        (void)serial; (void)brands;
+    }
+    return out;
+}
+
 static Json probe_choices(const Json &input) {
     std::string type = input.at("type").get<std::string>();
     std::set<std::string> visible(input.at("printers").begin(), input.at("printers").end());
@@ -273,6 +355,17 @@ int main(int argc, char **argv) {
             {"vendor_name", get_vendor_name(name)},
             {"nozzle", get_printer_nozzle_diameter("Acme M 0.6 nozzle")},
         };
+    } else if (input.at("command") == "suite") {
+        LoadedSystem system = load_system_profiles(input.at("data_dir").get<std::string>());
+        Json choices = Json::object();
+        for (auto &type : input.at("types")) {
+            Json q = {{"type", type}, {"printers", system.printers}, {"presets", system.presets}};
+            choices[type.get<std::string>()] = probe_choices(q);
+        }
+        Json ids = Json::array();
+        Json id_input = {{"table", system.table}, {"presets", system.presets}, {"names", input.at("names")}};
+        ids = probe_id(id_input);
+        output = {{"choices", choices}, {"ids", ids}};
     } else if (input.at("command") == "choices") {
         output = probe_choices(input);
     } else if (input.at("command") == "id") {

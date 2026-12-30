@@ -167,33 +167,68 @@ fn choices_and_ids_match_upstream_over_all_vendor_profiles() {
         .iter()
         .map(|f| f["name"].as_str().unwrap().to_owned())
         .collect();
-    for kind in &types {
-        let expected = run_probe(
-            &bin,
-            &json!({"command": "choices", "type": kind, "printers": printers, "presets": filaments}),
-        );
-        let actual = ares_core::filament_create_choices(&catalog_json, kind, &installed).unwrap();
-        let actual = serde_json::to_value(&actual).unwrap();
-        assert_eq!(actual["base"], expected["base"], "base choices for {kind}");
-        assert_eq!(
-            actual["by_printer"], expected["by_printer"],
-            "by_printer for {kind}"
-        );
-    }
-    let names: std::collections::BTreeSet<String> = table
+    let root = crate::artifacts::root_from_env().unwrap();
+    let data = tempfile::Builder::new()
+        .prefix("create-presets-data-")
+        .tempdir_in(root)
+        .unwrap();
+    std::os::unix::fs::symlink(
+        crate::runner::repo_root().join("OrcaSlicer/resources/profiles"),
+        data.path().join("system"),
+    )
+    .unwrap();
+    let mut names: Vec<String> = table
         .iter()
         .map(|e| e["name"].as_str().unwrap().to_owned())
         .collect();
-    assert!(!names.is_empty());
-    let table_json = serde_json::to_string(&table).unwrap();
-    let names_vec: Vec<&str> = names.iter().map(String::as_str).collect();
-    let expected = run_probe(
+    names.sort();
+    names.dedup();
+    names.push("拓竹PLA@X".to_owned());
+    names.push("Name @With @At".to_owned());
+    if let Some(first) = names.first().cloned() {
+        names.push(first);
+    }
+    let types_vec: Vec<&str> = types.iter().map(String::as_str).collect();
+    let suite = run_probe(
         &bin,
-        &json!({"command": "id", "names": names_vec, "table": table, "presets": filaments}),
+        &json!({"command": "suite", "data_dir": data.path(), "types": types_vec, "names": names}),
     );
+    let mut differences = Vec::new();
+    let mut equal_choices = 0usize;
+    for kind in &types {
+        let actual = ares_core::filament_create_choices(&catalog_json, kind, &installed).unwrap();
+        let actual = serde_json::to_value(&actual).unwrap();
+        let expected = &suite["choices"][kind];
+        if actual["base"] == expected["base"] && actual["by_printer"] == expected["by_printer"] {
+            equal_choices += 1;
+        } else {
+            differences.push(format!(
+                "type {kind}: base equal={} by_printer equal={}",
+                actual["base"] == expected["base"],
+                actual["by_printer"] == expected["by_printer"]
+            ));
+        }
+    }
+    let table_json = serde_json::to_string(&table).unwrap();
+    let mut equal_ids = 0usize;
     for (index, name) in names.iter().enumerate() {
         let actual =
             ares_core::filament_create_id_step(&catalog_json, &table_json, name, None).unwrap();
-        assert_eq!(actual.as_deref(), expected[index].as_str(), "id for {name}");
+        let expected = suite["ids"][index].as_str().map(str::to_owned);
+        if actual == expected {
+            equal_ids += 1;
+        } else {
+            differences.push(format!("name {name}: core {actual:?} probe {expected:?}"));
+        }
     }
+    eprintln!(
+        "parity choices {equal_choices}/{} types, ids {equal_ids}/{} names, {} differences",
+        types.len(),
+        names.len(),
+        differences.len()
+    );
+    for line in differences.iter().take(50) {
+        eprintln!("DIFF {line}");
+    }
+    assert!(differences.is_empty(), "{differences:#?}");
 }
