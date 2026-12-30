@@ -49,7 +49,7 @@ fn published_materials_01_dealias_shared_grown_slot() {
         metadata(
             json!([]),
             entries,
-            "filament_retraction_length = 0.9,1.1\n",
+            "filament_colour = #FF0000;#00FF00\nfilament_retraction_length = 0.9,1.1\n",
             None,
         ),
     );

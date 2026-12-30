@@ -248,7 +248,7 @@ fn published_materials_10_shared_preset_values_stay_shared() {
     };
     let entry = material_entry!(
         1,
-        "PLA",
+        "PPS",
         "",
         "",
         "",
