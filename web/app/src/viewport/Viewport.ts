@@ -4,7 +4,9 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
 import { BrimEarsTool } from "./brimEars/tool";
 import type { BedShape } from "./bedShape";
-import { rotateOnSphere, selectView, type ViewPreset, zoomToBox, type ZoomTarget } from "./camera";
+import { clampCameraZoom, rotateOnSphere, selectView, type ViewPreset, zoomToBox, type ZoomTarget } from "./camera";
+import { attachCameraNavigation } from "./cameraNavigation";
+import { viewerProbesEnabled } from "./viewerProbe";
 import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
@@ -13,6 +15,8 @@ import { attachInstanceDrag, instanceDragHit, type EditHandlers } from "./instan
 import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTexture";
 import { LayerRangeHints, type LayerRangeHint } from "./layerRangeHints";
 import { applySelectionMaterials, buildInstances, type ModelMaterials, updateInstances } from "./models";
+import type { PreferencesConfig } from "../state/preferences";
+import { useApp } from "../state/store";
 import { useSupportBrush } from "../state/supportPainting";
 import { useSeamBrush } from "../state/seamPainting";
 import { useFuzzyBrush } from "../state/fuzzyPainting";
@@ -85,6 +89,8 @@ export class Viewport {
   #turn: readonly number[] | null = null;
   readonly #turnListeners = new Set<() => void>();
   readonly #drawListeners = new Set<() => void>();
+  #preferences: PreferencesConfig = useApp.getState().preferences;
+  #preview = false;
   constructor(
     readonly container: HTMLElement,
     colors: ViewportColors,
@@ -100,6 +106,8 @@ export class Viewport {
     };
     this.#controls = new OrbitControls(this.#camera);
     this.#controls.enableDamping = false;
+    // Mouse/wheel navigation is GLCanvas3D's in cameraNavigation.ts; OrbitControls stays for touch.
+    this.#controls.mouseButtons = { LEFT: undefined, MIDDLE: undefined, RIGHT: undefined };
     this.#controls.addEventListener("change", () => this.#placeGizmo());
     this.#controls.addEventListener("start", () => this.onOrbit?.());
     this.#camera.position.set(0, -500, 500);
@@ -209,6 +217,22 @@ export class Viewport {
       },
       { signal },
     );
+    attachCameraNavigation(
+      {
+        canvas,
+        camera: this.#camera,
+        target: this.#controls.target,
+        preferences: () => this.#preferences,
+        enabled: () => this.#controls.enabled,
+        onOrbit: () => this.onOrbit?.(),
+        render: () => this.render(),
+        sceneBox: () => this.#sceneBox(),
+        projectionBox: () => this.#projectionBox(),
+        orbitTarget: (control) => this.#orbitTarget(control),
+        panAnchor: (x, y) => this.#panAnchor(x, y),
+      },
+      signal,
+    );
     this.#controls.connect(canvas);
     attachPicking(
       canvas,
@@ -243,6 +267,130 @@ export class Viewport {
     this.#listeners!.abort();
     this.#controls.disconnect();
   }
+
+  setPreferences(preferences: PreferencesConfig) {
+    this.#preferences = preferences;
+  }
+
+  setPreview(preview: boolean) {
+    this.#preview = preview;
+  }
+
+  #plateBox(origin: readonly [number, number]) {
+    const box = new THREE.Box3();
+    for (const [x, y] of this.#bedShape.polygon) box.expandByPoint(new THREE.Vector3(x + origin[0], y + origin[1], 0));
+    return box;
+  }
+
+  #plateCenter() {
+    const box = this.#plateBox(this.#origin);
+    return box.isEmpty() ? null : box.getCenter(new THREE.Vector3());
+  }
+
+  #modelsBox(currentPlateOnly: boolean) {
+    const box = new THREE.Box3();
+    const plate = currentPlateOnly ? this.#plateBox(this.#origin) : null;
+    for (const child of this.#models.children) {
+      const part = new THREE.Box3().setFromObject(child);
+      if (part.isEmpty()) continue;
+      if (plate) {
+        const center = part.getCenter(new THREE.Vector3());
+        if (center.x < plate.min.x || center.x > plate.max.x || center.y < plate.min.y || center.y > plate.max.y)
+          continue;
+      }
+      box.union(part);
+    }
+    return box;
+  }
+
+  /** GLCanvas3D::_max_bounding_box(true, true, true) (GLCanvas3D.cpp:8047-8081). */
+  #projectionBox() {
+    const box = this.#modelsBox(false);
+    const toolpaths = this.#toolpaths.boundingBox();
+    if (toolpaths) box.union(toolpaths);
+    for (const origin of this.#plateOrigins) box.union(this.#plateBox(origin));
+    return box;
+  }
+
+  /** GLCanvas3D::scene_bounding_box (GLCanvas3D.cpp:2300-2316) with the printable height. */
+  #sceneBox() {
+    const box = this.#projectionBox();
+    if (!box.isEmpty()) {
+      box.min.z = Math.min(box.min.z, -this.#bedShape.height);
+      box.max.z = Math.max(box.max.z, this.#bedShape.height);
+    }
+    return box;
+  }
+
+  #ray(clientX: number, clientY: number) {
+    const rect = this.#renderer.domElement.getBoundingClientRect();
+    const pointer = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(pointer, this.#camera);
+    return raycaster;
+  }
+
+  #planePoint(raycaster: THREE.Raycaster) {
+    return raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3());
+  }
+
+  /** GLCanvas3D::get_camera_orbit_target (GLCanvas3D.cpp:12286-12342). */
+  #orbitTarget(control: boolean) {
+    const mode = this.#gizmos.mode;
+    const sceneTool =
+      mode === "supportPainting" || mode === "seamPainting" || mode === "mmuSegmentation" || mode === "fuzzyPainting";
+    if (sceneTool) {
+      const selected = this.#selection.group();
+      const box = selected ? new THREE.Box3().setFromObject(selected) : this.#modelsBox(false);
+      return box.isEmpty() ? null : { pivot: box.getCenter(new THREE.Vector3()), limits: false };
+    }
+    if (this.#preferences.useFreeCamera) return null;
+    if (control) {
+      const rect = this.#renderer.domElement.getBoundingClientRect();
+      const ray = this.#ray(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      const hit = this.#models.visible ? ray.intersectObject(this.#models, true)[0]?.point : undefined;
+      const point = hit ?? this.#planePoint(ray);
+      if (!point) return null;
+      point.z = 0;
+      return { pivot: point, limits: true };
+    }
+    if (this.#preview) {
+      const center = this.#plateCenter();
+      return center ? { pivot: center, limits: true } : null;
+    }
+    const selected = this.#selection.group();
+    if (selected) {
+      const box = new THREE.Box3().setFromObject(selected);
+      if (!box.isEmpty()) return { pivot: box.getCenter(new THREE.Vector3()), limits: true };
+    }
+    const objects = this.#modelsBox(true);
+    if (!objects.isEmpty()) return { pivot: objects.getCenter(new THREE.Vector3()), limits: true };
+    const center = this.#plateCenter();
+    return center ? { pivot: center, limits: true } : null;
+  }
+
+  /** GLCanvas3D::get_camera_pan_anchor (GLCanvas3D.cpp:12344-12397). */
+  #panAnchor(clientX: number, clientY: number) {
+    const ray = this.#ray(clientX, clientY);
+    const hit = this.#models.visible ? ray.intersectObject(this.#models, true)[0] : undefined;
+    if (hit) {
+      const depth = hit.point
+        .clone()
+        .sub(this.#camera.position)
+        .dot(this.#camera.getWorldDirection(new THREE.Vector3()));
+      if (depth > 1e-6) return hit.point.clone();
+    }
+    const forward = this.#camera.getWorldDirection(new THREE.Vector3());
+    if (Math.abs(forward.z) < 0.05) return null;
+    const point = this.#planePoint(ray);
+    if (!point) return null;
+    const depth = point.clone().sub(this.#camera.position).dot(forward);
+    return depth > 1e-6 && depth < this.#camera.far ? point : null;
+  }
+
   setColors(colors: ViewportColors) {
     this.#scene.background = new THREE.Color(colors.background);
     recolorPlates(this.#bed, this.#currentPlate, this.#plateMaterials, colors);
@@ -351,7 +499,7 @@ export class Viewport {
     this.#toolpaths.set(toolpaths, this.#origin);
     this.render();
   }
-  /** Recolors the current toolpaths with per-vertex RGB of the same toolpaths and its optional E2E probe (`ViewColors.colorsProbe`). */
+  /** Recolors the current toolpaths with per-vertex RGBA of the same toolpaths and its optional E2E probe (`ViewColors.colorsProbe`). */
   setToolpathColors(colors: Uint8Array, probe?: string) {
     if (this.#toolpaths.setColors(colors, probe)) this.render();
   }
@@ -374,8 +522,9 @@ export class Viewport {
     this.render();
   }
   setView(preset: ViewPreset) {
+    this.#camera.up.set(0, 0, 1);
     selectView(this.#camera, this.#controls.target, preset);
-    this.#controls.update();
+    this.#camera.updateMatrixWorld();
     this.render();
   }
   /** A view cube drag of `dx`, `dy` pixels orbits like a canvas drag: a turn per canvas height. */
@@ -408,8 +557,11 @@ export class Viewport {
   zoomBy(delta: number) {
     const target = this.#controls.target;
     const scale = 1 - Math.max(-4, Math.min(4, delta)) * 0.1;
-    this.#camera.position.sub(target).multiplyScalar(scale).add(target);
-    this.#controls.update();
+    this.#camera.zoom /= scale;
+    clampCameraZoom(this.#camera, target, this.#sceneBox(), this.container.clientWidth, this.container.clientHeight);
+    this.#camera.updateProjectionMatrix();
+    this.#camera.lookAt(target);
+    this.#camera.updateMatrixWorld();
     this.render();
   }
   /** GLCanvas3D::zoom_to_volumes / zoom_to_plate / zoom_to_bed. */
@@ -436,7 +588,8 @@ export class Viewport {
     const center = zoomToBox(this.#camera, box, target);
     if (!center) return;
     this.#controls.target.copy(center);
-    this.#controls.update();
+    this.#camera.lookAt(center);
+    this.#camera.updateMatrixWorld();
   }
 
   /** The raw bottom-up RGBA pictures of every plate for a 3MF export. */
@@ -472,7 +625,18 @@ export class Viewport {
     this.#dirty = false;
     this.#layerRangeHints.updateCamera(this.#camera);
     this.#renderer.render(this.#scene, this.#camera);
+    this.#camera.updateMatrixWorld();
     delete this.container.dataset.drawing;
+    if (viewerProbesEnabled())
+      this.container.dataset.camera = JSON.stringify({
+        position: this.#camera.position.toArray(),
+        target: this.#controls.target.toArray(),
+        up: this.#camera.up.toArray(),
+        viewUp: new THREE.Vector3().setFromMatrixColumn(this.#camera.matrixWorld, 1).normalize().toArray(),
+        zoom: this.#camera.zoom,
+        distance: this.#camera.position.distanceTo(this.#controls.target) / this.#camera.zoom,
+      });
+    else delete this.container.dataset.camera;
     const turn = this.#cameraTurn();
     if (turn.some((value, index) => value !== this.#turn?.[index])) {
       this.#turn = turn;

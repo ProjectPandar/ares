@@ -52,8 +52,11 @@ fn filament_usage(volume: f64, diameter: f32, density: f32) -> (f64, f64) {
     (meters, grams)
 }
 
-/// `format_compact_weight` (`GCodeViewer.cpp:228-249`), metric.
-fn compact_weight(grams: f64) -> String {
+/// `format_compact_weight` (`GCodeViewer.cpp:228-249`).
+fn compact_weight(grams: f64, imperial: bool) -> String {
+    if imperial {
+        return format!("{:.2} oz", grams / 28.34952);
+    }
     let abs = if grams < 0.0 { -grams } else { grams };
     let (scaled, unit) = if abs >= 1_000_000.0 {
         (abs / 1_000_000.0, "t")
@@ -65,9 +68,17 @@ fn compact_weight(grams: f64) -> String {
     format!("{}{scaled:.2}{unit}", if grams < 0.0 { "-" } else { "" })
 }
 
-fn usage_cell(meters: f64, grams: f64, newline: bool) -> String {
+fn usage_cell(length_m: f64, grams: f64, newline: bool, imperial: bool) -> String {
     let separator = if newline { "\n" } else { "    " };
-    format!("{meters:.2} m{separator}{}", compact_weight(grams))
+    if imperial {
+        format!(
+            "{:.2} in{separator}{}",
+            length_m * 1000.0 / 25.4,
+            compact_weight(grams, true)
+        )
+    } else {
+        format!("{length_m:.2} m{separator}{}", compact_weight(grams, false))
+    }
 }
 
 /// `short_time(get_time_dhms(seconds))` (`Utils.hpp:540-562,573-642`).
@@ -110,7 +121,7 @@ fn short_time(seconds: f32) -> String {
 }
 
 #[wasm_bindgen(js_name = allPlatesStats)]
-pub fn all_plates_stats(input_json: &str) -> Result<String, JsError> {
+pub fn all_plates_stats(input_json: &str, use_inches: bool) -> Result<String, JsError> {
     let plates: Vec<PlateInput> =
         serde_json::from_str(input_json).map_err(|error| JsError::new(&error.to_string()))?;
     let first = plates.first();
@@ -196,7 +207,7 @@ pub fn all_plates_stats(input_json: &str) -> Result<String, JsError> {
             let mut cells = Vec::new();
             if show_model {
                 cells.push((u16::from(extruder) + 1).to_string());
-                cells.push(usage_cell(model.0, model.1, show_total));
+                cells.push(usage_cell(model.0, model.1, show_total, use_inches));
             }
             let mut sum_m = 0.0_f32;
             let mut sum_g = 0.0_f32;
@@ -205,22 +216,27 @@ pub fn all_plates_stats(input_json: &str) -> Result<String, JsError> {
                 sum_g = model.1 as f32;
             }
             if show_support {
-                cells.push(usage_cell(support.0, support.1, true));
+                cells.push(usage_cell(support.0, support.1, true, use_inches));
                 sum_m += support.0 as f32;
                 sum_g += support.1 as f32;
             }
             if show_flushed {
-                cells.push(usage_cell(flushed.0, flushed.1, true));
+                cells.push(usage_cell(flushed.0, flushed.1, true, use_inches));
                 sum_m += flushed.0 as f32;
                 sum_g += flushed.1 as f32;
             }
             if show_tower {
-                cells.push(usage_cell(tower.0, tower.1, true));
+                cells.push(usage_cell(tower.0, tower.1, true, use_inches));
                 sum_m += tower.0 as f32;
                 sum_g += tower.1 as f32;
             }
             if show_total {
-                cells.push(usage_cell(f64::from(sum_m), f64::from(sum_g), true));
+                cells.push(usage_cell(
+                    f64::from(sum_m),
+                    f64::from(sum_g),
+                    true,
+                    use_inches,
+                ));
             }
             let color = last
                 .and_then(|plate| plate.colors.get(usize::from(extruder)))

@@ -51,7 +51,7 @@ describe("empty toolpath texture packing", () => {
       ids: new Uint32Array([0, 0, 1, 0]),
       tags: new Uint8Array([0, 10, 0, 0, 0, 10, 0, 0]),
       options: new Uint8Array([255, 255]),
-      colors: new Uint8Array([255, 0, 0, 0, 255, 0]),
+      colors: new Uint8Array([255, 0, 0, 255, 0, 255, 0, 255]),
       heightsWidths: new Float32Array([0.2, 0.4, 0.2, 0.4]),
       segmentPositions: new Float32Array([0, 0, 0.1, 10, 0, 0.1]),
       segmentAngles: new Float32Array([0, 0]),

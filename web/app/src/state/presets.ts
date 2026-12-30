@@ -30,6 +30,7 @@ import {
   recordRecalculation,
   selectionProject,
 } from "./flushingVolumes";
+import { currentPreferences } from "./preferenceActions";
 import { seedNozzleCount } from "./nozzleCount";
 import { printerBedType, updatePrinterPanel } from "./printer";
 import { mayReplaceProcess } from "./processDraft";
@@ -204,7 +205,7 @@ async function requestPrinterSelection(
   // pick commits first: its event ran to its end before this one started.
   useApp.setState({ printerSelectionPending: true });
   await filamentPicksCommitted();
-  const { file, presetSelection: previous } = useApp.getState();
+  const { file, scene, presetSelection: previous } = useApp.getState();
   const isLatest = () => request === printerSelectionRequest;
   const stillChoosing = () => {
     const { file: currentFile, presetSelection } = useApp.getState();
@@ -220,7 +221,21 @@ async function requestPrinterSelection(
     const printer = await resolve();
     if (!stillChoosing()) return;
     const saved = printer === null ? undefined : storedConfig.printers[printer];
-    const remembered = printer === null ? null : rememberedSelection(stored ?? saved);
+    const remember = currentPreferences().rememberPrinterConfig;
+    let remembered: ReturnType<typeof rememberedSelection> | null;
+    if (printer === null) remembered = null;
+    else if (!remember && previous) {
+      const fallback = rememberedSelection(undefined);
+      remembered = {
+        ...fallback,
+        process: previous.process ?? "",
+        filaments: previous.filaments,
+        project: {
+          ...fallback.project,
+          ...(previous.filamentProject ?? projectFilamentState(scene?.settings ?? null)),
+        },
+      };
+    } else remembered = rememberedSelection(stored ?? saved);
     const process =
       printer && remembered
         ? ((await (await presetCatalog()).compatiblePrint(printer, remembered.process).catch(() => null)) ?? undefined)
@@ -237,7 +252,13 @@ async function requestPrinterSelection(
     };
     stillRelevant = stillSelected;
     await applyPrinterSelection(printer, process, remembered, saved?.bedType, stillSelected);
-    if (chosen && printer !== null && printer !== previous?.printer && stillSelected())
+    if (
+      chosen &&
+      printer !== null &&
+      printer !== previous?.printer &&
+      stillSelected() &&
+      currentPreferences().autoCalculateFlush === "all"
+    )
       await recalculateFlushingVolumes(undefined, stillSelected);
   } catch (error) {
     if (stillRelevant()) useApp.setState({ compatible: { status: "error", error: (error as Error).message } });
@@ -369,12 +390,16 @@ async function commitFilamentPick(slot: number, filament: string) {
   const filaments = [...selection.filaments];
   filaments[slot] = filament;
   const previous = selectionProject(selection);
+  const recalculate = currentPreferences().autoCalculateFlush === "all";
   let project = previous;
   let failure: Error | undefined;
-  try {
-    project = (await recalculatedProject({ ...selection, filaments, filamentProject: previous }, slot + 1)) ?? previous;
-  } catch (error) {
-    failure = error as Error;
+  if (recalculate) {
+    try {
+      project =
+        (await recalculatedProject({ ...selection, filaments, filamentProject: previous }, slot + 1)) ?? previous;
+    } catch (error) {
+      failure = error as Error;
+    }
   }
   // A field patch (plate type, extruder settings) may have landed meanwhile; the pick writes only its own fields.
   const current = useApp.getState().presetSelection;
@@ -382,7 +407,7 @@ async function commitFilamentPick(slot: number, filament: string) {
   const picked = [...current.filaments];
   picked[slot] = filament;
   const committed = { ...current, filaments: picked, filamentProject: project };
-  const recorded = failure ? undefined : recordRecalculation(slot + 1);
+  const recorded = recalculate && !failure ? recordRecalculation(slot + 1) : undefined;
   useApp.setState({ presetSelection: committed });
   saveSelection(committed);
   if (failure) throw failure;

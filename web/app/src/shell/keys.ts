@@ -14,3 +14,10 @@ export const cmdDown = (event: Pick<KeyboardEvent, "ctrlKey" | "metaKey">) => ev
 export const mac = /Mac|iPhone|iPad/.test(navigator.userAgent);
 /** The Ctrl key's label in shortcuts: ⌘ on macOS. */
 export const ctrlLabel = mac ? "\u2318+" : "Ctrl+";
+
+/** `Shortcuts.cpp:33-47`: Cmd+, on Apple, Ctrl+P elsewhere, without Shift or Alt. */
+export const preferencesChord = (event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey">) =>
+  !event.altKey &&
+  !event.shiftKey &&
+  (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) &&
+  event.key.toLowerCase() === (mac ? "," : "p");

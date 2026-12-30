@@ -1,4 +1,5 @@
 import type { LegendStats } from "@ares-slicer/wasm";
+import { IN_TO_MM } from "../state/units";
 import { compactWeight, printf, shortTime, timeDhms } from "./toolPositionFormat";
 
 /** `format_compact_count` (`GCodeViewer.cpp:4094-4116`). */
@@ -21,8 +22,9 @@ export function formatPercent(percent: number) {
   return percent > 0.001 ? printf(Math.fround(percent * 100), 1) : "<0.1";
 }
 
-/** `format_distance` (`GCodeViewer.cpp:4358-4368`), metric. */
-export function formatDistance(distance: number) {
+/** `format_distance` (`GCodeViewer.cpp:4358-4368`). */
+export function formatDistance(distance: number, useInches = false) {
+  if (useInches) return `${printf(distance / IN_TO_MM, 2)}in`;
   return Math.abs(distance) < 1000 ? `${printf(distance, 0)}mm` : `${printf(distance / 1000, 2)}m`;
 }
 
@@ -42,11 +44,12 @@ export function featureOptionCells(
   total: number,
   moveCount: number,
   travelTime = stats.moveTypeTimes[MOVE_INDEX.Travels],
+  useInches = false,
 ) {
   if (option === "Travels") {
     const time = formatOptionTime(travelTime);
     const percent = total > 0 ? formatPercent(Math.fround(travelTime / total)) : "";
-    const distance = formatDistance(stats.totalTravelDistance);
+    const distance = formatDistance(stats.totalTravelDistance, useInches);
     const count = compactCount(stats.totalTravelMoves);
     return { time, percent, distance, count, usage: [distance, count] as [string, string] };
   }
@@ -65,7 +68,7 @@ export function featureOptionCells(
   const distanceValue = option === "Seams" && seamDistance > 0 ? seamDistance : stats.moveTypeDistances[index];
   const hasDistance =
     option === "Wipes" || option === "Retractions" || option === "Unretractions" || option === "Seams";
-  const distance = hasDistance ? formatDistance(distanceValue) : "";
+  const distance = hasDistance ? formatDistance(distanceValue, useInches) : "";
   const count = compactCount(moveCount);
   return {
     time,
@@ -81,9 +84,10 @@ function formatOptionTime(time: number) {
 }
 
 /** `used_filament_per_role` cells (`GCodeViewer.cpp:4370-4378,4606-4614`). */
-export function roleUsageCells(roleId: number, stats: LegendStats): [string, string] {
+export function roleUsageCells(roleId: number, stats: LegendStats, useInches = false): [string, string] {
   const usage = stats.roleUsages.find((item) => item.roleId === roleId);
   const meters = usage?.meters ?? 0;
   const grams = usage?.grams ?? 0;
-  return [`${printf(meters, 2)}m`, compactWeight(grams)];
+  const length = useInches ? meters / (IN_TO_MM / 1000) : meters;
+  return [`${printf(length, 2)}${useInches ? "in" : "m"}`, compactWeight(grams, useInches)];
 }

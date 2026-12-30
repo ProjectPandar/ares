@@ -1,0 +1,407 @@
+import { useEffect, useRef, useState } from "react";
+import { PREVIEW_VIEW_TYPE_CHOICES } from "../preview/viewTypes";
+import { setTheme } from "../state/actions";
+import { setPreference, setUseInches } from "../state/preferenceActions";
+import { setGcodeWindow } from "../state/previewActions";
+import { useApp } from "../state/store";
+import {
+  parseDeflection,
+  savedStepImportOptions,
+  saveStepImportDefaults,
+  STEP_ANGLE_MAX,
+  STEP_ANGLE_MIN,
+  STEP_ANGLE_STEP,
+  STEP_LINEAR_MAX,
+  STEP_LINEAR_MIN,
+  STEP_LINEAR_STEP,
+} from "../state/stepImport";
+import { DialogHeader } from "./DialogHeader";
+
+type Tab = "general" | "control" | "graphics";
+const TABS: [Tab, string][] = [
+  ["general", "General"],
+  ["control", "Control"],
+  ["graphics", "Graphics"],
+];
+
+/**
+ * PreferencesDialog (Preferences.cpp:1695 `create_items`): the pages and groups of the 2.5.5 dialog, with only
+ * the values the browser stores or has wired. Every control writes `StoredConfig` at once, as AppConfig does.
+ */
+export function PreferencesDialog({ onClose }: { onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [tab, setTab] = useState<Tab>("general");
+  const theme = useApp((state) => state.theme);
+  const gcodeWindow = useApp((state) => state.gcodeWindow);
+  const preferences = useApp((state) => state.preferences);
+  const useInches = useApp((state) => state.useInches);
+  const [orbitText, setOrbitText] = useState(preferences.cameraOrbitMult);
+  const [step, setStep] = useState(savedStepImportOptions);
+  const [stepText, setStepText] = useState(() => ({
+    linear: String(savedStepImportOptions().linearDeflection),
+    angle: String(savedStepImportOptions().angleDeflection),
+  }));
+
+  useEffect(() => dialog.current!.showModal(), []);
+
+  const editStepText = (key: "linear" | "angle", text: string) => {
+    setStepText((current) => ({ ...current, [key]: text }));
+    const value =
+      key === "linear"
+        ? parseDeflection(text, STEP_LINEAR_MIN, STEP_LINEAR_MAX)
+        : parseDeflection(text, STEP_ANGLE_MIN, STEP_ANGLE_MAX);
+    if (value === null) return;
+    const next = { ...step, [key === "linear" ? "linearDeflection" : "angleDeflection"]: value };
+    setStep(next);
+    saveStepImportDefaults(next);
+  };
+  const resetStepText = (key: "linear" | "angle") => {
+    const saved = savedStepImportOptions();
+    setStepText((current) => ({
+      ...current,
+      [key]: String(key === "linear" ? saved.linearDeflection : saved.angleDeflection),
+    }));
+  };
+  const commitOrbit = () => {
+    const parsed = Number(orbitText);
+    if (!Number.isFinite(parsed)) {
+      setOrbitText(preferences.cameraOrbitMult);
+      return;
+    }
+    const text = Math.min(2, Math.max(0.05, parsed)).toFixed(2);
+    setOrbitText(text);
+    setPreference({ cameraOrbitMult: text });
+  };
+
+  return (
+    <dialog ref={dialog} className="dialog preferences-dialog" aria-labelledby="preferences-title" onClose={onClose}>
+      <DialogHeader id="preferences-title" title="Preferences" close={() => dialog.current!.close()} />
+      <div className="dialog-body preferences-body">
+        <div role="tablist" aria-label="Preferences pages" className="preferences-tabs">
+          {TABS.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`preferences-${id}-tab`}
+              aria-selected={tab === id}
+              aria-controls={`preferences-${id}-panel`}
+              className={tab === id ? "preferences-tab active" : "preferences-tab"}
+              onClick={() => setTab(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div
+          role="tabpanel"
+          id={`preferences-${tab}-panel`}
+          aria-labelledby={`preferences-${tab}-tab`}
+          className="preferences-page"
+        >
+          {tab === "general" && (
+            <>
+              <section className="preferences-group">
+                <h2>Settings</h2>
+                <label className="field">
+                  <span>Units</span>
+                  <select
+                    aria-label="Units"
+                    value={useInches ? "1" : "0"}
+                    onChange={(event) => setUseInches(event.target.value === "1")}
+                  >
+                    <option value="0">Metric (mm, g)</option>
+                    <option value="1">Imperial (in, oz)</option>
+                  </select>
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={theme === "dark"}
+                    onChange={(event) => setTheme(event.target.checked ? "dark" : "light")}
+                  />
+                  <span>Enable dark Mode</span>
+                </label>
+              </section>
+              <section className="preferences-group">
+                <h2>Project</h2>
+                <label className="field">
+                  <span>Load behavior</span>
+                  <select
+                    aria-label="Load behavior"
+                    title="Should printer/filament/process settings be loaded when opening a 3MF file?"
+                    value={preferences.projectLoadBehaviour}
+                    onChange={(event) =>
+                      setPreference({
+                        projectLoadBehaviour: event.target.value as typeof preferences.projectLoadBehaviour,
+                      })
+                    }
+                  >
+                    <option value="load_all">Load All</option>
+                    <option value="ask_when_relevant">Ask When Relevant</option>
+                    <option value="always_ask">Always Ask</option>
+                    <option value="load_geometry_only">Load Geometry Only</option>
+                  </select>
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.enableStepMeshSetting}
+                    onChange={(event) => setPreference({ enableStepMeshSetting: event.target.checked })}
+                  />
+                  <span>Show options when importing STEP file</span>
+                </label>
+                <label className="field">
+                  <span>STEP importing: linear deflection</span>
+                  <div className="preferences-number">
+                    <input
+                      type="number"
+                      aria-label="STEP importing: linear deflection"
+                      min={STEP_LINEAR_MIN}
+                      max={STEP_LINEAR_MAX}
+                      step={STEP_LINEAR_STEP}
+                      value={stepText.linear}
+                      onChange={(event) => editStepText("linear", event.target.value)}
+                      onBlur={() => resetStepText("linear")}
+                    />
+                    <span className="muted">mm</span>
+                  </div>
+                </label>
+                <label className="field">
+                  <span>STEP importing: angle deflection</span>
+                  <input
+                    type="number"
+                    aria-label="STEP importing: angle deflection"
+                    min={STEP_ANGLE_MIN}
+                    max={STEP_ANGLE_MAX}
+                    step={STEP_ANGLE_STEP}
+                    value={stepText.angle}
+                    onChange={(event) => editStepText("angle", event.target.value)}
+                    onBlur={() => resetStepText("angle")}
+                  />
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={step.splitCompound}
+                    onChange={(event) => {
+                      const next = { ...step, splitCompound: event.target.checked };
+                      setStep(next);
+                      saveStepImportDefaults(next);
+                    }}
+                  />
+                  <span>STEP importing: Split into multiple objects</span>
+                </label>
+              </section>
+              <section className="preferences-group">
+                <h2>Preset</h2>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.rememberPrinterConfig}
+                    onChange={(event) => setPreference({ rememberPrinterConfig: event.target.checked })}
+                  />
+                  <span>Remember printer configuration</span>
+                </label>
+                <label className="field">
+                  <span>Group user filament presets</span>
+                  <select
+                    aria-label="Group user filament presets"
+                    value={preferences.groupFilamentPresets}
+                    onChange={(event) =>
+                      setPreference({ groupFilamentPresets: event.target.value as "0" | "1" | "2" | "3" })
+                    }
+                  >
+                    <option value="0">All</option>
+                    <option value="1">None</option>
+                    <option value="2">By type</option>
+                    <option value="3">By vendor</option>
+                  </select>
+                </label>
+              </section>
+            </>
+          )}
+          {tab === "control" && (
+            <>
+              <section className="preferences-group">
+                <h2>Behavior</h2>
+                <label className="field">
+                  <span>Auto flush after changing...</span>
+                  <select
+                    aria-label="Auto flush after changing..."
+                    title="Auto calculate flushing volumes when selected values changed"
+                    value={preferences.autoCalculateFlush}
+                    onChange={(event) =>
+                      setPreference({ autoCalculateFlush: event.target.value as typeof preferences.autoCalculateFlush })
+                    }
+                  >
+                    <option value="all">All</option>
+                    <option value="color change">Color</option>
+                    <option value="disabled">None</option>
+                  </select>
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.autoArrange}
+                    onChange={(event) => setPreference({ autoArrange: event.target.checked })}
+                  />
+                  <span>Auto arrange plate after cloning</span>
+                </label>
+              </section>
+              <section className="preferences-group">
+                <h2>Slicing</h2>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.enableHighLowTempMixedPrinting}
+                    onChange={(event) => setPreference({ enableHighLowTempMixedPrinting: event.target.checked })}
+                  />
+                  <span>Remove mixed temperature restriction</span>
+                </label>
+              </section>
+              <section className="preferences-group">
+                <h2>Camera</h2>
+                <label className="field">
+                  <span>Camera style</span>
+                  <select
+                    aria-label="Camera style"
+                    title="Select camera navigation style."
+                    value={preferences.cameraNavigationStyle}
+                    onChange={(event) => setPreference({ cameraNavigationStyle: event.target.value as "0" | "1" })}
+                  >
+                    <option value="0">Default</option>
+                    <option value="1">Touchpad</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span>Orbit speed multiplier</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label="Orbit speed multiplier"
+                    title="Multiplies the orbit speed for finer or coarser camera movement."
+                    value={orbitText}
+                    onChange={(event) => setOrbitText(event.target.value)}
+                    onBlur={commitOrbit}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") commitOrbit();
+                    }}
+                  />
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.zoomToMouse}
+                    onChange={(event) => setPreference({ zoomToMouse: event.target.checked })}
+                  />
+                  <span>Zoom to mouse position</span>
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.useFreeCamera}
+                    onChange={(event) => setPreference({ useFreeCamera: event.target.checked })}
+                  />
+                  <span>Use free camera</span>
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.reverseMouseWheelZoom}
+                    onChange={(event) => setPreference({ reverseMouseWheelZoom: event.target.checked })}
+                  />
+                  <span>Reverse mouse zoom</span>
+                </label>
+                {(
+                  [
+                    ["Left Mouse Drag", "leftMouseDragAction"],
+                    ["Middle Mouse Drag", "middleMouseDragAction"],
+                    ["Right Mouse Drag", "rightMouseDragAction"],
+                  ] as const
+                ).map(([label, key]) => (
+                  <label key={key} className="field">
+                    <span>{label}</span>
+                    <select
+                      aria-label={label}
+                      value={preferences[key]}
+                      onChange={(event) => setPreference({ [key]: Number(event.target.value) as 0 | 1 | 2 })}
+                    >
+                      <option value={0}>None</option>
+                      <option value={1}>Pan</option>
+                      <option value={2}>Rotate</option>
+                    </select>
+                  </label>
+                ))}
+              </section>
+            </>
+          )}
+          {tab === "graphics" && (
+            <section className="preferences-group">
+              <h2>G-code Preview</h2>
+              <label className="field">
+                <span>Default view type</span>
+                <select
+                  aria-label="Default view type"
+                  title="The color scheme the sliced preview opens with."
+                  value={preferences.previewDefaultViewType}
+                  onChange={(event) => setPreference({ previewDefaultViewType: event.target.value })}
+                >
+                  {PREVIEW_VIEW_TYPE_CHOICES.map(({ value, label }) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={preferences.previewDimPreviousLayers}
+                  onChange={(event) => setPreference({ previewDimPreviousLayers: event.target.checked })}
+                />
+                <span>Dim lower layers</span>
+              </label>
+              <label className="field">
+                <span>Dimmed layer brightness</span>
+                <div className="preferences-number">
+                  <input
+                    type="number"
+                    aria-label="Dimmed layer brightness"
+                    min={0}
+                    max={99}
+                    step={1}
+                    disabled={!preferences.previewDimPreviousLayers}
+                    value={preferences.previewDimPreviousLayersBrightness}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      if (Number.isInteger(value) && value >= 0 && value <= 99)
+                        setPreference({ previewDimPreviousLayersBrightness: value });
+                    }}
+                  />
+                  <span className="muted">%</span>
+                </div>
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={preferences.previewTranslucentFilaments}
+                  onChange={(event) => setPreference({ previewTranslucentFilaments: event.target.checked })}
+                />
+                <span>Translucent filaments</span>
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={gcodeWindow}
+                  onChange={(event) => setGcodeWindow(event.target.checked)}
+                />
+                <span>Show G-code window</span>
+              </label>
+            </section>
+          )}
+        </div>
+      </div>
+    </dialog>
+  );
+}

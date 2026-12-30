@@ -4,6 +4,7 @@ import {
   type MovesView,
   type ToolMarker,
   type Toolpaths,
+  type ViewerRenderSettings,
 } from "@ares-slicer/wasm";
 import { type Dispatch, type SetStateAction, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cmdDown, isShortcut } from "../shell/keys";
@@ -108,6 +109,7 @@ export function MovesSlider({
   onMoves,
   steps,
   shown,
+  renderSettings,
 }: {
   toolpaths: Toolpaths;
   view: PreviewView;
@@ -115,6 +117,7 @@ export function MovesSlider({
   steps: LayerSteps;
   /** The Preview tab is shown: only then the keys move the slider. */
   shown: boolean;
+  renderSettings: ViewerRenderSettings;
 }) {
   const [slider, setSlider] = useState<SliderState | null>(null);
   const [applied, setApplied] = useState<Applied | null>(null);
@@ -140,15 +143,17 @@ export function MovesSlider({
     // The engine keeps the latest stops only: a newer `movesSlider` request supersedes these.
     const current = () => slider.request === latest.current;
     const { filter } = slider;
-    void slicer.movesHigher(slider.high, viewType, ALL_ROLES & ~filter.hiddenRoles, filter.visibleOptions).then(
-      (result) => {
-        if (!current()) return;
-        onMoves({ toolpaths: slider.toolpaths, view: result, filter });
-        setApplied({ slider, viewType, high: result.thumbs[1], marker: result.marker });
-      },
-      () => undefined,
-    );
-  }, [slider, viewType, onMoves]);
+    void slicer
+      .movesHigher(slider.high, viewType, ALL_ROLES & ~filter.hiddenRoles, filter.visibleOptions, renderSettings)
+      .then(
+        (result) => {
+          if (!current()) return;
+          onMoves({ toolpaths: slider.toolpaths, view: result, filter });
+          setApplied({ slider, viewType, high: result.thumbs[1], marker: result.marker });
+        },
+        () => undefined,
+      );
+  }, [slider, viewType, onMoves, renderSettings]);
   const live = slider?.toolpaths === toolpaths ? slider : null;
   const settled = live && applied?.slider === live ? applied : null;
   const high = settled ? settled.high : (live?.high ?? 0);

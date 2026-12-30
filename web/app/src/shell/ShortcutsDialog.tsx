@@ -10,6 +10,7 @@ const GROUPS: [string, [string, string][]][] = [
   [
     "Global shortcuts",
     [
+      [mac ? `${ctrl},` : `${ctrl}P`, "Preferences"],
       [`${ctrl}O`, "Open Project"],
       [`${ctrl}I`, "Import geometry data from STL/3MF files"],
       [`${ctrl}G`, "Export plate sliced file"],
