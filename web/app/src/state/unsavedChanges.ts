@@ -1,5 +1,4 @@
 import type {
-  ConfigOptionDef,
   ConfigOverrides,
   OptionMap,
   PresetChangeRow,
@@ -42,8 +41,12 @@ export interface UnsavedDialogRequest {
   header: string;
   sections: UnsavedSection[];
   actions: PresetUnsavedAction[];
-  remember?: "preset" | "void";
-  onSave?: (selected: Record<string, string[]>, names: Record<string, string>) => Promise<void>;
+  remember?: "preset";
+  onSave?: (
+    selected: Record<string, string[]>,
+    names: Record<string, string>,
+    options?: Record<string, import("../shell/PresetSaveNamesDialog").SaveNameOptions>,
+  ) => Promise<void>;
 }
 
 export interface UnsavedDialogState {
@@ -85,6 +88,9 @@ const rememberedPresetValue = () => storedConfig.savePresetChoice ?? null;
 let nextUnsavedId = 0;
 
 export async function askUnsavedPresetDialog(request: UnsavedDialogRequest): Promise<UnsavedDialogResult> {
+  if (useApp.getState().unsavedDialog || useApp.getState().noticeDialog) {
+    return { action: "cancel", selected: allSelected(request.sections) };
+  }
   const catalog = await presetCatalog();
   if (request.remember === "preset") {
     const remembered = await catalog.rememberedPresetAction(rememberedPresetValue(), request.actions);
@@ -140,6 +146,7 @@ export async function buildPresetSection(options: {
   source: string;
   edits: ConfigOverrides;
   destination: string | null;
+  switchKind?: "own" | "process" | "printer";
   oldPrinter?: string | null;
   newPrinter?: string | null;
 }): Promise<UnsavedSection | null> {
@@ -150,14 +157,17 @@ export async function buildPresetSection(options: {
   if (rows.length === 0) return null;
   let transfer: PresetTransferResult | null = null;
   if (options.destination) {
-    transfer = await catalog
-      .presetTransfer(options.kind, options.source, tokens, {
+    try {
+      transfer = await catalog.presetTransfer(options.kind, options.source, tokens, {
         name: options.destination,
         selected: null,
+        switch: options.switchKind ?? "own",
         oldPrinter: options.oldPrinter ?? null,
         newPrinter: options.newPrinter ?? null,
-      })
-      .catch(() => null);
+      });
+    } catch (error) {
+      if (!/is not available|not found/i.test((error as Error).message)) throw error;
+    }
   }
   return {
     id: `${options.kind}:${options.source}`,
@@ -178,6 +188,7 @@ export async function transferSelected(
   edits: Record<string, string | string[]>,
   destination: string,
   selected: string[],
+  switchKind?: "own" | "process" | "printer",
   oldPrinter?: string | null,
   newPrinter?: string | null,
 ): Promise<{ overrides: ConfigOverrides; dropped: string[]; noTransferVariant: boolean }> {
@@ -185,6 +196,7 @@ export async function transferSelected(
   const transfer = await catalog.presetTransfer(kind, source, edits, {
     name: destination,
     selected,
+    switch: switchKind ?? "own",
     oldPrinter: oldPrinter ?? null,
     newPrinter: newPrinter ?? null,
   });
@@ -209,8 +221,4 @@ export function withoutFilamentDraft(
   const next = { ...drafts };
   for (const name of names) delete next[name];
   return next;
-}
-
-export function appConfigDefs(): ReadonlyMap<string, ConfigOptionDef> {
-  return useApp.getState().configDefs ?? new Map();
 }

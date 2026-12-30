@@ -6,7 +6,7 @@ import { presetValueText } from "../sidebar/presetValueText";
 import { rememberPresetAction, type UnsavedDialogResult, type UnsavedSection } from "../state/unsavedChanges";
 import { useApp } from "../state/store";
 import { DialogHeader } from "./DialogHeader";
-import { PresetSaveNamesDialog } from "./PresetSaveNamesDialog";
+import { PresetSaveNamesDialog, type SaveNameOptions } from "./PresetSaveNamesDialog";
 
 interface RowNode {
   kind: "row";
@@ -15,6 +15,7 @@ interface RowNode {
   label: string;
   oldText: string;
   newText: string;
+  clipped: boolean;
 }
 interface GroupNode {
   kind: "group";
@@ -35,18 +36,39 @@ interface TypeNode {
   pages: PageNode[];
 }
 
+const clipsValue = (text: string) => text.includes("\n") || text.length > 60;
+const tooltipText = (text: string) =>
+  text.length <= 500 ? text : `${text.slice(0, 500)}...\n\nClick the compare button to see the full value.`;
+const extruderTitle = (index: number) =>
+  index === 0 ? "Left Extruder" : index === 1 ? "Right Extruder" : `Extruder ${index + 1}`;
+
 function sectionTree(section: UnsavedSection, defs: ReadonlyMap<string, ConfigOptionDef>): TypeNode {
+  const counts = new Map<string, number>();
+  for (const row of section.rows) {
+    const base = row.key.split("#")[0];
+    if (row.key.includes("#")) counts.set(base, (counts.get(base) ?? 0) + 1);
+  }
   const rows = section.rows.map((row) => {
-    const placement = presetRowPlacement(section.kind, row.key, defs.get(row.key.split("#")[0]));
+    const base = row.key.split("#")[0];
+    const placement = presetRowPlacement(section.kind, row.key, defs.get(base));
+    let page = placement.page;
+    if (placement.index !== null) {
+      const name = extruderTitle(placement.index);
+      if (page.startsWith("Extruder")) page = name;
+      else if ((counts.get(base) ?? 0) > 1) page = `${name}: ${page}`;
+    }
+    const oldText = presetValueText(row.key, row.old, defs);
+    const newText = presetValueText(row.key, row.new, defs);
     return {
-      placement,
+      placement: { ...placement, page },
       node: {
         kind: "row" as const,
         id: `${section.id}:${row.key}`,
         key: row.key,
         label: placement.label,
-        oldText: presetValueText(row.key, row.old, defs),
-        newText: presetValueText(row.key, row.new, defs),
+        oldText,
+        newText,
+        clipped: clipsValue(oldText) || clipsValue(newText),
       },
     };
   });
@@ -142,6 +164,7 @@ function UnsavedChangesDialogBody({
     { section: UnsavedSection; info: import("@ares-slicer/wasm").PresetInfo }[] | null
   >(null);
   const [busy, setBusy] = useState(false);
+  const [compare, setCompare] = useState<{ label: string; oldText: string; newText: string } | null>(null);
   const trees = useMemo(() => buildTrees(req.sections, defs), [req, defs]);
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
@@ -210,14 +233,27 @@ function UnsavedChangesDialogBody({
       setBusy(false);
     }
   }
-  async function confirmSaveNames(names: Record<string, string>) {
+  async function confirmSaveNames(names: Record<string, string>, options: Record<string, SaveNameOptions>) {
     if (!req.onSave) return;
     const chosen = selectedMap();
     const allNames: Record<string, string> = {};
     for (const section of req.sections) allNames[section.id] = names[section.id] ?? section.source;
-    await req.onSave(chosen, allNames);
+    await req.onSave(chosen, allNames, options);
     finish({ action: "save", selected: chosen, names: allNames });
   }
+  const first = req.sections[0];
+  const sourceName = first?.source ?? "";
+  const targetName = first?.destination || "the new profile";
+  const dependent = req.sections.length > 0;
+  const transferTip = dependent
+    ? `All "New Value" settings modified in\n"${sourceName}"\nwill be transferred to\n"${targetName}".`
+    : undefined;
+  const discardTip = dependent
+    ? `Switch to\n"${targetName}"\ndiscarding any changes made in\n"${sourceName}".`
+    : undefined;
+  const saveTip = dependent
+    ? `All "New Value" settings are saved in\n"${sourceName}"\nand "${targetName}" will open without any changes.`
+    : undefined;
   return (
     <>
       <dialog
@@ -238,12 +274,14 @@ function UnsavedChangesDialogBody({
             <thead>
               <tr>
                 <th>
-                  <SelectBox
-                    label="Select all changes"
-                    checked={allChecked}
-                    indeterminate={!allChecked && !noneChecked}
-                    onChange={toggleAll}
-                  />
+                  {req.sections.reduce((sum, section) => sum + section.rows.length, 0) > 1 && (
+                    <SelectBox
+                      label="Select all changes"
+                      checked={allChecked}
+                      indeterminate={!allChecked && !noneChecked}
+                      onChange={toggleAll}
+                    />
+                  )}
                   Settings
                 </th>
                 <th>Old Value</th>
@@ -258,12 +296,14 @@ function UnsavedChangesDialogBody({
                 return [
                   <tr key={tree.id} className="unsaved-type">
                     <th colSpan={3}>
-                      <SelectBox
-                        label={`Select all ${tree.label}`}
-                        checked={typeState.checked}
-                        indeterminate={typeState.indeterminate}
-                        onChange={(checked) => toggleRows(section.id, typeKeys, checked)}
-                      />
+                      {typeKeys.length > 1 && (
+                        <SelectBox
+                          label={`Select all ${tree.label}`}
+                          checked={typeState.checked}
+                          indeterminate={typeState.indeterminate}
+                          onChange={(checked) => toggleRows(section.id, typeKeys, checked)}
+                        />
+                      )}
                       {tree.label}
                     </th>
                   </tr>,
@@ -273,12 +313,14 @@ function UnsavedChangesDialogBody({
                     return [
                       <tr key={page.id} className="unsaved-page">
                         <th colSpan={3}>
-                          <SelectBox
-                            label={`Select all ${page.label}`}
-                            checked={pageState.checked}
-                            indeterminate={pageState.indeterminate}
-                            onChange={(checked) => toggleRows(section.id, pageKeys, checked)}
-                          />
+                          {pageKeys.length > 1 && (
+                            <SelectBox
+                              label={`Select all ${page.label}`}
+                              checked={pageState.checked}
+                              indeterminate={pageState.indeterminate}
+                              onChange={(checked) => toggleRows(section.id, pageKeys, checked)}
+                            />
+                          )}
                           {page.label}
                         </th>
                       </tr>,
@@ -288,28 +330,67 @@ function UnsavedChangesDialogBody({
                         return [
                           <tr key={group.id} className="unsaved-group">
                             <th colSpan={3}>
-                              <SelectBox
-                                label={`Select all ${group.label}`}
-                                checked={groupState.checked}
-                                indeterminate={groupState.indeterminate}
-                                onChange={(checked) => toggleRows(section.id, groupKeys, checked)}
-                              />
+                              {groupKeys.length > 1 && (
+                                <SelectBox
+                                  label={`Select all ${group.label}`}
+                                  checked={groupState.checked}
+                                  indeterminate={groupState.indeterminate}
+                                  onChange={(checked) => toggleRows(section.id, groupKeys, checked)}
+                                />
+                              )}
                               {group.label}
                             </th>
                           </tr>,
                           ...group.rows.map((row) => (
                             <tr key={row.id} className="unsaved-row" data-option={row.key}>
-                              <td>
-                                <SelectBox
-                                  label={row.label}
-                                  checked={selected[section.id]?.has(row.key) ?? false}
-                                  indeterminate={false}
-                                  onChange={(checked) => toggleRows(section.id, [row.key], checked)}
-                                />
+                              <td className="unsaved-option-cell">
+                                {row.key !== "extruders_count" && (
+                                  <SelectBox
+                                    label={row.label}
+                                    checked={selected[section.id]?.has(row.key) ?? false}
+                                    indeterminate={false}
+                                    onChange={(checked) => toggleRows(section.id, [row.key], checked)}
+                                  />
+                                )}
                                 <span>{row.label}</span>
+                                {row.clipped && (
+                                  <button
+                                    type="button"
+                                    className="button unsaved-compare"
+                                    title="Compare the full values"
+                                    aria-label="Compare the full values"
+                                    onClick={() =>
+                                      setCompare({ label: row.label, oldText: row.oldText, newText: row.newText })
+                                    }
+                                  >
+                                    Compare the full values
+                                  </button>
+                                )}
                               </td>
-                              <td>{row.oldText}</td>
-                              <td>{row.newText}</td>
+                              <td
+                                className="unsaved-value"
+                                style={{
+                                  maxWidth: 220,
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                }}
+                                title={row.clipped ? tooltipText(row.oldText) : undefined}
+                              >
+                                {row.oldText}
+                              </td>
+                              <td
+                                className="unsaved-value"
+                                style={{
+                                  maxWidth: 220,
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                }}
+                                title={row.clipped ? tooltipText(row.newText) : undefined}
+                              >
+                                {row.newText}
+                              </td>
                             </tr>
                           )),
                         ];
@@ -330,17 +411,23 @@ function UnsavedChangesDialogBody({
             </label>
           )}
           {req.actions.includes("transfer") && (
-            <button type="button" className="button primary" disabled={busy} onClick={() => act("transfer")}>
+            <button
+              type="button"
+              className="button primary"
+              disabled={busy}
+              title={transferTip}
+              onClick={() => act("transfer")}
+            >
               Transfer
             </button>
           )}
           {req.actions.includes("discard") && (
-            <button type="button" className="button" disabled={busy} onClick={() => act("discard")}>
+            <button type="button" className="button" disabled={busy} title={discardTip} onClick={() => act("discard")}>
               Discard
             </button>
           )}
           {req.actions.includes("save") && (
-            <button type="button" className="button" disabled={busy} onClick={() => void save()}>
+            <button type="button" className="button" disabled={busy} title={saveTip} onClick={() => void save()}>
               Save
             </button>
           )}
@@ -351,6 +438,22 @@ function UnsavedChangesDialogBody({
       </dialog>
       {saveNeeds && (
         <PresetSaveNamesDialog sections={saveNeeds} onCancel={() => setSaveNeeds(null)} onConfirm={confirmSaveNames} />
+      )}
+      {compare && (
+        <dialog open className="dialog unsaved-compare-dialog" aria-label="Compare the full values">
+          <DialogHeader id="unsaved-compare-title" title={compare.label} close={() => setCompare(null)} />
+          <div className="dialog-body">
+            <h3>Old Value</h3>
+            <pre>{compare.oldText}</pre>
+            <h3>New Value</h3>
+            <pre>{compare.newText}</pre>
+          </div>
+          <footer className="dialog-footer">
+            <button type="button" className="button" onClick={() => setCompare(null)}>
+              Close
+            </button>
+          </footer>
+        </dialog>
       )}
     </>
   );

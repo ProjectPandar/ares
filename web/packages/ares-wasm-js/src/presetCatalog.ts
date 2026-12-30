@@ -193,6 +193,7 @@ export class PresetCatalog extends PresetCatalogBase {
     target: {
       name: string;
       selected?: string[] | null;
+      switch?: "own" | "process" | "printer";
       oldPrinter?: string | null;
       newPrinter?: string | null;
     },

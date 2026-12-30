@@ -1,10 +1,11 @@
 import type { ConfigOptionDef } from "@ares-slicer/wasm";
+import { doubleToString, thumbnailsText } from "./fieldValue";
 
 /** `double_to_string` (Field.cpp:42-70): at most four decimals, trailing zeroes dropped. */
 const doubleText = (value: number) => {
   if (!Number.isFinite(value)) return "N/A";
-  const rounded = Number(value.toFixed(4));
-  return Object.is(rounded, -0) ? "0" : String(rounded);
+  const result = doubleToString(value);
+  return result === "0" ? "0" : result;
 };
 
 /** C++ ostream default precision (6 significant digits) used by point serialization. */
@@ -60,8 +61,7 @@ const pointText = (value: unknown, thumbnails: boolean, serialized: boolean) => 
     .map(parsePoint)
     .filter((point): point is [number, number] => point !== null);
   if (serialized) return points.map(([x, y]) => `${streamText(x)}x${streamText(y)}`).join(",");
-  if (thumbnails)
-    return points.map(([x, y], index) => `${index ? ", " : ""}${Math.trunc(x)}x${Math.trunc(y)}`).join("");
+  if (thumbnails) return thumbnailsText(points);
   return points.map(([x, y]) => `[${streamText(x)},${streamText(y)}]`).join("\n");
 };
 
@@ -77,7 +77,13 @@ const enumText = (def: ConfigOptionDef, token: string, pureKey: string) => {
     pureKey === "support_interface_pattern";
   const at = def.enum_values.indexOf(token);
   if (at < 0) return isInfill ? "" : "Undefined";
-  const label = def.enum_labels[at] || def.enum_values[at];
+  if (isInfill) {
+    const label = def.enum_labels[at] || def.enum_values[at];
+    return label || "Undefined";
+  }
+  const value = def.enum_keys?.[at] ?? at;
+  if (value < 0 || value >= def.enum_labels.length) return "Undefined";
+  const label = def.enum_labels[value] || def.enum_values[value];
   return label || "Undefined";
 };
 
@@ -86,6 +92,7 @@ export function presetValueText(key: string, value: unknown, defs: ReadonlyMap<s
   if (value === undefined || value === null) return "N/A";
   const hash = key.indexOf("#");
   const pureKey = hash > 0 ? key.slice(0, hash) : key;
+  if (pureKey === "extruders_count") return tokenText(Array.isArray(value) ? value[0] : value);
   const hasIndex = hash > 0 && key.slice(hash + 1) !== "";
   const explicitIndex = hasIndex ? numberPrefix(key.slice(hash + 1), false) : -1;
   const optIdx = explicitIndex >= 0 ? explicitIndex : 0;
@@ -139,7 +146,7 @@ export function presetValueText(key: string, value: unknown, defs: ReadonlyMap<s
     case "percents_nullable": {
       if (isNil(value)) return "N/A";
       if (optIdx < raw.length && !nilAt(optIdx))
-        return `${doubleText(numberPrefix(tokenText(elementAt(optIdx)), true))}%`;
+        return `${streamText(numberPrefix(tokenText(elementAt(optIdx)), true))}%`;
       return "Undefined";
     }
     case "float": {
@@ -162,14 +169,21 @@ export function presetValueText(key: string, value: unknown, defs: ReadonlyMap<s
     case "floats_or_percents": {
       if (isNil(value)) return "N/A";
       const entry = (item: unknown) => {
+        if (isNil(item)) return "nil";
+        const record = item as { value?: unknown; percent?: unknown } | null;
+        const token = tokenText(item);
+        const percent = token.trim().endsWith("%") || (typeof record === "object" && record?.percent === true);
+        return `${streamText(numberPrefix(token, true))}${percent ? "%" : ""}`;
+      };
+      if (!hasIndex) return raw.map(entry).join(",");
+      if (optIdx < raw.length) {
+        const item = elementAt(optIdx);
         if (isNil(item)) return "N/A";
         const record = item as { value?: unknown; percent?: unknown } | null;
         const token = tokenText(item);
         const percent = token.trim().endsWith("%") || (typeof record === "object" && record?.percent === true);
         return `${doubleText(numberPrefix(token, true))}${percent ? "%" : ""}`;
-      };
-      if (!hasIndex) return raw.map(entry).join(",");
-      if (optIdx < raw.length) return entry(elementAt(optIdx));
+      }
       return "Undefined";
     }
     case "string":

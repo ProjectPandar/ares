@@ -26,11 +26,20 @@ pub struct PresetChangeRow {
     pub(crate) new: Option<RawConfigValue>,
 }
 
+/// Whether the edited preset is switched itself or follows a process/printer switch.
+pub enum TransferSwitch<'a> {
+    OwnPreset,
+    FollowsProcess,
+    FollowsPrinter {
+        old_printer: &'a str,
+        new_printer: &'a str,
+    },
+}
+
 pub struct TransferTarget<'a> {
     pub name: &'a str,
     pub selected: Option<&'a [String]>,
-    pub old_printer: Option<&'a str>,
-    pub new_printer: Option<&'a str>,
+    pub switch: TransferSwitch<'a>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -178,24 +187,35 @@ pub fn preset_transfer(
         .first()
         .cloned()
         .unwrap_or_default();
-    let type_mismatch = kind.kind == crate::ProfileKind::Filament && source_type != target_type;
+    let own_switch = matches!(destination.switch, TransferSwitch::OwnPreset);
+    let type_mismatch =
+        own_switch && kind.kind == crate::ProfileKind::Filament && source_type != target_type;
     // Tab.cpp:7603-7604: the printer tab never transfers its own dirty preset.
     let transferable = !type_mismatch && kind.kind != crate::ProfileKind::Machine;
-    let printer_variants = |name: Option<&str>| -> Option<Vec<String>> {
-        let printer = name?;
-        let printer_spec = spec("machine").ok()?;
-        let collection = loaded.collection(crate::ProfileKind::Machine).ok()?;
-        let record = selected(collection, &printer_spec, printer).ok()?;
-        Some(value_list(record.config.0.get("printer_extruder_variant")))
+    let (old_variants, new_variants) = match destination.switch {
+        TransferSwitch::FollowsPrinter {
+            old_printer,
+            new_printer,
+        } => {
+            let printer_variants = |printer: &str| -> Result<Vec<String>, SliceError> {
+                let printer_spec = spec("machine")?;
+                let collection = loaded.collection(crate::ProfileKind::Machine)?;
+                let record = selected(collection, &printer_spec, printer)?;
+                Ok(value_list(record.config.0.get("printer_extruder_variant")))
+            };
+            (
+                printer_variants(old_printer)?,
+                printer_variants(new_printer)?,
+            )
+        }
+        TransferSwitch::OwnPreset | TransferSwitch::FollowsProcess => (Vec::new(), Vec::new()),
     };
-    let old_variants = printer_variants(destination.old_printer);
-    let new_variants = printer_variants(destination.new_printer);
-    // Tab.cpp:7663-7674: the dirty process/filament compares the old and new printer variant lists.
-    let no_transfer_variant = matches!(
-        kind.kind,
-        crate::ProfileKind::Process | crate::ProfileKind::Filament
-    ) && old_variants.is_some()
-        && new_variants.is_some()
+    // Tab.cpp:7663-7674: a dirty process/filament compares the old and new printer variant lists.
+    let no_transfer_variant = matches!(destination.switch, TransferSwitch::FollowsPrinter { .. })
+        && matches!(
+            kind.kind,
+            crate::ProfileKind::Process | crate::ProfileKind::Filament
+        )
         && old_variants != new_variants;
     let mut config = target.clone();
     let mut dropped_variant_options = Vec::new();

@@ -4,16 +4,8 @@ import { saveSelection } from "./presetPersistence";
 import { clearFilamentSlotName, replaceFilamentSlotName } from "./filamentPresetSlots";
 import type { ConfigOverrides } from "@ares-slicer/wasm";
 import { invalidatedSlices, useApp } from "./store";
+import { withoutFilamentDraft } from "./unsavedChanges";
 import { updateCompatible } from "./presets";
-
-function withoutFilamentDraft(
-  drafts: Readonly<Record<string, ConfigOverrides>>,
-  ...names: string[]
-): Record<string, ConfigOverrides> {
-  const next = { ...drafts };
-  for (const name of names) delete next[name];
-  return next;
-}
 
 /** Save As/overwrite of a Filament preset from the settings dialog. */
 export async function saveFilamentPreset(
@@ -28,23 +20,24 @@ export async function saveFilamentPreset(
     active_process?: string;
     installed_filaments?: string[];
   },
+  edits?: ConfigOverrides,
 ) {
   const { presetSelection, filamentDrafts, vendors } = useApp.getState();
-  const filamentDraft = filamentDrafts[source] ?? {};
+  const filamentDraft = edits ?? filamentDrafts[source] ?? {};
   const selectionCurrent = () => {
     const state = useApp.getState();
     return (
       presetSelection?.filaments[slot] === source &&
       state.presetSelection?.printer === presetSelection.printer &&
       state.vendors === vendors &&
-      state.filamentDrafts === filamentDrafts
+      (edits !== undefined || state.filamentDrafts === filamentDrafts)
     );
   };
   const projectMode = presetSelection === null;
   const current = projectMode
     ? () => {
         const state = useApp.getState();
-        return state.filamentDrafts === filamentDrafts && state.vendors === vendors;
+        return (edits !== undefined || state.filamentDrafts === filamentDrafts) && state.vendors === vendors;
       }
     : selectionCurrent;
   const draftEdits = await overrideTokens(filamentDraft);

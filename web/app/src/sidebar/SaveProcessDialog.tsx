@@ -4,7 +4,8 @@ import { presetCatalog } from "../state/presetCatalog";
 import { saveProcessAs } from "../state/presets";
 import { savePrinterAs } from "../state/printerPresetActions";
 import { useApp } from "../state/store";
-import { developerMode, initialSaveName, presetNameContext, presetSaveContext, saveParent } from "./presetSaveContext";
+import { initialSaveName, presetNameContext, presetSaveContext } from "./presetSaveContext";
+import { SavePresetFields } from "./SavePresetFields";
 
 export function SaveProcessDialog({
   source,
@@ -125,56 +126,27 @@ export function SaveProcessDialog({
         }}
       >
         <div className="dialog-body">
-          <label className="field">
-            <span>Preset name</span>
-            <input
-              value={name}
-              disabled={busy}
-              onChange={(event) => {
-                touched.current = true;
-                setName(event.target.value);
-                setValidation(undefined);
-                setSaveError(undefined);
-              }}
-            />
-          </label>
-          {message && <p role="alert">{message}</p>}
-          <fieldset className="option-radio-group">
-            <label className="option-check-target">
-              <input
-                type="radio"
-                name="save-process-destination"
-                checked={!destination}
-                disabled={busy || existing}
-                onChange={() => setProject(false)}
-              />
-              <span>User Preset</span>
-            </label>
-            <label className="option-check-target">
-              <input
-                type="radio"
-                name="save-process-destination"
-                checked={destination}
-                disabled={busy || existing}
-                onChange={() => setProject(true)}
-              />
-              <span>Preset Inside Project</span>
-            </label>
-          </fieldset>
-          {info && developerMode() && (
-            <div className="save-parent">
-              <label className="option-check-target">
-                <input
-                  type="checkbox"
-                  checked={detach}
-                  disabled={busy}
-                  onChange={(event) => setDetach(event.target.checked)}
-                />
-                <span>{saveParent(source, info) ? "Detach from parent" : "Save without parent"}</span>
-              </label>
-              <span className="save-parent-name">{saveParent(source, info) || "Unique preset"}</span>
-            </div>
-          )}
+          <SavePresetFields
+            source={source}
+            info={info}
+            nameLabel="Preset name"
+            name={name}
+            nameDisabled={busy}
+            onName={(next) => {
+              touched.current = true;
+              setName(next);
+              setValidation(undefined);
+              setSaveError(undefined);
+            }}
+            message={message}
+            existing={existing}
+            project={destination}
+            setProject={setProject}
+            detach={detach}
+            setDetach={setDetach}
+            busy={busy}
+            radioName="save-process-destination"
+          />
         </div>
         <footer className="dialog-footer">
           <button type="button" className="button" disabled={busy} onClick={() => dialog.current!.close()}>

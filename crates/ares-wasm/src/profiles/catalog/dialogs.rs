@@ -1,5 +1,6 @@
 use ares_core::{
-    ConfigOverrides, PresetInfo, PresetRef, TransferTarget, UnsavedAction, UnsavedLeave,
+    ConfigOverrides, PresetInfo, PresetRef, TransferSwitch, TransferTarget, UnsavedAction,
+    UnsavedLeave,
 };
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
@@ -12,6 +13,8 @@ struct TransferRequest {
     name: String,
     #[serde(default)]
     selected: Option<Vec<String>>,
+    #[serde(default)]
+    switch: Option<String>,
     #[serde(default)]
     old_printer: Option<String>,
     #[serde(default)]
@@ -57,6 +60,19 @@ impl PresetCatalog {
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
         let target: TransferRequest =
             serde_json::from_str(target).map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let switch = match target.switch.as_deref() {
+            None | Some("own") => TransferSwitch::OwnPreset,
+            Some("process") => TransferSwitch::FollowsProcess,
+            Some("printer") => TransferSwitch::FollowsPrinter {
+                old_printer: target.old_printer.as_deref().unwrap_or_default(),
+                new_printer: target.new_printer.as_deref().unwrap_or_default(),
+            },
+            Some(other) => {
+                return Err(JsValue::from_str(&format!(
+                    "unknown transfer switch {other}"
+                )));
+            }
+        };
         let transfer = ares_core::preset_transfer(
             self.catalog_json(),
             PresetRef { kind, name },
@@ -64,8 +80,7 @@ impl PresetCatalog {
             TransferTarget {
                 name: &target.name,
                 selected: target.selected.as_deref(),
-                old_printer: target.old_printer.as_deref(),
-                new_printer: target.new_printer.as_deref(),
+                switch,
             },
         )
         .map_err(|error| JsValue::from_str(&error.to_string()))?;

@@ -2,18 +2,24 @@ import { useEffect, useRef, useState } from "react";
 import { presetCatalog } from "../state/presetCatalog";
 import { initialSaveName, presetNameContext } from "../sidebar/presetSaveContext";
 import type { UnsavedSection } from "../state/unsavedChanges";
+import { SavePresetFields } from "../sidebar/SavePresetFields";
 import { DialogHeader } from "./DialogHeader";
+
+export interface SaveNameOptions {
+  overwrite?: boolean;
+  detach?: boolean;
+  save_to_project?: boolean;
+}
 
 interface FieldState {
   section: UnsavedSection;
   info: import("@ares-slicer/wasm").PresetInfo;
   name: string;
-  touched: boolean;
+  project: boolean;
+  detach: boolean;
   status?: "valid" | "warning" | "invalid";
   message?: string;
   overwrite?: boolean;
-  projectEmbedded?: boolean;
-  busy?: boolean;
 }
 
 const KIND_LABEL = { process: "Process", filament: "Filament", machine: "Printer" } as const;
@@ -22,12 +28,10 @@ export function PresetSaveNamesDialog({
   sections,
   onCancel,
   onConfirm,
-  error,
 }: {
   sections: { section: UnsavedSection; info: import("@ares-slicer/wasm").PresetInfo }[];
   onCancel: () => void;
-  onConfirm: (names: Record<string, string>) => Promise<void>;
-  error?: string;
+  onConfirm: (names: Record<string, string>, options: Record<string, SaveNameOptions>) => Promise<void>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [fields, setFields] = useState<FieldState[]>(() =>
@@ -35,7 +39,8 @@ export function PresetSaveNamesDialog({
       section,
       info,
       name: initialSaveName(section.source, info),
-      touched: false,
+      project: info.project_embedded,
+      detach: false,
     })),
   );
   const [busy, setBusy] = useState(false);
@@ -71,7 +76,15 @@ export function PresetSaveNamesDialog({
       setFields((current) =>
         current.map((field, index) => {
           const checked = results[index];
-          return checked && checked.name === field.name ? { ...field, ...checked } : field;
+          return checked && checked.name === field.name
+            ? {
+                ...field,
+                status: checked.status,
+                message: checked.message,
+                overwrite: checked.overwrite,
+                project: checked.overwrite ? checked.projectEmbedded : field.project,
+              }
+            : field;
         }),
       );
     });
@@ -85,7 +98,19 @@ export function PresetSaveNamesDialog({
     setBusy(true);
     setSaveError(undefined);
     try {
-      await onConfirm(Object.fromEntries(fields.map((field) => [field.section.id, field.name])));
+      await onConfirm(
+        Object.fromEntries(fields.map((field) => [field.section.id, field.name])),
+        Object.fromEntries(
+          fields.map((field) => [
+            field.section.id,
+            {
+              overwrite: field.overwrite === true,
+              detach: field.detach,
+              save_to_project: field.overwrite ? field.info.project_embedded : field.project,
+            },
+          ]),
+        ),
+      );
     } catch (cause) {
       setSaveError((cause as Error).message);
       setBusy(false);
@@ -110,24 +135,36 @@ export function PresetSaveNamesDialog({
       >
         <div className="dialog-body">
           {fields.map((field, index) => (
-            <label className="field" key={field.section.id}>
-              <span>{fields.length === 1 ? "Preset name" : `${KIND_LABEL[field.section.kind]} preset name`}</span>
-              <input
-                value={field.name}
-                disabled={busy}
-                onChange={(event) => {
-                  const name = event.target.value;
+            <div className="save-preset-entry" key={field.section.id}>
+              <SavePresetFields
+                source={field.section.source}
+                info={field.info}
+                nameLabel={fields.length === 1 ? "Preset name" : `${KIND_LABEL[field.section.kind]} preset name`}
+                name={field.name}
+                nameDisabled={busy}
+                onName={(name) =>
                   setFields((current) =>
                     current.map((item, at) =>
-                      at === index ? { ...item, name, touched: true, status: undefined, message: undefined } : item,
+                      at === index ? { ...item, name, status: undefined, message: undefined } : item,
                     ),
-                  );
-                }}
+                  )
+                }
+                message={field.name && field.status === "invalid" ? field.message : undefined}
+                existing={field.overwrite === true}
+                project={field.project}
+                setProject={(project) =>
+                  setFields((current) => current.map((item, at) => (at === index ? { ...item, project } : item)))
+                }
+                detach={field.detach}
+                setDetach={(detach) =>
+                  setFields((current) => current.map((item, at) => (at === index ? { ...item, detach } : item)))
+                }
+                busy={busy}
+                radioName={`unsaved-save-destination-${index}`}
               />
-              {field.name && field.status === "invalid" && <span role="alert">{field.message}</span>}
-            </label>
+            </div>
           ))}
-          {(saveError ?? error) && <p role="alert">{saveError ?? error}</p>}
+          {saveError && <p role="alert">{saveError}</p>}
         </div>
         <footer className="dialog-footer">
           <button type="button" className="button" disabled={busy} onClick={onCancel}>
