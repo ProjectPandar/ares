@@ -147,14 +147,12 @@ export function SettingsDialog({
         ? preset[printer ? 0 : tab.slot]
         : preset;
   const editable = !!values && (selection !== null || (!printer && project !== null));
-  const canSave = editable && typeof name === "string" && name.length > 0;
+  // An opened project keeps its preset edits in the project until a printer is chosen.
+  const canSave = editable && selection !== null && typeof name === "string" && name.length > 0;
   const filamentDraft = !printer && typeof name === "string" ? (filamentDrafts[name] ?? {}) : {};
   const draft = printer ? printerDraft : filamentDraft;
   const modified = Object.keys(draft).length;
-  const user =
-    typeof name === "string" &&
-    (importedNames(imports, printer ? "machine" : "filament").has(name) ||
-      (!printer && project !== null && selection === null));
+  const user = typeof name === "string" && importedNames(imports, printer ? "machine" : "filament").has(name);
   return (
     <dialog
       ref={dialog}
