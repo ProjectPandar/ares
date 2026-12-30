@@ -120,7 +120,7 @@ impl LoadedPresetSources {
                 break;
             }
             for (record, _, _) in &resolved {
-                self.catalog.push_import(record.document.clone())?;
+                self.catalog.push_import(record.document.clone(), None)?;
             }
             for (mut record, authored_name, inherited_parent) in resolved {
                 let position =
@@ -178,6 +178,7 @@ impl LoadedPresetSources {
             source_identity: Some(identity.clone()),
             direct: false,
             vendor_parent: None,
+            stored_document: None,
         };
         let inherits = record
             .document

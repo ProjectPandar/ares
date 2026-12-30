@@ -43,6 +43,16 @@ pub struct FilteredPresets {
     missing_parents: Vec<MissingParent>,
 }
 
+impl FilteredPresets {
+    pub(in crate::profiles) fn processes(&self) -> &[String] {
+        &self.processes
+    }
+
+    pub(in crate::profiles) fn filaments(&self) -> &[String] {
+        &self.filaments
+    }
+}
+
 /// A preset whose `inherits` cannot be resolved; upstream skips such
 /// presets at load (`Preset.cpp:1685-1691`, `PresetBundle.cpp:1521-1525`),
 /// so they never appear in the filtering results.

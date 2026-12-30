@@ -138,6 +138,10 @@ impl Catalog {
         &self.records[position].document
     }
 
+    pub(in crate::profiles) fn stored_document(&self, position: usize) -> Option<&[u8]> {
+        self.records[position].stored_document.as_deref()
+    }
+
     /// The first unresolvable `inherits` link on the preset's chain, reported
     /// as (holder kind, holder name, missing parent). Upstream skips such
     /// presets at load (`Preset.cpp:1685-1691`, `PresetBundle.cpp:1521-1525`);

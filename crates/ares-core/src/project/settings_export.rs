@@ -255,6 +255,39 @@ enum Setting {
     Vector(Vec<String>),
 }
 
+/// `ConfigBase::save_to_json` (`Config.cpp:1557-1605`) for one preset document:
+/// the three headers plus every registered option present in `raw`, keys sorted
+/// by the `BTreeMap`, tab indentation and a trailing newline.
+pub(crate) fn write_preset_document(
+    raw: &ProjectSettingsRaw,
+    name: &str,
+    from: &str,
+    version: &str,
+) -> Result<Vec<u8>, SliceError> {
+    let mut document = BTreeMap::from([
+        ("from", Setting::Scalar(from.to_owned())),
+        ("name", Setting::Scalar(name.to_owned())),
+        ("version", Setting::Scalar(version.to_owned())),
+    ]);
+    for definition in option_definitions() {
+        if let Some(value) = raw.get(definition.key) {
+            let value = setting(definition.key, definition.kind, value).map_err(|error| {
+                SliceError::InvalidInput(format!("{}: {error}", definition.key))
+            })?;
+            document.insert(definition.key, value);
+        }
+    }
+    let mut output = Vec::new();
+    document
+        .serialize(&mut Serializer::with_formatter(
+            &mut output,
+            PrettyFormatter::with_indent(b"\t"),
+        ))
+        .map_err(|error| SliceError::InvalidInput(error.to_string()))?;
+    output.push(b'\n');
+    Ok(output)
+}
+
 // ConfigBase::save_to_json (Config.cpp:1564–1589) uses serialize/vserialize,
 // not the delimiter-joined wire for a vector or the escaped wire for ordinary strings.
 

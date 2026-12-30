@@ -51,6 +51,8 @@ pub(crate) fn project_profile_bundle(
     Ok(ParsedPresetBundle {
         profiles,
         bundle: None,
+        printer_assets: BTreeMap::new(),
+        raw_profiles: Vec::new(),
     })
 }
 

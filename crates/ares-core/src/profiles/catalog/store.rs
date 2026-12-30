@@ -148,8 +148,11 @@ impl Catalog {
     pub(in crate::profiles) fn push_import(
         &mut self,
         document: ProfileDocument,
+        stored_document: Option<Vec<u8>>,
     ) -> Result<(), SliceError> {
-        self.push_document(Scope::User, document, None)
+        let kind = ProfileKind::parse(&document.kind)?;
+        let key = (kind, document.name.clone());
+        self.insert_with_document(Scope::User, key, document, (None, stored_document))
     }
 
     pub(in crate::profiles) fn push_import_with_identity(
@@ -179,11 +182,11 @@ impl Catalog {
         normalize_loaded_filament_variants(&mut document.fields)?;
         // CLI file slots own configs independently; authored preset names stay metadata.
         let key = slot.to_string();
-        self.insert(
+        self.insert_with_document(
             Scope::User,
             (ProfileKind::Filament, key.clone()),
             document,
-            source_identity.cloned(),
+            (source_identity.cloned(), None),
         )?;
         Ok(key)
     }
@@ -195,11 +198,11 @@ impl Catalog {
         source_identity: Option<SourceIdentity>,
     ) -> Result<(), SliceError> {
         let kind = ProfileKind::parse(&document.kind)?;
-        self.insert(
+        self.insert_with_document(
             scope,
             (kind, document.name.clone()),
             document,
-            source_identity,
+            (source_identity, None),
         )
     }
 
@@ -207,8 +210,18 @@ impl Catalog {
         &mut self,
         scope: Scope,
         key: (ProfileKind, String),
-        mut document: ProfileDocument,
+        document: ProfileDocument,
         source_identity: Option<SourceIdentity>,
+    ) -> Result<(), SliceError> {
+        self.insert_with_document(scope, key, document, (source_identity, None))
+    }
+
+    fn insert_with_document(
+        &mut self,
+        scope: Scope,
+        key: (ProfileKind, String),
+        mut document: ProfileDocument,
+        (source_identity, stored_document): (Option<SourceIdentity>, Option<Vec<u8>>),
     ) -> Result<(), SliceError> {
         // Bare empty preset strings on vector-kind options are EMPTY
         // vectors upstream (`ConfigOptionStrings::deserialize`,
@@ -258,6 +271,7 @@ impl Catalog {
             source_identity,
             direct,
             vendor_parent: None,
+            stored_document,
         });
         Ok(())
     }

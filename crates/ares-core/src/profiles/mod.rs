@@ -8,6 +8,7 @@ pub use ams_sync::{
 pub(crate) mod compatible;
 mod composition;
 pub(crate) mod entry;
+mod export;
 mod settings;
 mod source_identity;
 pub use settings::{ProfileSettings, profile_settings};
@@ -62,8 +63,12 @@ pub use entry::{
     slice_with_profiles_processed_validated_with_custom_gcodes, slice_with_profiles_validated,
     validate_with_profiles,
 };
+pub use export::{PresetExportArchive, PresetExportChoices, PresetExportKind, PresetExportRequest};
 pub use fragment::{ProfileFragment, ProfileKind, merge_profile_fragments};
-pub use import::{BundleMetadata, ParsedPresetBundle, parse_bundle_metadata, parse_preset_bundle};
+pub use import::{
+    BundleMetadata, ParsedPresetBundle, PrinterAssetFile, parse_bundle_metadata,
+    parse_preset_bundle,
+};
 pub use inheritance::{MergedProfile, MergedProfileMetadata};
 pub use load_settings::{
     LoadSettingsFile, LoadSettingsRequest, PresetDocumentError, PresetVendorMiss,

@@ -102,6 +102,7 @@ pub(in crate::profiles) struct Record {
     source_identity: Option<SourceIdentity>,
     direct: bool,
     vendor_parent: Option<usize>,
+    stored_document: Option<Vec<u8>>,
 }
 
 #[derive(Deserialize)]
@@ -286,8 +287,9 @@ impl PresetCatalogHandle {
     /// importer (`PresetBundle.cpp:1304-1549`).
     pub fn add_import(&mut self, input: &[u8], filename: &str) -> Result<(), SliceError> {
         self.materialize_lazy()?;
-        for document in super::import::parse_import_documents(input, filename)? {
-            self.catalog.push_import(document)?;
+        for imported in super::import::parse_import_documents(input, filename)? {
+            self.catalog
+                .push_import(imported.document, imported.stored_document)?;
         }
         Ok(())
     }
