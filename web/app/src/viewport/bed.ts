@@ -42,6 +42,7 @@ export interface PlateMaterials {
   outline: THREE.LineBasicMaterial;
   current: THREE.LineBasicMaterial;
   axes: THREE.MeshBasicMaterial[];
+  colors: ViewportColors;
 }
 
 /**
@@ -51,13 +52,34 @@ export interface PlateMaterials {
  */
 export function plateMaterials(colors: ViewportColors): PlateMaterials {
   return {
-    bed: new THREE.MeshBasicMaterial({ color: colors.bed, side: THREE.DoubleSide }),
+    bed: new THREE.MeshBasicMaterial({ color: colors.bed, side: THREE.DoubleSide, depthWrite: false }),
     gridMinor: new THREE.LineBasicMaterial({ color: colors.gridMinor }),
     gridMajor: new THREE.LineBasicMaterial({ color: colors.gridMajor }),
     outline: new THREE.LineBasicMaterial({ color: colors.outline }),
     current: new THREE.LineBasicMaterial({ color: colors.current }),
     axes: AXIS_COLORS.map((color) => new THREE.MeshBasicMaterial({ color })),
+    colors,
   };
+}
+
+/** PartPlate::render and PartPlate.cpp:167,2472-2474,5420-5424: the surface only from above, the grid in the bottom colour from below. */
+const BOTTOM_LINE = 0xcccccc;
+
+export function setBedView(group: THREE.Group, materials: PlateMaterials, lookingDown: boolean) {
+  const colors = materials.colors;
+  const line = (material: THREE.LineBasicMaterial, top: number) => {
+    material.color.setHex(lookingDown ? top : BOTTOM_LINE);
+    material.transparent = !lookingDown;
+    material.opacity = lookingDown ? 1 : 0.4;
+    material.needsUpdate = true;
+  };
+  line(materials.gridMinor, colors.gridMinor);
+  line(materials.gridMajor, colors.gridMajor);
+  line(materials.outline, colors.outline);
+  line(materials.current, colors.current);
+  group.traverse((object) => {
+    if (object.userData.bedSurface === true) object.visible = lookingDown;
+  });
 }
 
 /**
@@ -71,6 +93,7 @@ export function recolorPlates(group: THREE.Group, current: number, materials: Pl
   materials.gridMajor.color.setHex(colors.gridMajor);
   materials.outline.color.setHex(colors.outline);
   materials.current.color.setHex(colors.current);
+  materials.colors = colors;
   // Index labels are drawn only with more than one plate.
   group.children.slice(0, -1).forEach((plate, index) => {
     const label = plate.children[4];
@@ -119,6 +142,7 @@ function buildBed(
   const surface = new THREE.Mesh(new THREE.ShapeGeometry(shape), materials.bed);
   surface.position.z = -0.05;
   surface.userData.plateIndex = plateIndex;
+  surface.userData.bedSurface = true;
   group.add(surface);
 
   const xs = polygon.map(([x]) => x);

@@ -29,6 +29,7 @@ mod polygon;
 mod polyline;
 mod region_expansion;
 mod rotation_scaling;
+pub mod section_cut;
 pub(crate) mod simplification;
 pub(crate) mod support_grid;
 mod tessellation;

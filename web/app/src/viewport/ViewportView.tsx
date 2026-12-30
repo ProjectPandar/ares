@@ -18,6 +18,7 @@ import type { GizmoMode } from "./gizmos";
 import { instanceEditHandlers } from "./objectEditHandlers";
 import { PlaterToolbar } from "./PlaterToolbar";
 import { ViewCube } from "./ViewCube";
+import { CanvasToolbar } from "./CanvasToolbar";
 import type { Viewport } from "./Viewport";
 import { useBrimEarsTool } from "./brimEars/useBrimEarsTool";
 import { useCenterOfMassMarkers } from "./centerOfMassEffect";
@@ -28,6 +29,8 @@ import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";
 import { measureTargets } from "./measure/selection";
 import { useSimplifyPreview } from "./useSimplifyPreview";
 import { registerShortcutHost } from "../shortcuts/host";
+import { showToolError } from "../state/toolError";
+import { setSectionNormal, setSectionRatio, useSectionView } from "./sectionViewState";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
 import { THUMBNAIL_SIZE, currentPlateScene } from "./viewportViewSupport";
@@ -385,6 +388,56 @@ export function ViewportView({
     return () => viewport.detach();
   }, [viewport, shown]);
 
+  const sectionRatio = useSectionView((state) => state.ratio);
+  const sectionNormal = useSectionView((state) => state.normal);
+  const sectionToken = useRef(0);
+  useEffect(() => {
+    if (!viewport) return;
+    viewport.section.setWheelHandler((delta) => setSectionRatio(useSectionView.getState().ratio + delta));
+    return () => {
+      viewport.section.setWheelHandler(undefined);
+    };
+  }, [viewport]);
+  useEffect(() => {
+    if (!viewport || !editable) return;
+    if (!scene) return;
+    if (sectionRatio === 0) {
+      viewport.section.setPlane(null);
+      viewport.section.setCaps(null);
+      viewport.render();
+      return;
+    }
+    let normal = sectionNormal;
+    if (!normal) {
+      const forward = viewport.section.cameraForward();
+      normal = [-forward[0], -forward[1], -forward[2]];
+      setSectionNormal(normal);
+      return;
+    }
+    const token = ++sectionToken.current;
+    let cancelled = false;
+    void (async () => {
+      if (!plater) return;
+      const output = await plater.sectionCaps(normal, sectionRatio, token);
+      if (cancelled || token !== sectionToken.current) return;
+      if (!output || output.length === 0) {
+        viewport.section.setPlane(null);
+        viewport.section.setCaps(null);
+        viewport.render();
+        return;
+      }
+      const offset = output[0];
+      viewport.section.setPlane({ normal, offset });
+      viewport.section.setCaps(output.length >= 10 ? output.subarray(1) : null);
+      viewport.render();
+    })().catch((reason: unknown) => {
+      if (!cancelled) showToolError(reason);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [viewport, editable, sectionRatio, sectionNormal, plater, scene]);
+
   const instances = useMemo(() => instancesProbe(scene), [scene]);
 
   return (
@@ -406,6 +459,7 @@ export function ViewportView({
         }}
         canFitObjects={scene !== null}
       />
+      {editable && scene && <CanvasToolbar viewport={viewport} />}
       {editable && plater && (
         <PlaterToolbar
           gizmo={gizmo}

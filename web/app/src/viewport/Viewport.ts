@@ -1,7 +1,7 @@
 import type { CoordinateType, PlatePictures, Scene, Toolpaths } from "@ares-slicer/wasm";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
+import { buildPlates, type PlateMaterials, recolorPlates, setBedView } from "./bed";
 import { BrimEarsTool } from "./brimEars/tool";
 import type { BedShape } from "./bedShape";
 import * as camera from "./camera";
@@ -36,6 +36,7 @@ import { type SharedGl, sharedGl } from "./sharedGl";
 import type { ToolpathFilter } from "./toolpathMesh";
 import type { ViewportColors } from "./viewportColors";
 import { ViewportToolpaths } from "./viewportToolpaths";
+import { ViewportSection } from "./viewportSection";
 export type { ViewportColors } from "./viewportColors";
 export type CenterOfMassDragEvent =
   { kind: "preview"; object: number; instance: number; delta: number[] } | { kind: "end"; committed: boolean };
@@ -50,6 +51,7 @@ export class Viewport {
   readonly #resize: ResizeObserver;
   readonly #models = new THREE.Group();
   readonly #wireframe = new THREE.Group();
+  readonly section: ViewportSection;
   readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
   #bed = new THREE.Group();
   readonly #toolpaths: ViewportToolpaths;
@@ -135,6 +137,7 @@ export class Viewport {
     const fill = new THREE.DirectionalLight(0xffffff, 0.5);
     fill.position.set(1, 0.8, 0.6);
     this.#scene.add(hemisphere, key, fill, this.#models, this.#bed, this.#wireframe);
+    this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
@@ -290,6 +293,7 @@ export class Viewport {
         onPick: (objectId) => this.onPick?.(objectId),
         onPickPlate: (plate) => this.onPickPlate?.(plate),
         onContextPick: (target, at) => this.#edit && this.onContextPick?.(target, at),
+        visible: (point) => this.section.visible(point),
         layerEditing: () => this.#layerEditing,
       },
       signal,
@@ -760,6 +764,8 @@ export class Viewport {
     this.#layerRangeHints.updateCamera(this.#camera);
     this.#camera.updateMatrixWorld();
     this.#centerOfMass.update(this.#camera);
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.#camera.quaternion);
+    setBedView(this.#bed, this.#plateMaterials, forward.z < 0);
     this.#renderer.render(this.#scene, this.#camera);
     this.#camera.updateMatrixWorld();
     this.#platePicks.update(this.container, this.#camera, this.#bedShape, this.#plateOrigins);

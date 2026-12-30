@@ -73,6 +73,7 @@ import {
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
 const modelFiles = new Map<number, ModelFileHandle>();
+const sectionTokens = new Map<number, number>();
 const session = (id: number) => sessionFor(id, sessions);
 
 function takeModelFile(handleId: number): ModelFileHandle {
@@ -117,6 +118,19 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return [handleLayerRangePlan(request, sessions), []];
     case "cadTriangleCount":
       return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
+    case "platerSectionCaps": {
+      const latest = sectionTokens.get(request.sessionId) ?? 0;
+      if (request.token < latest) return [null, []];
+      sectionTokens.set(request.sessionId, request.token);
+      return [
+        session(request.sessionId).sectionCaps(
+          Float64Array.from(request.normal),
+          request.ratio,
+          request.toolpathBox ? Float64Array.from(request.toolpathBox) : undefined,
+        ),
+        [],
+      ];
+    }
     case "loadScene":
       return sceneResult(loadScene(request.input, request.filename ?? "model"));
     case "modelFileRead": {

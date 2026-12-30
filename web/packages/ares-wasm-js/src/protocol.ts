@@ -74,6 +74,15 @@ export type WorkerRequest =
   | { id: number; kind: "modelFileDiscard"; handleId: number }
   | {
       id: number;
+      kind: "platerSectionCaps";
+      sessionId: number;
+      normal: [number, number, number];
+      ratio: number;
+      toolpathBox?: [number, number, number, number, number, number];
+      token: number;
+    }
+  | {
+      id: number;
       kind: "sliceProject";
       input: Uint8Array;
       plate: number | undefined;

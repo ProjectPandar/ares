@@ -42,6 +42,10 @@ mod step;
 mod stl;
 mod stod;
 
+pub use geometry::section_cut::{
+    ClippingPlane, SectionCut, SectionCutOptions, SectionIsland, cut_mesh as cut_section_mesh,
+};
+
 pub use cad::CadImportOptions;
 pub use config_rules::{
     ConfigChangeOutcome, ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange, ConfigRuleFacts,
