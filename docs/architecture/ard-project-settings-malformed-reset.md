@@ -1,4 +1,4 @@
-# Native cutoff for malformed embedded arrays; reset malformed string wires
+# Preserve valid project settings when an option cannot be decoded
 
 ## Context
 
@@ -16,35 +16,40 @@ case: it logs `invalid json type for <key>` and the loop continues
 before the option deserializer decides whether the joined token is valid
 (`:899-921,1052-1058`).
 
-A malformed `coStrings` wire (an unterminated quoted token) instead
-leaves a cleared or partly filled option before a typed error
+A malformed `coStrings` wire (an unterminated quoted token) leaves a
+cleared or partly filled option before a typed error
 (`Config.hpp:1225-1229`, `Config.cpp:173-212,618-622,1166-1171`). The
 archive member reader records that error but model import can proceed
 (`Format/bbs_3mf.cpp:2042-2045,2805-2810,9571-9582`).
 
+The cutoff uses sorted JSON keys. For example, a later authored
+`wall_loops` of `7` exports as `2` after either malformed option, even
+though the same value survives in the valid project.
+
 ## Decision
 
-For a rejected JSON array, Ares follows Native: stop reading the option
-map at the first invalid array, discard all sorted keys after that key,
-keep the keys before it, and record no substitution. The same rule lives
-in the one shared embedded reader used by project settings and
-standalone printer/process/filament presets; no per-route mixed-array
-reset remains. Nested uniform string arrays are joined with `#` and then
-validated by the option deserializer. An object value logs its type
-error and continues without breaking the loop.
+By user decision of 2026-11-28, Ares warns and resets **only** the
+malformed option in the embedded project settings when its value is an
+array with mixed JSON element types (at any level) or a `coStrings` wire
+that cannot be decoded. The reset uses the `PrintConfigDef` default and a
+`ConfigSubstitution` record. Every other valid option is preserved and
+loading continues. Do not imitate the sorted-key cutoff or retain a
+partially decoded vector for these two inputs. This deliberately differs
+from Native; valid project behavior is unchanged.
 
-For a malformed `coStrings` wire, Ares keeps the existing deliberate
-recovery: warn and reset that option to its `PrintConfigDef` default
-using `ConfigSubstitution`, preserve later options. This remains a
-documented difference from Native; valid input behavior is unchanged.
+Everything else follows Native: an array of one JSON type other than
+string ends the option map at its key, an object value only drops its own
+option, and nested uniform string arrays are joined with `#` and validated
+by the option deserializer. Presets, embedded in the project or loaded
+from a file, follow Native for every malformed value.
 
 ## Consequences
 
-For rejected arrays, complete settings export, slicing output, exit
-status, and diagnostics match Native's sorted-key cutoff; the earlier
-array key and all later keys use their normal defaults and no warning
-appears. The shared reader has one array rule for project and preset
-JSON. Tests cover primitive and nested mixed arrays, number pairs,
-number/boolean-only arrays, object values, and all three preset kinds.
-The [rewrite specification](project-settings-malformed-reset.md) records
-the remaining malformed-string recovery and verification boundary.
+For the two reset inputs, parity compares with Native's result for the
+valid counterpart; the reset itself must match the option definition
+default. Assert the substitution warning separately, not as Native text
+parity. For all other rejected values, settings export, slicing output,
+exit status and diagnostics match Native. Do not reduce whole-output
+comparison for any valid input. The
+[rewrite specification](project-settings-malformed-reset.md) defines the
+load boundary and verification.
