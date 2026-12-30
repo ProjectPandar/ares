@@ -252,18 +252,28 @@ impl<'a> CliUnsliced3mf<'a> {
                 retained,
                 (catalog, uptodate, self.enable_timelapse),
             )?;
-            if let Some((old, new)) = project.take_pending_bed_reduction()
-                && let Some(callback) = on_bed_reduction
-            {
-                callback(old, new);
-            }
-            project
+            let log_bed_reduction = |project: &mut crate::Project| {
+                if let Some((old, new)) = project.take_pending_bed_reduction()
+                    && let Some(callback) = on_bed_reduction
+                {
+                    callback(old, new);
+                }
+            };
+            if let Err(error) = project
                 .settings()
-                .validate_loaded_config(&project.documents().project_settings_raw, true)?;
+                .validate_loaded_config(&project.documents().project_settings_raw, true)
+            {
+                log_bed_reduction(&mut project);
+                return Err(error);
+            }
             if self.stop_after_validation {
+                log_bed_reduction(&mut project);
                 return Err(SliceError::CliValidationComplete);
             }
-            project.admit_cli_repetitions(self.repetitions, self.plate)?;
+            if let Err(error) = project.admit_cli_repetitions(self.repetitions, self.plate) {
+                log_bed_reduction(&mut project);
+                return Err(error);
+            }
             if self.many.is_none() {
                 return self.finish_single_saved(
                     (archive, project, is_bbl_family),

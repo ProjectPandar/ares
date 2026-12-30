@@ -10,6 +10,7 @@ use crate::{
 mod archive;
 mod assemble;
 mod errors;
+mod finish;
 mod model;
 mod models;
 mod options;
@@ -387,33 +388,23 @@ pub(super) async fn run_direct(
     if (plain_multi_sliced || amf_sliced) && completed.is_empty() {
         unsliced_export = true;
     }
-    pipe.export_milestones();
-    if !archive::publish(&output, &archive, &mut args.diagnostics) {
-        if sliced && !stl_selected && (plain_input || (stl && !arranged_stl)) {
-            completed.push((1, sliced_plate));
-        }
-        return Err(archive::failure(&output, &version_report, completed)
-            .with_upward_report(upward_report)
-            .with_downward_report(downward_report));
-    }
-    #[cfg(target_os = "linux")]
-    model::finish_success(
+    finish::publish_and_finish(
         args,
-        &version_report,
-        warnings,
+        pipe,
+        (&output, &version_report, &archive, warnings),
         (
+            sliced,
             stl,
-            stl_unsliced,
+            stl_selected,
             arranged_stl,
             plain_input,
             unsliced_export,
+            stl_unsliced,
         ),
-        options::ExportSuccessReports {
-            upward: &upward_report,
-            downward: &downward_report,
+        (
+            &mut completed,
             sliced_plate,
-            completed: &completed,
-        },
-    );
-    Ok(())
+            (&upward_report, &downward_report),
+        ),
+    )
 }

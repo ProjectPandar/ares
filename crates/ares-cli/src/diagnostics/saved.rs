@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use ares_core::{CliPresetProject, ConfigOverrides, SavedProjectDiagnostic, UpwardMachineSource};
+use ares_core::{SavedProjectDiagnostic, UpwardMachineSource};
 
 use super::DiagnosticLog;
 
@@ -15,16 +15,6 @@ impl DiagnosticLog {
         if self.saved_load_bed_reduced && !self.load_slicedata_shrink_logged {
             self.load_slicedata_shrink_logged = true;
             self.warning(format_args!("use load_slicedata when shrink_to_new_bed."));
-        }
-    }
-
-    pub(crate) fn saved_project_load_diagnostics(
-        &mut self,
-        project: &CliPresetProject,
-        overrides: &ConfigOverrides,
-    ) {
-        for event in project.saved_project_load_diagnostics(overrides) {
-            self.saved_project_diagnostic(event);
         }
     }
 
