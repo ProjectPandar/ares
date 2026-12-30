@@ -36,11 +36,7 @@ export class ObjectLabels {
       const object = scene.objects[ref.object];
       const instance = object?.instances[ref.instance];
       if (!object || !instance) continue;
-      if (
-        plate &&
-        plate.instances.length > 0 &&
-        !plate.instances.some((entry) => entry[0] === instance.id[0] && entry[1] === instance.id[1])
-      )
+      if (!plate || !plate.instances.some((entry) => entry[0] === instance.id[0] && entry[1] === instance.id[1]))
         continue;
       const box = new THREE.Box3().setFromObject(group);
       if (box.isEmpty()) continue;
