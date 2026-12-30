@@ -139,21 +139,24 @@ lines):
   `sums`, `names`, `transformedInstance(object, instance, delta)` (new handle)
   and `free()`.
 - Worker: `web/packages/ares-wasm-js/src/platerCenterOfMass.ts` adds
-  `platerCenterOfMass(sessionId, densities)` and protocol request
-  `platerCenterOfMass`; `web/packages/ares-wasm-js/src/workerCenterOfMass.ts`
-  packs the typed arrays. `worker.ts` dispatches the request.
+  `platerCenterOfMass(session, densities)`; protocol requests
+  `platerCenterOfMass`, `platerCenterOfMassTransform` and
+  `platerCenterOfMassFree`; `web/packages/ares-wasm-js/src/workerCenterOfMass.ts`
+  packs the typed arrays and keeps the wasm handles. `worker.ts` dispatches the
+  requests.
 - TypeScript API: `web/packages/ares-wasm-js/src/platerSessionHandle.ts` adds
   `centerOfMassMarkers(densities)` returning `CenterOfMassMarkers`
   (`count`, `headers`, `boxes`, `boxFlags`, `sums`, `names`,
   `transformedInstance(object, instance, delta)`, `free()`);
   `web/packages/ares-wasm-js/src/centerOfMass.ts` holds the types and packing.
 - App state: `web/app/src/state/centerOfMass.ts` holds the
-  `show_center_of_mass` setting (default off, saved with the other settings) and
-  its one toggle, the densities query (`centerOfMassDensities`) and the session
-  change counter; `web/app/src/state/centerOfMassPersistence.ts` saves/loads the
-  setting.
+  `show_center_of_mass` setting's one toggle and the densities query
+  (`centerOfMassDensities`); `web/app/src/state/centerOfMassPersistence.ts`
+  saves/loads the setting with the other AppConfig settings (default off);
+  `web/app/src/state/store.ts` holds the session change counter.
 - Browser drawing: `web/app/src/viewport/centerOfMass.ts` owns the marker
-  overlay, picking, details DOM panel and keyboard/mouse rules;
+  overlay, picking and keyboard/mouse rules; `web/app/src/viewport/centerOfMassDetails.ts`
+  builds the details DOM panel and its exact texts/formats;
   `web/app/src/viewport/centerOfMassShaders.ts` shares the gouraud light source
   and builds the two octant spheres; `web/app/src/viewport/centerOfMassGeometry.ts`
   projects/picks.
