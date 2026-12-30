@@ -10,7 +10,11 @@ const artifacts = fileURLToPath(new URL("../../target/web-e2e/bed-shape-dialog/"
 
 async function serve() {
   const root = `${web}e2e/bed-shape-page`;
-  await build({ root, logLevel: "warn", build: { outDir: `${artifacts}page`, emptyOutDir: true, target: "es2022" } });
+  await build({
+    root,
+    logLevel: "warn",
+    build: { outDir: `${artifacts}page`, emptyOutDir: true, target: "es2022" },
+  });
   return preview({
     root,
     logLevel: "warn",
@@ -80,6 +84,24 @@ function writeFixtures() {
   writeFileSync(`${dir}bad.jpg`, new Uint8Array([255, 216, 255]));
   writeFileSync(`${dir}bed.stl`, asciiStl("cube", cube(0, 0, 10, 5)));
   return dir;
+}
+
+async function storedKeys(page: Page) {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("ares-bed-files", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const tx = db.transaction("files", "readonly");
+    const request = tx.objectStore("files").getAllKeys();
+    const keys = await new Promise<string[]>((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result as string[]);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return keys;
+  });
 }
 
 test("Bed Shape rectangle, circle and custom pages follow core validation", async ({ page }) => {
@@ -170,6 +192,18 @@ test("Bed Shape rectangle, circle and custom pages follow core validation", asyn
     const custom = JSON.parse((await page.getByTestId("bed-shape-result").textContent()) ?? "null");
     expect(custom.printableArea).toHaveLength(4);
 
+    // OK with an invalid entry keeps the dialog open with its message; the next OK closes.
+    dialog = await openDialog(page, server.resolvedUrls!.local[0]);
+    await dialog.getByLabel("Size X").fill("abc");
+    await dialog.getByRole("button", { name: "OK", exact: true }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("alert")).toHaveText("Invalid numeric.");
+    await expect(dialog.getByLabel("Size X")).toHaveValue("200");
+    await dialog.getByRole("button", { name: "OK", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    const afterInvalid = JSON.parse((await page.getByTestId("bed-shape-result").textContent()) ?? "null");
+    expect(afterInvalid.printableArea).toHaveLength(4);
+
     // Cancel and Escape close without calling onAccept.
     dialog = await openDialog(page, server.resolvedUrls!.local[0]);
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -187,6 +221,16 @@ test("Bed Shape rectangle, circle and custom pages follow core validation", asyn
 test("Bed Shape texture and model values keep missing files red and load/remove like upstream", async ({ page }) => {
   rmSync(artifacts, { recursive: true, force: true });
   const files = writeFixtures();
+  await page.addInitScript(() => {
+    const original = IDBObjectStore.prototype.get;
+    (window as unknown as { bedFileGets: number }).bedFileGets = 0;
+    IDBObjectStore.prototype.get = function (...args) {
+      if (this.transaction.db.name === "ares-bed-files") {
+        (window as unknown as { bedFileGets: number }).bedFileGets += 1;
+      }
+      return original.apply(this, args);
+    };
+  });
   const server = await serve();
   try {
     let dialog = await openDialog(page, server.resolvedUrls!.local[0], {
@@ -207,25 +251,56 @@ test("Bed Shape texture and model values keep missing files red and load/remove 
     await expect(textureName).toHaveText("logo.png");
     await expect(textureName).not.toHaveCSS("color", "rgb(225, 71, 71)");
     await expect(textureName).toHaveAttribute("title", /^[0-9a-f]{16}\/logo\.png$/);
-    const stored = await page.evaluate(async () => {
-      const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open("ares-bed-files", 1);
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      const tx = db.transaction("files", "readonly");
-      const request = tx.objectStore("files").getAllKeys();
-      const keys = await new Promise<string[]>((resolve, reject) => {
-        request.onsuccess = () => resolve(request.result as string[]);
-        request.onerror = () => reject(request.error);
-      });
-      db.close();
-      return keys;
-    });
-    expect(stored.some((key) => /^[0-9a-f]{16}\/logo\.png$/.test(key))).toBe(true);
+    const stored = await storedKeys(page);
+    const storedLogo = stored.find((key) => /^[0-9a-f]{16}\/logo\.png$/.test(key));
+    expect(storedLogo).toBeTruthy();
 
+    // A file refused by the core is never stored.
     await dialog.getByLabel("Load texture").setInputFiles(`${files}bad.jpg`);
     await expect(dialog.getByRole("alert")).toHaveText("Invalid file format.");
+    await expect(textureName).toHaveText("None");
+    await expect(dialog.getByRole("button", { name: "Remove", exact: true }).first()).toBeDisabled();
+    expect((await storedKeys(page)).some((key) => key.endsWith("/bad.jpg"))).toBe(false);
+
+    // A failed storage write keeps the old texture, shows the error and does not block the dialog.
+    await dialog.getByLabel("Load texture").setInputFiles(`${files}logo.png`);
+    await expect(textureName).toHaveText("logo.png");
+    await expect(textureName).toHaveAttribute("title", /^[0-9a-f]{16}\/logo\.png$/);
+    const oldTitle = await textureName.getAttribute("title");
+    await page.evaluate(() => {
+      const proto = IDBObjectStore.prototype as unknown as {
+        put: (...args: unknown[]) => IDBRequest;
+        bedPut?: (...args: unknown[]) => IDBRequest;
+      };
+      proto.bedPut = proto.put;
+      proto.put = function (...args: unknown[]) {
+        const request = proto.bedPut!.apply(this, args);
+        const tx = this.transaction;
+        setTimeout(() => {
+          try {
+            tx.abort();
+          } catch {
+            // already finished
+          }
+        }, 0);
+        return request;
+      };
+    });
+    await dialog.getByLabel("Load texture").setInputFiles(`${files}logo.svg`);
+    await expect(dialog.getByRole("alert")).toContainText(/abort|quota/i);
+    await expect(textureName).toHaveText("logo.png");
+    await expect(textureName).toHaveAttribute("title", oldTitle!);
+    await page.evaluate(() => {
+      const proto = IDBObjectStore.prototype as unknown as {
+        bedPut?: (...args: unknown[]) => IDBRequest;
+      };
+      if (proto.bedPut) {
+        IDBObjectStore.prototype.put = proto.bedPut as typeof IDBObjectStore.prototype.put;
+      }
+    });
+    await dialog.getByLabel("Load texture").setInputFiles(`${files}logo.svg`);
+    await expect(textureName).toHaveText("logo.svg");
+    await dialog.getByRole("button", { name: "Remove", exact: true }).first().click();
     await expect(textureName).toHaveText("None");
     await expect(dialog.getByRole("button", { name: "Remove", exact: true }).first()).toBeDisabled();
     await dialog.getByLabel("Load texture").setInputFiles(`${files}logo.svg`);
@@ -245,13 +320,94 @@ test("Bed Shape texture and model values keep missing files red and load/remove 
     expect(accepted.bedCustomTexture).toBe("");
     expect(accepted.bedCustomModel).toBe("");
 
-    dialog = await openDialog(page, server.resolvedUrls!.local[0], { texture: "missing/logo.png" });
+    dialog = await openDialog(page, server.resolvedUrls!.local[0], {
+      texture: "missing/logo.png",
+    });
     await expect(dialog.getByTestId("bed-texture-name")).toHaveCSS("color", "rgb(225, 71, 71)");
     await dialog.getByRole("button", { name: "OK", exact: true }).click();
     await expect(dialog).toHaveCount(0);
     const untouched = JSON.parse((await page.getByTestId("bed-shape-result").textContent()) ?? "null");
     expect(untouched.bedCustomTexture).toBe("missing/logo.png");
     expect(readFileSync(`${files}logo.png`)).toHaveLength(8);
+
+    // Existing files are checked with count(), not by reading the bytes.
+    await page.evaluate(() => {
+      (window as unknown as { bedFileGets: number }).bedFileGets = 0;
+    });
+    if (!storedLogo) throw new Error("missing stored logo key");
+    dialog = await openDialog(page, server.resolvedUrls!.local[0], {
+      texture: storedLogo,
+    });
+    await expect(dialog.getByTestId("bed-texture-name")).toHaveText("logo.png");
+    await expect(dialog.getByTestId("bed-texture-name")).toHaveAttribute("title", storedLogo);
+    expect(await page.evaluate(() => (window as unknown as { bedFileGets: number }).bedFileGets)).toBe(0);
+  } finally {
+    await server.close();
+  }
+});
+
+test("Bed Shape preview draws the bed, the origin dot and the background", async ({ page }) => {
+  const server = await serve();
+  try {
+    const dialog = await openDialog(page, server.resolvedUrls!.local[0], {
+      points: JSON.stringify([
+        [-50, -20],
+        [150, -20],
+        [150, 80],
+        [-50, 80],
+      ]),
+    });
+    await expect(dialog.getByLabel("Size X")).toHaveValue("200");
+    await expect(dialog.getByLabel("Size Y")).toHaveValue("100");
+    await expect(dialog.getByLabel("Origin X")).toHaveValue("50");
+    await expect(dialog.getByLabel("Origin Y")).toHaveValue("20");
+    const colors = await page.evaluate(() => {
+      const canvas = document.querySelector("canvas.bed-preview") as HTMLCanvasElement;
+      const rect = canvas.getBoundingClientRect();
+      const width = Math.max(1, Math.round(rect.width));
+      const height = Math.max(1, Math.round(rect.height));
+      const ratio = canvas.width / width;
+      const border = 10;
+      const minX = -50;
+      const minY = -20;
+      const maxX = 150;
+      const maxY = 80;
+      const bw = maxX - minX;
+      const bh = maxY - minY;
+      const cw = width - 2 * border;
+      const ch = height - 2 * border;
+      const scale = Math.min(cw / bw, ch / bh);
+      const shiftX = cw / 2 - ((minX + maxX) / 2) * scale;
+      const shiftY = ch / 2 - ((minY + maxY) / 2) * scale;
+      const toPixel = ([x, y]: number[]) => [
+        Math.round((x * scale + shiftX + border) * ratio),
+        Math.round((height - (y * scale + shiftY) - border) * ratio),
+      ];
+      const context = canvas.getContext("2d")!;
+      const pixel = (point: number[]) => {
+        const data = context.getImageData(point[0], point[1], 1, 1).data;
+        return [data[0], data[1], data[2]];
+      };
+      const style = getComputedStyle(document.documentElement);
+      const color = (name: string, fallback: string) => {
+        const probe = document.createElement("span");
+        probe.style.color = style.getPropertyValue(name).trim() || fallback;
+        document.body.appendChild(probe);
+        const rgb = getComputedStyle(probe).color.match(/\d+/g)!.map(Number).slice(0, 3);
+        probe.remove();
+        return rgb;
+      };
+      return {
+        origin: pixel(toPixel([0, 0])),
+        inside: pixel(toPixel([33, 17])),
+        outside: pixel(toPixel([-20, -35])),
+        bed: color("--bed", "#434545"),
+        panel: color("--panel", "#ffffff"),
+      };
+    });
+    expect(colors.origin).toEqual([47, 136, 233]);
+    expect(colors.inside).toEqual(colors.bed);
+    expect(colors.outside).toEqual(colors.panel);
   } finally {
     await server.close();
   }
