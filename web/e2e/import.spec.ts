@@ -142,15 +142,18 @@ test("drag-drop import, object list, camera views", async ({ page }) => {
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Closing the multi-file question adds the objects separately with Auto-Drop as shown.
+  await expect(status).toHaveText("Ready to slice");
+  await expect(rows).toHaveCount(3);
 
-  // STL by drag-drop.
+  // STL by drag-drop adds to the open project.
   await dropFiles(page, [{ name: "cube10.stl", bytes: readFileSync(cube) }]);
   await expect(status).toHaveText("Ready to slice");
   // The first-run record stores a printer: the STL opens on its bed (Plater.cpp:7149-7160), under the
   // plate node like the project below (ObjectList::reload_all_plates).
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(4);
   await expect(rows.first()).toHaveText("Plate 1");
-  await expect(rows.nth(1)).toContainText("cube10");
+  await expect(rows.filter({ hasText: "cube10" })).toHaveCount(1);
 
   // Multi-object 3MF by drag-drop, dropped on the Preview page.
   await page.getByRole("link", { name: "Preview" }).click();
