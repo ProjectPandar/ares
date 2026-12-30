@@ -163,6 +163,12 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "parsePresetImport";
+      inputs: Uint8Array[];
+      names: string[];
+    }
+  | {
+      id: number;
       kind: "filterCompatiblePresets";
       catalog: string;
       printer: string;

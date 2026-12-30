@@ -105,9 +105,9 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
     let customGcodeOverview: Toolpaths["customGcodeOverview"];
     try {
       gcode = owned(output.takeGcode());
+      conflictJson = output.pathConflict;
       vertices = output.takeVertices();
       estimation = JSON.parse(output.estimation);
-      conflictJson = output.pathConflict;
       primeTowerOutside = output.primeTowerOutside;
       checkJson = output.gcodeCheckResult;
       warnings = JSON.parse(output.warnings) as SlicingWarning[];

@@ -205,8 +205,6 @@ pub struct CustomGCodeTime {
 pub struct PathConflict {
     pub object_names: [String; 2],
     pub bottom_z_mm: f32,
-    /// Viewer layer index at bottom Z (`libvgcode Layers::get_layer_id_at`).
-    pub layer: u32,
     /// Model object ids of the two conflicting instances; `None` is the wipe tower.
     pub object_ids: [Option<u32>; 2],
     /// Model instance ids of the two conflicting instances; `None` is the wipe tower.

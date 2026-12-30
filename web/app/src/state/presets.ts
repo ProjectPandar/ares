@@ -43,7 +43,7 @@ import {
 import { slicer } from "./slicer";
 import { invalidatedSlices, type PresetSelection, useApp } from "./store";
 import { canonical } from "./canonical";
-import { currentFilamentDraft } from "./unsavedChanges";
+import { currentFilamentDraft, showNotice } from "./unsavedChanges";
 import type { ConfigOverrides } from "@ares-slicer/wasm";
 
 export { FILAMENT_LIBRARY } from "./projectPresets";
@@ -179,42 +179,50 @@ export async function updateCompatible(
   }
 }
 
-/** MainFrame::load_config_file: adds the files' presets as user presets. */
+/** MainFrame::load_config_file: adds the readable files' presets and shows the result dialog. */
 export async function importPresetFiles(files: File[]) {
-  let parsing = "";
   try {
     const inputs = await Promise.all(files.map(async (file) => new Uint8Array(await file.arrayBuffer())));
-    const parsed: Awaited<ReturnType<typeof slicer.parsePresetBundle>>[] = [];
-    for (let index = 0; index < files.length; index++) {
-      parsing = files[index].name;
-      parsed.push(await slicer.parsePresetBundle(inputs[index], parsing));
-    }
-    parsing = "";
-    const collision = collidingSavedProcess(parsed);
+    const result = await slicer.parsePresetImport(
+      inputs,
+      files.map((file) => file.name),
+    );
+    const entries = result.accepted.map((index, bundleIndex) => ({
+      filename: files[index].name,
+      bytes: inputs[index],
+      parsed: result.bundles[bundleIndex],
+    }));
+    const collision = collidingSavedProcess(entries.map(({ parsed }) => parsed));
     if (collision !== undefined) throw new Error(`Import conflicts with saved Process preset "${collision}".`);
-    const keys = await saveImports(files.map((file, index) => ({ filename: file.name, bytes: inputs[index] })));
+    const keys = await saveImports(entries.map(({ filename, bytes }) => ({ filename, bytes })));
     addImportFiles(
-      files.map((file, index) => ({
-        input: inputs[index],
-        filename: file.name,
-        parsed: parsed[index],
+      entries.map(({ filename, bytes, parsed }, index) => ({
+        input: bytes,
+        filename,
+        parsed,
         key: keys[index],
       })),
     );
-    useApp.setState(({ presetImports }) => ({ presetImports: [...presetImports, ...parsed], loadError: undefined }));
+    useApp.setState(({ presetImports }) => ({
+      presetImports: [...presetImports, ...entries.map(({ parsed }) => parsed)],
+      loadError: undefined,
+    }));
+    await filamentPicksCommitted();
+    await updateCompatible();
+    const count = result.imported;
+    const message =
+      count === 1
+        ? "There is 1 config imported. (Only non-system and compatible configs)"
+        : `There are ${count} configs imported. (Only non-system and compatible configs)`;
+    const text =
+      count === 0
+        ? `${message}\nHint: Make sure you have added the corresponding printer before importing the configs.`
+        : message;
+    void showNotice("Import result", text);
   } catch (error) {
-    if (parsing) {
-      useApp.setState({
-        loadError: undefined,
-        loadWarning: `Failed loading file "${parsing}". An invalid configuration was found.\n${(error as Error).message}`,
-      });
-    } else useApp.setState({ loadError: (error as Error).message });
-    return;
+    useApp.setState({ loadError: (error as Error).message });
   }
-  await filamentPicksCommitted();
-  await updateCompatible();
 }
-
 let printerSelectionRequest = 0;
 let acceptedPrinterSelection = 0;
 

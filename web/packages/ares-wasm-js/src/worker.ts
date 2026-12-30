@@ -15,6 +15,7 @@ import init, {
   orcaSlicerVersion,
   parseLayerRangeBound,
   parsePresetBundle,
+  parsePresetImport,
   placementScene,
   printConfigDef,
   processExtruderSwitch,
@@ -237,6 +238,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     }
     case "parsePresetBundle":
       return [JSON.parse(parsePresetBundle(request.input, request.filename)), []];
+    case "parsePresetImport":
+      return [JSON.parse(parsePresetImport(request.inputs, JSON.stringify(request.names))), []];
     case "filterCompatiblePresets":
       return [
         JSON.parse(catalogHandleFor(request.catalog, catalogs).filterCompatible(request.printer, request.process)),

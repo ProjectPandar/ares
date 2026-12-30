@@ -108,7 +108,6 @@ pub(super) fn check_print(
         PathConflictMode::Gui if schedule.tower.is_none() => Ok(Some(PathConflict {
             object_names,
             bottom_z_mm,
-            layer: 0,
             object_ids,
             instance_ids,
         })),
