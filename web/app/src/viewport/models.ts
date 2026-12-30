@@ -84,7 +84,10 @@ export function buildInstances(scene: Scene, materials: ModelMaterials): THREE.G
       group.matrixAutoUpdate = false;
       group.matrix.fromArray(instance.matrix);
       group.userData.objectId = object.id;
-      group.userData.ref = { object: objectIndex, instance: instanceIndex } satisfies InstanceRef;
+      group.userData.ref = {
+        object: objectIndex,
+        instance: instanceIndex,
+      } satisfies InstanceRef;
       for (const { volume, volumeIndex, geometry } of geometries) {
         const mesh = new THREE.Mesh(geometry, materials.get(volume.type, false, volume.effectiveFilament));
         mesh.matrixAutoUpdate = false;
@@ -115,7 +118,11 @@ export function updateInstances(models: THREE.Group, scene: Scene): boolean {
     if (!(node instanceof THREE.Mesh)) return;
     const object = objects.get(node.userData.objectId as number);
     const volume = object?.volumes.find(({ id }) => id === node.userData.volumeId);
-    if (volume) node.userData.filament = volume.effectiveFilament;
+    if (volume) {
+      node.userData.filament = volume.effectiveFilament;
+      node.matrix.fromArray(volume.matrix);
+      node.updateMatrixWorld(true);
+    }
   });
   return true;
 }
@@ -138,7 +145,7 @@ export function applySelectionMaterials(
 ) {
   models.traverse((node) => {
     if (!(node instanceof THREE.Mesh) || node.name === "paint-overlay") return;
-    const instance = (node.parent?.userData.ref as { instance?: number } | undefined)?.instance ?? 0;
+    const instance = (node.parent?.userData.ref as InstanceRef | undefined)?.instance ?? 0;
     const selected = selection.some(
       (target) =>
         target.object === node.userData.objectId &&

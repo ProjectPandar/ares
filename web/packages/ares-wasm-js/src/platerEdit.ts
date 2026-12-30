@@ -34,6 +34,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.setSize(edit.object, edit.instance, JSON.stringify(edit.edit), edit.coordinates);
     case "scale":
       return session.scale(edit.object, edit.instance, new Float64Array(edit.factor), edit.coordinates);
+    case "transformSelection":
+      return session.transformSelection(edit.mode, Uint32Array.from(edit.keys), JSON.stringify(edit.operation));
     case "measureScale":
       return session.measureScale(edit.ratio);
     case "assembleAction":

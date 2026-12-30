@@ -67,7 +67,13 @@ export type WorkerRequest =
       selection: string;
       options: string;
     }
-  | { id: number; kind: "platerCreateFromModelFiles"; sessionId: number; inputs: Uint8Array[]; batch: string }
+  | {
+      id: number;
+      kind: "platerCreateFromModelFiles";
+      sessionId: number;
+      inputs: Uint8Array[];
+      batch: string;
+    }
   | {
       id: number;
       kind: "platerCreateFromModelFilesWithProfiles";
@@ -131,11 +137,18 @@ export type WorkerRequest =
       options: string;
     }
   | { id: number; kind: "platerScene"; sessionId: number }
+  | { id: number; kind: "platerSelectionGeometry"; sessionId: number; keys: number[] }
   | { id: number; kind: "platerPrimitiveSizeFields"; sessionId: number; shape: PrimitiveShape }
   | SetPartTypeRequest
   | ModelFileRequest
   | PlaterApplySimplifiedMeshRequest
-  | { id: number; kind: "platerLayOnFacePlanes"; sessionId: number; object: number; instance: number }
+  | {
+      id: number;
+      kind: "platerLayOnFacePlanes";
+      sessionId: number;
+      object: number;
+      instance: number;
+    }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
   | BrimEarsWorkerRequest
   | { id: number; kind: "platerUsesPlateName"; sessionId: number }
@@ -162,7 +175,12 @@ export type WorkerRequest =
       edit: LayerHeightProfileEdit;
       settings: { overrides: string } | { catalog: number; selection: string; options: string };
     }
-  | { id: number; kind: "platerLayerHeightTexture"; sessionId: number; object: number }
+  | {
+      id: number;
+      kind: "platerLayerHeightTexture";
+      sessionId: number;
+      object: number;
+    }
   | {
       id: number;
       kind: "platerPaintedFacets";
@@ -180,8 +198,20 @@ export type WorkerRequest =
       channel: PaintChannel;
       press: PaintPress;
     }
-  | { id: number; kind: "platerBoundingSphere"; sessionId: number; object: number; instance: number }
-  | { id: number; kind: "platerAbsoluteRotation"; sessionId: number; object: number; instance: number }
+  | {
+      id: number;
+      kind: "platerBoundingSphere";
+      sessionId: number;
+      object: number;
+      instance: number;
+    }
+  | {
+      id: number;
+      kind: "platerAbsoluteRotation";
+      sessionId: number;
+      object: number;
+      instance: number;
+    }
   | {
       id: number;
       kind: "platerInstanceFrame";
