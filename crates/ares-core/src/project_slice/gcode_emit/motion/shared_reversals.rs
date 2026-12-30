@@ -1,5 +1,6 @@
-//! Support reversal carryover and print-object sharing.
-//! Infill instead uses call-local copies (`GCode.cpp:8974–9008`).
+//! Support shared-entity reversal and print-object sharing.
+//! Support chains the owned shared entity list in place; infill instead uses
+//! call-local copies (`GCode.cpp:8974–9008`).
 
 use super::state::{EmitState, LayerGeometry};
 
@@ -35,70 +36,27 @@ pub(in crate::project_slice::gcode_emit) struct EmissionPhase<'a> {
 }
 
 #[derive(Default)]
-pub(in crate::project_slice::gcode_emit) struct SharedEntityReversals {
-    support: std::collections::BTreeMap<((usize, usize), SharedLayerId), Vec<bool>>,
-    /// `(last scope, cursor)` per ledger — the cursor resets whenever
-    /// emission moves to another print object's layer pass (any of the
-    /// session, representative, or layer changing) and otherwise advances
-    /// over that pass's chained entities.
-    support_cursor: (Option<ReversalScope>, usize),
-}
+pub(in crate::project_slice::gcode_emit) struct SharedEntityReversals;
 
 impl SharedEntityReversals {
-    fn chain<T: crate::project_slice::perimeters::classic::shortest_path::ChainEntity>(
-        ledger: &mut std::collections::BTreeMap<((usize, usize), SharedLayerId), Vec<bool>>,
-        cursor: &mut (Option<ReversalScope>, usize),
-        scope: ReversalScope,
+    pub(in crate::project_slice::gcode_emit) fn chain_support<
+        T: crate::project_slice::perimeters::classic::shortest_path::ChainEntity,
+    >(
+        &mut self,
+        _scope: ReversalScope,
         entities: &mut Vec<T>,
-        origin: (crate::geometry::Point, crate::geometry::CoordinateScale),
+        start: crate::geometry::Point,
+        scale: crate::geometry::CoordinateScale,
     ) {
-        let (start, scale) = origin;
-        let key = (scope.representative, scope.layer);
-        if cursor.0 != Some(scope) {
-            cursor.0 = Some(scope);
-            cursor.1 = 0;
-        }
-        let base = cursor.1;
-        let state = ledger.entry(key).or_default();
-        if state.len() < base + entities.len() {
-            state.resize(base + entities.len(), false);
-        }
-        let carried = state[base..base + entities.len()].to_vec();
-        for (entity, flip) in entities.iter_mut().zip(carried) {
-            if flip && !entity.is_loop() {
-                entity.reverse();
-            }
-        }
-        let flips =
+        // `GCode.cpp:9036-9040` chains the shared `support_fills` entities in
+        // place; their reversals persist directly on those entities for the
+        // next object/instance pass.
+        let _ =
             crate::project_slice::perimeters::classic::shortest_path::chain_and_reorder_entities_flips(
                 entities,
                 Some(start),
                 scale,
             );
-        for (slot, flip) in state[base..base + entities.len()].iter_mut().zip(flips) {
-            if flip {
-                *slot = !*slot;
-            }
-        }
-        cursor.1 = base + entities.len();
-    }
-
-    pub(in crate::project_slice::gcode_emit) fn chain_support<
-        T: crate::project_slice::perimeters::classic::shortest_path::ChainEntity,
-    >(
-        &mut self,
-        scope: ReversalScope,
-        entities: &mut Vec<T>,
-        start: crate::geometry::Point,
-        scale: crate::geometry::CoordinateScale,
-    ) {
-        Self::chain(
-            &mut self.support,
-            &mut self.support_cursor,
-            scope,
-            entities,
-            (start, scale),
-        );
     }
 }
 
