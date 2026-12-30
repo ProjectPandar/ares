@@ -20,6 +20,8 @@ mod flushing_volumes;
 mod layer_height_profile;
 mod menu_commands;
 pub(crate) use menu_commands::uses_plate_name;
+mod layer_range_clipboard;
+mod layer_ranges;
 mod mesh;
 mod mesh_health;
 pub use mesh_health::MeshHealth;
@@ -66,6 +68,7 @@ mod profile_input;
 pub(crate) use profile_input::SavedCliBed;
 mod purge_mode;
 pub(crate) mod stl_units;
+mod volume_config;
 mod volume_offsets;
 mod volume_type;
 mod window_origin;
@@ -299,6 +302,8 @@ pub struct ProjectVolume {
     pub(in crate::project) other_options: Vec<super::model_settings::Metadata>,
     pub(in crate::project) emboss_shape: Option<EmbossShape>,
     pub(in crate::project) text_configuration: Option<TextConfiguration>,
+    /// The part tab's keys the plater set (`Some`) or erased (`None`) since the load.
+    pub(crate) config_edits: std::collections::BTreeMap<String, Option<String>>,
 }
 
 impl ProjectVolume {
@@ -338,6 +343,7 @@ impl ProjectVolume {
             other_options: Vec::new(),
             emboss_shape: None,
             text_configuration: None,
+            config_edits: std::collections::BTreeMap::new(),
         }
     }
     pub fn id(&self) -> u32 {

@@ -243,7 +243,11 @@ export async function loadRuleFacts(
     const parsed = text === "" ? defaultValue : Number(text);
     plateFilamentIds[key] = Number.isFinite(parsed) ? parsed : defaultValue;
   }
-  const bedType = scene?.settings?.project?.curr_bed_type ?? selection?.bedType;
+  const currentBedType = config.curr_bed_type;
+  const bedType =
+    typeof currentBedType === "string" && currentBedType !== ""
+      ? currentBedType
+      : (scene?.settings?.project?.curr_bed_type ?? selection?.bedType);
   return {
     printer,
     page: kind === "object" || kind === "part" || kind === "heightRange" ? kind : "global",

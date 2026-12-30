@@ -48,6 +48,32 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.setObjectOption(edit.object, edit.key, edit.value);
     case "resetObjectOptions":
       return session.resetObjectOptions(edit.object);
+    case "setVolumeOption":
+      return session.setVolumeOption(edit.object, edit.volume, edit.key, edit.value);
+    case "resetVolumeOptions":
+      return session.resetVolumeOptions(edit.object, edit.volume);
+    case "layersEditing":
+      return session.layersEditing(edit.object);
+    case "editLayerRangeBounds":
+      return session.editLayerRangeBounds(
+        edit.object,
+        JSON.stringify([edit.oldMin, edit.oldMax]),
+        JSON.stringify([edit.newMin, edit.newMax]),
+      );
+    case "addLayerRangeAfterCurrent":
+      return session.addLayerRangeAfterCurrent(edit.object, edit.minZ, edit.maxZ);
+    case "deleteLayerRange":
+      return session.deleteLayerRange(edit.object, edit.minZ, edit.maxZ);
+    case "deleteAllLayerRanges":
+      return session.deleteAllLayerRanges(edit.object);
+    case "setLayerRangeOption":
+      return session.setLayerRangeOption(edit.object, JSON.stringify([edit.minZ, edit.maxZ]), edit.key, edit.value);
+    case "resetLayerRangeOptions":
+      return session.resetLayerRangeOptions(edit.object, edit.minZ, edit.maxZ);
+    case "copyLayerRanges":
+      return session.copyLayerRanges(edit.object, edit.ranges === undefined ? undefined : JSON.stringify(edit.ranges));
+    case "pasteLayerRanges":
+      return session.pasteLayerRanges(edit.object);
     case "setFilamentCell":
       return session.setFilamentCell(JSON.stringify(edit.target), edit.slot, edit.count);
     case "remapFilaments":
@@ -323,7 +349,11 @@ export function handlePlaterEdit(
       kind === "PausePrint"
     )
       dropPlateViewer(request.sessionId, request.edit.plate + 1, true);
-  } else if (request.edit.op !== "copySelection" && request.edit.op !== "selectPlate")
+  } else if (
+    request.edit.op !== "copySelection" &&
+    request.edit.op !== "copyLayerRanges" &&
+    request.edit.op !== "selectPlate"
+  )
     dropPlateViewers(request.sessionId);
   return [JSON.parse(session.layout()), []];
 }

@@ -1,16 +1,14 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useRef, useState } from "react";
+import { canCloneObjects, canDeleteSelection, deleteSelection, selectedInstanceKeys } from "../state/clipboard";
 import {
-  canCloneObjects,
-  canCopyObjects,
-  canDeleteSelection,
-  canPasteClipboard,
-  copyObjects,
-  cutObjects,
-  deleteSelection,
-  pasteClipboard,
-  selectedInstanceKeys,
-} from "../state/clipboard";
+  canCopySelection,
+  canPasteSelection,
+  copySelection,
+  cutSelection,
+  pasteSelection,
+} from "../state/clipboardActions";
+import { deleteLayerRangeSelection } from "../state/layerRanges";
 import { deleteAllObjects, duplicatePlate } from "../state/plates";
 import { canDeselect, canSelectAll, deselectAll, selectCurrentPlateAll } from "../state/selection";
 import { useApp } from "../state/store";
@@ -70,10 +68,14 @@ function EditMenuRows({ onClose }: { onClose: () => void }) {
     one("Undo", () => void undo(), prepare && canUndo(), "Z"),
     one("Redo", () => void redo(), prepare && canRedo(), "Y"),
     "-",
-    one("Cut", () => void cutObjects(), prepare && canCopyObjects(state), "X"),
-    one("Copy", () => void copyObjects(), prepare && canCopyObjects(state), "C"),
-    one("Paste", () => void pasteClipboard(), prepare && canPasteClipboard(state), "V"),
-    one("Delete Selected", () => void deleteSelection(), prepare && canDeleteSelection(state)),
+    one("Cut", () => void cutSelection(), prepare && canCopySelection(state), "X"),
+    one("Copy", () => void copySelection(), prepare && canCopySelection(state), "C"),
+    one("Paste", () => void pasteSelection(), prepare && canPasteSelection(state), "V"),
+    one(
+      "Delete Selected",
+      () => void (state.layerRangeSelection ? deleteLayerRangeSelection() : deleteSelection()),
+      prepare && (state.layerRangeSelection ? true : canDeleteSelection(state)),
+    ),
     one(
       "Delete All",
       () => void deleteAllObjects(),

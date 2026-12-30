@@ -113,6 +113,8 @@ export function chooseFilamentTarget(target: FilamentSelection, mode: "select" |
     selectedObject: active?.object ?? null,
     selectedInstance: active?.instance ?? null,
     objectInfoLoad: null,
+    layerRangeSelection: null,
+    layerRangeHint: null,
     optionJump: null,
   });
 }

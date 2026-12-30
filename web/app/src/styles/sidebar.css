@@ -722,3 +722,78 @@
 .object-warning::before {
   content: "!";
 }
+
+.object-layers {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel-sunken);
+  padding: 4px 6px;
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.object-layer-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.object-layer-title {
+  color: var(--text-dim);
+  font-size: 12px;
+  flex: none;
+}
+.object-layer-input {
+  min-width: 0;
+  width: 64px;
+  padding: 2px 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+.object-layer-separator,
+.object-layer-unit {
+  color: var(--text-dim);
+  font-size: 12px;
+  flex: none;
+}
+.object-layer-buttons {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: auto;
+  flex: none;
+}
+.object-layer-button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+  line-height: 1;
+}
+@media (hover: hover) {
+  .object-layer-button:not(:disabled):hover {
+    color: var(--text);
+    background: var(--panel-raised);
+  }
+}
+.object-layer-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.object-layers-error {
+  color: var(--danger);
+  font-size: 12px;
+}
+.object-layer-root {
+  padding-left: 40px;
+}
+.object-layer-range {
+  padding-left: 60px;
+}

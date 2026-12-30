@@ -4,6 +4,7 @@ import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { importModelFile } from "./modelImport";
 import { isNamedModelFile, isStepFile, isThreeMfFile } from "./modelFiles";
+import { resetLayerRangeState, selectObjectState } from "./layerRanges";
 import { saveConfig } from "./persistence";
 import { presetCatalog } from "./presetCatalog";
 import {
@@ -41,11 +42,15 @@ const configDefs = slicer.printConfigDef().then(({ options }) => {
   useApp.setState({ configDefs: defs });
   return defs;
 });
+const optionScopes = slicer.optionScopes().then((scopes) => {
+  useApp.setState({ optionScopes: scopes });
+  return scopes;
+});
 // GUI_App::on_init_inner shows the main frame only after load_presets selected the stored presets
 // (GUI_App.cpp:3713): the app reads ready, which opens files to the user, after the startup selection.
 // presets.ts evaluates after this module (it imports printer.ts, which imports this one), so the
 // restore promise is read once the definitions arrive.
-configDefs
+Promise.all([configDefs, optionScopes])
   .then(() => sessionRestored)
   .then(
     () => {
@@ -169,6 +174,7 @@ export async function importFile(file: File, strategy = 30) {
       selectedObject: null,
       selectedInstance: null,
       filamentSelection: [],
+      ...resetLayerRangeState,
       optionJump: null,
       overrides: geometry ? useApp.getState().overrides : {},
       slice: { status: "idle" },
@@ -239,6 +245,7 @@ export async function newProject() {
     selectedObject: null,
     selectedInstance: null,
     filamentSelection: [],
+    ...resetLayerRangeState,
     optionJump: null,
     spiralVasePrompt: null,
     slice: { status: "idle" },
@@ -252,13 +259,7 @@ export async function newProject() {
   if (selection) await updateCompatible();
 }
 export function selectObject(id: number | null) {
-  useApp.setState({
-    selectedObject: id,
-    selectedInstance: null,
-    filamentSelection: id === null ? [] : [{ object: id }],
-    objectInfoLoad: null,
-    optionJump: null,
-  });
+  useApp.setState(selectObjectState(id));
 }
 /** Slices the current plate ("Slice plate", BackgroundSlicingProcess::start in the worker). */
 export async function slicePlate() {

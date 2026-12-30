@@ -48,6 +48,11 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return (await this.request(request)) as ParsedPresetBundle;
   }
 
+  /** `LayerRangeEditor::get_value`: parses one height range bound field, rejecting invalid text. */
+  async parseLayerRangeBound(text: string): Promise<number> {
+    return (await this.request({ kind: "parseLayerRangeBound", text })) as number;
+  }
+
   /** The edited project as `loadScene` returns it, with every plate's `origin`. */
   async scene(): Promise<Scene> {
     return (await this.request({ kind: "platerScene", sessionId: this.sessionId })) as Scene;
