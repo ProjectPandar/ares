@@ -95,7 +95,9 @@ test("Undo past the opening closes the tool", async ({ page }) => {
   const top = await topTriangles(page);
   await saveProject(page, `${work}original.3mf`);
   const original = savedTriangles(`${work}original.3mf`);
+  const beforeStroke = await paintStamps(page);
   await press(page, top[2]);
+  await expectPaintChanged(page, beforeStroke);
   const beforeUndo = await paintStamps(page);
   await page.keyboard.press("Control+z");
   await expectPaintChanged(page, beforeUndo);
