@@ -220,6 +220,27 @@ fn placement_json(placement: &PlacementNotices) -> Value {
     if placement.regroup {
         fields.insert("regroup".to_owned(), Value::Bool(true));
     }
+    if !placement.plate.is_empty() {
+        let mut plate = Map::new();
+        for (key, text) in [
+            ("filamentPrintable", &placement.plate.filament_printable),
+            ("plaPetgMixed", &placement.plate.pla_petg_mixed),
+            (
+                "mixtureFilamentIncompatible",
+                &placement.plate.mixture_filament_incompatible,
+            ),
+            (
+                "singleExtruderMixedFilament",
+                &placement.plate.single_extruder_mixed_filament,
+            ),
+            ("flushingVolumeZero", &placement.plate.flushing_volume_zero),
+        ] {
+            if let Some(text) = text {
+                plate.insert(key.to_owned(), Value::String(text.clone()));
+            }
+        }
+        fields.insert("plate".to_owned(), Value::Object(plate));
+    }
     Value::Object(fields)
 }
 

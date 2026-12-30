@@ -140,3 +140,9 @@ export async function recordRecalculation(slot?: number) {
   const layout = await plater.editFilamentSlots({ kind: "recalculate", slot });
   if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
 }
+
+/** Opens the flushing volumes dialog from the zero-flush notice's link. */
+export async function openFlushingVolumesDialog(): Promise<void> {
+  const data = await loadFlushingVolumes();
+  if (data) useApp.setState({ flushingVolumesDialog: data });
+}

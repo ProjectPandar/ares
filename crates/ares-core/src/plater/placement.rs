@@ -5,6 +5,7 @@ use crate::arrangement::imex_zones::{
     IMEX_PRIMARY_MODE, compute_imex_zone_layout, imex_hull_violates_zones,
 };
 use crate::plater::convex_hull_2d;
+use crate::plater::plate_notices::{self, PlateNotices};
 use crate::project::effective_config::types::BoundedResolvedProjectConfig;
 use crate::project_slice::{
     PrintVolume, bed_open_edge::infinite_axis_edge,
@@ -25,6 +26,7 @@ pub struct PlacementNotices {
     pub right_extruder_unprintable: Option<String>,
     pub imex_error: Option<String>,
     pub regroup: bool,
+    pub plate: PlateNotices,
 }
 
 impl PlacementNotices {
@@ -33,6 +35,7 @@ impl PlacementNotices {
             && self.left_extruder_unprintable.is_none()
             && self.right_extruder_unprintable.is_none()
             && self.imex_error.is_none()
+            && self.plate.is_empty()
     }
 }
 
@@ -85,8 +88,10 @@ pub(crate) fn validate_placement(
     let edge = infinite_axis_edge(&settings.printer.remaining);
     let print_volume = PrintVolume::from_settings(settings, origin, edge)?;
     let scene_notices = scene::collect(scene, &config, origin, &print_volume)?;
+    let plate = plate_notices::collect(project, settings, is_bbl, &config)?;
     let mut notices = PlacementNotices {
         regroup: is_bbl,
+        plate,
         ..PlacementNotices::default()
     };
     scene::apply_partly(scene, &scene_notices, &mut notices);

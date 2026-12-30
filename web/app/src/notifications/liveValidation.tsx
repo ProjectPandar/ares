@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { bedTypeLabel, formatBedFilamentMessage } from "../state/bedFilament";
 import { type LiveValidationState, LiveValidationScheduler, type LiveValidationUpdate } from "../state/liveValidation";
 import { openPlateGroupingDialog } from "../state/plateGrouping";
+import { openFlushingVolumesDialog } from "../state/flushingVolumes";
 import { FROM_PROJECT } from "../state/projectPresets";
 import { presetCatalog } from "../state/presetCatalog";
 import { overrideTokens, profileSliceRequest } from "../state/presetSlice";
@@ -251,25 +252,25 @@ export function useLiveValidationNotices() {
             onClose: () => dismiss(key),
           });
         };
+        const publishDialogError = (error: unknown) => {
+          const message = error instanceof Error ? error.message : String(error);
+          notifications.publish({
+            type: "dialog-error",
+            level: "error",
+            text: `Error:\n${message}`,
+            role: "alert",
+            testId: "slice-warning",
+            closable: true,
+            attrs: { "data-kind": "error", "data-level": "error" },
+          });
+        };
+        const openRegroup = () => {
+          void openPlateGroupingDialog(currentPlate).catch(publishDialogError);
+        };
+        const plate = placement.plate;
         const regroup =
-          placement.regroup && (placement.leftExtruder || placement.rightExtruder)
-            ? {
-                label: "Click here to regroup",
-                onClick: () => {
-                  void openPlateGroupingDialog(currentPlate).catch((error: unknown) => {
-                    const message = error instanceof Error ? error.message : String(error);
-                    notifications.publish({
-                      type: "grouping-error",
-                      level: "error",
-                      text: `Error:\n${message}`,
-                      role: "alert",
-                      testId: "slice-warning",
-                      closable: true,
-                      attrs: { "data-kind": "error", "data-level": "error" },
-                    });
-                  });
-                },
-              }
+          placement.regroup && (placement.leftExtruder || placement.rightExtruder || plate?.filamentPrintable)
+            ? { label: "Click here to regroup", onClick: openRegroup }
             : undefined;
         if (placement.objectClashed) {
           push("object-clashed", "object-clashed", "error", `Error:\n${placement.objectClashed}`);
@@ -279,6 +280,55 @@ export function useLiveValidationNotices() {
         }
         if (placement.rightExtruder) {
           push("right-extruder", "right-extruder", "error", `Error:\n${placement.rightExtruder}`, regroup);
+        }
+        if (plate?.filamentPrintable) {
+          push(
+            "filament-printable",
+            "filament-printable-error",
+            "error",
+            `Error:\n${plate.filamentPrintable}`,
+            regroup,
+          );
+        }
+        if (plate?.plaPetgMixed) {
+          const region = navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en";
+          const url = `https://wiki.bambulab.com/${region}/filament-acc/filament/h2d-pla-and-petg-mutual-support`;
+          push("pla-petg", "pla-petg-warning", "warning", `Warning:\n${plate.plaPetgMixed}`, {
+            label: "Click Wiki for help.",
+            onClick: () => {
+              window.open(url, "_blank", "noopener,noreferrer");
+            },
+          });
+        }
+        if (plate?.mixtureFilamentIncompatible) {
+          push(
+            "mixture-filament-incompatible",
+            "mixture-filament-incompatible-warning",
+            "warning",
+            `Warning:\n${plate.mixtureFilamentIncompatible}`,
+          );
+        }
+        if (plate?.singleExtruderMixedFilament) {
+          push(
+            "single-extruder-mixed",
+            "single-extruder-mixed-warning",
+            "warning",
+            `Warning:\n${plate.singleExtruderMixedFilament}`,
+          );
+        }
+        if (plate?.flushingVolumeZero) {
+          push(
+            "flushing-volume-zero",
+            "flushing-volume-zero-warning",
+            "warning",
+            `Warning:\n${plate.flushingVolumeZero}`,
+            {
+              label: "Flushing Volume",
+              onClick: () => {
+                void openFlushingVolumesDialog().catch(publishDialogError);
+              },
+            },
+          );
         }
       }
     }
