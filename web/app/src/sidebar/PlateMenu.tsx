@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { autoOrient, deletePlateObjects, selectPlate } from "../state/plates";
+import { arrange } from "../state/arrange";
+import { autoOrient, deletePlate, deletePlateObjects, lockPlate, selectPlate } from "../state/plates";
 import { selectAllPlates, selectCurrentPlateAll } from "../state/selection";
 import { fixModel } from "../state/fixModel";
 import { useApp } from "../state/store";
@@ -26,6 +27,7 @@ export function PlateMenu({
   const hasObjects = useApp((state) => (state.scene?.objects.length ?? 0) > 0);
   const plateCount = useApp((state) => state.scene?.plates.length ?? 0);
   const plateName = useApp((state) => state.scene?.plates[plate]?.name ?? "");
+  const locked = useApp((state) => state.scene?.plates[plate]?.locked === true);
   const currentPlateHasObjects = useApp((state) => (state.scene?.plates[plate]?.instances.length ?? 0) > 0);
   const plateHasObjects = currentPlateHasObjects;
   const slicing = useApp((state) => state.slice.status === "slicing");
@@ -88,6 +90,42 @@ export function PlateMenu({
         }}
       >
         Edit Plate Name
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        title="Arrange current plate"
+        disabled={slicing || !currentPlateHasObjects}
+        onClick={() => {
+          onClose();
+          void arrange(plate);
+        }}
+      >
+        Arrange
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        title={locked ? "Unlock current plate" : "Lock current plate"}
+        disabled={busy}
+        onClick={() => {
+          onClose();
+          void lockPlate(plate, !locked);
+        }}
+      >
+        {locked ? "Unlock" : "Lock"}
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        title="Delete the current plate"
+        disabled={busy || plateCount <= 1}
+        onClick={() => {
+          onClose();
+          void deletePlate(plate);
+        }}
+      >
+        Delete Plate
       </button>
       <button
         type="button"

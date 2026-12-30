@@ -20,7 +20,9 @@ test("plate menu offers Arrange, Lock and Delete Plate in the source order", asy
     await expect(menu.getByRole("menuitem", { name, exact: true })).toBeVisible();
   }
   await menu.getByRole("menuitem", { name: "Lock", exact: true }).click();
-  await expect(tree.getByRole("treeitem", { name: /^Plate 2\b/ })).toContainText(/Locked|locked/);
+  await expect(
+    tree.getByRole("treeitem", { name: /^Plate 2\b/ }).getByRole("button", { name: "Lock plate 2" }),
+  ).toHaveAttribute("aria-pressed", "true");
   await tree.getByRole("treeitem", { name: /^Plate 2\b/ }).click({ button: "right" });
   await page
     .getByRole("menu", { name: "Plate menu" })
