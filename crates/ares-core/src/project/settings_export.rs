@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{
     ConfigOverrides, ORCA_SLICER_COMPATIBILITY_VERSION, OptionValueKind as Kind,
-    PresetCatalogHandle, SliceError, option_definitions,
+    PresetCatalogHandle, SliceError, option_definition, option_definitions,
     options::{
         canonical_point, canonical_point_group, canonical_scalar_point, escape_scalar_string,
         flush_matrix, format_number, json_deserialize,
@@ -264,18 +264,27 @@ pub(crate) fn write_preset_document(
     from: &str,
     version: &str,
 ) -> Result<Vec<u8>, SliceError> {
-    let mut document = BTreeMap::from([
-        ("from", Setting::Scalar(from.to_owned())),
-        ("name", Setting::Scalar(name.to_owned())),
-        ("version", Setting::Scalar(version.to_owned())),
+    let mut document: BTreeMap<String, Setting> = BTreeMap::from([
+        ("from".to_owned(), Setting::Scalar(from.to_owned())),
+        ("name".to_owned(), Setting::Scalar(name.to_owned())),
+        ("version".to_owned(), Setting::Scalar(version.to_owned())),
     ]);
-    for definition in option_definitions() {
-        if let Some(value) = raw.get(definition.key) {
-            let value = setting(definition.key, definition.kind, value).map_err(|error| {
-                SliceError::InvalidInput(format!("{}: {error}", definition.key))
-            })?;
-            document.insert(definition.key, value);
-        }
+    for (key, value) in raw.entries() {
+        let value = match option_definition(key) {
+            Some(definition) => setting(key, definition.kind, value)
+                .map_err(|error| SliceError::InvalidInput(format!("{key}: {error}")))?,
+            None => match value {
+                RawConfigValue::List(values) => Setting::Vector(
+                    values
+                        .iter()
+                        .map(|item| item.token().unwrap_or_default())
+                        .collect(),
+                ),
+                RawConfigValue::Null => Setting::Scalar("nil".to_owned()),
+                other => Setting::Scalar(other.token().unwrap_or_default()),
+            },
+        };
+        document.insert(key.clone(), value);
     }
     let mut output = Vec::new();
     document
