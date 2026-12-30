@@ -383,8 +383,8 @@ export function SettingsPages({
   }, [focusToken, focusKey, focusPage, targetKey, shown, title]);
   const hasContext = context !== null;
   useEffect(() => {
-    if (!hasContext || focusToken === undefined || !focusKey || appliedFocus.current === focusToken) return;
-    const target = searchTargetPage(shown, targetKey ?? focusKey, focusPage);
+    if (!hasContext || focusToken === undefined || !targetKey || appliedFocus.current === focusToken) return;
+    const target = searchTargetPage(shown, targetKey, focusPage);
     if (target && title !== target.title) return;
     let inner = 0;
     const frame = requestAnimationFrame(() => {
@@ -406,7 +406,7 @@ export function SettingsPages({
       cancelAnimationFrame(frame);
       cancelAnimationFrame(inner);
     };
-  }, [focusToken, focusKey, focusPage, targetKey, title, shown, hasContext]);
+  }, [focusToken, targetKey, focusPage, title, shown, hasContext]);
   return (
     <>
       <div className="process-tabs" role="tablist">

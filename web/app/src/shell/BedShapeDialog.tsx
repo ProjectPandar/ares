@@ -32,17 +32,25 @@ export function BedShapeDialog({ points, texture = "", model = "", onAccept, onC
   const stateRef = useRef<BedShapeState | null>(null);
   const sessionId = useRef<number | null>(null);
   const [drafts, setDrafts] = useState<FieldDrafts>({ rectSize: ["", ""], rectOrigin: ["", ""], diameter: "" });
+  const draftsRef = useRef(drafts);
+  const writeDrafts = useCallback((next: FieldDrafts) => {
+    draftsRef.current = next;
+    setDrafts(next);
+  }, []);
   const [message, setMessage] = useState<string | null>(null);
   const [textureCheck, setTextureCheck] = useState<{ value: string; exists: boolean } | null>(null);
   const [modelCheck, setModelCheck] = useState<{ value: string; exists: boolean } | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
-  const applyState = useCallback((next: BedShapeState) => {
-    stateRef.current = next;
-    sessionId.current = next.sessionId;
-    setState(next);
-    setDrafts(draftsFrom(next));
-  }, []);
+  const applyState = useCallback(
+    (next: BedShapeState) => {
+      stateRef.current = next;
+      sessionId.current = next.sessionId;
+      setState(next);
+      writeDrafts(draftsFrom(next));
+    },
+    [writeDrafts],
+  );
 
   useEffect(() => {
     const element = dialog.current!;
@@ -125,7 +133,10 @@ export function BedShapeDialog({ points, texture = "", model = "", onAccept, onC
   const textureExists = !state?.texture || textureCheck?.value !== state.texture ? true : textureCheck.exists;
   const modelExists = !state?.model || modelCheck?.value !== state.model ? true : modelCheck.exists;
 
-  const commitRectSize = (x = drafts.rectSize[0], y = drafts.rectSize[1]): Promise<string | null> => {
+  const commitRectSize = (
+    x = draftsRef.current.rectSize[0],
+    y = draftsRef.current.rectSize[1],
+  ): Promise<string | null> => {
     const current = stateRef.current;
     if (!current) return Promise.resolve(null);
     if (x === current.rectSizeText[0] && y === current.rectSizeText[1]) {
@@ -134,7 +145,10 @@ export function BedShapeDialog({ points, texture = "", model = "", onAccept, onC
     return request({ op: "setRectSize", x, y }).then((response) => response?.message ?? null);
   };
 
-  const commitRectOrigin = (x = drafts.rectOrigin[0], y = drafts.rectOrigin[1]): Promise<string | null> => {
+  const commitRectOrigin = (
+    x = draftsRef.current.rectOrigin[0],
+    y = draftsRef.current.rectOrigin[1],
+  ): Promise<string | null> => {
     const current = stateRef.current;
     if (!current) return Promise.resolve(null);
     if (x === current.rectOriginText[0] && y === current.rectOriginText[1]) {
@@ -143,7 +157,7 @@ export function BedShapeDialog({ points, texture = "", model = "", onAccept, onC
     return request({ op: "setRectOrigin", x, y }).then((response) => response?.message ?? null);
   };
 
-  const commitDiameter = (text = drafts.diameter): Promise<string | null> => {
+  const commitDiameter = (text = draftsRef.current.diameter): Promise<string | null> => {
     const current = stateRef.current;
     if (!current) return Promise.resolve(null);
     if (text === current.diameterText) return Promise.resolve(null);
@@ -239,7 +253,7 @@ export function BedShapeDialog({ points, texture = "", model = "", onAccept, onC
               <ShapePanel
                 state={state}
                 drafts={drafts}
-                onDraft={setDrafts}
+                onDraft={writeDrafts}
                 onCommitRectSize={commitRectSize}
                 onCommitRectOrigin={commitRectOrigin}
                 onCommitDiameter={commitDiameter}
