@@ -122,3 +122,152 @@ async fn unlocated_extrusions_stay_out_of_object_and_body_masses() {
     assert!(result.object_masses[0].total().mass > 0.0);
     assert!(result.body_masses.is_empty());
 }
+
+type MeshData = (Vec<[f32; 3]>, Vec<[u32; 3]>);
+
+fn box_mesh(lo: [f32; 3], hi: [f32; 3]) -> MeshData {
+    let mut vertices = Vec::with_capacity(8);
+    for i in 0..8 {
+        vertices.push([
+            if i & 1 == 0 { lo[0] } else { hi[0] },
+            if i & 2 == 0 { lo[1] } else { hi[1] },
+            if i & 4 == 0 { lo[2] } else { hi[2] },
+        ]);
+    }
+    let faces = [
+        [0, 2, 1],
+        [1, 2, 3],
+        [4, 5, 6],
+        [5, 7, 6],
+        [0, 1, 4],
+        [1, 5, 4],
+        [2, 6, 3],
+        [3, 6, 7],
+        [0, 4, 2],
+        [2, 4, 6],
+        [1, 3, 5],
+        [3, 7, 5],
+    ];
+    (vertices, faces.to_vec())
+}
+
+#[test]
+fn mass_properties_match_a_box_and_its_mirrored_scaled_transform() {
+    let (vertices, triangles) = box_mesh([0.0; 3], [10.0, 20.0, 30.0]);
+    let mass = ares_core::center_of_mass::its_mass_properties(&vertices, &triangles);
+    assert!((mass.volume - 6000.0).abs() < 1e-9);
+    assert!((mass.mass - 6000.0).abs() < 1e-9);
+    assert!((mass.center[0] - 5.0).abs() < 1e-12);
+    assert!((mass.center[1] - 10.0).abs() < 1e-12);
+    assert!((mass.center[2] - 15.0).abs() < 1e-12);
+    assert!((mass.spread[0][0] - 100.0 / 12.0).abs() < 1e-9);
+    assert!((mass.spread[1][1] - 400.0 / 12.0).abs() < 1e-9);
+    assert!((mass.spread[2][2] - 900.0 / 12.0).abs() < 1e-9);
+    let transform = ares_core::Transform3d::parse_3mf("-2 0 0 0 1.5 0 0 0 0.5 3 4 5").unwrap();
+    let transformed = mass.transformed(transform);
+    assert!((transformed.volume - 9000.0).abs() < 1e-9);
+    assert!((transformed.center[0] + 7.0).abs() < 1e-9);
+    assert!((transformed.center[1] - 19.0).abs() < 1e-9);
+    assert!((transformed.center[2] - 12.5).abs() < 1e-9);
+    assert!((transformed.spread[0][0] - 4.0 * 100.0 / 12.0).abs() < 1e-8);
+    assert!((transformed.spread[1][1] - 2.25 * 400.0 / 12.0).abs() < 1e-8);
+    assert!((transformed.spread[2][2] - 0.25 * 900.0 / 12.0).abs() < 1e-8);
+}
+
+fn body_volumes(meshes: &[([f32; 3], [f32; 3])]) -> Vec<MeshData> {
+    meshes.iter().map(|&(lo, hi)| box_mesh(lo, hi)).collect()
+}
+
+#[test]
+fn solid_bodies_split_touch_overlap_and_negative_cuts() {
+    use ares_core::center_of_mass::{MeshInPlace, solid_bodies};
+    let meshes = body_volumes(&[
+        ([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]),
+        ([12.0, 0.0, 0.0], [22.0, 10.0, 10.0]),
+    ]);
+    let solids: Vec<_> = meshes
+        .iter()
+        .map(|(vertices, triangles)| MeshInPlace {
+            vertices,
+            triangles,
+            transform: ares_core::Transform3d::IDENTITY,
+        })
+        .collect();
+    let bodies = solid_bodies(&solids, &[1.0, 2.0], &[], 500).unwrap();
+    assert_eq!(bodies.len(), 2);
+    assert!((bodies[0].mass - 1000.0).abs() < 1e-6);
+    assert!((bodies[1].mass - 2000.0).abs() < 1e-6);
+
+    let touching = body_volumes(&[
+        ([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]),
+        ([10.0, 0.0, 0.0], [20.0, 10.0, 10.0]),
+    ]);
+    let solids: Vec<_> = touching
+        .iter()
+        .map(|(vertices, triangles)| MeshInPlace {
+            vertices,
+            triangles,
+            transform: ares_core::Transform3d::IDENTITY,
+        })
+        .collect();
+    let bodies = solid_bodies(&solids, &[1.0, 2.0], &[], 500).unwrap();
+    assert_eq!(bodies.len(), 1);
+    assert!((bodies[0].mass - 3000.0).abs() < 1e-6);
+    assert!((bodies[0].volume - 2000.0).abs() < 1e-6);
+
+    let overlap = body_volumes(&[
+        ([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]),
+        ([5.0, 0.0, 0.0], [15.0, 10.0, 10.0]),
+    ]);
+    let solids: Vec<_> = overlap
+        .iter()
+        .map(|(vertices, triangles)| MeshInPlace {
+            vertices,
+            triangles,
+            transform: ares_core::Transform3d::IDENTITY,
+        })
+        .collect();
+    let bodies = solid_bodies(&solids, &[1.0, 2.0], &[], 500).unwrap();
+    assert_eq!(bodies.len(), 1);
+    assert!((bodies[0].volume - 1500.0).abs() < 1e-6);
+    assert!((bodies[0].mass - 2500.0).abs() < 1e-6);
+
+    let solid = body_volumes(&[([0.0, 0.0, 0.0], [20.0, 10.0, 10.0])]);
+    let split = body_volumes(&[([8.0, -1.0, -1.0], [12.0, 11.0, 11.0])]);
+    let solid = MeshInPlace {
+        vertices: &solid[0].0,
+        triangles: &solid[0].1,
+        transform: ares_core::Transform3d::IDENTITY,
+    };
+    let negative = MeshInPlace {
+        vertices: &split[0].0,
+        triangles: &split[0].1,
+        transform: ares_core::Transform3d::IDENTITY,
+    };
+    let bodies = solid_bodies(&[solid], &[1.3], &[negative], 500).unwrap();
+    assert_eq!(bodies.len(), 2);
+    assert!((bodies[0].mass + bodies[1].mass - 2080.0).abs() < 1e-5);
+}
+
+#[test]
+fn prepare_markers_split_assembly_bodies_and_keep_plate_sums() {
+    let bytes = include_bytes!(
+        "../../../tests/parity/by-object-filament-header/mixed-parts-by-object-tower.3mf"
+    );
+    let project = ares_core::load_project(bytes).unwrap();
+    let mut center_of_mass = ares_core::center_of_mass::CenterOfMass::new();
+    let markers = center_of_mass.model_markers(&project, false).unwrap();
+    assert_eq!(markers.objects.len(), 1);
+    assert!(markers.objects[0].assembly);
+    assert_eq!(markers.bodies.len(), 2);
+    assert_eq!(markers.plates.len(), 1);
+    assert!(markers.objects[0].sum.mass > 0.0);
+    assert!(
+        (markers.objects[0].sum.mass - markers.bodies.iter().map(|b| b.sum.mass).sum::<f64>())
+            .abs()
+            < 1e-6
+    );
+    assert!(markers.plates[0].bounds.defined);
+    let again = center_of_mass.model_markers(&project, true).unwrap();
+    assert_eq!(again, markers);
+}
