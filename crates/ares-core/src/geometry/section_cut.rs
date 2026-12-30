@@ -3,7 +3,7 @@
 
 use crate::mesh_slicer::{
     chain_lines_by_triangle_connectivity, coplanar_edges, index_mesh_edges, make_loops,
-    slice_mesh_on_planes,
+    slice_mesh_on_plane_ordered,
 };
 use crate::plater::eigen::{norm3, normalized3, two_vector_transform};
 use crate::{CancelToken, Point3d, SliceError, Transform3d};
@@ -121,8 +121,7 @@ pub fn cut_mesh<V: SectionVertex>(
         .map_err(|_| SliceError::InvalidInput("section polygon out of range".into()))?;
     let coplanar = coplanar_edges(&rotated, triangles, &topology, SCALE.factor());
     let cancel = CancelToken::new();
-    let lines = slice_mesh_on_planes(&slicing, triangles, &[height_mesh], &topology, &cancel)?;
-    let layer = lines.into_iter().next().unwrap_or_default();
+    let layer = slice_mesh_on_plane_ordered(&slicing, triangles, height_mesh, &topology, &cancel)?;
     let loops = make_loops(
         chain_lines_by_triangle_connectivity(layer, &coplanar),
         2_000_000,
