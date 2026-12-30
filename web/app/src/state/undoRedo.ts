@@ -44,7 +44,7 @@ let restoreGizmo: ((gizmo: GizmoId) => boolean) | undefined;
 let previousGizmo: GizmoId | undefined;
 /** Gizmo a snapshot load is activating: enter/leave effects from that render must not take snapshots. */
 let restoredGizmo: GizmoId | undefined;
-let dirtyListener: (() => void) | null = null;
+var dirtyListener: (() => void) | null;
 
 /** Registers the ProjectDirtyStateManager refresh callback. */
 export function onUndoStackChange(listener: () => void) {
