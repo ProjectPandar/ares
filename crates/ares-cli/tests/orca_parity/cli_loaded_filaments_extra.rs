@@ -48,6 +48,7 @@ fn loaded_filament_extra_slot_matches_native_for_working_counts() {
                     input: true,
                 },
                 files > embedded,
+                (embedded, files),
             );
             let slice_args = [
                 "--no-check",
@@ -66,12 +67,13 @@ fn loaded_filament_extra_slot_matches_native_for_working_counts() {
                     input: true,
                 },
                 files > embedded,
+                (embedded, files),
             );
         }
     }
 }
 
-fn compare_extra_slot_export(case: Case<'_>, extra_slot: bool) {
+fn compare_extra_slot_export(case: Case<'_>, extra_slot: bool, counts: (usize, usize)) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -84,8 +86,18 @@ fn compare_extra_slot_export(case: Case<'_>, extra_slot: bool) {
     let ares = run_side(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &case);
     if native.code.is_none() {
         assert!(
-            ares.code.is_some(),
-            "{}: native signal; {root:?}",
+            known_native_signal(counts, &case.label),
+            "{}: native signal outside the known table {counts:?}; {root:?}",
+            case.label
+        );
+        assert_eq!(
+            ares.code,
+            Some(if case.label.ends_with("slice") {
+                195
+            } else {
+                0
+            }),
+            "{}: ares exit for native signal; {root:?}",
             case.label
         );
         return;
@@ -170,7 +182,7 @@ fn archive_members(bytes: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> 
         .collect()
 }
 
-fn compare_extra_slot_slice(case: Case<'_>, extra_slot: bool) {
+fn compare_extra_slot_slice(case: Case<'_>, extra_slot: bool, counts: (usize, usize)) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -183,8 +195,18 @@ fn compare_extra_slot_slice(case: Case<'_>, extra_slot: bool) {
     let ares = run_side(Path::new(env!("CARGO_BIN_EXE_ares")), &root, "ares", &case);
     if native.code.is_none() {
         assert!(
-            ares.code.is_some(),
-            "{}: native signal; {root:?}",
+            known_native_signal(counts, &case.label),
+            "{}: native signal outside the known table {counts:?}; {root:?}",
+            case.label
+        );
+        assert_eq!(
+            ares.code,
+            Some(if case.label.ends_with("slice") {
+                195
+            } else {
+                0
+            }),
+            "{}: ares exit for native signal; {root:?}",
             case.label
         );
         return;
@@ -268,4 +290,12 @@ fn log_lines(data: &[u8]) -> Vec<String> {
         .filter(|line| !line.contains("get_config_index, Line "))
         .map(str::to_owned)
         .collect()
+}
+
+fn known_native_signal((embedded, files): (usize, usize), label: &str) -> bool {
+    // Table: embedded=2, files=3, seeded lane, both export and slice.
+    std::env::var("ARES_PARITY_LANE").ok().as_deref() == Some("seeded")
+        && embedded == 2
+        && files == 3
+        && (label.ends_with("export") || label.ends_with("slice"))
 }
