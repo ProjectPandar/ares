@@ -80,7 +80,7 @@ fn simplify_mesh_returns_collapsed_arrays_and_the_last_error() {
 fn plater_session_applies_simplified_mesh_and_snapshot_restores_original() {
     let mut session =
         PlaterSession::from_bytes(TIME_COST.to_vec(), "time-cost.3mf".to_owned()).unwrap();
-    let mut scene = session.scene();
+    let mut scene = session.scene().unwrap();
     let metadata: serde_json::Value = serde_json::from_str(&scene.metadata()).unwrap();
     let object = metadata["objects"][0]["id"].as_u64().unwrap() as u32;
     let volume_meta = &metadata["objects"][0]["volumes"][0];

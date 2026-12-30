@@ -57,7 +57,8 @@ fn check_case(runner: &OrcaRunner, name: &str, mesh: Mesh) {
     let mut wasm =
         ares_wasm::PlaterSession::from_bytes(fs::read(&resaved).unwrap(), "input.3mf".to_owned())
             .unwrap_or_else(|error| panic!("{name}: load: {error}"));
-    let before: serde_json::Value = serde_json::from_str(&wasm.scene().metadata()).unwrap();
+    let before: serde_json::Value =
+        serde_json::from_str(&wasm.scene().unwrap().metadata()).unwrap();
     let report: serde_json::Value =
         serde_json::from_str(&wasm.fix_model(vec![0], true).unwrap()).unwrap();
     assert!(
@@ -80,7 +81,7 @@ fn check_case(runner: &OrcaRunner, name: &str, mesh: Mesh) {
         mesh_stats(&expected_bytes),
         "{name}: saved mesh_stat {root:?}"
     );
-    let after: serde_json::Value = serde_json::from_str(&wasm.scene().metadata()).unwrap();
+    let after: serde_json::Value = serde_json::from_str(&wasm.scene().unwrap().metadata()).unwrap();
     let before_object = &before["objects"][0];
     let after_object = &after["objects"][0];
     assert_eq!(
@@ -167,7 +168,8 @@ fn fix_model_window_rules_match_native_probe() {
         let mut wasm =
             ares_wasm::PlaterSession::from_bytes(fs::read(&input).unwrap(), fixture.to_owned())
                 .unwrap();
-        let before: serde_json::Value = serde_json::from_str(&wasm.scene().metadata()).unwrap();
+        let before: serde_json::Value =
+            serde_json::from_str(&wasm.scene().unwrap().metadata()).unwrap();
         compare_health(&before["objects"][0], &native["before"][0]);
         let keep = keep == "1";
         let report: serde_json::Value = serde_json::from_str(&if mode == "volume" {
@@ -195,7 +197,8 @@ fn fix_model_window_rules_match_native_probe() {
                 "Custom supports and color painting were removed before repairing."
             );
         }
-        let after: serde_json::Value = serde_json::from_str(&wasm.scene().metadata()).unwrap();
+        let after: serde_json::Value =
+            serde_json::from_str(&wasm.scene().unwrap().metadata()).unwrap();
         compare_health(&after["objects"][0], &native["after"][0]);
         let layout: serde_json::Value = serde_json::from_str(&wasm.layout().unwrap()).unwrap();
         let instance_z = layout["objects"][0]["instances"][0]["matrix"][14]

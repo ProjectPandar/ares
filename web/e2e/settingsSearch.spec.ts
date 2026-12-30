@@ -50,7 +50,7 @@ test("Ctrl+F settings search: marked results, arrows, Enter/click jump, Escape, 
   await trigger.focus();
   const { dialog, input } = await openSearch(page);
   await input.fill("Activate");
-  await expect(results(page)).toHaveCount(8);
+  await expect(results(page)).toHaveCount(9);
   await expect(results(page).first()).toContainText("Exhaust fan : Activate air filtration");
   await expect(results(page).first().locator("mark")).toHaveText("Activate");
   await expect(results(page).nth(1)).toContainText("Print chamber temperature : Activate temperature control");
@@ -60,7 +60,7 @@ test("Ctrl+F settings search: marked results, arrows, Enter/click jump, Escape, 
 
   // Empty text is the label-sorted full list; whitespace-only and no-hit stay open with an empty state.
   await openSearch(page);
-  await expect(results(page)).toHaveCount(633);
+  await expect(results(page)).toHaveCount(650);
   await expect(results(page).first().locator("mark")).toHaveCount(0);
   await input.fill("   ");
   await expect(results(page)).toHaveCount(0);
