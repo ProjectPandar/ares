@@ -134,10 +134,11 @@ pub use plater::{
     PaintBrushPress, PaintSample, PaintStep, PaintTool, PaintedFacets, PartType,
     PlateFilamentGrouping, PlateGrouping, PlateSequences, PlateSpiralMode, PlateSpiralModeChoice,
     PlaterEdits, PlaterPlate, PlaterSession, PlaterSlice, PlaterSnapshot, PositionEdit,
-    PreparedGeometry, PrimitiveShape, PrimitiveSizeField, ProcessExtruderSwitch, PurgeModePrinter, PurgeModeState,
-    ScaleEdit, SceneRuleFacts, SlotPalette, SpiralVaseNotice, StlFile, StlImportOptions,
-    closest_facet, create_primitive_mesh, lay_on_face_planes, lay_on_face_rotation,
-    recalculate_flushing_volumes, slice_plater_plate, slice_plater_with_profiles,
+    PreparedGeometry, PrimitiveShape, PrimitiveSizeField, ProcessExtruderSwitch, PurgeModePrinter,
+    PurgeModeState, ScaleEdit, SceneRuleFacts, SlotPalette, SpiralVaseNotice, StlFile,
+    StlImportOptions, closest_facet, create_primitive_mesh, lay_on_face_planes,
+    lay_on_face_rotation, recalculate_flushing_volumes, slice_plater_plate,
+    slice_plater_with_profiles,
 };
 pub use print::validate::{validate_print, validate_project_plate, validate_stl};
 pub use print::warnings::{
@@ -236,8 +237,8 @@ pub use project::{
     is_saved_project_input, leaf_name, load_project, pad_wipe_tower_positions, paint_summary,
     paint_summary_json, parse_layer_range_bound, print_object_id, project_config_substitutions,
     read_model_file, read_model_file_geometry, read_step_geometry, read_three_mf_geometry,
-    replace_invalid_utf8, saved_project_is_bbl_family, saved_project_is_empty,
-    uses_model_file, validate_project_version, validate_stl_preset_stages,
+    replace_invalid_utf8, saved_project_is_bbl_family, saved_project_is_empty, uses_model_file,
+    validate_project_version, validate_stl_preset_stages,
 };
 pub use project_slice::{
     CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,
