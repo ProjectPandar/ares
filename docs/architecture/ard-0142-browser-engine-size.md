@@ -227,6 +227,7 @@ projects plus `cube.step` through `cadTriangleCount`.
 | A | 23,947,824 | 0 | 1,111 / 589 / 574 / 9,084 / 1,097 | 1,359 / 683 / 642 / 10,201 / 1,241 |
 | B | 23,496,691 | -451,133 | 1,079 / 614 / 569 / 9,270 / 1,094 | 1,362 / 678 / 622 / 10,222 / 1,253 |
 | C | 23,188,260 | -759,564 | 1,069 / 614 / 572 / 8,896 / 1,110 | 1,315 / 695 / 623 / 10,360 / 1,207 |
+| final (A + compressed tables, no `s` overrides) | 23,641,701 | -306,123 | not timed separately (A code + tables) | not timed separately; four G-code SHA-256 hashes equal A |
 
 B and C differ by 308,431 bytes, less than 0.5 MB, so B was initially chosen.
 The review then removed the nine `opt-level = "s"` entries: of the 451,133
@@ -235,10 +236,11 @@ text to 31 KB), while the `s` crates bring only about 144 KB and the support
 minimum paid 3.7-4.1 % (26 ms) for them. With 2.5 MB of headroom and TODO 741
 taking another 4.1 MB out, speed wins: `wasm-release` is now only
 `inherits = "release"` + `codegen-units = 1`, the engine is A plus the
-compressed tables, and no `s` package override remains. The measured rows
-above stay as the comparison basis. Every measured G-code SHA-256 is identical
-across A, B, C and the final table-only build, and B's STEP median 1,253 ms vs
-1,241 ms for A (+1.0 %) is inside the 5 % limit.
+compressed tables (measured **23,641,701 bytes**, -306,123 from A), and no `s`
+package override remains. The measured rows above stay as the comparison
+basis. Every measured G-code SHA-256 is identical across A, B, C and the final
+table-only build, and B's STEP median 1,253 ms vs 1,241 ms for A (+1.0 %) is
+inside the 5 % limit.
 
 The earlier profile variants measured on `fbd2780b63` are retained in the
 review history: true thin LTO on one unit was 27,898,209 bytes and 1,615 s
