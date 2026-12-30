@@ -60,6 +60,7 @@ mod region_fields;
 mod region_options;
 
 pub mod registry;
+pub mod search;
 mod support_different_extruders;
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
 mod typed_legacy;

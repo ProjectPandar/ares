@@ -64,6 +64,8 @@ export interface OptionJump {
   scope: "process" | "printer" | "filament";
   objectId?: number;
   instanceId?: number;
+  /** Settings page title the jump targets (Extruder N for printer nozzles). */
+  page?: string;
   token: number;
 }
 
