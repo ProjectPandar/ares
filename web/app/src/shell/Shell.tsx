@@ -1,6 +1,7 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cancelPendingImport, importPathFiles, resolvePendingImport } from "../state/loadFiles";
+import { useAutoReslice } from "../state/autoReslice";
 import { cancelStepImport, resolveStepImport } from "../state/importSession";
 import { attachShortcutDispatcher } from "../shortcuts/dispatcher";
 import { registerShortcutHost } from "../shortcuts/host";
@@ -73,6 +74,7 @@ export function Shell() {
   // Plater.cpp:12564-12865).
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const preview = pathname === "/preview";
+  useAutoReslice(preview);
   const signedIn = useApp((state) => state.cloud !== null);
   const placed = usePlacedScene();
   // Layout effect: CSS theme variables must be live before the viewport reads them.

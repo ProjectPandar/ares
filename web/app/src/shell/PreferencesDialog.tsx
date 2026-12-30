@@ -37,6 +37,7 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
   const preferences = useApp((state) => state.preferences);
   const useInches = useApp((state) => state.useInches);
   const [orbitText, setOrbitText] = useState(preferences.cameraOrbitMult);
+  const [autoSliceDelayText, setAutoSliceDelayText] = useState(String(preferences.autoSliceChangeDelaySeconds));
   const [step, setStep] = useState(savedStepImportOptions);
   const [stepText, setStepText] = useState(() => ({
     linear: String(savedStepImportOptions().linearDeflection),
@@ -72,6 +73,13 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
     const text = Math.min(2, Math.max(0.05, parsed)).toFixed(2);
     setOrbitText(text);
     setPreference({ cameraOrbitMult: text });
+  };
+
+  const commitAutoSliceDelay = () => {
+    const parsed = Number(autoSliceDelayText.trim());
+    const seconds = Number.isInteger(parsed) && parsed >= 0 ? Math.min(parsed, 2_147_483) : 0;
+    setAutoSliceDelayText(String(seconds));
+    setPreference({ autoSliceChangeDelaySeconds: seconds });
   };
 
   return (
@@ -252,6 +260,39 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
               </section>
               <section className="preferences-group">
                 <h2>Slicing</h2>
+                <label
+                  className="check"
+                  title="If enabled, OrcaSlicer will re-slice automatically whenever slicing-related settings change."
+                >
+                  <input
+                    type="checkbox"
+                    checked={preferences.autoSliceAfterChange}
+                    onChange={(event) => setPreference({ autoSliceAfterChange: event.target.checked })}
+                  />
+                  <span>Auto slice after changes</span>
+                </label>
+                <label className="field">
+                  <span>
+                    Delay in seconds before auto slicing starts, allowing multiple edits to be grouped. Use 0 to slice
+                    immediately.
+                  </span>
+                  <div className="preferences-number">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      aria-label="Auto slice change delay in seconds"
+                      title="Delay in seconds before auto slicing starts, allowing multiple edits to be grouped. Use 0 to slice immediately."
+                      disabled={!preferences.autoSliceAfterChange}
+                      value={autoSliceDelayText}
+                      onChange={(event) => setAutoSliceDelayText(event.target.value)}
+                      onBlur={() => commitAutoSliceDelay()}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") commitAutoSliceDelay();
+                      }}
+                    />
+                    <span className="muted">sec</span>
+                  </div>
+                </label>
                 <label className="check">
                   <input
                     type="checkbox"

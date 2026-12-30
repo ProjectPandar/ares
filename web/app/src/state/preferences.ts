@@ -6,6 +6,10 @@ export type MouseDragAction = 0 | 1 | 2;
 export interface PreferencesConfig {
   /** `keep_painting` ("Keep painted feature after mesh change", Preferences.cpp:2376-2377). */
   keepPainting: boolean;
+  /** `auto_slice_after_change` (`AppConfig.cpp:143-147`), default false. */
+  autoSliceAfterChange: boolean;
+  /** `auto_slice_change_delay_seconds`, default 1 second; 0 slices immediately. */
+  autoSliceChangeDelaySeconds: number;
   /** `auto_calculate_flush` (`AppConfig.cpp:536-538`). */
   autoCalculateFlush: AutoCalculateFlush;
   /** `auto_arrange` (`AppConfig.cpp:512-513`). */
@@ -49,6 +53,8 @@ export interface PreferencesConfig {
 /** `AppConfig::set_defaults` values (`AppConfig.cpp:512-538`). */
 export const DEFAULT_PREFERENCES: PreferencesConfig = {
   keepPainting: false,
+  autoSliceAfterChange: false,
+  autoSliceChangeDelaySeconds: 1,
   autoCalculateFlush: "all",
   autoArrange: true,
   projectLoadBehaviour: "ask_when_relevant",
@@ -108,6 +114,15 @@ export function cleanPreferencesConfig(value: unknown): Partial<PreferencesConfi
       ? (value.autoCalculateFlush as AutoCalculateFlush)
       : DEFAULT_PREFERENCES.autoCalculateFlush;
   if ("keepPainting" in value && typeof value.keepPainting === "boolean") clean.keepPainting = value.keepPainting;
+  if ("autoSliceAfterChange" in value && typeof value.autoSliceAfterChange === "boolean")
+    clean.autoSliceAfterChange = value.autoSliceAfterChange;
+  if ("autoSliceChangeDelaySeconds" in value)
+    clean.autoSliceChangeDelaySeconds =
+      Number.isInteger(value.autoSliceChangeDelaySeconds) &&
+      (value.autoSliceChangeDelaySeconds as number) >= 0 &&
+      (value.autoSliceChangeDelaySeconds as number) <= 2_147_483
+        ? (value.autoSliceChangeDelaySeconds as number)
+        : DEFAULT_PREFERENCES.autoSliceChangeDelaySeconds;
   if ("autoArrange" in value && typeof value.autoArrange === "boolean") clean.autoArrange = value.autoArrange;
   if ("projectLoadBehaviour" in value)
     clean.projectLoadBehaviour = ["load_all", "ask_when_relevant", "always_ask", "load_geometry_only"].includes(
