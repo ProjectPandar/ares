@@ -108,6 +108,20 @@ mod avoid_crossing_perimeter_spacing;
 mod cli_open_causes;
 #[path = "cli_slicing_error_warnings.rs"]
 mod cli_slicing_error_warnings;
+#[path = "published_cli.rs"]
+mod published_cli;
+#[path = "published_load.rs"]
+mod published_load;
+#[path = "published_materials.rs"]
+mod published_materials;
+#[path = "published_materials_rest.rs"]
+mod published_materials_rest;
+#[path = "published_overlay.rs"]
+mod published_overlay;
+#[path = "published_overlay_fixture.rs"]
+mod published_overlay_fixture;
+#[path = "published_overlay_support.rs"]
+mod published_overlay_support;
 #[path = "timelapse_picker_hole_edge.rs"]
 mod timelapse_picker_hole_edge;
 
