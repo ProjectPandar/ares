@@ -7,15 +7,13 @@ import { DialogHeader } from "./DialogHeader";
 export function FileArchiveDialog() {
   const prompt = useApp((state) => state.archivePrompt);
   if (!prompt) return null;
-  return <Dialog key={prompt.id} filename={prompt.filename} initial={prompt.roots} resolve={prompt.resolve} />;
+  return <Dialog key={prompt.id} initial={prompt.roots} resolve={prompt.resolve} />;
 }
 
 function Dialog({
-  filename,
   initial,
   resolve,
 }: {
-  filename: string;
   initial: ArchiveNode[];
   resolve: (selected: NonNullable<ArchiveNode["entry"]>[] | null) => void;
 }) {
@@ -75,12 +73,7 @@ function Dialog({
       }}
       onKeyDown={onKeyDown}
     >
-      <DialogHeader
-        id="archive-preview-title"
-        title="Archive preview"
-        description={filename}
-        close={() => finish(null)}
-      />
+      <DialogHeader id="archive-preview-title" title="Archive preview" close={() => finish(null)} />
       <div className="dialog-body">
         <div className="archive-columns">
           <span aria-hidden="true">{"\u2714"}</span>
