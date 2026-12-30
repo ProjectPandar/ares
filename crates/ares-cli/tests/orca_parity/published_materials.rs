@@ -16,7 +16,7 @@ fn published_overlay_materials_match_source() {
     overlay_case(
         single_receiver(
             json!({"layer_height": "0.2"}),
-            json!({"nozzle_diameter": ["0.4"], "extruder_type": ["Direct Drive"]}),
+            json!({"nozzle_diameter": ["0.4"], "extruder_type": ["Direct Drive"], "single_extruder_multi_material": "0"}),
         ),
         metadata(
             json!([]),
@@ -36,7 +36,7 @@ fn published_overlay_materials_match_source() {
     overlay_case(
         single_receiver(
             json!({"layer_height": "0.2"}),
-            json!({"nozzle_diameter": ["0.4"], "extruder_type": ["Direct Drive"]}),
+            json!({"nozzle_diameter": ["0.4"], "extruder_type": ["Direct Drive"], "single_extruder_multi_material": "0"}),
         ),
         metadata(
             json!([]),
@@ -53,7 +53,7 @@ fn published_overlay_materials_match_source() {
     );
     let with_abs = receiver(
         json!({"layer_height": "0.2"}),
-        json!({"nozzle_diameter": ["0.4"], "extruder_type": ["Direct Drive"]}),
+        json!({"nozzle_diameter": ["0.4"], "extruder_type": ["Direct Drive"], "single_extruder_multi_material": "0"}),
         vec![
             record(
                 "My PLA",
@@ -86,7 +86,7 @@ fn published_overlay_materials_match_source() {
     overlay_case(
         single_receiver(
             json!({"layer_height": "0.2"}),
-            json!({"nozzle_diameter": ["0.4"], "extruder_type": ["Direct Drive"]}),
+            json!({"nozzle_diameter": ["0.4"], "extruder_type": ["Direct Drive"], "single_extruder_multi_material": "0"}),
         ),
         metadata(
             json!([]),
@@ -106,7 +106,7 @@ fn published_overlay_materials_match_source() {
     overlay_case(
         single_receiver(
             json!({"layer_height": "0.2"}),
-            json!({"nozzle_diameter": ["0.4"], "extruder_type": ["Direct Drive"]}),
+            json!({"nozzle_diameter": ["0.4"], "extruder_type": ["Direct Drive"], "single_extruder_multi_material": "0"}),
         ),
         metadata(json!([]), colour_only, "filament_colour = #123456\n", None),
     );
@@ -121,7 +121,7 @@ fn published_overlay_slots_capacity_and_mixed_move_match_source() {
     overlay_case(
         single_receiver(
             json!({"layer_height": "0.2"}),
-            json!({"nozzle_diameter": ["0.4"], "extruder_type": ["Direct Drive"]}),
+            json!({"nozzle_diameter": ["0.4"], "extruder_type": ["Direct Drive"], "single_extruder_multi_material": "0"}),
         ),
         metadata(
             json!([]),
@@ -175,7 +175,7 @@ fn published_overlay_slots_capacity_and_mixed_move_match_source() {
     overlay_case(
         single_receiver(
             json!({"layer_height": "0.2"}),
-            json!({"nozzle_diameter": ["0.4"], "extruder_type": ["Direct Drive"]}),
+            json!({"nozzle_diameter": ["0.4"], "extruder_type": ["Direct Drive"], "single_extruder_multi_material": "0"}),
         ),
         metadata(
             json!([]),
