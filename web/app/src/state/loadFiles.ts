@@ -22,7 +22,6 @@ import { applyRefreshed } from "./platerOps";
 import { withUnsavedProjectConfirm } from "./projectClose";
 import { currentThreeMfRequest, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { importModelFile } from "./modelImport";
-import { importStlFiles } from "./stlImport";
 import { slicer } from "./slicer";
 import { useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
@@ -39,6 +38,7 @@ const LARGE_MESSAGE =
 
 let pendingImport: { file: File; resolve: (strategy: number | null) => void } | null = null;
 let fileJobs = 0;
+let stlImports = 0;
 
 /** `determine_load_type` (`Plater.cpp:18977-19005`): asks, adds geometry or replaces the project. */
 export async function openThreeMf(file: File, importing: boolean): Promise<number | null> {
@@ -214,7 +214,7 @@ export async function addStepGeometryFile(
 async function addOtherFiles(files: File[], snapshot: string | null, askMulti: boolean) {
   const state = useApp.getState();
   if (!state.plater || !state.scene) {
-    await importIntoEmpty(files, askMulti);
+    await importIntoEmpty(files);
     return;
   }
   if (files.length === 1 && isStepFile(files[0].name)) {
@@ -234,7 +234,7 @@ async function addOtherFiles(files: File[], snapshot: string | null, askMulti: b
   );
 }
 
-async function importIntoEmpty(files: File[], askMulti: boolean) {
+async function importIntoEmpty(files: File[]) {
   if (files.length === 1) {
     const file = files[0];
     if (isStepFile(file.name)) {
@@ -249,15 +249,7 @@ async function importIntoEmpty(files: File[], askMulti: boolean) {
     await importModelFile(file);
     return;
   }
-  if (askMulti || files.length > 1) {
-    const answer = await askModelFileQuestion(
-      "An object with multiple parts was detected",
-      "Load these files as a single object with multiple parts?",
-      true,
-    );
-    if (!answer) return;
-    await importStlFiles(files, { asMultipart: answer.yes, autoDrop: answer.autoDrop });
-  }
+  useApp.setState({ stlImport: { id: ++stlImports, files } });
 }
 
 type GeometryInput = {
