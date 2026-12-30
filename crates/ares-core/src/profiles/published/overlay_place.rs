@@ -160,6 +160,7 @@ pub(super) fn place_materials(
                 }
                 relocations.insert(slot, dest);
                 replacements.push(format!("slot {slot} -> {dest}: mixed filament"));
+                any_mixed_relocated = true;
             }
         } else {
             entries[entry_index].slot = dest as i32;
