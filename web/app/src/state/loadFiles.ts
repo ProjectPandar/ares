@@ -14,6 +14,7 @@ import { slicer } from "./slicer";
 import { useApp } from "./store";
 import type { PathFile } from "./scadImport";
 import { askArchiveEntries, extractArchiveEntries, hasScadEntry } from "./zipArchive";
+import { takeSnapshot } from "./undoRedo";
 
 export { addStepGeometryFile } from "./loadGeometry";
 
@@ -84,7 +85,7 @@ async function applyThreeMfStrategy(file: File, strategy: number) {
   });
 }
 
-async function addThreeMfGeometryFile(file: File) {
+async function addThreeMfGeometryFile(file: File, snapshot: string | null = null) {
   const { plater, scene, currentPlate, projectName } = useApp.getState();
   if (!plater || !scene) {
     await importFile(file, LOAD_GEOMETRY_ONLY);
@@ -92,7 +93,7 @@ async function addThreeMfGeometryFile(file: File) {
     return;
   }
   const previous = new Set(scene.objects.map(({ id }) => id));
-  await addGeometryBatch([{ file, kind: "threeMf" }], false, true, null, plater, previous, currentPlate, {
+  await addGeometryBatch([{ file, kind: "threeMf" }], false, true, snapshot, plater, previous, currentPlate, {
     nameProject: false,
   });
 }
@@ -137,23 +138,54 @@ export async function importPathFiles(items: readonly PathFile[], origin: "impor
     await resolveScadAndDispatch(items, origin);
     return;
   }
-  let pending: PathFile[] = [];
-  const flush = async () => {
-    if (!pending.length) return;
-    const group = pending;
-    pending = [];
-    await dispatchFiles(
-      group.map(({ file }) => file),
-      origin,
-    );
-  };
-  for (const item of items) {
-    if (isZip(item.path || item.file.name)) {
-      await flush();
-      await importZipFile(item.file, origin);
-    } else pending.push(item);
+  const label = (names: readonly string[]) =>
+    names.length === 1 ? `Load File: ${names[0]}` : `Load Files: ${names.join(", ")}`;
+  const chosen = items.map((item) => item.path.split("/").at(-1) || item.file.name);
+  await importArchiveItems(zips, others, origin, label(chosen));
+}
+
+/** `load_files(wxArrayString)` (`Plater.cpp:18907-18973`): ZIPs first, then the remaining models in one load. */
+async function importArchiveItems(
+  zips: readonly PathFile[],
+  others: readonly PathFile[],
+  origin: "import" | "drop",
+  label: string,
+) {
+  const three = others.filter((item) => isThreeMfFile(item.file.name));
+  const models = others.filter((item) => !isThreeMfFile(item.file.name));
+  const sortedZips = [...zips].sort((left, right) => compareBytes(left.file, right.file));
+  let snapshotTaken = false;
+  if (three.length) {
+    await openThreeMf(three[0].file, true);
+    for (const item of three.slice(1)) {
+      await addThreeMfGeometryFile(item.file, snapshotTaken ? null : label);
+      snapshotTaken = true;
+    }
+    for (const zip of sortedZips) {
+      const taken = await importZipFile(zip.file, origin, snapshotTaken ? null : label);
+      snapshotTaken ||= taken;
+    }
+    if (models.length) {
+      await addOtherFiles(
+        models.map((item) => item.file),
+        snapshotTaken ? null : label,
+        false,
+        { nameProject: false },
+      );
+    }
+    return;
   }
-  await flush();
+  for (const zip of sortedZips) {
+    const taken = await importZipFile(zip.file, origin, snapshotTaken ? null : label);
+    snapshotTaken ||= taken;
+  }
+  if (models.length) {
+    const files = models.map((item) => item.file);
+    await addOtherFiles(files, snapshotTaken ? null : label, models.length + sortedZips.length > 1, {
+      nameProject: origin === "import",
+      nameFrom: files[0]?.name,
+    });
+  }
 }
 
 async function resolveScadAndDispatch(items: readonly PathFile[], origin: "import" | "drop") {
@@ -172,16 +204,20 @@ async function resolveScadAndDispatch(items: readonly PathFile[], origin: "impor
 
 /** `Plater::preview_zip_archive` (`Plater.cpp:18482-18647`): list in the worker, choose, then dispatch chosen entries. */
 export async function importZipFiles(files: readonly File[], origin: "import" | "drop" = "import") {
-  for (const file of files) await importZipFile(file, origin);
+  if (!files.length) return;
+  const items = files.map((file) => ({ path: file.name, file }));
+  const names = files.map((file) => file.name);
+  const label = names.length === 1 ? `Load File: ${names[0]}` : `Load Files: ${names.join(", ")}`;
+  await importArchiveItems(items, [], origin, label);
 }
 
-async function importZipFile(file: File, origin: "import" | "drop") {
+async function importZipFile(file: File, origin: "import" | "drop", label: string | null): Promise<boolean> {
   let opened: { archiveId: number; entries: Awaited<ReturnType<typeof slicer.openZipArchive>>["entries"] };
   try {
     opened = await slicer.openZipArchive(new Uint8Array(await file.arrayBuffer()));
   } catch {
     useApp.setState({ loadError: `Loading of a ZIP archive on path ${file.name} has failed.` });
-    return;
+    return false;
   }
   const { archiveId, entries } = opened;
   let closed = false;
@@ -192,18 +228,21 @@ async function importZipFile(file: File, origin: "import" | "drop") {
       const { resolveScadProjectInputs } = await import("./scadImport");
       const files = await resolveScadProjectInputs([{ path: file.name, file }]);
       await dispatchFiles(files, origin);
-      return;
+      return true;
     }
     const selected = await askArchiveEntries(file.name, entries);
-    if (!selected?.length) return;
+    if (!selected?.length) return false;
     const { files, errors } = await extractArchiveEntries(archiveId, selected);
-    if (files.length) await dispatchFiles(files, "archive");
+    let taken = false;
+    if (files.length) taken = await dispatchArchiveFiles(files, label);
     if (errors.length) {
       const current = useApp.getState().loadError;
       useApp.setState({ loadError: current ? `${current}\n${errors.join("\n")}` : errors.join("\n") });
     }
+    return taken;
   } catch (error) {
     useApp.setState({ loadError: errorText(error) });
+    return false;
   } finally {
     if (!closed) await slicer.closeZipArchive(archiveId).catch(() => undefined);
   }
@@ -227,7 +266,11 @@ async function dispatchFiles(files: File[], origin: LoadOrigin) {
   const candidates = supported.length ? supported : files.length === 1 ? files : [];
   if (!candidates.length) return;
   if (origin === "archive") {
-    await dispatchArchiveFiles(candidates);
+    const names = candidates.map(({ name }) => name);
+    await dispatchArchiveFiles(
+      candidates,
+      names.length === 1 ? `Load File: ${names[0]}` : `Load Files: ${names.join(", ")}`,
+    );
     return;
   }
   const labelNames = (supported.length ? supported : candidates).map(({ name }) => name);
@@ -259,17 +302,23 @@ async function dispatchFiles(files: File[], origin: LoadOrigin) {
 }
 
 /** Archive entries chosen in `FileArchiveDialog`: one 3MF opens through `openThreeMf`, all else adds geometry. */
-async function dispatchArchiveFiles(files: File[]) {
+async function dispatchArchiveFiles(files: File[], label: string | null): Promise<boolean> {
   const projects = files.filter((file) => isThreeMfFile(file.name));
   const models = files.filter((file) => !isThreeMfFile(file.name));
-  const label = `${files.length === 1 ? "Load File: " : "Load Files: "}${files.map(({ name }) => name).join(", ")}`;
   if (projects.length === 1) {
-    await openThreeMf(projects[0], true);
+    const strategy = await openThreeMf(projects[0], true);
+    if (strategy === null) return false;
+    if (label !== null) takeSnapshot(label);
     if (models.length) await addOtherFiles(models, null, false, { nameProject: false });
-    return;
+    return label !== null || models.length > 0;
   }
-  for (const project of projects) await addThreeMfGeometryFile(project);
-  if (models.length) await addOtherFiles(models, label, false, { nameProject: false });
+  let taken = false;
+  for (const [index, project] of projects.entries()) {
+    await addThreeMfGeometryFile(project, index === 0 ? label : null);
+    taken ||= index === 0 && label !== null;
+  }
+  if (models.length) await addOtherFiles(models, projects.length ? null : label, false, { nameProject: false });
+  return taken || (models.length > 0 && projects.length === 0 && label !== null);
 }
 
 function otherInputs(files: readonly File[]): GeometryInput[] {
