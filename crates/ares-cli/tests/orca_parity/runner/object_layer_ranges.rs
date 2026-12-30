@@ -5,8 +5,9 @@ use std::fs;
 use ares_core::{ConfigOverrides, GenerationMetadata, SlicerContext};
 use serde_json::json;
 
+use crate::runner::{ExportedCase, OrcaRunner};
+#[cfg(target_os = "linux")]
 use crate::runner::{
-    ExportedCase, OrcaRunner,
     native_api_cli::{NativeCase, sha},
     profile_entry::plater_archive::rewrite_archive,
 };

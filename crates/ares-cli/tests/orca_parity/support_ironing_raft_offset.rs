@@ -21,9 +21,11 @@ const CONCENTRIC_RAFT: &[u8] = include_bytes!(
 );
 const CONCENTRIC_NO_RAFT: &[u8] =
     include_bytes!("../../../../tests/parity/support-ironing-raft-offset/no-raft-concentric.3mf");
+#[cfg(target_os = "linux")]
 const THREE_INSTANCES_CONCENTRIC: &[u8] = include_bytes!(
     "../../../../tests/parity/support-ironing-raft-offset/three-instances-concentric.3mf"
 );
+#[cfg(target_os = "linux")]
 const THREE_INSTANCES_GRID: &[u8] =
     include_bytes!("../../../../tests/parity/support-ironing-raft-offset/three-instances-grid.3mf");
 
