@@ -4,9 +4,9 @@ Sources (OrcaSlicer 2.5.5): `Plater.cpp:9152-9260,9514-9560,9623`; `PresetBundle
 
 ## Three reference projects
 
-- **P1 untouched system presets**: printer, process and filaments are all installed system presets, no key differs from their parents.
-- **P2 changed process + own filament**: the process has modified keys against its system parent; one filament is a project-embedded or user preset with its own values.
-- **P3 printer not installed**: the project names a printer whose system preset is not installed in the wizard.
+- **P1 untouched system presets**: printer, process and filaments are all installed system presets, no key differs from their parents (`~/ares-evidence/w36/todo668/p1-754/screenshots/opened.png`).
+- **P2 changed process + own filament**: the same project twice: (a) with an EMPTY `different_settings_to_system` (`~/ares-evidence/w36/todo668/p2-754/screenshots/opened.png`) and (b) with `different_settings_to_system = ["layer_height", "nozzle_temperature", "", "", ""]` in print/filament/filament/filament/printer order (`~/ares-evidence/w36/todo668/p2b-754/screenshots/opened.png`).
+- **P3 printer not installed**: the project names a printer whose system preset is not installed in the wizard (`~/ares-evidence/w36/todo668/p3-754/screenshots/opened.png`).
 
 The original has no "no preset selection" state: opening a project (`Plater.cpp:9622` `load_config_model`) selects a printer, a process and one filament per slot. System presets are selected as edited copies when keys differ (`*` dirty mark); project-embedded presets are loaded as project presets in the Project presets group. `load_external_preset` / `add_detached_preset` cover presets whose system parent or printer is missing. The plater's selection is what Save As, Delete, compare, the unsaved question, slice and project save all read.
 
@@ -28,9 +28,27 @@ The original has no "no preset selection" state: opening a project (`Plater.cpp:
 | Compare | Diff dialog compares selected edited preset against its parent/system (all three kinds) | No browser compare UI; core has dirty diff and preset config; settings dialogs show only local draft counts | `preset_dirty_options_deep`, `preset_change_rows`, `preset_saved_config`, `preset_info`/`base`, config composition | 2, 4 |
 | Delete | Deletes user preset after question; base selection/children rules; project-embedded preset is not a user preset | Filament Delete available in settings dialog with `user` forced true in project mode; printer/process Delete absent; no project preset delete path | `preset_delete_prompt`, `preset_can_delete`, `preset_delete_replacement`, `user_presets_for_printer`; delete operates on user scope only | 1, 2, 4 |
 
+## Core `OpenedSelection` today against the pictures
+
+| Project | Box names | Star / dirty | Layer height / marked keys | Filament boxes | Result |
+| --- | --- | --- | --- | --- | --- |
+| P1 untouched | X1 Carbon / 0.20mm Standard @BBL X1C / PLA Basic | none | 0.2, no dirty keys | PLA Basic, PLA Basic | Equal: selected system presets, not dirty |
+| P2 without list | X1 Carbon / 0.20mm Standard @BBL X1C / P2 PLA (slot 1) | P2 PLA dirty (project-embedded); process not dirty | 0.2; process dirty keys empty (project layer_height 0.3 ignored) | P2 PLA (slot 1), PLA Basic | Equal on names/layer/dirty; project embedded filament is dirty because its own copy differs from its base |
+| P2 with list | X1 Carbon / 0.20mm Standard @BBL X1C / P2 PLA (slot 1) | P2 PLA dirty; process dirty | 0.3; process dirty keys = [layer_height] (matches list; filament key nozzle_temperature) | P2 PLA (slot 1), PLA Basic | Equal: dirty rows/edited values come from the project's `different_settings_to_system` order (print, filaments, printer) |
+| P3 printer not installed | Bambu Lab Not Installed 0.4 nozzle / 0.20mm Standard @BBL X1C / empty filaments | no star; printer external/project entry | 0.2, no dirty keys | EMPTY | Equal on printer/process/empty filament boxes: the external printer name is kept, filament slots stay empty |
+
+The table is observational; no repair is made here. Slice 2 will use the same `OpenedSelection` fields and only then add the browser selection state.
+
 ## Proposed slices
 
-1. **Core -> WASM opened selection**: expose `OpenedSelection` (selected/edited printer, process, filaments, dirty flags/dirty_options, records, project-embedded markers, retained thumbnails) from project open and `project_refresh::refresh`; include `project_embedded_presets` and preset-base/info data. Keep `FROM_PROJECT` as a compatibility path for slices/project save until the browser selects explicitly.
+0. **Facts from the original window (2.5.5)**:
+   - P1 (`opened.png`): printer box "Bambu Lab X1 Carbon" (variant 0.4), filament 1/3 "PLA Basic", process box "0.20mm Standard @BBL X1C", no `*`; process panel Layer height 0.2, no marked option.
+   - P2 without the list: filament 1 box `* P2 PLA` (star), filament 3 "PLA Basic"; process box "0.20mm Standard @BBL X1C" with no orange reset mark, Layer height 0.2 — the project's `layer_height = 0.3` is ignored. With the list: filament 1 remains `* P2 PLA`, process box gains the orange reset arrow, and Layer height is orange `0.3` with its reset arrow; `different_settings_to_system` is exactly the dirty option list (Nozzle temperature 210→220 listed under Material settings/Filament and Layer height 0.2→0.3 under Process settings/Quality).
+   - P2 File > New Project directly after opening, without any own change: it DOES ask ("You have previously modified your settings. You can discard the preset values you have modified, or choose to transfer the modified values to the new project") and lists the changed options Nozzle temperature (210 → 220) and Layer height (0.2 → 0.3), with Transfer/Discard/Save.
+   - P3: printer box shows its own name "Bambu Lab Not Installed 0.4 nozzle" (variant 0.4 Harden…), all filament boxes are EMPTY, process box "0.20mm Standard @BBL X1C" with Layer height 0.2; no star.
+   - Sources: `PresetBundle::load_config_file_config` (`PresetBundle.cpp:6475-6755`, especially the `different_settings_to_system` read at :6522-6523 and `load_external_preset` calls at :6628, :6689, :6752) decides which project keys are applied to the edited copy; `PresetCollection::load_external_preset` (`Preset.cpp:3069-3110`) builds the selected/edited preset from the system base and the listed keys; project-embedded/detached presets: `Preset.cpp:3661-3709`; empty filament boxes for a missing printer: `PresetBundle.cpp:6689-6705`; plater selection on open: `Plater.cpp:9622`.
+
+1. **Core -> WASM opened selection**: expose `OpenedSelection` (selected/edited printer, process, filaments, dirty flags/dirty_options, records, project-embedded markers, retained thumbnails) from project open and `project_refresh::refresh`; include `project_embedded_presets` and preset-base/info data. Slices 1 and 2 may keep `FROM_PROJECT`; slice 3 deletes it, there is no second way to say the same thing.
 2. **Browser project selection state**: on project open populate `presetSelection` from the core opened selection instead of `null`; keep `overrides` only for project-level/object edits; wire printer/process/filament boxes, settings dialogs, `*`/modified counts, Reset all, compatible lists, and project-preset groups; route project edits to the selected edited preset/draft.
 3. **Requests and project save**: send the explicit opened selection with preset edits for slice/settings/placement; project save writes project presets and `different_settings_to_system` from the edited records; cover P1/P2/P3, including missing-parent printer and project-embedded process/filament.
 4. **Questions and actions**: use the same selection/dirty rows for New/Open/Close (Save/Discard/Transfer), Save As (user vs Project Inside Project), Delete (user only; project preset rules), and compare; P2 changed process/own filament and P3 missing printer get tests.
