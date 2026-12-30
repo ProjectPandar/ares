@@ -9,13 +9,18 @@ Source: `Plater::save_project(bool saveAs)` (`Plater.cpp:16360-16420`), `Plater:
   when the undo stack is past its saved position (selection-only `!` snapshots do not count),
   the selected printer/process/filament preset names differ from the initial selection while
   the project has a file name, or the project config (setting edits, filament preset/slot
-  edits, palette, flush data, plate type) differs from the initial config. An empty plate is
-  never changed (`Plater::up_to_date`, `:16678-16690`). Loading or starting a project records
-  a clean baseline; a started Save download records the new clean baseline.
+  edits, palette, flush data, plate type) differs from the initial config. The saved position
+  is a state compared as `StackImpl::project_modified` (`UndoRedo.cpp:1302-1337`); dropped
+  saved states follow `release_snapshots` (`:1153-1180`). Only `load_project` ends clean: an
+  imported model takes an import snapshot and is changed; the file name exists only after
+  Open Project or Save. An empty plate is up to date for the close question and page close
+  (`Plater::up_to_date`, `:16678-16690`) but keeps the dirty title and Save enabled.
 - **Title**: `*` precedes the project name while dirty; an opened project keeps its file name
   in the title until Save As renames it.
-- **Save Project**: enabled only when a project can be saved and is dirty; writes
-  `<project name>.3mf` as a download. The browser has no File System Access API.
+- **Save Project**: enabled only when a project can be saved and is dirty; without a project
+  file name it behaves as Save As (`Plater.cpp:16364-16366`), including from the question's
+  Yes and Ctrl+S. With a name it writes `<project name>.3mf` as a download. The browser has
+  no File System Access API.
 - **Save Project as…**: enabled whenever Save is possible; asks for the project name first
   (`Save file as` dialog, `Project name` field) and makes the chosen name the project name
   and the download `<name>.3mf`. A started download counts as saved.

@@ -1,7 +1,7 @@
 /**
- * Browser recent files: copies of saved/opened projects in IndexedDB, newest first, at most
- * 18 (`MainFrame.cpp:412,458,4485-4499`); the oldest copies go first when the store is full.
- * The last submenu entry deletes all of them (browser difference; no path list exists).
+ * Browser recent files: metadata in `entries` and project bytes in `files` (one IndexedDB
+ * database), newest first, at most 18 (`MainFrame.cpp:412,458,4485-4499`); the oldest copy
+ * goes when the store is full. Opening and clearing touch only the records involved.
  */
 import { useApp } from "./store";
 
@@ -11,12 +11,11 @@ export interface RecentProject {
   savedAt: number;
 }
 
-interface RecentRecord extends RecentProject {
-  bytes: Uint8Array;
-}
+interface RecentEntry extends RecentProject {}
 
 const DB = "ares-recent";
-const STORE = "recent";
+const ENTRIES = "entries";
+const FILES = "files";
 const MAX_RECENT = 18;
 
 let lastSavedAt = 0;
@@ -27,10 +26,12 @@ const nextSavedAt = () => {
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB, 1);
+    const request = indexedDB.open(DB, 2);
     request.onupgradeneeded = () => {
-      if (!request.result.objectStoreNames.contains(STORE))
-        request.result.createObjectStore(STORE, { keyPath: "id", autoIncrement: true });
+      const db = request.result;
+      if (db.objectStoreNames.contains("recent")) db.deleteObjectStore("recent");
+      if (!db.objectStoreNames.contains(ENTRIES)) db.createObjectStore(ENTRIES, { keyPath: "id", autoIncrement: true });
+      if (!db.objectStoreNames.contains(FILES)) db.createObjectStore(FILES);
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error!);
@@ -45,96 +46,100 @@ function done(transaction: IDBTransaction): Promise<void> {
   });
 }
 
-const isRecord = (value: unknown): value is RecentRecord =>
-  typeof value === "object" &&
-  value !== null &&
-  typeof (value as RecentRecord).id === "number" &&
-  typeof (value as RecentRecord).filename === "string" &&
-  typeof (value as RecentRecord).savedAt === "number" &&
-  (value as RecentRecord).bytes instanceof Uint8Array;
+const newestFirst = (entries: RecentEntry[]) =>
+  entries.sort((left, right) => right.savedAt - left.savedAt || right.id - left.id);
 
-function sorted(records: RecentRecord[]) {
-  return records.sort((left, right) => right.savedAt - left.savedAt || right.id - left.id);
-}
-
-async function allRecords(): Promise<RecentRecord[]> {
-  const db = await openDb();
-  try {
-    const transaction = db.transaction(STORE, "readonly");
-    const request = transaction.objectStore(STORE).getAll();
-    await done(transaction);
-    return sorted((request.result as unknown[]).filter(isRecord));
-  } finally {
-    db.close();
-  }
-}
-
+/** Metadata only: the project bytes are never read to list the menu. */
 export async function loadRecentProjects(): Promise<RecentProject[]> {
-  return (await allRecords()).map(({ id, filename, savedAt }) => ({ id, filename, savedAt }));
-}
-
-async function writeRecords(records: RecentRecord[]) {
   const db = await openDb();
   try {
-    const transaction = db.transaction(STORE, "readwrite");
-    const store = transaction.objectStore(STORE);
-    store.clear();
-    for (const record of records) store.put(record);
+    const transaction = db.transaction(ENTRIES, "readonly");
+    const request = transaction.objectStore(ENTRIES).getAll();
     await done(transaction);
-  } finally {
-    db.close();
-  }
-}
-
-async function deleteRecord(id: number) {
-  const db = await openDb();
-  try {
-    const transaction = db.transaction(STORE, "readwrite");
-    transaction.objectStore(STORE).delete(id);
-    await done(transaction);
+    return newestFirst(request.result as RecentEntry[]).map(({ id, filename, savedAt }) => ({
+      id,
+      filename,
+      savedAt,
+    }));
   } finally {
     db.close();
   }
 }
 
 export async function refreshRecentFiles() {
-  const recentFiles = await loadRecentProjects();
-  useApp.setState({ recentFiles });
+  useApp.setState({ recentFiles: await loadRecentProjects() });
 }
 
-/** Stores a copy of the project, newest first; on a full store the oldest copy goes first. */
+export function recentError(error: unknown) {
+  useApp.setState({ recentError: error instanceof Error ? error.message : String(error) });
+}
+
+function putProject(db: IDBDatabase, filename: string, bytes: Uint8Array): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction([ENTRIES, FILES], "readwrite");
+    const entries = transaction.objectStore(ENTRIES);
+    const files = transaction.objectStore(FILES);
+    const listRequest = entries.getAll();
+    listRequest.onsuccess = () => {
+      const existing = newestFirst(listRequest.result as RecentEntry[]);
+      for (const entry of existing.filter((candidate) => candidate.filename === filename)) {
+        entries.delete(entry.id);
+        files.delete(entry.id);
+      }
+      const remaining = existing.filter((entry) => entry.filename !== filename);
+      for (const entry of remaining.slice(MAX_RECENT - 1)) {
+        entries.delete(entry.id);
+        files.delete(entry.id);
+      }
+      const added = entries.add({ filename, savedAt: nextSavedAt() });
+      added.onsuccess = () => files.put(bytes, Number(added.result));
+    };
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error!);
+    transaction.onabort = () => reject(transaction.error!);
+  });
+}
+
+/** Stores a copy, newest first; on a full store only the oldest entry and file go first. */
 export async function addRecentProject(filename: string, bytes: Uint8Array) {
-  const existing = await allRecords();
-  let keep = existing.filter((record) => record.filename !== filename).slice(0, MAX_RECENT - 1);
-  const record: Omit<RecentRecord, "id"> & { id?: number } = {
-    filename,
-    savedAt: nextSavedAt(),
-    bytes: bytes.slice(),
-  };
-  for (;;) {
-    try {
-      await writeRecords([...keep, record as RecentRecord]);
-      await refreshRecentFiles();
-      return;
-    } catch (error) {
-      const oldest = keep.at(-1);
-      if (!oldest) throw error;
-      await deleteRecord(oldest.id);
-      keep = keep.slice(0, -1);
+  const db = await openDb();
+  try {
+    for (;;) {
+      try {
+        await putProject(db, filename, bytes);
+        break;
+      } catch (error) {
+        const oldest = (await loadRecentProjects()).at(-1);
+        if (!oldest) throw error;
+        await removeRecentProject(oldest.id);
+      }
     }
+  } finally {
+    db.close();
   }
-}
-
-export async function removeRecentProject(id: number) {
-  await deleteRecord(id);
   await refreshRecentFiles();
 }
 
-export async function clearRecentProjects() {
+/** Reads one project copy; undefined when its file record is missing. */
+export async function readRecentProject(id: number): Promise<Uint8Array | undefined> {
   const db = await openDb();
   try {
-    const transaction = db.transaction(STORE, "readwrite");
-    transaction.objectStore(STORE).clear();
+    const transaction = db.transaction(FILES, "readonly");
+    const request = transaction.objectStore(FILES).get(id);
+    await done(transaction);
+    return request.result as Uint8Array | undefined;
+  } finally {
+    db.close();
+  }
+}
+
+/** Deletes one entry and its file only. */
+export async function removeRecentProject(id: number) {
+  const db = await openDb();
+  try {
+    const transaction = db.transaction([ENTRIES, FILES], "readwrite");
+    transaction.objectStore(ENTRIES).delete(id);
+    transaction.objectStore(FILES).delete(id);
     await done(transaction);
   } finally {
     db.close();
@@ -142,19 +147,15 @@ export async function clearRecentProjects() {
   await refreshRecentFiles();
 }
 
-/** `open_recent_project` (`MainFrame.cpp:4590-4618`): missing copy reports the Error and leaves the list. */
-export async function openRecentProject(entry: RecentProject) {
-  const record = (await allRecords()).find((candidate) => candidate.id === entry.id);
-  if (!record) {
-    await removeRecentProject(entry.id);
-    useApp.setState({ recentError: "The project is no longer available." });
-    return;
+export async function clearRecentProjects() {
+  const db = await openDb();
+  try {
+    const transaction = db.transaction([ENTRIES, FILES], "readwrite");
+    transaction.objectStore(ENTRIES).clear();
+    transaction.objectStore(FILES).clear();
+    await done(transaction);
+  } finally {
+    db.close();
   }
-  const [{ withUnsavedProjectConfirm }, { importFile }] = await Promise.all([
-    import("./projectClose"),
-    import("./actions"),
-  ]);
-  await withUnsavedProjectConfirm(() =>
-    importFile(new File([new Uint8Array(record.bytes)], record.filename, { type: "model/3mf" }), 30),
-  );
+  await refreshRecentFiles();
 }

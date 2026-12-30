@@ -4,12 +4,16 @@ Source: `MainFrame::FileHistory` and the Recent files submenu (`MainFrame.cpp:41
 3055-3079, 4485-4640`), `Plater::set_project_filename` (`Plater.cpp:14554-14555`),
 `Plater::load_project` (`:16306-16314`), `MainFrame::open_recent_project` (`:4590-4618`).
 
-- Copies of opened/saved projects live in IndexedDB (`ares-recent`, store `recent`), keyed by
-  an auto-increment id; at most **18** entries, newest first (`savedAt` monotonic). Opening a
-  project or saving a project (Save Project / Save Project as…) writes a copy; saving again
-  under the same filename moves it to the front.
-- When the store is full (quota or the 18-entry cap) the **oldest copies go first**: the oldest
-  record is deleted and the write retried until it succeeds.
+- Copies of opened/saved projects live in IndexedDB (`ares-recent`): `entries` holds
+  `{ id, filename, savedAt }` and `files` maps the same id to the project bytes. At most **18**
+  entries, newest first (`savedAt` monotonic). Starting the app reads only `entries`. Adding
+  is one transaction that puts the new entry and file, removes an older entry of the same
+  name and entries beyond 18; opening reads one file; removing/clearing touch only the
+  records involved. Opening a project starts its copy when the project is shown without
+  waiting; Save starts its copy after the download.
+- When the store is full (quota or the 18-entry cap) the **oldest entry and its file** are
+  deleted and the write retried; no other record is touched. A failed copy reports its error
+  in the Error dialog instead of being hidden.
 - The File > Recent files submenu lists the copies newest first; choosing one runs
   `open_recent_project`: the existing `close_with_confirm` question (`confirmUnsavedProject`
   with the preset second check) runs first, then the stored bytes load as a project

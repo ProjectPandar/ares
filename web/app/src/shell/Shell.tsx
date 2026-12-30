@@ -1,9 +1,10 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { exportGcode, importFile, importPathFiles, slicePlate } from "../state/actions";
-import { isProjectDirty } from "../state/projectDirty";
+import { isProjectUpToDate } from "../state/projectDirty";
 import { withUnsavedProjectConfirm } from "../state/projectClose";
 import { refreshRecentFiles } from "../state/recentFiles";
+import { promptSaveProjectAs, saveProject } from "../state/saveProject";
 import { extractDroppedPathFiles } from "./dropEntries";
 import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
@@ -35,7 +36,7 @@ import { PrimitiveSizeDialog } from "./PrimitiveSizeDialog";
 import { ModelFileQuestionDialog } from "./ModelFileQuestionDialog";
 import { RenameDialog } from "./RenameDialog";
 import { PlateNameDialog } from "./PlateNameDialog";
-import { CloseProjectDialog } from "./ProjectDialogs";
+import { CloseProjectDialog, SaveProjectAsDialog } from "./ProjectDialogs";
 import { ThreeMfImportDialog } from "./ThreeMfImportDialog";
 import { TabBar, TitleBar } from "./TopBar";
 
@@ -81,7 +82,7 @@ export function Shell() {
   // Only the browser's own beforeunload question, and only while the project is dirty.
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (!isProjectDirty()) return;
+      if (isProjectUpToDate()) return;
       event.preventDefault();
       event.returnValue = "";
     };
@@ -101,6 +102,13 @@ export function Shell() {
       const { engine: status, loadingFile, scene, slice } = useApp.getState();
       if (cmdDown(event)) {
         const key = event.key.toLowerCase();
+        if (key === "s") {
+          if (status !== "ready" || loadingFile || slice.status === "slicing") return;
+          event.preventDefault();
+          if (event.shiftKey) void promptSaveProjectAs();
+          else void saveProject();
+          return;
+        }
         if (event.shiftKey || !["o", "i", "r", "g"].includes(key)) return;
         event.preventDefault();
         if (key === "o" && status === "ready" && !loadingFile && slice.status !== "slicing")
@@ -174,6 +182,7 @@ export function Shell() {
         )}
       </main>
       <CloseProjectDialog />
+      <SaveProjectAsDialog />
       {pendingImportFile && (
         <ThreeMfImportDialog
           filename={pendingImportFile.name}

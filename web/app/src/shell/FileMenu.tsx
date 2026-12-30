@@ -2,13 +2,12 @@ import { useRouter } from "@tanstack/react-router";
 import { type KeyboardEvent, type MouseEvent, type RefObject, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { exportGcode } from "../state/actions";
-import { newProjectWithConfirm } from "../state/projectClose";
-import { clearRecentProjects, openRecentProject } from "../state/recentFiles";
-import { saveProject, saveProjectBlocker } from "../state/saveProject";
+import { newProjectWithConfirm, openRecentProject } from "../state/projectClose";
+import { clearRecentProjects } from "../state/recentFiles";
+import { promptSaveProjectAs, saveProject, saveProjectBlocker } from "../state/saveProject";
 import { useApp } from "../state/store";
 import { OrcaIcon } from "./icons";
 import { ctrlLabel, mac } from "./keys";
-import { SaveProjectAsDialog } from "./ProjectDialogs";
 import { useMenuDismiss } from "./useMenuDismiss";
 
 /** A row: runs `run` when enabled, or shows why the web cannot perform it yet. */
@@ -53,7 +52,6 @@ export function FileMenu({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [submenu, setSubmenu] = useState<string | null>(null);
-  const [saveAsOpen, setSaveAsOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menuId = useId();
@@ -61,7 +59,7 @@ export function FileMenu({
   const slicing = slice.status === "slicing";
   const saveReason = saveProjectBlocker(state);
   const save = saveReason || !projectDirty ? undefined : () => void saveProject();
-  const saveAs = saveReason ? undefined : () => setSaveAsOpen(true);
+  const saveAs = saveReason ? undefined : () => void promptSaveProjectAs();
 
   const close = () => {
     setOpen(false);
@@ -262,7 +260,6 @@ export function FileMenu({
           {renderRows(rows, false)}
         </div>
       )}
-      {saveAsOpen && <SaveProjectAsDialog onClose={() => setSaveAsOpen(false)} />}
     </div>
   );
 }
