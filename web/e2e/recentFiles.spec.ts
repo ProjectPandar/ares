@@ -48,10 +48,11 @@ test("recent files store copies newest first, reopen, report a missing copy and 
 
   await page.evaluate(async (filename) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("ares-recent", 2);
+      const request = indexedDB.open("ares-recent", 1);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
+    expect(db.version).toBe(1);
     await new Promise<void>((resolve, reject) => {
       const transaction = db.transaction(["entries", "files"], "readwrite");
       const entries = transaction.objectStore("entries");
