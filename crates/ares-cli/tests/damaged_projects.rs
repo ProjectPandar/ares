@@ -60,6 +60,9 @@ mod r2_expat;
 #[path = "damaged_projects/model_xml_mesh_text.rs"]
 mod model_xml_mesh_text;
 
+#[path = "damaged_projects/paint_codes.rs"]
+mod paint_codes;
+
 #[path = "damaged_projects/r11_relationships.rs"]
 mod r11_relationships;
 
