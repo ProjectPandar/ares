@@ -73,7 +73,6 @@ export class ViewportSection {
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.matrixAutoUpdate = false;
-    mesh.renderOrder = 1;
     this.#caps.add(mesh);
   }
 

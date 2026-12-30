@@ -233,3 +233,30 @@ test("Section view draws the cut face in the original grey and follows scene edi
   ] as [number, number, number][])
     expect(await pixel(page, await at(p))).not.toBe(face);
 });
+
+test("Bottom view hides the plate face and shows the cube through the grid", async ({ page }) => {
+  test.setTimeout(300_000);
+  await openApp(page);
+  await importAppFixture(page, "section-pixels.3mf", new Uint8Array(sectionFixture()));
+  await poll(async () => (await uiProbe(page)).objects.length).toBe(5);
+  await fitObjects(page);
+  await view(page, "Bottom");
+  const at = async (point: [number, number, number]) => {
+    const [x, y] = await screenPoint(page, point, SECTION_BOX);
+    const box = (await viewport(page).locator("canvas").boundingBox())!;
+    return [x - box.x, y - box.y] as [number, number];
+  };
+  const colors = await page.evaluate(() => {
+    const s = getComputedStyle(document.documentElement);
+    return { bg: s.getPropertyValue("--canvas-bg").trim(), bed: s.getPropertyValue("--bed").trim() };
+  });
+  const rgb = (hex: string) => {
+    const v = parseInt(hex.replace("#", ""), 16);
+    return `${(v >> 16) & 255},${(v >> 8) & 255},${v & 255}`;
+  };
+  const centre = await pixel(page, await at([140, 110, 0]));
+  const beside = await pixel(page, await at([148, 107, 0]));
+  expect(centre).not.toBe(rgb(colors.bed));
+  expect(centre).not.toBe(rgb(colors.bg));
+  expect(beside).toBe(rgb(colors.bg));
+});

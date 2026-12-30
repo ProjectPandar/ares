@@ -1,7 +1,7 @@
 import type { CoordinateType, Scene, Toolpaths } from "@ares-slicer/wasm";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
+import { buildPlates, type PlateMaterials, recolorPlates, setBedView } from "./bed";
 import type { BedShape } from "./bedShape";
 import { rotateOnSphere, selectView, type ViewPreset, type ZoomTarget } from "./camera";
 import { disposeGeometries } from "./dispose";
@@ -358,6 +358,8 @@ export class Viewport {
   }
   #draw() {
     this.#dirty = false;
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.#camera.quaternion);
+    setBedView(this.#bed, this.#plateMaterials, forward.z < 0);
     this.#renderer.render(this.#scene, this.#camera);
     delete this.container.dataset.drawing;
     const turn = cameraTurn(this.#camera);
