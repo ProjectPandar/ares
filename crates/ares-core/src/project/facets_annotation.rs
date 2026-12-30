@@ -101,10 +101,6 @@ fn leaf_extension_end(codes: &[u8], mut cursor: usize) -> Option<usize> {
     Some(cursor + 1)
 }
 
-fn first_tree_end(codes: &[u8], start: usize) -> usize {
-    tree_end(codes, start).unwrap_or(start)
-}
-
 fn remap_first_tree(input: &[u8], out: &mut Vec<u8>, remap: &impl Fn(u8) -> u8) {
     let mut cursor = 0;
     while cursor < input.len() {
@@ -189,7 +185,7 @@ impl FacetsAnnotation {
                 .get(index + 1)
                 .map_or(self.codes.len(), |entry| entry.1);
             self.mapping[index].1 = codes.len();
-            let first_end = first_tree_end(&self.codes, start);
+            let first_end = tree_end(&self.codes, start).expect("validated facet tree");
             remap_first_tree(&self.codes[start..first_end], &mut codes, &remap);
             codes.extend_from_slice(&self.codes[first_end..end]);
         }
