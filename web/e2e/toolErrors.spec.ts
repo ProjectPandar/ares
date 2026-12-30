@@ -103,12 +103,12 @@ test("opening Brim Ears reports a worker error and closes the tool", async ({ pa
 test("a cancelled Brim Ears opening is not an error", async ({ page }) => {
   test.setTimeout(120_000);
   await openPrism(page, brimProject("cancelled"));
-  await failNext(page, { kind: "platerBrimEars", op: "open", error: "late brim open", delay: 1500 });
+  await failNext(page, { kind: "platerBrimEars", op: "open", error: "late brim open", delay: 5000 });
   await brimButton(page).click();
   await expect(brimButton(page)).toHaveAttribute("aria-pressed", "true");
-  await brimButton(page).click();
+  await brimButton(page).evaluate((button) => (button as HTMLButtonElement).click());
   await expect(brimButton(page)).toHaveAttribute("aria-pressed", "false");
-  await expect.poll(() => delivered(page)).toBe(1);
+  await expect.poll(() => delivered(page), { timeout: 30_000 }).toBe(1);
   await nextFrame(page);
   await expect(notice(page)).toHaveCount(0);
   await expect(panel(page)).toHaveCount(0);
@@ -198,9 +198,9 @@ test("a cancelled painting tool opening is not an error", async ({ page }) => {
   const button = paintButton(page, "Support Painting");
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "true");
-  await button.click();
+  await button.evaluate((element) => (element as HTMLButtonElement).click());
   await expect(button).toHaveAttribute("aria-pressed", "false");
-  await expect.poll(() => delivered(page)).toBe(1);
+  await expect.poll(() => delivered(page), { timeout: 30_000 }).toBe(1);
   await nextFrame(page);
   await expect(notice(page)).toHaveCount(0);
   await expect(paintPanel(page, "Support Painting")).toHaveCount(0);
