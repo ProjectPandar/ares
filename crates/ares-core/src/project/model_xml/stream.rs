@@ -118,17 +118,7 @@ struct ModelSink {
     current_object: Option<usize>,
     in_resources: bool,
     in_mesh: bool,
-    mesh_level: usize,
-    mesh_sequence: Option<MeshSequence>,
-    sequence_child_seen: bool,
-    sequence_pending_text: bool,
     mesh: Option<StreamedMesh>,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum MeshSequence {
-    Vertices,
-    Triangles,
 }
 
 impl ModelSink {
@@ -140,10 +130,6 @@ impl ModelSink {
             current_object: None,
             in_resources: false,
             in_mesh: false,
-            mesh_level: 0,
-            mesh_sequence: None,
-            sequence_child_seen: false,
-            sequence_pending_text: false,
             mesh: None,
         }
     }
@@ -208,38 +194,10 @@ impl ModelSink {
         Ok(())
     }
 
-    fn check_mesh_child(&mut self, sequence: MeshSequence) -> Result<(), String> {
-        if self.mesh_sequence == Some(sequence) {
-            if self.sequence_child_seen && self.sequence_pending_text {
-                return Err("unexpected text between mesh elements".to_owned());
-            }
-            self.sequence_child_seen = true;
-            self.sequence_pending_text = false;
-        }
-        Ok(())
-    }
-
     fn mesh_start(&mut self, name: &[u8], attrs: &XmlAttrs) -> Result<(), String> {
-        self.mesh_level += 1;
         match name {
-            b"vertices" => {
-                self.mesh_sequence = Some(MeshSequence::Vertices);
-                self.sequence_child_seen = false;
-                self.sequence_pending_text = false;
-            }
-            b"triangles" => {
-                self.mesh_sequence = Some(MeshSequence::Triangles);
-                self.sequence_child_seen = false;
-                self.sequence_pending_text = false;
-            }
-            b"vertex" => {
-                self.check_mesh_child(MeshSequence::Vertices)?;
-                self.record_vertex(attrs);
-            }
-            b"triangle" => {
-                self.check_mesh_child(MeshSequence::Triangles)?;
-                self.record_triangle(attrs)?;
-            }
+            b"vertex" => self.record_vertex(attrs),
+            b"triangle" => self.record_triangle(attrs)?,
             _ => {}
         }
         Ok(())
@@ -248,40 +206,20 @@ impl ModelSink {
     fn mesh_empty(&mut self, name: &[u8], attrs: &XmlAttrs) -> Result<(), String> {
         match name {
             b"mesh" => self.attach_mesh(StreamedMesh::default()),
-            b"vertex" => {
-                self.check_mesh_child(MeshSequence::Vertices)?;
-                self.record_vertex(attrs);
-            }
-            b"triangle" => {
-                self.check_mesh_child(MeshSequence::Triangles)?;
-                self.record_triangle(attrs)?;
-            }
+            b"vertex" => self.record_vertex(attrs),
+            b"triangle" => self.record_triangle(attrs)?,
             _ => {}
         }
         Ok(())
-    }
-
-    fn mesh_end(&mut self, name: &[u8]) {
-        if name == b"vertices" || name == b"triangles" {
-            self.mesh_sequence = None;
-            self.sequence_child_seen = false;
-            self.sequence_pending_text = false;
-        }
-        self.mesh_level = self.mesh_level.saturating_sub(1);
     }
 }
 
 impl ModelSink {
     fn end_mesh(&mut self, name: &[u8]) {
         if name != b"mesh" {
-            self.mesh_end(name);
             return;
         }
         self.in_mesh = false;
-        self.mesh_level = 0;
-        self.mesh_sequence = None;
-        self.sequence_child_seen = false;
-        self.sequence_pending_text = false;
         if let Some(mesh) = self.mesh.take() {
             self.attach_mesh(mesh);
         }
@@ -296,10 +234,6 @@ impl XmlSink for ModelSink {
         match name {
             b"mesh" => {
                 self.in_mesh = true;
-                self.mesh_level = 0;
-                self.mesh_sequence = None;
-                self.sequence_child_seen = false;
-                self.sequence_pending_text = false;
                 self.mesh = Some(StreamedMesh::default());
                 return Ok(());
             }
@@ -345,17 +279,7 @@ impl XmlSink for ModelSink {
     }
 
     fn text(&mut self, bytes: &[u8]) -> Result<(), String> {
-        if self.in_mesh {
-            if self.mesh_sequence.is_some()
-                && self.mesh_level == 1
-                && self.sequence_child_seen
-                && !bytes
-                    .iter()
-                    .all(|byte| matches!(byte, b' ' | b'\t' | b'\n' | b'\r'))
-            {
-                self.sequence_pending_text = true;
-            }
-        } else {
+        if !self.in_mesh {
             self.xml.extend_from_slice(bytes);
         }
         Ok(())
