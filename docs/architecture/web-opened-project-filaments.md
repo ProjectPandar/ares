@@ -15,3 +15,12 @@ matrix as `update_multi_material_filament_presets` does, lay the modified preset
 filament options out per slot, and keep the sidebar's two empty `extruder_ams_count` tables
 (`Plater.cpp:1526-1535`) instead of the command line's `1#0|4#1` values
 (`OrcaSlicer.cpp:7006-7034`).
+
+## Printer family change
+
+`TabPrinter::on_preset_loaded` (`Tab.cpp:6509-6521`) runs when the printer tab loads a preset
+whose base preset differs from `m_base_preset_name` (the printer model family). It replaces the
+project's `nozzle_volume_type` with the app config types stored for the new base printer, or,
+when none are stored, with the new printer's `default_nozzle_volume_type`. Opening an X2D
+project that stores `["High Flow","Standard"]` while another printer family is selected therefore
+slices the window with `Standard,Standard`.
