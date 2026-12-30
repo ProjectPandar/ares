@@ -3,7 +3,7 @@ use crate::project_slice::{
     planning::plan_project,
     raw_intersections::{prepare_projected_objects, slice_projected_objects},
 };
-use crate::{SliceError, geometry::CoordinateScale, options::write_config_block_lenient};
+use crate::{SliceError, geometry::CoordinateScale, options::write_config_block};
 
 impl AppliedPlate {
     pub(in crate::project_slice) fn admit_slicedata(
@@ -35,7 +35,7 @@ impl AppliedPlate {
         let mut config_block = Vec::new();
         // `wipe_tower_x`/`_y` echo the sliced plate's entry: `get_at(print.get_plate_index())`
         // (`GCode.cpp:8342-8346` at v2.5.0-beta `345efec64`).
-        write_config_block_lenient(
+        write_config_block(
             &resolved.views,
             (
                 &project.documents().project_settings_raw,
