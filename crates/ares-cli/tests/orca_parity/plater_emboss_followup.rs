@@ -47,7 +47,7 @@ fn min_z(session: &PlaterSession, object: usize) -> f64 {
 }
 
 #[test]
-fn emboss_text_part_and_paste_keep_height_with_auto_drop_off() {
+fn emboss_text_part_keeps_auto_drop_off_height_and_paste_grounds_copy() {
     let mut session = session();
     session.set_auto_drop(&[0], false).unwrap();
     session.translate_instance(0, 0, [0.0, 0.0, 5.0]).unwrap();
@@ -71,11 +71,23 @@ fn emboss_text_part_and_paste_keep_height_with_auto_drop_off() {
     let mut clipboard = Clipboard::default();
     session.copy_objects(&[(0, 0)], &mut clipboard).unwrap();
     session.paste_objects(&clipboard).unwrap();
+    let source = min_z(&session, 0);
+    assert!(
+        (source - before).abs() < 1e-6,
+        "paste moved the source object from {before} to {source}"
+    );
     let pasted = session.project().objects().len() - 1;
+    assert!(
+        session.project().objects()[pasted]
+            .instances()
+            .iter()
+            .all(|instance| instance.auto_drop()),
+        "the pasted object should reset Auto-Drop to on"
+    );
     let after_paste = min_z(&session, pasted);
     assert!(
-        (after_paste - before).abs() < 1e-6,
-        "paste moved the auto-drop-off object from {before} to {after_paste}"
+        after_paste.abs() < 1e-6,
+        "paste left the on-bed copy at {after_paste}"
     );
 }
 
