@@ -134,9 +134,6 @@ export function SettingsDialog({
   const filamentDraft = !printer && typeof name === "string" ? (filamentDrafts[name] ?? {}) : {};
   const modified = Object.keys(filamentDraft).length;
   const user = typeof name === "string" && importedNames(imports, "filament").has(name);
-  console.log("RENDER", name, user, values?.filament_settings_id, overrides.filament_settings_id, [
-    ...importedNames(imports, "filament"),
-  ]);
   return (
     <dialog
       ref={dialog}
