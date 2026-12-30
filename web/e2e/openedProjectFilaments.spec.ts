@@ -4,6 +4,8 @@ import { expect, type Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 
+test.use({ firstRunConfig: false });
+
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const SINGLE = `${root}tests/parity/planar-cut/clone-single.3mf`;
 const repeated = (value: string, count: number, separator = ",") =>
@@ -197,4 +199,173 @@ test("an opened two-filament U1 project keeps one value per slot and copies the 
   expect(saved.filament_self_index).toEqual(["1", "1", "2", "2", "3", "3", "4", "4"]);
   expect(saved.filament_extruder_variant).toHaveLength(8);
   expect(saved.extruder_ams_count).toEqual(["1#0|4#0", "1#0|4#0"]);
+});
+
+test("an X2D Auto For Flush project with five colours keeps the window's empty AMS counts and map", async ({
+  page,
+}, info) => {
+  const entries = unzipSync(
+    readFileSync(
+      `${root}tests/parity/filament-group-flush-mechanisms/x2d_pla_five_filaments_equal_cost_first_assignment.3mf`,
+    ),
+  );
+  const config = "Metadata/project_settings.config";
+  entries[config] = strToU8(JSON.stringify({ ...JSON.parse(strFromU8(entries[config])), extruder_ams_count: [] }));
+  const project = info.outputPath("x2d-five.3mf");
+  writeFileSync(project, zipSync(entries));
+  await page.addInitScript(
+    (stored) => {
+      if (localStorage.getItem("ares.config") === null) localStorage.setItem("ares.config", JSON.stringify(stored));
+    },
+    {
+      ...FIRST_RUN_CONFIG,
+      installedPrinters: { BBL: { "Bambu Lab X2D": ["0.4"] } },
+      installedFilaments: ["Bambu PLA Basic @BBL X2D 0.4 nozzle"],
+      printer: "Bambu Lab X2D 0.4 nozzle",
+    },
+  );
+  await page.goto("/#/prepare");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(project);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Export G-code file", exact: true }).click(),
+  ]);
+  const gcode = Buffer.concat(await (await download.createReadStream()).toArray()).toString("utf8");
+  expect(gcode).toContain("; extruder_ams_count = 1#0|4#0;1#0|4#0\n");
+  expect(gcode).toContain("; filament_map = 2,1,1,1,1\n");
+});
+
+test("a one-nozzle X1C project keeps the window's two empty AMS count tables", async ({ page }, info) => {
+  const project = `${root}tests/parity/adaptive-cubic-bodies/x1c-stock.3mf`;
+  await page.addInitScript(
+    (config) => {
+      if (localStorage.getItem("ares.config") === null) localStorage.setItem("ares.config", JSON.stringify(config));
+    },
+    {
+      ...FIRST_RUN_CONFIG,
+      installedPrinters: { BBL: { "Bambu Lab X1 Carbon": ["0.4"] } },
+      installedFilaments: ["Bambu PLA Basic @BBL X1C"],
+      printer: "Bambu Lab X1 Carbon 0.4 nozzle",
+    },
+  );
+  await page.goto("/#/prepare");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(project);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const saved = await savedConfig(page, info.outputPath("saved.3mf"));
+  expect(saved.extruder_ams_count).toEqual(["1#0|4#0", "1#0|4#0"]);
+});
+
+function x2dProject(edit: Record<string, unknown>, name: string): string {
+  const entries = unzipSync(readFileSync(`${root}tests/parity/preheat-normal-move-durations/x2d-two-prisms.3mf`));
+  const config = "Metadata/project_settings.config";
+  const settings = JSON.parse(strFromU8(entries[config])) as Record<string, unknown>;
+  Object.assign(settings, edit);
+  entries[config] = strToU8(JSON.stringify(settings));
+  const path = `${root}target/web-e2e/zz730-${name}`;
+  writeFileSync(path, zipSync(entries));
+  return path;
+}
+
+async function sliceFlowTypes(page: Page): Promise<string> {
+  await page.getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Export G-code file", exact: true }).click(),
+  ]);
+  const gcode = Buffer.concat(await (await download.createReadStream()).toArray()).toString("utf8");
+  return /^; nozzle_volume_type = (.*)$/m.exec(gcode)![1];
+}
+
+test("opening an X2D 0.6 project while X2D 0.4 is selected resets its flow types", async ({ page }) => {
+  const project = x2dProject(
+    {
+      printer_settings_id: "Bambu Lab X2D 0.6 nozzle",
+      printer_model: "Bambu Lab X2D",
+      printer_variant: "0.6",
+      nozzle_diameter: ["0.6", "0.6"],
+      filament_settings_id: ["Bambu PLA Basic @BBL X2D 0.6 nozzle", "Bambu PLA Basic @BBL X2D 0.6 nozzle"],
+      nozzle_volume_type: ["High Flow", "Standard"],
+    },
+    "x2d-06.3mf",
+  );
+  await page.addInitScript(
+    (config) => {
+      if (localStorage.getItem("ares.config") === null) localStorage.setItem("ares.config", JSON.stringify(config));
+    },
+    {
+      ...FIRST_RUN_CONFIG,
+      installedPrinters: { BBL: { "Bambu Lab X2D": ["0.4", "0.6"] } },
+      installedFilaments: ["Bambu PLA Basic @BBL X2D 0.4 nozzle", "Bambu PLA Basic @BBL X2D 0.6 nozzle"],
+      printer: "Bambu Lab X2D 0.4 nozzle",
+    },
+  );
+  await page.goto("/#/prepare");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(project);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  expect(await sliceFlowTypes(page)).toBe("Standard,Standard");
+});
+
+test("opening an X2D project under a user copy of its base printer keeps the project flow types", async ({ page }) => {
+  const version = (
+    JSON.parse(readFileSync(`${root}OrcaSlicer/resources/profiles/BBL.json`, "utf8")) as { version: string }
+  ).version;
+  const user = `${root}target/web-e2e/zz730-x2d-user.json`;
+  writeFileSync(
+    user,
+    JSON.stringify({
+      type: "machine",
+      name: "X2D user copy",
+      from: "user",
+      inherits: "Bambu Lab X2D 0.4 nozzle",
+      version,
+      printer_settings_id: "X2D user copy",
+    }),
+  );
+  const project = x2dProject(
+    { printer_model: "Bambu Lab X2D", nozzle_volume_type: ["High Flow", "Standard"] },
+    "x2d-high.3mf",
+  );
+  await page.addInitScript(
+    (config) => {
+      if (localStorage.getItem("ares.config") === null) localStorage.setItem("ares.config", JSON.stringify(config));
+    },
+    {
+      ...FIRST_RUN_CONFIG,
+      installedPrinters: { BBL: { "Bambu Lab X2D": ["0.4"] } },
+      installedFilaments: ["Bambu PLA Basic @BBL X2D 0.4 nozzle"],
+      printer: "Bambu Lab X2D 0.4 nozzle",
+    },
+  );
+  await page.goto("/#/prepare");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  const printer = page.getByRole("button", { name: "Printer preset", exact: true });
+  await expect(printer).toHaveAttribute("title", "Bambu Lab X2D 0.4 nozzle", { timeout: 60_000 });
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await page.getByTestId("preset-import-input").setInputFiles(user);
+  await printer.click();
+  await page
+    .getByRole("listbox", { name: "Printer preset", exact: true })
+    .getByRole("group", { name: "User presets", exact: true })
+    .getByRole("option", { name: "X2D user copy", exact: true })
+    .click();
+  await expect(printer).toHaveAttribute("title", "X2D user copy", { timeout: 60_000 });
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  const rightFlow = page.getByRole("combobox", { name: "Right Nozzle flow", exact: true });
+  await rightFlow.selectOption("High Flow");
+  const stored = await page.evaluate(
+    () =>
+      (JSON.parse(localStorage.getItem("ares.config")!) as { nozzleVolumeTypes: Record<string, string[]> })
+        .nozzleVolumeTypes,
+  );
+  expect(stored).toEqual({ "Bambu Lab X2D 0.4 nozzle": ["Standard", "High Flow"] });
+  await page.getByTestId("import-input").setInputFiles(project);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  expect(await sliceFlowTypes(page)).toBe("High Flow,Standard");
 });
