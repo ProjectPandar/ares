@@ -176,38 +176,9 @@ fn export(
     let saved_first = files
         .first()
         .is_some_and(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
-    if !saved_first {
-        let settings = loaded.as_ref().map_or_else(Vec::new, |presets| {
-            as_load_settings_files(&presets.settings)
-        });
-        let filaments = loaded.as_ref().map_or_else(Vec::new, |presets| {
-            as_load_settings_files(&presets.filaments)
-        });
-        let options = ares_core::CliInspectOptions {
-            loaded_sources: loaded.as_ref().map(|presets| &presets.sources),
-            arrange: Some(ares_core::CliArrangeMode::Disable),
-            ..Default::default()
-        };
-        if let Ok(project) = ares_core::load_cli_inspect_project_with_options(
-            &inputs,
-            &settings,
-            &filaments,
-            &args.overrides,
-            options,
-        ) {
-            let events = project
-                .cli_palette_diagnostics(&args.overrides)
-                .map_err(|error| {
-                    preset_stage_failure(error, &mut *args.diagnostics, &report_path)
-                })?;
-            for event in events {
-                args.diagnostics.saved_project_diagnostic(event);
-            }
-        }
-    }
     let mut downward_machines = Vec::new();
     let mut saved_project_events = Vec::new();
-    let artifacts = if saved_first {
+    let (artifacts, palette_events) = if saved_first {
         saved::export(
             (&mut args, loaded.as_ref()),
             &files,
@@ -220,6 +191,7 @@ fn export(
                 &mut saved_project_events,
             ),
         )?
+        .map(|artifacts| (artifacts, Vec::new()))
     } else if args.ensure_on_bed {
         project::export_transformed_inputs(&inputs, &source_paths[0], loaded.as_ref(), &args)
     } else if let Some(loaded) = &loaded {
@@ -373,6 +345,9 @@ fn export(
             _ => failure(StlExportFailure::Input, err.to_string()),
         }
     })?;
+    for event in palette_events {
+        args.diagnostics.saved_project_diagnostic(event);
+    }
     let presets = match loaded {
         Some(presets) => presets,
         None => load_presets(

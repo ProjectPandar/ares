@@ -82,8 +82,15 @@ pub fn export_stls_with_presets<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str)>,
     presets: &LoadSettingsRequest<'_>,
     orient: Option<crate::OrientationDiagnostic<'_>>,
-) -> Result<Vec<StlExport>, SliceError> {
-    export_models(inputs, &[], ExportFlags { orient }, Some(presets))
+) -> Result<(Vec<StlExport>, Vec<crate::SavedProjectDiagnostic>), SliceError> {
+    let artifacts = export_models(inputs, &[], ExportFlags { orient }, Some(presets))?;
+    let palette = Project::cli_palette_diagnostics_for_settings(
+        presets.settings,
+        presets.filaments,
+        presets.loaded_sources,
+        presets.overrides,
+    )?;
+    Ok((artifacts, palette))
 }
 
 /// Whether the input is a saved-project 3MF (its archive carries

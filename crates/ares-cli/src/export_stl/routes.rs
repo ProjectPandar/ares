@@ -11,7 +11,13 @@ pub(super) fn export_raw_transformed<'a>(
     inputs_paths: Vec<(&'a [u8], &'a str, &'a str)>,
     args: &super::validate::ExportRequest<'_>,
     transforms: &[ares_core::CliSavedProjectTransform],
-) -> Result<Vec<ares_core::StlExport>, ares_core::SliceError> {
+) -> Result<
+    (
+        Vec<ares_core::StlExport>,
+        Vec<ares_core::SavedProjectDiagnostic>,
+    ),
+    ares_core::SliceError,
+> {
     let overrides = ConfigOverrides::default();
     let presets = ares_core::LoadSettingsRequest {
         loaded_sources: None,
