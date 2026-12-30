@@ -291,7 +291,8 @@ pub fn create_printer_presets(
             &name,
             (&overrides, request.force_rewritten),
         )?;
-        let filament_id = filament_create_id(catalog_json, &prefix, &request.timestamp)?;
+        let filament_id =
+            filament_create_id(catalog_json, "", &prefix, || request.timestamp.clone())?;
         if let Value::Object(map) = &mut document {
             map.insert("filament_id".to_owned(), Value::String(filament_id));
         }

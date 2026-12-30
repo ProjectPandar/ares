@@ -13,37 +13,24 @@ use serde::{Deserialize, Serialize};
 mod choices;
 mod clone;
 mod edit;
+mod options;
 mod printer;
 pub use choices::{
     FilamentBaseChoice, FilamentCreateChoices, PrinterFilamentChoice, PrinterPresetRow,
     filament_create_choices,
 };
 pub use clone::{
-    CloneFilamentPresetsRequest, ClonePresetsResult, FilamentCloneSource, GeneratedPreset,
-    clone_presets_for_filament,
+    CloneFilamentPresetsRequest, CloneFilamentPresetsResult, FilamentCloneRow,
+    FilamentCloneRowResult, clone_presets_for_filament,
 };
 pub use edit::{FilamentEditGroup, FilamentEditInfo, filament_edit_groups};
+pub use options::{filament_blocked_keys, filament_vendors_sorted};
 pub use printer::{
     CreatePrinterPresetsRequest, PrinterCreateInput, PrinterCreatePlan, create_printer_presets,
     generate_process_presets_data, printer_create_plan,
 };
 
 const SPECIAL_KEYS: [char; 6] = ['\n', '\t', '\r', '\x0b', '@', ';'];
-const NOZZLES: [(&str, f32); 13] = [
-    ("0.15", 0.15),
-    ("0.2", 0.2),
-    ("0.25", 0.25),
-    ("0.3", 0.3),
-    ("0.35", 0.35),
-    ("0.4", 0.4),
-    ("0.5", 0.5),
-    ("0.6", 0.6),
-    ("0.75", 0.75),
-    ("0.8", 0.8),
-    ("1.0", 1.0),
-    ("1.2", 1.2),
-    ("1.75", 1.75),
-];
 
 pub(super) fn raw_string(value: Option<&RawConfigValue>) -> String {
     match value {
@@ -130,8 +117,8 @@ pub fn filament_create_plan(
             "There may be disallowed characters in the vendor or serial input of the filament. Please delete and re-enter.",
         ));
     }
-    vendor = vendor.trim().to_owned();
-    let serial = serial.trim().to_owned();
+    vendor = ascii_trim(&vendor).to_owned();
+    let serial = ascii_trim(&serial).to_owned();
     if vendor.is_empty() || serial.is_empty() {
         return Err(invalid(
             "All inputs in the custom vendor or serial are spaces. Please re-enter.",
@@ -146,10 +133,7 @@ pub fn filament_create_plan(
         ));
     }
     let preset_name = filament_create_name(&vendor, &input.filament_type, &serial);
-    let loaded = loaded_catalog(catalog_json)?;
-    let alias_exists = loaded
-        .catalog
-        .alias_taken(ProfileKind::Filament, &preset_name, None, None);
+    let alias_exists = filament_alias_exists(catalog_json, &preset_name)?;
     Ok(FilamentCreatePlan {
         vendor,
         filament_type: input.filament_type.clone(),
@@ -159,53 +143,142 @@ pub fn filament_create_plan(
     })
 }
 
-fn md5_hex(value: &str) -> String {
-    let digest = Md5::digest(value.as_bytes());
-    let mut text = String::with_capacity(32);
-    for byte in digest {
-        use std::fmt::Write;
-        let _ = write!(&mut text, "{byte:02x}");
-    }
-    text
+fn ascii_trim(v: &str) -> &str {
+    v.trim_matches(|c: char| c.is_ascii_whitespace())
 }
-
-fn filament_name(preset_name: &str) -> Option<String> {
-    let index = preset_name.find('@')?;
-    Some(if index == 0 {
-        preset_name.to_owned()
-    } else {
-        preset_name[..index - 1].to_owned()
-    })
-}
-
-pub fn filament_create_id(
-    catalog_json: &str,
-    vendor_type_serial: &str,
-    timestamp: &str,
-) -> Result<String, SliceError> {
+pub fn filament_alias_exists(catalog_json: &str, name: &str) -> Result<bool, SliceError> {
     let loaded = loaded_catalog(catalog_json)?;
-    let collection = loaded.collection(ProfileKind::Filament)?;
-    let mut ids: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for record in collection.records.iter().filter(|record| !record.default) {
-        let Some(name) = filament_name(&record.name) else {
+    Ok(loaded
+        .collection(ProfileKind::Filament)?
+        .records
+        .iter()
+        .filter(|r| !r.default)
+        .any(|r| {
+            let bare = r.name.rsplit('/').next().unwrap_or(&r.name);
+            let inherits = raw_string(r.config.0.get("inherits"));
+            let alias = if inherits.is_empty() {
+                if let Some((p, _)) = bare.split_once('@') {
+                    let t = p.trim_end_matches(|c: char| c.is_ascii_whitespace());
+                    if t.is_empty() { bare } else { t }
+                } else {
+                    bare
+                }
+            } else {
+                bare
+            };
+            alias == name
+        }))
+}
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct FilamentIdEntry {
+    pub name: String,
+    pub filament_id: String,
+}
+#[derive(Clone, Debug, Serialize)]
+pub struct GeneratedPreset {
+    pub kind: &'static str,
+    pub name: String,
+    pub document: serde_json::Value,
+}
+#[derive(Clone, Debug, Serialize)]
+pub struct ClonePresetsResult {
+    pub presets: Vec<GeneratedPreset>,
+    pub failures: Vec<String>,
+}
+fn name_bytes(name: &str) -> Option<&[u8]> {
+    let b = name.as_bytes();
+    let i = b.iter().position(|x| *x == b'@')?;
+    Some(&b[..i.saturating_sub(1)])
+}
+fn id_sources(
+    catalog_json: &str,
+    table_json: &str,
+) -> Result<BTreeMap<String, BTreeSet<Vec<u8>>>, SliceError> {
+    let loaded = loaded_catalog(catalog_json)?;
+    let table: Vec<FilamentIdEntry> = if table_json.is_empty() {
+        Vec::new()
+    } else {
+        serde_json::from_str(table_json)
+            .map_err(|e| invalid(format!("invalid filament id table: {e}")))?
+    };
+    let mut ids: BTreeMap<String, BTreeSet<Vec<u8>>> = BTreeMap::new();
+    for e in table {
+        if e.filament_id != "null" {
+            ids.entry(e.filament_id)
+                .or_default()
+                .insert(e.name.into_bytes());
+        }
+    }
+    for r in loaded
+        .collection(ProfileKind::Filament)?
+        .records
+        .iter()
+        .filter(|r| !r.default)
+    {
+        let Some(n) = name_bytes(&r.name) else {
             continue;
         };
-        if name == vendor_type_serial && record.filament_id != "null" {
-            return Ok(record.filament_id.clone());
+        if r.filament_id != "null" {
+            ids.entry(r.filament_id.clone())
+                .or_default()
+                .insert(n.to_vec());
         }
-        ids.entry(record.filament_id.clone())
-            .or_default()
-            .insert(name);
     }
-    let mut id = format!("P{}", &md5_hex(vendor_type_serial)[..7]);
-    while let Some(names) = ids.get(&id) {
-        if names.contains(vendor_type_serial) {
-            break;
+    Ok(ids)
+}
+fn md5_hex(v: &[u8]) -> String {
+    let d = Md5::digest(v);
+    let mut s = String::new();
+    use std::fmt::Write;
+    for b in d {
+        let _ = write!(&mut s, "{b:02x}");
+    }
+    s
+}
+pub fn filament_create_id(
+    catalog_json: &str,
+    table_json: &str,
+    vendor_type_serial: &str,
+    mut now: impl FnMut() -> String,
+) -> Result<String, SliceError> {
+    let ids = id_sources(catalog_json, table_json)?;
+    let n = vendor_type_serial.as_bytes();
+    if let Some((id, _)) = ids.iter().find(|(_, names)| names.contains(n)) {
+        return Ok(id.clone());
+    }
+    let mut ts: Option<String> = None;
+    loop {
+        let mut input = n.to_vec();
+        if let Some(t) = ts.as_deref() {
+            input.extend_from_slice(t.as_bytes());
         }
-        id = format!(
-            "P{}",
-            &md5_hex(&format!("{vendor_type_serial}{timestamp}"))[..7]
-        );
+        let id = format!("P{}", &md5_hex(&input)[..7]);
+        match ids.get(&id) {
+            Some(names) if !names.contains(&n.to_vec()) => {
+                ts = Some(now());
+            }
+            _ => return Ok(id),
+        }
     }
-    Ok(id)
+}
+pub fn filament_create_id_step(
+    catalog_json: &str,
+    table_json: &str,
+    vendor_type_serial: &str,
+    timestamp: Option<&str>,
+) -> Result<Option<String>, SliceError> {
+    let ids = id_sources(catalog_json, table_json)?;
+    let n = vendor_type_serial.as_bytes();
+    if let Some((id, _)) = ids.iter().find(|(_, names)| names.contains(n)) {
+        return Ok(Some(id.clone()));
+    }
+    let mut input = n.to_vec();
+    if let Some(t) = timestamp {
+        input.extend_from_slice(t.as_bytes());
+    }
+    let id = format!("P{}", &md5_hex(&input)[..7]);
+    Ok(match ids.get(&id) {
+        Some(names) if !names.contains(&n.to_vec()) => None,
+        _ => Some(id),
+    })
 }

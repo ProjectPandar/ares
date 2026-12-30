@@ -129,9 +129,16 @@ impl PresetCatalog {
     }
 
     #[wasm_bindgen(js_name = filamentCreateChoices)]
-    pub fn filament_create_choices(&self, filament_type: &str) -> Result<String, JsValue> {
-        let choices = ares_core::filament_create_choices(self.catalog_json(), filament_type)
+    pub fn filament_create_choices(
+        &self,
+        filament_type: &str,
+        installed_json: &str,
+    ) -> Result<String, JsValue> {
+        let installed: Vec<String> = serde_json::from_str(installed_json)
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let choices =
+            ares_core::filament_create_choices(self.catalog_json(), filament_type, &installed)
+                .map_err(|error| JsValue::from_str(&error.to_string()))?;
         serde_json::to_string(&choices).map_err(|error| JsValue::from_str(&error.to_string()))
     }
 
