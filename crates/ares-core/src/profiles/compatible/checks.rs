@@ -363,3 +363,111 @@ fn raw_text(value: &RawConfigValue) -> Option<&str> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod opened_compatibility_tests {
+    use super::*;
+    use crate::profiles::project_selection::PresetConfig;
+
+    fn filament(list: &[&str], condition: &str) -> PresetConfig {
+        let mut config = PresetConfig::defaults(ProfileKind::Filament).unwrap();
+        config.0.insert(
+            "compatible_printers".to_owned(),
+            RawConfigValue::List(
+                list.iter()
+                    .map(|v| RawConfigValue::Text((*v).to_owned()))
+                    .collect(),
+            ),
+        );
+        if !condition.is_empty() {
+            config.0.insert(
+                "compatible_printers_condition".to_owned(),
+                RawConfigValue::Text(condition.to_owned()),
+            );
+        }
+        config
+    }
+
+    fn printer(model: &str) -> PresetConfig {
+        let mut config = PresetConfig::defaults(ProfileKind::Machine).unwrap();
+        config.0.insert(
+            "printer_model".to_owned(),
+            RawConfigValue::Text(model.to_owned()),
+        );
+        config
+    }
+
+    #[test]
+    fn own_printer_with_parent_in_list_is_compatible() {
+        assert!(config_compatible_with_printer(
+            &filament(&["Bambu Lab X1 Carbon 0.4 nozzle"], ""),
+            "My X1C",
+            &printer("Bambu Lab X1 Carbon"),
+            false,
+            Some("Bambu Lab X1 Carbon 0.4 nozzle"),
+            Some("Bambu Lab"),
+            Some("Bambu Lab"),
+        ));
+    }
+
+    #[test]
+    fn own_printer_without_parent_is_not_compatible() {
+        assert!(!config_compatible_with_printer(
+            &filament(&["Bambu Lab X1 Carbon 0.4 nozzle"], ""),
+            "My Printer",
+            &printer("My Model"),
+            false,
+            None,
+            Some("Bambu Lab"),
+            Some("Bambu Lab"),
+        ));
+    }
+
+    #[test]
+    fn another_vendor_is_not_compatible_unless_template_vendor() {
+        assert!(!config_compatible_with_printer(
+            &filament(&[], ""),
+            "Printer",
+            &printer("Model"),
+            true,
+            None,
+            Some("Acme"),
+            Some("Bambu Lab"),
+        ));
+        assert!(config_compatible_with_printer(
+            &filament(&[], ""),
+            "Printer",
+            &printer("Model"),
+            true,
+            None,
+            Some("OrcaFilamentLibrary"),
+            Some("Bambu Lab"),
+        ));
+    }
+
+    #[test]
+    fn condition_stands_in_for_an_empty_list() {
+        assert!(config_compatible_with_printer(
+            &filament(&[], "printer_model == \"Model\""),
+            "Printer",
+            &printer("Model"),
+            true,
+            None,
+            Some("Bambu Lab"),
+            Some("Bambu Lab"),
+        ));
+    }
+
+    #[test]
+    fn uninstalled_name_is_not_compatible() {
+        assert!(!config_compatible_with_printer(
+            &filament(&["Missing Printer"], ""),
+            "Other Printer",
+            &printer("Model"),
+            true,
+            None,
+            Some("Bambu Lab"),
+            Some("Bambu Lab"),
+        ));
+    }
+}
