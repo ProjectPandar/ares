@@ -176,6 +176,30 @@ fn export(
     let saved_first = files
         .first()
         .is_some_and(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
+    if !saved_first {
+        let settings = loaded.as_ref().map_or_else(Vec::new, |presets| {
+            as_load_settings_files(&presets.settings)
+        });
+        let filaments = loaded.as_ref().map_or_else(Vec::new, |presets| {
+            as_load_settings_files(&presets.filaments)
+        });
+        let options = ares_core::CliInspectOptions {
+            loaded_sources: loaded.as_ref().map(|presets| &presets.sources),
+            arrange: Some(ares_core::CliArrangeMode::Disable),
+            ..Default::default()
+        };
+        if let Ok(project) = ares_core::load_cli_inspect_project_with_options(
+            &inputs,
+            &settings,
+            &filaments,
+            &args.overrides,
+            options,
+        ) {
+            for event in project.cli_palette_diagnostics(&args.overrides) {
+                args.diagnostics.saved_project_diagnostic(event);
+            }
+        }
+    }
     let mut downward_machines = Vec::new();
     let mut saved_project_events = Vec::new();
     let artifacts = if saved_first {

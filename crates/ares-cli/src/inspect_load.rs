@@ -231,6 +231,11 @@ fn load_models_inner(
         options,
     )
     .map_err(|error| map_inspect_error(error, args, report))?;
+    if !saved_refreshed {
+        for event in project.cli_palette_diagnostics(&args.print_overrides) {
+            args.diagnostics.saved_project_diagnostic(event);
+        }
+    }
     if let Some((old, new)) = project.take_pending_bed_reduction() {
         args.diagnostics.bed_reduction(old, new);
     }
