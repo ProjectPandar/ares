@@ -223,7 +223,7 @@ impl<'a> Preset<'a> {
                     .any(|old| installed.contains(old.as_str())));
         Ok(Self {
             name,
-            filament_id: effective_id(catalog, position)?,
+            filament_id: catalog.effective_id(position)?,
             material: material(catalog, position)?,
             system,
             base: system || catalog.leaf_inherits(position).is_none(),
@@ -246,7 +246,7 @@ pub(super) fn is_support(catalog: &Catalog, id: &str) -> Result<bool, SliceError
     let mut positions = catalog.selectable_positions(ProfileKind::Filament);
     positions.sort_unstable_by_key(|&position| sort_key(&catalog.document(position).name));
     for position in positions {
-        if catalog.missing_parent(position).is_none() && effective_id(catalog, position)? == id {
+        if catalog.missing_parent(position).is_none() && catalog.effective_id(position)? == id {
             let values = catalog.resolved_values(position, &["filament_is_support"])?;
             return Ok(values["filament_is_support"]
                 .element(0)
@@ -255,27 +255,6 @@ pub(super) fn is_support(catalog: &Catalog, id: &str) -> Result<bool, SliceError
         }
     }
     Ok(false)
-}
-
-pub(super) fn effective_id(catalog: &Catalog, position: usize) -> Result<String, SliceError> {
-    let chain = catalog.chain_positions(position)?;
-    // Preset.cpp:1916-1928 copies the parent's ID into every inheriting user preset.
-    let base = chain
-        .iter()
-        .rposition(|&position| !catalog.is_user_scope(position))
-        .unwrap_or(0);
-    Ok(chain[..=base]
-        .iter()
-        .rev()
-        .filter_map(|&position| {
-            catalog
-                .document(position)
-                .fields
-                .get("filament_id")?
-                .token()
-        })
-        .find(|id| !id.is_empty())
-        .unwrap_or_default())
 }
 
 fn material(catalog: &Catalog, position: usize) -> Result<String, SliceError> {

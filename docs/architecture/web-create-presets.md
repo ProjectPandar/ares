@@ -46,6 +46,11 @@ Source: OrcaSlicer 2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`) `slic3r/GU
 - Trim uses ASCII whitespace only, matching `boost::trim`.
 
 
+## Shared preset load rules (review corrections)
+
+- `Catalog::effective_id` (`profiles/catalog/effective.rs`) is the one filament id reader: the last system preset in the chain decides, so system children keep their own id or their parent's, and a user child inherits its parent's id (`Preset.cpp:1907-1909`). `collection/load.rs` stores it in every `PresetRecord.filament_id`; AMS sync and preset creation read that value.
+- A user root filament (`Scope::User`, `ProfileKind::Filament`, empty `inherits`) with an empty `compatible_printers` list takes the text after the first `@` of its name as its single compatible printer when the document enters the catalog (`profiles/catalog/store.rs`, `Preset.cpp:1939-1950`). A name without `@`, a trailing `@`, and a preset with a parent are left unchanged. Filtering, pickers and preset creation see the same compatibility.
+
 ## Mixed nozzle-case printer lists
 
 The original filter `get_printer_nozzle_diameter` ignores case, so printer names

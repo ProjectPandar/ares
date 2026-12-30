@@ -9,7 +9,6 @@ pub(in crate::profiles::project_selection) fn load_config(
 ) -> Result<(PresetConfig, String), SliceError> {
     let system = !catalog.is_user_scope(position);
     let mut config = PresetConfig::defaults(kind)?;
-    let mut filament_id = String::new();
     for layer in catalog.resolved_layers(position)? {
         let mut raw = ProjectSettingsRaw::default();
         raw.extend(layer.fields.clone());
@@ -26,9 +25,6 @@ pub(in crate::profiles::project_selection) fn load_config(
             if config.0.contains_key(key) {
                 config.0.insert(key.clone(), value.clone());
             }
-        }
-        if let Some(value) = layer.fields.get("filament_id") {
-            filament_id = value.token().unwrap_or_default();
         }
     }
     config.set_string(
@@ -47,6 +43,7 @@ pub(in crate::profiles::project_selection) fn load_config(
     // (Preset.cpp:1930, 1944; extend_default_config_length, :313-370).
     super::super::super::preset_normalization::extend_default_config_length(&mut config.0)?;
     super::super::super::preset_normalization::normalize(&mut config.0, kind)?;
+    let filament_id = catalog.effective_id(position)?;
     Ok((config, filament_id))
 }
 

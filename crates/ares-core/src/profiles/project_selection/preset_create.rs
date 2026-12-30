@@ -32,30 +32,6 @@ pub use printer::{
 
 const SPECIAL_KEYS: [char; 6] = ['\n', '\t', '\r', '\x0b', '@', ';'];
 
-pub(super) fn effective_filament_id(
-    collection: &super::collection::Collection,
-    record: &super::collection::PresetRecord,
-) -> String {
-    fn resolve(
-        collection: &super::collection::Collection,
-        record: &super::collection::PresetRecord,
-        depth: usize,
-    ) -> String {
-        if depth < 20
-            && let parent = raw_string(record.config.0.get("inherits"))
-            && !parent.is_empty()
-            && let Some(index) = collection.find(&parent)
-        {
-            let inherited = resolve(collection, &collection.records[index], depth + 1);
-            if !inherited.is_empty() {
-                return inherited;
-            }
-        }
-        record.filament_id.clone()
-    }
-    resolve(collection, record, 0)
-}
-
 pub(super) fn raw_string(value: Option<&RawConfigValue>) -> String {
     match value {
         Some(RawConfigValue::Text(text)) => text.clone(),
@@ -273,9 +249,10 @@ fn id_sources(
         let Some(n) = name_bytes(&r.name) else {
             continue;
         };
-        let filament_id = effective_filament_id(loaded.collection(ProfileKind::Filament)?, r);
-        if !filament_id.is_empty() && filament_id != "null" {
-            ids.entry(filament_id).or_default().insert(n.to_vec());
+        if !r.filament_id.is_empty() && r.filament_id != "null" {
+            ids.entry(r.filament_id.clone())
+                .or_default()
+                .insert(n.to_vec());
         }
     }
     Ok(ids)
