@@ -165,7 +165,7 @@ succeeds.
   and the worker receives it in `AresSlicer` options. `run-web-build.sh` scans
   both wasm outputs and `app/dist` with the single shared Pages-size checker.
   `_headers`/Vite keep long-lived hashed wasm caching; the web-build artifact
-  cache key and manifest add `crates/ares-step/**` and the second wasm output.
+  cache key and manifest add `crates/ares-cad/**` and the second wasm output.
   The panic-probe build remains main-engine-only; its worker receives the same
   step URL when a probe test needs STEP, otherwise no extra build.
 
