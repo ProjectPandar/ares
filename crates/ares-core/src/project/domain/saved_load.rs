@@ -72,20 +72,17 @@ impl Project {
         self.saved_load.wipe_tower_captured = true;
     }
 
-    /// Ordered saved-project load events for the CLI diagnostic sink:
-    /// palette, skip-modified, mapping, bed reduction, nozzle per plate, then
-    /// plate wipe-tower position reuse.
+    /// Palette load events for a project composed by a CLI loader
+    /// (`OrcaSlicer.cpp:3874-3891,4026-4031`).
     pub fn cli_palette_diagnostics(
         &self,
         overrides: &crate::ConfigOverrides,
-    ) -> Vec<crate::SavedProjectDiagnostic> {
-        let Ok(preparation) = crate::options::flush_matrix::PreparationContext::capture(
+    ) -> Result<Vec<crate::SavedProjectDiagnostic>, crate::SliceError> {
+        let preparation = crate::options::flush_matrix::PreparationContext::capture(
             &self.documents().project_settings_raw,
             overrides,
             self.documents().bbl_family_3mf,
-        ) else {
-            return Vec::new();
-        };
+        )?;
         crate::options::flush_matrix::saved_project_palette_events(
             &self.settings,
             &self.documents().project_settings_raw,
@@ -93,9 +90,11 @@ impl Project {
             overrides,
             crate::project::MappingOutcome::default(),
         )
-        .unwrap_or_default()
     }
 
+    /// Ordered saved-project load events for the CLI diagnostic sink:
+    /// palette, skip-modified, mapping, bed reduction, nozzle per plate, then
+    /// plate wipe-tower position reuse.
     pub fn saved_project_load_events(&self) -> Vec<crate::SavedProjectDiagnostic> {
         self.assemble_saved_load_events(
             self.saved_load.palette.clone().unwrap_or_default(),

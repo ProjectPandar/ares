@@ -237,7 +237,10 @@ fn load_models_inner(
     )
     .map_err(|error| map_inspect_error(error, args, report))?;
     if !saved_refreshed {
-        for event in project.cli_palette_diagnostics(&args.print_overrides) {
+        let events = project
+            .cli_palette_diagnostics(&args.print_overrides)
+            .map_err(|error| map_inspect_error(error, args, report))?;
+        for event in events {
             args.diagnostics.saved_project_diagnostic(event);
         }
     }

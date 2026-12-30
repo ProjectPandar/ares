@@ -195,7 +195,12 @@ fn export(
             &args.overrides,
             options,
         ) {
-            for event in project.cli_palette_diagnostics(&args.overrides) {
+            let events = project
+                .cli_palette_diagnostics(&args.overrides)
+                .map_err(|error| {
+                    preset_stage_failure(error, &mut *args.diagnostics, &report_path)
+                })?;
+            for event in events {
                 args.diagnostics.saved_project_diagnostic(event);
             }
         }
