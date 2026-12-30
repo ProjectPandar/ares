@@ -93,8 +93,7 @@ pub(super) fn raw_mesh_print_info_text(
         repaired.facets_reversed += stats.facets_reversed;
         repaired.backwards_edges += stats.backwards_edges;
     }
-    let mut stats = mesh_stats(&vertices, &triangles);
-    stats.volume = transformed_volume;
+    let stats = mesh_stats(&vertices, &triangles);
     let header = std::path::Path::new(source_path)
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -131,7 +130,7 @@ pub(super) fn raw_mesh_print_info_text(
     text.push_str(&format!(
         "number_of_parts =  {}\nvolume = {}\n",
         stats.parts,
-        fixed_number(f64::from(stats.volume))
+        fixed_number(f64::from(transformed_volume))
     ));
     Ok(text)
 }
@@ -177,7 +176,6 @@ struct MeshStats {
     max: [f64; 3],
     size: [f64; 3],
     facets: usize,
-    volume: f32,
     open_edges: usize,
     parts: usize,
 }
@@ -209,7 +207,6 @@ fn mesh_stats(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> MeshStats {
         max,
         size,
         facets: triangles.len(),
-        volume: 0.0,
         open_edges: neighbors
             .iter()
             .flat_map(|slots| slots.iter())
