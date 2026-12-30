@@ -56,6 +56,10 @@ This is a table-only survey: no code changes. Line numbers are from that tree.
 
 The Assemble view is a state of the Prepare page (`select_view_3D("Assemble")`, `Plater.cpp:8603-8630`), not a route: `assembleView: boolean` in the store, cleared by New Project, Open, and an empty scene. `PlaterToolbar`'s "Assembly View" item is enabled only by `scene.hasAssembleView` (`Plater.cpp:14915-14933`) and turns it on; the top-left "Return" button (`GLCanvas3D.cpp:11120-11180`) turns it off and closes gizmos. While on, the plater toolbar is hidden and `viewport/assembly/models.ts` draws each ModelPart at `assembleTransform × volume.matrix`, without modifiers/negative volumes, bed, plates, wipe tower or axes (`GLCanvas3D.cpp:2936-2954,3433-3456,3508-3528`).
 
+## Slice 2b: selection and hand-over
+
+Entry (`Plater.cpp:8603-8630, 12869-12899`) copies 3D camera and selection into the assembly canvas; leaving via Return resets gizmos and returns to 3D with the selection mapped back (`GLCanvas3D.cpp:11156-11175`, `Plater.cpp:12782-12804`). The control bar selects Object (Instance) or Part (Volume) mode (`GLCanvas3D.cpp:11845-11877`) and is hidden while MmSegmentation is active (`11794-11798`); Alt+left uses the other kind (`1692-1696`, `5191`), Shift+left is box selection/deselect (`5196-5215`), Ctrl+A selects the current plate (`3118-3140`, `Shortcuts.cpp:75`, `GLCanvas3D.cpp:4252-4258`), Esc deselects and resets gizmos (`4175-4183`). The assemble render branch draws objects, selection, `_render_plane` (a TODO no-op, `9704`), transparent objects and wireframe overlay (`2936-2954`); plane has no colour or geometry. Number keys 1-16 for object colour are not implemented in Prepare either, so they are deferred (only their tooltip text exists at `1695`).
+
 ## Named unclear points
 
 - Multi-object explosion offset: source assigns `offset_to_assembly` only on `<assemble_item>` import and on split/merge of parts (`bbs_3mf.cpp:5052`, `Model.cpp:2351`); how a fresh multi-object project gets a non-zero offset (if it does) was not found; verify in the original window before coding Slice 3.
