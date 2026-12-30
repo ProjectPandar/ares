@@ -71,11 +71,9 @@ pub struct OpenedPresets {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ProjectEmbeddedPreset {
     pub name: String,
-    pub kind: String,
+    pub kind: crate::ProfileKind,
     pub parent: Option<String>,
 }
-
-pub type OpenedPresetProject = ProjectEmbeddedPreset;
 
 fn origin(record: &super::super::project_selection::PresetRecord) -> OpenedOrigin {
     if record.system {

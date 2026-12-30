@@ -192,7 +192,7 @@ pub use profiles::Placement;
 pub use profiles::{
     AmsNoticeCode, AmsSyncMode, AmsSyncProject, AmsSyncRequest, AmsSyncResult, AmsSyncState,
     AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef, HubAmsDevice, OpenedOrigin, OpenedPreset,
-    OpenedPresetProject, OpenedPresets, OpenedValue, ProjectEmbeddedPreset,
+    OpenedPresets, OpenedValue, ProjectEmbeddedPreset,
 };
 pub use profiles::{
     BundleMetadata, CliPresetProject, CliProfileSliceRequest, ComposedProfile, Composition,

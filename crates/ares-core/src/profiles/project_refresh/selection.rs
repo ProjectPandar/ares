@@ -51,7 +51,7 @@ pub(crate) fn selection(input: &str) -> Result<Option<ProjectPresetPolicy>, Slic
 pub(crate) struct OpenedSelection {
     pub(super) raw: ProjectSettingsRaw,
     pub(super) selection: PresetSelection,
-    pub(super) project_presets: Vec<crate::profiles::OpenedPresetProject>,
+    pub(super) project_presets: Vec<crate::profiles::ProjectEmbeddedPreset>,
     retained_thumbnails: bool,
     grown_columns: usize,
 }
@@ -75,14 +75,22 @@ pub(crate) fn select_imported_project_presets(
         .documents()
         .project_presets
         .iter()
-        .map(|preset| crate::profiles::OpenedPresetProject {
-            name: preset.name.clone(),
-            kind: match preset.kind {
-                crate::project::ProjectPresetKind::Print => "process".to_owned(),
-                crate::project::ProjectPresetKind::Filament => "filament".to_owned(),
-                crate::project::ProjectPresetKind::Printer => "machine".to_owned(),
-            },
-            parent: None,
+        .map(|preset| {
+            let raw = crate::project::raw_settings::ProjectSettingsRaw::from_embedded_preset_json(
+                &preset.bytes,
+            )
+            .ok();
+            crate::profiles::ProjectEmbeddedPreset {
+                name: preset.name.clone(),
+                kind: match preset.kind {
+                    crate::project::ProjectPresetKind::Print => crate::ProfileKind::Process,
+                    crate::project::ProjectPresetKind::Filament => crate::ProfileKind::Filament,
+                    crate::project::ProjectPresetKind::Printer => crate::ProfileKind::Machine,
+                },
+                parent: raw
+                    .and_then(|raw| raw.get("inherits").and_then(|value| value.token()))
+                    .filter(|parent| !parent.is_empty()),
+            }
         })
         .collect();
     let mut opened = OpenedSelection {
