@@ -228,7 +228,7 @@ pub(in crate::project::domain) fn compose(
     if disable_tower {
         settings.process.print.enable_prime_tower = crate::OrcaBool(false);
     }
-    let nozzle_count = settings.project.print.nozzle_diameter.0.len().max(1);
+    let nozzle_count = preparation.extruder_count(&settings).max(1);
     let volume_types = crate::options::nozzle_types::normalize_cli_volume_types(
         &mut raw,
         overrides,
