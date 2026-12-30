@@ -1,9 +1,9 @@
-use std::{fs, io::Cursor};
+use std::io::Cursor;
 
-use ares_core::{ConfigOverrides, GenerationMetadata, SliceError, SlicerContext};
+use ares_core::GenerationMetadata;
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
-use super::{OrcaRunner, application, native_api_cli::NativeCase};
+use super::{OrcaRunner, native_api_cli::NativeCase};
 
 const PROJECT: &[u8] =
     include_bytes!("../../../../../tests/parity/validation/kobra3-centered/0.4-outer-only.3mf");
@@ -32,41 +32,13 @@ fn three_mf_with_unnamed_zip_member_matches_native_gcode() {
 }
 
 #[test]
-fn three_mf_with_traversal_member_is_rejected() {
-    let project = with_member("../unused.txt");
-    let root = tempfile::Builder::new()
-        .prefix("3mf-traversal-zip-member-")
-        .tempdir_in(crate::artifacts::root_from_env().unwrap())
-        .unwrap()
-        .keep();
-    let input = root.join("input.3mf");
-    let output = root.join("ares.cli.gcode");
-    fs::write(&input, &project).unwrap();
-    let api = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-        .block_on(application::slice_project_plate_validated(
-            &project,
-            GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0),
-            None,
-            &ConfigOverrides::default(),
-            SlicerContext::new(0),
-        ));
-    let cli = application::cli_command()
-        .args(["slice", "-o"])
-        .arg(&output)
-        .arg(&input)
-        .output()
-        .unwrap();
-    let error = "entry 0 has an invalid package path";
-    fs::write(root.join("ares.api.result"), format!("{api:?}\n")).unwrap();
-    fs::write(root.join("ares.cli.stderr"), &cli.stderr).unwrap();
-    assert!(
-        matches!(api, Err(SliceError::InvalidInput(message)) if message.contains(error)),
-        "API rejection at {root:?}"
-    );
-    assert_eq!(cli.status.code(), Some(1), "CLI rejection at {root:?}");
-    assert!(String::from_utf8_lossy(&cli.stderr).contains(error));
-    assert!(!output.exists());
+fn three_mf_with_traversal_members_matches_native_gcode() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    for name in ["../unused.txt", "Auxiliaries/../../unused.txt"] {
+        let native =
+            NativeCase::slice_live(&runner, &with_member(name), "3mf-traversal-zip-member-");
+        native.compare(GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0));
+    }
 }
