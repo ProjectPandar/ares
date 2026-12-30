@@ -38,6 +38,47 @@ pub struct PublishedExtruderLayout {
     pub variants: Vec<String>,
 }
 
+/// The opened-window result of a published file (`Plater.cpp:9519-9530,
+/// 9656-9690, 16204-16330`): consumed metadata, overlay notices, pending
+/// Publish selection and the new-project title/filename/recent policy.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
+pub struct PublishedOpenReport {
+    pub pending_published_keys: Vec<String>,
+    pub pending_material_keys: Vec<PublishedMaterialEntry>,
+    pub pending_legacy_process: bool,
+    pub skipped_keys: Vec<String>,
+    pub material_replacements: Vec<String>,
+    pub mixed_slot_relocations: std::collections::BTreeMap<usize, usize>,
+    pub project_name: String,
+    pub project_filename: Option<String>,
+    pub recent_entry: Option<String>,
+    pub metadata_stripped: bool,
+}
+
+impl PublishedOpenReport {
+    /// Notification texts built by `Plater.cpp:9656-9680`.
+    pub fn notifications(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if !self.skipped_keys.is_empty() {
+            let mut message = "Some published settings could not be applied:".to_owned();
+            for key in &self.skipped_keys {
+                message.push_str("\n-");
+                message.push_str(key);
+            }
+            out.push(message);
+        }
+        if !self.material_replacements.is_empty() {
+            let mut message = "Some filament slots were changed:".to_owned();
+            for replacement in &self.material_replacements {
+                message.push_str("\n-");
+                message.push_str(replacement);
+            }
+            out.push(message);
+        }
+        out
+    }
+}
+
 /// The parsed published metadata (`PublishedConfig`, `PresetBundle.hpp:186-212`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PublishedConfig {

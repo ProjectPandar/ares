@@ -3,10 +3,12 @@ mod config_substitution;
 pub use config_substitution::{ConfigSubstitution, project_config_substitutions};
 mod assemble;
 pub(super) use archive::{import_archive, is_bbl_family_archive, read_cli_geometry};
-pub(crate) use archive::{is_bbl_family_metadata, is_published_3mf_metadata};
+pub(crate) use archive::{
+    is_bbl_family_metadata, is_published_3mf_archive, is_published_3mf_metadata,
+};
 pub(super) use io::read_optional;
 pub use published::{
-    PublishedConfig, PublishedExtruderLayout, PublishedMaterialEntry,
+    PublishedConfig, PublishedExtruderLayout, PublishedMaterialEntry, PublishedOpenReport,
     parse_published_metadata_pairs, parse_published_metadata_pairs_with_substitutions,
     parse_published_metadata_with_substitutions,
 };
@@ -271,6 +273,7 @@ fn load_project_from_archive(
         &mut substitutions,
     )?;
     assemble::record_split_copies(&objects, &mut model_settings);
+    seed_part_sources(&mut objects, filename);
     super::domain::materialize_meshes(&mut objects);
     super::domain::normalize_volume_offsets(&mut objects);
     super::cut_information::load(archive, &mut objects)?;
@@ -353,4 +356,26 @@ fn load_project_from_archive(
         embedded_raw,
         upward_source,
     })
+}
+
+pub(super) fn seed_part_sources(objects: &mut [crate::project::ProjectObject], filename: &str) {
+    if filename.is_empty() {
+        return;
+    }
+    for (object_index, object) in objects.iter_mut().enumerate() {
+        for (volume_index, volume) in object.volumes_mut().iter_mut().enumerate() {
+            let is_model_part =
+                volume.volume_type() == crate::project::ProjectVolumeType::ModelPart;
+            let source = &mut volume.source_provenance;
+            if source.input_file.is_empty() && is_model_part {
+                source.input_file = filename.to_owned();
+                if source.object_index == -1 {
+                    source.object_index = object_index as i32;
+                }
+                if source.volume_index == -1 {
+                    source.volume_index = volume_index as i32;
+                }
+            }
+        }
+    }
 }

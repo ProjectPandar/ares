@@ -101,7 +101,7 @@ pub(crate) fn select_imported_project_presets(
 }
 
 impl OpenedSelection {
-    pub(super) fn apply(
+    pub(crate) fn apply(
         &self,
         project: &mut Project,
         overrides: &ConfigOverrides,
@@ -174,5 +174,103 @@ fn apply_filament_edit(
         }
         state.edited.config = edit_config(spec, &state.selected.config, edit)?;
     }
+    Ok(())
+}
+
+impl OpenedSelection {
+    /// `PresetBundle::load_config_file_config` published mode: overlay the
+    /// published keys and material entries onto the opened receiver selection.
+    pub(crate) fn apply_published(
+        &mut self,
+        catalog: &crate::PresetCatalogHandle,
+        published: &crate::PublishedConfig,
+    ) -> Result<crate::PublishedOverlayOutput, SliceError> {
+        let to_overrides =
+            |raw: &ProjectSettingsRaw| crate::ConfigOverrides::from_raw_map(raw.as_map().clone());
+        let process = to_overrides(&self.selection.process.edited.config.0)?;
+        let printer = to_overrides(&self.selection.printer.edited.config.0)?;
+        let filaments = self
+            .selection
+            .filaments
+            .iter()
+            .map(|state| to_overrides(&state.edited.config.0))
+            .collect::<Result<Vec<_>, _>>()?;
+        let project = to_overrides(&self.raw)?;
+        let output = crate::apply_published_overlay(&crate::PublishedOverlayInput {
+            catalog,
+            selection: &self.selection,
+            process: &process,
+            printer: &printer,
+            filaments: &filaments,
+            project: &project,
+            published,
+        })?;
+        set_config(&mut self.selection.process.edited.config, &output.process)?;
+        set_config(&mut self.selection.printer.edited.config, &output.printer)?;
+        while self.selection.filaments.len() < output.filaments.len() {
+            let clone = self
+                .selection
+                .filaments
+                .last()
+                .or_else(|| self.selection.filaments.first())
+                .cloned()
+                .unwrap_or_else(|| self.selection.filament.clone());
+            self.selection.filaments.push(clone);
+        }
+        self.selection.filaments.truncate(output.filaments.len());
+        for (index, (state, config)) in self
+            .selection
+            .filaments
+            .iter_mut()
+            .zip(output.filaments.iter())
+            .enumerate()
+        {
+            set_config(&mut state.edited.config, config)?;
+            let name = output.slots.get(index).cloned().unwrap_or_default();
+            if !name.is_empty() {
+                if state.selected.name != name {
+                    let record = crate::profiles::PresetRecord {
+                        name: name.clone(),
+                        version: "0.0.0.0".to_owned(),
+                        default: false,
+                        system: false,
+                        external: false,
+                        project_local: false,
+                        visible: true,
+                        dirty: false,
+                        filament_id: String::new(),
+                        config: state.edited.config.clone(),
+                    };
+                    let records = std::sync::Arc::make_mut(&mut state.records);
+                    records.retain(|entry| entry.name != name);
+                    records.push(record);
+                }
+                state.selected.name = name.clone();
+                state.edited.name = name;
+            }
+        }
+        if let Some(first) = self.selection.filaments.first().cloned() {
+            self.selection.filament = first;
+        }
+        let mut raw = ProjectSettingsRaw::default();
+        raw.extend(output.project.raw_map());
+        super::super::full_fff_config::full_fff_config(
+            &mut raw,
+            &self.selection.process,
+            &self.selection.printer,
+            &self.selection.filaments,
+        )?;
+        self.raw = raw;
+        Ok(output)
+    }
+}
+
+fn set_config(
+    target: &mut crate::profiles::PresetConfig,
+    config: &crate::ConfigOverrides,
+) -> Result<(), SliceError> {
+    let mut raw = ProjectSettingsRaw::default();
+    raw.extend(config.raw_map());
+    target.0 = raw;
     Ok(())
 }

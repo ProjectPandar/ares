@@ -90,6 +90,10 @@ fn read_archive(
         crate::project::load::parse_published_metadata_with_substitutions(
             &graph.root().document.metadata,
         );
+    let published_loaded = request.is_some()
+        && published
+            .as_ref()
+            .is_some_and(|config| config.published && !config.config.is_empty());
     if request.is_none()
         && strategy.contains(LoadStrategy::LOAD_CONFIG)
         && is_bbl_family_metadata(&graph.root().document.metadata)
@@ -118,19 +122,29 @@ fn read_archive(
     }
     let project_presets = if identity.origin != ThreeMfOrigin::Prusa
         && strategy.contains(LoadStrategy::LOAD_CONFIG)
+        && !published_loaded
     {
         let generator_version = super::embedded_presets::generator_version(&graph);
         super::embedded_presets::load(&mut archive, generator_version.as_deref())?
     } else {
         Vec::new()
     };
-    let (loaded_raw, mut config_substitutions) = if identity.origin != ThreeMfOrigin::Prusa
+    let (mut loaded_raw, mut config_substitutions) = if identity.origin != ThreeMfOrigin::Prusa
         && strategy.contains(LoadStrategy::LOAD_CONFIG)
     {
         cli_config::global_config(&mut archive)?
     } else {
         Default::default()
     };
+    if published_loaded {
+        loaded_raw.extend(
+            published
+                .as_ref()
+                .expect("published config was checked")
+                .config
+                .raw_map(),
+        );
+    }
     config_substitutions.extend(published_substitutions);
     let config_loaded = loaded_raw
         .iter()
@@ -181,6 +195,7 @@ fn read_archive(
         (Vec::new(), Vec::new())
     };
     if identity.origin != ThreeMfOrigin::Prusa {
+        super::seed_part_sources(&mut objects, filename);
         crate::project::domain::materialize_meshes(&mut objects);
         crate::project::domain::normalize_volume_offsets(&mut objects);
     }
@@ -225,17 +240,21 @@ fn read_archive(
             published,
         });
     };
-    let mut raw = match info.effective_strategy {
-        // Plater.cpp:9463–9465: apply the sparse project config over FullPrintConfig defaults.
-        ThreeMfImportDecision::Project => {
-            let mut raw = loaded_raw;
-            if profiles::entry::uses_project_selection(request.selection_json)? {
-                // Plain project slices do not run the plater's preset selection.
-                profiles::apply_retained_preset_defaults(&mut raw, None, (false, false))?;
+    let mut raw = if published_loaded {
+        current_config(input, request)?
+    } else {
+        match info.effective_strategy {
+            // Plater.cpp:9463–9465: apply the sparse project config over FullPrintConfig defaults.
+            ThreeMfImportDecision::Project => {
+                let mut raw = loaded_raw;
+                if profiles::entry::uses_project_selection(request.selection_json)? {
+                    // Plain project slices do not run the plater's preset selection.
+                    profiles::apply_retained_preset_defaults(&mut raw, None, (false, false))?;
+                }
+                raw
             }
-            raw
+            ThreeMfImportDecision::Geometry => current_config(input, request)?,
         }
-        ThreeMfImportDecision::Geometry => current_config(input, request)?,
     };
     // Capture the embedded gate verdict before overrides merge into the
     // raw settings (`OrcaSlicer.cpp:1800-1809` vs `:4168`).
@@ -266,9 +285,14 @@ fn read_archive(
         })?
         .resolve();
     let bbl_family_3mf = matches!(identity.origin, ThreeMfOrigin::Bambu | ThreeMfOrigin::Orca);
+    let project_settings_raw = if published_loaded {
+        super::materialize_embedded(raw.clone(), &crate::ConfigOverrides::default())?.0
+    } else {
+        raw
+    };
     let documents = ProjectDocuments {
         model_settings,
-        project_settings_raw: raw,
+        project_settings_raw,
         embedded_post_process_nonempty,
         embedded_process_compatible,
         config_substitutions,
@@ -290,9 +314,13 @@ fn read_archive(
         preset_selection: None,
         // Plater.cpp:9451-9622: a geometry load composes the current preset selection
         // through Composition::Gui, so its groups keep full_fff_config semantics.
-        config_composer: match info.effective_strategy {
-            ThreeMfImportDecision::Project => ConfigComposer::CliRun,
-            ThreeMfImportDecision::Geometry => ConfigComposer::FullFffConfig,
+        config_composer: if published_loaded {
+            ConfigComposer::FullFffConfig
+        } else {
+            match info.effective_strategy {
+                ThreeMfImportDecision::Project => ConfigComposer::CliRun,
+                ThreeMfImportDecision::Geometry => ConfigComposer::FullFffConfig,
+            }
         },
         project_presets,
         slice_plates,
@@ -337,6 +365,21 @@ fn current_config(
 
 fn model_failure() -> SliceError {
     SliceError::InvalidInput("Loading of a model file failed.".to_owned())
+}
+
+/// `bbs_3mf_is_published` (`bbs_3mf.cpp:9621-9734`): reads only the root
+/// model metadata and stops at the first `orca_published` entry.
+pub(crate) fn is_published_3mf_archive(input: &[u8]) -> bool {
+    let Ok(mut archive) = ProjectArchive::open(input, ArchiveLimits::PROJECT) else {
+        return false;
+    };
+    let Ok(identity) = crate::project::model_identity::ModelIdentity::read(&mut archive) else {
+        return false;
+    };
+    identity
+        .metadata()
+        .find(|entry| entry.name == "orca_published")
+        .is_some_and(|entry| entry.value == "1")
 }
 
 pub(crate) fn is_published_3mf_metadata(entries: &[ModelMetadata]) -> bool {

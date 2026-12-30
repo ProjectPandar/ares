@@ -4,6 +4,23 @@ use super::{PlaterSession, session::SessionInput};
 use crate::{CadImportOptions, InputFormat, ProfileRequest, Project, SliceError};
 
 impl PlaterSession {
+    /// Loads a named 3MF with its archive name as part source provenance.
+    pub fn load_named(input: Vec<u8>, filename: &str) -> Result<Self, SliceError> {
+        if InputFormat::detect(&input) != InputFormat::ThreeMf {
+            return Self::load_detected(input);
+        }
+        let auxiliary = crate::project::export::archive_auxiliaries(&input)?;
+        let (mut project, _) = crate::project::load_project_with_preparation(
+            &input,
+            &crate::ConfigOverrides::default(),
+            filename,
+        )?;
+        project.ensure_window_on_bed(true);
+        let mut session = Self::with_project(input, project).with_auxiliary(auxiliary);
+        session.source_filename = filename.to_owned();
+        Ok(session)
+    }
+
     pub(super) fn load_detected(input: Vec<u8>) -> Result<Self, SliceError> {
         match InputFormat::detect(&input) {
             InputFormat::Step => Self::load_step(&input, "input.step", CadImportOptions::default()),

@@ -72,12 +72,25 @@ pub(super) fn main_model(
     cover_targets: &[Option<String>; 2],
     metadata: &[(String, String)],
     split_model: bool,
+    minimal_published: bool,
 ) -> String {
     if !split_model {
-        return unsplit::main_model(objects, loaded_metadata, cover_targets, metadata);
+        return unsplit::main_model(
+            objects,
+            loaded_metadata,
+            cover_targets,
+            metadata,
+            minimal_published,
+        );
     }
     let mut out = format!("{DECL}{MODEL_OPEN}");
-    metadata::write(&mut out, loaded_metadata, metadata, cover_targets);
+    metadata::write(
+        &mut out,
+        loaded_metadata,
+        metadata,
+        cover_targets,
+        minimal_published,
+    );
     out.push_str(" <resources>\n");
     for object in objects {
         let ObjectEntry { id, backup_id, .. } = object;

@@ -4,6 +4,11 @@ use super::{Model, PlaterSession, SessionInput};
 use crate::{ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, project_slice::bed_center};
 
 impl PlaterSession {
+    /// The opened-published report (notices, pending Publish selection, title/recent policy).
+    pub fn published_open(&self) -> Option<&crate::PublishedOpenReport> {
+        self.published_open.as_ref()
+    }
+
     /// Select the opened project's presets before publishing its live plater model.
     pub fn from_import_with_presets(
         mut imported: ThreeMfImport,
@@ -15,16 +20,52 @@ impl PlaterSession {
         }
         imported.model.ensure_window_on_bed(true);
         imported.model.initialize_import_plate();
+        let published = imported
+            .published
+            .clone()
+            .filter(|config| config.published && !config.config.is_empty());
         // Slice the original config with the actual request overrides and plater edits.
-        let original = Box::new(imported.model.copy_for_slice());
-        let opened = crate::profiles::select_imported_project_presets(
+        let original = (!published.is_some()).then(|| Box::new(imported.model.copy_for_slice()));
+        let mut opened = crate::profiles::select_imported_project_presets(
             &mut imported.model,
             filename,
             catalog_json,
             &imported.info.file_version,
         )?;
+        let mut report = None;
+        if let Some(published) = published {
+            let catalog = crate::PresetCatalogHandle::from_json(catalog_json)?;
+            let output = opened.apply_published(&catalog, &published)?;
+            imported
+                .model
+                .remap_published_filament_slots(&output.mixed_slot_relocations);
+            opened.apply(&mut imported.model, &crate::ConfigOverrides::default())?;
+            for key in [
+                "orca_published",
+                "orca_published_keys",
+                "orca_published_material_keys",
+                "orca_published_config",
+                "orca_published_extruder_layout",
+            ] {
+                imported.model.documents_mut().model_metadata.remove(key);
+            }
+            report = Some(crate::PublishedOpenReport {
+                pending_published_keys: published.published_keys.clone(),
+                pending_material_keys: published.material_keys.clone(),
+                pending_legacy_process: published.print_layout.extruder_ids.is_empty(),
+                skipped_keys: output.skipped_keys,
+                material_replacements: output.material_replacements,
+                mixed_slot_relocations: output.mixed_slot_relocations,
+                project_name: "Untitled".to_owned(),
+                project_filename: None,
+                recent_entry: (!filename.is_empty()).then(|| filename.to_owned()),
+                metadata_stripped: true,
+            });
+        }
+        let original = original.unwrap_or_else(|| Box::new(imported.model.copy_for_slice()));
         let mut session = Self::hold_import(imported, SessionInput::Model(original));
         session.opened_selection = Some(opened);
+        session.published_open = report;
         let volume_types = session
             .project
             .settings()

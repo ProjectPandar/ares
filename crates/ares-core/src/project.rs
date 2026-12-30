@@ -82,15 +82,15 @@ pub(crate) use domain::{
 pub(crate) use domain::{compute_colum_count, plate_dimensions, plate_origin_at};
 pub use export::{
     AssembleArchiveAssets, AssembleExportRequest, CliAssembleExportRequest, CliSavedSlicedProject,
-    CliUnsliced3mf, SavedSlicedReplacement, WindowStlExport, WindowStlFile, WindowStlTarget,
-    export_3mf, export_arranged_sliced_3mf, export_assembled_project_3mf, export_cli_assemble_3mf,
-    export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
+    CliUnsliced3mf, PublishedExport, SavedSlicedReplacement, WindowStlExport, WindowStlFile,
+    WindowStlTarget, export_3mf, export_arranged_sliced_3mf, export_assembled_project_3mf,
+    export_cli_assemble_3mf, export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
     export_imported_stl_3mf_with_orientation, export_imported_stl_3mf_with_overrides,
     export_imported_stl_3mf_with_refresh, export_imported_stl_models_3mf,
     export_imported_stl_models_3mf_with_arrange_options,
     export_imported_stl_models_3mf_with_custom_gcodes, export_project_3mf, export_saved_sliced_3mf,
-    export_saved_sliced_3mf_with_gcode, export_sliced_3mf, print_object_id,
-    print_object_id_for_project, validate_stl_preset_stages,
+    export_saved_sliced_3mf_with_gcode, export_sliced_3mf, is_published_3mf_archive,
+    print_object_id, print_object_id_for_project, validate_stl_preset_stages,
 };
 pub use export_stl::{
     SavedStlExportOptions, StlArrangeOptions, StlExport, export_project_stls,
@@ -113,7 +113,7 @@ pub fn is_bbl_family_3mf_input(input: &[u8]) -> bool {
 
 pub use load::{
     ConfigSubstitution, PublishedConfig, PublishedExtruderLayout, PublishedMaterialEntry,
-    load_project, load_project_with, parse_published_metadata_pairs,
+    PublishedOpenReport, load_project, load_project_with, parse_published_metadata_pairs,
     parse_published_metadata_pairs_with_substitutions, project_config_substitutions,
 };
 pub(crate) use load::{

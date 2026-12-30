@@ -8,7 +8,7 @@ use crate::{PlatePictures, Point3d, Project, SliceError};
 
 use super::{
     MeshResources, ObjectEntry, geometry, invalid, project_settings, saved_assets::PlateImages,
-    write_package, xml,
+    write_package_with, xml,
 };
 
 mod plates;
@@ -49,6 +49,9 @@ pub(crate) struct ProjectExtras<'a> {
     pub(crate) auxiliary: &'a [(String, Vec<u8>)],
     /// `PresetBundle::get_current_project_embedded_presets`.
     pub(crate) presets: &'a [crate::project::ProjectPreset],
+    /// `MinimalPublished`: metadata map written in place of the project's own,
+    /// omitting project settings, embedded presets and slicer tags.
+    pub(crate) minimal_published: Option<&'a std::collections::BTreeMap<String, String>>,
 }
 
 /// Writes an unsliced project from the model and project options already in memory.
@@ -62,6 +65,7 @@ pub fn export_project_3mf(project: &Project) -> Result<Vec<u8>, SliceError> {
             pictures: None,
             auxiliary: &[],
             presets: &project.documents().project_presets,
+            minimal_published: None,
         },
     )
 }
@@ -165,17 +169,24 @@ pub(crate) fn write(
         })
         .collect::<Result<Vec<_>, SliceError>>()?;
     let scene = SceneLayout::new(project, plates, raw);
-    let settings = project_settings::write_secure(raw)?;
+    let settings = if extras.minimal_published.is_some() {
+        Vec::new()
+    } else {
+        project_settings::write_secure(raw)?
+    };
+    let loaded_metadata = extras
+        .minimal_published
+        .unwrap_or(&project.documents().model_metadata);
     let previews = extras
         .pictures
         .map(|pictures| PlateImages::from_pictures(pictures, None))
         .transpose()?;
-    write_package(
+    write_package_with(
         &objects,
         (settings, &[]),
         None,
         (
-            &project.documents().model_metadata,
+            loaded_metadata,
             Vec::new(),
             previews,
             extras.auxiliary,
@@ -191,6 +202,7 @@ pub(crate) fn write(
             scene.cut_information()?,
         ),
         (Some(&scene), false, !generic),
+        extras.minimal_published.is_some(),
     )
 }
 
