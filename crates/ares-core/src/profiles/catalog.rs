@@ -1,5 +1,7 @@
 mod chain;
+mod user_presets_for_printer;
 pub(in crate::profiles) use chain::filament_installed;
+pub use user_presets_for_printer::UserPresetForPrinter;
 mod cli_metadata;
 mod cli_slots;
 mod compose;
@@ -23,6 +25,7 @@ pub(super) use raw::applies as applies_loaded_option;
 mod source_records;
 mod store;
 pub use source_records::LoadedPresetSources;
+pub(in crate::profiles) use source_records::resolved_fields;
 mod vendor_install;
 mod vendor_models;
 

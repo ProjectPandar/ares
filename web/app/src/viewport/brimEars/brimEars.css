@@ -67,11 +67,3 @@
     cursor: pointer;
   }
 }
-
-.brim-ears-selection {
-  position: absolute;
-  border: 1px solid var(--accent);
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-  pointer-events: none;
-  z-index: 4;
-}

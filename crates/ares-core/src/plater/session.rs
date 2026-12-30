@@ -85,6 +85,7 @@ pub struct PlaterSession {
     pub(super) layer_range_clipboard: Vec<crate::LayerConfigRange>,
     /// Auxiliary archive files carried from the opened project.
     pub(super) auxiliary: Vec<(String, Vec<u8>)>,
+    pub(super) center_of_mass: crate::project_slice::center_of_mass::CenterOfMassCache,
 }
 
 /// One plate of the session: its grid origin and instances.
@@ -280,6 +281,7 @@ impl PlaterSession {
             measure: measure::MeasureState::default(),
             layer_range_clipboard: Vec::new(),
             auxiliary: Vec::new(),
+            center_of_mass: crate::project_slice::center_of_mass::CenterOfMassCache::new(),
         }
     }
 

@@ -290,3 +290,60 @@
   text-align: left;
   padding: 1px 0;
 }
+
+/* Center of mass marker details (`GLCanvas3D::CenterOfMass::render_details`): a DOM panel beside the marker. */
+.center-of-mass-details {
+  position: absolute;
+  z-index: 6;
+  transform: translateY(-50%);
+  pointer-events: none;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.center-of-mass-details[hidden] {
+  display: none;
+}
+.center-of-mass-details-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 600;
+}
+.center-of-mass-details-header button {
+  pointer-events: auto;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+}
+.center-of-mass-details-line {
+  margin-top: 2px;
+}
+.center-of-mass-details-row {
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+}
+.center-of-mass-details-row span:first-child {
+  color: var(--accent);
+}
+
+/* GLSelectionRectangle's dashed Orca rectangle, shared by the canvas and the brim-ear tool. */
+.selection-rectangle {
+  position: absolute;
+  border: 1px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  pointer-events: none;
+  z-index: 4;
+}

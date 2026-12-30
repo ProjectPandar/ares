@@ -42,10 +42,10 @@ fn notes_string_array_complete_parity() {
 }
 
 #[test]
-fn mixed_thumbnail_array_ends_settings_like_native() {
+fn mixed_thumbnail_array_resets_to_default() {
     let project = with_option("thumbnails", serde_json::json!(["32x32/PNG", 64]));
     let root = tempfile::Builder::new()
-        .prefix("project-settings-mixed-thumbnail-cutoff-")
+        .prefix("project-settings-mixed-thumbnail-reset-")
         .tempdir_in(crate::artifacts::root_from_env().unwrap())
         .unwrap()
         .keep();
@@ -75,12 +75,16 @@ fn mixed_thumbnail_array_ends_settings_like_native() {
     let loaded = ares_core::load_project(&project).unwrap();
     assert_eq!(
         loaded.settings().printer.remaining.thumbnails.as_str(),
-        "48x48/PNG,300x300/PNG"
+        "48x48/PNG, 300x300/PNG"
     );
     let substitutions = ares_core::project_config_substitutions(&project).unwrap();
-    assert!(
-        substitutions.is_empty(),
-        "rejected mixed arrays use Native's sorted-key cutoff without substitution: {substitutions:?}"
+    assert_eq!(
+        substitutions,
+        vec![ares_core::ConfigSubstitution {
+            key: "thumbnails".to_owned(),
+            old_value: "[\"32x32/PNG\",64]".to_owned(),
+            new_value: "48x48/PNG,300x300/PNG".to_owned(),
+        }]
     );
 
     let cli = application::cli_command()
@@ -158,97 +162,83 @@ fn thumbnail_array_of_another_type_ends_the_settings_like_native() {
 }
 
 #[test]
-fn mixed_array_variants_end_settings_like_native() {
-    let runner = OrcaRunner::from_env().unwrap().unwrap();
-    let variants = [
-        (
-            "string_number",
-            serde_json::json!(["monotonicline", 1]),
-            "2",
-        ),
-        (
-            "number_string",
-            serde_json::json!([1, "monotonicline"]),
-            "2",
-        ),
-        (
-            "string_null",
-            serde_json::json!(["monotonicline", null]),
-            "2",
-        ),
+fn rejected_values_end_settings_like_native() {
+    for (label, value, expected_after) in [
         (
             "nested_arrays",
             serde_json::json!([["monotonicline"], ["monotonicline"]]),
             "7",
         ),
-        (
-            "nested_mixed",
-            serde_json::json!([["monotonicline"], 1]),
-            "2",
-        ),
         ("number_number", serde_json::json!([1, 1.5]), "2"),
-        ("bool_number", serde_json::json!([true, 1]), "2"),
         ("numbers_only", serde_json::json!([1, 2]), "2"),
         ("bools_only", serde_json::json!([true, false]), "2"),
         ("object_value", serde_json::json!({"a": 1}), "7"),
-    ];
-    for (label, value, expected_after) in variants {
-        let root = tempfile::Builder::new()
-            .prefix(&format!("project-settings-mixed-{label}-"))
-            .tempdir_in(crate::artifacts::root_from_env().unwrap())
-            .unwrap()
-            .keep();
-        let input = root.join("input.3mf");
-        let project = with_settings(&[
-            ("top_surface_pattern", value),
-            ("bottom_shell_layers", serde_json::json!("6")),
-            ("wall_loops", serde_json::json!("7")),
-        ]);
-        fs::write(&input, &project).unwrap();
-        let native = root.join("native.json");
-        stages::run(
-            runner.bin(),
-            [
-                "--export-settings".to_owned(),
-                native.to_str().unwrap().to_owned(),
-                "input.3mf".to_owned(),
-            ],
-            stages::Stage::Export,
-            &root,
-        )
-        .unwrap_or_else(|error| panic!("Native export {label}: {error}; {root:?}"));
-        let ares = root.join("ares.json");
-        let output = std::process::Command::new(env!("CARGO_BIN_EXE_ares"))
-            .current_dir(&root)
-            .args(["--export-settings", "ares.json", "input.3mf"])
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{label}: {output:?}; {root:?}");
-        let native: serde_json::Value = serde_json::from_slice(&fs::read(native).unwrap()).unwrap();
-        let ares: serde_json::Value = serde_json::from_slice(&fs::read(ares).unwrap()).unwrap();
-        assert_eq!(native, ares, "{label}: settings differ at {root:?}");
-        assert_eq!(
-            native["bottom_shell_layers"],
-            serde_json::json!("6"),
-            "{label}"
-        );
-        assert_eq!(
-            native["wall_loops"],
-            serde_json::json!(expected_after),
-            "{label}"
-        );
-        assert_eq!(
-            native["top_surface_pattern"],
-            serde_json::json!("monotonicline"),
-            "{label}"
-        );
-        let stderr = String::from_utf8_lossy(&output.stderr);
+    ] {
+        let stderr = check_pattern(label, &value, &value, expected_after);
         if label == "nested_arrays" {
             assert!(stderr.contains("top_surface_pattern"), "{label}: {stderr}");
         } else {
             assert!(!stderr.contains("warning:"), "{label}: {stderr}");
         }
     }
+}
+
+#[test]
+fn mixed_arrays_reset_only_their_own_option() {
+    for (label, value) in [
+        ("string_number", serde_json::json!(["monotonicline", 1])),
+        ("number_string", serde_json::json!([1, "monotonicline"])),
+        ("string_null", serde_json::json!(["monotonicline", null])),
+        ("nested_mixed", serde_json::json!([["monotonicline"], 1])),
+        ("bool_number", serde_json::json!([true, 1])),
+    ] {
+        let default = serde_json::json!("monotonicline");
+        let stderr = check_pattern(label, &default, &value, "7");
+        let warning = format!(
+            "value \"{value}\" for top_surface_pattern is not valid, using \"monotonicline\""
+        );
+        assert_eq!(stderr.matches(&warning).count(), 1, "{label}: {stderr}");
+    }
+}
+
+/// Exports the settings with `native_value` in Native's project and `ares_value` in Ares's.
+fn check_pattern(
+    label: &str,
+    native_value: &serde_json::Value,
+    ares_value: &serde_json::Value,
+    expected_after: &str,
+) -> String {
+    let runner = OrcaRunner::from_env().unwrap().unwrap();
+    let root = tempfile::Builder::new()
+        .prefix(&format!("project-settings-rejected-{label}-"))
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    for (name, value) in [("native.3mf", native_value), ("ares.3mf", ares_value)] {
+        let project = with_settings(&[
+            ("top_surface_pattern", value.clone()),
+            ("bottom_shell_layers", serde_json::json!("6")),
+            ("wall_loops", serde_json::json!("7")),
+        ]);
+        fs::write(root.join(name), project).unwrap();
+    }
+    let args = ["--export-settings", "native.json", "native.3mf"].map(str::to_owned);
+    stages::run(runner.bin(), args, stages::Stage::Export, &root)
+        .unwrap_or_else(|error| panic!("Native export {label}: {error}; {root:?}"));
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_ares"))
+        .current_dir(&root)
+        .args(["--export-settings", "ares.json", "ares.3mf"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{label}: {output:?}; {root:?}");
+    let [native, ares] = ["native.json", "ares.json"].map(|name| {
+        serde_json::from_slice::<serde_json::Value>(&fs::read(root.join(name)).unwrap()).unwrap()
+    });
+    assert_eq!(native, ares, "{label}: settings differ at {root:?}");
+    assert_eq!(native["bottom_shell_layers"], "6", "{label}");
+    assert_eq!(native["wall_loops"], expected_after, "{label}");
+    assert_eq!(native["top_surface_pattern"], "monotonicline", "{label}");
+    String::from_utf8(output.stderr).unwrap()
 }
 
 fn with_settings(entries: &[(&str, serde_json::Value)]) -> Vec<u8> {

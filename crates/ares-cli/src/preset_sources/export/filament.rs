@@ -3,7 +3,10 @@
 use ares_core::{LoadSettingsFile, LoadedPresetSources};
 
 use super::PresetReadContext;
-use crate::failure::{CliFailure, slice_error_to_failure};
+use crate::{
+    failure::{CliFailure, slice_error_to_failure},
+    preset_sources::{typed_user_inherited, user_preset_not_found},
+};
 
 fn file_config_type(json: &str) -> Option<String> {
     let value = serde_json::from_str::<serde_json::Value>(json).ok()?;
@@ -57,6 +60,13 @@ pub(super) fn check_filament_type(
     };
     if kind == "filament" {
         return Ok(());
+    }
+    if typed_user_inherited(json) {
+        return Err(user_preset_not_found(
+            #[cfg(target_os = "linux")]
+            ctx.report,
+            label,
+        ));
     }
     if let Some(log) = ctx.log.as_deref_mut() {
         log.unknown_config_type_in_filaments(kind, label);

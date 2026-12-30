@@ -13,6 +13,7 @@ import {
 import {
   addImportFiles,
   collidingSavedProcess,
+  deleteSavedPreset,
   importedNames,
   presetCatalog,
   publishProcess,
@@ -33,10 +34,17 @@ import {
 import { currentPreferences } from "./preferenceActions";
 import { seedNozzleCount } from "./nozzleCount";
 import { printerBedType, updatePrinterPanel } from "./printer";
-import { mayReplaceProcess } from "./processDraft";
+import {
+  confirmFilamentSwitch,
+  confirmPrinterLeave,
+  confirmProcessDependentLeave,
+  confirmProcessLeave,
+} from "./presetSwitch";
 import { slicer } from "./slicer";
 import { invalidatedSlices, type PresetSelection, useApp } from "./store";
 import { canonical } from "./canonical";
+import { currentFilamentDraft } from "./unsavedChanges";
+import type { ConfigOverrides } from "@ares-slicer/wasm";
 
 export { FILAMENT_LIBRARY } from "./projectPresets";
 export {
@@ -236,12 +244,7 @@ async function requestPrinterSelection(
   const isLatest = () => request === printerSelectionRequest;
   const stillChoosing = () => {
     const { file: currentFile, presetSelection } = useApp.getState();
-    return (
-      isLatest() &&
-      currentFile === file &&
-      presetSelection?.printer === previous?.printer &&
-      presetSelection?.process === previous?.process
-    );
+    return isLatest() && currentFile === file && presetSelection?.printer === previous?.printer;
   };
   let stillRelevant = stillChoosing;
   try {
@@ -267,7 +270,10 @@ async function requestPrinterSelection(
       printer && remembered
         ? ((await (await presetCatalog()).compatiblePrint(printer, remembered.process).catch(() => null)) ?? undefined)
         : undefined;
-    if (!stillChoosing() || (prompt && !(await mayReplaceProcess(process))) || !stillChoosing()) return;
+    const leave = prompt
+      ? await confirmPrinterLeave(printer, process, remembered?.filaments)
+      : { allowed: true, processDraft: {}, filamentDrafts: {} };
+    if (!stillChoosing() || !leave.allowed) return;
 
     acceptedPrinterSelection = request;
     // A later choice can be cancelled without replacing the accepted selection.
@@ -278,7 +284,7 @@ async function requestPrinterSelection(
       );
     };
     stillRelevant = stillSelected;
-    await applyPrinterSelection(printer, process, remembered, saved?.bedType, stillSelected);
+    await applyPrinterSelection(printer, process, remembered, saved?.bedType, stillSelected, leave);
     if (
       chosen &&
       printer !== null &&
@@ -300,12 +306,15 @@ async function applyPrinterSelection(
   remembered: ReturnType<typeof rememberedSelection> | null,
   bedType: string | undefined,
   stillSelected: () => boolean,
+  leave: { processDraft: ConfigOverrides; filamentDrafts: Record<string, ConfigOverrides> },
 ) {
-  useApp.setState(({ presetSelection, slice }) => ({
+  const before = useApp.getState().presetSelection;
+  useApp.setState(({ slice }) => ({
     presetSelection: printer && remembered ? { printer, process, filaments: remembered.filaments } : null,
     compatible: printer && remembered ? { status: "filtering" } : null,
-    ...(presetSelection?.process === process ? {} : { processDraft: {} }),
-    ...(presetSelection?.printer === printer ? {} : { printerDraft: {} }),
+    processDraft: leave.processDraft,
+    filamentDrafts: leave.filamentDrafts,
+    ...(before?.printer === printer ? {} : { printerDraft: {} }),
     ...invalidatedSlices(slice),
   }));
   // Keep filtering visible until the selected printer has its effective plate type.
@@ -366,21 +375,58 @@ export function selectPrinterVariant(current: CurrentPrinter, variant: string) {
 
 /** Selects a process of the compatible list; filaments are filtered against it. */
 export async function selectProcess(process: string) {
-  if (useApp.getState().presetSelection?.process === process || !(await mayReplaceProcess(process))) return;
-  await activateProcess(process);
+  if (useApp.getState().presetSelection?.process === process) return;
+  const leave = await confirmProcessLeave(process);
+  if (!leave.allowed) return;
+  await activateProcess(process, true, "always", leave);
 }
 
-async function activateProcess(process: string, remember = true, mode: "always" | "never" = "always") {
+async function activateProcess(
+  process: string,
+  remember = true,
+  mode: "always" | "never" = "always",
+  drafts?: { processDraft: ConfigOverrides; filamentDrafts: Record<string, ConfigOverrides> },
+) {
   await filamentPicksCommitted();
-  const { presetSelection, slice } = useApp.getState();
+  const state = useApp.getState();
+  const { presetSelection, slice } = state;
   if (!presetSelection) return;
   useApp.setState({
     presetSelection: { ...presetSelection, process },
-    processDraft: {},
+    processDraft: drafts?.processDraft ?? {},
+    ...(drafts ? { filamentDrafts: drafts.filamentDrafts } : {}),
     ...invalidatedSlices(slice),
   });
   await updateCompatible(undefined, () => true, mode);
   if (remember && useApp.getState().presetSelection?.process === process) saveSelection();
+}
+
+/** Tab::delete_preset for a process: replacement then update_compatible(Always). */
+export async function deleteProcessPreset(name: string) {
+  const state = useApp.getState();
+  if (state.presetSelection?.process !== name) {
+    await deleteSavedPreset("process", name);
+    return;
+  }
+  const catalog = await presetCatalog();
+  const replacement = await catalog.presetDeleteReplacement("process", name, [...state.installedFilaments]);
+  const current = useApp.getState().presetSelection;
+  if (!current) return;
+  const preferred = replacement
+    ? await catalog.compatiblePrint(current.printer, replacement).catch(() => replacement)
+    : replacement;
+  if (!preferred) return;
+  const leave = await confirmProcessDependentLeave(preferred);
+  if (!leave.allowed) return;
+  await deleteSavedPreset("process", name);
+  useApp.setState(({ slice }) => ({
+    presetSelection: { ...current, process: preferred },
+    processDraft: {},
+    filamentDrafts: leave.filamentDrafts,
+    ...invalidatedSlices(slice),
+  }));
+  saveSelection();
+  await updateCompatible();
 }
 
 export async function saveProcessAs(
@@ -394,8 +440,10 @@ export async function saveProcessAs(
     active_process?: string;
     installed_filaments?: string[];
   } = {},
+  edits?: ConfigOverrides,
 ) {
   const { presetSelection, processDraft, vendors } = useApp.getState();
+  const draft = edits ?? processDraft;
   const current = () => {
     const state = useApp.getState();
     return (
@@ -403,13 +451,13 @@ export async function saveProcessAs(
       state.presetSelection?.process === source &&
       state.presetSelection.printer === presetSelection.printer &&
       state.vendors === vendors &&
-      state.processDraft === processDraft
+      (edits !== undefined || state.processDraft === processDraft)
     );
   };
   await publishProcess(
     source,
     name,
-    await overrideTokens(processDraft),
+    await overrideTokens(draft),
     () => {
       if (!current()) throw new Error("The process selection or edits changed. Try again.");
       saveSelection({ ...useApp.getState().presetSelection!, process: name });
@@ -439,8 +487,19 @@ export function selectFilament(slot: number, filament: string) {
 }
 
 async function commitFilamentPick(slot: number, filament: string) {
-  const selection = useApp.getState().presetSelection;
+  const state = useApp.getState();
+  const selection = state.presetSelection;
   if (!selection) return;
+  if (selection.filaments[slot] === filament) return;
+  let draftsAfter: Record<string, ConfigOverrides> | undefined;
+  if (selection.filaments.length === 1) {
+    const active = currentFilamentDraft(state);
+    if (active && active[0] !== filament) {
+      const leave = await confirmFilamentSwitch(active[0], active[1], filament);
+      if (!leave.allowed) return;
+      draftsAfter = leave.filamentDrafts;
+    }
+  }
   const filaments = [...selection.filaments];
   filaments[slot] = filament;
   const previous = selectionProject(selection);
@@ -456,13 +515,17 @@ async function commitFilamentPick(slot: number, filament: string) {
     }
   }
   // A field patch (plate type, extruder settings) may have landed meanwhile; the pick writes only its own fields.
-  const current = useApp.getState().presetSelection;
+  const currentState = useApp.getState();
+  const current = currentState.presetSelection;
   if (!current) return;
   const picked = [...current.filaments];
   picked[slot] = filament;
   const committed = { ...current, filaments: picked, filamentProject: project };
   const recorded = recalculate && !failure ? recordRecalculation(slot + 1) : undefined;
-  useApp.setState({ presetSelection: committed, filamentDrafts: {} });
+  useApp.setState({
+    presetSelection: committed,
+    filamentDrafts: draftsAfter ?? currentState.filamentDrafts,
+  });
   saveSelection(committed);
   if (failure) throw failure;
   await recorded;
