@@ -1,4 +1,4 @@
-use ares_core::{ConfigOverrides, PresetRef, TransferTarget};
+use ares_core::{ConfigOverrides, PresetRef, TransferSwitch, TransferTarget};
 use serde_json::json;
 
 fn catalog() -> String {
@@ -51,8 +51,7 @@ fn transfer_keeps_only_ticked_options_on_the_target() {
         TransferTarget {
             name: "P2",
             selected: Some(&selected),
-            old_printer: None,
-            new_printer: None,
+            switch: TransferSwitch::OwnPreset,
         },
     )
     .unwrap();
@@ -96,8 +95,7 @@ fn filament_type_change_disables_transfer_and_printer_presets_never_transfer() {
         TransferTarget {
             name: "F PETG",
             selected: None,
-            old_printer: None,
-            new_printer: None,
+            switch: TransferSwitch::OwnPreset,
         },
     )
     .unwrap();
@@ -113,12 +111,37 @@ fn filament_type_change_disables_transfer_and_printer_presets_never_transfer() {
         TransferTarget {
             name: "M2",
             selected: None,
-            old_printer: None,
-            new_printer: None,
+            switch: TransferSwitch::OwnPreset,
         },
     )
     .unwrap();
     assert!(!result.transferable);
+}
+
+#[test]
+fn a_filament_following_a_process_switch_transfers_across_filament_types() {
+    let input = catalog();
+    let edits =
+        ConfigOverrides::from_json(br#"{"filament_type":["ABS"],"filament_density":["1.3"]}"#)
+            .unwrap();
+    let result = ares_core::preset_transfer(
+        &input,
+        PresetRef {
+            kind: "filament",
+            name: "F PLA",
+        },
+        &edits,
+        TransferTarget {
+            name: "F PETG",
+            selected: None,
+            switch: TransferSwitch::FollowsProcess,
+        },
+    )
+    .unwrap();
+    assert!(result.transferable);
+    let target = serde_json::to_value(&result.config).unwrap();
+    assert_eq!(target["filament_type"], json!(["ABS"]));
+    assert_eq!(target["filament_density"], json!(["1.3"]));
 }
 
 #[test]
@@ -136,8 +159,7 @@ fn an_empty_selection_transfers_nothing() {
         TransferTarget {
             name: "P2",
             selected: Some(&selected),
-            old_printer: None,
-            new_printer: None,
+            switch: TransferSwitch::OwnPreset,
         },
     )
     .unwrap();
@@ -245,8 +267,10 @@ fn printer_switch_compares_variant_lists_and_drops_entrywise_vector_rows() {
         TransferTarget {
             name: "P2",
             selected: Some(&selected),
-            old_printer: Some("M1"),
-            new_printer: Some("M4"),
+            switch: TransferSwitch::FollowsPrinter {
+                old_printer: "M1",
+                new_printer: "M4",
+            },
         },
     )
     .unwrap();

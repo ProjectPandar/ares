@@ -274,6 +274,12 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "catalogPresetUserPresetsForPrinter";
+      catalogId: number;
+      printer: string;
+    }
+  | {
+      id: number;
       kind: "catalogPresetTemperatureWarning";
       catalogId: number;
       name: string;
@@ -300,6 +306,45 @@ export type WorkerRequest =
       edits: string;
       options: string;
     }
+  | {
+      id: number;
+      kind: "catalogPresetChangeRows";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      edits: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetTransfer";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      edits: string;
+      target: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetSavedConfig";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      edits: string;
+      selected: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetKeepConfig";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      edits: string;
+      selected: string;
+    }
+  | { id: number; kind: "catalogProjectPresetPrompt"; catalogId: number; leave: string; projectSaved: boolean }
+  | { id: number; kind: "catalogRememberedPresetAction"; catalogId: number; value?: number; actions: string[] }
+  | { id: number; kind: "catalogSaveNeedsNameDialog"; catalogId: number; info: string }
+  | { id: number; kind: "catalogUnsavedHeader"; catalogId: number; name: string; transfer: boolean }
   | { id: number; kind: "catalogPrinterModelInfo"; catalogId: number; model: string }
   | { id: number; kind: "catalogInstalledFilaments"; catalogId: number; installed: string[] }
   | {

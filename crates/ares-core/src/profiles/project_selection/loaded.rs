@@ -3,7 +3,10 @@
 //! (Preset.cpp:1930, 1944). Every later `load_config_model` selects from those collections.
 
 use super::collection::Collection;
-use crate::{ProfileKind, SliceError, profiles::catalog::Catalog};
+use crate::{
+    ProfileKind, SliceError,
+    profiles::catalog::{Catalog, PresetCatalogHandle},
+};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 /// A catalog with its process, printer and filament collections, loaded on first use.
@@ -49,10 +52,118 @@ impl LoadedCatalog {
     }
 }
 
+fn apply_changes(
+    collections: &mut [Collection; 3],
+    catalog: &Catalog,
+    changes: &[(ProfileKind, String, bool)],
+) -> Result<(), SliceError> {
+    for (kind, name, removed) in changes {
+        collections[*kind as usize].apply_catalog_change(catalog, *kind, name, *removed)?;
+    }
+    Ok(())
+}
+
 /// `PresetBundle::load_presets` for `catalog_json` ahead of a project load, at startup
 /// (GUI_App.cpp:3723) or after the configuration wizard (ConfigWizard.cpp:2597).
 pub fn load_preset_bundle(catalog_json: &str) -> Result<(), SliceError> {
     loaded_catalog(catalog_json)?
         .collection(ProfileKind::Process)
         .map(drop)
+}
+
+impl PresetCatalogHandle {
+    /// Updates the cached loaded collections with the handle's parsed catalog instead
+    /// of rebuilding every vendor preset from JSON.
+    pub fn refresh_loaded_bundle(
+        &self,
+        json: &str,
+        changes: &[(ProfileKind, String, bool)],
+    ) -> Result<(), SliceError> {
+        let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+        let snapshot = self.catalog().clone();
+        let updated = match last.as_ref() {
+            Some(old) if old.json == json => return Ok(()),
+            Some(old) => match old.collections.get() {
+                Some(collections) => {
+                    let mut next = collections.clone();
+                    apply_changes(&mut next, &snapshot, changes)?;
+                    Some(next)
+                }
+                None => None,
+            },
+            None => None,
+        };
+        let collections = match updated {
+            Some(array) => {
+                let collections = OnceLock::new();
+                let _ = collections.set(array);
+                collections
+            }
+            None => OnceLock::new(),
+        };
+        *last = Some(Arc::new(LoadedCatalog {
+            json: json.to_owned(),
+            catalog: snapshot,
+            collections,
+        }));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::profiles::project_selection::collection::Collection;
+    use serde_json::json;
+
+    fn catalog(profiles: serde_json::Value) -> String {
+        json!({"vendors": [], "imports": [{"profiles": profiles}]}).to_string()
+    }
+
+    #[test]
+    fn updated_loaded_bundle_matches_fresh_load() {
+        let base = catalog(json!([
+            {"type": "process", "name": "Base", "print_settings_id": "Base", "version": "2.5.5.0", "from": "User"},
+            {"type": "process", "name": "Change", "print_settings_id": "Change", "version": "2.5.5.0", "from": "User", "layer_height": "0.2"},
+            {"type": "process", "name": "Parent", "print_settings_id": "Parent", "version": "2.5.5.0", "from": "User", "layer_height": "0.2"}
+        ]));
+        load_preset_bundle(&base).unwrap();
+        let next = catalog(json!([
+            {"type": "process", "name": "Change", "print_settings_id": "Change", "version": "2.5.5.0", "from": "User", "layer_height": "0.3"},
+            {"type": "process", "name": "Parent", "print_settings_id": "Parent", "version": "2.5.5.0", "from": "User", "layer_height": "0.3"},
+            {"type": "process", "name": "Child", "print_settings_id": "Child", "version": "2.5.5.0", "from": "User", "inherits": "Parent"},
+            {"type": "process", "name": "Added", "print_settings_id": "Added", "version": "2.5.5.0", "from": "User"}
+        ]));
+        let handle = PresetCatalogHandle::from_json(&next).unwrap();
+        handle
+            .refresh_loaded_bundle(
+                &next,
+                &[
+                    (ProfileKind::Process, "Base".to_owned(), true),
+                    (ProfileKind::Process, "Change".to_owned(), false),
+                    (ProfileKind::Process, "Parent".to_owned(), false),
+                    (ProfileKind::Process, "Child".to_owned(), false),
+                    (ProfileKind::Process, "Added".to_owned(), false),
+                ],
+            )
+            .unwrap();
+        let loaded = loaded_catalog(&next).unwrap();
+        let fresh_catalog = Catalog::from_json(&next).unwrap();
+        for kind in [
+            ProfileKind::Process,
+            ProfileKind::Filament,
+            ProfileKind::Machine,
+        ] {
+            let updated =
+                serde_json::to_value(loaded.collection(kind).unwrap().records.as_slice()).unwrap();
+            let fresh = serde_json::to_value(
+                Collection::load(&fresh_catalog, kind)
+                    .unwrap()
+                    .records
+                    .as_slice(),
+            )
+            .unwrap();
+            assert_eq!(updated, fresh, "{kind:?}");
+        }
+    }
 }

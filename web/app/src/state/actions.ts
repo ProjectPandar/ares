@@ -19,7 +19,7 @@ import {
   sessionRestored,
   updateCompatible,
 } from "./presets";
-import { mayReplaceProcess } from "./processDraft";
+import { confirmPresetChanges } from "./unsavedProject";
 import { overrideTokens, presetEdits, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
@@ -157,7 +157,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     const arrange = plater ? await readArrangeSettings(plater) : null;
     // A 3MF's config replaces the current presets (Plater.cpp:9514-9515, :9623).
     const projectPresets = imported?.info.effective_strategy === "project";
-    if (!isCurrent() || (projectPresets && !(await mayReplaceProcess(undefined))) || !isCurrent()) {
+    if (!isCurrent() || (projectPresets && !(await confirmPresetChanges("openproject", false))) || !isCurrent()) {
       void plater?.free();
       pending = null;
       return;
@@ -248,6 +248,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
  * selected presets and their edits stay. An opened 3MF's own presets go with its scene.
  */
 export async function newProject() {
+  if (!(await confirmPresetChanges("newproject", false))) return false;
   cancelSessionImports();
   await filamentPicksCommitted();
   const { plater, presetSelection: selection } = useApp.getState();
@@ -285,6 +286,7 @@ export async function newProject() {
   });
   void plater?.free();
   if (selection) await updateCompatible();
+  return true;
 }
 export function selectObject(id: number | null) {
   setSelectionMode("instance");
