@@ -41,22 +41,37 @@ impl PlaterSession {
         for (part, value) in selection.parts.iter_mut().zip(selected) {
             part.selected = *value;
         }
-        if !source.cut_connectors().is_empty() {
-            return Err(SliceError::InvalidInput(
-                "contour cuts with connectors are not supported yet".into(),
-            ));
-        }
+        let offset = source.instances()[instance]
+            .transform()
+            .transform_point(crate::project::Point3d::new(0.0, 0.0, 0.0));
+        let oriented = source
+            .cut_connectors()
+            .iter()
+            .map(|connector| super::stored_cut::oriented(connector, [offset.x, offset.y, offset.z]))
+            .collect::<Vec<_>>();
         let object_id = self.project.allocate_object_id();
         let volume_count = selection.object.volumes.len() as u32;
         let volume_id = self.project.allocate_volume_ids(volume_count as usize);
         let source_identity = source.cut_identity();
+        let dowels_count = oriented
+            .iter()
+            .filter(|connector| {
+                matches!(
+                    connector,
+                    crate::CutOrientedConnector::Dowel(_)
+                        | crate::CutOrientedConnector::RoundDowel(_)
+                        | crate::CutOrientedConnector::HexagonalDowel(_)
+                        | crate::CutOrientedConnector::TriangularDowel(_)
+                )
+            })
+            .count() as u32;
         let update = CutIdentityUpdate {
             keep_upper: keep[0],
             keep_lower: keep[1],
-            create_dowels: false,
-            dowels_count: 0,
-            invalidate_cut_info: source_identity.is_none(),
-            connectors_added: 0,
+            create_dowels: dowels_count > 0,
+            dowels_count: dowels_count as usize,
+            invalidate_cut_info: source_identity.is_none() && oriented.is_empty(),
+            connectors_added: oriented.len(),
             fresh_id: u64::from(object_id),
         };
         let first = self.project.objects().len() - 1;
@@ -68,6 +83,7 @@ impl PlaterSession {
             placement,
             keep,
             keep_paint,
+            &oriented,
             object_id,
             self.next_identify_id(),
         )?;
