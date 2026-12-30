@@ -174,13 +174,24 @@ pub(super) fn overlay_case(receiver: Value, meta: Value) {
     let expected_filaments = expected["filaments"].as_array().unwrap();
     for (index, filament) in output.filaments.iter().enumerate() {
         let after = filament.to_settings_json();
-        let before = filaments
-            .get(index)
-            .map(|value| value.to_settings_json())
-            .unwrap_or(Value::Object(Map::new()));
+        let output_name = &output.slots[index];
+        let replacement = records
+            .iter()
+            .find(|record| record["name"].as_str() == Some(output_name.as_str()))
+            .map(|record| record["config"].clone());
+        let before = replacement.unwrap_or_else(|| {
+            filaments
+                .get(index)
+                .map(|value| value.to_settings_json())
+                .unwrap_or(Value::Object(Map::new()))
+        });
         let actual_diff = changed(&before, &after);
         let probe_diff = &expected_filaments[index];
-        if output.slots[index] == slots[index] {
+        let known = records
+            .iter()
+            .any(|record| record["name"].as_str() == Some(output_name.as_str()))
+            || output_name == &slots[index];
+        if known {
             assert_eq!(actual_diff, *probe_diff, "filament slot {index}");
         } else {
             for (key, value) in actual_diff.as_object().unwrap() {
