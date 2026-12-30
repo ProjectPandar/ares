@@ -1,3 +1,4 @@
+mod all_positions;
 mod chain;
 mod user_presets_for_printer;
 pub(in crate::profiles) use chain::filament_installed;

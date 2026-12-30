@@ -17,6 +17,7 @@ mod edit;
 mod options;
 mod printer;
 mod printer_options;
+mod printer_tables;
 pub use choices::{
     FilamentBaseChoice, FilamentCreateChoices, PrinterFilamentChoice, PrinterPresetRow,
     filament_create_choices,

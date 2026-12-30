@@ -104,7 +104,11 @@ export function CreatePrinterDialog({ initialNozzle, onClose }: { initialNozzle:
       const result = await catalog.printerCreatePlan(input());
       setPlan(result);
       const base = choices?.printers.find((entry) => entry.name === sourcePrinter) ?? choices?.printers[0];
-      if (base) setBasePrinter((current) => current || base.name);
+      if (base) {
+        setBasePrinter((current) => current || base.name);
+        const current = choices?.printers.find((entry) => entry.name === (sourcePrinter || base.name));
+        setTemplate(current?.default_template ?? base.default_template);
+      }
       setPage("second");
     } catch (cause) {
       setError((cause as Error).message);
@@ -130,7 +134,7 @@ export function CreatePrinterDialog({ initialNozzle, onClose }: { initialNozzle:
   }, [page, basePrinter, choices]);
 
   const baseInfo = choices?.printers.find((entry) => entry.name === basePrinter);
-  const templateDisabled = Boolean(baseInfo && baseInfo.nozzles.length > 1);
+  const templateDisabled = Boolean(baseInfo && !baseInfo.template_allowed);
   const availableFilaments = template ? (choices?.template_filaments ?? []) : (compatible?.filaments ?? []);
   const availableProcesses = template ? (choices?.template_processes ?? []) : (compatible?.processes ?? []);
 
@@ -219,13 +223,16 @@ export function CreatePrinterDialog({ initialNozzle, onClose }: { initialNozzle:
                   onChange={(event) => setSourcePrinter(event.target.value)}
                 >
                   <option value="">Select Printer</option>
-                  {(choices?.printers ?? [])
-                    .filter((entry) => entry.root)
-                    .map((entry) => (
-                      <option key={entry.name} value={entry.name}>
-                        {entry.name}
+                  {(choices?.nozzle_models ?? []).map((modelName) => {
+                    const entry = choices?.printers.find(
+                      (candidate) => candidate.model === modelName && candidate.root,
+                    );
+                    return (
+                      <option key={modelName} value={entry?.name ?? modelName}>
+                        {modelName}
                       </option>
-                    ))}
+                    );
+                  })}
                 </select>
               </label>
             ) : (
@@ -306,7 +313,8 @@ export function CreatePrinterDialog({ initialNozzle, onClose }: { initialNozzle:
                 value={basePrinter}
                 onChange={(event) => {
                   setBasePrinter(event.target.value);
-                  if (template) setTemplate(false);
+                  const selected = choices?.printers.find((entry) => entry.name === event.target.value);
+                  setTemplate(Boolean(selected?.default_template));
                 }}
               >
                 {(choices?.printers ?? []).map((entry) => (

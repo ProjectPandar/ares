@@ -63,6 +63,7 @@ test("Create Printer adds filament, process and printer presets that slice with 
     .evaluateAll((options) => options.map((o) => o.getAttribute("value") ?? ""));
   const preferred = optionNames.find((name) => name === "Anycubic Kobra 2 Max 0.4 nozzle") ?? optionNames[0];
   await base.selectOption(preferred);
+  await dialog.getByText("Create Based on Current Printer", { exact: true }).click();
   await expect(dialog.getByRole("group", { name: "Filament Presets" }).getByRole("checkbox")).not.toHaveCount(0, {
     timeout: 30_000,
   });

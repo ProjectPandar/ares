@@ -135,9 +135,12 @@ export interface PrinterCreateChoice {
   variant: string;
   nozzles: string[];
   root: boolean;
+  template_allowed: boolean;
+  default_template: boolean;
 }
 export interface PrinterCreateChoices {
   printers: PrinterCreateChoice[];
+  nozzle_models: string[];
   template_filaments: string[];
   template_processes: string[];
 }
