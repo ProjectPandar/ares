@@ -52,7 +52,46 @@ fn triangle_hit(
     Some((distance, hit))
 }
 
+fn triangle_corners(triangle: &[u32; 3], vertices: &[Point3d]) -> [[f64; 3]; 3] {
+    triangle.map(|vertex| {
+        let point = vertices[vertex as usize];
+        [point.x, point.y, point.z]
+    })
+}
+
 impl Raycaster<'_> {
+    fn closest_in_part(
+        &self,
+        part: &crate::project::ProjectVolume,
+        point: Point3d,
+        direction: [f64; 3],
+        closest: &mut Option<(f64, Point3d)>,
+    ) {
+        let world = self.instance.then(part.transform());
+        let Some(inverse) = world.try_inverse_affine() else {
+            return;
+        };
+        let local_point = inverse.transform_point(point);
+        let local_direction = transform_direction(inverse, direction);
+        let mesh = part.mesh();
+        let vertices = mesh.vertices();
+        let origin = [local_point.x, local_point.y, local_point.z];
+        for triangle in mesh.triangles() {
+            let corners = triangle_corners(triangle, vertices);
+            let Some((distance, hit)) = triangle_hit(world, origin, local_direction, corners)
+            else {
+                continue;
+            };
+            if closest
+                .as_ref()
+                .is_some_and(|(previous, _)| *previous < distance)
+            {
+                continue;
+            }
+            *closest = Some((distance, hit));
+        }
+    }
+
     fn closest_hit(&self, point: Point3d, direction: [f64; 3]) -> Option<Point3d> {
         let item = self.project.objects().get(self.object)?;
         let mut closest: Option<(f64, Point3d)> = None;
@@ -60,32 +99,7 @@ impl Raycaster<'_> {
             if index == self.volume || part.volume_type() != ProjectVolumeType::ModelPart {
                 continue;
             }
-            let world = self.instance.then(part.transform());
-            let Some(inverse) = world.try_inverse_affine() else {
-                continue;
-            };
-            let local_point = inverse.transform_point(point);
-            let local_direction = transform_direction(inverse, direction);
-            let mesh = part.mesh();
-            let vertices = mesh.vertices();
-            let origin = [local_point.x, local_point.y, local_point.z];
-            for triangle in mesh.triangles() {
-                let corners = triangle.map(|vertex| {
-                    let point = vertices[vertex as usize];
-                    [point.x, point.y, point.z]
-                });
-                let Some((distance, hit)) = triangle_hit(world, origin, local_direction, corners)
-                else {
-                    continue;
-                };
-                if closest
-                    .as_ref()
-                    .is_some_and(|(previous, _)| *previous < distance)
-                {
-                    continue;
-                }
-                closest = Some((distance, hit));
-            }
+            self.closest_in_part(part, point, direction, &mut closest);
         }
         closest.map(|(_, hit)| hit)
     }
