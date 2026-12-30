@@ -64,6 +64,7 @@ pub(super) fn restore_volume_paintings(
 ) -> Result<(), SliceError> {
     let shift = volume
         .paint_origin
+        .take()
         .unwrap_or_else(|| Point3d::new(0.0, 0.0, 0.0));
     let target_transform = Transform3d::IDENTITY.pretranslated(shift);
     let target_vertices = transform_its(volume.mesh.vertices(), target_transform);
