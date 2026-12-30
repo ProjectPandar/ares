@@ -49,11 +49,11 @@ const STRUCTURAL_KEYS: &[&str] = &[
 const MIXED_KEYS: &[&str] = &[
     "filament_is_mixed",
     "filament_mixed_components",
-    "filament_mixed_sublayer_ratios",
     "filament_mixed_gradient",
-    "filament_mixed_gradient_range",
     "filament_mixed_gradient_curve",
     "filament_mixed_gradient_per_part",
+    "filament_mixed_gradient_range",
+    "filament_mixed_sublayer_ratios",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

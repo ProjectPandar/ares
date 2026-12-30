@@ -217,7 +217,11 @@ pub fn parse_published_metadata(entries: &[ModelMetadata]) -> Option<PublishedCo
         && let Ok(value) = serde_json::from_str::<serde_json::Value>(materials)
         && let Some(array) = value.as_array()
     {
-        config.material_keys = array.iter().map(parse_material_entry).collect();
+        config.material_keys = array
+            .iter()
+            .filter(|item| item.is_object())
+            .map(parse_material_entry)
+            .collect();
     }
     if let Some(layout) = last_value(entries, "orca_published_extruder_layout")
         && let Ok(value) = serde_json::from_str::<serde_json::Value>(layout)
