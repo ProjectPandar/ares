@@ -47,7 +47,7 @@ fn parse_ares(metadata: &Value) -> Value {
         .iter()
         .map(|(name, value)| (name.clone(), value.as_str().unwrap().to_owned()))
         .collect();
-    let parsed = parse_published_metadata_pairs(&entries).unwrap_or_else(PublishedConfig::default);
+    let parsed = parse_published_metadata_pairs(&entries).unwrap_or_default();
     serde_json::to_value(parsed).unwrap()
 }
 

@@ -131,8 +131,7 @@ pub(super) fn overlay_case(receiver: Value, meta: Value) {
         .iter()
         .map(|(name, value)| (name.clone(), value.as_str().unwrap().to_owned()))
         .collect();
-    let published =
-        parse_published_metadata_pairs(&entries).unwrap_or_else(PublishedConfig::default);
+    let published = parse_published_metadata_pairs(&entries).unwrap_or_default();
     let selection = selection(&records);
     let output = apply_published_overlay(&PublishedOverlayInput {
         catalog: &ares_core::PresetCatalogHandle::new(),

@@ -182,7 +182,7 @@ fn published_overlay_slots_capacity_and_mixed_move_match_source() {
             json!(many),
             &format!(
                 "filament_colour = {}\n",
-                colours.drain(..).collect::<Vec<_>>().join(";")
+                std::mem::take(&mut colours).join(";")
             ),
             None,
         ),
