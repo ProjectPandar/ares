@@ -361,7 +361,7 @@ fn bed_shape_core_matches_the_real_probe() {
     dialog_cube.load_stl("cube.stl", &cube_bytes).unwrap();
     assert_eq!(dialog_cube.loaded_shape(), contour.as_slice());
     points_close(
-        &sorted_points(contour),
+        &sorted_points(&contour),
         &json!(sorted_points(&probe_contour(&stl_actions[0]))),
         1e-6,
     )
