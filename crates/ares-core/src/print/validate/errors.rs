@@ -42,10 +42,13 @@ pub(crate) fn validation_error_bed(
     kind: PrintValidationKind,
     message: String,
     plate_index: u32,
-    bed_filament: BedFilamentMismatch,
+    bed_filament: Option<BedFilamentMismatch>,
 ) -> SliceError {
-    validation_error(settings, kind, message, plate_index)
-        .with_validation_bed_filament(bed_filament)
+    let error = validation_error(settings, kind, message, plate_index);
+    match bed_filament {
+        Some(bed_filament) => error.with_validation_bed_filament(bed_filament),
+        None => error,
+    }
 }
 
 pub(crate) fn validation_error_link(

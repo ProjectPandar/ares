@@ -30,10 +30,9 @@ pub(crate) fn validate_source(
         profile_entry::prepare_profile_plate(&mut source, profile, false, context, None)?
     } else {
         let cli_precheck = context.cli_precheck_enabled();
-        let reuse_shared = context.reuses_shared_clone_geometry();
         state::prepare_project_plate(
             source,
-            (false, reuse_shared, cli_precheck),
+            (false, cli_precheck),
             &cancel,
             super::slicedata::load::SliceDataAccess {
                 load: context.slicedata_load.as_mut(),

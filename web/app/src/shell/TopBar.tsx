@@ -149,7 +149,8 @@ function HelpMenu({ onShortcuts, onAbout }: { onShortcuts: () => void; onAbout: 
  * sliced plate.
  */
 export function TabBar({ onPrint }: { onPrint: () => void }) {
-  const { engine, scene, slice, presetSelection, plateSlices, cloud, printerSelectionPending } = useApp();
+  const { engine, scene, slice, presetSelection, plateSlices, cloud, printerSelectionPending, liveValidation } =
+    useApp();
   const slicing = slice.status === "slicing";
   const blocker = scene && presetSelection ? presetSliceBlocker(presetSelection, scene) : null;
   const multiPlate = (scene?.plates.length ?? 0) > 1;
@@ -160,6 +161,7 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
     void navigate({ to: "/preview" });
   };
   const sliceDisabled = !scene || slicing || printerSelectionPending || engine !== "ready" || blocker !== null;
+  const slicePlateDisabled = sliceDisabled || Boolean(liveValidation?.result.error);
   const outputActions: [ToolbarAction, ...ToolbarAction[]] = [
     {
       label: "Export G-code file",
@@ -206,7 +208,7 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
               {
                 label: "Slice plate",
                 run: () => sliceAndPreview(slicePlate),
-                disabled: sliceDisabled,
+                disabled: slicePlateDisabled,
               },
               {
                 label: "Slice all",
@@ -220,7 +222,7 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
             type="button"
             className="side-button slice-action"
             onClick={() => sliceAndPreview(slicePlate)}
-            disabled={sliceDisabled}
+            disabled={slicePlateDisabled}
             title={blocker ?? undefined}
           >
             {slicing ? "Slicing…" : "Slice plate"}

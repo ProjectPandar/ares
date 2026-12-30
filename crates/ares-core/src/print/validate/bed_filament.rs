@@ -7,7 +7,7 @@ use crate::{
 pub(super) struct BedFilamentError {
     pub(super) kind: PrintValidationKind,
     pub(super) message: String,
-    pub(super) bed_filament: BedFilamentMismatch,
+    pub(super) bed_filament: Option<BedFilamentMismatch>,
 }
 
 pub(super) fn validate(
@@ -37,12 +37,7 @@ pub(super) fn validate(
             return Err(BedFilamentError {
                 kind: PrintValidationKind::Generic,
                 message: "curr_bed_type Default Plate has no first-layer temperature".to_owned(),
-                bed_filament: BedFilamentMismatch {
-                    plate: plate_number,
-                    bed: "Default Plate".to_owned(),
-                    filament: used.first().map_or(1, |filament| *filament as u32 + 1),
-                    warning: false,
-                },
+                bed_filament: None,
             });
         }
     };
@@ -64,7 +59,7 @@ pub(super) fn validate(
                 return Err(BedFilamentError {
                     kind: PrintValidationKind::FilamentNotMatchBedType,
                     message,
-                    bed_filament,
+                    bed_filament: Some(bed_filament),
                 });
             }
             // v2.5.5 43c34c8c: non-BBL with support_multi_bed_types warns

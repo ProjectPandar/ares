@@ -241,7 +241,6 @@ pub(super) fn prepare_profile_plate(
         ),
         (
             &cancel,
-            context.reuses_shared_clone_geometry(),
             super::slicedata::load::SliceDataAccess {
                 load: context.slicedata_load.as_mut(),
                 fallback: context.cli_slicedata_fallback,

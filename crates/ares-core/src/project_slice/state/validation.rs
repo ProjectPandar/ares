@@ -10,9 +10,8 @@ pub(in crate::project_slice) fn prepare_loaded_project_plate_with_validation(
         Option<(&Preparation, &crate::ConfigOverrides)>,
         Option<&mut crate::SlicedPlate>,
     ),
-    (cancel, _reuse_shared, slicedata_load): (
+    (cancel, slicedata_load): (
         &crate::CancelToken,
-        bool,
         super::super::slicedata::load::SliceDataAccess<'_>,
     ),
 ) -> Result<AppliedPlate, SliceError> {

@@ -16,7 +16,7 @@ pub(in crate::project_slice) fn prepare_project_source(
 ) -> Result<ProjectSliceState, SliceError> {
     let applied = prepare_project_plate(
         source,
-        (cli_manual_filament_check, reuse_shared, cli_precheck),
+        (cli_manual_filament_check, cli_precheck),
         cancel,
         slicedata_load,
         (bed_reduction, report),
@@ -26,7 +26,7 @@ pub(in crate::project_slice) fn prepare_project_source(
 
 pub(in crate::project_slice) fn prepare_project_plate(
     source: super::super::ProjectSource<'_>,
-    (cli_manual_filament_check, reuse_shared, cli_precheck): (bool, bool, bool),
+    (cli_manual_filament_check, cli_precheck): (bool, bool),
     cancel: &crate::CancelToken,
     slicedata_load: super::super::slicedata::load::SliceDataAccess<'_>,
     (bed_reduction, report): (BedReduction<'_>, Option<&mut crate::SlicedPlate>),
@@ -62,6 +62,6 @@ pub(in crate::project_slice) fn prepare_project_plate(
         (loaded.plate, None),
         validation,
         (Some((&loaded.preparation, overrides)), report),
-        (cancel, reuse_shared, slicedata_load),
+        (cancel, slicedata_load),
     )
 }

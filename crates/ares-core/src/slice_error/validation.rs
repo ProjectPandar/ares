@@ -26,71 +26,59 @@ impl ValidationData {
 }
 
 impl SliceError {
-    /// Warnings collected before this validation error stopped validation
-    /// (`Plater.cpp:11519-11521,22931-22932`). Non-validation errors have none.
-    pub fn validation_warnings(&self) -> &[ValidationWarning] {
+    fn validation(&self) -> Option<&ValidationData> {
         match self {
             Self::Validate { validation, .. }
             | Self::SequentialPrintCollision { validation, .. }
             | Self::FilamentsDifferentTemperature { validation, .. }
-            | Self::LayeredPrintCollision { validation, .. } => &validation.warnings,
-            _ => &[],
+            | Self::LayeredPrintCollision { validation, .. } => Some(validation),
+            _ => None,
         }
+    }
+
+    fn validation_mut(&mut self) -> Option<&mut ValidationData> {
+        match self {
+            Self::Validate { validation, .. }
+            | Self::SequentialPrintCollision { validation, .. }
+            | Self::FilamentsDifferentTemperature { validation, .. }
+            | Self::LayeredPrintCollision { validation, .. } => Some(validation),
+            _ => None,
+        }
+    }
+
+    /// Warnings collected before this validation error stopped validation
+    /// (`Plater.cpp:11519-11521,22931-22932`). Non-validation errors have none.
+    pub fn validation_warnings(&self) -> &[ValidationWarning] {
+        self.validation()
+            .map_or(&[], |validation| validation.warnings.as_slice())
     }
 
     /// Native `StringObjectException.object`/`opt_key` link for a validation error.
     pub fn warning_link(&self) -> Option<&WarningLink> {
-        match self {
-            Self::Validate { validation, .. }
-            | Self::SequentialPrintCollision { validation, .. }
-            | Self::FilamentsDifferentTemperature { validation, .. }
-            | Self::LayeredPrintCollision { validation, .. } => validation.link.as_ref(),
-            _ => None,
-        }
+        self.validation()
+            .and_then(|validation| validation.link.as_ref())
     }
 
     /// Bed/filament `StringObjectException` parameters of this validation error.
     pub fn validation_bed_filament(&self) -> Option<&BedFilamentMismatch> {
-        match self {
-            Self::Validate { validation, .. }
-            | Self::SequentialPrintCollision { validation, .. }
-            | Self::FilamentsDifferentTemperature { validation, .. }
-            | Self::LayeredPrintCollision { validation, .. } => validation.bed_filament.as_ref(),
-            _ => None,
-        }
+        self.validation().and_then(ValidationData::bed_filament)
     }
 
     pub fn is_validation_error(&self) -> bool {
-        matches!(
-            self,
-            Self::Validate { .. }
-                | Self::SequentialPrintCollision { .. }
-                | Self::FilamentsDifferentTemperature { .. }
-                | Self::LayeredPrintCollision { .. }
-        )
+        self.validation().is_some()
     }
 
     pub fn with_validation_bed_filament(mut self, bed_filament: BedFilamentMismatch) -> Self {
-        match &mut self {
-            Self::Validate { validation, .. }
-            | Self::SequentialPrintCollision { validation, .. }
-            | Self::FilamentsDifferentTemperature { validation, .. }
-            | Self::LayeredPrintCollision { validation, .. } => {
-                validation.bed_filament = Some(bed_filament);
-            }
-            _ => {}
+        if let Some(validation) = self.validation_mut() {
+            validation.bed_filament = Some(bed_filament);
         }
         self
     }
 
     /// Attaches warnings accumulated before this validation error.
     pub fn with_validation_warnings(mut self, warnings: Vec<ValidationWarning>) -> Self {
-        match &mut self {
-            Self::Validate { validation, .. }
-            | Self::SequentialPrintCollision { validation, .. }
-            | Self::FilamentsDifferentTemperature { validation, .. }
-            | Self::LayeredPrintCollision { validation, .. } => validation.warnings = warnings,
-            _ => {}
+        if let Some(validation) = self.validation_mut() {
+            validation.warnings = warnings;
         }
         self
     }

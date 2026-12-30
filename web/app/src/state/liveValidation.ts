@@ -1,5 +1,7 @@
 /** Debounced, serialized scheduler for live validation; independent of React and the worker. */
 
+import type { SlicingWarning, ValidationErrorInfo, ValidationOutcome } from "@ares-slicer/wasm";
+
 export interface LiveValidationTimers {
   setTimeout(callback: () => void, delayMs: number): number;
   clearTimeout(handle: number): void;
@@ -106,7 +108,7 @@ export class LiveValidationScheduler<T> {
     if (this.#unsubscribeIdle) return;
     this.#unsubscribeIdle = this.#options.subscribeIdle(() => {
       this.#unsubscribeIdle = undefined;
-      this.#pump();
+      this.#schedule();
     });
   }
 
@@ -159,4 +161,34 @@ export class LiveValidationScheduler<T> {
         }
       });
   }
+}
+
+export interface LiveValidationFailure {
+  message: string;
+  target?: ValidationErrorInfo["target"];
+  bedFilament?: ValidationErrorInfo["bedFilament"];
+  validation?: boolean;
+}
+
+/** Builds the stored live-validation state from a slice result or failure. */
+export function liveValidationFromSlice(
+  previous: { id: number } | undefined,
+  { warnings, failure }: { warnings: readonly SlicingWarning[]; failure?: LiveValidationFailure },
+): { id: number; result: ValidationOutcome } | undefined {
+  const validationWarnings = warnings.filter(
+    (warning): warning is Extract<SlicingWarning, { kind: "validation" }> => warning.kind === "validation",
+  );
+  const error: ValidationErrorInfo | undefined = failure?.validation
+    ? {
+        message: failure.message,
+        ...(failure.target === undefined ? {} : { target: failure.target }),
+        ...(failure.bedFilament === undefined ? {} : { bedFilament: failure.bedFilament }),
+        validation: true,
+      }
+    : undefined;
+  if (!error && validationWarnings.length === 0) return undefined;
+  return {
+    id: (previous?.id ?? 0) + 1,
+    result: { warnings: validationWarnings, ...(error === undefined ? {} : { error }) },
+  };
 }

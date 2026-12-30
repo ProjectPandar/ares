@@ -30,6 +30,7 @@ import { slicer } from "./slicer";
 import { recoverSession } from "./engineRecovery";
 import { decodeSettings } from "./typedSettings";
 import { setSliceResult } from "./gcodeExport";
+import { liveValidationFromSlice } from "./liveValidation";
 import { invalidatedSlices, type SlicedPlate, type Theme, useApp, type ViewMode } from "./store";
 
 const configDefs = slicer.printConfigDef().then(({ options }) => {
@@ -250,7 +251,9 @@ export function selectObject(id: number | null) {
 
 /** Slices the current plate ("Slice plate", BackgroundSlicingProcess::start in the worker). */
 export async function slicePlate() {
-  await slicePlates([useApp.getState().currentPlate]);
+  const { currentPlate, liveValidation } = useApp.getState();
+  if (liveValidation?.result.error) return;
+  await slicePlates([currentPlate]);
 }
 
 /**
@@ -337,15 +340,9 @@ async function slicePlates(indices: number[]) {
         return;
       }
       setSliceResult(result, performance.now() - startedAt);
-      const validationWarnings = result.warnings.filter(
-        (warning): warning is Extract<typeof warning, { kind: "validation" }> => warning.kind === "validation",
-      );
       useApp.setState(({ plateSlices, slice: done, liveValidation }) => ({
         plateSlices: { ...plateSlices, [index]: done as SlicedPlate },
-        liveValidation: {
-          id: (liveValidation?.id ?? 0) + 1,
-          result: { warnings: validationWarnings },
-        },
+        liveValidation: liveValidationFromSlice(liveValidation, { warnings: result.warnings }),
       }));
     } catch (error) {
       if (useApp.getState().file === file) {
@@ -361,33 +358,17 @@ async function slicePlates(indices: number[]) {
           ...(failure?.target === undefined ? {} : { target: failure.target }),
           ...(failure?.validation ? { validation: true } : {}),
         };
-        const validationWarnings = (failure?.warnings ?? []).filter(
-          (warning): warning is Extract<typeof warning, { kind: "validation" }> => warning.kind === "validation",
-        );
-        useApp.setState(({ plateErrors, liveValidation }) => ({
-          slice: failed,
-          plateErrors: { ...plateErrors, [index]: failed },
-          ...(failure?.validation || validationWarnings.length > 0
-            ? {
-                liveValidation: {
-                  id: (liveValidation?.id ?? 0) + 1,
-                  result: {
-                    warnings: validationWarnings,
-                    ...(failure?.validation
-                      ? {
-                          error: {
-                            message: failure.message,
-                            ...(failure.target === undefined ? {} : { target: failure.target }),
-                            ...(failure.bedFilament === undefined ? {} : { bedFilament: failure.bedFilament }),
-                            validation: true,
-                          },
-                        }
-                      : {}),
-                  },
-                },
-              }
-            : {}),
-        }));
+        useApp.setState(({ plateErrors, liveValidation }) => {
+          const next = liveValidationFromSlice(liveValidation, {
+            warnings: failure?.warnings ?? [],
+            ...(failure === undefined ? {} : { failure }),
+          });
+          return {
+            slice: failed,
+            plateErrors: { ...plateErrors, [index]: failed },
+            ...(next === undefined ? {} : { liveValidation: next }),
+          };
+        });
       }
       return;
     }

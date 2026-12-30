@@ -1,7 +1,7 @@
-import type { SlicingWarning, ValidationOutcome } from "@ares-slicer/wasm";
+import type { ConfigOptionDef, SlicingWarning, ValidationOutcome } from "@ares-slicer/wasm";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { formatBedFilamentMessage } from "../state/bedFilament";
+import { bedTypeLabel, formatBedFilamentMessage } from "../state/bedFilament";
 import { LiveValidationScheduler, type LiveValidationUpdate } from "../state/liveValidation";
 import { FROM_PROJECT } from "../state/projectPresets";
 import { presetCatalog } from "../state/presetCatalog";
@@ -143,9 +143,14 @@ function formattedMessage(
   message: string,
   bedFilament: ValidationWarningRecord["bedFilament"] | undefined,
   names: readonly string[],
+  bedDef: ConfigOptionDef | undefined,
 ): string {
   if (!bedFilament) return message;
-  return formatBedFilamentMessage(bedFilament, names[bedFilament.filament - 1] ?? "");
+  return formatBedFilamentMessage(
+    bedFilament,
+    names[bedFilament.filament - 1] ?? "",
+    bedTypeLabel(bedDef, bedFilament.bed),
+  );
 }
 
 export function useLiveValidationNotices() {
@@ -154,6 +159,7 @@ export function useLiveValidationNotices() {
   const live = useApp((state) => state.liveValidation);
   const presetSelection = useApp((state) => state.presetSelection);
   const scene = useApp((state) => state.scene);
+  const bedDef = useApp((state) => state.configDefs.get("curr_bed_type"));
   const [dismissed, setDismissed] = useState<{ id?: number; keys: Set<string> }>({
     id: undefined,
     keys: new Set(),
@@ -183,7 +189,7 @@ export function useLiveValidationNotices() {
           type: "validate-error",
           key: "error",
           level: "error",
-          text: `Error:\n${formattedMessage(error.message, error.bedFilament, names)}`,
+          text: `Error:\n${formattedMessage(error.message, error.bedFilament, names, bedDef)}`,
           role: "status",
           testId: "slice-warning",
           closable: true,
@@ -204,7 +210,7 @@ export function useLiveValidationNotices() {
           type: "validate-warning",
           key,
           level: "warning",
-          text: `WARNING:\n${formattedMessage(warning.message, warning.bedFilament, names)}`,
+          text: `WARNING:\n${formattedMessage(warning.message, warning.bedFilament, names, bedDef)}`,
           role: "status",
           testId: "slice-warning",
           closable: true,
@@ -215,5 +221,5 @@ export function useLiveValidationNotices() {
       }
     }
     notifications.syncSource("live-validation", inputs);
-  }, [live, presetSelection, scene, router, dismissed]);
+  }, [live, presetSelection, scene, bedDef, router, dismissed]);
 }
