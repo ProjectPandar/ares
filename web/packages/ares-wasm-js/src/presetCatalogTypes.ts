@@ -26,4 +26,5 @@ export interface PresetInfo {
   inherits: string;
   alias: string;
   from_bundle: boolean;
+  base: string;
 }

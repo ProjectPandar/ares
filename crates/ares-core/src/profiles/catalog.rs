@@ -124,6 +124,12 @@ pub struct SelectablePrinter {
     pub printer_variant: String,
 }
 
+/// Filament preset ordering (`Preset.hpp:1023-1041`): Generic prefixed names first,
+/// then lexicographic byte order.
+pub(in crate::profiles) fn sort_key(name: &str) -> (bool, &str) {
+    (!name.starts_with("Generic "), name)
+}
+
 pub(super) fn document_text(document: &ProfileDocument, key: &str) -> String {
     match document.fields.get(key) {
         Some(RawConfigValue::Text(value)) => value.clone(),

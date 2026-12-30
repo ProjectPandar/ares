@@ -183,12 +183,6 @@ impl PresetCatalog {
     ) -> Result<String, JsValue> {
         let installed: Vec<String> = serde_json::from_str(installed)
             .map_err(|error| JsValue::from_str(&format!("invalid installed filaments: {error}")))?;
-        let kind = match kind {
-            "process" => ares_core::ProfileKind::Process,
-            "filament" => ares_core::ProfileKind::Filament,
-            "machine" => ares_core::ProfileKind::Machine,
-            other => return Err(JsValue::from_str(&format!("invalid preset kind: {other}"))),
-        };
         let replacement = self
             .handle
             .delete_replacement(kind, name, &installed)

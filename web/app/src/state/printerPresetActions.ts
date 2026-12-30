@@ -26,6 +26,7 @@ export async function savePrinterAs(source: string, name: string, options: Prese
   if (!current()) return;
   const selection = useApp.getState().presetSelection;
   if (!selection) return;
+  // Tab::save_preset does not reload the tab: printerBase stays the source printer's base, even for detach.
   const next = { ...selection, printer: name };
   useApp.setState({ presetSelection: next, printerDraft: {} });
   saveSelection(next);
@@ -45,5 +46,4 @@ export async function deletePrinterPreset(name: string) {
   if (!(await mayReplaceProcess(undefined))) return;
   await deleteSavedPreset("machine", name);
   await selectPrinterAfterDelete(replacement);
-  if (useApp.getState().presetSelection?.printer === name) useApp.setState({ printerDraft: {} });
 }

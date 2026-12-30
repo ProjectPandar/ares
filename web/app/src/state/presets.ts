@@ -213,14 +213,7 @@ export function selectPrinterAfterDelete(printer: string | null) {
 }
 
 async function printerBaseName(printer: string): Promise<string> {
-  const catalog = await presetCatalog();
-  let current = printer;
-  for (let steps = 0; steps < 64; steps += 1) {
-    const info = await catalog.presetInfo("machine", current).catch(() => null);
-    if (!info || info.system || info.default || !info.inherits || info.inherits === current) return current;
-    current = info.inherits;
-  }
-  return current;
+  return (await (await presetCatalog()).presetInfo("machine", printer).catch(() => null))?.base ?? printer;
 }
 
 /**
@@ -300,6 +293,7 @@ async function applyPrinterSelection(
   if (!stillSelected()) return;
   if (selection) {
     const base = await printerBaseName(selection.printer);
+    if (!stillSelected()) return;
     useApp.setState({
       presetSelection: {
         ...selection,
