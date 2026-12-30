@@ -186,7 +186,8 @@ pub use profiles::{
     NO_TRANSFER_VARIANT_MESSAGE, PROJECT_UNSAVED_QUESTION, PresetChangeRow, PresetCollectionState,
     PresetConfig, PresetDeletePrompt, PresetInfo, PresetNameCheck, PresetNameContext,
     PresetNameStatus, PresetOutcome, PresetRecord, PresetRef, PresetSaveOptions, PresetSelection,
-    PresetTransfer, ProjectPresetPrompt, SAVE_PRESET_CHOICE_KEY, SAVE_PROJECT_CHOICE_KEY,
+
+    PresetTransfer, ProjectPresetPrompt, RowVariant, SAVE_PRESET_CHOICE_KEY, SAVE_PROJECT_CHOICE_KEY,
     TransferSwitch, TransferTarget, UnsavedAction, UnsavedLeave, UserPresetForPrinter,
     load_preset_bundle,
     preset_can_delete, preset_change_rows, preset_check_name, preset_config, preset_delete_prompt,

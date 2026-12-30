@@ -20,16 +20,19 @@ const HIDDEN: [&str; 3] = [
 pub const NO_TRANSFER_VARIANT_MESSAGE: &str = "Switching to a printer with different extruder types or numbers will discard or reset changes to extruder or multi-nozzle-related parameters.";
 
 #[derive(Clone, Debug, Serialize)]
+pub struct RowVariant {
+    pub name: String,
+    pub extruder_id: Option<i32>,
+    pub several_on_extruder: bool,
+    pub ambiguous: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub struct PresetChangeRow {
     pub key: String,
     pub(crate) old: Option<RawConfigValue>,
     pub(crate) new: Option<RawConfigValue>,
-    pub variant_index: Option<i32>,
-    pub extruder_id: Option<i32>,
-    pub variant_name: Option<String>,
-    pub dirty_variants_per_option: usize,
-    pub dirty_variants_per_extruder: usize,
-    pub multiple_extruders: bool,
+    pub variant: Option<RowVariant>,
 }
 
 /// Whether the edited preset is switched itself or follows a process/printer switch.
@@ -101,6 +104,27 @@ fn variant_keys(kind: crate::ProfileKind) -> (&'static str, &'static str) {
     }
 }
 
+fn has_variant_option(kind: crate::ProfileKind, base: &str) -> bool {
+    match kind {
+        crate::ProfileKind::Process => crate::print_options_with_variant().contains(&base),
+        crate::ProfileKind::Filament => crate::filament_options_with_variant().contains(&base),
+        crate::ProfileKind::Machine => {
+            crate::printer_options_with_variant_1().contains(&base)
+                || crate::printer_options_with_variant_2().contains(&base)
+        }
+    }
+}
+
+fn variant_position(kind: crate::ProfileKind, base: &str, index: usize) -> usize {
+    if kind == crate::ProfileKind::Machine
+        && crate::printer_options_with_variant_2().contains(&base)
+    {
+        index / 2
+    } else {
+        index
+    }
+}
+
 fn rows_of(
     kind: crate::ProfileKind,
     original: &PresetConfig,
@@ -115,59 +139,48 @@ fn rows_of(
     let (variant_key, id_key) = variant_keys(kind);
     let variants = value_list(edited.0.get(variant_key));
     let ids = int_list(edited.0.get(id_key));
-    let multiple_extruders = ids.iter().any(|id| *id > 1);
+    let mut dirty_per_option: std::collections::BTreeMap<&str, usize> =
+        std::collections::BTreeMap::new();
+    let mut dirty_per_extruder: std::collections::BTreeMap<(&str, i32), usize> =
+        std::collections::BTreeMap::new();
+    for dirty in &dirty_keys {
+        let base = pure_key(dirty);
+        *dirty_per_option.entry(base).or_default() += 1;
+        let Some(index) = index_of(dirty) else {
+            continue;
+        };
+        let position = variant_position(kind, base, index);
+        if let Some(id) = ids.get(position) {
+            *dirty_per_extruder.entry((base, *id)).or_default() += 1;
+        }
+    }
     let mut rows: Vec<_> = keys
         .into_iter()
         .map(|key| {
             let base = pure_key(&key);
-            let index = index_of(&key).map(|index| {
-                if kind == crate::ProfileKind::Machine
-                    && crate::printer_options_with_variant_2().contains(&base)
-                {
-                    index / 2
-                } else {
-                    index
+            let variant = index_of(&key).and_then(|index| {
+                if !has_variant_option(kind, base) {
+                    return None;
                 }
-            });
-            let extruder_id = index
-                .and_then(|variant| ids.get(variant).copied())
-                .filter(|_| !ids.is_empty());
-            let variant_name = index.and_then(|variant| variants.get(variant).cloned());
-            let dirty_variants_per_option = dirty_keys
-                .iter()
-                .filter(|dirty| pure_key(dirty) == base)
-                .count();
-            let dirty_variants_per_extruder = extruder_id.map_or(0, |id| {
-                dirty_keys
-                    .iter()
-                    .filter(|dirty| {
-                        if pure_key(dirty) != base {
-                            return false;
-                        }
-                        let Some(index) = index_of(dirty) else {
-                            return false;
-                        };
-                        let variant = if kind == crate::ProfileKind::Machine
-                            && crate::printer_options_with_variant_2().contains(&base)
-                        {
-                            index / 2
-                        } else {
-                            index
-                        };
-                        ids.get(variant).copied() == Some(id)
-                    })
-                    .count()
+                let position = variant_position(kind, base, index);
+                let name = variants.get(position)?.clone();
+                let extruder_id = ids.get(position).copied();
+                let ambiguous = dirty_per_option.get(base).copied().unwrap_or(0) > 1;
+                let several_on_extruder = extruder_id.is_some_and(|id| {
+                    dirty_per_extruder.get(&(base, id)).copied().unwrap_or(0) > 1
+                });
+                Some(RowVariant {
+                    name,
+                    extruder_id,
+                    several_on_extruder,
+                    ambiguous,
+                })
             });
             PresetChangeRow {
                 old: original.0.get(base).cloned(),
                 new: edited.0.get(base).cloned(),
                 key,
-                variant_index: index.map(|index| index as i32),
-                extruder_id,
-                variant_name,
-                dirty_variants_per_option,
-                dirty_variants_per_extruder,
-                multiple_extruders,
+                variant,
             }
         })
         .collect();
@@ -182,12 +195,7 @@ fn rows_of(
             key: "extruders_count".to_owned(),
             old: Some(RawConfigValue::Text(old.to_string())),
             new: Some(RawConfigValue::Text(new.to_string())),
-            variant_index: None,
-            extruder_id: None,
-            variant_name: None,
-            dirty_variants_per_option: 0,
-            dirty_variants_per_extruder: 0,
-            multiple_extruders: false,
+            variant: None,
         });
     }
     Ok(rows)

@@ -1,5 +1,6 @@
-# Real-source value-text probe: compiles the pinned ConfigValueFormatter.cpp and the
-# Field.cpp numeric/thumbnail helpers with stub wx/GUI headers and libslic3r config sources.
+# Real-source value-text probe: compiles the pinned ConfigValueFormatter
+# get_string_value, the SettingsIndex variant rule and the label rule span
+# with stub wx/GUI headers and libslic3r config sources.
 let
   nixpkgs = builtins.getEnv "ORCA_PROCGCODE_NIXPKGS";
   pkgs = import nixpkgs {};
@@ -50,9 +51,33 @@ pkgs.orca-slicer.overrideAttrs (old: {
     #define ORCA_CHECK_GCODE_PLACEHOLDERS 0
     #endif
     VERSION_H
-    ln -s ${source}/src/slic3r/GUI/ConfigValueFormatter.cpp value-text-src/gen/ConfigValueFormatter.cpp
-    awk 'NR>=100 && NR<=127 || NR>=143 && NR<=151' ${source}/src/slic3r/GUI/Field.cpp > value-text-src/gen/field_helpers.inc
-    awk 'NR>=1879 && NR<=1949' ${source}/src/slic3r/GUI/UnsavedChangesDialog.cpp > value-text-src/gen/label_rule.inc
+    cut_fn() {
+      awk -v pat="$1" '
+        $0 ~ "^" pat {on=1; depth=0; seen=0}
+        on {
+          line=$0; o=gsub(/\{/,"{",line); c=gsub(/\}/,"}",line); depth+=o-c; print;
+          if (o>0) seen=1;
+          if (seen && depth==0) exit;
+        }
+      ' "$2"
+    }
+    {
+      sed -n '1,20p' ${source}/src/slic3r/GUI/ConfigValueFormatter.cpp
+      echo 'namespace Slic3r { namespace GUI {'
+      cut_fn 'std::string get_pure_opt_key' ${source}/src/slic3r/GUI/ConfigValueFormatter.cpp
+      cut_fn 'wxString get_string_from_enum' ${source}/src/slic3r/GUI/ConfigValueFormatter.cpp
+      cut_fn 'wxString get_string_value' ${source}/src/slic3r/GUI/ConfigValueFormatter.cpp
+      echo '}}'
+    } > value-text-src/gen/ConfigValueFormatter.cpp
+    {
+      cut_fn 'wxString double_to_string' ${source}/src/slic3r/GUI/Field.cpp
+      cut_fn 'wxString get_thumbnails_string' ${source}/src/slic3r/GUI/Field.cpp
+    } > value-text-src/gen/field_helpers.inc
+    awk '
+      /^        auto variant_key      = Preset::get_iot_type_string/ {on=1}
+      on {print}
+      on && /^            m_presetitems.push_back\(pi\);/ {print "        }"; exit}
+    ' ${source}/src/slic3r/GUI/UnsavedChangesDialog.cpp > value-text-src/gen/label_rule.inc
   '';
   buildInputs = builtins.filter
     (dep: !(pkgs.lib.isDerivation dep && pkgs.lib.getName dep == "expat"))
@@ -62,7 +87,7 @@ pkgs.orca-slicer.overrideAttrs (old: {
     runHook preBuild
     mkdir -p obj
     cxxflags=(
-      -std=c++17 -g -O0 -ffunction-sections -fdata-sections -w -DBOOST_LOG_DLL
+      -std=c++17 -O0 -ffunction-sections -fdata-sections -w -DBOOST_LOG_DLL
       -Ivalue-text-src/stubs
       -Ivalue-text-src/gen
       -I${source}/src
@@ -113,6 +138,9 @@ pkgs.orca-slicer.overrideAttrs (old: {
   postBuild = "";
   postInstall = "";
   preFixup = "";
+  postFixup = ''
+    ${pkgs.removeReferencesTo}/bin/remove-references-to -t ${source} $out/bin/value-text
+  '';
   dontWrapGApps = true;
   dontStrip = true;
   separateDebugInfo = false;

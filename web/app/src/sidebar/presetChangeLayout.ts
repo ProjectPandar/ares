@@ -67,7 +67,8 @@ export function presetRowPlacement(
   rowKey: string,
   def: ConfigOptionDef | undefined,
   row?: PresetChangeRow,
-  bbl = true,
+  bbl = false,
+  multipleExtruders = false,
 ): PresetRowPlacement {
   const hash = rowKey.indexOf("#");
   const base = hash > 0 ? rowKey.slice(0, hash) : rowKey;
@@ -79,18 +80,19 @@ export function presetRowPlacement(
   const found = placements(kind).get(base);
   const label = def?.full_label || def?.label || found?.layoutLabel || base;
   let page = found?.page ?? def?.category ?? "Others";
-  if (row?.variant_index != null && row.variant_name != null) {
-    const onExtruderPage = page === "Extruder" || page.startsWith("Extruder ");
+  const onExtruderPage = page === "Extruder" || page.startsWith("Extruder ");
+  if (row?.variant) {
     if (onExtruderPage) page = "Extruder";
-    const ambiguous = row.dirty_variants_per_option > 1;
-    let variantLabel = row.variant_name;
-    const namedExtruder = row.multiple_extruders && row.extruder_id != null && row.extruder_id > 0;
-    if (namedExtruder && row.extruder_id != null) {
-      const extruderName = translateExtruder(row.extruder_id, bbl);
-      variantLabel = row.dirty_variants_per_extruder > 1 ? `${extruderName} (${variantLabel})` : extruderName;
+    let variantLabel = row.variant.name;
+    const namedExtruder = multipleExtruders && row.variant.extruder_id != null && row.variant.extruder_id > 0;
+    if (namedExtruder && row.variant.extruder_id != null) {
+      const extruderName = translateExtruder(row.variant.extruder_id, bbl);
+      variantLabel = row.variant.several_on_extruder ? `${extruderName} (${variantLabel})` : extruderName;
     }
     if (onExtruderPage && namedExtruder) page = variantLabel;
-    else if (ambiguous) page = `${variantLabel}: ${page}`;
+    else if (row.variant.ambiguous) page = `${variantLabel}: ${page}`;
+  } else if (index !== null && onExtruderPage) {
+    page = translateExtruder(index + 1, bbl);
   }
   return {
     page,

@@ -38,11 +38,32 @@ namespace Search { using Option = SearchOptionStub; }
 struct PresetItem { int type; std::string opt_key; wxString category, group, label, old_value, new_value; bool has_icon = false; int extruder_id = 0; };
 struct LabelIndex {
     std::map<std::string, SearchOptionStub> options;
-    const SearchOptionStub& get_option(const std::string& key, int, int& variant_index) const {
+    mutable SearchOptionStub resolved;
+    const SearchOptionStub& get_option(const std::string& key, int type, int& variant_index) const {
+        variant_index = -1;
         const auto hash = key.find('#');
-        variant_index = hash == std::string::npos ? -1 : std::atoi(key.c_str() + hash + 1);
+        if (hash == std::string::npos) return options.at(key);
+        const int raw = std::atoi(key.c_str() + hash + 1);
         const std::string base = key.substr(0, hash);
-        return options.at(base);
+        const bool has_mode = type == Preset::TYPE_PRINTER && printer_options_with_variant_2.count(base) > 0;
+        const bool has_variant =
+            (type == Preset::TYPE_PRINT && print_options_with_variant.count(base) > 0) ||
+            (type == Preset::TYPE_FILAMENT && filament_options_with_variant.count(base) > 0) ||
+            (type == Preset::TYPE_PRINTER &&
+             (printer_options_with_variant_1.count(base) > 0 || has_mode));
+        const auto& base_option = options.at(base);
+        if (!has_variant) {
+            resolved = base_option;
+            if (resolved.category.s.rfind("Extruder", 0) == 0) {
+                wxString raw_category = wxString::Format("Extruder %d", raw + 1);
+                resolved.category = raw_category;
+                resolved.category_local = Tab::translate_category(raw_category, Preset::TYPE_PRINTER);
+            }
+            return resolved;
+        }
+        variant_index = raw;
+        resolved = base_option;
+        return resolved;
     }
 };
 }}

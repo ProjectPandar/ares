@@ -195,3 +195,44 @@ test("Save on an own preset overwrites it without a name dialog", async ({ page 
   await choose(page, "mouse", "Process preset", "User presets", "My Own Process");
   await expect(layerHeight(page)).toHaveValue("0.25");
 });
+
+test("a single filament slot asks on pick and keeps the value on Cancel", async ({ page }) => {
+  await setup(page);
+  const switcher = page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" });
+  const box = (await switcher.boundingBox())!;
+  await switcher.click({ position: { x: (box.width * 5) / 6, y: box.height / 2 } });
+  await expect(switcher).toHaveAttribute("aria-valuetext", "Expert settings");
+  const edit = page.getByRole("button", { name: "Edit filament 1 settings", exact: true });
+  await edit.click();
+  const settings = page.getByRole("dialog", { name: "Filament settings", exact: true });
+  await settings.getByRole("tab", { name: "Filament", exact: true }).click();
+  const density = settings.getByRole("textbox", { name: "filament_density", exact: true });
+  await density.fill("1.41");
+  await density.blur();
+  await expect(density).toHaveValue("1.41", { timeout: 5000 });
+  await settings.locator("button.close").first().click();
+  await expect(settings).toHaveCount(0);
+  await page.getByRole("button", { name: "Filament 1 preset", exact: true }).click();
+  await page
+    .getByRole("listbox", { name: "Filament 1 preset", exact: true })
+    .getByRole("option", { name: "LHS ABS", exact: true })
+    .click();
+  const prompt = dialog(page);
+  await expect(prompt).toBeVisible({ timeout: 5000 });
+  await prompt.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(prompt).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Filament 1 preset", exact: true })).toHaveText(PRESETS.filament);
+  await edit.click();
+  await settings.getByRole("tab", { name: "Filament", exact: true }).click();
+  await expect(settings.getByRole("textbox", { name: "filament_density", exact: true })).toHaveValue("1.41", {
+    timeout: 5000,
+  });
+  await settings.locator("button.close").first().click();
+  await page.getByRole("button", { name: "Filament 1 preset", exact: true }).click();
+  await page
+    .getByRole("listbox", { name: "Filament 1 preset", exact: true })
+    .getByRole("option", { name: "LHS ABS", exact: true })
+    .click();
+  await dialog(page).getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Filament 1 preset", exact: true })).toHaveText("LHS ABS");
+});

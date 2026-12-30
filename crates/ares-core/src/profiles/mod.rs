@@ -31,14 +31,15 @@ pub use project_selection::{
     NO_TRANSFER_VARIANT_MESSAGE, PROJECT_UNSAVED_QUESTION, PresetChangeRow, PresetCollectionState,
     PresetConfig, PresetDeletePrompt, PresetInfo, PresetNameCheck, PresetNameContext,
     PresetNameStatus, PresetOutcome, PresetRecord, PresetRef, PresetSaveOptions, PresetSelection,
-    PresetTransfer, ProjectPresetPrompt, SAVE_PRESET_CHOICE_KEY, SAVE_PROJECT_CHOICE_KEY,
-    TransferSwitch, TransferTarget, UnsavedAction, UnsavedLeave, load_preset_bundle,
-    preset_can_delete, preset_change_rows, preset_check_name, preset_config, preset_delete_prompt,
-    preset_dirty_options, preset_dirty_options_deep, preset_dirty_options_with_count, preset_info,
-    preset_keep_config, preset_name_taken, preset_save_as, preset_save_as_with_options,
-    preset_saved_config, preset_temperature_warning, preset_transfer, process_config,
-    process_dirty_options, process_save_as, process_save_as_with_options, project_preset_prompt,
-    remembered_preset_action, save_needs_name_dialog, unsaved_header,
+    PresetTransfer, ProjectPresetPrompt, RowVariant, SAVE_PRESET_CHOICE_KEY,
+    SAVE_PROJECT_CHOICE_KEY, TransferSwitch, TransferTarget, UnsavedAction, UnsavedLeave,
+    load_preset_bundle, preset_can_delete, preset_change_rows, preset_check_name, preset_config,
+    preset_delete_prompt, preset_dirty_options, preset_dirty_options_deep,
+    preset_dirty_options_with_count, preset_info, preset_keep_config, preset_name_taken,
+    preset_save_as, preset_save_as_with_options, preset_saved_config, preset_temperature_warning,
+    preset_transfer, process_config, process_dirty_options, process_save_as,
+    process_save_as_with_options, project_preset_prompt, remembered_preset_action,
+    save_needs_name_dialog, unsaved_header,
 };
 
 mod filament_slots;

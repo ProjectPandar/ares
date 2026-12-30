@@ -31,16 +31,17 @@ export interface PresetInfo {
 }
 
 export type PresetUnsavedAction = "transfer" | "discard" | "save";
+export interface RowVariant {
+  name: string;
+  extruder_id: number | null;
+  several_on_extruder: boolean;
+  ambiguous: boolean;
+}
 export interface PresetChangeRow {
   key: string;
   old: unknown;
   new: unknown;
-  variant_index: number | null;
-  extruder_id: number | null;
-  variant_name: string | null;
-  dirty_variants_per_option: number;
-  dirty_variants_per_extruder: number;
-  multiple_extruders: boolean;
+  variant: RowVariant | null;
 }
 export interface PresetTransferResult {
   rows: PresetChangeRow[];

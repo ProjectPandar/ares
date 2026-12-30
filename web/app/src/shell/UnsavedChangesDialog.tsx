@@ -47,11 +47,15 @@ const clipsValue = (text: string) => text.includes("\n") || text.length > 60;
 const tooltipText = (text: string) =>
   text.length <= 500 ? text : `${text.slice(0, 500)}...\n\nClick the compare button to see the full value.`;
 
-function sectionTree(section: UnsavedSection, defs: ReadonlyMap<string, ConfigOptionDef>): TypeNode {
-  const bbl = section.source.includes("@BBL") || section.source.toLowerCase().includes("bambu");
+function sectionTree(
+  section: UnsavedSection,
+  defs: ReadonlyMap<string, ConfigOptionDef>,
+  bbl: boolean,
+  multipleExtruders: boolean,
+): TypeNode {
   const rows = section.rows.map((row) => {
     const base = row.key.split("#")[0];
-    const placement = presetRowPlacement(section.kind, row.key, defs.get(base), row, bbl);
+    const placement = presetRowPlacement(section.kind, row.key, defs.get(base), row, bbl, multipleExtruders);
     const oldText = presetValueText(row.key, row.old, defs);
     const newText = presetValueText(row.key, row.new, defs);
     return {
@@ -96,12 +100,17 @@ function sectionTree(section: UnsavedSection, defs: ReadonlyMap<string, ConfigOp
   };
 }
 
-function buildTrees(sections: readonly UnsavedSection[], defs: ReadonlyMap<string, ConfigOptionDef>): TypeNode[] {
+function buildTrees(
+  sections: readonly UnsavedSection[],
+  defs: ReadonlyMap<string, ConfigOptionDef>,
+  bbl: boolean,
+  multipleExtruders: boolean,
+): TypeNode[] {
   const trees: TypeNode[] = [];
   const types = new Set(sections.map((section) => section.kind));
   for (const kind of PRESET_TYPE_ORDER.filter((entry) => types.has(entry))) {
     const matching = sections.filter((section) => section.kind === kind);
-    for (const section of matching) trees.push(sectionTree(section, defs));
+    for (const section of matching) trees.push(sectionTree(section, defs, bbl, multipleExtruders));
   }
   return trees;
 }
@@ -189,6 +198,7 @@ function UnsavedChangesDialogBody({
   const dialog = useRef<HTMLDialogElement>(null);
   const req = state.request;
   const presetSelection = useApp((store) => store.presetSelection);
+  const printerPanel = useApp((store) => store.printerPanel);
   const [selected, setSelected] = useState<Record<string, Set<string>>>(() =>
     Object.fromEntries(req.sections.map((section) => [section.id, new Set(section.rows.map((row) => row.key))])),
   );
@@ -204,7 +214,12 @@ function UnsavedChangesDialogBody({
     overrides: ConfigOverrides;
     chosen: Record<string, string[]>;
   } | null>(null);
-  const trees = useMemo(() => buildTrees(req.sections, defs), [req, defs]);
+  const bbl = printerPanel?.bbl ?? false;
+  const multipleExtruders = (printerPanel?.nozzleDiameters.length ?? 1) > 1;
+  const trees = useMemo(
+    () => buildTrees(req.sections, defs, bbl, multipleExtruders),
+    [req, defs, bbl, multipleExtruders],
+  );
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
   }, []);
