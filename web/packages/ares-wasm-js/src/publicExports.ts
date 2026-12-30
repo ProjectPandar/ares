@@ -15,6 +15,17 @@ export { PlaterSequenceMethods, type LayerSequence, type PlateFilamentSequences 
 export { PlaterSpiralVaseMethods } from "./platerSpiralVase.js";
 export { PresetCatalog } from "./presetCatalog.js";
 export type {
+  CloneFilamentPresetsRequest,
+  ClonePresetsResult,
+  CustomFilament,
+  FilamentBaseChoice,
+  FilamentCloneRow,
+  FilamentCloneRowResult,
+  FilamentCreateChoices,
+  FilamentCreateInput,
+  FilamentCreatePlan,
+  PrinterFilamentChoice,
+  PrinterPresetRow,
   PresetChangeRow,
   PresetInfo,
   PresetNameCheck,

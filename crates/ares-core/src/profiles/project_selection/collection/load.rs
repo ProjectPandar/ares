@@ -9,13 +9,7 @@ pub(in crate::profiles::project_selection) fn load_config(
 ) -> Result<(PresetConfig, String), SliceError> {
     let system = !catalog.is_user_scope(position);
     let mut config = PresetConfig::defaults(kind)?;
-    let mut filament_id = String::new();
     let layers = catalog.resolved_layers(position)?;
-    for layer in &layers {
-        if let Some(value) = layer.fields.get("filament_id") {
-            filament_id = value.token().unwrap_or_default();
-        }
-    }
     if !system {
         let resolved = crate::profiles::catalog::resolved_fields(catalog, position, kind)?;
         for (key, value) in resolved.entries() {
@@ -27,6 +21,7 @@ pub(in crate::profiles::project_selection) fn load_config(
             "inherits",
             catalog.leaf_inherits(position).unwrap_or_default(),
         );
+        let filament_id = catalog.effective_id(position)?;
         return Ok((config, filament_id));
     }
     for layer in layers {
@@ -56,6 +51,7 @@ pub(in crate::profiles::project_selection) fn load_config(
     // (Preset.cpp:1930, 1944; extend_default_config_length, :313-370).
     super::super::super::preset_normalization::extend_default_config_length(&mut config.0)?;
     super::super::super::preset_normalization::normalize(&mut config.0, kind)?;
+    let filament_id = catalog.effective_id(position)?;
     Ok((config, filament_id))
 }
 

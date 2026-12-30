@@ -7,6 +7,7 @@ mod cli_slots;
 mod compose;
 mod defaults;
 mod document;
+mod effective;
 mod filament_id_admission;
 mod filament_slots;
 mod guide;

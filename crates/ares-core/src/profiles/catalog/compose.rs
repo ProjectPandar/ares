@@ -19,7 +19,6 @@ use crate::{
     options::ProjectRuntimeOptionsBuilder,
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
-
 mod helpers;
 use helpers::{
     FILAMENT_GCODE_KEYS, PRINTER_GCODE_KEYS, insert_default_options, resize_empty_filament_gcodes,

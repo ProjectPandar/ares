@@ -67,3 +67,10 @@ export declare function loadVendor(id: string): Promise<VendorProfiles>;
 
 /** Loads the same vendor data as JSON text, without parsing it as JavaScript objects. */
 export declare function loadVendorJson(id: string): Promise<string>;
+
+/** Existing filament id prefixes used by Create Filament id collision checks. */
+export interface FilamentIdEntry {
+  name: string;
+  filament_id: string;
+}
+export declare const FILAMENT_ID_TABLE: readonly FilamentIdEntry[];
