@@ -6,7 +6,9 @@ use serde::Serialize;
 use super::{FilamentSlots, PlaterSession, SlotEdit};
 use crate::project::Project;
 use crate::project_slice::ProjectInput;
-use crate::{ConfigOverrides, Placement, ProfileRequest, ProfileSliceRequest, SliceError};
+use crate::{
+    ConfigOverrides, FilamentSlotState, Placement, ProfileRequest, ProfileSliceRequest, SliceError,
+};
 
 /// `g_max_flush_multiplier` (`WipeTowerDialog.cpp:236-237`).
 const MAX_FLUSH_MULTIPLIER: f64 = 3.0;
@@ -21,8 +23,8 @@ pub struct FlushingVolumes {
     pub nozzles: Vec<FlushNozzle>,
     /// `is_flush_config_modified` (`WipeTowerDialog.cpp:239-271`), the button's warning.
     pub modified: bool,
-    /// The stored flush keys, which `export_selections` writes (`PresetBundle.cpp:4279-4292`).
-    pub stored: FlushData,
+    /// The slots `export_selections` stores for the printer (`PresetBundle.cpp:4485-4560`).
+    pub stored: FilamentSlotState,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -170,7 +172,12 @@ pub fn recalculate_flushing_volumes<'a>(
             let mut project = crate::project_slice::load_profile_project(&source)?;
             let slot = recalculated_slot(slot, project.filament_slots().len())?;
             project.recalculate_flush(slot);
-            Ok(project.flushing_volumes().stored)
+            let stored = project.stored_slots();
+            Ok(FlushData {
+                flush_volumes_matrix: stored.flush_volumes_matrix,
+                flush_volumes_vector: stored.flush_volumes_vector,
+                flush_multiplier: stored.flush_multiplier,
+            })
         },
     )
 }
