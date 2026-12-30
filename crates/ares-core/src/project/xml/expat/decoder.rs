@@ -133,23 +133,18 @@ impl<R: Read> DecodedReader<R> {
                 ));
                 return;
             }
-            let ch = std::str::from_utf8(&bytes[offset..])
-                .expect("validated UTF-8 block")
-                .chars()
-                .next()
-                .expect("non-empty UTF-8 block");
-            let code = u32::from(ch);
-            if code == 0xFFFE || code == 0xFFFF {
+            if bytes.get(offset + 1) == Some(&0xBF)
+                && bytes.get(offset + 2).is_some_and(|&byte| byte >= 0xBE)
+            {
                 self.fail(format!(
                     "illegal XML character at byte {}",
                     self.normalized_bytes
                 ));
                 return;
             }
-            let len = ch.len_utf8();
-            self.out.extend_from_slice(&bytes[offset..offset + len]);
-            self.normalized_bytes += len;
-            offset += len;
+            self.out.extend_from_slice(&bytes[offset..offset + 3]);
+            self.normalized_bytes += 3;
+            offset += 3;
         }
     }
 
