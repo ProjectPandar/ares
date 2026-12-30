@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 
 mod checks;
-pub(in crate::profiles) use checks::config_compatible_with_printer;
+pub(in crate::profiles) use checks::{config_compatible_with_printer, library_exclusions};
 mod installed;
 mod print_selection;
 mod selection;
@@ -28,7 +28,7 @@ use super::fragment::ProfileKind;
 use crate::SliceError;
 use checks::{
     ActivePrint, ActivePrinter, Candidate, active_printer, compatible_with_print,
-    compatible_with_printer, expression_config, library_exclusions,
+    compatible_with_printer, expression_config,
 };
 pub(in crate::profiles) use checks::{PrinterRule, printer_rule_matches, raw_expression_config};
 

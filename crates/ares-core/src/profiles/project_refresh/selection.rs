@@ -52,6 +52,7 @@ pub(crate) struct OpenedSelection {
     pub(super) raw: ProjectSettingsRaw,
     pub(super) selection: PresetSelection,
     pub(super) project_presets: Vec<crate::profiles::ProjectEmbeddedPreset>,
+    pub(super) excluded_from: Vec<std::collections::BTreeSet<String>>,
     retained_thumbnails: bool,
     grown_columns: usize,
 }
@@ -93,10 +94,23 @@ pub(crate) fn select_imported_project_presets(
             }
         })
         .collect();
+    let exclusions = crate::profiles::compatible::library_exclusions(&catalog.catalog);
+    let excluded_from = selection
+        .filaments
+        .iter()
+        .map(|state| {
+            catalog
+                .catalog
+                .selectable_position(crate::ProfileKind::Filament, &state.selected.name)
+                .and_then(|position| exclusions.get(&position).cloned())
+                .unwrap_or_default()
+        })
+        .collect();
     let mut opened = OpenedSelection {
         raw,
         selection,
         project_presets,
+        excluded_from,
         retained_thumbnails,
         grown_columns: 1,
     };

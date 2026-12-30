@@ -165,7 +165,9 @@ impl Candidate {
 /// `Preset.cpp:3705-3736`: Orca Filament Library presets with an empty
 /// `compatible_printers` list are excluded from the printers claimed by a
 /// same-alias preset in a concrete vendor.
-pub(super) fn library_exclusions(catalog: &Catalog) -> BTreeMap<usize, BTreeSet<String>> {
+pub(in crate::profiles) fn library_exclusions(
+    catalog: &Catalog,
+) -> BTreeMap<usize, BTreeSet<String>> {
     let mut by_alias: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for position in catalog.selectable_positions(ProfileKind::Filament) {
         let Ok(candidate) = Candidate::load(catalog, position) else {
