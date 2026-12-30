@@ -83,7 +83,7 @@ pub(super) fn load_with_profile_preparation(
         super::ProjectInput::SavedModel(model) => {
             load_helpers::saved_model(model, selected, project, upward_report)
         }
-        super::ProjectInput::Model(model) => model
+        super::ProjectInput::Model(model, _) => model
             .with_stl_profiles(selected, project.overrides)
             .map(|(mut loaded, preparation)| {
                 loaded.apply_plater_edits(project.edits);

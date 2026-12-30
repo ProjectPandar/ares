@@ -314,6 +314,7 @@ fn load_project_from_archive(
             has_painted_layer_height_profile,
             bbl_family_3mf,
             cli_bbl_3mf: bbl_family_3mf,
+            amf_inches_seen: false,
             preset_file_version,
             model_metadata: graph.model_info(&root_relationships),
             preset_selection: None,

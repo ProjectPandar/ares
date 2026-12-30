@@ -66,11 +66,6 @@ impl Project {
                 volumes.push(volume);
             }
         }
-        if volumes.is_empty() {
-            return Err(SliceError::InvalidInput(
-                "--assemble needs at least one input model".into(),
-            ));
-        }
         let identity = [1, 0, assembled_label];
         self.objects.push(ProjectObject::new(
             String::new(),

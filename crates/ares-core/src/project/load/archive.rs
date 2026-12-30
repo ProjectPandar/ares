@@ -266,6 +266,7 @@ fn read_archive(
         }),
         bbl_family_3mf,
         cli_bbl_3mf: bbl_family_3mf,
+        amf_inches_seen: false,
         preset_file_version: None,
         model_metadata: graph.model_info(&relationships),
         preset_selection: None,

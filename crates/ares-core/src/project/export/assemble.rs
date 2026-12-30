@@ -269,7 +269,7 @@ pub fn export_assembled_project_3mf(
         let source = ProjectSource {
             filename: "",
             loaded: None,
-            input: ProjectInput::Model(project),
+            input: ProjectInput::Model(project, 1),
             plate: Some(plate_id),
             profile: None,
             refresh: None,

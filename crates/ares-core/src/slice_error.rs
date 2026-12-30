@@ -50,8 +50,6 @@ pub enum SliceError {
     ModelConfigParse(String),
     /// STL import repair vertex-fan walk cycled without returning (`admesh/connect.cpp:340-407`).
     StlRepairCycle,
-    /// A repaired STL mesh retains a non-finite coordinate; downstream geometry is undefined (`stlinit.cpp:297-308`, ARD-0120).
-    NonFiniteStlGeometry,
     /// Coloured OBJ import requires loaded filament presets and no explicit filament_colour.
     ColoredObjMissingFilaments,
     ColoredObjFilamentColourOverride,

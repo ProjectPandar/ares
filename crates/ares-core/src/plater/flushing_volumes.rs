@@ -146,7 +146,7 @@ pub fn recalculate_flushing_volumes<'a>(
     };
     let model = Project::from_stl_objects(request.filename, Vec::new());
     crate::profiles::with_edited_profile_source(
-        ProjectInput::Model(&model),
+        ProjectInput::Model(&model, 1),
         (request, composition),
         &super::NO_EDITS,
         |source| {

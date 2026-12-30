@@ -112,15 +112,15 @@ pub(super) fn raw_mesh_print_info_text(
              max_z = {}\n\
              number_of_facets = {}\n\
              manifold = {}\n",
-        num(stats.size[0]),
-        num(stats.size[1]),
-        num(stats.size[2]),
-        num(stats.min[0]),
-        num(stats.min[1]),
-        num(stats.min[2]),
-        num(stats.max[0]),
-        num(stats.max[1]),
-        num(stats.max[2]),
+        fixed_number(stats.size[0]),
+        fixed_number(stats.size[1]),
+        fixed_number(stats.size[2]),
+        fixed_number(stats.min[0]),
+        fixed_number(stats.min[1]),
+        fixed_number(stats.min[2]),
+        fixed_number(stats.max[0]),
+        fixed_number(stats.max[1]),
+        fixed_number(stats.max[2]),
         stats.facets,
         if stats.open_edges == 0 { "yes" } else { "no" },
     );
@@ -131,18 +131,14 @@ pub(super) fn raw_mesh_print_info_text(
     text.push_str(&format!(
         "number_of_parts =  {}\nvolume = {}\n",
         stats.parts,
-        num(f64::from(stats.volume))
+        fixed_number(f64::from(stats.volume))
     ));
     Ok(text)
 }
 
-fn num(value: f64) -> String {
-    if value.is_nan() {
-        return if value.is_sign_negative() {
-            "-nan".to_owned()
-        } else {
-            "nan".to_owned()
-        };
+fn fixed_number(value: f64) -> String {
+    if let Some(text) = crate::options::nonfinite_number(value) {
+        return text.to_owned();
     }
     format!("{value:.6}")
 }
@@ -198,15 +194,23 @@ fn update_bounds(min: &mut [f64; 3], max: &mut [f64; 3], value: [f64; 3]) {
 }
 
 fn mesh_stats(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> MeshStats {
-    // `Model.cpp:2572-2573` reads `BoundingBoxf3` (`Vec3d`) and computes
-    // `bb.size()` (`max - min`) in `f64` from the `f32` mesh bounds.
-    let mut min = [0.0; 3];
-    let mut max = [0.0; 3];
-    if let Some(first) = vertices.first() {
-        min = first.map(f64::from);
-        max = min;
-        for vertex in &vertices[1..] {
-            update_bounds(&mut min, &mut max, vertex.map(f64::from));
+    // `TriangleMesh.hpp:392-405`: Eigen `cwiseMin` / `cwiseMax` start from the
+    // first vertex and keep an existing NaN; `BoundingBox3Base::size` then
+    // subtracts the f64 bounds.
+    let mut min = vertices
+        .first()
+        .map(|vertex| vertex.map(f64::from))
+        .unwrap_or([0.0; 3]);
+    let mut max = min;
+    for vertex in vertices {
+        for axis in 0..3 {
+            let value = f64::from(vertex[axis]);
+            if value < min[axis] {
+                min[axis] = value;
+            }
+            if value > max[axis] {
+                max[axis] = value;
+            }
         }
     }
     let size = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];

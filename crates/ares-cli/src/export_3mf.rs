@@ -273,6 +273,7 @@ pub(super) async fn run_direct(
                         catalog: catalog.as_ref(),
                         model_metadata: &metadata,
                         pipe,
+                        cli_repetitions: args.repetitions.unwrap_or(1),
                     },
                 )
                 .await?

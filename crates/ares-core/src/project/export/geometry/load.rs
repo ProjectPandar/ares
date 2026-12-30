@@ -101,9 +101,6 @@ pub(super) fn composed_settings(
 
 fn stl(input: &[u8], filename: &str) -> Result<Object, SliceError> {
     let loaded = crate::stl::load(input)?;
-    if loaded.has_non_finite_vertex() {
-        return Err(SliceError::NonFiniteStlGeometry);
-    }
     let mut mesh = Mesh {
         name: filename.to_owned(),
         vertices: loaded.vertices,
@@ -300,7 +297,7 @@ fn amf(
     presets: &crate::LoadSettingsRequest<'_>,
     overrides: &crate::ConfigOverrides,
 ) -> Result<PlainLoad, SliceError> {
-    let (model, _) = crate::CliModel::amf(input, filename)?;
+    let (model, use_inches) = crate::CliModel::amf(input, filename)?;
     let model = cli_input(model, &options, 0);
     let project = crate::Project::from_cli_models(vec![model]);
     finish_plain_load(FinishPlainLoad {
@@ -310,7 +307,7 @@ fn amf(
         presets,
         overrides,
         embedded: None,
-        ground: true,
+        ground: !use_inches,
         published: false,
         fresh: None,
         obj_offsets: true,
