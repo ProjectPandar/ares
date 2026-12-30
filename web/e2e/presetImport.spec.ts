@@ -281,3 +281,18 @@ test("imported printer presets list the compatible processes and filaments", asy
   );
   expect(errors).toEqual([]);
 });
+
+test("an invalid configuration file shows the native loading warning", async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const path = info.outputPath("broken-config.json");
+  writeFileSync(path, "{");
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("preset-import-input").setInputFiles(path);
+  const warning = page.getByTestId("load-warning");
+  await expect(warning).toBeVisible();
+  await expect(warning).toHaveClass(/notification warning/);
+  await expect(warning).toContainText('Failed loading file "broken-config.json". An invalid configuration was found.');
+  await warning.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(warning).toHaveCount(0);
+});

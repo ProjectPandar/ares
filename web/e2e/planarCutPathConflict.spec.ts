@@ -15,7 +15,13 @@ const noticePattern = /path conflict/i;
 const extrusion = /^G1 [^;\n]*\b[XY]-?\d[^;\n]*\bE\d/m;
 
 type Case = "both" | "separated";
-type Conflict = { objectNames: [string, string]; bottomZMm: number };
+type Conflict = {
+  objectNames: [string, string];
+  bottomZMm: number;
+  layer: number;
+  objectIds: [number | null, number | null];
+  instanceIds: [number | null, number | null];
+};
 type Receipt = {
   sourcePin: string;
   mode: Case;
@@ -162,9 +168,12 @@ test("reports the conflicting objects in order and their bottom Z on a completed
   const { receipt, project } = nativeSlice("both", info);
   const slice = await browserSlice(page, project);
   expect(slice.gcode).toMatch(extrusion);
-  expect(slice.pathConflict, "browser slice carries the Native conflict pair and bottom Z").toEqual(
-    receipt.pathConflict,
+  expect(slice.pathConflict, "browser slice carries the Native conflict pair and bottom Z").toMatchObject(
+    receipt.pathConflict!,
   );
+  expect(slice.pathConflict!.layer, "viewer layer index at bottom Z").toBeGreaterThanOrEqual(0);
+  expect(slice.pathConflict!.objectIds.every((id) => id !== null)).toBe(true);
+  expect(slice.pathConflict!.instanceIds.every((id) => id !== null)).toBe(true);
 });
 
 test("shows the path conflict without blocking a G-code download", async ({ page }, info) => {
@@ -172,17 +181,25 @@ test("shows the path conflict without blocking a G-code download", async ({ page
   await sliceAndDownload(page, project, info);
   const notice = page.getByRole("status").filter({ hasText: noticePattern });
   await expect(notice).toBeVisible();
+  await expect(notice).toHaveAttribute("data-level", "serious");
+  await expect(notice).toContainText("Serious warning:\nConflicts of G-code paths have been found at layer ");
   for (const name of receipt.pathConflict!.objectNames) await expect(notice).toContainText(name);
-  const height = (await notice.innerText()).match(/(\d+(?:\.\d+)?)\s*mm\b/i);
+  const height = (await notice.innerText()).match(/Z = (\d+(?:\.\d+)?)mm\b/);
   expect(height, "the visible notice includes the conflict height in millimeters").not.toBeNull();
   expect(Number(height![1])).toBeCloseTo(receipt.pathConflict!.bottomZMm, 2);
+  const jump = notice.getByRole("button", { name: `Jump to [${receipt.pathConflict!.objectNames[1]}]`, exact: true });
+  await expect(jump).toBeVisible();
+  await jump.click();
+  await expect(page).toHaveURL(/\/prepare$/);
+  await notice.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(notice).toHaveCount(0);
 });
 
 test("slices and downloads the separated halves without a path conflict", async ({ page }, info) => {
   const { receipt, project } = nativeSlice("separated", info);
   const slice = await browserSlice(page, project);
   expect(slice.gcode).toMatch(extrusion);
-  expect(slice.pathConflict).toEqual(receipt.pathConflict);
+  expect(slice.pathConflict).toMatchObject(receipt.pathConflict!);
   await sliceAndDownload(page, project, info);
   await expect(page.getByRole("status").filter({ hasText: noticePattern })).toHaveCount(0);
 });
