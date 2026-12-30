@@ -46,3 +46,19 @@ export.
   uncompressed member bytes match, compressed bytes may differ.
 - **`companions()`**: starts from the default print instead of the process
   currently selected on each printer.
+
+## Dialog beside the original's dialog
+
+Pictures: original `~/ares-evidence/w35/todo746/runs/{radio-test5,choices-test}/screenshots/`
+(`printerbundle3.png`, `filament_bundle.png`, `printer_presets.png`,
+`filament_presets.png`, `process_presets.png`); browser
+`~/ares-evidence/w35/todo746/browser-dialog/browser-{printer_bundle,filament_bundle,printer_presets,filament_presets,process_presets}.png`.
+
+Differences (one sentence each):
+
+1. The original dialog has a left `Presets` column label beside the radio list; the browser dialog omits that column label and shows the same five radio labels in a single column.
+2. The original is a native light dialog panel; the browser dialog is a themed modal with the app's dark/light theme and a header close button.
+3. The original places the `OK` button to the left of `Cancel`; the browser dialog places `Cancel` to the left of the primary `OK`.
+4. The original lists printer checkboxes in one horizontal row; the browser lists the selected kind's checkboxes vertically under `User presets`.
+5. The original's `Include custom bed texture and model` checkbox sits directly under the printer-bundle description; the browser places it in the same position but with the app's checkbox styling.
+6. The original's `Preset type` radio list is unlabeled as a group; the browser exposes the same list in a labelled `Preset type` radiogroup for accessibility.
