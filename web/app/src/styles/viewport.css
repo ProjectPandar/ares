@@ -338,3 +338,12 @@
 .center-of-mass-details-row span:first-child {
   color: var(--accent);
 }
+
+/* GLSelectionRectangle's dashed Orca rectangle, shared by the canvas and the brim-ear tool. */
+.selection-rectangle {
+  position: absolute;
+  border: 1px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  pointer-events: none;
+  z-index: 4;
+}

@@ -13,6 +13,8 @@ import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
 import { attachInstanceDrag, instanceDragHit, type DragPreview, type EditHandlers } from "./instanceDrag";
 import { CenterOfMassOverlay, type CenterOfMassView } from "./centerOfMass";
+import { selectByRectangle } from "../state/selectionRectangle";
+import { SelectionRectangleTool } from "./selectionRectangleTool";
 import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTexture";
 import { LayerRangeHints, type LayerRangeHint } from "./layerRangeHints";
 import { applySelectionMaterials, buildInstances, type ModelMaterials, updateInstances } from "./models";
@@ -86,6 +88,7 @@ export class Viewport {
   readonly #gizmos: Gizmos;
   readonly #measure: ViewportMeasure;
   readonly #centerOfMass: CenterOfMassOverlay;
+  readonly #selectionRectangle: SelectionRectangleTool;
   #centerOfMassEnabled = false;
   /** Called with a dragged instance's world delta (column-major 16 numbers), then with the drag's end. */
   onCenterOfMassDrag?: ((event: CenterOfMassDragEvent) => void) | undefined;
@@ -141,6 +144,29 @@ export class Viewport {
     );
     this.#centerOfMass = new CenterOfMassOverlay(this.#scene, this.#camera, this.#controls.target, container, () =>
       this.render(),
+    );
+    this.#selectionRectangle = new SelectionRectangleTool(
+      container,
+      this.#renderer.domElement,
+      this.#camera,
+      this.#models,
+      this.#renderer,
+      () => this.render(),
+      {
+        enabled: () => this.#attached && !this.#preview,
+        canStart: (event) => {
+          const mode = this.#gizmos.mode;
+          if (mode !== null && mode !== "move" && mode !== "rotate" && mode !== "scale" && mode !== "flatten") {
+            return false;
+          }
+          if (this.#layerHeight.overlay !== undefined) return false;
+          if (mode === "flatten") return !this.#flatten.hit(this.#renderer.domElement, event);
+          if (mode !== null && this.#gizmos.hit(this.#ray(event.clientX, event.clientY))) return false;
+          return true;
+        },
+        blocked: (event) => this.#centerOfMass.detailsContains(event.clientX, event.clientY),
+        finalize: (hits, options) => selectByRectangle(hits, options),
+      },
     );
     this.setColors(colors);
   }
@@ -232,6 +258,7 @@ export class Viewport {
       { signal },
     );
     this.#centerOfMass.attach(canvas, signal);
+    this.#selectionRectangle.attach(signal);
     attachCameraNavigation(
       {
         canvas,
@@ -312,6 +339,7 @@ export class Viewport {
   /** Its tab is hidden: the canvas's events leave it and it draws nothing. */
   detach() {
     this.#attached = false;
+    this.#selectionRectangle.clear();
     this.#listeners!.abort();
     this.#controls.disconnect();
   }
@@ -751,6 +779,7 @@ export class Viewport {
     this.#layerHeight.dispose();
     this.#toolpaths.dispose();
     this.#centerOfMass.dispose();
+    this.#selectionRectangle.dispose();
   }
   #fitCanvas() {
     const { clientWidth: width, clientHeight: height } = this.container;

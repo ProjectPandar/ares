@@ -9,6 +9,7 @@
 import type { Scene } from "@ares-slicer/wasm";
 import type { FilamentSelection } from "./filamentAssignment";
 import type { LayerRangeHint, LayerRangeSelection } from "./layerRanges";
+import { currentSelectionMode, setSelectionMode, type SelectionMode } from "./selectionMode";
 import { applyLayout } from "./plates";
 import { useApp } from "./store";
 
@@ -19,6 +20,7 @@ interface Snapshot {
   selectedObject: number | null;
   selectedInstance: number | null;
   filamentSelection: FilamentSelection[];
+  selectionMode: SelectionMode;
   layerRangeSelection: LayerRangeSelection | null;
   layerRangeHint: LayerRangeHint | null;
   /** The scene geometry and object list at the snapshot, for structural edits. */
@@ -72,6 +74,7 @@ function capture(name?: string, gizmoAction = false): Snapshot {
     selectedObject,
     selectedInstance,
     filamentSelection,
+    selectionMode: currentSelectionMode(),
     layerRangeSelection,
     layerRangeHint,
     scene: scene!,
@@ -226,6 +229,7 @@ async function load(plater: NonNullable<ReturnType<typeof useApp.getState>["plat
     selectedObject,
     selectedInstance,
     filamentSelection,
+    selectionMode,
     layerRangeSelection,
     layerRangeHint,
     scene,
@@ -236,6 +240,7 @@ async function load(plater: NonNullable<ReturnType<typeof useApp.getState>["plat
     const layout = await plater.loadSnapshot(id);
     if (useApp.getState().plater !== plater) return;
     active = index;
+    setSelectionMode(selectionMode);
     useApp.setState({
       selectedObject,
       selectedInstance,

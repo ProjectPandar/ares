@@ -5,6 +5,7 @@ import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./three
 import { importModelFile } from "./modelImport";
 import { isNamedModelFile, isStepFile, isThreeMfFile } from "./modelFiles";
 import { resetLayerRangeState, selectObjectState } from "./layerRanges";
+import { setSelectionMode } from "./selectionMode";
 import { saveConfig } from "./persistence";
 import { currentPreferences, threeMfLoadAction } from "./preferenceActions";
 import { presetCatalog } from "./presetCatalog";
@@ -277,6 +278,7 @@ export async function newProject() {
   if (selection) await updateCompatible();
 }
 export function selectObject(id: number | null) {
+  setSelectionMode("instance");
   useApp.setState(selectObjectState(id));
 }
 /** Slices the current plate ("Slice plate", BackgroundSlicingProcess::start in the worker). */

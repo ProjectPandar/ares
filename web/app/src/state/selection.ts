@@ -1,5 +1,6 @@
 import type { Scene } from "@ares-slicer/wasm";
 import type { FilamentSelection } from "./filamentAssignment";
+import { setSelectionMode } from "./selectionMode";
 import { useApp, type AppState } from "./store";
 import { takeSnapshot } from "./undoRedo";
 
@@ -66,8 +67,8 @@ function currentSelection() {
   return { scene, filamentSelection };
 }
 
-function selectTargets(targets: FilamentSelection[]) {
-  const active = targets.at(-1);
+export function selectTargets(targets: FilamentSelection[], active = targets.at(-1)) {
+  setSelectionMode(targets.some((target) => target.volume !== undefined) ? "volume" : "instance");
   useApp.setState({
     selectedObject: active?.object ?? null,
     selectedInstance: active?.instance ?? null,
@@ -107,6 +108,7 @@ export function selectAllPlates() {
 
 /** Edit menu "Deselect All" / Esc: `Selection::remove_all` (`Selection.cpp:717-730`). */
 export function deselectAll() {
+  setSelectionMode("instance");
   const { filamentSelection } = currentSelection();
   const { objectInfoLoad } = useApp.getState();
   if (filamentSelection.length === 0 && objectInfoLoad === null) return;

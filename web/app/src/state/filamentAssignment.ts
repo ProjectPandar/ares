@@ -9,6 +9,7 @@ import type {
 import { reconcileFilamentSelectors } from "../sidebar/dynamicFilamentList";
 import { filamentNames, stringList } from "../sidebar/options";
 import { applyLayout } from "./plates";
+import { setSelectionMode } from "./selectionMode";
 import { useApp, type PresetSelection } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
@@ -108,6 +109,7 @@ export function chooseFilamentTarget(target: FilamentSelection, mode: "select" |
   const targets =
     mode === "toggle" ? (index === -1 ? [...previous, target] : previous.filter((_, i) => i !== index)) : [target];
   const active = targets.at(-1);
+  setSelectionMode(active?.volume !== undefined ? "volume" : "instance");
   useApp.setState({
     filamentSelection: targets,
     selectedObject: active?.object ?? null,
