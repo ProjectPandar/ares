@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const SINGLE = `${root}tests/parity/planar-cut/clone-single.3mf`;
 const artifacts = `${root}target/web-e2e/settings-rules-worker/`;
 
-type Fault = { mode: "error" | "panic" | "start" | null; created: number };
+type Fault = { mode: "error" | "panic" | "start" | null; created: number; answered: number };
 
 function patched(name: string) {
   mkdirSync(artifacts, { recursive: true });
@@ -39,7 +39,7 @@ async function open(page: Page, file: string) {
 
 async function installFaults(page: Page, initial: Fault["mode"] = null) {
   await page.addInitScript((mode: Fault["mode"]) => {
-    const state = ((window as unknown as { ruleFault: Fault }).ruleFault = { mode, created: 0 });
+    const state = ((window as unknown as { ruleFault: Fault }).ruleFault = { mode, created: 0, answered: 0 });
     const ruleWorkers = new WeakSet<Worker>();
     const Base = window.Worker;
     const nativeFetch = window.fetch.bind(window);
@@ -56,6 +56,9 @@ async function installFaults(page: Page, initial: Fault["mode"] = null) {
         if (String(url).includes("configRulesWorker")) {
           ruleWorkers.add(this);
           state.created += 1;
+          this.addEventListener("message", ({ data }: MessageEvent<{ id: number; ok: boolean }>) => {
+            if (data.id !== 0 && data.ok) state.answered += 1;
+          });
         }
       }
       override postMessage(message: unknown, ...rest: unknown[]) {
@@ -91,6 +94,7 @@ const fault = (page: Page, mode: Fault["mode"]) =>
     (window as unknown as { ruleFault: Fault }).ruleFault.mode = value;
   }, mode);
 const created = (page: Page) => page.evaluate(() => (window as unknown as { ruleFault: Fault }).ruleFault.created);
+const answered = (page: Page) => page.evaluate(() => (window as unknown as { ruleFault: Fault }).ruleFault.answered);
 
 test("the next edit recovers after the rules worker errors or panics", async ({ page }) => {
   test.setTimeout(300_000);
@@ -110,11 +114,14 @@ test("the next edit recovers after the rules worker errors or panics", async ({ 
     await expect(alert).toBeVisible({ timeout: 5_000 });
     await expect(alert).toContainText(mode === "error" ? "rules worker died" : "unreachable");
     await fault(page, null);
+    const answers = await answered(page);
     await layer.fill(good);
     await layer.press("Enter");
     await expect(alert).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId("process-edited")).toBeVisible({ timeout: 5_000 });
     await expect.poll(() => created(page)).toBeGreaterThan(before);
+    // The value is written before its rules answer: the next fault waits for them.
+    await expect.poll(() => answered(page), { timeout: 30_000 }).toBeGreaterThan(answers);
   }
 });
 

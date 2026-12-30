@@ -21,6 +21,7 @@ cut-groove                  one    cut-groove                         ARES_ORCA_
 brim-ears                   one    brim-ears-probe                    ARES_ORCA_BRIM_EARS_BIN
 config-rules                one    config-rules-actions               ARES_ORCA_CONFIG_RULES_BIN
 measure-probe               one    measure-probe                      ARES_ORCA_MEASURE_BIN
+section-cut                 one    section-cut                        ARES_ORCA_SECTION_CUT_BIN
 model-file                  one    model-file-actions                 ARES_ORCA_MODEL_FILE_BIN
 primitives                  one    primitives-probe                   ARES_PRIMITIVES_BIN
 layer-ranges                one    layer-ranges-probe                 ARES_ORCA_LAYER_RANGES_BIN

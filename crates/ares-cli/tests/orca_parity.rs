@@ -394,6 +394,8 @@ use crate::runner::{OrcaRunner as Runner, ParityCase};
 pub(crate) use case_support::outcomes::{divergence, pass};
 pub(crate) use case_support::vendor_inventory::vendors;
 
+#[path = "orca_parity/section_cut.rs"]
+mod section_cut;
 #[path = "orca_parity/support_ironing_raft_offset.rs"]
 mod support_ironing_raft_offset;
 #[path = "orca_parity/support_touching_grid.rs"]

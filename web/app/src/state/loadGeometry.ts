@@ -8,13 +8,13 @@ import type {
   Scene,
 } from "@ares-slicer/wasm";
 import { loadArrangeSettings } from "./arrange";
-import { openStepImport } from "./importSession";
+import { beginSessionImport, openStepImport } from "./importSession";
 import { answerTooLarge, askFileDecisions, askMultiFileQuestion } from "./modelFileQuestions";
 import { isStepFile, modelFileStem, unnamedProject } from "./modelFiles";
 import { importStepFile, savedStepImportOptions } from "./stepImport";
 import { applyRefreshed } from "./platerOps";
 import { presetCatalog } from "./presetCatalog";
-import { installVendors } from "./presets";
+import { filamentPicksCommitted, installVendors, sessionRestored } from "./presets";
 import { overrideTokens } from "./presetSlice";
 import { currentThreeMfRequest, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { rememberOpenedModelSession } from "./stlSession";
@@ -102,6 +102,7 @@ export type RecoveryAnswers = {
   multi?: { yes: boolean; autoDrop: boolean };
 };
 
+/** Whether the files were added. */
 export async function addGeometryBatch(
   inputs: readonly GeometryInput[],
   mergeFiles: boolean,
@@ -113,8 +114,17 @@ export async function addGeometryBatch(
   options: LoadOptions,
   askMulti = false,
   recovery?: RecoveryAnswers,
-) {
+): Promise<boolean> {
   const job = ++loadJobs.current;
+  // Files on the empty page open a session, which a later import or New Project replaces.
+  const isOpen = initialPlater ? () => true : beginSessionImport();
+  const isCurrent = () => job === loadJobs.current && isOpen();
+  useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
+  // GUI_App::on_init_inner selects the stored presets before the plater takes a file (GUI_App.cpp:3713).
+  await sessionRestored;
+  // A pending filament pick commits before the load reads the selection, as its event ends before this one.
+  await filamentPicksCommitted();
+  if (!isCurrent()) return false;
   const before = useApp.getState();
   let plater = initialPlater;
   let previous = initialPrevious ?? new Set<number>();
@@ -130,7 +140,6 @@ export async function addGeometryBatch(
     snapshotTaken = true;
   };
   if (plater) takeSnapshotIfNeeded();
-  useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
   const handles: { handleId: number; decisions: ModelFileDecisions }[] = [];
   let discardHandles = true;
   let colorsDropped = false;
@@ -163,7 +172,7 @@ export async function addGeometryBatch(
       }
       colorsDropped ||= info.colorsDropped;
       handles.push({ handleId, decisions: { mergeMultipart: false } });
-      if (job !== loadJobs.current) return;
+      if (!isCurrent()) return false;
       const decisions = recovery?.decisions[inputIndex] ?? (await askFileDecisions(resolved.file.name, info));
       savedDecisions[inputIndex] = decisions;
       handles[handles.length - 1].decisions = decisions;
@@ -171,7 +180,7 @@ export async function addGeometryBatch(
     }
     if (!handles.length) {
       if (lastError) useApp.setState({ loadError: lastError });
-      return;
+      return false;
     }
     let merged = mergeFiles;
     let auto = autoDrop;
@@ -191,7 +200,7 @@ export async function addGeometryBatch(
       candidate = opened;
       await installVendors(opened);
       const scene = await opened.scene();
-      if (job !== loadJobs.current) return;
+      if (!isCurrent()) return false;
       const files = await readBatchFiles(inputs);
       candidateFile = {
         kind: "stl-batch",
@@ -230,7 +239,7 @@ export async function addGeometryBatch(
       takeSnapshotIfNeeded();
     }
     const activePlater = plater;
-    if (!activePlater) return;
+    if (!activePlater) return false;
     let layout: PlaterLayout | null = null;
     if (handles.length > 1 && inputs.some(({ kind }) => kind === "threeMf")) {
       for (const handle of handles) {
@@ -248,9 +257,9 @@ export async function addGeometryBatch(
         throw error;
       }
     }
-    if (!layout || useApp.getState().plater !== activePlater) return;
+    if (!layout || useApp.getState().plater !== activePlater) return false;
     const refreshed = await applyRefreshed(activePlater, layout, currentPlate);
-    if (!refreshed) return;
+    if (!refreshed) return false;
     if (candidate && candidateFile) {
       const state = useApp.getState();
       if (state.presetSelection) {
@@ -276,12 +285,12 @@ export async function addGeometryBatch(
     candidate = null;
     added = true;
   } catch (error) {
-    if (job === loadJobs.current) useApp.setState({ loadError: errorText(error) });
+    if (isCurrent()) useApp.setState({ loadError: errorText(error) });
   } finally {
     if (snapshotTaken && !added) await discardSnapshot();
     if (discardHandles) await Promise.all(handles.map(({ handleId }) => slicer.discardModelFile(handleId)));
     if (candidate) {
-      if (stateSet && job === loadJobs.current) {
+      if (stateSet && isCurrent()) {
         useApp.setState({
           plater: before.plater,
           scene: before.scene,
@@ -292,8 +301,9 @@ export async function addGeometryBatch(
       }
       void candidate.free();
     }
-    if (job === loadJobs.current) useApp.setState({ loadingFile: false });
+    if (isCurrent()) useApp.setState({ loadingFile: false });
   }
+  return added;
 }
 
 /** A single STEP add with explicit options; kept for callers outside the dispatcher. */

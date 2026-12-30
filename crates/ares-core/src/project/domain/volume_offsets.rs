@@ -28,15 +28,10 @@ pub(crate) fn normalize_volume_offsets(objects: &mut [ProjectObject]) {
         if difference <= 1e-24 * volume_norm.min(instance_norm) {
             continue;
         }
-        for instance in object
-            .instances
-            .iter_mut()
-            .chain(&mut object.import_instances)
-        {
+        for instance in &mut object.instances {
             instance.transform = instance.transform.translated(volume_offset);
         }
         volume.transform = volume.transform.without_translation();
-        volume.mesh_preparation.clear_offset(volume.transform);
     }
     stamp_default_source_indices(objects);
 }

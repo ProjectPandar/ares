@@ -33,6 +33,15 @@ export class ModelMaterials {
   #filaments: number[] = [];
   #slopeAngle: number | null = null;
   #printVolume: PrintVolume = NO_PRINT_VOLUME;
+  #clippingPlanes: THREE.Plane[] = [];
+
+  setClippingPlane(plane: THREE.Plane | null) {
+    this.#clippingPlanes = plane ? [plane] : [];
+    for (const material of this.#materials.values()) {
+      material.clippingPlanes = this.#clippingPlanes;
+      material.needsUpdate = true;
+    }
+  }
 
   get(type: VolumeType, selected: boolean, slot: number) {
     const hex = this.#filaments[slot - 1] ?? this.#filaments[0] ?? parseHex(FALLBACK, FALLBACK);
@@ -45,6 +54,7 @@ export class ModelMaterials {
       return kept;
     }
     const material = gouraudMaterial(color, color[3] < 1);
+    material.clippingPlanes = this.#clippingPlanes;
     this.#applyPrintVolume(material);
     this.#materials.set(key, material);
     return material;

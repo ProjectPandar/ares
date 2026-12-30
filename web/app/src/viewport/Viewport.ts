@@ -8,7 +8,7 @@ import type {
 } from "@ares-slicer/wasm";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
+import { buildPlates, type PlateMaterials, recolorPlates, setBedView } from "./bed";
 import { BrimEarsTool } from "./brimEars/tool";
 import type { BedShape } from "./bedShape";
 import * as camera from "./camera";
@@ -55,6 +55,7 @@ import { type SharedGl, sharedGl } from "./sharedGl";
 import type { ToolpathFilter } from "./toolpathMesh";
 import type { ViewportColors } from "./viewportColors";
 import { ViewportToolpaths } from "./viewportToolpaths";
+import { ViewportSection } from "./viewportSection";
 export type { ViewportColors } from "./viewportColors";
 export type CenterOfMassDragEvent =
   { kind: "preview"; object: number; instance: number; delta: number[] } | { kind: "end"; committed: boolean };
@@ -69,6 +70,7 @@ export class Viewport {
   readonly #resize: ResizeObserver;
   readonly #models = new THREE.Group();
   readonly #wireframe = new THREE.Group();
+  readonly section: ViewportSection;
   readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
   #bed = new THREE.Group();
   readonly #toolpaths: ViewportToolpaths;
@@ -135,6 +137,8 @@ export class Viewport {
   #preview = false;
   readonly #platePicks = new PlatePickProbe();
   #layerEditing = false;
+  #bedView?: { lookingDown: boolean; colors: ViewportColors };
+  #overlays = { axes: true, grid: true };
   constructor(
     readonly container: HTMLElement,
     colors: ViewportColors,
@@ -156,6 +160,7 @@ export class Viewport {
     this.#controls.addEventListener("start", () => this.onOrbit?.());
     this.#camera.position.set(0, -500, 500);
     this.#scene.add(this.#models, this.#bed, this.#wireframe);
+    this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
@@ -312,6 +317,7 @@ export class Viewport {
         onPick: (objectId) => this.onPick?.(objectId),
         onPickPlate: (plate) => this.onPickPlate?.(plate),
         onContextPick: (target, at) => this.#edit && this.onContextPick?.(target, at),
+        visible: (point) => this.section.visible(point),
         layerEditing: () => this.#layerEditing,
       },
       signal,
@@ -509,7 +515,7 @@ export class Viewport {
     this.#currentPlate = current;
     this.#scene.remove(this.#bed);
     disposeGeometries(this.#bed);
-    this.#bed = buildPlates(shape, origins, current, this.#plateMaterials);
+    this.#bed = buildPlates(shape, origins, current, this.#plateMaterials, this.#overlays);
     this.#scene.add(this.#bed);
     this.container.dataset.plates = JSON.stringify({ origins, current });
     this.container.dataset.bed = JSON.stringify(shape);
@@ -862,6 +868,23 @@ export class Viewport {
     this.#layerEditing = enabled;
   }
 
+  /** View-menu overlays are given to every bed build, so new plates and printers keep them. */
+  setViewEffects(state: { axes: boolean; gridlines: boolean }) {
+    if (state.axes === this.#overlays.axes && state.gridlines === this.#overlays.grid) return;
+    this.#overlays = { axes: state.axes, grid: state.gridlines };
+    this.#scene.remove(this.#bed);
+    disposeGeometries(this.#bed);
+    this.#bed = buildPlates(
+      this.#bedShape,
+      this.#plateOrigins,
+      this.#currentPlate,
+      this.#plateMaterials,
+      this.#overlays,
+    );
+    this.#scene.add(this.#bed);
+    this.render();
+  }
+
   #draw() {
     this.#dirty = false;
     this.#layerRangeHints.updateCamera(this.#camera);
@@ -884,6 +907,11 @@ export class Viewport {
       mode: currentSelectionMode(),
       visible: this.#gizmos.mode === null,
     });
+    const lookingDown = new THREE.Vector3(0, 0, -1).applyQuaternion(this.#camera.quaternion).z < 0;
+    if (lookingDown !== this.#bedView?.lookingDown || this.#plateMaterials.colors !== this.#bedView?.colors) {
+      setBedView(this.#bed, this.#plateMaterials, lookingDown);
+      this.#bedView = { lookingDown, colors: this.#plateMaterials.colors };
+    }
     this.#renderer.render(this.#scene, this.#camera);
     if (this.#outlineEnabled && this.#models.visible)
       this.#outline.render(

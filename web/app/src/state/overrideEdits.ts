@@ -2,6 +2,13 @@ import type { OptionValue } from "@ares-slicer/wasm";
 import { setProcessOverride } from "./processDraft";
 import { invalidatedSlices, useApp } from "./store";
 
+/** The options of the project config (PresetBundle.cpp:328-362) that the plater panels edit; no process option. */
+const PROJECT_OPTIONS = new Set(["curr_bed_type", "nozzle_volume_type", "filament_map_mode", "filament_map"]);
+
+export function processEdits(overrides: Readonly<Record<string, OptionValue>>) {
+  return Object.keys(overrides).filter((key) => !PROJECT_OPTIONS.has(key));
+}
+
 /**
  * Edits one process option; `undefined` or the project value drops the edit.
  * Any edit invalidates the current slice, as a config change does in
@@ -22,8 +29,10 @@ export function setOverride(key: string, value: OptionValue | undefined, origina
 
 export function resetOverrides() {
   const { presetSelection } = useApp.getState();
-  useApp.setState(({ slice }) => ({
-    ...(presetSelection?.process ? { processDraft: {} } : { overrides: {} }),
+  useApp.setState(({ slice, overrides }) => ({
+    ...(presetSelection?.process
+      ? { processDraft: {} }
+      : { overrides: Object.fromEntries(Object.entries(overrides).filter(([key]) => PROJECT_OPTIONS.has(key))) }),
     ...(presetSelection?.printer ? { printerDraft: {} } : {}),
     ...(presetSelection?.filaments.length ? { filamentDrafts: {} } : {}),
     ...invalidatedSlices(slice),

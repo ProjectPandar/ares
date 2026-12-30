@@ -79,6 +79,7 @@ import {
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
 const modelFiles = new Map<number, ModelFileHandle>();
+const sectionTokens = new Map<number, number>();
 const preparedGeometry = new Map<string, PreparedGeometry>();
 const zipArchives = new Map<number, ZipArchiveHandle>();
 const session = (id: number) => sessionFor(id, sessions);
@@ -125,6 +126,19 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return [handleLayerRangePlan(request, sessions), []];
     case "cadTriangleCount":
       return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
+    case "platerSectionCaps": {
+      const latest = sectionTokens.get(request.sessionId) ?? 0;
+      if (request.token < latest) return [null, []];
+      sectionTokens.set(request.sessionId, request.token);
+      return [
+        session(request.sessionId).sectionCaps(
+          Float64Array.from(request.normal),
+          request.ratio,
+          request.toolpathBox ? Float64Array.from(request.toolpathBox) : undefined,
+        ),
+        [],
+      ];
+    }
     case "loadScene":
       return sceneResult(loadScene(request.input, request.filename ?? "model"));
     case "modelFileRead": {
@@ -381,15 +395,15 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return handlePlaterQueries(request, sessions);
     case "platerSelectionGeometry":
       return [JSON.parse(session(request.sessionId).selectionGeometry(Uint32Array.from(request.keys))), []];
-    case "platerApplyConfigChange":
-      return [
-        await session(request.sessionId).applyConfigChange(
-          catalogHandleFor(request.catalog, catalogs),
-          request.selection,
-          request.options,
-        ),
-        [],
-      ];
+    case "platerApplyConfigChange": {
+      const plater = session(request.sessionId);
+      const bedChanged = await plater.applyConfigChange(
+        catalogHandleFor(request.catalog, catalogs),
+        request.selection,
+        request.options,
+      );
+      return [{ bedChanged, layout: JSON.parse(plater.layout()) }, []];
+    }
     case "platerPlateTicks":
       return plateTicksResult(request, sessions, catalogs);
     case "platerBrimEars":

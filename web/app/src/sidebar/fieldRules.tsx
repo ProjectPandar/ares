@@ -5,14 +5,13 @@ import type { RuleChangeWriter, RuleKind } from "./configRuleFacts";
 import { RuleRunner, type PendingDialog, type RunnerLatest } from "./configRuleRunner";
 
 export type { RuleChangeWriter, RuleKind } from "./configRuleFacts";
-export { applyRuleChanges } from "./configRuleFacts";
 export type { PendingDialog } from "./configRuleRunner";
 
 export interface FieldRulesState {
   fields: ConfigRulesResult["fields"];
   dialog: PendingDialog | null;
   error: string | null;
-  /** Evaluates an edit directly (`Tab::on_value_change`), writing the value and corrections once. */
+  /** Writes an edit with the core's corrections (`Tab::on_value_change`). */
   editOption: (
     key: string,
     value: OptionValue | undefined,

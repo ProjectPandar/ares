@@ -274,7 +274,7 @@ test("plate spiral mode reaches the object page rules", async ({ page }, info) =
   await expect(slope).toBeDisabled();
   await expect(slope).toHaveAttribute(
     "title",
-    "Scarf seams are unavailable in spiral vase mode and for belt printers.",
+    /^Scarf seams are unavailable in spiral vase mode and for belt printers\.\n\n/,
   );
 });
 

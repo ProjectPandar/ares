@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { browserGcodeForHeadlessComparison } from "./browserHeadlessGcode";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { normalize } from "./orcaGcode";
 import { platerExport, withoutCliGroups } from "./platerExport";
@@ -70,6 +71,31 @@ function caseDirectory(name: string) {
 }
 
 /**
+ * `path` with its objects on the bed: the plater drops a one-part object of an opened project by `-min_z`, here the
+ * last digit of the float heights (Plater.cpp:10015, ModelObject::ensure_on_bed, Model.cpp:1909-1934).
+ */
+function dropOnBed(path: string) {
+  const entries = unzipSync(readFileSync(path));
+  const model = strFromU8(entries["3D/3dmodel.model"]);
+  const height = (transform: string) => Number(/^1 0 0 0 1 0 0 0 1 \S+ \S+ (\S+)$/.exec(transform)![1]);
+  const dropped = model.replace(
+    /(<item objectid="(\d+)"[^>]* transform="\S+(?: \S+){10} )(\S+)"/g,
+    (_, item: string, id: string, z: string) => {
+      const object = new RegExp(`<object id="${id}"[^]*?</object>`).exec(model)![0];
+      const [[, part, transform], ...others] = object.matchAll(
+        /<component p:path="\/([^"]+)"[^>]* transform="([^"]+)"/g,
+      );
+      expect(others, "one part").toEqual([]);
+      const vertices = [...strFromU8(entries[part]).matchAll(/<vertex [^>]* z="([^"]+)"/g)];
+      const lowest = Math.min(...vertices.map((vertex) => Math.fround(Number(vertex[1]))));
+      return `${item}${Number(z) - (Number(z) + height(transform) + lowest)}"`;
+    },
+  );
+  entries["3D/3dmodel.model"] = strToU8(dropped);
+  writeFileSync(path, zipSync(entries));
+}
+
+/**
  * The plater's own slice of `FIXTURE`, or `null` where this run's reference is not provisioned: the
  * preset-select probe replays `PresetBundle::load_config_model` (`Plater.cpp:9622`) on the project and
  * reports `full_fff_config`, the config the plater slices and saves; `platerExport` repacks that config
@@ -84,6 +110,7 @@ function platerSlice(directory: string) {
     );
   const selection = nativeSelection(probe, `${directory}selection/`, FIXTURE, ["Snapmaker"]);
   const exported = platerExport(selection, FIXTURE, `${directory}plater.3mf`);
+  dropOnBed(exported);
   const work = `${mkdtempSync(`${tmpdir()}/ares-web-j1-thumbnails-`)}/`;
   runOrcaPlate(exported, PLATE, REFERENCE, work);
   const gcode = readFileSync(`${work}plate_${PLATE}.gcode`, "utf8");
