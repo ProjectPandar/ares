@@ -33,8 +33,11 @@ pub(super) fn load_with_upward(
 ) -> Result<LoadedInspect, CliFailure> {
     let report = output.join("result.json");
     let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
+    let saved_first_refresh = admission
+        .project()
+        .is_some_and(|project| !project.is_plain_3mf());
     let presets = load_presets(args, &report)?;
-    if args.uptodate {
+    if args.uptodate && !saved_first_refresh {
         let settings = as_load_settings_files(&presets.settings);
         args.diagnostics
             .variant_misses(None, (&settings, Some(&presets.sources)));
