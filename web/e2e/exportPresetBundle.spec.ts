@@ -177,6 +177,7 @@ test("a failing preset shows its error and keeps the dialog open", async ({ page
   await broken.check();
   await dialog.getByRole("button", { name: "OK", exact: true }).click();
   await expect(dialog.getByRole("alert")).toBeVisible();
+  writeFileSync(`${artifacts}broken-error.txt`, (await dialog.getByRole("alert").textContent()) ?? "");
   await expect(dialog).toBeVisible();
 });
 
