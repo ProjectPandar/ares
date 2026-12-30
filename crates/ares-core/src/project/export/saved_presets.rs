@@ -30,6 +30,15 @@ pub(in crate::project::export) use plates::saved_plates;
 pub(crate) use plates::sliced_plate_instances;
 pub(super) use plates::{assign_geometric, plate_maps};
 
+fn log_bed_reduction(project: &mut crate::Project, callback: Option<&dyn Fn([i32; 3], [i32; 3])>) {
+    let Some((old, new)) = project.take_pending_bed_reduction() else {
+        return;
+    };
+    if let Some(callback) = callback {
+        callback(old, new);
+    }
+}
+
 /// Unsliced export input, with the first positional 3MF loaded before preset selection.
 pub struct CliUnsliced3mf<'a> {
     input: &'a [u8],
@@ -252,27 +261,19 @@ impl<'a> CliUnsliced3mf<'a> {
                 retained,
                 (catalog, uptodate, self.enable_timelapse),
             )?;
-            let log_bed_reduction = |project: &mut crate::Project| {
-                let Some((old, new)) = project.take_pending_bed_reduction() else {
-                    return;
-                };
-                if let Some(callback) = on_bed_reduction {
-                    callback(old, new);
-                }
-            };
             if let Err(error) = project
                 .settings()
                 .validate_loaded_config(&project.documents().project_settings_raw, true)
             {
-                log_bed_reduction(&mut project);
+                log_bed_reduction(&mut project, on_bed_reduction);
                 return Err(error);
             }
             if self.stop_after_validation {
-                log_bed_reduction(&mut project);
+                log_bed_reduction(&mut project, on_bed_reduction);
                 return Err(SliceError::CliValidationComplete);
             }
             if let Err(error) = project.admit_cli_repetitions(self.repetitions, self.plate) {
-                log_bed_reduction(&mut project);
+                log_bed_reduction(&mut project, on_bed_reduction);
                 return Err(error);
             }
             if self.many.is_none() {
