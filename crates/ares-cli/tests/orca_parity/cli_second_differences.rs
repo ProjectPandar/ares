@@ -144,3 +144,91 @@ fn export_3mf_save_failure_keeps_palette_log_like_native() {
         input: true,
     });
 }
+
+#[test]
+fn direct_slice_palette_warning_precedes_validation_and_plate_refusal() {
+    for (fixture, args) in [
+        (
+            "export-stl-direct/multi.amf",
+            &[
+                "--slice",
+                "0",
+                "--outputdir",
+                "out",
+                "--arrange",
+                "0",
+                "--debug",
+                "2",
+                "--logfile",
+                "logs/x.log",
+            ][..],
+        ),
+        (
+            "inspect-mesh-cube-extended/cube_offset.amf",
+            &[
+                "--slice",
+                "-3",
+                "--outputdir",
+                "out",
+                "--slice",
+                "-3",
+                "--outputdir",
+                "out",
+                "--debug",
+                "2",
+                "--logfile",
+                "logs/x.log",
+            ],
+        ),
+    ] {
+        let _ = compare(Case {
+            label: "direct-slice-palette-before-refusal",
+            fixture,
+            args,
+            input: true,
+        });
+    }
+}
+
+#[test]
+fn direct_scale_refusal_precedes_plate_check() {
+    for (fixture, args) in [
+        (
+            "tree-hybrid-bed-expansion/witness.3mf",
+            &[
+                "--scale",
+                "-1",
+                "--slice",
+                "-3",
+                "--outputdir",
+                "out",
+                "--export-stl",
+                "--orient",
+                "2",
+            ][..],
+        ),
+        (
+            "export-stl-direct/shifted.amf",
+            &[
+                "--slice",
+                "-3",
+                "--outputdir",
+                "out",
+                "--slice",
+                "-3",
+                "--outputdir",
+                "out",
+                "--scale",
+                "-1",
+                "--no-check",
+            ],
+        ),
+    ] {
+        let _ = compare(Case {
+            label: "direct-scale-before-plate",
+            fixture,
+            args,
+            input: true,
+        });
+    }
+}
