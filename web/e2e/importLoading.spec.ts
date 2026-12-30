@@ -31,7 +31,7 @@ test.beforeEach(async ({ page }) => {
 for (const ok of [true, false]) {
   test(
     ok
-      ? "an import prevents selection until the replacement scene is ready"
+      ? "an import prevents selection until the added model is ready"
       : "a rejected file read reports the error and restores selection in the old scene",
     async ({ page }, info) => {
       const status = page.getByTestId("status");
@@ -39,7 +39,6 @@ for (const ok of [true, false]) {
       const row = (name: string) =>
         page.getByTestId("object-list").locator('[role="treeitem"]').filter({ hasText: name });
       const previous = row("first.stl");
-      const current = row(ok ? "second.stl" : "first.stl");
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
 
@@ -65,10 +64,11 @@ for (const ok of [true, false]) {
       await expect(status).toHaveText(ok ? "Ready to slice" : "Import failed: Could not read the file", {
         timeout: 10_000,
       });
-      if (ok) await expect(previous).toHaveCount(0);
-      await expect(current).toHaveAttribute("aria-selected", "false");
-      await current.click();
-      await expect(current).toHaveAttribute("aria-selected", "true");
+      // A model file is added to the open project and selected (Plater.cpp:10272-10290).
+      if (ok) await expect(row("second.stl")).toHaveAttribute("aria-selected", "true");
+      await expect(previous).toHaveAttribute("aria-selected", "false");
+      await previous.click();
+      await expect(previous).toHaveAttribute("aria-selected", "true");
       expect(errors).toEqual([]);
     },
   );
