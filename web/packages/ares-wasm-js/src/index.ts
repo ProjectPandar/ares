@@ -13,6 +13,7 @@ import type {
   ParsedPresetBundle,
   ModelFileDecisions,
   ModelFileInfo,
+  ZipArchiveEntry,
   ProfileSelection,
   ProfileSliceOptions,
   ProjectPresetSelection,
@@ -41,6 +42,7 @@ export class AresSlicer extends ConfigMethods {
   #nextCatalogId = 0;
   #nextSessionId = 0;
   #nextModelFileId = 0;
+  #nextZipArchiveId = 0;
   /** Reads the app's edited global process config for every plater session this slicer creates. */
   readGlobalProcessOverrides?: () => Promise<Record<string, string | string[]>>;
 
@@ -132,6 +134,82 @@ export class AresSlicer extends ConfigMethods {
     return { handleId, info };
   }
 
+  /** Reads a named model file as geometry for adding to the open plater. */
+  async readModelFileGeometry(input: Uint8Array, filename: string): Promise<{ handleId: number; info: ModelFileInfo }> {
+    await this.#client.ready();
+    const handleId = this.#nextModelFileId++;
+    const info = await this.#client.send<ModelFileInfo>({
+      kind: "geometryFileRead",
+      handleId,
+      geometry: "model",
+      input: input.slice(),
+      filename,
+    });
+    return { handleId, info };
+  }
+
+  /** Reads a STEP file as geometry for adding to the open plater. */
+  async readStepGeometry(
+    input: Uint8Array,
+    filename: string,
+    options: CadImportOptions,
+  ): Promise<{ handleId: number; info: ModelFileInfo }> {
+    await this.#client.ready();
+    const handleId = this.#nextModelFileId++;
+    const info = await this.#client.send<ModelFileInfo>({
+      kind: "geometryFileRead",
+      handleId,
+      geometry: "step",
+      input: input.slice(),
+      filename,
+      linearDeflection: options.linearDeflection,
+      angleDeflection: options.angleDeflection,
+      splitCompound: options.splitCompound,
+    });
+    return { handleId, info };
+  }
+
+  /** Opens an empty plater session with selected presets for one geometry load on an empty page. */
+  createPlaterSessionEmptyWithProfiles(
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+  ): Promise<PlaterSession> {
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    return this.#openSession((sessionId) => ({
+      kind: "platerCreateEmptyWithProfiles",
+      sessionId,
+      catalog: ref,
+      selection: JSON.stringify(selection),
+      options: JSON.stringify(options),
+    }));
+  }
+
+  /** Reads a 3MF geometry (`LoadStrategy::LoadModel`) for adding to the open plater. */
+  async readThreeMfGeometry(
+    input: Uint8Array,
+    filename: string,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+    currentCatalog?: string,
+  ): Promise<{ handleId: number; info: ModelFileInfo }> {
+    await this.#client.ready();
+    const handleId = this.#nextModelFileId++;
+    const info = await this.#client.send<ModelFileInfo>({
+      kind: "geometryFileRead",
+      handleId,
+      geometry: "threeMf",
+      input: input.slice(),
+      filename,
+      catalog: typeof catalog === "string" ? catalog : catalog.workerId,
+      selection: JSON.stringify(selection),
+      options: JSON.stringify({ ...options, seed: options.seed ?? 0 }),
+      currentCatalog,
+    });
+    return { handleId, info };
+  }
+
   /** Finishes a read model file into scene data without reading the bytes again. */
   finishModelFile(
     handleId: number,
@@ -176,6 +254,28 @@ export class AresSlicer extends ConfigMethods {
   /** Releases a read model file whose questions were abandoned. */
   discardModelFile(handleId: number): Promise<void> {
     return this.#client.call({ kind: "modelFileDiscard", handleId });
+  }
+
+  /** Opens a ZIP archive for listing; entries stay compressed until `readZipArchiveEntry`. */
+  async openZipArchive(input: Uint8Array): Promise<{ archiveId: number; entries: ZipArchiveEntry[] }> {
+    await this.#client.ready();
+    const archiveId = this.#nextZipArchiveId++;
+    const entries = await this.#client.send<ZipArchiveEntry[]>({
+      kind: "zipArchiveOpen",
+      archiveId,
+      input: input.slice(),
+    });
+    return { archiveId, entries };
+  }
+
+  /** Reads one chosen archive entry by its listing index. */
+  readZipArchiveEntry(archiveId: number, index: number): Promise<Uint8Array> {
+    return this.#client.send<Uint8Array>({ kind: "zipArchiveRead", archiveId, index });
+  }
+
+  /** Releases an opened archive handle in the worker. */
+  closeZipArchive(archiveId: number): Promise<void> {
+    return this.#client.call({ kind: "zipArchiveClose", archiveId });
   }
 
   /** Loads a named model file with presets and its question answers. */

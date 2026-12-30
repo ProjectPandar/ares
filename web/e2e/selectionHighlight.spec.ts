@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
+import { pixel as readPixel, type Point } from "./pixels";
 import { shownTab } from "./shownTab";
 
 const fixture = (path: string) => fileURLToPath(new URL(`../../tests/parity/${path}`, import.meta.url));
@@ -56,18 +57,9 @@ async function project(page: Page, point: readonly number[]) {
 }
 
 /** The drawn canvas RGB at a viewport-local point. */
-async function pixel(page: Page, point: [number, number]) {
+async function pixel(page: Page, point: Point) {
   await settled(page);
-  return viewport(page).evaluate(async (container, [x, y]) => {
-    const image = new Image();
-    image.src = container.querySelector("canvas")!.toDataURL("image/png");
-    await image.decode();
-    const window = new OffscreenCanvas(image.width, image.height);
-    const context = window.getContext("2d")!;
-    context.drawImage(image, 0, 0);
-    const scale = image.width / container.clientWidth;
-    return [...context.getImageData(Math.round(x * scale), Math.round(y * scale), 1, 1).data.slice(0, 3)].join(",");
-  }, point);
+  return readPixel(page, point);
 }
 
 async function moveCenter(page: Page, row: number | null, part?: string): Promise<[number, number]> {

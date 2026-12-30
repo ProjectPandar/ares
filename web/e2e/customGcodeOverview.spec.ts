@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { chooseProjectDrop } from "./projectDrop";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 
@@ -43,7 +44,7 @@ const table = (page: Page) =>
 async function slice(page: Page, project: string, replacing = false) {
   await page.getByRole("link", { name: "Prepare", exact: true }).click();
   await page.getByTestId("import-input").setInputFiles(project);
-  if (replacing) await page.getByRole("button", { name: "Open as project", exact: true }).click();
+  if (replacing) await chooseProjectDrop(page, "Open as project");
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
   await page.getByRole("button", { name: "Slice plate", exact: true }).click();
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });

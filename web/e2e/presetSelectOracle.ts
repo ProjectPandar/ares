@@ -123,6 +123,8 @@ export function nativeSelection(
   }
   const config = JSON.parse(replay.result.full_fff_config);
   config.nozzle_volume_type = windowNozzleTypes(config.nozzle_diameter, config.nozzle_volume_type);
+  // Plater.cpp:1526-1535, PresetBundle.cpp:6145: the window sidebar writes its two empty AMS tables.
+  config.extruder_ams_count = ["1#0|4#0", "1#0|4#0"];
   return { ...replay.result, full_fff_config: JSON.stringify(config) };
 }
 

@@ -96,13 +96,17 @@ function update(patch: Partial<PresetSelection>, edits: Record<string, string | 
   saveSelection();
 }
 
-/** TabPrinter::set_extruder_volume_type (Tab.cpp:7121-7138): stored for the printer. */
+/** TabPrinter::set_extruder_volume_type (Tab.cpp:8728-8750): stored for the printer, with Hybrid as Standard. */
 export function setVolumeType(extruder: number, type: string) {
   const volumeTypes = [...extruderState().volumeTypes];
   volumeTypes[extruder] = type;
   const selection = useApp.getState().presetSelection;
   const printer = selection?.printerBase ?? selection?.printer;
-  if (printer) saveConfig({ nozzleVolumeTypes: { ...storedConfig.nozzleVolumeTypes, [printer]: volumeTypes } });
+  if (printer) {
+    // Tab.cpp:8741-8747: Hybrid depends on the nozzles installed now and is not restored later.
+    const stored = volumeTypes.map((volume) => (volume === "Hybrid" ? "Standard" : volume));
+    saveConfig({ nozzleVolumeTypes: { ...storedConfig.nozzleVolumeTypes, [printer]: stored } });
+  }
   update({ nozzleVolumeTypes: volumeTypes }, { nozzle_volume_type: volumeTypes });
   void switchNozzleVolume(extruder);
 }

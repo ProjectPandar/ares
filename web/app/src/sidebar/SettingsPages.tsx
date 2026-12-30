@@ -88,7 +88,8 @@ function slotValue({ values, slot }: RowContext, def: ConfigOptionDef, index?: n
   const value = values[def.key];
   if (!Array.isArray(value) || def.type === "point" || def.type === "points_groups") return value;
   const at = index ?? slot ?? (def.type === "strings" || def.type === "points" ? undefined : 0);
-  return at === undefined ? value : value[at];
+  // ConfigOptionVector::get_at falls back to values.front() past the end (Config.hpp:676-679).
+  return at === undefined ? value : at < value.length ? value[at] : value[0];
 }
 
 function optionLocked(def: ConfigOptionDef, values: Record<string, unknown>): boolean {

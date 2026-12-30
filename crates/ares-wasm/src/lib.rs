@@ -28,6 +28,7 @@ mod simplify;
 mod status;
 mod toolpaths_obj;
 mod warnings;
+mod zip_archive;
 
 pub use all_plates_stats::all_plates_stats;
 pub use bed_shape::BedShapeSession;
@@ -43,15 +44,17 @@ pub use moves::{SliceOutput, VertexBuffers, option_types};
 pub use option_scopes::option_scopes;
 pub use plater::{
     CenterOfMassPrepareData, PlaterClipboard, PlaterSession, PlaterSnapshot, choose_nozzle_count,
-    create_plater_session_from_model_file_with_profiles, create_plater_session_from_model_files,
-    create_plater_session_from_model_files_with_profiles, create_plater_session_from_step,
-    create_plater_session_from_step_with_profiles, create_plater_session_from_stl_files,
-    create_plater_session_from_stl_files_with_profiles, create_plater_session_with_profiles,
-    import_three_mf, import_three_mf_with_catalog, printer_nozzle_count, printer_purge_mode,
-    process_extruder_switch, recalculate_flushing_volumes,
+    create_plater_session_empty_with_profiles, create_plater_session_from_model_file_with_profiles,
+    create_plater_session_from_model_files, create_plater_session_from_model_files_with_profiles,
+    create_plater_session_from_step, create_plater_session_from_step_with_profiles,
+    create_plater_session_from_stl_files, create_plater_session_from_stl_files_with_profiles,
+    create_plater_session_with_profiles, import_three_mf, import_three_mf_with_catalog,
+    printer_nozzle_count, printer_purge_mode, process_extruder_switch,
+    recalculate_flushing_volumes,
 };
 pub use raw_moves::MoveBuffers;
 pub use warnings::SliceFailure;
+pub use zip_archive::{ZipArchiveHandle, open_zip_archive_wasm};
 
 use ares_core::{SliceError, SliceOptions};
 use wasm_bindgen::prelude::*;

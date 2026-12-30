@@ -1,4 +1,5 @@
 mod archive;
+pub use archive::{ArchiveBrowseEntry, ZipArchiveReader};
 mod brim_ear_points;
 pub use brim_ear_points::BrimPoint;
 mod cut_information;
@@ -8,6 +9,7 @@ pub(crate) use domain::assembly;
 pub(crate) use domain::placement::instance_convex_hull_bbox;
 pub(crate) use domain::split::SplitPreview;
 pub(crate) use domain::{ConfigComposer, MappingOutcome, ProjectPreset, ProjectPresetKind};
+pub(crate) use domain::{expand_filament_options, grow_opened_project_filaments};
 pub(crate) mod amf;
 pub(crate) mod drc;
 pub(crate) mod effective_config;

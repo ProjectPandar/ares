@@ -2,7 +2,8 @@
 //! the per-nozzle area and height volume state used by the extruder placement
 //! notices. The bed volume itself stays in `print_volume.rs`.
 
-use super::bounds::{extents, placement_bounds};
+use super::bounds::placement_bounds;
+use super::extents;
 use super::{BedShape, Circle, ObjectState, PrintVolume, SCENE_EPSILON};
 use crate::Nullable;
 use crate::bed_shape::classify::{fit_circle, is_scaled_rectangle};

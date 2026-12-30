@@ -51,7 +51,7 @@ async function openBed(page: Page) {
 
 const bedPolygon = async (page: Page) => {
   const raw = await page.getByTestId("viewport").first().getAttribute("data-bed");
-  return raw ? (JSON.parse(raw) as [number, number][]) : null;
+  return raw ? (JSON.parse(raw) as { polygon: [number, number][] }).polygon : null;
 };
 
 async function storedKeys(page: Page) {

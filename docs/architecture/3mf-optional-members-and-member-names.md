@@ -1,6 +1,6 @@
 # Optional 3MF members, member names and miniz extraction details
 
-OrcaSlicer 2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) loads 3MF
+OrcaSlicer 2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`) loads 3MF
 members through miniz. The first Ares port in `3mf-miniz-package-reader.md`
 covered container acceptance, but several callers still treated optional or
 renamed members as required or read them by raw archive name.
@@ -16,14 +16,14 @@ renamed members as required or read them by raw archive name.
   only the CRC is wrong; it is absent for encryption, unknown methods, zero
   size or a directory member.
 - XML and text extractors size their buffers from `stat.m_uncomp_size`
-  (`bbs_3mf.cpp:2601-2642`, `:2993-3135`, `:3417-3495`, `:3502-3555`), so a
+  (`bbs_3mf.cpp:2602-2643`, `:2994-3136`, `:3418-3496`, `:3503-3556`), so a
   non-empty member with the directory attribute leaves a zero-filled buffer
   of that declared size. Required XML parsing therefore fails (model settings
   XML or the sidecar property-tree parsers), while an actually empty file is
   skipped by the `> 0` guards. `model_settings.config` extraction/XML failure
-  is fatal only for BBL-family packages (`:2085-2093`); non-BBL packages log
+  is fatal only for BBL-family packages (`:2086-2094`); non-BBL packages log
   and continue. `filament_sequence.json` and project settings extraction
-  failures are always non-fatal (`:2806-2810`, `:3502-3514`).
+  failures are always non-fatal (`:2807-2811`, `:3503-3515`).
 - The archive's main loop normalises `\` to `/` in the `file_stat` name and
   matches every entry in archive order; it never strips `./` or a leading
   `/`. All metadata readers must therefore use that same central-directory
@@ -31,7 +31,7 @@ renamed members as required or read them by raw archive name.
   reached through the list are read by index so a stored backslash spelling is
   still found. The list still skips `..` traversal names.
 - Sub-model `.model` members use `ObjectImporter::extract_object_model`
-  (`bbs_3mf.cpp:6103-6138`): a directory member with non-zero declared size
+  (`bbs_3mf.cpp:6112-6147`): a directory member with non-zero declared size
   passes its size check, miniz returns empty success without invoking the XML
   callback, and the importer accepts an empty object list. The root model
   stays required and fails model loading. The root relationships and
@@ -43,11 +43,11 @@ renamed members as required or read them by raw archive name.
   (encrypted, unknown method, empty, directory) are omitted on export, while
   a wrong-CRC stored/deflate member still contributes its bytes. Auxiliary
   extraction also needs the raw name to contain the literal `Auxiliaries/`
-  prefix (`:2936-2940`); a backslash spelling is accepted by the main loop but
+  prefix (`:2937-2941`); a backslash spelling is accepted by the main loop but
   produces no exported auxiliary member.
 - Miniz's central-directory stored-size and zero-compressed checks apply only
-  when both 32-bit sizes are not `0xFFFFFFFF` (`miniz.c:3769-3773`), and the
-  ZIP64 extra scan stops at the first ZIP64 field (`:3730-3763`).
+  when both 32-bit sizes are not `0xFFFFFFFF` (`miniz.c:3770-3774`), and the
+  ZIP64 extra scan stops at the first ZIP64 field (`:3731-3764`).
 - `_BBS_3MF_Importer::_extract_model_from_file` extracts ZIP member bytes with
   the `zip` crate's zlib-rs decoder before this port; `miniz_oxide` decode cost
   must be measured on a large project and may only replace it when total

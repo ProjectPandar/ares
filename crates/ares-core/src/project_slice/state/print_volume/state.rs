@@ -251,7 +251,16 @@ fn calc_print_volume_state(
             .convex_hull_3d()
             .expect("contributing part has a local convex hull");
         let (hull_min, hull_max) = transformed_hull_bounds(hull, matrix);
-        let state = calc_volume_state(volume, vol, matrix, (hull_min, hull_max));
+        let state = volume.hull_state(hull_min, hull_max, || {
+            vol.mesh()
+                .vertices()
+                .iter()
+                .map(|vertex| {
+                    let [x, y, z] = matrix.transform_point_f32(*vertex);
+                    Point3d::new(f64::from(x), f64::from(y), f64::from(z))
+                })
+                .collect()
+        });
         match state {
             ObjectState::Inside | ObjectState::Limited => has_inside = true,
             ObjectState::Outside => has_outside = true,
@@ -270,25 +279,4 @@ fn calc_print_volume_state(
         (true, true) => InstancePvs::PartlyOutside,
         (false, false) => InstancePvs::FullyOutside,
     }
-}
-
-fn calc_volume_state(
-    volume: &PrintVolume,
-    vol: &ProjectVolume,
-    matrix: Transform3d,
-    (hull_min, hull_max): ([f64; 3], [f64; 3]),
-) -> ObjectState {
-    if hull_max[2] < 0.0 {
-        return ObjectState::Below;
-    }
-    volume.hull_state(hull_min, hull_max, || {
-        vol.mesh()
-            .vertices()
-            .iter()
-            .map(|vertex| {
-                let [x, y, z] = matrix.transform_point_f32(*vertex);
-                Point3d::new(f64::from(x), f64::from(y), f64::from(z))
-            })
-            .collect()
-    })
 }
