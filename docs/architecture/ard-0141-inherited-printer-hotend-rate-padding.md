@@ -88,25 +88,75 @@ final user layer too; with the child's one-entry variant list that truncated
 the parent's `[2,2]` rates back to `[2]`, after which `complete_machine_variants`
 (which never shrinks) could not restore them.
 
-## Decision
+## Inherited preset merge (2.5.5)
 
-Ares' loaded-preset field resolution mirrors the vendor flattening order:
-`extend_default_config_length` runs after each vendor layer and
-`normalize_machine` runs after every instantiated (`instantiation != "false"`)
-layer plus once at the end. Parent system presets therefore carry the same
-variant count and padded vectors as Native. For a user printer with a parent,
-the inherited vendor layers are resolved this way, but the final user layer is
-not followed by `extend_default_config_length` over the flattened parent map:
-the user file has no provider-side vector to resize, and resizing the already
-normalized parent would destroy a longer parent vector when the child has fewer
-variants (Namma). Instead apply `complete_machine_variants(..., inherited =
-true)` to its resolved fields, the padding the `Preset.cpp:1913` load path
-applies; it pads shorter vectors (Sermoon) and never truncates a longer one
-(Namma). Parent system preset fields are not additionally padded, and template
-layers are not normalized before the final pass.
+`Preset.cpp:1907-1914` loads a user preset over its parent in five ordered
+steps; `Preset.cpp:2377-2379` performs the same merge for a project-embedded
+preset without step 5. Ares ports the rule once in
+`profiles/preset_merge.rs::merge_inherited_preset`:
 
-Included: inherited user printer preset fields used by `--load-settings`
-admission and `different_settings_to_system`; both hotend rate keys and any
-other `printer_options_with_variant_1` vector shorter than the resolved variant
-count. Deferred: process and filament variant padding (no matching upstream
-padding call) and no change to effective slicing config values.
+1. The result starts as the complete settings of the parent, after the parent
+   has had its own merge (and normalization). Two user levels therefore merge
+   the second child over the first child's completed config.
+2. Printer only: `extend_parent_extruders_to_child` (`Preset.cpp:282-290`)
+   calls `set_num_extruders(child nozzle count)` on the parent when the child
+   has more nozzles than the parent. It rebuilds the parent's extruder variant
+   lists from `extruder_variant_list` and resizes the extruder option keys and
+   `printer_options_with_variant_2`; `printer_options_with_variant_1` keys not
+   in `extruder_option_keys` keep their old length.
+3. The child alone: `extend_default_config_length(child, false, {})`
+   (`Preset.cpp:293-350`). Each child variant list is sized from the child's own
+   variant list (printer: `printer_extruder_variant`, else its nozzle count;
+   process: `print_extruder_variant`; filament: `filament_extruder_variant`),
+   else 1, and the second printer set to twice that length. Resizing repeats
+   the vector's first value and truncates a longer vector; no nil-to-default
+   replacement runs.
+4. `DynamicPrintConfig::update_diff_values_to_child_config`
+   (`PrintConfig.cpp:12339-12425`) merges the resized child over the parent.
+   The parent's id and variant lists stay; the child's lists are only used for
+   the mapping and are skipped as child keys. A child key the parent lacks is
+   ignored. Scalars and vectors outside the kind's variant key sets replace the
+   parent value completely. Variant vectors map each parent slot by extruder id
+   and variant name (`map_variant_indices`/`find_variant_index`): an unmatched
+   parent variant takes the child's first variant of the same extruder id; a
+   child without a list maps parent variants of the first parent extruder id to
+   child slot 0 (all parent slots when the kind has no ids, as for filament);
+   mismatched id/variant list lengths leave the parent values. If the parent
+   vector length is not `variant_index.size() * stride`, the whole child list
+   replaces it. Otherwise matching stride slots copy the child value; a nil
+   child slot inherits the parent value except for
+   `is_filament_extruder_override_key`, where nil is the child's value.
+   The kind names and key sets are `printer_extruder_id`/
+   `printer_extruder_variant` with `printer_options_with_variant_1` and `_2`
+   (stride 2), `print_extruder_id`/`print_extruder_variant` with
+   `print_options_with_variant`, and `filament_extruder_variant` with
+   `filament_options_with_variant`.
+5. Printer only: `pad_printer_variant_vectors` (`Preset.cpp:355-371`) pads
+   nonempty `printer_options_with_variant_1` vectors shorter than
+   `printer_extruder_variant.size()` and `printer_options_with_variant_2`
+   vectors shorter than twice that size; it never truncates and skips absent
+   or empty vectors.
+
+The merge is used by the user layers of `resolved_fields` (CLI data-folder
+presets), by the user layers of `compose.rs::merge` and the browser GUI preset
+collection load (catalog imports), and by the browser `GuiProfileSliceRequest`
+composition. The previous `skip_user_extend` shortcut is removed: the user
+layer is no longer laid directly over the flattened parent; its own vectors
+are extended alone, merged by variant, then padded. The earlier sentence that
+the user file "has no provider-side vector to resize" was wrong: the original
+does resize the child, but the child alone (`Preset.cpp:1911`), before the
+values are merged.
+
+Ares currently parses project-embedded presets (`Metadata/*_settings_*.config`)
+into `ProjectDocuments.project_presets` and preserves them for reload/export,
+and adds the auto-process preset on a BBL machine switch, but it does not
+resolve those preset members over their parent; slicing uses the resolved
+project settings (`Metadata/project_settings.config`) directly. The project
+embedded path therefore does not call the merge yet.
+
+Included: inherited user printer/process/filament preset fields used by
+`--load-settings`, browser catalog imports and `different_settings_to_system`;
+all variant key sets, id/name mapping and fallback, child-only resizing,
+parent nozzle growth and inherited padding. Deferred: project-embedded preset
+resolution (Ares uses the project settings directly) and no change to effective
+slicing config values.
