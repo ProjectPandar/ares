@@ -19,6 +19,8 @@ pub struct SliceOutput {
     gcode_check_result: GCodeCheckResult,
     estimation: crate::estimation::Estimation,
     pub(crate) custom_gcode_overview: Vec<CustomGCodeOverviewRow>,
+    filename: String,
+    sliced_filename: String,
 }
 
 mod processed;
@@ -76,6 +78,18 @@ impl SliceOutput {
     #[wasm_bindgen(getter)]
     pub fn estimation(&self) -> String {
         serde_json::to_string(&self.estimation).expect("Estimation serializes")
+    }
+
+    /// The finished `Print::output_filename` of this plate (`Plater.cpp:19560-19612`).
+    #[wasm_bindgen(getter)]
+    pub fn filename(&self) -> String {
+        self.filename.clone()
+    }
+
+    /// The finished sliced-file name (`Plater.cpp:19666-19749`).
+    #[wasm_bindgen(getter, js_name = slicedFilename)]
+    pub fn sliced_filename(&self) -> String {
+        self.sliced_filename.clone()
     }
 }
 

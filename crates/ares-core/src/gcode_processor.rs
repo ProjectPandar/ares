@@ -281,6 +281,11 @@ pub struct GCodeProcessorResult {
     pub exclusion_volume_conflict_extruder_id: i32,
     pub exclusion_volume_conflict_region_id: usize,
     pub exclusion_volume_conflict_used_unknown_z: bool,
+    /// `Print::output_filename` with the finished statistics, folded like
+    /// `Plater::export_gcode` (`Plater.cpp:19590`).
+    pub finished_filename: String,
+    /// The same finished name with `Plater::export_gcode_3mf`'s `.gcode.3mf` extension.
+    pub finished_sliced_filename: String,
 }
 
 impl GCodeProcessorResult {

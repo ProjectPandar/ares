@@ -281,3 +281,70 @@ pub(super) fn finish_to_sink<'a>(
     result.validation_warnings = context.take_validation_warnings();
     Ok(result)
 }
+
+pub(super) fn finish_export(
+    result: &mut crate::StreamedGCode,
+    (state, traversal, metadata, first_layer_bounds, tower_statistics): (
+        &motion::EmitState,
+        &PreparedPostClassicTraversal,
+        crate::GenerationMetadata,
+        Option<footprint::FirstLayerBounds>,
+        (f64, f64),
+    ),
+    (path_conflict, archive_facts, used_filaments, saved_diagnostics): (
+        Option<crate::gcode_processor::PathConflict>,
+        Option<super::super::ArchivePlate>,
+        &[usize],
+        Vec<crate::SavedProjectDiagnostic>,
+    ),
+    context: &mut crate::SlicerContext<'_>,
+) -> Result<(), crate::SliceError> {
+    result.result.path_conflict = path_conflict;
+    result.result.traditional_timelapse_unsupported = state.traditional_timelapse_unsupported;
+    archive::attach_result_archive(
+        result,
+        archive_facts,
+        traversal,
+        used_filaments,
+        context.export_statistics,
+    )?;
+    let mut saved_diagnostics = saved_diagnostics;
+    saved_diagnostics.extend(state.saved_diagnostics.iter().cloned());
+    result.saved_diagnostics = saved_diagnostics;
+    let source_filename = context
+        .source_filename
+        .as_deref()
+        .or_else(|| context.gcode_filename.map(|(input, _)| input))
+        .unwrap_or("");
+    let start = file_start::FileStart {
+        traversal,
+        metadata,
+        first_layer_bounds,
+        layer_count: state.total_layer_count,
+    };
+    let total_toolchanges = state.wipe_tower.as_ref().map_or_else(
+        || state.initial_filaments.total_toolchanges(),
+        wipe_tower::Integration::tool_changes,
+    );
+    let finished = filename::render_finished(
+        &start,
+        state,
+        filename::FinishedStatistics {
+            totals: &result.print_statistics,
+            normal_time: result.result.print_statistics.normal_time,
+            tower: tower_statistics,
+            initial_tool: state.initial_filaments.initial(),
+            initial_no_support: state.initial_filaments.non_support(),
+            total_toolchanges,
+        },
+        source_filename,
+    );
+    if let Some((_, name)) = context.gcode_filename {
+        name.replace(Some(finished.clone()));
+    }
+    if let Ok(name) = &finished {
+        result.result.finished_sliced_filename = filename::sliced_name(name);
+        result.result.finished_filename = name.clone();
+    }
+    Ok(())
+}

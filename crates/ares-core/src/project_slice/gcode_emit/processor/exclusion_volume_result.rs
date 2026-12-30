@@ -37,6 +37,8 @@ impl Default for GCodeProcessorResult {
             exclusion_volume_conflict_extruder_id: -1,
             exclusion_volume_conflict_region_id: 0,
             exclusion_volume_conflict_used_unknown_z: false,
+            finished_filename: String::new(),
+            finished_sliced_filename: String::new(),
         }
     }
 }

@@ -33,7 +33,8 @@ impl PlaterSession {
             crate::status::context(0, report.as_mut())
                 .with_gui_path_conflict_check()
                 .with_allow_mix_temp(allow_mix_temp)
-                .with_validation_warning(&mut collect),
+                .with_validation_warning(&mut collect)
+                .with_source_filename(self.filename.clone()),
         )
         .await
         .map_err(|error| collected.failure(error).js_value())?;
@@ -79,7 +80,8 @@ impl PlaterSession {
                 .with_gui_path_conflict_check()
                 .with_render_thumbnails(options.render_thumbnails)
                 .with_allow_mix_temp(options.allow_mix_temp)
-                .with_validation_warning(&mut collect),
+                .with_validation_warning(&mut collect)
+                .with_source_filename(self.filename.clone()),
         )
         .await
         .map_err(|error| collected.failure(error).js_value())?;

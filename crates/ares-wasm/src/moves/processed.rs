@@ -22,6 +22,8 @@ impl SliceOutput {
         vertices.move_type_counts = move_type_counts;
         vertices.filament_legend = filament_legend;
         let warnings = crate::warnings::json(&output.warnings, &output.validation_warnings);
+        let filename = output.result.finished_filename.clone();
+        let sliced_filename = output.result.finished_sliced_filename.clone();
         Self {
             gcode: output.gcode,
             warnings,
@@ -32,6 +34,8 @@ impl SliceOutput {
             gcode_check_result: output.result.gcode_check_result,
             estimation,
             custom_gcode_overview: Vec::new(),
+            filename,
+            sliced_filename,
         }
     }
 }
