@@ -2,14 +2,12 @@ import type { PlaterLayout } from "@ares-slicer/wasm";
 import { applyRefreshed } from "./platerOps";
 import { keepPaintingAfterMeshChange } from "./persistence";
 import { takeSnapshot, discardSnapshot } from "./undoRedo";
-import { useApp, type FixModelNotice } from "./store";
+import { useApp } from "./store";
 
 export type FixModelTarget =
   | { kind: "objects"; objects: readonly number[] }
   | { kind: "volumes"; object: number; volumes: readonly number[] }
   | { kind: "all"; allPlates: boolean };
-
-let nextNoticeId = 0;
 
 function busy(): boolean {
   const { plater, arranging, orienting, loadingFile, slice } = useApp.getState();
@@ -39,22 +37,16 @@ export async function fixModel(target: FixModelTarget) {
       const refreshed = await applyRefreshed(plater, result.layout as PlaterLayout, currentPlate);
       if (!refreshed) return;
     }
-    const notices: FixModelNotice[] = [];
-    if (result.outcome.paintingNotice)
-      notices.push({ id: ++nextNoticeId, level: "warning", text: result.outcome.paintingNotice });
-    if (result.outcome.message) notices.push({ id: ++nextNoticeId, level: "info", text: result.outcome.message });
-    useApp.setState({ fixModelNotices: notices });
+    useApp.setState({
+      cgalFinishedNotice: result.outcome.message,
+      paintingRemovedNotice: result.outcome.paintingNotice,
+    });
   } catch (error) {
     await discardSnapshot();
     if (useApp.getState().plater === plater)
       useApp.setState({
-        fixModelNotices: [
-          {
-            id: ++nextNoticeId,
-            level: "warning",
-            text: error instanceof Error ? error.message : String(error),
-          },
-        ],
+        cgalFinishedNotice: error instanceof Error ? error.message : String(error),
+        paintingRemovedNotice: null,
       });
   }
 }

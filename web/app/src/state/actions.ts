@@ -160,7 +160,8 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       plateInfoNotice: undefined,
       exportFinishedNotice: undefined,
       wipeTowerNotices: [],
-      fixModelNotices: [],
+      cgalFinishedNotice: null,
+      paintingRemovedNotice: null,
       objectInfoLoad: scene?.objects[0]?.id ?? null,
     });
     pending = null;
@@ -250,7 +251,8 @@ export async function newProject() {
     invalidValues: undefined,
     plateInfoNotice: undefined,
     exportFinishedNotice: undefined,
-    fixModelNotices: [],
+    cgalFinishedNotice: null,
+    paintingRemovedNotice: null,
     objectInfoLoad: null,
   });
   void plater?.free();

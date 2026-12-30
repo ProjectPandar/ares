@@ -117,25 +117,38 @@ function useObjectInfoNotice() {
 }
 
 function useFixModelNotices() {
-  const notices = useApp((state) => state.fixModelNotices);
+  const cgal = useApp((state) => state.cgalFinishedNotice);
+  const painting = useApp((state) => state.paintingRemovedNotice);
   useEffect(() => {
-    notifications.syncSource(
-      "fix-model",
-      notices.map((notice) => ({
-        type: "fix-model",
-        key: `fix-${notice.id}`,
-        level: notice.level === "warning" ? "print-info" : "print-info-short",
-        text: notice.text,
-        role: notice.level === "warning" ? "alert" : "status",
+    const inputs: NotificationInput[] = [];
+    if (painting)
+      inputs.push({
+        type: "painting-removed",
+        key: "painting-removed",
+        level: "print-info",
+        durationMs: 10_000,
+        text: painting,
+        role: "status",
+        testId: "painting-removed-notice",
+        closable: true,
+        attrs: { "data-level": "print-info" },
+        onClose: () => useApp.setState({ paintingRemovedNotice: null }),
+      });
+    if (cgal)
+      inputs.push({
+        type: "cgal-finished",
+        key: "cgal-finished",
+        level: "print-info-short",
+        durationMs: 5_000,
+        text: cgal,
+        role: "status",
         testId: "fix-model-notice",
         closable: true,
-        onClose: () =>
-          useApp.setState(({ fixModelNotices }) => ({
-            fixModelNotices: fixModelNotices.filter((item) => item.id !== notice.id),
-          })),
-      })),
-    );
-  }, [notices]);
+        attrs: { "data-level": "print-info-short" },
+        onClose: () => useApp.setState({ cgalFinishedNotice: null }),
+      });
+    notifications.syncSource("fix-model", inputs);
+  }, [cgal, painting]);
 }
 
 function useSimplifyNotices() {
