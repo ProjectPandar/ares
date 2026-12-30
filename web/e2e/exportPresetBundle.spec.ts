@@ -176,8 +176,7 @@ test("a failing preset shows its error and keeps the dialog open", async ({ page
   await expect(broken).toBeVisible();
   await broken.check();
   await dialog.getByRole("button", { name: "OK", exact: true }).click();
-  await expect(dialog.getByRole("alert")).toBeVisible();
-  writeFileSync(`${artifacts}broken-error.txt`, (await dialog.getByRole("alert").textContent()) ?? "");
+  await expect(dialog.getByRole("alert")).toHaveText("printable_height: invalid numeric prefix");
   await expect(dialog).toBeVisible();
 });
 
@@ -244,8 +243,6 @@ function compareArchive(name: string, nativePath: string) {
   for (const member of Object.keys(expected)) {
     if (member === "bundle_structure.json") {
       expect(normalizeManifest(actual[member]!)).toEqual(normalizeManifest(expected[member]!));
-    } else if (member.endsWith(".json")) {
-      expect(Buffer.from(actual[member]!)).toEqual(Buffer.from(expected[member]!));
     } else {
       expect(Buffer.from(actual[member]!)).toEqual(Buffer.from(expected[member]!));
     }
