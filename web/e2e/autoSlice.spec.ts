@@ -10,10 +10,14 @@ function seedAutoSlice(page: Page, enabled: boolean, delaySeconds: number) {
   return page.addInitScript(
     (config) => {
       localStorage.setItem("ares.config", JSON.stringify(config));
-      const original = Worker.prototype.postMessage;
+      const original = Worker.prototype.postMessage as unknown as (
+        this: Worker,
+        message: unknown,
+        transfer?: Transferable[],
+      ) => void;
       const windowWithCounter = window as unknown as { aresSliceRequests: number };
       windowWithCounter.aresSliceRequests = 0;
-      Worker.prototype.postMessage = function (message: unknown, transfer?: Transferable[]) {
+      Worker.prototype.postMessage = function (this: Worker, message: unknown, transfer?: Transferable[]) {
         const kind = (message as { kind?: string } | null)?.kind;
         if (
           kind === "sliceProject" ||
