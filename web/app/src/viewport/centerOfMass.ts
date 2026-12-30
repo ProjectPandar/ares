@@ -33,11 +33,12 @@ export type CenterOfMassView = {
 };
 
 type Picked = { set: number; kind: number; index: number; count: number };
-type MarkerMesh = { marker: CenterOfMassMarker; group: THREE.Group };
+type MarkerMesh = { marker: CenterOfMassMarker; node: THREE.Object3D };
 
 /** Center-of-mass marker overlay for one canvas (`GLCanvas3D.cpp:1162-1440`). */
 export class CenterOfMassOverlay {
   readonly #camera: THREE.PerspectiveCamera;
+  readonly #target: THREE.Vector3;
   readonly #container: HTMLElement;
   readonly #redraw: () => void;
   readonly #group = new THREE.Group();
@@ -56,8 +57,15 @@ export class CenterOfMassOverlay {
   #detailsMarker: CenterOfMassMarker | null = null;
   #detailsPress: { x: number; y: number } | null = null;
 
-  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, container: HTMLElement, redraw: () => void) {
+  constructor(
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    target: THREE.Vector3,
+    container: HTMLElement,
+    redraw: () => void,
+  ) {
     this.#camera = camera;
+    this.#target = target;
     this.#container = container;
     this.#redraw = redraw;
     this.#spheres = buildOctantSpheres();
@@ -80,7 +88,7 @@ export class CenterOfMassOverlay {
       "pointerdown",
       (event) => {
         if (!this.#visible) return;
-        const inside = this.#detailsContains(event.clientX, event.clientY);
+        const inside = this.detailsContains(event.clientX, event.clientY);
         if (event.button === 2) {
           if (inside) {
             event.stopImmediatePropagation();
@@ -124,7 +132,7 @@ export class CenterOfMassOverlay {
     canvas.addEventListener(
       "pointerdown",
       (event) => {
-        if (!this.#visible || !this.#detailsContains(event.clientX, event.clientY)) return;
+        if (!this.#visible || !this.detailsContains(event.clientX, event.clientY)) return;
         if (event.button !== 0 && event.button !== 2) return;
         this.#detailsPress = { x: event.clientX, y: event.clientY };
         event.stopImmediatePropagation();
@@ -146,7 +154,7 @@ export class CenterOfMassOverlay {
     canvas.addEventListener(
       "contextmenu",
       (event) => {
-        if (this.#detailsContains(event.clientX, event.clientY)) event.stopImmediatePropagation();
+        if (this.detailsContains(event.clientX, event.clientY)) event.stopImmediatePropagation();
       },
       { capture: true, signal },
     );
@@ -175,7 +183,6 @@ export class CenterOfMassOverlay {
       [[], [], [], []],
     ];
     for (const marker of view?.markers ?? []) {
-      if (marker.set < 0 || marker.set > 1 || marker.kind < 0 || marker.kind > 3) continue;
       this.#lists[marker.set][marker.kind].push(marker);
     }
     if (this.#picked && this.#lists[this.#picked.set][this.#picked.kind].length !== this.#picked.count) {
@@ -199,7 +206,7 @@ export class CenterOfMassOverlay {
     const key = `${kind}:${octant}:${alpha}`;
     let material = this.#materials.get(key);
     if (!material) {
-      const colors = MARKER_COLORS[kind] ?? MARKER_COLORS[1];
+      const colors = MARKER_COLORS[kind];
       material = markerMaterial(colors[octant], alpha);
       this.#materials.set(key, material);
     }
@@ -207,24 +214,24 @@ export class CenterOfMassOverlay {
   }
 
   #rebuildMeshes() {
-    for (const mesh of this.#meshes) this.#group.remove(mesh.group);
+    for (const mesh of this.#meshes) this.#group.remove(mesh.node);
     this.#meshes.length = 0;
     const view = this.#view;
     if (!view) return;
-    for (const marker of view.markers) {
+    const ordered = [...view.markers].sort((left, right) => left.set - right.set || left.kind - right.kind);
+    ordered.forEach((marker, index) => {
       const alpha = marker.set === 0 && view.printing ? 0.4 : 1;
-      const group = new THREE.Group();
-      const order = (marker.set * 4 + marker.kind) * 1000 + this.#meshes.length;
+      const node = new THREE.Object3D();
       for (let octant = 0; octant < 2; octant++) {
         const mesh = new THREE.Mesh(this.#spheres[octant], this.#material(marker.kind, octant, alpha));
-        mesh.renderOrder = order;
+        mesh.renderOrder = index;
         mesh.frustumCulled = false;
         mesh.matrixAutoUpdate = false;
-        group.add(mesh);
+        node.add(mesh);
       }
-      this.#group.add(group);
-      this.#meshes.push({ marker, group });
-    }
+      this.#group.add(node);
+      this.#meshes.push({ marker, node });
+    });
   }
 
   /** Per-draw: fixed pixel radii, details placement and the E2E probe. */
@@ -232,19 +239,19 @@ export class CenterOfMassOverlay {
     camera.updateMatrixWorld();
     const width = this.#container.clientWidth;
     const height = this.#container.clientHeight;
-    const scale = window.devicePixelRatio || 1;
-    for (const { marker, group } of this.#meshes) {
+    const target = worldPerPixel(camera, this.#target, height);
+    for (const { marker, node } of this.#meshes) {
       const center = markerCenter(marker);
-      const world = worldPerPixel(camera, center, height) * markerRadius(marker.kind, scale);
-      group.position.set(center[0], center[1], center[2]);
-      group.scale.setScalar(world);
-      group.updateMatrixWorld(true);
+      const world = target * markerRadius(marker.kind);
+      node.position.set(center[0], center[1], center[2]);
+      node.scale.setScalar(world);
+      node.updateMatrixWorld(true);
     }
-    this.#updateDetailsPosition(camera, width, height, scale);
-    this.#publish(camera, width, height, scale);
+    this.#updateDetailsPosition(camera, width, height);
+    this.#publish(camera, width, height);
   }
 
-  #publish(camera: THREE.PerspectiveCamera, width: number, height: number, scale: number) {
+  #publish(camera: THREE.PerspectiveCamera, width: number, height: number) {
     if (!this.#visible || !this.#view) {
       delete this.#container.dataset.centerOfMass;
       return;
@@ -252,14 +259,14 @@ export class CenterOfMassOverlay {
     const markers = this.#view.markers.map((marker) => {
       const center = markerCenter(marker);
       const index = this.#lists[marker.set][marker.kind].indexOf(marker);
-      const color = MARKER_COLORS[marker.kind]?.[0] ?? MARKER_COLORS[1][0];
+      const color = MARKER_COLORS[marker.kind][0];
       const alpha = marker.set === 0 && this.#view!.printing ? 0.4 : 1;
       return {
         set: marker.set,
         kind: marker.kind,
         index,
         screen: projectPoint(camera, center, width, height),
-        radius: markerRadius(marker.kind, scale),
+        radius: markerRadius(marker.kind),
         color: [color[0], color[1], color[2], alpha],
         center,
         mass: marker.sum.mass,
@@ -287,7 +294,6 @@ export class CenterOfMassOverlay {
     const y = clientY - rect.top;
     const width = this.#container.clientWidth;
     const height = this.#container.clientHeight;
-    const scale = window.devicePixelRatio || 1;
     this.#camera.updateMatrixWorld();
     for (let set = 1; set >= 0; set--) {
       for (let kind = 3; kind >= 0; kind--) {
@@ -295,7 +301,7 @@ export class CenterOfMassOverlay {
         for (let index = 0; index < list.length; index++) {
           const center = markerCenter(list[index]);
           const screen = projectPoint(this.#camera, center, width, height);
-          const radius = projectedRadius(this.#camera, center, kind, scale, width, height);
+          const radius = projectedRadius(this.#camera, center, kind, width, height, this.#target);
           if (Math.hypot(screen[0] - x, screen[1] - y) <= radius) {
             return { set, kind, index, count: list.length };
           }
@@ -307,10 +313,6 @@ export class CenterOfMassOverlay {
 
   /** Whether a pointer point is over the open details window. */
   detailsContains(clientX: number, clientY: number): boolean {
-    return this.#detailsContains(clientX, clientY);
-  }
-
-  #detailsContains(clientX: number, clientY: number): boolean {
     if (!this.#picked || this.#details.hidden) return false;
     const rect = this.#details.getBoundingClientRect();
     return clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
@@ -332,12 +334,12 @@ export class CenterOfMassOverlay {
     this.#redraw();
   }
 
-  #updateDetailsPosition(camera: THREE.PerspectiveCamera, width: number, height: number, scale: number) {
+  #updateDetailsPosition(camera: THREE.PerspectiveCamera, width: number, height: number) {
     if (!this.#picked || this.#details.hidden) return;
     const marker = this.#detailsMarker;
     if (!marker) return;
     const screen = projectPoint(camera, markerCenter(marker), width, height);
-    this.#details.style.left = `${screen[0] + 2 * markerRadius(marker.kind, scale)}px`;
+    this.#details.style.left = `${screen[0] + 2 * markerRadius(marker.kind)}px`;
     this.#details.style.top = `${screen[1]}px`;
   }
 
@@ -346,12 +348,7 @@ export class CenterOfMassOverlay {
     this.#picked = null;
     this.#detailsMarker = null;
     this.#details.hidden = true;
-    this.#publish(
-      this.#camera,
-      this.#container.clientWidth,
-      this.#container.clientHeight,
-      window.devicePixelRatio || 1,
-    );
+    this.#publish(this.#camera, this.#container.clientWidth, this.#container.clientHeight);
     this.#redraw();
   }
 

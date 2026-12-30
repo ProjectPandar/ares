@@ -291,8 +291,6 @@ export interface AppState {
   useInches: boolean;
   /** `show_center_of_mass` (`AppConfig.cpp:427-428`), default off. */
   showCenterOfMass: boolean;
-  /** Bumped when the plater's model or scene changed, for the center-of-mass request effect. */
-  sessionChange: number;
   /** The signed-in Pandar Hub account (GUI_App::is_user_login), if any. */
   cloud: CloudAccount | null;
 }
@@ -395,7 +393,6 @@ export const useApp = create<AppState>(() => ({
   preferences: { ...DEFAULT_PREFERENCES, ...storedConfig.preferences },
   useInches: storedConfig.useInches ?? false,
   showCenterOfMass: loadShowCenterOfMass(),
-  sessionChange: 0,
   cloud:
     storedCloud?.session && Date.parse(storedCloud.session.expiresAt) > Date.now()
       ? { hubUrl: storedCloud.hubUrl, ...storedCloud.session }
@@ -418,16 +415,7 @@ useApp.subscribe((state, previous) => {
 });
 
 let previousPlater: PlaterSession | null = null;
-useApp.subscribe((state, previous) => {
-  if (
-    state.plater !== previous.plater ||
-    state.scene !== previous.scene ||
-    state.presetSelection !== previous.presetSelection
-  ) {
-    if (state.sessionChange === previous.sessionChange) {
-      useApp.setState({ sessionChange: previous.sessionChange + 1 });
-    }
-  }
+useApp.subscribe((state) => {
   if (state.plater === previousPlater) return;
   previousPlater = state.plater;
   if (state.clipboardKind === "ranges") useApp.setState({ clipboardKind: "none" });

@@ -33,6 +33,8 @@ import type { ToolpathFilter } from "./toolpathMesh";
 import type { ViewportColors } from "./viewportColors";
 import { ViewportToolpaths } from "./viewportToolpaths";
 export type { ViewportColors } from "./viewportColors";
+export type CenterOfMassDragEvent =
+  { kind: "preview"; object: number; instance: number; delta: number[] } | { kind: "end"; committed: boolean };
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 /** Three.js plater canvas: bed plus object instances, orbit camera, and picking. */
 export class Viewport {
@@ -83,8 +85,8 @@ export class Viewport {
   readonly #measure: ViewportMeasure;
   readonly #centerOfMass: CenterOfMassOverlay;
   #centerOfMassEnabled = false;
-  /** Called with a dragged instance's world delta (column-major 16 numbers), or null on release. */
-  onCenterOfMassDrag?: ((drag: { object: number; instance: number; delta: number[] } | null) => void) | undefined;
+  /** Called with a dragged instance's world delta (column-major 16 numbers), then with the drag's end. */
+  onCenterOfMassDrag?: ((event: CenterOfMassDragEvent) => void) | undefined;
   readonly painted = new PaintedVolumes(() => this.setSelected(this.#selection.object));
   readonly brimEars: BrimEarsTool;
   /** Mesh data of the drawn scene. */
@@ -135,7 +137,9 @@ export class Viewport {
     this.#measure = new ViewportMeasure(this.#renderer, this.#camera, this.#models, this.#scene, container, () =>
       this.render(),
     );
-    this.#centerOfMass = new CenterOfMassOverlay(this.#scene, this.#camera, container, () => this.render());
+    this.#centerOfMass = new CenterOfMassOverlay(this.#scene, this.#camera, this.#controls.target, container, () =>
+      this.render(),
+    );
     this.setColors(colors);
   }
   worldToClient(point: readonly [number, number, number]): [number, number] {
@@ -263,6 +267,10 @@ export class Viewport {
         hit: (raycaster) =>
           instanceDragHit(this.#models, !!this.#edit && this.#models.visible, this.#gizmos, this.#selection, raycaster),
         previewed: (preview: DragPreview) => this.#dragPreviewed(preview),
+        ended: (committed) => {
+          this.#placeGizmo();
+          this.onCenterOfMassDrag?.({ kind: "end", committed });
+        },
         blocked: (event) => this.#centerOfMass.detailsContains(event.clientX, event.clientY),
       },
       () => this.#edit,
@@ -275,19 +283,14 @@ export class Viewport {
   }
   #dragPreviewed(preview: DragPreview) {
     this.#placeGizmo();
-    this.onCenterOfMassDrag?.(
-      preview
-        ? {
-            object: preview.target.object,
-            instance: preview.target.instance,
-            delta: preview.delta.toArray(),
-          }
-        : null,
-    );
+    this.onCenterOfMassDrag?.({
+      kind: "preview",
+      object: preview.target.object,
+      instance: preview.target.instance,
+      delta: preview.delta.toArray(),
+    });
   }
-  setCenterOfMassDragHandler(
-    handler: ((drag: { object: number; instance: number; delta: number[] } | null) => void) | undefined,
-  ) {
+  setCenterOfMassDragHandler(handler: ((event: CenterOfMassDragEvent) => void) | undefined) {
     this.onCenterOfMassDrag = handler;
   }
   /** The center-of-mass markers shown by the current tab, or null. */

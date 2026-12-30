@@ -2,6 +2,7 @@ import type { CenterOfMass, CenterOfMassMarkers, Toolpaths } from "@ares-slicer/
 import { useEffect, useRef, useState } from "react";
 import { centerOfMassDensities } from "../state/centerOfMass";
 import { useApp } from "../state/store";
+import { showToolError } from "../state/toolError";
 import type { CenterOfMassMarker, CenterOfMassSum, CenterOfMassView } from "./centerOfMass";
 import type { Viewport } from "./Viewport";
 
@@ -103,7 +104,6 @@ export function useCenterOfMassMarkers(
   toolpaths: Toolpaths | null,
 ) {
   const show = useApp((state) => state.showCenterOfMass);
-  const sessionChange = useApp((state) => state.sessionChange);
   const scene = useApp((state) => state.scene);
   const presetSelection = useApp((state) => state.presetSelection);
   const overrides = useApp((state) => state.overrides);
@@ -111,7 +111,6 @@ export function useCenterOfMassMarkers(
   const plater = useApp((state) => state.plater);
   const topLayer = useApp((state) => state.preview.layers[1]);
   const [densities, setDensities] = useState<number[] | null>(null);
-  const requestSeq = useRef(0);
   const baseHandle = useRef<CenterOfMassMarkers | null>(null);
   const baseView = useRef<CenterOfMassView | null>(null);
   const dragTransform = useRef<CenterOfMassMarkers | null>(null);
@@ -133,18 +132,19 @@ export function useCenterOfMassMarkers(
         if (cancelled) return;
         setDensities((previous) => (previous && sameNumbers(previous, next) ? previous : next));
       },
-      () => undefined,
+      (error: unknown) => {
+        if (!cancelled) showToolError(error);
+      },
     );
     return () => {
       cancelled = true;
     };
   }, [editable, show, shown, scene, presetSelection, overrides, processDraft]);
 
-  // Prepare request effect: one effect on the session's change counter plus the densities.
+  // Prepare request effect: one effect on the plater scene and the densities.
   useEffect(() => {
     if (!viewport || !editable) return;
     if (!show || !shown || !plater || !scene) {
-      requestSeq.current += 1;
       viewport.setCenterOfMassEnabled(false);
       viewport.setCenterOfMass(null);
       baseView.current = null;
@@ -157,12 +157,10 @@ export function useCenterOfMassMarkers(
     viewport.setCenterOfMassEnabled(true);
     if (!densities) return;
     let cancelled = false;
-    const request = ++requestSeq.current;
-    const revision = sessionChange;
     void (async () => {
       try {
         const markers = await plater.centerOfMassMarkers(densities);
-        if (cancelled || request !== requestSeq.current || revision !== sessionChange) {
+        if (cancelled) {
           await markers.free();
           return;
         }
@@ -170,15 +168,18 @@ export function useCenterOfMassMarkers(
         baseHandle.current = markers;
         baseView.current = preparedView(markers);
         if (old) void old.free();
+        const oldTransform = dragTransform.current;
+        dragTransform.current = null;
+        if (oldTransform) void oldTransform.free();
         viewport.setCenterOfMass(baseView.current);
-      } catch {
-        // A failed marker read leaves the last drawn markers; the next change asks again.
+      } catch (error) {
+        if (!cancelled) showToolError(error);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [viewport, editable, show, shown, plater, scene, sessionChange, densities]);
+  }, [viewport, editable, show, shown, plater, scene, densities]);
 
   // Dragged instances take their markers along through the core delta transform.
   useEffect(() => {
@@ -206,24 +207,25 @@ export function useCenterOfMassMarkers(
           dragTransform.current = moved;
           if (previous) void previous.free();
           viewport.setCenterOfMass(preparedView(moved));
-        } catch {
+        } catch (error) {
+          showToolError(error);
           break;
         }
       }
       busy = false;
     };
-    viewport.setCenterOfMassDragHandler((drag) => {
-      if (!drag) {
+    viewport.setCenterOfMassDragHandler((event) => {
+      if (event.kind === "end") {
         dragging = false;
         token += 1;
         pending = null;
+        if (!event.committed && baseView.current) viewport.setCenterOfMass(baseView.current);
         void dragTransform.current?.free();
         dragTransform.current = null;
-        if (baseView.current) viewport.setCenterOfMass(baseView.current);
         return;
       }
       dragging = true;
-      pending = { object: drag.object, instance: drag.instance, delta: drag.delta };
+      pending = { object: event.object, instance: event.instance, delta: event.delta };
       void run();
     });
     return () => {

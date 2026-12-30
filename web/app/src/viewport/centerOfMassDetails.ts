@@ -6,7 +6,7 @@ export function markerCenter(marker: CenterOfMassMarker): [number, number, numbe
 }
 
 function fix(value: number, digits: number): string {
-  return (Object.is(value, -0) ? 0 : value).toFixed(digits);
+  return value.toFixed(digits);
 }
 
 function xyz(values: readonly number[], digits: number, unit: string): string {
