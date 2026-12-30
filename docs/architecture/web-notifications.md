@@ -165,7 +165,7 @@ separately by kind. The bed incompatibility keeps only the dedicated
 and insertion sequence. Existing texts, test ids, attributes, close behavior and
 links are preserved: object info keeps `data-warning` and `(Repair)`; Simplify
 keeps its suggestion link and dismissals; Fix Model keeps one closable notice
-per item; Export keeps its warning card; Preset Load stays non-closable; Tool
+per item (N7 replaces the result/painting pair with S14/S15 below); Export keeps its warning card; Preset Load stays non-closable; Tool
 Error clears on close. `NotificationHost` still accepts optional children for
 callers that need to place extra content in the stack.
 
@@ -194,3 +194,32 @@ callers that need to place extra content in the stack.
   (`Plater.cpp:13539-13546`, `NotificationManager.cpp:2322-2328`). The next export
   replaces it, the next slice start clears it, and new projects clear it. There is no
   folder-open or eject action in a browser.
+
+## 7. Simplify suggestion, cut connectors and object info (N6)
+
+- **Simplify suggestion (S13).** Core decides the limit on the loaded mesh:
+  `ProjectObject::simplify_suggestion` is true for an object with exactly one
+  volume whose `mesh().triangles().len() >= 1_000_000` (`GLGizmoSimplify.cpp:114-129`;
+  admesh `its.indices` holds one element per triangle, `admesh/stl.h:233`).
+  `SceneObject.simplifySuggestion` carries the core result for projects and STL
+  scenes; the page never counts triangles. Each matching object gets its own
+  persistent PrintInfo notice (`simplify-suggestion`, `stack: true`, 0 s,
+  closable) with the native text and `Simplify model` link; the link selects the
+  object, opens Simplify, and closes that object's notice. The notice is removed
+  when the object leaves the scene or Simplify applies.
+- **Cut connectors (S16).** `ProjectObject::has_connectors` reports whether any
+  volume carries cut connector information (`ModelObject::has_connectors`), and
+  `SceneObject.hasCutConnectors` carries it to the page. When a load adds an
+  object with `isCut`, `hasCutConnectors` and more than one volume, the page
+  publishes one `UpdatedItemsInfo` PrintInfo notice (`updated-items-notice`,
+  10 s, closable) with the native singular/plural text
+  `%d object was loaded as a part of cut object.` /
+  `%d objects were loaded as parts of cut object.` (`GUI_ObjectList.cpp:4172-4183`,
+  `NotificationManager.cpp:1396-1405`). This is the only info row Ares shows;
+  the other `InfoItemType` branches have no producer yet.
+- **Object info (S17).** The existing `object-info-notice` path is kept and
+  compared with `Plater.cpp:23756-23852`: the text, rows, object/part/multi
+  counts, mesh error block, `data-warning`, and `(Repair)` link match. Known
+  differences are listed in the step report: imperial `use_inches` formatting
+  is not wired into core (always mm/mm³), and the browser only shows the notice
+  on Prepare rather than hiding it when the 3D panel is not current.
