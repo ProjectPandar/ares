@@ -31,7 +31,13 @@ pub(super) fn probe(request: &Value) -> Option<Value> {
         "published-load probe failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    Some(serde_json::from_slice(&output.stdout).unwrap())
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let line = stdout
+        .lines()
+        .rev()
+        .find(|line| line.starts_with('{'))
+        .unwrap_or_else(|| panic!("published-load probe printed no JSON: {stdout}"));
+    Some(serde_json::from_str(line).unwrap())
 }
 
 fn parse_ares(metadata: &Value) -> Value {
