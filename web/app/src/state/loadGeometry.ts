@@ -242,9 +242,9 @@ export async function addGeometryBatch(
     const created = refreshed.objects.filter(({ id }) => !previous.has(id));
     useApp.setState({
       ...(candidateFile ? { file: candidateFile } : {}),
-      selectedObject: created[0]?.id ?? null,
+      selectedObject: candidateFile ? null : (created[0]?.id ?? null),
       selectedInstance: null,
-      filamentSelection: created.map(({ id }) => ({ object: id })),
+      filamentSelection: candidateFile ? [] : created.map(({ id }) => ({ object: id })),
       loadWarning: colorsDropped ? "The colours were left out of this model." : undefined,
       loadError: lastError ?? undefined,
     });
