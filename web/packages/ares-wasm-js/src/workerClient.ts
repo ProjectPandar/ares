@@ -94,6 +94,12 @@ export class WorkerClient {
     if ((request.kind === "sliceProject" || request.kind === "projectSessionReplace") && request.plugin) {
       transfer.push(request.plugin.wasm.buffer);
     }
+    if ("pictures" in request && request.pictures) {
+      transfer.push(request.pictures.pixels.buffer);
+    }
+    if (request.kind === "platerApplySimplifiedMesh") {
+      transfer.push(request.vertices.buffer, request.indices.buffer);
+    }
     return new Promise<T>((resolve, reject) => {
       this.#pending.set(id, { resolve: resolve as (value: unknown) => void, reject, onStatus });
       try {
@@ -147,31 +153,50 @@ export function presetFields(
 }
 
 export function presetRequest<
-  Kind extends "platerProfileSettings" | "platerSaveProjectWithProfiles" | "platerSliceWithProfiles",
+  Kind extends
+    | "platerProfileSettings"
+    | "platerSaveProjectWithProfiles"
+    | "platerExportGeneric3mfWithProfiles"
+    | "platerSliceWithProfiles",
 >(
   kind: Kind,
   sessionId: number,
   catalog: string | PresetCatalog,
   selection: ProfileSelection | ProjectPresetSelection,
   options: ProfileSliceOptions,
+  pictures?: import("./types.js").PlatePictures,
 ) {
-  return { kind, sessionId, ...presetFields(catalog, selection, options) };
+  return {
+    kind,
+    sessionId,
+    ...presetFields(catalog, selection, options),
+    ...(pictures ? { pictures } : {}),
+  };
 }
 
-export function platerOverridesRequest<Kind extends "platerCurrentProfiles" | "platerSaveProject">(
+export function platerOverridesRequest<
+  Kind extends "platerCurrentProfiles" | "platerSaveProject" | "platerExportGeneric3mf" | "platerExportSliced",
+>(
   kind: Kind,
   sessionId: number,
   overrides: Record<string, string | string[]>,
+  pictures?: import("./types.js").PlatePictures,
 ) {
-  return { kind, sessionId, overrides: JSON.stringify(overrides) };
+  return {
+    kind,
+    sessionId,
+    overrides: JSON.stringify(overrides),
+    ...(pictures ? { pictures } : {}),
+  };
 }
 
 export function sliceRequest(
   sessionId: number,
   plate: number | undefined,
   overrides: Record<string, string | string[]>,
+  allowMixTemp = false,
 ) {
-  return { kind: "platerSlice", sessionId, plate, overrides: JSON.stringify(overrides) } as const;
+  return { kind: "platerSlice", sessionId, plate, overrides: JSON.stringify(overrides), allowMixTemp } as const;
 }
 
 export function layerHeightProfileRequest(
@@ -184,6 +209,14 @@ export function layerHeightProfileRequest(
     ? profileSettingsPayload(settings[0].workerId, settings[1], settings[2])
     : { overrides: JSON.stringify(settings) };
   return { kind: "platerLayerHeightProfile", sessionId, object, edit, settings: payload } as const;
+}
+
+export function plateTicksRequest(sessionId: number, plate: number, settings?: LayerHeightProfileSettings) {
+  if (!settings) return { kind: "platerPlateTicks", sessionId, plate } as const;
+  const payload = Array.isArray(settings)
+    ? profileSettingsPayload(settings[0].workerId, settings[1], settings[2])
+    : { overrides: JSON.stringify(settings) };
+  return { kind: "platerPlateTicks", sessionId, plate, settings: payload } as const;
 }
 
 export function flushingVolumesRequest(sessionId: number, route: FlushingVolumesRoute<PresetCatalog>) {

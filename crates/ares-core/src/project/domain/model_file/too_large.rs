@@ -1,0 +1,48 @@
+//! `Object too large` answers (`Plater.cpp:10377-10403`) and mesh scaling.
+
+use crate::{Project, project::model_file::ModelTooLarge};
+
+use super::transform::{center_raw_volumes, scale_shared_volume};
+
+/// `Plater::priv::load_model_objects` `Object too large` answers for the
+/// current build volume size minus 2 mm (`Plater.cpp:10341,10377-10403`).
+pub(crate) fn measure_too_large(project: &Project, bed_size: [f64; 2]) -> Vec<ModelTooLarge> {
+    let usable = [bed_size[0] - 2.0, bed_size[1] - 2.0];
+    let mut result = Vec::new();
+    for (object_index, object) in project.objects().iter().enumerate() {
+        for instance in 0..object.instances().len() {
+            let (min, max) = project.instance_bounding_box(object_index, instance);
+            let ratio = ((max[0] - min[0]) / usable[0]).max((max[1] - min[1]) / usable[1]);
+            if ratio > 10000.0 {
+                result.push(ModelTooLarge {
+                    object: object_index,
+                    instance,
+                    ratio,
+                    scale_mesh: true,
+                });
+                break;
+            }
+            if ratio > 10.0 {
+                result.push(ModelTooLarge {
+                    object: object_index,
+                    instance,
+                    ratio,
+                    scale_mesh: false,
+                });
+            }
+        }
+    }
+    result
+}
+
+/// `ModelObject::scale_mesh_after_creation(scale)` (`Model.cpp:2004-2011`):
+/// scale every volume geometry and its offset, then recenter the raw volumes.
+pub(crate) fn scale_object_mesh(project: &mut Project, object: usize, factor: f32) {
+    for volume in &mut project.objects[object].volumes {
+        volume.detach_mesh_geometry();
+    }
+    for volume_index in 0..project.objects[object].volumes.len() {
+        scale_shared_volume(project, object, volume_index, factor);
+    }
+    center_raw_volumes(&mut project.objects[object].volumes);
+}

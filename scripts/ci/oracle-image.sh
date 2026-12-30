@@ -35,6 +35,8 @@ compute_tag() {
           tools/chain-probe/preset-select-flush.hpp \
           tools/chain-probe/three-mf-import.nix \
           tools/chain-probe/three-mf-import.cpp \
+          tools/chain-probe/triangle-paint.nix \
+          tools/chain-probe/triangle-paint.cpp \
           tools/chain-probe/cut-groove.nix \
           tools/chain-probe/cut-groove.cpp \
           tools/chain-probe/cut-groove.patch \
@@ -98,8 +100,25 @@ compute_tag() {
           tools/chain-probe/clone-selection.cpp \
           tools/chain-probe/clone-selection.patch \
           tools/chain-probe/clone-selection-fixture.py \
+          tools/chain-probe/brim-ears.nix \
+          tools/chain-probe/brim-ears.cpp \
+          tools/chain-probe/brim-ears.patch \
+          tools/chain-probe/brim-ears-cut.py \
+          tools/chain-probe/export-stl.nix \
+          tools/chain-probe/export-stl.cpp \
+          tools/chain-probe/export-stl.patch \
+          tools/chain-probe/export-stl-fixture.py \
+          tools/chain-probe/export-3mf.nix \
+          tools/chain-probe/export-3mf.cpp \
+          tools/chain-probe/export-3mf.patch \
           tools/chain-probe/gcode-thumbnails.nix \
           tools/chain-probe/gcode-thumbnails.cpp \
+          tools/chain-probe/config-rules.nix \
+          tools/chain-probe/config-rules.cpp \
+          tools/chain-probe/config-rules \
+          tools/chain-probe/measure-probe.nix \
+          tools/chain-probe/measure-probe.cpp \
+          tools/chain-probe/measure-probe-cut.py \
           tools/chain-probe/procgcode.patch \
           tools/chain-probe/procgcode-dynamics.patch \
           scripts/ci/fetch-orca-appimage.sh \
@@ -180,7 +199,7 @@ spec = json.loads(Path(variants_path).read_text())
 
 roots = []
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-            "segment-colors", "preset-select", "three-mf-import", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "align-to-plate", "align-to-plate-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded", "gcode-thumbnails",
+            "segment-colors", "preset-select", "three-mf-import", "triangle-paint", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "align-to-plate", "align-to-plate-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded", "brim-ears", "gcode-thumbnails", "config-rules", "measure-probe", "export-stl", "export-stl-seeded", "export-3mf", "export-3mf-seeded",
             "gdb", "patchelf", "glibcLocales"):
     if key in spec["variants"]:
         roots.append(spec["variants"][key])
@@ -211,7 +230,7 @@ for store_path in closure:
 seen_resources = {}
 dedup_bytes = 0
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-            "segment-colors", "preset-select", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded"):
+            "segment-colors", "preset-select", "triangle-paint", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded", "brim-ears", "config-rules", "export-stl", "export-stl-seeded", "export-3mf", "export-3mf-seeded"):
     root = spec["variants"].get(key)
     if not root:
         continue
@@ -250,6 +269,7 @@ for key, store_path in sorted(spec["variants"].items()):
     base = out_root / store_path.lstrip("/")
     observers = (
         (("three-mf-import",), "three-mf-import", "3MF import"),
+        (("triangle-paint",), "triangle-paint", "triangle paint"),
         (("split", "split-seeded"), "split-actions", "split"),
         (("center", "center-seeded"), "center-actions", "center"),
         (("drop", "drop-seeded"), "drop-actions", "drop"),
@@ -266,6 +286,8 @@ for key, store_path in sorted(spec["variants"].items()):
         (("align-to-plate", "align-to-plate-seeded"), "align-to-plate-actions", "align-to-plate"),
         (("printable-auto-drop", "printable-auto-drop-seeded"), "printable-auto-drop-actions", "printable-auto-drop"),
         (("clone-selection", "clone-selection-seeded"), "clone-selection-actions", "clone-selection"),
+        (("export-stl", "export-stl-seeded"), "export-stl-actions", "export-stl"),
+        (("export-3mf", "export-3mf-seeded"), "export-3mf-actions", "export-3mf"),
     )
     for keys, dirname, label in observers:
         if key not in keys:
@@ -284,6 +306,32 @@ for key, store_path in sorted(spec["variants"].items()):
         if not probe.is_file() or not os.access(probe, os.X_OK):
             raise SystemExit(f"incomplete gcode-thumbnails observer package: {base}")
         checksums[f"{store_path}/bin/gcode-thumbnail-observer"] = sha256_file(probe)
+    if key == "brim-ears":
+        probe = base / "bin/brim-ears-probe"
+        support = base / "share/brim-ears-probe"
+        pin = support / "source-pin"
+        if not probe.is_file() or not os.access(probe, os.X_OK) or not pin.is_file():
+            raise SystemExit(f"incomplete brim-ears observer package: {base}")
+        if pin.read_text().strip() != orca_ref:
+            raise SystemExit(f"brim-ears observer source pin does not match {orca_ref}")
+        checksums[f"{store_path}/bin/brim-ears-probe"] = sha256_file(probe)
+        checksums[f"{store_path}/share/brim-ears-probe/source-pin"] = sha256_file(pin)
+    if key == "config-rules":
+        probe = base / "bin/config-rules-actions"
+        pin = base / "share/config-rules/source-pin"
+        if not probe.is_file() or not os.access(probe, os.X_OK) or not pin.is_file():
+            raise SystemExit(f"incomplete config-rules observer package: {base}")
+        if pin.read_text().strip() != orca_ref:
+            raise SystemExit(f"config-rules observer source pin does not match {orca_ref}")
+        checksums[f"{store_path}/bin/config-rules-actions"] = sha256_file(probe)
+        checksums[f"{store_path}/share/config-rules/source-pin"] = sha256_file(pin)
+    if key == "measure-probe":
+        probe = base / "bin/measure-probe"
+        pin = base / "share/measure-probe/source-pin"
+        if not probe.is_file() or not os.access(probe, os.X_OK) or not pin.is_file():
+            raise SystemExit(f"incomplete measure-probe observer package: {base}")
+        checksums[f"{store_path}/bin/measure-probe"] = sha256_file(probe)
+        checksums[f"{store_path}/share/measure-probe/source-pin"] = sha256_file(pin)
     if key == "cut-groove":
         probe = base / "bin/cut-groove"
         support = base / "share/cut-groove"

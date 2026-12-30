@@ -2,8 +2,10 @@
 import init, {
   GCodePlugin,
   PlaterClipboard,
+  type ModelFileHandle,
   type PlaterSession,
   type PresetCatalog,
+  allPlatesStats,
   cadTriangleCount,
   decodeConfigValuesJson,
   encodeConfigValuesJson,
@@ -11,35 +13,48 @@ import init, {
   filamentTypeDisplay,
   guideModels,
   loadScene,
+  optionScopes,
   orcaSlicerVersion,
+  parseLayerRangeBound,
   parsePresetBundle,
   placementScene,
   printConfigDef,
   processExtruderSwitch,
+  readModelFile,
   profileSettings,
   recalculateFlushingVolumes,
   resolveDefaultBedType,
+  searchSettings,
   sliceProjectPlateProcessedWithCatalog,
   sliceProjectPlateProcessedWithCatalogAndPlugin,
   sliceProjectPlateProcessedWithCatalogHandle,
   sliceProjectPlateProcessedWithPlugin,
   sliceWithProfilesProcessed,
-  slice_stl,
 } from "./wasm/ares_wasm.js";
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
-import { freeSnapshots, handlePlaterEdit, handlePlaterSnapshots, sessionFor } from "./platerEdit.js";
+import { freeSnapshots, handlePlaterEdit, handlePlaterMisc, sessionFor } from "./platerEdit.js";
+import { handlePlaterFixModel } from "./platerFixModel.js";
+import { handleBrimEars } from "./workerBrimEars.js";
+import { handleModelFile } from "./modelFileWorker.js";
+import { handleLayerRangePlan } from "./layerRangesWorker.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
-import { errorMessage, failureOf, postResponse } from "./workerErrors.js";
+import { errorMessage, failureOf, postResponse, reportStatus } from "./workerErrors.js";
+import { bytesResult, exportStlResult, picturePayload } from "./workerExport.js";
 import { loadJsRunner } from "./workerJsRunner.js";
-import { paintedFacets } from "./workerPaint.js";
+import { paintStep, paintedFacets } from "./workerPaint.js";
+import { sliceStlResult } from "./workerSlice.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
 import { sceneResult } from "./workerScene.js";
+import { handlePlaterSimplify } from "./workerSimplify.js";
 import { handleSpiralVase } from "./workerSpiralVase.js";
 import { handleProjectOption } from "./workerProjectOptions.js";
 import { handleProjectSession } from "./workerProjectSession.js";
+import { plateTicksResult } from "./workerTicks.js";
+import { handleConfigRuleRequest } from "./workerConfigRules.js";
+import { handleMeasure } from "./workerMeasure.js";
 import {
   activatePlateViewer,
   dropPlateViewer,
@@ -49,25 +64,25 @@ import {
   owned,
   processedResult,
   replaceViewer,
-  stlResult,
 } from "./workerViewer.js";
-
 declare const self: DedicatedWorkerGlobalScope;
-
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
+const modelFiles = new Map<number, ModelFileHandle>();
 const session = (id: number) => sessionFor(id, sessions);
+
+function takeModelFile(handleId: number): ModelFileHandle {
+  const modelHandle = modelFiles.get(handleId);
+  if (!modelHandle) throw new Error(`model file handle ${handleId} is not open`);
+  modelFiles.delete(handleId);
+  return modelHandle;
+}
 let clipboard: PlaterClipboard | undefined;
 const platerClipboard = () => (clipboard ??= new PlaterClipboard());
 let jsRunnerUrl: string | undefined;
-
-/** Posts each slicing status of request `id` to the client before the request's response. */
-function reportStatus(id: number) {
-  return (percent: number, text: string) =>
-    self.postMessage({ id, status: { percent, text } } satisfies WorkerResponse);
-}
-
 async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]> {
+  const measured = handleMeasure(request, sessions);
+  if (measured) return measured;
   switch (request.kind) {
     case "init":
       await init({ module_or_path: request.wasmUrl });
@@ -77,16 +92,73 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       const definition: PrintConfigDef = JSON.parse(new TextDecoder().decode(printConfigDef()));
       return [definition, []];
     }
+    case "settingsSearch":
+      return [JSON.parse(searchSettings(request.catalogJson, request.query, request.mode, request.optionKind)), []];
+    case "optionScopes":
+      return [JSON.parse(optionScopes()), []];
     case "resolveDefaultBedType":
       return [resolveDefaultBedType(request.hint, request.modelId), []];
     case "filamentTypeDisplay":
       return [filamentTypeDisplay(request.config, request.slot), []];
     case "orcaSlicerVersion":
       return [orcaSlicerVersion(), []];
+    case "allPlatesStats":
+      return [JSON.parse(allPlatesStats(JSON.stringify(request.plates), request.useInches ?? false)), []];
+    case "parseLayerRangeBound":
+      return [parseLayerRangeBound(request.text), []];
+    case "platerLayerRangePlan":
+      return [handleLayerRangePlan(request, sessions), []];
     case "cadTriangleCount":
       return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
     case "loadScene":
-      return sceneResult(loadScene(request.input));
+      return sceneResult(loadScene(request.input, request.filename ?? "model"));
+    case "modelFileRead": {
+      const modelHandle = readModelFile(request.input, request.filename);
+      try {
+        const info = JSON.parse(modelHandle.info());
+        modelFiles.set(request.handleId, modelHandle);
+        return [info, []];
+      } catch (error) {
+        modelHandle.free();
+        throw error;
+      }
+    }
+    case "modelFileFinish": {
+      const modelHandle = takeModelFile(request.handleId);
+      try {
+        return sceneResult(
+          modelHandle.finish(request.decisions, request.preferredOrientation, request.bedX, request.bedY),
+        );
+      } finally {
+        modelHandle.free();
+      }
+    }
+    case "modelFileFinishWithProfiles": {
+      const modelHandle = takeModelFile(request.handleId);
+      try {
+        const created = modelHandle.finishWithProfiles(
+          request.decisions,
+          catalogHandleFor(request.catalog, catalogs),
+          request.selection,
+          request.options,
+        );
+        try {
+          sessions.set(request.sessionId, created);
+          const result = sceneResult(created.scene());
+          return [{ scene: result[0], sessionId: request.sessionId }, result[1]];
+        } catch (error) {
+          sessions.delete(request.sessionId);
+          created.free();
+          throw error;
+        }
+      } finally {
+        modelHandle.free();
+      }
+    }
+    case "modelFileDiscard":
+      modelFiles.get(request.handleId)?.free();
+      modelFiles.delete(request.handleId);
+      return [undefined, []];
     case "placementScene": {
       const { input, filename, catalog, selection, options } = request;
       return sceneResult(placementScene(input, filename, catalogHandleFor(catalog, catalogs), selection, options));
@@ -140,10 +212,9 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       const { catalogId, selection, options, slot } = request;
       return [JSON.parse(recalculateFlushingVolumes(catalogFor(catalogId, catalogs), selection, options, slot)), []];
     }
-    case "sliceStl": {
+    case "sliceStl":
       replaceViewer();
-      return stlResult(owned(await slice_stl(request.input, request.options)));
-    }
+      return sliceStlResult(request.input, request.options);
     case "exportPlateSlicedFile": {
       const archive = owned(await exportPlateSlicedFile(request.input, request.filename, request.gcode));
       return [archive, [archive.buffer]];
@@ -192,6 +263,9 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [currentProfiles(request, sessions), []];
     case "platerCreate":
     case "platerCreateWithProfiles":
+    case "platerCreateFromModelFileWithProfiles":
+    case "platerCreateFromModelFiles":
+    case "platerCreateFromModelFilesWithProfiles":
     case "platerCreateFromStlFiles":
     case "platerCreateFromStlFilesWithProfiles":
     case "platerCreateFromStep":
@@ -204,25 +278,31 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(session(request.sessionId).layOnFacePlanes(request.object, request.instance)), []];
     case "platerInvalidValues":
       return [JSON.parse(session(request.sessionId).invalidValues()), []];
+    case "platerBrimEars":
+      return handleBrimEars(request, sessions);
+    case "platerUsesPlateName":
+      return [session(request.sessionId).usesPlateName(), []];
     case "platerPlateTicks":
-      return [JSON.parse(session(request.sessionId).plateTicks(request.plate)), []];
+      return plateTicksResult(request, sessions, catalogs);
     case "platerEdit":
       return handlePlaterEdit(request, sessions, platerClipboard);
+    case "platerApplySimplifiedMesh":
+      return handlePlaterSimplify(request, session(request.sessionId));
+    case "platerFixModel":
+      return [handlePlaterFixModel(request, session(request.sessionId)), []];
+    case "platerObjectInfo":
+      return [JSON.parse(session(request.sessionId).selectionInfo(JSON.stringify(request.selection))), []];
+    case "platerAddModelFile":
+    case "platerLoadPartFile":
+      return handleModelFile(request, sessions, modelFiles);
+    case "platerPrimitiveSizeFields":
+    case "platerSetPartType":
     case "platerTakeSnapshot":
     case "platerLoadSnapshot":
     case "platerDropSnapshots":
-      return handlePlaterSnapshots(request, sessions);
-    case "platerArrangeSettings": {
-      const active = session(request.sessionId);
-      const settings = {
-        defaults: JSON.parse(active.defaultArrangeSettings()),
-        key: active.arrangeSettingsKey(),
-        showsCalibrationRegion: active.showsCalibrationRegion(),
-      };
-      return [settings, []];
-    }
+    case "platerArrangeSettings":
     case "platerShownArrangeSettings":
-      return [JSON.parse(session(request.sessionId).shownArrangeSettings(JSON.stringify(request.settings))), []];
+      return handlePlaterMisc(request, sessions);
     case "platerSetInstalledVendors":
       session(request.sessionId).setInstalledVendors(catalogFor(request.catalogId, catalogs));
       return [undefined, []];
@@ -241,7 +321,12 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     }
     case "platerSlice": {
       const result = processedResult(
-        await session(request.sessionId).sliceProcessed(request.plate, request.overrides, reportStatus(request.id)),
+        await session(request.sessionId).sliceProcessed(
+          request.plate,
+          request.overrides,
+          request.allowMixTemp ?? false,
+          reportStatus(request.id),
+        ),
       );
       keepPlateViewer(request.sessionId, request.plate);
       return result;
@@ -281,13 +366,39 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [texture, [texture.buffer]];
     }
     case "platerPaintedFacets":
-      return paintedFacets(session(request.sessionId), request.object, request.volume);
+      return paintedFacets(session(request.sessionId), request.object, request.volume, request.channel);
+    case "platerPaintStep":
+      return paintStep(
+        session(request.sessionId),
+        request.object,
+        request.volume,
+        request.channel,
+        JSON.stringify(request.press),
+      );
     case "platerSaveProject": {
-      const project = session(request.sessionId).saveProject(request.overrides);
-      return [project, [project.buffer]];
+      const [meta, pixels] = picturePayload(request.pictures);
+      return bytesResult(session(request.sessionId).saveProject(request.overrides, meta, pixels));
     }
+    case "platerExportGeneric3mf": {
+      const [meta, pixels] = picturePayload(request.pictures);
+      return bytesResult(session(request.sessionId).exportGeneric3mf(request.overrides, meta, pixels));
+    }
+    case "platerExportSliced": {
+      const [meta, pixels] = picturePayload(request.pictures);
+      const ids = request.plateIds ?? [];
+      const plates = ids.map((id, index) => [id, request.gcodes?.[index] ?? new Uint8Array()]);
+      return bytesResult(session(request.sessionId).exportSlicedFile(request.overrides, plates, meta, pixels));
+    }
+    case "platerExportStl":
+      return exportStlResult(session(request.sessionId), request.targetsJson, request.selectionJson, request.multiStls);
     case "processExtruderSwitch":
       return [JSON.parse(processExtruderSwitch(request.config)), []];
+    case "configRules":
+    case "configRulePrinterKeys":
+    case "configRulePlateFilamentSelectors":
+    case "platerConfigRuleSceneFacts":
+    case "platerConfigRuleProjectFacts":
+      return handleConfigRuleRequest(request, sessions);
     case "platerPurgeMode":
     case "printerPurgeMode":
     case "platerNozzleCount":
@@ -295,14 +406,18 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "chooseNozzleCount":
     case "platerFlushingVolumes":
       return [handleProjectOption(request, sessions, catalogs), []];
-    case "platerSaveProjectWithProfiles": {
+    case "platerSaveProjectWithProfiles":
+    case "platerExportGeneric3mfWithProfiles": {
       const { sessionId, catalog, selection, options } = request;
-      const project = session(sessionId).saveProjectWithProfiles(
-        catalogHandleFor(catalog, catalogs),
-        selection,
-        options,
+      const [meta, pixels] = picturePayload(request.pictures);
+      const pictures = meta !== undefined && pixels !== undefined ? [meta, pixels] : undefined;
+      const target = session(sessionId);
+      const presetHandle = catalogHandleFor(catalog, catalogs);
+      return bytesResult(
+        request.kind === "platerSaveProjectWithProfiles"
+          ? target.saveProjectWithProfiles(presetHandle, selection, options, pictures)
+          : target.exportGeneric3mfWithProfiles(presetHandle, selection, options, pictures),
       );
-      return [project, [project.buffer]];
     }
     case "platerPreview":
       return [activatePlateViewer(request.sessionId, request.plate), []];
@@ -361,11 +476,11 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "movesSlider":
     case "movesHigher":
       return handleViewer(request);
+    default:
+      return [undefined, []];
   }
 }
-
 let messageQueue = Promise.resolve();
-
 async function processMessage(request: WorkerRequest): Promise<void> {
   if (crash !== undefined) {
     postResponse(self, request.id, { id: request.id, ok: false, error: crash }, []);
@@ -389,8 +504,9 @@ async function processMessage(request: WorkerRequest): Promise<void> {
   }
   postResponse(self, request.id, response, transfer);
 }
-
 self.onmessage = ({ data: request }: MessageEvent<WorkerRequest>) => {
   // After a trap the earlier promise never settles; answer the new request directly.
   messageQueue = crash === undefined ? messageQueue.then(() => processMessage(request)) : processMessage(request);
 };
+
+export default self;

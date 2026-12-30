@@ -32,6 +32,27 @@ pub struct ProjectInstance {
 }
 
 impl Project {
+    /// Runtime `ModelInstance::id().id` values in object and instance order
+    /// (`bbs_3mf.cpp:4385-4445,5354`): Model and wipe tower IDs, then each
+    /// object's object, config and layer-height IDs, then its instances.
+    pub fn runtime_identify_ids(&self) -> Vec<Vec<u32>> {
+        let mut next = 2u32;
+        self.objects
+            .iter()
+            .map(|object| {
+                next += 3;
+                object
+                    .instances
+                    .iter()
+                    .map(|_| {
+                        next += 1;
+                        next
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
     /// `ModelInstance::update_print_volume_state`'s store (`Model.hpp:1551-1553`).
     pub(crate) fn set_instance_print_volume_state(
         &mut self,
@@ -147,6 +168,14 @@ impl ProjectInstance {
         }
     }
 
+    /// The 3MF writer's instance `identify_id` when loaded IDs are kept:
+    /// the saved label when non-zero, otherwise the allocated ObjectBase ID.
+    pub fn identify_id(&self) -> u32 {
+        self.saved_identify_id()
+            .filter(|&id| id != 0)
+            .unwrap_or_else(|| self.labeled_id())
+    }
+
     pub(crate) fn labeled_id(&self) -> u32 {
         match self.label {
             InstanceLabel::Loaded(id) | InstanceLabel::Allocated(id, _) => id,
@@ -197,7 +226,7 @@ impl ProjectInstance {
             .as_mut() = state;
     }
 
-    pub(crate) fn assemble(&self) -> Option<(Transform3d, [f64; 3])> {
+    pub fn assemble(&self) -> Option<(Transform3d, [f64; 3])> {
         self.assemble.as_deref().copied()
     }
 }

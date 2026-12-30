@@ -1,7 +1,8 @@
-import type { PlateSliderTicks, PlateTicks } from "./layerTicks.js";
+import type { PlateSliderTicks, PlateTicks, TickType } from "./layerTicks.js";
 import { PlaterPaintMethods } from "./platerPaint.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
-import type { PlaterLayout } from "./types.js";
+import type { PlaterLayout, PlateTicksSettings } from "./types.js";
+import * as worker from "./workerClient.js";
 
 /**
  * A plater session's layer slider ticks: the plate's custom G-codes with the slider state the
@@ -17,8 +18,8 @@ export class PlaterTicks extends PlaterPaintMethods {
    * That plate's (0-based) custom G-codes with the mode and the "can change filament" of the layer
    * slider over it (`SetTicksValues` after `Preview::update_layers_slider_mode`, GUI_Preview.cpp:498-543).
    */
-  async plateTicks(plate: number): Promise<PlateSliderTicks> {
-    const view = await this.request({ kind: "platerPlateTicks", sessionId: this.sessionId, plate });
+  async plateTicks(plate: number, settings?: PlateTicksSettings): Promise<PlateSliderTicks> {
+    const view = await this.request(worker.plateTicksRequest(this.sessionId, plate, settings));
     return view as PlateSliderTicks;
   }
 
@@ -26,8 +27,8 @@ export class PlaterTicks extends PlaterPaintMethods {
    * Replaces that plate's custom G-codes with the slider's whole set, as its commit does
    * (`EVT_CUSTOMEVT_TICKSCHANGED`, Plater.cpp:8195-8215). Only that plate's slice result is dropped.
    */
-  async setPlateTicks(plate: number, ticks: PlateTicks): Promise<PlaterLayout> {
-    const edit = { op: "setPlateTicks", plate, ticks } as const;
+  async setPlateTicks(plate: number, ticks: PlateTicks, eventType?: TickType): Promise<PlaterLayout> {
+    const edit = { op: "setPlateTicks", plate, ticks, eventType } as const;
     return (await this.request({ kind: "platerEdit", sessionId: this.sessionId, edit })) as PlaterLayout;
   }
 }

@@ -9,7 +9,7 @@ import { useApp } from "./store";
 /** Replace the loaded project only after every STL has loaded into the core model. */
 export async function importStlFiles(picked: File[], choices: StlImportOptions) {
   const isCurrent = beginSessionImport();
-  useApp.setState({ loadingFile: true, loadError: undefined });
+  useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
   let candidate: PlaterSession | undefined;
   try {
     const files = await Promise.all(
@@ -19,7 +19,9 @@ export async function importStlFiles(picked: File[], choices: StlImportOptions) 
     // A pending filament pick commits before the load reads the selection, as its event ends before this one.
     await filamentPicksCommitted();
     if (!isCurrent()) return;
-    candidate = await slicer.createPlaterSessionFromStlFiles(files, choices);
+    candidate = files.every(({ name }) => /\.stl$/i.test(name))
+      ? await slicer.createPlaterSessionFromStlFiles(files, choices)
+      : await slicer.createPlaterSessionFromModelFiles(files, choices);
     if (!isCurrent()) return;
     await installVendors(candidate);
     const scene = await candidate.scene();
@@ -33,8 +35,10 @@ export async function importStlFiles(picked: File[], choices: StlImportOptions) 
       currentPlate: 0,
       arrange: null,
       arrangeError: undefined,
+      plateTicksError: undefined,
       plateSlices: {},
       plateErrors: {},
+      allPlatesStats: false,
       typedSettings: null,
       selectedObject: null,
       selectedInstance: null,
@@ -43,6 +47,7 @@ export async function importStlFiles(picked: File[], choices: StlImportOptions) 
       overrides: {},
       slice: { status: "idle" },
       loadWarning: undefined,
+      openingStlSession: false,
     });
     candidate = undefined;
     // A model load keeps the edited printer's nozzle stats.

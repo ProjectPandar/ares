@@ -342,6 +342,7 @@ pub(crate) fn load_and_place_with_preparation(
             project.input,
             crate::project_slice::ProjectInput::ImportedStl(_)
                 | crate::project_slice::ProjectInput::ImportedObj(_)
+                | crate::project_slice::ProjectInput::LoadedModel(..)
         ) || (arrange_model
             && matches!(project.input, crate::project_slice::ProjectInput::Model(_))))
     {

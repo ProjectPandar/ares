@@ -548,3 +548,30 @@ references `./orca-release/seed.patch` for the seeded lane). Set
 `ORCA_CLONE_SELECTION_SEEDED=1` and `ORCA_REPLAY_SEED=0` for the
 deterministic seeded lane. The binary accepts:
 `clone-selection-actions control|clone1|clone2 input.3mf resources data-dir output.3mf output.gcode output.json`.
+
+## config-rules.nix — `ConfigManipulation` print-settings rules oracle
+
+Compiles the pinned tree's real `ConfigManipulation.cpp` (unmodified) with the stub
+wx/GUI headers in `config-rules/stubs/` and the build-time-cut `Tab.cpp:2425-2506`
+span. `build-oracle.sh config-rules` builds it; the output is
+`bin/config-rules-actions` (with `share/config-rules/source-pin`) and the CI env
+variable is `ARES_ORCA_CONFIG_RULES_BIN`. It reads JSON cases from stdin (one per
+line) and writes JSON results (calls, dialogs/messages with scripted answers and
+changes, final changed keys, changed app config). The recipe has no `.patch`: it
+runs a standalone `g++` build phase inside `pkgs.orca-slicer.overrideAttrs` so it
+does not depend on the root CMake configure gate (whose base nixpkgs expat is 2.8.2
+while v2.5.5 requires 2.10.0).
+
+
+The `config-rules` probe also accepts a `sequence_id` on successive JSON lines: those
+lines reuse one `ConfigManipulation` object and evolving config, so the 3-6 step random
+edit sequences compare the support/mixed-sublayer latches, dialog order and final changes
+after every step. Dialog answers include `cancel`, and the `load_config` callback re-runs
+`update_print_fff_config` on `apply` unless the dialog guard is set, as `Tab::update` does.
+
+
+The `config-rules` recipe also carries the filament-page spans of the same pinned
+`Tab.cpp` (`update_filament_overrides_page`, `TabFilament::toggle_options/update/on_value_change`
+and the filament branches of `Tab::on_value_change`) and calls them through
+`call: "filament_toggle" | "filament_update" | "filament_change"` with `filament_page` and
+`bed_type`. The recipe imports the shared `expat.nix`/`common.nix` (Expat 2.10.0).

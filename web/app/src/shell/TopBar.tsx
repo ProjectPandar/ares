@@ -3,20 +3,24 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import {
   exportAllGcode,
   exportGcode,
-  importFile,
   importFiles,
+  openThreeMf,
   setTheme,
   sliceAllPlates,
   slicePlate,
 } from "../state/actions";
 import { importPresetFiles, presetSliceBlocker } from "../state/presets";
+import { withUnsavedProjectConfirm } from "../state/projectClose";
 import { sliceReadyForPrint } from "../state/sliceCheck";
 import { useApp } from "../state/store";
+import { MODEL_FILE_ACCEPT } from "../state/modelFiles";
 import { CloudMenu } from "./CloudMenu";
 import { EditMenu } from "./EditMenu";
 import { FileMenu } from "./FileMenu";
 import { MoonIcon, OrcaIcon, SunIcon } from "./icons";
 import { SplitAction, type ToolbarAction } from "./SplitAction";
+import { MainMenu } from "./MainMenu";
+import { shortcutDisplay } from "../shortcuts/labels";
 
 /** BBLTopbar: the File and Cloud menus and the project title. */
 export function TitleBar({
@@ -25,14 +29,16 @@ export function TitleBar({
   onShortcuts,
   onAbout,
   onSignIn,
+  onPreferences,
 }: {
   importInput: RefObject<HTMLInputElement | null>;
   projectInput: RefObject<HTMLInputElement | null>;
   onShortcuts: () => void;
   onAbout: () => void;
   onSignIn: () => void;
+  onPreferences: () => void;
 }) {
-  const { theme, file } = useApp();
+  const { theme, file, projectName, projectDirty } = useApp();
   const presetInput = useRef<HTMLInputElement>(null);
   return (
     <header className="titlebar">
@@ -43,11 +49,12 @@ export function TitleBar({
         </span>
         <FileMenu importInput={input} projectInput={projectInput} presetInput={presetInput} />
         <EditMenu />
+        <MainMenu onPreferences={onPreferences} />
         <CloudMenu onSignIn={onSignIn} />
         <input
           ref={input}
           type="file"
-          accept=".3mf,.stl,.step,.stp,.scad,.zip"
+          accept={MODEL_FILE_ACCEPT}
           multiple
           hidden
           data-testid="import-input"
@@ -65,7 +72,7 @@ export function TitleBar({
           data-testid="project-input"
           onChange={(event) => {
             const picked = event.target.files?.[0];
-            if (picked) void importFile(picked);
+            if (picked) void withUnsavedProjectConfirm(() => openThreeMf(picked, false));
             event.target.value = "";
           }}
         />
@@ -84,7 +91,9 @@ export function TitleBar({
           }}
         />
       </div>
-      <span className="titlebar-title">{file ? `${file.name} - Ares` : "Ares"}</span>
+      <span className="titlebar-title">
+        {(projectName ?? file?.name) ? `${projectDirty ? "*" : ""}${projectName ?? file!.name} - Ares` : "Ares"}
+      </span>
       <div className="titlebar-right">
         <HelpMenu onShortcuts={onShortcuts} onAbout={onAbout} />
         <button
@@ -132,7 +141,8 @@ function HelpMenu({ onShortcuts, onAbout }: { onShortcuts: () => void; onAbout: 
       {open && (
         <div className="context-menu" role="menu" aria-label="Help">
           <button type="button" role="menuitem" onClick={pick(onShortcuts)}>
-            Keyboard Shortcuts
+            <span className="menu-label">Keyboard Shortcuts</span>
+            <span className="menu-shortcut">{shortcutDisplay("KeyboardShortcuts")}</span>
           </button>
           <button type="button" role="menuitem" onClick={pick(onAbout)}>
             About Ares

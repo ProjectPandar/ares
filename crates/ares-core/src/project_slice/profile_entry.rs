@@ -89,6 +89,23 @@ pub(super) fn load_with_profile_preparation(
                 loaded.apply_plater_edits(project.edits);
                 (loaded, preparation)
             }),
+        super::ProjectInput::LoadedModel(loaded, decisions) => {
+            let (project, preparation) = loaded
+                .project
+                .with_stl_profiles(selected, project.overrides)?;
+            let orientation = project.settings().printer.remaining.preferred_orientation.0;
+            let bed = super::bed_center(&project.settings().printer.remaining.printable_area);
+            let project = crate::finish_model_file(
+                crate::LoadedModelFile {
+                    project,
+                    info: loaded.info().clone(),
+                },
+                decisions,
+                orientation,
+                bed,
+            )?;
+            Ok((project, preparation))
+        }
         super::ProjectInput::ImportedObj(volume) => {
             Project::from_obj_with_profiles(volume, selected, project.overrides)
         }

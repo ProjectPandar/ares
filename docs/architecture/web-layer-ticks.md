@@ -47,14 +47,24 @@ OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19. Paths are relative to `src/
 
 ## Current Ares shell
 
-- **The slider** (`web/app/src/preview/LayerSlider.tsx`) has two thumbs and the selected-thumb state
-  (`selection`, `state/store.ts:55`, IMSlider `m_selection`). It draws no ticks and has no menu or delete icon. Its
-  layer Zs are the viewer's `Float32Array` (`crates/ares-wasm/src/moves.rs:97`).
+- **The slider** (`web/app/src/preview/LayerSlider.tsx`) has two thumbs, the selected-thumb state
+  (`selection`, `state/store.ts:55`, IMSlider `m_selection`), tick markers with orange label blocks, grey lines,
+  Pause/Custom icons and the delete icon, the full add/edit menus, the Custom G-code and Jump to layer dialogs
+  (`LayerTickDialogs.tsx`), Shift+G jump, tooltips, the grey hover tick with its estimated layer time and the
+  ToolChange colour band. `Toolpaths.layerTimes` carries per-layer estimated times from libvgcode
+  `ViewerImpl::get_layers_estimated_times`; the slider turns them into `SetLayersTimes`' cumulative table
+  (`IMSlider.cpp:327-348`).
+- **The plate API** (`crates/ares-wasm/src/plater/custom_gcodes.rs`) returns the slider state
+  (`onlyExtruder`, `sequential`, `spiralVase`, `templateCustomGcode`, `machinePauseGcode`) with the ticks.
+  The pause and template scripts come from the same selected profiles or project overrides that slicing composes,
+  so an STL session on the X1C preset shows `M400 U1` rather than the project defaults.
 - **The core** loads a project's ticks (`project/plate_custom_gcodes.rs`) and keeps them by plate index across plater
   edits and in its snapshots (`project/domain/model_snapshot.rs`). The plater slice passes each plate's ticks
-  (`crates/ares-wasm/src/plater.rs:350-361`).
-- **Nothing edits a plate's ticks.**
-- **Save refuses any project with ticks** (`project/export/scene.rs:41`, "custom layer G-code").
+  (`crates/ares-wasm/src/plater.rs:350-361`). Save writes `Metadata/custom_gcode_per_layer.xml`.
+- **Loaded-tick clean-up** (`SetTicksValues`, IMSlider.cpp:272-325) drops ToolChange ticks when the colour cannot
+  change, and all ticks for spiral vase or by-object prints.
+- **Commits** carry the slider event type; only ToolChange, Custom, Template and PausePrint invalidate the plate's
+  slice (`Plater.cpp:8205-8210`).
 
 ## Included behaviour
 
@@ -89,25 +99,19 @@ OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19. Paths are relative to `src/
 
    The refusal at `scene.rs:41` goes. A project without any plate entry writes no file, as today.
 8. **Package.** The plater session reads a plate's ticks and replaces them. A change frees that plate's viewer only.
+9. **Layer times on the slider.** The estimated time text is `short_and_splitted_time(get_time_dhms(...))`
+   (`IMSlider.cpp:132-168`, `get_label` `:1737-1768`) over the cumulative layer times. A tick tooltip starts with
+   the previous layer's time when the tick is above layer 0 (`show_tooltip`, `:842-869`). While the pointer is over
+   the track and not dragging, a grey tick marks the nearest layer and its tooltip shows that layer's time
+   (`draw_tick_on_mouse_position`, `:875-913`, `:1196`, `:1245`).
 
-## Deferred
+## Open
 
-- **The rest of the add menu**, each a later slice: Add Pause, Add Custom G-code (and its text window), Add Custom
-  Template, and Jump to layer (`IMSlider.cpp:1530-1554`).
-- **The rest of the edit menu**: switching a ToolChange tick to another filament (the edit menu's "Change Filament"),
-  and the Pause, Custom G-code and Template rows (`:1587-1606`).
-- **The coloured band** along the groove per filament range (`draw_colored_band`, `:619-689`), the hover tick
-  (`draw_tick_on_mouse_position`, `:891`), the pause and custom icons, and the tick tooltip
-  (`show_tooltip`, `:842-872`).
-- **The automatic clean-up** of loaded ticks: `SetTicksValues` removes ToolChange ticks when the colour can't change,
-  and every tick for a by-object print (`IMSlider.cpp:272-325`).
 - **ColorChange ticks.** This build adds none from the slider.
 
 ## Verification
 
-Public-API browser E2E (`web/e2e/layerTicks.spec.ts`).
-
-Public-API browser E2E (`web/e2e/layerTicks.spec.ts`), with the project generator `web/e2e/layerTicksProject.ts`.
+Public-API browser E2E (`web/e2e/layerTicks.spec.ts`, `web/e2e/layerTickGcodes.spec.ts`), with the project generator `web/e2e/layerTicksProject.ts`.
 
 **The project** is generated from `tests/parity/type2-tower-entry-z/j1-two-tools.3mf` (Snapmaker J1, two PLA: red
 filament 1, blue filament 2; coral.stl prints with filament 1, azure.stl with filament 2). azure.stl is moved to a
@@ -138,13 +142,22 @@ Tests:
 - **Loaded ticks.** `tests/parity/custom-gcode-overview/two-plates.3mf` (Ender-3, one filament, 0.2 mm layers) has
   one tick of each type, in no order, on plate 1. Its markers are, in order: Template at layer 1, Color at 2, Color
   at 5, Pause at 6, Pause at 8, Custom at 50. Ticks at 0.2 and 0.1995 fall on layer 1 after the Template. The tick
-  at 1000 is above the top layer.
+  at 1000 is above the top layer. Hovering the track shows the grey hover tick and its estimated layer time; a
+  tick's tooltip starts with the previous layer's time.
 
-**Native.** The runner test `runner::web_layer_ticks` runs through the parity oracle env, in the official and the
-seeded lane.
-- It compares plate 1's browser G-code with Native `--slice 0` on the saved bytes.
-- It has Native re-save the project (`--export-3mf`) and compares the two `custom_gcode_per_layer.xml` byte for
-  byte.
+- **Pause, Custom G-code and Template.** `web/e2e/layerTickGcodes.spec.ts` opens the J1 source with distinct
+  machine pause and template scripts, adds each tick at the picked layer, checks the exported layer block and the
+  browser G-code against both Native and the core result, edits Custom G-code through the modal and Enter, deletes
+  each tick, and checks the block disappears. Escape cancels the Custom G-code modal.
+- **STL session with X1C.** The same spec imports `cube10.stl`, selects the X1C preset, adds Pause, and checks the
+  marker tooltip is `Pause: "M400 U1"` and the exported layer block contains `M400 U1`.
+
+**Native and core.** The runner test `runner::web_layer_ticks` runs through the parity oracle env, in the official
+and the seeded lane.
+- It slices the saved bytes with Native `--slice 0` and with the core API/CLI, and requires the core result to equal
+  Native.
+- It compares plate 1's browser G-code with Native and the core result, and has Native re-save the project
+  (`--export-3mf`) and compares the two `custom_gcode_per_layer.xml` byte for byte.
 
 Before any fix, the same runner test is checked with the Ares CLI's G-code on a project carrying the same tick. That
 way a core gap shows before the slice depends on it.

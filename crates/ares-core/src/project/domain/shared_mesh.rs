@@ -50,9 +50,25 @@ impl MeshPreparation {
 }
 
 impl ProjectVolume {
-    pub(in crate::project) fn local_mesh_center_shift(&self) -> [f64; 3] {
+    pub(crate) fn mesh_stat_reset(&self) -> bool {
+        self.mesh_stat_reset
+    }
+
+    pub(crate) fn replace_mesh(&mut self, mesh: ProjectMesh) {
+        let geometry = mesh.geometry.clone();
+        self.mesh = mesh;
+        self.mesh_preparation.set_geometry(geometry);
+        self.reset_live_mesh_preparation();
+        self.mesh_stat_reset = true;
+    }
+
+    pub(crate) fn local_mesh_center_shift(&self) -> [f64; 3] {
         let Point3d { x, y, z } = self.mesh_preparation.source_shift;
         [x, y, z]
+    }
+
+    pub(crate) fn set_local_mesh_center_shift(&mut self, shift: [f64; 3]) {
+        self.mesh_preparation.source_shift = Point3d::new(shift[0], shift[1], shift[2]);
     }
 
     pub(in crate::project) fn mesh_sharing_key(&self) -> u32 {

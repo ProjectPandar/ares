@@ -87,7 +87,7 @@ export function normalizeFilamentSelectors(
 export async function remapFilaments(object: number, targets: readonly number[]) {
   const { plater, currentPlate } = useApp.getState();
   if (!plater) return;
-  takeSnapshot("Remap filament assignments");
+  takeSnapshot("Remap filament assignments", true);
   try {
     const layout = await plater.remapFilaments(object, targets);
     if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
@@ -112,6 +112,9 @@ export function chooseFilamentTarget(target: FilamentSelection, mode: "select" |
     filamentSelection: targets,
     selectedObject: active?.object ?? null,
     selectedInstance: active?.instance ?? null,
+    objectInfoLoad: null,
+    layerRangeSelection: null,
+    layerRangeHint: null,
     optionJump: null,
   });
 }

@@ -60,10 +60,10 @@ export async function resolveScadProjectInputs(inputs: readonly PathFile[]): Pro
   if (!normalizedFiles.some((file) => /\.scad$/i.test(file.path))) {
     if (inputs.some(({ path }) => /\.zip$/i.test(path))) {
       const extractedModels = normalizedFiles
-        .filter((file) => /\.(stl|3mf|step|stp)$/i.test(file.path))
+        .filter((file) => /\.(stl|3mf|step|stp|oltp|obj|amf|drc)$/i.test(file.path))
         .map((file) => new File([file.bytes as Uint8Array<ArrayBuffer>], file.path.split("/").at(-1)!));
       if (extractedModels.length > 0) return extractedModels;
-      throw new Error("Archive contains no OpenSCAD (.scad), 3MF, STL, or STEP files");
+      throw new Error("Archive contains no OpenSCAD (.scad), 3MF, STL, STEP, OBJ, AMF, DRC, or OLTP files");
     }
     return inputs.map((item) => item.file);
   }
@@ -81,7 +81,11 @@ export async function resolveScadProjectInputs(inputs: readonly PathFile[]): Pro
   const resolved: File[] = compiled.map(({ name, buffer }) => new File([buffer], name, { type: "model/stl" }));
 
   for (const file of normalizedFiles) {
-    if (!/\.scad$/i.test(file.path) && /\.(stl|3mf|step|stp)$/i.test(file.path) && !referencedAssets.has(file.path)) {
+    if (
+      !/\.scad$/i.test(file.path) &&
+      /\.(stl|3mf|step|stp|oltp|obj|amf|drc)$/i.test(file.path) &&
+      !referencedAssets.has(file.path)
+    ) {
       const original = originalByPath.get(file.path);
       resolved.push(original ?? new File([file.bytes as Uint8Array<ArrayBuffer>], file.path.split("/").at(-1)!));
     }

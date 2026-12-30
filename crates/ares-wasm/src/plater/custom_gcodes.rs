@@ -1,11 +1,11 @@
 use ares_core::{
-    CustomGCodeInfo, CustomGCodeMode,
+    CustomGCodeInfo, CustomGCodeMode, GuiProfileSliceRequest, LayerSliderMode, ProfileSliceRequest,
     gcode_processor::{CustomGCodeItem, CustomGCodeType},
 };
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
-use super::{PlaterSession, js_error};
+use super::{PlaterSession, PresetCatalog, ProfileSliceOptions, js_error};
 
 /// One `CustomGCode::Item` of a plate's set (`CustomGCode.hpp:24-43`).
 #[derive(Deserialize, Serialize)]
@@ -54,6 +54,11 @@ struct SliderTicksView {
     #[serde(flatten)]
     ticks: TicksView,
     can_change_colour: bool,
+    only_extruder: i32,
+    sequential: bool,
+    spiral_vase: bool,
+    template_custom_gcode: String,
+    machine_pause_gcode: String,
 }
 
 fn mode_view(mode: CustomGCodeMode) -> TickMode {
@@ -127,18 +132,58 @@ impl PlaterSession {
     /// plate, as JSON `{mode, ticks, canChangeColour}`.
     #[wasm_bindgen(js_name = plateTicks)]
     pub fn plate_ticks(&self, plate: usize) -> Result<String, JsValue> {
-        let info = self.session.plate_custom_gcodes(plate).map_err(js_error)?;
         let slider = self.session.plate_slider_mode(plate).map_err(js_error)?;
-        let view = SliderTicksView {
-            // A commit carries the slider's own mode, not the loaded set's
-            // (`m_force_mode_apply`, `IMSlider.cpp:267`, `:201`).
-            ticks: TicksView {
-                mode: mode_view(slider.mode),
-                ticks: tick_views(&info),
-            },
-            can_change_colour: slider.can_change_colour,
-        };
-        serde_json::to_string(&view).map_err(js_error)
+        let gcode = &self.session.project().settings().printer.gcode;
+        self.plate_ticks_json(
+            plate,
+            slider,
+            gcode.template_custom_gcode.0.clone(),
+            gcode.machine_pause_gcode.0.clone(),
+        )
+    }
+
+    /// The plate's ticks with the pause and template scripts of the selected presets.
+    #[wasm_bindgen(js_name = plateTicksWithProfiles)]
+    pub fn plate_ticks_with_profiles(
+        &self,
+        plate: usize,
+        catalog: &PresetCatalog,
+        request_json: &str,
+    ) -> Result<String, JsValue> {
+        let (selection, options): (String, String) =
+            serde_json::from_str(request_json).map_err(js_error)?;
+        let options = ProfileSliceOptions::parse(&options).map_err(js_error)?;
+        let overrides = options.overrides();
+        let (slider, template_custom_gcode, machine_pause_gcode) = self
+            .session
+            .plate_slider_gcodes_with_profiles(
+                plate,
+                GuiProfileSliceRequest(ProfileSliceRequest {
+                    filename: &self.filename,
+                    catalog_json: catalog.catalog_json(),
+                    selection_json: &selection,
+                    plate: None,
+                    overrides: &overrides,
+                    placement: ares_core::Placement::None,
+                }),
+            )
+            .map_err(js_error)?;
+        self.plate_ticks_json(plate, slider, template_custom_gcode, machine_pause_gcode)
+    }
+
+    /// The plate's ticks with the project's settings and option overrides.
+    #[wasm_bindgen(js_name = plateTicksWithOverrides)]
+    pub fn plate_ticks_with_overrides(
+        &self,
+        plate: usize,
+        overrides_json: &str,
+    ) -> Result<String, JsValue> {
+        let overrides = crate::parse_overrides(Some(overrides_json)).map_err(js_error)?;
+        let (slider, template_custom_gcode, machine_pause_gcode) = self
+            .session
+            .plate_slider_gcodes_with_overrides(plate, &overrides)
+            .map_err(js_error)?;
+        self.plate_ticks_json(plate, slider, template_custom_gcode, machine_pause_gcode)
     }
 
     /// Replaces the 0-based plate's custom G-codes with the slider's set, as
@@ -149,5 +194,32 @@ impl PlaterSession {
         self.session
             .set_plate_custom_gcodes(plate, view.into())
             .map_err(js_error)
+    }
+}
+
+impl PlaterSession {
+    fn plate_ticks_json(
+        &self,
+        plate: usize,
+        slider: LayerSliderMode,
+        template_custom_gcode: String,
+        machine_pause_gcode: String,
+    ) -> Result<String, JsValue> {
+        let info = self.session.plate_custom_gcodes(plate).map_err(js_error)?;
+        let view = SliderTicksView {
+            // A commit carries the slider's own mode, not the loaded set's
+            // (`m_force_mode_apply`, `IMSlider.cpp:267`, `:201`).
+            ticks: TicksView {
+                mode: mode_view(slider.mode),
+                ticks: tick_views(&info),
+            },
+            can_change_colour: slider.can_change_colour,
+            only_extruder: slider.only_extruder,
+            sequential: slider.sequential,
+            spiral_vase: slider.spiral_vase,
+            template_custom_gcode,
+            machine_pause_gcode,
+        };
+        serde_json::to_string(&view).map_err(js_error)
     }
 }

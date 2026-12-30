@@ -83,7 +83,7 @@ export class ViewportToolpaths {
     if (this.#previewView && this.#mesh) applyPreviewView(this.#mesh, this.#previewView);
   }
 
-  /** Recolors the current toolpaths with per-vertex RGB of the same toolpaths and its optional E2E probe (`ViewColors.colorsProbe`). */
+  /** Recolors the current toolpaths with per-vertex RGBA of the same toolpaths and its optional E2E probe (`ViewColors.colorsProbe`). */
   setColors(colors: Uint8Array, probe?: string): boolean {
     if (!this.#mesh || colors === this.#colors) return false;
     this.#colors = colors;

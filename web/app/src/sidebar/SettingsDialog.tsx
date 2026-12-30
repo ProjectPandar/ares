@@ -1,4 +1,4 @@
-import type { OptionMap, ProjectSettings } from "@ares-slicer/wasm";
+import type { OptionMap, OptionValue, ProjectSettings } from "@ares-slicer/wasm";
 import { useEffect, useRef, useState } from "react";
 import { presetCatalog } from "../state/presets";
 import type { LayoutGroup, LayoutPage } from "./layoutTypes";
@@ -43,12 +43,14 @@ export function SettingsDialog({
   settings,
   focusKey,
   focusToken,
+  focusPage,
   onClose,
 }: {
   tab: SettingsTab;
   settings: ProjectSettings | null;
   focusKey?: string;
   focusToken?: number;
+  focusPage?: string;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -59,6 +61,7 @@ export function SettingsDialog({
   const slots = useApp((state) => state.scene?.filamentSlots);
   const selection = useApp((state) => (printer || project ? null : state.presetSelection));
   const defs = useApp((state) => state.configDefs)!;
+  const [ruleEdits, setRuleEdits] = useState<Record<string, OptionValue>>({});
   const [fetched, setFetched] = useState<{
     selection: typeof selection;
     values: OptionMap;
@@ -143,9 +146,27 @@ export function SettingsDialog({
         <div className="stack process">
           <SettingsPages
             pages={printer && values ? printerPages(values) : printer ? PRINTER_PAGES : FILAMENT_PAGES}
-            context={values && { values, slot: printer ? undefined : tab.slot }}
+            context={
+              values && {
+                values: printer ? values : { ...values, ...ruleEdits },
+                slot: printer ? undefined : tab.slot,
+                ...(printer
+                  ? {}
+                  : {
+                      onWrite: (key: string, value: OptionValue | undefined) =>
+                        setRuleEdits((previous) => {
+                          const next = { ...previous };
+                          if (value === undefined) delete next[key];
+                          else next[key] = value;
+                          return next;
+                        }),
+                    }),
+              }
+            }
+            ruleKind={printer ? undefined : "filament"}
             focusKey={focusKey}
             focusToken={focusToken}
+            focusPage={focusPage}
           />
         </div>
       </div>

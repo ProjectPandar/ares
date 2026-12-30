@@ -19,7 +19,7 @@ pub use color_range::{ColorRange, DEFAULT_RANGES_COLORS};
 pub use extrusion_roles::ExtrusionRoles;
 #[cfg(feature = "ares-core-convert")]
 pub use filament_legend::filament_legend;
-pub use filament_legend::{FilamentColumn, FilamentLegend, FilamentRow};
+pub use filament_legend::{FilamentColumn, FilamentLegend, FilamentRow, LegendStats, RoleUsage};
 pub use input_data::{ColorPrint, GCodeInputData};
 pub use layers::Layers;
 pub use moves_slider::MovesSlider;
@@ -36,11 +36,9 @@ pub use types::{
     MoveType, OptionType, Palette, PaletteWithAlpha, TimeMode, Vec3, Vec4, ViewType, lerp_color,
     move_type_to_option,
 };
-pub use viewer::{
-    ColorPrintLegend, ColorPrintRange, CustomGCodeOverviewRow, DEFAULT_BOUNDING_BOX_MOVE_TYPES,
-    DEFAULT_EXTRUSION_BOUNDING_BOX_ROLES, DEFAULT_EXTRUSION_ROLES_COLORS, DEFAULT_OPTIONS_COLORS,
-    ExtruderColorPrints, LayerColorsState, MissingColorVolume, PartialTime, PartialTimeKind,
-    PrintedColor, ViewerImpl,
-};
 #[cfg(feature = "ares-core-convert")]
-pub use viewer::{color_print_legend, custom_gcode_overview};
+pub use viewer::custom_gcode_overview;
+pub use viewer::{
+    CustomGCodeOverviewRow, DEFAULT_BOUNDING_BOX_MOVE_TYPES, DEFAULT_EXTRUSION_BOUNDING_BOX_ROLES,
+    DEFAULT_EXTRUSION_ROLES_COLORS, DEFAULT_OPTIONS_COLORS, LayerColorsState, ViewerImpl,
+};

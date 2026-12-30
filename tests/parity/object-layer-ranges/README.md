@@ -13,3 +13,9 @@ outside the repository. Complete-byte comparators are unchanged.
 
 Missing-height without a retained profile is an external diagnostic only;
 no acceptance fixture or parity test is registered for that crashing input.
+
+`gui-window-255.3mf` and `gui-window-250.3mf` are projects saved by the original
+OrcaSlicer windows through `gui-probe --orca 2.5.5` and `--orca 2.5.0` from the
+same baseline: Height Range Modifier added, Max Z edited from 2 to 3.5, then
+File -> Save Project. They carry the original window's `layer_config_ranges.xml`
+(`min_z=0 max_z=3.5`, `extruder=0`, `layer_height=0.16`).

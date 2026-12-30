@@ -33,6 +33,10 @@ export const FILAMENT_PAGES: LayoutPage[] = [
           },
           {
             kind: "option",
+            key: "required_nozzle_HRC",
+          },
+          {
+            kind: "option",
             key: "default_filament_colour",
           },
           {
@@ -1190,6 +1194,13 @@ export const PRINTER_PAGES: LayoutPage[] = [
           },
           {
             kind: "option",
+            key: "extruders_count",
+            custom: true,
+            label: "Extruders",
+            mode: "advanced",
+          },
+          {
+            kind: "option",
             key: "manual_filament_change",
           },
           {
@@ -1315,8 +1326,34 @@ export const PRINTER_PAGES: LayoutPage[] = [
             key: "imex_carriage_margin",
           },
           {
+            kind: "line",
+            label: "Pre-slice warnings",
+            options: [
+              {
+                key: "imex_pre_slice_warnings",
+              },
+            ],
+            custom: true,
+            mode: "advanced",
+            widget: true,
+          },
+          {
             kind: "option",
             key: "imex_viz_theme",
+          },
+          {
+            kind: "line",
+            label: "Modes",
+            options: [
+              {
+                key: "Modes",
+                label: "Modes",
+              },
+            ],
+            full: true,
+            custom: true,
+            mode: "advanced",
+            widget: true,
           },
         ],
       },
@@ -1378,6 +1415,82 @@ export const PRINTER_PAGES: LayoutPage[] = [
           {
             kind: "option",
             key: "extruder_offset",
+          },
+        ],
+      },
+      {
+        title: "Retraction",
+        icon: "param_retraction",
+        rows: [
+          {
+            kind: "option",
+            key: "retraction_length",
+          },
+          {
+            kind: "option",
+            key: "retract_restart_extra",
+          },
+          {
+            kind: "option",
+            key: "retraction_speed",
+          },
+          {
+            kind: "option",
+            key: "deretraction_speed",
+          },
+          {
+            kind: "option",
+            key: "retraction_minimum_travel",
+          },
+          {
+            kind: "option",
+            key: "retract_when_changing_layer",
+          },
+          {
+            kind: "option",
+            key: "wipe",
+          },
+          {
+            kind: "option",
+            key: "wipe_distance",
+          },
+          {
+            kind: "option",
+            key: "retract_before_wipe",
+          },
+          {
+            kind: "option",
+            key: "retract_after_wipe",
+          },
+        ],
+      },
+      {
+        title: "Z-Hop",
+        icon: "param_extruder_lift_enforcement",
+        rows: [
+          {
+            kind: "option",
+            key: "retract_lift_enforce",
+          },
+          {
+            kind: "option",
+            key: "z_hop_types",
+          },
+          {
+            kind: "option",
+            key: "z_hop",
+          },
+          {
+            kind: "option",
+            key: "travel_slope",
+          },
+          {
+            kind: "option",
+            key: "retract_lift_above",
+          },
+          {
+            kind: "option",
+            key: "retract_lift_below",
           },
         ],
       },

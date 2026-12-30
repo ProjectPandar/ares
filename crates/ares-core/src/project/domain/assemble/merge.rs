@@ -181,7 +181,10 @@ pub(super) fn remove_partial_instances(object: &mut ProjectObject, selected: &BT
     }
 }
 
-fn volume_bounds(volumes: &[ProjectVolume], model_parts_only: bool) -> ([f64; 3], [f64; 3]) {
+pub(in crate::project) fn volume_bounds(
+    volumes: &[ProjectVolume],
+    model_parts_only: bool,
+) -> ([f64; 3], [f64; 3]) {
     let mut min = [f64::INFINITY; 3];
     let mut max = [f64::NEG_INFINITY; 3];
     for volume in volumes
@@ -198,12 +201,12 @@ fn volume_bounds(volumes: &[ProjectVolume], model_parts_only: bool) -> ([f64; 3]
 }
 
 /// `ModelObject::min_z()` / `ensure_on_bed`: model parts only.
-pub(super) fn assembly_bounds(volumes: &[ProjectVolume]) -> ([f64; 3], [f64; 3]) {
+pub(in crate::project) fn assembly_bounds(volumes: &[ProjectVolume]) -> ([f64; 3], [f64; 3]) {
     volume_bounds(volumes, true)
 }
 
 /// `ModelObject::full_raw_mesh_bounding_box()`: every volume, modifiers included.
-pub(super) fn assembly_full_bounds(volumes: &[ProjectVolume]) -> ([f64; 3], [f64; 3]) {
+pub(in crate::project) fn assembly_full_bounds(volumes: &[ProjectVolume]) -> ([f64; 3], [f64; 3]) {
     volume_bounds(volumes, false)
 }
 
@@ -214,7 +217,7 @@ fn merge_bounds(min: &mut [f64; 3], max: &mut [f64; 3], point: Point3d) {
     }
 }
 
-pub(super) fn assembly_center(min: [f64; 3], max: [f64; 3]) -> [f64; 3] {
+pub(in crate::project) fn assembly_center(min: [f64; 3], max: [f64; 3]) -> [f64; 3] {
     if min[0].is_finite() {
         std::array::from_fn(|axis| 0.5 * (min[axis] + max[axis]))
     } else {
@@ -237,7 +240,7 @@ pub(super) fn assign_volume_ids(volumes: &mut [ProjectVolume], first: u32) {
     }
 }
 
-pub(super) fn volume_sort_key(volume: &ProjectVolume) -> u8 {
+pub(in crate::project) fn volume_sort_key(volume: &ProjectVolume) -> u8 {
     if let Some(seam) = volume.precise_seam() {
         return match seam {
             PreciseSeamType::Center | PreciseSeamType::Left | PreciseSeamType::Right => 6,

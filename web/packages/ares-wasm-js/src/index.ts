@@ -2,7 +2,7 @@ import { PlaterSession } from "./platerSession.js";
 import { PresetCatalog } from "./presetCatalog.js";
 import type { RequestBody } from "./protocol.js";
 import { ProjectSliceSession } from "./projectSliceSession.js";
-import type { SliceResult } from "./toolpaths.js";
+import type { AllPlatesInput, AllPlatesStats, SliceResult } from "./toolpaths.js";
 import type {
   AresSlicerOptions,
   CadImportOptions,
@@ -11,6 +11,8 @@ import type {
   GuideModel,
   OptionMap,
   ParsedPresetBundle,
+  ModelFileDecisions,
+  ModelFileInfo,
   ProfileSelection,
   ProfileSliceOptions,
   ProjectPresetSelection,
@@ -22,6 +24,9 @@ import type {
 import { profilePayload, stlBatchPayload, WorkerClient } from "./workerClient.js";
 import { ConfigMethods } from "./configMethods.js";
 
+function modelDecisions(decisions: ModelFileDecisions) {
+  return { unitScale: decisions.unitScale ?? null, mergeMultipart: decisions.mergeMultipart ?? false };
+}
 export * from "./publicExports.js";
 
 /**
@@ -34,6 +39,7 @@ export class AresSlicer extends ConfigMethods {
   readonly #client: WorkerClient;
   #nextCatalogId = 0;
   #nextSessionId = 0;
+  #nextModelFileId = 0;
   /** Reads the app's edited global process config for every plater session this slicer creates. */
   readGlobalProcessOverrides?: () => Promise<Record<string, string | string[]>>;
 
@@ -53,6 +59,11 @@ export class AresSlicer extends ConfigMethods {
     return this.#client.call({ kind: "orcaSlicerVersion" });
   }
 
+  /** Statistics of All Plates from the core slice results (`GCodeViewer.cpp:3452-3760`). */
+  allPlatesStats(plates: AllPlatesInput[], useInches = false): Promise<AllPlatesStats> {
+    return this.#client.call({ kind: "allPlatesStats", plates, useInches });
+  }
+
   /** Preview facet count for a STEP CAD file (`Step::get_triangle_num`). */
   cadTriangleCount(
     input: Uint8Array,
@@ -67,8 +78,117 @@ export class AresSlicer extends ConfigMethods {
   }
 
   /** Loads a 3MF project or STL model into plater scene data. */
-  loadScene(input: Uint8Array): Promise<Scene> {
-    return this.#client.call({ kind: "loadScene", input: input.slice() });
+  loadScene(input: Uint8Array, filename = "model"): Promise<Scene> {
+    return this.#client.call({ kind: "loadScene", input: input.slice(), filename });
+  }
+
+  /** Reads a named model file once and keeps its parsed value for questions. */
+  async readModelFile(input: Uint8Array, filename: string): Promise<{ handleId: number; info: ModelFileInfo }> {
+    await this.#client.ready();
+    const handleId = this.#nextModelFileId++;
+    const info = await this.#client.send<ModelFileInfo>({
+      kind: "modelFileRead",
+      handleId,
+      input: input.slice(),
+      filename,
+    });
+    return { handleId, info };
+  }
+
+  /** Finishes a read model file into scene data without reading the bytes again. */
+  finishModelFile(
+    handleId: number,
+    decisions: ModelFileDecisions = {},
+    preferredOrientation = 0,
+    bedX = 0,
+    bedY = 0,
+  ): Promise<Scene> {
+    return this.#client.call({
+      kind: "modelFileFinish",
+      handleId,
+      decisions: JSON.stringify(modelDecisions(decisions)),
+      preferredOrientation,
+      bedX,
+      bedY,
+    });
+  }
+
+  /** Finishes a read model file with the selected presets and returns its plater session. */
+  async finishModelFileWithProfiles(
+    handleId: number,
+    decisions: ModelFileDecisions,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+  ): Promise<{ scene: Scene; session: PlaterSession }> {
+    await this.#client.ready();
+    const sessionId = this.#nextSessionId++;
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    const result = (await this.#client.send({
+      kind: "modelFileFinishWithProfiles",
+      handleId,
+      sessionId,
+      decisions: JSON.stringify(modelDecisions(decisions)),
+      catalog: ref,
+      selection: JSON.stringify(selection),
+      options: JSON.stringify(options),
+    })) as { scene: Scene };
+    return { scene: result.scene, session: this.#newSession(sessionId) };
+  }
+
+  /** Releases a read model file whose questions were abandoned. */
+  discardModelFile(handleId: number): Promise<void> {
+    return this.#client.call({ kind: "modelFileDiscard", handleId });
+  }
+
+  /** Loads a named model file with presets and its question answers. */
+  createPlaterSessionFromModelFileWithProfiles(
+    input: Uint8Array,
+    filename: string,
+    decisions: ModelFileDecisions,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+  ): Promise<PlaterSession> {
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    return this.#openSession((sessionId) => ({
+      kind: "platerCreateFromModelFileWithProfiles",
+      sessionId,
+      input: input.slice(),
+      filename,
+      decisions: JSON.stringify(modelDecisions(decisions)),
+      catalog: ref,
+      selection: JSON.stringify(selection),
+      options: JSON.stringify(options),
+    }));
+  }
+
+  /** Loads several named model files through the multipart batch path. */
+  createPlaterSessionFromModelFiles(files: readonly StlFile[], choices: StlImportOptions): Promise<PlaterSession> {
+    return this.#openSession((sessionId) => ({
+      kind: "platerCreateFromModelFiles",
+      sessionId,
+      ...stlBatchPayload(files, choices),
+    }));
+  }
+
+  /** Loads several named model files onto the selected printer's bed. */
+  createPlaterSessionFromModelFilesWithProfiles(
+    files: readonly StlFile[],
+    choices: StlImportOptions,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+  ): Promise<PlaterSession> {
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    return this.#openSession((sessionId) => ({
+      kind: "platerCreateFromModelFilesWithProfiles",
+      sessionId,
+      ...stlBatchPayload(files, choices),
+      catalog: ref,
+      selection: JSON.stringify(selection),
+      options: JSON.stringify(options),
+    }));
   }
 
   /**

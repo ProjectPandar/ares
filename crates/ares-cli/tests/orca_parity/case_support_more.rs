@@ -1,3 +1,6 @@
+#[path = "config_rules/main.rs"]
+mod config_rules;
+
 #[path = "arachne_disconnected_loop.rs"]
 mod arachne_disconnected_loop;
 #[path = "arachne_ioi_proximity.rs"]
@@ -30,6 +33,14 @@ mod filament_gap_fill_wall;
 mod filament_group_support_bowden_count;
 #[path = "fill_support_255.rs"]
 mod fill_support_255;
+#[path = "fix_model.rs"]
+mod fix_model;
+#[path = "fix_model_info.rs"]
+mod fix_model_info;
+#[path = "fix_model_meshes.rs"]
+mod fix_model_meshes;
+#[path = "layer_ranges.rs"]
+mod layer_ranges;
 #[path = "other_layers_print_sequence.rs"]
 mod other_layers_print_sequence;
 #[path = "outer_brim_width_quantization.rs"]
@@ -38,6 +49,12 @@ mod outer_brim_width_quantization;
 mod precise_z_joined_tower;
 #[path = "sequential_fan_mover.rs"]
 mod sequential_fan_mover;
+#[path = "split_assembly.rs"]
+mod split_assembly;
+#[path = "split_painting.rs"]
+mod split_painting;
+#[path = "../../../../crates/ares-core/tests/split_painting_support.rs"]
+pub(crate) mod split_support;
 #[path = "support_only_bowden_filament.rs"]
 mod support_only_bowden_filament;
 #[path = "timelapse_photo_head_count.rs"]
@@ -80,3 +97,12 @@ mod cli_open_causes;
 mod cli_slicing_error_warnings;
 #[path = "timelapse_picker_hole_edge.rs"]
 mod timelapse_picker_hole_edge;
+
+#[path = "layer_ranges_slice.rs"]
+mod layer_ranges_slice;
+
+#[path = "layer_ranges_keys.rs"]
+mod layer_ranges_keys;
+
+#[path = "quadric_edge_collapse.rs"]
+mod quadric_edge_collapse;

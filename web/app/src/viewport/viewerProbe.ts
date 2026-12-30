@@ -52,7 +52,7 @@ export function instancesProbe(scene: Scene | null) {
           enableSupport: object.enableSupport ?? null,
           options: object.options ?? {},
           usedFilaments: object.usedFilaments,
-          mmPainted: object.mmPainted,
+          painted: object.painted,
           isCut: object.isCut === true,
           instances: object.instances.map(({ id, printable, auto_drop, matrix }) => ({
             id,
@@ -70,6 +70,9 @@ export function instancesProbe(scene: Scene | null) {
             splittable: volume.splittable,
             filament: volume.filament ?? null,
             effectiveFilament: volume.effectiveFilament,
+            preciseSeam: volume.preciseSeam ?? null,
+            isText: volume.isText === true,
+            isSvg: volume.isSvg === true,
             digest: volumeDigest(scene, volume),
           })),
         })),

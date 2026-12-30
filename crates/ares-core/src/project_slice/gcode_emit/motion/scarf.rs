@@ -32,6 +32,7 @@ pub(super) struct Path {
 pub(super) struct Loop {
     pub(super) paths: Vec<Path>,
     pub(super) wipe_paths: Vec<ExtrusionPath>,
+    pub(super) seam_distance: f64,
 }
 
 pub(super) fn build(
@@ -91,6 +92,7 @@ pub(super) fn build(
         start_ratio
     };
     let max_segment = slope_length / options.scarf.steps as f64 / scale;
+    let seam_distance = slope_length;
     let (original, slope_length) = trim::prepare(original, slope_length, scale);
     let seam_gap = options.seam_gap / scale;
     let mut starts = Vec::new();
@@ -169,7 +171,11 @@ pub(super) fn build(
             .chain(ends.into_iter().map(|path| path.path))
             .collect()
     };
-    Some(Loop { paths, wipe_paths })
+    Some(Loop {
+        paths,
+        wipe_paths,
+        seam_distance,
+    })
 }
 
 fn add_slope(

@@ -27,7 +27,7 @@ pub(in crate::project::export) fn saved_part(
         }
     }
     saved.metadata.extend(config_metadata);
-    if full_cli_slice {
+    if full_cli_slice || volume.mesh_stat_reset() {
         saved.mesh_stat = Some(volume.mesh().repair_statistics().clone());
     }
     Ok(saved)

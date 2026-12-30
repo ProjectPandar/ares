@@ -176,7 +176,7 @@ fn missing_object(object: usize) -> SliceError {
     SliceError::InvalidInput(format!("invalid project object index {object}"))
 }
 
-fn load_edited_profile_project(
+pub(super) fn load_edited_profile_project(
     source: crate::project_slice::ProjectSource<'_>,
 ) -> Result<Project, SliceError> {
     let mut project = crate::project_slice::load_profile_project(&source)?;

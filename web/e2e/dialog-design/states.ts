@@ -57,7 +57,7 @@ export const OPENINGS: Record<string, Opening> = {
       await ready(page);
       await importFile(page, CUBE);
       await fileItem(page, "New Project");
-      return dialog(page, "Discard the current project?");
+      return dialog(page, "Ares - Save");
     },
   },
   multipart: {

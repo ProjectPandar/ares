@@ -1,0 +1,111 @@
+//! Plater menu model edits: object/part/plate rename and cut-info invalidation
+//! (`GUI_ObjectList.cpp:1200-1290, 3719-3748`; `Plater.cpp:24054-24073`;
+//! `Model.cpp:2115-2120`).
+
+use std::collections::BTreeSet;
+
+use super::Project;
+use crate::project::model_settings::PlateSettings;
+use crate::project::raw_settings::RawConfigValue;
+use crate::{ConfigOverrides, OptionValueKind, ProjectSettings};
+
+impl Project {
+    /// The saved `plater_name` metadata of the plate at `index` (falling back to
+    /// an empty name), matched by its 1-based `plater_id` like `current_plate_name`.
+    pub fn plate_name(&self, index: usize) -> &str {
+        let Some(plate) = self.plates.get(index) else {
+            return "";
+        };
+        let target_id = plate.id();
+        let records = &self.documents.model_settings.plates;
+        let record = records
+            .iter()
+            .find(|record| record_plate_id(record) == Some(target_id))
+            .or_else(|| records.get(index));
+        record
+            .and_then(|record| {
+                record
+                    .metadata
+                    .iter()
+                    .rfind(|item| item.key == "plater_name")
+            })
+            .map_or("", |item| item.value.as_str())
+    }
+
+    /// `ModelObject::invalidate_cut` (`Model.cpp:2115-2120`) for every object
+    /// sharing the selected object's cut identity (`CutObjectBase::is_equal`,
+    /// `ObjectID.hpp:193`: id, check_sum and connectors_cnt;
+    /// `GUI_ObjectList.cpp:3734-3746`). Returns false when the object is missing
+    /// or has no valid cut info.
+    pub(crate) fn invalidate_cut(&mut self, object: usize) -> bool {
+        let Some(identity) = self
+            .objects
+            .get(object)
+            .and_then(|object| object.cut_identity)
+        else {
+            return false;
+        };
+        for item in self
+            .objects
+            .iter_mut()
+            .filter(|item| item.cut_identity == Some(identity))
+        {
+            item.cut_identity = None;
+            item.volumes
+                .iter_mut()
+                .for_each(|volume| volume.cut_connector = None);
+        }
+        true
+    }
+
+    /// Sets one volume's name (`update_name_in_model`, `GUI_ObjectList.cpp:1273-1275`).
+    pub(crate) fn set_volume_name(&mut self, object: usize, volume: usize, name: String) {
+        self.objects[object].volumes[volume].name = name;
+    }
+}
+
+fn record_plate_id(record: &PlateSettings) -> Option<u32> {
+    record
+        .metadata
+        .iter()
+        .find(|item| item.key == "plater_id")
+        .and_then(|item| item.value.trim().parse().ok())
+}
+
+/// `uses_plate_name` (`PartPlate.cpp:4372-4382`): a string/strings template
+/// other than `filename_format` mentions `plate_name`; `filename_format` is
+/// rendered from the current name at export and never invalidates G-code.
+pub(crate) fn uses_plate_name(settings: &ProjectSettings, overrides: &ConfigOverrides) -> bool {
+    let template_key = |key: &str| {
+        key != "filename_format"
+            && crate::options::registry::option_definition(key).is_some_and(|definition| {
+                matches!(
+                    definition.kind,
+                    OptionValueKind::String | OptionValueKind::Strings
+                )
+            })
+    };
+    let overridden: BTreeSet<&str> = overrides
+        .raw_entries()
+        .map(|(key, _)| key.as_str())
+        .collect();
+    let base = crate::options::collect_config_entries_tolerant(settings).unwrap_or_default();
+    if base.iter().any(|entry| {
+        !overridden.contains(entry.key.as_str())
+            && template_key(&entry.key)
+            && entry.token.contains("plate_name")
+    }) {
+        return true;
+    }
+    overrides
+        .raw_entries()
+        .any(|(key, value)| template_key(key) && raw_mentions_plate_name(&value))
+}
+
+fn raw_mentions_plate_name(value: &RawConfigValue) -> bool {
+    match value {
+        RawConfigValue::Text(text) => text.contains("plate_name"),
+        RawConfigValue::List(values) => values.iter().any(raw_mentions_plate_name),
+        _ => false,
+    }
+}

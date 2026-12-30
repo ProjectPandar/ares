@@ -4,6 +4,7 @@ import { OrcaIcon } from "../shell/icons";
 import { activeFilamentNames, editFilamentSlots, filamentPalette } from "../state/filamentAssignment";
 import { slotColours, swatchStyle } from "../state/filamentColours";
 import { importedNames, selectFilament } from "../state/presets";
+import { rememberSlotEdit } from "../state/flushingVolumes";
 import { useApp } from "../state/store";
 import { filamentGroups } from "./filamentGroups";
 import { FilamentMapPanel } from "./FilamentMapPanel";
@@ -26,6 +27,7 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
   const selection = useApp((state) => state.presetSelection);
   const compatible = useApp((state) => state.compatible);
   const installed = useApp((state) => state.installedFilaments);
+  const grouping = useApp((state) => state.preferences.groupFilamentPresets);
   const scene = useApp((state) => state.scene);
   const slicing = useApp((state) => state.arranging || state.slice.status === "slicing");
   const [dialog, setDialog] = useState(false);
@@ -54,12 +56,14 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
       user,
       installed,
       selection.filaments[slot],
+      grouping,
     );
   };
   const run = (edit: FilamentSlotEdit) => {
     setError(undefined);
     setWorking(true);
     void editFilamentSlots(edit)
+      .then(() => rememberSlotEdit())
       .catch((cause: unknown) => setError(String(cause)))
       .finally(() => setWorking(false));
   };

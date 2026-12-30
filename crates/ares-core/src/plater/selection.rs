@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use super::eigen::{rotation_transform, scale_transform, translation_transform};
+use super::eigen::{rotation_transform, translation_transform};
 use super::min_sphere;
 use super::plate_list::{BoundingBox, InstanceKey};
 use super::transformation::without_scaling_factor;
@@ -15,10 +15,14 @@ pub(super) use sync::ensure_not_below_bed;
 pub(super) use sync::{SyncRotationType, synchronize_unselected_instances};
 
 /// `SINKING_Z_THRESHOLD` (`Model.hpp:1781`, a `float`).
-pub(super) const SINKING_Z_THRESHOLD: f64 = -0.001_f32 as f64;
+pub(crate) const SINKING_Z_THRESHOLD: f64 = -0.001_f32 as f64;
 /// `SINKING_MIN_Z_THRESHOLD` (`Model.hpp:1968`): the floating-part threshold of
 /// `Plater::priv::split_object` (`Plater.cpp:11016`).
-pub(super) const SINKING_MIN_Z_THRESHOLD: f64 = 0.05;
+pub(crate) const SINKING_MIN_Z_THRESHOLD: f64 = 0.05;
+
+mod scale;
+pub use scale::SelectionScaleMode;
+pub(super) use scale::{scale, scale_selection};
 
 pub(super) fn instance_transform(
     project: &Project,
@@ -102,40 +106,6 @@ pub(super) fn rotate(project: &mut Project, selected: &BTreeSet<InstanceKey>, ro
 pub(super) enum TransformationType {
     Absolute,
     Relative,
-}
-
-/// `Selection::scale_and_translate` for a full instance in world coordinates without a translation
-/// (`Selection.cpp:1627-1650`; `scale` `:1475-1478`, `mirror` `:1708-1712`): an absolute factor is
-/// made relative through the full unscaled instance box, then applied about the dragging centre
-/// (`transform_instance_relative`, `:3364-3372`, `setup_cache`'s centre `:2547`), and the object's
-/// other instances are synchronized (`synchronize_unselected_instances(GENERAL)`, `:1693-1697,
-/// 3045-3095`; a mirror's flipped handedness takes the same linear sync).
-pub(super) fn scale(
-    project: &mut Project,
-    key: InstanceKey,
-    (scale, transformation_type): ([f64; 3], TransformationType),
-) {
-    let relative: [f64; 3] = match transformation_type {
-        TransformationType::Absolute => {
-            let current_size = world_box_size(project, key);
-            let original_size = unscaled_instance_box_size(project, key, false);
-            std::array::from_fn(|axis| {
-                if current_size[axis] > 0.0 {
-                    original_size[axis] * scale[axis] / current_size[axis]
-                } else {
-                    1.0
-                }
-            })
-        }
-        TransformationType::Relative => scale,
-    };
-    let selected = BTreeSet::from([key]);
-    let center = selection_bounding_box_center(project, &selected);
-    let trafo = translation_transform(center)
-        .then(scale_transform(relative))
-        .then(translation_transform(center.map(|value| -value)));
-    let old = pretransform(project, &selected, trafo);
-    synchronize_unselected_instances(project, &old, SyncRotationType::General);
 }
 
 /// The size of `Selection::get_bounding_box_in_reference_system(World)`
@@ -240,24 +210,7 @@ pub(super) fn instance_min_z(project: &Project, key: InstanceKey) -> f64 {
 /// `instance_convex_hull_bounding_box` (`:1628-1638`); the hull's extreme
 /// points are mesh vertices, so both give this box.
 pub(super) fn instance_bounding_box(project: &Project, key: InstanceKey) -> BoundingBox {
-    let transform = instance_transform(project, key);
-    let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
-    for volume in model_parts(project, key.0) {
-        let matrix = transform.then(volume.transform());
-        if let Some(hull) = volume.mesh().convex_hull_3d() {
-            for &[x, y, z] in &hull.vertices {
-                merge(
-                    &mut bbox,
-                    matrix.transform_point(Point3d::new(f64::from(x), f64::from(y), f64::from(z))),
-                );
-            }
-        } else {
-            for vertex in volume.mesh().vertices() {
-                merge(&mut bbox, matrix.transform_point(*vertex));
-            }
-        }
-    }
-    bbox
+    project.instance_bounding_box(key.0, key.1)
 }
 
 fn model_parts(project: &Project, object: usize) -> impl Iterator<Item = &crate::ProjectVolume> {

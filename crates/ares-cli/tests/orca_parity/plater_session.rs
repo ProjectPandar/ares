@@ -12,6 +12,8 @@ use crate::runner::{OrcaRunner, repo_root};
 mod align_parts;
 #[path = "plater_assemble.rs"]
 mod assemble;
+#[path = "brim_ears_split.rs"]
+mod brim_ears_split;
 #[path = "plater_brim_plate_origin.rs"]
 mod brim_plate_origin;
 #[path = "plater_copy_paste.rs"]
@@ -32,18 +34,36 @@ mod delete_object;
 mod drop;
 #[path = "plater_fill_bed.rs"]
 mod fill_bed;
+#[path = "plater_geometry_add.rs"]
+mod geometry_add;
+#[path = "plater_geometry_rules.rs"]
+mod geometry_rules;
 #[path = "plater_instances.rs"]
 mod instances;
+#[path = "plater_menu_commands.rs"]
+mod menu_commands;
+#[path = "plater_model_files.rs"]
+mod model_files;
 #[path = "plater_moves.rs"]
 mod moves;
 #[path = "plater_number_of_instances.rs"]
 mod number_of_instances;
+#[path = "plater_paint_brush.rs"]
+mod paint_brush;
+#[path = "plater_paint_channels.rs"]
+mod paint_channels;
 #[path = "plater_plate_delete_all.rs"]
 mod plate_delete_all;
 #[path = "plater_plate_filament_edits.rs"]
 mod plate_filament_edits;
 #[path = "plater_plate_offset.rs"]
 mod plate_offset;
+#[path = "plater_primitives.rs"]
+mod primitives;
+#[path = "plater_primitives_parts.rs"]
+mod primitives_parts;
+#[path = "plater_primitives_review.rs"]
+mod primitives_review;
 #[path = "plater_split.rs"]
 mod split;
 #[path = "plater_tower_positions.rs"]

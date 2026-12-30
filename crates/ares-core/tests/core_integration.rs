@@ -177,6 +177,8 @@ mod process_float_wire;
 mod process_preset_editor;
 #[path = "processed_filament_config.rs"]
 mod processed_filament_config;
+#[path = "processor_legend_totals.rs"]
+mod processor_legend_totals;
 #[path = "profile_bundle_compat.rs"]
 mod profile_bundle_compat;
 #[path = "profile_entry_overrides.rs"]
@@ -195,6 +197,12 @@ mod profile_settings;
 mod prusa_3mf_import;
 #[path = "qhull_qt_facet_repair.rs"]
 mod qhull_qt_facet_repair;
+#[path = "simplify_keep_painting.rs"]
+mod simplify_keep_painting;
+#[path = "simplify_model.rs"]
+mod simplify_model;
+#[path = "simplify_shared_mesh.rs"]
+mod simplify_shared_mesh;
 #[path = "slice_bed_type_default.rs"]
 mod slice_bed_type_default;
 #[path = "slice_bed_type_initialization.rs"]
