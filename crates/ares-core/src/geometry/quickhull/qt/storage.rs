@@ -309,7 +309,7 @@ pub(super) fn recompute_furthest(facet: &mut Facet, points: &[Point]) {
     facet.set_not_furthest(false);
 }
 
-trait IdSet {
+pub(super) trait IdSet {
     fn remove_id(&mut self, id: Id);
 }
 

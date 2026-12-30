@@ -3,9 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use ares_core::{
-    Model, ModelFileInfo, Project, ProjectObject, ProjectVolumeType, SliceError, Transform3d,
-};
+use ares_core::{ModelFileInfo, Project, ProjectObject, SliceError};
 mod model_file;
 mod stl;
 pub use model_file::scene_from_bytes_named;
