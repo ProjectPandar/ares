@@ -466,6 +466,7 @@ pub fn project_preset_prompt(
         remember,
     })
 }
+
 /// `UnsavedChangesDialog::update()` title/header texts (`:1270-1310`).
 pub fn unsaved_header(preset_name: &str, transfer: bool) -> String {
     let tail = if transfer {

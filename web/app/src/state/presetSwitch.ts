@@ -147,9 +147,7 @@ export async function confirmProcessLeave(nextProcess: string): Promise<{
   const state = useApp.getState();
   const selection = state.presetSelection;
   if (!selection) return { allowed: true, processDraft: state.processDraft, filamentDrafts: state.filamentDrafts };
-  const catalog = await presetCatalog();
   let processDraft = state.processDraft;
-  let filamentDrafts = state.filamentDrafts;
   if (Object.keys(processDraft).length > 0) {
     const result = await askPresetLeave(
       "process",
@@ -160,40 +158,14 @@ export async function confirmProcessLeave(nextProcess: string): Promise<{
       selection.printer ?? null,
       null,
     );
-    if (result.action === "cancel") return { allowed: false, processDraft, filamentDrafts };
+    if (result.action === "cancel") return { allowed: false, processDraft, filamentDrafts: state.filamentDrafts };
     processDraft = result.action === "transfer" ? (result.overrides ?? {}) : {};
   }
-  const active = currentFilamentDraft({ ...state, filamentDrafts });
-  if (active) {
-    const [source, edits] = active;
-    const compatible = await filamentCompatibleWithProcess(catalog, selection.printer ?? "", nextProcess, source);
-    const destination = compatible
-      ? source
-      : await targetFilamentAfter(catalog, selection.printer ?? "", nextProcess, selection.filaments, source);
-    const result = await askPresetLeave(
-      "filament",
-      source,
-      edits,
-      destination,
-      "process",
-      selection.printer ?? null,
-      null,
-    );
-    if (result.action === "cancel") {
-      if (!compatible) return { allowed: false, processDraft, filamentDrafts };
-    } else if (result.action === "transfer") {
-      filamentDrafts = {
-        ...withoutFilamentDraft(useApp.getState().filamentDrafts, source),
-        [destination]: result.overrides ?? {},
-      };
-    } else {
-      filamentDrafts = withoutFilamentDraft(useApp.getState().filamentDrafts, source);
-    }
-  }
-  return { allowed: true, processDraft, filamentDrafts };
+  const dependent = await confirmProcessDependentLeave(nextProcess);
+  return { allowed: dependent.allowed, processDraft, filamentDrafts: dependent.filamentDrafts };
 }
 
-/** Dependent filament question when a process is deleted and `nextProcess` is the replacement. */
+/** Dependent filament question when a process is deleted or replaced; `nextProcess` is the target. */
 export async function confirmProcessDependentLeave(nextProcess: string): Promise<{
   allowed: boolean;
   filamentDrafts: Record<string, ConfigOverrides>;
@@ -275,8 +247,13 @@ export async function confirmPrinterLeave(
       oldPrinter,
       newPrinter,
     );
-    if (result.action === "cancel") return { allowed: false, processDraft, filamentDrafts };
-    processDraft = result.action === "transfer" ? (result.overrides ?? {}) : {};
+    if (result.action === "cancel") {
+      const compatible =
+        newPrinter !== null && (await catalog.filterCompatible(newPrinter)).processes.includes(selection.process ?? "");
+      if (!compatible) return { allowed: false, processDraft, filamentDrafts };
+    } else {
+      processDraft = result.action === "transfer" ? (result.overrides ?? {}) : {};
+    }
   }
   const active = currentFilamentDraft({ ...state, filamentDrafts });
   if (active) {
@@ -293,8 +270,10 @@ export async function confirmPrinterLeave(
       destination = selected[0] || null;
     }
     const result = await askPresetLeave("filament", source, edits, destination, switchKind, oldPrinter, newPrinter);
-    if (result.action === "cancel") return { allowed: false, processDraft, filamentDrafts };
-    if (result.action === "transfer") {
+    if (result.action === "cancel") {
+      const compatible = newPrinter !== null && (await catalog.filterCompatible(newPrinter)).filaments.includes(source);
+      if (!compatible) return { allowed: false, processDraft, filamentDrafts };
+    } else if (result.action === "transfer") {
       filamentDrafts = {
         ...withoutFilamentDraft(useApp.getState().filamentDrafts, source),
         [destination ?? source]: result.overrides ?? {},
