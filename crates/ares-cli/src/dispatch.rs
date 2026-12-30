@@ -124,7 +124,23 @@ async fn run_actions(
     let mut export_seen = false;
     for action in actions {
         match action {
-            Action::Help => crate::args::print_help(),
+            Action::Help => {
+                let saved_slice_all = direct.selection == Some(0)
+                    && admission
+                        .project()
+                        .is_some_and(|project| !project.is_plain_3mf());
+                if !saved_slice_all
+                    && (!matches!(direct.selection, Some(plate) if plate > 0)
+                        || direct
+                            .inputs
+                            .iter()
+                            .all(|input| crate::input_extension(input).as_deref() != Some("3mf")))
+                {
+                    let report = report_path(&direct);
+                    crate::direct_stl::repetitions::admit(&mut direct, &report)?;
+                }
+                crate::args::print_help();
+            }
             Action::Info => {
                 let (report, downward_report) =
                     crate::cli_info::print_info_only(&mut direct, warnings, admission)

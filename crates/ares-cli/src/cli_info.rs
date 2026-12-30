@@ -188,6 +188,9 @@ fn info_text(
         }
     }
     crate::failure::technology_without_presets(args, &report).map_err(with_upward)?;
+    if models.is_empty() {
+        crate::direct_stl::repetitions::admit(args, &report).map_err(with_upward)?;
+    }
     if saved_project {
         let targets = crate::downward::load(
             &args.project_actions,
