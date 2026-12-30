@@ -4,7 +4,7 @@ use crate::ProjectSettings;
 use crate::options::ProcessSupportType;
 
 /// `slope.normal_z` for the Overhangs view menu row on the composed configuration.
-pub(crate) fn selection_support_normal_z(settings: &ProjectSettings) -> f64 {
+pub fn selection_support_normal_z(settings: &ProjectSettings) -> f64 {
     let object = &settings.process.object;
     let threshold = object.support_threshold_angle.0;
     let angle = if threshold > 0 {

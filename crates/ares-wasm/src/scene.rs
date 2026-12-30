@@ -231,6 +231,7 @@ pub(super) fn pack_project_scene(
         model_file,
         plate_rule_values,
         print_volume: ScenePrintVolume::from_shading(&shading),
+        support_normal_z: ares_core::plater::selection_support_normal_z(project.settings()),
         settings: include_settings.then_some(SceneSettings {
             printer: &settings.printer,
             process: &settings.process,
@@ -339,6 +340,7 @@ pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
             xy_data: [0.0; 4],
             z_data: [0.0; 2],
         },
+        support_normal_z: 0.0,
         settings: None,
     }
     .to_json();

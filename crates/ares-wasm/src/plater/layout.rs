@@ -24,6 +24,8 @@ struct Layout<'a> {
     tower_notices: Vec<TowerNoticeJson>,
     #[serde(rename = "printVolume")]
     print_volume: ScenePrintVolume,
+    #[serde(rename = "supportNormalZ")]
+    support_normal_z: f64,
 }
 
 #[derive(Serialize)]
@@ -220,6 +222,7 @@ impl PlaterSession {
             spiral_vase_notices,
             tower_notices,
             print_volume: ScenePrintVolume::from_shading(&shading),
+            support_normal_z: self.session.selection_support_normal_z(),
         };
         Ok(serde_json::to_string(&layout).expect("plater layout serializes"))
     }

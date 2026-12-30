@@ -25,6 +25,8 @@ pub(super) struct SceneMetadata<'a> {
     pub(super) plate_rule_values: BTreeMap<String, String>,
     #[serde(rename = "printVolume")]
     pub(super) print_volume: ScenePrintVolume,
+    #[serde(rename = "supportNormalZ")]
+    pub(super) support_normal_z: f64,
 }
 
 #[derive(Serialize, Clone, Copy)]

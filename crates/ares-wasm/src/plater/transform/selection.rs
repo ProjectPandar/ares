@@ -118,12 +118,6 @@ impl PlaterSession {
         .map_err(js_error)
     }
 
-    /// `GLVolumeCollection::get_selection_support_normal_z` (`3DScene.cpp:1161-1205`).
-    #[wasm_bindgen(js_name = selectionSupportNormalZ)]
-    pub fn selection_support_normal_z(&self) -> f64 {
-        self.session.selection_support_normal_z()
-    }
-
     #[wasm_bindgen(js_name = transformSelection)]
     pub fn transform_selection(
         &mut self,
