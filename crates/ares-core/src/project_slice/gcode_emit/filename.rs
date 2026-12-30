@@ -287,7 +287,7 @@ mod tests {
                 "测试_grüße",
                 "PLA",
                 "0.2",
-                "{input_filename_base}_{filament_type[0]}_{print_time}",
+                "{input_filename_base}_{filament_type[0]}_{print_time}.gcode",
                 631.0
             ),
             "测试_grusse_PLA_10m31s.gcode"
@@ -297,7 +297,7 @@ mod tests {
                 "kobra-0.4",
                 "PLA",
                 "0.16",
-                "{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}",
+                "{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode",
                 418.0
             ),
             "kobra-0.4_PLA_0.16_6m58s.gcode"
@@ -307,7 +307,7 @@ mod tests {
                 "cube10",
                 "PLA",
                 "0.2",
-                "{input_filename_base}_{filament_type[0]}_{print_time}",
+                "{input_filename_base}_{filament_type[0]}_{print_time}.gcode",
                 681.0
             ),
             "cube10_PLA_11m21s.gcode"
