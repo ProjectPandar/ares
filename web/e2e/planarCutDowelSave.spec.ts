@@ -160,7 +160,7 @@ for (const { title, mode: _mode, connectors } of [
   },
 ]) {
   test(title, async ({ page }, info) => {
-    const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Dowel list probe", "pinned Cut::perform_with_plane");
+    const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Dowel list probe", "tools/chain-probe/cut-plane.nix");
     test.skip(probe === null, "Planar Dowel list probe was not provisioned");
     test.skip(
       lanes.some((lane) => orcaPlateReference(lane) === null),

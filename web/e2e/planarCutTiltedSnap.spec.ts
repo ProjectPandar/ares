@@ -80,7 +80,7 @@ function native(info: TestInfo, tilt: number, variant?: { name: string; proporti
   const probe = oraclePath(
     "ARES_ORCA_CUT_PLANE_BIN",
     "Orca frame-scoped connector cut probe",
-    "pinned Cut::perform_with_plane",
+    "tools/chain-probe/cut-plane.nix",
   );
   test.skip(probe === null, "The frame-scoped connector cut probe is required");
   mkdirSync(info.outputDir, { recursive: true });

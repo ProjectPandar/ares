@@ -78,7 +78,7 @@ test("Planar Cut Snap rotation preserves circular meshes and rotates transforms"
   const probe = oraclePath(
     "ARES_ORCA_CUT_PLANE_BIN",
     "Orca ordered connector-list cut probe",
-    "pinned Cut::perform_with_plane",
+    "tools/chain-probe/cut-plane.nix",
   );
   test.skip(probe === null, "The ordered connector-list probe is required");
   test.skip(

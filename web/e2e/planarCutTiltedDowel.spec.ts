@@ -154,7 +154,7 @@ function expectLiveFamily(actual: PublicScene, objects: CutObjects) {
 }
 
 async function oracle(page: Page, lane: Lane, info: TestInfo, dowels: readonly Dowel[] = singleSquare) {
-  const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca tilted Dowel cut probe", "pinned Cut::perform_with_plane");
+  const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca tilted Dowel cut probe", "tools/chain-probe/cut-plane.nix");
   test.skip(probe === null, "Tilted Dowel probe was not provisioned");
   test.skip(orcaPlateReference(lane) === null, `The ${lane} Orca reference is required`);
   const input = info.outputPath("dowel-request.json");

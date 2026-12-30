@@ -138,7 +138,7 @@ function native(info: TestInfo, mode: string, connectors: Connector[]): NativeRe
   const probe = oraclePath(
     "ARES_ORCA_CUT_PLANE_BIN",
     "Orca tilted connector-list cut probe",
-    "pinned Cut::perform_with_plane",
+    "tools/chain-probe/cut-plane.nix",
   );
   test.skip(probe === null, "Tilted connector-list probe was not provisioned");
   return nativeCut(probe!, fixture, mode, info, nativeInput(info, mode, connectors));

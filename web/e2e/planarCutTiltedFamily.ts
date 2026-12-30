@@ -61,7 +61,7 @@ function nativeProbe(info: TestInfo, { mode, order, rotationDegrees = tilt }: Cu
   const probe = oraclePath(
     "ARES_ORCA_CUT_PLANE_BIN",
     "Orca tilted connector-list cut probe",
-    "pinned Cut::perform_with_plane",
+    "tools/chain-probe/cut-plane.nix",
   );
   test.skip(probe === null, "The tilted connector-list probe is required");
   const input = info.outputPath(`${mode}.json`);

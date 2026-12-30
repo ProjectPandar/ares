@@ -176,7 +176,7 @@ for (const style of ["prism", "frustum"] as const) {
 }
 
 test("Planar Cut round trips two square prism Plugs in input order", async ({ page }, info) => {
-  const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca planar Plug list probe", "pinned Cut::perform_with_plane");
+  const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca planar Plug list probe", "tools/chain-probe/cut-plane.nix");
   test.skip(probe === null, "Planar Plug list probe was not provisioned");
   test.skip(
     lanes.some((lane) => orcaPlateReference(lane) === null),

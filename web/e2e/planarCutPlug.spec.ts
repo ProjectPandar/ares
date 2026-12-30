@@ -82,7 +82,7 @@ test("Planar Cut accepts a typed horizontal Hexagon Prism Plug like Native", asy
   const probe = oraclePath(
     "ARES_ORCA_CUT_PLANE_BIN",
     "Orca ordered connector-list cut probe",
-    "pinned Cut::perform_with_plane",
+    "tools/chain-probe/cut-plane.nix",
   );
   test.skip(probe === null, "The ordered connector-list probe is required");
   test.skip(
@@ -179,7 +179,7 @@ for (const { mode, member } of [
     const probe = oraclePath(
       frustum ? "ARES_ORCA_CUT_PLANE_BIN" : "ARES_ORCA_CUT_PLANE_BIN",
       "Orca round Plug probe",
-      "pinned Cut::perform_with_plane",
+      "tools/chain-probe/cut-plane.nix",
     );
     test.skip(probe === null, "Round Plug probe was not provisioned");
     test.skip(
