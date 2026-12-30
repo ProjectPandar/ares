@@ -155,7 +155,7 @@ single full instance and not a single volume/modifier), the sidebar shows **Grou
   disabled fields and the single full instance keeps Object operations; the Move panel's
   align/distribute controls stay below the group fields.
 - `web/e2e/groupOperations.spec.ts` drives Translate X 10 + Y 5, Rotate (relative) Z 30,
-  Rotate (absolute) X 20, Scale X 150 and Size X 150 % on all five `multi-selection.3mf` cases,
+  Rotate (absolute) X 20, Scale X 150 and Size X 150 % on the four group `multi-selection.3mf` cases (two objects, two instances, two parts, mixed),
   checks one snapshot and one `transformSelection` per edit, the reset values, World-only for
   two objects, Object coordinates on two parts, and compares every saved 3MF with the native
   `reference.json` entries at `1e-5` (panel inputs are exact, unlike the canvas pointer drags).
