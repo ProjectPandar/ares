@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { strFromU8, unzipSync } from "fflate";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { saveProject, sliceAndExport } from "./colourPaintingProject";
@@ -15,14 +15,8 @@ const artifacts = fileURLToPath(new URL("../../target/web-e2e/plater-model-files
 const FIXTURE = "tests/parity/mm-flush-into-infill-labels/project.3mf";
 const objectList = (page: Page) => page.getByTestId("object-list");
 const viewport = (page: Page) => shownTab(page).locator(".viewport");
-function prepareSaved(path: string) {
-  const entries = unzipSync(readFileSync(path));
-  const config = JSON.parse(strFromU8(entries["Metadata/project_settings.config"])) as Record<string, unknown>;
-  config.print_compatible_printers = [];
-  entries["Metadata/project_settings.config"] = strToU8(JSON.stringify(config));
-  writeFileSync(path, zipSync(entries));
-  return config;
-}
+/** The project configuration of a save, as JSON text. */
+const savedConfig = (path: string) => strFromU8(unzipSync(readFileSync(path))["Metadata/project_settings.config"]);
 
 async function openProject(page: Page) {
   await page.goto("/");
@@ -41,7 +35,7 @@ async function deletePlateOneObjects(page: Page) {
     .click();
 }
 
-async function oracleCompare(page: Page, saved: string, config: Record<string, unknown>, label: string) {
+async function oracleCompare(page: Page, saved: string, label: string) {
   const gcodePath = `${artifacts}${label}.gcode`;
   await sliceAndExport(page, gcodePath);
   const browser = normalize(readFileSync(gcodePath, "utf8"), "Ares").replaceAll(`(${basename(saved)})`, "");
@@ -54,7 +48,7 @@ async function oracleCompare(page: Page, saved: string, config: Record<string, u
       leg,
       native === null
         ? "skipped"
-        : withoutCliGroups(native, { full_fff_config: JSON.stringify(config) }) === browser
+        : withoutCliGroups(native, { full_fff_config: savedConfig(saved) }) === browser
           ? "PASS"
           : "FAIL",
     ]),
@@ -116,14 +110,13 @@ test("Add Models appends a model file and Load adds a part file, with save/reope
 
   const saved = `${artifacts}added-model.3mf`;
   await saveProject(page, saved);
-  const config = prepareSaved(saved);
   await page.getByTestId("project-input").setInputFiles(saved);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await objectList(page)
     .getByRole("treeitem", { name: /^Plate 1\b/ })
     .locator(".object-name")
     .click();
-  await oracleCompare(page, saved, config, "add-model");
+  await oracleCompare(page, saved, "add-model");
 
   // Object menu Add Negative Part > Load... adds the file as a negative volume.
   await openProject(page);
@@ -158,12 +151,11 @@ test("Add Models appends a model file and Load adds a part file, with save/reope
   expect(partsModel).toContain('<metadata key="source_file" value="cube08.stl"/>');
   expect(partsModel).toContain('<metadata key="source_object_id" value="0"/>');
   expect(partsModel).toContain('<metadata key="source_volume_id" value="1"/>');
-  const partsConfig = prepareSaved(savedParts);
   await page.getByTestId("project-input").setInputFiles(savedParts);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await objectList(page)
     .getByRole("treeitem", { name: /^Plate 1\b/ })
     .locator(".object-name")
     .click();
-  await oracleCompare(page, savedParts, partsConfig, "loaded-part");
+  await oracleCompare(page, savedParts, "loaded-part");
 });
