@@ -15,6 +15,7 @@ import { autoOrient, changeInstances, deleteAllObjects, rotateInstances, transla
 import { toggleAutoDrop, togglePrintableSelection } from "../state/printable";
 import { toggleGcodeWindow, toggleOneLayer } from "../state/previewActions";
 import { promptSaveProjectAs, saveProject, saveProjectBlocker } from "../state/saveProject";
+import { canPublishModel, openPublishDialog } from "../state/publishDialog";
 import { sliceReadyForPrint } from "../state/sliceCheck";
 import { useApp } from "../state/store";
 import { canRedo, canUndo, redo, undo } from "../state/undoRedo";
@@ -427,6 +428,10 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
   SaveProjectAs: action({
     available: () => saveProjectBlocker(state()) === undefined,
     run: () => void promptSaveProjectAs(),
+  }),
+  Publish3mf: action({
+    available: () => canPublishModel(),
+    run: () => openPublishDialog(),
   }),
   GizmoMmuSegmentation: gizmo("GizmoMmuSegmentation"),
   ToggleAutoDrop: action({

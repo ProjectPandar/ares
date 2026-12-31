@@ -6,6 +6,7 @@ import { newProjectWithConfirm, openRecentProject } from "../state/projectClose"
 import { canExportSlicedFile, exportGeneric3mf, exportSlicedFile, exportStl } from "../state/exports";
 import { clearRecentProjects } from "../state/recentFiles";
 import { promptSaveProjectAs, saveProject, saveProjectBlocker } from "../state/saveProject";
+import { openPublishDialog } from "../state/publishDialog";
 import { canExportToolpaths, exportToolpathsObj } from "../state/toolpathExport";
 import { useApp } from "../state/store";
 import { OrcaIcon } from "./icons";
@@ -15,6 +16,7 @@ import { useMenuDismiss } from "./useMenuDismiss";
 /** A row: runs `run` when enabled, or shows why the web cannot perform it yet. */
 interface Item {
   label: string;
+  title?: string;
   run?: () => void;
   reason?: string;
   /** The registry shortcut bound to `run`. */
@@ -65,6 +67,7 @@ export function FileMenu({
   const save = saveReason || !projectDirty ? undefined : () => void saveProject();
   const saveAs = saveReason ? undefined : () => void promptSaveProjectAs();
   const canExportModel = !!state.plater && !!state.scene?.objects.length;
+  const canPublish = canExportModel && !slicing;
   const canExportSliced = canExportSlicedFile(state, false);
   const canExportAllSliced = canExportSlicedFile(state, true);
 
@@ -121,6 +124,14 @@ export function FileMenu({
       reason: saveReason ?? (projectDirty ? undefined : "No unsaved changes."),
     },
     { label: "Save Project as…", shortcut: "SaveProjectAs", run: saveAs, reason: saveReason },
+    "-",
+    {
+      label: "Publish 3MF…",
+      title: "Export a 3MF file with the selected settings embedded",
+      shortcut: "Publish3mf",
+      run: canPublish ? openPublishDialog : undefined,
+      reason: canPublish ? undefined : "Open or import a model to publish.",
+    },
     "-",
     {
       label: "Import",
@@ -251,6 +262,7 @@ export function FileMenu({
           type="button"
           role="menuitem"
           aria-label={row.label}
+          title={row.title}
           aria-disabled={enabled ? undefined : true}
           aria-describedby={reasonId}
           aria-haspopup={row.submenu ? "menu" : undefined}

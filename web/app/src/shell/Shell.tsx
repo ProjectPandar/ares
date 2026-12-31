@@ -42,6 +42,7 @@ import { ModelFileQuestionDialog } from "./ModelFileQuestionDialog";
 import { RenameDialog } from "./RenameDialog";
 import { PlateNameDialog } from "./PlateNameDialog";
 import { CloseProjectDialog, SaveProjectAsDialog } from "./ProjectDialogs";
+import { PublishDialog } from "./PublishDialogHost";
 import { FileArchiveDialog } from "./FileArchiveDialog";
 import { ProjectDropDialog } from "./ProjectDropDialog";
 import { TabBar, TitleBar } from "./TopBar";
@@ -187,6 +188,7 @@ export function Shell() {
       </main>
       <CloseProjectDialog />
       <SaveProjectAsDialog />
+      <PublishDialog />
       {pendingImportFile && (
         <ProjectDropDialog
           key={pendingImportFile.name}

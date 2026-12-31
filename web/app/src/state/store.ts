@@ -175,6 +175,8 @@ export interface AppState {
   closeProjectPrompt: ((answer: CloseProjectAnswer, remember: boolean) => void) | null;
   /** The open Save As name prompt; null cancels. */
   saveAsPrompt: ((name: string | null) => void) | null;
+  /** The open `Publish 3MF...` dialog (`Plater::publish_project`). */
+  publishDialogOpen: boolean;
   /** Recent project copies (metadata; bytes live in IndexedDB). */
   recentFiles: { id: number; filename: string; savedAt: number }[];
   /** Missing recent copy error (`The project is no longer available.`). */
@@ -383,6 +385,7 @@ export const useApp = create<AppState>(() => ({
   undoModified: false,
   closeProjectPrompt: null,
   saveAsPrompt: null,
+  publishDialogOpen: false,
   recentFiles: [],
   recentError: null,
   scene: null,

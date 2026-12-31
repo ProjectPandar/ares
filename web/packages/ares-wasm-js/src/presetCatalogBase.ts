@@ -33,6 +33,15 @@ export class PresetCatalogBase {
     })) as OptionMap[];
   }
 
+  /** `setting_id` of each named filament preset (the Publish dialog's material entries). */
+  async publishSettingIds(names: readonly string[]): Promise<string[]> {
+    return (await this.call({
+      kind: "catalogPublishSettingIds",
+      catalogId: this.catalogId,
+      names: [...names],
+    })) as string[];
+  }
+
   async presetConfig(kind: PresetKind, name: string): Promise<OptionMap> {
     return (await this.call({
       kind: "catalogPresetConfig",

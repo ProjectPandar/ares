@@ -95,6 +95,14 @@ export class PlaterSliceExportMethods extends PlaterFileExportMethods {
     return (await this.request(worker.flushingVolumesRequest(this.sessionId, route))) as FlushingVolumes;
   }
 
+  /** Zero-based filament slots the Publish dialog offers (`PublishSettingsDialog.cpp:383-484`). */
+  async publishUsedFilamentSlots(): Promise<number[]> {
+    return (await this.request({
+      kind: "platerPublishUsedFilamentSlots",
+      sessionId: this.sessionId,
+    })) as number[];
+  }
+
   /** Window Publish 3MF: writes the published archive with the project's own or selected presets. */
   async exportPublished3mf(
     route: PublishedExportRoute<PresetCatalog>,

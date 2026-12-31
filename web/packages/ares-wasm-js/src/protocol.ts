@@ -255,6 +255,7 @@ export type WorkerRequest =
       edits: string;
       options: string;
     }
+  | { id: number; kind: "catalogPublishSettingIds"; catalogId: number; names: string[] }
   | {
       id: number;
       kind: "catalogPresetConfig" | "catalogPresetNameTaken";
@@ -704,6 +705,7 @@ export type WorkerRequest =
       gcodes: Uint8Array[];
       pictures?: PlatePictures;
     }
+  | { id: number; kind: "platerPublishUsedFilamentSlots"; sessionId: number }
   | { id: number; kind: "platerPreview"; sessionId: number; plate: number }
   | {
       id: number;

@@ -211,9 +211,13 @@ function filamentTabs(input: PublishModelInput, dirty: ReadonlySet<string>): Pub
       });
       continue;
     }
-    const rawName = input.filamentTitles?.[slot] ?? slotText(names, slot);
-    const bare = rawName.slice(rawName.lastIndexOf("/") + 1);
-    const title = rawName ? materialDisplayName(bare) : slotText(types, slot) || "Material";
+    const alias = input.filamentTitles?.[slot];
+    const rawName = slotText(names, slot);
+    const title = alias
+      ? materialDisplayName(alias)
+      : rawName
+        ? materialDisplayName(rawName.slice(rawName.lastIndexOf("/") + 1))
+        : slotText(types, slot) || "Material";
     const type = slotText(types, slot);
     const color = slotText(input.filament.filament_colour, slot);
     const groups: PublishModelGroup[] = [

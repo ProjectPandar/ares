@@ -71,6 +71,7 @@ export const IMPLEMENTED_SHORTCUTS = [
   "RotateSelectionRight",
   "SaveProject",
   "SaveProjectAs",
+  "Publish3mf",
   "GizmoMmuSegmentation",
   "ToggleAutoDrop",
   "ViewPlate",

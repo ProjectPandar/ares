@@ -321,6 +321,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "catalogPrinterPresetVariant":
     case "catalogPrinterPresetOfVariant":
     case "catalogPresetValues":
+    case "catalogPublishSettingIds":
     case "catalogProcessConfig":
     case "catalogProcessNameTaken":
     case "catalogProcessDirtyOptions":
@@ -594,6 +595,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
         ),
       );
     }
+    case "platerPublishUsedFilamentSlots":
+      return [JSON.parse(session(request.sessionId).publishUsedFilamentSlots()), []];
     case "platerPreview":
       return [activatePlateViewer(request.sessionId, request.plate), []];
     case "platerPlateFilamentGrouping":
