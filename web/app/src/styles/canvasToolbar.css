@@ -71,7 +71,7 @@
 .canvas-toolbar .canvas-toolbar-button .orca-icon-hover {
   display: none;
 }
-.canvas-toolbar .canvas-toolbar-button:hover .orca-icon-hover:not(.orca-icon-dark) {
+:root:not([data-theme="dark"]) .canvas-toolbar .canvas-toolbar-button:hover .orca-icon-light.orca-icon-hover {
   display: block;
 }
 :root[data-theme="dark"] .canvas-toolbar .canvas-toolbar-button:hover .orca-icon-dark.orca-icon-hover {
