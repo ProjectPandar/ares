@@ -12,6 +12,7 @@ import { enterGizmo, leaveGizmo } from "../state/undoRedo";
 import { useApp } from "../state/store";
 import { ConnectorPanel } from "./ConnectorPanel";
 import { NumberField } from "./NumberField";
+import { lengthFromDisplay, lengthToDisplay, lengthUnit } from "../state/units";
 import { CutWarnings } from "./CutWarnings";
 import "./cutPanel.css";
 
@@ -104,6 +105,8 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
   const [flipUpper, setFlipUpper] = useState(false);
   const [flipLower, setFlipLower] = useState(false);
   const [keepAsParts, setKeepAsParts] = useState(false);
+  const useInches = useApp((state) => state.useInches);
+  const [positionEdit, setPositionEdit] = useState<{ base: number; value: number } | null>(null);
   const [grooveMode, setGrooveMode] = useState(false);
   const [groove, setGroove] = useState<CutGroove>({
     depth: 1,
@@ -325,15 +328,47 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
                 <div className="cut-size">
                   <span>Size</span>
                   <span>
-                    {[0, 1, 2].map((axis) => (plane.boundsMax[axis] - plane.boundsMin[axis]).toFixed(2)).join(" x ")} mm
+                    {[0, 1, 2]
+                      .map((axis) =>
+                        lengthToDisplay(plane.boundsMax[axis] - plane.boundsMin[axis], useInches).toFixed(2),
+                      )
+                      .join(" x ")}{" "}
+                    {lengthUnit(useInches)}
                   </span>
                 </div>
-                {number("Cut position", plane.center[2], (value) =>
-                  setPlaneCenter([plane.center[0], plane.center[1], value]),
-                )}
+                <label className="cut-field">
+                  <span>Cut position</span>
+                  <input
+                    type="number"
+                    className="option-field"
+                    aria-label="Cut position"
+                    step="0.01"
+                    disabled={busy || !plane}
+                    value={lengthToDisplay(
+                      positionEdit?.base === plane.center[2] ? positionEdit.value : plane.center[2],
+                      useInches,
+                    ).toFixed(2)}
+                    onChange={(event) => {
+                      const next = Number(event.target.value);
+                      if (event.target.value.trim() === "" || !Number.isFinite(next)) return;
+                      const value = lengthFromDisplay(next, useInches);
+                      setPositionEdit({ base: plane.center[2], value });
+                      void edit(() => setPlaneCenter([plane.center[0], plane.center[1], value]));
+                    }}
+                  />
+                  <span className="cut-unit">{lengthUnit(useInches)}</span>
+                </label>
               </>
             )}
-            <button type="button" className="button" disabled={busy || atInitial} onClick={() => edit(resetPlane)}>
+            <button
+              type="button"
+              className="button"
+              disabled={busy || atInitial}
+              onClick={() => {
+                setPositionEdit(null);
+                void edit(resetPlane);
+              }}
+            >
               Reset cutting plane
             </button>
             <div className="cut-section-title">After cut</div>
