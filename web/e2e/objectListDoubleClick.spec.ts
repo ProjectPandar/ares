@@ -1,11 +1,13 @@
 import { fileURLToPath } from "node:url";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { shownTab } from "./shownTab";
+import { volumeWorldPoint } from "./cameraProjection";
 import { uiProbe } from "./platerOpsOracle";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const SINGLE = `${root}tests/parity/planar-cut/clone-single.3mf`;
+const TWO = `${root}tests/parity/planar-cut/align-front-two-objects.3mf`;
 const PARTS = `${root}tests/parity/acceleration-jerk-variants/endpoint-contact.3mf`;
 const INSTANCES = `${root}tests/parity/planar-cut/separate-instances.3mf`;
 const tree = (page: Page) => page.getByTestId("object-list");
@@ -34,6 +36,7 @@ test("double click object, part and instance rows frames the selection without o
   await row.dblclick();
   await expect(page.getByRole("dialog", { name: "Renaming" })).toHaveCount(0);
   await expect.poll(() => target(page)).not.toEqual(before);
+  await expect(row).toHaveAttribute("aria-selected", "true");
   close(await target(page), [80, 50, 6]);
 
   const plate = tree(page).getByRole("treeitem").first();
@@ -50,15 +53,42 @@ test("double click object, part and instance rows frames the selection without o
   await dialog.getByRole("textbox").press("Enter");
   await expect(row.locator(".object-name")).toHaveText("Renamed");
 
+  close(await target(page), [80, 50, 6]);
+});
+
+test("double click frames the second of two objects and each part/copy centre", async ({ page }) => {
+  test.setTimeout(180_000);
+  await open(page, TWO);
+  const probe = await uiProbe(page);
+  const center = (index: number) =>
+    volumeWorldPoint(probe.objects[index].instances[0].matrix, probe.objects[index].volumes[0].matrix);
+  const twoObjects = tree(page).locator(".object-row[data-object-id]");
+  const indexOf = async (row: Locator) => {
+    const id = Number(await row.getAttribute("data-object-id"));
+    return probe.objects.findIndex((item) => item.id === id);
+  };
+  await twoObjects.nth(1).dblclick();
+  close(await target(page), center(await indexOf(twoObjects.nth(1))));
+  await expect(twoObjects.nth(1)).toHaveAttribute("aria-selected", "true");
+  await twoObjects.nth(0).dblclick();
+  close(await target(page), center(await indexOf(twoObjects.nth(0))));
+  await expect(twoObjects.nth(0)).toHaveAttribute("aria-selected", "true");
+});
+
+test("double click frames an exact part centre and copy 2 centre", async ({ page }) => {
+  test.setTimeout(180_000);
   await open(page, PARTS);
   await tree(page).getByRole("button", { name: "Toggle parts" }).first().click();
   const probe = await uiProbe(page);
   const part = tree(page).locator(".object-row.object-part").first();
   await part.dblclick();
   await expect(page.getByRole("dialog", { name: "Renaming" })).toHaveCount(0);
-  expect(await target(page)).not.toEqual([0, 0, 0]);
-  void probe;
+  close(await target(page), volumeWorldPoint(probe.objects[0].instances[0].matrix, probe.objects[0].volumes[0].matrix));
+  await expect(part).toHaveAttribute("aria-selected", "true");
+});
 
+test("double click frames the exact copy 2 centre", async ({ page }) => {
+  test.setTimeout(180_000);
   await open(page, INSTANCES);
   await tree(page).getByRole("button", { name: "Toggle parts" }).first().click();
   const instance = await uiProbe(page);
@@ -67,6 +97,9 @@ test("double click object, part and instance rows frames the selection without o
     .filter({ hasText: /^Instance 2$/ });
   await instanceRow.dblclick();
   await expect(page.getByRole("dialog", { name: "Renaming" })).toHaveCount(0);
-  expect(await target(page)).not.toEqual([0, 0, 0]);
-  void instance;
+  close(
+    await target(page),
+    volumeWorldPoint(instance.objects[0].instances[1].matrix, instance.objects[0].volumes[0].matrix),
+  );
+  await expect(instanceRow).toHaveAttribute("aria-selected", "true");
 });
