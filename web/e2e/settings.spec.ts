@@ -21,6 +21,7 @@ import {
   projectConfig,
 } from "./settingsOracle";
 import { coreConfigRules } from "./configRulesOracle";
+import { withSidebarValues } from "./presetSelectOracle";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/settings/", import.meta.url));
@@ -29,7 +30,7 @@ const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex
 const slug = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
 const defs = nativeConfigDef(repositoryRoot);
-const config = projectConfig(fixture);
+const config = withSidebarValues(projectConfig(fixture));
 const decoded = decodedSettings(repositoryRoot);
 /** Typed values per tab: the project settings under each preset's own (as the app merges them). */
 const TYPED: Record<keyof typeof EXPERT_TITLES, Decoded> = {
@@ -73,7 +74,7 @@ function hiddenLines(
         printer,
         page: "global",
         filamentPage,
-        bedType: typeof effective.curr_bed_type === "string" ? effective.curr_bed_type : null,
+        bedType: config.curr_bed_type as string,
         mode,
         variantIndex: -1,
         isBblPrinter: false,

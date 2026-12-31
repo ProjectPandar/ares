@@ -1,8 +1,11 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { unzipSync } from "fflate";
+import { strFromU8, unzipSync } from "fflate";
 import { expect, type Download, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
+import { choose } from "./lhPresets";
+import { PROJECT_CONFIG } from "./presetSelectOracle";
+import { downloadProjectFile } from "./projectDownload";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/file-sliced-export/", import.meta.url));
@@ -28,6 +31,21 @@ async function pickExport(page: Page, label: string): Promise<Download> {
 async function downloadBytes(download: Download): Promise<Buffer> {
   return readFileSync((await download.path())!);
 }
+
+async function openFile(page: Page, path: string) {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(path);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+}
+
+async function slicePlate(page: Page) {
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
+}
+
+const projectConfig = async (download: Download) =>
+  JSON.parse(strFromU8(unzipSync(await downloadBytes(download))[PROJECT_CONFIG]!)) as Record<string, string | string[]>;
 
 test("window sliced-file export reuses the ready plate slice for current and all plates", async ({ page }) => {
   test.setTimeout(300_000);
@@ -109,4 +127,33 @@ test("window sliced-file export reuses the ready plate slice for current and all
   ).toBe(true);
 
   writeFileSync(`${artifacts}members.json`, `${JSON.stringify({ order, bytes: currentBytes.length }, null, 2)}\n`);
+});
+
+// Plater::export_3mf writes the edited presets' full_config_secure into every archive (Plater.cpp:20547), so the
+// exports hold what Save Project holds.
+test("a sliced file holds the presets chosen after the import and their edits", async ({ page }, info) => {
+  test.setTimeout(300_000);
+  await openFile(page, `${repositoryRoot}tests/parity/cube10.stl`);
+  await choose(page, "mouse", "Process preset", "System presets", "0.12mm Fine @MyKlipper");
+  const layerHeight = page.getByRole("textbox", { name: "layer_height", exact: true });
+  await layerHeight.fill("0.1");
+  await layerHeight.press("Enter");
+  await slicePlate(page);
+  const sliced = await projectConfig(await pickExport(page, "Export plate sliced file..."));
+  expect(sliced.print_settings_id).toBe("0.12mm Fine @MyKlipper");
+  expect(sliced.layer_height).toBe("0.1");
+  expect(sliced).toEqual(await projectConfig(await downloadProjectFile(page, info.outputPath("saved.3mf"))));
+});
+
+test("the exports of an opened project hold the printer chosen over it", async ({ page }, info) => {
+  test.setTimeout(300_000);
+  await openFile(page, fixture);
+  await choose(page, "mouse", "Printer preset", "System presets", "Generic Klipper Printer");
+  const generic = await projectConfig(await pickExport(page, "Export Generic 3MF..."));
+  await slicePlate(page);
+  const sliced = await projectConfig(await pickExport(page, "Export plate sliced file..."));
+  const saved = await projectConfig(await downloadProjectFile(page, info.outputPath("saved.3mf")));
+  expect(saved.printer_settings_id).toBe("MyKlipper 0.4 nozzle");
+  expect(generic).toEqual(saved);
+  expect(sliced).toEqual(saved);
 });

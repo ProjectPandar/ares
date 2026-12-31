@@ -7,14 +7,15 @@ use crate::{OrcaRunner, golden, runner::native_api_cli::NativeCase};
 use serde_json::{Map, Value};
 use std::{fs, io::Read};
 
-/// The groups the plater composes from its presets and stores only when some entry is
-/// non-empty (`PresetBundle.cpp:5776-5838`), while the Native CLI prints them for a config
-/// without them (`OrcaSlicer.cpp:3202-3205`), as web/e2e/platerExport.ts `withoutCliGroups`.
-const GROUPS: [&str; 4] = [
+/// The lists the plater composes from its presets and stores only when some entry is
+/// non-empty (`PresetBundle.cpp:6126-6144`), while the Native CLI creates them for a config
+/// without them (`OrcaSlicer.cpp:3240-3241, 3405`), as web/e2e/platerExport.ts `withoutCliGroups`.
+const GROUPS: [&str; 5] = [
     "compatible_machine_expression_group",
     "compatible_process_expression_group",
     "inherits_group",
     "different_settings_to_system",
+    "print_compatible_printers",
 ];
 
 pub(super) fn project_config(project: &[u8]) -> Map<String, Value> {
@@ -28,8 +29,19 @@ pub(super) fn project_config(project: &[u8]) -> Map<String, Value> {
     serde_json::from_str(&text).unwrap()
 }
 
-/// `native` without the group lines the saved config lacks; every entry of a removed line is empty.
+/// `native` as the plater prints `config`: without the group lines the saved config lacks, every entry of a removed
+/// line being empty, and with the AMS counts it holds, which the CLI replaces for the automatic maps of several
+/// nozzles (`OrcaSlicer.cpp:7001-7026`).
 pub(super) fn without_cli_groups(native: &str, config: &Map<String, Value>) -> String {
+    let ams_counts = config.get("extruder_ams_count").map(|counts| {
+        let counts: Vec<&str> = counts
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|count| count.as_str().unwrap())
+            .collect();
+        format!("; extruder_ams_count = {}\n", counts.join(";"))
+    });
     native
         .split_inclusive('\n')
         .filter(|line| {
@@ -50,6 +62,10 @@ pub(super) fn without_cli_groups(native: &str, config: &Map<String, Value>) -> S
                 "every Native {group} entry is empty: {line:?}"
             );
             false
+        })
+        .map(|line| match &ams_counts {
+            Some(counts) if line.starts_with("; extruder_ams_count = ") => counts,
+            _ => line,
         })
         .collect()
 }

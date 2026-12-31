@@ -66,7 +66,15 @@ async fn secure_save(label: &str, configured: bool) {
         1,
         "Native's empty manifest"
     );
-    let reference = reference.replacen(EMPTY_MANIFEST, "", 1);
+    // It has no sidebar either, which holds two empty AMS tables (Plater.cpp:1526-1535,
+    // PresetBundle.cpp:6145).
+    const NO_AMS: &str = "\t\"extruder_ams_count\": [],\n";
+    assert_eq!(reference.matches(NO_AMS).count(), 1, "Native's AMS tables");
+    let reference = reference.replacen(EMPTY_MANIFEST, "", 1).replacen(
+        NO_AMS,
+        "\t\"extruder_ams_count\": [\n\t\t\"1#0|4#0\",\n\t\t\"1#0|4#0\"\n\t],\n",
+        1,
+    );
 
     let session = case.open_session().await.unwrap();
     let saved = ares_core::export_project_3mf(session.project()).unwrap();

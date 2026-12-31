@@ -141,10 +141,52 @@ impl PlaterSession {
         pictures_meta_json: Option<String>,
         pictures_pixels: Option<Vec<u8>>,
     ) -> Result<Vec<u8>, JsValue> {
-        use wasm_bindgen::JsCast;
         let overrides = crate::parse_overrides(overrides_json.as_deref()).map_err(js_error)?;
-        let mut selected = Vec::with_capacity(plates.length() as usize);
-        for item in plates.iter() {
+        let pictures = super::pictures::parse(pictures_meta_json.as_deref(), pictures_pixels)
+            .map_err(js_error)?;
+        self.session
+            .export_gcode_3mf_with_pictures(&overrides, sliced_plates(plates)?, pictures.as_ref())
+            .map_err(js_error)
+    }
+
+    /// The sliced-file export composed with the selected presets; `request_json` is the JSON
+    /// `[selection, options]` pair.
+    #[wasm_bindgen(js_name = exportSlicedFileWithProfiles)]
+    pub fn export_sliced_file_with_profiles(
+        &self,
+        catalog: &PresetCatalog,
+        request_json: &str,
+        plates: js_sys::Array,
+        pictures: Option<js_sys::Array>,
+    ) -> Result<Vec<u8>, JsValue> {
+        let (selection, options): (String, String) =
+            serde_json::from_str(request_json).map_err(js_error)?;
+        let options = ProfileSliceOptions::parse(&options).map_err(js_error)?;
+        let overrides = options.overrides();
+        let pictures = super::pictures::parse_js(pictures).map_err(js_error)?;
+        self.session
+            .export_gcode_3mf_with_profiles_and_pictures(
+                GuiProfileSliceRequest(ProfileSliceRequest {
+                    filename: &self.filename,
+                    catalog_json: catalog.catalog_json(),
+                    selection_json: &selection,
+                    plate: None,
+                    overrides: &overrides,
+                    placement: ares_core::Placement::None,
+                }),
+                sliced_plates(plates)?,
+                pictures.as_ref(),
+            )
+            .map_err(js_error)
+    }
+}
+
+/// The caller's `[plate_id, gcode]` pairs.
+fn sliced_plates(plates: js_sys::Array) -> Result<Vec<(u32, Vec<u8>)>, JsValue> {
+    use wasm_bindgen::JsCast;
+    plates
+        .iter()
+        .map(|item| {
             let pair = item
                 .dyn_into::<js_sys::Array>()
                 .map_err(|_| js_error("each sliced plate must be [plate_id, gcode]"))?;
@@ -157,14 +199,9 @@ impl PlaterSession {
                 .dyn_into::<js_sys::Uint8Array>()
                 .map_err(|_| js_error("missing plate gcode"))?
                 .to_vec();
-            selected.push((id, gcode));
-        }
-        let pictures = super::pictures::parse(pictures_meta_json.as_deref(), pictures_pixels)
-            .map_err(js_error)?;
-        self.session
-            .export_gcode_3mf_with_pictures(&overrides, selected, pictures.as_ref())
-            .map_err(js_error)
-    }
+            Ok((id, gcode))
+        })
+        .collect()
 }
 
 #[wasm_bindgen]
