@@ -65,11 +65,7 @@ fn refusal_json(outcomes: &[DeleteVolumeOutcome]) -> Result<String, JsValue> {
         .copied()
         .filter(|outcome| *outcome != DeleteVolumeOutcome::Deleted)
         .collect();
-    serde_json::to_string(&refusals).map_err(|error| {
-        js_error(SliceError::InvalidInput(format!(
-            "cannot serialize delete result: {error}"
-        )))
-    })
+    serde_json::to_string(&refusals).map_err(js_error)
 }
 
 #[wasm_bindgen]

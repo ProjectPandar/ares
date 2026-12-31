@@ -282,9 +282,9 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   cutSelection = (selection: readonly InstanceKey[]): Promise<PlaterLayout> =>
     this.edit({ op: "cutSelection", selection });
   deleteSelection = (selection: readonly VolumeKey[]): Promise<DeleteVolumeResult> =>
-    this.edit({ op: "deleteSelection", selection }) as unknown as Promise<DeleteVolumeResult>;
+    this.edit<DeleteVolumeResult>({ op: "deleteSelection", selection });
   deleteVolumeRows = (object: number, volumeIds: readonly number[]): Promise<DeleteVolumeResult> =>
-    this.edit({ op: "deleteVolumeRows", object, volumeIds }) as unknown as Promise<DeleteVolumeResult>;
+    this.edit<DeleteVolumeResult>({ op: "deleteVolumeRows", object, volumeIds });
   assemble = (objects: readonly number[], instances: readonly InstanceKey[]): Promise<PlaterLayout> =>
     this.edit({ op: "assemble", objects, instances });
   pasteClipboard = (): Promise<PlaterLayout> => this.edit({ op: "pasteClipboard" });
