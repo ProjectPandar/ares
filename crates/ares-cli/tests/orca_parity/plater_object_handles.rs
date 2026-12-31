@@ -251,3 +251,96 @@ fn expect<T, E>(result: Result<T, E>) -> T {
         Err(_) => panic!("wasm binding returned an error"),
     }
 }
+
+#[test]
+fn selection_geometry_object_axes_follow_the_first_copy_and_list_each_move_axes() {
+    use ares_core::plater::SelectionKey;
+    let c = FRAC_1_SQRT_2;
+    let mut session = load(SIBLINGS);
+    session
+        .translate_instance_in(0, 1, [0.0, 10.0, 0.0], CoordinateType::World)
+        .unwrap();
+    session
+        .rotate_instance(0, 0, [0.0, 0.0, FRAC_PI_4])
+        .unwrap();
+    let keys = [
+        SelectionKey {
+            object: 0,
+            volume: 0,
+            instance: 1,
+        },
+        SelectionKey {
+            object: 0,
+            volume: 0,
+            instance: 0,
+        },
+    ];
+    let axes = [[c, c, 0.0], [-c, c, 0.0], [0.0, 0.0, 1.0]];
+    let a = [90.0, 110.0];
+    let b = [130.0, 120.0];
+    let transform =
+        |x: f64, y: f64, tx: f64, ty: f64| [c * x - c * y + tx, c * x + c * y + ty, 0.0];
+    let mut min = [f64::MAX; 3];
+    let mut max = [f64::MIN; 3];
+    for (tx, ty) in [a, b] {
+        for x in [-5.0, 5.0] {
+            for y in [-5.0, 5.0] {
+                for z in [-5.0, 5.0] {
+                    let world = transform(x, y, tx, ty);
+                    let world = [world[0], world[1], z + 5.0];
+                    for (axis, direction) in axes.iter().enumerate() {
+                        let value = direction[0] * world[0]
+                            + direction[1] * world[1]
+                            + direction[2] * world[2];
+                        min[axis] = min[axis].min(value);
+                        max[axis] = max[axis].max(value);
+                    }
+                }
+            }
+        }
+    }
+    let mean = std::array::from_fn::<f64, 3, _>(|axis| 0.5 * (min[axis] + max[axis]));
+    let center = std::array::from_fn::<f64, 3, _>(|row| {
+        axes[0][row] * mean[0] + axes[1][row] * mean[1] + axes[2][row] * mean[2]
+    });
+    let size = std::array::from_fn::<f64, 3, _>(|axis| max[axis] - min[axis]);
+    let assert_geometry = |geometry: &ares_core::plater::SelectionGeometry| {
+        for axis in 0..3 {
+            assert!((geometry.center[axis] - center[axis]).abs() < 1e-9);
+            assert!((geometry.size[axis] - size[axis]).abs() < 1e-9);
+            for direction in 0..3 {
+                assert!((geometry.axes[axis][direction] - axes[axis][direction]).abs() < 1e-9);
+            }
+        }
+        assert_eq!(geometry.move_axes.len(), 2);
+        for direction in 0..3 {
+            for row in 0..3 {
+                assert!(
+                    (geometry.move_axes[0][direction][row] - axes[direction][row]).abs() < 1e-9
+                );
+                let identity = if direction == row { 1.0 } else { 0.0 };
+                assert!((geometry.move_axes[1][direction][row] - identity).abs() < 1e-9);
+            }
+        }
+    };
+    let reversed = session
+        .selection_geometry(&keys, CoordinateType::Object)
+        .unwrap();
+    assert_geometry(&reversed);
+    let forward = session
+        .selection_geometry(&[keys[1], keys[0]], CoordinateType::Object)
+        .unwrap();
+    assert_geometry(&forward);
+    // Mirroring copy B in X leaves its move axes rotation-only.
+    session.mirror(0, 1, 0).unwrap();
+    let mirrored = session
+        .selection_geometry(&keys, CoordinateType::Object)
+        .unwrap();
+    assert_eq!(mirrored.move_axes.len(), 2);
+    for direction in 0..3 {
+        for row in 0..3 {
+            let expected = if direction == row { 1.0 } else { 0.0 };
+            assert!((mirrored.move_axes[1][direction][row] - expected).abs() < 1e-9);
+        }
+    }
+}
