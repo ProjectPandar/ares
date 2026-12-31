@@ -392,8 +392,18 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return plateTicksResult(request, sessions, catalogs);
     case "platerBrimEars":
       return handleBrimEars(request, sessions);
-    case "platerPrimeTowerPreviews":
-      return [session(request.sessionId).primeTowerPreviews(), []];
+    case "platerPrimeTowerPreviews": {
+      const active = session(request.sessionId);
+      if (!request.settings) return [active.primeTowerPreviews(), []];
+      const result =
+        "overrides" in request.settings
+          ? active.primeTowerPreviewsWithOverrides(request.settings.overrides)
+          : active.primeTowerPreviewsWithProfiles(
+              catalogHandleFor(request.settings.catalog, catalogs),
+              JSON.stringify([request.settings.selection, request.settings.options]),
+            );
+      return [result, []];
+    }
     case "platerUsesPlateName":
       return [session(request.sessionId).usesPlateName(), []];
     case "platerEdit":
