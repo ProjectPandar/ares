@@ -2,9 +2,9 @@
 //! `GUI_Factories.cpp:2529-2544`).
 
 use super::PlaterSession;
-use crate::SliceError;
 use crate::project::ProcessSettingsClipboard;
 pub use crate::project::ProcessSettingsTarget;
+use crate::{ProfileRequest, SliceError};
 
 impl PlaterSession {
     pub fn copy_process_settings(
@@ -25,9 +25,10 @@ impl PlaterSession {
             .is_some_and(|target| target.kind() == clipboard.kind)
     }
 
-    pub fn paste_process_settings(
+    pub fn paste_process_settings<'a>(
         &mut self,
         targets: &[ProcessSettingsTarget],
+        request: impl ProfileRequest<'a>,
     ) -> Result<bool, SliceError> {
         if !self.can_paste_process_settings(targets) {
             return Ok(false);
@@ -37,6 +38,9 @@ impl PlaterSession {
             .as_ref()
             .expect("checked clipboard")
             .clone();
-        self.project.process_settings_paste(targets, &clipboard)
+        let global =
+            self.with_profile_project(request, |project| project.global_process_tokens())?;
+        self.project
+            .process_settings_paste(targets, &clipboard, &global)
     }
 }

@@ -89,14 +89,16 @@ fn apply_tokens(
     }
 }
 
-fn global_tokens(project: &Project) -> Result<BTreeMap<String, String>, SliceError> {
-    let entries = collect_config_entries_tolerant(project.settings())
-        .map_err(|error| SliceError::InvalidInput(error.to_string()))?;
-    Ok(entries
-        .into_iter()
-        .filter(|entry| is_print_option(&entry.key))
-        .map(|entry| (entry.key, entry.token))
-        .collect())
+impl Project {
+    pub(crate) fn global_process_tokens(&self) -> Result<BTreeMap<String, String>, SliceError> {
+        let entries = collect_config_entries_tolerant(self.settings())
+            .map_err(|error| SliceError::InvalidInput(error.to_string()))?;
+        Ok(entries
+            .into_iter()
+            .filter(|entry| is_print_option(&entry.key))
+            .map(|entry| (entry.key, entry.token))
+            .collect())
+    }
 }
 
 fn target_global_keys(
@@ -290,14 +292,14 @@ impl Project {
         &mut self,
         targets: &[ProcessSettingsTarget],
         clipboard: &ProcessSettingsClipboard,
+        global: &BTreeMap<String, String>,
     ) -> Result<bool, SliceError> {
         if targets.is_empty() || targets[0].kind() != clipboard.kind {
             return Ok(false);
         }
-        let global = global_tokens(self)?;
         let mut context = PasteContext {
             clipboard: &clipboard.options,
-            global: &global,
+            global,
             global_keys: None,
             equals: None,
         };

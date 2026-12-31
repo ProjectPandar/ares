@@ -394,6 +394,17 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return handleBrimEars(request, sessions);
     case "platerUsesPlateName":
       return [session(request.sessionId).usesPlateName(), []];
+    case "platerPasteProcessSettings": {
+      const plater = session(request.sessionId);
+      const changed = plater.pasteProcessSettings(
+        request.object,
+        request.volume ?? undefined,
+        catalogHandleFor(request.catalog, catalogs),
+        request.selection,
+        request.options,
+      );
+      return [{ changed, layout: JSON.parse(plater.layout()) }, []];
+    }
     case "platerEdit":
       return handlePlaterEdit(request, sessions, platerClipboard);
     case "platerApplySimplifiedMesh":

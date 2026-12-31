@@ -1,8 +1,8 @@
 //! Copy/Paste Process Settings clipboard (`GUI_ObjectList.cpp:1398-1470`,
 //! `GUI_Factories.cpp:2529-2544`).
 
-use ares_core::PlaterSession;
 use ares_core::plater::ProcessSettingsTarget;
+use ares_core::{ConfigOverrides, Placement, PlaterSession, ProfileSliceRequest};
 
 use crate::runner::repo_root;
 
@@ -11,6 +11,24 @@ const PARTS: &str = "tests/parity/saved-nonordinary-volumes/negative.3mf";
 
 fn load(path: &str) -> PlaterSession {
     PlaterSession::load(std::fs::read(repo_root().join(path)).unwrap()).unwrap()
+}
+
+fn project_request<'a>(overrides: &'a ConfigOverrides) -> ProfileSliceRequest<'a> {
+    ProfileSliceRequest {
+        filename: "project.3mf",
+        catalog_json: "{}",
+        selection_json: r#"{"from_project":true,"load_and_select":"always"}"#,
+        plate: None,
+        overrides,
+        placement: Placement::None,
+    }
+}
+
+fn paste(session: &mut PlaterSession, targets: &[ProcessSettingsTarget]) -> bool {
+    let overrides = ConfigOverrides::default();
+    session
+        .paste_process_settings(targets, project_request(&overrides))
+        .unwrap()
 }
 
 #[test]
@@ -50,7 +68,7 @@ fn copy_paste_process_settings_object_matches_original_key_rules() {
         object: second_index,
     };
     assert!(session.can_paste_process_settings(&[paste_target]));
-    assert!(session.paste_process_settings(&[paste_target]).unwrap());
+    assert!(paste(&mut session, &[paste_target]));
     let options = session.project().object_options(second_index);
     assert_eq!(options.get("wall_loops").map(String::as_str), Some("4"));
     assert_eq!(
@@ -101,7 +119,7 @@ fn copy_paste_process_settings_part_filters_object_keys_and_keeps_extruder() {
         volume: destination,
     };
     assert!(session.can_paste_process_settings(&[paste_target]));
-    assert!(session.paste_process_settings(&[paste_target]).unwrap());
+    assert!(paste(&mut session, &[paste_target]));
     let options = session.project().volume_options(index, destination);
     assert_eq!(options.get("wall_loops").map(String::as_str), Some("5"));
     assert_eq!(
@@ -130,7 +148,7 @@ fn copy_paste_process_settings_type_gate_and_layer_range() {
         volume,
     };
     assert!(!session.can_paste_process_settings(&[volume_target]));
-    assert!(!session.paste_process_settings(&[volume_target]).unwrap());
+    assert!(!paste(&mut session, &[volume_target]));
     assert!(
         !session
             .project()
@@ -159,7 +177,7 @@ fn copy_paste_process_settings_type_gate_and_layer_range() {
         .set_layer_range_option(index, range, "wall_loops", Some("5"))
         .unwrap();
     assert!(session.can_paste_process_settings(&[layer_target]));
-    assert!(session.paste_process_settings(&[layer_target]).unwrap());
+    assert!(paste(&mut session, &[layer_target]));
     let tokens = session.project().objects()[index]
         .layer_config_ranges()
         .iter()
@@ -197,7 +215,7 @@ fn copy_paste_process_settings_part_drops_keys_equal_to_the_object_value() {
         object: index,
         volume: destination,
     };
-    assert!(session.paste_process_settings(&[paste_target]).unwrap());
+    assert!(paste(&mut session, &[paste_target]));
     let options = session.project().volume_options(index, destination);
     assert!(!options.contains_key("wall_loops"));
     assert_eq!(

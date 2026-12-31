@@ -544,6 +544,16 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "platerPasteProcessSettings";
+      sessionId: number;
+      object: number;
+      volume: number | null;
+      catalog: string | number;
+      selection: string;
+      options: string;
+    }
+  | {
+      id: number;
       kind: "platerEdit";
       sessionId: number;
       edit: PlaterEdit;

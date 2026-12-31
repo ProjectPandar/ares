@@ -1,5 +1,6 @@
 import { PlaterSpiralVaseMethods } from "./platerSpiralVase.js";
-import type { PlaterLayout } from "./types.js";
+import type { PresetCatalog } from "./presetCatalog.js";
+import type { PlaterLayout, ProfileSelection, ProjectPresetSelection, ProfileSliceOptions } from "./types.js";
 
 export interface SmoothMeshResult {
   layout: PlaterLayout;
@@ -126,8 +127,23 @@ export class PlaterObjectConfigMethods extends PlaterSpiralVaseMethods {
     return this.edit({ op: "copyProcessSettings", object, volume });
   }
 
-  pasteProcessSettings(object: number, volume: number | null = null): Promise<PlaterLayout> {
-    return this.edit({ op: "pasteProcessSettings", object, volume });
+  async pasteProcessSettings(
+    object: number,
+    volume: number | null,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection | ProjectPresetSelection,
+    options: ProfileSliceOptions,
+  ): Promise<{ changed: boolean; layout: PlaterLayout }> {
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    return (await this.request({
+      kind: "platerPasteProcessSettings",
+      sessionId: this.sessionId,
+      object,
+      volume,
+      catalog: ref,
+      selection: JSON.stringify(selection),
+      options: JSON.stringify(options),
+    })) as { changed: boolean; layout: PlaterLayout };
   }
 
   /** `ObjectList::smooth_mesh`: the layout plus the first broken-part notice, if any. */

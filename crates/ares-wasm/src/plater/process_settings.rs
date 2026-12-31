@@ -3,8 +3,9 @@
 use wasm_bindgen::prelude::*;
 
 use ares_core::plater::ProcessSettingsTarget;
+use ares_core::{GuiProfileSliceRequest, ProfileSliceRequest};
 
-use super::{PlaterSession, js_error};
+use super::{PlaterSession, PresetCatalog, ProfileSliceOptions, js_error};
 
 fn target(object: usize, volume: Option<usize>) -> ProcessSettingsTarget {
     match volume {
@@ -37,9 +38,22 @@ impl PlaterSession {
         &mut self,
         object: usize,
         volume: Option<usize>,
+        catalog: &PresetCatalog,
+        selection_json: String,
+        options_json: String,
     ) -> Result<bool, JsValue> {
+        let options = ProfileSliceOptions::parse(&options_json).map_err(js_error)?;
+        let overrides = options.overrides();
+        let request = GuiProfileSliceRequest(ProfileSliceRequest {
+            filename: &self.filename,
+            catalog_json: catalog.catalog_json(),
+            selection_json: &selection_json,
+            plate: options.plate,
+            overrides: &overrides,
+            placement: options.placement(),
+        });
         self.session
-            .paste_process_settings(&[target(object, volume)])
+            .paste_process_settings(&[target(object, volume)], request)
             .map_err(js_error)
     }
 }

@@ -50,8 +50,6 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.setObjectSupport(edit.object, edit.enabled);
     case "copyProcessSettings":
       return session.copyProcessSettings(edit.object, edit.volume ?? undefined);
-    case "pasteProcessSettings":
-      return session.pasteProcessSettings(edit.object, edit.volume ?? undefined);
     case "setObjectOption":
       return session.setObjectOption(edit.object, edit.key, edit.value);
     case "resetObjectOptions":
