@@ -20,6 +20,7 @@ export function TemplatePage({ s }: { s: CreatePrinterState }) {
           <span>Create Based on Current Printer</span>
           <div className="create-template-pair">
             <select
+              className="option-select"
               aria-label="Printer Preset Vendor"
               value={s.page2Vendor}
               onChange={(event) => {
@@ -35,6 +36,7 @@ export function TemplatePage({ s }: { s: CreatePrinterState }) {
               ))}
             </select>
             <select
+              className="option-select"
               aria-label="Printer Preset Model"
               value={s.page2Model}
               onChange={(event) => {

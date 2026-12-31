@@ -153,3 +153,16 @@
     grid-template-columns: 1fr;
   }
 }
+
+.create-axis {
+  color: var(--text-dim);
+}
+.create-row .button {
+  width: 120px;
+}
+.create-list-box {
+  width: 100%;
+}
+.create-list-box legend {
+  color: var(--text-dim);
+}

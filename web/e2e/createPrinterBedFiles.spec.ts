@@ -19,8 +19,8 @@ const stl = (name: string, size: number) => ({ name, mimeType: "model/stl", buff
 test("Create Printer names the chosen bed files and drops the old choice for a wrong ending", async ({ page }) => {
   await openProject(page);
   const dialog = await openWizard(page, "Create Printer");
-  const model = dialog.locator(".field").filter({ hasText: "Hot Bed STL" });
-  const texture = dialog.locator(".field").filter({ hasText: "Hot Bed SVG" });
+  const model = dialog.locator(".create-row").filter({ hasText: "Hot Bed STL" });
+  const texture = dialog.locator(".create-row").filter({ hasText: "Hot Bed SVG" });
   await expect(model).toContainText("Empty");
   await dialog.getByLabel("Hot Bed STL", { exact: true }).setInputFiles(stl("My Bed.STL", 200));
   await expect(model).toContainText("My Bed.STL");
@@ -39,7 +39,7 @@ test("Create Printer names the chosen bed files and drops the old choice for a w
 test("Create Printer accepts exactly 3 MB and refuses one byte more", async ({ page }) => {
   await openProject(page);
   const dialog = await openWizard(page, "Create Printer");
-  const model = dialog.locator(".field").filter({ hasText: "Hot Bed STL" });
+  const model = dialog.locator(".create-row").filter({ hasText: "Hot Bed STL" });
   await dialog.getByLabel("Hot Bed STL", { exact: true }).setInputFiles(stl("Exactly.STL", 3 * 1024 * 1024));
   await expect(model).toContainText("Exactly.STL");
   await dialog.getByLabel("Hot Bed STL", { exact: true }).setInputFiles(stl("TooBig.STL", 3 * 1024 * 1024 + 1));

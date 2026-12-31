@@ -30,6 +30,7 @@ export function PrinterPage({ s }: { s: CreatePrinterState }) {
       <Row label="Printer">
         {s.createNozzle ? (
           <select
+            className="option-select"
             aria-label="Printer"
             value={s.sourcePrinter}
             onChange={(event) => s.setSourcePrinter(event.target.value)}
@@ -50,6 +51,7 @@ export function PrinterPage({ s }: { s: CreatePrinterState }) {
               {s.customModel ? (
                 <>
                   <input
+                    className="option-field"
                     aria-label="Input Custom Vendor"
                     placeholder="Input Custom Vendor"
                     value={s.customVendorName}
@@ -60,6 +62,7 @@ export function PrinterPage({ s }: { s: CreatePrinterState }) {
                     onChange={(event) => s.setCustomVendorName(event.target.value)}
                   />
                   <input
+                    className="option-field"
                     aria-label="Input Custom Model"
                     placeholder="Input Custom Model"
                     value={s.customModelName}
@@ -73,6 +76,7 @@ export function PrinterPage({ s }: { s: CreatePrinterState }) {
               ) : (
                 <>
                   <select
+                    className="option-select"
                     aria-label="Printer Vendor"
                     value={s.vendor}
                     onChange={(event) => s.setVendor(event.target.value)}
@@ -85,6 +89,7 @@ export function PrinterPage({ s }: { s: CreatePrinterState }) {
                     ))}
                   </select>
                   <select
+                    className="option-select"
                     aria-label="Printer Model"
                     value={s.model}
                     onChange={(event) => s.setModel(event.target.value)}
@@ -115,6 +120,7 @@ export function PrinterPage({ s }: { s: CreatePrinterState }) {
         <div className="create-column">
           {s.customNozzle ? (
             <input
+              className="option-field"
               aria-label="Input Custom Nozzle Diameter"
               value={s.customNozzleValue}
               onKeyDown={(event) => {
@@ -125,7 +131,7 @@ export function PrinterPage({ s }: { s: CreatePrinterState }) {
             />
           ) : (
             <select
-              className="create-nozzle"
+              className="option-select create-nozzle"
               aria-label="Nozzle Diameter"
               value={s.nozzle}
               onChange={(event) => s.setNozzle(event.target.value)}
@@ -155,21 +161,45 @@ export function PrinterPage({ s }: { s: CreatePrinterState }) {
           </Row>
           <Row label="Printable Space">
             <label className="create-unit">
-              <input aria-label="Bed Size X" value={s.bedX} onChange={(event) => s.setBedX(event.target.value)} />
+              <span className="create-axis">X</span>
+              <input
+                className="option-field"
+                aria-label="Bed Size X"
+                value={s.bedX}
+                onChange={(event) => s.setBedX(event.target.value)}
+              />
               <span>mm</span>
             </label>
             <label className="create-unit">
-              <input aria-label="Bed Size Y" value={s.bedY} onChange={(event) => s.setBedY(event.target.value)} />
+              <span className="create-axis">Y</span>
+              <input
+                className="option-field"
+                aria-label="Bed Size Y"
+                value={s.bedY}
+                onChange={(event) => s.setBedY(event.target.value)}
+              />
               <span>mm</span>
             </label>
           </Row>
           <Row label="Origin">
             <label className="create-unit">
-              <input aria-label="Origin X" value={s.originX} onChange={(event) => s.setOriginX(event.target.value)} />
+              <span className="create-axis">X</span>
+              <input
+                className="option-field"
+                aria-label="Origin X"
+                value={s.originX}
+                onChange={(event) => s.setOriginX(event.target.value)}
+              />
               <span>mm</span>
             </label>
             <label className="create-unit">
-              <input aria-label="Origin Y" value={s.originY} onChange={(event) => s.setOriginY(event.target.value)} />
+              <span className="create-axis">Y</span>
+              <input
+                className="option-field"
+                aria-label="Origin Y"
+                value={s.originY}
+                onChange={(event) => s.setOriginY(event.target.value)}
+              />
               <span>mm</span>
             </label>
           </Row>
@@ -188,6 +218,7 @@ export function PrinterPage({ s }: { s: CreatePrinterState }) {
           <Row label="Max Print Height">
             <label className="create-unit">
               <input
+                className="option-field"
                 aria-label="Max Print Height"
                 value={s.maxHeight}
                 onChange={(event) => s.setMaxHeight(event.target.value)}
