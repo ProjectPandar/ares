@@ -108,7 +108,6 @@ export const checks = [
           overrides: Record<string, string | string[]>;
         }[];
         placement?: "none" | "center";
-        allow_mix_temp?: boolean;
       }
     >
   >(),
