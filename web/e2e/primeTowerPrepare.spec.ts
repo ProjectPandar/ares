@@ -114,3 +114,29 @@ test("The prime tower turns about its corner", async ({ page }) => {
   expect(plate, `plate ${plate}`).not.toBe(red);
   expect(plate, `plate ${plate}`).not.toBe(blue);
 });
+
+test("Switching the prime tower off removes its preview", async ({ page }) => {
+  test.setTimeout(300_000);
+  const bytes = edited((config) => {
+    config.filament_colour = ["#ff0000", "#0000ff"];
+  });
+  await openTop(page, bytes);
+  const front = await project(page, [POS[0] + SIZE / 2, POS[1] + SIZE / 4, HEIGHT / 2]);
+  const away = await project(page, [POS[0] + SIZE + 40, POS[1] + SIZE / 2, HEIGHT / 2]);
+  const plate = await pixel(page, away);
+  const redHue = async (point: Point) => {
+    const [r, g, b] = rgb(await pixel(page, point));
+    return r > g && r > b;
+  };
+  await poll(() => redHue(front)).toBe(true);
+  const switcher = page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" });
+  const box = (await switcher.boundingBox())!;
+  await switcher.click({ position: { x: (box.width * 5) / 6, y: box.height / 2 } });
+  await expect(switcher).toHaveAttribute("aria-valuetext", "Expert settings");
+  await page.getByRole("tab", { name: "Multimaterial" }).click();
+  const checkbox = page.getByRole("checkbox", { name: "enable_prime_tower", exact: true });
+  await checkbox.uncheck();
+  await poll(async () => pixel(page, front)).toBe(plate);
+  await checkbox.check();
+  await poll(() => redHue(front)).toBe(true);
+});
