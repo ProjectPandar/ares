@@ -10,8 +10,7 @@ import {
 } from "../state/clipboardActions";
 import { canCloneObjects, deleteSelection, selectedInstanceKeys } from "../state/clipboard";
 import { deleteLayerRangeSelection } from "../state/layerRanges";
-import { canSelectAll, selectAllPlates, selectCurrentPlateAll } from "../state/selection";
-import { getSelectionOrigin } from "../state/selection";
+import { canSelectAll, getSelectionOrigin, selectAllPlates, selectCurrentPlateAll } from "../state/selection";
 import { allRowsLike } from "../state/listSelection";
 import { selectRows, selectedRows, visibleRows } from "../sidebar/listClick";
 import { autoOrient, changeInstances, deleteAllObjects, rotateInstances, translateInstances } from "../state/plates";

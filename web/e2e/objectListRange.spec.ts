@@ -1,6 +1,8 @@
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
+import { clickCanvas, project, volumeWorldPoint } from "./cameraProjection";
+import { uiProbe } from "./platerOpsOracle";
 
 const FIXTURE = fileURLToPath(new URL("../../tests/parity/object-list-range/list.3mf", import.meta.url));
 const MODIFIER = fileURLToPath(new URL("../../tests/parity/object-layer-ranges/modifier-range.3mf", import.meta.url));
@@ -127,4 +129,22 @@ test("a part clicked with Ctrl beside a selected height range is a conflict", as
     .click({ modifiers: ["Control"] });
   await conflict(page, "If the first selected item is a part, the second should be a part in the same object.");
   await expect(range).toHaveAttribute("aria-selected", "true");
+});
+
+test("Ctrl+A in the list selects siblings, then all objects, then the current plate after a canvas click", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await open(page);
+  await row(page, "B1").click();
+  await page.keyboard.press("Control+a");
+  expect(await selected(page)).toEqual(["B1", "B2"]);
+  await page.keyboard.press("Control+a");
+  expect(await selected(page)).toEqual(["A", "B", "C", "D"]);
+  const probe = await uiProbe(page);
+  const index = probe.objects.findIndex(({ id }) => id === 6);
+  const point = volumeWorldPoint(probe.objects[index].instances[0].matrix, probe.objects[index].volumes[0].matrix);
+  await clickCanvas(page, await project(page, point), "left");
+  await page.keyboard.press("Control+a");
+  expect(await selected(page)).toEqual(["A", "B", "C"]);
 });
