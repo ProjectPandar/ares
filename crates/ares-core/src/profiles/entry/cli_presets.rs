@@ -82,6 +82,16 @@ impl CliPresetProject {
         Ok(())
     }
 
+    /// Number of embedded `post_process` entries the 3MF carried
+    /// (`OrcaSlicer.cpp:1849-1851`).
+    pub fn post_process_count(&self) -> usize {
+        self.loaded
+            .as_deref()
+            .and_then(|loaded| loaded.embedded_raw())
+            .and_then(|raw| raw.get("post_process"))
+            .map_or(0, crate::project::raw_settings::RawConfigValue::len)
+    }
+
     /// Repair every loaded volume in transform position
     /// (`OrcaSlicer.cpp:5246-5261`). Non-3MF inputs have no loaded
     /// volumes here; the direct STL route repairs its own imports.

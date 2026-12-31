@@ -85,7 +85,13 @@ pub(super) async fn run(
         return Err(CliFailure::empty_selected_import(input, &output, error));
     }
     let orient = args.effective_orient();
-    project.check_post_process(&context).map_err(map_err)?;
+    if let Err(error) = project.check_post_process(&context) {
+        if matches!(error, SliceError::PostProcessNotSupported) {
+            args.diagnostics
+                .post_process_rejected(project.post_process_count());
+        }
+        return Err(map_err(error));
+    }
     crate::failure::reject_technology_mismatch(&project, &overrides, input, &output)?;
     project
         .apply_uptodate_unmarked((

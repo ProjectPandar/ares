@@ -373,6 +373,13 @@ impl DiagnosticLog {
         }
     }
 
+    pub(crate) fn post_process_rejected(&mut self, count: usize) {
+        // OrcaSlicer.cpp:1849-1851
+        self.error(format_args!(
+            "normative_check: postprocess not supported, array size {count}"
+        ));
+    }
+
     pub(crate) fn embedded_settings_parse_error(&mut self, reason: &str) {
         if self.embedded_settings_parse_error_logged {
             return;

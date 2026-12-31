@@ -197,7 +197,12 @@ pub(super) async fn run(
             )
             .map_err(map_err)?,
         };
-        admitted.check_post_process(&context).map_err(map_err)?;
+        if let Err(error) = admitted.check_post_process(&context) {
+            if matches!(error, ares_core::SliceError::PostProcessNotSupported) {
+                diagnostics.post_process_rejected(admitted.post_process_count());
+            }
+            return Err(map_err(error));
+        }
         failure::reject_technology_mismatch(&admitted, &overrides, args.input(), args.output())?;
         admitted
             .apply_uptodate_unmarked((

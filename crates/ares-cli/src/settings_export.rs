@@ -182,9 +182,17 @@ fn export_json(
         .context(ares_core::SlicerContext::new(0))
         .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
         .with_orientation_diagnostic(&crate::orientation::print);
-    let post_process = opened
-        .check_post_process(&context)
-        .map_err(io::Error::other);
+    let post_process = match opened.check_post_process(&context) {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            if matches!(error, SliceError::PostProcessNotSupported)
+                && let Some(log) = diagnostics.as_deref_mut()
+            {
+                log.post_process_rejected(opened.post_process_count());
+            }
+            Err(io::Error::other(error))
+        }
+    };
     if post_process.is_ok() {
         warnings.record(request.input, request.report, opened.substitutions());
     }

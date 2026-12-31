@@ -310,7 +310,7 @@ fn admit_first(
     inputs: &[PathBuf],
     (allow_newer_file, normative_check, legacy_model_read): (bool, bool, bool),
     report: Option<&Path>,
-    diagnostics: Option<&mut crate::diagnostics::DiagnosticLog>,
+    mut diagnostics: Option<&mut crate::diagnostics::DiagnosticLog>,
 ) -> Result<Admission, CliFailure> {
     let Some(first) = inputs.first() else {
         return Ok(Admission::none());
@@ -369,12 +369,17 @@ fn admit_first(
         project.followed_by_input();
     }
     let context = SlicerContext::new(0).with_normative_check(normative_check);
-    if let Some(diagnostics) = diagnostics
+    if let Some(diagnostics) = diagnostics.as_deref_mut()
         && let Some(loaded) = project.project()
     {
         log_loaded_diagnostics(diagnostics, loaded);
     }
     if let Err(error) = project.check_post_process(&context) {
+        if matches!(error, ares_core::SliceError::PostProcessNotSupported)
+            && let Some(log) = diagnostics
+        {
+            log.post_process_rejected(project.post_process_count());
+        }
         let path = report.unwrap_or_else(|| Path::new("result.json"));
         let failure = slice_error_to_failure(
             error,

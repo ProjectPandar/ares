@@ -35,8 +35,13 @@ pub(super) fn run(
     let debug_level = args.diagnostics.as_ref().map_or(0, |log| log.debug_level());
     let filename = options::model_filename(args.input)?;
     let loaded_files = args.load_settings.is_some() || args.load_filaments.is_some();
-    let mut admitted =
-        admission::admit(&args, (input, preloaded), &result_path, overrides, &context)?;
+    let mut admitted = admission::admit(
+        &mut args,
+        (input, preloaded),
+        &result_path,
+        overrides,
+        &context,
+    )?;
     let context = context.with_cli_manual_filament_check();
     warnings.record(args.input, &result_path, admitted.substitutions());
     let catalog = args
