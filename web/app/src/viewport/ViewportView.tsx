@@ -352,10 +352,12 @@ export function ViewportView({
     const options = {
       names: scene?.plates.map((plate) => plate.name ?? ""),
       excludeAreas: bedExcludeAreas(scene?.settings ?? null),
-      imex:
-        editable && plateImex?.isImex
-          ? { theme: plateImex.vizTheme, plates: plateImex.plates.map((plate) => plate.zones) }
-          : undefined,
+      imex: plateImex?.isImex
+        ? {
+            theme: plateImex.vizTheme,
+            plates: editable ? plateImex.plates.map((plate) => plate.zones) : [plateImex.plates[currentPlate]?.zones],
+          }
+        : undefined,
     };
     if (!origins?.length) viewport?.setBed(shape, [[0, 0]], 0, options);
     else if (editable) viewport?.setBed(shape, origins, currentPlate, options);
