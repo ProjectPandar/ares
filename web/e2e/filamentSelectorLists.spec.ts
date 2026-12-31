@@ -9,7 +9,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { normalize } from "./orcaGcode";
 import { orcaPlate } from "./platerOracle";
-import { PROJECT_CONFIG } from "./presetSelectOracle";
+import { PROJECT_CONFIG, withSidebarValues } from "./presetSelectOracle";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifactRoot = `${repositoryRoot}target/web-e2e/filament-selector-lists/`;
@@ -104,7 +104,11 @@ async function expectNative(
 ) {
   const browser = normalize(await sliceDownload(page, info.outputPath(`${name}-browser.gcode`)), "Ares");
   writeFileSync(info.outputPath(`${name}-browser.normalized.gcode`), browser);
-  const reference = patchedProject(source, info.outputPath(`${name}-reference.3mf`), processEdit);
+  const settings = JSON.parse(strFromU8(unzipSync(readFileSync(source))[PROJECT_CONFIG]!));
+  const reference = patchedProject(source, info.outputPath(`${name}-reference.3mf`), {
+    ...withSidebarValues(settings),
+    ...processEdit,
+  });
   const body = (gcode: string) => gcode.slice(gcode.indexOf("; CONFIG_BLOCK_END"));
   for (const leg of ["official", "seeded"] as const) {
     const native = orcaPlate(reference, 1, leg);

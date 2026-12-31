@@ -4,7 +4,7 @@
  * versioned localStorage record, and the imported preset files in IndexedDB. A
  * record or import entry that does not match its schema is deleted.
  */
-import type { CadImportOptions, InstalledPrinters } from "@ares-slicer/wasm";
+import type { CadImportOptions, InstalledPrinters, MixedSlots } from "@ares-slicer/wasm";
 import { cleanPreferencesConfig, type PreferencesConfig } from "./preferences";
 import { cleanShortcutOverrides } from "../shortcuts/overrides";
 import type { Theme, ViewMode } from "./store";
@@ -44,6 +44,8 @@ export interface PrinterSettings {
   flushVolumesMatrix?: number[];
   flushVolumesVector?: number[];
   flushMultiplier?: number[];
+  /** `filament_is_mixed` and the `filament_mixed_*` keys (v2.5.5, PresetBundle.cpp:4527-4560); absent without a mixed slot. */
+  filamentMixed?: MixedSlots;
 }
 
 export interface StoredConfig {
@@ -124,7 +126,17 @@ function isPrinterSettings(value: unknown): value is PrinterSettings {
     isStrings(value.filaments) &&
     isOptionalString(value.bedType) &&
     [value.filamentColours, value.filamentMultiColours, value.filamentColourTypes].every(isOptionalStrings) &&
-    [value.flushVolumesMatrix, value.flushVolumesVector, value.flushMultiplier].every(isOptionalNumbers)
+    [value.flushVolumesMatrix, value.flushVolumesVector, value.flushMultiplier].every(isOptionalNumbers) &&
+    (value.filamentMixed === undefined || isMixedSlots(value.filamentMixed))
+  );
+}
+
+function isMixedSlots(value: unknown): value is MixedSlots {
+  return (
+    isRecord(value) &&
+    Object.values(value).every(
+      (slots) => isStrings(slots) || (Array.isArray(slots) && slots.every((flag) => typeof flag === "boolean")),
+    )
   );
 }
 
