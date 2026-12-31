@@ -75,6 +75,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
     prepared: &mut crate::project_slice::island_print_order::PreparedPostIslandPrintOrder,
     instances: Vec<Vec<super::instances::Instance>>,
     context: &mut crate::SlicerContext<'_>,
+    record_moves: bool,
 ) -> Result<Schedule, crate::SliceError> {
     let objects = &mut prepared.objects;
     let support = &mut prepared.support_layers;
@@ -109,6 +110,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
             objects,
             support,
             (&belt_brim, &instances),
+            record_moves,
         )?;
     let belt_purge = tool_ordering.plan_belt_purge(original, objects, support)?;
     let traversal = &original

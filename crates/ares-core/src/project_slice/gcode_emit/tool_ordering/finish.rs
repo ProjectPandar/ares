@@ -62,9 +62,7 @@ pub(super) fn finish_layers(
 ) -> Result<ToolOrdering, crate::SliceError> {
     let mut layers = collected.layers;
     let object_bottom_z = collected.object_bottom_z;
-    let root_sequences = super::layer_sequences(&layers);
     apply_reorder(&mut layers, traversal, seeded, dynamic)?;
-    let mut current_sequences = super::layer_sequences(&layers);
     mixed::enforce_component_order(&mut layers);
     let settings = &traversal.resolved.views.full;
     let max_height = max_layer_height(settings, collected.max_object_layer_height);
@@ -73,17 +71,9 @@ pub(super) fn finish_layers(
         if dynamic.is_none() {
             reorder::apply(&mut layers, traversal, seeded)?;
         }
-        current_sequences = super::layer_sequences(&layers);
         mixed::enforce_component_order(&mut layers);
         partitions::fill(&mut layers, settings, object_bottom_z, max_height);
     }
-    let mut ordering = finalize_ordering(traversal, layers, collected.used_mixed_filaments, false);
-    super::compute_filament_change_stats(
-        &mut ordering,
-        traversal,
-        current_sequences,
-        root_sequences,
-        None,
-    )?;
+    let ordering = finalize_ordering(traversal, layers, collected.used_mixed_filaments, false);
     Ok(ordering)
 }

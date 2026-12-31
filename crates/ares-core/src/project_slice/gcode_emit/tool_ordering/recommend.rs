@@ -135,6 +135,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     objects: &[Vec<OrderedExtrusionLayer>],
     support: &[Vec<InstalledSupportLayer>],
     (brim, instances): (&[Option<BeltBrimPlan>], &[Vec<Instance>]),
+    record_moves: bool,
 ) -> Result<(ToolOrdering, Vec<ToolOrdering>, bool), SliceError> {
     let collected = collect_layers(
         &horizontal.predecessor,
@@ -225,40 +226,42 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     ordering.saved_diagnostics = saved_diagnostics;
     let scoped_orderings = std::mem::take(&mut pass.scoped_orderings);
     build_ordering_fields(horizontal, pass, &mut ordering);
-    let best = if horizontal
-        .predecessor
-        .resolved
-        .views
-        .full
-        .project
-        .gcode
-        .filament_map_mode
-        != crate::ProjectFilamentMapMode::AutoForFlush
-        && horizontal
+    if record_moves {
+        let best = if horizontal
             .predecessor
             .resolved
             .views
             .full
             .project
-            .print
-            .nozzle_diameter
-            .0
-            .len()
-            > 1
-    {
-        let root_layers = super::layers_from_sequences(&root_sequences);
-        best_grouping(horizontal, &context, &root_layers)?
-    } else {
-        None
-    };
-    let traversal = &horizontal.predecessor;
-    super::compute_filament_change_stats(
-        &mut ordering,
-        traversal,
-        current_sequences,
-        root_sequences,
-        best,
-    )?;
+            .gcode
+            .filament_map_mode
+            != crate::ProjectFilamentMapMode::AutoForFlush
+            && horizontal
+                .predecessor
+                .resolved
+                .views
+                .full
+                .project
+                .print
+                .nozzle_diameter
+                .0
+                .len()
+                > 1
+        {
+            let root_layers = super::layers_from_sequences(&root_sequences);
+            best_grouping(horizontal, &context, &root_layers)?
+        } else {
+            None
+        };
+        let traversal = &horizontal.predecessor;
+        super::compute_filament_change_stats(
+            &mut ordering,
+            traversal,
+            current_sequences,
+            root_sequences,
+            best,
+        )?;
+    }
     Ok((ordering, scoped_orderings, needs_sequential_listing))
 }
 
