@@ -2,14 +2,16 @@ import { type ReactNode, useSyncExternalStore } from "react";
 import { notifications } from "../notifications/center";
 import { useNotificationSources } from "../notifications/sources";
 import { useLiveValidationNotices } from "../notifications/liveValidation";
+import { useApp } from "../state/store";
 
 /** Renders the one notification stack; sources synchronize their notices into the host. */
 export function NotificationHost({ children }: { children: ReactNode }) {
   useNotificationSources();
   useLiveValidationNotices();
+  const assembleView = useApp((state) => state.assembleView);
   const notices = useSyncExternalStore(notifications.subscribe, notifications.getSnapshot, notifications.getSnapshot);
   return (
-    <div className="notifications">
+    <div className="notifications" hidden={assembleView}>
       {children}
       {notices.map((notice) => (
         <div
