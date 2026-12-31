@@ -78,7 +78,7 @@ export async function loadHandyModel(index: number) {
     false,
   );
   if (!added) return;
-  if (model.arrangeAfterImport) await arrange(undefined, false);
+  if (model.arrangeAfterImport) await arrange();
   if (model.isStringHell) await suggestStringHellSettings();
 }
 
@@ -87,18 +87,12 @@ const STRING_HELL_TEXT =
 
 async function suggestStringHellSettings() {
   const { scene, typedSettings, overrides, processDraft, presetSelection } = useApp.getState();
-  const settings = scene?.settings;
-  if (!settings) return;
-  const values = typedSettings ? tabValues(settings, typedSettings, "process") : settings.process;
+  if (!scene?.settings || !typedSettings) return;
+  const values = tabValues(scene.settings, typedSettings, "process");
   const edited = presetSelection ? processDraft : overrides;
-  const onlyOne = edited.only_one_wall_top ?? values.only_one_wall_top;
-  if (!(onlyOne === true || onlyOne === 1 || onlyOne === "1" || onlyOne === "true")) return;
-  const width = edited.min_width_top_surface ?? values.min_width_top_surface;
-  const number =
-    typeof width === "object" && width !== null && "value" in width
-      ? Number(width.value)
-      : Number.parseFloat(String(width ?? "0"));
-  if (!(number > 0)) return;
+  if ((edited.only_one_wall_top ?? values.only_one_wall_top) !== true) return;
+  const width = String(edited.min_width_top_surface ?? values.min_width_top_surface);
+  if (!(Number.parseFloat(width) > 0)) return;
   if (await confirmWarning(STRING_HELL_TEXT, "Suggestion"))
     setOverride("min_width_top_surface", "0", values.min_width_top_surface);
 }

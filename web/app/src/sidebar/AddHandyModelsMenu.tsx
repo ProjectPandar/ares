@@ -18,7 +18,6 @@ export function AddHandyModelsMenu({ disabled, onClose }: { disabled?: boolean; 
         aria-haspopup="menu"
         aria-expanded={submenu !== null}
         disabled={disabled}
-        title="Add a bundled handy model"
         onClick={(event) => (event.detail === 0 || submenu === null ? open() : undefined)}
         onPointerEnter={(event) => {
           if (event.pointerType === "mouse") open();
