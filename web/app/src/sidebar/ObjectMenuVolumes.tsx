@@ -4,6 +4,7 @@ import type { FilamentSelection } from "../state/filamentAssignment";
 import { ADD_VOLUME_TYPES, CHANGE_TYPES, setPartType } from "../state/parts";
 import { useApp } from "../state/store";
 import { AddVolumeMenu } from "./AddVolumeMenu";
+import { ObjectMenuPreciseSeam } from "./ObjectMenuPreciseSeam";
 
 /** One volume's display kind: base type plus an optional Precise Seam subtype. */
 function volumeKind(volume: SceneObject["volumes"][number]) {
@@ -119,6 +120,7 @@ export function ObjectMenuVolumes({
           })}
         </div>
       )}
+      <ObjectMenuPreciseSeam targets={targets} volumes={selectedVolumes} disabled={disabled} onClose={onClose} />
     </div>
   );
 }

@@ -74,7 +74,18 @@ export interface CadImportOptions {
 export type PrimitiveShape = "Cube" | "Cylinder" | "Sphere" | "Cone" | "Disc" | "Torus";
 
 export type PartVolumeType =
-  "ModelPart" | "NegativeVolume" | "ParameterModifier" | "SupportBlocker" | "SupportEnforcer" | "PreciseSeam";
+  | "ModelPart"
+  | "NegativeVolume"
+  | "ParameterModifier"
+  | "SupportBlocker"
+  | "SupportEnforcer"
+  | "PreciseSeam"
+  | "PreciseSeamCenter"
+  | "PreciseSeamLeft"
+  | "PreciseSeamRight"
+  | "PreciseSeamEnforced"
+  | "PreciseSeamBlocked"
+  | "PreciseSeamNeutral";
 
 export interface PrimitiveSizeField {
   label: string;
