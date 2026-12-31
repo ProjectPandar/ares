@@ -140,7 +140,7 @@ pub(super) fn plan(
         print.other_layers_print_sequence_nums.0,
         &print.other_layers_print_sequence.0,
     );
-    let global_custom = custom_sequences(layers, input.settings, &custom_rows, false, seeded);
+    let global_custom = custom_sequences(layers, input.settings, &custom_rows, seeded);
     let mut fil_nozzle_map = vec![-1_i32; context.total];
     let mut fil_first_nozzle = BTreeMap::<usize, i32>::new();
     let mut used_filaments = BTreeSet::new();

@@ -6,7 +6,7 @@ use crate::options::nozzle_types;
 use crate::project::raw_settings::ProjectSettingsRaw;
 use crate::{ConfigOverrides, NozzleVolumeType, OrcaFloat, ProjectSettings, SliceError};
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct PreparationContext {
     pub(super) current_nozzle_count: usize,
     pub(super) new_nozzle_count: Option<usize>,
@@ -14,9 +14,7 @@ pub(crate) struct PreparationContext {
     pub(super) current_volume_types: Vec<NozzleVolumeType>,
     pub(crate) sparse_filament_slots: bool,
     pub(super) filament_count: Option<usize>,
-    /// The plater's GUI edit route: a flow-type change recalculates only the switched nozzles
-    /// (`Tab.cpp:2604-2609`), not the CLI's full rebuild (`OrcaSlicer.cpp:3919`).
-    pub(super) plater_flow_calc: bool,
+    pub(super) loaded_support: Option<Vec<crate::OrcaBool>>,
 }
 
 #[derive(Deserialize)]
@@ -52,7 +50,9 @@ impl PreparationContext {
         let loaded = LoadedNozzles::read(raw)?;
         let count = loaded.nozzle_diameter.map_or(1, |values| values.len());
         let types = nozzle_types::current_volume_types(raw, count)?;
-        Ok(Self::new(count, types, overrides))
+        let mut context = Self::new(count, types, overrides);
+        context.loaded_support = super::preparation::loaded_support(raw);
+        Ok(context)
     }
 
     /// Old-side context for inputs without a saved project: Native starts
@@ -98,20 +98,21 @@ impl PreparationContext {
         self.colour_override = true;
     }
 
-    pub(crate) fn mark_plater_flow_calc(&mut self) {
-        self.plater_flow_calc = true;
-    }
-
     pub(crate) fn for_overrides(mut self, overrides: &ConfigOverrides) -> Self {
         self.colour_override = overrides.contains_key("filament_colour");
         self
     }
 
-    pub(crate) fn current(settings: &ProjectSettings, raw: &ProjectSettingsRaw) -> Self {
+    pub(crate) fn current(
+        settings: &ProjectSettings,
+        raw: &ProjectSettingsRaw,
+    ) -> Result<Self, SliceError> {
         let count = settings.project.print.nozzle_diameter.0.len();
         let types = nozzle_types::current_volume_types(raw, count)
             .unwrap_or_else(|_| vec![NozzleVolumeType::Standard; count]);
-        Self::new(count, types, &ConfigOverrides::default())
+        let mut context = Self::new(count, types, &ConfigOverrides::default());
+        context.loaded_support = super::preparation::loaded_support(raw);
+        Ok(context)
     }
 
     fn new(count: usize, mut types: Vec<NozzleVolumeType>, overrides: &ConfigOverrides) -> Self {
@@ -125,7 +126,7 @@ impl PreparationContext {
             current_volume_types: types,
             sparse_filament_slots: false,
             filament_count: None,
-            plater_flow_calc: false,
+            loaded_support: None,
         }
     }
 }

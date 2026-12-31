@@ -313,7 +313,12 @@ fn append_filament(
             state.in_head_wrap_detect_zone,
         ),
         Some(&state.template_rng),
-        (layer_count, writer_temperatures, non_support),
+        (
+            layer_count,
+            writer_temperatures,
+            non_support,
+            state.filament_map_layers,
+        ),
     )?;
     motion::refresh_writer_state(&mut config, state);
     if start {
