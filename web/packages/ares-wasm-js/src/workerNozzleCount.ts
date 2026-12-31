@@ -29,6 +29,6 @@ export function handleNozzleCount(request: NozzleCountRequest, sessions: Map<num
       return JSON.parse(session.setNozzleCounts(operation.dialog, operation.volumeTypes));
     case "switch":
       dropPlateViewers(sessionId);
-      return JSON.parse(session.switchNozzleVolume(operation.extruder, operation.volumeTypes));
+      return JSON.parse(session.switchNozzleVolume(operation.extruder, operation.volumeTypes, operation.recalculate));
   }
 }

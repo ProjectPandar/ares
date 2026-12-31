@@ -1,18 +1,17 @@
 import type { Scene, SceneObject, ScenePlate, VolumeType } from "@ares-slicer/wasm";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
-import { deleteLayerRangeSelection, selectLayerRange, selectLayerRangeRoot } from "../state/layerRanges";
+import { selectLayerRange, selectLayerRangeRoot } from "../state/layerRanges";
 import { cmdDown, isShortcut } from "../shell/keys";
 import { CubeSmallIcon, OrcaIcon } from "../shell/icons";
 import { CopiesDialog } from "./CopiesDialog";
 import { ObjectMenu } from "./ObjectMenu";
-import { instanceEdits } from "./instanceEdits";
 import { PlateMenu } from "./PlateMenu";
 import { ObjectWarning } from "./ObjectWarning";
 import { chooseFilamentTarget, sameTarget } from "../state/filamentAssignment";
 import { FilamentCell } from "./FilamentCell";
 import { arrange } from "../state/arrange";
-import { changeInstances, deletePlate, lockPlate, selectPlate } from "../state/plates";
-import { deleteSelection, objectInstanceKeys } from "../state/clipboard";
+import { deletePlate, lockPlate, selectPlate } from "../state/plates";
+import { objectInstanceKeys } from "../state/clipboard";
 import { isDual } from "../state/extruders";
 import { type GroupingInput, openPlateGrouping } from "../state/plateGrouping";
 import { openPlateSequences, type SequenceInput } from "../state/plateSequences";
@@ -367,60 +366,35 @@ export function ObjectList() {
   const fileName = useApp((state) => state.file?.name);
   const isStlBatch = useApp((state) => state.file?.kind === "stl-batch");
   const isModel = useApp((state) => state.file?.kind === "model");
-  // The "+" / "-" shortcuts of the instance items and Delete / Backspace of "Delete", on the selected
-  // object.
+  // F2 renames the selected object or part; the shortcut dispatcher handles the registry keys.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!isShortcut(event) || event.altKey) return;
-      if (cmdDown(event)) return;
-      const { scene: current, selectedObject, slice, layerRangeSelection } = useApp.getState();
-      if (layerRangeSelection) {
-        if (event.key === "Delete" || event.key === "Backspace") {
-          event.preventDefault();
-          void deleteLayerRangeSelection();
-          return;
-        }
-        return;
-      }
-      const index = current?.objects.findIndex(({ id }) => id === selectedObject) ?? -1;
-      if (event.key === "F2") {
-        const selection = useApp.getState().filamentSelection;
-        const target = selection.length === 1 ? selection[0] : null;
-        if (target?.volume !== undefined) {
-          const objectIndex = current?.objects.findIndex(({ id }) => id === target.object) ?? -1;
-          const volumeIndex =
-            objectIndex >= 0 ? current!.objects[objectIndex].volumes.findIndex(({ id }) => id === target.volume) : -1;
-          if (objectIndex >= 0 && volumeIndex >= 0) {
-            event.preventDefault();
-            useApp.setState({
-              renameDialog: {
-                object: objectIndex,
-                volume: target.volume,
-                name: current!.objects[objectIndex].volumes[volumeIndex].name,
-              },
-            });
-          }
-          return;
-        }
-        if (selectedObject !== null && index >= 0) {
+      if (!isShortcut(event) || cmdDown(event) || event.altKey || event.key !== "F2") return;
+      const { scene: current, selectedObject, filamentSelection, layerRangeSelection } = useApp.getState();
+      if (layerRangeSelection) return;
+      const selection = filamentSelection;
+      const target = selection.length === 1 ? selection[0] : null;
+      if (target?.volume !== undefined) {
+        const objectIndex = current?.objects.findIndex(({ id }) => id === target.object) ?? -1;
+        const volumeIndex =
+          objectIndex >= 0 ? current!.objects[objectIndex].volumes.findIndex(({ id }) => id === target.volume) : -1;
+        if (objectIndex >= 0 && volumeIndex >= 0) {
           event.preventDefault();
           useApp.setState({
-            renameDialog: { object: index, name: current!.objects[index].name },
+            renameDialog: {
+              object: objectIndex,
+              volume: target.volume,
+              name: current!.objects[objectIndex].volumes[volumeIndex].name,
+            },
           });
         }
         return;
       }
-      if (index < 0 || slice.status === "slicing") return;
-      if (event.key === "Delete" || event.key === "Backspace") {
+      const index = current?.objects.findIndex(({ id }) => id === selectedObject) ?? -1;
+      if (selectedObject !== null && index >= 0) {
         event.preventDefault();
-        void deleteSelection();
-        return;
+        useApp.setState({ renameDialog: { object: index, name: current!.objects[index].name } });
       }
-      if (event.key !== "+" && event.key !== "-") return;
-      const more = event.key === "+";
-      if (!instanceEdits(current!.objects[index])[more ? "add" : "remove"]) return;
-      event.preventDefault();
-      void changeInstances(index, more);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
