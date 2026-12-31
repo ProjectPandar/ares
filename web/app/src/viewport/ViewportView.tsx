@@ -147,20 +147,34 @@ export function ViewportView({
         };
         instance.onDoublePick = (hit) => {
           if (!hit) return;
+          const current = gizmoRef.current;
+          if (
+            current !== null &&
+            current !== "move" &&
+            current !== "rotate" &&
+            current !== "scale" &&
+            current !== "emboss" &&
+            current !== "svg"
+          )
+            return;
           const state = useApp.getState();
           if (!state.plater || !state.scene) return;
           const object = state.scene.objects.findIndex(({ id }) => id === hit.object);
           const volume =
             object >= 0 ? state.scene.objects[object].volumes.findIndex(({ id }) => id === hit.volume) : -1;
           if (object < 0 || volume < 0) return;
-          void state.plater
-            .svgVolumeSettings(object, volume)
-            .then((settings) => {
-              if (!settings) return;
+          const session = state.plater;
+          void (async () => {
+            if (await session.textVolumeSettings(object, volume)) {
               chooseFilamentTarget({ object: hit.object, volume: hit.volume }, "select");
-              void openGizmoRef.current("svg");
-            })
-            .catch(showToolError);
+              if (gizmoRef.current !== "emboss") await openGizmoRef.current("emboss");
+              return;
+            }
+            if (await session.svgVolumeSettings(object, volume)) {
+              chooseFilamentTarget({ object: hit.object, volume: hit.volume }, "select");
+              if (gizmoRef.current !== "svg") await openGizmoRef.current("svg");
+            }
+          })().catch(showToolError);
         };
         // GLCanvas3D.cpp:5532-5539: the plate click selects the plate and deselects objects.
         instance.onPickPlate = (plate) => {
