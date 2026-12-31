@@ -1,5 +1,5 @@
 use manifold_rust::manifold::Manifold;
-use manifold_rust::types::{BooleanEngine, Error, MeshGL64, OpType};
+use manifold_rust::types::{BooleanEngine, Error, MeshGL64};
 
 use super::types::{BooleanError, BooleanOp};
 
@@ -47,14 +47,6 @@ pub(super) fn operate(a: &Manifold, b: &Manifold, op: BooleanOp) -> Result<Manif
     };
     status(result.status())?;
     Ok(result)
-}
-
-pub(super) fn op_type(op: BooleanOp) -> OpType {
-    match op {
-        BooleanOp::Union => OpType::Add,
-        BooleanOp::Difference => OpType::Subtract,
-        BooleanOp::Intersection => OpType::Intersect,
-    }
 }
 
 pub(super) fn from_manifold(

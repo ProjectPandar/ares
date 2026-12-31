@@ -156,6 +156,7 @@ impl Project {
                 saved_painting.as_ref(),
                 component.center,
                 None,
+                false,
             )?;
         }
         // `ModelVolume::split` (`Model.cpp:3018`) sets every part's extruder
@@ -276,7 +277,7 @@ fn restore_component_paintings(
         return Ok(());
     }
     for component in components {
-        restore_painting(&mut component.mesh, saved, component.center, None)?;
+        restore_painting(&mut component.mesh, saved, component.center, None, false)?;
     }
     Ok(())
 }

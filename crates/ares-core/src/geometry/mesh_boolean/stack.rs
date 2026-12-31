@@ -1,5 +1,4 @@
 use manifold_rust::manifold::Manifold;
-use manifold_rust::types::BooleanEngine;
 
 use super::convert;
 use super::types::{BooleanError, BooleanOp, BooleanPart, BooleanStackOp};
@@ -54,13 +53,7 @@ fn combine(
             BooleanOp::Difference | BooleanOp::Intersection => None,
         });
     };
-    let result = current.boolean_with_engine(&part, convert::op_type(op), BooleanEngine::Auto);
-    match result.status() {
-        manifold_rust::types::Error::NoError => Ok(Some(result)),
-        manifold_rust::types::Error::NotClosed => Err(BooleanError::NotClosed),
-        manifold_rust::types::Error::NotManifold => Err(BooleanError::NotManifold),
-        _ => Err(BooleanError::Engine),
-    }
+    convert::operate(&current, &part, op).map(Some)
 }
 
 #[cfg(test)]
@@ -70,13 +63,7 @@ mod tests {
 
     fn cuboid(min: [f32; 3], max: [f32; 3]) -> IndexedTriangleSet {
         let corner = |index: usize| {
-            std::array::from_fn(|axis| {
-                if index >> (2 - axis) & 1 == 0 {
-                    min[axis]
-                } else {
-                    max[axis]
-                }
-            })
+            std::array::from_fn(|axis| [min[axis], max[axis]][(index >> (2 - axis)) & 1])
         };
         let vertices = (0..8).map(corner).collect();
         let indices = [

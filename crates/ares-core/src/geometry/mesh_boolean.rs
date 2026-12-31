@@ -19,12 +19,21 @@ pub(crate) fn boolean_pair(
     if a.indices.is_empty() || b.indices.is_empty() {
         return Err(BooleanError::Empty);
     }
-    let a = convert::to_manifold(a, crate::Transform3d::IDENTITY)?;
-    let b = convert::to_manifold(b, crate::Transform3d::IDENTITY)?;
-    let result = convert::operate(&a, &b, op)?;
-    Ok(BooleanResult {
-        mesh: convert::from_manifold(&result)?,
-    })
+    let parts = [
+        BooleanPart {
+            mesh: a.clone(),
+            transform: crate::Transform3d::IDENTITY,
+            op: BooleanOp::Union,
+            stack: types::BooleanStackOp::Continue,
+        },
+        BooleanPart {
+            mesh: b.clone(),
+            transform: crate::Transform3d::IDENTITY,
+            op,
+            stack: types::BooleanStackOp::Continue,
+        },
+    ];
+    evaluate(&parts)
 }
 
 /// Applies an ordered CSG stack; `Push`/`Pop` carry the operation of the
