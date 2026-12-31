@@ -1,7 +1,7 @@
 let
   nixpkgs = builtins.getEnv "ORCA_PROCGCODE_NIXPKGS";
   pkgs = import nixpkgs {};
-  pin = "40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19";
+  pin = "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a";
   cpus = builtins.getEnv "ORCA_BUILD_TASKSET";
   affinity = pkgs.lib.optionalAttrs (cpus != "") {
     realBuilder = "${pkgs.util-linux}/bin/taskset";
@@ -13,34 +13,10 @@ let
     name = pin;
     url = "https://codeload.github.com/SoftFever/OrcaSlicer/tar.gz/${pin}";
     extension = "tar.gz";
-    hash = "sha256-WL3tXUkj/XIltcUSSnHGbOXWWLuYZ/hEeZ6L94w72c0=";
+    hash = "sha256-ekzjq69gqryz6uIttHbKlT+MRdQIUgfu2HAGFQ2XEI8=";
   };
-  python = pkgs.stdenv.mkDerivation ({
-    pname = "python-brim-ears-probe";
-    version = "3.12.13";
-    src = pkgs.fetchurl {
-      url = "https://www.python.org/ftp/python/3.12.13/Python-3.12.13.tar.xz";
-      hash = "sha256-wIvGWoGXHB3VeDGCgmUDNpRmx+ZzdNFkZRmt8FIHtoQ=";
-    };
-    configureFlags = [ "--enable-shared" "--without-ensurepip" ];
-    buildInputs = [ pkgs.zlib pkgs.libffi pkgs.openssl ];
-  } // affinity);
-  slvs = pkgs.stdenv.mkDerivation ({
-    pname = "libslvs-brim-ears-probe";
-    version = "4d870452";
-    src = pkgs.fetchurl {
-      url = "https://github.com/JacobStoren/SolveSpaceLib/archive/4d8704523e4bf212fadf5189f92484244f670fea.zip";
-      hash = "sha256-HEvd6cPG7yDqS1C3NgHeVnafLrExs2kn18ZInxAubDA=";
-    };
-    nativeBuildInputs = [ pkgs.cmake pkgs.unzip ];
-    postPatch = "cp ${source}/deps/SLVS/CMakeLists.txt.in CMakeLists.txt";
-  } // affinity);
-  ilmBase = pkgs.writeTextDir "lib/cmake/IlmBase/IlmBaseConfig.cmake" ''
-    if(NOT TARGET IlmBase::Half)
-      add_library(IlmBase::Half INTERFACE IMPORTED)
-    endif()
-    set(IlmBase_FOUND TRUE)
-  '';
+  common = import ./common.nix { inherit pkgs affinity source; };
+  inherit (common) expat python slvs ilmBase;
   injection = pkgs.writeText "brim-ears-probe.cmake" ''
     if(PROJECT_NAME STREQUAL "libslic3r")
       function(orcaslicer_copy_sos target config postfix output_sos)
@@ -65,8 +41,8 @@ pkgs.orca-slicer.overrideAttrs (old: {
     printf '#define ORCA_SOURCE_PIN "%s"\n' '${pin}' > brim-ears-source-pin.hpp
   '';
   buildInputs = (builtins.filter
-    (p: !(builtins.elem (pkgs.lib.getName p) [ "cgal" "opencascade-occt" ]))
-    old.buildInputs) ++ [ pkgs.cgal pkgs.opencascade-occt pkgs.assimp pkgs.libdatachannel slvs python ];
+    (p: !(builtins.elem (pkgs.lib.getName p) [ "cgal" "opencascade-occt" "expat" ]))
+    old.buildInputs) ++ [ pkgs.cgal pkgs.opencascade-occt expat pkgs.assimp pkgs.libdatachannel slvs python ];
   nativeBuildInputs = old.nativeBuildInputs ++ [ python ];
   cmakeFlags = old.cmakeFlags ++ [
     "-DSLIC3R_GUI=OFF" "-DSLIC3R_CAD=OFF" "-DSLIC3R_PCH=OFF"
@@ -76,6 +52,8 @@ pkgs.orca-slicer.overrideAttrs (old: {
     "-DCMAKE_PROJECT_INCLUDE=${injection}"
     "-DIlmBase_DIR=${ilmBase}/lib/cmake/IlmBase"
     "-DCMAKE_FIND_PACKAGE_PREFER_CONFIG=ON"
+    "-DEXPAT_INCLUDE_DIR=${expat.dev}/include"
+    "-DEXPAT_LIBRARY=${expat}/lib/libexpat.so"
   ];
   buildPhase = ''
     runHook preBuild
