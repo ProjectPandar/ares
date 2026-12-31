@@ -18,7 +18,6 @@ const TOOLS: PaintToolEntry<SupportTool>[] = [
   { name: "Gap Fill", tool: "gapFill", icon: "gap_fill" },
 ];
 
-/** GLGizmoFdmSupports' window (GLGizmoFdmSupports.cpp:205-491): tools, overhang filter, highlight and Erase all. */
 function SupportChecks() {
   const brush = useSupportBrush();
   return (
@@ -140,6 +139,7 @@ function SupportValues() {
   );
 }
 
+/** GLGizmoFdmSupports' window (GLGizmoFdmSupports.cpp:205-491): tools, overhang filter, highlight and Erase all. */
 /** GLGizmoFdmSupports' window (GLGizmoFdmSupports.cpp:205-491): tools, overhang filter, highlight and Erase all. */
 export function SupportPaintingPanel({ object, onClose }: { object: SceneObject; onClose: () => void }) {
   const slicing = useApp((state) => state.slice.status === "slicing");
