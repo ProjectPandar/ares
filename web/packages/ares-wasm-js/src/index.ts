@@ -23,7 +23,13 @@ import type {
   StlImportOptions,
   ThreeMfImportInfo,
 } from "./types.js";
-import { profilePayload, stlBatchPayload, WorkerClient } from "./workerClient.js";
+import {
+  createPlaterRequest,
+  createPlaterWithProfilesRequest,
+  profilePayload,
+  stlBatchPayload,
+  WorkerClient,
+} from "./workerClient.js";
 import { ConfigMethods } from "./configMethods.js";
 import { bedShapeArgs, type BedShapeOperation, type BedShapeResponse, type BedShapeState } from "./bedShape.js";
 
@@ -519,7 +525,7 @@ export class AresSlicer extends ConfigMethods {
    * Rejects as `loadScene` does on a bad project.
    */
   createPlaterSession(input: Uint8Array, filename: string): Promise<PlaterSession> {
-    return this.#openSession((sessionId) => ({ kind: "platerCreate", sessionId, input: input.slice(), filename }));
+    return this.#openSession((sessionId) => createPlaterRequest(sessionId, input, filename));
   }
 
   /**
@@ -535,12 +541,9 @@ export class AresSlicer extends ConfigMethods {
     selection: ProfileSelection | ProjectPresetSelection,
     options: ProfileSliceOptions,
   ): Promise<PlaterSession> {
-    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
-    return this.#openSession((sessionId) => ({
-      kind: "platerCreateWithProfiles",
-      sessionId,
-      ...profilePayload(input, filename, ref, selection, options),
-    }));
+    return this.#openSession((sessionId) =>
+      createPlaterWithProfilesRequest(sessionId, input, filename, catalog, selection, options),
+    );
   }
 
   /** Starts `Plater::calib_temp`: prepared tower bytes with active calibration params. */

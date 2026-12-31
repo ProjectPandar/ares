@@ -310,7 +310,6 @@ export type WorkerRequest =
     }
   | { id: number; kind: "platerSourceFilename"; sessionId: number }
   | { id: number; kind: "platerEnableSliceHandOver"; sessionId: number }
-  | { id: number; kind: "platerTakeSliceHandOver"; sessionId: number; plate: number }
   | {
       id: number;
       kind: "platerAcceptSliceHandOver";

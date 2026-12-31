@@ -4,6 +4,7 @@ import type { SliceHandOver } from "./sliceHandover.js";
 import { SliceFailureError, type SliceResult } from "./toolpaths.js";
 import type { ProfileSelection, ProfileSliceOptions, ProjectPresetSelection } from "./types.js";
 import type { WorkerClient } from "./workerClient.js";
+import * as worker from "./workerClient.js";
 
 /** How `sliceAll` slices each plate: the project's presets or a selected profile request. */
 export type SliceAllRequest =
@@ -187,17 +188,14 @@ export async function sliceAll(
       const [project, filename, catalog] = await Promise.all([prepared.project, prepared.filename, prepared.catalog]);
       if (aborted) return;
       if (request.kind === "profiles") {
-        await slot.client.call({
-          kind: "platerCreateWithProfiles",
-          sessionId: 0,
-          input: project.slice(),
-          filename,
-          catalog: catalog!,
-          selection: JSON.stringify(request.selection),
-          options: JSON.stringify({ ...request.options, plate: undefined }),
-        });
+        await slot.client.call(
+          worker.createPlaterWithProfilesRequest(0, project, filename, catalog!, request.selection, {
+            ...request.options,
+            plate: undefined,
+          }),
+        );
       } else {
-        await slot.client.call({ kind: "platerCreate", sessionId: 0, input: project.slice(), filename });
+        await slot.client.call(worker.createPlaterRequest(0, project, filename));
       }
       await slot.client.call({ kind: "platerEnableSliceHandOver", sessionId: 0 });
       while (plate !== undefined) {
@@ -207,21 +205,11 @@ export async function sliceAll(
         try {
           const response = await slot.client.call<{ answer: SliceResult; handover: SliceHandOver }>(
             request.kind === "profiles"
-              ? {
-                  kind: "platerSliceWithProfilesHandOver",
-                  sessionId: 0,
+              ? worker.profileSliceRequest("platerSliceWithProfilesHandOver", 0, catalog!, request.selection, {
+                  ...request.options,
                   plate,
-                  catalog: catalog!,
-                  selection: JSON.stringify(request.selection),
-                  options: JSON.stringify({ ...request.options, plate }),
-                }
-              : {
-                  kind: "platerSliceHandOver",
-                  sessionId: 0,
-                  plate,
-                  overrides: JSON.stringify(request.overrides ?? {}),
-                  allowMixTemp: request.allowMixTemp,
-                },
+                })
+              : worker.sliceRequest("platerSliceHandOver", 0, plate, request.overrides ?? {}, request.allowMixTemp),
           );
           answer = response.answer;
           handover = response.handover;
@@ -278,14 +266,13 @@ export async function sliceAll(
       if (aborted) return;
       const plate = takeHelperItem();
       if (plate === undefined) return;
-      const slot: HelperSlot = { client: undefined as unknown as WorkerClient, terminated: false };
       const client = session.newHelperClient();
       if (!client) {
         queue.unshift({ plate, mainOnly: false });
         setFailure(new Error("sliceAll needs AresSlicer createWorker for more than one engine"));
         return;
       }
-      slot.client = client;
+      const slot: HelperSlot = { client, terminated: false };
       helperSlots.add(slot);
       const task = runHelper(slot, plate).finally(() => {
         pending.delete(task);

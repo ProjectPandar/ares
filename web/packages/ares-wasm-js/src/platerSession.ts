@@ -50,20 +50,6 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return (await this.request({ kind: "platerSourceFilename", sessionId: this.sessionId })) as string;
   }
 
-  /** @internal Enables slice hand-over capture for this helper session. */
-  async enableSliceHandOver(): Promise<void> {
-    await this.request({ kind: "platerEnableSliceHandOver", sessionId: this.sessionId });
-  }
-
-  /** @internal Takes plate `plate`'s preview input and window slice snapshot out of this helper session. */
-  async takeSliceHandOver(plate: number): Promise<SliceHandOver> {
-    return (await this.request({
-      kind: "platerTakeSliceHandOver",
-      sessionId: this.sessionId,
-      plate,
-    })) as SliceHandOver;
-  }
-
   /** @internal Accepts a helper hand-over into this main session and keeps its preview. */
   async acceptSliceHandOver(plate: number, handover: SliceHandOver): Promise<void> {
     await this.request({
@@ -506,7 +492,7 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     options?: { allowMixTemp?: boolean },
   ): Promise<SliceResult> {
     return this.request(
-      worker.sliceRequest(this.sessionId, plate, overrides, options?.allowMixTemp),
+      worker.sliceRequest("platerSlice", this.sessionId, plate, overrides, options?.allowMixTemp),
       onStatus,
     ) as Promise<SliceResult>;
   }
@@ -544,8 +530,8 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     options: ProfileSliceOptions,
     onStatus?: (status: SlicingStatus) => void,
   ): Promise<SliceResult> {
-    const request = worker.presetRequest("platerSliceWithProfiles", this.sessionId, catalog, selection, options);
-    return this.request({ ...request, plate: options.plate }, onStatus) as Promise<SliceResult>;
+    const request = worker.profileSliceRequest("platerSliceWithProfiles", this.sessionId, catalog, selection, options);
+    return this.request(request, onStatus) as Promise<SliceResult>;
   }
 
   layerHeightBrushTexture(object: number): Promise<Uint8Array<ArrayBuffer>> {

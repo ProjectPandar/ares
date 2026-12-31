@@ -68,7 +68,7 @@ import { handlePlaterSimplify } from "./workerSimplify.js";
 import { handleSpiralVase } from "./workerSpiralVase.js";
 import { handleProjectOption } from "./workerProjectOptions.js";
 import { handleCutPlane } from "./workerCutPlane.js";
-import { acceptSliceHandOverResult, sliceHandOverResult, takeSliceHandOverResult } from "./workerHandOver.js";
+import { acceptSliceHandOverResult, sliceHandOverResult } from "./workerHandOver.js";
 import { handleProjectSession } from "./workerProjectSession.js";
 import { plateTicksResult } from "./workerTicks.js";
 import { handleConfigRuleRequest } from "./workerConfigRules.js";
@@ -513,8 +513,6 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerEnableSliceHandOver":
       session(request.sessionId).enableSliceHandOver();
       return [undefined, []];
-    case "platerTakeSliceHandOver":
-      return takeSliceHandOverResult(session(request.sessionId), request.plate);
     case "platerAcceptSliceHandOver":
       return acceptSliceHandOverResult(request.sessionId, request.plate, request.handover, session(request.sessionId));
     case "platerSliceHandOver": {

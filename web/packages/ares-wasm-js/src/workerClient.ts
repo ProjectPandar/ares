@@ -169,15 +169,35 @@ export class WorkerClient {
 export function profilePayload(
   input: Uint8Array,
   filename: string,
-  catalog: string | number,
+  catalog: string | number | PresetCatalog,
+  selection: ProfileSelection | ProjectPresetSelection,
+  options: ProfileSliceOptions,
+) {
+  const ref = typeof catalog === "string" || typeof catalog === "number" ? catalog : catalog.workerId;
+  return {
+    input: input.slice(),
+    filename,
+    ...profileSettingsPayload(ref, selection, options),
+  };
+}
+
+export function createPlaterRequest(sessionId: number, input: Uint8Array, filename: string) {
+  return { kind: "platerCreate", sessionId, input: input.slice(), filename } as const;
+}
+
+export function createPlaterWithProfilesRequest(
+  sessionId: number,
+  input: Uint8Array,
+  filename: string,
+  catalog: string | PresetCatalog,
   selection: ProfileSelection | ProjectPresetSelection,
   options: ProfileSliceOptions,
 ) {
   return {
-    input: input.slice(),
-    filename,
-    ...profileSettingsPayload(catalog, selection, options),
-  };
+    kind: "platerCreateWithProfiles",
+    sessionId,
+    ...profilePayload(input, filename, catalog, selection, options),
+  } as const;
 }
 
 export function profileSettingsPayload<Catalog extends string | number>(
@@ -208,7 +228,8 @@ export function presetRequest<
     | "platerSaveProjectWithProfiles"
     | "platerExportGeneric3mfWithProfiles"
     | "platerExportSlicedWithProfiles"
-    | "platerSliceWithProfiles",
+    | "platerSliceWithProfiles"
+    | "platerSliceWithProfilesHandOver",
 >(
   kind: Kind,
   sessionId: number,
@@ -241,13 +262,25 @@ export function platerOverridesRequest<
   };
 }
 
-export function sliceRequest(
+export function profileSliceRequest<Kind extends "platerSliceWithProfiles" | "platerSliceWithProfilesHandOver">(
+  kind: Kind,
+  sessionId: number,
+  catalog: string | PresetCatalog,
+  selection: ProfileSelection | ProjectPresetSelection,
+  options: ProfileSliceOptions,
+) {
+  const request = presetRequest(kind, sessionId, catalog, selection, options);
+  return { ...request, plate: options.plate };
+}
+
+export function sliceRequest<Kind extends "platerSlice" | "platerSliceHandOver">(
+  kind: Kind,
   sessionId: number,
   plate: number | undefined,
   overrides: Record<string, string | string[]>,
   allowMixTemp = false,
 ) {
-  return { kind: "platerSlice", sessionId, plate, overrides: JSON.stringify(overrides), allowMixTemp } as const;
+  return { kind, sessionId, plate, overrides: JSON.stringify(overrides), allowMixTemp };
 }
 
 export function layerHeightProfileRequest(
