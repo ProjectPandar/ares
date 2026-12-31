@@ -97,7 +97,7 @@ export function recentError(error: unknown) {
   useApp.setState({ recentError: error instanceof Error ? error.message : String(error) });
 }
 
-function putProject(db: IDBDatabase, filename: string, bytes: Uint8Array): Promise<void> {
+function putProject(db: IDBDatabase, filename: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
   return new Promise((resolve, reject) => {
     const transaction = db.transaction([ENTRIES, FILES], "readwrite");
     const entries = transaction.objectStore(ENTRIES);
@@ -117,7 +117,7 @@ function putProject(db: IDBDatabase, filename: string, bytes: Uint8Array): Promi
         files.delete(entry.id);
       }
       const added = entries.add({ filename, savedAt: nextSavedAt() });
-      added.onsuccess = () => files.put(new Blob([new Uint8Array(bytes)]), Number(added.result));
+      added.onsuccess = () => files.put(new Blob([bytes]), Number(added.result));
     };
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error!);
@@ -126,7 +126,7 @@ function putProject(db: IDBDatabase, filename: string, bytes: Uint8Array): Promi
 }
 
 /** Stores a copy, newest first; on a full store only the oldest entry and file go first. */
-export async function addRecentProject(filename: string, bytes: Uint8Array) {
+export async function addRecentProject(filename: string, bytes: Uint8Array<ArrayBuffer>) {
   const db = await openDb();
   try {
     for (;;) {

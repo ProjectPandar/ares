@@ -545,11 +545,11 @@ export interface PlatePictures {
 
 export interface BackupMember {
   name: string;
-  bytes: Uint8Array;
+  bytes: Uint8Array<ArrayBuffer>;
 }
 
 export interface BackupResult {
-  manifest: Uint8Array;
+  manifest: Uint8Array<ArrayBuffer>;
   written: BackupMember[];
   removed: string[];
 }

@@ -77,13 +77,15 @@ export interface AppNotification extends Omit<NotificationInput, "key" | "durati
   sourceKey?: string;
 }
 
+type TimerHandle = ReturnType<typeof globalThis.setTimeout>;
+
 export interface NotificationTimers {
-  setTimeout(callback: () => void, delayMs: number): number;
-  clearTimeout(handle: number): void;
+  setTimeout(callback: () => void, delayMs: number): TimerHandle;
+  clearTimeout(handle: TimerHandle): void;
 }
 
 const browserTimers: NotificationTimers = {
-  setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs) as unknown as number,
+  setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
   clearTimeout: (handle) => globalThis.clearTimeout(handle),
 };
 
@@ -93,7 +95,7 @@ function defaultRole(level: NotificationLevel): "status" | "alert" {
 
 export class NotificationCenter {
   private readonly items = new Map<string, AppNotification>();
-  private readonly timers = new Map<string, number>();
+  private readonly timers = new Map<string, TimerHandle>();
   private readonly listeners = new Set<() => void>();
   private snapshot: readonly AppNotification[] = Object.freeze([]);
   private nextId = 1;

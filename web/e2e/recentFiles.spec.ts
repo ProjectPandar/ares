@@ -39,6 +39,36 @@ test("recent files store copies newest first, reopen, report a missing copy and 
   await openRecent(page);
   await expect(recentMenu(page).getByRole("menuitem", { name: "Renamed Project.3mf", exact: true })).toBeVisible();
   expect(await recentItems(page)).toEqual(["Renamed Project.3mf", projectName, "Clear Recent Files"]);
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("ares-recent", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const values = await new Promise<[IDBValidKey, Blob | Uint8Array][]>((resolve, reject) => {
+      const transaction = db.transaction("files", "readonly");
+      const files = transaction.objectStore("files");
+      const keys = files.getAllKeys();
+      const items = files.getAll();
+      transaction.oncomplete = () =>
+        resolve(
+          (keys.result as IDBValidKey[]).map((key, index) => [key, (items.result as (Blob | Uint8Array)[])[index]]),
+        );
+      transaction.onerror = () => reject(transaction.error);
+    });
+    const converted: [IDBValidKey, Uint8Array<ArrayBuffer>][] = [];
+    for (const [key, value] of values) {
+      if (value instanceof Blob) converted.push([key, new Uint8Array(await value.arrayBuffer())]);
+    }
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction("files", "readwrite");
+      const files = transaction.objectStore("files");
+      for (const [key, value] of converted) files.put(value, key);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+    db.close();
+  });
   await recentMenu(page).getByRole("menuitem", { name: projectName, exact: true }).click();
   await expect(page.locator(".titlebar-title")).toHaveText(`${projectName} - Ares`);
   await openRecent(page);

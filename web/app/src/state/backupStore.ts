@@ -22,8 +22,8 @@ export interface BackupOwnerRecord {
 export interface BackupWrite {
   owner: string;
   origin: string;
-  manifest: Uint8Array;
-  written: { name: string; bytes: Uint8Array }[];
+  manifest: Uint8Array<ArrayBuffer>;
+  written: { name: string; bytes: Uint8Array<ArrayBuffer> }[];
   removed: string[];
   updatedAt?: number;
 }
@@ -92,12 +92,12 @@ export async function storeBackup(write: BackupWrite): Promise<boolean> {
       owners.put({
         owner: write.owner,
         origin: write.origin,
-        manifest: new Blob([new Uint8Array(write.manifest)]),
+        manifest: new Blob([write.manifest]),
         updatedAt: write.updatedAt ?? Date.now(),
         closed: false,
       });
       for (const member of write.written) {
-        members.put(new Blob([new Uint8Array(member.bytes)]), [write.owner, member.name]);
+        members.put(new Blob([member.bytes]), [write.owner, member.name]);
       }
       for (const name of write.removed) members.delete([write.owner, name]);
     } catch (error) {
@@ -137,9 +137,8 @@ export async function readBackupMember(owner: string, name: string): Promise<Uin
     const transaction = db.transaction(MEMBERS, "readonly");
     const request = transaction.objectStore(MEMBERS).get([owner, name]);
     await done(transaction);
-    const value = request.result as Blob | Uint8Array | undefined;
-    if (value === undefined) return undefined;
-    return value instanceof Blob ? new Uint8Array(await value.arrayBuffer()) : value;
+    const value = request.result as Blob | undefined;
+    return value === undefined ? undefined : new Uint8Array(await value.arrayBuffer());
   } finally {
     db.close();
   }

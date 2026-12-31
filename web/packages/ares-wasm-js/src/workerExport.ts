@@ -28,8 +28,8 @@ export function picturePayload(pictures?: PlatePictures): [string | undefined, U
 
 /** Backup patch with manifest and member buffers marked transferable. */
 export function backupResult(patch: {
-  manifest: Uint8Array;
-  written: { name: string; bytes: Uint8Array }[];
+  manifest: Uint8Array<ArrayBuffer>;
+  written: { name: string; bytes: Uint8Array<ArrayBuffer> }[];
   removed: string[];
 }): [unknown, Transferable[]] {
   return [

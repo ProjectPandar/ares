@@ -1,10 +1,21 @@
 import { notifications } from "../../app/src/notifications/center";
-import { setBackupFailureHandler, storeBackup, type BackupWrite } from "../../app/src/state/backupStore";
+import { setBackupFailureHandler, storeBackup } from "../../app/src/state/backupStore";
 
 let forgetCalls = 0;
 const api = {
-  storeBackup(write: BackupWrite) {
-    return storeBackup(write);
+  storeBackup(write: {
+    owner: string;
+    origin: string;
+    manifest: number[];
+    written: { name: string; bytes: number[] }[];
+    removed: string[];
+    updatedAt?: number;
+  }) {
+    return storeBackup({
+      ...write,
+      manifest: new Uint8Array(write.manifest),
+      written: write.written.map((member) => ({ name: member.name, bytes: new Uint8Array(member.bytes) })),
+    });
   },
   setForget() {
     forgetCalls = 0;
