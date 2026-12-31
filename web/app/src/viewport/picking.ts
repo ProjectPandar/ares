@@ -10,7 +10,6 @@ function pick(
   models: THREE.Object3D,
   plates: () => THREE.Object3D[],
   event: PointerEvent,
-  iconsOnly = false,
 ): PickTarget {
   const rect = canvas.getBoundingClientRect();
   const pointer = new THREE.Vector2(
@@ -19,19 +18,13 @@ function pick(
   );
   const raycaster = new THREE.Raycaster();
   raycaster.setFromCamera(pointer, camera);
-  const objectHit = iconsOnly ? undefined : raycaster.intersectObject(models, true)[0];
+  const objectHit = raycaster.intersectObject(models, true)[0];
   const roots = plates();
   // SceneRaycaster.cpp:222: Picking tests the bed only while Camera::is_looking_downward
   // (Camera.hpp:174: forward z < 0).
   const plateHit =
     roots.length > 0 && camera.getWorldDirection(new THREE.Vector3()).z < 0
-      ? raycaster
-          .intersectObjects(roots, true)
-          .find(
-            (hit) =>
-              hit.object.userData.plateIndex !== undefined &&
-              (!iconsOnly || hit.object.userData.plateIcon !== undefined),
-          )
+      ? raycaster.intersectObjects(roots, true).find((hit) => hit.object.userData.plateIndex !== undefined)
       : undefined;
   if (plateHit && (!objectHit || plateHit.distance < objectHit.distance)) {
     const icon = plateHit.object.userData.plateIcon as PlateIconAction | undefined;
@@ -76,8 +69,8 @@ export function attachPicking(
   canvas.addEventListener(
     "pointermove",
     (event) => {
-      if (!handlers.onPlateIconHover) return;
-      const target = pick(canvas, camera, models, plates, event, true);
+      if (!handlers.onPlateIconHover || event.buttons !== 0) return;
+      const target = pick(canvas, camera, models, plates, event);
       const icon = target && "plate" in target && target.icon ? { plate: target.plate, action: target.icon } : null;
       handlers.onPlateIconHover(icon, [event.clientX, event.clientY]);
     },

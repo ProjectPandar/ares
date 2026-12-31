@@ -21,7 +21,10 @@ function loadBytes(
 ) {
   let pending = cache.get(key);
   if (!pending) {
-    pending = loader().catch(() => undefined);
+    pending = loader().catch(() => {
+      cache.delete(key);
+      return undefined;
+    });
     cache.set(key, pending);
   }
   return pending;
@@ -84,7 +87,6 @@ export function useBedAssets(): { model: BedModelAsset | null; texture: BedTextu
       const assets = answer.assets;
       const modelKey = assets.model ? fileKey(assets.model) : "";
       if (modelKey !== modelRef.current.key) {
-        modelRef.current = { key: modelKey, asset: null };
         let parsed: BedModelAsset | null = null;
         if (assets.model) {
           const file = assets.model;

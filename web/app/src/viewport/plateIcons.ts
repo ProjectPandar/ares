@@ -196,6 +196,7 @@ export class PlateIcons {
     );
     mesh.position.set(x, y, -0.04);
     mesh.renderOrder = -0.6;
+    mesh.visible = false;
     mesh.userData.plateIndex = plate;
     mesh.userData.plateIcon = action;
     mesh.userData.iconFiles = { normal, hover };
@@ -219,12 +220,13 @@ export class PlateIcons {
       const files = child.userData.iconFiles as { normal: string; hover: string };
       const hovered =
         this.#hover?.plate === child.userData.plateIndex && this.#hover?.action === child.userData.plateIcon;
-      const texture = this.#cache.loaded(hovered ? files.hover : files.normal);
+      const texture = (hovered ? this.#cache.loaded(files.hover) : null) ?? this.#cache.loaded(files.normal);
       const material = child.material as THREE.MeshBasicMaterial;
       if (material.map !== texture) {
         material.map = texture;
         material.needsUpdate = true;
       }
+      child.visible = texture !== null;
     }
   }
 

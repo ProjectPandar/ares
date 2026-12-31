@@ -56,6 +56,24 @@ async function hoverIcon(page: Page, plate: number, action: string) {
   return at.item;
 }
 
+async function pixelAtPoint(page: Page, x: number, y: number) {
+  await settled(page);
+  const canvas = viewport(page).locator("canvas");
+  const box = (await canvas.boundingBox())!;
+  return canvas.evaluate(
+    (element: HTMLCanvasElement, [px, py, width]: [number, number, number]) => {
+      const scale = element.width / width;
+      const context = document.createElement("canvas").getContext("2d")!;
+      context.canvas.width = element.width;
+      context.canvas.height = element.height;
+      context.drawImage(element, 0, 0);
+      const data = context.getImageData(Math.round(px * scale), Math.round(py * scale), 1, 1).data;
+      return [...data.slice(0, 3)] as [number, number, number];
+    },
+    [x, y, box.width] as [number, number, number],
+  );
+}
+
 test("plate icons draw the source column and name edit icon, hover tooltips, dark theme and Preview", async ({
   page,
 }) => {
@@ -209,4 +227,27 @@ test("hovering the empty bed draws no frames and icon hover draws only when the 
   const orientPoint = await point(page, 0, "orient");
   await page.mouse.move(orientPoint.x, orientPoint.y);
   await expect.poll(draws).toBe(2);
+});
+
+test("an icon without its texture is invisible instead of a white square", async ({ page }) => {
+  mkdirSync(artifacts, { recursive: true });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/files/images/plate_close.svg", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await developerConfig(page);
+  const path = `${artifacts}icon-missing.3mf`;
+  writeFileSync(path, saveProjectFixture());
+  await openFixture(page, path);
+  const at = await icon(page, 0, "delete");
+  const pixel = await pixelAtPoint(page, at.x, at.y);
+  expect(
+    pixel.every((value) => Math.abs(value - 231) <= 2),
+    `icon pixel ${pixel.join(",")}`,
+  ).toBe(true);
+  release();
 });
