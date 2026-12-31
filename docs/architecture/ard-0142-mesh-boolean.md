@@ -368,7 +368,7 @@ follow the original result here; it is raised with the user. This is
 recorded as a limit of the `manifold-rust` engine, not as a user-approved
 divergence.
 
-### Open case: a mirrored source or tool part (user decides)
+### Open question: a mirrored part (2026-12-31)
 
 The real 2.5.5 window with two crossing boxes (base `[110,130] x [110,130] x
 [0,10]`, overlay `[125,135] x [115,125] x [0,6]`), overlay part mirrored
@@ -387,9 +387,9 @@ along X (saved component transform determinant `-1`), gives wrong solids:
 Evidence: the mirror screenshots (`union-prepare.png`, `union-preview.png`,
 `difference-prepare.png`, `difference-preview.png`) and saved projects
 (`mirrored.3mf`, `union-mirrored.3mf`, `difference-mirrored.3mf`,
-`measurements.txt`) from the real 2.5.5 window. This is an open behavior question, not an approved
-divergence: the user decides whether to follow the original's broken
-mirrored result or keep the Ares winding correction, which currently returns
-the exact `4300/3700/300` solids. Both parts mirrored and a mirrored instance
-(with unmirrored parts) are tested through the public API; the instance case
-gives the identical result in object coordinates.
+`measurements.txt`) from the real 2.5.5 window. This is an open question, not an approved divergence: until the user
+answers, Ares keeps the winding correction and returns the right
+`4300/3700/300` solids, and nothing imitates the original's result. Both
+parts mirrored and a mirrored instance (with unmirrored parts) are tested
+through the public API; the instance case gives the identical result in
+object coordinates.
