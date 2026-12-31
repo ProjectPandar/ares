@@ -4,19 +4,25 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
 const VERTEX_WORDS: usize = 19;
+const VERTEX_CHUNK: usize = 4096;
+
+pub(crate) enum VertexWords {
+    Owned(Vec<u32>),
+    Js(js_sys::Uint32Array),
+}
 
 /// The preview input of one sliced plate, in transferable flat buffers.
 pub struct PreviewHandOver {
-    pub vertices: Vec<u32>,
-    pub tool_colors: Vec<u8>,
-    pub color_print_colors: Vec<u8>,
-    pub spiral_vase_mode: bool,
+    pub(crate) vertices: VertexWords,
+    pub(crate) tool_colors: Vec<u8>,
+    pub(crate) color_print_colors: Vec<u8>,
+    pub(crate) spiral_vase_mode: bool,
 }
 
 /// One plate's preview input and window slice snapshot, as taken from a helper engine.
 pub struct SliceHandOver {
-    pub preview: PreviewHandOver,
-    pub snapshot: Vec<u8>,
+    pub(crate) preview: PreviewHandOver,
+    pub(crate) snapshot: Vec<u8>,
 }
 
 fn invalid(message: impl Into<String>) -> SliceError {
@@ -41,7 +47,7 @@ impl PreviewHandOver {
             encode_vertex(vertex, &mut vertices);
         }
         Self {
-            vertices,
+            vertices: VertexWords::Owned(vertices),
             tool_colors: palette_bytes(&input.tools_colors),
             color_print_colors: palette_bytes(&input.color_print_colors),
             spiral_vase_mode: input.spiral_vase_mode,
@@ -49,13 +55,16 @@ impl PreviewHandOver {
     }
 
     pub(crate) fn decode(&self) -> Result<GCodeInputData, SliceError> {
-        if !self.vertices.len().is_multiple_of(VERTEX_WORDS) {
-            return Err(invalid("vertex array length is not a multiple of 19"));
-        }
-        let mut vertices = Vec::with_capacity(self.vertices.len() / VERTEX_WORDS);
-        for words in self.vertices.as_chunks::<VERTEX_WORDS>().0 {
-            vertices.push(decode_vertex(words)?);
-        }
+        let vertices = match &self.vertices {
+            VertexWords::Owned(values) => decode_vertices(values.len(), |offset, out| {
+                out.copy_from_slice(&values[offset..offset + out.len()]);
+            })?,
+            VertexWords::Js(array) => decode_vertices(array.length() as usize, |offset, out| {
+                array
+                    .subarray(offset as u32, (offset + out.len()) as u32)
+                    .copy_to(out);
+            })?,
+        };
         Ok(GCodeInputData {
             spiral_vase_mode: self.spiral_vase_mode,
             vertices,
@@ -63,6 +72,29 @@ impl PreviewHandOver {
             color_print_colors: palette_from_bytes(&self.color_print_colors)?,
         })
     }
+}
+
+fn decode_vertices(
+    word_count: usize,
+    mut read_words: impl FnMut(usize, &mut [u32]),
+) -> Result<Vec<PathVertex>, SliceError> {
+    if !word_count.is_multiple_of(VERTEX_WORDS) {
+        return Err(invalid("vertex array length is not a multiple of 19"));
+    }
+    let count = word_count / VERTEX_WORDS;
+    let mut vertices = Vec::with_capacity(count);
+    let mut buffer = vec![0u32; VERTEX_CHUNK * VERTEX_WORDS];
+    let mut done = 0usize;
+    while done < count {
+        let take = (count - done).min(VERTEX_CHUNK);
+        let words = &mut buffer[..take * VERTEX_WORDS];
+        read_words(done * VERTEX_WORDS, words);
+        for chunk in words.as_chunks::<VERTEX_WORDS>().0 {
+            vertices.push(decode_vertex(chunk)?);
+        }
+        done += take;
+    }
+    Ok(vertices)
 }
 
 fn encode_vertex(v: &PathVertex, out: &mut Vec<u32>) {
@@ -161,7 +193,10 @@ fn bad(message: &str) -> JsValue {
 impl SliceHandOver {
     pub(crate) fn to_js(&self) -> Result<JsValue, JsValue> {
         let object = js_sys::Object::new();
-        let vertices = js_sys::Uint32Array::from(self.preview.vertices.as_slice());
+        let vertices = match &self.preview.vertices {
+            VertexWords::Owned(values) => js_sys::Uint32Array::from(values.as_slice()),
+            VertexWords::Js(array) => array.subarray(0, array.length()),
+        };
         let tool_colors = js_sys::Uint8Array::from(self.preview.tool_colors.as_slice());
         let color_print_colors =
             js_sys::Uint8Array::from(self.preview.color_print_colors.as_slice());
@@ -181,8 +216,7 @@ impl SliceHandOver {
     pub(crate) fn from_js(handover: &JsValue) -> Result<Self, JsValue> {
         let vertices = field(handover, "vertices")?
             .dyn_into::<js_sys::Uint32Array>()
-            .map_err(|_| bad("slice hand-over vertices must be a Uint32Array"))?
-            .to_vec();
+            .map_err(|_| bad("slice hand-over vertices must be a Uint32Array"))?;
         let tool_colors = field(handover, "toolColors")?
             .dyn_into::<js_sys::Uint8Array>()
             .map_err(|_| bad("slice hand-over toolColors must be a Uint8Array"))?
@@ -200,7 +234,7 @@ impl SliceHandOver {
             .to_vec();
         Ok(Self {
             preview: PreviewHandOver {
-                vertices,
+                vertices: VertexWords::Js(vertices),
                 tool_colors,
                 color_print_colors,
                 spiral_vase_mode,
