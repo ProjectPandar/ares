@@ -594,6 +594,12 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "platerSinkingContour";
+      sessionId: number;
+      keys: number[];
+    }
+  | {
+      id: number;
       kind: "platerCenterOfMass";
       sessionId: number;
       densities: number[];

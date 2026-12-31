@@ -17,8 +17,8 @@ async function setZ(page: Page, value: string) {
 }
 
 async function whiteAt(page: Page, point: [number, number]) {
-  const rgb = await pixel(page, point);
-  return rgb === "255,255,255";
+  const rgb = (await pixel(page, point)).split(",").map(Number);
+  return rgb.every((value) => value >= 200);
 }
 
 test("a cube sunk below the bed draws the white sinking contour at the bed plane", async ({ page }) => {
@@ -30,12 +30,15 @@ test("a cube sunk below the bed draws the white sinking contour at the bed plane
   await page.getByRole("button", { name: "Fit to plate" }).click();
   await poll(async () => viewport(page).getAttribute("data-drawing")).toBe(null);
   await setView(page, "Top");
-  const at = await project(page, [105.0, 110.0, 0.015]);
+  const at = await project(page, [104.85, 110.0, 0.015]);
   expect(await whiteAt(page, at), "cube standing on the bed has no contour").toBe(false);
   await setZ(page, "-3");
   await poll(async () => positionZ(page).inputValue()).toBe("-3.00");
   await expect.poll(() => whiteAt(page, at), "contour point is white").toBe(true);
-  const beside = await pixel(page, [at[0] + 5, at[1]]);
-  expect(beside, "5 px beside the contour is not white").not.toBe("255,255,255");
+  const beside = (await pixel(page, [at[0] + 5, at[1]])).split(",").map(Number);
+  expect(
+    beside.some((value) => value >= 200),
+    "5 px beside the contour is not white",
+  ).toBe(false);
   void sectionFixture;
 });

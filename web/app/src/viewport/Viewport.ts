@@ -76,6 +76,10 @@ export class Viewport {
   readonly section: ViewportSection;
   readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
   #bed = new THREE.Group();
+  readonly #sinkingContour = new THREE.Mesh(
+    new THREE.BufferGeometry(),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }),
+  );
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
     polygon: [
@@ -169,7 +173,8 @@ export class Viewport {
     this.#controls.addEventListener("change", () => this.#placeGizmo());
     this.#controls.addEventListener("start", () => this.onOrbit?.());
     this.#camera.position.set(0, -500, 500);
-    this.#scene.add(this.#models, this.#bed, this.#wireframe, this.#viewWireframe);
+    this.#sinkingContour.renderOrder = 2;
+    this.#scene.add(this.#models, this.#bed, this.#wireframe, this.#viewWireframe, this.#sinkingContour);
     this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
@@ -589,6 +594,18 @@ export class Viewport {
     this.setSelected(this.#selection.object);
     this.#rebuildViewWireframe();
   }
+  /** World-space xyz triangles of the white sinking contour at z = 0.015. */
+  setSinkingContour(vertices: Float32Array | null) {
+    this.#sinkingContour.geometry.dispose();
+    const geometry = new THREE.BufferGeometry();
+    if (vertices && vertices.length > 0) {
+      geometry.setAttribute("position", new THREE.BufferAttribute(vertices, 3));
+    }
+    this.#sinkingContour.geometry = geometry;
+    this.#sinkingContour.visible = Boolean(vertices && vertices.length > 0);
+    this.render();
+  }
+  /** `vertices` per volume, flat xyz triangles in world coordinates. */
   setMeasureSelection(selected: number[] | null) {
     this.#measure.setSelection(selected);
   }

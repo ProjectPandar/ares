@@ -69,6 +69,16 @@ export class PlaterGeometryMethods extends PlaterGroupingMethods {
     return (await this.request(request)) as SelectionGeometry;
   }
 
+  /** Flat xyz triangles of the white sinking contour of `keys`, in world coordinates. */
+  async sinkingContour(keys: readonly number[]): Promise<Float32Array> {
+    const request = {
+      kind: "platerSinkingContour" as const,
+      sessionId: this.sessionId,
+      keys: [...keys],
+    };
+    return (await this.request(request)) as Float32Array;
+  }
+
   /** Sets one Position coordinate in `coordinates` (the Position fields, `change_position_value`). */
   setPosition(
     object: number,
