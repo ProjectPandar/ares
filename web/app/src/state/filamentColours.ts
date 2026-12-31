@@ -44,13 +44,14 @@ export function slotColours(
   });
 }
 
+/** The number ink on a ramp swatch (`Plater.cpp:4556`): the middle band's luminance picks dark or white. */
 function rampInk(ramp: string[]): string {
   const hex = ramp[Math.floor(ramp.length / 2)] ?? ramp[0] ?? "";
   const match = /^#([0-9a-f]{6})/i.exec(hex);
   if (!match) return "#FFFFFF";
   const [r, g, b] = [0, 2, 4].map((at) => Number.parseInt(match[1]!.slice(at, at + 2), 16));
   const luminance = (0.299 * r! + 0.587 * g! + 0.114 * b!) / 255;
-  return luminance < 0.51 ? "#FFFFFF" : "#262E30";
+  return luminance > 0.5 ? "#323A3D" : "#FFFFFF";
 }
 
 /**
