@@ -111,6 +111,8 @@ mod selection;
 pub(crate) use selection::{SINKING_MIN_Z_THRESHOLD, SINKING_Z_THRESHOLD};
 mod session;
 mod simplify;
+mod smooth_mesh;
+pub use smooth_mesh::{smooth_mesh_error_notice, smooth_mesh_warning};
 mod slice;
 mod slice_tower_fit;
 mod snapshot;

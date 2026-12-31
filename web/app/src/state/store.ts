@@ -32,6 +32,7 @@ import type { LayerHeightOverlay } from "../viewport/layerHeightTexture";
 import type { FilamentSelection } from "./filamentAssignment";
 import { create } from "zustand";
 import type { NoticeDialogState, UnsavedDialogState } from "./unsavedChanges";
+import type { ConfirmDialogState } from "./confirmDialog";
 import type { FilamentInfo } from "../sidebar/filamentGroups";
 import type { GroupingInput } from "./plateGrouping";
 import type { LiveValidationState } from "./liveValidation";
@@ -289,6 +290,7 @@ export interface AppState {
   processBaseValues: { process: string; values: OptionMap } | null;
   unsavedDialog: UnsavedDialogState | null;
   noticeDialog: NoticeDialogState | null;
+  confirmDialog: ConfirmDialogState | null;
   /** Pending Split to objects Auto Drop question; true is Yes (keep Z), false No/close. */
   splitAutoDropPrompt: ((keepZ: boolean) => void) | null;
   /** A split refusal message (`wxMessageBox` / `warning_catcher`). */
@@ -433,6 +435,7 @@ export const useApp = create<AppState>(() => ({
   processBaseValues: null,
   unsavedDialog: null,
   noticeDialog: null,
+  confirmDialog: null,
   splitAutoDropPrompt: null,
   splitMessage: null,
   primitiveSizePrompt: null,

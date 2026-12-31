@@ -53,6 +53,7 @@ export type PlaterEdit =
   | { op: "selectPlate"; index: number }
   | { op: "increaseInstances" | "decreaseInstances"; object: number; num: number }
   | { op: "deleteObject"; object: number }
+  | { op: "smoothMesh"; object: number; volume?: number | null; keepPainting: boolean }
   | { op: "splitToObjects"; object: number; keepZ: boolean; keepPainting?: boolean }
   | { op: "splitToParts"; object: number; volume: number; keepPainting?: boolean }
   | PrimitiveEdit

@@ -211,6 +211,10 @@ export class PlaterSession extends PlaterPrimitiveMethods {
    * model and its plates; later objects move up one index.
    */
   deleteObject = (object: number): Promise<PlaterLayout> => this.edit({ op: "deleteObject", object });
+  smoothMesh(object: number, volume: number | null, keepPainting: boolean): Promise<PlaterLayout> {
+    return this.edit({ op: "smoothMesh", object, volume, keepPainting });
+  }
+
   splitToObjects = (object: number, keepZ = false, keepPainting = false): Promise<PlaterLayout> =>
     this.edit({ op: "splitToObjects", object, keepZ, keepPainting });
   wouldSplitLeaveFloatingParts = async (object: number): Promise<boolean> =>

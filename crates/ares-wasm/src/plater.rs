@@ -46,6 +46,7 @@ mod fix_model;
 mod save;
 mod settings;
 mod simplify;
+mod smooth_mesh;
 pub(super) use settings::SettingsJson;
 mod model_files;
 mod slice;

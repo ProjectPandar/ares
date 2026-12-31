@@ -22,6 +22,7 @@ import { ToolErrorNotice } from "./ToolErrorNotice";
 import { ModelFilePromptDialog } from "./ModelFilePromptDialog";
 import { CloudSignInDialog, PrintHostSendDialog } from "./PrintHostDialogs";
 import { NoticeDialog } from "./NoticeDialog";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
 import { PreferencesDialog } from "./PreferencesDialog";
@@ -223,6 +224,7 @@ export function Shell() {
       <EngineCrashDialog />
       <UnsavedChangesDialog />
       <NoticeDialog />
+      <ConfirmDialog />
       <SpiralVaseDialog />
       <MixedSublayerDialog />
       <ObjectTableDialog />

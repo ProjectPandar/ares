@@ -7,6 +7,7 @@ mod chain_points;
 mod clipper;
 mod clipper2;
 mod convex_hull;
+pub mod loop_subdivision;
 pub mod quadric_edge_collapse;
 mod quickhull;
 pub(crate) mod ray_triangle;

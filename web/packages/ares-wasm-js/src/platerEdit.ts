@@ -122,6 +122,11 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.decreaseInstances(edit.object, edit.num);
     case "deleteObject":
       return session.deleteObject(edit.object);
+    case "smoothMesh": {
+      const notice = session.smoothMesh(edit.object, edit.volume ?? undefined, edit.keepPainting);
+      if (notice) throw new Error(notice);
+      return undefined;
+    }
     case "splitToObjects":
       return session.splitToObjects(edit.object, edit.keepZ, edit.keepPainting ?? false);
     case "splitToParts":
