@@ -47,7 +47,7 @@ test("assembly filament strip assigns slots to objects, parts and keys and undo"
   await page.keyboard.press("Control+z");
   await expect
     .poll(async () => (await probe(page)).objects.find(({ id }) => id === 10)?.volumes[0]?.effectiveFilament)
-    .toBe(1);
+    .toBe(2);
   const canvas = (await host(page).locator("canvas").boundingBox())!;
   await page.mouse.click(canvas.x + 8, canvas.y + canvas.height - 8);
   const empty = await probe(page);

@@ -139,3 +139,10 @@ export async function assignFilament(
     throw error;
   }
 }
+
+/** `set_extruder_for_selected_items` (GUI_ObjectList.cpp:6914): a slot above the last one or an empty selection does nothing. */
+export function assignSelectedFilament(slot: number) {
+  const { filamentSelection: targets, presetSelection, scene } = useApp.getState();
+  if (targets.length > 0 && slot <= activeFilamentNames(presetSelection, scene).length)
+    void assignFilament({ targets }, slot);
+}
