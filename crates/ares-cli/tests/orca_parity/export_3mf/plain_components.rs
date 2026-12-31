@@ -2,7 +2,8 @@ use std::{fmt::Write as _, fs, path::Path, process::Command};
 
 use super::{OrcaRunner, archive_members, compare_archive_members, geometry_3mf};
 use crate::runner::repo_root;
-
+#[path = "sliced_plain_components.rs"]
+mod sliced_plain_components;
 const TRANSLATE_A: &str = "1 0 0 0 1 0 0 0 1 10 20 0";
 const TRANSLATE_B: &str = "1 0 0 0 1 0 0 0 1 30 20 0";
 const ROTATE: &str = "0 1 0 -1 0 0 0 0 1 40 50 0";
@@ -215,7 +216,6 @@ fn unsliced_plain_components_other_matches_native() {
 fn unsliced_plain_components_prusa_matches_native() {
     check("prusa-components-instances.3mf", true);
 }
-
 #[test]
 fn unsliced_plain_components_prusa_future_matches_native() {
     check("prusa-future-format.3mf", true);

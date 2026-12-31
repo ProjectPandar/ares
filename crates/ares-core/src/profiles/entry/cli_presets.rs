@@ -322,10 +322,12 @@ impl CliPresetProject {
     }
 
     /// Plain 3MF inputs without saved configuration or plate records, including
-    /// Bambu/Orca-tagged archives without `Metadata/model_settings.config`.
+    /// Bambu/Orca-tagged archives without `Metadata/model_settings.config` and
+    /// non-BBL archives carrying only a foreign `Metadata/project_settings.config`.
     pub fn is_plain_model_3mf(&self) -> bool {
         self.loaded.as_deref().is_some_and(|loaded| {
-            loaded.embedded_raw().is_none() && loaded.project().plates().is_empty()
+            (!loaded.is_bbl_family_3mf() || loaded.embedded_raw().is_none())
+                && loaded.project().plates().is_empty()
         })
     }
 

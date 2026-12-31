@@ -250,15 +250,21 @@ impl Project {
             &mut documents.filament_sequences,
             FilamentSequences(Default::default()),
         );
+        let old_plates = &self.plates;
         let mut new_plates = Vec::with_capacity(plates.len());
         for (index, plate) in plates.iter().enumerate() {
             let id = index as u32 + 1;
-            let mut metadata = PlateMetadata::new(id, plate.instances.clone());
             let source = plate.source;
-            if let Some(old) = source.and_then(|source| old_plates.get(source)) {
-                metadata.assembly_settings = old.assembly_settings.clone();
-            }
-            new_plates.push(metadata);
+            let assembly_settings = source
+                .and_then(|source| old_plates.get(source))
+                .or_else(|| old_plates.get(index))
+                .map(|old| old.assembly_settings.clone())
+                .unwrap_or_default();
+            new_plates.push(PlateMetadata::new_with_assembly_settings(
+                id,
+                plate.instances.clone(),
+                assembly_settings,
+            ));
             let mut settings = source
                 .and_then(|source| old_settings.get(source).cloned())
                 .unwrap_or(PlateSettings {
