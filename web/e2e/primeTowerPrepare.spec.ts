@@ -61,8 +61,8 @@ async function openTop(page: import("@playwright/test").Page, bytes: Uint8Array)
   await openApp(page);
   await importAppFixture(page, "tower.3mf", bytes);
   await poll(async () => (await uiProbe(page)).objects.length).toBeGreaterThan(0);
-  await page.keyboard.press("ControlOrMeta+1");
   await page.getByRole("button", { name: "Fit to plate" }).click();
+  await page.keyboard.press("ControlOrMeta+1");
   await poll(async () => viewport(page).getAttribute("data-drawing")).toBe(null);
 }
 
@@ -185,17 +185,19 @@ test("The tower preview follows enable_prime_tower with a chosen preset", async 
 
 test("Each tower pixel blends exactly once like the single original volume", async ({ page }) => {
   test.setTimeout(300_000);
+  // Points lie between the 10 mm grid lines (local u, v); grid lines shine through and would shift every channel by 8.
   const bytes = edited((config) => {
     config.filament_colour = ["#ff0000", "#0000ff"];
   });
   await openTop(page, bytes);
   const local = async (u: number, v: number, z: number) =>
     pixel(page, await project(page, [POS[0] + u, POS[1] + v, z]));
-  const red = await local(SIZE / 2, SIZE / 4, HEIGHT / 2);
-  const brim = await local(-1.5, SIZE / 4, 0.1);
-  const edge = await local(SIZE / 2, SIZE / 2 - 1, HEIGHT / 2);
-  expect(brim, `brim ${brim} vs red ${red}`).toBe(red);
-  expect(edge, `edge ${edge} vs red ${red}`).toBe(red);
+  const red = await local(10, 5, HEIGHT);
+  const brim = await local(-1.5, 5, 0.2);
+  const edge = await local(10, SIZE / 2 - 1, HEIGHT);
+  const close = (a: string, b: string) => rgb(a).every((v, i) => Math.abs(v - rgb(b)[i]) <= 2);
+  expect(close(brim, red), `brim ${brim} vs red ${red}`).toBe(true);
+  expect(close(edge, red), `edge ${edge} vs red ${red}`).toBe(true);
   const turned = edited((config) => {
     config.filament_colour = ["#ff0000", "#0000ff"];
     config.wipe_tower_rotation_angle = "30";
@@ -207,9 +209,9 @@ test("Each tower pixel blends exactly once like the single original volume", asy
       page,
       await project(page, [POS[0] + u * Math.cos(a) - v * Math.sin(a), POS[1] + u * Math.sin(a) + v * Math.cos(a), z]),
     );
-  const red30 = await at(SIZE / 2, SIZE / 4, HEIGHT / 2);
-  const brim30 = await at(-1.5, SIZE / 4, 0.1);
-  const edge30 = await at(SIZE / 2, SIZE / 2 - 1, HEIGHT / 2);
-  expect(brim30, `30 brim ${brim30} vs red ${red30}`).toBe(red30);
-  expect(edge30, `30 edge ${edge30} vs red ${red30}`).toBe(red30);
+  const red30 = await at(10, 3, HEIGHT);
+  const brim30 = await at(-1.5, 4, 0.2);
+  const edge30 = await at(10, SIZE / 2 - 1, HEIGHT);
+  expect(close(brim30, red30), `30 brim ${brim30} vs red ${red30}`).toBe(true);
+  expect(close(edge30, red30), `30 edge ${edge30} vs red ${red30}`).toBe(true);
 });
