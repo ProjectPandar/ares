@@ -6,8 +6,6 @@ FROM ubuntu:24.04 AS base
 ARG RUST_VERSION=1.99.0
 ARG WASM_BINDGEN_VERSION=0.2.121
 ARG WASM_BINDGEN_SHA256=3039f38f65fe237b640cf06a140c919ca8d717ec5012146d145d3f27bb4d6b28
-ARG WASM_OPT_VERSION=133
-ARG WASM_OPT_SHA256=2dc9c7813f5375db93d96ead4b78222fcc3e2677bbb832297af4797782a37489
 ARG NEXTEST_VERSION=0.9.152
 ARG NEXTEST_SHA256=d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a
 ARG BUN_CANARY_VERSION=1.4.5-canary.20261125.1
@@ -52,13 +50,6 @@ RUN curl -fsSL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$
          "wasm-bindgen-${WASM_BINDGEN_VERSION}-x86_64-unknown-linux-musl/wasm-bindgen-test-runner" \
     && rm -f /tmp/wbg.tgz \
     && wasm-bindgen --version
-
-# Prebuilt binaryen wasm-opt (SHA-256 verified).
-RUN curl -fsSL "https://github.com/WebAssembly/binaryen/releases/download/version_${WASM_OPT_VERSION}/binaryen-version_${WASM_OPT_VERSION}-x86_64-linux.tar.gz" -o /tmp/wasm-opt.tgz \
-    && echo "${WASM_OPT_SHA256}  /tmp/wasm-opt.tgz" | sha256sum -c - \
-    && tar -xzf /tmp/wasm-opt.tgz --strip-components=2 -C /usr/local/bin "binaryen-version_${WASM_OPT_VERSION}/bin/wasm-opt" \
-    && rm -f /tmp/wasm-opt.tgz \
-    && wasm-opt --version
 
 # Pinned immutable Bun canary (SHA-256 + revision verified).
 RUN mkdir -p "${BUN_INSTALL}/bin" \
