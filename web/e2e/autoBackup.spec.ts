@@ -363,3 +363,30 @@ test("(i) the first backup after a save is complete", async ({ page }) => {
   await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(1);
   expect((await backupDb(page)).members).toHaveLength(2);
 });
+
+test("(j) no backup starts while a plate is being sliced", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.addInitScript(installReplyHold, "platerSliceWithProfiles");
+  await open(page);
+  const tree = page.getByTestId("object-list");
+  await tree.getByRole("treeitem").nth(1).click();
+  const position = page.getByRole("textbox", { name: "Position X", exact: true });
+  await position.fill("120");
+  await position.press("Enter");
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { aresPendingRequests: () => number }).aresPendingRequests()))
+    .toBe(0);
+  await holdReplies(page);
+  await page.getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect.poll(() => heldReplies(page), { timeout: 60_000 }).toBe(1);
+  await page.clock.runFor(10_000);
+  await page.clock.runFor(10_000);
+  expect(await backupRequests(page)).toBe(0);
+  await releaseReplies(page);
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { aresPendingRequests: () => number }).aresPendingRequests()))
+    .toBe(0);
+  await page.clock.runFor(10_000);
+  await page.clock.runFor(10_000);
+  await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBe(1);
+});
