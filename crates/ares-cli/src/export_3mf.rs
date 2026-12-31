@@ -375,7 +375,7 @@ pub(super) async fn run_direct(
         args,
         pipe,
         (&output, &version_report, &archive, warnings),
-        (
+        finish::FinishFlags {
             sliced,
             stl,
             stl_selected,
@@ -383,8 +383,8 @@ pub(super) async fn run_direct(
             plain_input,
             unsliced_export,
             stl_unsliced,
-            plain_multi_sliced || amf_sliced,
-        ),
+            multi_sliced: plain_multi_sliced || amf_sliced,
+        },
         (
             &mut completed,
             sliced_plate,

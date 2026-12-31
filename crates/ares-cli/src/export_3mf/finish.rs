@@ -4,7 +4,16 @@ use crate::{CliFailure, args::DirectSliceArgs, progress_pipe::ProgressPipe};
 
 use super::{archive, errors};
 
-pub(super) type Flags = (bool, bool, bool, bool, bool, bool, bool, bool);
+pub(super) struct FinishFlags {
+    pub(super) sliced: bool,
+    pub(super) stl: bool,
+    pub(super) stl_selected: bool,
+    pub(super) arranged_stl: bool,
+    pub(super) plain_input: bool,
+    pub(super) unsliced_export: bool,
+    pub(super) stl_unsliced: bool,
+    pub(super) multi_sliced: bool,
+}
 
 pub(super) type MapErrorContext<'a> =
     (&'a Path, &'a Path, bool, bool, bool, bool, bool, bool, bool);
@@ -67,31 +76,30 @@ pub(super) fn publish_and_finish(
         &[u8],
         &mut crate::PositionalWarnings,
     ),
-    (
-        sliced,
-        stl,
-        stl_selected,
-        arranged_stl,
-        plain_input,
-        unsliced_export,
-        stl_unsliced,
-        multi_sliced,
-    ): Flags,
+    flags: FinishFlags,
     (completed, sliced_plate, (upward_report, downward_report)): FinishState<'_>,
 ) -> Result<(), CliFailure> {
     pipe.export_milestones();
     #[cfg(target_os = "linux")]
     let unsliced_export = {
-        let mut unsliced_export = unsliced_export;
-        if multi_sliced && completed.is_empty() {
+        let mut unsliced_export = flags.unsliced_export;
+        if flags.multi_sliced && completed.is_empty() {
             unsliced_export = true;
         }
         unsliced_export
     };
     #[cfg(not(target_os = "linux"))]
-    let _ = (warnings, unsliced_export, stl_unsliced, multi_sliced);
+    let _ = (
+        warnings,
+        flags.unsliced_export,
+        flags.stl_unsliced,
+        flags.multi_sliced,
+    );
     if !archive::publish(output, archive_bytes, &mut args.diagnostics) {
-        if sliced && !stl_selected && (plain_input || (stl && !arranged_stl)) {
+        if flags.sliced
+            && !flags.stl_selected
+            && (flags.plain_input || (flags.stl && !flags.arranged_stl))
+        {
             completed.push((1, sliced_plate));
         }
         return Err(
@@ -106,10 +114,10 @@ pub(super) fn publish_and_finish(
         version_report,
         warnings,
         (
-            stl,
-            stl_unsliced,
-            arranged_stl,
-            plain_input,
+            flags.stl,
+            flags.stl_unsliced,
+            flags.arranged_stl,
+            flags.plain_input,
             unsliced_export,
         ),
         super::options::ExportSuccessReports {
