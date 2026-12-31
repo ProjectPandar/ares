@@ -47,6 +47,7 @@ export const FIRST_RUN_CONFIG = {
   preferredFilamentMapMode: "Auto For Flush",
   developerMode: false,
   useInches: false,
+  preferences: { noWarnWhenModifiedGcodes: true },
 };
 
 /**
@@ -69,28 +70,13 @@ export const test = base.extend<{
   failureDiagnostics: void;
   firstRunConfig: boolean;
   firstRunSeed: void;
-  autoDismissProjectPresetWarning: boolean;
 }>({
   /** Whether a page without an app config starts with `FIRST_RUN_CONFIG` instead of the setup wizard. */
   firstRunConfig: [true, { option: true }],
-  /** Existing specs dismiss the project preset warning unless they test the dialog themselves. */
-  autoDismissProjectPresetWarning: [true, { option: true }],
   firstRunSeed: [
-    async ({ page, firstRunConfig, autoDismissProjectPresetWarning }, use) => {
+    async ({ page, firstRunConfig }, use) => {
       if (firstRunConfig) {
         await seedFirstRun(page);
-      }
-      if (autoDismissProjectPresetWarning) {
-        await page.addInitScript(() => {
-          const dismiss = () => {
-            for (const dialog of document.querySelectorAll(
-              'dialog[aria-label="Modified G-code"], dialog[aria-label="Customized Preset"]',
-            )) {
-              (dialog.querySelector("button.primary") as HTMLButtonElement | null)?.click();
-            }
-          };
-          new MutationObserver(dismiss).observe(document, { childList: true, subtree: true });
-        });
       }
       await use();
     },

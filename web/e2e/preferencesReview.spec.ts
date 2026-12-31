@@ -57,6 +57,7 @@ test("one invalid preference falls back to its default and keeps the rest of the
       cameraOrbitMult: "99",
       leftMouseDragAction: 8,
       previewDimPreviousLayersBrightness: 500,
+      noWarnWhenModifiedGcodes: true,
     };
     localStorage.setItem("ares.config", JSON.stringify(config));
     return { printer: config.printer as string | null, printers: config.printers as Record<string, unknown> };

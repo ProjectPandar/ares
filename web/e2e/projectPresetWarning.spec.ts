@@ -4,7 +4,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { expect, type Page } from "@playwright/test";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 
-test.use({ firstRunConfig: false, autoDismissProjectPresetWarning: false });
+test.use({ firstRunConfig: false });
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const X1C_PROJECT = `${root}tests/parity/adaptive-octree-spacing/baseline.3mf`;
@@ -12,6 +12,7 @@ const X1C_TWO_SLOTS = `${root}tests/parity/type1-compacted-exit/x1c-two-slots.3m
 
 const x1cConfig = {
   ...FIRST_RUN_CONFIG,
+  preferences: { noWarnWhenModifiedGcodes: false },
   installedPrinters: { BBL: { "Bambu Lab X1 Carbon": ["0.4"] } },
   installedFilaments: ["Bambu PLA Basic @BBL X1C"],
   printer: "Bambu Lab X1 Carbon 0.4 nozzle",
@@ -25,6 +26,7 @@ const x1cConfig = {
 
 const crealityConfig = {
   ...FIRST_RUN_CONFIG,
+  preferences: { noWarnWhenModifiedGcodes: false },
   installedPrinters: { Creality: { "Creality Ender-3": ["0.4"] } },
   installedFilaments: ["Creality Generic PLA"],
   printer: "Creality Ender-3 0.4 nozzle",
