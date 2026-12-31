@@ -30,6 +30,7 @@ export class SelectionRectangleTool {
   readonly #blocked: (event: PointerEvent) => boolean;
   readonly #finalize: SelectionRectangleFinalize;
   #rectangle: SelectionRectangle | null = null;
+  #pointerId: number | null = null;
   #volumeMode = false;
   #ignoreLeftUp = false;
 
@@ -74,6 +75,8 @@ export class SelectionRectangleTool {
           deselect: false,
         };
         this.#ignoreLeftUp = false;
+        this.#pointerId = event.pointerId;
+        this.#canvas.setPointerCapture(event.pointerId);
         this.#overlay.set(this.#rectangle, this);
         this.#render();
         event.preventDefault();
@@ -106,6 +109,7 @@ export class SelectionRectangleTool {
         }
         const rectangle = this.#rectangle;
         this.#rectangle = null;
+        this.#releasePointer();
         this.#overlay.set(null, this);
         this.#render();
         event.preventDefault();
@@ -119,6 +123,7 @@ export class SelectionRectangleTool {
       (event) => {
         if (!this.#rectangle) return;
         this.#rectangle = null;
+        this.#releasePointer();
         this.#overlay.set(null, this);
         this.#render();
         event.stopImmediatePropagation();
@@ -131,6 +136,7 @@ export class SelectionRectangleTool {
         if (!this.#rectangle || (event.key !== "Shift" && event.key !== "Alt")) return;
         const rectangle = this.#rectangle;
         this.#rectangle = null;
+        this.#releasePointer();
         this.#overlay.set(null, this);
         this.#ignoreLeftUp = true;
         this.#render();
@@ -147,9 +153,17 @@ export class SelectionRectangleTool {
     this.#finalize(hits, { volumeMode: this.#volumeMode, ctrl });
   }
 
+  #releasePointer() {
+    if (this.#pointerId !== null && this.#canvas.hasPointerCapture(this.#pointerId)) {
+      this.#canvas.releasePointerCapture(this.#pointerId);
+    }
+    this.#pointerId = null;
+  }
+
   clear() {
     this.#rectangle = null;
     this.#ignoreLeftUp = false;
+    this.#releasePointer();
     this.#overlay.set(null, this);
     this.#render();
   }

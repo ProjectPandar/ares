@@ -276,6 +276,7 @@ export class PaintedVolumes {
         if (!hitAt(picks(group), { x: event.clientX, y: event.clientY })) return;
         event.preventDefault();
         event.stopImmediatePropagation();
+        canvas.setPointerCapture(event.pointerId);
         const active: Stroke = {
           pointerId: event.pointerId,
           button: event.button,
@@ -323,6 +324,7 @@ export class PaintedVolumes {
     };
     const stop = (event: PointerEvent) => {
       if (!stroke || stroke.pointerId !== event.pointerId) return;
+      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
       const active = stroke;
       const initial = [...active.touched.values()][0];
       active.release = { shift: event.shiftKey, button: active.button, initial };
@@ -340,6 +342,7 @@ export class PaintedVolumes {
     window.addEventListener("pointerup", stop, { signal });
     window.addEventListener("pointercancel", stop, { signal });
     signal.addEventListener("abort", () => {
+      if (stroke && canvas.hasPointerCapture(stroke.pointerId)) canvas.releasePointerCapture(stroke.pointerId);
       stroke?.done?.();
       stroke = undefined;
       this.#onHover?.(null);

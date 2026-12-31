@@ -80,7 +80,17 @@ export class FlattenPlanes {
 
   attach(canvas: HTMLCanvasElement, signal: AbortSignal) {
     let down: [number, number] | null = null;
-    canvas.addEventListener("pointerdown", (event) => (down = [event.clientX, event.clientY]), { signal });
+    const releasePointer = (pointerId: number) => {
+      if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
+    };
+    canvas.addEventListener(
+      "pointerdown",
+      (event) => {
+        down = [event.clientX, event.clientY];
+        canvas.setPointerCapture(event.pointerId);
+      },
+      { signal },
+    );
     canvas.addEventListener(
       "pointermove",
       (event) => {
@@ -98,9 +108,18 @@ export class FlattenPlanes {
       (event) => {
         const start = down;
         down = null;
+        releasePointer(event.pointerId);
         if (!start || event.button !== 0 || Math.hypot(event.clientX - start[0], event.clientY - start[1]) > 4) return;
         const hit = this.hit(canvas, event);
         if (hit) this.#pick?.(this.#planes[hit.object.userData.flattenIndex as number]);
+      },
+      { signal },
+    );
+    canvas.addEventListener(
+      "pointercancel",
+      (event) => {
+        down = null;
+        releasePointer(event.pointerId);
       },
       { signal },
     );

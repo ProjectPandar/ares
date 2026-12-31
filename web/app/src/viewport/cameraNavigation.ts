@@ -46,6 +46,9 @@ export function attachCameraNavigation(host: CameraNavigationHost, signal: Abort
           : prefs.rightMouseDragAction;
     return action === 1 ? "pan" : action === 2 ? "rotate" : "none";
   };
+  const releasePointer = (pointerId: number) => {
+    if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
+  };
   const orbitAt = (control: boolean, prefs: PreferencesConfig) => {
     if (prefs.useFreeCamera) return { pivot: null as THREE.Vector3 | null, limits: true };
     const found = host.orbitTarget(control);
@@ -80,6 +83,7 @@ export function attachCameraNavigation(host: CameraNavigationHost, signal: Abort
         limits: orbit?.limits ?? true,
         anchor: (mode === "pan" ? host.panAnchor(event.clientX, event.clientY) : null)?.clone() ?? target.clone(),
       };
+      canvas.setPointerCapture(event.pointerId);
       onOrbit();
     },
     { signal },
@@ -89,6 +93,7 @@ export function attachCameraNavigation(host: CameraNavigationHost, signal: Abort
     (event) => {
       if (!drag || event.pointerId !== drag.pointerId) return;
       if (!enabled()) {
+        releasePointer(drag.pointerId);
         drag = null;
         return;
       }
@@ -109,10 +114,17 @@ export function attachCameraNavigation(host: CameraNavigationHost, signal: Abort
     { signal },
   );
   const end = (event: PointerEvent) => {
-    if (drag?.pointerId === event.pointerId) drag = null;
+    if (drag?.pointerId === event.pointerId) {
+      releasePointer(event.pointerId);
+      drag = null;
+    }
   };
   window.addEventListener("pointerup", end, { signal });
   window.addEventListener("pointercancel", end, { signal });
+  signal.addEventListener("abort", () => {
+    if (drag) releasePointer(drag.pointerId);
+    drag = null;
+  });
 
   let touchpadLast: { x: number; y: number } | null = null;
   let touchpadAnchor: THREE.Vector3 | null = null;
