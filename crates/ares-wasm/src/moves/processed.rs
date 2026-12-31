@@ -30,6 +30,7 @@ impl SliceOutput {
             print_statistics: Some(output.result.print_statistics),
             path_conflict: output.result.path_conflict,
             gcode_check_result: output.result.gcode_check_result,
+            prime_tower_outside: output.prime_tower_outside,
             estimation,
             custom_gcode_overview: Vec::new(),
         }

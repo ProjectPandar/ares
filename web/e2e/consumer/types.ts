@@ -97,6 +97,7 @@ export const checks = [
     Equal<
       ProfileSliceOptions,
       {
+        allow_mix_temp?: boolean;
         plate?: number;
         seed: number;
         render_thumbnails?: boolean;
@@ -169,6 +170,7 @@ export const checks = [
         toolpaths: Toolpaths | null;
         pathConflict?: { objectNames: [string, string]; bottomZMm: number };
         gcodeCheckResult: GCodeCheckResult;
+        primeTowerOutside: boolean;
         warnings: SlicingWarning[];
       }
     >

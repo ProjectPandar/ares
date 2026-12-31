@@ -85,10 +85,13 @@ mod min_sphere;
 mod mirror;
 mod object_config;
 mod object_table;
+mod placement;
 mod plate_grouping;
 mod plate_list;
 mod plate_lock;
 pub use extruder_switch::{ExtruderSwitchTag, ProcessExtruderSwitch};
+pub(crate) use placement::validate_placement;
+pub use placement::{PlacementNotices, PlateValidationOutcome};
 mod nozzle_stats;
 pub use nozzle_stats::{NozzleCountDialog, NozzleCountPrinter, NozzleCountRow, NozzleCountState};
 mod purge_mode;
@@ -140,7 +143,10 @@ pub use session::{
     FixModelFailure, FixModelReport, ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection,
     PlaterPlate, PlaterSession, TowerMoveNotice,
 };
-pub use slice::{PlaterSlice, slice_plater_plate, slice_plater_with_profiles};
+pub use slice::{
+    PlaterSlice, PlaterValidation, slice_plater_plate, slice_plater_with_profiles,
+    validate_plater_plate, validate_plater_with_profiles,
+};
 pub(crate) use slice_tower_fit::{cli_shrink_tower_bounds, fit_slice_wipe_tower};
 pub use snapshot::PlaterSnapshot;
 pub use spiral_vase::{PlateSpiralMode, PlateSpiralModeChoice, SpiralVaseNotice};

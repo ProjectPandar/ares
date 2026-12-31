@@ -402,6 +402,8 @@ export interface SlicingStatus {
 }
 
 export interface ProfileSliceOptions {
+  /** Allow incompatible nozzle temperature ranges (`with_allow_mix_temp`). */
+  allow_mix_temp?: boolean;
   /** 3MF `plater_id`; STL input has no plates. */
   plate?: number;
   /** Seed of the per-slice random streams (fuzzy skin, templates); the caller chooses it. */
