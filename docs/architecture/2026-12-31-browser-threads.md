@@ -227,3 +227,40 @@ waiting). Stages running while the pool waits, as share of the 9.40 s slice:
 Main waits for the pool in `rayon_core::latch::LockLatch::wait_and_reset`
 10.87% of all samples (54.4% of main-thread samples); each pool worker waits
 40.6% of its own samples in `Condvar::wait`.
+
+## wasm-opt on engine A and D
+
+Binaryen 133 from the pinned nixpkgs (`nix build` out-link
+`~/ares-coord/gcroots/w30-binaryen-130`, `wasm-opt version 133`). Commands:
+`wasm-opt --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int
+-O3` for A, the same plus `--enable-threads` for D; O4 variants add
+`--converge`. No `--fast-math`, no float-changing option. Optimized on
+`ares_wasm_bg.wasm` after `wasm-bindgen`; same JS glue. 3 counted alternating
+runs per project, clean `who-cpu` rule; loads 28-67; thrown-away runs per
+engine: A 3, A3 4, A4 0, D 5, D3 3, D4 3.
+
+| engine | wasm bytes | gzip bytes | start ms median (range) | benchy ms | bunny ms | tree ms | normal ms | SHA-256 = A |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| A | 25,964,640 | 9,306,087 | 215 (207-241) | 11654.1 | 26052.6 | 20403.1 | 14415.1 | yes |
+| A -O3 | 24,339,081 | 9,166,147 | 205 (187-224) | 11345.2 | 30108.8 | 19677.6 | 15682.3 | yes |
+| A -O4 --converge | 24,362,054 | 9,181,649 | 203 (187-221) | 11561.3 | 32864.4 | 23595.6 | 17050.6 | yes |
+| D | 27,236,732 | 9,562,719 | 286 (279-320) | 7552.5 | 15269.5 | 11286.7 | 9509.0 | yes |
+| D -O3 | 25,562,341 | 9,392,109 | 268 (236-279) | 8671.9 | 15365.8 | 11789.5 | 9168.1 | yes |
+| D -O4 --converge | 25,584,977 | 9,405,367 | 287 (265-301) | 7741.8 | 19737.6 | 14012.4 | 12264.8 | yes |
+
+All G-code SHA-256 values equal the A baseline per project. `-O3` reduces raw
+wasm size by 6.26% (A) and 6.14% (D), and gzip by 1.50% / 1.78%; `-O4
+--converge` is slightly larger than `-O3` (+22,973 / +22,636 bytes) and took
+about twice as long to run (about 50 min vs 25 min under the host load). Slice
+times are noisy at load 28-67 and show no consistent gain (A -O3: -2.7%, +15.6%,
+-3.6%, +8.8% vs A on benchy/bunny/tree/normal; D -O3: +14.8%, +0.6%, +4.5%,
+-3.6% vs D); start times are unchanged within noise.
+
+Raw size gain is above 5%, so adopting it would need: binaryen (the pinned
+nixpkgs binaryen 133, or a pinned prebuilt in the CI toolchain image and
+`flake.nix` devShell) on PATH; in `build-wasm.mjs`, after `wasm-bindgen`, run
+`wasm-opt --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int
+[--enable-threads for the threaded build] -O3 ares_wasm_bg.wasm -o
+ares_wasm_bg.wasm` (no `--fast-math`); keep the G-code SHA parity check and
+the Pages 25 MiB check; O4 `--converge` is not worth its extra run time here.
+No release build change yet.
