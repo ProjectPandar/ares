@@ -20,6 +20,15 @@ async function seed(page: Page, failOpen = false) {
       const watched = new WeakSet<Worker>();
       (window as unknown as { aresPendingRequests: () => number }).aresPendingRequests = () => pending.size;
       (window as unknown as { aresBackupRequests: number }).aresBackupRequests = 0;
+      (window as unknown as { aresMemberWrites: number }).aresMemberWrites = 0;
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore["put"]>) {
+        if (this.name === "members") {
+          const w = window as unknown as { aresMemberWrites: number };
+          w.aresMemberWrites += 1;
+        }
+        return put.apply(this, args);
+      };
       const original = Worker.prototype.postMessage as unknown as (
         this: Worker,
         message: unknown,
@@ -219,6 +228,8 @@ test("(c) painting one object writes only this object's member", async ({ page }
   await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(1);
   const before = await backupDb(page);
   expect(before.members).toHaveLength(2);
+  const memberWrites = () => page.evaluate(() => (window as unknown as { aresMemberWrites: number }).aresMemberWrites);
+  expect(await memberWrites()).toBe(2);
   const toolbar = page.getByRole("toolbar", { name: "Gizmos" });
   const paint = toolbar.getByRole("button", { name: "Support Painting", exact: true });
   await paint.click();
@@ -250,4 +261,40 @@ test("(c) painting one object writes only this object's member", async ({ page }
   )!;
   const model = new TextDecoder().decode(new Uint8Array(changed));
   expect(model).toContain("paint_supports");
+  expect(await memberWrites()).toBe(3);
+});
+
+test("(d) deleting an object removes its member", async ({ page }) => {
+  test.setTimeout(180_000);
+  await open(page);
+  const tree = page.getByTestId("object-list");
+  await tree.getByRole("treeitem").nth(1).click();
+  const position = page.getByRole("textbox", { name: "Position X", exact: true });
+  await position.fill("120");
+  await position.press("Enter");
+  await page.clock.runFor(10_000);
+  await expect
+    .poll(() => page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === "ares-backup")))
+    .toBe(true);
+  await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(1);
+  const before = await backupDb(page);
+  expect(before.members).toHaveLength(2);
+  const writes = await page.evaluate(() => (window as unknown as { aresMemberWrites: number }).aresMemberWrites);
+  await tree.getByRole("treeitem").nth(1).click({ button: "right" });
+  await page.getByRole("menu", { name: "Object menu" }).getByRole("menuitem", { name: "Delete" }).click();
+  await page.clock.runFor(10_000);
+  await page.clock.runFor(10_000);
+  await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBe(2);
+  await expect
+    .poll(async () => {
+      const now = await backupDb(page);
+      if (now.members.length !== 1) return 0;
+      const model = new TextDecoder().decode(unzipSync(now.owners[0].manifest)["3D/3dmodel.model"]);
+      return (model.match(/<item /g) ?? []).length;
+    })
+    .toBe(1);
+  const after = await backupDb(page);
+  expect(after.members).toHaveLength(1);
+  expect(before.members.some((member) => JSON.stringify(member) === JSON.stringify(after.members[0]))).toBe(true);
+  expect(await page.evaluate(() => (window as unknown as { aresMemberWrites: number }).aresMemberWrites)).toBe(writes);
 });
