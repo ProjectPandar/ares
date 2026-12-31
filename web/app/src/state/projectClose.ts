@@ -1,11 +1,11 @@
 /** `Plater::close_with_confirm` and `save_project_choise` (`Plater.cpp:19265-19305`). */
 import { importFile, newProject } from "./actions";
-import { mayReplaceProcess } from "./processDraft";
 import { saveConfig, storedConfig } from "./persistence";
 import { isProjectUpToDate } from "./projectDirty";
 import { saveProject } from "./saveProject";
 import { readRecentProject, removeRecentProject, type RecentProject } from "./recentFiles";
 import { useApp } from "./store";
+import { confirmPresetChanges } from "./unsavedProject";
 
 /** The second question, called with whether the project was just saved (`:19300-19304`). */
 export type ProjectCloseCheck = (projectSaved: boolean) => Promise<boolean>;
@@ -55,14 +55,16 @@ function askProjectClose() {
   });
 }
 
+/** `Plater::new_project` (`Plater.cpp:16113-16136`). */
 export async function newProjectWithConfirm() {
-  if (!(await confirmUnsavedProject(() => mayReplaceProcess(undefined)))) return false;
+  if (!(await confirmUnsavedProject((saved) => confirmPresetChanges("newproject", saved)))) return false;
   await newProject();
   return true;
 }
 
+/** `Plater::load_project` (`Plater.cpp:16205-16230`). */
 export async function withUnsavedProjectConfirm(action: () => unknown) {
-  if (!(await confirmUnsavedProject(() => mayReplaceProcess(undefined)))) return;
+  if (!(await confirmUnsavedProject((saved) => confirmPresetChanges("openproject", saved)))) return;
   await action();
 }
 
