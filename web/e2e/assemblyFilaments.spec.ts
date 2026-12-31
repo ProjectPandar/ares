@@ -85,10 +85,10 @@ test("Prepare digit keys assign slots and the strip follows added slots and over
   await page.getByRole("button", { name: "Add one filament", exact: true }).click();
   await expect(strip(page).getByRole("button")).toHaveCount(4);
   await page.setViewportSize({ width: 420, height: 640 });
-  await expect(strip(page).getByRole("button", { name: "Next filaments" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Next filaments" })).toBeVisible();
   const before = await strip(page).evaluate((el) => el.scrollLeft);
-  await strip(page).getByRole("button", { name: "Next filaments" }).click();
+  await page.getByRole("button", { name: "Next filaments" }).click();
   expect(await strip(page).evaluate((el) => el.scrollLeft)).toBeGreaterThan(before);
   await page.setViewportSize({ width: 1200, height: 850 });
-  await expect(strip(page).getByRole("button", { name: "Next filaments" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Next filaments" })).toHaveCount(0);
 });
