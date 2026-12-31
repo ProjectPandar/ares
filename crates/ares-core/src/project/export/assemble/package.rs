@@ -77,9 +77,9 @@ pub(super) fn unsliced_settings(
     }
 }
 
-pub(super) fn build_objects(
-    project: &Project,
-) -> Result<(Vec<geometry::Object>, Vec<(String, Vec<u8>)>), SliceError> {
+type BuiltObjects = (Vec<geometry::Object>, Vec<(String, Vec<u8>)>);
+
+pub(super) fn build_objects(project: &Project) -> Result<BuiltObjects, SliceError> {
     let assembled = project.is_cli_assembled();
     let mut texture_members: Vec<(String, Vec<u8>)> = Vec::new();
     let objects = project
