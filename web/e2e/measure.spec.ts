@@ -1,6 +1,5 @@
 import { type Page, expect } from "@playwright/test";
 import { test } from "./failureDiagnostics";
-import { dragOutAndRelease } from "./pointerCaptureProbe";
 import { importAppFixture, openApp, uiProbe } from "./platerOpsOracle";
 import { openPainted } from "./colourPaintingProject";
 import {
@@ -335,16 +334,4 @@ test("Measure closes the painting and Brim Ears tools and they close Measure", a
   await button("Brim Ears").click();
   await expect(brim).toBeVisible();
   await expect(measure).toHaveCount(0);
-});
-
-test("Measure captures the pointer until release outside the 3D view", async ({ page }) => {
-  test.setTimeout(120_000);
-  await openApp(page);
-  await importAppFixture(page, "measure.3mf", new Uint8Array(fixture()));
-  await poll(async () => (await uiProbe(page)).objects.length).toBe(2);
-  await expect(viewport(page).locator("canvas")).toBeVisible();
-  await selectBoth(page);
-  await fitObjects(page);
-  await openMeasure(page);
-  await dragOutAndRelease(page, viewport(page).locator("canvas"), { x: 40, y: 40 }, 2);
 });

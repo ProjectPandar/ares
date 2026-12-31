@@ -158,20 +158,17 @@ export function useAssemblyTool(viewport: Viewport | null, onClose: () => void) 
       }
       hovering = false;
     };
-    let down: { x: number; y: number } | null = null;
     canvas.addEventListener(
       "pointerdown",
       (event) => {
-        if (event.button !== 0) return;
-        down = { x: event.clientX, y: event.clientY };
-        canvas.setPointerCapture(event.pointerId);
+        if (event.button === 0) down = { x: event.clientX, y: event.clientY };
       },
       { signal },
     );
+    let down: { x: number; y: number } | null = null;
     canvas.addEventListener(
       "pointerup",
       (event) => {
-        if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
         if (event.button !== 0 || event.ctrlKey || event.metaKey) return;
         const start = down;
         down = null;
@@ -190,14 +187,6 @@ export function useAssemblyTool(viewport: Viewport | null, onClose: () => void) 
           .catch((reason: unknown) => setError(String(reason)));
       },
       { capture: true, signal },
-    );
-    canvas.addEventListener(
-      "pointercancel",
-      (event) => {
-        down = null;
-        if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
-      },
-      { signal },
     );
     canvas.addEventListener(
       "pointermove",

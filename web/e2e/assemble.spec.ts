@@ -5,7 +5,6 @@ import { expect } from "@playwright/test";
 import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, unzipSync } from "fflate";
 import { test } from "./failureDiagnostics";
-import { dragOutAndRelease } from "./pointerCaptureProbe";
 import { importAppFixture, openApp, uiProbe } from "./platerOpsOracle";
 import {
   fixture,
@@ -171,18 +170,4 @@ test("Assemble fields ignore an unchanged blur and X/Y/Z refresh after move and 
   await shiftPoint(page, CUBE_TOP);
   await poll(() => selection(page, 1).textContent()).toBe("Point on plane");
   await expect(panel(page).getByRole("spinbutton", { name: "Distance X", exact: true })).toHaveValue("28.00");
-});
-
-test("Assemble captures the pointer until release outside the 3D view", async ({ page }) => {
-  test.setTimeout(120_000);
-  await openApp(page);
-  await importAppFixture(page, "assemble.3mf", new Uint8Array(fixture()));
-  await poll(async () => (await uiProbe(page)).objects.length).toBe(2);
-  await expect(viewport(page).locator("canvas")).toBeVisible();
-  await selectBoth(page);
-  await fitObjects(page);
-  await page.keyboard.press("y");
-  await expect(panel(page)).toBeVisible();
-  await dragOutAndRelease(page, viewport(page).locator("canvas"), { x: 40, y: 40 }, 2);
-  await page.keyboard.press("Escape");
 });

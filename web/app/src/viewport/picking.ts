@@ -51,15 +51,11 @@ export function attachPicking(
   },
   signal: AbortSignal,
 ) {
-  let down: { x: number; y: number; pointerId: number } | null = null;
-  const releasePointer = (pointerId: number) => {
-    if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
-  };
+  let down: { x: number; y: number } | null = null;
   canvas.addEventListener(
     "pointerdown",
     (event) => {
-      down = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
-      canvas.setPointerCapture(event.pointerId);
+      down = { x: event.clientX, y: event.clientY };
     },
     { signal },
   );
@@ -68,7 +64,6 @@ export function attachPicking(
     (event) => {
       const start = down;
       down = null;
-      releasePointer(event.pointerId);
       if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) return;
       const editing = handlers.layerEditing?.() ?? false;
       const target = pick(canvas, camera, models, plates, event);
@@ -80,14 +75,6 @@ export function attachPicking(
       } else if (event.button === 2 && !editing) {
         handlers.onContextPick(target && "object" in target ? target : null, [event.clientX, event.clientY]);
       }
-    },
-    { signal },
-  );
-  canvas.addEventListener(
-    "pointercancel",
-    (event) => {
-      down = null;
-      releasePointer(event.pointerId);
     },
     { signal },
   );
