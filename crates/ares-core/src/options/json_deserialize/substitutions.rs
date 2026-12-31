@@ -16,7 +16,10 @@ pub(crate) use error::EmbeddedLoadError;
 use interrupted::{
     interrupted_floats_or_percents_value, interrupted_numeric_value, interrupted_vector_value,
 };
-use nested::{NestedOutcome, nested_array_outcome, normalize_valid_vector, valid_str_array};
+use nested::{
+    NestedOutcome, has_mixed_element_types, nested_array_outcome, normalize_valid_vector,
+    valid_str_array,
+};
 pub(crate) use nil_vector::non_nullable_vector_nil_error;
 
 pub(crate) struct EmbeddedLoad {
@@ -26,11 +29,12 @@ pub(crate) struct EmbeddedLoad {
     pub(crate) type_errors: Vec<String>,
 }
 
-/// Config.cpp:875–1171 reads in sorted key order. Rejected arrays end the load
-/// at that key with no substitution (same for project settings and presets);
-/// only malformed coStrings wires use per-option recovery.
+/// Config.cpp:875–1171 reads in sorted key order; a rejected value ends the load
+/// at its key. With `reset_malformed` a mixed array or a broken string list only
+/// resets its own option (ard-project-settings-malformed-reset).
 pub(crate) fn load_embedded_values(
     values: &mut BTreeMap<String, RawConfigValue>,
+    reset_malformed: bool,
 ) -> Result<EmbeddedLoad, EmbeddedLoadError> {
     let mut substitutions = Vec::new();
     let mut interrupted_at = None;
@@ -52,6 +56,10 @@ pub(crate) fn load_embedded_values(
         let Some(definition) = option_definition(key) else {
             continue;
         };
+        if reset_malformed && let Some(substitution) = reset_malformed_value(definition, value)? {
+            substitutions.push(substitution);
+            continue;
+        }
         match value {
             RawConfigValue::Text(_) => {}
             RawConfigValue::List(items) if !valid_str_array(items) => {
@@ -97,38 +105,22 @@ pub(crate) fn load_embedded_values(
             interrupted_at = Some(definition.key);
             break;
         }
-        let old_wire = match value {
-            RawConfigValue::Text(text)
-                if definition.kind == OptionValueKind::Strings
-                    && decode(definition.kind, text).is_err() =>
-            {
-                std::mem::take(text)
-            }
-            _ => {
-                // ConfigOptionFloatsTempl::deserialize routes an empty JSON
-                // array through the empty string and pushes one zero
-                // (`Config.hpp:937-940`); Ints keeps the empty vector and the
-                // other vector kinds keep their own empty-list behavior.
-                if let RawConfigValue::List(items) = value
-                    && items.is_empty()
-                    && matches!(
-                        definition.kind,
-                        OptionValueKind::Floats
-                            | OptionValueKind::FloatsNullable
-                            | OptionValueKind::Percents
-                            | OptionValueKind::PercentsNullable
-                    )
-                {
-                    *items = vec![RawConfigValue::Text("0".to_owned())];
-                }
-                continue;
-            }
-        };
-        let default_wire = definition.default_wire_value;
-        *value = decode(definition.kind, default_wire).map_err(|error| {
-            EmbeddedLoadError::Parse(format!("invalid PrintConfig default for {key}: {error}"))
-        })?;
-        substitutions.push(ConfigSubstitution::new(key, &old_wire, default_wire));
+        // ConfigOptionFloatsTempl::deserialize routes an empty JSON
+        // array through the empty string and pushes one zero
+        // (`Config.hpp:937-940`); Ints keeps the empty vector and the
+        // other vector kinds keep their own empty-list behavior.
+        if let RawConfigValue::List(items) = value
+            && items.is_empty()
+            && matches!(
+                definition.kind,
+                OptionValueKind::Floats
+                    | OptionValueKind::FloatsNullable
+                    | OptionValueKind::Percents
+                    | OptionValueKind::PercentsNullable
+            )
+        {
+            *items = vec![RawConfigValue::Text("0".to_owned())];
+        }
     }
     for key in remove_keys {
         values.remove(&key);
@@ -149,6 +141,31 @@ pub(crate) fn load_embedded_values(
         interrupted_at,
         type_errors,
     })
+}
+
+/// Puts the definition default in place of a mixed array or a broken string list.
+fn reset_malformed_value(
+    definition: &OptionDefinition,
+    value: &mut RawConfigValue,
+) -> Result<Option<ConfigSubstitution>, EmbeddedLoadError> {
+    let old_wire = match value {
+        RawConfigValue::List(items) if has_mixed_element_types(items) => {
+            serde_json::to_string(value)
+                .map_err(|error| EmbeddedLoadError::Parse(error.to_string()))?
+        }
+        RawConfigValue::Text(text)
+            if definition.kind == OptionValueKind::Strings
+                && decode(definition.kind, text).is_err() =>
+        {
+            std::mem::take(text)
+        }
+        _ => return Ok(None),
+    };
+    let (key, default_wire) = (definition.key, definition.default_wire_value);
+    *value = decode(definition.kind, default_wire).map_err(|error| {
+        EmbeddedLoadError::Parse(format!("invalid PrintConfig default for {key}: {error}"))
+    })?;
+    Ok(Some(ConfigSubstitution::new(key, &old_wire, default_wire)))
 }
 
 /// `ConfigOptionBoolsTempl::deserialize_with_substitutions` (`Config.hpp:2016-2043`):

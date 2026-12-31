@@ -15,60 +15,7 @@ const EXPORT: [&str; 5] = [
 
 #[test]
 fn mixed_array_reset_exports_settings_from_native_valid_counterpart() {
-    check_reset(
-        "upward_compatible_machine",
-        r#"["ok",1]"#,
-        json!(["ok", 1]),
-        false,
-    );
-}
-
-#[test]
-fn mixed_array_ends_settings_like_native() {
-    let Some(runner) = OrcaRunner::from_env().unwrap() else {
-        return;
-    };
-    let root = tempfile::Builder::new()
-        .prefix("bbl-mixed-array-cutoff-")
-        .tempdir_in(crate::artifacts::root_from_env().unwrap())
-        .unwrap()
-        .keep();
-    prepare_export_cube(&root, &runner);
-    let carrier = root.join("input.3mf");
-    let native = root.join("native");
-    let ares = root.join("ares");
-    for dir in [&native, &ares] {
-        fs::create_dir(dir).unwrap();
-        for name in ["flow.json", "petg.json"] {
-            fs::copy(root.join(name), dir.join(name)).unwrap();
-        }
-    }
-    rewrite_option(
-        &carrier,
-        &native.join("input.3mf"),
-        "upward_compatible_machine",
-        &json!(["ok", 1]),
-    );
-    fs::copy(native.join("input.3mf"), ares.join("input.3mf")).unwrap();
-    stages::run_live(
-        runner.bin(),
-        EXPORT.map(str::to_owned),
-        Stage::Export,
-        &native,
-    )
-    .unwrap_or_else(|error| panic!("Native export: {error}; {native:?}"));
-    let output = Command::new(env!("CARGO_BIN_EXE_ares"))
-        .current_dir(&ares)
-        .args(EXPORT)
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "Ares export: {output:?}; {ares:?}");
-    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
-    let expected = read_json(&native.join("settings.json"));
-    let actual = read_json(&ares.join("settings.json"));
-    assert_eq!(expected["bottom_shell_layers"], "6");
-    assert_eq!(expected["wall_loops"], "2");
-    assert_eq!(expected, actual);
+    check_reset("upward_compatible_machine", r#"["ok",1]"#, json!(["ok", 1]));
 }
 
 #[test]
@@ -212,11 +159,10 @@ fn unclosed_string_vector_reset_exports_settings_from_native_valid_counterpart()
         "different_settings_to_system",
         "\"unclosed",
         json!("\"unclosed"),
-        true,
     );
 }
 
-fn check_reset(key: &str, old_wire: &str, malformed: Value, compare_malformed: bool) {
+fn check_reset(key: &str, old_wire: &str, malformed: Value) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -259,26 +205,16 @@ fn check_reset(key: &str, old_wire: &str, malformed: Value, compare_malformed: b
     let actual = read_json(&ares.join("settings.json"));
     let actual = actual.as_object().unwrap();
     let expected = expected.as_object().unwrap();
-    let truncated = truncated.as_object().unwrap();
-    let reference = if compare_malformed {
-        truncated
-    } else {
-        expected
-    };
-    let differences: BTreeSet<_> = reference
+    let differences: BTreeSet<_> = expected
         .keys()
         .chain(actual.keys())
-        .filter(|name| actual.get(*name) != reference.get(*name))
+        .filter(|name| actual.get(*name) != expected.get(*name))
         .collect();
     assert!(
         differences.is_empty(),
-        "settings differ from Native counterpart: {differences:?}; {root:?}"
+        "settings differ from Native valid counterpart: {differences:?}; {root:?}"
     );
-    if compare_malformed {
-        assert_no_reset_warning(&ares, key, old_wire);
-    } else {
-        assert_reset_warning(&ares, key, old_wire);
-    }
+    assert_reset_warning(&ares, key, old_wire);
 
     let native_slice = root.join("native-slice");
     let ares_slice = root.join("ares-slice");
@@ -296,24 +232,15 @@ fn check_reset(key: &str, old_wire: &str, malformed: Value, compare_malformed: b
     .unwrap_or_else(|error| panic!("Native valid counterpart slice: {error}; {native_slice:?}"));
     let ares_slice_output = ares_slice.join("output");
     run_ares(&bin, &ares_slice, &ares_slice_output, argv);
-    let ares_values = if compare_malformed {
-        truncated
-    } else {
-        expected
-    };
-    for (dir, values) in [(&native_slice, expected), (&ares_slice, ares_values)] {
+    for dir in [&native_slice, &ares_slice] {
         let gcode = fs::read_to_string(dir.join("output/plate_1.gcode")).unwrap();
         for name in ["bottom_shell_layers", "wall_loops"] {
-            let value = values[name].as_str().unwrap();
+            let value = expected[name].as_str().unwrap();
             let line = format!("; {name} = {value}");
             assert!(gcode.lines().any(|entry| entry == line), "{line}: {dir:?}");
         }
     }
-    if compare_malformed {
-        assert_no_reset_warning(&ares_slice_output, key, old_wire);
-    } else {
-        assert_reset_warning(&ares_slice_output, key, old_wire);
-    }
+    assert_reset_warning(&ares_slice_output, key, old_wire);
 }
 
 fn run_ares(
@@ -330,25 +257,6 @@ fn run_ares(
     fs::write(artifacts.join("stdout"), output.stdout).unwrap();
     fs::write(artifacts.join("stderr"), output.stderr).unwrap();
     assert_eq!(output.status.code(), Some(0), "Ares exit: {artifacts:?}");
-}
-
-fn assert_no_reset_warning(dir: &Path, key: &str, old_wire: &str) {
-    let diagnostic = format!(r#"value "{old_wire}" for {key} is not valid, using "" instead"#);
-    let stderr = fs::read_to_string(dir.join("stderr")).unwrap();
-    assert_eq!(stderr.matches(&diagnostic).count(), 0, "{stderr}; {dir:?}");
-    #[cfg(target_os = "linux")]
-    {
-        let report = read_json(&dir.join("result.json"));
-        let warnings: Vec<_> = report["warnings"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|warning| {
-                warning["class"] == "config_value_substituted" && warning["key"] == key
-            })
-            .collect();
-        assert_eq!(warnings.len(), 0, "{report}; {dir:?}");
-    }
 }
 
 fn assert_reset_warning(dir: &Path, key: &str, old_wire: &str) {
