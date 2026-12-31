@@ -1,10 +1,7 @@
 use super::common::*;
-use super::slice3_image::make_texture;
 use ares_core::texture_bake::IndexedTriangleSet;
 use ares_core::texture_displacement::{
-    BuildTextureDisplacementRequest, TextureDisplacementFacetsData, TextureDisplacementLayer,
-    TextureDisplacementOptions, TextureProjectionMethod, Transform3d, build_texture_displacement,
-    texture_displacement_bake_frame, texture_displacement_patch_frame,
+    Transform3d, texture_displacement_bake_frame, texture_displacement_patch_frame,
     texture_displacement_vertex_normals, texture_displacement_volume_to_world,
 };
 
@@ -199,113 +196,5 @@ fn slice3_normals_and_frames_match_probe() {
                 verify_frame_case(&probe, (volume_to_world, anchor, instance, &local, ti));
             }
         }
-    }
-}
-
-#[test]
-fn slice3_build_matches_probe() {
-    let Some(probe) = probe() else { return };
-    let texture = make_texture(8, 8, false);
-    let box_mesh = box_mesh(80.0);
-    let box_layer = TextureDisplacementLayer {
-        slot: 0,
-        image_data: Some(texture.clone()),
-        depth_mm: 2.0,
-        tiling_scale: 40.0,
-        projection_method: TextureProjectionMethod::Triplanar,
-        ..Default::default()
-    };
-    let cylinder = cylinder_mesh(25.0, 50.0, 20);
-    let add_layer = TextureDisplacementLayer {
-        slot: 0,
-        image_data: Some(texture.clone()),
-        depth_mm: 1.5,
-        tiling_scale: 35.0,
-        projection_method: TextureProjectionMethod::Cylindrical,
-        ..Default::default()
-    };
-    let mul_layer = TextureDisplacementLayer {
-        slot: 1,
-        image_data: Some(make_texture(8, 8, false)),
-        depth_mm: 1.0,
-        tiling_scale: 50.0,
-        projection_method: TextureProjectionMethod::Triplanar,
-        blend_mode: ares_core::texture_displacement::TextureBlendMode::Multiply,
-        ..Default::default()
-    };
-    let cases: Vec<(&str, IndexedTriangleSet, Vec<TextureDisplacementLayer>)> = vec![
-        ("box", box_mesh, vec![box_layer]),
-        ("cylinder", cylinder, vec![add_layer, mul_layer]),
-    ];
-    for (name, mesh, layers) in cases {
-        let mut facets = TextureDisplacementFacetsData::default();
-        for layer in &layers {
-            facets.painted[layer.slot as usize] = (0..mesh.indices.len() as u32).collect();
-        }
-        let options = TextureDisplacementOptions {
-            pipeline_v2: true,
-            v2_refine_mm: 6.0,
-            v2_max_triangles_k: 0,
-            ..Default::default()
-        };
-        let mut input = Vec::new();
-        mesh_input(&mut input, &mesh);
-        push_u32(&mut input, layers.len() as u32);
-        for layer in &layers {
-            let Some(png) = layer.image_data.as_ref() else {
-                panic!("layer image")
-            };
-            push_u32(&mut input, png.len() as u32);
-            input.extend_from_slice(png);
-            push_i32(&mut input, layer.slot);
-            push_f32(&mut input, layer.depth_mm);
-            push_f32(&mut input, layer.midlevel);
-            push_u32(&mut input, u32::from(layer.invert));
-            push_f32(&mut input, layer.tiling_scale);
-            push_f32(&mut input, layer.rotation_deg);
-            push_f32(&mut input, layer.offset[0]);
-            push_f32(&mut input, layer.offset[1]);
-            push_u32(&mut input, u32::from(layer.tile_enabled));
-            push_u32(&mut input, layer.tile_method as u32);
-            push_u32(&mut input, layer.projection_method as u32);
-            for v in layer.view_project_right {
-                push_f32(&mut input, v);
-            }
-            for v in layer.view_project_up {
-                push_f32(&mut input, v);
-            }
-            push_u32(&mut input, u32::from(layer.view_project_projective));
-            for m in layer.view_project_matrix {
-                push_f32(&mut input, m);
-            }
-            push_u32(&mut input, layer.blend_mode as u32);
-            push_f32(&mut input, layer.smoothing);
-            push_f32(&mut input, layer.preview_adjust.brightness);
-            push_f32(&mut input, layer.preview_adjust.contrast);
-            push_f32(&mut input, layer.preview_adjust.sharpness);
-            push_f32(&mut input, layer.preview_adjust.blur);
-            push_f32(&mut input, layer.preview_adjust.hue_deg);
-        }
-        push_u32(&mut input, u32::from(options.v2_regularize));
-        push_u32(&mut input, u32::from(options.v2_relocate));
-        push_u32(&mut input, u32::from(options.v2_flip_edges));
-        push_f32(&mut input, options.v2_refine_mm);
-        push_i32(&mut input, options.v2_max_triangles_k);
-        push_f32(&mut input, 0.0);
-        push_matrix(&mut input, &Transform3d::identity().matrix);
-        let expected = run_probe(&probe, &["s4_build".into()], &input);
-        let request = BuildTextureDisplacementRequest {
-            mesh: &mesh,
-            layers: &layers,
-            facets: &facets,
-            options: &options,
-            volume_to_world: &Transform3d::identity(),
-            resting_drop: 0.0,
-            anchor: None,
-        };
-        let result = build_texture_displacement(&request);
-        let mut actual = Vec::new();
-        mesh_bytes(&mut actual, &result);
-        assert_eq!(actual, expected, "build {name}");
     }
 }

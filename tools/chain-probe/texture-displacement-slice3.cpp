@@ -41,6 +41,53 @@ static bool read_file(const char *path, std::vector<unsigned char> &bytes) {
     return true;
 }
 
+
+using namespace Slic3r;
+
+struct PaintStringInput {
+    uint32_t triangle;
+    const char *text;
+    uint32_t length;
+};
+struct PaintPiecesOut {
+    float *vertices;
+    uint32_t vertex_count;
+    uint32_t *indices;
+    int32_t *sources;
+    uint32_t index_count;
+};
+struct PaintTreeOpaque;
+extern "C" PaintPiecesOut *texture_paint_strict_pieces(const float *, uint32_t, const uint32_t *, uint32_t, const PaintStringInput *, uint32_t);
+extern "C" void texture_paint_free(PaintPiecesOut *);
+extern "C" PaintTreeOpaque *texture_paint_tree_build(const float *, uint32_t, const uint32_t *, uint32_t);
+extern "C" float texture_paint_tree_closest(const PaintTreeOpaque *, const float *, uint32_t *, float *);
+extern "C" int texture_paint_tree_any_in_radius(const PaintTreeOpaque *, const float *, float);
+extern "C" void texture_paint_tree_free(PaintTreeOpaque *);
+
+static int compactify_vertices(indexed_triangle_set &its)
+{
+    std::vector<int> vertex_map(its.vertices.size(), 0);
+    for (const stl_triangle_vertex_indices &face : its.indices)
+        for (int i = 0; i < 3; ++i)
+            vertex_map[size_t(face(i))] = 1;
+    int last = 0;
+    for (int i = 0; i < int(vertex_map.size()); ++i)
+        if (vertex_map[size_t(i)]) {
+            if (last < i)
+                its.vertices[size_t(last)] = its.vertices[size_t(i)];
+            vertex_map[size_t(i)] = last++;
+        }
+    const int removed = int(its.vertices.size()) - last;
+    if (removed) {
+        its.vertices.erase(its.vertices.begin() + last, its.vertices.end());
+        for (stl_triangle_vertex_indices &face : its.indices)
+            for (int i = 0; i < 3; ++i)
+                face(i) = vertex_map[size_t(face(i))];
+        its.vertices.shrink_to_fit();
+    }
+    return removed;
+}
+
 int slice3_mode(int argc, char **argv) {
     if (argc < 4) return 2;
     const std::string mode = argv[1];
@@ -496,9 +543,61 @@ int slice3_mode(int argc, char **argv) {
         mesh.vertices.resize(nv);
         for (Vec3f &v : mesh.vertices) v = vec3();
         const uint32_t nt = u32();
+        mesh.indices.reserve(nt);
         for (uint32_t i = 0; i < nt; ++i) {
             const int a = int(u32()), b = int(u32()), c = int(u32());
             mesh.indices.emplace_back(a, b, c);
+        }
+        std::vector<float> flat_vertices;
+        flat_vertices.reserve(size_t(nv) * 3);
+        for (const Vec3f &v : mesh.vertices) {
+            flat_vertices.push_back(v.x());
+            flat_vertices.push_back(v.y());
+            flat_vertices.push_back(v.z());
+        }
+        std::vector<uint32_t> flat_indices;
+        flat_indices.reserve(size_t(nt) * 3);
+        for (const auto &t : mesh.indices) {
+            flat_indices.push_back(uint32_t(t[0]));
+            flat_indices.push_back(uint32_t(t[1]));
+            flat_indices.push_back(uint32_t(t[2]));
+        }
+        struct SlotData {
+            bool has_data = false;
+            indexed_triangle_set patch;
+            std::vector<int> source;
+        };
+        SlotData slot_data[8];
+        for (int slot = 0; slot < 8; ++slot) {
+            const uint32_t n_entries = u32();
+            if (n_entries == 0)
+                continue;
+            slot_data[slot].has_data = true;
+            std::vector<PaintStringInput> strings(n_entries);
+            for (uint32_t i = 0; i < n_entries; ++i) {
+                const uint32_t triangle = u32();
+                const uint32_t len = u32();
+                if (pos + len > bytes.size()) return 3;
+                strings[i].triangle = triangle;
+                strings[i].length = len;
+                strings[i].text = reinterpret_cast<const char *>(bytes.data() + pos);
+                pos += len;
+            }
+            PaintPiecesOut *pieces = texture_paint_strict_pieces(
+                flat_vertices.data(), nv, flat_indices.data(), nt, strings.data(), n_entries);
+            SlotData &sd = slot_data[slot];
+            sd.patch.vertices.resize(pieces->vertex_count);
+            for (uint32_t i = 0; i < pieces->vertex_count; ++i)
+                sd.patch.vertices[i] = Vec3f(
+                    pieces->vertices[i * 3], pieces->vertices[i * 3 + 1], pieces->vertices[i * 3 + 2]);
+            sd.patch.indices.resize(pieces->index_count);
+            for (uint32_t i = 0; i < pieces->index_count; ++i)
+                sd.patch.indices[i] = Vec3i32(
+                    int(pieces->indices[i * 3]), int(pieces->indices[i * 3 + 1]), int(pieces->indices[i * 3 + 2]));
+            sd.source.resize(pieces->index_count);
+            for (uint32_t i = 0; i < pieces->index_count; ++i)
+                sd.source[i] = pieces->sources[i];
+            texture_paint_free(pieces);
         }
         const uint32_t nl = u32();
         std::vector<TextureDisplacementLayer> layers;
@@ -545,12 +644,19 @@ int slice3_mode(int argc, char **argv) {
                     m(r, c) = f64();
             vtw.matrix() = m;
         }
-        auto build_in_place = [&](const indexed_triangle_set &base) -> indexed_triangle_set {
-            struct Prepared {
-                DecodedHeightTexture tex;
-                TextureDisplacementLayer layer;
-                Vec3f center, axis;
-            };
+        const bool has_anchor = u32() != 0;
+        const double anchor_x = f64(), anchor_y = f64(), anchor_z = f64();
+        struct Prepared {
+            DecodedHeightTexture tex;
+            TextureDisplacementLayer layer;
+            Vec3f center, axis;
+            PaintTreeOpaque *region = nullptr;
+        };
+        auto build_in_place = [&](const indexed_triangle_set &input_mesh) -> indexed_triangle_set {
+            indexed_triangle_set base = input_mesh;
+            compactify_vertices(base);
+            if (base.vertices.empty() || base.indices.empty())
+                return base;
             std::vector<const TextureDisplacementLayer *> ordered;
             for (const auto &l : layers)
                 if (!l.empty() && l.slot >= 0 && l.slot < TEXTURE_DISPLACEMENT_MAX_LAYERS)
@@ -558,19 +664,49 @@ int slice3_mode(int argc, char **argv) {
             std::sort(ordered.begin(), ordered.end(),
                       [](const TextureDisplacementLayer *a, const TextureDisplacementLayer *b) { return a->slot < b->slot; });
             const std::vector<Vec3f> vn = texture_displacement_vertex_normals(base);
+            const float mesh_area = area_3d(base);
             std::vector<Prepared> prepared;
             for (const TextureDisplacementLayer *l : ordered) {
+                if (!slot_data[l->slot].has_data)
+                    continue;
+                const SlotData &sd = slot_data[l->slot];
+                if (sd.patch.indices.empty())
+                    continue;
                 DecodedHeightTexture tex = decode_height_texture(*l);
                 if (tex.empty()) continue;
                 Vec3f center, axis, avg;
-                texture_displacement_patch_frame(base, vn, center, axis, avg);
-                prepared.push_back({ tex, *l, center, axis });
+                texture_displacement_patch_frame(sd.patch, vn, center, axis, avg);
+                Prepared pr{ tex, *l, center, axis, nullptr };
+                if (area_3d(sd.patch) < 0.9999f * mesh_area) {
+                    const float *pv = reinterpret_cast<const float *>(sd.patch.vertices.data());
+                    std::vector<uint32_t> pi;
+                    pi.reserve(sd.patch.indices.size() * 3);
+                    for (const auto &t : sd.patch.indices) {
+                        pi.push_back(uint32_t(t[0]));
+                        pi.push_back(uint32_t(t[1]));
+                        pi.push_back(uint32_t(t[2]));
+                    }
+                    pr.region = texture_paint_tree_build(pv, uint32_t(sd.patch.vertices.size()), pi.data(), uint32_t(sd.patch.indices.size()));
+                }
+                prepared.push_back(pr);
             }
-            if (prepared.empty()) return base;
+            if (prepared.empty()) {
+                for (Prepared &pr : prepared)
+                    if (pr.region) texture_paint_tree_free(pr.region);
+                return base;
+            }
             const auto combined = [&](const Vec3f &p, const Vec3f &n) -> float {
                 float total = 0.f;
                 bool any = false;
                 for (const Prepared &pr : prepared) {
+                    const float pf[3] = { p.x(), p.y(), p.z() };
+                    if (pr.region) {
+                        uint32_t hit = 0;
+                        float foot[3];
+                        const float d2 = texture_paint_tree_closest(pr.region, pf, &hit, foot);
+                        if (!(d2 >= 0.f && d2 <= 0.05f * 0.05f))
+                            continue;
+                    }
                     const float h = sample_layer_height(pr.tex, pr.layer, p, n, pr.center, pr.axis, nullptr);
                     const float sign = pr.layer.invert ? -1.f : 1.f;
                     const float signed_h = (h - pr.layer.midlevel) * pr.layer.depth_mm * sign;
@@ -579,6 +715,63 @@ int slice3_mode(int argc, char **argv) {
                 }
                 return total;
             };
+            std::vector<uint8_t> excluded(nt, 1);
+            indexed_triangle_set painted_pieces;
+            for (int slot = 0; slot < 8; ++slot) {
+                if (!slot_data[slot].has_data)
+                    continue;
+                const SlotData &sd = slot_data[slot];
+                for (int src : sd.source)
+                    if (src >= 0 && size_t(src) < excluded.size())
+                        excluded[size_t(src)] = 0;
+                std::vector<int> unused;
+                const indexed_triangle_set compact = compact_patch_with_map(sd.patch, unused);
+                const int offset = int(painted_pieces.vertices.size());
+                painted_pieces.vertices.insert(
+                    painted_pieces.vertices.end(), compact.vertices.begin(), compact.vertices.end());
+                for (const stl_triangle_vertex_indices &t : compact.indices)
+                    painted_pieces.indices.emplace_back(t[0] + offset, t[1] + offset, t[2] + offset);
+            }
+            if (std::all_of(excluded.begin(), excluded.end(), [](uint8_t e) { return e != 0; })
+                || painted_pieces.indices.empty()) {
+                for (Prepared &pr : prepared)
+                    if (pr.region) texture_paint_tree_free(pr.region);
+                return base;
+            }
+            std::vector<float> pp_vertices;
+            for (const Vec3f &v : painted_pieces.vertices) {
+                pp_vertices.push_back(v.x());
+                pp_vertices.push_back(v.y());
+                pp_vertices.push_back(v.z());
+            }
+            std::vector<uint32_t> pp_indices;
+            for (const auto &t : painted_pieces.indices) {
+                pp_indices.push_back(uint32_t(t[0]));
+                pp_indices.push_back(uint32_t(t[1]));
+                pp_indices.push_back(uint32_t(t[2]));
+            }
+            PaintTreeOpaque *painted_tree = texture_paint_tree_build(
+                pp_vertices.data(), uint32_t(painted_pieces.vertices.size()), pp_indices.data(), uint32_t(painted_pieces.indices.size()));
+            const auto painted_closest = [&](const Vec3f &p, Vec3f *foot, Vec3f *normal) -> float {
+                uint32_t hit = 0;
+                float foot_f[3] = { 0.f, 0.f, 0.f };
+                const float pf[3] = { p.x(), p.y(), p.z() };
+                const float d2 = texture_paint_tree_closest(painted_tree, pf, &hit, foot_f);
+                if (foot) *foot = Vec3f(foot_f[0], foot_f[1], foot_f[2]);
+                if (normal && hit < painted_pieces.indices.size()) {
+                    const stl_triangle_vertex_indices &t = painted_pieces.indices[hit];
+                    const Vec3f &a = painted_pieces.vertices[size_t(t[0])];
+                    const Vec3f &b = painted_pieces.vertices[size_t(t[1])];
+                    const Vec3f &c = painted_pieces.vertices[size_t(t[2])];
+                    Vec3f n = (b - a).cross(c - a);
+                    const float l = n.norm();
+                    *normal = (l > 0.f) ? Vec3f(n / l) : Vec3f::UnitZ();
+                }
+                return d2;
+            };
+            const auto painted_dist2 = [&painted_closest](const Vec3f &p) { return painted_closest(p, nullptr, nullptr); };
+            constexpr float paint_tol = 0.05f;
+            const auto painted_at = [&painted_dist2](const Vec3f &p) { return painted_dist2(p) < paint_tol * paint_tol; };
             const bool auto_edge = refine <= 0.f, auto_budget = max_k < 0;
             const V2Resolution rec = (auto_edge || auto_budget) ? recommend_v2_resolution(base, layers, Transform3d::Identity()) : V2Resolution{};
             TextureBake::PipelineSettings settings;
@@ -595,6 +788,33 @@ int slice3_mode(int argc, char **argv) {
             settings.displace.bottom_angle_limit = 0.f;
             settings.displace.top_angle_limit = 0.f;
             settings.displace.blend_normal_smoothing = 32;
+            {
+                const auto area_of = [](const indexed_triangle_set &its) {
+                    double a = 0.0;
+                    for (const stl_triangle_vertex_indices &t : its.indices)
+                        a += 0.5 * double((its.vertices[size_t(t[1])] - its.vertices[size_t(t[0])])
+                                              .cross(its.vertices[size_t(t[2])] - its.vertices[size_t(t[0])]).norm());
+                    return a;
+                };
+                double included_area = 0.0;
+                for (size_t t = 0; t < base.indices.size(); ++t)
+                    if (excluded[t] == 0) {
+                        const stl_triangle_vertex_indices &f = base.indices[t];
+                        included_area += 0.5 * double((base.vertices[size_t(f[1])] - base.vertices[size_t(f[0])])
+                                                          .cross(base.vertices[size_t(f[2])] - base.vertices[size_t(f[0])]).norm());
+                    }
+                const double pieces_area = area_of(painted_pieces);
+                if (pieces_area < included_area * (1.0 - 1e-4))
+                    settings.painted = painted_at;
+            }
+            const bool all_painted = std::none_of(excluded.begin(), excluded.end(), [](uint8_t e) { return e != 0; });
+            if (settings.painted || !all_painted)
+                settings.paint_within = [painted_tree](const Vec3d &p, double radius) {
+                    const float r2 = float(radius * radius);
+                    const Vec3f p32 = p.cast<float>();
+                    const float pf[3] = { p32.x(), p32.y(), p32.z() };
+                    return texture_paint_tree_any_in_radius(painted_tree, pf, r2) != 0;
+                };
             TextureBake::DisplaceBounds bounds;
             bounds.min = bounds.max = base.vertices.empty() ? Vec3f::Zero() : base.vertices.front();
             for (const Vec3f &v : base.vertices) {
@@ -603,16 +823,19 @@ int slice3_mode(int argc, char **argv) {
             }
             bounds.min.z() -= resting_drop;
             const auto sample = [&combined](const Vec3f &p, const Vec3f &, const Vec3f &bn) { return combined(p, bn); };
-            const std::vector<uint8_t> excluded(base.indices.size(), 0);
             const TextureBake::PipelineMode pmode = settings.max_triangles > 0 ? TextureBake::PipelineMode::Export : TextureBake::PipelineMode::Bake;
             TextureBake::PipelineResult result = TextureBake::run_pipeline(
                 TextureBake::to_soup(base, excluded), sample, settings, bounds, pmode, excluded);
+            texture_paint_tree_free(painted_tree);
+            for (Prepared &pr : prepared)
+                if (pr.region) texture_paint_tree_free(pr.region);
             if (result.canceled || result.geometry.pos.empty()) return indexed_triangle_set{};
             indexed_triangle_set out_mesh = TextureBake::to_indexed_triangle_set(result.geometry, nullptr);
             if (out_mesh.indices.empty()) return base;
             return out_mesh;
         };
-        const Transform3d frame = texture_displacement_bake_frame(vtw);
+        const Transform3d frame = has_anchor ? texture_displacement_bake_frame(vtw, Vec3d(anchor_x, anchor_y, anchor_z))
+                                                  : texture_displacement_bake_frame(vtw);
         indexed_triangle_set result;
         if (frame.matrix().isApprox(Transform3d::Identity().matrix())) {
             result = build_in_place(mesh);
