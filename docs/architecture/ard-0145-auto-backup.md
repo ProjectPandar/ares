@@ -51,3 +51,7 @@ The page stays interactive while the worker writes (the menu responded before th
 ## S1 verification plan
 
 `backup` and `restore_backup` are tested through the public `ares-core` API: two objects; a second backup after painting one object returns only that member plus the manifest; deleting an object lists its member in `removed`; restore equals the edited project compared with a normal save opened again; settings edits are included.
+
+## Engine crash
+
+When the slicing engine crashes, the dialog names the time of the last successful backup, and "Restart engine" brings that backup back directly without the restore question. Edits made after the last backup and the undo history are lost. Without a backup the original file is reopened as before. This has no counterpart in OrcaSlicer: there the whole process dies and the next start shows the restore question.
