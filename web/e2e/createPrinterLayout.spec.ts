@@ -104,3 +104,14 @@ test("page1-narrow", async ({ page }) => {
   await dialog.getByLabel("Printer Model", { exact: true }).selectOption("Anycubic Kobra 2 Max");
   await shot(page, "page1-narrow");
 });
+
+test("the dialog stays open when the window becomes narrow", async ({ page }) => {
+  page.setDefaultTimeout(20_000);
+  await openProject(page);
+  const dialog = await openWizard(page, "Create Printer");
+  await dialog.getByLabel("Printer Vendor", { exact: true }).selectOption("Anycubic");
+  await dialog.getByLabel("Printer Model", { exact: true }).selectOption("Anycubic Kobra 2 Max");
+  await page.setViewportSize({ width: 390, height: 900 });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Printer Vendor", { exact: true })).toHaveValue("Anycubic");
+});
