@@ -7,22 +7,43 @@
  */
 import type { AppState } from "./store";
 import { useApp } from "./store";
-import { markUndoStackSaved } from "./undoRedo";
+import { isUndoStackModifiedFrom, markUndoStackSaved, undoStackPosition } from "./undoRedo";
 
 type DirtyState = Pick<
   AppState,
   "presetSelection" | "overrides" | "processDraft" | "filamentDrafts" | "printerDraft" | "scene" | "projectFile"
 >;
 
-let initialPresetSelection: AppState["presetSelection"];
-let initialOverrides: AppState["overrides"];
-let initialProcessDraft: AppState["processDraft"];
-let initialFilamentDrafts: AppState["filamentDrafts"];
-let initialPrinterDraft: AppState["printerDraft"];
-let initialFilamentSlots: unknown;
-let initialFilamentSettings: unknown;
-let initialPresets = "null";
-let initialProjectConfig = "{}";
+interface ProjectBaseline {
+  presetSelection: AppState["presetSelection"];
+  overrides: AppState["overrides"];
+  processDraft: AppState["processDraft"];
+  filamentDrafts: AppState["filamentDrafts"];
+  printerDraft: AppState["printerDraft"];
+  filamentSlots: unknown;
+  filamentSettings: unknown;
+  presets: string;
+  projectConfig: string;
+  undoPosition: number;
+}
+
+let savedBaseline: ProjectBaseline = emptyBaseline();
+let backupBaseline: ProjectBaseline = emptyBaseline();
+
+function emptyBaseline(): ProjectBaseline {
+  return {
+    presetSelection: null,
+    overrides: {},
+    processDraft: {},
+    filamentDrafts: {},
+    printerDraft: {},
+    filamentSlots: undefined,
+    filamentSettings: undefined,
+    presets: "null",
+    projectConfig: "{}",
+    undoPosition: 0,
+  };
+}
 
 const presetNames = (state: DirtyState) => {
   const selection = state.presetSelection;
@@ -51,41 +72,54 @@ const projectConfig = (state: DirtyState) => {
   });
 };
 
-function baseline(state: AppState) {
-  initialPresetSelection = state.presetSelection;
-  initialOverrides = state.overrides;
-  initialProcessDraft = state.processDraft;
-  initialFilamentDrafts = state.filamentDrafts;
-  initialPrinterDraft = state.printerDraft;
-  initialFilamentSlots = state.scene?.filamentSlots;
-  initialFilamentSettings = state.scene?.filamentSettings;
-  initialPresets = presetNames(state);
-  initialProjectConfig = projectConfig(state);
+function baseline(state: AppState): ProjectBaseline {
+  return {
+    presetSelection: state.presetSelection,
+    overrides: state.overrides,
+    processDraft: state.processDraft,
+    filamentDrafts: state.filamentDrafts,
+    printerDraft: state.printerDraft,
+    filamentSlots: state.scene?.filamentSlots,
+    filamentSettings: state.scene?.filamentSettings,
+    presets: presetNames(state),
+    projectConfig: projectConfig(state),
+    undoPosition: undoStackPosition(),
+  };
 }
 
-function changedFromBaseline(state: AppState) {
-  const presetsRefChanged = state.presetSelection !== initialPresetSelection;
+function changedFromBaseline(state: AppState, base: ProjectBaseline, undoChanged: boolean): boolean {
+  const presetsRefChanged = state.presetSelection !== base.presetSelection;
   const configRefChanged =
     presetsRefChanged ||
-    state.overrides !== initialOverrides ||
-    state.processDraft !== initialProcessDraft ||
-    state.filamentDrafts !== initialFilamentDrafts ||
-    state.printerDraft !== initialPrinterDraft ||
-    state.scene?.filamentSlots !== initialFilamentSlots ||
-    state.scene?.filamentSettings !== initialFilamentSettings;
-  const presetDiff = Boolean(state.projectFile) && presetsRefChanged && presetNames(state) !== initialPresets;
-  const configDiff = configRefChanged && projectConfig(state) !== initialProjectConfig;
-  return presetDiff || configDiff;
+    state.overrides !== base.overrides ||
+    state.processDraft !== base.processDraft ||
+    state.filamentDrafts !== base.filamentDrafts ||
+    state.printerDraft !== base.printerDraft ||
+    state.scene?.filamentSlots !== base.filamentSlots ||
+    state.scene?.filamentSettings !== base.filamentSettings;
+  const presetDiff = Boolean(state.projectFile) && presetsRefChanged && presetNames(state) !== base.presets;
+  const configDiff = configRefChanged && projectConfig(state) !== base.projectConfig;
+  return undoChanged || presetDiff || configDiff;
 }
 
 /** Title `*` and Save enablement (`is_project_dirty`): an empty plate stays changed. */
 export function isProjectDirty(state: AppState = useApp.getState()): boolean {
-  return state.undoModified || changedFromBaseline(state);
+  return state.undoModified || changedFromBaseline(state, savedBaseline, false);
+}
+
+/** Auto backup's baseline beside the title star: a backup sets only this one. */
+export function isProjectChangedForBackup(state: AppState = useApp.getState()): boolean {
+  return changedFromBaseline(state, backupBaseline, isUndoStackModifiedFrom(backupBaseline.undoPosition));
 }
 
 /** The close question and page close (`Plater::up_to_date`): an empty plate is up to date. */
 export function isProjectUpToDate(state: AppState = useApp.getState()): boolean {
   return !state.scene || state.scene.objects.length === 0 || !isProjectDirty(state);
+}
+
+/** `Plater::up_to_date(false, true)` for auto backup: an empty plate counts as unchanged. */
+export function isProjectUpToDateForBackup(state: AppState = useApp.getState()): boolean {
+  return !state.scene || state.scene.objects.length === 0 || !isProjectChangedForBackup(state);
 }
 
 function refreshDirty() {
@@ -96,16 +130,25 @@ function refreshDirty() {
 
 /** Save succeeded (download started) or load_project finished: this is the clean state. */
 export function markProjectSaved() {
-  baseline(useApp.getState());
+  const state = useApp.getState();
+  savedBaseline = baseline(state);
+  backupBaseline = savedBaseline;
   markUndoStackSaved();
   refreshDirty();
+}
+
+/** A successful backup moves only the backup baseline (`m_backup_timestamp`). */
+export function markBackupSaved() {
+  backupBaseline = baseline(useApp.getState());
 }
 
 export const markProjectClean = markProjectSaved;
 
 useApp.subscribe((state, previous) => {
   if (state.plater !== previous.plater || state.file !== previous.file) {
-    baseline(state);
+    const current = baseline(state);
+    savedBaseline = current;
+    backupBaseline = current;
     const projectName = state.file?.name ?? null;
     if (state.projectName !== projectName || state.projectFile !== null)
       useApp.setState({ projectName, projectFile: null });
