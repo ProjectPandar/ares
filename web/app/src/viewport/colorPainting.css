@@ -125,54 +125,6 @@
     align-items: center;
     gap: 8px;
   }
-  & .paint-help {
-    position: relative;
-    display: flex;
-  }
-  & .paint-help-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: var(--accent-fill);
-    cursor: pointer;
-  }
-  & .paint-help-button:hover,
-  & .paint-help-button:focus-visible {
-    background: var(--accent-fill-hover);
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-  }
-  & .paint-shortcuts {
-    position: absolute;
-    left: 0;
-    bottom: calc(100% + 6px);
-    z-index: 20;
-    display: grid;
-    grid-template-columns: max-content max-content;
-    column-gap: 8px;
-    row-gap: 3px;
-    padding: 6px 8px;
-    border: 1px solid var(--border-strong);
-    border-radius: 6px;
-    background: var(--panel);
-    color: var(--text);
-    box-shadow: 0 2px 8px #0003;
-    white-space: nowrap;
-    font-size: 11px;
-    pointer-events: none;
-  }
-  & .paint-shortcut-key {
-    color: var(--accent-ink);
-  }
-  & .paint-shortcuts-empty {
-    grid-column: 1 / -1;
-    color: var(--text-dim);
-  }
   & .paint-separator {
     border: 0;
     border-top: 1px solid var(--border);
