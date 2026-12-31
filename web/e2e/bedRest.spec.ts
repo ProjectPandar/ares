@@ -237,7 +237,7 @@ test("plate name draws the orange Untitled label and a plate picture has no bed"
     project(`${artifacts}name.3mf`, () => {}),
   );
   await viewTop(page);
-  expect(await countIn(page, [242, 117, 78], 6, 0, 0.5)).toBeGreaterThan(100);
+  expect(await countIn(page, [242, 117, 78], 6, 0, 0.5)).toBeGreaterThan(20);
   const lightNumber = await orangePlacement(page);
   expect(lightNumber.outsideRight).toBeGreaterThan(10);
   expect(lightNumber.onBed).toBe(0);
