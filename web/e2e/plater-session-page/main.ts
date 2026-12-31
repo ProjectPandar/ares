@@ -252,9 +252,10 @@ const plater = {
       manifestBytes,
       members.map((member, index) => ({ name: member.name, bytes: memberBytes[index] })),
     );
+    const archive = await pending;
     const detached =
       manifestBytes.buffer.byteLength === 0 && memberBytes.every((bytes) => bytes.buffer.byteLength === 0);
-    return { archive: Array.from(await pending), detached };
+    return { archive: Array.from(archive), detached };
   },
   saveProject: async () => Array.from(await session.saveProject()),
   async slice(plate: number) {
