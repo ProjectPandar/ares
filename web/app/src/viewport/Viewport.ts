@@ -1029,6 +1029,9 @@ export class Viewport {
       mode: currentSelectionMode(),
       visible: this.#gizmos.mode === null,
     });
+    if (this.#selectionBox.probeCorners.length > 0)
+      this.container.dataset.selectionBox = JSON.stringify(this.#selectionBox.probeCorners);
+    else delete this.container.dataset.selectionBox;
     this.#objectLabels.update({
       models: this.#models,
       scene: boxScene,

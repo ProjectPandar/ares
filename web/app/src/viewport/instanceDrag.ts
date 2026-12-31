@@ -8,9 +8,9 @@ import type {
   SelectionTransformOperation,
 } from "@ares-slicer/wasm";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { ConvexHull } from "three/addons/math/ConvexHull.js";
 import type { GizmoHit } from "./gizmos";
 import { objectScaleMatrix } from "./handleFrame";
+import { groupModelPartHull } from "./hullPoints";
 import { grabberAxes, scaleRatio } from "./scaleGizmo";
 import {
   beginSelectionDrag,
@@ -116,31 +116,7 @@ const SINKING_MIN_Z_THRESHOLD = 0.05;
 
 /** Model-part convex hull vertices in the instance group's local frame. */
 function modelPartHull(group: THREE.Object3D): THREE.Vector3[] {
-  const points: THREE.Vector3[] = [];
-  const point = new THREE.Vector3();
-  const local = new THREE.Matrix4();
-  const toGroup = new THREE.Matrix4().copy(group.matrixWorld).invert();
-  group.traverse((node) => {
-    if (!(node instanceof THREE.Mesh) || node.userData.volumeType !== "ModelPart") return;
-    const positions = node.geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
-    if (!positions) return;
-    local.multiplyMatrices(toGroup, node.matrixWorld);
-    for (let index = 0; index < positions.count; index++) {
-      points.push(point.fromBufferAttribute(positions, index).applyMatrix4(local).clone());
-    }
-  });
-  if (points.length < 4) return points;
-  const hull = new ConvexHull().setFromPoints(points);
-  if (hull.faces.length === 0) return points;
-  const vertices = new Set<THREE.Vector3>();
-  for (const face of hull.faces) {
-    let edge = face.edge;
-    do {
-      vertices.add(edge.head().point);
-      edge = edge.next;
-    } while (edge !== face.edge);
-  }
-  return vertices.size === 0 ? points : [...vertices];
+  return groupModelPartHull(group);
 }
 
 /** Exact world top of the drawn model-part meshes (`Selection::ensure_not_below_bed`). */

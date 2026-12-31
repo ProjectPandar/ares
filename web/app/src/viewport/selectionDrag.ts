@@ -1,5 +1,6 @@
 import type { SelectionGeometry, SelectionMode, SelectionTransformOperation } from "@ares-slicer/wasm";
 import * as THREE from "three";
+import { groupModelPartRange } from "./hullPoints";
 
 /** `SINKING_Z_THRESHOLD` (`Model.hpp:1781`, a float) and `SINKING_MIN_Z_THRESHOLD` (`Model.hpp:1968`). */
 const SINKING_Z_THRESHOLD = -0.001;
@@ -52,25 +53,7 @@ function groupRef(group: THREE.Object3D) {
 }
 
 function modelPartRange(group: THREE.Object3D): [number, number] {
-  let min = Infinity;
-  let max = -Infinity;
-  const point = new THREE.Vector3();
-  group.updateWorldMatrix(true, true);
-  group.traverse((node) => {
-    if (!(node instanceof THREE.Mesh) || node.userData.volumeType !== "ModelPart") return;
-    const positions = node.geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
-    if (!positions) return;
-    for (let index = 0; index < positions.count; index++) {
-      point.fromBufferAttribute(positions, index).applyMatrix4(node.matrixWorld);
-      min = Math.min(min, point.z);
-      max = Math.max(max, point.z);
-    }
-  });
-  if (!Number.isFinite(min)) {
-    const z = group.matrix.elements[14];
-    return [z, z];
-  }
-  return [min, max];
+  return groupModelPartRange(group);
 }
 
 function selectionIncludesGroup(data: SelectionDragData, group: THREE.Object3D) {

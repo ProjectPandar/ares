@@ -5,6 +5,7 @@ import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import type { SelectionKey } from "../state/selectionTransform";
 import type { SelectionMode } from "../state/selectionMode";
+import { hullWorldPoints } from "./hullPoints";
 
 type Box = { min: THREE.Vector3; max: THREE.Vector3 };
 
@@ -21,7 +22,7 @@ function meshFor(models: THREE.Group, key: SelectionKey) {
   return undefined;
 }
 
-function corners(box: THREE.Box3): THREE.Vector3[] {
+function corners(box: Box): THREE.Vector3[] {
   const result: THREE.Vector3[] = [];
   for (let index = 0; index < 8; index += 1)
     result.push(
@@ -34,10 +35,8 @@ function corners(box: THREE.Box3): THREE.Vector3[] {
   return result;
 }
 
-function localCorners(mesh: THREE.Mesh): THREE.Vector3[] {
-  const geometry = mesh.geometry as THREE.BufferGeometry;
-  if (!geometry.boundingBox) geometry.computeBoundingBox();
-  return corners(geometry.boundingBox!).map((point) => point.applyMatrix4(mesh.matrixWorld));
+function hullCorners(mesh: THREE.Mesh): THREE.Vector3[] {
+  return hullWorldPoints(mesh);
 }
 
 function instanceAxes(models: THREE.Group, key: SelectionKey): [THREE.Vector3, THREE.Vector3, THREE.Vector3] {
@@ -58,16 +57,29 @@ function orientedBox(
   keys: readonly SelectionKey[],
   coordinates: CoordinateType,
 ): { box: Box; matrix: THREE.Matrix4 } | null {
+  const selected: THREE.Mesh[] = [];
   const points: THREE.Vector3[] = [];
   for (const key of keys) {
     const mesh = meshFor(models, key);
-    if (mesh) points.push(...localCorners(mesh));
+    if (!mesh) continue;
+    selected.push(mesh);
+    points.push(...hullCorners(mesh));
   }
   if (points.length === 0) return null;
-  const axes =
-    coordinates === "object"
-      ? instanceAxes(models, keys[0])
-      : ([new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)] as const);
+  const local = coordinates === "object" && selected.length === 1;
+  let axes: [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+  if (local) {
+    const mesh = selected[0]!;
+    mesh.updateWorldMatrix(true, false);
+    const columns = [0, 1, 2].map((axis) =>
+      new THREE.Vector3().setFromMatrixColumn(mesh.matrixWorld, axis).normalize(),
+    );
+    axes = columns as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+  } else if (coordinates === "object") {
+    axes = instanceAxes(models, keys[0]);
+  } else {
+    axes = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
+  }
   const min = new THREE.Vector3(Infinity, Infinity, Infinity);
   const max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
   for (const point of points) {
@@ -77,12 +89,30 @@ function orientedBox(
       max.setComponent(index, Math.max(max.getComponent(index), values[index]));
     }
   }
-  const center = min.clone().add(max).multiplyScalar(0.5);
   const half = max.clone().sub(min).multiplyScalar(0.5);
-  const worldCenter = new THREE.Vector3()
+  let center = min.clone().add(max).multiplyScalar(0.5);
+  let worldCenter = new THREE.Vector3()
     .addScaledVector(axes[0], center.x)
     .addScaledVector(axes[1], center.y)
     .addScaledVector(axes[2], center.z);
+  if (local) {
+    // One selected volume in Local: centre on the volume origin and extend the half size
+    // to the farther extreme (`Selection.cpp:1190-1202`).
+    const mesh = selected[0]!;
+    const worldZero = new THREE.Vector3(0, 0, 0).applyMatrix4(mesh.matrixWorld);
+    center = new THREE.Vector3(worldZero.dot(axes[0]), worldZero.dot(axes[1]), worldZero.dot(axes[2]));
+    for (let axis = 0; axis < 3; axis += 1) {
+      half.setComponent(
+        axis,
+        Math.max(
+          Math.abs(center.getComponent(axis) - min.getComponent(axis)),
+          Math.abs(center.getComponent(axis) - max.getComponent(axis)),
+        ),
+      );
+    }
+    center.set(0, 0, 0);
+    worldCenter = worldZero;
+  }
   const matrix = new THREE.Matrix4().makeBasis(axes[0], axes[1], axes[2]).setPosition(worldCenter);
   return { box: { min: half.clone().multiplyScalar(-1), max: half }, matrix };
 }
@@ -136,6 +166,7 @@ function boxPositions(box: Box, matrix: THREE.Matrix4, autoDrop: boolean): numbe
 export class SelectionBox {
   readonly #white: LineSegments2;
   readonly #yellow: LineSegments2;
+  probeCorners: number[] = [];
   readonly #whiteMaterial: LineMaterial;
   readonly #yellowMaterial: LineMaterial;
 
@@ -186,12 +217,19 @@ export class SelectionBox {
     if (!visible || !scene || !keys || keys.length === 0) {
       this.#white.visible = false;
       this.#yellow.visible = false;
+      this.probeCorners = [];
       return;
     }
     models.updateMatrixWorld(true);
     const selected = orientedBox(models, keys, coordinates);
     const autoDrop = keys.every((key) => scene.objects[key[0]]?.instances[key[2]]?.auto_drop !== false);
     const white: number[] = selected ? boxPositions(selected.box, selected.matrix, autoDrop) : [];
+    this.probeCorners = selected
+      ? corners(selected.box).flatMap((corner) => {
+          corner.applyMatrix4(selected.matrix);
+          return [corner.x, corner.y, corner.z];
+        })
+      : [];
     this.#white.geometry.dispose();
     this.#white.geometry = new LineSegmentsGeometry().setPositions(white);
     this.#white.visible = white.length > 0;
