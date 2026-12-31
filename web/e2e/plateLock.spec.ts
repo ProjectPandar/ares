@@ -19,6 +19,11 @@ const LOCKED: Edit = [
   '<metadata key="plater_id" value="1"/>\n    <metadata key="plater_name" value=""/>\n    <metadata key="locked" value="false"/>',
   '<metadata key="plater_id" value="1"/>\n    <metadata key="plater_name" value=""/>\n    <metadata key="locked" value="true"/>',
 ];
+const LOCKED_TWO: Edit = [
+  "Metadata/model_settings.config",
+  '<metadata key="plater_id" value="2"/>\n    <metadata key="plater_name" value=""/>\n    <metadata key="locked" value="false"/>',
+  '<metadata key="plater_id" value="2"/>\n    <metadata key="plater_name" value=""/>\n    <metadata key="locked" value="true"/>',
+];
 /** The settings the CLI flags give: no rotation, no calibration region, no align to Y. */
 const FLAGS = ["--allow-rotations=0", "--avoid-extrusion-cali-region=0", "--align-to-y-axis=0"];
 
@@ -58,7 +63,29 @@ test("a locked plate keeps its objects when arranging, like the OrcaSlicer v2.5.
   // The plate's own arrange icon on a locked plate (`ArrangeJob.cpp:548-552`).
   const before = await appArranged(page);
   await page.getByRole("button", { name: "Arrange plate 1" }).click();
-  await expect(page.getByTestId("status")).toContainText("This plate is locked.");
+  const notice = page.getByTestId("plate-info-notice");
+  await expect(notice).toContainText("This plate is locked.\nCannot auto-arrange on this plate.");
+  await expect(page.getByTestId("status")).not.toContainText("Arrange failed");
   expect(await appArranged(page)).toEqual(before);
   await page.screenshot({ path: `${artifacts}locked-arrange.png` });
+  await notice.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(notice).toHaveCount(0);
+});
+
+test("arrange all with every plate locked reports that all selected objects are locked", async ({ page }) => {
+  test.setTimeout(180_000);
+  mkdirSync(artifacts, { recursive: true });
+  const locked = `${artifacts}all-locked.3mf`;
+  writeFileSync(locked, editedProject(TWO_PLATES, [MOVED, LOCKED, LOCKED_TWO]));
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(locked);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const before = await appArranged(page);
+  await page.getByRole("button", { name: "Arrange", exact: true }).click();
+  await popup(page).getByRole("button", { name: "Arrange", exact: true }).click();
+  await expect(page.getByTestId("plate-info-notice")).toContainText(
+    "All the selected objects are on a locked plate.\nCannot auto-arrange these objects.",
+  );
+  expect(await appArranged(page)).toEqual(before);
 });

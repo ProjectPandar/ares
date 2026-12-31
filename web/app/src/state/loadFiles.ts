@@ -5,6 +5,7 @@
  * the geometry add path (`load_model_objects` via prepare/addGeometryFiles).
  */
 import { importFile } from "./actions";
+import { addRecentModelFiles, recentError } from "./recentFiles";
 import { isStepFile, isThreeMfFile, unnamedProject } from "./modelFiles";
 import { addGeometryBatch, errorText, loadJobs, type GeometryInput, type LoadOptions } from "./loadGeometry";
 import { savedStepImportOptions } from "./stepImport";
@@ -299,5 +300,8 @@ async function addOtherFiles(files: readonly File[], step: UndoStep, askMulti: b
     options,
     askMulti,
   );
-  if (added) step.label = null;
+  if (added) {
+    step.label = null;
+    if (currentPreferences().recentModels) void addRecentModelFiles(files).catch(recentError);
+  }
 }

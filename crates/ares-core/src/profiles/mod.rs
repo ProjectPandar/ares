@@ -94,8 +94,8 @@ pub use entry::{
 pub use export::{PresetExportArchive, PresetExportChoices, PresetExportKind, PresetExportRequest};
 pub use fragment::{ProfileFragment, ProfileKind, merge_profile_fragments};
 pub use import::{
-    BundleMetadata, ParsedPresetBundle, PrinterAssetFile, parse_bundle_metadata,
-    parse_preset_bundle,
+    BundleMetadata, ParsedPresetBundle, PresetImportResult, PrinterAssetFile, import_preset_files,
+    parse_bundle_metadata, parse_preset_bundle,
 };
 pub use inheritance::{MergedProfile, MergedProfileMetadata};
 pub use load_settings::{

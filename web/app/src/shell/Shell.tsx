@@ -1,6 +1,7 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cancelPendingImport, importPathFiles, resolvePendingImport } from "../state/loadFiles";
+import { useAutoReslice } from "../state/autoReslice";
 import { cancelStepImport, resolveStepImport } from "../state/importSession";
 import { attachShortcutDispatcher } from "../shortcuts/dispatcher";
 import { registerShortcutHost } from "../shortcuts/host";
@@ -11,14 +12,11 @@ import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
 import { Sidebar } from "../sidebar/Sidebar";
 import { PlateGroupingDialog } from "../sidebar/PlateGroupingDialog";
+import { FlushingVolumesDialog } from "../sidebar/FlushingVolumesDialog";
 import { DevicesPage } from "../devices/DevicesPage";
 import { useApp } from "../state/store";
 import { usePlacedScene } from "../viewport/usePlacedScene";
 import { AboutDialog } from "./AboutDialog";
-import { FixModelNotices } from "./FixModelNotices";
-import { ObjectInfoNotice } from "./ObjectInfoNotice";
-import { SimplifyNotices } from "./SimplifyNotices";
-import { ToolErrorNotice } from "./ToolErrorNotice";
 import { ModelFilePromptDialog } from "./ModelFilePromptDialog";
 import { CloudSignInDialog, PrintHostSendDialog } from "./PrintHostDialogs";
 import { NoticeDialog } from "./NoticeDialog";
@@ -28,9 +26,7 @@ import { PreferencesDialog } from "./PreferencesDialog";
 import { PressureAdvanceCalibrationDialog } from "./PressureAdvanceCalibrationDialog";
 import { TemperatureCalibrationDialog } from "./TemperatureCalibrationDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
-import { ExportNotice } from "./ExportNotice";
 import { NotificationHost } from "./NotificationHost";
-import { PresetLoadNotice } from "./PresetLoadNotice";
 import { SpiralVaseDialog } from "./SpiralVaseDialog";
 import { MixedSublayerDialog } from "./MixedSublayerDialog";
 import { ObjectTableDialog } from "./ObjectTableDialog";
@@ -66,6 +62,7 @@ export function Shell() {
   const recentError = useApp((state) => state.recentError);
   const plateGroupingDialog = useApp((state) => state.plateGroupingDialog);
   const calibrationDialog = useApp((state) => state.calibrationDialog);
+  const flushingVolumesDialog = useApp((state) => state.flushingVolumesDialog);
   const [dragging, setDragging] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [shortcutsPage, setShortcutsPage] = useState<import("../shortcuts/registry").ShortcutContext | undefined>();
@@ -81,6 +78,7 @@ export function Shell() {
   // Plater.cpp:12564-12865).
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const preview = pathname === "/preview";
+  useAutoReslice(preview);
   const signedIn = useApp((state) => state.cloud !== null);
   const placed = usePlacedScene();
   // Layout effect: CSS theme variables must be live before the viewport reads them.
@@ -175,14 +173,7 @@ export function Shell() {
           <PreviewPage shown={preview} placed={placed} />
         </div>
         {pathname === "/devices" && <DevicesPage />}
-        <NotificationHost>
-          <ToolErrorNotice />
-          <ObjectInfoNotice />
-          <FixModelNotices />
-          <SimplifyNotices />
-          <ExportNotice />
-          <PresetLoadNotice />
-        </NotificationHost>
+        <NotificationHost />
         {dragging && (
           <div className="drop-overlay" data-testid="drop-overlay">
             Drop a 3MF project or model file to import
@@ -223,7 +214,13 @@ export function Shell() {
           }}
         />
       )}
-      {preferencesOpen && <PreferencesDialog initialTab={preferencesTab} onClose={() => setPreferencesOpen(false)} />}
+      {preferencesOpen && (
+        <PreferencesDialog
+          initialTab={preferencesTab}
+          onClose={() => setPreferencesOpen(false)}
+          onShortcuts={() => setShortcutsOpen(true)}
+        />
+      )}
       <EngineCrashDialog />
       <UnsavedChangesDialog />
       <NoticeDialog />
@@ -236,6 +233,12 @@ export function Shell() {
         <PlateGroupingDialog
           input={plateGroupingDialog}
           onClose={() => useApp.setState({ plateGroupingDialog: null })}
+        />
+      )}
+      {flushingVolumesDialog && (
+        <FlushingVolumesDialog
+          data={flushingVolumesDialog}
+          onClose={() => useApp.setState({ flushingVolumesDialog: null })}
         />
       )}
       <SplitAutoDropDialog />

@@ -73,6 +73,40 @@ impl BundleMetadata {
     }
 }
 
+/// Result of importing a batch of config files (`PresetBundle::import_presets`).
+#[derive(Debug, Serialize)]
+pub struct PresetImportResult {
+    /// Number of imported config files/members (native `result.size()`).
+    pub imported: usize,
+    /// Successfully parsed bundles, aligned with `accepted`.
+    pub bundles: Vec<ParsedPresetBundle>,
+    /// Input indices of the accepted files.
+    pub accepted: Vec<usize>,
+}
+
+/// `PresetBundle::import_presets` (`PresetBundle.cpp:2588-2790`) batch
+/// admission: unreadable or invalid files are skipped, and only files that
+/// produce a preset count toward the result dialog.
+pub fn import_preset_files(files: &[(&str, &[u8])]) -> PresetImportResult {
+    let mut result = PresetImportResult {
+        imported: 0,
+        bundles: Vec::new(),
+        accepted: Vec::new(),
+    };
+    for (index, (filename, input)) in files.iter().enumerate() {
+        let Ok(bundle) = parse_preset_bundle(input, filename) else {
+            continue;
+        };
+        if bundle.profiles.is_empty() {
+            continue;
+        }
+        result.imported += bundle.profiles.len();
+        result.accepted.push(index);
+        result.bundles.push(bundle);
+    }
+    result
+}
+
 /// Parse a preset JSON file or an `.orca_printer` / `.orca_filament` /
 /// `.orca_bundle` / `.zip` archive into the typed import envelope.
 pub fn parse_preset_bundle(

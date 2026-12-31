@@ -56,11 +56,18 @@ impl SliceOutput {
     }
 
     /// Non-fatal path conflict as JSON, when the completed slice found one.
+    /// The viewer layer index is added here (`GCodeViewer.cpp:1860-1861`).
     #[wasm_bindgen(getter, js_name = pathConflict)]
     pub fn path_conflict(&self) -> Option<String> {
-        self.path_conflict
-            .as_ref()
-            .map(|conflict| serde_json::to_string(conflict).expect("PathConflict serializes"))
+        let conflict = self.path_conflict.as_ref()?;
+        let mut value = serde_json::to_value(conflict).expect("PathConflict serializes");
+        if let serde_json::Value::Object(map) = &mut value {
+            map.insert(
+                "layer".to_owned(),
+                serde_json::Value::from(self.vertices.viewer.get_layer_id_at(conflict.bottom_z_mm)),
+            );
+        }
+        Some(value.to_string())
     }
 
     /// `GCodeProcessorResult::gcode_check_result` as JSON (`{errorCode, printAreaErrorInfos,

@@ -16,6 +16,7 @@ import init, {
   orcaSlicerVersion,
   parseLayerRangeBound,
   parsePresetBundle,
+  parsePresetImport,
   openZipArchive,
   placementScene,
   printConfigDef,
@@ -280,6 +281,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     }
     case "parsePresetBundle":
       return [JSON.parse(parsePresetBundle(request.input, request.filename)), []];
+    case "parsePresetImport":
+      return [JSON.parse(parsePresetImport(request.inputs, JSON.stringify(request.names))), []];
     case "filterCompatiblePresets":
       return [
         JSON.parse(catalogHandleFor(request.catalog, catalogs).filterCompatible(request.printer, request.process)),
@@ -403,7 +406,10 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerFixModel":
       return [handlePlaterFixModel(request, session(request.sessionId)), []];
     case "platerObjectInfo":
-      return [JSON.parse(session(request.sessionId).selectionInfo(JSON.stringify(request.selection))), []];
+      return [
+        JSON.parse(session(request.sessionId).selectionInfo(JSON.stringify(request.selection), request.useInches)),
+        [],
+      ];
     case "platerAddModelFile":
     case "platerLoadPartFile":
     case "platerPrepareGeometryFiles":

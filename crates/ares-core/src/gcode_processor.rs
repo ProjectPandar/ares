@@ -205,6 +205,10 @@ pub struct CustomGCodeTime {
 pub struct PathConflict {
     pub object_names: [String; 2],
     pub bottom_z_mm: f32,
+    /// Model object ids of the two conflicting instances; `None` is the wipe tower.
+    pub object_ids: [Option<u32>; 2],
+    /// Model instance ids of the two conflicting instances; `None` is the wipe tower.
+    pub instance_ids: [Option<u32>; 2],
 }
 
 /// `GCodeProcessor.hpp:176-185` `GCodeCheckResult`: bit meanings match the original

@@ -199,6 +199,10 @@ export interface SceneObject {
   painted: PaintedChannels;
   /** `ModelObject::is_cut`: valid cut information is attached. */
   isCut?: boolean;
+  /** `ModelObject::has_connectors`: cut connector information is present. */
+  hasCutConnectors?: boolean;
+  /** Core says this loaded object has one volume with at least 1,000,000 triangles. */
+  simplifySuggestion?: boolean;
   /** `ModelObject::layer_height_profile` has more than four values. */
   hasVariableLayer?: boolean;
   /** Object-level `get_object_stl_stats` health (all volumes summed). */
@@ -231,6 +235,8 @@ export interface PlaterLayout {
   spiralVaseNotices?: SpiralVaseNotice[];
   /** Prime-tower relocation notices (`GLCanvas3D.cpp:3647-3661`), taken once per move. */
   wipeTowerNotices?: WipeTowerNotice[];
+  /** Arrange/orient warnings (`BBLPlateInfo`), taken once per job. */
+  plateInfoNotices?: string[];
   filamentSettings?: OptionMap;
   /** The current plate's `plate_keys` values as config tokens (`Tab.cpp:148, 3853-3856`). */
   plateRuleValues?: Record<string, string>;
@@ -400,7 +406,7 @@ export interface Scene {
   plateRuleValues?: Record<string, string>;
   settings: ProjectSettings | null;
   /** Embedded 3MF settings replaced during load, omitted when none were replaced. */
-  substitutedSettings?: string[];
+  substitutedSettings?: { key: string; oldValue: string; newValue: string }[];
   filamentSlots?: FilamentSlots;
   filamentSettings?: OptionMap;
   /** xyz triples for every volume, addressed by `vertexOffset`. */

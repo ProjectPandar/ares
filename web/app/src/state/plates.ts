@@ -278,10 +278,13 @@ export async function autoOrient(currentPlateOnly = false) {
       : scene.objects.findIndex(({ id }) => id === selectedObject);
   if (!currentPlateOnly && object === -1) return;
   takeSnapshot("Orient");
-  useApp.setState({ orienting: true, orientError: undefined });
+  useApp.setState({ orienting: true, orientError: undefined, plateInfoNotice: undefined });
   try {
     const layout = await plater.autoOrient(object, currentPlateOnly ? currentPlate : null);
-    if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
+    if (useApp.getState().plater === plater) {
+      applyLayout(layout, currentPlate);
+      useApp.setState({ plateInfoNotice: layout.plateInfoNotices?.at(-1) });
+    }
   } catch (error) {
     if (useApp.getState().plater === plater) {
       await discardSnapshot();

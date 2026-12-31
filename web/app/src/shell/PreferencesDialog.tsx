@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { PREVIEW_VIEW_TYPE_CHOICES } from "../preview/viewTypes";
 import { setTheme } from "../state/actions";
+import { pruneRecentProjects } from "../state/recentFiles";
+import { saveConfig, storedConfig } from "../state/persistence";
 import { setPreference, setUseInches } from "../state/preferenceActions";
 import { setGcodeWindow } from "../state/previewActions";
 import { useApp } from "../state/store";
@@ -29,7 +31,15 @@ const TABS: [Tab, string][] = [
  * PreferencesDialog (Preferences.cpp:1695 `create_items`): the pages and groups of the 2.5.5 dialog, with only
  * the values the browser stores or has wired. Every control writes `StoredConfig` at once, as AppConfig does.
  */
-export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose: () => void; initialTab?: Tab }) {
+export function PreferencesDialog({
+  onClose,
+  initialTab = "general",
+  onShortcuts,
+}: {
+  onClose: () => void;
+  initialTab?: Tab;
+  onShortcuts?: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [tab, setTab] = useState<Tab>(initialTab);
   const theme = useApp((state) => state.theme);
@@ -37,6 +47,9 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
   const preferences = useApp((state) => state.preferences);
   const useInches = useApp((state) => state.useInches);
   const [orbitText, setOrbitText] = useState(preferences.cameraOrbitMult);
+  const [autoSliceDelayText, setAutoSliceDelayText] = useState(String(preferences.autoSliceChangeDelaySeconds));
+  const [primitiveDialog, setPrimitiveDialog] = useState(storedConfig.enablePrimitiveSizeDialog !== false);
+  const [maxRecentText, setMaxRecentText] = useState(String(preferences.maxRecentCount));
   const [step, setStep] = useState(savedStepImportOptions);
   const [stepText, setStepText] = useState(() => ({
     linear: String(savedStepImportOptions().linearDeflection),
@@ -72,6 +85,25 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
     const text = Math.min(2, Math.max(0.05, parsed)).toFixed(2);
     setOrbitText(text);
     setPreference({ cameraOrbitMult: text });
+  };
+
+  const commitMaxRecent = () => {
+    const text = maxRecentText.trim();
+    if (!/^[+-]?\d+$/.test(text)) {
+      setMaxRecentText(String(preferences.maxRecentCount));
+      return;
+    }
+    const count = Math.min(999, Math.max(0, Number(text)));
+    setMaxRecentText(String(count));
+    setPreference({ maxRecentCount: count });
+    void pruneRecentProjects(count);
+  };
+
+  const commitAutoSliceDelay = () => {
+    const parsed = Number(autoSliceDelayText.trim());
+    const seconds = Number.isInteger(parsed) && parsed >= 0 ? Math.min(parsed, 2_147_483) : 0;
+    setAutoSliceDelayText(String(seconds));
+    setPreference({ autoSliceChangeDelaySeconds: seconds });
   };
 
   return (
@@ -213,6 +245,29 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
                     <span className="muted">bits</span>
                   </div>
                 </label>
+                <label className="field">
+                  <span>Maximum recent files</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    aria-label="Maximum recent files"
+                    title="Maximum count of recent files"
+                    value={maxRecentText}
+                    onChange={(event) => setMaxRecentText(event.target.value)}
+                    onBlur={() => commitMaxRecent()}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") commitMaxRecent();
+                    }}
+                  />
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.recentModels}
+                    onChange={(event) => setPreference({ recentModels: event.target.checked })}
+                  />
+                  <span>Add STL/STEP files to recent files list</span>
+                </label>
               </section>
               <section className="preferences-group">
                 <h2>Preset</h2>
@@ -269,9 +324,47 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
                   />
                   <span>Auto arrange plate after cloning</span>
                 </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    title="If enabled, a dialog asks for the dimensions of a primitive shape before it is added."
+                    checked={primitiveDialog}
+                    onChange={(event) => {
+                      setPrimitiveDialog(event.target.checked);
+                      saveConfig({ enablePrimitiveSizeDialog: event.target.checked });
+                    }}
+                  />
+                  <span>Show options when adding a primitive</span>
+                </label>
               </section>
               <section className="preferences-group">
                 <h2>Slicing</h2>
+                <div className="field">
+                  <span>Auto slice after changes</span>
+                  <div className="preferences-number">
+                    <input
+                      type="checkbox"
+                      aria-label="Auto slice after changes"
+                      title="If enabled, OrcaSlicer will re-slice automatically whenever slicing-related settings change."
+                      checked={preferences.autoSliceAfterChange}
+                      onChange={(event) => setPreference({ autoSliceAfterChange: event.target.checked })}
+                    />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      aria-label="Auto slice change delay in seconds"
+                      title="Delay in seconds before auto slicing starts, allowing multiple edits to be grouped. Use 0 to slice immediately."
+                      disabled={!preferences.autoSliceAfterChange}
+                      value={autoSliceDelayText}
+                      onChange={(event) => setAutoSliceDelayText(event.target.value)}
+                      onBlur={() => commitAutoSliceDelay()}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") commitAutoSliceDelay();
+                      }}
+                    />
+                    <span className="muted">sec</span>
+                  </div>
+                </div>
                 <label className="check">
                   <input
                     type="checkbox"
@@ -279,6 +372,15 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
                     onChange={(event) => setPreference({ enableHighLowTempMixedPrinting: event.target.checked })}
                   />
                   <span>Remove mixed temperature restriction</span>
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    title="If enabled, OrcaSlicer will remember the last selected option in the print button's dropdown (e.g. Print, Export plate sliced file, Export G-code file) and use it as the default on next startup."
+                    checked={preferences.rememberPrintAction}
+                    onChange={(event) => setPreference({ rememberPrintAction: event.target.checked })}
+                  />
+                  <span>Remember last print action</span>
                 </label>
               </section>
               <section className="preferences-group">
@@ -354,6 +456,20 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
                     </select>
                   </label>
                 ))}
+              </section>
+              <section className="preferences-group">
+                <h2>Keyboard</h2>
+                <div className="field">
+                  <span>Keyboard shortcuts</span>
+                  <button
+                    type="button"
+                    className="button"
+                    title="Choose the key for each action."
+                    onClick={onShortcuts}
+                  >
+                    Edit…
+                  </button>
+                </div>
               </section>
               <ClearChoices />
             </>

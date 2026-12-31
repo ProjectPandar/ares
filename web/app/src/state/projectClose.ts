@@ -1,5 +1,6 @@
 /** `Plater::close_with_confirm` and `save_project_choise` (`Plater.cpp:19265-19305`). */
 import { importFile, newProject } from "./actions";
+import { isThreeMfFile } from "./modelFiles";
 import { saveConfig, storedConfig } from "./persistence";
 import { isProjectUpToDate } from "./projectDirty";
 import { saveProject } from "./saveProject";
@@ -76,7 +77,13 @@ export async function openRecentProject(entry: RecentProject) {
     useApp.setState({ recentError: "The project is no longer available." });
     return;
   }
-  await withUnsavedProjectConfirm(() =>
-    importFile(new File([new Uint8Array(bytes)], entry.filename, { type: "model/3mf" }), 30),
-  );
+  await withUnsavedProjectConfirm(async () => {
+    const file = new File([new Uint8Array(bytes)], entry.filename, { type: "model/3mf" });
+    if (isThreeMfFile(entry.filename)) {
+      await importFile(file, 30);
+      return;
+    }
+    await newProject();
+    await (await import("./loadFiles")).importFiles([file], "import");
+  });
 }
