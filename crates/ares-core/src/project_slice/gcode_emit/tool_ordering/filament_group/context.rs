@@ -12,9 +12,11 @@ use std::collections::{BTreeMap, BTreeSet};
 mod inventory;
 mod limits;
 mod raw_options;
+mod validate;
 use inventory::Inventory;
 use limits::{declaration_limits, expand_mixed_geometric_limits, remove_intersection};
 pub(super) use raw_options::apply_raw_options;
+pub(crate) use validate::validate_auto_nozzle_inventory;
 
 use crate::project_slice::gcode_emit::tool_ordering::NozzleGroup;
 
@@ -243,7 +245,7 @@ impl Context {
         for value in &mut capacity {
             *value = (*value).max(1);
         }
-        let custom = custom_sequences(settings, layers, input.plate_index)?;
+        let custom = custom_sequences(settings, layers)?;
         let usage_types = (0..total)
             .map(|index| {
                 input

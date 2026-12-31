@@ -1,13 +1,12 @@
 //! Shared action-preparation parity for selected plates and repeated actions.
 #![cfg(target_os = "linux")]
 
-use crate::runner::native_command::Command;
-use std::process::Output;
 use std::{
     collections::BTreeMap,
     fs,
     io::{Cursor, Read},
     path::{Path, PathBuf},
+    process::{Command, Output},
 };
 
 use crate::{
@@ -26,6 +25,7 @@ fn run_side(base: &Path, side: &str, bin: &Path, args: &[&str], input: &Path) ->
     fs::copy(input, cwd.join(input.file_name().unwrap())).unwrap();
     let output = Command::new(bin)
         .current_dir(&cwd)
+        .env("TMPDIR", &tmp)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
         .env("ORCA_250_JOB_APPDIR", &appdir)

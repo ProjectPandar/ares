@@ -89,16 +89,10 @@ pub use decode::{
 };
 use defaults::*;
 pub use encode::{encode_config_value, encode_config_value_by_key};
+pub use extruder_count::{effective_physical_extruder_map, has_multi_nozzle_extruder};
 pub use model_config_deserialize::wire::{
     decode_float_or_percent_vector, decode_numeric_vector, decode_string_vector,
 };
-
-pub use extruder_count::{effective_physical_extruder_map, has_multi_nozzle_extruder};
-
-/// Native `ConfigOptionStrings::deserialize` (`Config.cpp:173-176`, `Config.hpp:1225-1229`).
-pub fn decode_string_vector(value: &str) -> Result<Vec<String>, String> {
-    model_config_deserialize::wire::decode_string_vector(value)
-}
 
 pub(crate) use infill::ExtraSolidInfills;
 pub(crate) use legacy::handle_legacy;

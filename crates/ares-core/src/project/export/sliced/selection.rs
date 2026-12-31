@@ -42,28 +42,6 @@ impl CliSavedSlicedProject<'_> {
             .project()
             .validate_plate_selection(selection, self.loaded.is_bbl_family_3mf())
     }
-
-    /// Saved printer model and system name for the downward default target list.
-    pub fn saved_printer_identity(&self) -> Option<crate::SavedPrinterIdentity> {
-        let raw = self.loaded.embedded_raw()?;
-        crate::SavedPrinterIdentity::from_raw_settings(raw).ok()
-    }
-
-    /// Evaluates downward targets against the imported plates (`OrcaSlicer.cpp:4823-4894`).
-    pub fn check_downward(
-        &self,
-        selection: i32,
-        machines: &[crate::DownwardMachine],
-    ) -> Vec<String> {
-        let selected = u32::try_from(selection).ok().filter(|&id| id != 0);
-        let mut report = Vec::new();
-        crate::downward::check_project(
-            self.loaded.project(),
-            selected,
-            (!machines.is_empty()).then_some((machines, &mut report)),
-        );
-        report
-    }
     pub(super) fn export_selection(
         mut self,
         filename: &str,
@@ -157,6 +135,7 @@ impl CliSavedSlicedProject<'_> {
         let source_objects = scoped.objects().to_vec();
         let original_objects = std::mem::take(&mut model.objects);
         let bbl_family = export_full.documents().bbl_family_3mf;
+        let has_repetitions = repetitions.is_some();
         let mut export_project = repetitions.map_or(scoped, |copies| copies.project);
         // bbs_3mf.cpp:1969-1970,6337-6341: loaded Thumbnail_* metadata wins;
         // cover relationships only fill absent items (already merged into
@@ -193,7 +172,7 @@ impl CliSavedSlicedProject<'_> {
         let mut stored_members = Vec::new();
         let mut mesh_resources = None;
         let placed = |project: &crate::Project| {
-            let reset_restored = repetitions.is_some()
+            let reset_restored = has_repetitions
                 && project.cli_repetitions_arranged
                 && project.cli_sliced_count.is_none();
             let (organized, keep) = organized_objects(

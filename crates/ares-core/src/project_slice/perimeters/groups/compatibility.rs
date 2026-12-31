@@ -22,18 +22,6 @@ pub(super) fn is_compatible(
             fop_at(&a.small_perimeter_speed, slot, "small_perimeter_speed"),
             fop_at(&b.small_perimeter_speed, slot, "small_perimeter_speed"),
         )
-        && float_or_percent_eq(
-            fop_at(
-                &a.small_support_perimeter_speed,
-                slot,
-                "small_support_perimeter_speed",
-            ),
-            fop_at(
-                &b.small_support_perimeter_speed,
-                slot,
-                "small_support_perimeter_speed",
-            ),
-        )
         && a.gap_infill_speed.get_at(slot) == b.gap_infill_speed.get_at(slot)
         && a.filter_out_gap_fill == b.filter_out_gap_fill
         && a.detect_overhang_wall == b.detect_overhang_wall
