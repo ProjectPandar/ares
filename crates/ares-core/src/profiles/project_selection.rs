@@ -7,6 +7,8 @@ mod groups;
 mod loaded;
 mod new_tools;
 pub use new_tools::add_process_columns_for_new_tools;
+mod preset_compare;
+mod preset_compare_order;
 mod preset_delete_replacement;
 pub(in crate::profiles) mod preset_editor;
 mod preset_name;
@@ -15,6 +17,9 @@ mod preset_temperature;
 mod preset_transfer;
 mod project_options;
 mod project_presets;
+pub use preset_compare::{
+    DIFFERENT_TECHNOLOGY_MESSAGE, MISSING_PRESET_MESSAGE, PresetCompare, preset_compare,
+};
 pub use preset_editor::{
     PresetRef, preset_can_delete, preset_config, preset_dirty_options, preset_dirty_options_deep,
     preset_dirty_options_with_count, preset_name_taken, process_config, process_dirty_options,

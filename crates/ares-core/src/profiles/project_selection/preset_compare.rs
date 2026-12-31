@@ -1,0 +1,133 @@
+//! Compare presets (`DiffPresetDialog::update_tree`, `UnsavedChangesDialog.cpp:2404-2526`).
+
+use serde::Serialize;
+
+use super::{
+    PresetChangeRow, PresetConfig, PresetRef,
+    loaded::loaded_catalog,
+    preset_compare_order::{FILAMENT_ORDER, PRINTER_ORDER, PROCESS_ORDER},
+    preset_editor::spec,
+    preset_transfer::HIDDEN,
+};
+use crate::{ProfileKind, SliceError, project::raw_settings::RawConfigValue};
+
+pub const MISSING_PRESET_MESSAGE: &str = "One of the presets does not exist";
+pub const DIFFERENT_TECHNOLOGY_MESSAGE: &str = "Compared presets has different printer technology";
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PresetCompare {
+    pub rows: Vec<PresetChangeRow>,
+    pub message: Option<String>,
+}
+
+fn pure_key(key: &str) -> &str {
+    key.split_once('#').map_or(key, |(base, _)| base)
+}
+
+fn order_of(kind: ProfileKind, key: &str) -> Option<usize> {
+    let order = match kind {
+        ProfileKind::Process => PROCESS_ORDER,
+        ProfileKind::Filament => FILAMENT_ORDER,
+        ProfileKind::Machine => PRINTER_ORDER,
+    };
+    order.iter().position(|entry| *entry == key)
+}
+
+fn technology(config: &PresetConfig) -> String {
+    config
+        .0
+        .get("printer_technology")
+        .and_then(RawConfigValue::token)
+        .unwrap_or_else(|| "FFF".to_owned())
+}
+
+fn list_len(config: &PresetConfig, key: &str) -> usize {
+    match config.0.get(key) {
+        Some(RawConfigValue::List(values)) => values.len(),
+        Some(RawConfigValue::Text(text)) => {
+            text.split(';').filter(|value| !value.is_empty()).count()
+        }
+        _ => 0,
+    }
+}
+
+fn missing() -> PresetCompare {
+    PresetCompare {
+        rows: Vec::new(),
+        message: Some(MISSING_PRESET_MESSAGE.to_owned()),
+    }
+}
+
+/// Compare the left and right preset of one type as the Compare presets tree does.
+pub fn preset_compare(
+    catalog_json: &str,
+    left: PresetRef<'_>,
+    right: PresetRef<'_>,
+) -> Result<PresetCompare, SliceError> {
+    let kind = spec(left.kind)?;
+    let loaded = loaded_catalog(catalog_json)?;
+    let collection = loaded.collection(kind.kind)?;
+    let Some(left_at) = collection.find(left.name) else {
+        return Ok(missing());
+    };
+    let Some(right_at) = collection.find(right.name) else {
+        return Ok(missing());
+    };
+    let left_config = &collection.records[left_at].config;
+    let right_config = &collection.records[right_at].config;
+    let left_tech = technology(left_config);
+    let right_tech = technology(right_config);
+    if left_tech != right_tech {
+        return Ok(PresetCompare {
+            rows: Vec::new(),
+            message: Some(DIFFERENT_TECHNOLOGY_MESSAGE.to_owned()),
+        });
+    }
+
+    // DiffPresetDialog::update_tree: deep for printer/filament/SLA material, shallow for print.
+    let deep = kind.kind != ProfileKind::Process;
+    let left_colours = list_len(left_config, "extruder_colour");
+    let right_colours = list_len(right_config, "extruder_colour");
+    let mut rows = Vec::new();
+    if kind.kind == ProfileKind::Machine && left_tech == "FFF" && left_colours != right_colours {
+        rows.push(PresetChangeRow {
+            key: "extruders_count".to_owned(),
+            old: Some(RawConfigValue::Text(left_colours.to_string())),
+            new: Some(RawConfigValue::Text(right_colours.to_string())),
+            variant: None,
+        });
+    }
+    let dirty = if kind.kind == ProfileKind::Machine
+        && left_tech == "FFF"
+        && left_colours < right_colours
+    {
+        left_config.dirty_options_deep(right_config, deep)?
+    } else {
+        right_config.dirty_options_deep(left_config, deep)?
+    };
+    let mut compared = Vec::new();
+    for key in dirty {
+        let base = pure_key(&key);
+        if base == "extruders_count" || HIDDEN.contains(&base) {
+            continue;
+        }
+        let Some(order) = order_of(kind.kind, base) else {
+            continue;
+        };
+        compared.push((
+            order,
+            PresetChangeRow {
+                old: left_config.0.get(base).cloned(),
+                new: right_config.0.get(base).cloned(),
+                key,
+                variant: None,
+            },
+        ));
+    }
+    compared.sort_by_key(|(order, _)| *order);
+    rows.extend(compared.into_iter().map(|(_, row)| row));
+    Ok(PresetCompare {
+        rows,
+        message: None,
+    })
+}

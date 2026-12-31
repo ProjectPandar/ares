@@ -11,7 +11,7 @@ use super::{
 use crate::{ConfigOverrides, SliceError, project::raw_settings::RawConfigValue};
 
 /// Search keys that are dirty but never listed or transferred (`Tab.cpp:1915-1930`).
-const HIDDEN: [&str; 3] = [
+pub(super) const HIDDEN: [&str; 3] = [
     "printer_model",
     "default_print_profile",
     "printer_settings_id",
