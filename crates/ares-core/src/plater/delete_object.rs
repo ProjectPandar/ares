@@ -73,6 +73,9 @@ impl PlaterSession {
         for &volume in selected.iter().rev() {
             self.project.delete_volume(object, volume);
         }
+        for instance in 0..self.project.objects()[object].instances().len() {
+            self.notify_instance_update((object, instance), false);
+        }
         Ok(())
     }
 

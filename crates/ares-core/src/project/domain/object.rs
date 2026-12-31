@@ -59,8 +59,40 @@ pub struct ProjectObject {
 }
 
 impl ProjectObject {
-    pub(crate) fn delete_volume(&mut self, index: usize) -> ProjectVolume {
-        self.volumes.remove(index)
+    /// `ModelObject::delete_volume` (`Model.cpp:1470-1495`) plus the
+    /// `ObjectList::del_subobject_from_object` (`GUI_ObjectList.cpp:3071-3092`)
+    /// settings transfer and `changed_object` (`:3109`, `Plater.cpp:22371-22377`).
+    pub(crate) fn delete_volume(&mut self, index: usize) {
+        self.volumes.remove(index);
+        if self.volumes.len() == 1 {
+            let (matrix, options, slot) = {
+                let volume = &mut self.volumes[0];
+                let matrix = volume.transform();
+                let options = volume.part_options().unwrap_or_default();
+                let slot = volume.filament();
+                volume.set_transform_and_preparation(crate::Transform3d::IDENTITY);
+                volume.region_overrides = RegionOptionOverrides::default();
+                volume.other_options.clear();
+                volume.config_edits.clear();
+                (matrix, options, slot)
+            };
+            for instance in &mut self.instances {
+                instance.transform = instance.transform.then(matrix);
+            }
+            for (key, value) in &options {
+                let _ = self.set_option(key, Some(value));
+            }
+            if let Some(slot) = slot {
+                self.region_overrides.extruder = Some(crate::OrcaInt(slot));
+                self.config_edits
+                    .insert("extruder".to_owned(), Some(slot.to_string()));
+            }
+        }
+        self.ensure_on_bed_allow_negative_z();
+        self.import_instances = self.instances.clone();
+        for volume in &mut self.volumes {
+            volume.reset_live_mesh_preparation();
+        }
     }
 }
 

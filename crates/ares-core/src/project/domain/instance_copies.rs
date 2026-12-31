@@ -67,7 +67,15 @@ impl Project {
 
     /// `ModelObject::delete_volume(idx)`.
     pub(crate) fn delete_volume(&mut self, object: usize, volume: usize) {
+        let last_left = self.objects[object].volumes.len() == 2;
         self.objects[object].delete_volume(volume);
+        if last_left {
+            let id = self.next_volume_id;
+            self.next_volume_id += 1;
+            let volume = &mut self.objects[object].volumes[0];
+            volume.id = id;
+            volume.reset_live_mesh_preparation();
+        }
     }
 
     /// `Model::delete_object(idx)`.
