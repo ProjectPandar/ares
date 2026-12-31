@@ -48,6 +48,14 @@ test("switching a changed process asks with old and new values; Cancel and Disca
   await expect(row).toContainText("0.3");
   await expect(prompt.getByRole("button", { name: "Transfer", exact: true })).toBeVisible();
   await expect(prompt.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
+  await expect(prompt.getByRole("link", { name: "Wiki Guide", exact: true })).toHaveAttribute(
+    "href",
+    "https://www.orcaslicer.com/wiki/transfer_discard_changes",
+  );
+  await expect(prompt.getByRole("button", { name: "Transfer", exact: true })).toHaveAttribute(
+    "title",
+    'All "New Value" settings modified in\n"0.20mm Daily @LH Stinger"\nwill be transferred to\n"0.14mm Detail @LH Stinger".',
+  );
   await prompt.locator("header button.close").click();
   await expect(prompt).toHaveCount(0);
   await expect(combo(page)).toHaveText(PROCESS);

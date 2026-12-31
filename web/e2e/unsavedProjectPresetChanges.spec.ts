@@ -76,11 +76,12 @@ test("new project Transfer keeps a ticked value and reverts an unticked value", 
   const baselineDensity = await filamentDensity(page);
   await editBoth(page);
   await newProject(page);
-  const dialog = projectDialog(page, "Creating a new project");
+  const dialog = projectDialog(page, "Creating a new project: unsaved changes");
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(
     "You have previously modified your settings.\nYou can discard the preset values you have modified, or choose to transfer the modified values to the new project",
   );
+  await expect(dialog.locator(".unsaved-type")).toHaveText(["Material settings", "Process settings"]);
   await expect(dialog.getByRole("button", { name: "Transfer", exact: true })).toBeVisible();
   const densityRow = dialog.locator('[data-option^="filament_density"]');
   await densityRow.getByRole("checkbox").uncheck();
@@ -97,7 +98,7 @@ test("new project Discard resets changed preset values and owns a remembered Dis
   const baselineDensity = await filamentDensity(page);
   await editBoth(page);
   await newProject(page);
-  const dialog = projectDialog(page, "Creating a new project");
+  const dialog = projectDialog(page, "Creating a new project: unsaved changes");
   await expect(dialog).toBeVisible();
   await dialog.getByRole("checkbox", { name: "Remember my choice." }).check();
   await dialog.getByRole("button", { name: "Discard", exact: true }).click();
@@ -106,12 +107,12 @@ test("new project Discard resets changed preset values and owns a remembered Dis
   expect(await filamentDensity(page)).toBe(baselineDensity);
   await editBoth(page);
   await newProject(page);
-  await expect(projectDialog(page, "Creating a new project")).toHaveCount(0);
+  await expect(projectDialog(page, "Creating a new project: unsaved changes")).toHaveCount(0);
   await expect(layerHeight(page)).toHaveValue(baselineLayer);
   expect(await filamentDensity(page)).toBe(baselineDensity);
   await editBoth(page);
   await openEmptyProject(page);
-  await expect(projectDialog(page, "Load project")).toHaveCount(0);
+  await expect(projectDialog(page, "Load project: unsaved changes")).toHaveCount(0);
   await expect(page.getByText(/saved-empty\.3mf/).first()).toBeVisible({ timeout: 60_000 });
   await expect(layerHeight(page)).toHaveValue("0.2");
 });
@@ -120,7 +121,7 @@ test("new project Save asks two names and stores both values on the saved preset
   await setup(page);
   await editBoth(page);
   await newProject(page);
-  const dialog = projectDialog(page, "Creating a new project");
+  const dialog = projectDialog(page, "Creating a new project: unsaved changes");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   const save = page.getByRole("dialog", { name: "Save preset", exact: true });
   await expect(save).toBeVisible();
@@ -145,7 +146,7 @@ test("open project with changed presets and an empty plate cancels or discards",
   await setup(page);
   await editBoth(page);
   await openEmptyProject(page);
-  const dialog = projectDialog(page, "Load project");
+  const dialog = projectDialog(page, "Load project: unsaved changes");
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(
     "You have previously modified your settings.\nYou can save or discard the preset values you have modified.",
@@ -156,8 +157,10 @@ test("open project with changed presets and an empty plate cancels or discards",
   await expect(layerHeight(page)).toHaveValue("0.3");
   expect(await filamentDensity(page)).toBe("1.41");
   await openEmptyProject(page);
-  await projectDialog(page, "Load project").getByRole("button", { name: "Discard", exact: true }).click();
-  await expect(projectDialog(page, "Load project")).toHaveCount(0);
+  await projectDialog(page, "Load project: unsaved changes")
+    .getByRole("button", { name: "Discard", exact: true })
+    .click();
+  await expect(projectDialog(page, "Load project: unsaved changes")).toHaveCount(0);
   await expect(page.getByText(/saved-empty\.3mf/).first()).toBeVisible({ timeout: 60_000 });
   await expect(layerHeight(page)).toHaveValue("0.2");
 });
@@ -166,7 +169,7 @@ test("no changed preset opens a new project without the question", async ({ page
   await setup(page);
   const baselineLayer = await layerHeight(page).inputValue();
   await newProject(page);
-  await expect(projectDialog(page, "Creating a new project")).toHaveCount(0);
+  await expect(projectDialog(page, "Creating a new project: unsaved changes")).toHaveCount(0);
   await expect(projectDialog(page, "Transfer or discard changes")).toHaveCount(0);
   await expect(layerHeight(page)).toHaveValue(baselineLayer);
 });
@@ -217,7 +220,7 @@ test("New Project Save on an own process preset needs no name dialog and keeps i
   await layerHeight(page).press("Enter");
   await expect(layerHeight(page)).toHaveValue("0.25");
   await newProject(page);
-  const dialog = projectDialog(page, "Creating a new project");
+  const dialog = projectDialog(page, "Creating a new project: unsaved changes");
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Save preset", exact: true })).toHaveCount(0);
@@ -232,7 +235,7 @@ test("Remember my choice with Save saves the presets on the next project", async
   await setup(page);
   await editBoth(page);
   await newProject(page);
-  const dialog = projectDialog(page, "Creating a new project");
+  const dialog = projectDialog(page, "Creating a new project: unsaved changes");
   await dialog.getByRole("checkbox", { name: "Remember my choice." }).check();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   const save = page.getByRole("dialog", { name: "Save preset", exact: true });
@@ -253,22 +256,73 @@ test("Remember my choice with Save saves the presets on the next project", async
   await expect(layerHeight(page)).toHaveValue("0.25");
   await setFilamentDensity(page, "1.42");
   await newProject(page);
-  await expect(projectDialog(page, "Creating a new project")).toHaveCount(0);
+  await expect(projectDialog(page, "Creating a new project: unsaved changes")).toHaveCount(0);
   await expect(layerHeight(page)).toHaveValue("0.25");
   expect(await filamentDensity(page)).toBe("1.42");
+});
+
+test("unsaved list values, colours, clip rule and full compare follow the original", async ({ page }) => {
+  await setup(page);
+  await layerHeight(page).fill("0.3");
+  await layerHeight(page).press("Enter");
+  await expect(layerHeight(page)).toHaveValue("0.3");
+  await page.getByRole("button", { name: "Edit filament 1 settings", exact: true }).click();
+  const filament = page.getByRole("dialog", { name: "Filament settings", exact: true });
+  const filamentTab = filament.getByRole("tab", { name: "Filament", exact: true });
+  if ((await filamentTab.getAttribute("aria-selected")) !== "true") await filamentTab.click();
+  const colour = filament.getByRole("textbox", { name: "default_filament_colour", exact: true });
+  await colour.fill("#112233");
+  await colour.blur();
+  await expect(colour).toHaveValue("#112233");
+  await filament.locator("button.close").first().click();
+  await expect(filament).toHaveCount(0);
+  await page.getByRole("tab", { name: "Others", exact: true }).click();
+  const post = page.getByRole("textbox", { name: "post_process", exact: true });
+  const value = `echo ${"x".repeat(45)}`;
+  await post.fill(value);
+  await post.blur();
+  await expect(post).toHaveValue(value);
+
+  await newProject(page);
+  const dialog = projectDialog(page, "Creating a new project: unsaved changes");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Wiki Guide", exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Transfer", exact: true })).not.toHaveAttribute("title", /All/);
+  await expect(dialog.locator(".unsaved-type")).toHaveText(["Material settings", "Process settings"]);
+
+  const colourRow = dialog.locator('[data-option^="default_filament_colour"]');
+  await expect(colourRow.locator(".unsaved-value").nth(0)).toHaveText("Undefined");
+  await expect(colourRow.locator(".unsaved-swatch")).toHaveCount(1);
+  await expect(colourRow.locator(".unsaved-swatch")).toHaveCSS("background-color", "rgb(17, 34, 51)");
+
+  const layerRow = dialog.locator('[data-option="layer_height"]');
+  await expect(layerRow.locator(".unsaved-value").nth(1)).toHaveCSS("color", "rgb(241, 117, 78)");
+  await layerRow.getByRole("checkbox").uncheck();
+  await expect(layerRow.locator(".unsaved-value").nth(1)).toHaveCSS("color", "rgb(128, 128, 128)");
+
+  const postRow = dialog.locator('[data-option="post_process"]');
+  await expect(postRow.getByRole("button", { name: "Compare the full values", exact: true })).toBeVisible();
+  await expect(postRow.locator(".unsaved-value").nth(1)).toHaveText(`${value.slice(0, 30)}...`);
+  await postRow.getByRole("button", { name: "Compare the full values", exact: true }).click();
+  const compare = page.locator("dialog.unsaved-compare-dialog");
+  await expect(compare).toBeVisible();
+  await expect(compare.getByRole("button", { name: "OK", exact: true })).toBeVisible();
+  await expect(compare.locator(".unsaved-compare-modified")).not.toHaveCount(0);
+  await compare.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(compare).toHaveCount(0);
 });
 
 test("Preferences clears the remembered preset choice", async ({ page }) => {
   await setup(page);
   await editBoth(page);
   await newProject(page);
-  const dialog = projectDialog(page, "Creating a new project");
+  const dialog = projectDialog(page, "Creating a new project: unsaved changes");
   await dialog.getByRole("checkbox", { name: "Remember my choice." }).check();
   await dialog.getByRole("button", { name: "Discard", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await editBoth(page);
   await newProject(page);
-  await expect(projectDialog(page, "Creating a new project")).toHaveCount(0);
+  await expect(projectDialog(page, "Creating a new project: unsaved changes")).toHaveCount(0);
   await page.getByRole("button", { name: "Help", exact: true }).click();
   await page.getByRole("menuitem", { name: "Preferences", exact: true }).click();
   const preferences = page.getByRole("dialog", { name: "Preferences", exact: true });
@@ -280,5 +334,5 @@ test("Preferences clears the remembered preset choice", async ({ page }) => {
   await expect(preferences).toHaveCount(0);
   await editBoth(page);
   await newProject(page);
-  await expect(projectDialog(page, "Creating a new project")).toBeVisible();
+  await expect(projectDialog(page, "Creating a new project: unsaved changes")).toBeVisible();
 });
