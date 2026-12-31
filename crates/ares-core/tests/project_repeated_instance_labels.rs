@@ -1,11 +1,12 @@
 //! Repeated `identify_id` in an opened project (`bbs_3mf.cpp:2466-2500`,
-//! `Model.hpp:1433-1448`, `bbs_3mf.cpp:8610-8613,8859-8862`).
+//! `Model.hpp:1433-1448`, `bbs_3mf.cpp:8610-8613,8859-8862`): the window session
+//! gives repeated loaded labels fresh numbers; the command-line loader keeps them.
 
 use std::io::{Cursor, Read, Write};
 
 use ares_core::{
-    ConfigOverrides, GenerationMetadata, SlicerContext, export_project_3mf, load_project,
-    slice_project_plate_validated,
+    Clipboard, ConfigOverrides, GenerationMetadata, PlaterSession, PlaterSlice, SlicerContext,
+    slice_plater_plate,
 };
 use zip::write::SimpleFileOptions;
 
@@ -52,6 +53,33 @@ fn duplicate_x1c() -> Vec<u8> {
     output.finish().unwrap().into_inner()
 }
 
+fn slice_session(session: &PlaterSession) -> Vec<u8> {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .stack_size(32 * 1024 * 1024)
+            .spawn_scoped(scope, || {
+                tokio::runtime::Builder::new_current_thread()
+                    .build()
+                    .unwrap()
+                    .block_on(slice_plater_plate(
+                        session,
+                        PlaterSlice {
+                            plate: Some(1),
+                            overrides: &ConfigOverrides::default(),
+                            validate_print: true,
+                        },
+                        GenerationMetadata::deterministic(2026, 12, 31, 0, 0, 0),
+                        SlicerContext::new(0),
+                    ))
+                    .unwrap()
+                    .gcode
+            })
+            .unwrap()
+            .join()
+            .unwrap()
+    })
+}
+
 fn label_header(gcode: &[u8]) -> String {
     String::from_utf8_lossy(gcode)
         .lines()
@@ -59,60 +87,48 @@ fn label_header(gcode: &[u8]) -> String {
         .unwrap()
 }
 
-fn start_labels(gcode: &[u8]) -> Vec<String> {
-    String::from_utf8_lossy(gcode)
-        .lines()
-        .filter_map(|line| {
-            line.strip_prefix("; start printing object, unique label id: ")
-                .map(str::to_owned)
-        })
-        .collect()
-}
-
-fn slice(bytes: &[u8]) -> Vec<u8> {
-    let bytes = bytes.to_vec();
-    std::thread::Builder::new()
-        .stack_size(32 * 1024 * 1024)
-        .spawn(move || {
-            tokio::runtime::Builder::new_current_thread()
-                .build()
-                .unwrap()
-                .block_on(slice_project_plate_validated(
-                    bytes,
-                    GenerationMetadata::deterministic(2026, 12, 31, 0, 0, 0),
-                    Some(1),
-                    &ConfigOverrides::default(),
-                    SlicerContext::new(0),
-                ))
-                .unwrap()
-        })
-        .unwrap()
-        .join()
-        .unwrap()
+#[test]
+fn repeated_saved_labels_are_unique_in_saved_project_and_gcode() {
+    let session = PlaterSession::load(duplicate_x1c()).unwrap();
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    assert_eq!(identify_ids(&saved), ["88", "89"]);
+    let gcode = slice_session(&session);
+    assert_eq!(label_header(&gcode), "88,89");
+    assert!(
+        String::from_utf8_lossy(&gcode).contains("; start printing object, unique label id: 89")
+    );
 }
 
 #[test]
-fn repeated_saved_labels_get_fresh_source_allocations() {
-    let project = load_project(BRIM_EARS).unwrap();
-    let saved = export_project_3mf(&project).unwrap();
-    assert_eq!(identify_ids(&saved), ["14", "12"]);
-}
-
-#[test]
-fn repeated_saved_labels_are_unique_in_gcode() {
-    let gcode = slice(&duplicate_x1c());
-    assert_eq!(label_header(&gcode), "12,88");
-    let mut starts = start_labels(&gcode);
-    starts.sort();
-    starts.dedup();
-    assert_eq!(starts, ["12", "88"]);
+fn brim_ears_keeps_the_first_saved_label_and_allocates_the_repeated_one() {
+    let session = PlaterSession::load(BRIM_EARS.to_vec()).unwrap();
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    assert_eq!(identify_ids(&saved), ["14", "15"]);
 }
 
 #[test]
 fn unique_saved_labels_stay_unchanged() {
-    let project = load_project(X1C_TWO_SLOTS).unwrap();
-    let saved = export_project_3mf(&project).unwrap();
+    let session = PlaterSession::load(X1C_TWO_SLOTS.to_vec()).unwrap();
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
     assert_eq!(identify_ids(&saved), ["88", "69"]);
-    let gcode = slice(X1C_TWO_SLOTS);
+    let gcode = slice_session(&session);
     assert_eq!(label_header(&gcode), "69,88");
+}
+
+#[test]
+fn objects_added_later_do_not_collide_with_fresh_labels() {
+    let mut session = PlaterSession::load(duplicate_x1c()).unwrap();
+    session
+        .clone_objects(&[(0, 0)], 1, None, &mut Clipboard::default())
+        .unwrap();
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    let ids = identify_ids(&saved);
+    assert_eq!(
+        ids.iter().collect::<std::collections::BTreeSet<_>>().len(),
+        ids.len()
+    );
+    assert!(
+        ids.iter().any(|id| id == "90"),
+        "clone takes a fresh id: {ids:?}"
+    );
 }
