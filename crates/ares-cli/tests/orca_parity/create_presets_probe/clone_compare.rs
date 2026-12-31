@@ -76,15 +76,7 @@ fn clone_documents_match_upstream() {
             let keys: std::collections::BTreeSet<_> = a.keys().chain(e.keys()).cloned().collect();
             let mut bad = Vec::new();
             for k in keys {
-                if a.get(&k) != e.get(&k) {
-                    let av = serde_json::to_string(a.get(&k).unwrap()).unwrap();
-                    let ev = serde_json::to_string(e.get(&k).unwrap()).unwrap();
-                    bad.push(format!(
-                        "{k}: ares={} probe={}",
-                        &av[..av.len().min(80)],
-                        &ev[..ev.len().min(80)]
-                    ));
-                }
+                compare_clone_key(a, e, &k, &mut bad);
             }
             diffs.push(format!(
                 "{name} | {} keys differ: {}",
@@ -97,4 +89,29 @@ fn clone_documents_match_upstream() {
         eprintln!("DIFF {d}");
     }
     assert!(diffs.is_empty(), "clone differences: {}", diffs.len());
+}
+
+fn compare_clone_key(
+    a: &serde_json::Map<String, serde_json::Value>,
+    e: &serde_json::Map<String, serde_json::Value>,
+    k: &str,
+    bad: &mut Vec<String>,
+) {
+    let Some(av) = a.get(k) else {
+        bad.push(format!("{k}: missing in ares"));
+        return;
+    };
+    let Some(ev) = e.get(k) else {
+        bad.push(format!("{k}: missing in probe"));
+        return;
+    };
+    if av != ev {
+        let av = serde_json::to_string(av).unwrap();
+        let ev = serde_json::to_string(ev).unwrap();
+        bad.push(format!(
+            "{k}: ares={} probe={}",
+            &av[..av.len().min(80)],
+            &ev[..ev.len().min(80)]
+        ));
+    }
 }

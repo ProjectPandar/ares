@@ -1,4 +1,4 @@
-use serde_json::json;
+use serde_json::{Value, json};
 
 #[test]
 fn printer_page2_lists_match_upstream_sort() {
@@ -28,28 +28,9 @@ fn printer_page2_lists_match_upstream_sort() {
                         "selected_printer": selected.map(|(model, _)| model).unwrap_or("")
                     }),
                 );
-                if probe.get("error").is_some() {
-                    diffs.push(format!("{vendor} {nozzle} {selected:?}: probe {probe}"));
-                    continue;
-                }
-                let expected: Vec<String> = probe["models"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|v| v.as_str().unwrap().to_owned())
-                    .collect();
-                let actual = ares_core::printer_page2_choices(
-                    &catalog,
-                    Some(vendor),
-                    selected.map(|(_, preset)| preset),
-                    nozzle,
-                )
-                .unwrap();
-                let actual: Vec<String> = actual.models.iter().map(|m| m.label.clone()).collect();
-                compared += 1;
-                if actual != expected {
-                    diffs.push(format!("{vendor} nozzle={nozzle} selected={selected:?}: ares={actual:?} original={expected:?}"));
-                }
+                let diff = compare_page2_case(&catalog, vendor, selected, nozzle, &probe);
+                compared += usize::from(diff.is_none());
+                diffs.extend(diff);
             }
         }
     }
@@ -65,4 +46,37 @@ fn printer_page2_lists_match_upstream_sort() {
         "first: {}",
         diffs.first().cloned().unwrap_or_default()
     );
+}
+
+fn compare_page2_case(
+    catalog: &str,
+    vendor: &str,
+    selected: Option<(&str, &str)>,
+    nozzle: f32,
+    probe: &Value,
+) -> Option<String> {
+    if probe.get("error").is_some() {
+        return Some(format!("{vendor} {nozzle} {selected:?}: probe {probe}"));
+    }
+    let expected: Vec<String> = probe["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_owned())
+        .collect();
+    let actual = ares_core::printer_page2_choices(
+        catalog,
+        Some(vendor),
+        selected.map(|(_, preset)| preset),
+        nozzle,
+    )
+    .unwrap();
+    let actual: Vec<String> = actual.models.iter().map(|m| m.label.clone()).collect();
+    if actual == expected {
+        None
+    } else {
+        Some(format!(
+            "{vendor} nozzle={nozzle} selected={selected:?}: ares={actual:?} original={expected:?}"
+        ))
+    }
 }

@@ -47,27 +47,13 @@ pub(super) fn load_catalog(root: &std::path::Path) -> (String, Vec<String>, Vec<
             "process_list",
             "filament_list",
         ] {
-            for entry in index[list].as_array().into_iter().flatten() {
-                let sub = entry["sub_path"].as_str().unwrap();
-                let raw = std::fs::read(root.join(id).join(sub)).unwrap();
-                let raw = raw.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&raw);
-                let value: Value = serde_json::from_slice(raw).unwrap();
-                if list == "filament_list" {
-                    if let Some(name) = value["name"].as_str() {
-                        names.push(name.to_owned());
-                    }
-                    if let Some(t) = value["filament_type"]
-                        .as_array()
-                        .and_then(|a| a.first())
-                        .and_then(Value::as_str)
-                    {
-                        if !t.is_empty() {
-                            types.insert(t.to_owned());
-                        }
-                    }
-                }
-                files.insert(sub.to_owned(), value);
-            }
+            add_list_files(
+                &root.join(id),
+                list,
+                &index,
+                &mut files,
+                &mut (&mut names, &mut types),
+            );
         }
         vendors.push(json!({"id": id, "index": index, "files": files}));
     }
@@ -254,19 +240,7 @@ fn choices_and_ids_match_upstream_over_all_vendor_profiles() {
             };
             if !order_ok || core_map != orig_map {
                 let mut bad = Vec::new();
-                for p in core_map
-                    .keys()
-                    .chain(orig_map.keys())
-                    .collect::<BTreeSet<_>>()
-                {
-                    if core_map.get(p.as_str()) != orig_map.get(p.as_str()) {
-                        bad.push(format!(
-                            "{p}: core {:?} orig {:?}",
-                            core_map.get(p.as_str()),
-                            orig_map.get(p.as_str())
-                        ));
-                    }
-                }
+                diff_group_maps(&core_map, &orig_map, &mut bad);
                 diffs.push(format!(
                     "{kind} | base rows {key:?} mixed={mixed} order_ok={order_ok} | {bad:?}"
                 ));
@@ -321,25 +295,7 @@ fn choices_and_ids_match_upstream_over_all_vendor_profiles() {
         let orig_bm: BTreeMap<_, _> = orig_by.iter().cloned().collect();
         if !order_ok || core_bm != orig_bm {
             let mut bad = Vec::new();
-            for p in core_bm
-                .keys()
-                .chain(orig_bm.keys())
-                .collect::<BTreeSet<_>>()
-            {
-                if core_bm.get(p.as_str()) != orig_bm.get(p.as_str()) {
-                    let a = core_bm.get(p.as_str());
-                    let b = orig_bm.get(p.as_str());
-                    let only_core: Vec<_> = a
-                        .map(|s| s.difference(b.unwrap()).cloned().collect())
-                        .unwrap_or_default();
-                    let only_orig: Vec<_> = b
-                        .map(|s| s.difference(a.unwrap()).cloned().collect())
-                        .unwrap_or_default();
-                    bad.push(format!(
-                        "{p}: only-core {only_core:?} only-orig {only_orig:?}"
-                    ));
-                }
-            }
+            diff_mixed_maps(&core_bm, &orig_bm, &mut bad);
             diffs.push(format!(
                 "{kind} | by_printer mixed={mixed} order_ok={order_ok} | {bad:?}"
             ));
@@ -385,4 +341,85 @@ fn choices_and_ids_match_upstream_over_all_vendor_profiles() {
         eprintln!("DIFF {line}");
     }
     assert!(diffs.is_empty(), "{summary}");
+}
+
+fn collect_filament_fields(value: &Value, names: &mut Vec<String>, types: &mut BTreeSet<String>) {
+    if let Some(name) = value["name"].as_str() {
+        names.push(name.to_owned());
+    }
+    if let Some(t) = value["filament_type"]
+        .as_array()
+        .and_then(|a| a.first())
+        .and_then(Value::as_str)
+        && !t.is_empty()
+    {
+        types.insert(t.to_owned());
+    }
+}
+
+fn diff_group_maps(
+    core_map: &BTreeMap<String, BTreeSet<String>>,
+    orig_map: &BTreeMap<String, BTreeSet<String>>,
+    bad: &mut Vec<String>,
+) {
+    for p in core_map
+        .keys()
+        .chain(orig_map.keys())
+        .collect::<BTreeSet<_>>()
+    {
+        if core_map.get(p.as_str()) != orig_map.get(p.as_str()) {
+            bad.push(format!(
+                "{p}: core {:?} orig {:?}",
+                core_map.get(p.as_str()),
+                orig_map.get(p.as_str())
+            ));
+        }
+    }
+}
+
+fn diff_mixed_maps(
+    core_bm: &BTreeMap<String, BTreeSet<String>>,
+    orig_bm: &BTreeMap<String, BTreeSet<String>>,
+    bad: &mut Vec<String>,
+) {
+    for p in core_bm
+        .keys()
+        .chain(orig_bm.keys())
+        .collect::<BTreeSet<_>>()
+    {
+        let a = core_bm.get(p.as_str());
+        let b = orig_bm.get(p.as_str());
+        if a == b {
+            continue;
+        }
+        let only_core: Vec<_> = a
+            .map(|s| s.difference(b.unwrap()).cloned().collect())
+            .unwrap_or_default();
+        let only_orig: Vec<_> = b
+            .map(|s| s.difference(a.unwrap()).cloned().collect())
+            .unwrap_or_default();
+        bad.push(format!(
+            "{p}: only-core {only_core:?} only-orig {only_orig:?}"
+        ));
+    }
+}
+
+fn add_list_files(
+    vendor_dir: &std::path::Path,
+    list: &str,
+    index: &Value,
+    files: &mut serde_json::Map<String, Value>,
+    fields: &mut (&mut Vec<String>, &mut BTreeSet<String>),
+) {
+    let (names, types) = fields;
+    for entry in index[list].as_array().into_iter().flatten() {
+        let sub = entry["sub_path"].as_str().unwrap();
+        let raw = std::fs::read(vendor_dir.join(sub)).unwrap();
+        let raw = raw.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&raw);
+        let value: Value = serde_json::from_slice(raw).unwrap();
+        if list == "filament_list" {
+            collect_filament_fields(&value, names, types);
+        }
+        files.insert(sub.to_owned(), value);
+    }
 }
