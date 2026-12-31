@@ -1,12 +1,14 @@
 import { useEffect, useRef } from "react";
 import { deletePlateObjects } from "../state/plates";
+import { selectAllPlates, selectCurrentPlateAll } from "../state/selection";
 import { useApp } from "../state/store";
 import { AddModelsItem } from "./AddModelsItem";
 import { AddPrimitiveMenu } from "./AddPrimitiveMenu";
 
 /**
  * The object list's plate menu (MenuFactory::create_plate_menu, GUI_Factories.cpp:1958), as far as
- * ported: "Delete All" (:1980-1987). Closes on a pick, Escape or a click elsewhere.
+ * ported: "Select All", "Select All Plates" (:1978-1993) and "Delete All" (:1995-2004). Closes on
+ * a pick, Escape or a click elsewhere.
  */
 export function PlateMenu({
   plate,
@@ -20,6 +22,7 @@ export function PlateMenu({
   const menu = useRef<HTMLDivElement>(null);
   // `!plate->get_objects().empty()`: PartPlate::get_objects is the model's objects (PartPlate.hpp:477).
   const hasObjects = useApp((state) => (state.scene?.objects.length ?? 0) > 0);
+  const plateCount = useApp((state) => state.scene?.plates.length ?? 0);
   const slicing = useApp((state) => state.slice.status === "slicing");
   useEffect(() => {
     const close = (event: Event) => {
@@ -41,6 +44,31 @@ export function PlateMenu({
       aria-label="Plate menu"
       style={{ left: position[0], top: position[1] }}
     >
+      <button
+        type="button"
+        role="menuitem"
+        title="Select all objects on the current plate"
+        disabled={!hasObjects}
+        onClick={() => {
+          onClose();
+          selectCurrentPlateAll();
+        }}
+      >
+        Select All
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        title="Select all objects on all plates"
+        disabled={!hasObjects || plateCount <= 1}
+        onClick={() => {
+          onClose();
+          selectAllPlates();
+        }}
+      >
+        Select All Plates
+      </button>
+      <div role="separator" className="menu-separator" />
       <AddPrimitiveMenu disabled={slicing} onClose={onClose} />
       <AddModelsItem disabled={slicing} onClose={onClose} />
       <button
