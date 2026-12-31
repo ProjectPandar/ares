@@ -157,7 +157,7 @@ pub(super) fn load_with_profile_preparation(
     loaded.apply_purge_mode(project.edits.purge_mode);
     loaded.apply_nozzle_stats(project.edits.nozzle_stats.clone());
     loaded.replay_slot_options(&project.edits.slot_changes)?;
-    if loaded.documents().bbl_family_3mf {
+    if !project.edits.slot_changes.is_empty() && loaded.documents().bbl_family_3mf {
         preparation.refresh_current(
             &loaded.documents().project_settings_raw,
             loaded.settings().project.print.nozzle_diameter.0.len(),
