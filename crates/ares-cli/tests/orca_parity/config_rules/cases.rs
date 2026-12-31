@@ -33,6 +33,28 @@ pub enum CaseCall {
         answers: Vec<&'static str>,
         checkboxes: Vec<bool>,
     },
+    Change {
+        opt_key: &'static str,
+        value: &'static str,
+        answers: Vec<&'static str>,
+        checkboxes: Vec<bool>,
+    },
+    FilamentToggle,
+    FilamentUpdate {
+        answers: Vec<&'static str>,
+        checkboxes: Vec<bool>,
+    },
+    FilamentChange {
+        opt_key: &'static str,
+        value: &'static str,
+        answers: Vec<&'static str>,
+        checkboxes: Vec<bool>,
+    },
+}
+
+pub struct Sequence {
+    pub label: String,
+    pub steps: Vec<Case>,
 }
 
 #[derive(Clone)]
@@ -58,6 +80,16 @@ fn profile(index: usize) -> PrinterRuleFacts {
         printer_structure: PrinterStructure::Undefine,
         min_layer_height: vec![0.05],
         max_layer_height: vec![0.3],
+        extruder_max_nozzle_count: vec![Some(1)],
+        auxiliary_fan: false,
+        support_air_filtration: true,
+        support_multi_bed_types: false,
+        pellet_modded_printer: false,
+        support_chamber_temp_control: true,
+        enable_long_retraction_when_cut: 0,
+        nozzle_diameter: vec![0.4],
+        retract_before_wipe: vec![100.0],
+        retract_after_wipe: vec![0.0],
     };
     match index % 8 {
         0 => PrinterRuleFacts {
@@ -142,6 +174,8 @@ pub(super) fn context(index: usize) -> ConfigRuleFacts {
     ConfigRuleFacts {
         printer: profile(index),
         page: page(index / 3),
+        filament_page: ares_core::config_rules::FilamentRulePage::Filament,
+        project_bed_type: Some(ares_core::ProjectBedType::CoolPlate),
         mode: mode(index / 7),
         variant_index: (index % 4) as i32,
         is_bbl_printer: index.is_multiple_of(2),
@@ -195,6 +229,16 @@ fn random_printer(rng: &mut Rng) -> PrinterRuleFacts {
         printer_structure: structures[(rng.next() % structures.len() as u64) as usize],
         min_layer_height: vec![min_limits[(rng.next() % 4) as usize]],
         max_layer_height: vec![max_limits[(rng.next() % 4) as usize]],
+        extruder_max_nozzle_count: vec![Some(if rng.next().is_multiple_of(4) { 2 } else { 1 })],
+        auxiliary_fan: rng.next() & 1 == 0,
+        support_air_filtration: rng.next() & 1 == 0,
+        support_multi_bed_types: rng.next() & 1 == 0,
+        pellet_modded_printer: rng.next() & 1 == 0,
+        support_chamber_temp_control: rng.next() & 1 == 0,
+        enable_long_retraction_when_cut: (rng.next() % 3) as i64,
+        nozzle_diameter: vec![0.4, 0.4],
+        retract_before_wipe: vec![(rng.next() % 101) as f64],
+        retract_after_wipe: vec![(rng.next() % 101) as f64],
     }
 }
 
@@ -202,6 +246,8 @@ fn random_facts(rng: &mut Rng) -> ConfigRuleFacts {
     ConfigRuleFacts {
         printer: random_printer(rng),
         page: page((rng.next() % 5) as usize),
+        filament_page: ares_core::config_rules::FilamentRulePage::Filament,
+        project_bed_type: None,
         mode: mode((rng.next() % 4) as usize),
         variant_index: (rng.next() % 4) as i32,
         is_bbl_printer: rng.next() & 1 == 0,

@@ -6,6 +6,7 @@ import { filamentOptionEditable, filamentOptionVisible, isFilamentSelectorKey } 
 import type { LayoutGroup, LayoutPage, LayoutRow } from "./layoutTypes";
 import { lineVisible, pageVisible } from "./modes";
 import { OptionControl, OptionField } from "./OptionField";
+import { ConfigRulesDialog, type FieldRulesState, type RuleKind, notifyRuleEdit, useFieldRules } from "./fieldRules";
 import { clearOptionJump, optionPage } from "../state/warningLinks";
 
 interface RowContext {
@@ -15,6 +16,8 @@ interface RowContext {
   slot?: number;
   /** The extruder switch's slot for options with an index (Tab::switch_excluder, Tab.cpp:9340–9344). */
   variantSlot?: number;
+  /** Writes one edited option for a settings dialog with its own draft. */
+  onWrite?: (key: string, value: OptionValue | undefined) => void;
 }
 
 /**
@@ -67,25 +70,43 @@ function Row({
   context,
   values,
   defs,
+  rules,
 }: {
   row: LayoutRow;
   context: RowContext;
   values: Record<string, unknown>;
   defs: ReadonlyMap<string, ConfigOptionDef>;
+  rules?: FieldRulesState["fields"];
 }) {
   const readOnly = !context.overrides;
   switch (row.kind) {
     case "separator":
       return <hr className="optgroup-separator" />;
     case "line": {
-      const options = row.options.filter(({ key }) => key in context.values);
+      const options = row.options.filter(({ key }) => key in context.values && defs.has(key));
+      if (row.custom && options.length === 0) {
+        const key = row.options[0]?.key;
+        return (
+          <div className="option-row option-line" data-testid={`line-${row.label}`} data-option={key}>
+            <span className="option-label">{row.label}</span>
+            <span className="option-line-fields">
+              {key === "imex_pre_slice_warnings" ? (
+                <input type="checkbox" disabled defaultChecked readOnly aria-label={row.label} />
+              ) : (
+                <span>{row.label}</span>
+              )}
+            </span>
+          </div>
+        );
+      }
       return (
         <div className="option-row option-line" data-testid={`line-${row.label}`}>
           <span className="option-label">{row.label}</span>
           <span className="option-line-fields">
             {options.map(({ key, index, label }) => {
               const def = defs.get(key)!;
-              const text = label ?? def.label ?? "";
+              const rule = rules?.[key];
+              const text = rule?.label ?? label ?? def.label ?? "";
               return (
                 <span className="option-subfield" key={key}>
                   <span className="option-sublabel">{text}</span>
@@ -94,7 +115,15 @@ function Row({
                     {...bound(context, def, index)}
                     label={text}
                     readOnly={readOnly}
-                    disabled={optionLocked(def, values)}
+                    disabled={optionLocked(def, values) || rule?.enabled === false}
+                    ruleReason={rule?.enabled === false ? rule.reason : undefined}
+                    onWrite={
+                      context.onWrite &&
+                      ((value) => {
+                        notifyRuleEdit(key);
+                        context.onWrite!(key, value);
+                      })
+                    }
                   />
                 </span>
               );
@@ -104,16 +133,39 @@ function Row({
       );
     }
     default: {
-      const def = defs.get(row.key)!;
+      const def = defs.get(row.key);
+      if (!def) {
+        return (
+          <div className="option-row" data-option={row.key} data-testid={`option-${row.key}`}>
+            <span className="option-label">{row.label ?? row.key}</span>
+            <span className="option-line-fields">
+              <input
+                type="number"
+                disabled
+                defaultValue={Number(context.values[row.key] ?? 1)}
+                aria-label={row.label ?? row.key}
+              />
+            </span>
+          </div>
+        );
+      }
       return (
         <OptionField
           def={def}
           {...bound(context, def, row.index)}
-          label={row.label ?? def.label ?? ""}
+          label={rules?.[row.key]?.label ?? row.label ?? def.label ?? ""}
           readOnly={readOnly || row.kind === "widget"}
-          disabled={optionLocked(def, values)}
+          disabled={optionLocked(def, values) || rules?.[row.key]?.enabled === false}
+          ruleReason={rules?.[row.key]?.enabled === false ? rules[row.key].reason : undefined}
           code={row.kind === "option" && row.code}
           full={row.kind === "option" && row.full}
+          onWrite={
+            context.onWrite &&
+            ((value) => {
+              notifyRuleEdit(def.key);
+              context.onWrite!(def.key, value);
+            })
+          }
         />
       );
     }
@@ -129,21 +181,25 @@ function Group({
   values,
   mode,
   focusKey,
+  rules,
 }: {
   group: LayoutGroup;
   context: RowContext;
   values: Record<string, unknown>;
   mode: ViewMode;
   focusKey?: string;
+  rules?: FieldRulesState["fields"];
 }) {
   const defs = useApp((state) => state.configDefs);
   // Lines hidden by the mode, dependency rules or missing config keys are skipped.
   const rows = group.rows.filter(
     (row) =>
       row.kind === "separator" ||
-      (((lineVisible(defs, row, mode) && rowKeys(row).every((key) => filamentOptionVisible(key, values))) ||
+      (((lineVisible(defs, row, mode) &&
+        rowKeys(row).every((key) => filamentOptionVisible(key, values)) &&
+        !rowKeys(row).some((key) => rules?.[key]?.visible === false)) ||
         (focusKey !== undefined && rowKeys(row).includes(focusKey))) &&
-        rowKeys(row).some((key) => key in context.values)),
+        (row.custom || rowKeys(row).some((key) => key in context.values))),
   );
   if (!rows.some((row) => row.kind !== "separator")) return null;
   return (
@@ -156,7 +212,7 @@ function Group({
       </div>
       <div className="frame-content">
         {rows.map((row, index) => (
-          <Row key={index} row={row} context={context} values={values} defs={defs} />
+          <Row key={index} row={row} context={context} values={values} defs={defs} rules={rules} />
         ))}
       </div>
     </div>
@@ -171,6 +227,7 @@ export function SettingsPages({
   switcher,
   focusKey,
   focusToken,
+  ruleKind,
 }: {
   pages: LayoutPage[];
   context: RowContext | null;
@@ -181,6 +238,8 @@ export function SettingsPages({
   focusKey?: string;
   /** Warning-link click token: each jump acts once. */
   focusToken?: number;
+  /** Evaluate the core field rules for this settings kind. */
+  ruleKind?: RuleKind;
 }) {
   const defs = useApp((state) => state.configDefs);
   const mode = useApp((state) => state.mode);
@@ -199,6 +258,27 @@ export function SettingsPages({
     [defs, pages, mode, focusKey],
   );
   const current = shown.find((page) => page.title === title) ?? shown[0];
+  const filamentPage =
+    current?.title === "Cooling"
+      ? "cooling"
+      : current?.title === "Setting Overrides"
+        ? "setting_overrides"
+        : current?.title === "Multimaterial"
+          ? "multimaterial"
+          : "filament";
+  const ruleWriter = context?.onWrite
+    ? async (edits: { key: string; value: OptionValue | undefined }[]) => {
+        for (const edit of edits) context.onWrite!(edit.key, edit.value);
+      }
+    : undefined;
+  const rules = useFieldRules(
+    ruleKind ?? "process",
+    ruleKind ? (context?.values ?? null) : null,
+    context?.overrides,
+    context?.variantSlot,
+    filamentPage,
+    ruleWriter,
+  );
   const appliedTitle = useRef<number | undefined>(undefined);
   const appliedFocus = useRef<number | undefined>(undefined);
   useEffect(() => {
@@ -249,8 +329,17 @@ export function SettingsPages({
       {context && switched(current) && switcher}
       {context &&
         current.groups.map((group, index) => (
-          <Group key={index} group={group} context={context} values={values} mode={mode} focusKey={focusKey} />
+          <Group
+            key={index}
+            group={group}
+            context={context}
+            values={values}
+            mode={mode}
+            focusKey={focusKey}
+            rules={rules.fields}
+          />
         ))}
+      {ruleKind && <ConfigRulesDialog dialog={rules.dialog} />}
     </>
   );
 }

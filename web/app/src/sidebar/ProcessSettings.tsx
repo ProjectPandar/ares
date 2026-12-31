@@ -156,6 +156,7 @@ export function ProcessSettings({
         switcher={tags.length > 0 && <ExtruderSwitch tags={tags} tag={tag} select={select} />}
         focusKey={focusKey}
         focusToken={focusToken}
+        ruleKind="process"
       />
     </div>
   );

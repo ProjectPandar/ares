@@ -7,7 +7,7 @@ use super::super::cases::{Case, CaseCall, context, page};
 use super::super::tokens::{Rng, random_value};
 use super::common::VALUE_KEYS;
 
-fn random_value_facts(rng: &mut Rng, index: usize) -> ConfigRuleFacts {
+pub(super) fn random_value_facts(rng: &mut Rng, index: usize) -> ConfigRuleFacts {
     let mut facts = context(index);
     facts.page = page((rng.next() % 5) as usize);
     facts.is_bbl_printer = rng.next() & 1 == 0;
@@ -47,7 +47,7 @@ fn random_value_facts(rng: &mut Rng, index: usize) -> ConfigRuleFacts {
 pub fn random_cases(count: usize) -> Vec<Case> {
     let mut rng = Rng::new(0x665b_2026_1229);
     let mut cases = Vec::with_capacity(count);
-    let answer_words = ["ok", "yes", "no"];
+    let answer_words = ["ok", "yes", "no", "cancel"];
     let tab_keys = [
         "support_type",
         "support_filament",
@@ -71,7 +71,7 @@ pub fn random_cases(count: usize) -> Vec<Case> {
         }
         let answer_count = 1 + (rng.next() % 6) as usize;
         let scripted: Vec<&'static str> = (0..answer_count)
-            .map(|_| answer_words[(rng.next() % 3) as usize])
+            .map(|_| answer_words[(rng.next() % 4) as usize])
             .collect();
         let checkboxes: Vec<bool> = (0..answer_count).map(|_| rng.next() & 1 == 0).collect();
         let call = match rng.next() % 5 {

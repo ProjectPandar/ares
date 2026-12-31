@@ -15,6 +15,9 @@ public:
  wxString& operator+=(const char* o){s+=o?o:"";return *this;}
  wxString& operator+=(const std::string& o){s+=o;return *this;}
  bool operator!=(const char* o) const {return s!=(o?o:"");}
+ bool operator==(const wxString& o) const {return s==o.s;}
+ bool operator==(const char* o) const {return s==(o?o:"");}
+ bool operator!=(const wxString& o) const {return s!=o.s;}
  static const char* cstr(const std::string& v){ return v.c_str(); }
  static const char* cstr(const wxString& v){ return v.s.c_str(); }
  static const char* cstr(const char* v){ return v?v:""; }

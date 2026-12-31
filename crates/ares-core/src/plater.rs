@@ -23,6 +23,7 @@ mod clipboard;
 mod clipboard_grid;
 mod clipboard_placement;
 mod clone_sort;
+mod config_rules;
 mod coordinates;
 mod current_plate;
 mod custom_gcodes;

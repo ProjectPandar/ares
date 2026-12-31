@@ -37,12 +37,19 @@ pub(super) fn check_layer_height(session: &mut Session<'_>) -> bool {
                 yes_label: None,
                 no_label: None,
                 dsa: false,
+                apply_guard: false,
             },
-            vec![(
-                DialogAnswer::Ok,
-                vec![PairFactory::float("layer_height", min)],
-            )],
-            None,
+            vec![
+                (
+                    DialogAnswer::Ok,
+                    vec![PairFactory::float("layer_height", min)],
+                ),
+                (
+                    DialogAnswer::Cancel,
+                    vec![PairFactory::float("layer_height", min)],
+                ),
+            ],
+            Some(DialogAnswer::Ok),
         );
         return true;
     }
@@ -69,6 +76,7 @@ fn out_of_range_dialog(session: &mut Session<'_>, clamp_to: f64) -> bool {
             yes_label: Some("Adjust"),
             no_label: Some("Ignore"),
             dsa: false,
+            apply_guard: true,
         },
         vec![
             (
@@ -76,6 +84,7 @@ fn out_of_range_dialog(session: &mut Session<'_>, clamp_to: f64) -> bool {
                 vec![PairFactory::float("layer_height", clamp_to)],
             ),
             (DialogAnswer::No, Vec::new()),
+            (DialogAnswer::Cancel, Vec::new()),
         ],
         None,
     );

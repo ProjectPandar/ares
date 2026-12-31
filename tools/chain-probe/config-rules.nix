@@ -25,6 +25,7 @@ let
     enableStatic = false;
     extraFeatures = [ "log" "thread" "filesystem" ];
   });
+  shared = import ./common.nix { inherit pkgs affinity source; };
 in
 assert nixpkgs != "";
 assert cpus == "" || builtins.match "[0-9]+-[0-9]+" cpus != null;
@@ -54,11 +55,21 @@ pkgs.orca-slicer.overrideAttrs (old: {
     VERSION_H
     ln -s ${source}/src/slic3r/GUI/ConfigManipulation.cpp config-rules-src/gen/ConfigManipulation.cpp
     awk '
-      /\/\/ BBS set support style to default when support type changes/ {on=1}
+      /if \(opt_key == "enable_prime_tower"\) \{/ {on=1}
       on {print}
-      on && /if \(opt_key == "sparse_infill_rotate_template"\) \{/ {exit}
-    ' ${source}/src/slic3r/GUI/Tab.cpp | awk '/if \(opt_key == "sparse_infill_rotate_template"\) \{/{exit} {print}' > config-rules-src/gen/tab_change_span.inc
+      on && /std::string opt_key_without_idx = opt_key\.substr/ {exit}
+    ' ${source}/src/slic3r/GUI/Tab.cpp | awk '/std::string opt_key_without_idx = opt_key\.substr/{exit} {print}' > config-rules-src/gen/tab_change_span.inc
+    # Slice (d) filament page spans from the same pinned Tab.cpp.
+    awk 'NR>=4651 && NR<=4780' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/filament_overrides_span.inc
+    awk 'NR>=5200 && NR<=5349' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/filament_toggle_span.inc
+    awk 'NR>=5354 && NR<=5372' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/filament_update_span.inc
+    awk 'NR>=5389 && NR<=5446' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/filament_on_value_change_span.inc
+    awk 'NR>=2235 && NR<=2244' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/filament_tab_diameter_span.inc
+    awk 'NR>=2559 && NR<=2571' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/filament_tab_long_retractions_span.inc
   '';
+  buildInputs = builtins.filter
+    (dep: !(pkgs.lib.isDerivation dep && pkgs.lib.getName dep == "expat"))
+    old.buildInputs ++ [ shared.expat ];
   configurePhase = ":";
   buildPhase = ''
     runHook preBuild
