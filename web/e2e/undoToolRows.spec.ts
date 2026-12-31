@@ -32,6 +32,14 @@ async function press(page: Page, [x, y]: Point, erase = false) {
 
 const savedTriangles = (path: string) => triangles(path);
 
+async function undoInTool(page: Page) {
+  await page.keyboard.press("Control+z");
+  const edit = page.getByRole("button", { name: "Edit", exact: true });
+  await edit.click();
+  await expect(page.getByRole("menuitem", { name: "Redo", exact: true })).not.toHaveAttribute("aria-disabled", "true");
+  await edit.click();
+}
+
 test("Undo inside a painting tool removes one stroke; closing collapses the row to one step; redo restores it", async ({
   page,
 }) => {
@@ -54,15 +62,10 @@ test("Undo inside a painting tool removes one stroke; closing collapses the row 
   await saveProject(page, three);
 
   // One undo inside the tool removes only the last stroke.
-  const threeTriangles = JSON.stringify(savedTriangles(three));
-  await page.keyboard.press("Control+z");
+  await undoInTool(page);
   const two = `${work}two.3mf`;
-  await expect
-    .poll(async () => {
-      await saveProject(page, two);
-      return JSON.stringify(savedTriangles(two));
-    })
-    .not.toBe(threeTriangles);
+  await saveProject(page, two);
+  expect(savedTriangles(two)).not.toEqual(savedTriangles(three));
   expect(savedTriangles(two)).not.toEqual(original);
 
   // Leaving the tool keeps the first action snapshot of the row and drops the rest. The next undo
@@ -91,16 +94,11 @@ test("Undo past the opening closes the tool", async ({ page }) => {
   await saveProject(page, `${work}original.3mf`);
   const original = savedTriangles(`${work}original.3mf`);
   await press(page, top[2]);
-  await page.keyboard.press("Control+z");
+  await undoInTool(page);
   await expect(panel(page)).toBeVisible();
   const one = `${work}one.3mf`;
-  const originalTriangles = JSON.stringify(original);
-  await expect
-    .poll(async () => {
-      await saveProject(page, one);
-      return JSON.stringify(savedTriangles(one));
-    })
-    .toBe(originalTriangles);
+  await saveProject(page, one);
+  expect(savedTriangles(one)).toEqual(original);
   await page.keyboard.press("Control+z");
   await expect(panel(page)).toBeHidden();
   await saveProject(page, `${work}undone.3mf`);
