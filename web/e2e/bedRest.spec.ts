@@ -1,7 +1,7 @@
 // Exclude areas, plate name, Preview and plate pictures (PartPlate.cpp:5114-5178,2012-2026,4309-4357; GLCanvas3D.cpp:7270-7271).
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { strFromU8, strToU8, unzipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { expect, type Page } from "@playwright/test";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { project } from "./mixedFilamentProject";
@@ -9,6 +9,7 @@ import { downloadProjectFile } from "./projectDownload";
 import { pngPixels } from "./platePictureArchive";
 import { saveProjectFixture } from "./saveProjectFixture";
 import { shownTab } from "./shownTab";
+import { project as projectPoint } from "./cameraProjection";
 
 test.use({ firstRunConfig: false });
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -111,38 +112,11 @@ async function countColor(page: Page, target: number[], tolerance = 12) {
 async function countPlateColor(page: Page, plate: number, target: number[], tolerance = 3) {
   await settled(page);
   const container = viewport(page);
-  const camera = JSON.parse((await container.getAttribute("data-camera"))!) as {
-    position: number[];
-    target: number[];
-    viewUp: number[];
-    zoom: number;
-  };
   const shape = JSON.parse((await container.getAttribute("data-bed"))!) as { polygon: [number, number][] };
   const origins = JSON.parse((await container.getAttribute("data-plates"))!) as { origins: [number, number][] };
   const [ox, oy] = origins.origins[plate];
+  const points = await Promise.all(shape.polygon.map(([x, y]) => projectPoint(page, [x + ox, y + oy, 0])));
   const box = (await container.locator("canvas").boundingBox())!;
-  const sub = (a: number[], b: number[]) => a.map((v, i) => v - b[i]);
-  const dot = (a: number[], b: number[]) => a.reduce((s, v, i) => s + v * b[i], 0);
-  const cross = (a: number[], b: number[]) => [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0],
-  ];
-  const norm = (a: number[]) => {
-    const n = Math.hypot(...a);
-    return a.map((v) => v / n);
-  };
-  const forward = norm(sub(camera.target, camera.position));
-  const up = norm(camera.viewUp);
-  const right = norm(cross(forward, up));
-  const tan = Math.tan((35 * Math.PI) / 360);
-  const points = shape.polygon.map(([x, y]) => {
-    const d = sub([x + ox, y + oy, 0], camera.position);
-    const depth = dot(d, forward);
-    const ndcX = (dot(d, right) / (depth * tan * (box.width / box.height))) * camera.zoom;
-    const ndcY = (dot(d, up) / (depth * tan)) * camera.zoom;
-    return [((ndcX + 1) / 2) * box.width, ((1 - ndcY) / 2) * box.height];
-  });
   return container.locator("canvas").evaluate(
     (canvas: HTMLCanvasElement, [corners, width, color, tol]) => {
       const scale = canvas.width / width;
@@ -178,37 +152,9 @@ async function countPlateColor(page: Page, plate: number, target: number[], tole
 async function orangePlacement(page: Page) {
   await settled(page);
   const container = viewport(page);
-  const camera = JSON.parse((await container.getAttribute("data-camera"))!) as {
-    position: number[];
-    target: number[];
-    viewUp: number[];
-    zoom: number;
-  };
   const shape = JSON.parse((await container.getAttribute("data-bed"))!) as { polygon: [number, number][] };
+  const points = await Promise.all(shape.polygon.map(([x, y]) => projectPoint(page, [x, y, 0])));
   const box = (await container.locator("canvas").boundingBox())!;
-  const sub = (a: number[], b: number[]) => a.map((v, i) => v - b[i]);
-  const dot = (a: number[], b: number[]) => a.reduce((s, v, i) => s + v * b[i], 0);
-  const cross = (a: number[], b: number[]) => [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0],
-  ];
-  const norm = (a: number[]) => {
-    const n = Math.hypot(...a);
-    return a.map((v) => v / n);
-  };
-  const forward = norm(sub(camera.target, camera.position));
-  const up = norm(camera.viewUp);
-  const right = norm(cross(forward, up));
-  const tan = Math.tan((35 * Math.PI) / 360);
-  const projectPoint = ([x, y, z]: number[]) => {
-    const d = sub([x, y, z], camera.position);
-    const depth = dot(d, forward);
-    const ndcX = (dot(d, right) / (depth * tan * (box.width / box.height))) * camera.zoom;
-    const ndcY = (dot(d, up) / (depth * tan)) * camera.zoom;
-    return [((ndcX + 1) / 2) * box.width, ((1 - ndcY) / 2) * box.height];
-  };
-  const points = shape.polygon.map(([x, y]) => projectPoint([x, y, 0]));
   return container.locator("canvas").evaluate(
     (canvas: HTMLCanvasElement, [corners, width]) => {
       const scale = canvas.width / width;
@@ -358,8 +304,6 @@ test("two plates keep their own bed types for the bed-type texture", async ({ pa
   settings = plates.join("</plate>");
   archive["Metadata/model_settings.config"] = strToU8(settings);
   const path = `${artifacts}two-bed-types.3mf`;
-  const { zipSync } = await import("fflate");
-  const { writeFileSync } = await import("node:fs");
   writeFileSync(path, zipSync(archive));
   await openFixture(page, path);
   await page.getByRole("treeitem", { name: /^Plate 2\b/ }).click();
@@ -379,8 +323,6 @@ test("plate names and numbers keep a stable texture count across 50 plate edits"
   await developerConfig(page);
   const archive = unzipSync(saveProjectFixture());
   const path = `${artifacts}memory.3mf`;
-  const { zipSync } = await import("fflate");
-  const { writeFileSync } = await import("node:fs");
   writeFileSync(path, zipSync(archive));
   await openFixture(page, path);
   await viewTop(page);
@@ -398,7 +340,6 @@ test("two plates both show their grid, the unselected one in LINE_TOP_COLOR", as
   mkdirSync(artifacts, { recursive: true });
   await developerConfig(page);
   const path = `${artifacts}two-grid.3mf`;
-  const { writeFileSync } = await import("node:fs");
   writeFileSync(path, saveProjectFixture());
   await openFixture(page, path);
   await viewTop(page);
