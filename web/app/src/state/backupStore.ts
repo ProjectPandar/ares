@@ -141,3 +141,22 @@ export async function readBackupMember(owner: string, name: string): Promise<Uin
     db.close();
   }
 }
+
+/** Deletes an owner's records and all of its members in one transaction. */
+export async function clearBackup(owner: string): Promise<void> {
+  const db = await openDb();
+  try {
+    const transaction = db.transaction([OWNERS, MEMBERS], "readwrite");
+    const members = transaction.objectStore(MEMBERS);
+    transaction.objectStore(OWNERS).delete(owner);
+    const keys = members.getAllKeys();
+    keys.onsuccess = () => {
+      for (const key of keys.result as [string, string][]) {
+        if (key[0] === owner) members.delete(key);
+      }
+    };
+    await done(transaction);
+  } finally {
+    db.close();
+  }
+}
