@@ -47,6 +47,8 @@ const plater = {
     const { positions, indices, ...scene } = await session.scene();
     return { ...scene, positions: Array.from(positions), indices: Array.from(indices) };
   },
+  smoothMesh: (object: number, volume: number | null, keepPainting: boolean) =>
+    session.smoothMesh(object, volume, keepPainting),
   cut: (...args: CutArgs) => (session as unknown as { cut: (...args: CutArgs) => Promise<unknown> }).cut(...args),
   alignParts: (
     object: number,

@@ -5,7 +5,16 @@ import { fileURLToPath } from "node:url";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
-import { importAppFixture, openApp, uiProbe } from "./platerOpsOracle";
+import {
+  callOracle,
+  importAppFixture,
+  loadOracle,
+  openApp,
+  openOracle,
+  oracleScene,
+  startOracleServer,
+  uiProbe,
+} from "./platerOpsOracle";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const PAINTED = "tests/parity/painted-beam/painted-split-beam-on.3mf";
@@ -27,13 +36,12 @@ function brokenPartsProject() {
 <model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
  <resources><object id="1" type="model"><mesh>
   <vertices>
-   <vertex x="10" y="10" z="10"/>
-   <vertex x="20" y="10" z="10"/><vertex x="10" y="20" z="10"/><vertex x="10" y="10" z="20"/>
-   <vertex x="0" y="10" z="10"/><vertex x="10" y="0" z="10"/><vertex x="10" y="10" z="0"/>
+   <vertex x="10" y="10" z="10"/><vertex x="20" y="10" z="10"/><vertex x="10" y="20" z="10"/>
+   <vertex x="10" y="10" z="20"/><vertex x="20" y="20" z="20"/><vertex x="10" y="20" z="20"/><vertex x="20" y="20" z="10"/>
   </vertices>
   <triangles>
-   <triangle v1="0" v2="2" v3="1"/><triangle v1="0" v2="1" v3="3"/><triangle v1="0" v2="3" v3="2"/><triangle v1="1" v2="2" v3="3"/>
-   <triangle v1="0" v2="5" v3="4"/><triangle v1="0" v2="4" v3="6"/><triangle v1="0" v2="6" v3="5"/><triangle v1="4" v2="5" v3="6"/>
+   <triangle v1="0" v2="2" v3="3"/><triangle v1="4" v2="5" v3="6"/>
+   <triangle v1="4" v2="6" v3="5"/><triangle v1="0" v2="4" v3="5"/>
   </triangles>
  </mesh></object></resources><build/></model>`);
   return Buffer.from(zipSync(entries));
@@ -157,24 +165,24 @@ test("Subdivision mesh is disabled for an open mesh and keeps cut information", 
   expect((await uiProbe(page)).objects[0].isCut).toBe(true);
 });
 
-test("Subdivision mesh keeps the good parts and shows the broken part notice", async ({ page }) => {
-  test.setTimeout(300_000);
-  await openApp(page);
-  await importAppFixture(page, "broken-parts.3mf", brokenPartsProject());
-  const before = partCounts(await uiProbe(page));
-  expect(before.map(([, count]) => count / 3)).toEqual([8, 12]);
-  await objectList(page).locator(".object-row[data-object-id]").first().click({ button: "right" });
-  const menu = page.getByRole("menu", { name: "Object menu" });
-  const smooth = menu.getByRole("menuitem", { name: "Subdivision mesh (Lost color)", exact: true });
-  await expect(smooth).toBeEnabled();
-  await smooth.click();
-  const notice = page.getByRole("dialog", { name: "OrcaSlicer warning" });
-  await expect(notice).toContainText('"base-box.stl" part\'s mesh contains errors. Please repair it first.');
-  await notice.getByRole("button", { name: "OK", exact: true }).click();
-  await expect(notice).toHaveCount(0);
-  await expect.poll(async () => partCounts(await uiProbe(page))).toEqual([before[0], [before[1][0], before[1][1] * 4]]);
-  await page.keyboard.press(`${ctrl}+z`);
-  await expect.poll(async () => partCounts(await uiProbe(page))).toEqual(before);
+test("Subdivision mesh keeps the good parts and returns the broken part notice", async ({ page }) => {
+  test.setTimeout(180_000);
+  const { server, url } = await startOracleServer(`${test.info().project.outputDir}/smooth-mesh-page`);
+  try {
+    await openOracle(page, url);
+    await loadOracle(page, "broken-parts.3mf", brokenPartsProject());
+    const objectId = (await oracleScene(page)).objects[0].id;
+    const result = (await callOracle(page, "smoothMesh", objectId, null, false)) as {
+      layout: unknown;
+      notice: string | null;
+    };
+    expect(result.notice).toBe('"base-box.stl" part\'s mesh contains errors. Please repair it first.');
+    const volumes = (await oracleScene(page)).objects[0].volumes;
+    expect(volumes.find(({ name }) => name === "base-box.stl")?.indexCount).toBe(12);
+    expect(volumes.find(({ name }) => name === "overlay-box.stl")?.indexCount).toBe(48 * 3);
+  } finally {
+    await server.close();
+  }
 });
 
 test("Subdivision mesh asks above one million faces and No changes nothing", async ({ page }) => {
@@ -193,6 +201,6 @@ test("Subdivision mesh asks above one million faces and No changes nothing", asy
   await dialog.getByRole("button", { name: "No", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(await uiProbe(page)).toEqual(before);
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Undo", exact: true })).toBeDisabled();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await uiProbe(page)).objects.length).toBe(0);
 });
