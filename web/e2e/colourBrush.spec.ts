@@ -17,6 +17,7 @@ import {
   usedFilaments,
 } from "./colourPaintingProject";
 import { test } from "./failureDiagnostics";
+import { dragOutAndRelease } from "./pointerCaptureProbe";
 import { pixel, type Point } from "./pixels";
 import { shownTab } from "./shownTab";
 
@@ -227,4 +228,14 @@ test("An open Color Painting panel follows filament list changes and resets an o
   await addFilaments(page, 1);
   await expect(filaments(page).getByRole("button")).toHaveCount(4);
   await expect(filament(page, 2)).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a painting stroke captures the pointer until release outside the 3D view", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openPainted(page);
+  await openRemap(page);
+  const top = await topTriangles(page);
+  await filament(page, 2).click();
+  await tool(page, "Fill").click();
+  await dragOutAndRelease(page, viewport(page).locator("canvas"), { x: top[2][0], y: top[2][1] });
 });
