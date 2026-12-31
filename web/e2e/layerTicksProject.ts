@@ -52,12 +52,25 @@ export function layerTicksProject(path: string) {
   return path;
 }
 
+/** The members that hold the objects' heights, 7.2 and 4.8 mm around their centre. */
+const HEIGHT_MEMBERS = [MODEL, MODEL_SETTINGS, "3D/Objects/coral.stl_1.model", "3D/Objects/azure.stl_2.model"];
+
 /**
  * The J1 source project with distinctive machine pause and template scripts, for the
  * PausePrint and Template G-code block tests.
+ *
+ * Its objects are 7.25 and 4.75 mm high, which is exact in binary. Opening a project drops its objects onto the
+ * plate (Plater.cpp:10019), the command line leaves them as saved: from the source's 3.5999999 the two differ by
+ * 4.6e-9 mm, layer 3 lies at 0.6799999999999999 or 0.68, and that decides about a lift at a filament change.
  */
 export function layerTickGcodesProject(path: string) {
   const entries = unzipSync(readFileSync(SOURCE));
+  for (const member of HEIGHT_MEMBERS)
+    entries[member] = strToU8(
+      strFromU8(entries[member])
+        .replace(/3\.5999999\d*/g, "3.625")
+        .replace(/2\.400000\d+/g, "2.375"),
+    );
   const config = JSON.parse(strFromU8(entries["Metadata/project_settings.config"])) as Record<string, unknown>;
   config.machine_pause_gcode = "M117 PAUSE_TICK";
   config.template_custom_gcode = "M117 TEMPLATE_TICK";
