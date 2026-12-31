@@ -120,15 +120,13 @@ export function setTargets(targets: readonly FilamentSelection[], origin: Select
 
 export function chooseFilamentTarget(
   target: FilamentSelection,
-  mode: "select" | "toggle" | "context",
+  mode: "select" | "context",
   origin: SelectionOrigin = "canvas",
 ) {
   const previous = useApp.getState().filamentSelection;
   const index = previous.findIndex((item) => sameTarget(item, target));
   if (mode === "context" && index !== -1) return;
-  const targets =
-    mode === "toggle" ? (index === -1 ? [...previous, target] : previous.filter((_, i) => i !== index)) : [target];
-  setTargets(targets, origin);
+  setTargets([target], origin);
 }
 
 export async function assignFilament(
