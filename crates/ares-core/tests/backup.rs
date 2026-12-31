@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use ares_core::{
-    BackupMember, ConfigOverrides, CoordinateType, PaintChannel, PaintTool, PlaterSession,
-    PositionEdit,
+    BackupMember, ConfigOverrides, CoordinateType, PaintChannel, PaintTool, PartType,
+    PlaterSession, PositionEdit, PrimitiveShape, backup_archive,
 };
 
 const TWO_OBJECTS: &[u8] =
