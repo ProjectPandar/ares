@@ -242,7 +242,7 @@ impl PlaterSession {
         }
         if changed
             && relocation.moved
-            && let Some(notices) = notices.as_deref_mut()
+            && let Some(notices) = notices
         {
             notices.push(TowerMoveNotice {
                 plate: plate as u32 + 1,
@@ -262,12 +262,8 @@ impl PlaterSession {
         let count = self.plates.plates.len();
         let mut shown = vec![None; count];
         for (plate, slot) in shown.iter_mut().enumerate() {
-            let Some(footprint) = self.tower_on_plate(
-                plate,
-                (config, zones),
-                positions,
-                notices.as_mut().map(|value| &mut **value),
-            )?
+            let Some(footprint) =
+                self.tower_on_plate(plate, (config, zones), positions, notices.as_deref_mut())?
             else {
                 continue;
             };
