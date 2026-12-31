@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { DialogHeader } from "../shell/DialogHeader";
+import { OrcaIcon } from "../shell/icons";
 import { QuestionBox } from "./createFilamentPrompts";
 import { PrinterPage } from "./createPrinter/PrinterPage";
 import { SuccessPage } from "./createPrinter/SuccessPage";
@@ -22,7 +23,7 @@ export function CreatePrinterDialog({
   return (
     <dialog
       ref={dialog}
-      className="dialog"
+      className={`dialog create-printer-dialog ${s.page}`}
       aria-labelledby="create-printer-title"
       data-testid="create-printer-dialog"
       onClose={(event) => {
@@ -32,6 +33,17 @@ export function CreatePrinterDialog({
     >
       <DialogHeader id="create-printer-title" title="Create Printer/Nozzle" close={s.busy ? undefined : close} />
       <div className="dialog-body">
+        <div className="create-steps">
+          <span className="create-step">
+            <OrcaIcon name={s.page === "first" ? "step_1" : "step_is_ok"} size={20} />
+            Create Printer
+          </span>
+          <span className="create-step-line" />
+          <span className="create-step">
+            <OrcaIcon name={s.page === "first" ? "step_2_ready" : "step_2"} size={20} />
+            Import Preset
+          </span>
+        </div>
         {s.page === "first" ? <PrinterPage s={s} /> : <TemplatePage s={s} />}
         {s.error && <p role="alert">{s.error}</p>}
         {s.page === "first" && s.question && (

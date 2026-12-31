@@ -1,0 +1,91 @@
+.create-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 5px 10px;
+  align-items: start;
+}
+.create-row-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  align-items: center;
+}
+.create-column {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: flex-start;
+  flex: 1 1 100%;
+}
+.create-pair {
+  display: flex;
+  gap: 5px 10px;
+  width: 100%;
+}
+.create-pair > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.create-nozzle {
+  width: 100px;
+}
+.create-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.create-unit input {
+  width: 100px;
+}
+.bed-file-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 5px 10px;
+  align-items: start;
+}
+.bed-file-row > span:first-child {
+  font-weight: inherit;
+}
+.bed-file-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.bed-file-name {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .create-row,
+  .bed-file-row {
+    grid-template-columns: 1fr;
+  }
+}
+.create-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.create-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.create-step-line {
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+  min-width: 50px;
+}
+.dialog.create-printer-dialog {
+  width: 565px;
+  max-width: 100%;
+}
+.dialog.create-printer-dialog.second {
+  width: 726px;
+}

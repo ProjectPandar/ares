@@ -15,9 +15,9 @@ export function BedFileRow({
 }) {
   const input = useRef<HTMLInputElement>(null);
   return (
-    <div className="field">
+    <div className="field create-row">
       <span>{label}</span>
-      <div className="bed-file-row">
+      <div className="bed-file-controls">
         <button className="button" type="button" aria-label={`${label} Load...`} onClick={() => input.current?.click()}>
           Load...
         </button>
