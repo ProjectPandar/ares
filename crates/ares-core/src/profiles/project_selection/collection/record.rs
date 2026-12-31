@@ -47,3 +47,14 @@ fn serialize_records<S: serde::Serializer>(
 ) -> Result<S::Ok, S::Error> {
     serde::Serialize::serialize(records.as_slice(), serializer)
 }
+
+impl PresetCollectionState {
+    pub(in crate::profiles) fn refresh_dirty(&mut self) -> Result<(), crate::SliceError> {
+        let (dirty, dirty_options) = self.selected.config.dirty(&self.edited.config)?;
+        self.dirty = dirty;
+        self.dirty_options = dirty_options;
+        self.edited.dirty = dirty;
+        self.selected.dirty = dirty;
+        Ok(())
+    }
+}

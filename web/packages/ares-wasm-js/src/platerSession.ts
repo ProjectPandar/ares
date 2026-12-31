@@ -18,8 +18,10 @@ import type {
   LayerHeightProfileEdit,
   LayOnFacePlane,
   LayerHeightProfileSettings,
+  OpenedPresets,
   OptionMap,
   ParsedPresetBundle,
+  PublishedOpenReport,
   PlaterLayout,
   ProfileSelection,
   ProfileSliceOptions,
@@ -40,6 +42,19 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   /** @internal */
   public constructor(...args: ConstructorParameters<typeof PlaterSessionHandle>) {
     super(...args);
+  }
+
+  /** The presets selected when a project opened, or null for a non-project session. */
+  async openedPresets(): Promise<OpenedPresets | null> {
+    return (await this.request({ kind: "platerOpenedPresets", sessionId: this.sessionId })) as OpenedPresets | null;
+  }
+
+  /** The opened published-project report, or null for an ordinary project. */
+  async publishedOpen(): Promise<PublishedOpenReport | null> {
+    return (await this.request({
+      kind: "platerPublishedOpen",
+      sessionId: this.sessionId,
+    })) as PublishedOpenReport | null;
   }
 
   /** Current edited machine/process/filament presets, including those adopted from an imported project. */

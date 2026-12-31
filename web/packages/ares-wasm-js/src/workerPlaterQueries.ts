@@ -9,6 +9,8 @@ type QueryRequest = Extract<
   {
     kind:
       | "platerScene"
+      | "platerPublishedOpen"
+      | "platerOpenedPresets"
       | "platerLayOnFacePlanes"
       | "platerInvalidValues"
       | "platerPlateTicks"
@@ -42,6 +44,10 @@ export function handlePlaterQueries(
   switch (request.kind) {
     case "platerScene":
       return sceneResult(active.scene());
+    case "platerPublishedOpen":
+      return [JSON.parse(active.publishedOpenJson()), []];
+    case "platerOpenedPresets":
+      return [JSON.parse(active.openedPresetsJson()), []];
     case "platerLayOnFacePlanes":
       return [JSON.parse(active.layOnFacePlanes(request.object, request.instance)), []];
     case "platerInvalidValues":

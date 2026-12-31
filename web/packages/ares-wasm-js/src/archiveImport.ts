@@ -16,7 +16,12 @@ export function importArchive(
     request.filename,
     catalogHandleFor(request.catalog, catalogs),
     request.selection,
-    JSON.stringify({ strategy: request.strategy, options: request.options, current_catalog: request.currentCatalog }),
+    JSON.stringify({
+      strategy: request.strategy,
+      options: request.options,
+      current_catalog: request.currentCatalog,
+      installed_filaments: request.installed_filaments ?? [],
+    }),
   );
   let info: ThreeMfImportInfo;
   try {

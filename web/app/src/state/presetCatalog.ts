@@ -95,6 +95,15 @@ export function addImportFiles(files: readonly ImportFile[]) {
   markPresetCatalogChanged();
 }
 
+export function removeImportFiles(removed: ReadonlySet<ParsedPresetBundle>) {
+  importFiles.splice(0, importFiles.length, ...importFiles.filter(({ parsed }) => !removed.has(parsed)));
+  if (synced) {
+    void synced.catalog.free();
+    synced = null;
+  }
+  markPresetCatalogChanged();
+}
+
 function bundleBytes(profiles: readonly unknown[], bundle: unknown): Uint8Array {
   const members: Record<string, Uint8Array> = {};
   profiles.forEach((profile, index) => {

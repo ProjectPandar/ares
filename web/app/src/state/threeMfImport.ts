@@ -142,7 +142,12 @@ export async function importThreeMf(bytes: Uint8Array, filename: string, strateg
     strategy,
     catalogHandle,
     selection,
-    { seed: 0, overrides, placement: "none" },
+    {
+      seed: 0,
+      overrides,
+      placement: "none",
+      installed_filaments: [...useApp.getState().installedFilaments],
+    },
     currentCatalog,
   );
 }

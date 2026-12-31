@@ -280,15 +280,17 @@ impl OpenedSelection {
             .zip(output.filaments.iter())
             .enumerate()
         {
-            state.edited.config.0 = config.clone();
             let name = output.slots.get(index).cloned().unwrap_or_default();
-            if name.is_empty() {
-                continue;
+            if !name.is_empty() {
+                ensure_filament_record(state, &name, config);
+                state.selected.name = name.clone();
+                state.edited.name = name;
             }
-            ensure_filament_record(state, &name);
-            state.selected.name = name.clone();
-            state.edited.name = name;
+            state.edited.config.0 = config.clone();
+            state.refresh_dirty()?;
         }
+        self.selection.process.refresh_dirty()?;
+        self.selection.printer.refresh_dirty()?;
         if let Some(first) = self.selection.filaments.first().cloned() {
             self.selection.filament = first;
         }
@@ -307,23 +309,32 @@ impl OpenedSelection {
     }
 }
 
-fn ensure_filament_record(state: &mut crate::profiles::PresetCollectionState, name: &str) {
+fn ensure_filament_record(
+    state: &mut crate::profiles::PresetCollectionState,
+    name: &str,
+    config: &crate::project::raw_settings::ProjectSettingsRaw,
+) {
     if state.selected.name == name {
         return;
     }
-    let record = crate::profiles::PresetRecord {
-        name: name.to_owned(),
-        version: "0.0.0.0".to_owned(),
-        default: false,
-        system: false,
-        external: false,
-        project_local: false,
-        visible: true,
-        dirty: false,
-        filament_id: String::new(),
-        config: state.edited.config.clone(),
-    };
-    let records = std::sync::Arc::make_mut(&mut state.records);
-    records.retain(|entry| entry.name != name);
-    records.push(record);
+    let record = state
+        .records
+        .iter()
+        .find(|entry| entry.name == name)
+        .cloned()
+        .unwrap_or_else(|| crate::profiles::PresetRecord {
+            name: name.to_owned(),
+            version: "0.0.0.0".to_owned(),
+            default: false,
+            system: false,
+            external: false,
+            project_local: true,
+            visible: true,
+            dirty: false,
+            filament_id: String::new(),
+            config: crate::profiles::PresetConfig(config.clone()),
+        });
+    state.selected = record.clone();
+    state.edited = record;
+    state.edited.config.0 = config.clone();
 }

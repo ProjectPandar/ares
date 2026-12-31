@@ -426,6 +426,8 @@ export interface SlicingStatus {
 export interface ProfileSliceOptions {
   /** 3MF `plater_id`; STL input has no plates. */
   plate?: number;
+  /** Installed filament names passed to a published-project open (`PresetBundle::load_installed_filaments`). */
+  installed_filaments?: string[];
   /** Seed of the per-slice random streams (fuzzy skin, templates); the caller chooses it. */
   seed: number;
   /** Render configured G-code thumbnails for this slice. */
@@ -534,4 +536,55 @@ export interface PlatePictures {
   /** 1-based plate ids in the order their view sets appear in `pixels`. */
   plates: number[];
   pixels: Uint8Array<ArrayBuffer>;
+}
+
+/** One value of an opened preset's dirty options (`OpenedValue`). */
+export type OpenedPresetValue = string | number | boolean | null | OpenedPresetValue[];
+
+/** One preset selected when a project opens (`OpenedPreset`). */
+export interface OpenedPreset {
+  name: string;
+  dirty: boolean;
+  dirty_options: string[];
+  values: Record<string, OpenedPresetValue>;
+  origin: "system" | "project_embedded" | "external" | "user";
+  inherits: string | null;
+  colour: string | null;
+  compatible: boolean;
+}
+
+/** `PresetBundle::load_config_model`'s selected presets (`OpenedPresets`). */
+export interface OpenedPresets {
+  printer: OpenedPreset;
+  process: OpenedPreset;
+  filaments: OpenedPreset[];
+  project_presets: { name: string; kind: "machine" | "process" | "filament"; parent: string | null }[];
+}
+
+/** One material entry of a published project (`PublishedMaterialEntry`). */
+export interface PublishedMaterialEntry {
+  filament_type: string;
+  filament_vendor: string;
+  filament_id: string;
+  setting_id: string;
+  preset_name: string;
+  slot: number;
+  keys: string[];
+  full: boolean;
+  full_keys: string[];
+  publish_type: boolean;
+  publish_type_value: string;
+  publish_color: boolean;
+  color: string;
+}
+
+/** The opened published-project report (`PublishedOpenReport`). */
+export interface PublishedOpenReport {
+  pending_published_keys: string[];
+  pending_material_keys: PublishedMaterialEntry[];
+  pending_legacy_process: boolean;
+  skipped_keys: string[];
+  material_replacements: string[];
+  mixed_slot_relocations: Record<string, number>;
+  notifications: string[];
 }

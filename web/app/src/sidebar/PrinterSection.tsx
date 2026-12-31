@@ -59,6 +59,7 @@ const openModelsPage = () => useApp.setState({ wizard: "models" });
 export function PrinterSection({ settings, openTab }: { settings: ProjectSettings | null; openTab: OpenTab }) {
   const imports = useApp((state) => state.presetImports);
   const selection = useApp((state) => state.presetSelection);
+  const modified = useApp((state) => Object.keys(state.printerDraft).length > 0);
   const compatible = useApp((state) => state.compatible);
   const pending = useApp((state) => state.printerSelectionPending);
   const systemPrinters = useApp((state) => state.systemPrinters);
@@ -87,6 +88,7 @@ export function PrinterSection({ settings, openTab }: { settings: ProjectSetting
         <PresetCombo
           label="Printer preset"
           value={selectedModel ?? current}
+          modified={modified}
           tooltip={current}
           groups={[
             project(printer),
