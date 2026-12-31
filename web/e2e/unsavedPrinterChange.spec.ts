@@ -115,9 +115,12 @@ async function setupStinger(page: Page) {
   const printers = page.getByRole("dialog", { name: "Printer Selection" });
   await printers.getByRole("button", { name: PRESETS.vendor, exact: true }).click();
   await printers.getByRole("checkbox", { name: PRESETS.printer, exact: true }).check();
-  await printers.getByRole("checkbox", { name: "LH Stinger MMU", exact: true }).check();
+  await printers.getByRole("button", { name: "Creality", exact: true }).click();
+  await printers.getByRole("checkbox", { name: "Creality Ender-3", exact: true }).check();
   await printers.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(printers).toHaveCount(0, { timeout: 60_000 });
+  await pickPrinter(page, PRESETS.printer);
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
   await choose(page, "mouse", "Process preset", "System presets", PRESETS.process);
   await choose(page, "mouse", "Filament 1 preset", "System presets", PRESETS.filament);
 }
@@ -126,13 +129,13 @@ test("printer change Transfer writes both values onto a never used printer", asy
   await setupStinger(page);
   await expert(page);
   await editBoth(page);
-  await pickPrinter(page, "LH Stinger MMU");
+  await pickPrinter(page, "Creality Ender-3");
   await prompt(page).getByRole("button", { name: "Transfer", exact: true }).click();
   const second = prompt(page);
   await expect(second).toBeVisible();
   await second.getByRole("button", { name: "Transfer", exact: true }).click();
   await expect(prompt(page)).toHaveCount(0);
-  await expect(printer(page)).toHaveAttribute("title", /LH Stinger MMU/, { timeout: 60_000 });
+  await expect(printer(page)).toHaveAttribute("title", /Creality Ender-3/, { timeout: 60_000 });
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
   await expect(layerHeight(page)).toHaveValue("0.24");
   expect(await densityValue(page, 1)).toBe("1.41");
