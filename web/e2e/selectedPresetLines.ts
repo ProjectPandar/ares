@@ -133,6 +133,8 @@ export function withGuiProjectOptions(project: string, selection: NativeSelectio
     "flush_volumes_vector",
     "filament_colour_type",
     "extruder_nozzle_stats",
+    "extruder_ams_count",
+    "curr_bed_type",
   ]) {
     expect(opened[key], `Native GUI project config contains ${key}`).toBeDefined();
     config[key] = opened[key];
