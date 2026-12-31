@@ -87,13 +87,15 @@ impl CliModel {
         Ok(Self::Drc(Box::new(volume), None))
     }
 
-    /// A plain 3MF that is already open, as `plain_3mf_selected` leaves it.
-    pub fn plain_from_project(mut project: Project, name: &str) -> Self {
-        project.ensure_import_objects_on_bed();
-        for object in &mut project.objects {
-            object.source_model_path = name.to_owned();
+    /// The first 3MF already open: Bambu-family projects keep their saved
+    /// transforms; every other project is grounded and gets plain provenance
+    /// (`OrcaSlicer.cpp:2005-2017`).
+    pub fn first_open_project(mut project: Project, name: &str) -> Self {
+        if !project.documents().bbl_family_3mf {
+            project.ensure_import_objects_on_bed();
+            objects::seed_plain_source_provenance(&mut project, name);
         }
-        Self::Plain(Box::new(project), None)
+        Self::Saved(Box::new(project))
     }
 
     pub fn plain_3mf(input: &[u8], name: &str, first: bool) -> Result<Self, SliceError> {
@@ -123,19 +125,17 @@ impl CliModel {
             {
                 project.prepare_import_scope(Some(plate));
             }
-            return Ok(Self::Saved(Box::new(project)));
+            return Ok(Self::first_open_project(project, name));
         }
         if first {
             let (mut project, _) = crate::project::load_project_for_profiles(input, name)
                 .map_err(SliceError::model_read)?;
-            project.ensure_import_objects_on_bed();
-            objects::seed_plain_source_provenance(&mut project, name);
             if project.has_plate_records
                 && let Some(plate) = selection.filter(|&plate| plate > 0)
             {
                 project.prepare_import_scope(Some(plate));
             }
-            return Ok(Self::Saved(Box::new(project)));
+            return Ok(Self::first_open_project(project, name));
         }
         let mut model = crate::project::load::read_cli_geometry(input, name, false, selection)?;
         for object in &mut model.objects {

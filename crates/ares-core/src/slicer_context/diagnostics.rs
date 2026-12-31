@@ -11,6 +11,9 @@ pub enum GCodeDiagnostic<'a> {
 pub enum TreeSupportDiagnostic {
     NotPrecalculatedPlaceableAreas { radius: i64, layer: usize },
     NotPrecalculatedCollision,
+    NotPrecalculatedHolefreeCollision,
+    NotPrecalculatedAvoidance { to_model: bool },
+    NotPrecalculatedWallRestriction { minimum_xy: bool },
     PotentiallyLostBranch,
 }
 

@@ -166,8 +166,15 @@ fn info_text(
                 )
                 .with_upward_report(upward.clone())
             })?;
+        let first_name = args
+            .inputs
+            .first()
+            .and_then(|path| path.file_name())
+            .and_then(|name| name.to_str())
+            .unwrap_or("input.3mf")
+            .to_owned();
         let models = admission.take_models_with_first(
-            Some(CliModel::Saved(Box::new(refreshed))),
+            Some(CliModel::first_open_project(refreshed, &first_name)),
             args,
             &report,
             presets.as_ref(),

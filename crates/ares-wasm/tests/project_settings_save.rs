@@ -73,3 +73,51 @@ fn browser_save_keeps_project_without_printer_model_unchanged() {
         original.get("filament_settings_id")
     );
 }
+
+#[test]
+fn browser_save_keeps_spiral_values_unnormalized() {
+    let mut input = zip::ZipArchive::new(Cursor::new(S)).unwrap();
+    let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..input.len() {
+        let mut member = input.by_index(index).unwrap();
+        let name = member.name().to_owned();
+        let mut data = Vec::new();
+        member.read_to_end(&mut data).unwrap();
+        if name == "Metadata/project_settings.config" {
+            let mut map: Map<String, Value> = serde_json::from_slice(&data).unwrap();
+            map.insert("spiral_mode".into(), Value::String("1".into()));
+            map.insert("wall_loops".into(), Value::String("3".into()));
+            map.insert("alternate_extra_wall".into(), Value::String("1".into()));
+            map.insert("top_shell_layers".into(), Value::String("5".into()));
+            map.insert("sparse_infill_density".into(), Value::String("20%".into()));
+            map.insert("resolution".into(), Value::String("0.0005".into()));
+            map.insert(
+                "retract_when_changing_layer".into(),
+                serde_json::json!(["1"]),
+            );
+            data = serde_json::to_vec(&map).unwrap();
+        }
+        let options =
+            zip::write::SimpleFileOptions::default().compression_method(member.compression());
+        output.start_file(name, options).unwrap();
+        output.write_all(&data).unwrap();
+    }
+    let bytes = output.finish().unwrap().into_inner();
+    let session = ares_wasm::PlaterSession::from_bytes(bytes, "input.3mf".to_owned()).unwrap();
+    let saved = project_settings(&session.save_project(None).unwrap());
+    for (key, expected) in [
+        ("spiral_mode", Value::String("1".into())),
+        ("wall_loops", Value::String("3".into())),
+        ("alternate_extra_wall", Value::String("1".into())),
+        ("top_shell_layers", Value::String("5".into())),
+        ("sparse_infill_density", Value::String("20%".into())),
+        ("resolution", Value::String("0.0005".into())),
+        ("retract_when_changing_layer", serde_json::json!(["1"])),
+    ] {
+        assert_eq!(
+            saved.get(key),
+            Some(&expected),
+            "browser save normalized {key}"
+        );
+    }
+}
