@@ -108,6 +108,18 @@ pub(in crate::project_slice::gcode_emit) fn build(
             support,
             (&belt_brim, &instances),
         )?;
+    tool_ordering.nozzle_group_failed = tool_ordering
+        .saved_diagnostics
+        .iter()
+        .any(|event| matches!(event, crate::SavedProjectDiagnostic::NozzleGroupBuildFailed));
+    if tool_ordering.nozzle_group_failed
+        && let Some(callback) = context.saved_project_diagnostic_callback()
+    {
+        callback(crate::SavedProjectDiagnostic::NozzleGroupBuildFailed);
+        tool_ordering.saved_diagnostics.retain(|event| {
+            !matches!(event, crate::SavedProjectDiagnostic::NozzleGroupBuildFailed)
+        });
+    }
     let belt_purge = tool_ordering.plan_belt_purge(original, objects, support)?;
     let traversal = &original
         .predecessor
