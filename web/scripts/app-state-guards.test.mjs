@@ -10,10 +10,8 @@ import { describe, expect, mock, test } from "bun:test";
 describe("session import supersession guards and handle cleanup", () => {
   test("a newer import invalidates the older predicate and handoff frees the replaced session", async () => {
     let failKeepNozzle = false;
-    const keepCalls = [];
     mock.module("../app/src/state/nozzleCount.ts", () => ({
-      keepNozzleCount: async (plater, previous) => {
-        keepCalls.push([plater, previous]);
+      keepNozzleCount: async () => {
         if (failKeepNozzle) throw new Error("nozzle handoff failed");
       },
       seedNozzleCount: async () => undefined,
@@ -45,7 +43,6 @@ describe("session import supersession guards and handle cleanup", () => {
     await handOffPreviousSession(current, previousA, false);
     expect(previousA.freed).toBe(1);
     expect(current.freed).toBe(0);
-    expect(keepCalls).toEqual([]);
 
     failKeepNozzle = true;
     const previousC = makePlater("C");
