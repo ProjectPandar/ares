@@ -74,3 +74,9 @@ export interface FilamentIdEntry {
   filament_id: string;
 }
 export declare const FILAMENT_ID_TABLE: readonly FilamentIdEntry[];
+
+/** Loads one vendor bed model or texture file (`files/<vendor>/<file>`), on demand. */
+export declare function loadVendorAsset(vendor: string, file: string): Promise<Uint8Array>;
+
+/** Loads one built-in bed-type SVG part (`files/images/<file>`), on demand. */
+export declare function loadBedTypeAsset(file: string): Promise<Uint8Array>;

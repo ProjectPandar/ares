@@ -1,13 +1,14 @@
 import * as THREE from "three";
+import type { PlateIconAction } from "./plateIcons";
 
-type PickTarget = { object: number; volume: number } | { plate: number } | null;
+type PickTarget = { object: number; volume: number } | { plate: number; icon?: PlateIconAction } | null;
 
-/** The object/volume or plate surface under a pointer event on `canvas`, or `null`. */
+/** The object/volume, plate surface or plate icon under a pointer event on `canvas`, or `null`. */
 function pick(
   canvas: HTMLCanvasElement,
   camera: THREE.Camera,
   models: THREE.Object3D,
-  plates: () => THREE.Object3D | null,
+  plates: () => THREE.Object3D[],
   event: PointerEvent,
 ): PickTarget {
   const rect = canvas.getBoundingClientRect();
@@ -18,15 +19,17 @@ function pick(
   const raycaster = new THREE.Raycaster();
   raycaster.setFromCamera(pointer, camera);
   const objectHit = raycaster.intersectObject(models, true)[0];
-  const bed = plates();
+  const roots = plates();
   // SceneRaycaster.cpp:222: Picking tests the bed only while Camera::is_looking_downward
   // (Camera.hpp:174: forward z < 0).
   const plateHit =
-    bed && camera.getWorldDirection(new THREE.Vector3()).z < 0
-      ? raycaster.intersectObject(bed, true).find((hit) => hit.object.userData.plateIndex !== undefined)
+    roots.length > 0 && camera.getWorldDirection(new THREE.Vector3()).z < 0
+      ? raycaster.intersectObjects(roots, true).find((hit) => hit.object.userData.plateIndex !== undefined)
       : undefined;
-  if (plateHit && (!objectHit || plateHit.distance < objectHit.distance))
-    return { plate: plateHit.object.userData.plateIndex as number };
+  if (plateHit && (!objectHit || plateHit.distance < objectHit.distance)) {
+    const icon = plateHit.object.userData.plateIcon as PlateIconAction | undefined;
+    return { plate: plateHit.object.userData.plateIndex as number, ...(icon ? { icon } : {}) };
+  }
   return objectHit
     ? { object: objectHit.object.userData.objectId as number, volume: objectHit.object.userData.volumeId as number }
     : null;
@@ -35,17 +38,21 @@ function pick(
 /**
  * A click without a drag picks the object under it: the left button `onPick`, the right button
  * `onContextPick` at its client position where instances can be edited (GLCanvas3D::on_mouse).
- * A left click on a plate bed selects the plate (`GLCanvas3D.cpp:5532-5539`). While layers editing
- * is enabled, a canvas click neither selects a plate nor clears the selection (`:5524,5532,5541`).
+ * A left click on a plate bed selects the plate (`GLCanvas3D.cpp:5532-5539`), and a click on a
+ * plate icon runs that icon's action (`Plater::select_plate_by_hover_id`, `Plater.cpp:23414-23620`).
+ * While layers editing is enabled, a canvas click neither selects a plate nor clears the selection
+ * (`:5524,5532,5541`).
  */
 export function attachPicking(
   canvas: HTMLCanvasElement,
   camera: THREE.Camera,
   models: THREE.Object3D,
-  plates: () => THREE.Object3D | null,
+  plates: () => THREE.Object3D[],
   handlers: {
     onPick: (objectId: number | null) => void;
     onPickPlate?: (plate: number) => void;
+    onPlateIcon?: (plate: number, action: PlateIconAction) => void;
+    onPlateIconHover?: (hover: { plate: number; action: PlateIconAction } | null, at?: [number, number]) => void;
     onContextPick: (target: { object: number; volume: number } | null, at: [number, number]) => void;
     layerEditing?: () => boolean;
   },
@@ -60,6 +67,17 @@ export function attachPicking(
     { signal },
   );
   canvas.addEventListener(
+    "pointermove",
+    (event) => {
+      if (!handlers.onPlateIconHover || event.buttons !== 0) return;
+      const target = pick(canvas, camera, models, plates, event);
+      const icon = target && "plate" in target && target.icon ? { plate: target.plate, action: target.icon } : null;
+      handlers.onPlateIconHover(icon, [event.clientX, event.clientY]);
+    },
+    { signal },
+  );
+  canvas.addEventListener("pointerleave", () => handlers.onPlateIconHover?.(null), { signal });
+  canvas.addEventListener(
     "pointerup",
     (event) => {
       const start = down;
@@ -70,7 +88,8 @@ export function attachPicking(
       if (event.button === 0) {
         if (editing) {
           if (target && "object" in target) handlers.onPick(target.object);
-        } else if (target && "plate" in target) handlers.onPickPlate?.(target.plate);
+        } else if (target && "plate" in target && target.icon) handlers.onPlateIcon?.(target.plate, target.icon);
+        else if (target && "plate" in target) handlers.onPickPlate?.(target.plate);
         else handlers.onPick(target?.object ?? null);
       } else if (event.button === 2 && !editing) {
         handlers.onContextPick(target && "object" in target ? target : null, [event.clientX, event.clientY]);

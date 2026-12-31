@@ -8,6 +8,7 @@ import init, {
   type PreparedGeometry,
   type ZipArchiveHandle,
   allPlatesStats,
+  BedShapeSession,
   cadTriangleCount,
   exportPlateSlicedFile,
   filamentTypeDisplay,
@@ -89,6 +90,8 @@ function takeModelFile(handleId: number): ModelFileHandle {
   modelFiles.delete(handleId);
   return modelHandle;
 }
+const bedShapeSessions = new Map<number, BedShapeSession>();
+let nextBedShapeSession = 0;
 let clipboard: PlaterClipboard | undefined;
 const platerClipboard = () => (clipboard ??= new PlaterClipboard());
 let jsRunnerUrl: string | undefined;
@@ -123,6 +126,34 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return [parseLayerRangeBound(request.text), []];
     case "platerLayerRangePlan":
       return [handleLayerRangePlan(request, sessions), []];
+    case "bedShapeCreate": {
+      const bedShape = new BedShapeSession(request.points, request.texture, request.model);
+      const sessionId = nextBedShapeSession++;
+      bedShapeSessions.set(sessionId, bedShape);
+      return [{ ...JSON.parse(bedShape.state()), sessionId }, []];
+    }
+    case "bedShapeRequest": {
+      const bedShape = bedShapeSessions.get(request.sessionId);
+      if (!bedShape) throw new Error("Bed Shape session is not open");
+      const response = JSON.parse(bedShape.request(request.op, request.a, request.b));
+      response.state.sessionId = request.sessionId;
+      return [response, []];
+    }
+    case "bedShapeLoadStl": {
+      const bedShape = bedShapeSessions.get(request.sessionId);
+      if (!bedShape) throw new Error("Bed Shape session is not open");
+      const response = JSON.parse(bedShape.load_stl(request.filename, request.input));
+      response.state.sessionId = request.sessionId;
+      return [response, []];
+    }
+    case "bedShapeClose": {
+      const bedShape = bedShapeSessions.get(request.sessionId);
+      if (bedShape) {
+        bedShapeSessions.delete(request.sessionId);
+        bedShape.free();
+      }
+      return [undefined, []];
+    }
     case "cadTriangleCount":
       return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
     case "loadScene":
@@ -355,6 +386,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "catalogPresetDeleteReplacement":
     case "catalogPresetUserPresetsForPrinter":
     case "catalogPresetTemperatureWarning":
+    case "catalogBedAssets":
     case "catalogReplaceImport":
     case "catalogPrinterModelInfo":
     case "catalogInstalledFilaments":

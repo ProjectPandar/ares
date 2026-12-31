@@ -1,5 +1,6 @@
 mod arachne;
 pub mod arrangement;
+pub mod bed_shape;
 pub mod brim_ears;
 mod brims;
 mod cad;
@@ -53,6 +54,11 @@ pub use step::{StepImportOptions, load_step_model, load_step_project, step_trian
 pub use geometry::quadric_edge_collapse::{IndexedTriangleSet, its_quadric_edge_collapse};
 pub use geometry::{ConvexHull3d, convex_hull_3d};
 
+pub use bed_shape::{
+    BED_FILE_MAX_BYTES, BED_FILE_MAX_SIZE_MB, BedShapeAccept, BedShapeDialog, BedShapeFieldError,
+    BedShapeFileError, BedShapePage, bed_file_size_message, bed_file_too_large,
+    bed_model_suffix_valid, bed_stl_contour, bed_texture_suffix_valid,
+};
 pub use downward::{
     DownwardMachine, DownwardMachineLoad, compatible_downward_machines, load_downward_machine,
 };
@@ -194,22 +200,23 @@ pub use profiles::{
     AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef, HubAmsDevice,
 };
 pub use profiles::{
-    BundleMetadata, CliPresetProject, CliProfileSliceRequest, ComposedProfile, Composition,
-    CurrentPrinter, FilamentSlotState, FilteredPresets, GuiModelFileRequest,
-    GuiProfileSliceRequest, GuideFilament, GuideModel, InstalledPrinters, LoadSettingsFile,
-    LoadSettingsRequest, LoadSettingsSliceRequest, MergedProfile, MergedProfileMetadata,
-    MissingParent, MixedSlots, ParsedPresetBundle, PresetCatalogHandle, PresetDocumentError,
-    PresetInheritanceSource, PresetValues, PrinterModelInfo, ProfileFragment, ProfileGroupMetadata,
-    ProfileKind, ProfileRequest, ProfileSelection, ProfileSettings, ProfileSliceRequest,
-    SanitizedPresetDocument, SelectablePrinter, SourceIdentity, VendorManifest,
-    cli_printer_technology, compose_profile_fragments, export_cli_stl_settings,
-    export_stl_settings, filter_compatible_presets, guide_models, merge_profile_fragments,
-    parse_bundle_metadata, parse_preset_bundle, parse_preset_json, preset_inheritance_source,
-    printer_preset_variant_value, printer_technology_byte, profile_placed_loaded_project,
-    profile_placed_project, profile_settings, sanitize_preset_document,
-    slice_imported_stl_with_load_settings_processed, slice_with_load_settings,
-    slice_with_load_settings_processed, slice_with_profiles, slice_with_profiles_processed,
-    validate_stl_export_presets, validate_with_profiles, validate_with_profiles_processed,
+    BedAssets, BedFile, BedPart, BundleMetadata, CliPresetProject, CliProfileSliceRequest,
+    ComposedProfile, Composition, CurrentPrinter, FilamentSlotState, FilteredPresets,
+    GuiModelFileRequest, GuiProfileSliceRequest, GuideFilament, GuideModel, InstalledPrinters,
+    LoadSettingsFile, LoadSettingsRequest, LoadSettingsSliceRequest, MergedProfile,
+    MergedProfileMetadata, MissingParent, MixedSlots, ParsedPresetBundle, PresetCatalogHandle,
+    PresetDocumentError, PresetInheritanceSource, PresetValues, PrinterModelInfo, ProfileFragment,
+    ProfileGroupMetadata, ProfileKind, ProfileRequest, ProfileSelection, ProfileSettings,
+    ProfileSliceRequest, SanitizedPresetDocument, SelectablePrinter, SourceIdentity,
+    VendorManifest, bed_assets, cli_printer_technology, compose_profile_fragments,
+    export_cli_stl_settings, export_stl_settings, filter_compatible_presets, guide_models,
+    merge_profile_fragments, parse_bundle_metadata, parse_preset_bundle, parse_preset_json,
+    preset_inheritance_source, printer_preset_variant_value, printer_technology_byte,
+    profile_placed_loaded_project, profile_placed_project, profile_settings,
+    sanitize_preset_document, slice_imported_stl_with_load_settings_processed,
+    slice_with_load_settings, slice_with_load_settings_processed, slice_with_profiles,
+    slice_with_profiles_processed, validate_stl_export_presets, validate_with_profiles,
+    validate_with_profiles_processed,
 };
 pub use profiles::{
     CloneFilamentPresetsRequest, CloneFilamentPresetsResult, ClonePresetsResult,

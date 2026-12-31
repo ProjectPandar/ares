@@ -54,9 +54,35 @@ test("@ares-slicer/profiles mirrors OrcaSlicer resources/profiles as lazy per-ve
     .sort();
   const data = await import(pathToFileURL(`${installed}dist/index.js`).href);
   expect(data.ORCA_SLICER_COMMIT).toBe(run("git", ["rev-parse", "HEAD"], orca).trim());
+  expect(typeof data.loadVendorAsset).toBe("function");
+  expect(typeof data.loadBedTypeAsset).toBe("function");
   expect(data.vendors.map((vendor: { id: string }) => vendor.id)).toEqual(ids);
   const vendorFiles = packedFiles.filter((path) => path.startsWith("dist/vendors/"));
   expect(vendorFiles).toHaveLength(ids.length);
+  const expectedBedFiles = new Set<string>();
+  for (const id of ids) {
+    const source = readJson(`${profilesDir}${id}.json`) as VendorIndex;
+    for (const list of LISTS) {
+      for (const { sub_path: subPath } of source[list] ?? []) {
+        const document = readJson(`${profilesDir}${id}/${subPath}`) as Record<string, unknown>;
+        for (const key of ["bed_model", "bed_texture"]) {
+          const file = document[key];
+          if (typeof file === "string" && file && existsSync(`${profilesDir}${id}/${file}`))
+            expectedBedFiles.add(`dist/files/${id}/${file}`);
+        }
+      }
+    }
+  }
+  const imagesDir = `${orca}/resources/images/`;
+  for (const file of readdirSync(imagesDir).sort())
+    if (
+      /^(?:(?:bbl_bed_|orca_bed_).*\.svg|bbl_cali_lines\.svg|(?:left|right)_extruder_only_area(?:_ch)?\.svg|plate_(?:close|orient|arrange|locked|unlocked|settings|settings_changed|set_filament_map|move_front|name_edit)(?:_hover)?(?:_dark)?\.svg)$/.test(
+        file,
+      )
+    )
+      expectedBedFiles.add(`dist/files/images/${file}`);
+  const bedFiles = packedFiles.filter((path) => path.startsWith("dist/files/")).sort();
+  expect(bedFiles).toEqual([...expectedBedFiles].sort());
   let profileCount = 0;
   for (const id of ids) {
     const source = readJson(`${profilesDir}${id}.json`) as VendorIndex;

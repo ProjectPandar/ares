@@ -10,6 +10,7 @@ inputs:
     required: false
     default: |
       resources/profiles
+      resources/images
       resources/printers
       resources/handy_models
       resources/calib/temperature_tower

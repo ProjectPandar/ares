@@ -234,6 +234,13 @@ impl PlaterSession {
         self.session.delete_plate(index)
     }
 
+    /// "Move plate to the front" (`PartPlateList::move_plate_to_index(index, 0)`): the plate and
+    /// its objects, names, locks, settings, custom G-codes and slice snapshots move; plate 0 is current.
+    #[wasm_bindgen(js_name = movePlate)]
+    pub fn move_plate(&mut self, index: usize) -> Result<bool, JsValue> {
+        self.session.move_plate_to_index(index, 0).map_err(js_error)
+    }
+
     /// Selecting a plate (`PartPlateList::select_plate`): the plate at `index` becomes current.
     #[wasm_bindgen(js_name = selectPlate)]
     pub fn select_plate(&mut self, index: usize) -> Result<(), JsValue> {
@@ -328,12 +335,14 @@ impl PlaterSession {
             .map(|(plate, id)| ScenePlate {
                 id,
                 name: plate.name.clone(),
+                bed_type: plate.bed_type.clone(),
                 origin: Some(plate.origin),
                 locked: Some(
                     self.session
                         .is_plate_locked(id as usize - 1)
                         .expect("a listed plate"),
                 ),
+                has_plate_settings: plate.has_plate_settings,
                 // A pair whose instance "Delete" removed names nothing to show.
                 instances: plate
                     .instances

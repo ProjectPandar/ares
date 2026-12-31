@@ -6,11 +6,12 @@
 // Usage: ORCA_SLICER_DIR=<OrcaSlicer dir> node scripts/build-profiles.mjs
 // (defaults to the repository's OrcaSlicer/ checkout).
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const orca = process.env.ORCA_SLICER_DIR ?? fileURLToPath(new URL("../../../../OrcaSlicer/", import.meta.url));
 const profiles = `${orca}/resources/profiles`;
+const images = `${orca}/resources/images`;
 const dist = fileURLToPath(new URL("../dist/", import.meta.url));
 const LISTS = ["machine_model_list", "process_list", "filament_list", "machine_list"];
 
@@ -28,6 +29,16 @@ const ids = readdirSync(profiles)
 
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(`${dist}vendors`, { recursive: true });
+const bedFiles = new Set();
+const copyBedFile = (vendor, file) => {
+  const source = `${profiles}/${vendor}/${file}`;
+  const relative = `files/${vendor}/${file}`;
+  if (bedFiles.has(relative)) return;
+  if (!existsSync(source)) return;
+  mkdirSync(`${dist}files/${vendor}/${file.slice(0, Math.max(0, file.lastIndexOf("/")))}`, { recursive: true });
+  copyFileSync(source, `${dist}${relative}`);
+  bedFiles.add(relative);
+};
 // JSON.parse of a string literal parses faster than the equivalent object literal.
 const jsonModule = (value) => `export default JSON.parse(${JSON.stringify(JSON.stringify(value))});\n`;
 const models = [];
@@ -40,6 +51,14 @@ const summaries = ids.map((id) => {
   }
   for (const [subPath, value] of Object.entries(files)) {
     allDocuments.set(value?.name ?? `${id}:${subPath}`, value);
+  }
+
+  for (const document of Object.values(files)) {
+    if (!document || typeof document !== "object") continue;
+    for (const key of ["bed_model", "bed_texture"]) {
+      const file = document[key];
+      if (typeof file === "string" && file) copyBedFile(id, file);
+    }
   }
   writeFileSync(
     `${dist}vendors/${moduleName(id)}.js`,
@@ -93,6 +112,19 @@ for (const [name, document] of allDocuments) {
 }
 filamentIdTable.sort((a, b) => a.name.localeCompare(b.name) || a.filament_id.localeCompare(b.filament_id));
 
+if (existsSync(images)) {
+  for (const file of readdirSync(images)
+    .filter((name) =>
+      /^(?:(?:bbl_bed_|orca_bed_).*\.svg|bbl_cali_lines\.svg|(?:left|right)_extruder_only_area(?:_ch)?\.svg|plate_(?:close|orient|arrange|locked|unlocked|settings|settings_changed|set_filament_map|move_front|name_edit)(?:_hover)?(?:_dark)?\.svg)$/.test(
+        name,
+      ),
+    )
+    .sort()) {
+    mkdirSync(`${dist}files/images`, { recursive: true });
+    copyFileSync(`${images}/${file}`, `${dist}files/images/${file}`);
+  }
+}
+
 const templateRoot = `${orca}/resources/profiles_template`;
 const templateIndex = readJson(`${templateRoot}/Template.json`);
 const templateFiles = {};
@@ -141,6 +173,25 @@ export async function loadVendor(id) {
 
 export async function loadVendorJson(id) {
   return (await loadVendorModule(id)).json;
+}
+
+const assetBase = () =>
+  typeof document !== "undefined" ? document.baseURI : globalThis.location?.href ?? import.meta.url;
+
+async function loadAsset(path) {
+  const response = await fetch(new URL(\`files/\${path}\`, assetBase()));
+  if (!response.ok) throw new Error(\`Bed asset files/\${path} could not be loaded: \${response.status}\`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+const encodePath = (path) => path.split("/").map(encodeURIComponent).join("/");
+
+export function loadVendorAsset(vendor, file) {
+  return loadAsset(\`\${encodeURIComponent(vendor)}/\${encodePath(file)}\`);
+}
+
+export function loadBedTypeAsset(file) {
+  return loadAsset(\`images/\${encodeURIComponent(file)}\`);
 }
 `,
 );

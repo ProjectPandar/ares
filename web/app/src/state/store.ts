@@ -39,6 +39,7 @@ import { type CloudSession, storedConfig } from "./persistence";
 import { loadShowCenterOfMass } from "./centerOfMassPersistence";
 import { DEFAULT_PREFERENCES, type PreferencesConfig } from "./preferences";
 import type { PrinterPanel } from "./printerPanel";
+import type { SequenceInput } from "./plateSequences";
 import type { TypedSettings } from "./typedSettings";
 import type { ModelFilePrompt } from "./modelPrompt";
 import type { ModelFileQuestion } from "./modelFilePrompt";
@@ -252,6 +253,7 @@ export interface AppState {
   liveValidation?: LiveValidationState;
   /** The Filament grouping dialog opened from a placement notice's regroup link. */
   plateGroupingDialog: GroupingInput | null;
+  plateSequencesDialog: SequenceInput | null;
   filamentSelection: FilamentSelection[];
   /** The selected height range item or its Layers root (`itLayer` / `itLayerRoot`). */
   layerRangeSelection: LayerRangeSelection | null;
@@ -397,6 +399,7 @@ export const useApp = create<AppState>(() => ({
   plateGrouping: null,
   plateGroupingRevision: 0,
   plateGroupingDialog: null,
+  plateSequencesDialog: null,
   typedSettings: null,
   loadingFile: false,
   openingStlSession: false,
