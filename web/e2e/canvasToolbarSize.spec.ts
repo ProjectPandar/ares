@@ -11,4 +11,14 @@ test("The canvas toolbar buttons are 36 px, on touch screens 44 px", async ({ pa
     const box = (await toolbar.getByRole("button", { name, exact: true }).boundingBox())!;
     expect([box.width, box.height]).toEqual([size, size]);
   }
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((next) => {
+      document.documentElement.dataset.theme = next;
+    }, theme);
+    for (const name of ["Section view button", "View menu", "Fit camera to scene or selected object."]) {
+      const button = toolbar.getByRole("button", { name, exact: true });
+      await button.hover();
+      await expect(button.locator("img.orca-icon:visible")).toHaveCount(1);
+    }
+  }
 });

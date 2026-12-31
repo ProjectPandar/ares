@@ -247,7 +247,7 @@ export async function fitObjects(page: Page, name: "Top" | "Current plate" = "To
 }
 
 export async function fitAllObjects(page: Page, name: "Top" | "Current plate" = "Top") {
-  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+Shift+a");
   await fitObjects(page, name);
   await page.keyboard.press("Escape");
   await settled(page);
