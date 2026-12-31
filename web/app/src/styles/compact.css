@@ -356,3 +356,9 @@
     font-size: 16px;
   }
 }
+
+@media (max-width: 600px) {
+  .process-tabs {
+    flex-wrap: wrap;
+  }
+}
