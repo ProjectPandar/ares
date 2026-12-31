@@ -11,9 +11,10 @@
   plate apply/process path is a plate failure with that exit code and report,
   including fresh AMF, DRC, and mixed-input slicing. It must not be converted
   into the generic 3MF project-export failure (`-13` / exit `243`).
-- `OrcaSlicer.cpp:8332-8370`: `--export-stl` iterates the loaded model objects.
-  An object with no model-part geometry contributes no exported STL artifact and
-  does not fail the command; the CLI still writes the success result.
+- `OrcaSlicer.cpp:8398-8440`: `--export-stl` iterates the loaded model objects.
+  An AMF object without a mesh has no volume and contributes no exported STL
+  artifact; a 3MF object whose mesh is empty has a volume and writes an STL
+  without triangles (84 bytes). Neither fails the command.
 
 ## Root cause
 
@@ -32,9 +33,8 @@
 - `export_3mf/errors.rs` / `export_3mf.rs` pass an explicit fresh sliced input
   flag covering `run_single_amf_sliced` and `run_mixed_sliced` (as well as STL
   and plain 3MF) so those errors use `slice_error_to_failure` at plate 1.
-- `project_slice/cli_stl/arranged.rs` skips placements for objects whose
-  model-part geometry has no vertices or faces; the arranged STL publisher then
-  emits no file for that object.
+- `project_slice/cli_stl/arranged.rs` skips placements for objects without
+  volumes; the arranged STL publisher then emits no file for that object.
 
 ## Included behavior
 
