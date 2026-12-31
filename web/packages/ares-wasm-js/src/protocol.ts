@@ -657,6 +657,23 @@ export type WorkerRequest =
       gcodes?: Uint8Array[];
       pictures?: PlatePictures;
     }
+  | { id: number; kind: "platerBackup"; sessionId: number; overrides: string }
+  | { id: number; kind: "platerForgetBackup"; sessionId: number }
+  | {
+      id: number;
+      kind: "backupArchive";
+      manifest: Uint8Array;
+      names: string[];
+      members: Uint8Array[];
+    }
+  | {
+      id: number;
+      kind: "platerBackupWithProfiles";
+      sessionId: number;
+      catalog: string | number;
+      selection: string;
+      options: string;
+    }
   | {
       id: number;
       kind: "platerExportStl";

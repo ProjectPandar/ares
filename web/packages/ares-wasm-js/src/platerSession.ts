@@ -9,6 +9,7 @@ import type { PurgeMode, PurgeModeOperation, PurgeModeState } from "./purgeMode.
 import type { SliceResult, ValidationOutcome } from "./toolpaths.js";
 import type {
   ArrangeSettings,
+  BackupResult,
   CoordinateType,
   ArrangeSettingsModel,
   FilamentTarget,
@@ -40,6 +41,27 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   /** @internal */
   public constructor(...args: ConstructorParameters<typeof PlaterSessionHandle>) {
     super(...args);
+  }
+
+  /** Writes the incremental split-member backup with the project's own presets. */
+  async backup(overrides: Record<string, string | string[]> = {}): Promise<BackupResult> {
+    const request = worker.platerOverridesRequest("platerBackup", this.sessionId, overrides);
+    return (await this.request(request)) as BackupResult;
+  }
+
+  /** Writes the incremental split-member backup composed with the selected presets. */
+  async backupWithProfiles(
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection | ProjectPresetSelection,
+    options: ProfileSliceOptions,
+  ): Promise<BackupResult> {
+    const request = worker.presetRequest("platerBackupWithProfiles", this.sessionId, catalog, selection, options);
+    return (await this.request(request)) as BackupResult;
+  }
+
+  /** Forgets the remembered backup members so the next backup writes every member. */
+  forgetBackup(): Promise<void> {
+    return this.request({ kind: "platerForgetBackup", sessionId: this.sessionId }) as Promise<void>;
   }
 
   /** Current edited machine/process/filament presets, including those adopted from an imported project. */

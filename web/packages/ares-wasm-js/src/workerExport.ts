@@ -25,3 +25,15 @@ export function picturePayload(pictures?: PlatePictures): [string | undefined, U
   if (!pictures || pictures.plates.length === 0) return [undefined, undefined];
   return [JSON.stringify({ plates: pictures.plates }), pictures.pixels];
 }
+
+/** Backup patch with manifest and member buffers marked transferable. */
+export function backupResult(patch: {
+  manifest: Uint8Array;
+  written: { name: string; bytes: Uint8Array }[];
+  removed: string[];
+}): [unknown, Transferable[]] {
+  return [
+    patch,
+    [patch.manifest.buffer as ArrayBuffer, ...patch.written.map((member) => member.bytes.buffer as ArrayBuffer)],
+  ];
+}

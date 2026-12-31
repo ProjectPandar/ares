@@ -542,3 +542,14 @@ export interface PlatePictures {
   plates: number[];
   pixels: Uint8Array<ArrayBuffer>;
 }
+
+export interface BackupMember {
+  name: string;
+  bytes: Uint8Array;
+}
+
+export interface BackupResult {
+  manifest: Uint8Array;
+  written: BackupMember[];
+  removed: string[];
+}

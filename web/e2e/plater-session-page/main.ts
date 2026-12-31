@@ -224,6 +224,29 @@ const plater = {
   addPlate: () => session.addPlate(),
   deletePlate: (index: number) => session.deletePlate(index),
   deleteObject: (object: number) => session.deleteObject(object),
+  addPart: (
+    object: number,
+    instance: number,
+    shape: "cube" | "cylinder" | "sphere" | "cone" | "torus",
+    size: number[],
+  ) => session.addPart(object, instance, shape, size, "modelPart"),
+  async backup(overrides: Record<string, string | string[]> = {}) {
+    const result = await session.backup(overrides);
+    return {
+      manifest: Array.from(result.manifest),
+      written: result.written.map((member) => ({ name: member.name, bytes: Array.from(member.bytes) })),
+      removed: result.removed,
+    };
+  },
+  forgetBackup: () => session.forgetBackup(),
+  async backupArchive(manifest: number[], members: { name: string; bytes: number[] }[]) {
+    return Array.from(
+      await slicer.backupArchive(
+        new Uint8Array(manifest),
+        members.map((member) => ({ name: member.name, bytes: new Uint8Array(member.bytes) })),
+      ),
+    );
+  },
   saveProject: async () => Array.from(await session.saveProject()),
   async slice(plate: number) {
     return new TextDecoder().decode((await session.slice(plate)).gcode);

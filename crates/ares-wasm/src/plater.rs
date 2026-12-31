@@ -11,6 +11,8 @@ use crate::profiles::{PresetCatalog, ProfileSliceOptions};
 use crate::scene::{self, ScenePlate};
 
 mod assemble;
+mod backup;
+pub use backup::backup_archive;
 mod brim_ears;
 mod center_of_mass;
 mod clipboard;

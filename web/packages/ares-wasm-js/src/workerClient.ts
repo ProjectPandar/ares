@@ -135,6 +135,9 @@ export class WorkerClient {
     if (request.kind === "platerApplySimplifiedMesh") {
       transfer.push(request.vertices.buffer, request.indices.buffer);
     }
+    if (request.kind === "backupArchive") {
+      transfer.push(request.manifest.buffer, ...request.members.map((member) => member.buffer));
+    }
     return new Promise<T>((resolve, reject) => {
       this.#pending.set(id, { resolve: resolve as (value: unknown) => void, reject, onStatus, onChunk });
       try {
@@ -193,6 +196,8 @@ export function presetRequest<
     | "platerProfileSettings"
     | "platerValidateWithProfiles"
     | "platerSaveProjectWithProfiles"
+    | "platerBackupWithProfiles"
+    | "platerBackup"
     | "platerExportGeneric3mfWithProfiles"
     | "platerSliceWithProfiles",
 >(

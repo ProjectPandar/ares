@@ -15,6 +15,7 @@ import init, {
   loadScene,
   optionScopes,
   orcaSlicerVersion,
+  backupArchive,
   parseLayerRangeBound,
   parsePresetBundle,
   parsePresetImport,
@@ -52,10 +53,11 @@ import { handlePlaterQueries } from "./workerPlaterQueries.js";
 import { sceneResult } from "./workerScene.js";
 import type { ObjectTableWorkerRequest } from "./objectTableProtocol.js";
 import type { WorkerRequest } from "./protocol.js";
+import type { BackupResult } from "./types.js";
 import { startWorker } from "./workerQueue.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { reportStatus } from "./workerErrors.js";
-import { bytesResult, exportStlResult, picturePayload } from "./workerExport.js";
+import { backupResult, bytesResult, exportStlResult, picturePayload } from "./workerExport.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { paintStep, paintedFacets } from "./workerPaint.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
@@ -521,6 +523,17 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
         request.channel,
         JSON.stringify(request.press),
       );
+    case "platerBackup": {
+      const patch = session(request.sessionId).backup(request.overrides) as BackupResult;
+      return backupResult(patch);
+    }
+    case "platerForgetBackup":
+      session(request.sessionId).forgetBackup();
+      return [undefined, []];
+    case "backupArchive": {
+      const bytes = backupArchive(request.manifest, request.names, request.members);
+      return bytesResult(bytes);
+    }
     case "platerSaveProject": {
       const [meta, pixels] = picturePayload(request.pictures);
       return bytesResult(session(request.sessionId).saveProject(request.overrides, meta, pixels));
@@ -552,6 +565,15 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "chooseNozzleCount":
     case "platerFlushingVolumes":
       return [handleProjectOption(request, sessions, catalogs), []];
+    case "platerBackupWithProfiles": {
+      const presetHandle = catalogHandleFor(request.catalog, catalogs);
+      const patch = session(request.sessionId).backupWithProfiles(
+        presetHandle,
+        request.selection,
+        request.options,
+      ) as BackupResult;
+      return backupResult(patch);
+    }
     case "platerSaveProjectWithProfiles":
     case "platerExportGeneric3mfWithProfiles": {
       const { sessionId, catalog, selection, options } = request;

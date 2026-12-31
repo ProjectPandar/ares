@@ -90,6 +90,19 @@ export class AresSlicer extends ConfigMethods {
     });
   }
 
+  /** Merges a backup manifest and split members into an in-memory 3MF archive (stored entries). */
+  backupArchive(
+    manifest: Uint8Array,
+    members: readonly { name: string; bytes: Uint8Array }[],
+  ): Promise<Uint8Array<ArrayBuffer>> {
+    return this.#client.call({
+      kind: "backupArchive",
+      manifest: manifest.slice(),
+      names: members.map((member) => member.name),
+      members: members.map((member) => member.bytes.slice()),
+    }) as Promise<Uint8Array<ArrayBuffer>>;
+  }
+
   /** Loads a 3MF project or STL model into plater scene data. */
   loadScene(input: Uint8Array, filename = "model"): Promise<Scene> {
     return this.#client.call({ kind: "loadScene", input: input.slice(), filename });

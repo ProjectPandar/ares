@@ -260,3 +260,49 @@ test("Auto Orient exposes the project action through the Plater session", async 
     await server.close();
   }
 });
+
+test("a plater session backs up changed split members and merges them back into a project", async ({ page }) => {
+  test.setTimeout(240_000);
+  rmSync(artifacts, { recursive: true, force: true });
+  mkdirSync(artifacts, { recursive: true });
+  const root = `${web}e2e/plater-session-page`;
+  await build({
+    root,
+    logLevel: "warn",
+    build: { outDir: `${artifacts}page`, emptyOutDir: true, target: "es2022", chunkSizeWarningLimit: 16_000 },
+  });
+  const server = await preview({
+    root,
+    logLevel: "warn",
+    build: { outDir: `${artifacts}page` },
+    preview: { host: "127.0.0.1", port: 0, strictPort: true },
+  });
+  try {
+    await page.goto(server.resolvedUrls!.local[0]);
+    await expect(page.getByTestId("ready")).toHaveText("ready", { timeout: 60_000 });
+    await call(page, "load", [...readFileSync(`${repositoryRoot}${FIXTURE}`)], "two-plates.3mf");
+    type Patch = { manifest: number[]; written: { name: string; bytes: number[] }[]; removed: string[] };
+    const first = await call<Patch>(page, "backup");
+    expect(first.written).toHaveLength(2);
+    const second = await call<Patch>(page, "backup");
+    expect(second.written).toEqual([]);
+    expect(second.removed).toEqual([]);
+    await call(page, "addPart", 0, 0, "cube", [2, 2, 2]);
+    const third = await call<Patch>(page, "backup");
+    expect(third.written).toHaveLength(1);
+    const members = new Map<string, number[]>();
+    for (const member of [...first.written, ...third.written]) members.set(member.name, member.bytes);
+    const archive = await call<number[]>(
+      page,
+      "backupArchive",
+      third.manifest,
+      [...members.entries()].map(([name, bytes]) => ({ name, bytes })),
+    );
+    await call(page, "load", archive, "backup.3mf");
+    const scene = await call<{ objects: { volumes?: unknown[] }[] }>(page, "scene");
+    expect(scene.objects).toHaveLength(2);
+    expect(scene.objects[0].volumes).toHaveLength(2);
+  } finally {
+    await server.close();
+  }
+});
