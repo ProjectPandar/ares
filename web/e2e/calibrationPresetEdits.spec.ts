@@ -248,6 +248,10 @@ test("starting a PA tower keeps an edited process value the tower does not touch
   await pa.getByLabel("End PA:").fill("0.05");
   await pa.getByRole("button", { name: "OK", exact: true }).click();
   await expect(pa).toBeHidden({ timeout: 60_000 });
+  const presetChanges = page.getByRole("dialog", { name: "Creating a new project", exact: true });
+  await expect(presetChanges).toBeVisible();
+  await presetChanges.getByRole("button", { name: "Transfer", exact: true }).click();
+  await expect(presetChanges).toHaveCount(0);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", {
     timeout: 120_000,
   });
@@ -284,6 +288,10 @@ test("starting a PA tower uses edited filament and printer presets", async ({ pa
   await pa.getByLabel("End PA:").fill("0.05");
   await pa.getByRole("button", { name: "OK", exact: true }).click();
   await expect(pa).toBeHidden({ timeout: 60_000 });
+  const presetChanges = page.getByRole("dialog", { name: "Creating a new project", exact: true });
+  await expect(presetChanges).toBeVisible();
+  await presetChanges.getByRole("button", { name: "Transfer", exact: true }).click();
+  await expect(presetChanges).toHaveCount(0);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 120_000 });
   const tower = await sliceConfig(page, "edited-filament.gcode");
   const lineWidth = Number(tower("line_width"));

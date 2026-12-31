@@ -23,7 +23,7 @@ function calibrationAssets(): Plugin {
       });
     },
     closeBundle() {
-      if (existsSync(source)) cpSync(source, new URL("./dist/calib/", import.meta.url), { recursive: true });
+      cpSync(source, new URL("./dist/calib/", import.meta.url), { recursive: true });
     },
   };
 }

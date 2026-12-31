@@ -15,18 +15,14 @@ export function FlowRateCalibrationDialog() {
   const dialog = useRef<HTMLDialogElement>(null);
   const [type, setType] = useState(2);
   const [pattern, setPattern] = useState<"archimedean" | "monotonic">("archimedean");
-  const [busy, setBusy] = useState(false);
   const close = () => useApp.setState({ calibrationDialog: null });
   useEffect(() => dialog.current!.showModal(), []);
   const onStart = () => {
-    setBusy(true);
+    close();
     void startFlowRateCalibration({
       linear: type >= 2,
       pass: ((type % 2) + 1) as 1 | 2,
       pattern,
-    }).finally(() => {
-      setBusy(false);
-      close();
     });
   };
   return (
@@ -89,7 +85,7 @@ export function FlowRateCalibrationDialog() {
         >
           ?
         </button>
-        <button type="button" className="button primary" disabled={busy} onClick={onStart}>
+        <button type="button" className="button primary" onClick={onStart}>
           OK
         </button>
       </footer>

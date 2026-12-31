@@ -9,6 +9,8 @@ import type {
 import { loadArrangeSettings } from "./arrange";
 import { extruderOverrides } from "./extruders";
 import { beginSessionImport, invalidValuesWarning } from "./importSession";
+import { confirmUnsavedProject } from "./projectClose";
+import { confirmPresetChanges } from "./unsavedProject";
 import { overrideTokens, presetEdits } from "./presetSlice";
 import { installVendors, presetCatalog, sessionRestored, updateCompatible, filamentPicksCommitted } from "./presets";
 import { slicer } from "./slicer";
@@ -56,23 +58,30 @@ interface CalibrationMode<Params> {
 
 async function startCalibration<Params>(params: Params, mode: CalibrationMode<Params>) {
   const initial = useApp.getState();
-  const selection = initial.presetSelection;
-  if (!selection || !selection.process || selection.filaments.length === 0) {
+  const initialSelection = initial.presetSelection;
+  if (!initialSelection || !initialSelection.process || initialSelection.filaments.length === 0) {
     useApp.setState({ loadError: "Select a printer, process, and filament before calibrating." });
     return;
   }
-  const process = selection.process;
-  const isCurrent = beginSessionImport();
   useApp.setState({ loadingFile: true, loadError: undefined, saveError: undefined, loadWarning: undefined });
   let plater: PlaterSession | null = null;
+  let isCurrent = () => true;
   try {
     await sessionRestored;
     await filamentPicksCommitted();
-    if (!isCurrent()) return;
     const filename = mode.filename(params);
     const response = await fetch(new URL(`calib/${mode.directory}/${filename}`, document.baseURI));
     if (!response.ok) throw new Error(mode.missing(params, filename));
     const model = new Uint8Array(await response.arrayBuffer());
+    if (!(await confirmUnsavedProject((saved) => confirmPresetChanges("newproject", saved)))) return;
+    const current = useApp.getState();
+    const selection = current.presetSelection;
+    if (!selection || !selection.process || selection.filaments.length === 0) {
+      useApp.setState({ loadError: "Select a printer, process, and filament before calibrating." });
+      return;
+    }
+    const process = selection.process;
+    isCurrent = beginSessionImport();
     if (!isCurrent()) return;
     const catalog = await presetCatalog();
     const profiles: ProfileSelection = {
@@ -85,12 +94,8 @@ async function startCalibration<Params>(params: Params, mode: CalibrationMode<Pa
       ...selection.filamentProject,
       ...extruderOverrides(selection, selection.filaments.length),
     };
-    const overrides = await overrideTokens({ ...initial.processDraft, ...project });
-    const preset_edits = await presetEdits(
-      useApp.getState().filamentDrafts,
-      useApp.getState().printerDraft,
-      selection.printer,
-    );
+    const overrides = await overrideTokens({ ...current.processDraft, ...project });
+    const preset_edits = await presetEdits(current.filamentDrafts, current.printerDraft, selection.printer);
     plater = await mode.create(
       model,
       filename,
@@ -140,14 +145,14 @@ async function startCalibration<Params>(params: Params, mode: CalibrationMode<Pa
       arrangeError: undefined,
       orienting: false,
       orientError: undefined,
-      processDraft: { ...initial.processDraft, ...processDraft },
-      printerDraft: { ...initial.printerDraft, ...printerDraft },
+      processDraft: { ...current.processDraft, ...processDraft },
+      printerDraft: { ...current.printerDraft, ...printerDraft },
       filamentDrafts: edits?.filament
         ? {
-            ...initial.filamentDrafts,
-            [edits.filament.name]: { ...(initial.filamentDrafts[edits.filament.name] ?? {}), ...filamentDraft },
+            ...current.filamentDrafts,
+            [edits.filament.name]: { ...(current.filamentDrafts[edits.filament.name] ?? {}), ...filamentDraft },
           }
-        : initial.filamentDrafts,
+        : current.filamentDrafts,
       typedSettings,
       loadWarning: invalidValuesWarning(invalid),
       selectedObject: null,

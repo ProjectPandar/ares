@@ -49,7 +49,6 @@ export function PressureAdvanceCalibrationDialog() {
   const [accelerations, setAccelerations] = useState("");
   const [speeds, setSpeeds] = useState("");
   const [message, setMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const close = () => useApp.setState({ calibrationDialog: null });
   useEffect(() => dialog.current!.showModal(), []);
   const resetDefaults = (nextExtruder: (typeof EXTRUDER_TYPES)[number], nextMethod: Method) => {
@@ -91,7 +90,7 @@ export function PressureAdvanceCalibrationDialog() {
         return;
       }
     }
-    setBusy(true);
+    close();
     void startPressureAdvanceCalibration({
       mode: MODES[method],
       start: startValue,
@@ -100,9 +99,6 @@ export function PressureAdvanceCalibrationDialog() {
       printNumbers,
       accelerations: accelValues,
       speeds: speedValues,
-    }).finally(() => {
-      setBusy(false);
-      close();
     });
   };
   const disabledTooltip = belt ? "Not enabled yet on belt printers — use the PA Tower method instead." : undefined;
@@ -219,7 +215,7 @@ export function PressureAdvanceCalibrationDialog() {
         >
           ?
         </button>
-        <button type="button" className="button primary" disabled={busy} onClick={onStart}>
+        <button type="button" className="button primary" onClick={onStart}>
           OK
         </button>
       </footer>
