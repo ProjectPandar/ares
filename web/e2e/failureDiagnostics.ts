@@ -45,6 +45,8 @@ export const FIRST_RUN_CONFIG = {
   ],
   nozzleVolumeTypes: {},
   preferredFilamentMapMode: "Auto For Flush",
+  developerMode: false,
+  useInches: false,
 };
 
 /**
