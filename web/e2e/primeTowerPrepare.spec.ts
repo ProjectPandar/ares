@@ -122,7 +122,7 @@ test("Switching the prime tower off removes its preview", async ({ page }) => {
   });
   await openTop(page, bytes);
   const front = await project(page, [POS[0] + SIZE / 2, POS[1] + SIZE / 4, HEIGHT / 2]);
-  const away = await project(page, [POS[0] + SIZE + 40, POS[1] + SIZE / 2, HEIGHT / 2]);
+  const away = await project(page, [POS[0] + SIZE / 2 + 40, POS[1] + SIZE / 4, HEIGHT / 2]);
   const plate = await pixel(page, away);
   const redHue = async (point: Point) => {
     const [r, g, b] = rgb(await pixel(page, point));
