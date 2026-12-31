@@ -20,6 +20,8 @@ mod standalone_thin_gap_fill;
 mod bed_assets;
 #[path = "orca_parity/bed_shape.rs"]
 mod bed_shape;
+#[path = "orca_parity/imex_markers.rs"]
+mod imex_markers;
 
 #[path = "orca_parity/chamber_used_extruder.rs"]
 mod chamber_used_extruder;
