@@ -49,6 +49,8 @@ mod vg1_export_arc_cache;
 
 #[path = "orca_parity/m400_priority.rs"]
 mod m400_priority;
+#[path = "orca_parity/repeated_instance_labels.rs"]
+mod repeated_instance_labels;
 
 #[path = "orca_parity/classic_seam_overhang.rs"]
 mod classic_seam_overhang;

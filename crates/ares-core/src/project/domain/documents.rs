@@ -48,10 +48,6 @@ impl PlateMetadata {
     pub fn instances(&self) -> &[[u32; 3]] {
         &self.instances
     }
-
-    pub(crate) fn instances_mut(&mut self) -> &mut Vec<[u32; 3]> {
-        &mut self.instances
-    }
 }
 
 impl super::Project {
