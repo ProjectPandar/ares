@@ -422,10 +422,23 @@ impl ProjectVolume {
 
     /// The original unit if this volume was converted to millimeters.
     pub fn converted_from(&self) -> Option<StlUnit> {
-        self.stl_conversion.map(|(unit, _)| unit)
+        if self.source_provenance.converted_from_inches {
+            Some(StlUnit::Inches)
+        } else if self.source_provenance.converted_from_meters {
+            Some(StlUnit::Meters)
+        } else {
+            self.stl_conversion.map(|(unit, _)| unit)
+        }
     }
     pub fn source_transform(&self) -> Transform3d {
         self.source_transform
+    }
+
+    pub fn source_offset(&self) -> [f64; 3] {
+        match self.source_provenance.offset {
+            [Some(x), Some(y), Some(z)] => [x, y, z],
+            _ => [0.0, 0.0, 0.0],
+        }
     }
     pub(crate) fn set_mesh_preparation(
         &mut self,
@@ -439,17 +452,15 @@ impl ProjectVolume {
         self.mesh_preparation.key = key;
     }
 
-    /// Rebinds `mesh_preparation` to this volume's already-normalized live frame and unique id
-    /// while preserving `source_shift` (`ModelVolume::Source::mesh_offset`, `Model.cpp:649-670`).
     pub(crate) fn set_volume_type_for_replace(&mut self, volume_type: ProjectVolumeType) {
         self.volume_type = volume_type;
     }
 
-    pub(crate) fn copy_config_from(&mut self, old: &Self) {
-        self.region_overrides = old.region_overrides.clone();
-        self.other_options = old.other_options.clone();
-        self.config_edits = old.config_edits.clone();
-        self.cut_connector = old.cut_connector;
+    pub(crate) fn apply_old_config(&mut self, old: &Self) -> Result<(), crate::SliceError> {
+        for (key, value) in old.all_config_tokens()? {
+            self.set_option(&key, Some(&value))?;
+        }
+        Ok(())
     }
 
     pub(crate) fn set_transform(&mut self, transform: Transform3d) {
@@ -466,11 +477,6 @@ impl ProjectVolume {
         self.source_provenance.offset = [Some(offset[0]), Some(offset[1]), Some(offset[2])];
         self.source_provenance.object_index = object_index;
         self.source_provenance.volume_index = volume_index;
-    }
-
-    pub(crate) fn clear_emboss_data(&mut self) {
-        self.emboss_shape = None;
-        self.text_configuration = None;
     }
 
     pub(crate) fn mesh_init_shift(&self) -> Point3d {

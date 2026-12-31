@@ -2,7 +2,7 @@
 
 use super::model_file::object_min_z;
 use super::painting::restore_painting;
-use super::{Point3d, Project, ProjectVolume};
+use super::{Point3d, Project, ProjectObject, ProjectVolume};
 use crate::SliceError;
 use std::sync::Arc;
 
@@ -21,24 +21,22 @@ fn scale_new_volume(volume: &mut ProjectVolume, factor: f32) {
     Arc::make_mut(&mut mesh.geometry).scale(factor);
     mesh.scale_own_hull(factor);
     volume.replace_mesh(mesh);
-    let matrix = volume.transform().to_column_major();
-    let scale = f64::from(factor);
-    let offset = Point3d::new(matrix[12], matrix[13], matrix[14]);
-    volume.set_transform(
-        volume
-            .transform()
-            .without_translation()
-            .pretranslated(Point3d::new(
-                offset.x * scale,
-                offset.y * scale,
-                offset.z * scale,
-            )),
-    );
+    volume.set_transform(volume.transform().without_translation());
     if factor == 25.4 {
         volume.mark_converted_from_inches();
     } else if factor == 1000.0 {
         volume.mark_converted_from_meters();
     }
+}
+
+fn collapse_volume_into_instances(item: &mut ProjectObject, id: u32) {
+    let volume = &mut item.volumes[0];
+    let matrix = volume.transform();
+    for instance in &mut item.instances {
+        instance.transform = instance.transform.then(matrix);
+    }
+    volume.id = id;
+    volume.set_transform(crate::Transform3d::IDENTITY);
 }
 
 impl Project {
@@ -74,12 +72,12 @@ impl Project {
             .ok_or_else(|| SliceError::InvalidInput("no model volume".to_owned()))?
             .clone();
         let sinking = object_min_z(item) < SINKING_Z_THRESHOLD;
-        let old_offset = old.local_mesh_center_shift();
-        let new_offset = source.local_mesh_center_shift();
+        let old_offset = old.source_offset();
+        let new_offset = source.source_offset();
         let mut new_volume = source.clone();
         new_volume.set_volume_type_for_replace(old.volume_type());
         new_volume.set_precise_seam(old.precise_seam());
-        new_volume.copy_config_from(&old);
+        new_volume.apply_old_config(&old)?;
         let delta = Point3d::new(
             new_offset[0] - old_offset[0],
             new_offset[1] - old_offset[1],
@@ -93,7 +91,6 @@ impl Project {
             scale_new_volume(&mut new_volume, 1000.0);
         }
         new_volume.set_source_provenance(filename, new_offset, (0, 0));
-        new_volume.clear_emboss_data();
         let new_triangles = new_volume.mesh().triangles().len();
         if keep_painting {
             let saved = old.save_painting();
@@ -106,18 +103,35 @@ impl Project {
         } else {
             new_volume.copy_painting_by_triangle(&old, new_triangles);
         }
+        let added_id = self.allocate_volume_ids(1);
+        let collapse_id =
+            (self.objects[object].volumes.len() == 1).then(|| self.allocate_volume_ids(1));
+        new_volume.id = added_id;
         new_volume.reset_live_mesh_preparation();
-        self.objects[object].volumes[volume_index] = new_volume;
-        if self.objects[object].volumes.len() > 1 {
-            self.objects[object]
-                .volumes
+        let item = &mut self.objects[object];
+        item.volumes.push(new_volume);
+        let last = item.volumes.len() - 1;
+        item.volumes.swap(volume_index, last);
+        item.volumes.pop();
+        if item.volumes.len() == 1 {
+            collapse_volume_into_instances(
+                item,
+                collapse_id.expect("allocated for the last volume"),
+            );
+        }
+        item.import_instances = item.instances.clone();
+        if item.volumes.len() > 1 {
+            item.volumes
                 .sort_by_key(super::assemble::merge::volume_sort_key);
         }
-        if !sinking {
-            self.objects[object].ensure_on_bed();
+        for volume in &mut item.volumes {
+            volume.reset_live_mesh_preparation();
         }
-        if self.objects[object].volumes.len() == 1 {
-            self.objects[object].name = self.objects[object].volumes[0].name.clone();
+        if !sinking {
+            item.ensure_on_bed();
+        }
+        if item.volumes.len() == 1 {
+            item.name = item.volumes[0].name.clone();
         }
         Ok(ReplaceVolumeOutcome::Replaced)
     }
