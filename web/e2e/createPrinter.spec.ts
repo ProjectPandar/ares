@@ -275,6 +275,7 @@ test("Create Printer accepts own vendor/model/nozzle and refuses blocked charact
 });
 
 test("creating a printer keeps a mixed filament slot", async ({ page }) => {
+  page.setDefaultTimeout(40_000);
   test.setTimeout(300_000);
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
@@ -288,13 +289,13 @@ test("creating a printer keeps a mixed filament slot", async ({ page }) => {
   await page.getByTestId("import-input").setInputFiles(fixture);
   await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
   await page.getByRole("button", { name: "Add one filament", exact: true }).click();
-  await choose(page, "Filament 2 preset", "System presets", "Bambu PETG Basic @BBL X1C");
+  await choose(page, "Filament 2 preset", "Bambu", "Bambu PLA Matte @BBL X1C");
   await addButton(page).click();
   await mixedDialog(page, "Add Mixed Filament").getByRole("button", { name: "OK", exact: true }).click();
   await expect(panel(page)).toContainText("1 50% + 2 50%");
   const colour = (slot: number) =>
     page.getByTestId(`filament-swatch-${slot}`).evaluate((el) => getComputedStyle(el).backgroundColor);
-  const [colour0, colour1] = [await colour(0), await colour(1)];
+  const [colour0, colour1] = [await colour(1), await colour(2)];
 
   const dialog = await openWizard(page, "Create Printer");
   await dialog.getByLabel("Printer Vendor", { exact: true }).selectOption("Bambulab");
@@ -317,5 +318,5 @@ test("creating a printer keeps a mixed filament slot", async ({ page }) => {
   await expect(success).toBeVisible({ timeout: 60_000 });
   await success.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(panel(page)).toContainText("1 50% + 2 50%");
-  expect([await colour(0), await colour(1)]).toEqual([colour0, colour1]);
+  expect([await colour(1), await colour(2)]).toEqual([colour0, colour1]);
 });
