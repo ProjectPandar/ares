@@ -1,5 +1,7 @@
 mod chain;
+mod user_presets_for_printer;
 pub(in crate::profiles) use chain::filament_installed;
+pub use user_presets_for_printer::UserPresetForPrinter;
 mod cli_metadata;
 mod cli_slots;
 mod compose;

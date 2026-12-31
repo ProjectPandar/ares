@@ -90,6 +90,14 @@ export class PresetCatalogBase {
     })) as string | null;
   }
 
+  async presetUserPresetsForPrinter(printer: string): Promise<{ kind: "process" | "filament"; name: string }[]> {
+    return (await this.call({
+      kind: "catalogPresetUserPresetsForPrinter",
+      catalogId: this.catalogId,
+      printer,
+    })) as { kind: "process" | "filament"; name: string }[];
+  }
+
   async presetTemperatureWarning(name: string, edits: Record<string, string | string[]>): Promise<string | null> {
     return (await this.call({
       kind: "catalogPresetTemperatureWarning",

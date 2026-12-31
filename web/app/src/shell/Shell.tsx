@@ -23,7 +23,8 @@ import { ToolErrorNotice } from "./ToolErrorNotice";
 import { MultipartDialog } from "./MultipartDialog";
 import { ModelFilePromptDialog } from "./ModelFilePromptDialog";
 import { CloudSignInDialog, PrintHostSendDialog } from "./PrintHostDialogs";
-import { DiscardProcessDialog } from "./DiscardProcessDialog";
+import { NoticeDialog } from "./NoticeDialog";
+import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
 import { PreferencesDialog } from "./PreferencesDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
@@ -238,7 +239,8 @@ export function Shell() {
       )}
       {preferencesOpen && <PreferencesDialog initialTab={preferencesTab} onClose={() => setPreferencesOpen(false)} />}
       <EngineCrashDialog />
-      <DiscardProcessDialog />
+      <UnsavedChangesDialog />
+      <NoticeDialog />
       <SpiralVaseDialog />
       <MixedSublayerDialog />
       <ObjectTableDialog />

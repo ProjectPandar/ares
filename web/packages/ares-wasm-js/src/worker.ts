@@ -86,7 +86,7 @@ type AnyWorkerRequest = WorkerRequest | ObjectTableWorkerRequest;
 async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable[]]> {
   const measured = handleMeasure(request as WorkerRequest, sessions);
   if (measured) return measured;
-  const centerOfMass = handleCenterOfMass(request, sessions);
+  const centerOfMass = handleCenterOfMass(request as WorkerRequest, sessions);
   if (centerOfMass) return centerOfMass;
   switch (request.kind) {
     case "init":
@@ -254,12 +254,21 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "catalogPresetNameTaken":
     case "catalogPresetDirtyOptions":
     case "catalogPresetSaveAs":
+    case "catalogPresetChangeRows":
+    case "catalogPresetTransfer":
+    case "catalogPresetSavedConfig":
+    case "catalogPresetKeepConfig":
+    case "catalogProjectPresetPrompt":
+    case "catalogRememberedPresetAction":
+    case "catalogSaveNeedsNameDialog":
+    case "catalogUnsavedHeader":
     case "catalogPresetCheckName":
     case "catalogPresetInfo":
     case "catalogPresetCanDelete":
     case "catalogDeletePreset":
     case "catalogPresetDeletePrompt":
     case "catalogPresetDeleteReplacement":
+    case "catalogPresetUserPresetsForPrinter":
     case "catalogPresetTemperatureWarning":
     case "catalogReplaceImport":
     case "catalogPrinterModelInfo":
