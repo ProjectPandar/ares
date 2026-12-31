@@ -312,25 +312,26 @@ pub(super) async fn run_direct(
             args.arrange.allow_multicolor_oneplate,
             args.arrange.align_to_y_axis,
         );
-        let diagnostics = std::cell::RefCell::new(&mut args.diagnostics);
-        let log_bed = |old, new| diagnostics.borrow_mut().bed_reduction(old, new);
         let mut events = Vec::new();
-        let exported = project
-            .with_repetitions(args.repetitions.unwrap_or(1), downward_failure.is_some())
-            .export_with_refresh_and_overrides_diagnostics(
-                (presets, &overrides),
-                refresh.as_ref(),
-                catalog.as_ref(),
-                ares_core::SavedExportOptions {
-                    uptodate,
-                    skip_modified_gcodes,
-                    orient: crate::orientation::diagnostic(orient_saved),
-                    arrange: arrange_flags,
-                    diagnostics: &mut events,
-                    on_bed_reduction: Some(&log_bed),
-                },
-            );
-        drop(diagnostics);
+        let exported = {
+            let diagnostics = std::cell::RefCell::new(&mut args.diagnostics);
+            let log_bed = |old, new| diagnostics.borrow_mut().bed_reduction(old, new);
+            project
+                .with_repetitions(args.repetitions.unwrap_or(1), downward_failure.is_some())
+                .export_with_refresh_and_overrides_diagnostics(
+                    (presets, &overrides),
+                    refresh.as_ref(),
+                    catalog.as_ref(),
+                    ares_core::SavedExportOptions {
+                        uptodate,
+                        skip_modified_gcodes,
+                        orient: crate::orientation::diagnostic(orient_saved),
+                        arrange: arrange_flags,
+                        diagnostics: &mut events,
+                        on_bed_reduction: Some(&log_bed),
+                    },
+                )
+        };
         args.diagnostics.saved_project_diagnostics(events);
         exported
     } else {
