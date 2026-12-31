@@ -360,6 +360,16 @@ impl Project {
         self.objects
             .sort_by_key(|object| order.iter().position(|id| *id == object.id()));
     }
+
+    pub(crate) fn clear_object_backup_ids(&mut self) {
+        for object in &mut self.objects {
+            object.backup_id = None;
+        }
+    }
+
+    pub(crate) fn retain_objects(&mut self, ids: &std::collections::BTreeSet<u32>) {
+        self.objects.retain(|object| ids.contains(&object.id()));
+    }
 }
 
 /// `c` with `loaded · T(c) = imported`: `A·c = t_imported - t_loaded` for the shared linear part

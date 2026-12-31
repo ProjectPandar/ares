@@ -118,6 +118,10 @@ pub struct Project {
     /// Final CLI copy count decision when repetitions were arranged (`OrcaSlicer.cpp:8130`).
     pub(crate) cli_sliced_count: Option<u32>,
     pub(crate) cli_repetitions_arranged: bool,
+    /// Copy IDs allocated by failed repetition arrange attempts (`OrcaSlicer.cpp:6100-6140`).
+    pub(crate) cli_arrange_retry_ids: u32,
+    /// Saved plate-list reloads after failed repetition arrange attempts (`OrcaSlicer.cpp:6100-6140`).
+    pub(crate) cli_arranged_plate_reloads: u32,
     pub(crate) pending_bed_reduction: Option<([i32; 3], [i32; 3])>,
     pub(crate) cli_saved_bed: Option<SavedCliBed>,
     /// `OrcaSlicer.cpp:1782-1788`: `!config.empty()` before CLI defaults are seeded.
@@ -183,6 +187,8 @@ impl Project {
             cli_clearance_changed: false,
             cli_sliced_count: None,
             cli_repetitions_arranged: false,
+            cli_arrange_retry_ids: 0,
+            cli_arranged_plate_reloads: 0,
             pending_bed_reduction: None,
             cli_saved_bed: None,
             embedded_config_nonempty: false,

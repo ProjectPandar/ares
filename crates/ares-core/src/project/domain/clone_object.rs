@@ -237,7 +237,15 @@ impl Project {
         entries: &mut Vec<[u32; 3]>,
         counter: &mut ObjectIdCounter,
     ) -> Vec<u32> {
+        let assemble: Vec<_> = self.objects[object]
+            .instances
+            .iter()
+            .map(|instance| instance.assemble.clone())
+            .collect();
         let appended = self.append_clone_object(object, 0);
+        for (instance, assemble) in self.objects[appended].instances.iter_mut().zip(assemble) {
+            instance.assemble = assemble;
+        }
         self.objects[appended].name = format!("{source_name}_{copy}");
         let object = &mut self.objects[appended];
         let first = counter.copy_object(object.volumes.len(), object.instances.len());

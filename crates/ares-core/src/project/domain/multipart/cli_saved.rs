@@ -86,19 +86,13 @@ impl Project {
             .collect();
         let trailing_mesh_keys: Vec<Vec<Vec<i32>>> = models
             .iter()
-            .map(|model| {
-                let mut objects = Vec::new();
-                model.clone().append(&mut objects);
-                objects
-                    .iter()
-                    .map(|object| {
-                        object
-                            .volumes()
-                            .iter()
-                            .map(|volume| volume.mesh_sharing_key_value())
-                            .collect()
-                    })
-                    .collect()
+            .map(|model| match model {
+                CliModel::Saved(project) => mesh_keys(&project.objects),
+                model => {
+                    let mut objects = Vec::new();
+                    model.clone().append(&mut objects);
+                    mesh_keys(&objects)
+                }
             })
             .collect();
         let saved_plates: Vec<Vec<[u32; 3]>> = project
@@ -107,12 +101,35 @@ impl Project {
             .map(|plate| plate.instances().to_vec())
             .collect();
         let mut objects = std::mem::take(&mut project.objects);
+        let mut trailing_saved = Vec::new();
+        let mut trailing_saved_spans = Vec::new();
         let mut clones = 0;
         let mut import_extra_ids = 0u32;
         for model in models {
             clones += model.cli_clones();
             import_extra_ids += model.import_extra_ids();
-            model.append(&mut objects);
+            match model {
+                CliModel::Saved(project) => {
+                    let project = *project;
+                    let source = TrailingSaved {
+                        object_ids: project.objects.iter().map(|object| object.id).collect(),
+                        volume_ids: project
+                            .objects
+                            .iter()
+                            .map(|object| object.volumes.iter().map(|volume| volume.id()).collect())
+                            .collect(),
+                        settings: project.documents().model_settings.objects.clone(),
+                    };
+                    trailing_saved.push(source);
+                    let start = objects.len();
+                    objects.extend(project.objects);
+                    trailing_saved_spans.push(start..objects.len());
+                }
+                model => model.append(&mut objects),
+            }
+        }
+        for object in &mut objects {
+            object.backup_id = None;
         }
         // The saved project is the first positional archive (`OrcaSlicer.cpp:1724-1768`);
         // its loaded objects keep their archive roles while appended fresh models
@@ -154,7 +171,7 @@ impl Project {
             new_identities.push(identities);
         }
         let saved_count = saved_object_ids.len();
-        seed_trailing_sources(&mut objects, saved_count);
+        seed_trailing_sources(&mut objects, saved_count, &trailing_saved_spans);
         let mut next_mesh_key = 0_i32;
         let key_groups = std::iter::once(saved_mesh_keys)
             .chain(trailing_mesh_keys)
@@ -162,7 +179,6 @@ impl Project {
         for (object, keys) in objects.iter_mut().zip(key_groups) {
             remap_mesh_keys(object, keys, &mut next_mesh_key);
         }
-        project.objects = objects;
         let old_to_new: BTreeMap<u32, usize> = saved_object_ids
             .iter()
             .enumerate()
@@ -172,16 +188,23 @@ impl Project {
             .iter()
             .zip(&saved_volume_ids)
             .flat_map(|(&old_object, old_volumes)| {
-                let object = &project.objects[old_to_new[&old_object]];
+                let object = &objects[old_to_new[&old_object]];
                 old_volumes
                     .iter()
                     .zip(&object.volumes)
                     .map(move |(&old_volume, volume)| ((old_object, old_volume), volume.id()))
             })
             .collect();
-        for entry in &mut project.documents_mut().model_settings.objects {
-            remap_settings_ids(entry, &old_to_new, &saved_parts);
+        {
+            let documents = project.documents_mut();
+            let mut settings = std::mem::take(&mut documents.model_settings.objects);
+            for entry in &mut settings {
+                remap_settings_ids(entry, &old_to_new, &saved_parts);
+            }
+            append_trailing_settings(&objects, &mut settings, trailing_saved, saved_count);
+            documents.model_settings.objects = settings;
         }
+        project.objects = objects;
         let mut plates: Vec<Vec<[u32; 3]>> = saved_plates
             .iter()
             .map(|instances| {
@@ -214,8 +237,73 @@ impl Project {
     }
 }
 
-fn seed_trailing_sources(objects: &mut [ProjectObject], saved_count: usize) {
-    for object in objects.iter_mut().skip(saved_count) {
+struct TrailingSaved {
+    object_ids: Vec<u32>,
+    volume_ids: Vec<Vec<u32>>,
+    settings: Vec<ObjectSettings>,
+}
+
+fn mesh_keys(objects: &[ProjectObject]) -> Vec<Vec<i32>> {
+    objects
+        .iter()
+        .map(|object| {
+            object
+                .volumes()
+                .iter()
+                .map(|volume| volume.mesh_sharing_key_value())
+                .collect()
+        })
+        .collect()
+}
+
+fn append_trailing_settings(
+    objects: &[ProjectObject],
+    entries: &mut Vec<ObjectSettings>,
+    trailing: Vec<TrailingSaved>,
+    saved_count: usize,
+) {
+    let mut offset = saved_count;
+    for source in trailing {
+        let old_to_new: BTreeMap<u32, usize> = source
+            .object_ids
+            .iter()
+            .enumerate()
+            .map(|(index, &id)| (id, offset + index))
+            .collect();
+        let parts: BTreeMap<(u32, u32), u32> = source
+            .object_ids
+            .iter()
+            .zip(&source.volume_ids)
+            .flat_map(|(&old_object, old_volumes)| {
+                let object = &objects[old_to_new[&old_object]];
+                old_volumes
+                    .iter()
+                    .zip(&object.volumes)
+                    .map(move |(&old_volume, volume)| ((old_object, old_volume), volume.id()))
+            })
+            .collect();
+        for mut entry in source.settings {
+            if old_to_new.contains_key(&entry.id) {
+                remap_settings_ids(&mut entry, &old_to_new, &parts);
+                entries.push(entry);
+            }
+        }
+        offset += source.object_ids.len();
+    }
+}
+
+fn seed_trailing_sources(
+    objects: &mut [ProjectObject],
+    saved_count: usize,
+    trailing_saved_spans: &[std::ops::Range<usize>],
+) {
+    for (index, object) in objects.iter_mut().enumerate().skip(saved_count) {
+        if trailing_saved_spans
+            .iter()
+            .any(|span| span.contains(&index))
+        {
+            continue;
+        }
         let source_file = if object.source_model_path().is_empty() {
             object.name().to_owned()
         } else {

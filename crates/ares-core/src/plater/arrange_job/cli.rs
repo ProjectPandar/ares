@@ -212,10 +212,18 @@ fn pack_cli_plate(
     items.iter().all(|ap| ap.bed_idx == 0).then_some(bed)
 }
 
+fn copied_object_ids(objects: &[crate::ProjectObject]) -> u32 {
+    objects
+        .iter()
+        .map(|object| 4 + 14 * object.volumes().len() as u32 + object.instances().len() as u32)
+        .sum()
+}
+
 fn restore_without_fit(
     mut original: Project,
     plate: usize,
     tower: Option<super::TowerPositions>,
+    (retry_ids, reloads): (u32, u32),
 ) -> Project {
     let restore_saved = {
         let print = &original.settings().project.print;
@@ -234,6 +242,9 @@ fn restore_without_fit(
     }
     original.cli_repetitions_arranged = true;
     original.cli_sliced_count = None;
+    original.cli_arrange_retry_ids = retry_ids;
+    original.cli_arranged_plate_reloads = reloads;
+    original.clear_object_backup_ids();
     original
 }
 
@@ -280,11 +291,22 @@ pub(crate) fn arrange_cli_project_plate(
         .transpose()?;
     let mut low = 0u32;
     let mut up = duplicate_count;
+    let mut retry_ids = 0u32;
+    let mut reloads = 0u32;
+    let mut first_attempt = true;
     loop {
+        if !first_attempt {
+            reloads += 1;
+        }
         let mut project = original.copy_for_slice();
         if has_plate_data && duplicate_count > 0 {
+            let before = project.objects().len();
             project.duplicate_plate_instances(index, duplicate_count, skip_objects);
+            if !first_attempt {
+                retry_ids += copied_object_ids(&project.objects()[before..]);
+            }
         }
+        first_attempt = false;
         let mut session = PlaterSession::with_project(Vec::new(), project);
         session.mark_command_line();
         if duplicate_count > 0 {
@@ -308,7 +330,10 @@ pub(crate) fn arrange_cli_project_plate(
                 return Err(SliceError::AssemblyArrangeFailed);
             }
             if duplicate_count == 1 {
-                return Ok((restore_without_fit(original, index, attempt.tower), true));
+                return Ok((
+                    restore_without_fit(original, index, attempt.tower, (retry_ids, reloads + 1)),
+                    true,
+                ));
             }
             if duplicate_count == low {
                 up = duplicate_count;
@@ -322,18 +347,25 @@ pub(crate) fn arrange_cli_project_plate(
         }
         if attempt.single_object {
             if attempt.real_duplicate_count <= 1 {
-                return Ok((restore_without_fit(original, index, attempt.tower), true));
+                return Ok((
+                    restore_without_fit(original, index, attempt.tower, (retry_ids, reloads + 1)),
+                    true,
+                ));
             }
             duplicate_count = attempt.real_duplicate_count - 1;
             let mut project = session.project;
             project.cli_repetitions_arranged = true;
             project.cli_sliced_count = (duplicate_count > 0).then_some(duplicate_count + 1);
+            project.cli_arrange_retry_ids = retry_ids;
+            project.cli_arranged_plate_reloads = reloads;
             return Ok((project, true));
         }
         if duplicate_count == up || (up > 0 && duplicate_count == up - 1) {
             let mut project = session.project;
             project.cli_repetitions_arranged = true;
             project.cli_sliced_count = (duplicate_count > 0).then_some(duplicate_count + 1);
+            project.cli_arrange_retry_ids = retry_ids;
+            project.cli_arranged_plate_reloads = reloads;
             return Ok((project, true));
         }
         low = duplicate_count;
