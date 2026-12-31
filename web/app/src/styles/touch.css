@@ -176,3 +176,24 @@
     min-height: 44px;
   }
 }
+
+/* Object/Part Settings: 44 px table targets on touch screens. */
+@media (pointer: coarse) {
+  .object-table-dialog .object-table-sort,
+  .object-table-dialog button,
+  .object-table-dialog input,
+  .object-table-dialog select {
+    min-height: 44px;
+  }
+  .object-table-dialog button,
+  .object-table-dialog input[type="checkbox"],
+  .object-table-dialog select {
+    min-width: 44px;
+  }
+  .object-table-dialog input[type="checkbox"] {
+    min-height: 44px;
+  }
+  .object-table-dialog td.object-table-icon {
+    min-width: 44px;
+  }
+}
