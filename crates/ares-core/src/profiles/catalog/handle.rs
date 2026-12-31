@@ -42,21 +42,16 @@ impl PresetCatalogHandle {
     ) -> Result<Vec<String>, SliceError> {
         let catalog = self.catalog();
         let technology = if kind == ProfileKind::Machine {
-            let technology = match active_printer {
+            Some(match active_printer {
                 None | Some("") => "FFF".to_owned(),
                 Some(name) => {
                     let position = catalog
                         .selectable_position(ProfileKind::Machine, name)
                         .filter(|position| catalog.missing_parent(*position).is_none())
                         .ok_or_else(|| invalid(format!("printer preset '{name}' was not found")))?;
-                    catalog
-                        .resolved_values(position, &["printer_technology"])?
-                        .get("printer_technology")
-                        .and_then(|value| value.token())
-                        .unwrap_or_else(|| "FFF".to_owned())
+                    preset_printer_technology(catalog, position)?
                 }
-            };
-            Some(technology)
+            })
         } else {
             None
         };
@@ -65,17 +60,13 @@ impl PresetCatalogHandle {
             if catalog.missing_parent(position).is_some() || catalog.is_default(position) {
                 continue;
             }
-            if let Some(technology) = technology.as_deref() {
-                let values = catalog.resolved_values(position, &["printer_technology"])?;
-                let candidate = values
-                    .get("printer_technology")
-                    .and_then(|value| value.token())
-                    .unwrap_or_else(|| "FFF".to_owned());
-                if candidate != technology {
-                    continue;
-                }
+            let keep = match technology.as_deref() {
+                Some(technology) => preset_printer_technology(catalog, position)? == technology,
+                None => true,
+            };
+            if keep {
+                choices.push(catalog.document(position).name.clone());
             }
-            choices.push(catalog.document(position).name.clone());
         }
         Ok(choices)
     }
@@ -143,4 +134,12 @@ impl PresetCatalogHandle {
             installed,
         )
     }
+}
+
+fn preset_printer_technology(catalog: &Catalog, position: usize) -> Result<String, SliceError> {
+    let values = catalog.resolved_values(position, &["printer_technology"])?;
+    Ok(values
+        .get("printer_technology")
+        .and_then(|value| value.token())
+        .unwrap_or_else(|| "FFF".to_owned()))
 }
