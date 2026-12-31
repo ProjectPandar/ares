@@ -36,6 +36,7 @@ export function exportAllGcode() {
 }
 
 let appliedDefaultViewTypeKey = "";
+let previewVisibilityInitialized = false;
 
 /** Shows a slice result and resets the preview to every layer (GCodeViewer::load). */
 export function setSliceResult(result: SliceResult, elapsedMs: number) {
@@ -47,8 +48,13 @@ export function setSliceResult(result: SliceResult, elapsedMs: number) {
     preferences.previewLastViewType,
     multiMaterial,
   );
-  const viewType = applied.key === appliedDefaultViewTypeKey ? useApp.getState().preview.viewType : applied.viewType;
+  const previous = useApp.getState().preview;
+  const viewType = applied.key === appliedDefaultViewTypeKey ? previous.viewType : applied.viewType;
   appliedDefaultViewTypeKey = applied.key;
+  const visibility = previewVisibilityInitialized
+    ? { hiddenRoles: previous.hiddenRoles, visibleOptions: previous.visibleOptions }
+    : { hiddenRoles: DEFAULT_PREVIEW.hiddenRoles, visibleOptions: result.toolpaths?.visibleOptions ?? 0 };
+  if (result.toolpaths) previewVisibilityInitialized = true;
   useApp.setState(({ plateErrors, currentPlate }) => ({
     plateErrors: Object.fromEntries(Object.entries(plateErrors).filter(([index]) => Number(index) !== currentPlate)),
     slice: { ...result, status: "done", elapsedMs },
@@ -57,7 +63,8 @@ export function setSliceResult(result: SliceResult, elapsedMs: number) {
       ...DEFAULT_PREVIEW,
       layers: [0, top],
       oneLayerValue: Math.floor(top / 2),
-      visibleOptions: result.toolpaths?.visibleOptions ?? 0,
+      hiddenRoles: visibility.hiddenRoles,
+      visibleOptions: visibility.visibleOptions,
       // The default applies only when its key changes (GCodeViewer.cpp:1303-1307); a hand pick survives a reslice.
       viewType,
     },

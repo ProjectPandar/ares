@@ -53,5 +53,7 @@ export function setPreview(patch: Partial<PreviewView>) {
     const name = configNameForViewType(patch.viewType);
     if (name) setPreference({ previewLastViewType: name });
   }
-  useApp.setState(({ preview }) => ({ preview: { ...preview, ...patch } }));
+  // GCodeViewer.hpp:495-505: choosing Line Type in the box makes every role visible again.
+  const next = patch.viewType === "FeatureType" ? { ...patch, hiddenRoles: 0 } : patch;
+  useApp.setState(({ preview }) => ({ preview: { ...preview, ...next } }));
 }
