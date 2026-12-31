@@ -29,6 +29,7 @@ export function AssemblyControl() {
       />
       <span>Selection Mode:</span>
       <select
+        className="option-select"
         aria-label="Selection Mode"
         value={mode}
         onChange={(event) => useApp.setState({ assembleSelectionMode: event.target.value as "object" | "part" })}

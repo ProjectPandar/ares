@@ -129,6 +129,11 @@
     left: auto;
     right: 8px;
   }
+  /* Return sits right of the Settings panel button on narrow screens. */
+  .assemble-return {
+    top: 16px;
+    left: 60px;
+  }
 
   /* Overlays stay inside the 3D view; the plater toolbar sits right of the panel toggle. */
   .viewport {

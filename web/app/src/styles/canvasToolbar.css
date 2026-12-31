@@ -88,12 +88,14 @@
   }
 }
 
+/* GLCanvas3D.cpp:11798-11843: one line from 640 px up. */
 .assembly-control {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: center;
   gap: 8px;
+  width: max-content;
   max-width: calc(100% - 24px);
   padding: 6px 10px;
   background: var(--panel);
@@ -102,8 +104,24 @@
   border-radius: 6px;
   z-index: 5;
 }
+/* Same slider style as the other range fields (compact.css / viewport.css). */
 .assembly-control input[type="range"] {
   width: 110px;
+  accent-color: var(--accent-fill);
+}
+.assembly-control .option-select {
+  padding: 0 6px;
+}
+@media (max-width: 640px) {
+  .assembly-control {
+    left: 8px;
+    right: 8px;
+    bottom: 156px;
+    width: auto;
+    max-width: none;
+    flex-wrap: wrap;
+    transform: none;
+  }
 }
 .assembly-control input[type="number"] {
   width: 70px;
