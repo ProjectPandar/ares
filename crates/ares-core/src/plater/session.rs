@@ -189,6 +189,7 @@ impl PlaterSession {
                 project.ensure_window_on_bed(false);
             }
         }
+        project.initialize_assemble();
         let mut session = Self::with_project(input, project).with_auxiliary(auxiliary);
         session.reload_wipe_tower_positions()?;
         Ok(session)

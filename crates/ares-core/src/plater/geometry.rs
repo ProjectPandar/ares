@@ -191,7 +191,7 @@ impl PlaterSession {
             self.apply_too_large_entry(start + entry.object, entry, answer);
         }
         self.settle_added_objects(&added_objects, auto_drop);
-        self.initialize_assemble();
+        self.project.initialize_assemble();
 
         let new_instances: Vec<(usize, usize)> = new_flags
             .iter()
@@ -259,31 +259,6 @@ impl PlaterSession {
                 instance,
                 transform.pretranslated(Point3d::new(0.0, 0.0, shift)),
             );
-        }
-    }
-
-    fn initialize_assemble(&mut self) {
-        let assemble: Vec<(usize, usize, Transform3d)> = self
-            .project
-            .objects()
-            .iter()
-            .enumerate()
-            .flat_map(|(object, item)| {
-                item.instances()
-                    .iter()
-                    .enumerate()
-                    .filter_map(move |(instance, placed)| {
-                        placed.assemble().is_none().then_some((
-                            object,
-                            instance,
-                            placed.transform(),
-                        ))
-                    })
-            })
-            .collect();
-        for (object, instance, transform) in assemble {
-            self.project
-                .set_instance_assemble(object, instance, transform);
         }
     }
 

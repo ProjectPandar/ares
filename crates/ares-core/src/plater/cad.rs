@@ -14,6 +14,7 @@ impl PlaterSession {
                 };
                 let mut project = crate::load_project(&input)?;
                 project.ensure_window_on_bed(true);
+                project.initialize_assemble();
                 Ok(Self::with_project(input, project).with_auxiliary(auxiliary))
             }
         }
@@ -97,6 +98,7 @@ impl PlaterSession {
     fn with_cad_model(mut project: Project) -> Self {
         project.center_window_volumes();
         project.ensure_window_on_bed(false);
+        project.initialize_assemble();
         let original = project.copy_stl_model();
         Self::from_source(SessionInput::Model(Box::new(original)), project)
     }

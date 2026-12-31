@@ -49,6 +49,21 @@ impl Project {
         })
     }
 
+    /// `Plater.cpp:10417-10424`: an instance without an assemble frame copies its transformation.
+    pub fn initialize_assemble(&mut self) {
+        for object in &mut self.objects {
+            for (index, instance) in object.instances.iter_mut().enumerate() {
+                if instance.assemble.is_none() {
+                    let transform = instance.transform;
+                    instance.set_assemble((transform, [0.0; 3]));
+                    if let Some(imported) = object.import_instances.get_mut(index) {
+                        imported.set_assemble((transform, [0.0; 3]));
+                    }
+                }
+            }
+        }
+    }
+
     /// `ModelInstance::update_print_volume_state`'s store (`Model.hpp:1551-1553`).
     pub(crate) fn set_instance_print_volume_state(
         &mut self,

@@ -14,6 +14,7 @@ impl PlaterSession {
             return Self::from_import(imported);
         }
         imported.model.ensure_window_on_bed(true);
+        imported.model.initialize_assemble();
         imported.model.initialize_import_plate();
         // Slice the original config with the actual request overrides and plater edits.
         let original = Box::new(imported.model.copy_for_slice());
@@ -47,6 +48,7 @@ impl PlaterSession {
             project.ensure_window_on_bed(false);
             project.center_instances_around_point(center);
         }
+        imported.model.initialize_assemble();
         imported.model.initialize_import_plate();
         let mut session = Self::hold_import(imported, SessionInput::Bytes(Vec::new()));
         session.reload_wipe_tower_positions()?;
