@@ -79,6 +79,7 @@ export interface AmsTrayNotice {
 export interface AmsSyncResult {
   state: AmsSyncState;
   sync_count: number;
+  flush_recalculation_slots: number[];
   mapping: AmsTrayMapping | null;
   notices: AmsTrayNotice[];
   same_tray_slot_groups: number[][];

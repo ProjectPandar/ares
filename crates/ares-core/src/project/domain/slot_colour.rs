@@ -62,14 +62,30 @@ impl Project {
     /// of the 0-based `slot`, or of every slot in order, for every nozzle. A mixed slot keeps its
     /// cells (`Plater.cpp:7032-7035`), and a slot past the last one recalculates nothing.
     pub(crate) fn recalculate_flush(&mut self, slot: Option<usize>) {
+        let count = self.filament_slots().len();
+        let slots: Vec<usize> = slot.map_or_else(|| (0..count).collect(), |slot| vec![slot]);
+        self.recalculate_flush_slots(&slots);
+    }
+
+    /// Re-deserializes the typed settings from the current project raw, so edits written to
+    /// `raw` after composition (such as `nozzle_volume_type`) select their variant columns.
+    pub(crate) fn refresh_current_slot_settings(&mut self) -> Result<(), SliceError> {
+        let raw = self.documents.project_settings_raw.clone();
+        self.refresh_slot_settings(&raw)
+    }
+
+    /// Recomputes the transitions of each 0-based slot in `slots`, in order.
+    pub(crate) fn recalculate_flush_slots(&mut self, slots: &[usize]) {
         let mixed: Vec<_> = self
             .filament_slots()
             .iter()
             .map(|slot| slot.is_mixed)
             .collect();
         let mut raw = std::mem::take(&mut self.documents.project_settings_raw);
-        let slots = slot.map_or(0..mixed.len(), |slot| slot..slot + 1);
-        for index in slots.filter(|&index| mixed.get(index) == Some(&false)) {
+        for &index in slots
+            .iter()
+            .filter(|&&index| mixed.get(index) == Some(&false))
+        {
             initialize_slot(&mut self.settings, &raw, index, &mixed);
         }
         self.store_flush_matrix(&mut raw);

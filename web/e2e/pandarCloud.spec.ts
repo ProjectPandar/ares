@@ -219,6 +219,91 @@ test("syncs a signed-in Hub printer's loaded AMS trays like OrcaSlicer", async (
   save(info.outputPath("applied.json"), { filaments: await slots.allTextContents() });
 });
 
+test("a Hub AMS sync with a High Flow nozzle recalculates the synced matrix", async ({ page, baseURL }) => {
+  test.setTimeout(180_000);
+  const h2d = "Bambu Lab H2D 0.4 nozzle";
+  const h2dMaterials = {
+    ams_units: [
+      {
+        unit_id: "0",
+        toolhead: "R",
+        trays: [
+          { tray_id: "0", type: "TPU", color: "ABFECD", multi_color: [], filament_id: "OFgbpcy9", exists: true },
+          { tray_id: "1", type: "PLA", color: "30BD60", multi_color: [], filament_id: "OFoiVqVM", exists: true },
+        ],
+      },
+    ],
+    external_spools: [],
+  };
+  const printer = { ...idle, id: "p-h2d", name: "Bambu H2D", model: "H2D", materials: h2dMaterials };
+  await fakeHub(page.context(), [printer], baseURL);
+  await page.addInitScript((config) => localStorage.setItem("ares.config", JSON.stringify(config)), {
+    ...FIRST_RUN_CONFIG,
+    mode: "expert",
+    installedPrinters: { BBL: { "Bambu Lab H2D": ["0.4"] } },
+    installedFilaments: ["Generic TPU @BBL H2D", "Bambu PLA Basic @BBL H2D"],
+    printer: h2d,
+    printers: {
+      [h2d]: {
+        process: "0.20mm Standard @BBL H2D",
+        filaments: ["Generic TPU @BBL H2D", "Bambu PLA Basic @BBL H2D"],
+        filamentColours: ["#F2754E", "#0000FF"],
+        filamentMultiColours: ["#F2754E", "#0000FF"],
+        filamentColourTypes: ["1", "1"],
+        flushVolumesMatrix: [0, 140, 140, 0, 0, 140, 140, 0],
+        flushVolumesVector: [140, 140, 140, 140, 140, 140, 140, 140],
+        flushMultiplier: [1, 1],
+      },
+    },
+    nozzleVolumeTypes: { [h2d]: ["Standard", "High Flow"] },
+  });
+  const matrix = () =>
+    page.evaluate(
+      (name) => JSON.parse(localStorage.getItem("ares.config")!).printers[name].flushVolumesMatrix as number[],
+      h2d,
+    );
+  const recolour = async (slot: number, hex: string) => {
+    await page.getByTestId(`filament-swatch-${slot}`).click();
+    const picker = page.getByRole("dialog", { name: "Color Picker", exact: true });
+    await expect(picker).toBeVisible();
+    const field = picker.getByRole("textbox", { name: "Hex color", exact: true });
+    await field.fill(hex);
+    await field.press("Enter");
+    await picker.getByRole("button", { name: "OK", exact: true }).click();
+    await expect(picker).toHaveCount(0);
+  };
+
+  await page.goto("/#/prepare");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("combobox", { name: "Right Nozzle flow", exact: true })).toHaveValue("High Flow", {
+    timeout: 60_000,
+  });
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await page
+    .getByTestId("import-input")
+    .setInputFiles(fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url)));
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await cloudMenu(page).click();
+  await page.getByRole("menuitem", { name: "Sign in…" }).click();
+  await signInDialog(page);
+  await devicesTab(page).click();
+  const card = page.getByRole("article", { name: printer.name });
+  await card.getByRole("button", { name: "Sync AMS" }).click();
+  await expect(card.getByRole("status")).toHaveText("2 filaments synced.");
+  const synced = await matrix();
+  expect(synced).toHaveLength(8);
+  await page.getByRole("link", { name: "Prepare" }).click();
+  await expect(page.getByTestId("filament-swatch-1")).toHaveCSS("background-color", "rgb(171, 254, 205)");
+  await expect(page.getByTestId("filament-swatch-2")).toHaveCSS("background-color", "rgb(48, 189, 96)");
+  await recolour(1, "F2754E");
+  await recolour(1, "ABFECD");
+  await recolour(2, "0000FF");
+  await recolour(2, "30BD60");
+  await expect.poll(async () => (await matrix()).slice(5, 7).some((value) => value !== 140)).toBe(true);
+  expect(synced).not.toEqual([0, 140, 140, 0, 0, 140, 140, 0]);
+  expect(synced[1]).not.toBe(140);
+});
+
 test("syncs a signed-in H2S printer's single-head nozzle like OrcaSlicer", async ({ page, baseURL }, info) => {
   const binary = presetSelectProbe();
   if (!binary) return test.skip();

@@ -73,6 +73,7 @@ impl PresetCatalogHandle {
         let mut result = AmsSyncResult {
             state,
             sync_count: 0,
+            flush_recalculation_slots: Vec::new(),
             mapping: None,
             notices: std::mem::take(&mut prepared.notices),
             same_tray_slot_groups: Vec::new(),
@@ -82,7 +83,8 @@ impl PresetCatalogHandle {
         if !prepared.slots.is_empty() {
             let before = result.state.clone();
             apply(&mut result, &mut prepared, &mode, &presets, layout)?;
-            recalc::recalculate_after_sync(catalog, request, &presets, &before, &mut result.state)?;
+            result.flush_recalculation_slots =
+                recalc::recalculate_after_sync(request, &presets, &before, &result.state);
         }
         result.mapping = mode.into_mapping();
         Ok(result)

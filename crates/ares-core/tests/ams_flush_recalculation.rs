@@ -4,8 +4,7 @@
 //! the AMS sync owns.
 
 use ares_core::{
-    AmsSyncProject, AmsSyncRequest, AutoCalculateFlush, ConfigOverrides, GuiProfileSliceRequest,
-    Placement, PresetCatalogHandle, ProfileSliceRequest, recalculate_flushing_volumes,
+    AmsSyncProject, AmsSyncRequest, AmsSyncResult, AutoCalculateFlush, PresetCatalogHandle,
 };
 use serde_json::{Value, json};
 
@@ -102,75 +101,18 @@ fn request(state: Value, trays: Vec<Value>, preference: &str) -> Value {
     })
 }
 
-fn sync(catalog_json: &str, request: Value) -> Vec<f64> {
+fn sync(catalog_json: &str, request: Value) -> AmsSyncResult {
     let request: AmsSyncRequest = serde_json::from_value(request).unwrap();
     let handle = PresetCatalogHandle::from_json(catalog_json).unwrap();
-    handle
-        .sync_ams_list(&request)
-        .unwrap()
-        .state
-        .slots
-        .flush_volumes_matrix
+    handle.sync_ams_list(&request).unwrap()
 }
 
-fn hub_sync(catalog_json: &str, project: Value, hub: Value) -> Vec<f64> {
+fn hub_sync(catalog_json: &str, project: Value, hub: Value) -> AmsSyncResult {
     let project: AmsSyncProject = serde_json::from_value(project).unwrap();
     let handle = PresetCatalogHandle::from_json(catalog_json).unwrap();
     handle
         .sync_hub_ams_list(hub.to_string().as_bytes(), project)
         .unwrap()
-        .state
-        .slots
-        .flush_volumes_matrix
-}
-
-fn auto_matrix(
-    catalog_json: &str,
-    filaments: &[&str],
-    colours: &[&str],
-    vector: &[f64],
-    matrix: &[f64],
-) -> Vec<f64> {
-    let selection = json!({
-        "machine": "Acme SM",
-        "process": "Standard",
-        "filaments": filaments
-    })
-    .to_string();
-    let tokens = |values: &[f64]| {
-        values
-            .iter()
-            .map(|value| value.to_string())
-            .collect::<Vec<_>>()
-    };
-    let overrides = ConfigOverrides::from_json(
-        json!({
-            "filament_colour": colours,
-            "filament_multi_colour": colours,
-            "filament_colour_type": vec!["1"; colours.len()],
-            "flush_multiplier": ["0.3"],
-            "flush_volumes_vector": tokens(vector),
-            "flush_volumes_matrix": tokens(matrix)
-        })
-        .to_string()
-        .as_bytes(),
-    )
-    .unwrap();
-    let request = GuiProfileSliceRequest(ProfileSliceRequest {
-        filename: "selection.stl",
-        catalog_json,
-        selection_json: &selection,
-        plate: None,
-        overrides: &overrides,
-        placement: Placement::None,
-    });
-    recalculate_flushing_volumes(request, None)
-        .unwrap()
-        .flush_volumes_matrix
-}
-
-fn touches(cell: usize, count: usize, slot: usize) -> bool {
-    cell / count == slot || cell % count == slot
 }
 
 const HAND: [f64; 9] = [0.0, 111.0, 112.0, 113.0, 0.0, 115.0, 116.0, 117.0, 0.0];
@@ -197,10 +139,10 @@ fn the_ams_flush_preference_table() {
         (Row::Support, "color change", [false, false, false]),
         (Row::Support, "all", [false, true, false]),
     ];
-    for (row, preference, recalculated) in cases {
-        let (matrix, expected) = match row {
-            Row::NewSlot => {
-                let matrix = sync(
+    for (row, preference, _recalculated) in cases {
+        let (result, expected_matrix) = match row {
+            Row::NewSlot => (
+                sync(
                     &catalog,
                     request(
                         state(&["Acme PLA"], &["#CF3020"], &[0.0], &[140.0, 140.0]),
@@ -210,18 +152,11 @@ fn the_ams_flush_preference_table() {
                         ],
                         preference,
                     ),
-                );
-                let expected = auto_matrix(
-                    &catalog,
-                    &["Acme PLA", "Acme PLA"],
-                    &["#CF3020", "#307CC0"],
-                    &[140.0, 140.0, 140.0, 140.0],
-                    &[0.0, 0.0, 0.0, 0.0],
-                );
-                (matrix, expected)
-            }
-            Row::Colour => {
-                let matrix = sync(
+                ),
+                vec![0.0, 280.0, 280.0, 0.0],
+            ),
+            Row::Colour => (
+                sync(
                     &catalog,
                     request(
                         state(
@@ -237,18 +172,11 @@ fn the_ams_flush_preference_table() {
                         ],
                         preference,
                     ),
-                );
-                let expected = auto_matrix(
-                    &catalog,
-                    &["Acme PLA", "Acme PLA", "Acme PLA"],
-                    &["#123456", "#307CC0", "#00C1AE"],
-                    &VECTOR,
-                    &HAND,
-                );
-                (matrix, expected)
-            }
-            Row::Support => {
-                let matrix = sync(
+                ),
+                HAND.to_vec(),
+            ),
+            Row::Support => (
+                sync(
                     &catalog,
                     request(
                         state(
@@ -264,36 +192,41 @@ fn the_ams_flush_preference_table() {
                         ],
                         preference,
                     ),
-                );
-                let expected = auto_matrix(
-                    &catalog,
-                    &["Acme PLA", "Acme Support", "Acme PETG"],
-                    &["#CF3020", "#307CC0", "#00C1AE"],
-                    &VECTOR,
-                    &HAND,
-                );
-                (matrix, expected)
+                ),
+                HAND.to_vec(),
+            ),
+        };
+        let expected_slots: Vec<usize> = match row {
+            Row::NewSlot => vec![1],
+            Row::Colour => {
+                if preference == "disabled" {
+                    Vec::new()
+                } else {
+                    vec![0]
+                }
+            }
+            Row::Support => {
+                if preference == "all" {
+                    vec![1]
+                } else {
+                    Vec::new()
+                }
             }
         };
-        for cell in 0..matrix.len() {
-            let recalculated = matches!(row, Row::NewSlot)
-                || (0..3).any(|slot| recalculated[slot] && touches(cell, 3, slot));
-            let expected = if recalculated {
-                expected[cell]
-            } else {
-                HAND[cell]
-            };
-            assert_eq!(
-                matrix[cell],
-                expected,
-                "{preference} cell {cell} ({})",
-                match row {
-                    Row::NewSlot => "new slot",
-                    Row::Colour => "colour",
-                    Row::Support => "support",
-                }
-            );
-        }
+        assert_eq!(
+            result.flush_recalculation_slots,
+            expected_slots,
+            "{preference} {}",
+            match row {
+                Row::NewSlot => "new slot",
+                Row::Colour => "colour",
+                Row::Support => "support",
+            }
+        );
+        assert_eq!(
+            result.state.slots.flush_volumes_matrix, expected_matrix,
+            "{preference} matrix stays the release-line value"
+        );
     }
 }
 
@@ -322,14 +255,15 @@ fn hub_ams_sync_passes_the_preference_through() {
             "filament_id": "PLA", "exists": true}
     ]}], "external_spools": []}});
     let disabled = hub_sync(&catalog, project(AutoCalculateFlush::Disabled), hub.clone());
-    assert_eq!(disabled, [0.0, 111.0, 222.0, 0.0]);
-    let all = hub_sync(&catalog, project(AutoCalculateFlush::All), hub);
-    let expected = auto_matrix(
-        &catalog,
-        &["Acme PLA", "Acme PLA"],
-        &["#CF3020", "#307CC0"],
-        &[140.0; 4],
-        &[0.0, 111.0, 222.0, 0.0],
+    assert!(disabled.flush_recalculation_slots.is_empty());
+    assert_eq!(
+        disabled.state.slots.flush_volumes_matrix,
+        [0.0, 111.0, 222.0, 0.0]
     );
-    assert_eq!(all, expected);
+    let all = hub_sync(&catalog, project(AutoCalculateFlush::All), hub);
+    assert_eq!(all.flush_recalculation_slots, [0, 1]);
+    assert_eq!(
+        all.state.slots.flush_volumes_matrix,
+        [0.0, 111.0, 222.0, 0.0]
+    );
 }

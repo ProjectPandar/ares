@@ -105,10 +105,10 @@ export function extruderLabels(modelId: string | undefined): [string, string] {
  * It runs on the preset bundle's project config, which update_compatible has filled, whether or not a model is
  * loaded. export_selections then stores the result (7020).
  */
-export async function recalculateFlushingVolumes(slot?: number, stillSelected = () => true) {
+export async function recalculateFlushingVolumes(slots?: number[], stillSelected = () => true) {
   const selection = useApp.getState().presetSelection;
   if (!selection) return;
-  const project = await recalculatedProject(selection, slot);
+  const project = await recalculatedProject(selection, slots);
   if (!project || !stillSelected() || useApp.getState().presetSelection !== selection) return;
   const recalculated = { ...selection, filamentProject: project };
   useApp.setState({ presetSelection: recalculated });
@@ -118,8 +118,8 @@ export async function recalculateFlushingVolumes(slot?: number, stillSelected = 
 /** The draft edits of the selected presets at the time an option recalculation starts. */
 export type OptionDrafts = Pick<AppState, "filamentDrafts" | "printerDraft" | "processDraft">;
 
-/** The `selection`'s flush data with the 1-based `slot`'s transitions recalculated, else every slot's. */
-export async function recalculatedProject(selection: PresetSelection, slot?: number, drafts?: OptionDrafts) {
+/** The `selection`'s flush data with the 1-based `slots`' transitions recalculated, else every slot's. */
+export async function recalculatedProject(selection: PresetSelection, slots?: number[], drafts?: OptionDrafts) {
   const project = selection.filamentProject;
   if (!project) return undefined;
   const edits = drafts ? await presetEdits(drafts.filamentDrafts, drafts.printerDraft, selection.printer) : [];
@@ -134,7 +134,7 @@ export async function recalculatedProject(selection: PresetSelection, slot?: num
   ).recalculateFlushingVolumes(
     { machine: selection.printer, process: selection.process ?? "", filaments: selection.filaments },
     { seed: 0, placement: "none", ...(edits.length ? { preset_edits: edits } : {}), overrides },
-    slot,
+    slots,
   );
   return { ...project, ...stored };
 }

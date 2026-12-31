@@ -474,19 +474,19 @@ export class PresetCatalog extends PresetCatalogBase {
 
   /**
    * The selection's flush keys after `auto_calc_flushing_volumes` (Plater.cpp:6988-7026) with no model loaded:
-   * the 1-based `slot`'s transitions, or every slot's without one.
+   * the 1-based `slots`' transitions, or every slot's without a list.
    */
   async recalculateFlushingVolumes(
     selection: ProfileSelection,
     options: ProfileSliceOptions,
-    slot?: number,
+    slots?: number[],
   ): Promise<FlushData> {
     return (await this.call({
       kind: "recalculateFlushingVolumes",
       catalogId: this.catalogId,
       selection: JSON.stringify(selection),
       options: JSON.stringify(options),
-      slot,
+      slots,
     })) as FlushData;
   }
 

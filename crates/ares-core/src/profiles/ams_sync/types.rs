@@ -170,6 +170,8 @@ pub struct AmsSyncState {
 pub struct AmsSyncResult {
     pub state: AmsSyncState,
     pub sync_count: usize,
+    /// 0-based physical slots whose flush transitions the page recalculates.
+    pub flush_recalculation_slots: Vec<usize>,
     pub mapping: Option<AmsTrayMapping>,
     pub notices: Vec<AmsTrayNotice>,
     pub same_tray_slot_groups: Vec<Vec<i32>>,
