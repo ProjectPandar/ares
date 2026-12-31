@@ -178,10 +178,15 @@ export async function confirmProcessDependentLeave(nextProcess: string): Promise
   const active = currentFilamentDraft(state);
   if (!active) return { allowed: true, filamentDrafts };
   const [source, edits] = active;
-  const compatible = await filamentCompatibleWithProcess(catalog, selection.printer ?? "", nextProcess, source);
-  const destination = compatible
-    ? source
-    : await targetFilamentAfter(catalog, selection.printer ?? "", nextProcess, selection.filaments, source);
+  if (await filamentCompatibleWithProcess(catalog, selection.printer ?? "", nextProcess, source))
+    return { allowed: true, filamentDrafts };
+  const destination = await targetFilamentAfter(
+    catalog,
+    selection.printer ?? "",
+    nextProcess,
+    selection.filaments,
+    source,
+  );
   const result = await askPresetLeave(
     "filament",
     source,
@@ -191,7 +196,7 @@ export async function confirmProcessDependentLeave(nextProcess: string): Promise
     selection.printer ?? null,
     null,
   );
-  if (result.action === "cancel") return { allowed: compatible, filamentDrafts };
+  if (result.action === "cancel") return { allowed: false, filamentDrafts };
   if (result.action === "transfer") {
     filamentDrafts = {
       ...withoutFilamentDraft(useApp.getState().filamentDrafts, source),
@@ -251,7 +256,9 @@ export async function confirmPrinterLeave(
     if (result.action === "cancel")
       return { allowed: false, processDraft: state.processDraft, filamentDrafts: state.filamentDrafts };
   }
-  if (Object.keys(processDraft).length > 0) {
+  const processCompatible =
+    newPrinter !== null && (await catalog.filterCompatible(newPrinter)).processes.includes(selection.process ?? "");
+  if (Object.keys(processDraft).length > 0 && !processCompatible) {
     const result = await askPresetLeave(
       "process",
       selection.process ?? "",
@@ -261,39 +268,35 @@ export async function confirmPrinterLeave(
       oldPrinter,
       newPrinter,
     );
-    if (result.action === "cancel") {
-      const compatible =
-        newPrinter !== null && (await catalog.filterCompatible(newPrinter)).processes.includes(selection.process ?? "");
-      if (!compatible) return { allowed: false, processDraft, filamentDrafts };
-    } else {
-      processDraft = result.action === "transfer" ? (result.overrides ?? {}) : {};
-    }
+    if (result.action === "cancel") return { allowed: false, processDraft, filamentDrafts };
+    processDraft = result.action === "transfer" ? (result.overrides ?? {}) : {};
   }
   const active = currentFilamentDraft({ ...state, filamentDrafts });
   if (active) {
     const [source, edits] = active;
-    let destination: string | null = null;
-    if (newPrinter !== null) {
-      const base = rememberedFilaments && rememberedFilaments.length > 0 ? rememberedFilaments : [""];
-      const selected = await catalog.selectCompatibleFilaments(
-        newPrinter,
-        targetProcess,
-        [...base],
-        [...state.installedFilaments],
-      );
-      destination = selected[0] || null;
-    }
-    const result = await askPresetLeave("filament", source, edits, destination, switchKind, oldPrinter, newPrinter);
-    if (result.action === "cancel") {
-      const compatible = newPrinter !== null && (await catalog.filterCompatible(newPrinter)).filaments.includes(source);
-      if (!compatible) return { allowed: false, processDraft, filamentDrafts };
-    } else if (result.action === "transfer") {
-      filamentDrafts = {
-        ...withoutFilamentDraft(useApp.getState().filamentDrafts, source),
-        [destination ?? source]: result.overrides ?? {},
-      };
-    } else {
-      filamentDrafts = withoutFilamentDraft(useApp.getState().filamentDrafts, source);
+    const compatible = newPrinter !== null && (await catalog.filterCompatible(newPrinter)).filaments.includes(source);
+    if (!compatible) {
+      let destination: string | null = null;
+      if (newPrinter !== null) {
+        const base = rememberedFilaments && rememberedFilaments.length > 0 ? rememberedFilaments : [""];
+        const selected = await catalog.selectCompatibleFilaments(
+          newPrinter,
+          targetProcess,
+          [...base],
+          [...state.installedFilaments],
+        );
+        destination = selected[0] || null;
+      }
+      const result = await askPresetLeave("filament", source, edits, destination, switchKind, oldPrinter, newPrinter);
+      if (result.action === "cancel") return { allowed: false, processDraft, filamentDrafts };
+      if (result.action === "transfer") {
+        filamentDrafts = {
+          ...withoutFilamentDraft(useApp.getState().filamentDrafts, source),
+          [destination ?? source]: result.overrides ?? {},
+        };
+      } else {
+        filamentDrafts = withoutFilamentDraft(useApp.getState().filamentDrafts, source);
+      }
     }
   }
   return { allowed: true, processDraft, filamentDrafts };
