@@ -110,7 +110,11 @@ export function SetupWizard({ firstRun, onClose }: { firstRun: boolean; onClose:
           filaments={filamentStep.filaments}
           selected={filamentStep.selected}
           onBack={() => setFilamentStep(null)}
-          onFinish={(filaments) => void run(() => finishWizard(filamentStep.installed, filaments, models))}
+          onFinish={(filaments) =>
+            void run(async () => {
+              await finishWizard(filamentStep.installed, filaments, models);
+            })
+          }
         />
       )}
       {models && !filamentStep && (

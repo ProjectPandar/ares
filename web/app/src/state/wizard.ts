@@ -13,6 +13,7 @@ import {
 } from "./presets";
 import { slicer } from "./slicer";
 import { installedVendors, useApp } from "./store";
+import { applyWizardKeep, wizardPresetPrompt } from "./unsavedProject";
 
 /** GuideFrame::BuildProfileJson's models (WebGuideDialog.cpp:1389-1413): every vendor's printer models. */
 export async function guideModels(): Promise<GuideModel[]> {
@@ -128,6 +129,12 @@ export async function finishWizard(
   filaments: readonly string[],
   models: readonly GuideModel[],
 ) {
+  const previous = useApp.getState();
+  const changed =
+    JSON.stringify(installed) !== JSON.stringify(previous.installedPrinters) ||
+    [...filaments].sort().join("\0") !== [...previous.installedFilaments].sort().join("\0");
+  const prompt = await wizardPresetPrompt(changed);
+  if (!prompt.proceed) return false;
   const initial = wizardInitialSelection();
   const preferred = preferredPrinter(installed, useApp.getState().installedPrinters, models);
   saveConfig({ installedPrinters: installed, installedFilaments: [...filaments].sort() });
@@ -139,7 +146,7 @@ export async function finishWizard(
   const catalog = await presetCatalog();
   const visible = (await catalog.printers()).map(({ name }) => name).sort();
   const name = (preferred && (await catalog.systemPrinter(...preferred))) ?? storedConfig.printer;
-  await selectPrinter(name !== null && visible.includes(name) ? name : (visible[0] ?? null), initial);
+  await selectPrinter(name !== null && visible.includes(name) ? name : (visible[0] ?? null), initial, false, false);
   const { presetSelection, compatible, installedFilaments } = useApp.getState();
   if (
     filaments.length > 0 &&
@@ -150,7 +157,9 @@ export async function finishWizard(
     const first = [...filaments]
       .sort()
       .find((filament) => installedFilaments.has(filament) && compatible.presets.filaments.includes(filament));
-    if (first !== undefined) selectFilament(0, first);
+    if (first !== undefined) await selectFilament(0, first);
   }
+  if (prompt.keep) applyWizardKeep(prompt.keep);
   useApp.setState({ wizard: null });
+  return true;
 }

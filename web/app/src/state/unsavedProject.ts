@@ -132,3 +132,65 @@ export async function confirmPresetChanges(
   clearPresetDrafts();
   return true;
 }
+
+export interface WizardKeep {
+  machine?: ConfigOverrides;
+  process?: ConfigOverrides;
+  filaments: Record<string, ConfigOverrides>;
+}
+
+/**
+ * ConfigWizard / GuideFrame `check_and_keep_current_preset_changes(caption, header, KEEP|SAVE, &apply)`
+ * (`GUI_App.cpp:9410-9488`): the constructor-1 dialog with the package caption, generic line,
+ * Transfer/Discard/Save and no Remember. Transfer caches selected whole values for after the wizard.
+ */
+export async function wizardPresetPrompt(changed: boolean): Promise<{ proceed: boolean; keep?: WizardKeep }> {
+  if (!changed) return { proceed: true };
+  const sections = await changedSections();
+  if (sections.length === 0) return { proceed: true };
+  const result = await askUnsavedPresetDialog({
+    title: "Configuration package changed: unsaved changes",
+    header:
+      "You have previously modified your settings.\nYou can discard the preset values you have modified, or choose to transfer the modified values to the new project",
+    sections,
+    actions: ["transfer", "discard", "save"],
+    remember: false,
+    onSave: async (selected, names, choices) => {
+      await saveSections(sections, selected, names, choices);
+    },
+  });
+  if (result.action === "cancel") return { proceed: false };
+  if (result.action !== "transfer") {
+    clearPresetDrafts();
+    return { proceed: true };
+  }
+  const catalog = await presetCatalog();
+  const keep: WizardKeep = { filaments: {} };
+  for (const section of sections) {
+    const rows = result.selected[section.id] ?? [];
+    const config = await catalog.presetKeepConfig(section.kind, section.source, section.edits, rows);
+    const overrides = await overridesFromConfig(section.kind, section.source, config);
+    if (section.kind === "machine") keep.machine = overrides;
+    else if (section.kind === "process") keep.process = overrides;
+    else keep.filaments[section.source] = overrides;
+  }
+  clearPresetDrafts();
+  return { proceed: true, keep };
+}
+
+/** `apply_keeped_preset_modifications` (`GUI_App.cpp:9393-9401`): apply the cache to the current tabs. */
+export function applyWizardKeep(keep: WizardKeep) {
+  const { presetSelection, filamentDrafts } = useApp.getState();
+  if (!presetSelection) return;
+  const filaments = { ...filamentDrafts };
+  for (const [source, overrides] of Object.entries(keep.filaments)) {
+    const target = presetSelection.filaments.includes(source) ? source : presetSelection.filaments[0];
+    if (target && Object.keys(overrides).length > 0) filaments[target] = overrides;
+  }
+  useApp.setState(({ slice }) => ({
+    ...(keep.machine && Object.keys(keep.machine).length > 0 ? { printerDraft: keep.machine } : {}),
+    ...(keep.process && Object.keys(keep.process).length > 0 ? { processDraft: keep.process } : {}),
+    ...(Object.keys(filaments).length > 0 ? { filamentDrafts: filaments } : {}),
+    ...invalidatedSlices(slice),
+  }));
+}

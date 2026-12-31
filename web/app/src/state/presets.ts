@@ -214,8 +214,8 @@ let acceptedPrinterSelection = 0;
  * own; `null` returns to the project's presets. update_compatible(Always) keeps the remembered print while compatible, else picks the one
  * PreferedPrintProfileMatch prefers against the printer's default_print_profile (PresetBundle.cpp:8837-8838).
  */
-export function selectPrinter(printer: string | null, stored?: PrinterSettings, chosen = false) {
-  return requestPrinterSelection(() => printer, stored, chosen);
+export function selectPrinter(printer: string | null, stored?: PrinterSettings, chosen = false, prompt = true) {
+  return requestPrinterSelection(() => printer, stored, chosen, prompt);
 }
 
 /** `Tab::select_preset("", true)` after deleting the selected printer; no combo flush recalculation. */
