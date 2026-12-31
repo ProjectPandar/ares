@@ -37,6 +37,15 @@ fn project() -> Vec<u8> {
     output.finish().unwrap().into_inner()
 }
 
+fn filament(name: &str, dev: &[(&str, Value)]) -> Value {
+    let mut config =
+        json!({"type": "filament", "name": name, "from": "system", "instantiation": "true"});
+    for (key, values) in dev {
+        config[format!("filament_dev_{key}")] = values.clone();
+    }
+    config
+}
+
 fn catalog() -> String {
     json!({"vendors": [{
         "id": "Acme",
@@ -59,14 +68,8 @@ fn catalog() -> String {
                 "type": "process", "name": PROCESS, "from": "system", "instantiation": "true",
                 "enable_prime_tower": "0"
             },
-            "first.json": {
-                "type": "filament", "name": "First PLA", "from": "system", "instantiation": "true",
-                "filament_dev_ams_drying_temperature": [35, 37]
-            },
-            "second.json": {
-                "type": "filament", "name": "Second PLA", "from": "system", "instantiation": "true",
-                "filament_dev_ams_drying_temperature": [41, 43, 47]
-            }
+            "first.json": filament("First PLA", &[("ams_drying_ams_limitations", json!(["1"])), ("ams_drying_heat_distortion_temperature", json!([35])), ("ams_drying_temperature", json!([35, 37])), ("ams_drying_time", json!([1, 2])), ("chamber_drying_bed_temperature", json!([70])), ("chamber_drying_time", json!([12])), ("drying_cooling_temperature", json!([45])), ("drying_softening_temperature", json!([50]))]),
+            "second.json": filament("Second PLA", &[("ams_drying_ams_limitations", json!(["0", "1"])), ("ams_drying_heat_distortion_temperature", json!([45, 50])), ("ams_drying_temperature", json!([41, 43, 47])), ("ams_drying_time", json!([3, 4, 5])), ("chamber_drying_bed_temperature", json!([70, 80])), ("chamber_drying_time", json!([12, 13])), ("drying_cooling_temperature", json!([45, 46])), ("drying_softening_temperature", json!([50, 51]))]),
         }
     }], "imports": []})
     .to_string()
@@ -150,4 +153,127 @@ async fn reopening_a_project_saved_with_its_presets_keeps_only_surviving_filamen
         .unwrap();
     let reopened = PlaterSession::load(bytes).unwrap();
     assert_eq!(reopened.filament_slots().slots, &before.slots[1..]);
+}
+
+const DEV_KEYS: [&str; 8] = [
+    "filament_dev_ams_drying_ams_limitations",
+    "filament_dev_ams_drying_heat_distortion_temperature",
+    "filament_dev_ams_drying_temperature",
+    "filament_dev_ams_drying_time",
+    "filament_dev_chamber_drying_bed_temperature",
+    "filament_dev_chamber_drying_time",
+    "filament_dev_drying_cooling_temperature",
+    "filament_dev_drying_softening_temperature",
+];
+
+fn saved_config(session: &PlaterSession, catalog: &str, filaments: &[&str]) -> Value {
+    let selection =
+        json!({"machine": MACHINE, "process": PROCESS, "filaments": filaments}).to_string();
+    let count = filaments.len();
+    let matrix: Vec<String> = (0..count * count)
+        .map(|index| {
+            if index / count == index % count {
+                "0"
+            } else {
+                "205"
+            }
+            .to_owned()
+        })
+        .collect();
+    let overrides = ConfigOverrides::from_json(
+        &serde_json::to_vec(&json!({
+            "filament_colour": vec!["#112233"; count],
+            "filament_multi_colour": vec!["#112233"; count],
+            "filament_colour_type": vec!["1"; count],
+            "flush_volumes_matrix": matrix,
+            "flush_volumes_vector": vec!["140"; 2 * count],
+            "flush_multiplier": ["0.3"],
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let request = ProfileSliceRequest {
+        filename: "two-materials.3mf",
+        catalog_json: catalog,
+        selection_json: &selection,
+        plate: None,
+        overrides: &overrides,
+        placement: Placement::None,
+    };
+    let bytes = session
+        .save_project_with_profiles(GuiProfileSliceRequest(request))
+        .unwrap();
+    let mut archive = ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut member = archive.by_name("Metadata/project_settings.config").unwrap();
+    let mut config = Vec::new();
+    member.read_to_end(&mut config).unwrap();
+    serde_json::from_slice(&config).unwrap()
+}
+
+fn assert_dev_vectors(config: &Value, catalog_json: &str, order: &[&str], label: &str) {
+    let catalog: Value = serde_json::from_str(catalog_json).unwrap();
+    for key in DEV_KEYS {
+        let expected: Vec<Value> = order
+            .iter()
+            .flat_map(|file| {
+                catalog["vendors"][0]["files"][*file][key]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|value| Value::String(value.to_string().trim_matches('"').to_owned()))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let actual = config[key]
+            .as_array()
+            .unwrap_or_else(|| panic!("{label}: missing {key}"));
+        let actual: Vec<Value> = actual
+            .iter()
+            .map(|value| Value::String(value.to_string().trim_matches('"').to_owned()))
+            .collect();
+        assert_eq!(
+            actual, expected,
+            "{label}: {key} ids={} count={:?}",
+            config["filament_settings_id"], config["filament_dev_value_count"]
+        );
+    }
+}
+
+#[test]
+fn explicit_selection_slot_edits_rebuild_every_device_vector() {
+    let catalog = catalog();
+    let mut session = PlaterSession::load(project()).unwrap();
+    session.edit_filament_slots(FilamentSlotEdit::Add).unwrap();
+    let config = saved_config(&session, &catalog, &["First PLA", "Second PLA"]);
+    assert_dev_vectors(
+        &config,
+        &catalog,
+        &["first.json", "second.json", "second.json"],
+        "add",
+    );
+
+    let mut session = PlaterSession::load(project()).unwrap();
+    session
+        .edit_filament_slots(FilamentSlotEdit::Delete { slot: 1 })
+        .unwrap();
+    let config = saved_config(
+        &session,
+        &catalog,
+        &["First PLA", "Second PLA", "First PLA"],
+    );
+    assert_dev_vectors(
+        &config,
+        &catalog,
+        &["second.json", "first.json"],
+        "delete first",
+    );
+
+    let session = PlaterSession::load(project()).unwrap();
+    let config = saved_config(&session, &catalog, &["First PLA", "First PLA"]);
+    assert_dev_vectors(
+        &config,
+        &catalog,
+        &["first.json", "first.json"],
+        "change one",
+    );
 }
