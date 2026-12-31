@@ -48,7 +48,7 @@ impl Catalog {
             let record = &source.record;
             record.kind == kind
                 && record.source_identity.as_ref() == Some(source_identity)
-                && (!matches!(record.scope, Scope::User)
+                && (matches!(record.scope, Scope::Vendor(_))
                     || document
                         .fields
                         .get("from")
