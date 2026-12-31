@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { project, saveProject } from "./mixedFilamentProject";
+import { heldReplies, holdReplies, installReplyHold, releaseReplies } from "./replyHold";
 
 test.use({ firstRunConfig: false });
 
@@ -238,6 +239,25 @@ test("Bed Shape rectangle, circle and custom pages follow core validation", asyn
   await expect(bed.getByLabel("Size X")).toHaveValue(previousSize);
   await bed.getByRole("button", { name: "OK", exact: true }).click();
   await expect(bed).toHaveCount(0);
+});
+
+test("Bed Shape keeps a field typed while the engine answers", async ({ page }) => {
+  mkdirSync(artifacts, { recursive: true });
+  await page.addInitScript(installReplyHold, "bedShapeRequest");
+  await developerConfig(page);
+  await openFixture(
+    page,
+    project(`${artifacts}typing.3mf`, () => {}),
+  );
+  const { bed } = await openBed(page);
+  await holdReplies(page);
+  await bed.getByLabel("Size X").fill("200");
+  await bed.getByLabel("Size X").press("Enter");
+  await expect.poll(() => heldReplies(page)).toBe(1);
+  await bed.getByLabel("Size Y").fill("100");
+  await releaseReplies(page);
+  await expect(bed.getByLabel("Size X")).toHaveValue("200");
+  await expect(bed.getByLabel("Size Y")).toHaveValue("100");
 });
 
 test("Bed Shape texture and model values store accepted files and keep missing values red", async ({ page }) => {
