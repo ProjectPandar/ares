@@ -78,3 +78,5 @@ Slice E takes menu labels and tooltips from the registry and wires the remaining
 - `ReloadDevicePage` (`reload_device_page`) — not wired in the browser yet.
 - `Quit` (`quit`) — not wired in the browser yet.
 - `SpeedDial` (`speed_dial`) — not wired in the browser yet.
+
+- Canvas filament digit keys 1-16 are fixed canvas keys (not registry rows), like Escape; `1` waits 500 ms for a second digit of 10-16 and they do nothing while Color Painting is open (GLCanvas3D.cpp:4186-4208, 4682-4688).

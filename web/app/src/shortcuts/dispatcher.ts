@@ -1,3 +1,4 @@
+import { pressFilamentDigit } from "./filamentDigits";
 import { selectObject } from "../state/actions";
 import { useApp } from "../state/store";
 import { chordFromEvent, editsText, formatChord } from "./chords";
@@ -84,6 +85,17 @@ export function handleShortcutEvent(event: KeyboardEvent): boolean {
   // wxKeyboardState::HasModifiers() excludes Shift (wx/kbdstate.h:62-65): Shift+Esc deselects too.
   if (!chord.ctrl && !chord.alt && !chord.rawCtrl && chord.key === "Esc") {
     selectObject(null);
+    return true;
+  }
+  if (
+    route === "/prepare" &&
+    !chord.ctrl &&
+    !chord.alt &&
+    !chord.rawCtrl &&
+    /^[1-9]$/.test(chord.key) &&
+    shortcutHost().currentGizmo?.() !== "mmuSegmentation"
+  ) {
+    pressFilamentDigit(chord.key);
     return true;
   }
   return false;
