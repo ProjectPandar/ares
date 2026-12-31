@@ -1,4 +1,5 @@
 //! Cut plane frame (`GLGizmoCut3D::m_cut_matrix` and cut placement).
+use super::super::{eigen, transformation};
 use super::plane::CutFrame;
 use crate::SliceError;
 use crate::project::{Point3d, Transform3d};
@@ -23,7 +24,9 @@ impl CutPlane {
     pub(super) fn from_frame(frame: CutFrame) -> Result<Self, SliceError> {
         let [x, y, z] = frame.center;
         let rotation = frame_rotation(frame.rotation, false);
-        let inverse = frame_rotation(frame.rotation, true);
+        let inverse = transformation::rotation_matrix(rotation)
+            .try_inverse_affine()
+            .expect("a cut plane frame is a rotation");
         let orthonormal = inverse
             .then(rotation)
             .to_column_major()
@@ -87,13 +90,7 @@ impl CutPlane {
     }
 
     pub(crate) fn placement(&self, side: usize, choice: CutPlacementChoice) -> Transform3d {
-        let (sin, cos) = std::f64::consts::PI.sin_cos();
-        let flip = Transform3d::from_rows([
-            [1.0, 0.0, 0.0, 0.0],
-            [0.0, cos, -sin, 0.0],
-            [0.0, sin, cos, 0.0],
-            [0.0, 0.0, 0.0, 1.0],
-        ]);
+        let flip = eigen::rotation_transform([std::f64::consts::PI, 0.0, 0.0]);
         match choice {
             CutPlacementChoice::KeepOrientation => Transform3d::IDENTITY,
             CutPlacementChoice::Flip => flip,

@@ -92,8 +92,8 @@ function firstDifferentLine(actual: string, expected: string) {
   throw new Error("Unequal G-code has no differing line");
 }
 
-function nativePlate(project: string, lane: (typeof lanes)[number]) {
-  const gcode = orcaPlate(project, 1, lane);
+function nativePlate(project: string, lane: (typeof lanes)[number], ensureOnBed = false) {
+  const gcode = orcaPlate(project, 1, lane, undefined, "all", ensureOnBed);
   return gcode === null
     ? null
     : gcode.replace(/^; extruder_ams_count = .*$/m, `; extruder_ams_count = ${WINDOW_AMS_COUNTS}`);
@@ -328,7 +328,7 @@ for (const [half, choice, mode, placement] of tiltedCases) {
           ),
         ).toEqual([[nativeVolume.mesh_sha1_f32le_indices_u32le]]);
         await loadSolid(page, saved);
-        sliceReferences = lanes.map((lane) => nativePlate(saved, lane));
+        sliceReferences = lanes.map((lane) => nativePlate(saved, lane, true));
       }
       const gcode = await call<string>(page, "slice", 1);
       writeFileSync(info.outputPath("ares.gcode"), gcode);

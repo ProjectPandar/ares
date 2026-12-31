@@ -212,8 +212,14 @@ export function runOrcaPlate(
   leg: "official" | "seeded",
   work: string,
   lane: Record<string, string> = {},
+  ensureOnBed = false,
 ) {
-  runOrca(["--slice", String(plate), "--outputdir", work, project], leg, work, lane);
+  runOrca(
+    ["--slice", String(plate), "--outputdir", work, ...(ensureOnBed ? ["--ensure-on-bed"] : []), project],
+    leg,
+    work,
+    lane,
+  );
 }
 
 /**
@@ -337,6 +343,7 @@ export function orcaPlate(
   leg: "official" | "seeded",
   opened?: string,
   installed: "all" | "custom" = "all",
+  ensureOnBed = false,
 ): string | null {
   const official = orcaPlateReference("official");
   const replay = orcaPlateReference("seeded");
@@ -357,6 +364,7 @@ export function orcaPlate(
     leg,
     work,
     installed === "custom" ? customOnlyLane(leg, (leg === "official" ? official : replay)!) : {},
+    ensureOnBed,
   );
   const gcode = readFileSync(`${work}plate_${plate}.gcode`, "utf8");
   writeFileSync(oracleGcode(project, plate, leg), gcode);

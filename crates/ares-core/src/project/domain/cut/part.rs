@@ -55,15 +55,21 @@ impl CutPart {
 }
 
 pub(super) fn placed_min_z(volume: &ProjectVolume, rotation: Transform3d) -> f64 {
-    // `ensure_on_bed` measures the mesh after resetting the instance rotation.
-    let placed_volume = rotation.then(volume.transform);
-    volume
+    // `ensure_on_bed` measures the mesh after resetting the instance rotation
+    // (`ModelObject::update_min_max_z`, `Model.cpp:1657-1685`).
+    let matrix = rotation.then(volume.transform);
+    let m = matrix.as_matrix();
+    let row_z = [m[2][0], m[2][1], m[2][2]];
+    let shift_z = m[2][3];
+    let min_z = volume
         .mesh
         .vertices()
         .iter()
-        .fold(f64::INFINITY, |min_z, &point| {
-            min_z.min(placed_volume.transform_point(point).z)
-        })
+        .fold(f64::MAX, |min_z, vertex| {
+            let z = row_z[0] * vertex.x + row_z[1] * vertex.y + row_z[2] * vertex.z;
+            min_z.min(z)
+        });
+    min_z + shift_z
 }
 
 pub(super) fn centered_mesh(
