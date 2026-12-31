@@ -261,9 +261,13 @@ impl PlaterSession {
     ) -> Result<Vec<Option<ShownTower>>, SliceError> {
         let count = self.plates.plates.len();
         let mut shown = vec![None; count];
-        for plate in 0..count {
-            let Some(footprint) =
-                self.tower_on_plate(plate, (config, zones), positions, notices.as_deref_mut())?
+        for (plate, slot) in shown.iter_mut().enumerate() {
+            let Some(footprint) = self.tower_on_plate(
+                plate,
+                (config, zones),
+                positions,
+                notices.as_mut().map(|value| &mut **value),
+            )?
             else {
                 continue;
             };
@@ -310,7 +314,7 @@ impl PlaterSession {
                     f64::from(plate_depth) - (bb.1[1] - bb.0[1]),
                 ),
             ];
-            shown[plate] = Some(ShownTower { bb, pos });
+            *slot = Some(ShownTower { bb, pos });
         }
         Ok(shown)
     }

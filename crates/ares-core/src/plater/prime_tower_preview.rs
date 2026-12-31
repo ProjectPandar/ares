@@ -33,6 +33,18 @@ fn tower_inputs(
     Ok((config, is_bbl))
 }
 
+fn brim_points(poly: crate::geometry::Polygon) -> Vec<[f64; 2]> {
+    poly.points()
+        .iter()
+        .map(|p| {
+            [
+                f64::from(p.x() as f32 * 1e-6),
+                f64::from(p.y() as f32 * 1e-6),
+            ]
+        })
+        .collect()
+}
+
 impl PlaterSession {
     /// Preview inputs as the next slice composes them, from option overrides.
     pub fn prime_tower_previews_with_overrides(
@@ -100,17 +112,7 @@ impl PlaterSession {
                 footprint.brim_width as f32,
                 is_bbl,
             )
-            .map(|poly| {
-                poly.points()
-                    .iter()
-                    .map(|p| {
-                        [
-                            f64::from(p.x() as f32 * 1e-6),
-                            f64::from(p.y() as f32 * 1e-6),
-                        ]
-                    })
-                    .collect()
-            });
+            .map(brim_points);
             out.push(PrimeTowerPreview {
                 plate,
                 position: pos,
