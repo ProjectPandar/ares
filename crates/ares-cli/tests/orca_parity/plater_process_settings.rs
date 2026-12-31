@@ -18,7 +18,7 @@ fn load(path: &str) -> PlaterSession {
 fn project_request<'a>(overrides: &'a ConfigOverrides) -> ProfileSliceRequest<'a> {
     ProfileSliceRequest {
         filename: "project.3mf",
-        catalog_json: "{}",
+        catalog_json: r#"{"vendors":[],"imports":[]}"#,
         selection_json: r#"{"from_project":true,"load_and_select":"always"}"#,
         plate: None,
         overrides,
@@ -66,6 +66,15 @@ fn copy_paste_process_settings_object_matches_original_key_rules() {
     session
         .set_object_option(first_index, "enable_support", Some("1"))
         .unwrap();
+    session
+        .set_filament(
+            &[ares_core::FilamentTarget {
+                object: second,
+                volume: None,
+            }],
+            (2, 2),
+        )
+        .unwrap();
     let target = ProcessSettingsTarget::Object {
         object: first_index,
     };
@@ -73,7 +82,20 @@ fn copy_paste_process_settings_object_matches_original_key_rules() {
     let paste_target = ProcessSettingsTarget::Object {
         object: second_index,
     };
+    let snapshot = session.snapshot();
     assert!(paste(&mut session, &[paste_target], &clipboard));
+    session.load_snapshot(&snapshot);
+    assert!(
+        !session
+            .project()
+            .object_options(second_index)
+            .contains_key("wall_loops")
+    );
+    assert!(paste(&mut session, &[paste_target], &clipboard));
+    assert_eq!(
+        session.project().objects()[second_index].filament(),
+        Some(2)
+    );
     let options = session.project().object_options(second_index);
     assert_eq!(options.get("wall_loops").map(String::as_str), Some("4"));
     assert_eq!(
@@ -182,12 +204,12 @@ fn copy_paste_process_settings_part_drops_keys_equal_to_the_object_value() {
         object: index,
         volume: source,
     };
-    assert!(session.copy_process_settings(target).unwrap());
+    let clipboard = session.copy_process_settings(target).unwrap();
     let paste_target = ProcessSettingsTarget::Volume {
         object: index,
         volume: destination,
     };
-    assert!(paste(&mut session, &[paste_target]));
+    assert!(paste(&mut session, &[paste_target], &clipboard));
     let options = session.project().volume_options(index, destination);
     assert!(!options.contains_key("wall_loops"));
     assert_eq!(
@@ -222,4 +244,88 @@ fn copy_paste_process_settings_clipboard_is_per_application_and_pastes_to_two_ob
             Some("4")
         );
     }
+}
+
+#[test]
+fn copy_paste_process_settings_part_uses_the_chosen_process_preset_value() {
+    let mut session = load(TWO);
+    session
+        .set_volume_option(0, 0, "sparse_infill_density", Some("40%"))
+        .unwrap();
+    let clipboard = session
+        .copy_process_settings(ProcessSettingsTarget::Volume {
+            object: 0,
+            volume: 0,
+        })
+        .unwrap();
+    session
+        .set_object_option(1, "wall_loops", Some("4"))
+        .unwrap();
+    let overrides = ConfigOverrides::from_cli_json(br#"{"wall_loops":"7"}"#).unwrap();
+    let target = [ProcessSettingsTarget::Volume {
+        object: 1,
+        volume: 0,
+    }];
+    assert!(
+        session
+            .paste_process_settings(&target, &clipboard, project_request(&overrides))
+            .unwrap()
+    );
+    let options = session.project().volume_options(1, 0);
+    assert_eq!(options.get("wall_loops").map(String::as_str), Some("7"));
+    assert_eq!(
+        options.get("sparse_infill_density").map(String::as_str),
+        Some("40%")
+    );
+}
+
+#[test]
+fn copy_paste_process_settings_later_parts_use_the_unfiltered_clipboard_keys() {
+    let mut session = load(PARTS);
+    let index = 0usize;
+    let parts: Vec<usize> = session.project().objects()[index]
+        .volumes()
+        .iter()
+        .enumerate()
+        .filter(|(_, volume)| volume.volume_type() == ares_core::ProjectVolumeType::ModelPart)
+        .map(|(volume, _)| volume)
+        .collect();
+    let (source, first, second) = (parts[0], parts[0], parts[1]);
+    session
+        .set_object_option(index, "wall_loops", Some("4"))
+        .unwrap();
+    session
+        .set_volume_option(index, source, "sparse_infill_density", Some("40%"))
+        .unwrap();
+    let clipboard = session
+        .copy_process_settings(ProcessSettingsTarget::Volume {
+            object: index,
+            volume: source,
+        })
+        .unwrap();
+    let targets = [
+        ProcessSettingsTarget::Volume {
+            object: index,
+            volume: first,
+        },
+        ProcessSettingsTarget::Volume {
+            object: index,
+            volume: second,
+        },
+    ];
+    assert!(paste(&mut session, &targets, &clipboard));
+    assert!(
+        !session
+            .project()
+            .volume_options(index, first)
+            .contains_key("wall_loops")
+    );
+    assert_eq!(
+        session
+            .project()
+            .volume_options(index, second)
+            .get("wall_loops")
+            .map(String::as_str),
+        Some("4")
+    );
 }
