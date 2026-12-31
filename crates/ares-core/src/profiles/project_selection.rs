@@ -19,6 +19,7 @@ mod project_options;
 mod project_presets;
 pub use preset_compare::{
     DIFFERENT_TECHNOLOGY_MESSAGE, MISSING_PRESET_MESSAGE, PresetCompare, preset_compare,
+    preset_names,
 };
 pub use preset_editor::{
     PresetRef, preset_can_delete, preset_config, preset_dirty_options, preset_dirty_options_deep,

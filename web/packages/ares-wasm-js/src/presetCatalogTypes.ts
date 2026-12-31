@@ -43,6 +43,10 @@ export interface PresetChangeRow {
   new: unknown;
   variant: RowVariant | null;
 }
+export interface PresetCompare {
+  rows: PresetChangeRow[];
+  message: string | null;
+}
 export interface PresetTransferResult {
   rows: PresetChangeRow[];
   transferable: boolean;

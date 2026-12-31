@@ -44,6 +44,8 @@ export type CatalogRequest = Extract<
       | "catalogPresetDirtyOptions"
       | "catalogPresetSaveAs"
       | "catalogPresetChangeRows"
+      | "catalogPresetCompare"
+      | "catalogPresetNames"
       | "catalogPresetTransfer"
       | "catalogPresetSavedConfig"
       | "catalogPresetKeepConfig"
@@ -181,6 +183,10 @@ export function handleCatalog(
     }
     case "catalogPresetChangeRows":
       return [JSON.parse(catalog.presetChangeRows(request.presetKind, request.name, request.edits)), []];
+    case "catalogPresetCompare":
+      return [JSON.parse(catalog.presetCompare(request.presetKind, request.left, request.right)), []];
+    case "catalogPresetNames":
+      return [JSON.parse(catalog.presetNames(request.presetKind)), []];
     case "catalogPresetTransfer":
       return [JSON.parse(catalog.presetTransfer(request.presetKind, request.name, request.edits, request.target)), []];
     case "catalogPresetSavedConfig":

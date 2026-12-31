@@ -336,6 +336,20 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "catalogPresetCompare";
+      catalogId: number;
+      presetKind: PresetKind;
+      left: string;
+      right: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetNames";
+      catalogId: number;
+      presetKind: PresetKind;
+    }
+  | {
+      id: number;
       kind: "catalogPresetTransfer";
       catalogId: number;
       presetKind: PresetKind;

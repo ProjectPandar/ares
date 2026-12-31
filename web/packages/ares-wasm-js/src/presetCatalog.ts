@@ -20,6 +20,7 @@ import { profilePayload } from "./workerClient.js";
 import type { PresetSaveOptions } from "./presetCatalogTypes.js";
 export type {
   PresetChangeRow,
+  PresetCompare,
   PresetInfo,
   PresetNameCheck,
   PresetSaveOptions,
@@ -29,6 +30,7 @@ export type {
 } from "./presetCatalogTypes.js";
 import type {
   PresetChangeRow,
+  PresetCompare,
   PresetTransferResult,
   PresetUnsavedAction,
   ProjectPresetPrompt,
@@ -184,6 +186,24 @@ export class PresetCatalog extends PresetCatalogBase {
       name,
       edits: JSON.stringify(edits),
     })) as PresetChangeRow[];
+  }
+
+  async comparePresets(kind: PresetKind, left: string, right: string): Promise<PresetCompare> {
+    return (await this.call({
+      kind: "catalogPresetCompare",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      left,
+      right,
+    })) as PresetCompare;
+  }
+
+  async presetNames(kind: PresetKind): Promise<string[]> {
+    return (await this.call({
+      kind: "catalogPresetNames",
+      catalogId: this.catalogId,
+      presetKind: kind,
+    })) as string[];
   }
 
   async presetTransfer(

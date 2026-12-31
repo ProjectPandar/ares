@@ -16,6 +16,9 @@ import { SettingsSearchDialog } from "./SettingsSearchDialog";
 
 // Printer/filament tab layouts are only fetched when a preset edit button is used.
 const SettingsDialog = lazy(() => import("./SettingsDialog").then((module) => ({ default: module.SettingsDialog })));
+const ComparePresetsDialog = lazy(() =>
+  import("./ComparePresetsDialog").then((module) => ({ default: module.ComparePresetsDialog })),
+);
 
 export function Sidebar() {
   const scene = useApp((state) => state.scene);
@@ -27,6 +30,7 @@ export function Sidebar() {
   // Phones show the sidebar as a drawer over the viewport; wider layouts always show it.
   const [open, setOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
   const searchTrigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const openSearch = () => setSearchOpen(true);
@@ -92,7 +96,7 @@ export function Sidebar() {
           <ObjectLayersPanel />
         </Section>
         <ObjectManipulation />
-        <ProcessSection settings={settings} />
+        <ProcessSection settings={settings} onCompare={() => setCompareOpen(true)} />
         {tab && (settings || (tab.kind === "filament" && selection)) && (
           <Suspense>
             <SettingsDialog
@@ -109,6 +113,11 @@ export function Sidebar() {
           </Suspense>
         )}
       </aside>
+      {compareOpen && (
+        <Suspense>
+          <ComparePresetsDialog onClose={() => setCompareOpen(false)} />
+        </Suspense>
+      )}
       {searchOpen && (
         <SettingsSearchDialog
           onClose={(focusTrigger) => {

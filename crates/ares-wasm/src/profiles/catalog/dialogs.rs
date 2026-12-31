@@ -48,6 +48,22 @@ impl PresetCatalog {
         serde_json::to_string(&rows).map_err(|error| JsValue::from_str(&error.to_string()))
     }
 
+    #[wasm_bindgen(js_name = presetCompare)]
+    pub fn preset_compare(&self, kind: &str, left: &str, right: &str) -> Result<String, JsValue> {
+        let left = PresetRef { kind, name: left };
+        let right = PresetRef { kind, name: right };
+        let compare = ares_core::preset_compare(self.catalog_json(), left, right)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&compare).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = presetNames)]
+    pub fn preset_names(&self, kind: &str) -> Result<String, JsValue> {
+        let names = ares_core::preset_names(self.catalog_json(), kind)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&names).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
     #[wasm_bindgen(js_name = presetTransfer)]
     pub fn preset_transfer(
         &self,

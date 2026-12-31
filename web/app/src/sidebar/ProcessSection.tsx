@@ -27,7 +27,7 @@ function compatibleGroups(
   ];
 }
 
-export function ProcessSection({ settings }: { settings: ProjectSettings | null }) {
+export function ProcessSection({ settings, onCompare }: { settings: ProjectSettings | null; onCompare?: () => void }) {
   const scene = useApp((state) => state.scene);
   const imports = useApp((state) => state.presetImports);
   const selection = useApp((state) => state.presetSelection);
@@ -54,6 +54,16 @@ export function ProcessSection({ settings }: { settings: ProjectSettings | null 
       title="Process"
       extra={
         <>
+          <button
+            type="button"
+            className="preset-edit compare-trigger"
+            aria-label="Compare presets"
+            title="Compare presets"
+            disabled={!selection}
+            onClick={onCompare}
+          >
+            <OrcaIcon name="compare" size={16} />
+          </button>
           <button
             className="link-button"
             aria-label="View all object's settings"

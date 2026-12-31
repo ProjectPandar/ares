@@ -131,3 +131,16 @@ pub fn preset_compare(
         message: None,
     })
 }
+
+/// Names the Compare presets boxes list for one type (the collection's visible presets).
+pub fn preset_names(catalog_json: &str, kind: &str) -> Result<Vec<String>, SliceError> {
+    let kind = spec(kind)?;
+    let loaded = loaded_catalog(catalog_json)?;
+    let collection = loaded.collection(kind.kind)?;
+    Ok(collection
+        .records
+        .iter()
+        .filter(|record| record.visible)
+        .map(|record| record.name.clone())
+        .collect())
+}
