@@ -114,7 +114,7 @@
   color: var(--axis-z);
 }
 .view-cube-actions {
-  display: flex;
+  display: none;
   flex-direction: column;
   gap: 4px;
   margin-bottom: 8px;

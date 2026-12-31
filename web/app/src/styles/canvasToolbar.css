@@ -1,14 +1,17 @@
 .canvas-toolbar {
   position: absolute;
-  left: 12px;
-  bottom: 12px;
+  left: 126px;
+  bottom: 10px;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
+  align-items: center;
+  gap: 4px;
   z-index: 5;
 }
 .canvas-toolbar .section-panel {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
   padding: 8px;
   max-width: min(460px, calc(100vw - 24px));
 }
@@ -27,4 +30,16 @@
 .canvas-toolbar .section-tips ul {
   margin: 4px 0;
   padding-left: 18px;
+}
+
+.canvas-toolbar .canvas-toolbar-button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 0;
+}
+.canvas-toolbar .canvas-toolbar-button::before {
+  content: "•";
+  font-size: 16px;
 }

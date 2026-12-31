@@ -53,7 +53,7 @@ const UNSELECTED: Item[] = [
   ["Assemble", "Assemble:\nPlease select at least two volumes. [Y]", "toolbar_assembly", false, false],
   ["Brim Ears", "Brim Ears:\nPlease select single object. [E]", "toolbar_brimears", false, false],
   "|",
-  ["Assembly View", "Assembly View", "toolbar_assemble", true],
+  ["Assembly View", "Assembly View", "toolbar_assemble", true, false],
 ];
 
 /** One selected cube enables instance, layer-height, and transform tools. */

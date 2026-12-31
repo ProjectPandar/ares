@@ -228,7 +228,7 @@ test("mode Object selects the whole object and mode Part selects the clicked par
     .toBe(true);
   await page.getByRole("combobox", { name: "Selection Mode", exact: true }).selectOption("part");
   await clickPart(page, 511);
-  await expect.poll(() => selection(page)).toEqual([{ object: 500, volume: 511 }]);
+  await expect.poll(() => selection(page)).toEqual([{ object: 500, volume: 511, instance: 0 }]);
   await expect
     .poll(async () =>
       [
