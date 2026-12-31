@@ -174,13 +174,12 @@ test("Mesh Boolean page picks two parts by click, applies one union and undoes i
   await expect(row(page, 0).getByRole("button", { name: "Select", exact: true })).toBeVisible();
   await expect(row(page, 1).getByRole("button", { name: "Select", exact: true })).toBeVisible();
 
-  // One Undo brings back both the source and the tool.
+  // One Undo brings back both the source and the tool, and closes the tool like the real window.
   await page.keyboard.press("ControlOrMeta+z");
   await poll(() => volumeNames(page)).toEqual(["base-box.stl", "overlay-box.stl"]);
+  await expect(panel(page)).toHaveCount(0);
 
   // Reopening the tool starts at Union with empty choices.
-  await gizmoButton(page).click();
-  await expect(panel(page)).toHaveCount(0);
   await page.keyboard.press("b");
   await expect(panel(page)).toBeVisible();
   await expect(panel(page).getByRole("tab", { name: "Union", exact: true })).toHaveAttribute("aria-selected", "true");
@@ -235,7 +234,10 @@ test("Mesh Boolean page applies difference with and without Delete input, and in
   await poll(() => volumeNames(page)).toEqual(["base-box.stl - difference", "overlay-box.stl"]);
   await page.keyboard.press("ControlOrMeta+z");
   await poll(() => volumeNames(page)).toEqual(["base-box.stl", "overlay-box.stl"]);
+  await expect(panel(page)).toHaveCount(0);
 
+  await page.keyboard.press("b");
+  await expect(panel(page)).toBeVisible();
   await pickBoth(page);
   await panel(page).getByRole("tab", { name: "Difference", exact: true }).click();
   await expect(panel(page).getByLabel("Delete input", { exact: true })).not.toBeChecked();
@@ -244,7 +246,10 @@ test("Mesh Boolean page applies difference with and without Delete input, and in
   await poll(() => volumeNames(page)).toEqual(["base-box.stl - difference"]);
   await page.keyboard.press("ControlOrMeta+z");
   await poll(() => volumeNames(page)).toEqual(["base-box.stl", "overlay-box.stl"]);
+  await expect(panel(page)).toHaveCount(0);
 
+  await page.keyboard.press("b");
+  await expect(panel(page)).toBeVisible();
   await pickBoth(page);
   await panel(page).getByRole("tab", { name: "Intersection", exact: true }).click();
   await expect(panel(page).getByLabel("Delete input", { exact: true })).not.toBeChecked();
@@ -279,6 +284,28 @@ test("Mesh Boolean page reports an open input as a warning and closing the tool 
   await page.keyboard.press("Escape");
   await expect(panel(page)).toHaveCount(0);
   await expect(page.getByTestId("mesh-boolean-warning")).toHaveCount(0);
+});
+
+test("Mesh Boolean page closes the tool after undoing Union and Difference", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openCrossing(page);
+  await pickBoth(page);
+  await panel(page).locator(".mesh-boolean-operate").click();
+  await poll(() => volumeNames(page)).toEqual(["base-box.stl - union"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await poll(() => volumeNames(page)).toEqual(["base-box.stl", "overlay-box.stl"]);
+  await expect(panel(page)).toHaveCount(0);
+
+  await page.keyboard.press("b");
+  await expect(panel(page)).toBeVisible();
+  await fitObjects(page);
+  await pickBoth(page);
+  await panel(page).getByRole("tab", { name: "Difference", exact: true }).click();
+  await panel(page).locator(".mesh-boolean-operate").click();
+  await poll(() => volumeNames(page)).toEqual(["base-box.stl - difference", "overlay-box.stl"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await poll(() => volumeNames(page)).toEqual(["base-box.stl", "overlay-box.stl"]);
+  await expect(panel(page)).toHaveCount(0);
 });
 
 test("Mesh Boolean page union saved project slices like OrcaSlicer as a whole", async ({ page }) => {
