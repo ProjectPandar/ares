@@ -7,15 +7,14 @@ impl PlaterSession {
     pub(super) fn load_detected(input: Vec<u8>) -> Result<Self, SliceError> {
         match InputFormat::detect(&input) {
             InputFormat::Step => Self::load_step(&input, "input.step", CadImportOptions::default()),
-            crate::InputFormat::ThreeMf => {
-                let auxiliary = crate::project::export::archive_auxiliaries(&input)?;
-                let project = crate::load_project(&input)?;
-                Ok(Self::with_project(input, project).with_auxiliary(auxiliary))
-            }
-            _ => {
+            format => {
+                let auxiliary = match format {
+                    InputFormat::ThreeMf => crate::project::export::archive_auxiliaries(&input)?,
+                    _ => Vec::new(),
+                };
                 let mut project = crate::load_project(&input)?;
                 project.ensure_window_on_bed(true);
-                Ok(Self::with_project(input, project))
+                Ok(Self::with_project(input, project).with_auxiliary(auxiliary))
             }
         }
     }

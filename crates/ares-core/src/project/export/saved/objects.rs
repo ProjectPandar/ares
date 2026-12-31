@@ -18,11 +18,10 @@ pub(in crate::project::export) fn saved_model(
         .cloned()
         .map(|entry| (entry.id, entry))
         .collect();
-    let mut synthesized_ids = std::collections::BTreeSet::new();
     for object in project.objects() {
-        synthesized.entry(object.id()).or_insert_with(|| {
-            synthesized_ids.insert(object.id());
-            ObjectSettings {
+        synthesized
+            .entry(object.id())
+            .or_insert_with(|| ObjectSettings {
                 id: object.id(),
                 auto_drop: None,
                 name: object.name().to_owned(),
@@ -38,8 +37,7 @@ pub(in crate::project::export) fn saved_model(
                         crate::project::model_settings::PartSettings::synthetic(volume.id())
                     })
                     .collect(),
-            }
-        });
+            });
     }
     let backup_id_floor = if documents.bbl_family_3mf && !project.merged_saved_first {
         super::backup_id_floor(full_project)
@@ -55,13 +53,7 @@ pub(in crate::project::export) fn saved_model(
             let settings = synthesized
                 .get(&object.id())
                 .ok_or_else(|| deferred("expected saved object settings"))?;
-            let synthesized = synthesized_ids.contains(&object.id());
-            let saved_instances = instances
-                .iter()
-                .map(|instance| {
-                    instances::saved_instance(instance, (object, settings), synthesized)
-                })
-                .collect::<Result<Vec<_>, SliceError>>()?;
+            let saved_instances = instances.iter().map(instances::saved_instance).collect();
             let mut options = settings.overrides.serialized_options()?;
             options.extend(settings.region_overrides.serialized_options()?);
             for entry in &settings.options {
