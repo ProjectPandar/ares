@@ -134,6 +134,66 @@ impl PlaterSession {
         Ok(true)
     }
 
+    /// `Plater::priv::can_set_instance_to_object` (`Plater.cpp:14898-14902`): the object
+    /// exists and has more than one instance.
+    pub fn can_set_instance_to_object(&self, object: usize) -> bool {
+        self.project
+            .objects()
+            .get(object)
+            .is_some_and(|item| item.instances().len() > 1)
+    }
+
+    fn split_instances_off(&mut self, object: usize, selected: &[usize]) {
+        let identify = self.next_identify_id();
+        let new_object = self.project.append_clone_object(object, identify);
+        let count = self.project.objects()[new_object].instances().len();
+        for instance in (0..count).rev() {
+            if !selected.contains(&instance) {
+                self.project.delete_instance(new_object, instance);
+            }
+        }
+        for &instance in selected.iter().rev() {
+            self.project.delete_instance(object, instance);
+        }
+    }
+
+    /// `ObjectList::split_instances` (`GUI_ObjectList.cpp:6395-6416`) and
+    /// `instances_to_separated_object(s)` (`:6328-6393`): selected instances move to
+    /// clones appended at the end; all instances split highest index first, keeping
+    /// instance 0 on the original. One snapshot restores everything.
+    pub fn split_instances(
+        &mut self,
+        object: usize,
+        instances: &[usize],
+    ) -> Result<bool, SliceError> {
+        let count = self
+            .project
+            .objects()
+            .get(object)
+            .ok_or_else(|| SliceError::InvalidInput(format!("there is no object {object}")))?
+            .instances()
+            .len();
+        if count <= 1 {
+            return Ok(false);
+        }
+        let mut selected = instances.to_vec();
+        selected.sort_unstable();
+        selected.dedup();
+        if selected.is_empty() || selected.iter().any(|&instance| instance >= count) {
+            return Err(SliceError::InvalidInput(
+                "the selected instance does not exist".to_owned(),
+            ));
+        }
+        if selected.len() == count {
+            for instance in (1..count).rev() {
+                self.split_instances_off(object, &[instance]);
+            }
+        } else {
+            self.split_instances_off(object, &selected);
+        }
+        Ok(true)
+    }
+
     /// `ObjectList::order_objects` (`GUI_ObjectList.cpp:7121-7160`): stable sort
     /// of the objects on the current plate (or every plate) by `order`; when the
     /// ascending order already holds, sorts descending. Returns whether the
