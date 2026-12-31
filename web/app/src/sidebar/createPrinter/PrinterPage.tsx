@@ -1,3 +1,4 @@
+import { BedFileRow } from "./BedFileRow";
 import type { CreatePrinterState } from "./useCreatePrinter";
 
 export function PrinterPage({ s }: { s: CreatePrinterState }) {
@@ -145,6 +146,18 @@ export function PrinterPage({ s }: { s: CreatePrinterState }) {
             <span>Origin Y</span>
             <input aria-label="Origin Y" value={s.originY} onChange={(event) => s.setOriginY(event.target.value)} />
           </label>
+          <BedFileRow
+            label="Hot Bed STL"
+            accept=".stl"
+            text={s.bedModel.text}
+            onFile={(file) => void s.chooseBedFile("model", file)}
+          />
+          <BedFileRow
+            label="Hot Bed SVG"
+            accept=".png,.svg"
+            text={s.bedTexture.text}
+            onFile={(file) => void s.chooseBedFile("texture", file)}
+          />
           <label className="field">
             <span>Max Print Height</span>
             <input

@@ -7,6 +7,7 @@ import type {
   PrinterCreatePlan,
   PrinterPage2Choices,
 } from "@ares-slicer/wasm";
+import { bedFileData, putBedFile, type BedFileData } from "../../state/bedFiles";
 import { commitCreatedPresets } from "../../state/presetBatch";
 import { presetCatalog } from "../../state/presetCatalog";
 import { exportedProject, projectFilamentState } from "../../state/presetPersistence";
@@ -15,6 +16,8 @@ import { useApp } from "../../state/store";
 import { localTimestamp } from "../createFilamentFlow";
 
 type Page = "first" | "second" | "success";
+type BedFileChoice = { text: string; data: BedFileData | null };
+const EMPTY_BED_FILE: BedFileChoice = { text: "Empty", data: null };
 
 export function useCreatePrinter(
   initialNozzle: boolean,
@@ -53,6 +56,21 @@ export function useCreatePrinter(
   const [customNozzle, setCustomNozzle] = useState(false);
   const [customNozzleValue, setCustomNozzleValue] = useState("");
   const [blockedKeys, setBlockedKeys] = useState<number[]>([]);
+  const [bedModel, setBedModel] = useState(EMPTY_BED_FILE);
+  const [bedTexture, setBedTexture] = useState(EMPTY_BED_FILE);
+
+  /** `load_model_stl` / `load_texture` (CreatePresetsDialog.cpp:2175-2236): the old choice goes before the file is checked. */
+  async function chooseBedFile(kind: "model" | "texture", file: File) {
+    const set = kind === "model" ? setBedModel : setBedTexture;
+    set(EMPTY_BED_FILE);
+    const endings = kind === "model" ? [".stl"] : [".png", ".svg"];
+    if (!endings.some((ending) => file.name.toLowerCase().endsWith(ending))) return setError("Invalid file format.");
+    setError(undefined);
+    if (file.size > 3 * 1024 * 1024) {
+      return set({ text: "The file exceeds 3 MB, please import again.", data: null });
+    }
+    set({ text: file.name, data: await bedFileData(file) });
+  }
 
   useEffect(() => {
     dialog.current!.showModal();
@@ -91,6 +109,8 @@ export function useCreatePrinter(
       origin_x: originX,
       origin_y: originY,
       max_height: maxHeight,
+      bed_custom_model: bedModel.data?.value ?? "",
+      bed_custom_texture: bedTexture.data?.value ?? "",
     };
   }
 
@@ -251,6 +271,9 @@ export function useCreatePrinter(
           continue;
         }
         if (result.presets.length === 0) throw new Error("No presets were created.");
+        for (const { data } of [bedModel, bedTexture]) {
+          if (data && !createNozzle) await putBedFile(data.value, data.bytes);
+        }
         await commitCreatedPresets(
           result.presets.map((preset) => ({ kind: preset.kind, name: preset.name, document: preset.document })),
           true,
@@ -310,6 +333,9 @@ export function useCreatePrinter(
     maxHeight,
     setMaxHeight,
     plan,
+    bedModel,
+    bedTexture,
+    chooseBedFile,
     basePrinter,
     setBasePrinter,
     page2Vendor,
