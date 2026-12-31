@@ -2,12 +2,12 @@
 
 ## Upstream source boundary
 
-OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`):
+OrcaSlicer v2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`):
 
-- `src/libslic3r/Format/bbs_3mf.cpp:2002-2015,2083-2085`: the importer
+- `src/libslic3r/Format/bbs_3mf.cpp:2003-2016,2084-2086`: the importer
   iterates central-directory entries and dispatches
   `Metadata/custom_gcode_per_layer.xml` by name.
-- `src/libslic3r/Format/bbs_3mf.cpp:3414-3417`:
+- `src/libslic3r/Format/bbs_3mf.cpp:3415-3418`:
   `_extract_custom_gcode_per_print_z_from_archive` only parses the member
   when it has payload; a directory entry marked by the ZIP external
   attribute (`0x10`) or a trailing `/` is not treated as a custom-gcode

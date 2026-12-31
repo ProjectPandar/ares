@@ -1,26 +1,26 @@
 # Filament map entry compatibility
 
-## OrcaSlicer v2.5.0 boundary
+## OrcaSlicer v2.5.5 boundary
 
-Source pin: `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`.
+Source pin: `3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`.
 
-- `OrcaSlicer.cpp:6973-6980` only grows a short project `filament_map` with
+- `OrcaSlicer.cpp:7039-7046` only grows a short project `filament_map` with
   default entries and resets every entry to 1 for a single-extruder machine.
-  The CLI override path separately replaces `-1` entries at `:6773-6807` with
+  The CLI override path separately replaces `-1` entries at `:6831-6865` with
   the first concrete value (or 1). No source path validates that project map
   entries are positive or within the physical extruder count.
 - `PrintConfig.cpp:140-155` (`get_extruder_index`,
-  `nozzle_diameter_for_filament`) and `:14158-14209`
+  `nozzle_diameter_for_filament`) and `:14226-14277`
   (`bed_exclusion_extruder_for_filament`) resolve map entries through
   `ConfigOptionVector::get_at` (`Config.hpp:676-680`) or explicit range guards.
   An entry `0`, `-1`, or one above the printer extruder count therefore falls
   back to the first configured array element (or the filament-id fallback in
   bed exclusion) rather than failing option loading.
-- `PrintConfig.cpp:11855-11935,11970-12060` applies the same `get_at` fallback
+- `PrintConfig.cpp:11925-12005,12040-12130` applies the same `get_at` fallback
   while building per-filament variant indices; invalid map entries select the
   first `extruder_type` / `nozzle_volume_type` entry instead of returning an
   error.
-- `Print.cpp:2565-2571` builds the validation nozzle bounds from used filament
+- `Print.cpp:2621-2627` builds the validation nozzle bounds from used filament
   indices into `nozzle_diameter.get_at`, so invalid map entries do not reject
   the print during extrusion width validation.
 
