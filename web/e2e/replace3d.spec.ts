@@ -63,3 +63,45 @@ test("Replace 3D file reports more than one volume and nothing changes", async (
   await expect(dialog).toHaveCount(0);
   expect(await uiProbe(page)).toEqual(before);
 });
+
+test("Replace 3D file with a broken STL reports the import error and adds no undo step", async ({ page }) => {
+  test.setTimeout(300_000);
+  await openApp(page);
+  await importAppFixture(page, "negative.3mf", new Uint8Array(readFileSync(`${repositoryRoot}${NEGATIVE}`)));
+  const before = await uiProbe(page);
+  const toggle = list(page).getByRole("button", { name: "Toggle parts" }).first();
+  if ((await list(page).locator(".object-row.object-part").count()) === 0) await toggle.click();
+  const part = list(page).locator(".object-row.object-part").filter({ hasText: "base-box.stl" }).first();
+  await replaceFromMenu(page, part, {
+    name: "broken.stl",
+    mimeType: "model/stl",
+    buffer: Buffer.from("not an STL"),
+  });
+  await expect(page.getByTestId("status")).toContainText("Import failed", { timeout: 60_000 });
+  expect(await uiProbe(page)).toEqual(before);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await uiProbe(page)).objects.length).toBe(0);
+});
+
+test("Replace 3D file cancelled in the STEP mesh dialog changes nothing", async ({ page }) => {
+  test.setTimeout(300_000);
+  await openApp(page);
+  await importAppFixture(page, "negative.3mf", new Uint8Array(readFileSync(`${repositoryRoot}${NEGATIVE}`)));
+  const before = await uiProbe(page);
+  const toggle = list(page).getByRole("button", { name: "Toggle parts" }).first();
+  if ((await list(page).locator(".object-row.object-part").count()) === 0) await toggle.click();
+  const part = list(page).locator(".object-row.object-part").filter({ hasText: "base-box.stl" }).first();
+  await replaceFromMenu(
+    page,
+    part,
+    `${repositoryRoot}crates/ares-core/tests/fixtures/cad/step/security_classification.step`,
+  );
+  const dialog = page.getByRole("dialog", { name: "STEP file import parameters", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId("step-facet-count")).toHaveText(/^[1-9]\d*$/, { timeout: 30_000 });
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await uiProbe(page)).toEqual(before);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await uiProbe(page)).objects.length).toBe(0);
+});
