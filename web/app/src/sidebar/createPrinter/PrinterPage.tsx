@@ -30,7 +30,7 @@ export function PrinterPage({ s }: { s: CreatePrinterState }) {
       <Row label="Printer">
         {s.createNozzle ? (
           <select
-            className="option-select"
+            className={s.sourcePrinter ? "option-select" : "option-select create-prompt"}
             aria-label="Printer"
             value={s.sourcePrinter}
             onChange={(event) => s.setSourcePrinter(event.target.value)}
@@ -76,7 +76,7 @@ export function PrinterPage({ s }: { s: CreatePrinterState }) {
               ) : (
                 <>
                   <select
-                    className="option-select"
+                    className={s.vendor ? "option-select" : "option-select create-prompt"}
                     aria-label="Printer Vendor"
                     value={s.vendor}
                     onChange={(event) => s.setVendor(event.target.value)}
@@ -89,7 +89,7 @@ export function PrinterPage({ s }: { s: CreatePrinterState }) {
                     ))}
                   </select>
                   <select
-                    className="option-select"
+                    className={s.model ? "option-select" : "option-select create-prompt"}
                     aria-label="Printer Model"
                     value={s.model}
                     onChange={(event) => s.setModel(event.target.value)}

@@ -20,7 +20,7 @@ export function TemplatePage({ s }: { s: CreatePrinterState }) {
           <span>Create Based on Current Printer</span>
           <div className="create-template-pair">
             <select
-              className="option-select"
+              className={s.page2Vendor ? "option-select" : "option-select create-prompt"}
               aria-label="Printer Preset Vendor"
               value={s.page2Vendor}
               onChange={(event) => {
@@ -36,7 +36,7 @@ export function TemplatePage({ s }: { s: CreatePrinterState }) {
               ))}
             </select>
             <select
-              className="option-select"
+              className={s.page2Model ? "option-select" : "option-select create-prompt"}
               aria-label="Printer Preset Model"
               value={s.page2Model}
               onChange={(event) => {
@@ -96,8 +96,8 @@ export function TemplatePage({ s }: { s: CreatePrinterState }) {
           </label>
         </div>
       </Row>
-      <fieldset className="create-list-box">
-        <legend>Filament Preset Template</legend>
+      <div className="create-list-box" role="group" aria-label="Filament Preset Template">
+        <div className="create-list-title">Filament Preset Template</div>
         <div className="create-list-grid">
           {s.availableFilaments.map((name) => (
             <label key={name} className="check">
@@ -118,9 +118,9 @@ export function TemplatePage({ s }: { s: CreatePrinterState }) {
             Deselect All
           </button>
         </div>
-      </fieldset>
-      <fieldset className="create-list-box">
-        <legend>Process Preset Template</legend>
+      </div>
+      <div className="create-list-box" role="group" aria-label="Process Preset Template">
+        <div className="create-list-title">Process Preset Template</div>
         <div className="create-list-grid">
           {s.availableProcesses.map((name) => (
             <label key={name} className="check">
@@ -141,7 +141,7 @@ export function TemplatePage({ s }: { s: CreatePrinterState }) {
             Deselect All
           </button>
         </div>
-      </fieldset>
+      </div>
       {s.question && (
         <QuestionBox
           message={s.question!.message}

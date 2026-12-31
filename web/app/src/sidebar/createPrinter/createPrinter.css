@@ -2,7 +2,8 @@
   display: grid;
   grid-template-columns: 120px minmax(0, 1fr);
   gap: 5px 10px;
-  align-items: start;
+  align-items: baseline;
+  padding-block: 6px;
 }
 .create-row-controls {
   display: flex;
@@ -165,4 +166,36 @@
 }
 .create-list-box legend {
   color: var(--text-dim);
+}
+
+.create-row {
+  align-items: baseline;
+  padding-block: 6px;
+}
+.create-column {
+  min-width: 0;
+}
+.create-pair > * {
+  flex: 0 1 200px;
+}
+.create-steps {
+  justify-content: center;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.create-step-line {
+  flex: 0 0 50px;
+}
+.create-prompt {
+  color: var(--text-dim);
+}
+.create-list-title {
+  color: var(--text-dim);
+  padding: 4px 0;
+}
+.create-list-actions {
+  background: var(--panel-sunken);
+  margin: 5px -10px -5px;
+  padding: 3px 10px;
+  border-radius: 0 0 6px 6px;
 }
