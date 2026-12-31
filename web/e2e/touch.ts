@@ -151,11 +151,12 @@ const OVERLAYS = ["view-cube-nav", "slice-result", "moves-slider", "layer-slider
  * Every preview overlay is shown, lies inside the 3D view, no two overlap except the pairs in
  * `allowed` (`"over/under"` test ids), and nothing covers the 3D view centre, where gestures start.
  */
-export async function expectNoOverlap(page: Page, allowed: string[]) {
+export async function expectNoOverlap(page: Page, allowed: string[], custom?: { id: string; selector: string }[]) {
+  const overlays = custom ?? OVERLAYS.map((id) => ({ id, selector: `.viewport .${id}` }));
   const viewport = (await shownTab(page).locator(".viewport").boundingBox())!;
   const boxes: { id: string; x: number; y: number; width: number; height: number }[] = [];
-  for (const id of OVERLAYS) {
-    const overlay = shownTab(page).locator(`.viewport .${id}`);
+  for (const { id, selector } of overlays) {
+    const overlay = selector.startsWith(".panel-toggle") ? page.locator(selector) : shownTab(page).locator(selector);
     await expect.soft(overlay, `${id} is shown`).toBeVisible();
     if (!(await overlay.isVisible())) continue;
     const box = (await overlay.boundingBox())!;

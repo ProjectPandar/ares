@@ -4,12 +4,17 @@ import { test } from "./failureDiagnostics";
 import { enterAssembly, host, picks, tree } from "./assemblyPage";
 import { pixel } from "./pixels";
 import { shownTab } from "./shownTab";
+import { expectNoOverlap } from "./touch";
 
 const GAP = fileURLToPath(new URL("../../tests/parity/mixed-filament-runtime/multi-gap-control.3mf", import.meta.url));
 const strip = (page: Page) => page.getByRole("toolbar", { name: "Filaments" });
 async function probe(page: Page) {
   return JSON.parse((await shownTab(page).locator(".viewport").getAttribute("data-instances"))!).probe as {
-    objects: { id: number; filament: number | null; volumes: { effectiveFilament: number; type: string }[] }[];
+    objects: {
+      id: number;
+      filament: number | null;
+      volumes: { effectiveFilament: number; filament?: number | null; type: string }[];
+    }[];
   };
 }
 
@@ -102,4 +107,38 @@ test("Prepare digit keys assign slots and the strip follows added slots and over
   expect(await strip(page).evaluate((el) => el.scrollLeft)).toBeGreaterThan(before);
   await page.setViewportSize({ width: 1200, height: 850 });
   await expect(page.getByRole("button", { name: "Next filaments" })).toHaveCount(0);
+});
+
+test("assembly controls keep apart at desktop and phone widths", async ({ page }) => {
+  test.setTimeout(180_000);
+  await enterAssembly(page, GAP);
+  for (const size of [
+    { width: 1200, height: 850 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(200);
+    await expectNoOverlap(
+      page,
+      ["menu/toolbar"],
+      [
+        { id: "return", selector: ".viewport .assemble-return" },
+        { id: "menu", selector: size.width <= 640 ? ".panel-toggle" : ".viewport .canvas-toolbar-menu" },
+        { id: "strip", selector: ".viewport .assembly-filaments" },
+        { id: "bar", selector: ".viewport .assembly-control" },
+        { id: "cube", selector: ".viewport .view-cube-nav" },
+        { id: "toolbar", selector: ".viewport .canvas-toolbar" },
+      ],
+    );
+    const back = page.getByRole("button", { name: "Return", exact: true });
+    const box = (await back.boundingBox())!;
+    const hit = await page.evaluate(
+      ([x, y]) => {
+        const element = document.elementFromPoint(x, y);
+        return element?.closest("button")?.textContent?.trim() ?? null;
+      },
+      [box.x + box.width / 2, box.y + box.height / 2],
+    );
+    expect(hit, `Return is on top at ${size.width}`).toBe("Return");
+  }
 });
