@@ -10,6 +10,8 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include <sstream>
+#include <iomanip>
 #include <exception>
 #include <stdexcept>
 
@@ -298,10 +300,268 @@ static CGALResult mcut_csg(const std::vector<Part> &parts) {
         return {"ok", have ? mcut_to_triangle_mesh(acc) : Mesh{}};
     } catch (const std::exception &e) { return {std::string("boolean:")+e.what(),{}}; }
 }
+
+// ---- Model mode: the statements of GLGizmoMeshBoolean::generate_new_volume on a model ----
+struct Mat4 {
+    double m[4][4];
+    static Mat4 identity() { Mat4 r{}; for (int i=0;i<4;i++) r.m[i][i]=1.0; return r; }
+};
+static Mat4 mat_mul(const Mat4 &a, const Mat4 &b) {
+    Mat4 r{};
+    for (int i=0;i<4;i++) for (int j=0;j<4;j++) {
+        double sum=0; for (int k=0;k<4;k++) sum += a.m[i][k]*b.m[k][j]; r.m[i][j]=sum;
+    }
+    return r;
+}
+static std::array<double,3> mat_point(const Mat4 &a, const std::array<double,3> &p) {
+    return {a.m[0][0]*p[0]+a.m[0][1]*p[1]+a.m[0][2]*p[2]+a.m[0][3],
+            a.m[1][0]*p[0]+a.m[1][1]*p[1]+a.m[1][2]*p[2]+a.m[1][3],
+            a.m[2][0]*p[0]+a.m[2][1]*p[1]+a.m[2][2]*p[2]+a.m[2][3]};
+}
+static Mat4 parse_matrix(const std::string &text) {
+    Mat4 r = Mat4::identity();
+    std::stringstream in(text); std::string tok; std::vector<double> v;
+    while (std::getline(in, tok, ',')) if (!tok.empty()) v.push_back(std::stod(tok));
+    if (v.size() != 16) throw std::runtime_error("matrix needs 16 row-major values");
+    for (int i=0;i<4;i++) for (int j=0;j<4;j++) r.m[i][j]=v[i*4+j];
+    return r;
+}
+struct ProbeVolume {
+    std::string name, material;
+    int type = 0;
+    int id = 0;
+    std::map<std::string,std::string> config;
+    Mat4 matrix = Mat4::identity();
+    Mesh mesh;
+};
+struct ProbeObject {
+    std::vector<ProbeVolume> volumes;
+    Mat4 instance = Mat4::identity();
+    bool auto_drop = true;
+    int next_id = 1;
+};
+static const char *probe_type_name(int type) {
+    switch (type) {
+        case 0: return "model_part"; case 1: return "negative_volume";
+        case 2: return "parameter_modifier"; case 3: return "support_blocker";
+        case 4: return "support_enforcer"; case 5: return "precise_seam_center";
+        case 6: return "precise_seam_left"; case 7: return "precise_seam_right";
+        case 8: return "precise_seam_enforced"; case 9: return "precise_seam_blocked";
+        case 10: return "precise_seam_neutral"; default: return "invalid";
+    }
+}
+static bool probe_is_model_part(const ProbeVolume &v) { return v.type == 0; }
+static double probe_object_min_z(const ProbeObject &object) {
+    if (object.volumes.empty()) return 0.0;
+    double best = std::numeric_limits<double>::max();
+    for (const auto &v : object.volumes) if (probe_is_model_part(v)) {
+        Mat4 m = mat_mul(object.instance, v.matrix);
+        for (const auto &p : v.mesh.v) {
+            double z = m.m[2][0]*p[0]+m.m[2][1]*p[1]+m.m[2][2]*p[2]+m.m[2][3];
+            best = std::min(best, z);
+        }
+    }
+    return best;
+}
+static void probe_sort_volumes(std::vector<ProbeVolume> &volumes) {
+    std::stable_sort(volumes.begin(), volumes.end(), [](const ProbeVolume &a, const ProbeVolume &b) {
+        bool ap = a.type >= 5, bp = b.type >= 5;
+        if (ap && bp) {
+            bool as = a.type <= 7, bs = b.type <= 7;
+            if (as != bs) return as;
+            return false;
+        }
+        return a.type < b.type;
+    });
+}
+static void probe_delete_volume(ProbeObject &object, size_t idx) {
+    object.volumes.erase(object.volumes.begin() + idx);
+    if (object.volumes.size() == 1) {
+        ProbeVolume &v = object.volumes[0];
+        object.instance = mat_mul(object.instance, v.matrix);
+        v.matrix = Mat4::identity();
+        v.id = object.next_id++;
+    }
+}
+static void probe_ensure_on_bed(ProbeObject &object) {
+    if (!object.auto_drop) return;
+    if (object.volumes.empty()) return;
+    double min_z = probe_object_min_z(object);
+    if (min_z == 0.0) return;
+    object.instance.m[2][3] -= min_z;
+}
+static std::pair<double,double> mesh_z_range(const Mesh &m) {
+    double lo = std::numeric_limits<double>::max(), hi = -std::numeric_limits<double>::max();
+    for (const auto &p : m.v) { lo = std::min(lo, p[2]); hi = std::max(hi, p[2]); }
+    return {lo, hi};
+}
+static double mesh_volume(const Mesh &m) {
+    double s = 0.0;
+    for (const auto &t : m.f) {
+        const auto &p = m.v[t[0]], &q = m.v[t[1]], &r = m.v[t[2]];
+        s += p[0]*(q[1]*r[2]-q[2]*r[1]) - p[1]*(q[0]*r[2]-q[2]*r[0]) + p[2]*(q[0]*r[1]-q[1]*r[0]);
+    }
+    return s/6.0;
+}
+static double section_area(const Mesh &m, double z) {
+    double area = 0.0;
+    for (const auto &t : m.f) {
+        std::array<std::array<double,3>,3> p = {m.v[t[0]], m.v[t[1]], m.v[t[2]]};
+        double n[3] = {
+            (p[1][1]-p[0][1])*(p[2][2]-p[0][2])-(p[1][2]-p[0][2])*(p[2][1]-p[0][1]),
+            (p[1][2]-p[0][2])*(p[2][0]-p[0][0])-(p[1][0]-p[0][0])*(p[2][2]-p[0][2]),
+            (p[1][0]-p[0][0])*(p[2][1]-p[0][1])-(p[1][1]-p[0][1])*(p[2][0]-p[0][0])};
+        double d[3] = {p[0][2]-z, p[1][2]-z, p[2][2]-z};
+        bool pos=false, neg=false; for (double x : d) { pos |= x>0; neg |= x<0; }
+        if (!(pos && neg)) continue;
+        std::vector<std::array<double,2>> pts;
+        for (int i=0;i<3;i++) {
+            int j=(i+1)%3;
+            if (d[i]==0) pts.push_back({p[i][0],p[i][1]});
+            else if ((d[i]<0 && d[j]>0) || (d[i]>0 && d[j]<0)) {
+                double u=d[i]/(d[i]-d[j]);
+                pts.push_back({p[i][0]+(p[j][0]-p[i][0])*u, p[i][1]+(p[j][1]-p[i][1])*u});
+            }
+        }
+        if (pts.size() < 2) continue;
+        auto a=pts[0], b=pts[1];
+        double dx=b[0]-a[0], dy=b[1]-a[1];
+        if (dx*(-n[1])+dy*n[0] < 0) std::swap(a,b);
+        area += 0.5*(a[0]*b[1]-a[1]*b[0]);
+    }
+    return std::abs(area);
+}
+static Mesh mesh_transform(const Mesh &src, const Mat4 &m) {
+    Mesh out; out.v.resize(src.v.size());
+    for (size_t i=0;i<src.v.size();i++) {
+        auto p = mat_point(m, src.v[i]);
+        out.v[i] = {(double)(float)p[0], (double)(float)p[1], (double)(float)p[2]};
+    }
+    out.f = src.f;
+    return out;
+}
+static std::string json_escape(const std::string &s) {
+    std::string o;
+    for (char c : s) {
+        if (c=='"' || c=='\\') { o.push_back('\\'); o.push_back(c); }
+        else if (c=='\n') o += "\\n";
+        else o.push_back(c);
+    }
+    return o;
+}
+static void write_json_parts(std::ostream &out, const ProbeObject &object) {
+    out << "{\"min_z\":" << std::setprecision(17) << probe_object_min_z(object)
+        << ",\"instance\":[";
+    for (int i=0;i<4;i++) for (int j=0;j<4;j++) out << (i||j ? "," : "") << object.instance.m[i][j];
+    out << "],\"parts\":[";
+    for (size_t i=0;i<object.volumes.size();i++) {
+        const auto &v = object.volumes[i];
+        if (i) out << ",";
+        out << "{\"id\":" << v.id << ",\"name\":\"" << json_escape(v.name)
+            << "\",\"type\":\"" << probe_type_name(v.type) << "\",\"material\":\"" << json_escape(v.material)
+            << "\",\"offset\":[" << v.matrix.m[0][3] << "," << v.matrix.m[1][3] << "," << v.matrix.m[2][3]
+            << "],\"config\":{";
+        size_t k=0; for (const auto &[key,val] : v.config) { if (k++) out << ","; out << "\"" << json_escape(key) << "\":\"" << json_escape(val) << "\""; }
+        out << "}}";
+    }
+    out << "]}";
+}
+int run_model_mode(int argc, char **argv) {
+    std::string op=argv[2];
+    std::string mcut_op = op=="union"?"UNION":op=="diff"?"A_NOT_B":op=="inter"?"INTERSECTION":op;
+    bool delete_input=false, keep_painting=false;
+    int source_type=0, tool_type=0;
+    Mat4 source_matrix=Mat4::identity(), tool_matrix=Mat4::identity(), instance=Mat4::identity();
+    bool auto_drop=true;
+    std::string source_name="base", tool_name="tool", source_material, tool_material;
+    std::map<std::string,std::string> source_config, tool_config;
+    for (int i=5;i<argc;i++) {
+        std::string a=argv[i]; auto eq=a.find('='); if (eq==std::string::npos) continue;
+        std::string key=a.substr(0,eq), val=a.substr(eq+1);
+        if (key=="delete_input") delete_input = val=="1";
+        else if (key=="keep_painting") keep_painting = val=="1";
+        else if (key=="source_type") source_type = std::stoi(val);
+        else if (key=="tool_type") tool_type = std::stoi(val);
+        else if (key=="source_matrix") source_matrix = parse_matrix(val);
+        else if (key=="tool_matrix") tool_matrix = parse_matrix(val);
+        else if (key=="instance") instance = parse_matrix(val);
+        else if (key=="auto_drop") auto_drop = val!="0";
+        else if (key=="source_name") source_name = val;
+        else if (key=="tool_name") tool_name = val;
+        else if (key=="source_material") source_material = val;
+        else if (key=="tool_material") tool_material = val;
+        else if (key=="source_config") {
+            std::stringstream in(val); std::string item;
+            while (std::getline(in, item, ';')) { auto c=item.find(':'); if (c!=std::string::npos) source_config[item.substr(0,c)]=item.substr(c+1); }
+        } else if (key=="tool_config") {
+            std::stringstream in(val); std::string item;
+            while (std::getline(in, item, ';')) { auto c=item.find(':'); if (c!=std::string::npos) tool_config[item.substr(0,c)]=item.substr(c+1); }
+        }
+    }
+    Mesh A=read_mesh(argv[3]), B=read_mesh(argv[4]);
+    ProbeObject object; object.auto_drop = auto_drop; object.instance = instance;
+    ProbeVolume src; src.name=source_name; src.material=source_material; src.type=source_type; src.config=source_config; src.matrix=source_matrix; src.mesh=A; src.id=object.next_id++;
+    ProbeVolume tool; tool.name=tool_name; tool.material=tool_material; tool.type=tool_type; tool.config=tool_config; tool.matrix=tool_matrix; tool.mesh=B; tool.id=object.next_id++;
+    object.volumes = {src, tool};
+    const double SINKING_Z_THRESHOLD = (double)(float)-0.001f;
+    bool was_sinking = probe_object_min_z(object) < SINKING_Z_THRESHOLD;
+    // GLGizmoMeshBoolean.cpp:380-430: transform both meshes to object coordinates, mcut, save painting.
+    Mesh object_src = mesh_transform(src.mesh, src.matrix);
+    Mesh object_tool = mesh_transform(tool.mesh, tool.matrix);
+    Mesh result = mcut_make_boolean(object_src, object_tool, mcut_op);
+    if (result.f.empty()) {
+        std::cout << "{\"applied\":false,\"warning\":\"Unable to perform boolean operation on selected parts\",\"model\":";
+        write_json_parts(std::cout, object); std::cout << "}\n"; return 0;
+    }
+    // ModelObject::add_volume_from_object_mesh + center_geometry_after_creation.
+    double mn[3]={1e300,1e300,1e300}, mx[3]={-1e300,-1e300,-1e300};
+    for (const auto &p : result.v) for (int k=0;k<3;k++) { mn[k]=std::min(mn[k],p[k]); mx[k]=std::max(mx[k],p[k]); }
+    double center[3]={(mn[0]+mx[0])*0.5,(mn[1]+mx[1])*0.5,(mn[2]+mx[2])*0.5};
+    ProbeVolume fresh;
+    fresh.type = src.type; fresh.material = src.material; fresh.config = src.config;
+    fresh.id = object.next_id++;
+    fresh.matrix = Mat4::identity(); fresh.matrix.m[0][3]=center[0]; fresh.matrix.m[1][3]=center[1]; fresh.matrix.m[2][3]=center[2];
+    fresh.mesh.v.resize(result.v.size());
+    for (size_t i=0;i<result.v.size();i++) {
+        float x=(float)(result.v[i][0]-(float)center[0]), y=(float)(result.v[i][1]-(float)center[1]), z=(float)(result.v[i][2]-(float)center[2]);
+        fresh.mesh.v[i] = {(double)x,(double)y,(double)z};
+    }
+    fresh.mesh.f = result.f;
+    fresh.name = src.name + " - " + (op=="union"?"union":op=="diff"?"difference":"intersection");
+    object.volumes.push_back(fresh);
+    size_t new_idx = object.volumes.size()-1;
+    size_t src_idx = 0, tool_idx = 1;
+    std::swap(object.volumes[src_idx], object.volumes[new_idx]);
+    object.volumes.pop_back(); // ModelObject::delete_volume(last)
+    // find tool again by not-confused order: original tool pointer remains; new part sits at src_idx
+    bool delete_tool = op=="union" ? true : delete_input;
+    if (delete_tool) {
+        // Swapping src with the appended new part and popping the back leaves tool_idx unchanged.
+        probe_delete_volume(object, tool_idx);
+    }
+    probe_sort_volumes(object.volumes);
+    if (!was_sinking || probe_object_min_z(object) >= SINKING_Z_THRESHOLD) probe_ensure_on_bed(object);
+    // Mesh statistics in object coordinates (volume matrix applied, instance placement excluded).
+    // The result itself is the boolean output in object coordinates; the new part offset keeps it there.
+    double zlo, zhi; {
+        auto range = mesh_z_range(result); zlo=range.first; zhi=range.second;
+    }
+    double v0 = mesh_volume(result);
+    double s[3] = {section_area(result, zlo+(zhi-zlo)*0.31), section_area(result, zlo+(zhi-zlo)*0.53), section_area(result, zlo+(zhi-zlo)*0.77)};
+    size_t new_volume_index=0; std::string new_volume_name = object.volumes[0].name;
+    for (size_t i=0;i<object.volumes.size();i++) if (object.volumes[i].name == src.name + " - " + (op=="union"?"union":op=="diff"?"difference":"intersection")) { new_volume_index=i; new_volume_name=object.volumes[i].name; }
+    std::cout << "{\"applied\":true,\"new_volume_index\":" << new_volume_index << ",\"new_volume_name\":\"" << json_escape(new_volume_name)
+              << "\",\"volume\":" << std::setprecision(17) << v0 << ",\"sections\":[" << s[0] << "," << s[1] << "," << s[2] << "],\"model\":";
+    write_json_parts(std::cout, object); std::cout << "}\n";
+    (void)keep_painting;
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc < 4) { std::fprintf(stderr,"usage: %s mode op A B [C]\n", argv[0]); return 2; }
     try {
         std::string mode=argv[1], op=argv[2];
+        if (mode=="model") return run_model_mode(argc, argv);
         auto mcut_op = [&](const std::string &o){ return o=="union"?"UNION":o=="diff"?"A_NOT_B":o=="inter"?"INTERSECTION":o; };
         Mesh A=read_mesh(argv[3]), B=read_mesh(argv[4]);
         if (mode=="tool") {
