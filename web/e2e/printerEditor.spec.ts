@@ -103,6 +103,10 @@ test("printer draft reaches G-code and different_settings and clears on printer 
 
   await printer.click();
   await page.getByRole("option", { name: "Bambu Lab P1S", exact: true }).click();
+  const switchPrompt = page.getByRole("dialog", { name: "Transfer or discard changes", exact: true });
+  await expect(switchPrompt).toBeVisible();
+  await switchPrompt.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(switchPrompt).toHaveCount(0);
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
   await expect(printer).toHaveAttribute("title", /Bambu Lab P1S/);
   const cleared = await openPrinterSettings(page);
