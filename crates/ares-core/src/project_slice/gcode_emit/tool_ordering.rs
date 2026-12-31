@@ -150,29 +150,11 @@ impl ToolOrdering {
         traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
     ) -> usize {
         let views = &traversal.resolved.views.full;
-        let map = &views.project.gcode.filament_map.0;
-        let heads = views.project.print.nozzle_diameter.0.len();
-        let extruder_of = |filament: usize| -> usize {
-            map.get(filament)
-                .and_then(|id| id.0.checked_sub(1))
-                .and_then(|slot| usize::try_from(slot).ok())
-                .filter(|&slot| slot < heads)
-                .unwrap_or(0)
-        };
-        let mut counts = vec![0usize; heads];
-        let mut distinct = Vec::new();
-        for layer in &self.layers {
-            distinct.clear();
-            distinct.extend(layer.extruders.iter().map(|f| extruder_of(*f)));
-            statistics::count_layer_extruders(&mut distinct, &mut counts);
-        }
-        let mut most_used = 0;
-        for (extruder, count) in counts.iter().enumerate().skip(1) {
-            if *count >= counts[most_used] {
-                most_used = extruder;
-            }
-        }
-        most_used
+        statistics::most_used_extruder(
+            &self.layers,
+            &views.project.gcode.filament_map.0,
+            views.project.print.nozzle_diameter.0.len(),
+        )
     }
 
     pub(super) fn total_toolchanges(&self) -> usize {

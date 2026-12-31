@@ -250,7 +250,6 @@ impl Project {
             &mut documents.filament_sequences,
             FilamentSequences(Default::default()),
         );
-        let old_plates = &self.plates;
         let mut new_plates = Vec::with_capacity(plates.len());
         for (index, plate) in plates.iter().enumerate() {
             let id = index as u32 + 1;
