@@ -290,8 +290,9 @@ test("a Hub AMS sync with a High Flow nozzle recalculates the synced matrix", as
   const card = page.getByRole("article", { name: printer.name });
   await card.getByRole("button", { name: "Sync AMS" }).click();
   await expect(card.getByRole("status")).toHaveText("2 filaments synced.");
-  const synced = await matrix();
-  expect(synced).toHaveLength(8);
+  // Left nozzle half from w36-769-dataset-left, right nozzle half from w36-769-dataset-ref.
+  const native = [0, 200, 424, 0, 0, 218, 442, 0];
+  await expect.poll(matrix).toEqual(native);
   await page.getByRole("link", { name: "Prepare" }).click();
   await expect(page.getByTestId("filament-swatch-1")).toHaveCSS("background-color", "rgb(171, 254, 205)");
   await expect(page.getByTestId("filament-swatch-2")).toHaveCSS("background-color", "rgb(48, 189, 96)");
@@ -299,9 +300,9 @@ test("a Hub AMS sync with a High Flow nozzle recalculates the synced matrix", as
   await recolour(1, "ABFECD");
   await recolour(2, "0000FF");
   await recolour(2, "30BD60");
-  await expect.poll(async () => (await matrix()).slice(5, 7).some((value) => value !== 140)).toBe(true);
-  expect(synced).not.toEqual([0, 140, 140, 0, 0, 140, 140, 0]);
-  expect(synced[1]).not.toBe(140);
+  await expect(page.getByTestId("filament-swatch-1")).toHaveCSS("background-color", "rgb(171, 254, 205)");
+  await expect(page.getByTestId("filament-swatch-2")).toHaveCSS("background-color", "rgb(48, 189, 96)");
+  await expect.poll(matrix).toEqual(native);
 });
 
 test("syncs a signed-in H2S printer's single-head nozzle like OrcaSlicer", async ({ page, baseURL }, info) => {
