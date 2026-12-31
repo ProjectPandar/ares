@@ -319,8 +319,8 @@ fn published_materials_05_receiver_mix_relocation_after_growth() {
         "filament_is_mixed": ["0", "1", "0", "1"],
         "filament_mixed_components": ["", "1,2", "", "1,3"],
         "filament_mixed_sublayer_ratios": ["", "0.5", "", "0.5"],
-        "filament_colour": ["#111111", "#222222", "#333333", "#444444"],
-        "filament_multi_colour": ["#111111", "#222222", "#333333", "#444444"],
+        "filament_colour": ["#111111", "#222222", "#333333", "#6E6D72"],
+        "filament_multi_colour": ["#111111", "#222222", "#333333", "#6E6D72"],
         "filament_map": ["1", "1", "1", "1"],
         "filament_volume_map": ["0", "0", "0", "0"]
     });

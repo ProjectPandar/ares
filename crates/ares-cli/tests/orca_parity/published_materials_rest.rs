@@ -32,7 +32,7 @@ fn published_materials_06_growth_and_gap_check_use_changed_entries() {
         false,
         "",
         true,
-        "#123456",
+        "#FBB693",
     );
     overlay_case(
         &fixture,
@@ -41,7 +41,7 @@ fn published_materials_06_growth_and_gap_check_use_changed_entries() {
         metadata(
             json!([]),
             json!([entry]),
-            "filament_colour = #111111;#222222;#333333;#444444;#123456\nfilament_is_mixed = 0,0,0,0,1\nfilament_mixed_components = ;;;;\"1,2\"\n",
+            "filament_colour = #111111;#222222;#333333;#444444;#FBB693\nfilament_is_mixed = 0,0,0,0,1\nfilament_mixed_components = ;;;;\"1,2\"\n",
             None,
         ),
     );
