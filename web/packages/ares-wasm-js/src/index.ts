@@ -90,7 +90,10 @@ export class AresSlicer extends ConfigMethods {
     });
   }
 
-  /** Merges a backup manifest and split members into an in-memory 3MF archive (stored entries). */
+  /**
+   * Merges a backup manifest and split members into an in-memory 3MF archive (stored entries).
+   * The buffers move into the worker and are empty afterwards.
+   */
   backupArchive(
     manifest: Uint8Array,
     members: readonly { name: string; bytes: Uint8Array }[],
