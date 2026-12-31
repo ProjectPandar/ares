@@ -3,10 +3,10 @@
 use crate::plater::SINKING_Z_THRESHOLD;
 use crate::{Point3d, Transform3d, geometry::ConvexHull3d};
 
-use super::convex::point_in_convex;
 use super::object_state::ObjectStateOptions;
 use super::{BedShape, ObjectState, PrintVolume, SCENE_EPSILON, object_state};
 use crate::ProjectVolume;
+use crate::bed_shape::classify::point_in_convex;
 
 /// `Model.cpp:3996-3997`: inclusive overlap between the `SceneEpsilon`-inflated
 /// bed bounds and the transformed volume's xy bounding box.
