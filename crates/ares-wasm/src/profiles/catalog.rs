@@ -128,11 +128,164 @@ impl PresetCatalog {
             .map_err(|error| JsValue::from_str(&error))
     }
 
-    #[wasm_bindgen(js_name = processConfig)]
-    pub fn process_config(&self, name: &str) -> Result<String, JsValue> {
-        let config = ares_core::process_config(self.catalog_json(), name)
+    #[wasm_bindgen(js_name = presetConfig)]
+    pub fn preset_config(&self, kind: &str, name: &str) -> Result<String, JsValue> {
+        let config = ares_core::preset_config(self.catalog_json(), kind, name)
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
         serde_json::to_string(&config).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = presetNameTaken)]
+    pub fn preset_name_taken(&self, kind: &str, name: &str) -> Result<bool, JsValue> {
+        ares_core::preset_name_taken(self.catalog_json(), kind, name)
+            .map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = presetCheckName)]
+    pub fn preset_check_name(
+        &self,
+        kind: &str,
+        name: &str,
+        selected: Option<String>,
+        context: Option<String>,
+    ) -> Result<String, JsValue> {
+        let check = ares_core::preset_check_name(
+            self.catalog_json(),
+            kind,
+            name,
+            selected.as_deref(),
+            context.as_deref(),
+        )
+        .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&check).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = presetInfo)]
+    pub fn preset_info(&self, kind: &str, name: &str) -> Result<String, JsValue> {
+        let info = ares_core::preset_info(self.catalog_json(), kind, name)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&info).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = presetDeletePrompt)]
+    pub fn preset_delete_prompt(&self, kind: &str, name: &str) -> Result<String, JsValue> {
+        let prompt = ares_core::preset_delete_prompt(self.catalog_json(), kind, name)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&prompt).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = presetDeleteReplacement)]
+    pub fn preset_delete_replacement(
+        &self,
+        kind: &str,
+        name: &str,
+        installed: &str,
+    ) -> Result<String, JsValue> {
+        let installed: Vec<String> = serde_json::from_str(installed)
+            .map_err(|error| JsValue::from_str(&format!("invalid installed filaments: {error}")))?;
+        let replacement = self
+            .handle
+            .delete_replacement(kind, name, &installed)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&replacement).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = presetTemperatureWarning)]
+    pub fn preset_temperature_warning(
+        &self,
+        name: &str,
+        edits: &str,
+    ) -> Result<Option<String>, JsValue> {
+        let edits = ares_core::ConfigOverrides::from_json(edits.as_bytes())
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        ares_core::preset_temperature_warning(self.catalog_json(), name, &edits)
+            .map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = presetCanDelete)]
+    pub fn preset_can_delete(&self, kind: &str, name: &str) -> Result<bool, JsValue> {
+        ares_core::preset_can_delete(self.catalog_json(), kind, name)
+            .map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = presetDirtyOptions)]
+    pub fn preset_dirty_options(
+        &self,
+        kind: &str,
+        name: &str,
+        edits: &str,
+        options: &str,
+    ) -> Result<String, JsValue> {
+        let request: serde_json::Value = serde_json::from_str(options)
+            .map_err(|error| JsValue::from_str(&format!("invalid dirty options: {error}")))?;
+        let deep = request
+            .get("deep")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(true);
+        let extruders_count = request
+            .get("extrudersCount")
+            .and_then(serde_json::Value::as_i64)
+            .map(|count| count as i32);
+        let edits = ares_core::ConfigOverrides::from_json(edits.as_bytes())
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let keys = ares_core::preset_dirty_options_with_count(
+            self.catalog_json(),
+            ares_core::PresetRef { kind, name },
+            &edits,
+            extruders_count,
+            deep,
+        )
+        .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&keys).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = presetSaveAs)]
+    pub fn preset_save_as(
+        &self,
+        kind: &str,
+        source: &str,
+        name: &str,
+        options: &str,
+    ) -> Result<Vec<u8>, JsValue> {
+        let request: serde_json::Value = serde_json::from_str(options)
+            .map_err(|error| JsValue::from_str(&format!("invalid save request: {error}")))?;
+        let edits = request
+            .get("edits")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| JsValue::from_str("missing save edits"))?;
+        let edits = ares_core::ConfigOverrides::from_json(edits.as_bytes())
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let options = match request.get("options") {
+            Some(serde_json::Value::String(text)) => serde_json::from_str(text),
+            Some(value) => serde_json::from_value(value.clone()),
+            None => Ok(ares_core::PresetSaveOptions::default()),
+        }
+        .map_err(|error| JsValue::from_str(&format!("invalid save options: {error}")))?;
+        ares_core::preset_save_as_with_options(
+            self.catalog_json(),
+            ares_core::PresetRef { kind, name: source },
+            name,
+            &edits,
+            &options,
+        )
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = deletePreset)]
+    pub fn delete_preset(&mut self, kind: &str, name: &str) -> Result<bool, JsValue> {
+        self.delete_preset_json(kind, name)
+            .map_err(|error| JsValue::from_str(&error))
+    }
+
+    #[wasm_bindgen(js_name = replaceImport)]
+    pub fn replace_import(&mut self, input: Vec<u8>, filename: String) -> Result<(), JsValue> {
+        self.replace_import_json(&input, &filename)
+            .map_err(|error| JsValue::from_str(&error))
+    }
+
+    #[wasm_bindgen(js_name = processConfig)]
+    pub fn process_config(&self, name: &str) -> Result<String, JsValue> {
+        self.preset_config("process", name)
     }
 
     #[wasm_bindgen(js_name = processDirtyOptions)]
@@ -150,10 +303,18 @@ impl PresetCatalog {
         source: &str,
         name: &str,
         edits: &str,
+        options: Option<String>,
     ) -> Result<Vec<u8>, JsValue> {
         let edits = ares_core::ConfigOverrides::from_json(edits.as_bytes())
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
-        ares_core::process_save_as(self.catalog_json(), source, name, &edits)
+        let options = options
+            .map(|options| {
+                serde_json::from_str(&options)
+                    .map_err(|error| JsValue::from_str(&format!("invalid save options: {error}")))
+            })
+            .transpose()?
+            .unwrap_or_default();
+        ares_core::process_save_as_with_options(self.catalog_json(), source, name, &edits, &options)
             .map_err(|error| JsValue::from_str(&error.to_string()))
     }
 

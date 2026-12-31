@@ -1,0 +1,49 @@
+import type { PresetSaveOptions } from "@ares-slicer/wasm";
+import { deleteSavedPreset, presetCatalog, publishPreset } from "./presetCatalog";
+import { mayReplaceProcess } from "./processDraft";
+import { overrideTokens } from "./presetSlice";
+import { saveSelection, selectPrinterAfterDelete, updateCompatible } from "./presets";
+import { updatePrinterPanel } from "./printer";
+import { useApp } from "./store";
+
+/** Saves the printer draft as a user preset; the selection name changes, nothing else (`Tab::save_preset`). */
+export async function savePrinterAs(source: string, name: string, options: PresetSaveOptions = {}) {
+  const { printerDraft } = useApp.getState();
+  const current = () => {
+    const state = useApp.getState();
+    return state.presetSelection?.printer === source && state.printerDraft === printerDraft;
+  };
+  await publishPreset(
+    "machine",
+    source,
+    name,
+    await overrideTokens(printerDraft),
+    () => {
+      if (!current()) throw new Error("The printer selection or edits changed. Try again.");
+    },
+    options,
+  );
+  if (!current()) return;
+  const selection = useApp.getState().presetSelection;
+  if (!selection) return;
+  // Tab::save_preset does not reload the tab: printerBase stays the source printer's base, even for detach.
+  const next = { ...selection, printer: name };
+  useApp.setState({ presetSelection: next, printerDraft: {} });
+  saveSelection(next);
+  await updatePrinterPanel();
+  await updateCompatible(undefined, () => true, "never");
+}
+
+/** Deletes a user printer preset and selects the core's replacement, asking before deleting. */
+export async function deletePrinterPreset(name: string) {
+  const state = useApp.getState();
+  if (state.presetSelection?.printer !== name) {
+    await deleteSavedPreset("machine", name);
+    return;
+  }
+  const catalog = await presetCatalog();
+  const replacement = await catalog.presetDeleteReplacement("machine", name, [...state.installedFilaments]);
+  if (!(await mayReplaceProcess(undefined))) return;
+  await deleteSavedPreset("machine", name);
+  await selectPrinterAfterDelete(replacement);
+}

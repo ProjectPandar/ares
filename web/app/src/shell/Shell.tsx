@@ -27,6 +27,7 @@ import { ShortcutsDialog } from "./ShortcutsDialog";
 import { SliceConflictNotice } from "./SliceConflictNotice";
 import { ExportNotice } from "./ExportNotice";
 import { SliceCheckNotice } from "./SliceCheckNotice";
+import { PresetLoadNotice } from "./PresetLoadNotice";
 import { SpiralVaseDialog } from "./SpiralVaseDialog";
 import { MixedSublayerDialog } from "./MixedSublayerDialog";
 import { ObjectTableDialog } from "./ObjectTableDialog";
@@ -163,6 +164,7 @@ export function Shell() {
           <SliceConflictNotice />
           <SliceCheckNotice />
           <ExportNotice />
+          <PresetLoadNotice />
         </div>
         {dragging && (
           <div className="drop-overlay" data-testid="drop-overlay">

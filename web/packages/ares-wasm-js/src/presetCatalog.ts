@@ -1,5 +1,5 @@
+import { PresetCatalogBase } from "./presetCatalogBase.js";
 import type { AmsSyncProject, AmsSyncRequest, AmsSyncResult, FilamentSlotState } from "./amsSync.js";
-import type { RequestBody } from "./protocol.js";
 import type { SliceResult } from "./toolpaths.js";
 import type {
   CompatiblePresets,
@@ -17,8 +17,8 @@ import type {
   SelectablePrinter,
 } from "./types.js";
 import { profilePayload } from "./workerClient.js";
-
-type Call = (body: RequestBody) => Promise<unknown>;
+import type { PresetSaveOptions } from "./presetCatalogTypes.js";
+export type { PresetInfo, PresetNameCheck, PresetSaveOptions } from "./presetCatalogTypes.js";
 
 /**
  * Preset catalog held in the slicer worker (`PresetBundle` holding semantics):
@@ -26,33 +26,19 @@ type Call = (body: RequestBody) => Promise<unknown>;
  * loaded presets. Create with `AresSlicer.createPresetCatalog`; `free` it when
  * replaced.
  */
-export class PresetCatalog {
-  readonly #call: Call;
-  readonly #catalogId: number;
-
-  /** @internal */
-  constructor(call: Call, catalogId: number) {
-    this.#call = call;
-    this.#catalogId = catalogId;
-  }
-
-  /** @internal The worker's id of this catalog. */
-  get workerId(): number {
-    return this.#catalogId;
-  }
-
+export class PresetCatalog extends PresetCatalogBase {
   /**
    * Adds one vendor `{id, index, files}` as JSON bytes, e.g. the UTF-8 of
    * `JSON.stringify(await loadVendor(id))`. Add OrcaFilamentLibrary first,
    * as `PresetBundle::load_system_presets_from_json` loads it.
    */
   async addVendor(vendorJson: Uint8Array): Promise<void> {
-    await this.#call({ kind: "catalogAddVendor", catalogId: this.#catalogId, input: vendorJson.slice() });
+    await this.call({ kind: "catalogAddVendor", catalogId: this.catalogId, input: vendorJson.slice() });
   }
 
   /** Adds the user presets of an OrcaSlicer preset JSON or `.orca_*` archive (`PresetBundle::import_presets`). */
   async addImport(input: Uint8Array, filename: string): Promise<void> {
-    await this.#call({ kind: "catalogAddImport", catalogId: this.#catalogId, input: input.slice(), filename });
+    await this.call({ kind: "catalogAddImport", catalogId: this.catalogId, input: input.slice(), filename });
   }
 
   /**
@@ -64,9 +50,9 @@ export class PresetCatalog {
    * in the catalog or is missing a parent.
    */
   async filterCompatible(printer: string, process?: string): Promise<CompatiblePresets> {
-    return (await this.#call({
+    return (await this.call({
       kind: "catalogFilter",
-      catalogId: this.#catalogId,
+      catalogId: this.catalogId,
       printer,
       process,
     })) as CompatiblePresets;
@@ -79,7 +65,7 @@ export class PresetCatalog {
    * (`PresetComboBoxes.cpp:1170-1186`).
    */
   async printers(): Promise<SelectablePrinter[]> {
-    return (await this.#call({ kind: "catalogPrinters", catalogId: this.#catalogId })) as SelectablePrinter[];
+    return (await this.call({ kind: "catalogPrinters", catalogId: this.catalogId })) as SelectablePrinter[];
   }
 
   /**
@@ -88,7 +74,7 @@ export class PresetCatalog {
    * are not models; `printers()` lists them by name.
    */
   async printerModels(): Promise<PrinterModel[]> {
-    return (await this.#call({ kind: "catalogPrinterModels", catalogId: this.#catalogId })) as PrinterModel[];
+    return (await this.call({ kind: "catalogPrinterModels", catalogId: this.catalogId })) as PrinterModel[];
   }
 
   /**
@@ -99,9 +85,9 @@ export class PresetCatalog {
    * the catalog.
    */
   async similarPrinterPreset(model: string, variant: string, current: CurrentPrinter): Promise<string | null> {
-    return (await this.#call({
+    return (await this.call({
       kind: "catalogSimilarPrinter",
-      catalogId: this.#catalogId,
+      catalogId: this.catalogId,
       model,
       variant,
       current,
@@ -110,51 +96,80 @@ export class PresetCatalog {
 
   /** `PresetBundle::printer_preset_variant`: the variant the printer stands for. */
   async printerPresetVariant(name: string): Promise<string | null> {
-    return (await this.#call({
+    return (await this.call({
       kind: "catalogPrinterPresetVariant",
-      catalogId: this.#catalogId,
+      catalogId: this.catalogId,
       name,
     })) as string | null;
   }
 
   /** `PresetBundle::get_printer_preset_of_variant`: the preset a nozzle pick switches to. */
   async printerPresetOfVariant(variant: string, current: CurrentPrinter): Promise<string | null> {
-    return (await this.#call({
+    return (await this.call({
       kind: "catalogPrinterPresetOfVariant",
-      catalogId: this.#catalogId,
+      catalogId: this.catalogId,
       variant,
       current,
     })) as string | null;
   }
 
-  /**
-   * The `keys` of each named preset of `kind` as loaded (`inherits` applied,
-   * `PresetBundle.cpp:4885-4927`), in `names` order: the stored value of the
-   * nearest preset in the chain that sets a key, else the option's default
-   * text. Rejects an unknown name or key.
-   */
-  async presetValues(kind: PresetKind, names: string[], keys: string[]): Promise<OptionMap[]> {
-    return (await this.#call({
-      kind: "catalogPresetValues",
-      catalogId: this.#catalogId,
+  async replaceImport(input: Uint8Array, filename: string): Promise<void> {
+    await this.call({
+      kind: "catalogReplaceImport",
+      catalogId: this.catalogId,
+      input: input.slice(),
+      filename,
+    });
+  }
+
+  async presetDirtyOptions(
+    kind: PresetKind,
+    name: string,
+    edits: Record<string, string | string[]>,
+    deep = true,
+    extrudersCount?: number,
+  ): Promise<string[]> {
+    return (await this.call({
+      kind: "catalogPresetDirtyOptions",
+      catalogId: this.catalogId,
       presetKind: kind,
-      names,
-      keys,
-    })) as OptionMap[];
+      name,
+      edits: JSON.stringify(edits),
+      deep,
+      extrudersCount,
+    })) as string[];
+  }
+
+  async presetSaveAs(
+    kind: PresetKind,
+    source: string,
+    name: string,
+    edits: Record<string, string | string[]>,
+    options: PresetSaveOptions = {},
+  ): Promise<Uint8Array<ArrayBuffer>> {
+    return (await this.call({
+      kind: "catalogPresetSaveAs",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      source,
+      name,
+      edits: JSON.stringify(edits),
+      options: JSON.stringify(options),
+    })) as Uint8Array<ArrayBuffer>;
   }
 
   async processConfig(name: string): Promise<OptionMap> {
-    return (await this.#call({ kind: "catalogProcessConfig", catalogId: this.#catalogId, name })) as OptionMap;
+    return (await this.call({ kind: "catalogProcessConfig", catalogId: this.catalogId, name })) as OptionMap;
   }
 
   async processNameTaken(name: string): Promise<boolean> {
-    return (await this.#call({ kind: "catalogProcessNameTaken", catalogId: this.#catalogId, name })) as boolean;
+    return (await this.call({ kind: "catalogProcessNameTaken", catalogId: this.catalogId, name })) as boolean;
   }
 
   async processDirtyOptions(name: string, edits: Record<string, string | string[]>): Promise<string[]> {
-    return (await this.#call({
+    return (await this.call({
       kind: "catalogProcessDirtyOptions",
-      catalogId: this.#catalogId,
+      catalogId: this.catalogId,
       name,
       edits: JSON.stringify(edits),
     })) as string[];
@@ -164,21 +179,23 @@ export class PresetCatalog {
     source: string,
     name: string,
     edits: Record<string, string | string[]>,
+    options: PresetSaveOptions = {},
   ): Promise<Uint8Array<ArrayBuffer>> {
-    return (await this.#call({
+    return (await this.call({
       kind: "catalogProcessSaveAs",
-      catalogId: this.#catalogId,
+      catalogId: this.catalogId,
       source,
       name,
       edits: JSON.stringify(edits),
+      options: JSON.stringify(options),
     })) as Uint8Array<ArrayBuffer>;
   }
 
   /** Vendor, unsupported bed types, default materials and nozzle diameters of a `printer_model`. */
   async printerModelInfo(model: string): Promise<PrinterModelInfo> {
-    return (await this.#call({
+    return (await this.call({
       kind: "catalogPrinterModelInfo",
-      catalogId: this.#catalogId,
+      catalogId: this.catalogId,
       model,
     })) as PrinterModelInfo;
   }
@@ -189,7 +206,7 @@ export class PresetCatalog {
    * materials of printers no installed filament is compatible with, sorted.
    */
   async installedFilaments(installed: string[]): Promise<string[]> {
-    return (await this.#call({ kind: "catalogInstalledFilaments", catalogId: this.#catalogId, installed })) as string[];
+    return (await this.call({ kind: "catalogInstalledFilaments", catalogId: this.catalogId, installed })) as string[];
   }
 
   /**
@@ -203,9 +220,9 @@ export class PresetCatalog {
     filaments: string[],
     installed: string[],
   ): Promise<string[]> {
-    return (await this.#call({
+    return (await this.call({
       kind: "catalogSelectCompatibleFilaments",
-      catalogId: this.#catalogId,
+      catalogId: this.catalogId,
       printer,
       process,
       filaments,
@@ -215,14 +232,14 @@ export class PresetCatalog {
 
   /** Return the synchronized project slots and install requests without changing the catalog. */
   async syncAmsList(request: AmsSyncRequest): Promise<AmsSyncResult> {
-    return (await this.#call({ kind: "catalogSyncAmsList", catalogId: this.#catalogId, request })) as AmsSyncResult;
+    return (await this.call({ kind: "catalogSyncAmsList", catalogId: this.catalogId, request })) as AmsSyncResult;
   }
 
   /** Decode a Hub printer/materials document, build its trays, and sync them against project state. */
   async syncHubAmsList(printerJson: string, project: AmsSyncProject): Promise<AmsSyncResult> {
-    return (await this.#call({
+    return (await this.call({
       kind: "catalogSyncHubAmsList",
-      catalogId: this.#catalogId,
+      catalogId: this.catalogId,
       printerJson,
       project,
     })) as AmsSyncResult;
@@ -233,9 +250,9 @@ export class PresetCatalog {
     printer: string,
     state: Partial<FilamentSlotState> & { filaments: string[] },
   ): Promise<FilamentSlotState> {
-    return (await this.#call({
+    return (await this.call({
       kind: "catalogNormalizeFilamentSlots",
-      catalogId: this.#catalogId,
+      catalogId: this.catalogId,
       printer,
       state,
     })) as FilamentSlotState;
@@ -247,7 +264,7 @@ export class PresetCatalog {
    * printer is listed.
    */
   async setInstalledPrinters(installed: InstalledPrinters): Promise<void> {
-    await this.#call({ kind: "catalogSetInstalledPrinters", catalogId: this.#catalogId, installed });
+    await this.call({ kind: "catalogSetInstalledPrinters", catalogId: this.catalogId, installed });
   }
 
   /**
@@ -255,7 +272,7 @@ export class PresetCatalog {
    * (`PrinterPresetCollection::find_system_preset_by_model_and_variant`).
    */
   async systemPrinter(model: string, variant: string): Promise<string | null> {
-    return (await this.#call({ kind: "catalogSystemPrinter", catalogId: this.#catalogId, model, variant })) as
+    return (await this.call({ kind: "catalogSystemPrinter", catalogId: this.catalogId, model, variant })) as
       string | null;
   }
 
@@ -265,18 +282,18 @@ export class PresetCatalog {
    * the printer's `default_print_profile` and its layer height; null when none is compatible.
    */
   async compatiblePrint(printer: string, current?: string): Promise<string | null> {
-    return (await this.#call({ kind: "catalogCompatiblePrint", catalogId: this.#catalogId, printer, current })) as
+    return (await this.call({ kind: "catalogCompatiblePrint", catalogId: this.catalogId, printer, current })) as
       string | null;
   }
 
   /** The loaded system filaments in name order with the printers they are compatible with, for the setup guide. */
   async guideFilaments(): Promise<GuideFilament[]> {
-    return (await this.#call({ kind: "catalogGuideFilaments", catalogId: this.#catalogId })) as GuideFilament[];
+    return (await this.call({ kind: "catalogGuideFilaments", catalogId: this.catalogId })) as GuideFilament[];
   }
 
   /** Loads and pads this catalog's presets once in the worker (`PresetBundle::load_presets`). */
   async loadPresetBundle(): Promise<void> {
-    await this.#call({ kind: "loadPresetBundle", catalog: this.#catalogId });
+    await this.call({ kind: "loadPresetBundle", catalog: this.catalogId });
   }
 
   /** Slices a model with selected presets reusing this catalog handle directly in the worker. */
@@ -286,9 +303,9 @@ export class PresetCatalog {
     selection: ProfileSelection,
     options: ProfileSliceOptions,
   ): Promise<SliceResult> {
-    return (await this.#call({
+    return (await this.call({
       kind: "sliceWithProfiles",
-      ...profilePayload(input, filename, this.#catalogId, selection, options),
+      ...profilePayload(input, filename, this.catalogId, selection, options),
     })) as SliceResult;
   }
 
@@ -299,9 +316,9 @@ export class PresetCatalog {
     selection: ProfileSelection,
     options: ProfileSliceOptions,
   ): Promise<OptionMap> {
-    return (await this.#call({
+    return (await this.call({
       kind: "profileSettings",
-      ...profilePayload(input, filename, this.#catalogId, selection, options),
+      ...profilePayload(input, filename, this.catalogId, selection, options),
     })) as OptionMap;
   }
 
@@ -312,9 +329,9 @@ export class PresetCatalog {
     selection: ProfileSelection,
     options: ProfileSliceOptions,
   ): Promise<Scene> {
-    return (await this.#call({
+    return (await this.call({
       kind: "placementScene",
-      ...profilePayload(input, filename, this.#catalogId, selection, options),
+      ...profilePayload(input, filename, this.catalogId, selection, options),
     })) as Scene;
   }
 
@@ -327,9 +344,9 @@ export class PresetCatalog {
     options: ProfileSliceOptions,
     slot?: number,
   ): Promise<FlushingVolumes["stored"]> {
-    return (await this.#call({
+    return (await this.call({
       kind: "recalculateFlushingVolumes",
-      catalogId: this.#catalogId,
+      catalogId: this.catalogId,
       selection: JSON.stringify(selection),
       options: JSON.stringify(options),
       slot,
@@ -338,6 +355,6 @@ export class PresetCatalog {
 
   /** Releases the worker's catalog. */
   async free(): Promise<void> {
-    await this.#call({ kind: "catalogFree", catalogId: this.#catalogId });
+    await this.call({ kind: "catalogFree", catalogId: this.catalogId });
   }
 }

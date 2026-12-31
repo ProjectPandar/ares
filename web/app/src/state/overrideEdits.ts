@@ -24,6 +24,8 @@ export function resetOverrides() {
   const { presetSelection } = useApp.getState();
   useApp.setState(({ slice }) => ({
     ...(presetSelection?.process ? { processDraft: {} } : { overrides: {} }),
+    ...(presetSelection?.printer ? { printerDraft: {} } : {}),
+    ...(presetSelection?.filaments.length ? { filamentDrafts: {} } : {}),
     ...invalidatedSlices(slice),
   }));
 }
