@@ -87,6 +87,8 @@ mod multi_plate_instances_keep_global_coordinates;
 mod multipart_stl_import;
 #[path = "nonfinite_latch_is_per_emission.rs"]
 mod nonfinite_latch_is_per_emission;
+#[path = "opened_damaged_filament_index.rs"]
+mod opened_damaged_filament_index;
 #[path = "opened_project_presets.rs"]
 mod opened_project_presets;
 #[path = "parallel_slicing.rs"]
