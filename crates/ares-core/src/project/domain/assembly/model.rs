@@ -47,6 +47,7 @@ pub(super) fn model(
             preset_file_version: None,
             model_metadata: Default::default(),
             preset_selection: None,
+            selected_filament_configs: Vec::new(),
             config_composer: crate::project::domain::ConfigComposer::CliRun,
             project_presets: Vec::new(),
             slice_plates: Vec::new(),

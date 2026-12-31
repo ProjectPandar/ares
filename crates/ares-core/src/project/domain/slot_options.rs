@@ -122,6 +122,24 @@ impl Project {
         resize_option_vectors(&mut raw, (&slots, count), change);
         if let Some(selection) = self.preset_selection() {
             selection.compose_filament_device_options(&mut raw, &names)?;
+        } else if !self.documents.selected_filament_configs.is_empty() {
+            let configs = names
+                .iter()
+                .map(|name| {
+                    self.documents
+                        .selected_filament_configs
+                        .iter()
+                        .find(|(preset, _)| preset == name)
+                        .map(|(_, config)| config)
+                })
+                .collect::<Option<Vec<_>>>();
+            if let Some(configs) = configs {
+                crate::profiles::set_filament_dev_options(
+                    &mut raw,
+                    configs.into_iter().map(Some),
+                    None,
+                )?;
+            }
         }
         for key in ["support_filament", "support_interface_filament"] {
             let Some(slot) = raw

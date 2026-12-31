@@ -30,6 +30,13 @@ pub(super) fn load_with_profile_preparation(
     upward_report: Option<&mut Vec<String>>,
     loaded: Option<Box<crate::project::LoadedProfileProject>>,
 ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
+    let selected_filament_configs = profile
+        .composed
+        .filament_names()
+        .iter()
+        .cloned()
+        .zip(profile.filament_raws.iter().cloned())
+        .collect::<Vec<_>>();
     let selected = SelectedProfile {
         settings: profile.composed.settings(),
         profile_raw: profile.raw,
@@ -154,6 +161,7 @@ pub(super) fn load_with_profile_preparation(
             })
         }
     }?;
+    loaded.documents_mut().selected_filament_configs = selected_filament_configs;
     loaded.apply_purge_mode(project.edits.purge_mode);
     loaded.apply_nozzle_stats(project.edits.nozzle_stats.clone());
     loaded.replay_slot_options(&project.edits.slot_changes)?;

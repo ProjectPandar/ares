@@ -146,6 +146,8 @@ pub(crate) struct ProjectDocuments {
     /// keeps (Plater.cpp:9488-9496) and Save Project seeds its model metadata from.
     pub model_metadata: std::collections::BTreeMap<String, String>,
     pub preset_selection: Option<std::sync::Arc<crate::profiles::PresetSelection>>,
+    /// The selected-profile filaments' merged configs, by preset name, for slot replay's device vectors.
+    pub(crate) selected_filament_configs: Vec<(String, ProjectSettingsRaw)>,
     pub config_composer: ConfigComposer,
     /// Project-embedded presets loaded from `Metadata/{process,filament,machine}_settings_*.config`
     /// and the unloaded process preset appended by a machine switch (`OrcaSlicer.cpp:3009-3054`).
@@ -178,6 +180,7 @@ impl ProjectDocuments {
             preset_file_version: self.preset_file_version.clone(),
             model_metadata: self.model_metadata.clone(),
             preset_selection: self.preset_selection.clone(),
+            selected_filament_configs: self.selected_filament_configs.clone(),
             config_composer: self.config_composer,
             project_presets: self.project_presets.clone(),
             slice_plates: self.slice_plates.clone(),

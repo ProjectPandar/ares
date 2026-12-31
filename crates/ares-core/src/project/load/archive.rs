@@ -281,6 +281,7 @@ fn read_archive(
         preset_file_version: None,
         model_metadata: graph.model_info(&relationships),
         preset_selection: None,
+        selected_filament_configs: Vec::new(),
         // Plater.cpp:9451-9622: a geometry load composes the current preset selection
         // through Composition::Gui, so its groups keep full_fff_config semantics.
         config_composer: match info.effective_strategy {
