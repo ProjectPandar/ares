@@ -728,10 +728,7 @@ export class Viewport {
   zoomToSelection(): boolean {
     const box = new THREE.Box3();
     this.#models.updateMatrixWorld(true);
-    const keys =
-      selectionTransform(this.#loadedScene, useApp.getState().filamentSelection)?.keys ??
-      selectionTransform(this.#loadedScene, this.#selectionTargets)?.keys ??
-      [];
+    const keys = selectionTransform(this.#loadedScene, useApp.getState().filamentSelection)?.keys ?? [];
     for (const mesh of this.#selectionMeshes(keys)) box.expandByObject(mesh, true);
     if (box.isEmpty() || !this.#attached) return false;
     const center = camera.zoomToBox(this.#camera, box, "objects");

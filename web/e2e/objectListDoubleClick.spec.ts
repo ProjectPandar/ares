@@ -78,6 +78,11 @@ test("double click frames the second of two objects and each part/copy centre", 
   await twoObjects.nth(0).locator(".object-name").dblclick();
   await close(page, center(await indexOf(twoObjects.nth(0))));
   await expect(twoObjects.nth(0)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Escape");
+  await expect(twoObjects.nth(0)).toHaveAttribute("aria-selected", "false");
+  const cleared = await target(page);
+  await page.evaluate(() => window.dispatchEvent(new Event("ares:zoom-selection")));
+  await expect.poll(() => target(page)).toEqual(cleared);
 });
 
 test("double click frames an exact part centre and copy 2 centre", async ({ page }) => {
