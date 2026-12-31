@@ -86,14 +86,7 @@ fn state(filaments: &[&str], colours: &[&str], matrix: &[f64], vector: &[f64]) -
     })
 }
 
-fn request(
-    filaments: &[&str],
-    colours: &[&str],
-    matrix: &[f64],
-    vector: &[f64],
-    trays: Vec<Value>,
-    preference: &str,
-) -> Value {
+fn request(state: Value, trays: Vec<Value>, preference: &str) -> Value {
     let mut tray_map = serde_json::Map::new();
     for (index, value) in trays.into_iter().enumerate() {
         tray_map.insert((65536 + index as i32).to_string(), value);
@@ -102,7 +95,7 @@ fn request(
         "printer": "Acme SM",
         "process": "Standard",
         "installed_filaments": ["Acme PLA", "Acme PETG", "Acme Support"],
-        "state": state(filaments, colours, matrix, vector),
+        "state": state,
         "mode": {"kind": "overwrite"},
         "auto_calculate_flush": preference,
         "trays": tray_map
@@ -210,10 +203,7 @@ fn the_ams_flush_preference_table() {
                 let matrix = sync(
                     &catalog,
                     request(
-                        &["Acme PLA"],
-                        &["#CF3020"],
-                        &[0.0],
-                        &[140.0, 140.0],
+                        state(&["Acme PLA"], &["#CF3020"], &[0.0], &[140.0, 140.0]),
                         vec![
                             tray("0", "PLA", "PLA", "#CF3020", true),
                             tray("1", "PLA", "PLA", "#307CC0", true),
@@ -234,10 +224,12 @@ fn the_ams_flush_preference_table() {
                 let matrix = sync(
                     &catalog,
                     request(
-                        &["Acme PLA", "Acme PLA", "Acme PLA"],
-                        &["#CF3020", "#307CC0", "#00C1AE"],
-                        &HAND,
-                        &VECTOR,
+                        state(
+                            &["Acme PLA", "Acme PLA", "Acme PLA"],
+                            &["#CF3020", "#307CC0", "#00C1AE"],
+                            &HAND,
+                            &VECTOR,
+                        ),
                         vec![
                             tray("0", "PLA", "PLA", "#123456", true),
                             tray("1", "PLA", "PLA", "#307CC0", false),
@@ -259,10 +251,12 @@ fn the_ams_flush_preference_table() {
                 let matrix = sync(
                     &catalog,
                     request(
-                        &["Acme PLA", "Acme PLA", "Acme PETG"],
-                        &["#CF3020", "#307CC0", "#00C1AE"],
-                        &HAND,
-                        &VECTOR,
+                        state(
+                            &["Acme PLA", "Acme PLA", "Acme PETG"],
+                            &["#CF3020", "#307CC0", "#00C1AE"],
+                            &HAND,
+                            &VECTOR,
+                        ),
                         vec![
                             tray("0", "PLA", "PLA", "#CF3020", false),
                             tray("1", "SUP", "PLA", "#307CC0", true),
@@ -282,9 +276,9 @@ fn the_ams_flush_preference_table() {
             }
         };
         for cell in 0..matrix.len() {
-            let expected = if matches!(row, Row::NewSlot) {
-                expected[cell]
-            } else if (0..3).any(|slot| recalculated[slot] && touches(cell, 3, slot)) {
+            let recalculated = matches!(row, Row::NewSlot)
+                || (0..3).any(|slot| recalculated[slot] && touches(cell, 3, slot));
+            let expected = if recalculated {
                 expected[cell]
             } else {
                 HAND[cell]
