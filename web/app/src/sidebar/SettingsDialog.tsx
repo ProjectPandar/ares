@@ -43,12 +43,14 @@ export function SettingsDialog({
   settings,
   focusKey,
   focusToken,
+  focusPage,
   onClose,
 }: {
   tab: SettingsTab;
   settings: ProjectSettings | null;
   focusKey?: string;
   focusToken?: number;
+  focusPage?: string;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -164,6 +166,7 @@ export function SettingsDialog({
             ruleKind={printer ? undefined : "filament"}
             focusKey={focusKey}
             focusToken={focusToken}
+            focusPage={focusPage}
           />
         </div>
       </div>

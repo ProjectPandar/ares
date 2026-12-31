@@ -70,3 +70,7 @@ path = "tests/plate_pictures.rs"
 [[test]]
 name = "window_sliced_custom_gcode"
 path = "tests/window_sliced_custom_gcode.rs"
+
+[[test]]
+name = "settings_search"
+path = "tests/settings_search.rs"

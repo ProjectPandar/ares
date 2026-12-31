@@ -32,6 +32,7 @@ export type * from "./configRules.js";
 export type { NozzleCountDialog, NozzleCountState, NozzleVolumeType } from "./nozzleCount.js";
 export type { PurgeMode, PurgeModeState } from "./purgeMode.js";
 export type * from "./configDef.js";
+export type * from "./settingsSearch.js";
 export type * from "./filamentSlots.js";
 export type * from "./layerTicks.js";
 export type * from "./types.js";
