@@ -236,12 +236,11 @@ test("loading an STL keeps the selected printer's remembered filament colours an
   expect((await remembered(page)).flushVolumesMatrix).toEqual(STORED);
 });
 
-// The palette and flush data a 3MF's project config gave the selection go with that project on New Project. The STL
-// then slices with no project open: the default flush_volumes_vector (PrintConfig.cpp:8275) cut to a load/unload pair
-// per filament (update_multi_material_filament_presets, PresetBundle.cpp:8633-8643), the value the preset slice's STL
-// reference takes. As in the preset slice, a system printer with nothing remembered is picked after the 3MF opens,
-// and the selection takes the open 3MF's flush data.
-test("an STL in a new project after a 3MF with a longer purge vector saves one load/unload pair per filament", async ({
+// New Project keeps the palette and flush data a 3MF's project config gave the selection (Plater.cpp:16112-16200,
+// :10858-10943): the STL added afterwards keeps the four load/unload pairs, as the real window does. As in the preset
+// slice, a system printer with nothing remembered is picked after the 3MF opens, and the selection takes the open
+// 3MF's flush data.
+test("an STL in a new project after a 3MF with a longer purge vector keeps the project's flush vector", async ({
   page,
 }, info) => {
   test.setTimeout(180_000);
@@ -261,8 +260,8 @@ test("an STL in a new project after a 3MF with a longer purge vector saves one l
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
   const settings = await savedSettings(page, info.outputPath("stl.3mf"));
   expect(settings.filament_settings_id, "the STL keeps the selected filament").toEqual(project.filament_settings_id);
-  expect(settings.flush_volumes_vector, "one load/unload pair per filament, as with no project open").toEqual(
-    settings.filament_settings_id.flatMap(() => ["140", "140"]),
+  expect(settings.flush_volumes_vector, "New Project keeps the 3MF's four load/unload pairs").toEqual(
+    project.flush_volumes_vector,
   );
 });
 
