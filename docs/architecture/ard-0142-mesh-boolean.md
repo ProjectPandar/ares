@@ -364,7 +364,7 @@ gizmo accepts a mesh with a missing face and computes a wrong solid (union
 reads it as `NotClosed` and the slice 2 action changes nothing, adds no undo
 step, and answers with `Unable to perform boolean operation on selected
 parts` (`MeshBooleanOutcome::Failed`). The user has not decided whether to
-follow the original result here; COORD raises it with the user. This is
+follow the original result here; it is raised with the user. This is
 recorded as a limit of the `manifold-rust` engine, not as a user-approved
 divergence.
 
