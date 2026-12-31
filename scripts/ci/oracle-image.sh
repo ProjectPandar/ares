@@ -104,6 +104,13 @@ compute_tag() {
           tools/chain-probe/brim-ears.cpp \
           tools/chain-probe/brim-ears.patch \
           tools/chain-probe/brim-ears-cut.py \
+          tools/chain-probe/export-stl.nix \
+          tools/chain-probe/export-stl.cpp \
+          tools/chain-probe/export-stl.patch \
+          tools/chain-probe/export-stl-fixture.py \
+          tools/chain-probe/export-3mf.nix \
+          tools/chain-probe/export-3mf.cpp \
+          tools/chain-probe/export-3mf.patch \
           tools/chain-probe/gcode-thumbnails.nix \
           tools/chain-probe/gcode-thumbnails.cpp \
           tools/chain-probe/config-rules.nix \
@@ -192,7 +199,7 @@ spec = json.loads(Path(variants_path).read_text())
 
 roots = []
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-            "segment-colors", "preset-select", "three-mf-import", "triangle-paint", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "align-to-plate", "align-to-plate-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded", "brim-ears", "gcode-thumbnails", "config-rules", "measure-probe",
+            "segment-colors", "preset-select", "three-mf-import", "triangle-paint", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "align-to-plate", "align-to-plate-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded", "brim-ears", "gcode-thumbnails", "config-rules", "measure-probe", "export-stl", "export-stl-seeded", "export-3mf", "export-3mf-seeded",
             "gdb", "patchelf", "glibcLocales"):
     if key in spec["variants"]:
         roots.append(spec["variants"][key])
@@ -223,7 +230,7 @@ for store_path in closure:
 seen_resources = {}
 dedup_bytes = 0
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-            "segment-colors", "preset-select", "triangle-paint", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded", "brim-ears"):
+            "segment-colors", "preset-select", "triangle-paint", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded", "brim-ears", "config-rules", "export-stl", "export-stl-seeded", "export-3mf", "export-3mf-seeded"):
     root = spec["variants"].get(key)
     if not root:
         continue
@@ -279,6 +286,8 @@ for key, store_path in sorted(spec["variants"].items()):
         (("align-to-plate", "align-to-plate-seeded"), "align-to-plate-actions", "align-to-plate"),
         (("printable-auto-drop", "printable-auto-drop-seeded"), "printable-auto-drop-actions", "printable-auto-drop"),
         (("clone-selection", "clone-selection-seeded"), "clone-selection-actions", "clone-selection"),
+        (("export-stl", "export-stl-seeded"), "export-stl-actions", "export-stl"),
+        (("export-3mf", "export-3mf-seeded"), "export-3mf-actions", "export-3mf"),
     )
     for keys, dirname, label in observers:
         if key not in keys:

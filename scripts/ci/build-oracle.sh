@@ -18,7 +18,7 @@ NIXPKGS_URL="github:NixOS/nixpkgs/dc56dcbed57fa354b45a3a68a4eedd74663ae5ce"
 nixpkgs="${ORCA_PROCGCODE_NIXPKGS:-$(nix eval --raw --expr "(builtins.getFlake \"$NIXPKGS_URL\").outPath")}"
 
 case "$variant" in
-  merged-oracle|seed-replay|plate-custom-gcodes|preheat-move-durations|segment-colors|preset-select|three-mf-import|triangle-paint|cut-groove|split|split-seeded|center|center-seeded|drop|drop-seeded|center-multi|center-multi-seeded|align-front|align-front-seeded|align-back|align-back-seeded|align-left-right|align-left-right-seeded|align-center|align-center-seeded|distribute|distribute-seeded|align-z|align-z-seeded|extruder-clip|extruder-clip-seeded|align-cross-plate|align-cross-plate-seeded|align-centerz-distributez|align-centerz-distributez-seeded|align-to-plate|align-to-plate-seeded|printable-auto-drop|printable-auto-drop-seeded|clone-selection|clone-selection-seeded|brim-ears|gcode-thumbnails|config-rules|measure-probe)
+  merged-oracle|seed-replay|plate-custom-gcodes|preheat-move-durations|segment-colors|preset-select|three-mf-import|triangle-paint|cut-groove|split|split-seeded|center|center-seeded|drop|drop-seeded|center-multi|center-multi-seeded|align-front|align-front-seeded|align-back|align-back-seeded|align-left-right|align-left-right-seeded|align-center|align-center-seeded|distribute|distribute-seeded|align-z|align-z-seeded|extruder-clip|extruder-clip-seeded|align-cross-plate|align-cross-plate-seeded|align-centerz-distributez|align-centerz-distributez-seeded|align-to-plate|align-to-plate-seeded|printable-auto-drop|printable-auto-drop-seeded|clone-selection|clone-selection-seeded|brim-ears|gcode-thumbnails|config-rules|measure-probe|export-stl|export-stl-seeded|export-3mf|export-3mf-seeded)
     if [ "$variant" = "gcode-thumbnails" ]; then
       ORCA_THUMBNAILS_BASE_RECIPE="$repo/tools/chain-probe/merged-oracle.nix" ORCA_PROCGCODE_NIXPKGS="$nixpkgs" \
         exec nix build --impure "${jobs_flag[@]}" --no-link --print-out-paths \
@@ -83,6 +83,16 @@ case "$variant" in
       ORCA_CLONE_SELECTION_SEEDED=1 ORCA_REPLAY_SEED=0 ORCA_PROCGCODE_NIXPKGS="$nixpkgs" \
         exec nix build --impure "${jobs_flag[@]}" --no-link --print-out-paths \
         --file "$repo/tools/chain-probe/clone-selection.nix"
+    fi
+    if [ "$variant" = "export-stl-seeded" ]; then
+      ORCA_EXPORT_STL_SEEDED=1 ORCA_REPLAY_SEED=0 ORCA_PROCGCODE_NIXPKGS="$nixpkgs" \
+        exec nix build --impure "${jobs_flag[@]}" --no-link --print-out-paths \
+        --file "$repo/tools/chain-probe/export-stl.nix"
+    fi
+    if [ "$variant" = "export-3mf-seeded" ]; then
+      ORCA_EXPORT_3MF_SEEDED=1 ORCA_REPLAY_SEED=0 ORCA_PROCGCODE_NIXPKGS="$nixpkgs" \
+        exec nix build --impure "${jobs_flag[@]}" --no-link --print-out-paths \
+        --file "$repo/tools/chain-probe/export-3mf.nix"
     fi
     if [ "$variant" = "printable-auto-drop-seeded" ]; then
       ORCA_PRINTABLE_AUTO_DROP_SEEDED=1 ORCA_REPLAY_SEED=0 ORCA_PROCGCODE_NIXPKGS="$nixpkgs" \

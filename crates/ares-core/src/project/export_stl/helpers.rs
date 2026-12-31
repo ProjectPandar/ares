@@ -43,7 +43,7 @@ pub(super) fn normalized(v: Vertex) -> Vertex {
     }
 }
 
-pub(super) fn write_binary(vertices: &[Vertex], faces: &[Face]) -> Result<Vec<u8>, SliceError> {
+pub(crate) fn write_binary(vertices: &[Vertex], faces: &[Face]) -> Result<Vec<u8>, SliceError> {
     // TriangleMesh::write_binary -> its_write_stl_binary: empty label and attributes.
     let count = u32::try_from(faces.len()).map_err(|_| invalid("too many STL faces"))?;
     let mut bytes = Vec::with_capacity(84 + 50 * faces.len());

@@ -40,6 +40,7 @@ interface Stroke {
   touched: Map<string, PaintPressTarget>;
   pumping: boolean;
   release?: { shift: boolean; button: number; initial: PaintPressTarget };
+  done?: () => void;
 }
 
 /** The model parts' painting as GLVolume::simple_render draws it (3DScene.cpp:708-790). */
@@ -182,6 +183,7 @@ export class PaintedVolumes {
       };
     };
     let stroke: Stroke | undefined;
+    let previousStroke: Promise<void> = Promise.resolve();
     const sampleScreens = (from: ScreenPoint | undefined, to: ScreenPoint): ScreenPoint[] => {
       const positions: ScreenPoint[] = [to];
       if (!from) return positions;
@@ -239,23 +241,29 @@ export class PaintedVolumes {
         active.pumping = false;
       }
       if (active.release) {
-        await finishRelease(active);
-        if (stroke === active) stroke = undefined;
+        try {
+          await finishRelease(active);
+        } finally {
+          active.done?.();
+          active.done = undefined;
+          if (stroke === active) stroke = undefined;
+        }
       }
     };
     const beginSample = (active: Stroke, screen: ScreenPoint, shift: boolean) => {
       const group = selected();
-      if (!group) return;
+      if (!group) return false;
       const partPicks = picks(group);
       const found = hitAt(partPicks, screen);
-      if (!found) return;
+      if (!found) return false;
       const target = targetAt(group, partPicks, screen, active.button, shift, [
         { volume: found.volume, triangle: found.triangle, hit: found.hit },
       ]);
-      if (!target) return;
+      if (!target) return false;
       active.touched.set(`${target.object}:${target.volume}`, target);
       active.latest = { target, screen, shift };
       void pump(active);
+      return true;
     };
     canvas.addEventListener(
       "pointerdown",
@@ -272,11 +280,24 @@ export class PaintedVolumes {
           pointerId: event.pointerId,
           button: event.button,
           touched: new Map(),
-          pumping: false,
+          pumping: true,
           release: undefined,
         };
         stroke = active;
-        beginSample(active, { x: event.clientX, y: event.clientY }, event.shiftKey);
+        const previous = previousStroke;
+        previousStroke = new Promise<void>((resolve) => {
+          active.done = resolve;
+        });
+        const screen = { x: event.clientX, y: event.clientY };
+        const shift = event.shiftKey;
+        void previous.then(() => {
+          active.pumping = false;
+          if (!beginSample(active, screen, shift)) {
+            active.done?.();
+            active.done = undefined;
+            if (stroke === active) stroke = undefined;
+          }
+        });
       },
       { capture: true, signal },
     );
@@ -319,6 +340,7 @@ export class PaintedVolumes {
     window.addEventListener("pointerup", stop, { signal });
     window.addEventListener("pointercancel", stop, { signal });
     signal.addEventListener("abort", () => {
+      stroke?.done?.();
       stroke = undefined;
       this.#onHover?.(null);
     });

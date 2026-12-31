@@ -36,6 +36,7 @@ mod paint_summary;
 pub(crate) mod plate_bounds;
 pub(crate) mod plate_config;
 mod plate_custom_gcodes;
+mod plate_pictures;
 pub(crate) mod preset_version;
 mod property_tree;
 pub(crate) mod raw_settings;
@@ -76,8 +77,9 @@ pub(crate) use domain::{
 pub(crate) use domain::{compute_colum_count, plate_dimensions, plate_origin_at};
 pub use export::{
     AssembleExportRequest, CliAssembleExportRequest, CliSavedSlicedProject, CliUnsliced3mf,
-    SavedSlicedReplacement, export_3mf, export_arranged_sliced_3mf, export_assembled_project_3mf,
-    export_cli_assemble_3mf, export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
+    SavedSlicedReplacement, WindowStlExport, WindowStlFile, WindowStlTarget, export_3mf,
+    export_arranged_sliced_3mf, export_assembled_project_3mf, export_cli_assemble_3mf,
+    export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
     export_imported_stl_3mf_with_orientation, export_imported_stl_3mf_with_overrides,
     export_imported_stl_3mf_with_refresh, export_imported_stl_models_3mf,
     export_imported_stl_models_3mf_with_arrange_options,
@@ -109,5 +111,6 @@ pub(crate) use load::{
 };
 pub use paint_summary::{paint_summary, paint_summary_json, replace_invalid_utf8};
 pub use plate_custom_gcodes::{CustomGCodeInfo, CustomGCodeMode};
+pub use plate_pictures::{PlatePictureSet, PlatePictures};
 pub use preset_version::validate_project_version;
 pub use transform::Transform3d;

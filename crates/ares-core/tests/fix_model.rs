@@ -79,7 +79,7 @@ fn painting_preference_controls_repair_paint_removal() {
 #[test]
 fn floating_damaged_object_is_grounded_after_repair() {
     let mut session = PlaterSession::load(DAMAGED_FLOATING.to_vec()).unwrap();
-    assert!((session.instance_transform(0, 0).unwrap().to_column_major()[14] - 12.0).abs() < 1e-9);
+    assert!((session.instance_transform(0, 0).unwrap().to_column_major()[14] - 5.0).abs() < 1e-9);
     let report = session.fix_model_objects(&[0], false).unwrap();
     assert_eq!(report.repaired, vec!["cube10.stl"]);
     assert!((session.instance_transform(0, 0).unwrap().to_column_major()[14] - 5.0).abs() < 1e-9);

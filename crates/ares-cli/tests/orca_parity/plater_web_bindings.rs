@@ -102,7 +102,7 @@ fn offsets(session: &CoreSession) -> Vec<[f64; 3]> {
 
 fn assert_saved_equal(core: &CoreSession, wasm: &WasmSession) -> Vec<u8> {
     let core_saved = core.save_project(&ConfigOverrides::default()).unwrap();
-    let wasm_saved = expect(wasm.save_project(None));
+    let wasm_saved = expect(wasm.save_project(None, None, None));
     assert_eq!(
         wasm_saved, core_saved,
         "wasm adapter project diverged from core"

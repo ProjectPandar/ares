@@ -95,7 +95,7 @@ fn plater_object_align_empty_selection_is_refused() {
     let mut wasm = WasmSession::from_bytes(input, "two.3mf".to_owned()).unwrap();
     assert!(wasm.align_instances("[]", 2, 1, "world").is_err());
     assert!(wasm.distribute_instances("[]", 0, "world").is_err());
-    assert!(wasm.save_project(None).is_ok());
+    assert!(wasm.save_project(None, None, None).is_ok());
 }
 
 #[test]

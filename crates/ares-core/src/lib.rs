@@ -59,7 +59,7 @@ pub use extrusion_entity::ExtrusionRole;
 pub(crate) use gcode_processor::LayerFilaments;
 pub use gcode_processor::{
     GCodeProcessorResult, MoveVertex, PrintEstimatedStatistics, PrintStatistics, ProcessedGCode,
-    SlicedArchive, SlicedArchiveObject,
+    SlicedArchive, SlicedArchiveObject, WindowSliceSnapshot,
 };
 pub use gcode_sink::{
     FnSink, GCODE_OUTPUT_BLOCK_SIZE, GCodeSink, IoWriteSink, StreamedGCode, fn_sink,
@@ -147,6 +147,7 @@ pub use profiles::entry::load_settings::{
 pub use profiles::entry::{export_assembly_3mf, export_assembly_stls, slice_assembly};
 pub use project::assembly::{Assembly, AssemblyError, AssemblyFile, AssemblyList};
 pub use project::obj::MtlLookup;
+pub use project::{PlatePictureSet, PlatePictures};
 pub use project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 pub use project_slice::inspect_project::{
     CliInspectOptions, load_cli_inspect_project, load_cli_inspect_project_from_models,
@@ -216,9 +217,9 @@ pub use project::{
     ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType, SavedPrinterIdentity,
     SavedSlicedReplacement, SavedStlExportOptions, SettingsArrange, StlArrangeOptions, StlExport,
     StlUnit, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin, Transform3d,
-    UpwardMachineInput, UpwardMachineSource, apply_cli_transforms, export_3mf,
-    export_arranged_sliced_3mf, export_assembled_project_3mf, export_cli_assemble_3mf,
-    export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
+    UpwardMachineInput, UpwardMachineSource, WindowStlExport, WindowStlFile, WindowStlTarget,
+    apply_cli_transforms, export_3mf, export_arranged_sliced_3mf, export_assembled_project_3mf,
+    export_cli_assemble_3mf, export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
     export_imported_stl_3mf_with_orientation, export_imported_stl_3mf_with_overrides,
     export_imported_stl_3mf_with_refresh, export_imported_stl_models_3mf,
     export_imported_stl_models_3mf_with_arrange_options,

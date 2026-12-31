@@ -69,6 +69,20 @@ export interface FilamentTarget {
   volume?: number;
 }
 
+/** Window STL export target: object id, optional volume id and instance index. */
+export interface WindowStlTarget {
+  object: number;
+  volume?: number;
+  instance?: number;
+}
+
+/** `PlaterSession.exportStl` result: bytes (STL or stored ZIP), file names and plater notices. */
+export interface WindowStlExportResult {
+  bytes: Uint8Array<ArrayBuffer>;
+  names: string[];
+  notices: string[];
+}
+
 /** The four facet-painting channels (`GLGizmoPainterBase` subclasses). */
 export type PaintChannel = "color" | "support" | "seam" | "fuzzy";
 
@@ -131,6 +145,10 @@ export interface SceneVolume {
 export interface SceneInstance {
   /** `[object_id, instance_id, loaded_label_id]` plate identity. */
   id: [number, number, number];
+  /** The writer's identify_id for Save Project and sliced-file exports. */
+  identifyId?: number;
+  /** The writer's runtime identify_id for exports. */
+  runtimeIdentifyId?: number;
   printable: boolean;
   auto_drop: boolean;
   matrix: Matrix4;
@@ -444,4 +462,10 @@ export interface MeasureState {
   canEditScale: boolean;
   hitVolumes: number;
   showResetTip: boolean;
+}
+
+export interface PlatePictures {
+  /** 1-based plate ids in the order their view sets appear in `pixels`. */
+  plates: number[];
+  pixels: Uint8Array<ArrayBuffer>;
 }

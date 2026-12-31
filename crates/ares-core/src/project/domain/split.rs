@@ -10,6 +10,7 @@ mod components;
 mod helpers;
 mod instances;
 mod preview;
+pub(crate) use components::raw_split_mesh;
 use components::{Component, split_mesh};
 use helpers::{
     apply_split_metadata, extend_split_identities, object_split_components, split_object_name,
@@ -95,6 +96,7 @@ impl Project {
                 result.id = object_id;
                 result.name = name;
                 result.brim_points.clear();
+                result.origin_translation = Point3d::new(0.0, 0.0, 0.0);
                 result.volumes = vec![new_volume];
                 set_split_auto_drop(&mut instances, true);
                 set_split_auto_drop(&mut import_instances, true);
