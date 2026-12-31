@@ -129,7 +129,13 @@ test("Delete all connectors removes every related connector, keeps cut info, res
   await expect(tree.getByRole("button", { name: "Toggle parts" })).toHaveCount(2);
   for (const expander of await tree.getByRole("button", { name: "Toggle parts" }).all()) await expander.click();
   await expect(tree.locator('.object-part[title="ModelPart"]')).toHaveCount(3);
-  expect(partCounts(cutBytes)).toEqual([4, 4, 1]);
+  const undonePath = info.outputPath("browser-undone.3mf");
+  await downloadProject(page, "Save Project as…", undonePath, basename(undonePath));
+  const undoneBytes = readFileSync(undonePath);
+  expect(partCounts(undoneBytes)).toEqual([4, 4, 1]);
+  expect(unzipSync(undoneBytes)["Metadata/cut_information.xml"]).toEqual(
+    unzipSync(cutBytes)["Metadata/cut_information.xml"],
+  );
   await page.getByRole("button", { name: "Slice plate", exact: true }).click();
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
 });
