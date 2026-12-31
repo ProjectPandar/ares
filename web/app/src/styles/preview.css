@@ -300,14 +300,9 @@
   flex: none;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
 }
-/* The options of the line type view: two columns of checkboxes. */
+/* The Filament view options: one row per used display option. */
 .legend-options {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  column-gap: 16px;
-}
-.legend-options .legend-percent {
-  display: none;
+  display: block;
 }
 .legend-check {
   display: grid;
@@ -364,4 +359,55 @@
   .plate-strip {
     left: 62px;
   }
+}
+
+/* Preview plate toolbar all-plates statistics item (GLCanvas3D.cpp:10743-10834). */
+.plate-stats {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: var(--plate-thumb-size);
+  min-height: calc(var(--plate-thumb-size) * 0.6);
+  padding: 4px;
+  border: 2px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.plate-stats[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.plate-stats:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+.all-plates-stats {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  max-width: calc(100% - 40px);
+  max-height: calc(100% - 40px);
+  overflow: auto;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+}
+.all-plates-total {
+  margin-top: 10px;
+}
+.all-plates-total h2 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+.all-plates-stats-error {
+  color: var(--danger);
 }

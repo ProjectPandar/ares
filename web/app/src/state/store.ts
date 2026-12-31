@@ -146,6 +146,8 @@ export interface AppState {
   /** The latest slice of each plate by index (`PartPlate::m_gcode_result`); `slice` shows the current one. */
   plateSlices: Record<number, SlicedPlate>;
   plateErrors: Record<number, SliceErrorState>;
+  /** The Preview plate toolbar's all-plates statistics item is selected (`GLCanvas3D.cpp:10654`). */
+  allPlatesStats: boolean;
   optionJump: OptionJump | null;
   /** Each plate's thumbnail (`PartPlate::thumbnail_data`) as a data URL, while there are several plates. */
   plateThumbnails: readonly string[];
@@ -271,6 +273,7 @@ export const useApp = create<AppState>(() => ({
   orienting: false,
   plateSlices: {},
   plateErrors: {},
+  allPlatesStats: false,
   optionJump: null,
   plateThumbnails: [],
   plateGrouping: null,

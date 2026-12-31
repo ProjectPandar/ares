@@ -3,10 +3,12 @@ import { EXTRUSION_ROLES, type Scene, type Toolpaths, type ViewColors } from "@a
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { cmdDown, isShortcut } from "../shell/keys";
 import { setPreview, slicePlate, stepLayers, stepTopLayer, toggleGcodeWindow, toggleOneLayer } from "../state/actions";
+import { allPlatesState } from "../state/allPlatesState";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
 import { usedOptions } from "../viewport/roles";
 import { ViewportView } from "../viewport/ViewportView";
+import { AllPlatesStats } from "./AllPlatesStats";
 import { LayerSlider } from "./LayerSlider";
 import { PlateStrip } from "./PlateStrip";
 import type { LayerSteps, MovesState } from "./MovesSlider";
@@ -71,10 +73,21 @@ export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene |
   const scene = useApp((state) => state.scene);
   const currentPlate = useApp((state) => state.currentPlate);
   const slice = useApp((state) => state.slice);
+  const plateSlices = useApp((state) => state.plateSlices);
+  const plateErrors = useApp((state) => state.plateErrors);
+  const allPlatesStats = useApp((state) => state.allPlatesStats);
   const view = useApp((state) => state.preview);
   const toolpaths = slice.status === "done" ? slice.toolpaths : null;
   const gcodeWindow = useApp((state) => state.gcodeWindow);
   const slicing = slice.status === "slicing";
+  const nonempty = useMemo(
+    () => scene?.plates.flatMap((plate, index) => (plate.instances.length > 0 ? [index] : [])) ?? [],
+    [scene],
+  );
+  const stats = scene
+    ? allPlatesState({ plates: scene.plates, plateSlices, plateErrors, selected: allPlatesStats, slicing })
+    : null;
+  const showStats = Boolean(stats?.showTable);
   useEffect(() => {
     if (slicing) void loadLegend().catch(() => undefined);
   }, [slicing]);
@@ -116,13 +129,14 @@ export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene |
       <ViewportView
         scene={placed}
         shown={shown}
-        toolpaths={toolpaths}
+        toolpaths={showStats ? null : toolpaths}
         colors={moves ?? colors}
         enabled={moves}
         view={live?.filter ?? view}
         fit="objects"
       >
         {(scene?.plates.length ?? 0) > 1 && <PlateStrip />}
+        {showStats && <AllPlatesStats nonempty={nonempty} />}
         <div className="preview-right">
           <section className="slice-result" aria-label="Slicing Result" tabIndex={0} data-testid="slice-summary">
             <header className="slice-result-header">
