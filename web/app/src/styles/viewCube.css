@@ -113,34 +113,7 @@
 .view-cube-axes .z {
   color: var(--axis-z);
 }
-.view-cube-actions {
-  display: none;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 8px;
-}
-.view-cube-action {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  background: var(--panel);
-  color: var(--text-dim);
-  box-shadow: var(--shadow);
-  cursor: pointer;
-}
-.view-cube-action:not(:disabled):hover,
-.view-cube-action[aria-pressed="true"] {
-  color: var(--accent-ink);
-  border-color: var(--accent);
-}
-.view-cube-action:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
+
 .view-cube-action.iso {
   display: none;
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Viewport } from "./Viewport";
 import { toggleCenterOfMass } from "../state/centerOfMass";
 import { useApp } from "../state/store";
+import { OrcaIcon } from "../shell/icons";
 import { toggleViewMenu, useViewMenu, type ViewMenuKey } from "./viewMenuState";
 import {
   alignSectionView,
@@ -168,9 +169,10 @@ export function CanvasToolbar({
           type="button"
           className="button canvas-toolbar-button"
           aria-label="Zoom to plate"
+          title="Fit camera to scene or selected object."
           onClick={() => viewport?.zoomTo("plate")}
         >
-          Zoom
+          <OrcaIcon name="canvas_zoom" themePair />
         </button>
       )}
       <button
@@ -180,7 +182,7 @@ export function CanvasToolbar({
         aria-expanded={menuOpen}
         onClick={() => setMenuOpen(!menuOpen)}
       >
-        View
+        <OrcaIcon name="canvas_menu" themePair />
       </button>
       <button
         type="button"
@@ -201,7 +203,7 @@ export function CanvasToolbar({
           }
         }}
       >
-        Section view
+        <OrcaIcon name={ratio !== 0 ? "canvas_section_active" : "canvas_section"} themePair />
       </button>
     </div>
   );

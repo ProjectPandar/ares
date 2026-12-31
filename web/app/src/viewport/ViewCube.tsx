@@ -140,8 +140,6 @@ export function ViewCube({
   viewport,
   active,
   onView,
-  onFit,
-  canFitObjects,
 }: {
   viewport: Viewport | null;
   active: ViewPreset | null;
@@ -154,20 +152,6 @@ export function ViewCube({
   );
   // A press that moves past 3 px drags the cube, and the click that ends it selects no view.
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
-  const iso = (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.3"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M8 2.5l5 2.8v5.6L8 13.5 3 10.9V5.3zM3 5.3l5 2.9 5-2.9M8 8.2v5.3" />
-    </svg>
-  );
   return (
     <div className="view-cube-nav" role="toolbar" aria-label="Camera view" data-testid="view-toolbar">
       <div
@@ -221,61 +205,6 @@ export function ViewCube({
           />
         </div>
         <Axes turn={turn} />
-      </div>
-      <div className="view-cube-actions">
-        {/* Touch screens: the corner is too small a target, so the iso view is an action. */}
-        <button
-          className="view-cube-action iso"
-          aria-pressed={active === "iso"}
-          aria-label="Iso view"
-          title="Iso view"
-          onClick={() => onView("iso")}
-        >
-          {iso}
-        </button>
-        <button
-          className="view-cube-action"
-          aria-label="Fit to plate"
-          title="Fit to plate"
-          onClick={() => onFit("plate")}
-        >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.3"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M1.5 4.5v-3h3M11.5 1.5h3v3M14.5 11.5v3h-3M4.5 14.5h-3v-3" />
-            <path d="M5 6.5h7l-1 3.5H4z" />
-          </svg>
-        </button>
-        <button
-          className="view-cube-action"
-          aria-label="Fit to objects"
-          title="Fit to objects"
-          disabled={!canFitObjects}
-          onClick={() => onFit("objects")}
-        >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.3"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M1.5 4.5v-3h3M11.5 1.5h3v3M14.5 11.5v3h-3M4.5 14.5h-3v-3" />
-            <path d="M8 4.5l3 1.6v3.6L8 11.5 5 9.7V6.1zM5 6.1l3 1.7 3-1.7M8 7.8v3.7" />
-          </svg>
-        </button>
       </div>
     </div>
   );
