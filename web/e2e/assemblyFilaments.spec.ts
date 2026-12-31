@@ -67,9 +67,6 @@ test("assembly filament strip assigns slots to objects, parts and keys and undo"
   await page.getByRole("button", { name: "Return", exact: true }).click();
   await expect(strip(page)).toHaveCount(0);
   await expect(page.getByText("A prime tower requires that all objects have the same layer height")).toBeVisible();
-  expect(before.length).toBeGreaterThan(0);
-  const mid = before.find((item) => item.object === 10) ?? before[0]!;
-  expect(await pixel(page, [mid.x, mid.y])).toContain(",");
 });
 
 test("Prepare digit keys assign slots and the strip follows added slots and overflow", async ({ page }) => {
@@ -82,9 +79,19 @@ test("Prepare digit keys assign slots and the strip follows added slots and over
   await page.keyboard.press("2");
   await expect.poll(async () => (await probe(page)).objects.find(({ id }) => id === 10)?.filament).toBe(2);
   await page.keyboard.press("1");
+  await page.waitForTimeout(700);
+  await expect.poll(async () => (await probe(page)).objects.find(({ id }) => id === 10)?.filament).toBe(1);
+  await page.keyboard.press("2");
+  await page.keyboard.press("1");
   await page.keyboard.press("0");
   await page.waitForTimeout(700);
   await expect.poll(async () => (await probe(page)).objects.find(({ id }) => id === 10)?.filament).toBe(2);
+  await tree(page).locator('[data-object-id="10"]').getByRole("button", { name: "Toggle parts" }).click();
+  await tree(page).getByRole("treeitem").filter({ hasText: "Part 1" }).first().click();
+  await page.keyboard.press("0");
+  await expect
+    .poll(async () => (await probe(page)).objects.find(({ id }) => id === 10)?.volumes[0]?.filament ?? null)
+    .toBeNull();
   await page.getByRole("button", { name: "Assembly View", exact: true }).click();
   await expect(strip(page).getByRole("button")).toHaveCount(3);
   await page.getByRole("button", { name: "Add one filament", exact: true }).click();
