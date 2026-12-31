@@ -223,20 +223,7 @@ fn instances<'a>(
                     scale.scaled_delta(offset[0][3]) as i64,
                     scale.scaled_delta(offset[1][3]) as i64,
                 );
-                let mut min_z = f64::INFINITY;
-                let mut max_z = f64::NEG_INFINITY;
-                for volume in object
-                    .volumes()
-                    .iter()
-                    .filter(|v| v.volume_type() == ProjectVolumeType::ModelPart)
-                {
-                    let matrix = transform.then(volume.transform());
-                    for vertex in volume.mesh().vertices() {
-                        let p = matrix.transform_point(*vertex);
-                        min_z = min_z.min(p.z);
-                        max_z = max_z.max(p.z);
-                    }
-                }
+                let (min_z, max_z) = z_range(object, transform);
                 output.push(Instance {
                     object,
                     resolved_object: Some(resolved_object),
@@ -256,6 +243,24 @@ fn instances<'a>(
     }
     output
 }
+fn z_range(object: &ProjectObject, transform: crate::project::Transform3d) -> (f64, f64) {
+    let mut min_z = f64::INFINITY;
+    let mut max_z = f64::NEG_INFINITY;
+    for volume in object
+        .volumes()
+        .iter()
+        .filter(|v| v.volume_type() == ProjectVolumeType::ModelPart)
+    {
+        let matrix = transform.then(volume.transform());
+        for vertex in volume.mesh().vertices() {
+            let p = matrix.transform_point(*vertex);
+            min_z = min_z.min(p.z);
+            max_z = max_z.max(p.z);
+        }
+    }
+    (min_z, max_z)
+}
+
 fn intersects(first: &Polygon, second: &Polygon) -> Result<bool, SliceError> {
     intersection_polygons_paths(std::slice::from_ref(first), std::slice::from_ref(second))
         .map(|paths| !paths.is_empty())
