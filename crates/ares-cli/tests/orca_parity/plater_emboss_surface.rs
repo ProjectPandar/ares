@@ -195,7 +195,7 @@ fn emboss_from_surface_saves_reopens_and_slices_like_native() {
         None
     );
     session
-        .set_text_volume_from_surface(0, volume, Some(-0.5))
+        .set_text_volume_from_surface(0, volume, Some(-0.5), None)
         .unwrap();
     let moved = session.text_volume_settings(0, volume).unwrap().unwrap();
     assert_distance(moved.from_surface, -0.5);
@@ -255,7 +255,7 @@ fn svg_from_surface_saves_reopens_and_slices_like_native() {
         None
     );
     session
-        .set_svg_volume_from_surface(0, volume, Some(-0.5))
+        .set_svg_volume_from_surface(0, volume, Some(-0.5), None)
         .unwrap();
     let moved = session.svg_volume_settings(0, volume).unwrap().unwrap();
     assert_distance(moved.from_surface, -0.5);
