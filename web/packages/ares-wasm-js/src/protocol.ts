@@ -772,7 +772,7 @@ export type WorkerRequest =
       id: number;
       kind: "platerPrimeTowerPreviews";
       sessionId: number;
-      settings?: { overrides: string } | { catalog: number; selection: string; options: string };
+      overrides?: string;
     }
   | { id: number; kind: "filamentTypeDisplay"; config: string; slot: number }
   | ConfigRuleWorkerRequest

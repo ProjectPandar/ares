@@ -395,9 +395,9 @@ export function ViewportView({
     if (!viewport || !plater || !editable || !scene) return;
     let cancelled = false;
     void (async () => {
-      const settings =
-        presetSelection === null ? { overrides: JSON.stringify(await overrideTokens(overrides)) } : undefined;
-      const list = await plater.primeTowerPreviews(settings);
+      const list = await plater.primeTowerPreviews(
+        presetSelection === null ? JSON.stringify(await overrideTokens(overrides)) : undefined,
+      );
       if (!cancelled) viewport.setPrimeTowers(list);
     })().catch((error: unknown) => {
       if (!cancelled) useApp.setState({ loadError: (error as Error).message });
