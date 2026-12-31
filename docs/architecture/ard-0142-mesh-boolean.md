@@ -343,3 +343,15 @@ The slice 2 decision for the gizmo UI is deferred to the user.
 Ordinary closed cases differ only by mcut's coplanar/general-position nudge
 (e.g. `1720.046` vs `1720`, `1500.055` vs `1500`) and are not wrong solids;
 the wrapper uses the exact result.
+
+### User-approved divergence: one solid completely inside the other (2026-12-31)
+
+Approved by the user on 2026-12-31: for the case where one part lies
+completely inside the other and their surfaces do not cross, Ares gives the
+mathematically right solid instead of the wrong 2.5.5 answer. For a 4 mm cube
+inside a 10 mm cube: union volume `1000` (original `1064`), difference `936`
+(original subtracts nothing and returns `1000`), intersection `64` (original
+reports a failure). This divergence is limited to exactly this containment
+case; every other case follows the original result. The public-API test
+`containment_uses_the_exact_solid` in
+`crates/ares-core/tests/mesh_boolean.rs` asserts these three volumes.
