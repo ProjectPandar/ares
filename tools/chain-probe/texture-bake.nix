@@ -23,9 +23,10 @@ pkgs.stdenv.mkDerivation ({
   pname = "texture-bake-probe";
   version = pin;
   src = source;
-  buildInputs = [ pkgs.eigen pkgs.onetbb ];
+  buildInputs = [ pkgs.eigen pkgs.onetbb pkgs.libpng pkgs.zlib ];
   postPatch = ''
     cp ${./texture-bake.cpp} texture-bake.cpp
+    cp ${./texture-displacement-slice3.cpp} texture-displacement-slice3.cpp
   '';
   buildPhase = ''
     runHook preBuild
@@ -34,6 +35,10 @@ pkgs.stdenv.mkDerivation ({
     cp ${./texture-bake/shim/libslic3r/Point.hpp} libslic3r/Point.hpp
     cp ${./texture-bake/shim/libslic3r/TriangleMesh.hpp} libslic3r/TriangleMesh.hpp
     cp ${./texture-bake/shim/libslic3r/libslic3r.h} libslic3r/libslic3r.h
+    cp ${source}/src/libslic3r/PNGReadWrite.hpp libslic3r/PNGReadWrite.hpp
+    cp ${source}/src/libslic3r/PNGReadWrite.cpp libslic3r/PNGReadWrite.cpp
+    sed -n '55,132p;134,431p;433,641p;643,746p;748,886p;2163,2455p;2499,2518p;3549,3601p' \
+      ${source}/src/libslic3r/TextureDisplacement.cpp > oracle-functions.inc
     g++ -std=c++17 -O2 -DNDEBUG -ffp-contract=off \
       -I . -I ${./texture-bake/shim} -I ${pkgs.eigen}/include/eigen3 -I ${tbbDev}/include \
       texture-bake.cpp libslic3r/TextureBake/TextureBakeIndex.cpp \
@@ -42,7 +47,9 @@ pkgs.stdenv.mkDerivation ({
       libslic3r/TextureBake/TextureBakeRelocate.cpp libslic3r/TextureBake/TextureBakeFlip.cpp \
       libslic3r/TextureBake/TextureBakeRepair.cpp libslic3r/TextureBake/TextureBakeDecimate.cpp \
       libslic3r/TextureBake/TextureBakePipeline.cpp libslic3r/TextureBake/TextureBakeDebug.cpp \
+      libslic3r/PNGReadWrite.cpp texture-displacement-slice3.cpp \
       -L ${pkgs.onetbb}/lib -ltbb -Wl,-rpath,${pkgs.onetbb}/lib \
+      -L ${pkgs.libpng}/lib -L ${pkgs.zlib}/lib -lpng -lz -Wl,-rpath,${pkgs.libpng}/lib -Wl,-rpath,${pkgs.zlib}/lib \
       -o texture-bake
     runHook postBuild
   '';

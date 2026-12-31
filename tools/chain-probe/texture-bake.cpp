@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 using namespace Slic3r;
+int slice3_mode(int argc, char **argv);
 using namespace Slic3r::TextureBake;
 static uint32_t read_u32(std::istream &in) {
     uint32_t v = 0;
@@ -93,6 +94,8 @@ static float probe_sample(const Vec3f &position, const Vec3f &smooth_normal, con
 int main(int argc, char **argv) {
     if (argc < 4) return 2;
     std::string mode = argv[1];
+    if (mode.rfind("s3_", 0) == 0)
+        return slice3_mode(argc, argv);
     std::ifstream in(argv[2], std::ios::binary);
     if (!in) return 3;
     std::ofstream out(argv[3], std::ios::binary);

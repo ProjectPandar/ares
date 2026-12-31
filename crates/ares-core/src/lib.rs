@@ -22,6 +22,7 @@ pub mod measure;
 mod mesh_slicer;
 mod model;
 pub mod texture_bake;
+pub mod texture_displacement;
 
 pub mod nlohmann_json;
 mod options;
