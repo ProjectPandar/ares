@@ -768,6 +768,7 @@ export type WorkerRequest =
       snapshotIds: number[];
     }
   | { id: number; kind: "platerFree"; sessionId: number }
+  | { id: number; kind: "platerPrimeTowerPreviews"; sessionId: number }
   | { id: number; kind: "filamentTypeDisplay"; config: string; slot: number }
   | ConfigRuleWorkerRequest
   | { id: number; kind: "decodeConfigValues"; entries: [string, string][] }

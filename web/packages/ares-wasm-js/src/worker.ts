@@ -392,6 +392,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return plateTicksResult(request, sessions, catalogs);
     case "platerBrimEars":
       return handleBrimEars(request, sessions);
+    case "platerPrimeTowerPreviews":
+      return [session(request.sessionId).primeTowerPreviews(), []];
     case "platerUsesPlateName":
       return [session(request.sessionId).usesPlateName(), []];
     case "platerEdit":

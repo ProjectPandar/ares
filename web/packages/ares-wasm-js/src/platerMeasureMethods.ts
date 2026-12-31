@@ -1,8 +1,14 @@
-import type { MeasureFeatureView, MeasureState, PlaterLayout } from "./types.js";
+import type { PrimeTowerPreview, MeasureFeatureView, MeasureState, PlaterLayout } from "./types.js";
 import { PlaterBrimEarsMethods } from "./platerBrimEars.js";
 
 /** Measure tool session methods. */
 export class PlaterMeasureMethods extends PlaterBrimEarsMethods {
+  async primeTowerPreviews(): Promise<PrimeTowerPreview[]> {
+    return JSON.parse(
+      (await this.request({ kind: "platerPrimeTowerPreviews", sessionId: this.sessionId })) as string,
+    ) as PrimeTowerPreview[];
+  }
+
   async measureOpen(
     selected: number[],
     useInches: boolean,

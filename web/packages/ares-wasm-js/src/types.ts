@@ -535,3 +535,13 @@ export interface PlatePictures {
   plates: number[];
   pixels: Uint8Array<ArrayBuffer>;
 }
+
+/** What the Prepare view draws for a plate's prime tower before a slice. */
+export interface PrimeTowerPreview {
+  plate: number;
+  position: [number, number];
+  rotation: number;
+  size: [number, number, number];
+  filaments: number[];
+  brim: [number, number][] | null;
+}
