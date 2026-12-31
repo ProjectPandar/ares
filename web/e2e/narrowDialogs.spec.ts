@@ -125,11 +125,10 @@ test("the canvas receives taps when the sidebar is closed at 390 px", async ({ p
   page.setDefaultTimeout(20_000);
   await openProject(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  const hit = await page.evaluate(() => {
+  const inSidebar = await page.evaluate(() => {
     const x = window.innerWidth / 2;
     const y = window.innerHeight / 2;
-    const element = document.elementFromPoint(x, y);
-    return element?.tagName ?? "";
+    return Boolean(document.elementFromPoint(x, y)?.closest('[data-testid="sidebar"]'));
   });
-  expect(["CANVAS", "DIV"]).toContain(hit);
+  expect(inSidebar).toBe(false);
 });
