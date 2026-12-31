@@ -4,6 +4,13 @@ use super::{PlaterSession, PresetCatalog, ProfileSliceOptions, js_error};
 use ares_core::{ConfigOverrides, LoadStrategy, ProfileSliceRequest};
 use wasm_bindgen::prelude::*;
 
+#[derive(serde::Serialize)]
+struct PublishedOpenJson<'a> {
+    #[serde(flatten)]
+    report: &'a ares_core::PublishedOpenReport,
+    notifications: Vec<String>,
+}
+
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ImportOptions {
@@ -93,17 +100,14 @@ impl PlaterSession {
 
     #[wasm_bindgen(js_name = publishedOpenJson)]
     pub fn published_open_json(&self) -> String {
-        let mut value = serde_json::to_value(self.session.published_open())
-            .expect("published open report serializes");
-        if let Some(report) = self.session.published_open()
-            && let Some(object) = value.as_object_mut()
-        {
-            object.insert(
-                "notifications".to_owned(),
-                serde_json::json!(report.notifications()),
-            );
-        }
-        serde_json::to_string(&value).expect("published open report serializes")
+        let Some(report) = self.session.published_open() else {
+            return "null".to_owned();
+        };
+        serde_json::to_string(&PublishedOpenJson {
+            report,
+            notifications: report.notifications(),
+        })
+        .expect("published open report serializes")
     }
 
     #[wasm_bindgen(js_name = openedPresetsJson)]

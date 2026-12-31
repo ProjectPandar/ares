@@ -32,7 +32,10 @@ use crate::{
     project::raw_settings::ProjectSettingsRaw,
 };
 
-pub use opened::{OpenedOrigin, OpenedPreset, OpenedPresets, OpenedValue, ProjectEmbeddedPreset};
+pub use opened::{
+    OpenedOrigin, OpenedPreset, OpenedPresetDocument, OpenedPresets, OpenedValue,
+    ProjectEmbeddedPreset,
+};
 pub(crate) use selection::{OpenedSelection, select_imported_project_presets};
 
 #[derive(Clone, Copy)]

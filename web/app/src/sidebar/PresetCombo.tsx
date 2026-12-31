@@ -70,7 +70,6 @@ function fitSidebarPopup(trigger: HTMLButtonElement, popup: HTMLDivElement) {
 export function PresetCombo({
   label,
   value,
-  modified = false,
   tooltip,
   groups,
   placeholder,
@@ -80,8 +79,6 @@ export function PresetCombo({
 }: {
   label: string;
   value?: string;
-  /** `Preset::label()` prefix when the selected preset has unsaved edits. */
-  modified?: boolean;
   /** The selected preset's name when `value` shows its printer model (PresetComboBoxes.cpp:1265, 1486). */
   tooltip?: string;
   groups: PresetGroup[];
@@ -161,7 +158,7 @@ export function PresetCombo({
           setOpen(!open);
         }}
       >
-        <span className="combo-text">{value ? `${modified ? "* " : ""}${value}` : placeholder}</span>
+        <span className="combo-text">{value ?? placeholder}</span>
         <span className="combo-caret" />
       </button>
       {open && (

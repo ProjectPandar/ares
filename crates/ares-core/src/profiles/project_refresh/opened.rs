@@ -20,8 +20,6 @@ pub enum OpenedOrigin {
 #[serde(untagged)]
 pub enum OpenedValue {
     Text(String),
-    Number(f64),
-    Flag(bool),
     List(Vec<OpenedValue>),
     Null,
 }
@@ -30,11 +28,18 @@ impl From<&RawConfigValue> for OpenedValue {
     fn from(value: &RawConfigValue) -> Self {
         match value {
             RawConfigValue::Text(text) => Self::Text(text.clone()),
-            RawConfigValue::Number(number) => number
-                .as_f64()
-                .map_or(Self::Text(number.to_string()), Self::Number),
-            RawConfigValue::Flag(flag) => Self::Flag(*flag),
-            RawConfigValue::List(values) => Self::List(values.iter().map(Self::from).collect()),
+            RawConfigValue::Number(number) => Self::Text(number.to_string()),
+            RawConfigValue::Flag(flag) => Self::Text(if *flag { "1" } else { "0" }.to_owned()),
+            RawConfigValue::List(values) => Self::List(
+                values
+                    .iter()
+                    .map(|value| match value {
+                        RawConfigValue::Null => Self::Null,
+                        RawConfigValue::Text(text) => Self::Text(text.clone()),
+                        other => Self::Text(other.token().unwrap_or_default()),
+                    })
+                    .collect(),
+            ),
             RawConfigValue::Object(values) => Self::List(
                 values
                     .iter()
@@ -61,11 +66,20 @@ pub struct OpenedPreset {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct OpenedPresetDocument {
+    pub kind: crate::ProfileKind,
+    pub name: String,
+    pub origin: OpenedOrigin,
+    pub document: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct OpenedPresets {
     pub printer: OpenedPreset,
     pub process: OpenedPreset,
     pub filaments: Vec<OpenedPreset>,
     pub project_presets: Vec<ProjectEmbeddedPreset>,
+    pub documents: Vec<OpenedPresetDocument>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -78,10 +92,10 @@ pub struct ProjectEmbeddedPreset {
 fn origin(record: &super::super::project_selection::PresetRecord) -> OpenedOrigin {
     if record.system {
         OpenedOrigin::System
-    } else if record.project_local {
-        OpenedOrigin::ProjectEmbedded
     } else if record.external {
         OpenedOrigin::External
+    } else if record.project_local {
+        OpenedOrigin::ProjectEmbedded
     } else {
         OpenedOrigin::User
     }
@@ -183,6 +197,62 @@ impl OpenedSelection {
             process: preset(&self.selection.process, None),
             filaments,
             project_presets: self.project_presets.clone(),
+            documents: self.documents.clone(),
         }
     }
+
+    pub(super) fn refresh_documents(&mut self) -> Result<(), crate::SliceError> {
+        let mut documents = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        append_project_documents(
+            &mut documents,
+            &mut seen,
+            crate::ProfileKind::Machine,
+            &self.selection.printer,
+        )?;
+        append_project_documents(
+            &mut documents,
+            &mut seen,
+            crate::ProfileKind::Process,
+            &self.selection.process,
+        )?;
+        for state in &self.selection.filaments {
+            append_project_documents(
+                &mut documents,
+                &mut seen,
+                crate::ProfileKind::Filament,
+                state,
+            )?;
+        }
+        self.documents = documents;
+        Ok(())
+    }
+}
+
+fn append_project_documents(
+    documents: &mut Vec<OpenedPresetDocument>,
+    seen: &mut std::collections::BTreeSet<(crate::ProfileKind, String)>,
+    kind: crate::ProfileKind,
+    state: &super::super::project_selection::PresetCollectionState,
+) -> Result<(), crate::SliceError> {
+    for record in state.records.iter().chain(std::iter::once(&state.selected)) {
+        if !record.project_local || !seen.insert((kind, record.name.clone())) {
+            continue;
+        }
+        let bytes = crate::project::export::write_preset_config(
+            &record.config.0,
+            &record.name,
+            &record.version,
+        )?;
+        let document = String::from_utf8(bytes).map_err(|_| {
+            crate::SliceError::InvalidInput("preset document is not valid UTF-8".to_owned())
+        })?;
+        documents.push(OpenedPresetDocument {
+            kind,
+            name: record.name.clone(),
+            origin: origin(record),
+            document,
+        });
+    }
+    Ok(())
 }

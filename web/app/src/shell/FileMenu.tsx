@@ -62,7 +62,7 @@ export function FileMenu({
   const ready = engine === "ready";
   const slicing = slice.status === "slicing";
   const saveReason = saveProjectBlocker(state);
-  const save = saveReason || (!projectDirty && !state.publishedOpen) ? undefined : () => void saveProject();
+  const save = saveReason || !projectDirty ? undefined : () => void saveProject();
   const saveAs = saveReason ? undefined : () => void promptSaveProjectAs();
   const canExportModel = !!state.plater && !!state.scene?.objects.length;
   const canExportSliced = canExportSlicedFile(state, false);

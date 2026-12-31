@@ -1,27 +1,23 @@
 import type {
   ConfigOverrides,
+  ImportedPreset,
   OpenedPreset,
-  OpenedPresetValue,
+  OpenedPresetDocument,
   OpenedPresets,
-  OptionValue,
   ParsedPresetBundle,
   PlaterSession,
   ProjectSettings,
+  PublishedOpenReport,
+  Scene,
 } from "@ares-slicer/wasm";
-import { projectFilamentState } from "./presetPersistence";
+import { projectFilamentState, saveProjectSelection } from "./presetPersistence";
+import { updateCompatible } from "./presets";
 import { addImportFiles, removeImportFiles } from "./presetCatalog";
 import { slicer } from "./slicer";
 import { type PresetSelection, useApp } from "./store";
 
-function optionValue(value: OpenedPresetValue): OptionValue {
-  if (Array.isArray(value)) return value.map(optionValue);
-  return value;
-}
-
 function draftOf(preset: OpenedPreset): ConfigOverrides {
-  return Object.fromEntries(
-    Object.entries(preset.values).map(([key, value]) => [key, optionValue(value)]),
-  ) as ConfigOverrides;
+  return Object.fromEntries(Object.entries(preset.values));
 }
 
 /** Overlay values as the draft edits of the receiver presets. */
@@ -52,57 +48,107 @@ export function publishedSelection(
     printer: opened.printer.name,
     process: opened.process.name,
     filaments: opened.filaments.map(({ name }) => name),
-    filamentProject: (settings
-      ? projectFilamentState(settings)
-      : base.filamentProject) as PresetSelection["filamentProject"],
+    filamentProject: settings ? projectFilamentState(settings) : base.filamentProject,
   };
 }
 
-const projectImportFiles = new Set<ParsedPresetBundle>();
+/** The published branch of the import state: receiver selection, overlay drafts and report. */
+export async function publishedImport(
+  opened: OpenedPresets | null,
+  report: PublishedOpenReport | null,
+  settings: ProjectSettings | null,
+) {
+  if (!opened || !report) return null;
+  await installPublishedProjectDocuments(opened);
+  return {
+    presetSelection: publishedSelection(opened, useApp.getState().presetSelection, settings),
+    compatible: { status: "filtering" as const },
+    ...publishedDrafts(opened),
+    publishedOpen: report,
+    projectName: "Untitled",
+    projectFile: null,
+  };
+}
 
-function addProjectImportFiles(files: readonly { input: Uint8Array; filename: string; parsed: ParsedPresetBundle }[]) {
+export async function readPublishedOpen(plater: PlaterSession | null) {
+  if (!plater) return [null, null] as const;
+  return Promise.all([plater.publishedOpen(), plater.openedPresets()]);
+}
+
+export function publishedNotice(report: PublishedOpenReport | null) {
+  return report?.notifications.join("\n\n");
+}
+
+/** Installs the published detached presets and filters the receiver selection. */
+export async function finishPublishedImport(plater: PlaterSession, scene: Scene) {
+  const openedFile = useApp.getState().file;
+  const stillPublished = () => useApp.getState().plater === plater && useApp.getState().file === openedFile;
+  await updateCompatible(undefined, stillPublished, "never");
+  if (stillPublished() && scene.settings) saveProjectSelection(scene.settings);
+}
+
+type ProjectImportOrigin = OpenedPresetDocument["origin"];
+
+const projectImportFiles = new Map<ParsedPresetBundle, ProjectImportOrigin>();
+
+function addProjectImportFiles(
+  files: readonly { input: Uint8Array; filename: string; parsed: ParsedPresetBundle; origin: ProjectImportOrigin }[],
+) {
   if (files.length === 0) return;
-  for (const file of files) projectImportFiles.add(file.parsed);
+  for (const file of files) projectImportFiles.set(file.parsed, file.origin);
   addImportFiles(files);
   useApp.setState(({ presetImports }) => ({
     presetImports: [...presetImports, ...files.map(({ parsed }) => parsed)],
   }));
 }
 
-export function clearProjectImportFiles() {
-  if (projectImportFiles.size === 0) return;
-  const removed = new Set(projectImportFiles);
-  projectImportFiles.clear();
+export function installExternalPresetProfiles(profiles: readonly ImportedPreset[], bundle: ParsedPresetBundle) {
+  if (profiles.length === 0) return;
+  const encoder = new TextEncoder();
+  const files = profiles.map((profile) => {
+    const input = encoder.encode(JSON.stringify(profile));
+    const filename = `${profile.type}-${profile.name}.json`;
+    return { input, filename, parsed: { ...bundle, profiles: [profile] }, origin: "external" as const };
+  });
+  addProjectImportFiles(files);
+}
+
+export function clearProjectImportFiles(origin?: ProjectImportOrigin) {
+  const removed = new Set(
+    [...projectImportFiles]
+      .filter(([, fileOrigin]) => origin === undefined || fileOrigin === origin)
+      .map(([parsed]) => parsed),
+  );
+  if (removed.size === 0) return;
+  for (const parsed of removed) projectImportFiles.delete(parsed);
   removeImportFiles(removed);
   useApp.setState(({ presetImports }) => ({
     presetImports: presetImports.filter((parsed) => !removed.has(parsed)),
   }));
 }
 
-/** Adds detached published filament copies to the catalog as project presets. */
-export async function installPublishedPresets(plater: PlaterSession, opened: OpenedPresets) {
-  const embedded = opened.filaments.filter(({ origin }) => origin === "project_embedded");
-  if (embedded.length === 0) return;
-  const bundle = await plater.currentProfiles();
-  const files: { input: Uint8Array; filename: string; parsed: ParsedPresetBundle }[] = [];
-  for (const { name } of embedded) {
-    const profile = bundle.profiles.find((entry) => entry.type === "filament" && entry.name === name);
-    if (!profile) continue;
-    const document = JSON.stringify({
-      ...profile,
-      type: "filament",
-      name,
-      from: "project",
-      version: "02.05.00.00",
-      instantiation: "true",
-    });
-    const input = new TextEncoder().encode(document);
-    const parsed = await slicer.parsePresetBundle(input, `published-${name}.json`);
-    files.push({ input, filename: `published-${name}.json`, parsed });
-  }
+async function installProjectPresetDocuments(documents: readonly OpenedPresetDocument[], origin?: ProjectImportOrigin) {
+  const selected = documents.filter((document) => origin === undefined || document.origin === origin);
+  if (selected.length === 0) return;
+  const files = await Promise.all(
+    selected.map(async (document) => {
+      const input = new TextEncoder().encode(document.document);
+      const filename = `${document.kind}-${document.name}.json`;
+      const parsed = await slicer.parsePresetBundle(input, filename);
+      return { input, filename, parsed, origin: document.origin };
+    }),
+  );
   addProjectImportFiles(files);
 }
 
-export function clearPublishedSelection() {
-  useApp.setState({ publishedOpen: null });
+/** Installs the opened project's own and external preset documents as project imports. */
+export async function installOpenedProjectDocuments(opened: OpenedPresets | null) {
+  clearProjectImportFiles();
+  if (opened) await installProjectPresetDocuments(opened.documents);
+}
+
+/** Drops the previous project's embedded presets and installs the published detached ones. */
+export async function installPublishedProjectDocuments(opened: OpenedPresets) {
+  clearProjectImportFiles("project_embedded");
+  await installProjectPresetDocuments(opened.documents, "project_embedded");
 }

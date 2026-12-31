@@ -61,6 +61,7 @@ pub(crate) struct OpenedSelection {
     retained_thumbnails: bool,
     grown_columns: usize,
     published_project: BTreeMap<String, RawConfigValue>,
+    pub(super) documents: Vec<crate::profiles::OpenedPresetDocument>,
 }
 
 /// PresetBundle::load_config_model (Plater.cpp:9622) selects presets at open.
@@ -120,6 +121,7 @@ pub(crate) fn select_imported_project_presets(
         retained_thumbnails,
         grown_columns: 1,
         published_project: BTreeMap::new(),
+        documents: Vec::new(),
     };
     let original_names = crate::profiles::project_refresh::preset::strings(
         &project.documents().project_settings_raw,
@@ -142,6 +144,7 @@ pub(crate) fn select_imported_project_presets(
         opened.grown_columns = columns;
         opened.raw = project.documents().project_settings_raw.clone();
     }
+    opened.refresh_documents()?;
     Ok(opened)
 }
 
@@ -305,6 +308,7 @@ impl OpenedSelection {
             raw.insert(key.clone(), value.clone());
         }
         self.raw = raw;
+        self.refresh_documents()?;
         Ok(output)
     }
 }
@@ -324,7 +328,10 @@ fn ensure_filament_record(
         .cloned()
         .unwrap_or_else(|| crate::profiles::PresetRecord {
             name: name.to_owned(),
-            version: "0.0.0.0".to_owned(),
+            version: crate::project::preset_version::parse(
+                crate::ORCA_SLICER_COMPATIBILITY_VERSION,
+            )
+            .unwrap_or_else(|| "0.0.0.0".to_owned()),
             default: false,
             system: false,
             external: false,

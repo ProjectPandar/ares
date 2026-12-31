@@ -31,7 +31,6 @@ export function ProcessSection({ settings }: { settings: ProjectSettings | null 
   const scene = useApp((state) => state.scene);
   const imports = useApp((state) => state.presetImports);
   const selection = useApp((state) => state.presetSelection);
-  const modified = useApp((state) => Object.keys(state.processDraft).length > 0);
   const compatible = useApp((state) => state.compatible);
   const typed = useApp((state) => state.typedSettings);
   const object = useProcessObject();
@@ -88,7 +87,6 @@ export function ProcessSection({ settings }: { settings: ProjectSettings | null 
           <PresetCombo
             label="Process preset"
             value={selection.process}
-            modified={modified}
             placeholder="Select a process preset"
             groups={compatibleGroups(compatible, "processes", importedNames(imports, "process"))}
             onSelect={(name) => void selectProcess(name)}

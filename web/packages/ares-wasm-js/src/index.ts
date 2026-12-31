@@ -9,6 +9,7 @@ import type {
   CompatiblePresets,
   DirectProjectSliceOptions,
   GuideModel,
+  ImportThreeMfOptions,
   OptionMap,
   ParsedPresetBundle,
   ModelFileDecisions,
@@ -447,7 +448,7 @@ export class AresSlicer extends ConfigMethods {
     strategy: number,
     catalog: string | PresetCatalog,
     selection: ProfileSelection | null,
-    options: ProfileSliceOptions = { seed: 0 },
+    options: ImportThreeMfOptions = { seed: 0 },
     currentCatalog?: string,
   ): Promise<{ session: PlaterSession; info: ThreeMfImportInfo }> {
     await this.#client.ready();

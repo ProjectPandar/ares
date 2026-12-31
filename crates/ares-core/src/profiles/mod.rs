@@ -21,7 +21,8 @@ mod preset_normalization;
 mod project_refresh;
 mod project_selection;
 pub use project_refresh::{
-    OpenedOrigin, OpenedPreset, OpenedPresets, OpenedValue, ProjectEmbeddedPreset,
+    OpenedOrigin, OpenedPreset, OpenedPresetDocument, OpenedPresets, OpenedValue,
+    ProjectEmbeddedPreset,
 };
 pub mod published;
 pub(crate) use project_refresh::keys::is_printer_option_key as printer_option_key;

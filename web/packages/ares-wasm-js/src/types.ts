@@ -426,8 +426,6 @@ export interface SlicingStatus {
 export interface ProfileSliceOptions {
   /** 3MF `plater_id`; STL input has no plates. */
   plate?: number;
-  /** Installed filament names passed to a published-project open (`PresetBundle::load_installed_filaments`). */
-  installed_filaments?: string[];
   /** Seed of the per-slice random streams (fuzzy skin, templates); the caller chooses it. */
   seed: number;
   /** Render configured G-code thumbnails for this slice. */
@@ -450,6 +448,12 @@ export interface ProfileSliceOptions {
   placement?: "none" | "center";
   /** `Print::set_check_multi_filaments_compatibility(!allow)` (`Print.hpp:1360`). */
   allow_mix_temp?: boolean;
+}
+
+/** Options of one 3MF import; `installed_filaments` is an import argument, not a slice option. */
+export interface ImportThreeMfOptions extends ProfileSliceOptions {
+  /** Installed filament names passed to a published-project open (`PresetBundle::load_installed_filaments`). */
+  installed_filaments?: string[];
 }
 
 /** A picked Measure feature's display label and world-space geometry. */
@@ -539,7 +543,7 @@ export interface PlatePictures {
 }
 
 /** One value of an opened preset's dirty options (`OpenedValue`). */
-export type OpenedPresetValue = string | number | boolean | null | OpenedPresetValue[];
+export type OpenedPresetValue = string | (string | null)[];
 
 /** One preset selected when a project opens (`OpenedPreset`). */
 export interface OpenedPreset {
@@ -553,12 +557,21 @@ export interface OpenedPreset {
   compatible: boolean;
 }
 
+/** One project-local preset document returned at open. */
+export interface OpenedPresetDocument {
+  kind: "machine" | "process" | "filament";
+  name: string;
+  origin: "system" | "project_embedded" | "external" | "user";
+  document: string;
+}
+
 /** `PresetBundle::load_config_model`'s selected presets (`OpenedPresets`). */
 export interface OpenedPresets {
   printer: OpenedPreset;
   process: OpenedPreset;
   filaments: OpenedPreset[];
   project_presets: { name: string; kind: "machine" | "process" | "filament"; parent: string | null }[];
+  documents: OpenedPresetDocument[];
 }
 
 /** One material entry of a published project (`PublishedMaterialEntry`). */

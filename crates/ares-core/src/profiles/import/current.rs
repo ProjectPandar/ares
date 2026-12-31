@@ -88,12 +88,15 @@ fn record(
         ProfileKind::Filament => "filament",
     };
     // This is the edited, resolved preset, not a new link to an optional installed parent.
+    let version = crate::project::preset_version::parse(crate::ORCA_SLICER_COMPATIBILITY_VERSION)
+        .unwrap_or_else(|| "0.0.0.0".to_owned());
     for (key, value) in [
         ("type", kind),
         ("name", name),
         ("from", "user"),
         ("instantiation", "true"),
         ("inherits", ""),
+        ("version", version.as_str()),
     ] {
         fields.insert(key.to_owned(), RawConfigValue::Text(value.to_owned()));
     }

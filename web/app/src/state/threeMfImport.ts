@@ -1,5 +1,6 @@
 import type { ImportedPreset, ProfileSelection, ThreeMfImportInfo } from "@ares-slicer/wasm";
 import { presetCatalog } from "./presetCatalog";
+import { installExternalPresetProfiles } from "./publishedProject";
 import { overrideTokens } from "./presetSlice";
 import { FILAMENT_LIBRARY } from "./presets";
 import { slicer } from "./slicer";
@@ -80,11 +81,11 @@ export async function currentThreeMfRequest() {
   let currentCatalog: string | undefined;
   let selection: ProfileSelection | null = null;
   const current = state.presetSelection;
-  const [catalogHandle, overrides] = await Promise.all([presetCatalog(), overrideTokens(state.overrides)]);
+  let [catalogHandle, overrides] = await Promise.all([presetCatalog(), overrideTokens(state.overrides)]);
   if (current?.process && current.filaments.length > 0 && current.filaments.every(Boolean)) {
     selection = { machine: current.printer, process: current.process, filaments: current.filaments };
   } else if (!current && state.plater && state.file) {
-    const bundle = await state.plater.currentProfiles(overrides);
+    const bundle = await state.plater.currentProfiles();
     const machine = bundle.profiles.find(({ type }) => type === "machine")!;
     const process = bundle.profiles.find(({ type }) => type === "process")!;
     const filaments = bundle.profiles.filter(({ type }) => type === "filament");
@@ -119,11 +120,14 @@ export async function currentThreeMfRequest() {
       }
       // Plater::load_project resets the old project presets before selecting the incoming file's.
       // The auxiliary presets only supply geometry imports with the current settings.
-      if (freshProfiles.length > 0)
+      if (freshProfiles.length > 0) {
+        installExternalPresetProfiles(freshProfiles, bundle);
+        catalogHandle = await presetCatalog();
         currentCatalog = JSON.stringify({
           ...catalog,
           imports: [...catalog.imports, { ...bundle, profiles: freshProfiles }],
         });
+      }
       selection = {
         machine: selectedNames.get(profileKey(machine)) ?? (machine.name as string),
         process: selectedNames.get(profileKey(process)) ?? (process.name as string),
