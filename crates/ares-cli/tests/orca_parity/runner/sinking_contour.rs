@@ -56,10 +56,10 @@ fn ring() -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
         let next = (i + 1) % 4;
         let (o, on, h, hn) = (i, next, 4 + i, 4 + next);
         let (to, ton, th, thn) = (8 + i, 8 + next, 12 + i, 12 + next);
-        triangles.extend([[o, on, hn], [o, hn, h]]);
+        triangles.extend([[o, hn, on], [o, h, hn]]);
         triangles.extend([[to, ton, thn], [to, thn, th]]);
         triangles.extend([[o, on, ton], [o, ton, to]]);
-        triangles.extend([[h, hn, thn], [h, thn, th]]);
+        triangles.extend([[h, thn, hn], [h, th, thn]]);
     }
     (vertices, triangles)
 }
