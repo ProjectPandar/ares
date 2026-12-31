@@ -1,9 +1,7 @@
 import type { Scene, WindowStlTarget } from "@ares-slicer/wasm";
 import { filamentPicksCommitted } from "./filamentQueue";
 import { download } from "./gcodeExport";
-import { presetCatalog } from "./presetCatalog";
-import { overrideTokens, profileSliceRequest } from "./presetSlice";
-import { FROM_PROJECT } from "./projectPresets";
+import { documentArguments } from "./presetSlice";
 import { stlSessionOpened } from "./stlSession";
 import { captureExportPlatePictures } from "../viewport/plateCapture";
 import { sliceReadyForPrint } from "./sliceCheck";
@@ -88,34 +86,16 @@ export async function exportGeneric3mf() {
   await opening;
   const state = useApp.getState();
   if (!selectedFile || state.file !== selectedFile || !state.plater || !state.scene?.objects.length) return;
-  const { file, plater } = state;
+  const { plater } = state;
   useApp.setState({ exportNotices: [] });
   try {
     const pictures = await captureExportPlatePictures("generic");
     await filamentPicksCommitted();
-    const { scene, overrides, processDraft, presetSelection } = useApp.getState();
-    let bytes: Uint8Array<ArrayBuffer>;
-    if (presetSelection) {
-      const { profiles, request } = await profileSliceRequest(scene!, presetSelection, processDraft);
-      bytes = await plater.exportGeneric3mfWithProfiles(await presetCatalog(), profiles, request, pictures);
-    } else if (scene!.format === "3mf" && file!.kind === "single") {
-      bytes = await plater.exportGeneric3mf(await overrideTokens(overrides), pictures);
-    } else {
-      const tokens = await overrideTokens(overrides);
-      bytes =
-        file!.kind === "stl-batch" || file!.kind === "step"
-          ? await plater.exportGeneric3mf(tokens, pictures)
-          : await plater.exportGeneric3mfWithProfiles(
-              await presetCatalog(),
-              FROM_PROJECT,
-              {
-                seed: 0,
-                placement: "none",
-                overrides: tokens,
-              },
-              pictures,
-            );
-    }
+    const args = await documentArguments();
+    const bytes =
+      args.kind === "profiles"
+        ? await plater.exportGeneric3mfWithProfiles(args.catalog, args.profiles, args.request, pictures)
+        : await plater.exportGeneric3mf(args.overrides, pictures);
     if (useApp.getState().file !== selectedFile || useApp.getState().plater !== plater) return;
     download(bytes, `${stem(selectedFile.name)}.3mf`, "model/3mf");
   } catch (error) {
@@ -186,14 +166,12 @@ export async function exportSlicedFile(all: boolean) {
   useApp.setState({ exportNotices: [] });
   try {
     const pictures = await captureExportPlatePictures("sliced");
-    let bytes: Uint8Array<ArrayBuffer>;
-    if (state.presetSelection) {
-      const { profiles, request } = await profileSliceRequest(scene, state.presetSelection, state.processDraft);
-      const plates = { ids: plateIds, gcodes };
-      bytes = await plater.exportSlicedFileWithProfiles(await presetCatalog(), profiles, request, plates, pictures);
-    } else {
-      bytes = await plater.exportSlicedFile(plateIds, gcodes, await overrideTokens(state.overrides), pictures);
-    }
+    const args = await documentArguments();
+    const plates = { ids: plateIds, gcodes };
+    const bytes =
+      args.kind === "profiles"
+        ? await plater.exportSlicedFileWithProfiles(args.catalog, args.profiles, args.request, plates, pictures)
+        : await plater.exportSlicedFile(plateIds, gcodes, args.overrides, pictures);
     if (useApp.getState().file !== selectedFile || useApp.getState().plater !== plater) return;
     download(bytes, current.slicedFilename, "model/3mf");
   } catch (error) {
