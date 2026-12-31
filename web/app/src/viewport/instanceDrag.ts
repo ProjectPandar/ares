@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { showToolError } from "../state/toolError";
+import { viewerProbesEnabled } from "./viewerProbe";
 import type {
   CoordinateType,
   InstanceFrame,
@@ -155,6 +156,7 @@ export function attachInstanceDrag(
   signal: AbortSignal,
 ) {
   let drag: Drag | null = null;
+  let showMatrices = false;
   const raycaster = new THREE.Raycaster();
   const ray = (event: PointerEvent) => {
     const rect = canvas.getBoundingClientRect();
@@ -193,6 +195,7 @@ export function attachInstanceDrag(
       if (event.button !== 0 || scene.blocked?.(event)) return;
       const pressed = scene.hit(ray(event));
       if (!pressed) return;
+      showMatrices = viewerProbesEnabled();
       const { gizmo, group } = pressed;
       const selectionData = scene.selection?.() ?? null;
       const selection =
@@ -242,7 +245,7 @@ export function attachInstanceDrag(
         drag.started = true;
         if (!drag.selection) handlers.start(drag.target);
       }
-      if (drag.selection) previewSelection(drag, canvas, scene);
+      if (drag.selection) previewSelection(drag, canvas, scene, showMatrices);
       else preview(drag);
     },
     { signal },
@@ -322,7 +325,7 @@ function selectionOperation(drag: Drag): SelectionTransformOperation {
 }
 
 /** The selection drag's preview: the same world delta on every selected group or volume. */
-function previewSelection(drag: Drag, canvas: HTMLCanvasElement, scene: DragScene) {
+function previewSelection(drag: Drag, canvas: HTMLCanvasElement, scene: DragScene, showMatrices: boolean) {
   const selection = drag.selection;
   if (!selection) return;
   const { gizmo } = drag;
@@ -351,19 +354,21 @@ function previewSelection(drag: Drag, canvas: HTMLCanvasElement, scene: DragScen
       : undefined;
   const previewed = selection.preview.preview(kind, delta, rotation, objectTranslation);
   canvas.dataset.dragMatrix = JSON.stringify(selection.preview.matrix().toArray());
-  canvas.dataset.dragMatrices = JSON.stringify(
-    selection.data.allGroups
-      .filter((group) =>
-        selection.data.keys.some(([object, , instance]) => {
-          const ref = group.userData.ref as { object: number; instance: number } | undefined;
-          return ref?.object === object && ref.instance === instance;
+  if (showMatrices) {
+    canvas.dataset.dragMatrices = JSON.stringify(
+      selection.data.allGroups
+        .filter((group) =>
+          selection.data.keys.some(([object, , instance]) => {
+            const ref = group.userData.ref as { object: number; instance: number } | undefined;
+            return ref?.object === object && ref.instance === instance;
+          }),
+        )
+        .map((group) => {
+          group.updateWorldMatrix(true, false);
+          return group.matrix.toArray();
         }),
-      )
-      .map((group) => {
-        group.updateWorldMatrix(true, false);
-        return group.matrix.toArray();
-      }),
-  );
+    );
+  }
   scene.previewed(previewed);
 }
 
