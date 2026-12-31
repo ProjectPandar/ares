@@ -32,6 +32,8 @@ mod loaded_config;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/mixed_inputs.rs"]
 mod mixed_inputs;
+#[path = "export_3mf/mixed_saved_metadata.rs"]
+mod mixed_saved_metadata;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/model_load_status.rs"]
 mod model_load_status;
@@ -79,6 +81,8 @@ mod plain_reqext;
 mod plain_slash;
 #[path = "export_3mf/plain_slic3r_pe.rs"]
 mod plain_slic3r_pe;
+#[path = "export_3mf/plain_stored_members.rs"]
+mod plain_stored_members;
 #[path = "export_3mf/plain_type.rs"]
 mod plain_type;
 #[path = "export_3mf/plate_membership.rs"]
@@ -105,6 +109,8 @@ mod saved_affine_single_volume;
 mod saved_arrange;
 #[path = "export_3mf/saved_bbl_absent_project_settings.rs"]
 mod saved_bbl_absent_project_settings;
+#[path = "export_3mf/saved_build_transform.rs"]
+mod saved_build_transform;
 #[cfg(target_os = "linux")]
 #[path = "export_3mf/saved_flush.rs"]
 mod saved_flush;

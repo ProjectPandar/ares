@@ -64,7 +64,7 @@ pub fn arranged_instance_placements(
             if object.instances().is_empty() {
                 continue;
             }
-            let (vertices, faces) = placed_object_geometry(object)?;
+            let (vertices, faces) = placed_object_geometry(object);
             placements.push(ArrangedInstancePlacement {
                 source_index: object.id() as usize - 1,
                 name: object.name().to_owned(),
@@ -76,7 +76,7 @@ pub fn arranged_instance_placements(
     })
 }
 
-fn placed_object_geometry(object: &ProjectObject) -> Result<PlacedGeometry, SliceError> {
+fn placed_object_geometry(object: &ProjectObject) -> PlacedGeometry {
     let mut vertices = Vec::new();
     let mut faces = Vec::new();
     for instance in object.instances() {
@@ -105,10 +105,5 @@ fn placed_object_geometry(object: &ProjectObject) -> Result<PlacedGeometry, Slic
             );
         }
     }
-    if vertices.is_empty() || faces.is_empty() {
-        return Err(SliceError::UnsupportedProjectFeature(
-            "arranged STL export placement".to_owned(),
-        ));
-    }
-    Ok((vertices, faces))
+    (vertices, faces)
 }

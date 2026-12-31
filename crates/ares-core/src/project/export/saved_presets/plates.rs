@@ -34,7 +34,9 @@ pub(in crate::project::export) fn plate_maps(
 /// Membership itself is rebuilt geometrically for every instance
 /// (see `assign_geometric`), as the CLI load rebuilds it; the records
 /// only supply the plates.
-pub(super) fn saved_plates(project: &crate::Project) -> Option<Vec<SavedPlate>> {
+pub(in crate::project::export) fn saved_plates(
+    project: &crate::Project,
+) -> Option<Vec<SavedPlate>> {
     let settings_plates = &project.documents().model_settings.plates;
     let mut plates = Vec::with_capacity(project.plates().len());
     for plate in project.plates() {

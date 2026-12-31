@@ -76,11 +76,8 @@ impl Mesh {
         volume: Option<Transform3d>,
         ground: bool,
     ) -> Result<Self, SliceError> {
-        if vertices.is_empty() || faces.is_empty() {
-            return Err(invalid("empty STL export mesh"));
-        }
         let auto_drop = instances.iter().all(|instance| instance.auto_drop);
-        let z_offset = if ground && auto_drop {
+        let z_offset = if ground && auto_drop && !vertices.is_empty() {
             -instances
                 .iter()
                 .map(|instance| {

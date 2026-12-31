@@ -10,6 +10,38 @@ pub(crate) struct PlainLoad {
     pub(in crate::project::export) mesh_resources: Option<MeshResources>,
     pub(in crate::project::export) plates: Vec<SavedPlate>,
     pub(in crate::project::export) project_presets: Vec<crate::project::ProjectPreset>,
+    pub(in crate::project::export) writer_members: PlainWriterMembers,
+}
+
+/// The stored archive members the writer regenerates from loaded model state
+/// (`bbs_3mf.cpp:6687-6712,6749,6839,7883-7944,9079-9132`). Kept in one value
+/// so every plain writer route carries the same set.
+#[derive(Default)]
+pub(in crate::project::export) struct PlainWriterMembers {
+    pub(in crate::project::export) stored_members: Vec<(String, Vec<u8>)>,
+    pub(in crate::project::export) cut_information: Option<(String, Vec<u8>)>,
+    pub(in crate::project::export) custom_gcodes: Option<(String, Vec<u8>)>,
+}
+
+impl PlainWriterMembers {
+    pub(in crate::project::export) fn from_project(
+        project: &crate::Project,
+    ) -> Result<Self, crate::SliceError> {
+        let raw = &project.documents().project_settings_raw;
+        Ok(Self {
+            stored_members: crate::project::layer_height_profiles::stored_members(
+                project.objects(),
+            )?,
+            cut_information: crate::project::cut_information::write(project.objects())?,
+            custom_gcodes: crate::project::plate_custom_gcodes::save::write(
+                project.plates_custom_gcodes(),
+                &crate::project::plate_custom_gcodes::save::TickGCodes {
+                    pause: super::super::scene::text(raw, "machine_pause_gcode"),
+                    template: super::super::scene::text(raw, "template_custom_gcode"),
+                },
+            ),
+        })
+    }
 }
 
 // PartPlate.cpp:8374-8385,8450-8455 stores the rebuilt plate membership.

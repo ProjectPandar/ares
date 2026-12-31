@@ -47,6 +47,22 @@ impl PartSettingsWire {
 }
 
 impl PartSettings {
+    pub(crate) fn synthetic(id: u32) -> Self {
+        Self {
+            id,
+            subtype: String::new(),
+            region_overrides: Default::default(),
+            retained_metadata: Vec::new(),
+            source_provenance: SourceProvenance::default(),
+            other_options: Vec::new(),
+            substitutions: Vec::new(),
+            dormant_metadata: Vec::new(),
+            mesh_stat: None,
+            emboss_shape: None,
+            text_configuration: None,
+        }
+    }
+
     fn from_ordered_metadata(
         id: u32,
         subtype: String,

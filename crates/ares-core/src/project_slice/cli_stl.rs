@@ -290,11 +290,14 @@ fn precheck(
     if context.cli_precheck_enabled() {
         return Ok((Vec::new(), upward, None));
     }
-    let arranged_layout = if capture_layout && project.plates().len() > 1 {
-        Some(crate::project::export::ArrangedExportLayout {
-            model: crate::project::export::placed_stl_model(&project, None, true)?,
-            plates: crate::project::export::arranged_plate_instances(&project),
-        })
+    let saved_project =
+        project.merged_saved_first && !project.documents().model_settings.objects.is_empty();
+    let arranged_layout = if capture_layout && (saved_project || project.plates().len() > 1) {
+        Some(crate::project::export::arranged_export_layout(
+            &mut project,
+            source.filename,
+            source.overrides,
+        )?)
     } else {
         None
     };
