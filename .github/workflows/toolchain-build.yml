@@ -53,8 +53,6 @@ jobs:
             --build-arg "RUST_VERSION=${RUST_VERSION}"
             --build-arg "WASM_BINDGEN_VERSION=${WASM_BINDGEN_VERSION}"
             --build-arg "WASM_BINDGEN_SHA256=${WASM_BINDGEN_SHA256}"
-            --build-arg "WASM_OPT_VERSION=${WASM_OPT_VERSION}"
-            --build-arg "WASM_OPT_SHA256=${WASM_OPT_SHA256}"
             --build-arg "NEXTEST_VERSION=${NEXTEST_VERSION}"
             --build-arg "NEXTEST_SHA256=${NEXTEST_SHA256}"
             --build-arg "BUN_CANARY_VERSION=${BUN_CANARY_VERSION}"
