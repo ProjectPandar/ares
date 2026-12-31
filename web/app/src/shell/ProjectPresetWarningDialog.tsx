@@ -15,9 +15,7 @@ export function ProjectPresetWarningDialog() {
   const close = () => answerProjectPresetWarning(dontShow);
   return (
     <dialog ref={dialog} className="dialog" role="dialog" aria-label={title} onClose={close}>
-      <div className="dialog-body" style={{ whiteSpace: "pre-wrap" }}>
-        {presetWarningText(warning)}
-      </div>
+      <div className="dialog-body project-preset-warning">{presetWarningText(warning)}</div>
       <footer className="dialog-footer">
         <label className="check">
           <input type="checkbox" checked={dontShow} onChange={(event) => setDontShow(event.target.checked)} />
