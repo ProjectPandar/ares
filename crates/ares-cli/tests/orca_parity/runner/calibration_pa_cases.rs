@@ -8,7 +8,7 @@ use ares_core::{
 use serde_json::json;
 
 use super::calibration_pa_helpers::{
-    ProbeCase, base_edits, compare_gcode, merge_edits, request, run_probe, runtime,
+    ProbeCase, base_edits, compare_pa_gcode, merge_edits, request, run_probe, runtime,
 };
 use super::calibration_pa_methods::check_custom_gcode_map;
 use super::calibration_pa_runners::{PaLineCase, PaPatternCase, pa_line_case, pa_pattern_case};
@@ -141,9 +141,11 @@ fn pressure_advance_pattern_second_plate_matches_probe() {
         return;
     };
     let drc_path = resources().join("calib/pressure_advance/pressure_advance_test.drc");
-    if !drc_path.is_file() {
-        return;
-    }
+    assert!(
+        drc_path.is_file(),
+        "missing calibration model: {}",
+        drc_path.display()
+    );
     let drc = std::fs::read(&drc_path).unwrap();
     let presets = presets("Creality", "Creality Ender-3 0.4 nozzle");
     let root = tempfile::Builder::new()
@@ -233,10 +235,11 @@ fn pressure_advance_pattern_second_plate_matches_probe() {
         &prepared["prepare"]["custom_gcodes"],
         "pattern-plates",
     );
-    compare_gcode(
+    compare_pa_gcode(
         &expected_gcode,
         &actual.gcode,
         &plate_root,
         "pattern-plates",
+        true,
     );
 }

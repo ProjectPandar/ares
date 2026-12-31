@@ -100,6 +100,7 @@ impl PaLineConfig {
             return ([0.0, 0.0], [200.0, 200.0]);
         }
         if self.bed_points.len() > 4 {
+            // 1.0f / 1.41421f: the original's decimal literal, not f32::consts::SQRT_2.
             let factor = f64::from(1.0_f32 / f32::from_bits(0x3fb5_04d5));
             for axis in 0..2 {
                 min[axis] *= factor;

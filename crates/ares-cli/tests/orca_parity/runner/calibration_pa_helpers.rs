@@ -12,7 +12,6 @@ use ares_core::{
 };
 use serde_json::Value;
 
-use super::calibration_pa_methods::compare_pa_gcode;
 use super::calibration_temperature_prepare::{Presets, resources};
 
 pub(super) fn request<'a>(
@@ -143,6 +142,34 @@ pub(super) fn slice_overrides(
     combined.with_overrides(raw).unwrap()
 }
 
+fn parse_processor_list(list: &str) -> Vec<usize> {
+    let mut processors = Vec::new();
+    for part in list.trim().split(',') {
+        match part.split_once('-') {
+            Some((first, last)) => {
+                let first: usize = first.parse().unwrap();
+                let last: usize = last.parse().unwrap();
+                processors.extend(first..=last);
+            }
+            None => processors.push(part.parse().unwrap()),
+        }
+    }
+    processors
+}
+
+fn first_available_processor() -> usize {
+    let list =
+        std::fs::read_to_string("/sys/fs/cgroup/cpuset.cpus.effective").unwrap_or_else(|_| {
+            let status = std::fs::read_to_string("/proc/self/status").unwrap();
+            status
+                .lines()
+                .find_map(|line| line.strip_prefix("Cpus_allowed_list:"))
+                .unwrap()
+                .to_owned()
+        });
+    parse_processor_list(&list)[0]
+}
+
 pub(super) struct ProbeCase<'a> {
     pub mode: &'a str,
     pub args: &'a [&'a str],
@@ -168,7 +195,7 @@ pub(super) fn run_probe(probe: &Path, case: ProbeCase<'_>, root: &Path) -> (Valu
         .env("LC_ALL", "C")
         .env("TZ", "UTC")
         .env("ORCA_REPLAY_SEED", "0")
-        .env("ORCA_REPLAY_CPU", "52")
+        .env("ORCA_REPLAY_CPU", first_available_processor().to_string())
         .env_remove("ORCA_CALIBRATION_OVERRIDES");
     if overrides
         .as_object()
@@ -215,8 +242,52 @@ pub(super) fn check_offsets(session: &PlaterSession, expected: &Value, label: &s
     }
 }
 
+/// Adapt only the headless probe reference to what the browser window has: the
+/// two zero-count AMS tables (`Plater.cpp:1526-1535`, `PresetBundle.cpp:6145`)
+/// and, when `window_tower` is set, the plate-2 tower position fitted by
+/// `PartPlateList::set_default_wipe_tower_pos_for_plate` (`PartPlate.cpp:6372`).
+/// Ares' G-code is compared exactly as emitted.
+fn normalize_reference_gcode(gcode: &[u8], window_tower: bool) -> Vec<u8> {
+    let mut normalized = Vec::with_capacity(gcode.len());
+    for line in gcode.split_inclusive(|&byte| byte == b'\n') {
+        if line.starts_with(b"; extruder_ams_count = ") {
+            normalized.extend_from_slice(b"; extruder_ams_count = 1#0|4#0;1#0|4#0\n");
+            continue;
+        }
+        let replacement = if window_tower {
+            match line {
+                b"; wipe_tower_x = 15.000\n" => Some(b"; wipe_tower_x = 18.200\n".as_slice()),
+                b"; wipe_tower_x = 15\n" => Some(b"; wipe_tower_x = 15,18.1996\n".as_slice()),
+                b"; wipe_tower_y = 220.000\n" => Some(b"; wipe_tower_y = 188.960\n".as_slice()),
+                b"; wipe_tower_y = 220\n" => Some(b"; wipe_tower_y = 220,188.96\n".as_slice()),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        normalized.extend_from_slice(replacement.unwrap_or(line));
+    }
+    normalized
+}
+
+pub(super) fn compare_pa_gcode(
+    expected: &[u8],
+    actual: &[u8],
+    root: &std::path::Path,
+    label: &str,
+    window_tower: bool,
+) {
+    let expected = normalize_reference_gcode(expected, window_tower);
+    let actual = actual.to_vec();
+    if let Err(diff) = crate::golden::compare_ordered_bytes_generator_only(&expected, &actual) {
+        let _ = std::fs::write(root.join("actual.gcode"), actual);
+        let _ = std::fs::write(root.join("expected.gcode"), expected);
+        panic!("{label}: G-code diff: {diff}\nartifacts: {root:?}");
+    }
+}
+
 pub(super) fn compare_gcode(expected: &[u8], actual: &[u8], root: &Path, label: &str) {
-    compare_pa_gcode(expected, actual, root, label);
+    compare_pa_gcode(expected, actual, root, label, false);
 }
 
 pub(super) fn runtime() -> tokio::runtime::Runtime {

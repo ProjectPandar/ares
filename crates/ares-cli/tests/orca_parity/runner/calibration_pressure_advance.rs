@@ -35,9 +35,11 @@ fn pressure_advance_tower_preparation_matches_probe() {
         return;
     };
     let drc_path = resources().join("calib/pressure_advance/tower_with_seam.drc");
-    if !drc_path.is_file() {
-        return;
-    }
+    assert!(
+        drc_path.is_file(),
+        "missing calibration model: {}",
+        drc_path.display()
+    );
     let drc = std::fs::read(&drc_path).unwrap();
     let overrides = ConfigOverrides::default();
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -318,9 +320,11 @@ fn slice_pa(
 #[test]
 fn add_model_ends_calibration_mode_but_clone_keeps_it() {
     let drc_path = resources().join("calib/pressure_advance/tower_with_seam.drc");
-    if !drc_path.is_file() {
-        return;
-    }
+    assert!(
+        drc_path.is_file(),
+        "missing calibration model: {}",
+        drc_path.display()
+    );
     let drc = std::fs::read(&drc_path).unwrap();
     let cube = std::fs::read(repo_root().join("tests/parity/cube10.stl")).unwrap();
     let presets = presets("Creality", "Creality Ender-3 0.4 nozzle");

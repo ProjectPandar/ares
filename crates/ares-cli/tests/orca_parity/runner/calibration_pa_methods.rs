@@ -9,6 +9,7 @@ use ares_core::{
 };
 use serde_json::Value;
 
+use super::calibration_pa_helpers::{check_offsets, compare_pa_gcode};
 use super::calibration_pressure_advance::check_pa_settings;
 use super::calibration_temperature_prepare::{
     Presets, base_project, colour_overrides, compare_geometry, presets, resources,
@@ -62,60 +63,6 @@ fn request<'a>(
         overrides,
         placement: Placement::None,
     })
-}
-
-fn check_offsets(session: &PlaterSession, expected: &Value, label: &str) {
-    let actual = session.project().objects();
-    let expected = expected.as_array().unwrap();
-    assert_eq!(actual.len(), expected.len(), "{label}: object count");
-    for (index, (object, expected)) in actual.iter().zip(expected).enumerate() {
-        let expected_offset = expected["offset"].as_array().unwrap();
-        let transform = object.instances()[0].transform().to_column_major();
-        for axis in 0..3 {
-            let actual_value = transform[12 + axis];
-            let expected_value = expected_offset[axis].as_f64().unwrap();
-            assert!(
-                (actual_value - expected_value).abs() <= 1e-2,
-                "{label}: object {index} offset[{axis}] {actual_value} vs {expected_value}"
-            );
-        }
-    }
-}
-
-/// The browser plater keeps two zero-count AMS tables (`Plater.cpp:1526-1535`,
-/// `PresetBundle.cpp:6145`); the headless probe leaves them empty, as the base
-/// preset-merge browser comparison normalizes too.
-fn normalize_ams_counts(gcode: &[u8]) -> Vec<u8> {
-    let tower_disabled = gcode
-        .split(|&byte| byte == b'\n')
-        .any(|line| line == b"; enable_prime_tower = 0");
-    let mut normalized = Vec::with_capacity(gcode.len());
-    for line in gcode.split_inclusive(|&byte| byte == b'\n') {
-        if line.starts_with(b"; extruder_ams_count = ") {
-            normalized.extend_from_slice(b"; extruder_ams_count = 1#0|4#0;1#0|4#0\n");
-        } else if tower_disabled
-            && (line.starts_with(b"; wipe_tower_x = ") || line.starts_with(b"; wipe_tower_y = "))
-        {
-        } else {
-            normalized.extend_from_slice(line);
-        }
-    }
-    normalized
-}
-
-pub(super) fn compare_pa_gcode(
-    expected: &[u8],
-    actual: &[u8],
-    root: &std::path::Path,
-    label: &str,
-) {
-    let expected = normalize_ams_counts(expected);
-    let actual = normalize_ams_counts(actual);
-    if let Err(diff) = crate::golden::compare_ordered_bytes_generator_only(&expected, &actual) {
-        let _ = std::fs::write(root.join("actual.gcode"), actual);
-        let _ = std::fs::write(root.join("expected.gcode"), expected);
-        panic!("{label}: G-code diff: {diff}\nartifacts: {root:?}");
-    }
 }
 
 pub(super) fn check_custom_gcode_map(
@@ -173,9 +120,11 @@ fn pressure_advance_line_preparation_and_gcode_match_probe() {
         return;
     };
     let drc_path = resources().join("calib/pressure_advance/pressure_advance_test.drc");
-    if !drc_path.is_file() {
-        return;
-    }
+    assert!(
+        drc_path.is_file(),
+        "missing calibration model: {}",
+        drc_path.display()
+    );
     let drc = std::fs::read(&drc_path).unwrap();
     let presets = presets("Creality", "Creality Ender-3 0.4 nozzle");
     let root = tempfile::Builder::new()
@@ -227,7 +176,7 @@ fn pressure_advance_line_preparation_and_gcode_match_probe() {
             SlicerContext::new(0),
         ))
         .unwrap();
-    compare_pa_gcode(&expected_gcode, &actual.gcode, &root, "pa-line");
+    compare_pa_gcode(&expected_gcode, &actual.gcode, &root, "pa-line", false);
 }
 
 #[test]
@@ -236,9 +185,11 @@ fn pressure_advance_pattern_preparation_and_gcode_match_probe() {
         return;
     };
     let drc_path = resources().join("calib/pressure_advance/pressure_advance_test.drc");
-    if !drc_path.is_file() {
-        return;
-    }
+    assert!(
+        drc_path.is_file(),
+        "missing calibration model: {}",
+        drc_path.display()
+    );
     let drc = std::fs::read(&drc_path).unwrap();
     let presets = presets("Creality", "Creality Ender-3 0.4 nozzle");
     let root = tempfile::Builder::new()
@@ -296,7 +247,7 @@ fn pressure_advance_pattern_preparation_and_gcode_match_probe() {
             SlicerContext::new(0),
         ))
         .unwrap();
-    compare_pa_gcode(&expected_gcode, &actual.gcode, &root, "pa-pattern");
+    compare_pa_gcode(&expected_gcode, &actual.gcode, &root, "pa-pattern", false);
 }
 
 #[test]
@@ -305,9 +256,11 @@ fn pressure_advance_pattern_reslice_regenerates_custom_gcode_match_probe() {
         return;
     };
     let drc_path = resources().join("calib/pressure_advance/pressure_advance_test.drc");
-    if !drc_path.is_file() {
-        return;
-    }
+    assert!(
+        drc_path.is_file(),
+        "missing calibration model: {}",
+        drc_path.display()
+    );
     let drc = std::fs::read(&drc_path).unwrap();
     let presets = presets("Creality", "Creality Ender-3 0.4 nozzle");
     let root = tempfile::Builder::new()
@@ -371,5 +324,11 @@ fn pressure_advance_pattern_reslice_regenerates_custom_gcode_match_probe() {
         &probe_result["resliced"]["custom_gcodes"],
         "pa-pattern-reslice",
     );
-    compare_pa_gcode(&expected_gcode, &actual.gcode, &root, "pa-pattern-reslice");
+    compare_pa_gcode(
+        &expected_gcode,
+        &actual.gcode,
+        &root,
+        "pa-pattern-reslice",
+        false,
+    );
 }

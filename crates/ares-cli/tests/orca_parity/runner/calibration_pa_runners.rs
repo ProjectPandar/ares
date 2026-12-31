@@ -44,9 +44,11 @@ pub(super) fn pa_pattern_case(case: PaPatternCase<'_>) {
         return;
     };
     let drc_path = resources().join("calib/pressure_advance/pressure_advance_test.drc");
-    if !drc_path.is_file() {
-        return;
-    }
+    assert!(
+        drc_path.is_file(),
+        "missing calibration model: {}",
+        drc_path.display()
+    );
     let drc = std::fs::read(&drc_path).unwrap();
     let process = prime_tower_off(process);
     let presets = presets(vendor, machine);
@@ -152,9 +154,11 @@ pub(super) fn pa_line_case(case: PaLineCase<'_>) {
         return;
     };
     let drc_path = resources().join("calib/pressure_advance/pressure_advance_test.drc");
-    if !drc_path.is_file() {
-        return;
-    }
+    assert!(
+        drc_path.is_file(),
+        "missing calibration model: {}",
+        drc_path.display()
+    );
     let drc = std::fs::read(&drc_path).unwrap();
     let process = prime_tower_off(process);
     let presets = presets(vendor, machine);
