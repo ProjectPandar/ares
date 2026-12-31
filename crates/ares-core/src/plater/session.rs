@@ -18,6 +18,8 @@ mod fix_model;
 mod object_info;
 pub use fix_model::{FixModelFailure, FixModelReport};
 pub use object_info::{ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection};
+mod imex_mode;
+pub use imex_mode::{PlateImexGhost, PlateImexModes, PlateImexState, PlateImexZones};
 mod import;
 pub(super) mod menu_commands;
 mod plates;
@@ -137,6 +139,10 @@ pub struct PlaterPlate {
     /// `PartPlate::has_plate_settings` (`PartPlate.cpp:2734`): bed type, print sequence,
     /// first/other-layers sequences or spiral mode is set on the plate.
     pub has_plate_settings: bool,
+    /// `PartPlate::get_imex_mode`: the plate's stored mode (`"primary"` when absent), kept for save.
+    pub imex_mode: String,
+    /// `PartPlate::get_imex_head_filament_map`: the plate's stored map string, empty when absent.
+    pub imex_head_filament_map: String,
 }
 
 pub use plates::TowerMoveNotice;
@@ -247,6 +253,26 @@ impl PlaterSession {
                 .and_then(|settings| {
                     crate::project::plate_config::own_spiral_mode(&settings.metadata)
                 });
+            plate.imex_mode = project
+                .documents()
+                .model_settings
+                .plates
+                .get(index)
+                .and_then(|settings| {
+                    crate::project::plate_config::own_imex_mode(&settings.metadata)
+                })
+                .filter(|mode| !mode.is_empty() && *mode != "primary")
+                .map(str::to_owned);
+            plate.imex_head_filament_map = project
+                .documents()
+                .model_settings
+                .plates
+                .get(index)
+                .and_then(|settings| {
+                    crate::project::plate_config::own_imex_head_filament_map(&settings.metadata)
+                })
+                .filter(|map| !map.is_empty())
+                .map(str::to_owned);
         }
         Self {
             input,

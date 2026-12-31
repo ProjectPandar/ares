@@ -21,6 +21,7 @@ mod emboss_text;
 mod filament;
 mod flushing_volumes;
 mod grouping;
+mod imex;
 mod sequences;
 pub use flushing_volumes::recalculate_flushing_volumes;
 mod export;
@@ -269,6 +270,29 @@ impl PlaterSession {
     #[wasm_bindgen(js_name = lockPlate)]
     pub fn lock_plate(&mut self, index: usize, locked: bool) -> Result<(), JsValue> {
         self.session.lock_plate(index, locked).map_err(js_error)
+    }
+
+    /// `PartPlate::set_imex_mode`: empty or `"primary"` erases the plate's key; anything else stores it.
+    #[wasm_bindgen(js_name = setPlateImexMode)]
+    pub fn set_plate_imex_mode(&mut self, plate: usize, mode: &str) -> Result<bool, JsValue> {
+        self.session
+            .set_plate_imex_mode(plate, mode)
+            .map_err(js_error)
+    }
+
+    /// `PartPlate::set_imex_head_filament_map`: the plate's head -> filament map; entries equal to
+    /// the default are erased and an empty map removes the key.
+    #[wasm_bindgen(js_name = setPlateImexHeadFilamentMap)]
+    pub fn set_plate_imex_head_filament_map(
+        &mut self,
+        plate: usize,
+        map_json: &str,
+    ) -> Result<bool, JsValue> {
+        let map: std::collections::BTreeMap<i32, i32> =
+            serde_json::from_str(map_json).map_err(js_error)?;
+        self.session
+            .set_plate_imex_head_filament_map(plate, &map)
+            .map_err(js_error)
     }
 
     /// "Arrange" (`ArrangeJob`): every plate, or with `plate` (0-based) that plate alone.

@@ -69,6 +69,17 @@ impl PlateList {
         inputs: OutsideInputs<'_>,
         custom_gcode: bool,
     ) -> Result<Vec<i32>, SliceError> {
+        self.plate_extruders_with(index, inputs, custom_gcode, true)
+    }
+
+    /// `get_extruders(custom_gcode, expand_mixed_slots)` (`PartPlate.cpp:3076-3245`).
+    pub(in crate::plater) fn plate_extruders_with(
+        &self,
+        index: usize,
+        inputs: OutsideInputs<'_>,
+        custom_gcode: bool,
+        expand_mixed: bool,
+    ) -> Result<Vec<i32>, SliceError> {
         let (project, config, _) = inputs;
         if project.objects().is_empty() {
             return Ok(Vec::new());
@@ -86,6 +97,7 @@ impl PlateList {
             CollectOptions {
                 custom_gcode,
                 reset_print_wide_ids: true,
+                expand_mixed,
             },
         ))
     }
@@ -118,6 +130,7 @@ impl PlateList {
             CollectOptions {
                 custom_gcode,
                 reset_print_wide_ids: false,
+                expand_mixed: true,
             },
         )
     }
@@ -132,6 +145,7 @@ impl PlateList {
         let CollectOptions {
             custom_gcode,
             reset_print_wide_ids,
+            expand_mixed,
         } = options;
         let mut extruders = Vec::new();
         let filament_count = filament_slot_count(config);
@@ -234,7 +248,7 @@ impl PlateList {
         extruders.sort_unstable();
         extruders.dedup();
         let is_mixed = config.option("filament_is_mixed");
-        if has_any_mixed_filament(is_mixed.bools()) {
+        if expand_mixed && has_any_mixed_filament(is_mixed.bools()) {
             let slots: Vec<u32> = extruders
                 .iter()
                 .filter(|&&id| id >= 1)
@@ -253,6 +267,7 @@ impl PlateList {
 struct CollectOptions {
     custom_gcode: bool,
     reset_print_wide_ids: bool,
+    expand_mixed: bool,
 }
 
 fn append_fallback(out: &mut Vec<i32>, own: i32, filament_count: i32, global: i32) {

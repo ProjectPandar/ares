@@ -209,6 +209,12 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "platerPlateImexModes";
+      sessionId: number;
+      settings?: { overrides: string } | { catalog: string | number; selection: string; options: string };
+    }
+  | {
+      id: number;
       kind: "platerEdit";
       sessionId: number;
       edit: PlaterEdit;

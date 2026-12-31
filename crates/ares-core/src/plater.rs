@@ -153,7 +153,8 @@ pub use session::measure::{AssemblyMode, MeasureMode};
 pub use session::menu_commands::ObjectOrder;
 pub use session::{
     FixModelFailure, FixModelReport, ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection,
-    PlaterPlate, PlaterSession, TowerMoveNotice,
+    PlateImexGhost, PlateImexModes, PlateImexState, PlateImexZones, PlaterPlate, PlaterSession,
+    TowerMoveNotice,
 };
 pub use slice::{
     PlaterSlice, PlaterValidation, slice_plater_plate, slice_plater_with_profiles,

@@ -231,6 +231,36 @@ export async function movePlate(index: number) {
   }
 }
 
+/** The next mode in the ordered choices after the stored one; an unknown stored mode starts at Primary (Plater.cpp:23649-23663). */
+export function nextPlateImexMode(choices: readonly string[], stored: string): string | null {
+  if (!choices.length) return null;
+  const index = choices.indexOf(stored);
+  return choices[index < 0 ? 0 : (index + 1) % choices.length];
+}
+
+/** Sets one plate's stored IDEX/IQEX mode; one snapshot per actual change, named like `Plater::select_plate_by_hover_id`. */
+export async function setPlateImexMode(plate: number, mode: string) {
+  const state = useApp.getState();
+  if (!state.plater) return;
+  const stored = state.plateImex?.plates[plate]?.stored ?? "primary";
+  const next = mode === "" || mode === "primary" ? "primary" : mode;
+  if (stored === next) return;
+  await runPlaterEdit((plater) => plater.setPlateImexMode(plate, mode), { snapshot: "set imex mode" });
+}
+
+/** Sets one head's filament: one snapshot per actual change, named like `Plater::on_imex_ghost_click`'s commit. */
+export async function setPlateImexHeadFilament(plate: number, head: number, slot: number) {
+  const state = useApp.getState();
+  if (!state.plater) return;
+  const current = state.plateImex?.plates[plate]?.headFilamentMap ?? {};
+  const selected = current[head] ?? state.plateImex?.headFilaments[head]?.[0];
+  if (selected === slot) return;
+  const map: Record<string, number> = { ...current, [head]: slot };
+  await runPlaterEdit((plater) => plater.setPlateImexHeadFilamentMap(plate, map), {
+    snapshot: "edit imex head filament",
+  });
+}
+
 /** The plate's lock icon (Plater.cpp:23414-23419): toggles the plate's lock. */
 export async function lockPlate(index: number, locked: boolean) {
   await runPlaterEdit((plater) => plater.lockPlate(index, locked));

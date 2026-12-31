@@ -298,6 +298,59 @@ export type LayerHeightProfileSettings =
 /** The same two settings shapes for the slider's profile-dependent tooltip scripts. */
 export type PlateTicksSettings = LayerHeightProfileSettings;
 
+/** The printer preset's `imex_viz_theme`. */
+export type ImexVizTheme = "standard" | "deuteranopia" | "tritanopia" | "high_contrast";
+
+/** One IMEX zone rectangle in bed/world millimetres (`PartPlate::calc_imex_zones`). */
+export interface ImexRect {
+  min: [number, number];
+  max: [number, number];
+}
+
+/** One plate's visual IMEX zone rectangles (`PartPlate.cpp:672-740`). */
+export interface PlateImexZones {
+  copy: ImexRect[];
+  mirror: ImexRect[];
+  collision: ImexRect[];
+  margin: ImexRect[];
+}
+
+/** One secondary head drawn as a ghost: its colour slot and column-major head transform. */
+export interface PlateImexGhost {
+  head: number;
+  /** 1-based filament slot for the colour, `null` for the unprintable colour. */
+  filament: number | null;
+  /** Column-major 4x4 `imex_head_transform`, before the live instance matrix. */
+  transform: number[];
+}
+
+/** One plate's IDEX/IQEX state from the edited printer/process presets. */
+export interface PlateImexState {
+  stored: string;
+  effective: string;
+  kind: "primary" | "copy" | "mirror" | "custom";
+  conflict: boolean;
+  /** Head (0-based) -> 1-based filament slot (`PartPlate::get_imex_head_filament_map`). */
+  headFilamentMap: Record<string, number>;
+  /** Zone rectangles in world millimetres, from `compute_imex_zone_layout`. */
+  zones: PlateImexZones;
+  /** Secondary heads to draw as ghosts (`calc_imex_ghosts`). */
+  ghosts: PlateImexGhost[];
+}
+
+/** `Plater::select_plate_by_hover_id`'s IMEX query answer. */
+export interface PlateImexModes {
+  isImex: boolean;
+  choices: string[];
+  /** Physical head (0-based) -> its 1-based routed filament slots (`effective_physical_extruder_map`). */
+  headFilaments: Record<string, number[]>;
+  /** Printer preset's `imex_viz_theme`. */
+  vizTheme: ImexVizTheme;
+  plates: PlateImexState[];
+}
+
+export type PlateImexModesSettings = LayerHeightProfileSettings;
+
 /**
  * One Scale or Size field edit (`GizmoObjectManipulation`): the axis, its new value (percent or
  * millimetres) and the panel's uniform toggle, which applies the edited axis's factor to all three.

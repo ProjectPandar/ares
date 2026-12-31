@@ -331,6 +331,11 @@ fn edited_metadata<'a>(source: &'a [Metadata], plate: &crate::PlaterPlate) -> Co
         sequences.apply(&mut owned);
     }
     crate::project::plate_config::write_plate_spiral_mode(&mut owned, plate.spiral_mode);
+    crate::project::plate_config::write_plate_imex_mode(&mut owned, Some(&plate.imex_mode));
+    crate::project::plate_config::write_plate_imex_head_filament_map(
+        &mut owned,
+        Some(&plate.imex_head_filament_map),
+    );
     crate::project::plate_config::write_plate_locked(&mut owned, plate.locked);
     Cow::Owned(owned)
 }

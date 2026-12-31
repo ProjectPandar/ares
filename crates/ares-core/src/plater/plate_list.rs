@@ -101,6 +101,8 @@ impl PlateList {
                 grouping: None,
                 sequences: None,
                 spiral_mode: None,
+                imex_mode: None,
+                imex_head_filament_map: None,
             })
             .collect::<Vec<_>>();
         let mut list = Self {

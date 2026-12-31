@@ -6,7 +6,16 @@ import { activateEmboss } from "../state/embossText";
 import { embossController, flushEmbossText, setEmbossOpener } from "../state/embossController";
 import { selectObject } from "../state/actions";
 import { objectInstanceKeys } from "../state/clipboard";
-import { autoOrient, deletePlate, layOnFaceInstance, lockPlate, movePlate, selectPlate } from "../state/plates";
+import {
+  autoOrient,
+  deletePlate,
+  layOnFaceInstance,
+  lockPlate,
+  movePlate,
+  nextPlateImexMode,
+  selectPlate,
+  setPlateImexMode,
+} from "../state/plates";
 import { arrange } from "../state/arrange";
 import { isDual } from "../state/extruders";
 import { openPlateGroupingDialog } from "../state/plateGrouping";
@@ -14,9 +23,12 @@ import { openPlateSequences } from "../state/plateSequences";
 import type { PlateIconAction } from "./plateIcons";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
+import { usePlateImexModes } from "../state/plateImex";
 import { CloneDialog } from "../sidebar/CloneDialog";
 import { CopiesDialog } from "../sidebar/CopiesDialog";
 import { ObjectMenu } from "../sidebar/ObjectMenu";
+import { ImexFilamentPicker } from "./ImexFilamentPicker";
+import { PlateImexModeMenu } from "./PlateImexModeMenu";
 import { DefaultMenu } from "../sidebar/DefaultMenu";
 import { chooseFilamentTarget, filamentPalette, sameTarget } from "../state/filamentAssignment";
 import { bedExcludeAreas, bedFromSettings } from "./bedShape";
@@ -78,6 +90,16 @@ const PLATE_ICON_HANDLERS: Record<PlateIconAction, (plate: number) => void> = {
   filamentMap: (plate) => {
     void openPlateGroupingDialog(plate);
   },
+  imexMode: (plate) => {
+    void (async () => {
+      selectObject(null);
+      await selectPlate(plate);
+      const imexModes = useApp.getState().plateImex;
+      const stored = imexModes?.plates[plate]?.stored ?? "primary";
+      const next = nextPlateImexMode(imexModes?.choices ?? [], stored);
+      if (next !== null && next !== stored) await setPlateImexMode(plate, next);
+    })();
+  },
 };
 
 export function ViewportView({
@@ -123,6 +145,10 @@ export function ViewportView({
   const openGizmoRef = useRef<(mode: GizmoMode | null) => Promise<void>>(async () => {});
   const [menu, setMenu] = useState<{ objectId: number; volume?: number; at: [number, number] } | null>(null);
   const [emptyMenu, setEmptyMenu] = useState<[number, number] | null>(null);
+  const [imexMenu, setImexMenu] = useState<{ plate: number; at: [number, number] } | null>(null);
+  const [imexFilaments, setImexFilaments] = useState<{ plate: number; at: [number, number]; head?: number } | null>(
+    null,
+  );
   const [copies, setCopies] = useState<number | null>(null);
   const clone = useApp((state) => state.cloneDialog);
   const theme = useApp((state) => state.theme);
@@ -144,6 +170,8 @@ export function ViewportView({
   const plater = useApp((state) => state.plater);
   const printerPanel = useApp((state) => state.printerPanel);
   const dualBbl = isDual(printerPanel);
+  const plateImex = useApp((state) => state.plateImex);
+  usePlateImexModes(editable);
   const { model: bedModel, texture: bedTexture } = useBedAssets();
   // Selecting a range row or focusing Min/Max calls GLCanvas3D::handle_layers_data_focus_event,
   // which resets all gizmo states (GLCanvas3D.cpp:6250-6256).
@@ -198,6 +226,22 @@ export function ViewportView({
           void selectPlate(plate);
         };
         instance.onPlateIcon = (plate, action) => PLATE_ICON_HANDLERS[action](plate);
+        instance.onPlateIconMenu = (plate, at) => {
+          selectObject(null);
+          setMenu(null);
+          setEmptyMenu(null);
+          setImexMenu(null);
+          setImexFilaments(null);
+          void selectPlate(plate).then(() => setImexMenu({ plate, at }));
+        };
+        instance.onGhostClick = (ghost, at) => {
+          const lanes = useApp.getState().plateImex?.headFilaments[ghost.head] ?? [];
+          if (lanes.length < 2) return;
+          setMenu(null);
+          setEmptyMenu(null);
+          setImexMenu(null);
+          setImexFilaments({ plate: ghost.plate, at, head: ghost.head });
+        };
       }
       // A right click on an object selects it and, while no gizmo is open, shows the object menu at the
       // cursor; elsewhere it deselects (GLCanvas3D::on_mouse RightUp, GLCanvas3D.cpp:5411-5471;
@@ -368,11 +412,15 @@ export function ViewportView({
     const options = {
       names: scene?.plates.map((plate) => plate.name ?? ""),
       excludeAreas: bedExcludeAreas(scene?.settings ?? null),
+      imex:
+        editable && plateImex?.isImex
+          ? { theme: plateImex.vizTheme, plates: plateImex.plates.map((plate) => plate.zones) }
+          : undefined,
     };
     if (!origins?.length) viewport?.setBed(shape, [[0, 0]], 0, options);
     else if (editable) viewport?.setBed(shape, origins, currentPlate, options);
     else viewport?.setBed(shape, [origins[currentPlate]], 0, options);
-  }, [viewport, scene, currentPlate, editable]);
+  }, [viewport, scene, currentPlate, editable, plateImex]);
   useEffect(() => {
     viewport?.setBedModel(bedModel);
   }, [viewport, bedModel]);
@@ -390,17 +438,30 @@ export function ViewportView({
       names: scene.plates.map(({ name }) => name ?? ""),
       locked: scene.plates.map(({ locked }) => locked === true),
       changed: scene.plates.map(({ hasPlateSettings }) => hasPlateSettings === true),
+      imex: scene.plates.map(
+        (_, index) =>
+          plateImex?.plates[index] ?? {
+            stored: "primary",
+            effective: "primary",
+            kind: "primary",
+            conflict: false,
+          },
+      ),
+      showImex: plateImex?.isImex === true,
       current: currentPlate,
       dualBbl,
       dark: theme === "dark",
     });
-  }, [viewport, editable, scene, currentPlate, dualBbl, theme]);
+  }, [viewport, editable, scene, currentPlate, dualBbl, theme, plateImex]);
   useEffect(() => {
     viewport?.setScene(
       drawn,
       filamentPalette(selection, scene?.settings ?? loaded?.settings ?? null, loaded?.filamentSlots),
     );
   }, [viewport, drawn, loaded, selection, scene?.settings]);
+  useEffect(() => {
+    viewport?.setImexGhosts(editable && plateImex?.isImex ? plateImex.plates.map((plate) => plate.ghosts) : null);
+  }, [viewport, editable, plateImex]);
   useEffect(() => {
     const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
     const instance = index >= 0 ? scene!.objects[index].instances[0] : undefined;
@@ -607,6 +668,22 @@ export function ViewportView({
         />
       )}
       {emptyMenu && <DefaultMenu position={emptyMenu} onClose={() => setEmptyMenu(null)} />}
+      {imexMenu && (
+        <PlateImexModeMenu
+          plate={imexMenu.plate}
+          position={imexMenu.at}
+          onClose={() => setImexMenu(null)}
+          onFilaments={(plate, at) => setImexFilaments({ plate, at })}
+        />
+      )}
+      {imexFilaments && (
+        <ImexFilamentPicker
+          plate={imexFilaments.plate}
+          head={imexFilaments.head}
+          position={imexFilaments.at}
+          onClose={() => setImexFilaments(null)}
+        />
+      )}
       {menu && (
         <ObjectMenu
           objectId={menu.objectId}

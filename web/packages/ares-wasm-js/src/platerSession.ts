@@ -22,6 +22,8 @@ import type {
   LayerHeightProfileSettings,
   OptionMap,
   ParsedPresetBundle,
+  PlateImexModes,
+  PlateImexModesSettings,
   PlaterLayout,
   ProfileSelection,
   ProfileSliceOptions,
@@ -48,6 +50,11 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   async currentProfiles(overrides: Record<string, string | string[]> = {}): Promise<ParsedPresetBundle> {
     const request = worker.platerOverridesRequest("platerCurrentProfiles", this.sessionId, overrides);
     return (await this.request(request)) as ParsedPresetBundle;
+  }
+
+  /** The IDEX/IQEX plate modes from the edited presets or option overrides. */
+  async plateImexModes(settings?: PlateImexModesSettings): Promise<PlateImexModes> {
+    return (await this.request(worker.plateImexModesRequest(this.sessionId, settings))) as PlateImexModes;
   }
 
   /** `LayerRangeEditor::get_value`: parses one height range bound field, rejecting invalid text. */
@@ -368,6 +375,16 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   /** Moves the plate at 0-based `index` to the front, keeping its objects, settings and slices. */
   movePlate(index: number): Promise<PlaterLayout> {
     return this.edit({ op: "movePlate", index });
+  }
+
+  /** Sets the plate's own IDEX/IQEX mode; empty or `"primary"` erases the key. */
+  setPlateImexMode(plate: number, mode: string): Promise<PlaterLayout> {
+    return this.edit({ op: "setPlateImexMode", plate, mode });
+  }
+
+  /** Sets the plate's head -> filament map (`PartPlate::set_imex_head_filament_map`). */
+  setPlateImexHeadFilamentMap(plate: number, map: Record<string, number>): Promise<PlaterLayout> {
+    return this.edit({ op: "setPlateImexHeadFilamentMap", plate, map });
   }
 
   /** Makes plate `index` (0-based) current (`PartPlateList::select_plate`); "Arrange all" reads its skirt offset. */

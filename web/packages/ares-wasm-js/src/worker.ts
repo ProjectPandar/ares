@@ -70,6 +70,7 @@ import { handleProjectOption } from "./workerProjectOptions.js";
 import { handleCutPlane } from "./workerCutPlane.js";
 import { handleProjectSession } from "./workerProjectSession.js";
 import { plateTicksResult } from "./workerTicks.js";
+import { imexModesResult } from "./workerImex.js";
 import { handleConfigRuleRequest } from "./workerConfigRules.js";
 import { handleMeasure } from "./workerMeasure.js";
 import {
@@ -413,6 +414,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return plateTicksResult(request, sessions, catalogs);
     case "platerTakeCalibrationEdits":
       return [JSON.parse(session(request.sessionId).takeCalibrationEdits()), []];
+    case "platerPlateImexModes":
+      return imexModesResult(request, sessions, catalogs);
     case "platerBrimEars":
       return handleBrimEars(request, sessions);
     case "platerUsesPlateName":

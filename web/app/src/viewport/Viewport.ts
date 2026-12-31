@@ -51,6 +51,7 @@ import { PaintOverlay } from "./paintOverlay";
 import { ViewportMeasure } from "./viewportMeasure";
 import { PaintedVolumes } from "./paintedVolumes";
 import { attachPicking } from "./picking";
+import { type GhostHeadsByPlate, rebuildGhosts, syncGhosts } from "./imexGhosts";
 import { PlatePickProbe } from "./platePick";
 import { type PlateIconAction, type PlateIconInput, PlateIcons } from "./plateIcons";
 import { plateThumbnails } from "./plateThumbnails";
@@ -81,7 +82,16 @@ export class Viewport {
   readonly #bedScene: BedScene;
   readonly #plateTexts = new PlateTextCache();
   readonly #plateIcons = new PlateIcons();
+  readonly #ghosts = new THREE.Group();
+  readonly #ghostTooltip: HTMLDivElement;
+  readonly #ghostSwatch: HTMLSpanElement;
+  readonly #ghostLabel: HTMLSpanElement;
+  #imexGhostHeads: GhostHeadsByPlate = null;
+  #filamentColours: readonly string[] = [];
   readonly #iconTooltip: HTMLDivElement;
+  #iconTooltipTimer: number | null = null;
+  #iconTooltipKey = "";
+  #iconTooltipAt: [number, number] | null = null;
   #bedView?: { lookingDown: boolean; colors: ViewportColors; hasModel: boolean };
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
@@ -118,6 +128,8 @@ export class Viewport {
   onPick?: (target: { object: number; volume: number } | null) => void;
   onPickPlate?: (plate: number) => void;
   onPlateIcon?: (plate: number, action: PlateIconAction) => void;
+  onPlateIconMenu?: (plate: number, at: [number, number]) => void;
+  onGhostClick?: (ghost: { plate: number; head: number }, at: [number, number]) => void;
   /** A right click without a drag where instances can be edited. */
   onContextPick?: (target: { object: number; volume: number } | null, at: [number, number]) => void;
   /** Where one instance can be edited. */
@@ -187,12 +199,22 @@ export class Viewport {
       this.#bedScene.textureGroup,
       this.#wireframe,
       this.#plateIcons.group,
+      this.#ghosts,
     );
     this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
     this.#iconTooltip = document.createElement("div");
     this.#iconTooltip.className = "plate-icon-tooltip";
     this.#iconTooltip.setAttribute("role", "tooltip");
     container.appendChild(this.#iconTooltip);
+    this.#ghostTooltip = document.createElement("div");
+    this.#ghostTooltip.className = "imex-ghost-tooltip";
+    this.#ghostTooltip.setAttribute("role", "tooltip");
+    this.#ghostSwatch = document.createElement("span");
+    this.#ghostSwatch.className = "imex-ghost-swatch";
+    this.#ghostSwatch.setAttribute("aria-hidden", "true");
+    this.#ghostLabel = document.createElement("span");
+    this.#ghostTooltip.append(this.#ghostSwatch, this.#ghostLabel);
+    container.appendChild(this.#ghostTooltip);
     this.#plateIcons.onChanged = () => this.render();
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
@@ -362,10 +384,22 @@ export class Viewport {
           this.#showIconTooltip(null);
           this.onPlateIcon?.(plate, action);
         },
+        onPlateIconMenu: (plate, at) => {
+          if (this.#plateIcons.setHover(null)) this.render();
+          this.#showIconTooltip(null);
+          this.onPlateIconMenu?.(plate, at);
+        },
         onPlateIconHover: (hover, at) => {
           if (this.#plateIcons.setHover(hover)) this.render();
           this.#showIconTooltip(hover && at ? { ...hover, at } : null);
         },
+        onGhostHover: (ghost, at) => this.#showGhostTooltip(ghost && at ? { ...ghost, at } : null),
+        onGhostClick: (ghost, at) => {
+          this.#showGhostTooltip(null);
+          this.onGhostClick?.(ghost, at);
+        },
+        ghosts: () => this.#ghosts,
+        ghostPickingEnabled: () => this.#ghostPickingEnabled(),
         onContextPick: (target, at) => this.#edit && this.onContextPick?.(target, at),
         visible: (point) => this.section.visible(point),
         layerEditing: () => this.#layerEditing,
@@ -570,8 +604,20 @@ export class Viewport {
     this.#currentPlate = current;
     this.#bedOptions = options;
     this.#bedScene.place(shape, origins, current);
+    this.#rebuildGhosts();
+    this.#bedView = undefined;
     this.container.dataset.plates = JSON.stringify({ origins, current });
     this.container.dataset.bed = JSON.stringify(shape);
+    this.container.dataset.imexTheme = options.imex?.theme ?? "";
+    this.#bed.updateMatrixWorld(true);
+    const zones: { plate: number; kind: string; min: [number, number]; max: [number, number] }[] = [];
+    this.#bed.traverse((object) => {
+      const tag = object.userData.imexZone as { plate: number; kind: string } | undefined;
+      if (!tag) return;
+      const box = new THREE.Box3().setFromObject(object);
+      zones.push({ ...tag, min: [box.min.x, box.min.y], max: [box.max.x, box.max.y] });
+    });
+    this.container.dataset.imexZones = JSON.stringify(zones);
     this.#toolpaths.place(this.#origin);
     this.#buildBed();
   }
@@ -600,14 +646,121 @@ export class Viewport {
 
   #showIconTooltip(hover: { plate: number; action: PlateIconAction; at: [number, number] } | null) {
     if (!hover) {
+      if (this.#iconTooltipTimer !== null) window.clearTimeout(this.#iconTooltipTimer);
+      this.#iconTooltipTimer = null;
+      this.#iconTooltipKey = "";
+      this.#iconTooltipAt = null;
       this.#iconTooltip.style.display = "none";
       return;
     }
+    this.#iconTooltipAt = hover.at;
+    const text = this.#plateIcons.tooltip(hover.plate, hover.action);
+    const key = `${hover.plate}:${hover.action}:${text}`;
+    if (key !== this.#iconTooltipKey) {
+      this.#iconTooltipKey = key;
+      this.#iconTooltip.textContent = text;
+      if (this.#iconTooltip.style.display === "block") {
+        this.#placeIconTooltip();
+      } else if (this.#iconTooltipTimer === null) {
+        // `GLCanvas3D::Tooltip::render` shows the text after 500 ms.
+        this.#iconTooltipTimer = window.setTimeout(() => {
+          this.#iconTooltipTimer = null;
+          this.#placeIconTooltip();
+        }, 500);
+      }
+    } else if (this.#iconTooltip.style.display === "block") {
+      this.#placeIconTooltip();
+    }
+  }
+
+  #ghostPickingEnabled() {
+    if (!this.#edit) return false;
+    const mode = this.#gizmos.mode;
+    return !(
+      mode === "mmuSegmentation" ||
+      mode === "supportPainting" ||
+      mode === "seamPainting" ||
+      mode === "fuzzyPainting"
+    );
+  }
+
+  #showGhostTooltip(hover: { plate: number; head: number; filament: number | null; at: [number, number] } | null) {
+    if (!hover) {
+      this.#ghostTooltip.style.display = "none";
+      return;
+    }
+    const colour = hover.filament === null ? "#000000" : (this.#filamentColours[hover.filament - 1] ?? "#000000");
+    this.#ghostSwatch.style.background = colour;
+    this.#ghostLabel.textContent =
+      hover.filament === null
+        ? `T${hover.head + 1} — no filament routed\nAdd an extruder in the Machine tab so this head has a filament slot.`
+        : `T${hover.head + 1} -> filament ${hover.filament}`;
+    this.#ghostTooltip.style.display = "flex";
+    this.#ghostTooltip.style.visibility = "hidden";
+    this.#ghostTooltip.style.whiteSpace = "pre";
     const rect = this.container.getBoundingClientRect();
-    this.#iconTooltip.textContent = this.#plateIcons.tooltip(hover.plate, hover.action);
-    this.#iconTooltip.style.left = `${hover.at[0] - rect.left + 12}px`;
-    this.#iconTooltip.style.top = `${hover.at[1] - rect.top + 12}px`;
+    let x = Math.max(0, hover.at[0] - rect.left + 16);
+    let y = Math.max(0, hover.at[1] - rect.top + 16);
+    const width = this.#ghostTooltip.offsetWidth;
+    const height = this.#ghostTooltip.offsetHeight;
+    x = Math.min(x, Math.max(0, this.container.clientWidth - width));
+    y = Math.min(y, Math.max(0, this.container.clientHeight - height));
+    this.#ghostTooltip.style.left = `${x}px`;
+    this.#ghostTooltip.style.top = `${y}px`;
+    this.#ghostTooltip.style.visibility = "visible";
+  }
+
+  #syncGhosts() {
+    const probes = syncGhosts(this.#ghosts, this.#filamentColours);
+    this.container.dataset.imexGhosts = JSON.stringify(
+      probes.map((probe) => ({ ...probe, client: this.worldToClient(probe.center) })),
+    );
+  }
+
+  #rebuildGhosts() {
+    this.#showGhostTooltip(null);
+    this.#models.updateMatrixWorld(true);
+    rebuildGhosts(
+      this.#ghosts,
+      this.#models,
+      this.#loadedScene,
+      this.#currentPlate,
+      this.#imexGhostHeads,
+      this.#filamentColours,
+    );
+    this.#syncGhosts();
+  }
+
+  /** The composed query's ghost heads; null hides ghosts (Preview, non-IMEX, other tools). */
+  setImexGhosts(heads: GhostHeadsByPlate) {
+    this.#imexGhostHeads = heads;
+    this.#rebuildGhosts();
+    this.render();
+  }
+
+  #placeIconTooltip() {
+    const at = this.#iconTooltipAt;
+    if (!at) return;
+    const rect = this.container.getBoundingClientRect();
+    const canvasWidth = this.container.clientWidth;
+    const canvasHeight = this.container.clientHeight;
     this.#iconTooltip.style.display = "block";
+    this.#iconTooltip.style.visibility = "hidden";
+    this.#iconTooltip.style.whiteSpace = "pre";
+    this.#iconTooltip.style.maxWidth = "none";
+    let width = this.#iconTooltip.offsetWidth;
+    if (width > canvasWidth) {
+      this.#iconTooltip.style.whiteSpace = "pre-wrap";
+      this.#iconTooltip.style.maxWidth = `${canvasWidth}px`;
+      width = this.#iconTooltip.offsetWidth;
+    }
+    const height = this.#iconTooltip.offsetHeight;
+    // `GLCanvas3D::Tooltip::render`: x and y clamped into the canvas, y + 16.
+    const x = Math.min(Math.max(at[0] - rect.left, 0), Math.max(0, canvasWidth - width));
+    const y = Math.min(Math.max(at[1] - rect.top + 16, 0), Math.max(0, canvasHeight - height));
+    this.#iconTooltip.style.left = `${x}px`;
+    this.#iconTooltip.style.top = `${y}px`;
+    this.#iconTooltip.style.visibility = "visible";
   }
 
   /** The selected printer's bed STL (`Bed3D::render_model`); null keeps the flat default bed. */
@@ -673,10 +826,12 @@ export class Viewport {
   }
   setScene(scene: Scene | null, colours: readonly string[]) {
     this.#loadedScene = scene;
+    this.#filamentColours = colours;
     this.#modelMaterials.setFilaments(colours);
     if (scene && scene.positions === this.#positions && updateInstances(this.#models, scene)) {
       this.#measure.applyVisibility();
       this.setSelected(this.#selection.object);
+      this.#syncGhosts();
       return;
     }
     disposeGeometries(this.#models);
@@ -688,6 +843,7 @@ export class Viewport {
     this.#models.updateMatrixWorld(true);
     this.#measure.applyVisibility();
     this.setSelected(this.#selection.object);
+    this.#rebuildGhosts();
   }
   setMeasureSelection(selected: number[] | null) {
     this.#measure.setSelection(selected);
@@ -807,6 +963,7 @@ export class Viewport {
   setEditHandlers(edit: EditHandlers | undefined, mode: GizmoMode | null) {
     this.#edit = edit;
     this.#gizmos.mode = mode;
+    if (!this.#ghostPickingEnabled()) this.#showGhostTooltip(null);
     this.painted.setActive(
       mode === "supportPainting"
         ? "support"
@@ -1027,6 +1184,7 @@ export class Viewport {
     this.#camera.updateMatrixWorld();
     this.#centerOfMass.update(this.#camera);
     this.#syncBedView();
+    this.#syncGhosts();
     this.#renderer.render(this.#scene, this.#camera);
     this.#camera.updateMatrixWorld();
     this.#platePicks.update(this.container, this.#camera, this.#bedShape, this.#plateOrigins);
@@ -1080,6 +1238,7 @@ export class Viewport {
     this.#bedScene.dispose();
     this.#plateTexts.dispose();
     this.#plateIcons.dispose();
+    if (this.#iconTooltipTimer !== null) window.clearTimeout(this.#iconTooltipTimer);
     this.#iconTooltip.remove();
     this.#flatten.dispose();
     this.brimEars.dispose();
