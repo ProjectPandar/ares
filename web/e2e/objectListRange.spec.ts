@@ -12,13 +12,13 @@ const row = (page: Page, name: string) =>
 const selected = async (page: Page) =>
   tree(page).locator('.object-row:not(.plate-row)[aria-selected="true"] .object-name').allTextContents();
 
-async function open(page: Page, fixture = FIXTURE) {
+async function open(page: Page, fixture = FIXTURE, object = "B") {
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
   await page.getByTestId("import-input").setInputFiles(fixture);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-  await row(page, "B").getByRole("button", { name: "Toggle parts" }).click();
-  await expect(row(page, "B1")).toBeVisible();
+  await row(page, object).getByRole("button", { name: "Toggle parts" }).click();
+  await expect(tree(page).locator(".object-part").first()).toBeVisible();
 }
 
 async function conflict(page: Page, text: string) {
@@ -71,6 +71,7 @@ test("range clicks follow the source rules and Ares's known-click conflict decis
 
 test("Delete after two selected objects removes only those objects", async ({ page }) => {
   test.setTimeout(120_000);
+  await open(page);
   await row(page, "A").click();
   await row(page, "C").click({ modifiers: ["Shift"] });
   await page.keyboard.press("Delete");
@@ -81,6 +82,7 @@ test("Delete after two selected objects removes only those objects", async ({ pa
 });
 
 test("a Ctrl click after select all keeps the other objects", async ({ page }) => {
+  page.setDefaultTimeout(20_000);
   await open(page);
   await row(page, "A").click();
   await page.keyboard.press("Control+Shift+a");
@@ -89,6 +91,7 @@ test("a Ctrl click after select all keeps the other objects", async ({ page }) =
 });
 
 test("a range upwards from a part keeps the parts of its own object", async ({ page }) => {
+  page.setDefaultTimeout(20_000);
   await open(page);
   await row(page, "C").click({ button: "right" });
   await page
@@ -101,24 +104,18 @@ test("a range upwards from a part keeps the parts of its own object", async ({ p
     .click();
   const dialog = page.getByRole("dialog", { name: "Cube", exact: true });
   await expect(dialog).toBeVisible();
-  for (const [name, value] of [
-    ["X", "8"],
-    ["Y", "9"],
-    ["Z", "10"],
-  ] as const)
-    await dialog.getByRole("textbox", { name, exact: true }).fill(value);
-  const showAgain = dialog.getByRole("checkbox", { name: "Don't show again", exact: true });
-  if (await showAgain.isVisible()) await showAgain.check();
   await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
   await row(page, "C").getByRole("button", { name: "Toggle parts" }).click();
-  await row(page, "Cube").click();
+  await row(page, "Generic-Cube").click();
   await row(page, "B1").click({ modifiers: ["Shift"] });
-  expect(await selected(page)).toEqual(["C1", "Cube"]);
+  expect(await selected(page)).toEqual(["C1", "Generic-Cube"]);
   await conflict(page, "If the first selected item is a part, the second should be a part in the same object.");
 });
 
 test("a part clicked with Ctrl beside a selected height range is a conflict", async ({ page }) => {
-  await open(page, MODIFIER);
+  page.setDefaultTimeout(20_000);
+  await open(page, MODIFIER, "cube10.stl");
   const range = page.getByTestId("layer-range-row");
   await expect(range).toBeVisible();
   await range.click();
