@@ -139,3 +139,123 @@ fn overrides_compose_the_edited_process_mode() {
     assert_eq!(modes.plates[0].effective, "mirror");
     assert_eq!(modes.plates[0].kind, "mirror");
 }
+
+#[test]
+fn head_map_erases_defaults_stores_and_round_trips() {
+    use std::collections::BTreeMap;
+    let mut s = session(STANDARD);
+    assert!(s.plate_imex_head_filament_map(0).unwrap().is_empty());
+    assert!(
+        s.plate_imex_modes().unwrap().plates[0]
+            .head_filament_map
+            .is_empty()
+    );
+    // STANDARD routes head 0 to filament 1 and head 1 to filament 2: picking a head's
+    // first lane (`IMEXFilamentPickerPopover.cpp:135-142`) erases that entry.
+    assert!(
+        !s.set_plate_imex_head_filament_map(0, &BTreeMap::from([(1, 2)]))
+            .unwrap()
+    );
+    let map = BTreeMap::from([(0, 2)]);
+    assert!(s.set_plate_imex_head_filament_map(0, &map).unwrap());
+    assert_eq!(s.plate_imex_head_filament_map(0).unwrap(), map);
+    assert_eq!(
+        s.plate_imex_modes().unwrap().plates[0].head_filament_map,
+        map
+    );
+    let saved = s.save_project(&ConfigOverrides::default()).unwrap();
+    let mut archive = ZipArchive::new(Cursor::new(&saved)).unwrap();
+    let mut xml = String::new();
+    archive
+        .by_name("Metadata/model_settings.config")
+        .unwrap()
+        .read_to_string(&mut xml)
+        .unwrap();
+    assert!(
+        xml.contains(r#"<metadata key="imex_head_filament_map" value="0:2"/>"#),
+        "{xml}"
+    );
+    let mut reopened = PlaterSession::load(saved).unwrap();
+    assert_eq!(reopened.plate_imex_head_filament_map(0).unwrap(), map);
+
+    let two = BTreeMap::from([(0, 2), (1, 1)]);
+    assert!(reopened.set_plate_imex_head_filament_map(0, &two).unwrap());
+    let saved = reopened.save_project(&ConfigOverrides::default()).unwrap();
+    let mut archive = ZipArchive::new(Cursor::new(&saved)).unwrap();
+    let mut xml = String::new();
+    archive
+        .by_name("Metadata/model_settings.config")
+        .unwrap()
+        .read_to_string(&mut xml)
+        .unwrap();
+    assert!(xml.contains(r#"value="0:2,1:1""#), "{xml}");
+
+    assert!(
+        reopened
+            .set_plate_imex_head_filament_map(0, &BTreeMap::from([(0, 1)]))
+            .unwrap()
+    );
+    assert!(reopened.plate_imex_head_filament_map(0).unwrap().is_empty());
+    let saved = reopened.save_project(&ConfigOverrides::default()).unwrap();
+    let mut archive = ZipArchive::new(Cursor::new(&saved)).unwrap();
+    let mut xml = String::new();
+    archive
+        .by_name("Metadata/model_settings.config")
+        .unwrap()
+        .read_to_string(&mut xml)
+        .unwrap();
+    assert!(!xml.contains("imex_head_filament_map"), "{xml}");
+
+    assert!(reopened.set_plate_imex_head_filament_map(0, &map).unwrap());
+    assert!(reopened.reset_plate_imex_head_filament_map(0).unwrap());
+    assert!(reopened.plate_imex_head_filament_map(0).unwrap().is_empty());
+    assert!(!reopened.reset_plate_imex_head_filament_map(0).unwrap());
+}
+
+#[test]
+fn changing_the_mode_keeps_the_head_map() {
+    use std::collections::BTreeMap;
+    let mut s = session(STANDARD);
+    let map = BTreeMap::from([(0, 2)]);
+    s.set_plate_imex_head_filament_map(0, &map).unwrap();
+    s.set_plate_imex_mode(0, "copy").unwrap();
+    assert_eq!(s.plate_imex_head_filament_map(0).unwrap(), map);
+    s.set_plate_imex_mode(0, "primary").unwrap();
+    assert_eq!(s.plate_imex_head_filament_map(0).unwrap(), map);
+}
+
+#[tokio::test]
+async fn changing_the_head_map_invalidates_the_stored_slice() {
+    use ares_core::{
+        GenerationMetadata, PlaterSlice, SlicerContext, WindowSliceSnapshot, slice_plater_plate,
+    };
+    use std::collections::BTreeMap;
+    let mut s = session(STANDARD);
+    let overrides = ConfigOverrides::default();
+    let mut output = slice_plater_plate(
+        &s,
+        PlaterSlice {
+            plate: Some(1),
+            overrides: &overrides,
+            validate_print: false,
+        },
+        GenerationMetadata::default(),
+        SlicerContext::new(0),
+    )
+    .await
+    .unwrap();
+    s.store_window_slice(
+        1,
+        WindowSliceSnapshot::take_from(&mut output).expect("slice archive"),
+    );
+    assert!(
+        s.export_gcode_3mf(&overrides, vec![(1, b"; g\n".to_vec())])
+            .is_ok()
+    );
+    s.set_plate_imex_head_filament_map(0, &BTreeMap::from([(0, 2)]))
+        .unwrap();
+    assert!(
+        s.export_gcode_3mf(&overrides, vec![(1, b"; g\n".to_vec())])
+            .is_err()
+    );
+}

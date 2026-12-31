@@ -179,3 +179,62 @@ fn window_saved_mode_cli_slice_matches_ares_session_slice_after_edit() {
             .unwrap_or_else(|error| panic!("{name}: {error}"));
     }
 }
+
+#[test]
+fn window_saved_head_map_metadata_matches_ares_save_after_edit() {
+    let input = std::fs::read(format!("{FIXTURES}/window-single-primary.3mf")).unwrap();
+    let window = std::fs::read(format!("{FIXTURES}/window-single-head-map.3mf")).unwrap();
+    let mut session = PlaterSession::load(input).unwrap();
+    session.set_plate_imex_mode(0, "copy").unwrap();
+    session
+        .set_plate_imex_head_filament_map(0, &std::collections::BTreeMap::from([(0, 2)]))
+        .unwrap();
+    let saved = session
+        .save_project_with_pictures(&ConfigOverrides::default(), Some(&pictures(1)))
+        .unwrap();
+    let block = plate_block(&saved);
+    assert!(
+        block.contains(r#"key="imex_parallel_mode" value="copy""#),
+        "{block}"
+    );
+    assert!(
+        block.contains(r#"key="imex_head_filament_map" value="0:2""#),
+        "{block}"
+    );
+    assert_eq!(block, plate_block(&window));
+}
+
+#[test]
+fn window_saved_head_map_cli_slice_matches_ares_session_slice_after_edit() {
+    let Some(runner) = crate::runner::OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let window = std::fs::read(format!("{FIXTURES}/window-single-head-map.3mf")).unwrap();
+    let exported = runner
+        .fixture_case("imex/window-single-head-map", window.clone())
+        .unwrap();
+    let native = runner.slice_selected_plate_case(&exported, 1).unwrap();
+    let mut session = PlaterSession::load(window).unwrap();
+    session.reset_plate_imex_head_filament_map(0).unwrap();
+    session.set_plate_imex_mode(0, "copy").unwrap();
+    session
+        .set_plate_imex_head_filament_map(0, &std::collections::BTreeMap::from([(0, 2)]))
+        .unwrap();
+    let ares = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap()
+        .block_on(ares_core::slice_plater_plate(
+            &session,
+            PlaterSlice {
+                plate: Some(1),
+                overrides: &ConfigOverrides::default(),
+                validate_print: false,
+            },
+            GenerationMetadata::default(),
+            SlicerContext::new(0),
+        ))
+        .unwrap()
+        .gcode;
+    crate::golden::compare_ordered_bytes_generator_only(&native.reference, &ares)
+        .unwrap_or_else(|error| panic!("window-single-head-map: {error}"));
+}
