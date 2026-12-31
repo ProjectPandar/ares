@@ -103,16 +103,18 @@ fn target_global_keys(
     target_object: &BTreeMap<String, String>,
     global: &BTreeMap<String, String>,
     clipboard: &BTreeMap<String, String>,
-) -> Vec<String> {
-    let equals: BTreeSet<&String> = clipboard
+) -> (Vec<String>, BTreeSet<String>) {
+    let equals: BTreeSet<String> = clipboard
         .keys()
         .filter(|key| target_object.get(*key).or_else(|| global.get(*key)) == clipboard.get(*key))
-        .collect();
-    target_object
-        .keys()
-        .filter(|key| !equals.contains(key))
         .cloned()
-        .collect()
+        .collect();
+    let global_keys = target_object
+        .keys()
+        .filter(|key| !equals.contains(*key))
+        .cloned()
+        .collect();
+    (global_keys, equals)
 }
 
 fn paste_object(project: &mut Project, object: usize, clipboard: &BTreeMap<String, String>) {
@@ -131,18 +133,34 @@ struct PasteContext<'a> {
     clipboard: &'a BTreeMap<String, String>,
     global: &'a BTreeMap<String, String>,
     global_keys: Option<Vec<String>>,
+    equals: Option<BTreeSet<String>>,
 }
 
 impl PasteContext<'_> {
-    fn ensure_global_keys(&mut self, project: &Project, object: usize) {
-        if self.global_keys.is_none() {
+    fn ensure_global_keys(&mut self, project: &Project, object: usize) -> bool {
+        let first = self.global_keys.is_none();
+        if first {
             let target_object = project.object_settings_tokens(object);
-            self.global_keys = Some(target_global_keys(
-                &target_object,
-                self.global,
-                self.clipboard,
-            ));
+            let (global_keys, equals) =
+                target_global_keys(&target_object, self.global, self.clipboard);
+            self.global_keys = Some(global_keys);
+            self.equals = Some(equals);
         }
+        first
+    }
+
+    fn clipboard_keys(&self, filter_equals: bool) -> Vec<String> {
+        self.clipboard
+            .keys()
+            .filter(|key| {
+                !(filter_equals
+                    && self
+                        .equals
+                        .as_ref()
+                        .is_some_and(|equals| equals.contains(*key)))
+            })
+            .cloned()
+            .collect()
     }
 
     fn global_keys(&self) -> &[String] {
@@ -159,8 +177,8 @@ fn paste_volume(
     if volume >= project.objects[object].volumes.len() {
         return Err(SliceError::InvalidInput("no model volume".into()));
     }
-    context.ensure_global_keys(project, object);
-    let keys: Vec<String> = context.clipboard.keys().cloned().collect();
+    let first = context.ensure_global_keys(project, object);
+    let keys = context.clipboard_keys(first);
     let global_keys = context.global_keys().to_vec();
     let target = &mut project.objects[object].volumes[volume];
     target.clear_config_tokens();
@@ -196,8 +214,8 @@ fn paste_layer(
     else {
         return Err(SliceError::InvalidInput("no height range".into()));
     };
-    context.ensure_global_keys(project, object);
-    let keys: Vec<String> = context.clipboard.keys().cloned().collect();
+    let first = context.ensure_global_keys(project, object);
+    let keys = context.clipboard_keys(first);
     let global_keys = context.global_keys().to_vec();
     let target: &mut LayerConfigRange = &mut project.objects[object].layer_config_ranges[index];
     target.clear_all_options();
@@ -281,6 +299,7 @@ impl Project {
             clipboard: &clipboard.options,
             global: &global,
             global_keys: None,
+            equals: None,
         };
         for &target in targets {
             let object = target.object();
