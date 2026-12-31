@@ -3,9 +3,9 @@
 use super::PlaterSession;
 use super::arrange_job::brim_slab;
 use super::slice_tower_fit::tower_config;
-use crate::SliceError;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::get_at;
+use crate::{ConfigOverrides, ProfileRequest, SliceError};
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct PrimeTowerPreview {
@@ -22,6 +22,33 @@ pub struct PrimeTowerPreview {
 }
 
 impl PlaterSession {
+    fn prime_tower_previews_of(
+        &self,
+        project: crate::project::Project,
+    ) -> Result<Vec<PrimeTowerPreview>, SliceError> {
+        Self::with_project(Vec::new(), project).prime_tower_previews()
+    }
+
+    /// Preview inputs as the next slice composes them, from option overrides.
+    pub fn prime_tower_previews_with_overrides(
+        &self,
+        overrides: &ConfigOverrides,
+    ) -> Result<Vec<PrimeTowerPreview>, SliceError> {
+        self.with_session_project(overrides, |project| {
+            self.prime_tower_previews_of(project.clone())
+        })
+    }
+
+    /// Preview inputs as the next slice composes them, from selected presets.
+    pub fn prime_tower_previews_with_profiles<'a>(
+        &self,
+        request: impl ProfileRequest<'a>,
+    ) -> Result<Vec<PrimeTowerPreview>, SliceError> {
+        self.with_profile_project(request, |project| {
+            self.prime_tower_previews_of(project.clone())
+        })
+    }
+
     pub fn prime_tower_previews(&self) -> Result<Vec<PrimeTowerPreview>, SliceError> {
         let config: DynamicPrintConfig = tower_config(&self.project, None)?;
         let zones = self.plates.imex_zones(&self.project, &config);
