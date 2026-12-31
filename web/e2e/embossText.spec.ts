@@ -610,7 +610,7 @@ test("emboss edits follow the volume ids after undo and redo shift the part indi
   let menu = page.getByRole("menu", { name: "Object menu" });
   await menu.getByRole("menuitem", { name: "Add Negative Part", exact: true }).click();
   await menu.getByRole("menuitem", { name: "Text", exact: true }).click();
-  const dialog = panel(page);
+  let dialog = panel(page);
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Text", { exact: true }).fill("Cut");
   await expect.poll(async () => withVolume(await uiProbe(page), "Cut") !== undefined).toBe(true);
@@ -620,35 +620,60 @@ test("emboss edits follow the volume ids after undo and redo shift the part indi
   menu = page.getByRole("menu", { name: "Object menu" });
   await menu.getByRole("menuitem", { name: "Add Part", exact: true }).click();
   await menu.getByRole("menuitem", { name: "Text", exact: true }).click();
-  await expect(panel(page)).toBeVisible();
-  await panel(page).getByLabel("Text", { exact: true }).fill("Alpha");
+  dialog = panel(page);
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Text", { exact: true }).fill("Alpha");
   await expect.poll(async () => withVolume(await uiProbe(page), "Alpha") !== undefined).toBe(true);
-  await panel(page).getByRole("button", { name: "Done", exact: true }).click();
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
 
   const toggle = objectList(page).getByRole("button", { name: "Toggle parts" }).first();
   if ((await objectList(page).locator(".object-row.object-part").count()) === 0) await toggle.click();
-  await partRow(page, "Cut").click({ button: "right" });
+  const cutDigest = (await uiProbe(page)).objects[0].volumes.find(({ name }) => name === "Cut")!.digest;
+  const alphaDigest = (await uiProbe(page)).objects[0].volumes.find(({ name }) => name === "Alpha")!.digest;
+  await partRow(page, "Cut").click();
+  await page.keyboard.press("Delete");
+  await expect.poll(async () => withVolume(await uiProbe(page), "Cut") === undefined).toBe(true);
+
+  await partRow(page, "Alpha").click({ button: "right" });
   await page
     .getByRole("menu", { name: "Object menu" })
     .getByRole("menuitem", { name: "Edit text", exact: true })
     .click();
-  const cutPanel = panel(page);
-  await expect(cutPanel).toBeVisible();
-  const cutBefore = withVolume(await uiProbe(page), "Cut")!.volumes.find(({ name }) => name === "Cut")!;
-  await cutPanel.getByRole("heading", { name: "Emboss", exact: true }).click();
+  dialog = panel(page);
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("heading", { name: "Emboss", exact: true }).click();
   await page.keyboard.press("Control+z");
-  await expect.poll(async () => withVolume(await uiProbe(page), "Alpha") === undefined).toBe(true);
-  await expect(cutPanel).toBeVisible();
-  await page.keyboard.press("Control+y");
-  await expect.poll(async () => withVolume(await uiProbe(page), "Alpha") !== undefined).toBe(true);
-  await page.keyboard.press("Control+z");
-  await expect.poll(async () => withVolume(await uiProbe(page), "Alpha") === undefined).toBe(true);
-  await expect(cutPanel).toBeVisible();
-  await commitNumber(cutPanel.getByLabel("Height", { exact: true }), "6");
+  await expect.poll(async () => withVolume(await uiProbe(page), "Cut") !== undefined).toBe(true);
+  await expect(dialog).toBeVisible();
+  await commitNumber(dialog.getByLabel("Height", { exact: true }), "6");
   await expect
-    .poll(async () => withVolume(await uiProbe(page), "Cut")?.volumes.find(({ name }) => name === "Cut")?.digest)
-    .not.toBe(cutBefore.digest);
-  await expect(cutPanel.getByLabel("Height", { exact: true })).toHaveValue("6");
+    .poll(async () => (await uiProbe(page)).objects[0].volumes.find(({ name }) => name === "Alpha")?.digest)
+    .not.toBe(alphaDigest);
+  expect((await uiProbe(page)).objects[0].volumes.find(({ name }) => name === "Cut")?.digest).toBe(cutDigest);
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+
+  await partRow(page, "Cut").click();
+  await page.keyboard.press("Delete");
+  await expect.poll(async () => withVolume(await uiProbe(page), "Cut") === undefined).toBe(true);
+  await partRow(page, "Alpha").click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "Object menu" })
+    .getByRole("menuitem", { name: "Edit text", exact: true })
+    .click();
+  dialog = panel(page);
+  await expect(dialog).toBeVisible();
+  const editedDigest = (await uiProbe(page)).objects[0].volumes.find(({ name }) => name === "Alpha")!.digest;
+  await dialog.getByRole("heading", { name: "Emboss", exact: true }).click();
+  await page.keyboard.press("Control+z");
+  await expect.poll(async () => withVolume(await uiProbe(page), "Cut") !== undefined).toBe(true);
+  await page.keyboard.press("Control+y");
+  await expect.poll(async () => withVolume(await uiProbe(page), "Cut") === undefined).toBe(true);
+  await expect(dialog).toBeVisible();
+  await commitNumber(dialog.getByLabel("Height", { exact: true }), "7");
+  await expect
+    .poll(async () => (await uiProbe(page)).objects[0].volumes.find(({ name }) => name === "Alpha")?.digest)
+    .not.toBe(editedDigest);
+  expect((await uiProbe(page)).objects[0].volumes.some(({ name }) => name === "Cut")).toBe(false);
 });
 
 test("emboss double click opens a text and leaves an open Cut tool alone", async ({ page }) => {
