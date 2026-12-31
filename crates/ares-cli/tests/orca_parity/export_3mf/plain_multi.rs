@@ -3,8 +3,10 @@ use std::fs;
 use std::path::Path;
 
 #[cfg(target_os = "linux")]
-use self::plain_multi_support::{export, zip_members, zip_write};
+use self::plain_multi_support::{export, presets, zip_members, zip_write};
 use super::{archive_members, compare_archive_members};
+#[cfg(target_os = "linux")]
+use crate::native_wall_clock::result_comparison_bytes;
 use crate::{OrcaRunner, runner::repo_root};
 
 #[test]
@@ -174,6 +176,58 @@ fn component_twice_source_offsets_match_native_unsliced() {
     compare_archive_members(
         &sorted_object_block(archive_members(&native_dir.join("out.3mf"))),
         &sorted_object_block(archive_members(&ares_dir.join("out.3mf"))),
+        &ares_dir.join("out.3mf"),
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn component_twice_source_offsets_match_native_sliced() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = runner.work_dir().join("component-twice-offsets");
+    let input = component_twice_3mf();
+    let (settings, filament) = presets(&root);
+    let argv = [
+        "--load-settings",
+        settings.as_str(),
+        "--load-filaments",
+        filament.as_str(),
+        "--slice",
+        "0",
+        "--export-3mf",
+        "out.3mf",
+        "model.3mf",
+    ];
+    let files: &[(&str, &[u8])] = &[("model.3mf", &input)];
+    let base = root.join("sliced");
+    let (native, native_dir) = export(&base, "native", runner.bin(), &argv, files);
+    assert!(
+        native.status.success(),
+        "Native component slice: {}",
+        String::from_utf8_lossy(&native.stderr)
+    );
+    let (ares, ares_dir) = export(
+        &base,
+        "ares",
+        Path::new(env!("CARGO_BIN_EXE_ares")),
+        &argv,
+        files,
+    );
+    assert!(
+        ares.status.success(),
+        "Ares component slice: {}",
+        String::from_utf8_lossy(&ares.stderr)
+    );
+    assert_eq!(
+        result_comparison_bytes(&fs::read(ares_dir.join("result.json")).unwrap()),
+        result_comparison_bytes(&fs::read(native_dir.join("result.json")).unwrap()),
+        "result.json differs for component slice"
+    );
+    compare_archive_members(
+        &plain_slice_routes::normalized_archive(&native_dir.join("out.3mf")),
+        &plain_slice_routes::normalized_archive(&ares_dir.join("out.3mf")),
         &ares_dir.join("out.3mf"),
     );
 }
