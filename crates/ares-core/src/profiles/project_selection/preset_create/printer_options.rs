@@ -50,6 +50,7 @@ pub struct PrinterCreateChoice {
     pub variant: String,
     pub nozzles: Vec<String>,
     pub root: bool,
+    pub visible: bool,
     pub template_allowed: bool,
     pub default_template: bool,
 }
@@ -95,7 +96,7 @@ fn create_choices_from(catalog: &Catalog) -> Result<PrinterCreateChoices, SliceE
         if record.default {
             continue;
         }
-        let vendor = catalog.vendor_name(position).to_owned();
+        let vendor = catalog.vendor_id(position).unwrap_or("").to_owned();
         let visible = catalog.is_visible_printer(position, (&model, &variant));
         let nozzles = values(record.config.0.get("nozzle_diameter"));
         let root = record.config.string("inherits").is_empty();
@@ -115,6 +116,7 @@ fn create_choices_from(catalog: &Catalog) -> Result<PrinterCreateChoices, SliceE
             variant,
             nozzles,
             root,
+            visible,
             template_allowed,
             default_template: template_allowed,
         });
@@ -182,7 +184,7 @@ fn ordered_page2_models(
     let mut right = index + 1;
     while left.is_some() || right < pairs.len() {
         let pick = match (left, right < pairs.len()) {
-            (Some(l), true) if (nozzle - pairs[l].0).abs() <= (nozzle - pairs[right].0).abs() => {
+            (Some(l), true) if (nozzle - pairs[l].0).abs() < (nozzle - pairs[right].0).abs() => {
                 left = l.checked_sub(1);
                 l
             }
@@ -213,36 +215,41 @@ fn page2_choices_from(
     installed_models: &BTreeSet<String>,
 ) -> Result<PrinterPage2Choices, SliceError> {
     let choices = create_choices_from(catalog)?;
-    let mut vendors = BTreeSet::new();
+    let vendors = catalog.vendor_model_ids();
+    let mut installed_nozzles = std::collections::BTreeMap::new();
     for printer in &choices.printers {
-        vendors.insert(printer.vendor.clone());
+        if printer.root && printer.visible && installed_models.contains(&printer.model) {
+            installed_nozzles
+                .entry(printer.model.clone())
+                .or_insert(printer.nozzles.len().max(1));
+        }
     }
-    let installed_nozzles: std::collections::BTreeMap<String, usize> = choices
-        .printers
-        .iter()
-        .filter(|printer| installed_models.contains(&printer.model))
-        .map(|printer| (printer.model.clone(), printer.nozzles.len().max(1)))
-        .collect();
     let selected = selected_printer
         .and_then(|name| choices.printers.iter().find(|printer| printer.name == name));
     let selected_model = selected.map(|printer| printer.model.as_str()).unwrap_or("");
     let nozzle_size = installed_nozzles.get(selected_model).copied().unwrap_or(1);
     let mut pairs: Vec<(f32, String, String)> = Vec::new();
-    if let Some(vendor) = vendor {
-        for printer in choices
-            .printers
-            .iter()
-            .filter(|printer| printer.vendor == vendor)
-        {
-            let count = installed_nozzles.get(&printer.model).copied().unwrap_or(1);
+    if let Some(vendor) = vendor
+        && let Some(models) = catalog.vendor_models_for_id(vendor)
+    {
+        for model in models {
+            let count = installed_nozzles.get(&model.name).copied().unwrap_or(1);
             if count != nozzle_size {
                 continue;
             }
-            let label = format!("{} @ {} nozzle", printer.model, printer.variant);
-            pairs.push((my_stof(&printer.variant), label, printer.name.clone()));
+            for variant in &model.variants {
+                let label = format!("{} @ {} nozzle", model.name, variant);
+                let preset = choices
+                    .printers
+                    .iter()
+                    .find(|printer| printer.model == model.name && printer.variant == *variant)
+                    .map(|printer| printer.name.clone())
+                    .unwrap_or_default();
+                pairs.push((my_stof(variant), label, preset));
+            }
         }
     }
-    pairs.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    crate::geometry::fixed_gcc_sort_by(&mut pairs, |a, b| a.0 < b.0);
     let mut nearest = None;
     let mut best = 1.0_f32;
     for (index, (diameter, _, _)) in pairs.iter().enumerate() {
@@ -256,7 +263,7 @@ fn page2_choices_from(
         }
     }
     Ok(PrinterPage2Choices {
-        vendors: vendors.into_iter().collect(),
+        vendors,
         models: ordered_page2_models(&pairs, nozzle, nearest),
     })
 }
@@ -268,34 +275,8 @@ pub fn printer_page2_choices(
     selected_printer: Option<&str>,
     nozzle: f32,
 ) -> Result<PrinterPage2Choices, SliceError> {
-    let loaded = loaded_catalog(catalog_json)?;
-    let choices = create_choices_from(&loaded.catalog)?;
-    let installed: BTreeSet<String> = choices.nozzle_models.iter().cloned().collect();
-    page2_choices_from(
-        &loaded.catalog,
-        vendor,
-        selected_printer,
-        nozzle,
-        &installed,
-    )
-}
-
-pub fn printer_page2_choices_installed(
-    catalog_json: &str,
-    vendor: Option<&str>,
-    selected_printer: Option<&str>,
-    nozzle: f32,
-    installed_models: &[String],
-) -> Result<PrinterPage2Choices, SliceError> {
-    let loaded = loaded_catalog(catalog_json)?;
-    let installed: BTreeSet<String> = installed_models.iter().cloned().collect();
-    page2_choices_from(
-        &loaded.catalog,
-        vendor,
-        selected_printer,
-        nozzle,
-        &installed,
-    )
+    let handle = crate::profiles::catalog::PresetCatalogHandle::from_json(catalog_json)?;
+    handle.printer_page2_choices(vendor, selected_printer, nozzle)
 }
 
 impl crate::profiles::catalog::PresetCatalogHandle {
@@ -305,7 +286,7 @@ impl crate::profiles::catalog::PresetCatalogHandle {
         selected_printer: Option<&str>,
         nozzle: f32,
     ) -> Result<PrinterPage2Choices, SliceError> {
-        let catalog = self.catalog_for_printer_options();
+        let catalog = self.catalog();
         let choices = create_choices_from(catalog)?;
         let installed: BTreeSet<String> = choices.nozzle_models.iter().cloned().collect();
         page2_choices_from(catalog, vendor, selected_printer, nozzle, &installed)

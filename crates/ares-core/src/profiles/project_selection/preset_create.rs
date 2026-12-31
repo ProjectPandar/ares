@@ -38,8 +38,7 @@ pub use printer_options::{
     PrinterPage2Choices, PrinterPage2Model, PrinterPage2Presets, printer_create_choices,
     printer_create_filament_failed_message, printer_create_missing_filament_message,
     printer_create_missing_process_message, printer_create_name_exists, printer_create_options,
-    printer_create_process_failed_message, printer_page2_choices, printer_page2_choices_installed,
-    printer_page2_presets,
+    printer_create_process_failed_message, printer_page2_choices, printer_page2_presets,
 };
 
 const SPECIAL_KEYS: [char; 6] = ['\n', '\t', '\r', '\x0b', '@', ';'];

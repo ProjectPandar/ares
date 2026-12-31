@@ -29,6 +29,9 @@
 using namespace Slic3r;
 using Json = nlohmann::json;
 using json = nlohmann::json;
+#ifdef BOOST_LOG_TRIVIAL
+#undef BOOST_LOG_TRIVIAL
+#endif
 #define BOOST_LOG_TRIVIAL(level) if (false) std::cerr
 #define _L(x) wxString(x)
 #define FromDIP(x) (x)
@@ -130,6 +133,7 @@ namespace Slic3r {
 using namespace Slic3r;
 #include "OriginalChoices.inc"
 #include "CustomFilaments.inc"
+namespace page2probe {
 static bool is_decimal_separator_point() { return true; }
 class CreatePrinterPresetDialog {
 public:
@@ -138,6 +142,7 @@ public:
     wxArrayString printer_preset_sort_with_nozzle_diameter(const VendorProfile &vendor_profile, float nozzle_diameter);
 };
 #include "PrinterPage2.inc"
+}
 
 static DynamicPrintConfig load_config(const Json &object) {
     static int serial = 0;
@@ -158,8 +163,9 @@ static void generate_process_presets_data(std::vector<Preset const *> presets, f
 #include "CreateProcess.inc"
 }
 
-struct ProbeFilaments : PresetCollection {
+struct ProbeFilaments final : PresetCollection {
     using PresetCollection::PresetCollection;
+    ~ProbeFilaments() = default;
     void refresh() { update_map_alias_to_profile_name(); }
 };
 static Json probe_clone(const Json &input) {
@@ -309,13 +315,15 @@ static Json probe_printer_page2(const Json &input) {
     if (!found) return Json{{"error", "vendor not found"}};
     PresetBundle bundle;
     bundle.load_presets(wxGetApp().storage, ForwardCompatibilitySubstitutionRule::EnableSilent);
+    bundle.load_installed_printers(wxGetApp().storage);
+    for (auto it = bundle.printers.begin(); it != bundle.printers.end(); ++it) it->is_visible = true;
     wxGetApp().preset_bundle = &bundle;
-    auto dialog = std::make_unique<CreatePrinterPresetDialog>();
+    auto dialog = std::make_unique<page2probe::CreatePrinterPresetDialog>();
     for (auto it = bundle.printers.begin(); it != bundle.printers.end(); ++it) {
         const Preset &preset = *it;
         if (!preset.is_visible) continue;
-        if (&bundle.printers.get_preset_base(preset) != &preset) continue;
-        auto *model = dynamic_cast<const ConfigOptionString *>(preset.config.option("printer_model", true));
+        if (!(preset.is_system || preset.is_default || preset.inherits().empty())) continue;
+        auto *model = dynamic_cast<const ConfigOptionString *>(const_cast<Preset &>(preset).config.option("printer_model", false));
         if (!model) continue;
         if (dialog->m_printer_name_to_preset.find(model->value) == dialog->m_printer_name_to_preset.end())
             dialog->m_printer_name_to_preset[model->value] = std::make_shared<Preset>(preset);
