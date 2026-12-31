@@ -57,7 +57,6 @@ Slice E takes menu labels and tooltips from the registry and wires the remaining
 - `ReloadFromDisk` (`reload_from_disk`) — not wired in the browser yet.
 - `GizmoMeshBoolean` (`gizmo_mesh_boolean`) — not wired in the browser yet.
 - `GizmoEmboss` (`gizmo_emboss`) — not wired in the browser yet.
-- `GizmoDisplacement` (`gizmo_displacement`) — not wired in the browser yet.
 - `PaintToolHeightRange` (`paint_tool_height_range`) — awaits the height-range painting channel.
 - `Mouse3DSettings` (`mouse3d_settings`) — not wired in the browser yet.
 - `ShowLabels` (`show_labels`) — not wired in the browser yet.

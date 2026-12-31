@@ -15,6 +15,7 @@ import { ColorPaintingPanel } from "./ColorPaintingPanel";
 import { SupportPaintingPanel } from "./SupportPaintingPanel";
 import { SeamPaintingPanel } from "./SeamPaintingPanel";
 import { FuzzySkinPaintingPanel } from "./FuzzySkinPaintingPanel";
+import { TextureDisplacementPanel } from "./TextureDisplacementPanel";
 import { CutPanel } from "./CutPanel";
 import { BrimEarsPanel } from "./brimEars/BrimEarsPanel";
 import { MeasureTool } from "./measure/MeasureTool";
@@ -55,6 +56,7 @@ const MODES: Record<string, GizmoMode> = {
   "Seam painting": "seamPainting",
   "Paint-on fuzzy skin": "fuzzyPainting",
   "Color Painting": "mmuSegmentation",
+  "Texture displacement": "textureDisplacement",
   "Brim Ears": "brimEars",
   Measure: "measure",
   Assemble: "assemble",
@@ -281,7 +283,9 @@ export function PlaterToolbar({
                 : assemble
                   ? scene !== null && measured.length >= 2
                   : index >= 0 &&
-                    (transform || (mode === "cut" ? canCut : mode === "brimEars" ? canBrimEars : canFlatten)));
+                    (mode === "textureDisplacement"
+                      ? !slicing
+                      : transform || (mode === "cut" ? canCut : mode === "brimEars" ? canBrimEars : canFlatten)));
             return (
               <Item
                 key={name}
@@ -305,6 +309,9 @@ export function PlaterToolbar({
       <SimplifyPanel />
       {gizmo === "mmuSegmentation" && index >= 0 && (
         <ColorPaintingPanel key={scene!.objects[index].id} object={scene!.objects[index]} onClose={closeGizmo} />
+      )}
+      {gizmo === "textureDisplacement" && index >= 0 && (
+        <TextureDisplacementPanel key={scene!.objects[index].id} object={scene!.objects[index]} onClose={closeGizmo} />
       )}
       {gizmo === "brimEars" && canBrimEars && <BrimEarsPanel onDone={closeGizmo} />}
       {gizmo === "supportPainting" && index >= 0 && (

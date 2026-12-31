@@ -22,6 +22,7 @@ import type { Viewport } from "./Viewport";
 import { useBrimEarsTool } from "./brimEars/useBrimEarsTool";
 import { useCenterOfMassMarkers } from "./centerOfMassEffect";
 import { useColorPainting } from "./useColorPainting";
+import { useTexturePainting } from "./useTexturePainting";
 import { useSupportPainting } from "./useSupportPainting";
 import { registerPlatePictures } from "./plateCapture";
 import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";
@@ -234,6 +235,7 @@ export function ViewportView({
           : "color";
   const painting = gizmo === "mmuSegmentation" || paintChannel !== "color" || gizmo === "supportPainting";
   useColorPainting(viewport, scene, painting, paintChannel);
+  useTexturePainting(viewport, scene, gizmo === "textureDisplacement");
   useBrimEarsTool(viewport, editable && gizmo === "brimEars", selected, selectedInstance, resetGizmo);
   useCenterOfMassMarkers(viewport, editable, shown, toolpaths);
   // Esc closes an open tool before the selection (GLGizmosManager::on_key, GLGizmosManager.cpp:901-910).

@@ -1,0 +1,284 @@
+/* Texture displacement Standard panel: the shared popup shell with a wider docked card. */
+.popup.texture-displacement {
+  --width: 360px;
+  left: auto;
+  right: 18px;
+  transform: none;
+  max-height: none;
+  overflow: visible;
+}
+
+.popup.texture-displacement .dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: calc(100vh - 190px);
+  overflow-y: auto;
+}
+
+.popup.texture-displacement .texture-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.popup.texture-displacement .texture-into {
+  color: var(--text-secondary);
+}
+
+.popup.texture-displacement .texture-row-selection {
+  gap: 4px;
+}
+
+.popup.texture-displacement .texture-brush-row {
+  gap: 10px;
+}
+
+.popup.texture-displacement .texture-radius {
+  flex: 1 1 auto;
+}
+
+.popup.texture-displacement .texture-layer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.popup.texture-displacement .texture-layer-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.popup.texture-displacement .texture-thumb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid var(--accent);
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.popup.texture-displacement .texture-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.popup.texture-displacement .texture-layer-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.popup.texture-displacement .texture-layer-name:hover {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.popup.texture-displacement .texture-layer-summary {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.popup.texture-displacement .texture-float-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+}
+
+.popup.texture-displacement .texture-float-row[data-disabled] {
+  opacity: 0.5;
+}
+
+.popup.texture-displacement .texture-float-label {
+  min-width: 58px;
+}
+
+.popup.texture-displacement .texture-float-row input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 40px;
+}
+
+.popup.texture-displacement .texture-float-row input[type="number"] {
+  width: 56px;
+  padding: 2px 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+
+.popup.texture-displacement .texture-float-unit {
+  min-width: 16px;
+  color: var(--text-secondary);
+}
+
+.popup.texture-displacement .texture-footer {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.popup.texture-displacement .texture-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.popup.texture-displacement .texture-actions .button {
+  flex: 1 1 0;
+}
+
+.popup.texture-displacement .texture-actions .texture-bake {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.popup.texture-displacement .texture-actions .texture-bake:disabled {
+  opacity: 0.45;
+}
+
+.popup.texture-displacement .texture-note,
+.popup.texture-displacement .texture-progress,
+.popup.texture-displacement .texture-loading {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.popup.texture-displacement .texture-picker {
+  position: absolute;
+  top: 44px;
+  right: calc(100% + 8px);
+  display: flex;
+  flex-direction: column;
+  width: 280px;
+  max-height: 520px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: 0 6px 24px color-mix(in srgb, #000 30%, transparent);
+  z-index: 6;
+}
+
+.popup.texture-displacement .texture-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.popup.texture-displacement .texture-picker-close {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.popup.texture-displacement .texture-picker-close:hover {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.popup.texture-displacement .texture-picker-scroll {
+  overflow-y: auto;
+  padding: 8px 10px 10px;
+}
+
+.popup.texture-displacement .texture-picker-section {
+  margin: 4px 0 6px;
+  font-weight: 600;
+}
+
+.popup.texture-displacement .texture-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.popup.texture-displacement .texture-picker-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.popup.texture-displacement .texture-picker-tile:hover {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.popup.texture-displacement .texture-picker-tile[aria-pressed="true"] {
+  border: 2px solid var(--accent);
+}
+
+.popup.texture-displacement .texture-picker-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.popup.texture-displacement .texture-picker-add {
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.popup.texture-displacement .texture-picker-own {
+  grid-template-columns: 56px;
+}
+
+.popup.texture-displacement .texture-picker-hint {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+@media (max-width: 600px) {
+  .popup.texture-displacement {
+    --width: min(360px, calc(100% - 16px));
+  }
+  .popup.texture-displacement .texture-picker {
+    right: 0;
+    width: min(280px, calc(100% - 8px));
+  }
+}

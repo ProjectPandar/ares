@@ -24,6 +24,7 @@ export type GizmoMode =
   | "seamPainting"
   | "fuzzyPainting"
   | "mmuSegmentation"
+  | "textureDisplacement"
   | "brimEars"
   | "measure"
   | "assemble";
@@ -186,6 +187,7 @@ export class Gizmos {
     const box = new THREE.Box3().setFromObject(group);
     if (
       this.mode === "mmuSegmentation" ||
+      this.mode === "textureDisplacement" ||
       this.mode === "supportPainting" ||
       this.mode === "seamPainting" ||
       this.mode === "fuzzyPainting"

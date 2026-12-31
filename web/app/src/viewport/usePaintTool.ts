@@ -1,18 +1,22 @@
-import type { PaintChannel } from "@ares-slicer/wasm";
 import { useEffect } from "react";
 import { showToolError } from "../state/toolError";
 import { useApp } from "../state/store";
 import { enterGizmo, leaveGizmo } from "../state/undoRedo";
 
 /** Opens a painting tool's live selector; a failed open closes the tool and shows the error notice. */
-export function usePaintTool(object: number, channel: PaintChannel, onClose: () => void) {
+export function usePaintTool(
+  object: number,
+  channel: import("@ares-slicer/wasm").PaintToolChannel,
+  onClose: () => void,
+  slot?: number,
+) {
   useEffect(() => {
     let cancelled = false;
     let failed = false;
     enterGizmo();
     void useApp
       .getState()
-      .plater?.beginPaintTool(object, channel)
+      .plater?.beginPaintTool(object, channel, slot)
       .catch((error) => {
         if (cancelled) return;
         failed = true;
@@ -24,10 +28,10 @@ export function usePaintTool(object: number, channel: PaintChannel, onClose: () 
       void leaveGizmo();
       void useApp
         .getState()
-        .plater?.closePaintTool(object, channel)
+        .plater?.closePaintTool(object, channel, slot)
         .catch((error) => {
           if (!failed) showToolError(error);
         });
     };
-  }, [object, channel, onClose]);
+  }, [object, channel, onClose, slot]);
 }

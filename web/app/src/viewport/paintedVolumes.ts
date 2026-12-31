@@ -1,4 +1,4 @@
-import type { PaintChannel, PaintedFacets } from "@ares-slicer/wasm";
+import type { PaintToolChannel, PaintedFacets } from "@ares-slicer/wasm";
 import * as THREE from "three";
 
 /** One sampled ray hit along a drag (`ProjectedMousePosition`, GLGizmoPainterBase.hpp:282-287). */
@@ -28,7 +28,7 @@ export interface PaintPressTarget {
 
 const PICK_MATERIAL = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
 
-const key = (channel: PaintChannel, object: number, volume: number) => `${channel}:${object}:${volume}`;
+const key = (channel: PaintToolChannel, object: number, volume: number) => `${channel}:${object}:${volume}`;
 
 type ScreenPoint = { x: number; y: number };
 
@@ -49,7 +49,7 @@ export class PaintedVolumes {
   #onPress?: (target: PaintPressTarget) => Promise<void> | void;
   #onRelease?: (targets: PaintPressTarget[]) => Promise<void> | void;
   #onHover?: (target: PaintPressTarget | null) => void;
-  #active: PaintChannel = "color";
+  #active: PaintToolChannel = "color";
 
   constructor(readonly changed: () => void) {}
 
@@ -57,7 +57,7 @@ export class PaintedVolumes {
     return this.#active;
   }
 
-  setActive(channel: PaintChannel) {
+  setActive(channel: PaintToolChannel) {
     if (this.#active === channel) return;
     this.#active = channel;
     this.changed();
@@ -88,12 +88,12 @@ export class PaintedVolumes {
   }
 
   /** The timestamp of the drawn painting of volume `volume` of object `object` on `channel`, 0 when none is drawn. */
-  timestamp(object: number, volume: number, channel: PaintChannel) {
+  timestamp(object: number, volume: number, channel: PaintToolChannel) {
     return this.#painted.get(key(channel, object, volume))?.timestamp ?? 0;
   }
 
   /** Draws `facets` on volume `volume` of object `object` for `channel`; its own mesh draws when they have no leaves or are `null`. */
-  set(object: number, volume: number, channel: PaintChannel, facets: PaintedFacets | null) {
+  set(object: number, volume: number, channel: PaintToolChannel, facets: PaintedFacets | null) {
     const id = key(channel, object, volume);
     this.#painted.get(id)?.geometry?.dispose();
     if (facets) {

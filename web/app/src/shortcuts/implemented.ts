@@ -72,6 +72,7 @@ export const IMPLEMENTED_SHORTCUTS = [
   "SaveProject",
   "SaveProjectAs",
   "GizmoMmuSegmentation",
+  "GizmoDisplacement",
   "ToggleAutoDrop",
   "ViewPlate",
   "PrintPlate",

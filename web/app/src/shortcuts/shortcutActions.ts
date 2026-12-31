@@ -56,6 +56,7 @@ const GIZMOS: Partial<Record<ImplementedShortcutId, GizmoMode>> = {
   GizmoFuzzySkin: "fuzzyPainting",
   GizmoBrimEars: "brimEars",
   GizmoMmuSegmentation: "mmuSegmentation",
+  GizmoDisplacement: "textureDisplacement",
   GizmoMeasure: "measure",
   GizmoAssembly: "assemble",
 };
@@ -429,6 +430,7 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
     run: () => void promptSaveProjectAs(),
   }),
   GizmoMmuSegmentation: gizmo("GizmoMmuSegmentation"),
+  GizmoDisplacement: gizmo("GizmoDisplacement"),
   ToggleAutoDrop: action({
     available: () => selectedIndex() >= 0 && state().slice.status !== "slicing",
     run: () => {

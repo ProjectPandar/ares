@@ -194,7 +194,8 @@ export class Viewport {
       (this.#gizmos.mode === "mmuSegmentation" ||
         this.#gizmos.mode === "supportPainting" ||
         this.#gizmos.mode === "seamPainting" ||
-        this.#gizmos.mode === "fuzzyPainting")
+        this.#gizmos.mode === "fuzzyPainting" ||
+        this.#gizmos.mode === "textureDisplacement")
         ? this.#selection.group()
         : undefined;
     this.painted.attach(canvas, this.#camera, painting, signal, (event, start) => {
@@ -586,7 +587,9 @@ export class Viewport {
           ? "seam"
           : mode === "fuzzyPainting"
             ? "fuzzy"
-            : "color",
+            : mode === "textureDisplacement"
+              ? "texture"
+              : "color",
     );
     this.#selection.refresh(this.#gizmos, this.#edit);
     this.#placeGizmo();
