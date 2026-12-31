@@ -210,3 +210,5 @@ fn texture_painting_and_reset_names() {
     );
     assert!(triangles >= 1);
 }
+
+mod s5_fixture;
