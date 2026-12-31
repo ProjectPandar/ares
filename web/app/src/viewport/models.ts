@@ -97,11 +97,6 @@ export class ModelMaterials {
     this.#slopeNormalZ = normalZ;
   }
 
-  /** Support Painting's overhang highlight: `normal_z = -cos(angle)` (`GLGizmoFdmSupports.cpp:99, 229, 445`). */
-  setSlope(angleDeg: number | null) {
-    this.setSlopeNormalZ(angleDeg === null ? null : -Math.cos((Math.min(Math.max(angleDeg, 0), 90) * Math.PI) / 180));
-  }
-
   setPrintVolume(volume: PrintVolume) {
     this.#printVolume = volume;
     for (const material of this.#materials.values()) this.#applyPrintVolume(material);

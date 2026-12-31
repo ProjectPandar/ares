@@ -672,7 +672,9 @@ export class Viewport {
         this.#selectionGeometry = geometry;
         this.#placeGizmo();
       })
-      .catch(() => undefined);
+      .catch((error) => {
+        console.error(error);
+      });
   }
   #selectionDragData(): SelectionDragData | null {
     const selection = this.#edit?.selection;
