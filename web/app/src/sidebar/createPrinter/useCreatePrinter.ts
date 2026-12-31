@@ -246,7 +246,8 @@ export function useCreatePrinter(
       let forceProcess = false;
       for (;;) {
         const result = await catalog.createPrinterPresets({
-          input: { ...input(), source_printer: basePrinter || sourcePrinter },
+          input: input(),
+          base_printer: basePrinter || sourcePrinter,
           filament_sources: filaments,
           process_sources: processes,
           process_template: template,

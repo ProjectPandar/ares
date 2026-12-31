@@ -14,21 +14,6 @@ use super::{GeneratedPreset, filament_create_id};
 use crate::project::raw_settings::RawConfigValue;
 use crate::{ConfigOverrides, ProfileKind, SliceError};
 
-fn config_value(value: &RawConfigValue) -> Value {
-    match value {
-        RawConfigValue::Text(text) => json!(text),
-        RawConfigValue::Number(number) => Value::Number(number.clone()),
-        RawConfigValue::Flag(flag) => json!(flag),
-        RawConfigValue::List(items) => Value::Array(items.iter().map(config_value).collect()),
-        RawConfigValue::Object(map) => Value::Object(
-            map.iter()
-                .map(|(k, v)| (k.clone(), config_value(v)))
-                .collect(),
-        ),
-        RawConfigValue::Null => Value::Null,
-    }
-}
-
 fn raw_string(value: Option<&RawConfigValue>) -> String {
     match value {
         Some(RawConfigValue::Text(text)) => text.clone(),
@@ -248,7 +233,6 @@ pub fn generate_process_presets_data(nozzle: f64) -> Vec<(&'static str, String)>
 #[derive(Clone, Debug, Deserialize)]
 pub struct CreatePrinterPresetsRequest {
     pub input: PrinterCreateInput,
-    #[serde(default)]
     pub base_printer: String,
     pub filament_sources: Vec<String>,
     pub process_sources: Vec<String>,
@@ -401,7 +385,7 @@ pub fn create_printer_presets(
         });
     }
     let source_config =
-        super::super::preset_editor::preset_config(catalog_json, "machine", &plan.source_printer)?;
+        super::super::preset_editor::preset_config(catalog_json, "machine", &request.base_printer)?;
     let nozzle_count = match source_config.0.get("nozzle_diameter") {
         Some(RawConfigValue::List(values)) => values.len().max(1),
         _ => 1,
@@ -420,7 +404,10 @@ pub fn create_printer_presets(
             "bed_custom_texture",
         ] {
             if let Some(value) = nozzle_source.0.get(key) {
-                overrides.insert(key.to_owned(), config_value(value));
+                overrides.insert(
+                    key.to_owned(),
+                    serde_json::to_value(value).map_err(|error| invalid(error.to_string()))?,
+                );
             }
         }
     }
@@ -454,11 +441,7 @@ pub fn create_printer_presets(
     let document = save_clone(
         catalog_json,
         "machine",
-        if request.base_printer.is_empty() {
-            &plan.source_printer
-        } else {
-            &request.base_printer
-        },
+        &request.base_printer,
         &plan.printer_name,
         (&overrides, request.force_rewritten),
     )?;

@@ -170,7 +170,7 @@ export interface PrinterCreatePlan {
 }
 export interface CreatePrinterPresetsRequest {
   input: PrinterCreateInput;
-  base_printer?: string;
+  base_printer: string;
   filament_sources: string[];
   process_sources: string[];
   process_template: boolean;
