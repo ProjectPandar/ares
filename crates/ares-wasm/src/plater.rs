@@ -277,14 +277,6 @@ impl PlaterSession {
             .map_err(js_error)
     }
 
-    /// `PartPlate::reset_imex_head_filament_map`: erases the plate's map key.
-    #[wasm_bindgen(js_name = resetPlateImexHeadFilamentMap)]
-    pub fn reset_plate_imex_head_filament_map(&mut self, plate: usize) -> Result<bool, JsValue> {
-        self.session
-            .reset_plate_imex_head_filament_map(plate)
-            .map_err(js_error)
-    }
-
     /// "Arrange" (`ArrangeJob`): every plate, or with `plate` (0-based) that plate alone.
     pub fn arrange(&mut self, plate: Option<usize>, settings_json: &str) -> Result<(), JsValue> {
         let scope = plate.map_or(ArrangeScope::All, ArrangeScope::CurrentPlate);

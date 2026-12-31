@@ -215,7 +215,6 @@ fn window_saved_head_map_cli_slice_matches_ares_session_slice_after_edit() {
         .unwrap();
     let native = runner.slice_selected_plate_case(&exported, 1).unwrap();
     let mut session = PlaterSession::load(window).unwrap();
-    session.reset_plate_imex_head_filament_map(0).unwrap();
     session.set_plate_imex_mode(0, "copy").unwrap();
     session
         .set_plate_imex_head_filament_map(0, &std::collections::BTreeMap::from([(0, 2)]))

@@ -121,21 +121,6 @@ impl PlaterSession {
         Ok(changed)
     }
 
-    /// `PartPlate::reset_imex_head_filament_map` (`PartPlate.cpp:537-542`): erases the key and
-    /// invalidates the plate's stored slice.
-    pub fn reset_plate_imex_head_filament_map(&mut self, plate: usize) -> Result<bool, SliceError> {
-        let Some(item) = self.plates.plates.get_mut(plate) else {
-            return Err(SliceError::InvalidInput(format!(
-                "there is no plate {plate}"
-            )));
-        };
-        let changed = item.imex_head_filament_map.take().is_some();
-        if changed {
-            self.window_slices.remove(&(plate as u32 + 1));
-        }
-        Ok(changed)
-    }
-
     /// `PartPlate::get_imex_mode` (`PartPlate.cpp:459-465`): the plate's stored mode, or Primary.
     pub fn plate_imex_mode(&self, plate: usize) -> Result<String, SliceError> {
         let item = self

@@ -207,9 +207,7 @@ fn head_map_erases_defaults_stores_and_round_trips() {
     assert!(!xml.contains("imex_head_filament_map"), "{xml}");
 
     assert!(reopened.set_plate_imex_head_filament_map(0, &map).unwrap());
-    assert!(reopened.reset_plate_imex_head_filament_map(0).unwrap());
-    assert!(reopened.plate_imex_head_filament_map(0).unwrap().is_empty());
-    assert!(!reopened.reset_plate_imex_head_filament_map(0).unwrap());
+    assert_eq!(reopened.plate_imex_head_filament_map(0).unwrap(), map);
 }
 
 #[test]

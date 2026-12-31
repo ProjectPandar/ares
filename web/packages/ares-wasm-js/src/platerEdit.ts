@@ -116,8 +116,6 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.setPlateImexMode(edit.plate, edit.mode);
     case "setPlateImexHeadFilamentMap":
       return session.setPlateImexHeadFilamentMap(edit.plate, JSON.stringify(edit.map));
-    case "resetPlateImexHeadFilamentMap":
-      return session.resetPlateImexHeadFilamentMap(edit.plate);
     case "lockPlate":
       return session.lockPlate(edit.index, edit.locked);
     case "setPlateTicks":
@@ -361,11 +359,7 @@ export function handlePlaterEdit(
       kind === "PausePrint"
     )
       dropPlateViewer(request.sessionId, request.edit.plate + 1, true);
-  } else if (
-    request.edit.op === "setPlateImexMode" ||
-    request.edit.op === "setPlateImexHeadFilamentMap" ||
-    request.edit.op === "resetPlateImexHeadFilamentMap"
-  ) {
+  } else if (request.edit.op === "setPlateImexMode" || request.edit.op === "setPlateImexHeadFilamentMap") {
     dropPlateViewer(request.sessionId, request.edit.plate + 1, true);
   } else if (
     request.edit.op !== "copySelection" &&
