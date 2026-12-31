@@ -299,9 +299,9 @@ pub(super) fn authored_dirty_keys(
     slot: usize,
 ) -> Result<BTreeSet<String>, SliceError> {
     let token = dirty.get(slot).map(String::as_str).unwrap_or("");
-    crate::options::unescape_strings_cstyle(token)
-        .map(|keys| keys.into_iter().collect())
-        .map_err(SliceError::InvalidInput)
+    let (keys, _) =
+        crate::options::model_config_deserialize::wire::decode_string_vector_prefix(token);
+    Ok(keys.into_iter().collect())
 }
 
 pub(in crate::profiles) fn dirty_keys(
