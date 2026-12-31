@@ -45,34 +45,34 @@ Rows in original order; submenu children are indented.
 | 9b | Align left/right/left-right center, front/back/front-back center, bottom/top/top-bottom center | — | submenu shown | `can_align` | `:2465-2478` | `ObjectMenuAlignDistribute.tsx` | exists |
 | 10 | Modify ▸ | — | always | always | `:1393-1434`, called `:1784` | Split/Simplify/Smooth/Fix are top-level; no Modify submenu | — |
 | 10a | Split: To Objects / To Parts | Split the selected object into multiple objects/parts | `splittable` | `can_split(true/false)` | `:1397-1406` | `ObjectMenuSplit.tsx` | exists (`splitToObjects`, `splitToParts`) |
-| 10b | Mesh boolean | Mesh boolean operations including union and subtraction | `mesh_boolean` | `can_mesh_boolean` | `:1408-1416` | missing | needs core mesh boolean command |
+| 10b | Mesh boolean | Mesh boolean operations including union and subtraction | `mesh_boolean` | `can_mesh_boolean` | `:1408-1416` | on W37 branch (TODO 734), not in this branch; added when branches meet, no placeholder | none (exists on W37) |
 | 10c | Simplify Model | — | `is_mesh && !multi_selection` | `can_simplify` | `:1421-1423`, `:2403-2408` | `SimplifyMenuItem.tsx` | exists (`simplify`) |
 | 10d | Subdivision mesh (Lost color) | — | `is_mesh && !multi_selection` | `can_smooth_mesh` | `:1424-1425`, `:2410-2415` | `SmoothMeshMenuItem.tsx` | exists (`smoothMesh`) |
 | 10e | Fix Model | — | `is_mesh` | `can_fix_through_cgal` | `:1427-1431`, `:1066-1073` | `FixModelMenu.tsx` | exists (`fixModel`) |
 | — | separator | | | | `:1786` | missing | |
 | 11 | Delete (Backspace) | Delete the selected object | always | `can_delete` | `:598-609`, called `:1788` | `ObjectMenu.tsx` Delete | exists (`deleteObject`/`deleteInstance`) |
 | — | separator | | | | `:1790` | missing | |
-| 12 | Add Part ▸ / Add Negative Part ▸ / Add Modifier ▸ / Add Support Blocker ▸ / Add Support Enforcer ▸ / Add Precise Seam ▸ | — | object/instance selected (`is_instance_or_object_selected`) | same | `:790-824`, called `:1793` | `ObjectMenuVolumes.tsx` + `AddVolumeMenu.tsx` | exists (`addPart`, `loadPartFile`, `addPrimitive`); Add Text/SVG separate in original children |
+| 12 | Add Part ▸ / Add Negative Part ▸ / Add Modifier ▸ / Add Support Blocker ▸ / Add Support Enforcer ▸ / Add Precise Seam ▸ | — | object/instance selected (`is_instance_or_object_selected`) | same | `:790-824`, called `:1793` | `ObjectMenuVolumes.tsx` + `AddVolumeMenu.tsx`; separate submenus in S1 (not inline rows) | exists (`addPart`, `loadPartFile`, `addPrimitive`); Add Text/SVG open existing tools in S1 |
 | 12a | Load… | — | submenu shown | — | `:611-617` | `AddVolumeMenu.tsx` Load… | exists (`loadPartFile`) |
 | 12b | Cube, Cylinder, Sphere, Cone, Disc, Torus | — | submenu shown | always | `:620-638` | `AddVolumeMenu.tsx` shapes | exists (`addPart`); Torus may be missing shape? check core |
 | 12c | Add Text / Add SVG | — | submenu shown | text/SVG gizmo | `:640-645`, `append_menu_item_add_text/svg` | missing in AddVolumeMenu | exists emboss/SVG volume API |
 | 13 | Height Range Modifier | — | object/instance selected | same | `:826-831` | `ObjectMenuHeightRange.tsx` | exists (`layersEditing`) |
-| 14 | Change Filament ▸ | Set Filament for selected items | `filaments_count > 1`, selected item compatible | always | `:2569-2655`, inserted `:2149` | `FilamentAssignment.tsx` (inline, not submenu) | exists (`setFilament`) |
+| 14 | Change Filament ▸ | Set Filament for selected items | `filaments_count > 1`, selected item compatible | always | `:2569-2655`, inserted `:2149` | separate submenu in S1 (not inline `FilamentAssignment` rows); `FilamentAssignment.tsx` currently inline | exists (`setFilament`) |
 | 15 | Flush Options ▸ | — | object menu props position | `showsFlushOptions` | `:1211-1218`, inserted `:2150` | `ObjectFlushOptions.tsx` | exists (`showsFlushOptions`/flush API) |
 | 16 | Printable (V) | — | object/instance selection | always (check state from instance) | `:1012-1039`, called `:1800` | `ObjectMenu.tsx` Printable | exists (`togglePrintable`/`setPrintable`) |
 | 17 | Auto Drop | Automatically drops the selected object to the build plate. | object/instance selection | always (check state) | `:1041-1056`, called `:1801` | `ObjectMenu.tsx` Auto Drop | exists (`toggleAutoDrop`/`setAutoDrop`) |
 | — | separator | | | | `:1803` | missing | |
-| 18 | Edit Process Settings | Edit Process Settings | selection is object/instance/volume (single or multiple) | same | `:2509-2524`, called `:1804` | `ObjectMenuProcessSettings.tsx`? Edit entry missing; component only Copy/Paste | core object settings mode exists? |
+| 18 | Edit Process Settings | Edit Process Settings | selection is object/instance/volume (single or multiple) | same | `:2509-2524`, called `:1804` | menu entry missing; the same settings-panel switch exists above the process settings (S1 adds the entry) | none needed (`ObjectList::switch_to_object_process`) |
 | 19 | Copy Process Settings | Copy Process Settings | single full object/instance/volume-or-modifier | same | `:2526-2536` | `ObjectMenuProcessSettings.tsx` Copy | exists (`copyProcessSettings`) |
 | 20 | Paste Process Settings | Paste Process Settings | `can_paste_settings_into_list` | clipboard kind matches | `:2538-2547` | `ObjectMenuProcessSettings.tsx` Paste | exists (`pasteProcessSettings`) |
 | 21 | Edit in Parameter Table | Edit print parameters for a single object | single full object/instance/volume | same | `:2549-2567`, inserted `:2148` | `ObjectMenuParameterTable.tsx` | exists (`objectTable`) |
 | — | separator | | | | `:1808` | missing | |
 | 22 | More ▸ | — | always | always | `:1436-1456`, called `:1810` | `ObjectMenuMore.tsx` | — |
-| 22a | Reload from disk | Reload the selected object from disk | `disk_op` | `can_reload_from_disk` | `:1117-1124` | missing (documented in replace-3d-file) | needs core reload |
+| — | Reload from disk | Reload the selected object from disk | `disk_op` | `can_reload_from_disk` | `:1117-1124` | documented difference: a browser cannot read the file path again, so there is no entry | — |
 | 22b | Replace 3D file… | Replace the selected part with a new 3D file | single selection, not multi | `can_replace_with_stl` | `:1125-1190` | `ObjectMenuMore.tsx` Replace 3D file… | exists (`replace_volume_with_model`) |
-| 22c | Replace all with 3D files… | Replace all selected parts with a new 3D file | `disk_op` | `can_replace_all_with_stl` | `:1192-1203` | missing | needs core replace-all |
-| 22d | Export as one STL… / Export as one DRC… | — | `export_op` | single/multiple full instance/object | `:1075-1116` | `ObjectMenuStlExport.tsx` Export as one STL…; DRC missing | STL exists; DRC export missing |
-| 22e | Export as STLs… / Export as DRCs… | — | `export_op && multi_selection` | multiple full instance/object | `:1088-1116` | `ObjectMenuStlExport.tsx` Export as STLs…; DRC missing | STL exists; DRC export missing |
+| 22c | Replace all with 3D files… | Replace all selected parts with a new 3D file | `disk_op` | `can_replace_all_with_stl` | `:1192-1203` | missing in S1/S3; original asks for a folder and matches by file name, in the browser several files are chosen | needs core replace-all |
+| 22d | Export as one STL… / Export as one DRC… | — | `export_op` | single/multiple full instance/object | `:1075-1116` | `ObjectMenuStlExport.tsx` Export as one STL…; DRC export exists in W8 batch (ARD-0144), added when branches meet, no placeholder | STL exists; DRC on W8 |
+| 22e | Export as STLs… / Export as DRCs… | — | `export_op && multi_selection` | multiple full instance/object | `:1088-1116` | `ObjectMenuStlExport.tsx` Export as STLs…; DRC export exists in W8 batch (ARD-0144), added when branches meet, no placeholder | STL exists; DRC on W8 |
 
 ## Part menu (`m_part_menu`)
 
@@ -98,15 +98,15 @@ Rows in original order; submenu children are indented.
 | 9 | Change Filament ▸ | Set Filament for selected items | `filaments_count > 1`, compatible part | always | `:2569-2655`, inserted `:2172` | `FilamentAssignment.tsx` | exists |
 | 10 | Precise Seam Type ▸ | Choose precise seam subtype | all selected volumes Precise Seam | always; six check items tick present subtypes | `:1458-1584`, inserted `:2173` | `ObjectMenuPreciseSeam.tsx` | exists (six `PartType` targets) |
 | — | separator | | | | `:1904` | missing | |
-| 11 | Edit Process Settings | Edit Process Settings | single object/instance/volume | same | `:2509-2524`, called `:1905` | missing (only Copy/Paste today) | core mode? |
+| 11 | Edit Process Settings | Edit Process Settings | single object/instance/volume | same | `:2509-2524`, called `:1905` | menu entry missing; same settings-panel switch exists above the process settings (S1 adds it) | none needed |
 | 12 | Copy Process Settings | Copy Process Settings | single full object/instance/volume/modifier | same | `:2526-2536` | `ObjectMenuProcessSettings.tsx` Copy | exists |
 | 13 | Paste Process Settings | Paste Process Settings | `can_paste_settings_into_list` | clipboard kind matches | `:2538-2547` | `ObjectMenuProcessSettings.tsx` Paste | exists |
 | 14 | Edit in Parameter Table | Edit print parameters for a single object | single full object/instance/volume | same | `:2549-2567`, inserted `:2171` | `ObjectMenuParameterTable.tsx` | exists |
 | — | separator | | | | `:1908` | missing | |
 | 15 | More ▸ | — | always | always | `:1436-1456`, called `:1909` | `ObjectMenuMore.tsx` | — |
-| 15a | Reload from disk | Reload the selected object from disk | `disk_op=true` | `can_reload_from_disk` | `:1117-1124` | missing | needs core reload |
+| — | Reload from disk | Reload the selected object from disk | `disk_op=true` | `can_reload_from_disk` | `:1117-1124` | documented difference: a browser cannot read the file path again, so there is no entry | — |
 | 15b | Replace 3D file… | Replace the selected part with a new 3D file | `!multi_selection` | `can_replace_with_stl` | `:1125-1190` | `ObjectMenuMore.tsx` | exists |
-| 15c | Replace all with 3D files… | Replace all selected parts with a new 3D file | `disk_op=true` | `can_replace_all_with_stl` | `:1192-1203` | missing | needs core replace-all |
+| 15c | Replace all with 3D files… | Replace all selected parts with a new 3D file | `disk_op=true` | `can_replace_all_with_stl` | `:1192-1203` | missing in S1/S3; original asks for a folder and matches by file name, in the browser several files are chosen | needs core replace-all |
 
 ## Multi-selection menu (`multi_selection_menu`, `GUI_Factories.cpp:2206-2297`)
 
@@ -130,7 +130,7 @@ Mixed undefined rows show no menu.
 | objects | Printable (V) | — | object/instance selection | check all printable | `:2255` | `ObjectMenu.tsx` Printable | exists |
 | objects | Auto Drop | Automatically snaps the selected object to the build plate. | object/instance selection | check all auto drop | `:2256` | `ObjectMenu.tsx` Auto Drop | exists |
 | objects | separator | | | | `:2258` | missing | |
-| objects | Edit Process Settings / Copy Process Settings / Paste Process Settings | — | selection object/instance | copy single; paste clipboard kind | `:2259` | `ObjectMenuProcessSettings.tsx` Copy/Paste; Edit missing | copy/paste exists |
+| objects | Edit Process Settings / Copy Process Settings / Paste Process Settings | — | selection object/instance | copy single; paste clipboard kind | `:2259` | `ObjectMenuProcessSettings.tsx` Copy/Paste; Edit entry missing (S1 adds, no core needed) | copy/paste exists |
 | objects | separator | | | | `:2261` | missing | |
 | objects | More ▸ | — | always | Reload/Replace all/Export one or multi STL/DRC | `:2263` | `ObjectMenuMore.tsx`, `ObjectMenuStlExport.tsx` (missing Reload/Replace all/DRC) | STL exists; Reload/Replace-all/DRC missing |
 | parts | Center | — | View3D, not at centre | same | `:2268` | `ObjectMenu.tsx` Center | exists |
@@ -146,7 +146,7 @@ Mixed undefined rows show no menu.
 | parts | Precise Seam Type ▸ | Choose precise seam subtype | all selected parts Precise Seam | always; ticks present subtypes | `:2286` | `ObjectMenuPreciseSeam.tsx` | exists |
 | parts | Auto Drop | Automatically snaps the selected object to the build plate. | volume selection | check all auto drop | `:2287` | `ObjectMenu.tsx` Auto Drop (multi) | exists |
 | parts | separator | | | | `:2289` | missing | |
-| parts | Edit Process Settings / Copy Process Settings / Paste Process Settings | — | volume selection | copy single; paste clipboard kind | `:2290` | `ObjectMenuProcessSettings.tsx` Copy/Paste; Edit missing | copy/paste exists |
+| parts | Edit Process Settings / Copy Process Settings / Paste Process Settings | — | volume selection | copy single; paste clipboard kind | `:2290` | `ObjectMenuProcessSettings.tsx` Copy/Paste; Edit entry missing (S1 adds, no core needed) | copy/paste exists |
 | parts | separator | | | | `:2292` | missing | |
 | parts | More ▸ | — | always | Reload/Replace all (no export) | `:2294` | `ObjectMenuMore.tsx` (Replace 3D file only for single) | Reload/Replace-all missing |
 
@@ -158,22 +158,8 @@ Mixed undefined rows show no menu.
 
 ## Slices
 
-1. **Slice 1 — structure and order with entries we already have.** Introduce the four menu
-   components/order and separators/submenus (`Instances`, `Transform`, `Align/Distribute`,
-   `Modify`, `Change Type`, `Precise Seam Type`, `More`, `Add Part` etc.) for entries that
-   already exist; move existing buttons into the original order, keep all current commands
-   and gates, add no new features. Covers the common structure of object, part, multi-object
-   and multi-part menus.
-2. **Slice 2 — missing entries for several objects.** Add the missing multi-object items:
-   `Change Filament` presentation/multi behaviour, `Printable`/`Auto Drop` multi selection
-   checks if not complete, `Transform` Convert units, `More` Reload from disk / Replace all
-   with 3D files / Export DRC variants, and plate-row Replace all with 3D files; needs core
-   commands for Convert units, Reload, Replace-all, DRC export.
-3. **Slice 3 — missing entries for several parts.** Add the missing multi-part items:
-   Mesh boolean, Convert units, `Change Type` / `Precise Seam Type` for multiple parts where
-   core already supports them, `More` Reload/Replace-all, and the multi-part per-object
-   Edit Process Settings entry; needs core mesh boolean and Reload/Replace-all.
+1. **S1 (now) — structure, order, separators and submenus with today's commands, plus entries needing no core.** Merge the common menu component; build all four menus in the original order with separators/submenus; add `Edit text`, `Edit SVG`, `Add Text`, `Add SVG` (open the existing text/SVG tools) and `Edit Process Settings` (same settings-panel switch above the process settings). Change Filament and the "Add … Part" entries are separate submenus, not inline rows. Mesh boolean (W37) and DRC export (W8) arrive when those branches meet; no placeholders. Reload from disk stays a documented browser difference (no entry). Replace all with 3D files is deferred to S3.
+2. **S2 — Convert units.** Core command plus the `Transform` submenu entry (and its multi-selection form).
+3. **S3 — Replace all with 3D files…** Core command plus the multi-selection/part entry; the original asks for a folder and matches by file name; in the browser several files are chosen.
 
-Entries deferred by source conditions (for example `Edit text`/`Edit SVG` only on text/SVG
-parts, `Fill bed with instances` only from the object menu's Instances submenu) remain
-source-gated when implemented.
+Entries deferred by source conditions (for example `Edit text`/`Edit SVG` only on text/SVG parts, `Fill bed with instances` only from the object menu's Instances submenu) remain source-gated when implemented.
