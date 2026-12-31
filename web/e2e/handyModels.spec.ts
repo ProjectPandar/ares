@@ -178,6 +178,8 @@ test("Add Handy models Orca Cube loads its two objects and arranges them like th
     [plug.instances[0].matrix.slice(12, 15), [94.000068, 114.068575, 4.89882565]],
   ] as const)
     actual.forEach((value, index) => expect(value).toBeCloseTo(expected[index]!, 4));
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await uiProbe(page)).objects.map(({ name }) => name)).toEqual(["cube10.stl"]);
 });
 
 test("Add Handy models adds a second model onto an existing plate", async ({ page }) => {
