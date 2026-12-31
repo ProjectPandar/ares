@@ -145,7 +145,11 @@ async function tick() {
 
 /** A saved project has no backup; the next one writes every member again. */
 export async function dropBackup() {
-  await clearBackup(backupOwner);
+  try {
+    await clearBackup(backupOwner);
+  } catch (error) {
+    console.warn("The backup of the saved project could not be deleted", error);
+  }
   await useApp.getState().plater?.forgetBackup();
 }
 
