@@ -67,6 +67,9 @@ export class Viewport {
   readonly #plateTexts = new PlateTextCache();
   readonly #plateIcons = new PlateIcons();
   readonly #iconTooltip: HTMLDivElement;
+  #iconTooltipTimer: number | null = null;
+  #iconTooltipKey = "";
+  #iconTooltipAt: [number, number] | null = null;
   #bedView?: { lookingDown: boolean; colors: ViewportColors; hasModel: boolean };
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
@@ -558,14 +561,56 @@ export class Viewport {
 
   #showIconTooltip(hover: { plate: number; action: PlateIconAction; at: [number, number] } | null) {
     if (!hover) {
+      if (this.#iconTooltipTimer !== null) window.clearTimeout(this.#iconTooltipTimer);
+      this.#iconTooltipTimer = null;
+      this.#iconTooltipKey = "";
+      this.#iconTooltipAt = null;
       this.#iconTooltip.style.display = "none";
       return;
     }
+    this.#iconTooltipAt = hover.at;
+    const text = this.#plateIcons.tooltip(hover.plate, hover.action);
+    const key = `${hover.plate}:${hover.action}:${text}`;
+    if (key !== this.#iconTooltipKey) {
+      this.#iconTooltipKey = key;
+      this.#iconTooltip.textContent = text;
+      if (this.#iconTooltip.style.display === "block") {
+        this.#placeIconTooltip();
+      } else if (this.#iconTooltipTimer === null) {
+        // `GLCanvas3D::Tooltip::render` shows the text after 500 ms.
+        this.#iconTooltipTimer = window.setTimeout(() => {
+          this.#iconTooltipTimer = null;
+          this.#placeIconTooltip();
+        }, 500);
+      }
+    } else if (this.#iconTooltip.style.display === "block") {
+      this.#placeIconTooltip();
+    }
+  }
+
+  #placeIconTooltip() {
+    const at = this.#iconTooltipAt;
+    if (!at) return;
     const rect = this.container.getBoundingClientRect();
-    this.#iconTooltip.textContent = this.#plateIcons.tooltip(hover.plate, hover.action);
-    this.#iconTooltip.style.left = `${hover.at[0] - rect.left + 12}px`;
-    this.#iconTooltip.style.top = `${hover.at[1] - rect.top + 12}px`;
+    const canvasWidth = this.container.clientWidth;
+    const canvasHeight = this.container.clientHeight;
     this.#iconTooltip.style.display = "block";
+    this.#iconTooltip.style.visibility = "hidden";
+    this.#iconTooltip.style.whiteSpace = "pre";
+    this.#iconTooltip.style.maxWidth = "none";
+    let width = this.#iconTooltip.offsetWidth;
+    if (width > canvasWidth) {
+      this.#iconTooltip.style.whiteSpace = "pre-wrap";
+      this.#iconTooltip.style.maxWidth = `${canvasWidth}px`;
+      width = this.#iconTooltip.offsetWidth;
+    }
+    const height = this.#iconTooltip.offsetHeight;
+    // `GLCanvas3D::Tooltip::render`: x and y clamped into the canvas, y + 16.
+    const x = Math.min(Math.max(at[0] - rect.left, 0), Math.max(0, canvasWidth - width));
+    const y = Math.min(Math.max(at[1] - rect.top + 16, 0), Math.max(0, canvasHeight - height));
+    this.#iconTooltip.style.left = `${x}px`;
+    this.#iconTooltip.style.top = `${y}px`;
+    this.#iconTooltip.style.visibility = "visible";
   }
 
   /** The selected printer's bed STL (`Bed3D::render_model`); null keeps the flat default bed. */
@@ -932,6 +977,7 @@ export class Viewport {
     this.#bedScene.dispose();
     this.#plateTexts.dispose();
     this.#plateIcons.dispose();
+    if (this.#iconTooltipTimer !== null) window.clearTimeout(this.#iconTooltipTimer);
     this.#iconTooltip.remove();
     this.#flatten.dispose();
     this.brimEars.dispose();
