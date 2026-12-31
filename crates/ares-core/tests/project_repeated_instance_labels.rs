@@ -7,6 +7,7 @@ use std::io::{Cursor, Read, Write};
 use ares_core::{
     Clipboard, ConfigOverrides, GenerationMetadata, Placement, PlaterSession, PlaterSlice,
     ProfileSliceRequest, SlicerContext, slice_plater_plate, slice_plater_with_profiles,
+    slice_with_profiles_processed,
 };
 use zip::write::SimpleFileOptions;
 
@@ -145,6 +146,38 @@ fn profile_slice(session: &PlaterSession, filename: &str) -> Vec<u8> {
     })
 }
 
+fn profile_slice_direct(bytes: &[u8], filename: &str) -> Vec<u8> {
+    let bytes = bytes.to_vec();
+    let filename = filename.to_owned();
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .stack_size(32 * 1024 * 1024)
+            .spawn_scoped(scope, || {
+                tokio::runtime::Builder::new_current_thread()
+                    .build()
+                    .unwrap()
+                    .block_on(slice_with_profiles_processed(
+                        &bytes,
+                        ProfileSliceRequest {
+                            filename: &filename,
+                            catalog_json: r#"{"vendors":[],"imports":[]}"#,
+                            selection_json: r#"{"from_project":true}"#,
+                            plate: Some(1),
+                            overrides: &ConfigOverrides::default(),
+                            placement: Placement::None,
+                        },
+                        GenerationMetadata::deterministic(2026, 12, 31, 0, 0, 0),
+                        SlicerContext::new(0),
+                    ))
+                    .unwrap()
+                    .gcode
+            })
+            .unwrap()
+            .join()
+            .unwrap()
+    })
+}
+
 fn label_header(gcode: &[u8]) -> String {
     String::from_utf8_lossy(gcode)
         .lines()
@@ -179,13 +212,18 @@ fn profile_slice_keeps_project_values_and_unique_labels() {
         "Metadata/project_settings.config".to_owned(),
         json_bytes(&config.to_string()),
     );
-    let session = PlaterSession::load(zip(entries)).unwrap();
+    let bytes = zip(entries);
+    let session = PlaterSession::load(bytes.clone()).unwrap();
     let raw = slice_session(&session);
     let profile = profile_slice(&session, "x1c-two-slots.3mf");
+    let direct = profile_slice_direct(&bytes, "x1c-two-slots.3mf");
     assert_eq!(label_header(&raw), "69,88");
     assert_eq!(label_header(&profile), "69,88");
     assert!(String::from_utf8_lossy(&raw).contains("; wall_loops = 3\n"));
-    assert_eq!(profile, raw);
+    assert_eq!(
+        profile, direct,
+        "the session labels keep the profile slice byte-identical"
+    );
 }
 
 #[test]
