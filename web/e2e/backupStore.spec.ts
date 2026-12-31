@@ -60,20 +60,10 @@ async function readStore(page: Page) {
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error);
     });
-    const bytes = async (value: Blob | Uint8Array) =>
-      Array.from(value instanceof Blob ? new Uint8Array(await value.arrayBuffer()) : value);
-    const owners = await Promise.all(
-      (
-        ownersReq.result as {
-          owner: string;
-          origin: string;
-          manifest: Blob | Uint8Array;
-          updatedAt: number;
-          closed: boolean;
-        }[]
-      ).map(async (owner) => ({ ...owner, manifest: await bytes(owner.manifest) })),
-    );
-    const members = await Promise.all((membersReq.result as (Blob | Uint8Array)[]).map(bytes));
+    const owners = (
+      ownersReq.result as { owner: string; origin: string; manifest: Uint8Array; updatedAt: number; closed: boolean }[]
+    ).map((owner) => ({ ...owner, manifest: Array.from(owner.manifest) }));
+    const members = (membersReq.result as Uint8Array[]).map((member) => Array.from(member));
     db.close();
     return { owners, members, keys: keysReq.result };
   });
