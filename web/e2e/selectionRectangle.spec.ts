@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { rectangleProject } from "./rectangleProject";
+import { pixel, type Point } from "./pixels";
 import { shownTab } from "./shownTab";
 
 const fixture = (path: string) => fileURLToPath(new URL(`../../tests/parity/${path}`, import.meta.url));
@@ -68,21 +69,7 @@ async function project(page: Page, point: readonly number[]) {
   return [((ndcX + 1) / 2) * box.width, ((1 - ndcY) / 2) * box.height] as [number, number];
 }
 
-async function pixel(page: Page, point: [number, number]) {
-  await settled(page);
-  return viewport(page).evaluate(async (container, [x, y]) => {
-    const image = new Image();
-    image.src = container.querySelector("canvas")!.toDataURL("image/png");
-    await image.decode();
-    const window = new OffscreenCanvas(image.width, image.height);
-    const context = window.getContext("2d")!;
-    context.drawImage(image, 0, 0);
-    const scale = image.width / container.clientWidth;
-    return [...context.getImageData(Math.round(x * scale), Math.round(y * scale), 1, 1).data.slice(0, 3)].join(",");
-  }, point);
-}
-
-async function moveCenter(page: Page, row: number): Promise<[number, number]> {
+async function moveCenter(page: Page, row: number): Promise<Point> {
   await rows(page).nth(row).click();
   const move = page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Move", exact: true });
   await move.click();

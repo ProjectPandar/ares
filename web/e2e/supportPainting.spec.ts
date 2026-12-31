@@ -11,9 +11,8 @@ import {
   triangles,
 } from "./colourPaintingProject";
 import { test } from "./failureDiagnostics";
+import { pixel, type Point } from "./pixels";
 import { shownTab } from "./shownTab";
-
-type Point = [number, number];
 
 const supportPanel = (page: Page) => page.getByRole("region", { name: "Support Painting", exact: true });
 const supportTool = (page: Page, name: string) =>
@@ -62,23 +61,6 @@ const supportPainted = async (page: Page) => {
   const data = JSON.parse((await shownTab(page).locator(".viewport").getAttribute("data-instances")) ?? "{}");
   return (data.probe?.objects ?? []).some((object: { painted?: { support?: boolean } }) => object.painted?.support);
 };
-
-async function pixel(page: Page, [x, y]: Point) {
-  await expect(viewport(page)).not.toHaveAttribute("data-drawing");
-  return viewport(page).evaluate(
-    async (container, [px, py]) => {
-      const image = new Image();
-      image.src = container.querySelector("canvas")!.toDataURL("image/png");
-      await image.decode();
-      const canvas = new OffscreenCanvas(image.width, image.height);
-      const context = canvas.getContext("2d")!;
-      context.drawImage(image, 0, 0);
-      const scale = image.width / container.clientWidth;
-      return [...context.getImageData(Math.round(px * scale), Math.round(py * scale), 1, 1).data.slice(0, 3)].join(",");
-    },
-    [x, y],
-  );
-}
 
 async function drag(page: Page, from: Point, to: Point, options: { block?: boolean } = {}) {
   const canvas = (await viewport(page).locator("canvas").boundingBox())!;
