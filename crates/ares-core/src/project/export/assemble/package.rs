@@ -55,7 +55,18 @@ pub(super) fn unsliced_settings(
 ) -> Result<Vec<u8>, SliceError> {
     if request.saved_project || request.mixed_saved_project {
         let mut raw = project.documents().project_settings_raw.clone();
-        crate::project::write_flush(&mut raw, project.settings(), project.settings());
+        let preparation = crate::options::flush_matrix::PreparationContext::capture(
+            &raw,
+            request.overrides,
+            project.documents().bbl_family_3mf,
+        )?;
+        crate::project::settings_export::prepare_flush(
+            project,
+            &mut raw,
+            &preparation,
+            request.overrides,
+            project.cli_filament_count(),
+        )?;
         raw.complete_filament_variant_defaults(false)?;
         project_settings::normalize_export_settings(&mut raw);
         write_project_settings_raw(&raw)
@@ -141,10 +152,16 @@ fn build_part(volume: &ProjectVolume, fallback_name: &str) -> Result<geometry::P
             part.source_volume = 0;
         }
     }
-    if let [Some(x), Some(y), Some(z)] = volume.source_provenance.offset {
-        part.mesh.source_offset = [x, y, z];
-    } else {
-        part.mesh.source_offset = volume.stl_source_offset().map(f64::from);
+    if volume.volume_type() == crate::ProjectVolumeType::ModelPart {
+        part.mesh.source_offset = volume.local_mesh_center_shift();
+    }
+    for (offset, loaded) in part
+        .mesh
+        .source_offset
+        .iter_mut()
+        .zip(volume.source_provenance.offset)
+    {
+        *offset = loaded.unwrap_or(*offset);
     }
     let mut config_meta = geometry::volume_config_metadata(volume)?;
     for entry in &mut config_meta {

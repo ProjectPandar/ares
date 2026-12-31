@@ -151,7 +151,10 @@ impl PlaterSession {
             positions: (xs, ys),
             zones: &zones,
         };
-        let footprint = towers.footprint(plate, extruders.len(), false)?;
+        // `PartPlate.cpp:4502-4512`: duplicated pairs are not in the stale
+        // outside set, so the footprint counts every selected-plate object.
+        let footprint =
+            towers.footprint(plate, extruders.len(), self.project.is_cli_assembled())?;
         let (width, depth, brim) = (
             footprint.width as f32,
             footprint.depth as f32,

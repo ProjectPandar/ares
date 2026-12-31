@@ -5,6 +5,7 @@ mod cut_information;
 
 mod domain;
 pub(crate) use domain::assembly;
+pub(crate) use domain::placement::instance_convex_hull_bbox;
 pub(crate) use domain::split::SplitPreview;
 pub(crate) use domain::{ConfigComposer, ProjectPreset, ProjectPresetKind};
 pub(crate) mod amf;
