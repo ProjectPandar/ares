@@ -257,3 +257,55 @@ async fn changing_the_head_map_invalidates_the_stored_slice() {
             .is_err()
     );
 }
+
+#[test]
+fn plate_query_exposes_zone_rectangles_and_visual_theme() {
+    let source = rewrite_archive(
+        STANDARD,
+        |settings| {
+            settings["imex_tools_per_gantry"] = serde_json::json!("2");
+            settings["imex_gantry_count"] = serde_json::json!("1");
+            settings["imex_tool_layout"] = serde_json::json!("front-left");
+            settings["imex_nozzle_clearance_x"] = serde_json::json!("5");
+            settings["imex_nozzle_clearance_y"] = serde_json::json!("0");
+            settings["imex_carriage_margin"] = serde_json::json!("2");
+            settings["imex_viz_theme"] = serde_json::json!("standard");
+        },
+        |_| {},
+    );
+    let mut s = session(&source);
+    let modes = s.plate_imex_modes().unwrap();
+    assert_eq!(modes.viz_theme, ares_core::ImexVizTheme::Standard);
+    assert!(modes.plates[0].zones.copy.is_empty());
+    assert!(modes.plates[0].zones.mirror.is_empty());
+    assert!(modes.plates[0].zones.collision.is_empty());
+    assert!(modes.plates[0].zones.margin.is_empty());
+
+    s.set_plate_imex_mode(0, "copy").unwrap();
+    let copy = s.plate_imex_modes().unwrap();
+    assert_eq!(copy.plates[0].zones.copy.len(), 1);
+    assert_eq!(copy.plates[0].zones.copy[0].min, [210.0, 0.0]);
+    assert_eq!(copy.plates[0].zones.copy[0].max, [410.0, 400.0]);
+    assert!(copy.plates[0].zones.collision.is_empty());
+
+    s.set_plate_imex_mode(0, "mirror").unwrap();
+    let mirror = s.plate_imex_modes().unwrap();
+    assert_eq!(mirror.plates[0].zones.mirror.len(), 1);
+    assert_eq!(mirror.plates[0].zones.mirror[0].min, [210.0, 0.0]);
+    assert_eq!(mirror.plates[0].zones.mirror[0].max, [410.0, 400.0]);
+    assert_eq!(mirror.plates[0].zones.collision.len(), 1);
+    assert_eq!(mirror.plates[0].zones.collision[0].min, [205.0, 0.0]);
+    assert_eq!(mirror.plates[0].zones.collision[0].max, [210.0, 400.0]);
+    assert_eq!(mirror.plates[0].zones.margin.len(), 1);
+    assert_eq!(mirror.plates[0].zones.margin[0].min, [203.0, 0.0]);
+    assert_eq!(mirror.plates[0].zones.margin[0].max, [205.0, 400.0]);
+
+    let overrides = ConfigOverrides::from_json(
+        br#"{"imex_viz_theme":"high_contrast","imex_nozzle_clearance_x":"10"}"#,
+    )
+    .unwrap();
+    let changed = s.plate_imex_modes_with_overrides(&overrides).unwrap();
+    assert_eq!(changed.viz_theme, ares_core::ImexVizTheme::HighContrast);
+    assert_eq!(changed.plates[0].zones.collision[0].min, [200.0, 0.0]);
+    assert_eq!(changed.plates[0].zones.collision[0].max, [210.0, 400.0]);
+}
