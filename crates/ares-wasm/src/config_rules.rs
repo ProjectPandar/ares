@@ -5,9 +5,10 @@ use std::collections::BTreeMap;
 use ares_core::DynamicPrintConfig;
 use ares_core::config_rules::{
     AppConfigWrite, ConfigChangeOutcome, ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange,
-    ConfigRuleOutcome, DialogAnswer, DialogButtons, DialogMessage, RuleRun, ValueChangeResult,
-    ValueChangeState, change_print_fff_config, config_from_option_map, fields_print_fff_config,
-    filament_change, filament_toggle_options, filament_update, open_print_fff_config,
+    ConfigRuleOutcome, DialogAnswer, DialogButtons, DialogMessage, PRINTER_RULE_KEYS, RuleRun,
+    ValueChangeResult, ValueChangeState, change_print_fff_config, config_from_option_map,
+    fields_print_fff_config, filament_change, filament_toggle_options, filament_update,
+    open_print_fff_config, plate_filament_selector_defaults,
 };
 use serde_json::{Map, Value, json};
 use wasm_bindgen::prelude::*;
@@ -185,6 +186,24 @@ fn value_outcome(output: Output, state: &ValueChangeState) -> Value {
         "result": result_json(&output.result),
         "state": RawState::from_state(state),
     })
+}
+
+/// The printer option keys the configuration rules and the printer panel read.
+#[wasm_bindgen(js_name = configRulePrinterKeys)]
+pub fn config_rule_printer_keys() -> String {
+    serde_json::to_string(PRINTER_RULE_KEYS).expect("printer rule keys serialize")
+}
+
+/// The nine plate filament selectors with their full-config defaults.
+#[wasm_bindgen(js_name = configRulePlateFilamentSelectors)]
+pub fn config_rule_plate_filament_selectors() -> String {
+    serde_json::to_string(
+        &plate_filament_selector_defaults()
+            .into_iter()
+            .map(|(key, default)| serde_json::json!({ "key": key, "defaultValue": default }))
+            .collect::<Vec<_>>(),
+    )
+    .expect("plate filament selectors serialize")
 }
 
 /// Evaluates the process field rules and the change outcome in one call.

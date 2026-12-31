@@ -66,7 +66,6 @@ const baseFacts = {
   isBblPrinter: false,
   filaments: [{ filamentType: "PETG" }],
 };
-
 test("spiral vase asks Yes and No, and the core takes back the answer", async ({ page }) => {
   test.setTimeout(300_000);
   const patch = {
@@ -112,7 +111,6 @@ test("spiral vase asks Yes and No, and the core takes back the answer", async ({
   await page.keyboard.press("ControlOrMeta+z");
   await expect(field(page, "wall_loops")).toHaveValue("1");
 });
-
 test("a field becomes disabled with the core reason and one disappears", async ({ page }) => {
   test.setTimeout(300_000);
   const start = { wall_generator: "classic", detect_thin_wall: "1", fuzzy_skin: "external" };
@@ -141,7 +139,6 @@ test("a field becomes disabled with the core reason and one disappears", async (
   await expect(field(page, "fuzzy_skin_mode")).toHaveCount(0);
   expect(hiddenExpected.fields.fuzzy_skin_mode.visible).toBe(false);
 });
-
 test("layer height below the printer minimum asks Adjust or Ignore", async ({ page }) => {
   test.setTimeout(300_000);
   const patch = { min_layer_height: ["0.2", "0.2", "0.2", "0.2"], layer_height: "0.2" };
@@ -173,7 +170,6 @@ test("layer height below the printer minimum asks Adjust or Ignore", async ({ pa
   await expect(dialog).toHaveCount(0);
   await expect(layer).toHaveValue("0.2");
 });
-
 test("a silent correction reverts the field and reopening the saved project shows the same state", async ({
   page,
   context,
@@ -209,7 +205,6 @@ test("a silent correction reverts the field and reopening the saved project show
   await expect(field(fresh, "detect_overhang_wall")).toBeChecked();
   await fresh.close();
 });
-
 test("the mixed-sublayer warning stores its don't-show-again answer with the browser preferences", async ({ page }) => {
   test.setTimeout(300_000);
   const expected = await coreConfigRules({
@@ -243,7 +238,6 @@ test("the mixed-sublayer warning stores its don't-show-again answer with the bro
   await field(page, "enable_mixed_color_sublayer").check();
   await expect(rulesDialog(page)).toHaveCount(0);
 });
-
 test("filament settings apply the core's update checks and field rules", async ({ page }) => {
   test.setTimeout(300_000);
   const expected = await coreConfigRules({
@@ -272,4 +266,135 @@ test("filament settings apply the core's update checks and field rules", async (
   await expect(pressure).toBeDisabled();
   await expect(pressure).toHaveAttribute("title", expected.fields.pressure_advance.reason!);
   await expect(filament.locator('[data-option="filament_max_volumetric_speed"]')).toHaveValue("0.5");
+});
+test("selected presets keep support filament 2 and ask with the real filament materials", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(`${root}tests/parity/cube10.stl`);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const slider = page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" });
+  const box = (await slider.boundingBox())!;
+  await slider.click({ position: { x: (box.width * 5) / 6, y: box.height / 2 } });
+  await expect(slider).toHaveAttribute("aria-valuetext", "Expert settings");
+  // A second filament selected from the installed presets: PLA (slot 1) + PETG (slot 2).
+  await page.getByRole("button", { name: "Add one filament", exact: true }).click();
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  const filament2 = page.getByRole("button", { name: "Filament 2 preset", exact: true });
+  await filament2.click();
+  await page
+    .getByRole("listbox", { name: "Filament 2 preset", exact: true })
+    .getByRole("option", { name: "Generic PETG @System", exact: true })
+    .click();
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await expect(filament2).toHaveText("Generic PETG @System");
+
+  await tab(page, "Support").click();
+  await field(page, "enable_support").check();
+  // Silent correction: detect_overhang_wall is turned on while support is enabled.
+  await tab(page, "Quality").click();
+  await expect(field(page, "detect_overhang_wall")).toBeChecked();
+  // Disabled field: Arachne walls grey out detect_thin_wall.
+  await field(page, "wall_generator").selectOption("arachne");
+  await tab(page, "Strength").click();
+  await expect(field(page, "detect_thin_wall")).toBeDisabled();
+
+  await tab(page, "Support").click();
+  const support = field(page, "support_filament");
+  await support.click();
+  await page.getByRole("menuitemradio", { name: /^Filament 2: PETG$/ }).click();
+  const supportDialog = rulesDialog(page);
+  await expect(supportDialog).toBeVisible();
+  await expect(supportDialog.locator(".notice")).toContainText(
+    "Non-soluble support materials are not recommended for support base.",
+  );
+  await supportDialog.getByRole("button", { name: "Yes", exact: true }).click();
+  await expect(supportDialog).toHaveCount(0);
+  await expect(support).toHaveAttribute("data-filament-value", "2");
+  // The support interface question uses the real selected filament materials (PETG interface, PLA base).
+  const iface = field(page, "support_interface_filament");
+  await iface.click();
+  await page.getByRole("menuitemradio", { name: /^Filament 2: PETG$/ }).click();
+  const dialog = rulesDialog(page);
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(".notice")).toContainText("support material for the support interface");
+  await dialog.getByRole("button", { name: "No", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(support).toHaveAttribute("data-filament-value", "2");
+  await expect(iface).toHaveAttribute("data-filament-value", "2");
+});
+
+test("a failing rule call shows the error and keeps the last field state", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, message: unknown, ...rest: unknown[]) {
+      const record = message as { kind?: string; request?: string };
+      if ((record?.kind === "configRules" || record?.kind === "evaluate") && typeof record.request === "string") {
+        const request = JSON.parse(record.request) as {
+          call?: string;
+          optKey?: string;
+          config?: Record<string, unknown>;
+        };
+        if (request.call === "change" && request.optKey === "layer_height" && request.config) {
+          request.config.layer_height = "not-a-number";
+          message = { ...record, request: JSON.stringify(request) };
+        }
+      }
+      return post.apply(this, [message, ...rest] as Parameters<Worker["postMessage"]>);
+    };
+  });
+  await open(page, patched("rule-error", { layer_height: "0.2" }));
+  await tab(page, "Quality").click();
+  const layer = field(page, "layer_height");
+  await layer.fill("0.1");
+  await layer.press("Enter");
+  const alert = layer.locator("..").getByRole("alert");
+  await expect(alert).toBeVisible();
+  await expect(alert).toContainText("layer_height");
+  await expect(layer).toHaveValue("0.2");
+});
+
+test("a scene change while a question is open keeps the answer", async ({ page }) => {
+  test.setTimeout(300_000);
+  const patch = {
+    wall_loops: "2",
+    top_shell_layers: "5",
+    sparse_infill_density: "15%",
+    enable_support: "1",
+    enforce_support_layers: "2",
+    detect_thin_wall: "1",
+    timelapse_type: "1",
+    overhang_reverse: "1",
+    spiral_mode: "0",
+  };
+  await open(page, patched("scene-change-question", patch));
+  await tab(page, "Others").click();
+  await field(page, "spiral_mode").check();
+  const dialog = rulesDialog(page);
+  await expect(dialog).toBeVisible();
+  await page
+    .getByRole("button", { name: "Add plate", exact: true })
+    .evaluate((element) => (element as HTMLButtonElement).click());
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(field(page, "spiral_mode")).toBeChecked();
+  await tab(page, "Strength").click();
+  await expect(field(page, "wall_loops")).toHaveValue("1");
+  await expect(field(page, "top_shell_layers")).toHaveValue("0");
+});
+
+test("printer settings omit placeholder rows", async ({ page }) => {
+  test.setTimeout(300_000);
+  await open(page, SINGLE);
+  await page.getByRole("button", { name: "Edit printer settings" }).click();
+  const printer = page.getByRole("dialog", { name: "Printer settings" });
+  await expect(printer.locator('[data-option="extruders_count"]')).toHaveCount(0);
+  await printer
+    .getByRole("tab", { name: /^Extruder \d+$/ })
+    .first()
+    .click();
+  await expect(printer.getByText("Pre-slice warnings", { exact: true })).toHaveCount(0);
+  await expect(printer.getByText("Modes", { exact: true })).toHaveCount(0);
 });

@@ -6,8 +6,9 @@ mod print_toggle;
 mod value_change;
 
 pub use facts::{
-    ConfigRuleFacts, ConfigRulePage, FilamentRuleFacts, FilamentRulePage, PrinterRuleFacts,
-    config_from_option_map,
+    ConfigRuleFacts, ConfigRulePage, FilamentRuleFacts, FilamentRulePage,
+    PLATE_FILAMENT_SELECTOR_KEYS, PRINTER_RULE_KEYS, PrinterRuleFacts, config_from_option_map,
+    plate_filament_selector_defaults,
 };
 pub use filament::{filament_change, filament_toggle_options, filament_update};
 pub use print_toggle::{ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange, ConfigRuleOutcome};

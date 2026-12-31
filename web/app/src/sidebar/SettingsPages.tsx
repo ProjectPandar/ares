@@ -6,7 +6,7 @@ import { filamentOptionEditable, filamentOptionVisible, isFilamentSelectorKey } 
 import type { LayoutGroup, LayoutPage, LayoutRow } from "./layoutTypes";
 import { lineVisible, pageVisible } from "./modes";
 import { OptionControl, OptionField } from "./OptionField";
-import { ConfigRulesDialog, type FieldRulesState, type RuleKind, notifyRuleEdit, useFieldRules } from "./fieldRules";
+import { ConfigRulesDialog, type FieldRulesState, type RuleKind, useFieldRules } from "./fieldRules";
 import { clearOptionJump, optionPage } from "../state/warningLinks";
 
 interface RowContext {
@@ -65,6 +65,8 @@ function optionLocked(def: ConfigOptionDef, values: Record<string, unknown>): bo
   return isFilamentSelectorKey(def.key) && !filamentOptionEditable(def.key, values);
 }
 
+type RuleEditor = Pick<FieldRulesState, "fields" | "editOption">;
+
 function Row({
   row,
   context,
@@ -76,7 +78,7 @@ function Row({
   context: RowContext;
   values: Record<string, unknown>;
   defs: ReadonlyMap<string, ConfigOptionDef>;
-  rules?: FieldRulesState["fields"];
+  rules?: RuleEditor;
 }) {
   const readOnly = !context.overrides;
   switch (row.kind) {
@@ -84,28 +86,13 @@ function Row({
       return <hr className="optgroup-separator" />;
     case "line": {
       const options = row.options.filter(({ key }) => key in context.values && defs.has(key));
-      if (row.custom && options.length === 0) {
-        const key = row.options[0]?.key;
-        return (
-          <div className="option-row option-line" data-testid={`line-${row.label}`} data-option={key}>
-            <span className="option-label">{row.label}</span>
-            <span className="option-line-fields">
-              {key === "imex_pre_slice_warnings" ? (
-                <input type="checkbox" disabled defaultChecked readOnly aria-label={row.label} />
-              ) : (
-                <span>{row.label}</span>
-              )}
-            </span>
-          </div>
-        );
-      }
       return (
         <div className="option-row option-line" data-testid={`line-${row.label}`}>
           <span className="option-label">{row.label}</span>
           <span className="option-line-fields">
             {options.map(({ key, index, label }) => {
               const def = defs.get(key)!;
-              const rule = rules?.[key];
+              const rule = rules?.fields[key];
               const text = rule?.label ?? label ?? def.label ?? "";
               return (
                 <span className="option-subfield" key={key}>
@@ -117,13 +104,7 @@ function Row({
                     readOnly={readOnly}
                     disabled={optionLocked(def, values) || rule?.enabled === false}
                     ruleReason={rule?.enabled === false ? rule.reason : undefined}
-                    onWrite={
-                      context.onWrite &&
-                      ((value) => {
-                        notifyRuleEdit(key);
-                        context.onWrite!(key, value);
-                      })
-                    }
+                    onEdit={rules && ((value, original) => rules.editOption(key, value, original))}
                   />
                 </span>
               );
@@ -153,19 +134,13 @@ function Row({
         <OptionField
           def={def}
           {...bound(context, def, row.index)}
-          label={rules?.[row.key]?.label ?? row.label ?? def.label ?? ""}
+          label={rules?.fields[row.key]?.label ?? row.label ?? def.label ?? ""}
           readOnly={readOnly || row.kind === "widget"}
-          disabled={optionLocked(def, values) || rules?.[row.key]?.enabled === false}
-          ruleReason={rules?.[row.key]?.enabled === false ? rules[row.key].reason : undefined}
+          disabled={optionLocked(def, values) || rules?.fields[row.key]?.enabled === false}
+          ruleReason={rules?.fields[row.key]?.enabled === false ? rules.fields[row.key].reason : undefined}
           code={row.kind === "option" && row.code}
           full={row.kind === "option" && row.full}
-          onWrite={
-            context.onWrite &&
-            ((value) => {
-              notifyRuleEdit(def.key);
-              context.onWrite!(def.key, value);
-            })
-          }
+          onEdit={rules && ((value, original) => rules.editOption(def.key, value, original))}
         />
       );
     }
@@ -188,18 +163,19 @@ function Group({
   values: Record<string, unknown>;
   mode: ViewMode;
   focusKey?: string;
-  rules?: FieldRulesState["fields"];
+  rules?: RuleEditor;
 }) {
   const defs = useApp((state) => state.configDefs);
   // Lines hidden by the mode, dependency rules or missing config keys are skipped.
   const rows = group.rows.filter(
     (row) =>
       row.kind === "separator" ||
-      (((lineVisible(defs, row, mode) &&
-        rowKeys(row).every((key) => filamentOptionVisible(key, values)) &&
-        !rowKeys(row).some((key) => rules?.[key]?.visible === false)) ||
-        (focusKey !== undefined && rowKeys(row).includes(focusKey))) &&
-        (row.custom || rowKeys(row).some((key) => key in context.values))),
+      (!row.custom &&
+        ((lineVisible(defs, row, mode) &&
+          rowKeys(row).every((key) => filamentOptionVisible(key, values)) &&
+          !rowKeys(row).some((key) => rules?.fields[key]?.visible === false)) ||
+          (focusKey !== undefined && rowKeys(row).includes(focusKey))) &&
+        rowKeys(row).some((key) => key in context.values)),
   );
   if (!rows.some((row) => row.kind !== "separator")) return null;
   return (
@@ -336,9 +312,14 @@ export function SettingsPages({
             values={values}
             mode={mode}
             focusKey={focusKey}
-            rules={rules.fields}
+            rules={ruleKind ? rules : undefined}
           />
         ))}
+      {ruleKind && rules.error && (
+        <p className="preset-error" role="alert" data-testid="config-rules-error">
+          {rules.error}
+        </p>
+      )}
       {ruleKind && <ConfigRulesDialog dialog={rules.dialog} />}
     </>
   );

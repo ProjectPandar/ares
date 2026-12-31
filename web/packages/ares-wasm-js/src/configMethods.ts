@@ -54,6 +54,16 @@ export class ConfigMethods extends ViewerMethods {
     return this.#client.call({ kind: "configRules", request: JSON.stringify(request) });
   }
 
+  /** Printer option keys the rules and printer panel read (owned by the core key list). */
+  configRulePrinterKeys(): Promise<string[]> {
+    return this.#client.call({ kind: "configRulePrinterKeys" });
+  }
+
+  /** Plate filament selectors and their defaults (owned by the core key list). */
+  configRulePlateFilamentSelectors(): Promise<{ key: string; defaultValue: number }[]> {
+    return this.#client.call({ kind: "configRulePlateFilamentSelectors" });
+  }
+
   /**
    * Decodes `[key, serialized]` entries, each a value in `ConfigOption::serialize()` form as
    * 3MF projects and presets store it (e.g. `"1"` for a bool, `"0x0"` for a point), into typed
