@@ -22,7 +22,9 @@ pub(in crate::project) fn import_archive(
     strategy: LoadStrategy,
     request: ProfileSliceRequest<'_>,
 ) -> Result<ThreeMfImport, SliceError> {
-    read_archive(input, strategy, request.filename, Some(request))
+    let mut imported = read_archive(input, strategy, request.filename, Some(request))?;
+    imported.model.seed_missing_part_sources(request.filename);
+    Ok(imported)
 }
 
 pub(in crate::project) fn read_cli_geometry(
@@ -175,7 +177,6 @@ fn read_archive(
         crate::project::domain::materialize_meshes(&mut objects);
         crate::project::domain::normalize_volume_offsets(&mut objects);
     }
-    super::assemble::seed_missing_model_part_source(&mut objects, filename);
     if identity.origin == ThreeMfOrigin::Prusa && objects.is_empty() {
         return Err(model_failure());
     }

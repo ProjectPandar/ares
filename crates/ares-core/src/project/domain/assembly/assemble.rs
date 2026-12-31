@@ -26,10 +26,9 @@ impl Project {
         self.assemble_loaded_archive()
     }
 
-    /// Mirrors `bbs_3mf.cpp:2360-2374` for saved BBL 3MF inputs before `--assemble`:
-    /// fills empty `source_file`/`source_object_id`/`source_volume_id` only on `ModelPart`
-    /// volumes so modifier/negative volumes do not gain fabricated provenance.
-    pub(in crate::project) fn normalize_saved_3mf_for_assemble(&mut self, filename: &str) {
+    /// `bbs_3mf.cpp:2361-2375`: fills empty `source_file`/`source_object_id`/`source_volume_id`
+    /// only on `ModelPart` volumes so modifier/negative volumes do not gain fabricated provenance.
+    pub(crate) fn seed_missing_part_sources(&mut self, filename: &str) {
         for (object_index, object) in self.objects.iter_mut().enumerate() {
             normalize_saved_object(object, filename, object_index);
         }
