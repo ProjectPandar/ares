@@ -117,7 +117,7 @@ function putProject(db: IDBDatabase, filename: string, bytes: Uint8Array): Promi
         files.delete(entry.id);
       }
       const added = entries.add({ filename, savedAt: nextSavedAt() });
-      added.onsuccess = () => files.put(bytes, Number(added.result));
+      added.onsuccess = () => files.put(new Blob([new Uint8Array(bytes)]), Number(added.result));
     };
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error!);
@@ -160,7 +160,9 @@ export async function readRecentProject(id: number): Promise<Uint8Array | undefi
     const transaction = db.transaction(FILES, "readonly");
     const request = transaction.objectStore(FILES).get(id);
     await done(transaction);
-    return request.result as Uint8Array | undefined;
+    const value = request.result as Blob | Uint8Array | undefined;
+    if (value === undefined) return undefined;
+    return value instanceof Blob ? new Uint8Array(await value.arrayBuffer()) : value;
   } finally {
     db.close();
   }
