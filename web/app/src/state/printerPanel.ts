@@ -1,4 +1,4 @@
-import type { ConfigOptionDef, OptionMap, PrinterModelInfo, PurgeModeState } from "@ares-slicer/wasm";
+import type { ConfigOptionDef, ConfigOverrides, OptionMap, PrinterModelInfo, PurgeModeState } from "@ares-slicer/wasm";
 import { firstString, stringList } from "../sidebar/options";
 
 /** The printer values the plater printer panel reads (Sidebar::update_presets, Plater.cpp:2568-2715). */
@@ -89,4 +89,15 @@ export function nozzleOptions(panel: PrinterPanel, extruder: number): { options:
   if ((options[0] ?? "") === "" && diameter !== "") options[0] = diameter;
   if (diameter !== "" && !options.includes(diameter)) options.push(diameter);
   return { options: options.filter((option) => option !== ""), selected };
+}
+
+/** `is_imex` of the edited printer preset: a printer draft, project override, then the loaded printer values. */
+export function editedPrinterIsImex(
+  values: OptionMap | undefined,
+  draft: ConfigOverrides,
+  overrides: ConfigOverrides,
+): boolean {
+  const raw = draft.is_imex ?? overrides.is_imex ?? values?.is_imex;
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  return value === true || value === 1 || ["1", "true"].includes(String(value ?? "").toLowerCase());
 }

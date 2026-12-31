@@ -95,6 +95,7 @@ function applyLayoutState(
       filamentSlots: layout.filamentSlots,
       filamentSettings: layout.filamentSettings,
       plateRuleValues: layout.plateRuleValues ?? scene!.plateRuleValues,
+      imexModeChoices: layout.imexModeChoices ?? scene!.imexModeChoices,
     },
     currentPlate,
     ...(layout.spiralVaseNotices?.length ? { spiralVasePrompt: layout.spiralVaseNotices } : {}),
@@ -219,6 +220,23 @@ export async function movePlate(index: number) {
     if (useApp.getState().plater === plater) await discardSnapshot();
     throw error;
   }
+}
+
+/** The next mode in the ordered choices after the stored one; an unknown stored mode starts at Primary (Plater.cpp:23649-23663). */
+export function nextPlateImexMode(choices: readonly string[], stored: string): string | null {
+  if (!choices.length) return null;
+  const index = choices.indexOf(stored);
+  return choices[index < 0 ? 0 : (index + 1) % choices.length];
+}
+
+/** Sets one plate's stored IDEX/IQEX mode; one snapshot per actual change, named like `Plater::select_plate_by_hover_id`. */
+export async function setPlateImexMode(plate: number, mode: string) {
+  const state = useApp.getState();
+  if (!state.plater) return;
+  const stored = state.scene?.plates[plate]?.imexMode ?? "primary";
+  const next = mode === "" || mode === "primary" ? "primary" : mode;
+  if (stored === next) return;
+  await runPlaterEdit((plater) => plater.setPlateImexMode(plate, mode), { snapshot: "set imex mode" });
 }
 
 /** The plate's lock icon (Plater.cpp:23414-23419): toggles the plate's lock. */

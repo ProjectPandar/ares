@@ -27,7 +27,7 @@ export async function updatePrinterPanel(stillSelected = () => true) {
   const values = selection
     ? (
         await catalog
-          .presetValues("machine", [selection.printer], await slicer.configRulePrinterKeys())
+          .presetValues("machine", [selection.printer], [...(await slicer.configRulePrinterKeys()), "is_imex"])
           .catch(() => null)
       )?.[0]
     : scene?.settings && { ...scene.settings.project, ...scene.settings.printer };

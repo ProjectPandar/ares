@@ -52,6 +52,7 @@ export function attachPicking(
     onPick: (objectId: number | null) => void;
     onPickPlate?: (plate: number) => void;
     onPlateIcon?: (plate: number, action: PlateIconAction) => void;
+    onPlateIconMenu?: (plate: number, at: [number, number]) => void;
     onPlateIconHover?: (hover: { plate: number; action: PlateIconAction } | null, at?: [number, number]) => void;
     onContextPick: (target: { object: number; volume: number } | null, at: [number, number]) => void;
     layerEditing?: () => boolean;
@@ -92,7 +93,11 @@ export function attachPicking(
         else if (target && "plate" in target) handlers.onPickPlate?.(target.plate);
         else handlers.onPick(target?.object ?? null);
       } else if (event.button === 2 && !editing) {
-        handlers.onContextPick(target && "object" in target ? target : null, [event.clientX, event.clientY]);
+        if (target && "plate" in target && target.icon === "imexMode" && handlers.onPlateIconMenu) {
+          handlers.onPlateIconMenu(target.plate, [event.clientX, event.clientY]);
+        } else {
+          handlers.onContextPick(target && "object" in target ? target : null, [event.clientX, event.clientY]);
+        }
       }
     },
     { signal },

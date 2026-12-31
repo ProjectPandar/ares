@@ -4,7 +4,16 @@ import type { ToolpathFilter } from "./toolpathMesh";
 import { cutAvailability } from "../state/cutOps";
 import { selectObject } from "../state/actions";
 import { objectInstanceKeys } from "../state/clipboard";
-import { autoOrient, deletePlate, layOnFaceInstance, lockPlate, movePlate, selectPlate } from "../state/plates";
+import {
+  autoOrient,
+  deletePlate,
+  layOnFaceInstance,
+  lockPlate,
+  movePlate,
+  nextPlateImexMode,
+  selectPlate,
+  setPlateImexMode,
+} from "../state/plates";
 import { arrange } from "../state/arrange";
 import { isDual } from "../state/extruders";
 import { openPlateGroupingDialog } from "../state/plateGrouping";
@@ -15,6 +24,8 @@ import { useApp } from "../state/store";
 import { CloneDialog } from "../sidebar/CloneDialog";
 import { CopiesDialog } from "../sidebar/CopiesDialog";
 import { ObjectMenu } from "../sidebar/ObjectMenu";
+import { editedPrinterIsImex } from "../state/printerPanel";
+import { PlateImeModeMenu } from "./PlateImeModeMenu";
 import { DefaultMenu } from "../sidebar/DefaultMenu";
 import { chooseFilamentTarget, filamentPalette, sameTarget } from "../state/filamentAssignment";
 import { bedExcludeAreas, bedFromSettings } from "./bedShape";
@@ -70,6 +81,16 @@ const PLATE_ICON_HANDLERS: Record<PlateIconAction, (plate: number) => void> = {
   filamentMap: (plate) => {
     void openPlateGroupingDialog(plate);
   },
+  imexMode: (plate) => {
+    void (async () => {
+      selectObject(null);
+      await selectPlate(plate);
+      const { scene } = useApp.getState();
+      const stored = scene?.plates[plate]?.imexMode ?? "primary";
+      const next = nextPlateImexMode(scene?.imexModeChoices ?? [], stored);
+      if (next !== null && next !== stored) await setPlateImexMode(plate, next);
+    })();
+  },
 };
 
 export function ViewportView({
@@ -113,6 +134,7 @@ export function ViewportView({
   const measureOpen = useRef(false);
   const [menu, setMenu] = useState<{ objectId: number; volume?: number; at: [number, number] } | null>(null);
   const [emptyMenu, setEmptyMenu] = useState<[number, number] | null>(null);
+  const [imexMenu, setImexMenu] = useState<{ plate: number; at: [number, number] } | null>(null);
   const [copies, setCopies] = useState<number | null>(null);
   const clone = useApp((state) => state.cloneDialog);
   const theme = useApp((state) => state.theme);
@@ -130,7 +152,12 @@ export function ViewportView({
   const currentPlate = useApp((state) => state.currentPlate);
   const plater = useApp((state) => state.plater);
   const printerPanel = useApp((state) => state.printerPanel);
+  const printerDraft = useApp((state) => state.printerDraft);
+  const overrides = useApp((state) => state.overrides);
   const dualBbl = isDual(printerPanel);
+  const printerValues =
+    printerPanel?.options ?? (scene?.settings ? { ...scene.settings.project, ...scene.settings.printer } : undefined);
+  const imex = editedPrinterIsImex(printerValues, printerDraft, overrides);
   const { model: bedModel, texture: bedTexture } = useBedAssets();
   // Selecting a range row or focusing Min/Max calls GLCanvas3D::handle_layers_data_focus_event,
   // which resets all gizmo states (GLCanvas3D.cpp:6250-6256).
@@ -169,6 +196,13 @@ export function ViewportView({
           void selectPlate(plate);
         };
         instance.onPlateIcon = (plate, action) => PLATE_ICON_HANDLERS[action](plate);
+        instance.onPlateIconMenu = (plate, at) => {
+          selectObject(null);
+          setMenu(null);
+          setEmptyMenu(null);
+          setImexMenu(null);
+          void selectPlate(plate).then(() => setImexMenu({ plate, at }));
+        };
       }
       // A right click on an object selects it and, while no gizmo is open, shows the object menu at the
       // cursor; elsewhere it deselects (GLCanvas3D::on_mouse RightUp, GLCanvas3D.cpp:5411-5471;
@@ -330,11 +364,18 @@ export function ViewportView({
       names: scene.plates.map(({ name }) => name ?? ""),
       locked: scene.plates.map(({ locked }) => locked === true),
       changed: scene.plates.map(({ hasPlateSettings }) => hasPlateSettings === true),
+      imex: scene.plates.map(({ imexMode, imexEffectiveMode, imexKind, imexConflict }) => ({
+        stored: imexMode ?? "primary",
+        effective: imexEffectiveMode ?? "primary",
+        kind: imexKind ?? "primary",
+        conflict: imexConflict === true,
+      })),
+      showImex: imex,
       current: currentPlate,
       dualBbl,
       dark: theme === "dark",
     });
-  }, [viewport, editable, scene, currentPlate, dualBbl, theme]);
+  }, [viewport, editable, scene, currentPlate, dualBbl, theme, imex]);
   useEffect(() => {
     viewport?.setScene(
       drawn,
@@ -487,6 +528,7 @@ export function ViewportView({
         />
       )}
       {emptyMenu && <DefaultMenu position={emptyMenu} onClose={() => setEmptyMenu(null)} />}
+      {imexMenu && <PlateImeModeMenu plate={imexMenu.plate} position={imexMenu.at} onClose={() => setImexMenu(null)} />}
       {menu && (
         <ObjectMenu
           objectId={menu.objectId}

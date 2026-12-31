@@ -361,5 +361,5 @@
   background: var(--panel);
   color: var(--text);
   box-shadow: var(--shadow);
-  white-space: nowrap;
+  white-space: pre-line;
 }

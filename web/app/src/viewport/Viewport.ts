@@ -100,6 +100,7 @@ export class Viewport {
   onPick?: (objectId: number | null) => void;
   onPickPlate?: (plate: number) => void;
   onPlateIcon?: (plate: number, action: PlateIconAction) => void;
+  onPlateIconMenu?: (plate: number, at: [number, number]) => void;
   /** A right click without a drag where instances can be edited. */
   onContextPick?: (target: { object: number; volume: number } | null, at: [number, number]) => void;
   /** Where one instance can be edited. */
@@ -326,6 +327,11 @@ export class Viewport {
           if (this.#plateIcons.setHover(null)) this.render();
           this.#showIconTooltip(null);
           this.onPlateIcon?.(plate, action);
+        },
+        onPlateIconMenu: (plate, at) => {
+          if (this.#plateIcons.setHover(null)) this.render();
+          this.#showIconTooltip(null);
+          this.onPlateIconMenu?.(plate, at);
         },
         onPlateIconHover: (hover, at) => {
           if (this.#plateIcons.setHover(hover)) this.render();
