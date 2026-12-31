@@ -195,7 +195,7 @@ impl PlaterSession {
         plate: usize,
         (config, zones): (&DynamicPrintConfig, &[ImexZoneLayout]),
         positions: &mut TowerPositions,
-        mut notices: Option<&mut Vec<TowerMoveNotice>>,
+        notices: Option<&mut Vec<TowerMoveNotice>>,
     ) -> Result<Option<Footprint>, SliceError> {
         let filaments = config.option("filament_colour").strings().len();
         let need = config.option("timelapse_type").key() == "1"
@@ -257,7 +257,7 @@ impl PlaterSession {
         &self,
         (config, zones): (&DynamicPrintConfig, &[ImexZoneLayout]),
         positions: &mut TowerPositions,
-        mut notices: Option<&mut Vec<TowerMoveNotice>>,
+        notices: Option<&mut Vec<TowerMoveNotice>>,
     ) -> Result<Vec<Option<ShownTower>>, SliceError> {
         let count = self.plates.plates.len();
         let mut shown = vec![None; count];
