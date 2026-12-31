@@ -373,6 +373,8 @@ impl Catalog {
             runtime.overlay(project);
         }
         if completed_vendor && let MergedProfile::Filament { options, .. } = &mut merged.profile {
+            // PresetBundle.cpp:8200: an empty filament vector takes the option's default.
+            super::super::preset_normalization::normalize(raw, kind)?;
             **options = super::super::preset_normalization::vendor_filament(raw)?;
         }
         if !self.is_user_scope(position) {
