@@ -11,7 +11,7 @@ use ares_core::{
 };
 use serde_json::json;
 
-use super::calibration_flow_rate::{model_file, run_probe, token};
+use super::calibration_flow_rate::{FlowProbe, model_file, run_probe, token};
 use super::calibration_pa_helpers::{
     adapt_reference_label_ids, base_edits, compare_pa_gcode, merge_edits, request, slice_overrides,
 };
@@ -66,16 +66,16 @@ fn flow_rate_saved_project_texts_and_reopen_match_probe() {
         .keep();
     let base = root.join("base.3mf");
     std::fs::write(&base, base_project(&presets)).unwrap();
-    let (probe_result, _) = run_probe(
-        &probe,
-        true,
-        1,
-        "archimedean",
-        &base,
-        &root,
-        &json!({}),
-        false,
-    );
+    let (probe_result, _) = run_probe(FlowProbe {
+        probe: &probe,
+        linear: true,
+        pass: 1,
+        pattern: "archimedean",
+        base: &base,
+        root: &root,
+        overrides: &json!({}),
+        no_gcode: false,
+    });
     let base_edits = base_edits(&presets, &json!({}), &json!({}), &json!({}));
     let base_overrides = base_edits
         .with_overrides(ConfigOverrides::default())

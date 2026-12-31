@@ -58,16 +58,28 @@ fn assert_token(actual: &str, expected: &str, label: &str, key: &str) {
     assert_eq!(actual, expected, "{label}: {key}");
 }
 
-pub(super) fn run_probe(
-    probe: &Path,
-    linear: bool,
-    pass: i32,
-    pattern: &str,
-    base: &Path,
-    root: &Path,
-    overrides: &Value,
-    no_gcode: bool,
-) -> (Value, Option<Vec<u8>>) {
+pub(super) struct FlowProbe<'a> {
+    pub(super) probe: &'a Path,
+    pub(super) linear: bool,
+    pub(super) pass: i32,
+    pub(super) pattern: &'a str,
+    pub(super) base: &'a Path,
+    pub(super) root: &'a Path,
+    pub(super) overrides: &'a Value,
+    pub(super) no_gcode: bool,
+}
+
+pub(super) fn run_probe(input: FlowProbe<'_>) -> (Value, Option<Vec<u8>>) {
+    let FlowProbe {
+        probe,
+        linear,
+        pass,
+        pattern,
+        base,
+        root,
+        overrides,
+        no_gcode,
+    } = input;
     let gcode = root.join("probe.gcode");
     let receipt = root.join("probe.json");
     let data = root.join("data");
@@ -217,16 +229,16 @@ fn run_case(probe: &Path, case: Case) {
     std::fs::write(&base, base_project(&presets)).unwrap();
     let overrides_json =
         combined_overrides(&case.printer, &case.process, &case.filament, &json!({}));
-    let (probe_result, probe_gcode) = run_probe(
+    let (probe_result, probe_gcode) = run_probe(FlowProbe {
         probe,
-        case.linear,
-        case.pass,
-        case.pattern_name,
-        &base,
-        &root,
-        &overrides_json,
-        case.no_gcode,
-    );
+        linear: case.linear,
+        pass: case.pass,
+        pattern: case.pattern_name,
+        base: &base,
+        root: &root,
+        overrides: &overrides_json,
+        no_gcode: case.no_gcode,
+    });
     let expected_flow = &probe_result["flow"];
     assert_eq!(
         expected_flow["project_name"].as_str().unwrap(),
