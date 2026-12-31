@@ -94,13 +94,13 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100% - 24px);
   padding: 6px 10px;
   background: var(--panel);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 6px;
-  z-index: 11;
+  z-index: 5;
 }
 .assembly-control input[type="range"] {
   width: 110px;
