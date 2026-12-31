@@ -103,9 +103,12 @@ test("(r) leaving after Stay and another input keeps the backup", async ({ page 
   await openBackedUp(page);
   await page.clock.resume();
   page.on("dialog", (dialog) => void dialog.dismiss());
-  const closed = page.waitForEvent("close");
-  await page.close({ runBeforeUnload: true });
-  await closed;
+  await page.close({ runBeforeUnload: true }).catch(() => undefined);
+  await page
+    .getByTestId("viewport")
+    .first()
+    .click({ position: { x: 10, y: 10 } });
+  await page.close();
   const next = await nextPage(page);
   await expect.poll(() => stored(next), { timeout: 30_000 }).toEqual([1, 2]);
   await next.close();
