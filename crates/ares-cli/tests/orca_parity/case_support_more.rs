@@ -108,6 +108,8 @@ mod avoid_crossing_perimeter_spacing;
 mod cli_open_causes;
 #[path = "cli_slicing_error_warnings.rs"]
 mod cli_slicing_error_warnings;
+#[path = "mixed_open_colour.rs"]
+mod mixed_open_colour;
 #[path = "published_cli.rs"]
 mod published_cli;
 #[path = "published_load.rs"]
