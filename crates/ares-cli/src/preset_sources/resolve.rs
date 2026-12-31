@@ -98,9 +98,14 @@ impl<'a> PresetResolver<'a> {
                 load_bundle_model_ids(datadir, &mut self.sources);
             }
         }
-        let Ok(source) = preset_inheritance_source(file.json) else {
+        let Ok(mut source) = preset_inheritance_source(file.json) else {
             return Ok(());
         };
+        if matches!(source, Some(PresetInheritanceSource::User))
+            && inside_vendor_bundle(file.label)?
+        {
+            source = Some(PresetInheritanceSource::System);
+        }
         match source {
             None => return Ok(()),
             Some(PresetInheritanceSource::User) => {
@@ -169,6 +174,22 @@ impl<'a> PresetResolver<'a> {
         }
         Ok(())
     }
+}
+
+fn inside_vendor_bundle(label: &str) -> std::io::Result<bool> {
+    let source = std::path::absolute(label)?;
+    for vendor_dir in source.parent().into_iter().flat_map(Path::ancestors) {
+        let Some(id) = vendor_dir.file_name().and_then(|id| id.to_str()) else {
+            continue;
+        };
+        let Some(root) = vendor_dir.parent() else {
+            continue;
+        };
+        if vendor::exists(root, id) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn load_bundle_model_ids(datadir: &Path, sources: &mut LoadedPresetSources) {

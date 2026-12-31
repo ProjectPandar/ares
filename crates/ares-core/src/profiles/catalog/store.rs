@@ -48,13 +48,13 @@ impl Catalog {
             let record = &source.record;
             record.kind == kind
                 && record.source_identity.as_ref() == Some(source_identity)
-                && (matches!(record.scope, Scope::Vendor(_))
-                    == (document
+                && (!matches!(record.scope, Scope::User)
+                    || document
                         .fields
                         .get("from")
                         .and_then(|value| value.token())
                         .as_deref()
-                        == Some("system")))
+                        != Some("system"))
         });
         let Some(admitted) = matches.next() else {
             let reason = if self.manifest_sources.contains(source_identity) {

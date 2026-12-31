@@ -47,8 +47,10 @@ fn from_marker(fields: &BTreeMap<String, Value>) -> Option<(&str, &Value, bool)>
 
 fn classify_from(value: &Value, accept_system: bool) -> Option<PresetInheritanceSource> {
     match value.as_str() {
-        Some("user" | "User") => Some(PresetInheritanceSource::User),
-        Some("system") if accept_system => Some(PresetInheritanceSource::System),
+        Some(value) if value.eq_ignore_ascii_case("user") => Some(PresetInheritanceSource::User),
+        Some(value) if accept_system && value.eq_ignore_ascii_case("system") => {
+            Some(PresetInheritanceSource::System)
+        }
         _ => None,
     }
 }

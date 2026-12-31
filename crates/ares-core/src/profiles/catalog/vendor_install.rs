@@ -36,6 +36,18 @@ impl Catalog {
     }
 
     fn install_vendor(&mut self, scope: Scope, vendor: &mut VendorInput) -> Result<(), SliceError> {
+        // PresetBundle.cpp:614-688 / 8200: a vendor bundle preset is system-scoped
+        // whatever its file says in `from` (161 SeeMeCNC and one Flashforge file
+        // ship the capital-S spelling). The command line refuses that spelling on
+        // a file given by path through load_settings/metadata.rs.
+        for document in vendor.files.values_mut() {
+            if matches!(document.kind.as_str(), "machine" | "process" | "filament") {
+                document.fields.insert(
+                    "from".to_owned(),
+                    crate::project::raw_settings::RawConfigValue::Text("system".to_owned()),
+                );
+            }
+        }
         let mut take_file = |sub_path: &str| {
             vendor
                 .files
