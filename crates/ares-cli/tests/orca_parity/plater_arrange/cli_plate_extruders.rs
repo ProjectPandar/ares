@@ -4,11 +4,11 @@
 //! (`PartPlate.cpp:3076-3245`) for GUI `PlaterSession` callers.
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
 use std::{
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use ares_core::PlaterSession;

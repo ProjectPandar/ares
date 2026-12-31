@@ -8,7 +8,11 @@ use zip::{ZipArchive, ZipWriter};
 
 use super::super::export_3mf_sliced_rejection::rewrite_project;
 use super::{archive_members, compare_archive_members};
-use crate::{OrcaRunner, presets::VendorProfiles, runner::repo_root};
+use crate::{
+    OrcaRunner,
+    presets::VendorProfiles,
+    runner::{native_command::Command, repo_root},
+};
 
 const MODEL_SETTINGS: &str = "Metadata/model_settings.config";
 const EXTRUDER_ONE: &str = "key=\"extruder\" value=\"1\"";
@@ -183,7 +187,7 @@ pub(super) fn check_export(runner: &OrcaRunner, root: &Path, input: &[u8], repai
         let cwd = root.join(label);
         fs::create_dir_all(&cwd).unwrap();
         fs::copy(&input_path, cwd.join("input.3mf")).unwrap();
-        let result = std::process::Command::new(bin)
+        let result = Command::new(bin)
             .current_dir(&cwd)
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
@@ -266,7 +270,7 @@ fn unsliced_saved_multipart_seed_export_matches_native() {
 fn native_shared_input(runner: &OrcaRunner, dir: &Path) -> Vec<u8> {
     fs::create_dir_all(dir).unwrap();
     let seed = repo_root().join("tests/parity/crosshatch-ordering/control.3mf");
-    let result = std::process::Command::new(runner.bin())
+    let result = Command::new(runner.bin())
         .current_dir(dir)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
@@ -286,7 +290,7 @@ fn native_shared_input(runner: &OrcaRunner, dir: &Path) -> Vec<u8> {
 /// test are Native-written, never a committed Native output.
 pub(super) fn native_generated_input(runner: &OrcaRunner, dir: &Path, seed: &str) -> Vec<u8> {
     fs::create_dir_all(dir).unwrap();
-    let result = std::process::Command::new(runner.bin())
+    let result = Command::new(runner.bin())
         .current_dir(dir)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")

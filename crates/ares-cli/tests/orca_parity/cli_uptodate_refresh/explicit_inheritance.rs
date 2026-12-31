@@ -1,9 +1,10 @@
 //! Explicit refresh files resolve inherited system profile values (`OrcaSlicer.cpp:2188-2265,2545-2745`).
+use crate::runner::native_command::Command;
+use std::process::Output;
 use std::{
     fs,
     os::unix::fs::symlink,
     path::{Path, PathBuf},
-    process::{Command, Output},
 };
 
 use serde_json::Value;

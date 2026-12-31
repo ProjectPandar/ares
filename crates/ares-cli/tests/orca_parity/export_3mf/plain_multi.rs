@@ -1,6 +1,6 @@
+use crate::runner::native_command::Command;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 #[cfg(target_os = "linux")]
 use self::plain_multi_support::{export, zip_members, zip_write};

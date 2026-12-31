@@ -1,12 +1,12 @@
 use crate::{golden, native_environment};
 
+use crate::runner::native_command::Command;
 use ares_core::{
     ConfigOverrides, GenerationMetadata, SlicerContext, slice_project_plate_validated,
 };
 use std::{
     fs,
     io::{Cursor, Read, Write},
-    process::Command,
 };
 
 const SOURCE: &[u8] = include_bytes!("../../../../tests/parity/orca_cli_ender3.3mf");
@@ -85,6 +85,7 @@ async fn optional_project_metadata_slices_like_native() {
         let path = folder.join("input.3mf");
         fs::write(&path, &input).unwrap();
         let output = Command::new(&bin)
+            .current_dir(&folder)
             .args(["--slice", "1", "--outputdir"])
             .arg(&folder)
             .arg(&path)

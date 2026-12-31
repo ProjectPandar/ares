@@ -1,8 +1,8 @@
+use crate::runner::native_command::Command;
 use std::{
     fs,
     io::{Cursor, Read, Write},
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
@@ -228,7 +228,7 @@ fn compare_export(runner: &OrcaRunner, args: &[&str], payload: &str, repair: boo
         let dir = root.join(side);
         fs::create_dir_all(dir.join("out")).unwrap();
         fs::create_dir(dir.join("tmp")).unwrap();
-        command.current_dir(&dir).env("TMPDIR", dir.join("tmp"));
+        command.current_dir(&dir);
         if repair {
             command.arg("--repair");
         }
@@ -309,7 +309,6 @@ fn compare_prepared_project(
         fs::create_dir_all(dir.join("tmp")).unwrap();
         command
             .current_dir(&dir)
-            .env("TMPDIR", dir.join("tmp"))
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
             .arg("--arrange")
@@ -323,7 +322,7 @@ fn compare_prepared_project(
             command.args(["--outputdir", "report", "--export-stl"]);
         }
         command.arg("../saved.3mf");
-        let (status, stderr) = super::run_process(&mut command, &dir);
+        let (status, stderr) = super::run_process(command.as_std_mut(), &dir);
         assert_eq!(
             status,
             Some(0),

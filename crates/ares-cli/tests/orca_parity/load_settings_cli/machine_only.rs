@@ -2,7 +2,8 @@
 //! Risks: omitted kinds replaced by defaults, wrong compatibility or variants,
 //! lost upward metadata, missing output mistaken for whole-output equality.
 
-use std::{fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{fs, path::Path};
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

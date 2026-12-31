@@ -1,6 +1,6 @@
+use crate::runner::native_command::Command;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde_json::{Value, json};
 

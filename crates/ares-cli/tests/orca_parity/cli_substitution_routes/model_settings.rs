@@ -3,11 +3,12 @@
 //! and `Metadata/layer_config_ranges.xml` (`bbs_3mf.cpp:2280,3099,5459,5473`,
 //! `Config.cpp:668-709`, `Model.cpp:515`, `OrcaSlicer.cpp:521-533,1992`).
 
+use crate::runner::native_command::Command;
+use std::process::Output;
 use std::{
     fs,
     io::{Cursor, Read, Write},
     path::{Path, PathBuf},
-    process::{Command, Output},
 };
 
 use serde_json::{Value, json};
@@ -106,7 +107,6 @@ fn run_side(base: &Path, side: &str, bin: &Path, args: &[&str], bytes: &[u8]) ->
     fs::write(cwd.join("in.3mf"), bytes).unwrap();
     let output = Command::new(bin)
         .current_dir(&cwd)
-        .env("TMPDIR", &tmp)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
         .env("ORCA_250_JOB_APPDIR", &appdir)
