@@ -54,8 +54,8 @@ impl PlaterSession {
                     .plate_extruders(plate, (&self.project, &config, &zones), true)?;
             let origin = self.plates.plates[plate].origin;
             let pos = [
-                f64::from(get_at(&positions.0, plate) as f32 + origin[0] as f32),
-                f64::from(get_at(&positions.1, plate) as f32 + origin[1] as f32),
+                (f64::from(get_at(&positions.0, plate) as f32) + origin[0]) as f32 as f64,
+                (f64::from(get_at(&positions.1, plate) as f32) + origin[1]) as f32 as f64,
             ];
             let brim = brim_slab(
                 &config,
