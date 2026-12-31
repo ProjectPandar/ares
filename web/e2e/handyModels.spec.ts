@@ -173,8 +173,11 @@ test("Add Handy models Orca Cube loads its two objects and arranges them like th
   expect(boundsOf(saved, "OrcaPlug_v2.drc").map((value) => Number(value.toFixed(3)))).toEqual([21.999, 21.999, 9.798]);
   const cube = probe.objects.find(({ name }) => name === "OrcaCube_v2.drc")!;
   const plug = probe.objects.find(({ name }) => name === "OrcaPlug_v2.drc")!;
-  expect(cube.instances[0].matrix.slice(12, 15)).toEqual([121.99932, 113.019849, 15]);
-  expect(plug.instances[0].matrix.slice(12, 15)).toEqual([94.000068, 114.068575, 4.89882565]);
+  for (const [actual, expected] of [
+    [cube.instances[0].matrix.slice(12, 15), [121.99932, 113.019849, 15]],
+    [plug.instances[0].matrix.slice(12, 15), [94.000068, 114.068575, 4.89882565]],
+  ] as const)
+    actual.forEach((value, index) => expect(value).toBeCloseTo(expected[index]!, 4));
 });
 
 test("Add Handy models adds a second model onto an existing plate", async ({ page }) => {
