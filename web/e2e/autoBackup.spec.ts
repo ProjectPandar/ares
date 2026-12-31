@@ -304,7 +304,7 @@ test("(k) the preference row switches the backup and moves the next one", async 
   await expect(dialog.getByRole("textbox", { name: "Auto backup interval in seconds", exact: true })).toHaveValue("60");
 });
 
-test("(l) an imported model is backed up on its first tick", async ({ page }) => {
+test("(k2) an imported model is backed up on its first tick", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page, false, "tests/parity/cube10.stl");
   await tick(page);

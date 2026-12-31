@@ -124,8 +124,6 @@ export async function performBackup(): Promise<boolean> {
   return saved;
 }
 
-/** Writes the current project's backup once (restore's backup_soon). */
-
 /** Runs `use` with the newest backup whose page is gone; its lock keeps other pages from offering it too. */
 export async function withRestoreCandidate(use: (owner: BackupOwnerRecord) => Promise<void>) {
   await closedDeletion;
