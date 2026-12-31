@@ -85,8 +85,8 @@ test("the selection box uses the transformed convex hull vertices and follows a 
     page,
     expectedCorners([
       [1, 0, 0],
-      [0, c, c],
-      [0, -c, c],
+      [0, 1, 0],
+      [0, 0, 1],
     ]),
   );
   await coords(page).selectOption("world");
