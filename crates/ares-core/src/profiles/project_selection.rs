@@ -87,7 +87,10 @@ impl PresetSelection {
             })
             .collect::<Option<Vec<_>>>();
         if let Some(configs) = configs {
-            super::set_filament_dev_options(raw, configs.into_iter().map(Some), None)?;
+            super::set_filament_dev_options(raw, configs.iter().map(|config| Some(*config)), None)?;
+            if configs.len() > 1 {
+                super::project_refresh::filament_dev::store_counts(raw, &configs)?;
+            }
         }
         Ok(())
     }
