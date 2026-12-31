@@ -86,3 +86,7 @@ path = "tests/object_table.rs"
 [[test]]
 name = "hidden_gcode_flavors"
 path = "tests/hidden_gcode_flavors.rs"
+
+[[test]]
+name = "prime_tower_preview"
+path = "tests/prime_tower_preview.rs"
