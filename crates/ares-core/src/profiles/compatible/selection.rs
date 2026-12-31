@@ -29,12 +29,12 @@ pub(in crate::profiles) fn select_compatible_filaments(
     filaments: &[String],
     installed: &[String],
 ) -> Result<Vec<String>, SliceError> {
-    let key = (
-        printer.to_owned(),
-        process.map(str::to_owned),
-        filaments.to_vec(),
-        installed.to_vec(),
-    );
+    let key = super::super::catalog::FilamentSelectionKey {
+        printer: printer.to_owned(),
+        process: process.map(str::to_owned),
+        filaments: filaments.to_vec(),
+        installed: installed.to_vec(),
+    };
     if let Some(hit) = catalog
         .compatibility_cache
         .lock()

@@ -101,6 +101,14 @@ pub(super) struct Catalog {
     manifest_sources: Vec<SourceIdentity>,
 }
 
+#[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
+pub(in crate::profiles) struct FilamentSelectionKey {
+    pub(in crate::profiles) printer: String,
+    pub(in crate::profiles) process: Option<String>,
+    pub(in crate::profiles) filaments: Vec<String>,
+    pub(in crate::profiles) installed: Vec<String>,
+}
+
 #[derive(Default)]
 pub(in crate::profiles) struct CompatibilityCache {
     pub(in crate::profiles) candidates: BTreeMap<usize, super::compatible::checks::Candidate>,
@@ -108,8 +116,7 @@ pub(in crate::profiles) struct CompatibilityCache {
     pub(in crate::profiles) filters:
         BTreeMap<(String, Option<String>), super::compatible::FilteredPresets>,
     pub(in crate::profiles) compatible_prints: BTreeMap<(String, Option<String>), Option<String>>,
-    pub(in crate::profiles) filament_selections:
-        BTreeMap<(String, Option<String>, Vec<String>, Vec<String>), Vec<String>>,
+    pub(in crate::profiles) filament_selections: BTreeMap<FilamentSelectionKey, Vec<String>>,
 }
 
 impl Catalog {
