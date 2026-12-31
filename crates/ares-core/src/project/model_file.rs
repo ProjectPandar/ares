@@ -22,6 +22,12 @@ pub enum ModelFileFormat {
     Step,
 }
 
+impl LoadedModelFile {
+    pub fn project(&self) -> &Project {
+        &self.project
+    }
+}
+
 impl ModelFileFormat {
     /// `Model::read_from_file` (`Model.cpp:353-466`): suffix dispatch, case-insensitive.
     pub fn from_filename(filename: &str) -> Option<Self> {
