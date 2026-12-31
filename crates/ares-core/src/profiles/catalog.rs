@@ -29,7 +29,8 @@ pub(in crate::profiles) use source_records::{generic_library_name, resolved_fiel
 mod vendor_install;
 mod vendor_models;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex};
 
 use serde::Deserialize;
 
@@ -79,6 +80,8 @@ pub(super) struct Catalog {
     source_records: Vec<source_records::SourceRecord>,
     index: BTreeMap<(Scope, ProfileKind, String), usize>,
     selectable: BTreeMap<(ProfileKind, String), usize>,
+    /// Compatibility results per catalog state; cleared wherever records change.
+    pub(in crate::profiles) compatibility_cache: Arc<Mutex<CompatibilityCache>>,
     /// PresetBundle.cpp:724–758. A selected but unusable bundle leaves a miss.
     pub(super) system_overrides: BTreeMap<(ProfileKind, String), Option<ProjectSettingsRaw>>,
     /// Vendor index name per vendor scope (`VendorProfile::name`).
@@ -96,6 +99,28 @@ pub(super) struct Catalog {
     /// keeps the full `PresetBundle` chain walk for its user imports.
     direct_imports: bool,
     manifest_sources: Vec<SourceIdentity>,
+}
+
+#[derive(Default)]
+pub(in crate::profiles) struct CompatibilityCache {
+    pub(in crate::profiles) candidates: BTreeMap<usize, super::compatible::checks::Candidate>,
+    pub(in crate::profiles) exclusions: Option<BTreeMap<usize, BTreeSet<String>>>,
+    pub(in crate::profiles) filters:
+        BTreeMap<(String, Option<String>), super::compatible::FilteredPresets>,
+    pub(in crate::profiles) compatible_prints: BTreeMap<(String, Option<String>), Option<String>>,
+    pub(in crate::profiles) filament_selections:
+        BTreeMap<(String, Option<String>, Vec<String>, Vec<String>), Vec<String>>,
+}
+
+impl Catalog {
+    pub(in crate::profiles) fn invalidate_compatibility_cache(&mut self) {
+        let mut cache = self.compatibility_cache.lock().unwrap();
+        cache.candidates.clear();
+        cache.exclusions = None;
+        cache.filters.clear();
+        cache.compatible_prints.clear();
+        cache.filament_selections.clear();
+    }
 }
 
 #[derive(Clone)]

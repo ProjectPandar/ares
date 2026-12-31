@@ -29,6 +29,41 @@ pub(in crate::profiles) fn select_compatible_filaments(
     filaments: &[String],
     installed: &[String],
 ) -> Result<Vec<String>, SliceError> {
+    let key = (
+        printer.to_owned(),
+        process.map(str::to_owned),
+        filaments.to_vec(),
+        installed.to_vec(),
+    );
+    if let Some(hit) = catalog
+        .compatibility_cache
+        .lock()
+        .unwrap()
+        .filament_selections
+        .get(&key)
+        .cloned()
+    {
+        return Ok(hit);
+    }
+    let result =
+        select_compatible_filaments_uncached(catalog, (printer, process), filaments, installed);
+    if let Ok(ref selected) = result {
+        catalog
+            .compatibility_cache
+            .lock()
+            .unwrap()
+            .filament_selections
+            .insert(key, selected.clone());
+    }
+    result
+}
+
+fn select_compatible_filaments_uncached(
+    catalog: &Catalog,
+    (printer, process): (&str, Option<&str>),
+    filaments: &[String],
+    installed: &[String],
+) -> Result<Vec<String>, SliceError> {
     // `update_filament_count` (`PresetBundle.cpp:5426-5436`): up to `min_filament_count()` with
     // the last slot, or the first visible filament when there is none. SLA needs no filament.
     let (_, minimum) = catalog.filament_slot_counts(printer)?;

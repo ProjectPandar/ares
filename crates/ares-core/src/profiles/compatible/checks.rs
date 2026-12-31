@@ -93,7 +93,8 @@ pub(super) struct ActivePrint {
     pub(super) config: Config,
 }
 
-pub(super) struct Candidate {
+#[derive(Clone)]
+pub(in crate::profiles) struct Candidate {
     kind: ProfileKind,
     position: usize,
     pub(super) name: String,
@@ -110,7 +111,20 @@ impl Candidate {
         self.compatible.compatible_printers.as_deref()
     }
 
-    pub(super) fn load(catalog: &Catalog, position: usize) -> Result<Self, SliceError> {
+    pub(in crate::profiles) fn load(
+        catalog: &Catalog,
+        position: usize,
+    ) -> Result<Self, SliceError> {
+        if let Some(hit) = catalog
+            .compatibility_cache
+            .lock()
+            .unwrap()
+            .candidates
+            .get(&position)
+            .cloned()
+        {
+            return Ok(hit);
+        }
         let mut compatible =
             crate::profiles::fragment::metadata::ProfileConfigMetadataPatch::default();
         let mut leaf = None;
@@ -151,14 +165,21 @@ impl Candidate {
                 derived.to_owned()
             })
         });
-        Ok(Self {
+        let candidate = Self {
             kind: parsed.preset.kind,
             position,
             name: parsed.preset.name.clone(),
             vendor: catalog.vendor_name(member).to_owned(),
             alias: alias.unwrap_or_default(),
             compatible,
-        })
+        };
+        catalog
+            .compatibility_cache
+            .lock()
+            .unwrap()
+            .candidates
+            .insert(position, candidate.clone());
+        Ok(candidate)
     }
 }
 
@@ -166,6 +187,15 @@ impl Candidate {
 /// `compatible_printers` list are excluded from the printers claimed by a
 /// same-alias preset in a concrete vendor.
 pub(super) fn library_exclusions(catalog: &Catalog) -> BTreeMap<usize, BTreeSet<String>> {
+    if let Some(hit) = catalog
+        .compatibility_cache
+        .lock()
+        .unwrap()
+        .exclusions
+        .clone()
+    {
+        return hit;
+    }
     let mut by_alias: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for position in catalog.selectable_positions(ProfileKind::Filament) {
         let Ok(candidate) = Candidate::load(catalog, position) else {
@@ -209,6 +239,7 @@ pub(super) fn library_exclusions(catalog: &Catalog) -> BTreeMap<usize, BTreeSet<
             }
         }
     }
+    catalog.compatibility_cache.lock().unwrap().exclusions = Some(excluded.clone());
     excluded
 }
 

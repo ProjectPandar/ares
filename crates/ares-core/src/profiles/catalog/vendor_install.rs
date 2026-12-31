@@ -31,6 +31,7 @@ impl Catalog {
             self.vendor_ids.truncate(vendor_index);
             self.vendor_versions.truncate(vendor_index);
             self.vendor_models.truncate(vendor_index);
+            self.invalidate_compatibility_cache();
         }
         result
     }

@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
-mod checks;
+pub(in crate::profiles) mod checks;
 mod installed;
 mod print_selection;
 mod selection;
@@ -35,7 +35,7 @@ pub(in crate::profiles) const ORCA_FILAMENT_LIBRARY: &str = "OrcaFilamentLibrary
 
 /// Filtering result serialized by the WASM adapter into the transport
 /// envelope `{processes, filaments, diagnostics, missing_parents}`.
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Default, Clone, Serialize)]
 pub struct FilteredPresets {
     processes: Vec<String>,
     filaments: Vec<String>,
@@ -46,7 +46,7 @@ pub struct FilteredPresets {
 /// A preset whose `inherits` cannot be resolved; upstream skips such
 /// presets at load (`Preset.cpp:1685-1691`, `PresetBundle.cpp:1521-1525`),
 /// so they never appear in the filtering results.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct MissingParent {
     kind: &'static str,
     name: String,
@@ -55,7 +55,7 @@ pub struct MissingParent {
 
 /// Source-defined diagnostic for `Preset.cpp:781-787,830-836`: an expression
 /// that fails to evaluate keeps the preset compatible and reports here.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct CompatibilityDiagnostic {
     kind: &'static str,
     name: String,
@@ -129,6 +129,17 @@ pub(super) fn filter_with_catalog(
     printer: &str,
     process: Option<&str>,
 ) -> Result<FilteredPresets, SliceError> {
+    let key = (printer.to_owned(), process.map(str::to_owned));
+    if let Some(hit) = catalog
+        .compatibility_cache
+        .lock()
+        .unwrap()
+        .filters
+        .get(&key)
+        .cloned()
+    {
+        return Ok(hit);
+    }
     let printer_position =
         selectable_without_missing_parent(catalog, ProfileKind::Machine, printer)?;
     let printer = active_printer(catalog, printer_position)?;
@@ -155,6 +166,12 @@ pub(super) fn filter_with_catalog(
         &excluded,
         &mut result,
     )?;
+    catalog
+        .compatibility_cache
+        .lock()
+        .unwrap()
+        .filters
+        .insert(key, result.clone());
     Ok(result)
 }
 

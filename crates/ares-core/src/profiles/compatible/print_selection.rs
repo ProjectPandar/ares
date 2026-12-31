@@ -47,6 +47,17 @@ pub(in crate::profiles) fn compatible_print(
     printer: &str,
     requested: Option<&str>,
 ) -> Result<Option<String>, SliceError> {
+    let key = (printer.to_owned(), requested.map(str::to_owned));
+    if let Some(hit) = catalog
+        .compatibility_cache
+        .lock()
+        .unwrap()
+        .compatible_prints
+        .get(&key)
+        .cloned()
+    {
+        return Ok(hit);
+    }
     let printer_position =
         selectable_without_missing_parent(catalog, ProfileKind::Machine, printer)?;
     let active = active_printer(catalog, printer_position)?;
@@ -90,12 +101,19 @@ pub(in crate::profiles) fn compatible_print(
             best = Some((quality, candidate.name));
         }
     }
-    Ok(Some(best.map(|(_, name)| name).unwrap_or_else(|| {
+    let result = Some(best.map(|(_, name)| name).unwrap_or_else(|| {
         catalog
             .document(catalog.default_position(ProfileKind::Process))
             .name
             .clone()
-    })))
+    }));
+    catalog
+        .compatibility_cache
+        .lock()
+        .unwrap()
+        .compatible_prints
+        .insert(key, result.clone());
+    Ok(result)
 }
 
 /// A system print's alias is `Candidate`'s; a user print keeps its whole bare name

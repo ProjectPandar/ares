@@ -122,6 +122,7 @@ impl Catalog {
             source_records: Vec::new(),
             index: BTreeMap::new(),
             selectable: BTreeMap::new(),
+            compatibility_cache: std::sync::Arc::new(std::sync::Mutex::new(Default::default())),
             system_overrides: BTreeMap::new(),
             vendor_names: Vec::new(),
             vendor_ids: Vec::new(),
@@ -172,6 +173,7 @@ impl Catalog {
         self.index.retain(|_, value| shift_index(value, position));
         self.selectable
             .retain(|_, value| shift_index(value, position));
+        self.invalidate_compatibility_cache();
         Ok(true)
     }
 
@@ -308,6 +310,7 @@ impl Catalog {
             direct,
             vendor_parent: None,
         });
+        self.invalidate_compatibility_cache();
         Ok(())
     }
 
