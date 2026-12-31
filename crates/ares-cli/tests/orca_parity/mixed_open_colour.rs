@@ -303,3 +303,28 @@ fn three_component_mixed_slot_blends_all_components() {
     let session = open(&catalog_json, &project);
     assert_eq!(session.filament_slots().slots[2].colour, "#F2754E");
 }
+
+#[test]
+fn three_component_tie_uses_gcc_partial_sort_order() {
+    let Some(catalog_json) = catalog() else {
+        return;
+    };
+    let root = root("tie");
+    let project = patch_project(&root, "tie.3mf", |config| {
+        config["filament_colour"] = json!(["#0086D6", "#EC008C", "#F4EE2A", STORED]);
+        config["filament_type"] = json!(["PLA", "PLA", "PLA", "PLA"]);
+        config["filament_settings_id"] = json!([
+            "Bambu PLA Basic @BBL X1C",
+            "Bambu PLA Basic @BBL X1C",
+            "Bambu PLA Basic @BBL X1C",
+            "Bambu PLA Basic @BBL X1C"
+        ]);
+        config["filament_is_mixed"] = json!(["0", "0", "0", "1"]);
+        config["filament_mixed_components"] = json!(["", "", "", "1,2,3"]);
+        config["filament_mixed_sublayer_ratios"] = json!(["", "", "", "0.21,0.35,0.44"]);
+    });
+    let session = open(&catalog_json, &project);
+    let slots = session.filament_slots().slots;
+    assert_eq!(slots.len(), 4);
+    assert_eq!(slots[3].colour, "#907F5A");
+}
