@@ -135,6 +135,25 @@ The real window's saved archive (`tex-ref.3mf`, 19 members) stores:
   archive is 317,344 bytes for `Bark.png` at `104_0.png`, 1,185 bytes JSON.
 - Model UV (`ModelVolume::texture_uv`, `Model.hpp:984-1002`) is a runtime
   channel for imported textured OBJ; it is not stored by the 3MF writer.
+  **Ares gap:** `ModelVolume::texture_uv` is a per-corner vector
+  (`indices.size() * 3`, checked by `has_texture_uv()` at `Model.hpp:999`);
+  the OBJ loader fills it from `obj_info.uvs` with V flipped
+  (`Model.cpp:356-379`), it is reset when topology changes
+  (`Model.cpp:2174`, `TexturePainting.cpp:562-579`), and the 3MF loader does
+  not populate it. `add_texture_layer` starts a layer as `ModelUV` only when
+  `mv->has_texture_uv()` (`GLGizmoTextureDisplacement.cpp:4305-4312`); bake
+  copies it only then into `TextureDisplacementBakeVolume.model_uv`
+  (`TextureDisplacementBakeJob.cpp:338-358`), and sampling uses it at
+  `TextureDisplacement.cpp:3612`. Ares has no such field today:
+  `ProjectVolume` (`crates/ares-core/src/project/domain.rs:323`) and
+  `ProjectMesh` (`crates/ares-core/src/project/domain/mesh.rs:11`) store no
+  UV channel, and the OBJ reader (`crates/ares-core/src/project/obj.rs`)
+  keeps only `has_uv_png`/face colours for import, not per-face UVs. So no
+  Ares volume has a UV channel yet: `add_texture_layer` defaults to
+  Triplanar, `BuildTextureDisplacementRequest` has no `model_uv`, and the
+  page must grey out `Model UV` (with the "no UV channel" explanation) just
+  as the original does. Adding the runtime UV channel and OBJ/3MF load paths
+  is a separate slice; it is not guessed here.
 
 **When is the mesh baked?** Only when the user presses `Bake` (or Standard
 mode's `bake_standard`) in the gizmo. `bake` snapshots the painted parts and
@@ -261,6 +280,19 @@ which comes with the tool slice (E).
 | Stop | button while busy | — | — | "Stops the bake. Whatever it had already finished stays on the model, and can be undone." | replaces Close while busy | 8900-8910 |
 | Close | button | — | — | "Closes the tool without baking. Your paint, layers and settings stay with the model." | — | 8910-8920 |
 | Result note | disabled text | — | — | "Model: N triangles - the bake refines to the resolution above, up to its budget" plus skipped unpainted layer names | under Bake | 8920-8965 |
+
+Panel state and first open (`GLGizmoTextureDisplacement.cpp:3961-4033`):
+`store_panel_state` writes `active_slot` and `panel_mode` into the volume's
+options; it is called from `update_model_object` (`:3925`, whenever paint or
+another edit flushes), `set_active_layer` (`:4044`), and the Standard/Pro
+button (`:7388`), not from `on_shutdown`. On first open
+`update_from_model_object(first_update=true)` restores `panel_mode` always
+and restores `active_slot` only when the stored slot still holds a layer
+(`:3965-3975`). If the layer stack is empty on first open, it calls
+`add_texture_layer()` and returns (`:4016-4023`); `add_texture_layer` takes
+its own `Plater::TakeSnapshot` ("Add texture displacement layer", `:4303`),
+so the automatic first layer is its own undo step (and the only undo step
+for that opening).
 
 Window texts: tool name "Texture Displacement"; panel headings "Paint", "Texture layers", "Result" (Pro); dialogs: "Choose a texture image (height map)" with wildcard "Images (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp"; errors "Maximum number of texture displacement layers reached.", "Could not load the selected texture.", "Nothing is painted, there is nothing to bake.", "The bake produced no displacement, so nothing was changed and the paint was kept. Check that the painted layer has a texture and a non-zero depth.", "The triangle budget limited the detail: this resolution needs %1% triangles, the budget kept %2%. Raise Budget or use a coarser Resolution for the full detail."; undo names as listed in (f) table and layer actions.
 
