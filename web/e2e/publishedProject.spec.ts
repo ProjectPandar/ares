@@ -1,8 +1,10 @@
+import { basename } from "node:path";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
+import { chooseProjectDrop, discardProject, projectDropDialog } from "./projectDrop";
 import { installPrinters } from "./saveProjectSupport";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -14,6 +16,8 @@ const FILAMENT = "Generic PLA @Creality";
 
 const combo = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const configValue = (gcode: string, key: string) => gcode.match(new RegExp(`^; ${key} = (.*)$`, "m"))?.[1];
+const saveItem = (page: Page) => page.getByRole("menuitem", { name: "Save Project", exact: true });
+const loadProjectDialog = (page: Page) => page.getByRole("dialog", { name: "Load project" });
 
 function xml(value: string) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -21,13 +25,7 @@ function xml(value: string) {
 
 function colourEntry(slot: number, colour: string) {
   return {
-    material: {
-      filament_type: "PLA",
-      filament_vendor: "Generic",
-      filament_id: "",
-      setting_id: "",
-      name: "",
-    },
+    material: { filament_type: "PLA", filament_vendor: "Generic", filament_id: "", setting_id: "", name: "" },
     slot,
     keys: [],
     full: false,
@@ -93,32 +91,13 @@ async function ensureReceiver(page: Page) {
   await installPrinters(page, "Creality Ender-3");
   await expect(combo(page, "Process preset")).toHaveText(PROCESS);
   await expect(combo(page, "Filament 1 preset")).toHaveText(FILAMENT);
+  const modes = page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" });
+  await modes.press("End");
 }
 
-async function openAsProjectIfAsked(page: Page) {
-  const dialog = page.getByRole("dialog", { name: "Drop project file" });
-  try {
-    await dialog.waitFor({ state: "visible", timeout: 2000 });
-    await dialog.getByRole("radio", { name: "Open as project", exact: true }).check();
-    await dialog.getByRole("button", { name: "OK", exact: true }).click();
-  } catch {}
-}
-
-async function openFile(page: Page, path: string) {
+async function openPublished(page: Page, path: string) {
   await page.getByTestId("import-input").setInputFiles(path);
-  await openAsProjectIfAsked(page);
-  await discardProjectPresetsIfAsked(page);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-}
-
-async function discardProjectPresetsIfAsked(page: Page) {
-  const button = page
-    .getByRole("dialog", { name: "Load project" })
-    .getByRole("button", { name: "Discard", exact: true });
-  try {
-    await button.waitFor({ state: "visible", timeout: 5000 });
-    await button.click();
-  } catch {}
 }
 
 async function sliceAndExport(page: Page, path: string) {
@@ -132,9 +111,7 @@ async function sliceAndExport(page: Page, path: string) {
   return readFileSync(path, "utf8");
 }
 
-test("a published project keeps the receiver presets, shows the overlay as edits and reports skipped keys", async ({
-  page,
-}) => {
+test("a published project shows overlay edits without stars, is dirty and resets row and page", async ({ page }) => {
   const fixture = publishedFixture(
     "overlay-edits.3mf",
     "layer_height = 0.16\nwall_loops = 4\n",
@@ -142,15 +119,12 @@ test("a published project keeps the receiver presets, shows the overlay as edits
     [petgEntry()],
   );
   await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
   await ensureReceiver(page);
-  const modes = page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" });
-  await modes.press("End");
-  await openFile(page, fixture);
+  await openPublished(page, fixture);
 
-  await expect(page.locator(".titlebar-title")).toHaveText("Untitled - Ares");
+  await expect(page.locator(".titlebar-title")).toHaveText("*Untitled - Ares");
   await expect(combo(page, "Printer preset")).toHaveText("Creality Ender-3");
-  await expect(combo(page, "Process preset")).toHaveText(`* ${PROCESS}`);
+  await expect(combo(page, "Process preset")).toHaveText(PROCESS);
   await expect(combo(page, "Filament 1 preset")).toContainText("PETG");
   await expect(combo(page, "Filament 1 preset")).not.toHaveText(FILAMENT);
   await expect(page.getByTestId("filament-swatch-1")).toHaveAttribute("style", /rgb\(18, 52, 86\)/);
@@ -161,11 +135,25 @@ test("a published project keeps the receiver presets, shows the overlay as edits
     .getByRole("group", { name: "Project presets", exact: true });
   await expect(projectGroup.getByRole("option", { name: /PETG/ })).toBeVisible();
   await page.getByTestId("status").click();
+
   await expect(page.getByTestId("process-edited")).toContainText("2 modified options");
   const settings = page.getByTestId("process-settings");
   await settings.getByRole("tab", { name: "Quality", exact: true }).click();
   await expect(settings.getByRole("textbox", { name: "layer_height", exact: true })).toHaveValue("0.16");
   await expect(page.locator(".option-row.edited").filter({ hasText: "Layer height" })).toBeVisible();
+  await expect(page.getByTestId("load-warning")).toContainText("Some published settings could not be applied:");
+  await expect(page.getByTestId("load-warning")).toContainText("-missing_key");
+
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await expect(saveItem(page)).toBeEnabled();
+  await saveItem(page).hover();
+  await page.getByRole("menuitem", { name: "New Project", exact: true }).click();
+  const unsaved = page.getByRole("alertdialog", { name: "Ares - Save" });
+  await expect(unsaved).toBeVisible();
+  await unsaved.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(unsaved).toHaveCount(0);
+  await expect(page.locator(".titlebar-title")).toHaveText("*Untitled - Ares");
+
   await settings.getByRole("button", { name: "Revert layer_height", exact: true }).click();
   const rules = page.getByTestId("config-rules-dialog");
   await expect(rules).toBeVisible();
@@ -174,8 +162,35 @@ test("a published project keeps the receiver presets, shows the overlay as edits
   await page.getByTestId("process-edited").getByRole("button", { name: "Reset all", exact: true }).click();
   await expect(page.getByTestId("process-edited")).toHaveCount(0);
   await expect(combo(page, "Process preset")).toHaveText(PROCESS);
-  await expect(page.getByTestId("load-warning")).toContainText("Some published settings could not be applied:");
-  await expect(page.getByTestId("load-warning")).toContainText("-missing_key");
+  await expect(page.locator(".titlebar-title")).toHaveText("Untitled - Ares");
+
+  await settings.getByRole("textbox", { name: "initial_layer_print_height", exact: true }).fill("0.15");
+  await settings.getByRole("textbox", { name: "initial_layer_print_height", exact: true }).press("Enter");
+  await expect(combo(page, "Process preset")).toHaveText(PROCESS);
+  await expect(settings.getByRole("button", { name: "Revert initial_layer_print_height", exact: true })).toBeVisible();
+  await expect(page.locator(".titlebar-title")).toHaveText("*Untitled - Ares");
+});
+
+test("a published overlay equal to the receiver values opens clean and Save is greyed", async ({ page }) => {
+  const fixture = publishedFixture(
+    "overlay-equal.3mf",
+    "layer_height = 0.20\nwall_loops = 2\n",
+    ["layer_height", "wall_loops"],
+    [],
+  );
+  await page.goto("/");
+  await ensureReceiver(page);
+  await openPublished(page, fixture);
+  await expect(page.locator(".titlebar-title")).toHaveText("Untitled - Ares");
+  await expect(combo(page, "Process preset")).toHaveText(PROCESS);
+  await expect(page.getByTestId("process-edited")).toHaveCount(0);
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await expect(saveItem(page)).toHaveAttribute("aria-disabled", "true");
+  await expect(saveItem(page)).toHaveAccessibleDescription("No unsaved changes.");
+  await page.getByRole("menuitem", { name: "New Project", exact: true }).click();
+  await expect(page.locator(".titlebar-title")).toHaveText("Ares");
+  await expect(page.getByRole("alertdialog", { name: "Ares - Save" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Creating a new project" })).toHaveCount(0);
 });
 
 test("a published project saves as a new project, reopens and slices with the overlay values", async ({ page }) => {
@@ -186,16 +201,15 @@ test("a published project saves as a new project, reopens and slices with the ov
     [],
   );
   await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
   await ensureReceiver(page);
-  await openFile(page, fixture);
-  await expect(page.locator(".titlebar-title")).toHaveText("Untitled - Ares");
+  await openPublished(page, fixture);
+  await expect(page.locator(".titlebar-title")).toHaveText("*Untitled - Ares");
   const gcode = await sliceAndExport(page, `${artifacts}published.gcode`);
   expect(configValue(gcode, "layer_height")).toBe("0.16");
   expect(configValue(gcode, "wall_loops")).toBe("4");
 
   await page.getByRole("button", { name: "File", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Save Project", exact: true }).click();
+  await saveItem(page).click();
   const saveAs = page.getByRole("dialog", { name: "Save file as" });
   await expect(saveAs).toBeVisible();
   await expect(saveAs.getByRole("textbox", { name: "Project name" })).toHaveValue("Untitled");
@@ -215,7 +229,12 @@ test("a published project saves as a new project, reopens and slices with the ov
   await expect(recent.getByRole("menuitem", { name: "overlay-slice.3mf", exact: true })).toBeVisible();
   await page.getByTestId("status").click();
 
-  await openFile(page, saved);
+  await page.getByTestId("import-input").setInputFiles(saved);
+  await expect(projectDropDialog(page)).toBeVisible();
+  await chooseProjectDrop(page, "Open as project");
+  await expect(loadProjectDialog(page)).toBeVisible();
+  await loadProjectDialog(page).getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await expect(page.locator(".titlebar-title")).toHaveText("Published Copy.3mf - Ares");
   await expect(combo(page, "Process preset")).toHaveText(PROCESS);
   await expect(page.getByTestId("process-edited")).toHaveCount(0);
@@ -230,23 +249,23 @@ test("a published project saves as a new project, reopens and slices with the ov
 test("opening a published project over an unsaved project asks before replacing it", async ({ page }) => {
   const fixture = publishedFixture("overlay-unsaved.3mf", "layer_height = 0.16\n", ["layer_height"], []);
   await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
   await ensureReceiver(page);
-  await openFile(page, ORDINARY);
-  const modes = page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" });
-  await modes.press("End");
+  await page.getByTestId("import-input").setInputFiles(ORDINARY);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   const layerHeight = page.getByTestId("process-settings").getByRole("textbox", { name: "layer_height", exact: true });
   await layerHeight.fill("0.1");
   await layerHeight.press("Enter");
   await expect(layerHeight).toHaveValue("0.1");
   await page.getByTestId("import-input").setInputFiles(fixture);
-  await openAsProjectIfAsked(page);
+  await expect(projectDropDialog(page)).toBeVisible();
+  await chooseProjectDrop(page, "Open as project");
   const unsaved = page.getByRole("alertdialog", { name: "Ares - Save" });
   await expect(unsaved).toBeVisible();
-  await unsaved.getByRole("button", { name: "No", exact: true }).click();
-  await discardProjectPresetsIfAsked(page);
-  await expect(page.locator(".titlebar-title")).toHaveText("Untitled - Ares", { timeout: 60_000 });
-  await expect(combo(page, "Process preset")).toContainText("* ");
+  await discardProject(page);
+  await expect(loadProjectDialog(page)).toHaveCount(0);
+  await expect(page.locator(".titlebar-title")).toHaveText("*Untitled - Ares", { timeout: 60_000 });
+  await expect(combo(page, "Process preset")).toContainText("0.20mm");
+  await expect(combo(page, "Process preset")).not.toContainText("*");
 });
 
 test("an ordinary project opened afterwards has no published state left over", async ({ page }) => {
@@ -257,15 +276,61 @@ test("an ordinary project opened afterwards has no published state left over", a
     [colourEntry(0, "#123456")],
   );
   await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
   await ensureReceiver(page);
-  await openFile(page, fixture);
+  await openPublished(page, fixture);
   await expect(page.getByTestId("load-warning")).toContainText("Some published settings could not be applied:");
   await page.getByTestId("import-input").setInputFiles(ORDINARY);
-  await openAsProjectIfAsked(page);
-  await discardProjectPresetsIfAsked(page);
+  await expect(projectDropDialog(page)).toBeVisible();
+  await chooseProjectDrop(page, "Open as project");
+  await expect(page.getByRole("alertdialog", { name: "Ares - Save" })).toBeVisible();
+  await discardProject(page);
+  await expect(loadProjectDialog(page)).toBeVisible();
+  await loadProjectDialog(page).getByRole("button", { name: "Discard", exact: true }).click();
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.locator(".titlebar-title")).toHaveText(`${basename(ORDINARY)} - Ares`);
   await expect(page.getByTestId("load-warning")).toHaveCount(0);
   await expect(page.getByTestId("process-edited")).toHaveCount(0);
-  await expect(combo(page, "Process preset")).not.toContainText("* ");
+  await expect(combo(page, "Process preset")).not.toContainText("*");
+});
+
+test("a published project keeps the external presets of an opened ordinary project and slices with its untouched edit", async ({
+  page,
+}) => {
+  const fixture = publishedFixture("overlay-external-receiver.3mf", "layer_height = 0.16\n", ["layer_height"], []);
+  await page.goto("/");
+  await ensureReceiver(page);
+  await page.getByTestId("import-input").setInputFiles(ORDINARY);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const settings = page.getByTestId("process-settings");
+  await settings.getByRole("tab", { name: "Quality", exact: true }).click();
+  const layerHeight = settings.getByRole("textbox", { name: "layer_height", exact: true });
+  await layerHeight.fill("0.1");
+  await layerHeight.press("Enter");
+  await expect(layerHeight).toHaveValue("0.1");
+  await settings.getByRole("tab", { name: "Strength", exact: true }).click();
+  const wallLoops = settings.getByRole("spinbutton", { name: "wall_loops", exact: true });
+  await wallLoops.fill("5");
+  await wallLoops.press("Enter");
+  await expect(wallLoops).toHaveValue("5");
+  await expect(page.locator(".titlebar-title")).toContainText("*");
+
+  await page.getByTestId("import-input").setInputFiles(fixture);
+  await expect(projectDropDialog(page)).toBeVisible();
+  await chooseProjectDrop(page, "Open as project");
+  await expect(page.getByRole("alertdialog", { name: "Ares - Save" })).toBeVisible();
+  await discardProject(page);
+  await expect(loadProjectDialog(page)).toHaveCount(0);
+  await expect(page.locator(".titlebar-title")).toHaveText("*Untitled - Ares", { timeout: 60_000 });
+  await expect(combo(page, "Process preset")).toContainText("0.20mm");
+  await expect(combo(page, "Process preset")).not.toContainText("*");
+
+  for (const name of ["Printer preset", "Process preset", "Filament 1 preset"]) {
+    await combo(page, name).click();
+    const list = page.getByRole("listbox", { name, exact: true });
+    await expect(list.getByRole("option").first()).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+  const gcode = await sliceAndExport(page, `${artifacts}external-receiver.gcode`);
+  expect(configValue(gcode, "layer_height")).toBe("0.16");
+  expect(configValue(gcode, "wall_loops")).toBe("5");
 });

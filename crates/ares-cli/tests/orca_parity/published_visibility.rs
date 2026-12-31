@@ -329,3 +329,58 @@ fn published_visibility_d14_slot_key_grows_vector_with_first_value() {
     assert_eq!(config["filament_retraction_length"], json!(["0.8", "1.1"]));
     assert!(session.published_open().unwrap().skipped_keys.is_empty());
 }
+
+#[test]
+fn published_visibility_e1_detached_preset_document_uses_compat_version() {
+    let Some(mut fixture) = real_fixture(CREALITY, &["Generic PLA @Creality"], vec![]) else {
+        return;
+    };
+    installed(&mut fixture, &["Generic PLA @Creality"]);
+    let entries = json!([material_entry!(
+        0,
+        "PETG",
+        "Generic AAA",
+        "",
+        "",
+        json!(["filament_type"]),
+        true,
+        json!(["filament_type"]),
+        false,
+        "",
+        false,
+        "",
+    )]);
+    let metadata = metadata(
+        json!([]),
+        entries,
+        "filament_colour = #FF0000\nfilament_type = PETG\nfilament_vendor = Generic\n",
+        None,
+    );
+    let session =
+        try_published_session(&fixture, &ares_core::ConfigOverrides::default(), &metadata).unwrap();
+    let opened = session.opened_presets().unwrap();
+    let value = serde_json::to_value(&opened).unwrap();
+    let documents = value
+        .get("documents")
+        .and_then(serde_json::Value::as_array)
+        .expect("opened preset documents");
+    let detached = documents
+        .iter()
+        .find(|doc| doc["origin"] == "project_embedded" && doc["kind"] == "filament")
+        .expect("detached preset document");
+    let document: serde_json::Value =
+        serde_json::from_str(detached["document"].as_str().unwrap()).unwrap();
+    assert_eq!(document["version"], "2.5.0.5");
+    assert_eq!(document["from"], "project");
+    assert_eq!(document["name"], detached["name"]);
+    assert!(document.get("instantiation").is_none());
+    let parsed = ares_core::parse_preset_bundle(
+        detached["document"].as_str().unwrap().as_bytes(),
+        "filament.json",
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(&parsed).unwrap()["profiles"][0]["type"],
+        "filament"
+    );
+}
