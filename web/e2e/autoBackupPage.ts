@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+type InputFile = Parameters<Locator["setInputFiles"]>[0];
 import { expect } from "@playwright/test";
 import { FIRST_RUN_CONFIG } from "./failureDiagnostics";
 export const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -63,13 +64,13 @@ export async function seed(page: Page, failOpen = false) {
   );
 }
 
-export async function open(page: Page, failOpen = false, fixture = FIXTURE) {
+export async function open(page: Page, failOpen = false, file: InputFile = `${repositoryRoot}${FIXTURE}`) {
   page.setDefaultTimeout(20_000);
   await seed(page, failOpen);
   await page.clock.install();
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
-  await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}${fixture}`);
+  await page.getByTestId("import-input").setInputFiles(file);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
 }
@@ -111,7 +112,6 @@ export const settled = (page: Page) =>
       },
     )
     .toBe(0);
-/** One backup interval of page time. */
 /** One backup interval of page time. The page clock has fractions of a millisecond, so a timer can be due just after 10 s. */
 export async function tick(page: Page) {
   await settled(page);
@@ -119,8 +119,8 @@ export async function tick(page: Page) {
 }
 
 /** Opens the fixture, moves one object and waits for its first backup. */
-export async function openBackedUp(page: Page) {
-  await open(page);
+export async function openBackedUp(page: Page, file?: InputFile, owners = 1) {
+  await open(page, false, file);
   await page.getByTestId("object-list").getByRole("treeitem").nth(1).click();
   const position = page.getByRole("textbox", { name: "Position X", exact: true });
   await position.fill("120");
@@ -129,7 +129,7 @@ export async function openBackedUp(page: Page) {
   await expect
     .poll(() => page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === "ares-backup")))
     .toBe(true);
-  await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(1);
+  await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(owners);
   return position;
 }
 

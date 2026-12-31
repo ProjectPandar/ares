@@ -1,7 +1,7 @@
 import { unzipSync } from "fflate";
 import { expect } from "@playwright/test";
 import { test } from "./failureDiagnostics";
-import { backupDb, backupRequests, open, openBackedUp, settled, tick } from "./autoBackupPage";
+import { backupDb, backupRequests, open, openBackedUp, repositoryRoot, settled, tick } from "./autoBackupPage";
 import { heldReplies, holdReplies, installReplyHold, releaseReplies } from "./replyHold";
 import { shownTab } from "./shownTab";
 
@@ -306,7 +306,7 @@ test("(k) the preference row switches the backup and moves the next one", async 
 
 test("(k2) an imported model is backed up on its first tick", async ({ page }) => {
   test.setTimeout(120_000);
-  await open(page, false, "tests/parity/cube10.stl");
+  await open(page, false, `${repositoryRoot}tests/parity/cube10.stl`);
   await tick(page);
   await expect
     .poll(() => page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === "ares-backup")))

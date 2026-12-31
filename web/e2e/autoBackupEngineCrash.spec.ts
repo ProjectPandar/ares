@@ -34,7 +34,7 @@ const positionX = async (page: Page) => {
 };
 test("(v) without a backup the restarted engine reopens the file", async ({ page }) => {
   test.setTimeout(240_000);
-  await open(page, false, overflowing("no-backup"));
+  await open(page, false, `${repositoryRoot}${overflowing("no-backup")}`);
   await expect
     .poll(() => page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === "ares-backup")))
     .toBe(true);
@@ -47,7 +47,7 @@ test("(v) without a backup the restarted engine reopens the file", async ({ page
 });
 test("(w) the restarted engine brings the last backup back without a question", async ({ page }) => {
   test.setTimeout(240_000);
-  await open(page, false, overflowing("with-backup"));
+  await open(page, false, `${repositoryRoot}${overflowing("with-backup")}`);
   const x = await positionX(page);
   await x.fill("120");
   await x.press("Enter");
@@ -71,7 +71,7 @@ test("(w) the restarted engine brings the last backup back without a question", 
 
 test("(z) a second crash right after the restore brings the same edits back", async ({ page }) => {
   test.setTimeout(300_000);
-  await open(page, false, overflowing("twice"));
+  await open(page, false, `${repositoryRoot}${overflowing("twice")}`);
   const x = await positionX(page);
   await x.fill("120");
   await x.press("Enter");
