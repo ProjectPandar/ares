@@ -29,7 +29,7 @@ export function buildPlates(
   const xs = shape.polygon.map(([x]) => x);
   const ys = shape.polygon.map(([, y]) => y);
   origins.forEach(([x, y], index) => {
-    const outline = origins.length > 1 && index === current ? materials.current : materials.outline;
+    const outline = index === current ? materials.current : materials.outline;
     const plate = buildBed(
       shape,
       materials,
@@ -226,7 +226,7 @@ function buildBed(
   surface.userData.plateIndex = plateIndex;
   surface.userData.bedSurface = true;
   surface.userData.selected = selected;
-  surface.renderOrder = -2;
+  surface.renderOrder = -101;
   group.add(surface);
   for (const area of excludeAreas) {
     if (area.length < 3) continue;
@@ -235,7 +235,7 @@ function buildBed(
       selected ? materials.excludeSelected : materials.excludeUnselected,
     );
     exclude.position.z = -0.02;
-    exclude.renderOrder = -1.5;
+    exclude.renderOrder = -100.5;
     exclude.userData.bedExclude = true;
     group.add(exclude);
   }
@@ -257,8 +257,8 @@ function buildBed(
     return new THREE.LineSegments(geometry, material);
   };
   if (showGrid) {
-    const minorLines = lines(minor, materials.gridMinor);
-    const majorLines = lines(major, materials.gridMajor);
+    const minorLines = lines(minor, selected ? materials.gridMinor : outlineMaterial);
+    const majorLines = lines(major, selected ? materials.gridMajor : outlineMaterial);
     minorLines.renderOrder = -100;
     majorLines.renderOrder = -100;
     group.add(minorLines, majorLines);

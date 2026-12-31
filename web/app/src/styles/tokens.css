@@ -50,6 +50,7 @@
   --bed-grid: #878b88;
   --bed-grid-major: #878b88;
   --bed-outline: #e5e5e5;
+  --bed-line: #e3e3e3;
   --shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
 }
 
@@ -96,6 +97,7 @@
   --bed-grid: #4c4c55;
   --bed-grid-major: #4c4c55;
   --bed-outline: #e5e5e5;
+  --bed-line: #6e6e76;
   --shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
 }
 
