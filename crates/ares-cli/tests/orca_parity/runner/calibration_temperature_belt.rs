@@ -103,11 +103,7 @@ fn compare_slice(
             SlicerContext::new(0),
         ))
         .unwrap();
-    if let Err(diff) = crate::golden::compare_ordered_bytes_generator_only(expected, &actual.gcode)
-    {
-        let _ = std::fs::write(root.join("actual.gcode"), &actual.gcode);
-        panic!("{label}: G-code diff: {diff}\nartifacts: {root:?}");
-    }
+    super::calibration_pa_helpers::compare_gcode(expected, &actual.gcode, root, label);
 }
 
 #[test]
