@@ -166,3 +166,18 @@ fn comparison_is_different_when_only_unlisted_keys_differ() {
     let compared = ares_core::preset_compare(&input, left, right, None).unwrap();
     assert!(!compared.different);
 }
+
+#[test]
+fn transfer_options_copies_whole_values_and_resizes_printer_extruders() {
+    let input = catalog();
+    let empty = ConfigOverrides::from_json(b"{}").unwrap();
+    let (source, destination) = refs("machine", "M2", "M1");
+    let options = vec!["extruders_count".to_owned(), "printable_height".to_owned()];
+    let config =
+        ares_core::preset_transfer_options(&input, source, &empty, destination, &empty, &options)
+            .unwrap();
+    let value = serde_json::to_value(&config).unwrap();
+    assert_eq!(value["printable_height"], "210");
+    assert_eq!(value["nozzle_diameter"].as_array().unwrap().len(), 2);
+    assert_eq!(value["extruder_colour"].as_array().unwrap().len(), 2);
+}

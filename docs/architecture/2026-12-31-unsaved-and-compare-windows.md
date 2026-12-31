@@ -229,6 +229,29 @@ exists in `web/app/src` or `crates/ares-core/src`.
 
 ---
 
+### E3 Transfer case list
+
+1. A tree without differences hides the Transfer checkbox and buttons; a tree with differences shows
+   `Transfer values from left to right` with the tooltip `If enabled, this dialog can be used for
+   transfer selected values from left to right preset.`.
+2. Before the checkbox is ticked there is no Transfer/Cancel button and no row checkbox column;
+   ticking it shows both buttons and a checked row checkbox per option, and unchecking rows greys
+   them and excludes their pure keys.
+3. Transfer is enabled only with at least one ticked option and when, for every visible type whose
+   app edited preset is dirty, the right preset is that edited preset; otherwise it is disabled and
+   the bottom line shows `You can only transfer to current active profile because it has been
+   modified.` (only when an option is ticked).
+4. The checkbox and the Transfer button expose their hover texts; hovering Transfer shows the
+   transfer text in the bottom line and leaving restores it.
+5. Transfer writes only ticked options from the left preset config (including left unsaved edits)
+   as whole option values into the right preset's draft; unticked options stay on the right preset,
+   a right preset different from the active one becomes selected, and the dialog closes.
+6. A selected printer `extruders_count` row resizes the right printer preset to the left nozzle
+   count (all extruder vectors resized) before copying the other ticked values.
+7. Cancel closes the dialog without selecting the right preset or changing drafts.
+8. Rows stay visible/hidden with the tree: equal left/right hides the edit controls, a new
+   difference brings them back with the checkbox state kept.
+
 ### Implementation status after slices A–D
 
 - A (printer dirty prompt) and B (compatible dependent presets / variant drop warning) are in
