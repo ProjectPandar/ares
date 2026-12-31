@@ -195,6 +195,7 @@ impl<'a> ProjectPresetRefresh<'a> {
         self,
         raw: &ProjectSettingsRaw,
         selected: &ProjectSettings,
+        loaded_files: (bool, bool),
     ) -> Result<ProjectSettingsRaw, SliceError> {
         let uptodate = match self.policy {
             ProjectPresetPolicy::Cli { uptodate } => uptodate,
@@ -206,7 +207,7 @@ impl<'a> ProjectPresetRefresh<'a> {
             } => preset::RefreshScope::ProjectMachineProcess(Some(selected)),
             _ => preset::RefreshScope::Project(Some(selected)),
         };
-        preset::refresh(self.lookup(), raw, uptodate, scope).map(|(raw, _)| raw)
+        preset::refresh(self.lookup(), raw, uptodate, scope, loaded_files).map(|(raw, _)| raw)
     }
 
     pub(crate) fn load(
@@ -288,8 +289,9 @@ impl<'a> ProjectPresetRefresh<'a> {
                     &project.documents().project_settings_raw,
                     false,
                     preset::RefreshScope::Project(None),
+                    (false, false),
                 )?;
-                apply_retained_preset_defaults(&mut refreshed, None)?;
+                apply_retained_preset_defaults(&mut refreshed, None, (false, false))?;
                 let (raw, selection, retained_thumbnails) = super::project_selection::refresh(
                     catalog, &project, &refreshed, filename, None,
                 )?;
@@ -326,6 +328,7 @@ impl<'a> ProjectPresetRefresh<'a> {
                     &project.documents().project_settings_raw,
                     uptodate,
                     preset::RefreshScope::Project(None),
+                    (false, false),
                 )?;
                 // CLI:3167-3200 fills initially missing keys from the resolved system
                 // preset before collection defaults can obscure their absence.

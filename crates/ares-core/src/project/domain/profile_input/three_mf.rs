@@ -167,13 +167,16 @@ impl Project {
             .and_then(super::RawConfigValue::token)
             .unwrap_or_default();
         let retained_refresh = retained_refresh.filter(|_| project.documents.bbl_family_3mf);
+        let loaded_files = load_names.map_or((false, false), |names| {
+            (names.machine_file_present, names.process_file_present)
+        });
         let mut merge_base = match retained_refresh {
             // `update_full_config` (`OrcaSlicer.cpp:3243-3256, 3393-3406`)
             // only reads the embedded+selected merge base when a retained
             // system preset refresh actually runs.
             Some(refresh) => {
                 let base = refresh_base(&embedded_raw, &profile);
-                refresh.retained(&base, settings)?
+                refresh.retained(&base, settings, loaded_files)?
             }
             None => embedded_raw.clone(),
         };
@@ -183,6 +186,7 @@ impl Project {
             crate::profiles::apply_retained_preset_defaults(
                 &mut merge_base,
                 Some((settings, retained_refresh)),
+                loaded_files,
             )?;
         }
         let mut merged = merged_profile_raw(

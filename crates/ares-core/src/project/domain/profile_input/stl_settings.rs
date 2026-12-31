@@ -11,8 +11,10 @@ pub(in crate::project::domain) fn compose(
     ),
     SliceError,
 > {
+    let loaded_filament_count = profile.settings.project.preset.filament_settings_id.0.len();
     let mut preparation =
         crate::options::flush_matrix::PreparationContext::without_saved_project(overrides);
+    preparation.bind_filament_count(loaded_filament_count);
     // STL --load-settings is not the BBL 3MF filament-mapping branch
     // (OrcaSlicer.cpp:2275–2277); apply user edits to the composed profile.
     // CLI preset identities are injected after loading settings
@@ -86,6 +88,21 @@ pub(in crate::project::domain) fn compose(
         }
         raw.insert_strings("different_settings_to_system", &columns);
     }
+    let mut inherits: Vec<String> = match raw.get("inherits_group") {
+        Some(RawConfigValue::List(items)) => items
+            .iter()
+            .map(|item| match item {
+                RawConfigValue::Text(text) => text.clone(),
+                other => other.token().unwrap_or_default(),
+            })
+            .collect(),
+        Some(RawConfigValue::Text(text)) => {
+            crate::options::unescape_strings_cstyle(text).unwrap_or_default()
+        }
+        _ => Vec::new(),
+    };
+    inherits.resize(loaded_filament_count + 2, String::new());
+    raw.insert_strings("inherits_group", &inherits);
     let capped = super::cli_machine_limits::apply(&mut raw, profile.load_names, "");
     preparation.sparse_filament_slots = sparse;
     for (key, value) in [
@@ -239,7 +256,7 @@ pub(in crate::project::domain) fn compose(
         crate::profiles::FullFffGroups::store(&mut raw);
     }
     // CLI:4243-4244 normalizes mixed metadata for the loaded logical slots.
-    let filament_count = settings.project.preset.filament_settings_id.0.len();
+    let filament_count = loaded_filament_count;
     crate::project::check_mixed_load_raw(&raw, filament_count)?;
     if missing_filament {
         // OrcaSlicer.cpp:3202–3206 allocates the process and machine columns

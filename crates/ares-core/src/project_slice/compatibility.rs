@@ -61,10 +61,12 @@ impl PresetDescriptor {
 #[derive(Clone)]
 pub(crate) struct LoadedPresetNames {
     pub machine: Option<PresetDescriptor>,
+    pub machine_file_present: bool,
     pub printer_model: String,
     pub machine_different: Option<String>,
     pub machine_listed: Option<Vec<String>>,
     pub process: Option<PresetDescriptor>,
+    pub process_file_present: bool,
     pub process_different: Option<String>,
     /// The process file's own `different_settings_to_system`, when it carries one.
     pub process_listed: Option<Vec<String>>,
@@ -127,6 +129,7 @@ pub(crate) fn reject_incompatible_load_settings(
         };
     };
     let new_printer_system_name = machine.system_name();
+    let machine_inherits = machine.inherits.as_deref().unwrap_or_default();
     // Direct STL has no embedded preset to enter the printer-switch path.
     if let (Some(machine_config), Some(process)) = (&names.direct_stl_machine, &names.process)
         && process.compatible_printers.is_empty()
@@ -143,12 +146,11 @@ pub(crate) fn reject_incompatible_load_settings(
     }
     let compatible = if let Some(process) = &names.process {
         if !process.compatible_printers.is_empty() {
-            // Preset.cpp:968–971 accepts a user printer with no system parent.
-            new_printer_system_name.is_empty()
-                || process
-                    .compatible_printers
-                    .iter()
-                    .any(|entry| entry.is_empty() || entry == new_printer_system_name)
+            matches_active_printer(
+                &process.compatible_printers,
+                new_printer_system_name,
+                machine_inherits,
+            )
         } else {
             machine_condition_compatible(
                 &process.compatible_printers_condition,
@@ -157,11 +159,26 @@ pub(crate) fn reject_incompatible_load_settings(
             )?
         }
     } else if let Some(embedded) = &names.embedded {
-        retained_process_compatible(embedded, machine_config, new_printer_system_name)?
+        retained_process_compatible(
+            embedded,
+            machine_config,
+            new_printer_system_name,
+            machine_inherits,
+        )?
     } else if let Some(machine_config) = &names.direct_stl_machine {
-        retained_process_compatible(raw, machine_config, new_printer_system_name)?
+        retained_process_compatible(
+            raw,
+            machine_config,
+            new_printer_system_name,
+            machine_inherits,
+        )?
     } else {
-        retained_process_compatible(raw, machine_config, new_printer_system_name)?
+        retained_process_compatible(
+            raw,
+            machine_config,
+            new_printer_system_name,
+            machine_inherits,
+        )?
     };
     if compatible {
         return Ok(());
@@ -205,16 +222,18 @@ pub(crate) fn retained_process_compatible(
     process: &ProjectSettingsRaw,
     machine: &ProjectSettingsRaw,
     printer_name: &str,
+    active_inherits: &str,
 ) -> Result<bool, SliceError> {
     let printers = text_list(process, "compatible_printers")
         .filter(|values| !values.is_empty())
         .or_else(|| text_list(process, "print_compatible_printers"))
         .unwrap_or_default();
     if !printers.is_empty() {
-        return Ok(printer_name.is_empty()
-            || printers
-                .iter()
-                .any(|name| name.is_empty() || name == printer_name));
+        return Ok(matches_active_printer(
+            &printers,
+            printer_name,
+            active_inherits,
+        ));
     }
     let condition = process
         .get("compatible_printers_condition")
@@ -238,12 +257,25 @@ pub(crate) fn process_fits_printer(
     if process.compatible_printers.is_empty() {
         machine_condition_compatible(&process.compatible_printers_condition, raw, printer)
     } else {
-        Ok(printer.is_empty()
-            || process
-                .compatible_printers
-                .iter()
-                .any(|entry| entry.is_empty() || entry == printer))
+        let active_inherits = raw
+            .get("inherits")
+            .and_then(scalar_text)
+            .unwrap_or_default();
+        Ok(matches_active_printer(
+            &process.compatible_printers,
+            printer,
+            &active_inherits,
+        ))
     }
+}
+
+/// `Preset.cpp:968–971`: the active printer matches by its preset name or its
+/// `inherits()` text (empty for a raw config without `inherits`).
+fn matches_active_printer(printers: &[String], printer_name: &str, active_inherits: &str) -> bool {
+    printer_name.is_empty()
+        || printers
+            .iter()
+            .any(|entry| entry == printer_name || entry == active_inherits)
 }
 
 fn machine_condition_compatible(

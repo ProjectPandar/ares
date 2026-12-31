@@ -51,3 +51,19 @@ pub(super) fn join_operands<'a>(operands: impl Iterator<Item = &'a String>) -> S
     // re-parse) and preserves each operand's trailing ';' and spaces.
     operands.map(String::as_str).collect::<Vec<_>>().join(";")
 }
+
+/// Splits list-valued options like Native `ConfigOptionStrings::deserialize`:
+/// an empty occurrence appends nothing, while interior/trailing `;` keep empty entries.
+pub(super) fn decode_list_operands(field: &mut Option<Vec<String>>, token: &str) {
+    let Some(operands) = field.take() else {
+        return;
+    };
+    let mut values = Vec::new();
+    for operand in operands {
+        match ares_core::decode_string_vector(&operand) {
+            Ok(mut decoded) => values.append(&mut decoded),
+            Err(_) => super::parse_errors::report_invalid_value(token),
+        }
+    }
+    *field = Some(values);
+}

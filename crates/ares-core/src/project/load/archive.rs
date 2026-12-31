@@ -212,7 +212,7 @@ fn read_archive(
             let mut raw = loaded_raw;
             if profiles::entry::uses_project_selection(request.selection_json)? {
                 // Plain project slices do not run the plater's preset selection.
-                profiles::apply_retained_preset_defaults(&mut raw, None)?;
+                profiles::apply_retained_preset_defaults(&mut raw, None, (false, false))?;
             }
             raw
         }

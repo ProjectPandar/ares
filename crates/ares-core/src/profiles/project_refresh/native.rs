@@ -240,6 +240,7 @@ impl super::ProjectPresetRefresh<'_> {
             &raw,
             uptodate,
             super::preset::RefreshScope::Filaments(Some(loaded)),
+            (false, false),
         )
         .map(|(raw, _)| raw)
     }
