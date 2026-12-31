@@ -270,6 +270,9 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   expect(await configs.element().getAttribute("data-testid")).toBe("preset-import-input");
   expect(configs.isMultiple()).toBe(true);
   await configs.setFiles(PRESET);
+  const importResult = page.getByRole("dialog", { name: "Import result", exact: true });
+  await importResult.getByRole("button", { name: "OK", exact: true }).click({ timeout: 30_000 });
+  await expect(importResult).toHaveCount(0);
   const printer = page.getByRole("button", { name: "Printer preset", exact: true });
   const userPrinter = page
     .getByRole("listbox", { name: "Printer preset", exact: true })
