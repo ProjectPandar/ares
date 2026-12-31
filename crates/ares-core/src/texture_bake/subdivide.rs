@@ -1,9 +1,9 @@
 //! `TextureBakeSubdivide.cpp`: graded global-marked-edge subdivision
 //! (`3c88cf76` v2.5.5).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use super::index::{TriSoup, WELD_GRID_GEOMETRY};
+use super::index::{QuantizedPointMap, TriSoup, WELD_GRID_GEOMETRY};
 use super::math::{
     Vec3d, Vec3f, add_assign_d, add_d, cast_d, cast_f, cross_d, dot_d, norm_d, scale_d,
     squared_norm_d, sub_d,
@@ -39,7 +39,7 @@ impl VertStore {
 pub struct IndexedMesh {
     pub verts: VertStore,
     pub indices: Vec<i32>,
-    pos_canon_map: HashMap<(i64, i64, i64), i32>,
+    pos_canon_map: QuantizedPointMap,
     pub has_canon: bool,
 }
 
@@ -52,20 +52,6 @@ pub struct SubdivideResult {
 
 pub type SubdivideProgressFn<'a> = dyn FnMut(f64, usize, f64) -> bool + 'a;
 pub type SubdivideWithinFn<'a> = dyn Fn(&Vec3d, f64) -> bool + 'a;
-
-#[inline]
-fn grid_round(value: f64) -> i64 {
-    (value + 0.5).floor() as i64
-}
-
-#[inline]
-fn point_key(p: Vec3f, quant: f64) -> (i64, i64, i64) {
-    (
-        grid_round(f64::from(p[0]) * quant),
-        grid_round(f64::from(p[1]) * quant),
-        grid_round(f64::from(p[2]) * quant),
-    )
-}
 
 #[inline]
 fn edge_len_sq(v: &VertStore, a: i32, b: i32) -> f64 {
@@ -85,15 +71,15 @@ fn normalize_store_normals(verts: &mut VertStore) {
 
 fn get_midpoint(
     verts: &mut VertStore,
-    cache: &mut HashMap<(i64, i64, i64), i32>,
+    cache: &mut QuantizedPointMap,
     a: i32,
     b: i32,
-    pos_canon_map: Option<&mut HashMap<(i64, i64, i64), i32>>,
+    pos_canon_map: Option<&mut QuantizedPointMap>,
 ) -> i32 {
     let lo = a.min(b);
     let hi = a.max(b);
-    let key = (i64::from(lo), i64::from(hi), 0);
-    if let Some(&cached) = cache.get(&key) {
+    let cached = cache.get_key(i64::from(lo), i64::from(hi), 0);
+    if cached != -1 {
         return cached;
     }
     let m = scale_d(add_d(verts.pos[a as usize], verts.pos[b as usize]), 0.5);
@@ -113,11 +99,10 @@ fn get_midpoint(
         && let Some(map) = pos_canon_map
     {
         let mf: Vec3f = cast_f(m);
-        let key = point_key(mf, WELD_GRID_GEOMETRY);
-        let canon = *map.entry(key).or_insert(idx);
+        let (canon, _) = map.get_or_insert(mf, idx);
         verts.canon.push(canon);
     }
-    cache.insert(key, idx);
+    cache.get_or_insert_key(i64::from(lo), i64::from(hi), 0, idx);
     idx
 }
 
@@ -140,7 +125,7 @@ fn subdivide_pass(
     max_edge_length: f64,
     safety_cap: i32,
     face_excluded: &[u8],
-    mut pos_canon_map: Option<&mut HashMap<(i64, i64, i64), i32>>,
+    mut pos_canon_map: Option<&mut QuantizedPointMap>,
     face_parent_id: &[i32],
     within: Option<&SubdivideWithinFn<'_>>,
 ) -> PassResult {
@@ -148,8 +133,9 @@ fn subdivide_pass(
     let tri_count = indices.len() / 3;
     let have_canon = !verts.canon.is_empty();
 
-    let mut mid_cache: HashMap<(i64, i64, i64), i32> = HashMap::new();
-    let mut split_edges: HashSet<(i64, i64, i64)> = HashSet::new();
+    let expect = (1usize << 16).max(tri_count);
+    let mut mid_cache = QuantizedPointMap::new(1.0, expect);
+    let mut split_edges = QuantizedPointMap::new(1.0, expect);
 
     let key_of = |v: i32| -> i64 {
         if have_canon {
@@ -158,10 +144,10 @@ fn subdivide_pass(
             i64::from(v)
         }
     };
-    let key_pair = |a: i32, b: i32| -> (i64, i64, i64) {
+    let key_pair = |a: i32, b: i32| -> (i64, i64) {
         let u = key_of(a);
         let v = key_of(b);
-        if u < v { (u, v, 0) } else { (v, u, 0) }
+        if u < v { (u, v) } else { (v, u) }
     };
 
     let too_long = |a: i32, b: i32| -> bool {
@@ -188,21 +174,21 @@ fn subdivide_pass(
             | (u8::from(too_long(b, c)) << 1)
             | (u8::from(too_long(c, a)) << 2);
     }
-    let mark_wanted = |t: usize, split_edges: &mut HashSet<(i64, i64, i64)>| {
+    let mark_wanted = |t: usize, split_edges: &mut QuantizedPointMap| {
         let a = indices[t * 3];
         let b = indices[t * 3 + 1];
         let c = indices[t * 3 + 2];
         if want[t] & 1 != 0 {
-            let key = key_pair(a, b);
-            split_edges.insert(key);
+            let (u, v) = key_pair(a, b);
+            split_edges.get_or_insert_key(u, v, 0, 1);
         }
         if want[t] & 2 != 0 {
-            let key = key_pair(b, c);
-            split_edges.insert(key);
+            let (u, v) = key_pair(b, c);
+            split_edges.get_or_insert_key(u, v, 0, 1);
         }
         if want[t] & 4 != 0 {
-            let key = key_pair(c, a);
-            split_edges.insert(key);
+            let (u, v) = key_pair(c, a);
+            split_edges.get_or_insert_key(u, v, 0, 1);
         }
     };
     let mut unreached = Vec::new();
@@ -220,9 +206,12 @@ fn subdivide_pass(
             let a = indices[t * 3];
             let b = indices[t * 3 + 1];
             let c = indices[t * 3 + 2];
-            let reached = split_edges.contains(&key_pair(a, b))
-                || split_edges.contains(&key_pair(b, c))
-                || split_edges.contains(&key_pair(c, a));
+            let (ab0, ab1) = key_pair(a, b);
+            let (bc0, bc1) = key_pair(b, c);
+            let (ca0, ca1) = key_pair(c, a);
+            let reached = split_edges.get_key(ab0, ab1, 0) != -1
+                || split_edges.get_key(bc0, bc1, 0) != -1
+                || split_edges.get_key(ca0, ca1, 0) != -1;
             if reached {
                 mark_wanted(t, &mut split_edges);
             } else {
@@ -234,7 +223,7 @@ fn subdivide_pass(
             break;
         }
     }
-    if split_edges.is_empty() {
+    if split_edges.size() == 0 {
         return PassResult {
             indices: indices.to_vec(),
             face_excluded: face_excluded.to_vec(),
@@ -250,9 +239,12 @@ fn subdivide_pass(
         let a = indices[t * 3];
         let b = indices[t * 3 + 1];
         let c = indices[t * 3 + 2];
-        let m = u8::from(split_edges.contains(&key_pair(a, b)))
-            | (u8::from(split_edges.contains(&key_pair(b, c))) << 1)
-            | (u8::from(split_edges.contains(&key_pair(c, a))) << 2);
+        let (ab0, ab1) = key_pair(a, b);
+        let (bc0, bc1) = key_pair(b, c);
+        let (ca0, ca1) = key_pair(c, a);
+        let m = u8::from(split_edges.get_key(ab0, ab1, 0) != -1)
+            | (u8::from(split_edges.get_key(bc0, bc1, 0) != -1) << 1)
+            | (u8::from(split_edges.get_key(ca0, ca1, 0) != -1) << 2);
         tri_marks[t] = m;
         let n = usize::from(m & 1) + usize::from((m >> 1) & 1) + usize::from((m >> 2) & 1);
         predicted += if n == 0 { 1 } else { n + 1 };
@@ -394,7 +386,7 @@ fn subdivide_pass(
 pub fn to_indexed_fast(geometry: &TriSoup) -> IndexedMesh {
     let mut out = IndexedMesh::default();
     let n = geometry.pos.len();
-    let mut vert_map: HashMap<(i64, i64, i64), i32> = HashMap::new();
+    let mut vert_map = QuantizedPointMap::new(WELD_GRID_GEOMETRY, n.min(1 << 22));
     out.indices.resize(n, 0);
     let has_w = !geometry.exclude_weight.is_empty();
     for i in 0..n {
@@ -404,9 +396,7 @@ pub fn to_indexed_fast(geometry: &TriSoup) -> IndexedMesh {
         } else {
             geometry.nrm[i]
         };
-        let key = point_key(p, WELD_GRID_GEOMETRY);
-        let inserted = !vert_map.contains_key(&key);
-        let idx = *vert_map.entry(key).or_insert(out.verts.count() as i32);
+        let (idx, inserted) = vert_map.get_or_insert(p, out.verts.count() as i32);
         if inserted {
             out.verts.push(cast_d(p), cast_d(nf));
             if has_w {
@@ -458,14 +448,10 @@ pub fn to_indexed(geometry: &TriSoup) -> IndexedMesh {
         fn_unit: Vec3d,
     }
     let mut clusters_by_canon: HashMap<i32, Vec<Cluster>> = HashMap::new();
+    let mut pos_canon_map = QuantizedPointMap::new(WELD_GRID_GEOMETRY, n.min(1 << 22));
     for i in 0..n {
         let p = geometry.pos[i];
-        let key = point_key(p, WELD_GRID_GEOMETRY);
-        let fresh_position = !out.pos_canon_map.contains_key(&key);
-        let canon_id = *out
-            .pos_canon_map
-            .entry(key)
-            .or_insert(out.verts.count() as i32);
+        let (canon_id, fresh_position) = pos_canon_map.get_or_insert(p, out.verts.count() as i32);
         let add_vertex = |verts: &mut VertStore, canon: i32| -> i32 {
             let idx = verts.push(cast_d(p), face_raw[i]);
             if has_w {
@@ -514,6 +500,7 @@ pub fn to_indexed(geometry: &TriSoup) -> IndexedMesh {
             out.indices[i] = idx;
         }
     }
+    out.pos_canon_map = pos_canon_map;
     normalize_store_normals(&mut out.verts);
     out
 }

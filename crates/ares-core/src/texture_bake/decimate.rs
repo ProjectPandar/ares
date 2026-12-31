@@ -1,11 +1,9 @@
 //! `TextureBakeDecimate.cpp`: quadric error metric decimation with crease quadrics
 //! and flat-face harvesting (`3c88cf76` v2.5.5).
 
-use std::collections::HashMap;
-
-use super::index::{TriSoup, WELD_GRID_DECIMATION};
+use super::index::{QuantizedPointMap, TriSoup, WELD_GRID_DECIMATION};
 use super::math::{
-    Vec3d, Vec3f, cast_d, cast_f, cross_d, cross_f, dot_d, norm_d, normalize_f, squared_norm_d,
+    Vec3d, cast_d, cast_f, cross_d, cross_f, dot_d, norm_d, normalize_f, squared_norm_d,
     sub_d, sub_f,
 };
 
@@ -242,20 +240,6 @@ impl VfSlots {
     }
 }
 
-#[inline]
-fn grid_round(value: f64) -> i64 {
-    (value + 0.5).floor() as i64
-}
-
-#[inline]
-fn point_key(p: Vec3f, quant: f64) -> (i64, i64, i64) {
-    (
-        grid_round(f64::from(p[0]) * quant),
-        grid_round(f64::from(p[1]) * quant),
-        grid_round(f64::from(p[2]) * quant),
-    )
-}
-
 #[expect(
     clippy::excessive_nesting,
     clippy::too_many_arguments,
@@ -276,15 +260,13 @@ pub fn decimate(
         result.geometry = geometry.clone();
         return result;
     }
-    let mut vert_map: HashMap<(i64, i64, i64), i32> = HashMap::new();
+    let mut vert_map = QuantizedPointMap::new(WELD_GRID_DECIMATION, n.min(1 << 22));
     let mut pos: Vec<Vec3d> = Vec::new();
     let mut remap = vec![0i32; n];
-    for i in 0..n {
-        let key = point_key(geometry.pos[i], WELD_GRID_DECIMATION);
-        let inserted = !vert_map.contains_key(&key);
-        let idx = *vert_map.entry(key).or_insert(pos.len() as i32);
+    for (i, &p) in geometry.pos.iter().enumerate() {
+        let (idx, inserted) = vert_map.get_or_insert(p, pos.len() as i32);
         if inserted {
-            pos.push(cast_d(geometry.pos[i]));
+            pos.push(cast_d(p));
         }
         remap[i] = idx;
     }
@@ -357,7 +339,7 @@ pub fn decimate(
             count: u8,
         }
         let mut edges: Vec<EdgeRec> = Vec::new();
-        let mut edge_idx: HashMap<(i64, i64, i64), i32> = HashMap::new();
+        let mut edge_idx = QuantizedPointMap::new(1.0, (face_count * 3).min(1 << 22));
         for f in 0..face_count {
             if faces[f * 3] < 0 {
                 continue;
@@ -367,9 +349,8 @@ pub fn decimate(
                 let vb = faces[f * 3 + (e + 1) % 3];
                 let lo = va.min(vb);
                 let hi = va.max(vb);
-                let key = (i64::from(lo), i64::from(hi), 0);
-                let inserted = !edge_idx.contains_key(&key);
-                let ei = *edge_idx.entry(key).or_insert(edges.len() as i32);
+                let (ei, inserted) =
+                    edge_idx.get_or_insert_key(i64::from(lo), i64::from(hi), 0, edges.len() as i32);
                 if inserted {
                     edges.push(EdgeRec {
                         va: lo,
@@ -521,7 +502,7 @@ pub fn decimate(
     };
 
     {
-        let mut seed_seen: HashMap<(i64, i64, i64), i32> = HashMap::new();
+        let mut seed_seen = QuantizedPointMap::new(1.0, (face_count * 3).min(1 << 22));
         for f in 0..face_count {
             if faces[f * 3] < 0 {
                 continue;
@@ -534,9 +515,13 @@ pub fn decimate(
                 {
                     continue;
                 }
-                let key = (i64::from(va.min(vb)), i64::from(va.max(vb)), 0);
-                if let std::collections::hash_map::Entry::Vacant(entry) = seed_seen.entry(key) {
-                    entry.insert(1);
+                let (_, inserted) = seed_seen.get_or_insert_key(
+                    i64::from(va.min(vb)),
+                    i64::from(va.max(vb)),
+                    0,
+                    1,
+                );
+                if inserted {
                     push_edge(&mut heap, &quadrics, &pos, &version, va, vb);
                 }
             }

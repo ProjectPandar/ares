@@ -3,9 +3,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::index::{TriSoup, WELD_GRID_EXPORT};
+use super::index::{QuantizedPointMap, TriSoup, WELD_GRID_EXPORT, grid_round};
 use super::math::{
-    Vec3f, cast_d, cast_f, cross_d, cross_f, dot_d, norm_f, scale_d, squared_norm_d, sub_d, sub_f,
+    cast_d, cast_f, cross_d, cross_f, dot_d, norm_f, scale_d, squared_norm_d, sub_d, sub_f,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -39,33 +39,18 @@ fn edge_key(a: i32, b: i32) -> u64 {
     (u64::from(lo) << 32) | u64::from(hi)
 }
 
-#[inline]
-fn grid_round(value: f64) -> i64 {
-    (value + 0.5).floor() as i64
-}
-
-#[inline]
-fn point_key(p: Vec3f, quant: f64) -> (i64, i64, i64) {
-    (
-        grid_round(f64::from(p[0]) * quant),
-        grid_round(f64::from(p[1]) * quant),
-        grid_round(f64::from(p[2]) * quant),
-    )
-}
-
 const DEGENERATE_AREA_SQ: f64 = 1e-18;
 
 pub fn count_edge_defects(geometry: &TriSoup, quant: f64) -> EdgeDefects {
     let mut out = EdgeDefects::default();
     let n = geometry.pos.len();
     out.triangles = n / 3;
-    let mut vmap: HashMap<(i64, i64, i64), i32> = HashMap::new();
+    let mut vmap = QuantizedPointMap::new(quant, n.min(1 << 22));
     let mut id = vec![0i32; n];
     let mut next = 0i32;
-    for i in 0..n {
-        let key = point_key(geometry.pos[i], quant);
-        let inserted = !vmap.contains_key(&key);
-        id[i] = *vmap.entry(key).or_insert(next);
+    for (i, &p) in geometry.pos.iter().enumerate() {
+        let (id_i, inserted) = vmap.get_or_insert(p, next);
+        id[i] = id_i;
         if inserted {
             next += 1;
         }
@@ -119,14 +104,11 @@ pub fn resolve_t_junctions(
     let on_tol2 = opts.on_seg_tol * opts.on_seg_tol;
     let q = opts.weld_quant;
 
-    let mut vmap: HashMap<(i64, i64, i64), i32> = HashMap::new();
+    let mut vmap = QuantizedPointMap::new(q, (n_tri * 3).min(1 << 22));
     let mut vert: Vec<[f64; 3]> = Vec::new();
     let mut vid = vec![0i32; n_tri * 3];
-    for i in 0..n_tri * 3 {
-        let p = geometry.pos[i];
-        let key = point_key(p, q);
-        let inserted = !vmap.contains_key(&key);
-        let id = *vmap.entry(key).or_insert(vert.len() as i32);
+    for (i, &p) in geometry.pos.iter().enumerate() {
+        let (id, inserted) = vmap.get_or_insert(p, vert.len() as i32);
         if inserted {
             vert.push([
                 grid_round(f64::from(p[0]) * q) as f64 / q,

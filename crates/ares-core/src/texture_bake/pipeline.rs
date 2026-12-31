@@ -1,12 +1,10 @@
 //! `TextureBakePipeline.cpp`: the bake pipeline, bottom clamp/snap and T-junction
 //! repair wiring (`3c88cf76` v2.5.5).
 
-use std::collections::HashMap;
-
 use super::decimate::{DECIMATE_DEFAULT_HARVEST_TOL, decimate};
 use super::displace::{DisplaceBounds, DisplaceSettings, apply_displacement};
 use super::flip::{FlipSettings, flip_edges_to_height};
-use super::index::{TriSoup, WELD_GRID_DECIMATION};
+use super::index::{QuantizedPointMap, TriSoup, WELD_GRID_DECIMATION};
 use super::math::{Vec3f, add_f, cast_d, cross_f, dot_d, norm_f, squared_norm_d, sub_f};
 use super::regularize::{RegularizeOptions, regularize_mesh};
 use super::relocate::{RelocateSettings, relocate_to_contours};
@@ -128,33 +126,18 @@ pub fn clamp_below_bottom(geometry: &mut TriSoup, bottom_z: f32) {
     }
 }
 
-#[inline]
-fn grid_round(value: f64) -> i64 {
-    (value + 0.5).floor() as i64
-}
-
-#[inline]
-fn point_key(p: Vec3f, quant: f64) -> (i64, i64, i64) {
-    (
-        grid_round(f64::from(p[0]) * quant),
-        grid_round(f64::from(p[1]) * quant),
-        grid_round(f64::from(p[2]) * quant),
-    )
-}
-
 pub fn snap_bottom_to_flat(geometry: &mut TriSoup, bottom_z: f32, tol: f64) -> usize {
     let vert_count = geometry.pos.len();
     let tri_count = vert_count / 3;
     if tri_count == 0 || tol <= 0.0 {
         return 0;
     }
-    let mut weld: HashMap<(i64, i64, i64), i32> = HashMap::new();
+    let mut weld = QuantizedPointMap::new(WELD_GRID_DECIMATION, vert_count.min(1 << 22));
     let mut vid = vec![0i32; vert_count];
     let mut unique = 0i32;
-    for i in 0..vert_count {
-        let key = point_key(geometry.pos[i], WELD_GRID_DECIMATION);
-        let inserted = !weld.contains_key(&key);
-        vid[i] = *weld.entry(key).or_insert(unique);
+    for (i, &p) in geometry.pos.iter().enumerate() {
+        let (id, inserted) = weld.get_or_insert(p, unique);
+        vid[i] = id;
         if inserted {
             unique += 1;
         }

@@ -1,8 +1,6 @@
 //! `TextureBakeDisplace.cpp:20-292`: smooth-normal displacement along the sampled height.
 
-use std::collections::HashMap;
-
-use super::index::{TriSoup, WELD_GRID_GEOMETRY};
+use super::index::{QuantizedPointMap, TriSoup, WELD_GRID_GEOMETRY};
 use super::math::{
     Vec3f, add_assign_d, add_d, cast_d, cast_f, cross_d, cross_f, norm_d, norm_f, normalize_d,
     normalize_f, scale_d, sub_d, sub_f,
@@ -65,24 +63,18 @@ pub fn apply_displacement(
         exclude_weight: Vec::new(),
     };
     let need_id_positions = settings.boundary_falloff > 0.0;
-    let mut dedup: HashMap<(i64, i64, i64), i32> = HashMap::new();
+    let mut dedup = QuantizedPointMap::new(WELD_GRID_GEOMETRY, count.min(1 << 22));
     let mut vertex_id = Vec::with_capacity(count);
     let mut id_pos: Vec<Vec3f> = Vec::new();
     let mut next_id = 0i32;
     for p in &geometry.pos {
-        let key = (
-            (f64::from(p[0]) * WELD_GRID_GEOMETRY + 0.5).floor() as i64,
-            (f64::from(p[1]) * WELD_GRID_GEOMETRY + 0.5).floor() as i64,
-            (f64::from(p[2]) * WELD_GRID_GEOMETRY + 0.5).floor() as i64,
-        );
-        let id = *dedup.entry(key).or_insert_with(|| {
-            let id = next_id;
-            next_id += 1;
+        let (id, inserted) = dedup.get_or_insert(*p, next_id);
+        if inserted {
             if need_id_positions {
                 id_pos.push(*p);
             }
-            id
-        });
+            next_id += 1;
+        }
         vertex_id.push(id);
     }
     let unique_count = next_id as usize;

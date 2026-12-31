@@ -1,9 +1,7 @@
 //! `TextureBakeRegularize.cpp`: sliver removal by short-edge collapse
 //! (`3c88cf76` v2.5.5).
 
-use std::collections::HashMap;
-
-use super::index::{TriSoup, WELD_GRID_GEOMETRY};
+use super::index::{QuantizedPointMap, TriSoup, WELD_GRID_GEOMETRY};
 use super::math::{
     Vec3d, add_assign_d, cast_d, cast_f, cross_d, dot_d, norm_d, scale_d, squared_norm_d, sub_d,
 };
@@ -344,20 +342,6 @@ fn add_assign_tmp(a: Vec3d, b: Vec3d) -> Vec3d {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
-#[inline]
-fn grid_round(value: f64) -> i64 {
-    (value + 0.5).floor() as i64
-}
-
-#[inline]
-fn point_key(p: super::math::Vec3f, quant: f64) -> (i64, i64, i64) {
-    (
-        grid_round(f64::from(p[0]) * quant),
-        grid_round(f64::from(p[1]) * quant),
-        grid_round(f64::from(p[2]) * quant),
-    )
-}
-
 pub fn regularize_mesh(
     geometry: &TriSoup,
     face_parent_id: &[i32],
@@ -377,14 +361,11 @@ pub fn regularize_mesh(
     let extreme_aspect2 = opts.extreme_sliver_aspect * opts.extreme_sliver_aspect;
     let aspect_thr2 = opts.aspect_threshold * opts.aspect_threshold;
 
-    let mut pos_map: HashMap<(i64, i64, i64), i32> = HashMap::new();
+    let mut pos_map = QuantizedPointMap::new(WELD_GRID_GEOMETRY, (tri_count * 3).min(1 << 22));
     let mut vert: Vec<Vec3d> = Vec::with_capacity(tri_count);
     let mut corners = vec![0i32; tri_count * 3];
-    for i in 0..tri_count * 3 {
-        let p = geometry.pos[i];
-        let key = point_key(p, WELD_GRID_GEOMETRY);
-        let inserted = !pos_map.contains_key(&key);
-        let id = *pos_map.entry(key).or_insert(vert.len() as i32);
+    for (i, &p) in geometry.pos.iter().enumerate() {
+        let (id, inserted) = pos_map.get_or_insert(p, vert.len() as i32);
         if inserted {
             vert.push(cast_d(p));
         }
@@ -433,16 +414,15 @@ pub fn regularize_mesh(
         for t in 0..tri_count {
             tri_thin2[t] = state.tri_aspect_sq(t);
         }
-        let mut edge_seen: HashMap<(i64, i64, i64), i32> = HashMap::new();
+        let mut edge_seen = QuantizedPointMap::new(1.0, (tri_count * 3).min(1 << 22));
         for t in 0..tri_count {
             for e in 0..3 {
                 let u = state.corners[t * 3 + e];
                 let v = state.corners[t * 3 + (e + 1) % 3];
                 let lo = u.min(v);
                 let hi = u.max(v);
-                let key = (i64::from(lo), i64::from(hi), 0);
-                let inserted = !edge_seen.contains_key(&key);
-                let other = *edge_seen.entry(key).or_insert(t as i32);
+                let (other, inserted) =
+                    edge_seen.get_or_insert_key(i64::from(lo), i64::from(hi), 0, t as i32);
                 if inserted {
                     continue;
                 }
@@ -561,13 +541,12 @@ pub fn regularize_mesh(
 
     out.nrm = vec![[0.0; 3]; out.pos.len()];
     {
-        let mut weld: HashMap<(i64, i64, i64), i32> = HashMap::new();
+        let mut weld = QuantizedPointMap::new(WELD_GRID_GEOMETRY, out.pos.len());
         let mut vid = vec![0i32; out.pos.len()];
         let mut next = 0i32;
         for (i, &p) in out.pos.iter().enumerate() {
-            let key = point_key(p, WELD_GRID_GEOMETRY);
-            let inserted = !weld.contains_key(&key);
-            vid[i] = *weld.entry(key).or_insert(next);
+            let (id, inserted) = weld.get_or_insert(p, next);
+            vid[i] = id;
             if inserted {
                 next += 1;
             }

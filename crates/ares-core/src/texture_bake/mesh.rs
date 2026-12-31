@@ -1,8 +1,6 @@
 //! `TextureBakeMesh.cpp`: indexed mesh ↔ triangle soup (`TextureBakeMesh.hpp:14-78`).
 
-use std::collections::HashMap;
-
-use super::index::{TriSoup, WELD_GRID_GEOMETRY};
+use super::index::{QuantizedPointMap, TriSoup, WELD_GRID_GEOMETRY};
 use super::math::{Vec3f, cross_f, norm_f, normalize_f, sub_f};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -63,19 +61,13 @@ pub fn to_indexed_triangle_set(
         vertices: Vec::with_capacity(n),
         indices: Vec::with_capacity(n / 3),
     };
-    let mut map: HashMap<(i64, i64, i64), i32> = HashMap::new();
+    let mut map = QuantizedPointMap::new(WELD_GRID_GEOMETRY, n.min(1 << 22));
     let mut id = Vec::with_capacity(n);
     for p in &soup.pos {
-        let key = (
-            (f64::from(p[0]) * WELD_GRID_GEOMETRY + 0.5).floor() as i64,
-            (f64::from(p[1]) * WELD_GRID_GEOMETRY + 0.5).floor() as i64,
-            (f64::from(p[2]) * WELD_GRID_GEOMETRY + 0.5).floor() as i64,
-        );
-        let vertex = *map.entry(key).or_insert_with(|| {
-            let index = out.vertices.len() as i32;
+        let (vertex, inserted) = map.get_or_insert(*p, out.vertices.len() as i32);
+        if inserted {
             out.vertices.push(*p);
-            index
-        });
+        }
         id.push(vertex);
     }
     let track_color = face_color.as_ref().is_some_and(|colors| !colors.is_empty());

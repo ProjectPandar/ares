@@ -1,9 +1,7 @@
 //! `TextureBakeRelocate.cpp`: tangential Newton relocation onto height-map contours
 //! (`3c88cf76` v2.5.5).
 
-use std::collections::HashMap;
-
-use super::index::{TriSoup, WELD_GRID_GEOMETRY};
+use super::index::{QuantizedPointMap, TriSoup, WELD_GRID_GEOMETRY};
 use super::math::{
     Vec3f, add_f, cross_f, dot_f, norm_f, normalize_f, scale_f, squared_norm_f, sub_f,
 };
@@ -34,20 +32,6 @@ pub struct RelocateResult {
     pub geometry: TriSoup,
     pub moved: usize,
     pub rejected: usize,
-}
-
-#[inline]
-fn grid_round(value: f64) -> i64 {
-    (value + 0.5).floor() as i64
-}
-
-#[inline]
-fn point_key(p: Vec3f, quant: f64) -> (i64, i64, i64) {
-    (
-        grid_round(f64::from(p[0]) * quant),
-        grid_round(f64::from(p[1]) * quant),
-        grid_round(f64::from(p[2]) * quant),
-    )
 }
 
 fn tangent_basis(n: Vec3f) -> (Vec3f, Vec3f) {
@@ -116,15 +100,13 @@ pub fn relocate_to_contours(
     if count == 0 || settings.iterations <= 0 {
         return result;
     }
-    let mut weld: HashMap<(i64, i64, i64), i32> = HashMap::new();
+    let mut weld = QuantizedPointMap::new(WELD_GRID_GEOMETRY, count.min(1 << 22));
     let mut vid = vec![0i32; count];
     let mut pos: Vec<Vec3f> = Vec::new();
-    for i in 0..count {
-        let key = point_key(geometry.pos[i], WELD_GRID_GEOMETRY);
-        let inserted = !weld.contains_key(&key);
-        let id = *weld.entry(key).or_insert(pos.len() as i32);
+    for (i, &p) in geometry.pos.iter().enumerate() {
+        let (id, inserted) = weld.get_or_insert(p, pos.len() as i32);
         if inserted {
-            pos.push(geometry.pos[i]);
+            pos.push(p);
         }
         vid[i] = id;
     }
