@@ -6,6 +6,7 @@ pub(in crate::project_slice) struct FinalAnalysis {
     settings: Box<crate::ProjectSettings>,
     record_moves: bool,
     prime_tower_outside: bool,
+    filament_change_stats: crate::gcode_processor::FilamentChangeStatsSet,
 }
 
 impl FinalAnalysis {
@@ -14,6 +15,7 @@ impl FinalAnalysis {
         result.result.extruder_colors = processor::extruder_colors(&self.settings.filament.gcode);
         let mut output = result.into_processed(text.into_bytes());
         output.prime_tower_outside = self.prime_tower_outside;
+        output.result.filament_change_stats = self.filament_change_stats;
         output
     }
 }
@@ -191,8 +193,12 @@ pub(super) fn finish_to_sink<'a>(
         Option<processor::PrecomputedPass1<'a>>,
         &hybrid::HybridLookups,
     ),
-    ((record_moves, tower_statistics), context, sink): (
-        (bool, (f64, f64)),
+    ((record_moves, tower_statistics, filament_change_stats), context, sink): (
+        (
+            bool,
+            (f64, f64),
+            crate::gcode_processor::FilamentChangeStatsSet,
+        ),
         &mut crate::SlicerContext<'_>,
         &mut dyn crate::GCodeSink,
     ),
@@ -244,6 +250,7 @@ pub(super) fn finish_to_sink<'a>(
             settings: Box::new(settings.clone()),
             record_moves,
             prime_tower_outside,
+            filament_change_stats,
         });
     }
     let mut result = if context.export_capture.is_none() && context.uses_plugin_step(step) {
@@ -292,6 +299,7 @@ pub(super) fn finish_to_sink<'a>(
         )?
     };
     result.result.extruder_colors = processor::extruder_colors(&settings.filament.gcode);
+    result.result.filament_change_stats = filament_change_stats;
     result.prime_tower_outside = prime_tower_outside;
     if let Some(warning) = processor::exclusion_volume_result::export_warning(&result.result) {
         context.record_export_warning(warning);

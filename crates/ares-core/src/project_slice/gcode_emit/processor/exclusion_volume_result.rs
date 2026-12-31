@@ -7,6 +7,8 @@ impl Default for GCodeProcessorResult {
     fn default() -> Self {
         Self {
             gcode_check_result: Default::default(),
+            filament_map: Vec::new(),
+            filament_change_stats: Default::default(),
             moves: Default::default(),
             path_conflict: None,
             spiral_vase_mode: false,

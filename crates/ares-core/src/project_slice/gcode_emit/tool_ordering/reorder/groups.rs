@@ -5,6 +5,49 @@ use std::collections::{BTreeMap, HashMap};
 use super::super::LayerTools;
 use super::solve;
 
+pub(super) fn reorder_sequences(
+    layers: &[LayerTools],
+    maps: &[usize],
+    matrices: &[Vec<Vec<f32>>],
+    custom: &BTreeMap<usize, Vec<usize>>,
+) -> Vec<Vec<usize>> {
+    let sequences = [
+        group_sequences(layers, maps, &matrices[0], custom, 0),
+        if maps.contains(&1) {
+            group_sequences(layers, maps, &matrices[1], custom, 1)
+        } else {
+            Vec::new()
+        },
+    ];
+    let mut last_group = 0;
+    if let Some((&layer, first)) = custom.first_key_value() {
+        let first_group = usize::from(maps[first[0]] != 0);
+        last_group = if layer & 1 != 0 {
+            1 - first_group
+        } else {
+            first_group
+        };
+    }
+    let mut result = Vec::with_capacity(layers.len());
+    for index in 0..layers.len() {
+        if let Some(sequence) = custom.get(&index) {
+            result.push(sequence.clone());
+            if let Some(&last) = sequence.last() {
+                last_group = usize::from(maps[last] != 0);
+            }
+        } else {
+            let mut sequence = Vec::new();
+            let other_group = 1 - last_group;
+            append_group(&mut sequence, &sequences[last_group], index);
+            if append_group(&mut sequence, &sequences[other_group], index) {
+                last_group = other_group;
+            }
+            result.push(sequence);
+        }
+    }
+    result
+}
+
 pub(super) fn reorder(
     layers: &mut [LayerTools],
     maps: &[usize],

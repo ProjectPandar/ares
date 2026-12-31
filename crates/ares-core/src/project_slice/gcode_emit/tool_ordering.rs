@@ -3,6 +3,7 @@
 mod belt_purge;
 mod collect;
 mod custom_gcodes;
+mod filament_change_stats;
 mod finish;
 mod first_layer;
 use finish::{apply_reorder, finalize_ordering, finish_layers};
@@ -15,6 +16,114 @@ mod prescan;
 mod print_sequence;
 mod recommend;
 pub(in crate::project_slice::gcode_emit) use prescan::slice_filament_sets;
+
+fn group_result_from_maps(
+    nozzle_groups: &[NozzleGroup],
+    maps: impl Iterator<Item = i32>,
+    used: &[usize],
+) -> Option<layered_group::LayeredNozzleGroupResult> {
+    let map: Vec<i32> = maps
+        .map(|group_id| {
+            nozzle_groups
+                .iter()
+                .position(|group| group.group_id as i32 == group_id)
+                .map_or(-1, |index| index as i32)
+        })
+        .collect();
+    layered_group::LayeredNozzleGroupResult::single(map, nozzle_groups, used)
+}
+
+fn current_group_result(
+    ordering: &ToolOrdering,
+    traversal: &PreparedPostClassicTraversal,
+) -> Option<layered_group::LayeredNozzleGroupResult> {
+    if let Some(group) = &ordering.layered_group {
+        return Some(group.clone());
+    }
+    let settings = &traversal.resolved.views.full;
+    let total = settings.filament.gcode.filament_colour.0.len();
+    let used = ordering.grouped_filaments.clone();
+    if let Some(published) = &traversal.resolved.published_maps {
+        return group_result_from_maps(
+            &ordering.nozzle_groups,
+            published.nozzles.0.iter().take(total).map(|value| value.0),
+            &used,
+        );
+    }
+    group_result_from_maps(
+        &ordering.nozzle_groups,
+        (0..total).map(|id| {
+            settings
+                .project
+                .gcode
+                .filament_map
+                .0
+                .get(id)
+                .map_or(0, |value| value.0 - 1)
+        }),
+        &used,
+    )
+}
+
+pub(super) fn compute_filament_change_stats(
+    ordering: &mut ToolOrdering,
+    traversal: &PreparedPostClassicTraversal,
+    best: Option<(layered_group::LayeredNozzleGroupResult, Vec<Vec<usize>>)>,
+) -> Result<(), crate::SliceError> {
+    use filament_change_stats::{FilamentChangeStatsSet, calc, flush_matrices};
+    let settings = &traversal.resolved.views.full;
+    let heads = settings.project.print.nozzle_diameter.0.len();
+    let total = settings.filament.gcode.filament_colour.0.len();
+    let used = {
+        let mut used = ordering
+            .layers
+            .iter()
+            .flat_map(|layer| layer.extruders.iter().copied())
+            .collect::<Vec<_>>();
+        used.sort_unstable();
+        used.dedup();
+        used
+    };
+    let matrices = flush_matrices(settings);
+    let current_sequences = ordering
+        .layers
+        .iter()
+        .map(|layer| layer.extruders.clone())
+        .collect::<Vec<_>>();
+    let current_group = current_group_result(ordering, traversal);
+    let curr = current_group
+        .as_ref()
+        .map(|group| calc(settings, group, &matrices, &current_sequences))
+        .unwrap_or_default();
+    let mut stats = FilamentChangeStatsSet::default();
+    if heads <= 1 {
+        stats.single = curr;
+    } else {
+        stats.curr = curr;
+        if settings.project.gcode.filament_map_mode == crate::ProjectFilamentMapMode::AutoForFlush {
+            stats.best = curr;
+        } else if let Some((group, sequences)) = best {
+            stats.best = calc(settings, &group, &matrices, &sequences);
+        }
+        let single_maps = vec![0usize; total];
+        let single_sequences =
+            reorder::sequences_for_maps(&ordering.layers, traversal, false, Some(&single_maps))?;
+        let single_group = NozzleGroup {
+            extruder: 0,
+            group_id: 0,
+            diameter: 0.0,
+            volume: 0,
+        };
+        if let Some(group) =
+            layered_group::LayeredNozzleGroupResult::single(vec![0; total], &[single_group], &used)
+        {
+            stats.single = calc(settings, &group, &matrices, &single_sequences);
+        }
+    }
+    ordering.filament_change_stats = stats;
+    Ok(())
+}
+
 pub(super) use recommend::build_recommended;
 pub(in crate::project_slice::gcode_emit) use recommend::filament_group::dynamic::NozzleStatusRecorder;
 pub(in crate::project_slice::gcode_emit) use recommend::process_sequential_grouping;
@@ -111,6 +220,7 @@ pub(super) struct ToolOrdering {
     pub(super) tower_type: Option<crate::WipeTowerType>,
     pub(super) layered_group: Option<layered_group::LayeredNozzleGroupResult>,
     pub(super) saved_diagnostics: Vec<crate::SavedProjectDiagnostic>,
+    pub(super) filament_change_stats: filament_change_stats::FilamentChangeStatsSet,
 }
 
 impl ToolOrdering {

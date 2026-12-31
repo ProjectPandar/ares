@@ -228,10 +228,45 @@ pub struct GCodeCheckResult {
     pub filament_printable_conflict: Vec<i32>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct FilamentChangeStats {
+    pub filament_flush_weight: i32,
+    pub flush_filament_change_count: i32,
+    pub filament_change_count: i32,
+}
+
+impl std::ops::AddAssign for FilamentChangeStats {
+    fn add_assign(&mut self, other: Self) {
+        self.filament_flush_weight += other.filament_flush_weight;
+        self.flush_filament_change_count += other.flush_filament_change_count;
+        self.filament_change_count += other.filament_change_count;
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct FilamentChangeStatsSet {
+    pub single: FilamentChangeStats,
+    pub best: FilamentChangeStats,
+    pub curr: FilamentChangeStats,
+}
+
+impl std::ops::AddAssign for FilamentChangeStatsSet {
+    fn add_assign(&mut self, other: Self) {
+        self.single += other.single;
+        self.best += other.best;
+        self.curr += other.curr;
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct GCodeProcessorResult {
     /// `GCodeProcessorResult::gcode_check_result` (`GCodeProcessor.hpp:178-185`).
     pub gcode_check_result: GCodeCheckResult,
+    /// `Print::get_filament_maps()` at the end of the slice: 1-based nozzle per filament.
+    pub filament_map: Vec<i32>,
+    /// `Print::statistics_by_extruder()` (`Print.hpp:1027-1035`): single,
+    /// best-for-flush and current grouping change statistics.
+    pub filament_change_stats: FilamentChangeStatsSet,
     pub moves: ChunkedMoves,
     pub path_conflict: Option<PathConflict>,
     pub spiral_vase_mode: bool,

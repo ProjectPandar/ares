@@ -196,6 +196,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         compat_temperatures,
     )?;
     export_config::validate_refusal_before_start(traversal, export_config.is_some())?;
+    let filament_change_stats = schedule.filament_change_stats;
     let mut state = state::build(state::EmitStateInputs {
         traversal,
         prepared,
@@ -378,7 +379,11 @@ pub(in crate::project_slice) fn emit_to_sink(
         &state,
         traversal,
         (limits, &processor_config, precomputed, &hybrid),
-        ((record_moves, tower_statistics), context, sink),
+        (
+            (record_moves, tower_statistics, filament_change_stats),
+            context,
+            sink,
+        ),
     )?;
     result.result.path_conflict = path_conflict;
     result.result.traditional_timelapse_unsupported = state.traditional_timelapse_unsupported;

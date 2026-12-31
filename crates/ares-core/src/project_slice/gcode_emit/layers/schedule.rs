@@ -37,6 +37,8 @@ pub(in crate::project_slice::gcode_emit) struct Schedule {
     /// scope prints the planned tower.
     pub(in crate::project_slice::gcode_emit) by_object: bool,
     pub(in crate::project_slice::gcode_emit) slice_used_filaments: Vec<usize>,
+    pub(in crate::project_slice::gcode_emit) filament_change_stats:
+        crate::gcode_processor::FilamentChangeStatsSet,
     pub(in crate::project_slice::gcode_emit) merged: Vec<(f64, LayerToPrint)>,
     pub(super) print_position: Vec<usize>,
     pub(in crate::project_slice::gcode_emit) instances: Vec<Vec<super::instances::Instance>>,
@@ -380,6 +382,15 @@ pub(in crate::project_slice::gcode_emit) fn build(
         .resolved;
     resolved.slice_used_filaments = slice_used_filaments.clone();
     resolved.slice_first_layer_filaments = slice_first_layer_filaments.clone();
+    let filament_change_stats = if by_object {
+        let mut total = crate::gcode_processor::FilamentChangeStatsSet::default();
+        for copy in &copy_orderings {
+            total += copy.plan.resolve(&scoped_orderings).filament_change_stats;
+        }
+        total
+    } else {
+        tool_ordering.filament_change_stats
+    };
     Ok(Schedule {
         warnings,
         tower,
@@ -391,6 +402,7 @@ pub(in crate::project_slice::gcode_emit) fn build(
         process_orderings,
         by_object,
         slice_used_filaments,
+        filament_change_stats,
         merged,
         print_position,
         instances,

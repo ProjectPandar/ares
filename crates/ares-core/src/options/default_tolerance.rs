@@ -21,7 +21,7 @@ pub(crate) trait PrintDefaults {
     fn keep_print_defaults(&mut self);
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct GivenValue {
     key: String,
     applied: String,

@@ -20,14 +20,21 @@ pub(super) fn apply(
         return Ok(());
     }
     let settings = &traversal.resolved.views.full;
-    let print = &settings.project.print;
-    let ranges = print_sequence::rows(
-        print.other_layers_print_sequence_nums.0,
-        &print.other_layers_print_sequence.0,
+    let maps = current_maps(settings, traversal.resolved.is_bbl);
+    let matrices = matrices(
+        settings,
+        settings.filament.gcode.filament_colour.0.len(),
+        traversal.resolved.is_bbl,
     );
-    let bbl = traversal.resolved.is_bbl;
+    let custom = custom(layers, traversal, seeded);
+    groups::reorder(layers, &maps, &matrices, &custom);
+    super::mixed::enforce_component_order(layers);
+    Ok(())
+}
+
+fn current_maps(settings: &ProjectSettings, bbl: bool) -> Vec<usize> {
     let count = settings.filament.gcode.filament_colour.0.len();
-    let maps = (0..count)
+    (0..count)
         .map(|id| {
             if bbl {
                 settings
@@ -43,12 +50,38 @@ pub(super) fn apply(
                 0
             }
         })
-        .collect::<Vec<_>>();
-    let matrices = matrices(settings, count, bbl);
-    let custom = custom_sequences(layers, settings, &ranges, seeded);
-    groups::reorder(layers, &maps, &matrices, &custom);
-    super::mixed::enforce_component_order(layers);
-    Ok(())
+        .collect()
+}
+
+fn custom(
+    layers: &[LayerTools],
+    traversal: &PreparedPostClassicTraversal,
+    seeded: bool,
+) -> BTreeMap<usize, Vec<usize>> {
+    let settings = &traversal.resolved.views.full;
+    let print = &settings.project.print;
+    let ranges = print_sequence::rows(
+        print.other_layers_print_sequence_nums.0,
+        &print.other_layers_print_sequence.0,
+    );
+    custom_sequences(layers, settings, &ranges, seeded)
+}
+
+pub(super) fn sequences_for_maps(
+    layers: &[LayerTools],
+    traversal: &PreparedPostClassicTraversal,
+    seeded: bool,
+    maps: Option<&[usize]>,
+) -> Result<Vec<Vec<usize>>, SliceError> {
+    let settings = &traversal.resolved.views.full;
+    let count = settings.filament.gcode.filament_colour.0.len();
+    let maps = match maps {
+        Some(maps) => maps.to_vec(),
+        None => current_maps(settings, traversal.resolved.is_bbl),
+    };
+    let matrices = matrices(settings, count, traversal.resolved.is_bbl);
+    let custom = custom(layers, traversal, seeded);
+    Ok(groups::reorder_sequences(layers, &maps, &matrices, &custom))
 }
 
 fn matrices(settings: &ProjectSettings, count: usize, bbl: bool) -> Vec<Vec<Vec<f32>>> {

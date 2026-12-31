@@ -1,6 +1,6 @@
 --- a/src/OrcaSlicer.cpp
 +++ b/src/OrcaSlicer.cpp
-@@ -6213,6 +6213,48 @@
+@@ -6213,6 +6213,53 @@
                                      BOOST_LOG_TRIVIAL(info) << "process finished, will export gcode temporarily to " << outfile << std::endl;
                                      temp_time = (long long)Slic3r::Utils::get_current_time_utc();
                                      outfile = print_fff->export_gcode(outfile, gcode_result, nullptr);
@@ -16,6 +16,11 @@
 +                                        const PrintEstimatedStatistics& es = gcode_result->print_statistics;
 +                                        fprintf(out, "{\"total_extruded_volume\":%.17g,\"total_used_filament\":%.17g,\"total_weight\":%.17g,\"total_cost\":%.17g,",
 +                                                ps.total_extruded_volume, ps.total_used_filament, ps.total_weight, ps.total_cost);
++                                        const StatisticsByExtruderCount& grouping = print_fff->statistics_by_extruder();
++                                        fprintf(out, "\"filament_change_stats\":{\"single\":[%d,%d,%d],\"best\":[%d,%d,%d],\"curr\":[%d,%d,%d]},",
++                                                grouping.stats_by_single_extruder.filament_flush_weight, grouping.stats_by_single_extruder.flush_filament_change_count, grouping.stats_by_single_extruder.filament_change_count,
++                                                grouping.stats_by_multi_extruder_best.filament_flush_weight, grouping.stats_by_multi_extruder_best.flush_filament_change_count, grouping.stats_by_multi_extruder_best.filament_change_count,
++                                                grouping.stats_by_multi_extruder_curr.filament_flush_weight, grouping.stats_by_multi_extruder_curr.flush_filament_change_count, grouping.stats_by_multi_extruder_curr.filament_change_count);
 +                                        fprintf(out, "\"normal_time\":%.9g,\"normal_prepare_time\":%.9g,\"stealth_time\":%.9g",
 +                                                es.modes[0].time, es.modes[0].prepare_time, es.modes[1].time);
 +                                        // The legend footer's Normal-mode time texts (GCodeViewer.cpp:4633, 4639, 4644).

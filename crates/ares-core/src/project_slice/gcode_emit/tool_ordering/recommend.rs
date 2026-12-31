@@ -2,7 +2,7 @@
 //! with a second grouping + reorder pass when `insert_wipe_tower_extruder` adds a tool.
 use super::{
     LayerTools, OrderingScope, ToolOrdering, apply_reorder, collect_layers, finalize_ordering,
-    max_layer_height, partitions,
+    max_layer_height, partitions, reorder,
 };
 use crate::SliceError;
 use crate::project_slice::gcode_emit::layers::Instance;
@@ -143,13 +143,8 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         brim,
         OrderingScope::All,
     )?;
-    let context = context(
-        horizontal,
-        objects,
-        support,
-        (brim, instances),
-        &collected.used_mixed_filaments,
-    )?;
+    let used_mixed = collected.used_mixed_filaments.clone();
+    let context = context(horizontal, objects, support, (brim, instances), &used_mixed)?;
     let sequential = horizontal
         .predecessor
         .resolved
@@ -225,7 +220,108 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     ordering.saved_diagnostics = saved_diagnostics;
     let scoped_orderings = std::mem::take(&mut pass.scoped_orderings);
     build_ordering_fields(horizontal, pass, &mut ordering);
+    let best = if horizontal
+        .predecessor
+        .resolved
+        .views
+        .full
+        .project
+        .gcode
+        .filament_map_mode
+        != crate::ProjectFilamentMapMode::AutoForFlush
+        && horizontal
+            .predecessor
+            .resolved
+            .views
+            .full
+            .project
+            .print
+            .nozzle_diameter
+            .0
+            .len()
+            > 1
+    {
+        best_grouping(horizontal, &context, &ordering.layers)?
+    } else {
+        None
+    };
+    let traversal = &horizontal.predecessor;
+    super::compute_filament_change_stats(&mut ordering, traversal, best)?;
     Ok((ordering, scoped_orderings, needs_sequential_listing))
+}
+
+fn best_grouping(
+    horizontal: &mut PreparedPostHorizontalShellPropagation,
+    context: &group_pass::Context<'_>,
+    layers: &[LayerTools],
+) -> Result<
+    Option<(
+        super::layered_group::LayeredNozzleGroupResult,
+        Vec<Vec<usize>>,
+    )>,
+    SliceError,
+> {
+    let saved_resolved = horizontal.predecessor.resolved.clone();
+    let saved_block = horizontal.predecessor.config_block.clone();
+    {
+        let traversal = &mut horizontal.predecessor;
+        for config in [
+            &mut traversal.resolved.views.full,
+            &mut traversal.resolved.filament_variant_checkpoint,
+        ] {
+            config.project.gcode.filament_map_mode = crate::ProjectFilamentMapMode::AutoForFlush;
+        }
+    }
+    let result = group_pass::run(horizontal, layers, context, false, group_pass::Mode::Full);
+    let best = match result {
+        Ok(pass) => {
+            let traversal = &horizontal.predecessor;
+            let settings = &traversal.resolved.views.full;
+            let total = settings.filament.gcode.filament_colour.0.len();
+            let published = traversal.resolved.published_maps.clone();
+            if let Some(dynamic) = &pass.dynamic_order {
+                Some((dynamic.layered.clone(), dynamic.sequences.clone()))
+            } else {
+                let groups = pass
+                    .nozzle_groups
+                    .clone()
+                    .unwrap_or_else(|| super::nozzle_group::static_groups(settings));
+                let group = published.as_ref().and_then(|maps| {
+                    super::group_result_from_maps(
+                        &groups,
+                        maps.nozzles.0.iter().take(total).map(|value| value.0),
+                        &pass.used,
+                    )
+                });
+                let maps = if let Some(maps) = &published {
+                    maps.extruders
+                        .0
+                        .iter()
+                        .take(total)
+                        .map(|value| value.0.saturating_sub(1) as usize)
+                        .collect::<Vec<_>>()
+                } else {
+                    (0..total)
+                        .map(|id| {
+                            settings
+                                .project
+                                .gcode
+                                .filament_map
+                                .0
+                                .get(id)
+                                .map_or(0, |value| value.0.saturating_sub(1) as usize)
+                        })
+                        .collect::<Vec<_>>()
+                };
+                let sequences = reorder::sequences_for_maps(layers, traversal, false, Some(&maps))?;
+                group.map(|group| (group, sequences))
+            }
+        }
+        Err(_) => None,
+    };
+    horizontal.predecessor.resolved = saved_resolved;
+    horizontal.predecessor.config_block = saved_block;
+    Ok(best)
 }
 
 fn filament_usage_types(

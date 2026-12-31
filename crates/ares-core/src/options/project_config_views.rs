@@ -4,7 +4,7 @@ use super::{GCodeOptions, OrcaInts, ProjectSettings, default_tolerance::GivenVal
 use crate::{SliceError, project::raw_settings::ProjectSettingsRaw};
 pub(crate) use retract::effective_retraction;
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ProjectConfigViews {
     pub(crate) full: ProjectSettings,
     pub(crate) runtime: ProjectSettings,

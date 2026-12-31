@@ -352,6 +352,15 @@ fn complete_result(
     print_statistics: crate::PrintStatistics,
 ) -> crate::StreamedGCode {
     estimate.apply_to_result(config, &mut processor_result);
+    processor_result.filament_map = config
+        .settings
+        .project
+        .gcode
+        .filament_map
+        .0
+        .iter()
+        .map(|value| value.0)
+        .collect();
     crate::StreamedGCode {
         bytes_written,
         warnings: Vec::new(),

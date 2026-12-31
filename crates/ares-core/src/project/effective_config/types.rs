@@ -3,7 +3,7 @@ use crate::{
     options::project_config_views::ProjectConfigViews, project::transform::Transform3d,
 };
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct BoundedResolvedProjectConfig {
     pub(crate) views: ProjectConfigViews,
     pub(crate) filament_variant_checkpoint: ProjectSettings,

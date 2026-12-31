@@ -51,6 +51,7 @@ pub(super) fn finalize_ordering(
         tower_type,
         layered_group: None,
         saved_diagnostics: Vec::new(),
+        filament_change_stats: Default::default(),
     }
 }
 
@@ -72,10 +73,7 @@ pub(super) fn finish_layers(
         }
         partitions::fill(&mut layers, settings, object_bottom_z, max_height);
     }
-    Ok(finalize_ordering(
-        traversal,
-        layers,
-        collected.used_mixed_filaments,
-        false,
-    ))
+    let mut ordering = finalize_ordering(traversal, layers, collected.used_mixed_filaments, false);
+    super::compute_filament_change_stats(&mut ordering, traversal, None)?;
+    Ok(ordering)
 }
