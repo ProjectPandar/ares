@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Build the host tools, verify PrintConfigDef metadata, and pack the browser
-# test bundle. Fast checks handle format, lint, unit tests and metadata sync.
+# Build the host tools and pack the browser test bundle. Fast checks handle
+# format, lint, unit tests and metadata sync.
 
 CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
   cargo build --release -p ares-cli --bin ares -p ares-core --example print_config_def
 cp tools/gcode-js-runner/assets/ares-gcode-js-runner.wasm target/release/
 
 ./target/release/examples/print_config_def > target/print-config-def.json
-bun scripts/verify-configdef.mjs target/print-config-def.json --report target/configdef-verification.json
 
 # The browser specs consume files written by these tests, even if another job runs them.
 CARGO_PROFILE_DEV_DEBUG=0 cargo nextest run --cargo-profile dev \

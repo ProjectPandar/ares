@@ -98,12 +98,12 @@ pub(super) struct Probe {
 
 impl Probe {
     pub(super) fn from_env() -> Option<Self> {
-        let binary = native_environment::binary("ARES_ORCA_CUT_GROOVE_BIN")?;
+        let binary = native_environment::binary("ARES_ORCA_CUT_PLANE_BIN")?;
         let package = binary.ancestors().nth(2).unwrap();
-        let resources = package.join("share/cut-groove/resources");
+        let resources = package.join("share/cut-plane/resources");
         assert!(
             resources.is_dir(),
-            "missing cut-groove resources {resources:?}"
+            "missing cut-plane resources {resources:?}"
         );
         Some(Self { binary, resources })
     }
@@ -145,9 +145,13 @@ impl Probe {
 
 pub(super) fn request(operation: &str, bed_z: f64) -> Value {
     json!({
-        "name": "test",
         "operation": operation,
-        "bed_z": bed_z,
+        "plane": { "center": [135.5, 136.0, bed_z], "rotation_degrees": [0.0, 0.0, 0.0] },
+        "upper": { "keep": true, "place_on_cut": true, "flip": false },
+        "lower": { "keep": true, "place_on_cut": false, "flip": false },
+        "to_parts": false,
+        "keep_paint": false,
+        "snap": { "space": 0.3, "bulge": 0.15 },
     })
 }
 
@@ -173,13 +177,15 @@ pub(super) fn assert_paint_matches(
 }
 
 pub(super) fn plane_request(keep_paint: bool, keep_as_parts: bool) -> Value {
-    let mut value = request("plane", 5.0);
-    value["keep_upper"] = json!(true);
-    value["keep_lower"] = json!(true);
-    value["keep_as_parts"] = json!(keep_as_parts);
+    plane_request_at([135.5, 136.0, 5.0], keep_paint, keep_as_parts)
+}
+
+pub(super) fn plane_request_at(center: [f64; 3], keep_paint: bool, keep_as_parts: bool) -> Value {
+    let mut value = request("plane", center[2]);
+    value["plane"]["center"] = json!(center);
+    value["to_parts"] = json!(keep_as_parts);
     value["keep_paint"] = json!(keep_paint);
-    value["place_on_cut_upper"] = json!(!keep_as_parts);
-    value["place_on_cut_lower"] = json!(false);
+    value["upper"]["place_on_cut"] = json!(!keep_as_parts);
     value
 }
 

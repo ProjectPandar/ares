@@ -1,4 +1,4 @@
-use crate::options::registry::{OptionDefinition, OptionValueKind, option_metadata};
+use crate::options::registry::{OptionDefinition, OptionValueKind};
 use crate::project::raw_settings::RawConfigValue;
 
 /// `Config.hpp:945-949,1126-1129,1466-1470,2277-2280`: non-nullable numeric,
@@ -8,7 +8,7 @@ pub(crate) fn non_nullable_vector_nil_error(
     definition: &OptionDefinition,
     value: &RawConfigValue,
 ) -> Option<String> {
-    if option_metadata(definition.key).is_some_and(|metadata| metadata.nullable) {
+    if crate::options::registry::option_accepts_nil(definition.key) {
         return None;
     }
     if !matches!(

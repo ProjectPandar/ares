@@ -5,10 +5,7 @@ use serde::{
 };
 
 use super::RawConfigValue;
-use crate::options::{
-    FloatOrPercent, Percent, format_number,
-    registry::{OptionValueKind as Kind, option_metadata},
-};
+use crate::options::{FloatOrPercent, Percent, format_number, registry::OptionValueKind as Kind};
 
 pub(super) fn is_vector(kind: Kind) -> bool {
     matches!(
@@ -40,7 +37,7 @@ pub(super) fn token(
             | Kind::PercentsNullable
             | Kind::EnumsNullable
     ) || (kind == Kind::FloatsOrPercents
-        && option_metadata(key).is_some_and(|metadata| metadata.nullable));
+        && crate::options::registry::option_accepts_nil(key));
     let rendered = values
         .iter()
         .map(|value| element(value, kind, key, nullable))

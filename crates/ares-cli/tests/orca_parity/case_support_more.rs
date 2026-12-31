@@ -104,14 +104,20 @@ mod avoid_crossing_top_surface_union;
 #[path = "avoid_crossing_perimeter_spacing.rs"]
 mod avoid_crossing_perimeter_spacing;
 
+#[path = "cli_definition_ranges.rs"]
+mod cli_definition_ranges;
 #[path = "cli_loaded_filaments_extra.rs"]
 mod cli_loaded_filaments_extra;
+#[path = "cli_nozzle_manual_logs.rs"]
+mod cli_nozzle_manual_logs;
 #[path = "cli_open_causes.rs"]
 mod cli_open_causes;
 #[path = "cli_random_differences.rs"]
 mod cli_random_differences;
 #[path = "cli_second_differences.rs"]
 mod cli_second_differences;
+#[path = "cli_sequential_clearance_order.rs"]
+mod cli_sequential_clearance_order;
 #[path = "cli_slicing_error_warnings.rs"]
 mod cli_slicing_error_warnings;
 #[path = "timelapse_picker_hole_edge.rs"]

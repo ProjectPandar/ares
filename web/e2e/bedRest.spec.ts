@@ -241,6 +241,34 @@ test("excluded area is drawn selected above the model and hidden from below", as
   expect((await pixelAt(page, [9, 14, 0]))[0]).toBe(231);
 });
 
+test("plate name and excluded area survive switching Gridlines off", async ({ page }) => {
+  mkdirSync(artifacts, { recursive: true });
+  await developerConfig(page);
+  await openFixture(
+    page,
+    project(`${artifacts}name-exclude-grid.3mf`, () => {}),
+  );
+  await viewTop(page);
+  await page.getByRole("treeitem", { name: /^Plate 1\b/ }).click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "Plate menu", exact: true })
+    .getByRole("menuitem", { name: "Edit Plate Name", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Edit Plate Name", exact: true });
+  await dialog.getByRole("textbox").fill("Named Plate");
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(page.getByRole("treeitem", { name: /^Plate 1 \(Named Plate\)/ })).toBeVisible();
+  await viewTop(page);
+  await page.getByRole("toolbar", { name: "Canvas toolbar" }).getByRole("button", { name: "View menu" }).click();
+  const menu = page.getByRole("menu", { name: "View menu" });
+  await menu.getByRole("menuitemcheckbox", { name: "Gridlines" }).click();
+  await expect(menu.getByRole("menuitemcheckbox", { name: "Gridlines" })).toHaveAttribute("aria-checked", "false");
+  const inside = await pixelAt(page, [9, 14, 0]);
+  for (const [value, expected] of inside.map((v, i) => [v, [181, 174, 167][i]] as const))
+    expect(Math.abs(value - expected), `exclude pixel ${inside.join(",")}`).toBeLessThanOrEqual(3);
+  expect(await countIn(page, [242, 117, 78], 6, 0, 0.5)).toBeGreaterThan(20);
+});
+
 test("plate name draws the orange Untitled label and a plate picture has no bed", async ({ page }, info) => {
   test.setTimeout(300_000);
   mkdirSync(artifacts, { recursive: true });

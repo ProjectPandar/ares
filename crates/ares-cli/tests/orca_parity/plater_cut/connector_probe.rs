@@ -6,15 +6,22 @@ use serde_json::{Value, json};
 
 use super::keep_paint_support::{PRISM, Probe, cut_entries, read, request};
 
-fn connector(position: [f64; 3], radius: f32, height: f32, [kind, style, shape]: [u8; 3]) -> Value {
+fn connector(
+    position: [f64; 3],
+    radius: f32,
+    height: f32,
+    [kind, style, shape]: [&str; 3],
+) -> Value {
     json!({
+        "type": kind,
+        "style": style,
+        "shape": shape,
         "position": position,
         "radius": radius,
         "height": height,
         "radius_tolerance": 0.1,
         "height_tolerance": 0.2,
         "z_angle": 0.0,
-        "attributes": { "type": kind, "style": style, "shape": shape },
     })
 }
 
@@ -91,7 +98,7 @@ fn stored_connector_cut_matches_original_probe() {
     let cases: [(&str, Value, CutFrame, bool); 4] = [
         (
             "plug-circle",
-            connector([0.0, 0.0, -1.0], 1.5, 3.0, [0, 0, 3]),
+            connector([0.0, 0.0, -1.0], 1.5, 3.0, ["plug", "prism", "circle"]),
             CutFrame {
                 center: [135.5, 136.0, 5.0],
                 rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
@@ -100,7 +107,7 @@ fn stored_connector_cut_matches_original_probe() {
         ),
         (
             "dowel-circle",
-            connector([1.0, 0.0, -1.0], 1.5, 2.5, [1, 0, 3]),
+            connector([1.0, 0.0, -1.0], 1.5, 2.5, ["dowel", "prism", "circle"]),
             CutFrame {
                 center: [135.5, 136.0, 5.0],
                 rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
@@ -109,7 +116,7 @@ fn stored_connector_cut_matches_original_probe() {
         ),
         (
             "snap-circle",
-            connector([-1.0, 0.0, -1.0], 1.5, 2.5, [2, 0, 3]),
+            connector([-1.0, 0.0, -1.0], 1.5, 2.5, ["snap", "prism", "circle"]),
             CutFrame {
                 center: [135.5, 136.0, 5.0],
                 rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
@@ -118,7 +125,7 @@ fn stored_connector_cut_matches_original_probe() {
         ),
         (
             "plug-square-frustum-tilted",
-            connector([0.0, 0.0, -1.0], 1.5, 3.0, [0, 1, 1]),
+            connector([0.0, 0.0, -1.0], 1.5, 3.0, ["plug", "frustum", "square"]),
             CutFrame {
                 center: [135.5, 136.0, 5.0],
                 rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
@@ -127,14 +134,12 @@ fn stored_connector_cut_matches_original_probe() {
         ),
     ];
     for (name, connector, frame, keep_paint) in cases {
+        let _ = name;
         let mut probe_request = request("plane", 5.0);
-        probe_request["name"] = json!(name);
         probe_request["connectors"] = json!([connector.clone()]);
         probe_request["keep_paint"] = json!(keep_paint);
-        probe_request["place_on_cut_upper"] = json!(true);
-        probe_request["place_on_cut_lower"] = json!(false);
-        probe_request["flip_upper"] = json!(false);
-        probe_request["flip_lower"] = json!(false);
+        probe_request["upper"]["place_on_cut"] = json!(true);
+        probe_request["lower"]["place_on_cut"] = json!(false);
         let (receipt, native) = probe.run(&input, probe_request);
         assert_eq!(receipt["ok"], true, "probe receipt {receipt}");
         let mut session = PlaterSession::load(input.clone()).unwrap();
@@ -149,18 +154,9 @@ fn stored_connector_cut_matches_original_probe() {
             "heightTolerance": connector["height_tolerance"],
             "zAngle": connector["z_angle"],
             "attributes": {
-                "type": match connector["attributes"]["type"].as_u64().unwrap() {
-                    0 => "plug",
-                    1 => "dowel",
-                    _ => "snap",
-                },
-                "style": if connector["attributes"]["style"].as_u64().unwrap() == 0 { "prism" } else { "frustum" },
-                "shape": match connector["attributes"]["shape"].as_u64().unwrap() {
-                    0 => "triangle",
-                    1 => "square",
-                    2 => "hexagon",
-                    _ => "circle",
-                },
+                "type": connector["type"],
+                "style": connector["style"],
+                "shape": connector["shape"],
             },
             "spaceProportion": 0.3,
             "bulgeProportion": 0.15,

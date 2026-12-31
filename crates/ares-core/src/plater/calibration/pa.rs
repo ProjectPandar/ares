@@ -90,7 +90,7 @@ impl PlaterSession {
         };
         let (min, max) = selection::instance_bounding_box(&self.project, (0, 0));
         if new_height < max[2] - min[2] {
-            self.cut_with_placement(
+            self.cut_horizontal(
                 (0, 0),
                 new_height,
                 CutSeparate {

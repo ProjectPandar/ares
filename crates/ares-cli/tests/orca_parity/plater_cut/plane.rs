@@ -132,12 +132,12 @@ struct Probe {
 
 impl Probe {
     fn from_env() -> Self {
-        let binary = native_environment::binary("ARES_ORCA_CUT_GROOVE_BIN").unwrap();
+        let binary = native_environment::binary("ARES_ORCA_CUT_PLANE_BIN").unwrap();
         let package = binary.ancestors().nth(2).unwrap();
-        let resources = package.join("share/cut-groove/resources");
+        let resources = package.join("share/cut-plane/resources");
         assert!(
             resources.is_dir(),
-            "missing cut-groove resources {resources:?}"
+            "missing cut-plane resources {resources:?}"
         );
         Self { binary, resources }
     }
@@ -182,16 +182,16 @@ fn cut_plane_rotation_and_frame_cut_matches_probe() {
     let (minimum, maximum) = bounds(&input);
     let center = std::array::from_fn(|axis| (minimum[axis] + maximum[axis]) * 0.5);
     let request = json!({
-        "name": "cut-plane",
         "operation": "plane",
-        "bed_z": center[2],
-        "rotation_degrees": [30.0, 0.0, 0.0],
-        "keep_upper": true,
-        "keep_lower": true,
-        "keep_as_parts": false,
+        "plane": {
+            "center": [135.5, 136.0, center[2]],
+            "rotation_degrees": [30.0, 0.0, 0.0],
+        },
+        "upper": { "keep": true, "place_on_cut": true, "flip": false },
+        "lower": { "keep": true, "place_on_cut": false, "flip": false },
+        "to_parts": false,
         "keep_paint": true,
-        "place_on_cut_upper": true,
-        "place_on_cut_lower": false,
+        "snap": { "space": 0.3, "bulge": 0.15 },
     });
     let (receipt, native) = probe.run(&input, request);
     let normal = receipt["plane_normal"].as_array().unwrap();
