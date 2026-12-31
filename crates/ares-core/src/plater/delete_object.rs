@@ -17,6 +17,108 @@ pub enum DeleteVolumeOutcome {
     },
 }
 
+#[derive(Clone, Copy)]
+enum SelectionAction {
+    Object(usize),
+    Instance(usize, usize),
+    Volume(usize, usize),
+}
+
+fn push_action(actions: &mut Vec<(usize, usize, SelectionAction)>, action: SelectionAction) {
+    let (object, sub) = match action {
+        SelectionAction::Object(object) => (object, 0),
+        SelectionAction::Instance(object, instance) => (object, instance),
+        SelectionAction::Volume(object, volume) => (object, volume),
+    };
+    actions.push((object, sub, action));
+}
+
+fn single_object_actions(
+    object: usize,
+    instances: &std::collections::BTreeMap<usize, std::collections::BTreeSet<usize>>,
+    item: &crate::ProjectObject,
+    total_selected: usize,
+    actions: &mut Vec<(usize, usize, SelectionAction)>,
+) {
+    let volumes_count = item.volumes().len();
+    let instances_count = item.instances().len();
+    if total_selected == volumes_count * instances_count {
+        push_action(actions, SelectionAction::Object(object));
+        return;
+    }
+    if instances.len() == 1 {
+        let (&instance, volumes) = instances.iter().next().unwrap();
+        if volumes.len() == volumes_count {
+            push_action(actions, SelectionAction::Instance(object, instance));
+        } else {
+            for &volume in volumes {
+                push_action(actions, SelectionAction::Volume(object, volume));
+            }
+        }
+        return;
+    }
+    if instances.len() * volumes_count == total_selected || instances.len() != instances_count {
+        for &instance in instances.keys() {
+            push_action(actions, SelectionAction::Instance(object, instance));
+        }
+        return;
+    }
+    push_action(actions, SelectionAction::Object(object));
+}
+
+fn mixed_object_actions(
+    project: &crate::Project,
+    object: usize,
+    instances: &std::collections::BTreeMap<usize, std::collections::BTreeSet<usize>>,
+    actions: &mut Vec<(usize, usize, SelectionAction)>,
+) {
+    let item = &project.objects()[object];
+    if item.instances().len() == 1 {
+        let volumes = instances.values().next().unwrap();
+        if volumes.len() == item.volumes().len() {
+            push_action(actions, SelectionAction::Object(object));
+            return;
+        }
+        for &volume in volumes {
+            push_action(actions, SelectionAction::Volume(object, volume));
+        }
+        return;
+    }
+    if instances.len() == item.instances().len() {
+        push_action(actions, SelectionAction::Object(object));
+        return;
+    }
+    for &instance in instances.keys() {
+        push_action(actions, SelectionAction::Instance(object, instance));
+    }
+}
+
+fn multiple_object_actions(
+    project: &crate::Project,
+    groups: &std::collections::BTreeMap<
+        usize,
+        std::collections::BTreeMap<usize, std::collections::BTreeSet<usize>>,
+    >,
+    actions: &mut Vec<(usize, usize, SelectionAction)>,
+) {
+    let all_complete = groups.iter().all(|(&object, instances)| {
+        let item = &project.objects()[object];
+        instances.len() == item.instances().len()
+            && instances
+                .values()
+                .all(|volumes| volumes.len() == item.volumes().len())
+    });
+    if all_complete {
+        for &object in groups.keys() {
+            push_action(actions, SelectionAction::Object(object));
+        }
+        return;
+    }
+    for (&object, instances) in groups {
+        mixed_object_actions(project, object, instances, actions);
+    }
+}
+
 impl PlaterSession {
     /// `delete_object_from_model(object)`: `Model::delete_object`, then
     /// `notify_instance_removed(object, -1)`. The cut-object warning cannot apply: no session object
@@ -120,12 +222,7 @@ impl PlaterSession {
                 .or_default()
                 .insert(volume);
         }
-        enum Action {
-            Object(usize),
-            Instance(usize, usize),
-            Volume(usize, usize),
-        }
-        let mut actions: Vec<(usize, usize, Action)> = Vec::new();
+        let mut actions: Vec<(usize, usize, SelectionAction)> = Vec::new();
         let total_selected: usize = groups
             .values()
             .flat_map(|instances| instances.values())
@@ -133,76 +230,31 @@ impl PlaterSession {
             .sum();
         if groups.len() == 1 {
             let (&object, instances) = groups.iter().next().unwrap();
-            let item = &self.project.objects()[object];
-            let volumes_count = item.volumes().len();
-            let instances_count = item.instances().len();
-            if total_selected == volumes_count * instances_count {
-                actions.push((object, 0, Action::Object(object)));
-            } else if instances.len() == 1 {
-                let (&instance, volumes) = instances.iter().next().unwrap();
-                if volumes.len() == volumes_count {
-                    actions.push((object, instance, Action::Instance(object, instance)));
-                } else {
-                    for &volume in volumes {
-                        actions.push((object, volume, Action::Volume(object, volume)));
-                    }
-                }
-            } else if instances.len() * volumes_count == total_selected {
-                for &instance in instances.keys() {
-                    actions.push((object, instance, Action::Instance(object, instance)));
-                }
-            } else if instances.len() == instances_count {
-                actions.push((object, 0, Action::Object(object)));
-            } else {
-                for &instance in instances.keys() {
-                    actions.push((object, instance, Action::Instance(object, instance)));
-                }
-            }
+            single_object_actions(
+                object,
+                instances,
+                &self.project.objects()[object],
+                total_selected,
+                &mut actions,
+            );
         } else {
-            let all_complete = groups.iter().all(|(&object, instances)| {
-                let item = &self.project.objects()[object];
-                instances.len() == item.instances().len()
-                    && instances
-                        .values()
-                        .all(|volumes| volumes.len() == item.volumes().len())
-            });
-            if all_complete {
-                for &object in groups.keys() {
-                    actions.push((object, 0, Action::Object(object)));
-                }
-            } else {
-                for (&object, instances) in &groups {
-                    let item = &self.project.objects()[object];
-                    if item.instances().len() == 1 {
-                        let volumes = instances.values().next().unwrap();
-                        if volumes.len() == item.volumes().len() {
-                            actions.push((object, 0, Action::Object(object)));
-                        } else {
-                            for &volume in volumes {
-                                actions.push((object, volume, Action::Volume(object, volume)));
-                            }
-                        }
-                    } else if instances.len() == item.instances().len() {
-                        actions.push((object, 0, Action::Object(object)));
-                    } else {
-                        for &instance in instances.keys() {
-                            actions.push((object, instance, Action::Instance(object, instance)));
-                        }
-                    }
-                }
-            }
+            multiple_object_actions(&self.project, &groups, &mut actions);
         }
         actions.sort_by_key(|&(object, sub, _)| (object, sub));
         for (_, _, action) in actions.into_iter().rev() {
-            match action {
-                Action::Object(object) => self.delete_object(object)?,
-                Action::Instance(object, instance) => self.delete_instance(object, instance)?,
-                Action::Volume(object, volume) => {
-                    let outcome = self.delete_volume(object, volume)?;
-                    if outcome != DeleteVolumeOutcome::Deleted {
-                        return Ok(outcome);
-                    }
+            let outcome = match action {
+                SelectionAction::Object(object) => {
+                    self.delete_object(object)?;
+                    DeleteVolumeOutcome::Deleted
                 }
+                SelectionAction::Instance(object, instance) => {
+                    self.delete_instance(object, instance)?;
+                    DeleteVolumeOutcome::Deleted
+                }
+                SelectionAction::Volume(object, volume) => self.delete_volume(object, volume)?,
+            };
+            if outcome != DeleteVolumeOutcome::Deleted {
+                return Ok(outcome);
             }
         }
         Ok(DeleteVolumeOutcome::Deleted)
