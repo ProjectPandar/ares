@@ -68,6 +68,8 @@ export interface StoredConfig {
   stepImport?: CadImportOptions;
   /** The Pandar Hub of the Cloud menu; absent until a first sign-in. */
   cloud?: CloudConfig;
+  /** `no_warn_mixed_sublayer_variable_layer` (ConfigManipulation.cpp:675). */
+  noWarnMixedSublayerVariableLayer?: boolean;
 }
 
 const DEFAULTS: StoredConfig = {
@@ -151,7 +153,9 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
     (value.arrange === undefined ||
       (isRecord(value.arrange) && Object.values(value.arrange).every((item) => typeof item === "string"))) &&
     (value.stepImport === undefined || isStepImport(value.stepImport)) &&
-    (value.cloud === undefined || isCloudConfig(value.cloud))
+    (value.cloud === undefined || isCloudConfig(value.cloud)) &&
+    (value.noWarnMixedSublayerVariableLayer === undefined ||
+      typeof value.noWarnMixedSublayerVariableLayer === "boolean")
   );
 }
 

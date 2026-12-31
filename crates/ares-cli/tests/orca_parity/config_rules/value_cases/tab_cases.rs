@@ -22,7 +22,7 @@ pub(super) fn tab_and_spiral_cases() -> Vec<Case> {
     cases.push(case(
         "show spiral dialog i3 object",
         &[],
-        i3,
+        i3.clone(),
         CaseCall::ShowSpiral {
             is_object_config: true,
             answers: answers(&["ok"]),
@@ -168,6 +168,156 @@ pub(super) fn tab_and_spiral_cases() -> Vec<Case> {
             opt_key: "support_type",
             value: "tree(auto)",
             answers: answers(&[]),
+            checkboxes: Vec::new(),
+        },
+    ));
+    let mut multi_nozzle = base.clone();
+    multi_nozzle.printer.extruder_max_nozzle_count = vec![Some(2)];
+    cases.push(case(
+        "tab prime tower multi nozzle cancel keeps off",
+        &[("enable_prime_tower", "0")],
+        multi_nozzle.clone(),
+        CaseCall::Change {
+            opt_key: "enable_prime_tower",
+            value: "0",
+            answers: answers(&["cancel"]),
+            checkboxes: Vec::new(),
+        },
+    ));
+    cases.push(case(
+        "tab prime tower multi nozzle no restores",
+        &[("enable_prime_tower", "0")],
+        multi_nozzle,
+        CaseCall::Change {
+            opt_key: "enable_prime_tower",
+            value: "0",
+            answers: answers(&["no"]),
+            checkboxes: Vec::new(),
+        },
+    ));
+    cases.push(case(
+        "tab timelapse smooth no sparse ok notice applies on cancel",
+        &[
+            ("timelapse_type", "1"),
+            ("wipe_tower_no_sparse_layers", "1"),
+            ("enable_prime_tower", "1"),
+        ],
+        base.clone(),
+        CaseCall::Change {
+            opt_key: "timelapse_type",
+            value: "1",
+            answers: answers(&["cancel"]),
+            checkboxes: Vec::new(),
+        },
+    ));
+    cases.push(case(
+        "tab timelapse smooth asks prime tower yes",
+        &[("timelapse_type", "1"), ("enable_prime_tower", "0")],
+        base.clone(),
+        CaseCall::Change {
+            opt_key: "timelapse_type",
+            value: "1",
+            answers: answers(&["yes"]),
+            checkboxes: Vec::new(),
+        },
+    ));
+    cases.push(case(
+        "tab print sequence i3 by object no",
+        &[("print_sequence", "by object")],
+        i3.clone(),
+        CaseCall::Change {
+            opt_key: "print_sequence",
+            value: "by object",
+            answers: answers(&["no"]),
+            checkboxes: Vec::new(),
+        },
+    ));
+    cases.push(case(
+        "tab print sequence i3 by object cancel keeps",
+        &[("print_sequence", "by object")],
+        i3,
+        CaseCall::Change {
+            opt_key: "print_sequence",
+            value: "by object",
+            answers: answers(&["cancel"]),
+            checkboxes: Vec::new(),
+        },
+    ));
+    cases.push(case(
+        "tab sparse rotate unsafe enable",
+        &[
+            ("sparse_infill_pattern", "gyroid"),
+            ("sparse_infill_rotate_template", "45"),
+        ],
+        base.clone(),
+        CaseCall::Change {
+            opt_key: "sparse_infill_rotate_template",
+            value: "45",
+            answers: answers(&["yes"]),
+            checkboxes: Vec::new(),
+        },
+    ));
+    cases.push(case(
+        "tab sparse rotate unsafe cancel label clears",
+        &[
+            ("sparse_infill_pattern", "gyroid"),
+            ("sparse_infill_rotate_template", "45"),
+        ],
+        base.clone(),
+        CaseCall::Change {
+            opt_key: "sparse_infill_rotate_template",
+            value: "45",
+            answers: answers(&["no"]),
+            checkboxes: Vec::new(),
+        },
+    ));
+    cases.push(case(
+        "tab sparse rotate unsafe window cancel keeps",
+        &[
+            ("sparse_infill_pattern", "gyroid"),
+            ("sparse_infill_rotate_template", "45"),
+        ],
+        base.clone(),
+        CaseCall::Change {
+            opt_key: "sparse_infill_rotate_template",
+            value: "45",
+            answers: answers(&["cancel"]),
+            checkboxes: Vec::new(),
+        },
+    ));
+    cases.push(case(
+        "tab layer height below minimum adjust",
+        &[("layer_height", "0.01")],
+        base.clone(),
+        CaseCall::Change {
+            opt_key: "layer_height",
+            value: "0.01",
+            answers: answers(&["yes"]),
+            checkboxes: Vec::new(),
+        },
+    ));
+    cases.push(case(
+        "tab enable wrapping no tower cancel keeps",
+        &[
+            ("enable_wrapping_detection", "1"),
+            ("enable_prime_tower", "0"),
+        ],
+        base.clone(),
+        CaseCall::Change {
+            opt_key: "enable_wrapping_detection",
+            value: "1",
+            answers: answers(&["cancel"]),
+            checkboxes: Vec::new(),
+        },
+    ));
+    cases.push(case(
+        "tab precise z with tower no disables",
+        &[("precise_z_height", "1"), ("enable_prime_tower", "1")],
+        base.clone(),
+        CaseCall::Change {
+            opt_key: "precise_z_height",
+            value: "1",
+            answers: answers(&["no"]),
             checkboxes: Vec::new(),
         },
     ));

@@ -40,6 +40,8 @@ export interface FieldProps {
   onWrite?: (value: OptionValue | undefined) => void;
   /** A dependency rule disables the control; unlike a read-only tab, the row stays editable. */
   disabled?: boolean;
+  /** The core rule's reason shown as the disabled field's tooltip. */
+  ruleReason?: string;
 }
 
 /** The element option of a vector option: `floats` edits as `float`, `floats_or_percents` as `float_or_percent`. */
@@ -114,8 +116,9 @@ function FilamentOptionControl({
   value,
   readOnly,
   disabled,
+  ruleReason,
   onSelect,
-}: Pick<FieldProps, "def" | "index" | "readOnly" | "disabled"> & {
+}: Pick<FieldProps, "def" | "index" | "readOnly" | "disabled" | "ruleReason"> & {
   value: unknown;
   onSelect: (slot: number) => void;
 }) {
@@ -135,7 +138,7 @@ function FilamentOptionControl({
       menuLabel={def.key}
       triggerLabel={def.key}
       triggerClassName="option-select filament-select"
-      triggerTitle={tooltipOf(def, index)}
+      triggerTitle={ruleReason || tooltipOf(def, index)}
       triggerData={{ option: def.key, filamentValue: String(selected.slot) }}
       triggerContent={
         selected.slot ? (
@@ -159,7 +162,7 @@ function FilamentOptionControl({
 
 /** The control of one `Field` (Field.cpp TextCtrl / SpinCtrl / Choice) with its sidetext. */
 export const OptionControl = memo(function OptionControl(props: FieldProps) {
-  const { def, index, label, original, edited, readOnly, code, disabled } = props;
+  const { def, index, label, original, edited, readOnly, code, disabled, ruleReason } = props;
   const value = edited ?? original;
   const control = controlOf(def, code, index);
   const error = useApp((state) => (state.fieldError?.key === def.key ? state.fieldError.message : null));
@@ -192,7 +195,11 @@ export const OptionControl = memo(function OptionControl(props: FieldProps) {
     showFieldError(result.error ? { key: def.key, message: result.error } : null);
     write(props, result.value);
   };
-  const attributes = { "aria-label": def.key, "data-option": def.key, title: tooltipOf(def, index) };
+  const attributes = {
+    "aria-label": def.key,
+    "data-option": def.key,
+    title: ruleReason || tooltipOf(def, index),
+  };
   const editing = {
     value: draft ?? shown,
     readOnly: readOnly || (typeof original === "object" && !Array.isArray(original)),
@@ -246,6 +253,7 @@ export const OptionControl = memo(function OptionControl(props: FieldProps) {
         value={value}
         readOnly={readOnly}
         disabled={disabled}
+        ruleReason={ruleReason}
         onSelect={(slot) => write(props, slot)}
       />
     );

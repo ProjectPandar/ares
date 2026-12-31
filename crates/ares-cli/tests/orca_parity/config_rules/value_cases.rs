@@ -9,3 +9,7 @@ mod targeted;
 
 pub use random::random_cases;
 pub use targeted::targeted_cases;
+
+#[path = "value_cases/sequences.rs"]
+mod sequences;
+pub use sequences::sequence_cases;

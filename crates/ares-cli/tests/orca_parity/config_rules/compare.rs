@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use ares_core::config_rules::{
-    ConfigRuleCallKind, ConfigRuleOutcome, DialogAnswer, DialogButtons, ValueChangeOutcome,
-    ValueChangeResult,
+    ConfigChangeOutcome, ConfigRuleCall, ConfigRuleCallKind, ConfigRuleOutcome, DialogAnswer,
+    DialogButtons, ValueChangeOutcome, ValueChangeResult,
 };
 use serde_json::Value;
 
@@ -18,6 +18,7 @@ fn answer_token(answer: DialogAnswer) -> &'static str {
 pub(super) enum Outcome {
     Toggle(ConfigRuleOutcome),
     Value(ValueChangeOutcome),
+    Change(ConfigChangeOutcome),
 }
 
 fn compare_changes(
@@ -47,22 +48,23 @@ fn compare_changes(
     Ok(())
 }
 
-fn compare_toggle(outcome: &ConfigRuleOutcome, probe: &Value) -> Result<(), String> {
+fn compare_calls(calls: &[ConfigRuleCall], probe: &Value) -> Result<(), String> {
     let probe_calls = probe["calls"]
         .as_array()
         .ok_or_else(|| "probe result has no calls array".to_owned())?;
-    if probe_calls.len() != outcome.calls.len() {
+    if probe_calls.len() != calls.len() {
         return Err(format!(
             "call count: probe {} vs rust {}",
             probe_calls.len(),
-            outcome.calls.len()
+            calls.len()
         ));
     }
-    for (index, (expected, actual)) in outcome.calls.iter().zip(probe_calls).enumerate() {
+    for (index, (expected, actual)) in calls.iter().zip(probe_calls).enumerate() {
         let kind = match expected.kind {
             ConfigRuleCallKind::Field => "field",
             ConfigRuleCallKind::Line => "line",
             ConfigRuleCallKind::Label => "label",
+            ConfigRuleCallKind::Override => "override",
         };
         if actual["call"] != kind
             || actual["key"] != expected.key
@@ -80,6 +82,15 @@ fn compare_toggle(outcome: &ConfigRuleOutcome, probe: &Value) -> Result<(), Stri
                     actual["label"], expected.label
                 ));
             }
+        } else if expected.kind == ConfigRuleCallKind::Override {
+            if actual["enabled"].as_bool() != expected.enabled
+                || actual["checked"].as_bool() != Some(expected.checked)
+            {
+                return Err(format!(
+                    "call {index} override {}: probe {} vs rust enabled={:?} checked={}",
+                    expected.key, actual, expected.enabled, expected.checked
+                ));
+            }
         } else if actual["enabled"].as_bool() != expected.enabled
             || actual["reason"] != expected.reason
         {
@@ -93,6 +104,11 @@ fn compare_toggle(outcome: &ConfigRuleOutcome, probe: &Value) -> Result<(), Stri
             ));
         }
     }
+    Ok(())
+}
+
+fn compare_toggle(outcome: &ConfigRuleOutcome, probe: &Value) -> Result<(), String> {
+    compare_calls(&outcome.calls, probe)?;
     compare_changes(&outcome.changes, &probe["changed"], "changed")?;
     if !probe["changed_app_config"]
         .as_object()
@@ -106,8 +122,12 @@ fn compare_toggle(outcome: &ConfigRuleOutcome, probe: &Value) -> Result<(), Stri
     Ok(())
 }
 
-fn compare_value(outcome: &ValueChangeOutcome, probe: &Value) -> Result<(), String> {
-    if probe["calls"].as_array().map_or(0, Vec::len) != 0 {
+fn compare_value_inner(
+    outcome: &ValueChangeOutcome,
+    probe: &Value,
+    check_calls: bool,
+) -> Result<(), String> {
+    if check_calls && probe["calls"].as_array().map_or(0, Vec::len) != 0 {
         return Err(format!("unexpected toggle calls: {}", probe["calls"]));
     }
     let probe_messages = probe["messages"]
@@ -206,6 +226,21 @@ fn compare_value(outcome: &ValueChangeOutcome, probe: &Value) -> Result<(), Stri
     Ok(())
 }
 
+fn compare_value(outcome: &ValueChangeOutcome, probe: &Value) -> Result<(), String> {
+    compare_value_inner(outcome, probe, true)
+}
+
+fn compare_change(outcome: &ConfigChangeOutcome, probe: &Value) -> Result<(), String> {
+    compare_calls(&outcome.fields.calls, probe)?;
+    let value = ValueChangeOutcome {
+        messages: outcome.messages.clone(),
+        changes: outcome.changes.clone(),
+        app_config_writes: outcome.app_config_writes.clone(),
+        result: outcome.result.clone(),
+    };
+    compare_value_inner(&value, probe, false)
+}
+
 pub(super) fn compare(probe: &Value, outcome: &Outcome) -> Result<(), String> {
     if let Some(error) = probe.get("error") {
         return Err(format!("probe error: {error}"));
@@ -213,5 +248,6 @@ pub(super) fn compare(probe: &Value, outcome: &Outcome) -> Result<(), String> {
     match outcome {
         Outcome::Toggle(outcome) => compare_toggle(outcome, probe),
         Outcome::Value(outcome) => compare_value(outcome, probe),
+        Outcome::Change(outcome) => compare_change(outcome, probe),
     }
 }

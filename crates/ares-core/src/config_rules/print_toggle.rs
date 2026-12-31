@@ -10,12 +10,15 @@ mod speeds;
 mod support;
 mod tower;
 
+pub(crate) type ReloadCallback<'a> = &'a mut dyn FnMut(&mut DynamicPrintConfig, &ConfigRuleFacts);
+
 /// `ConfigManipulation::toggle_print_fff_options` state and call recorder.
 pub(super) struct Toggle<'a> {
     config: &'a mut DynamicPrintConfig,
     facts: &'a ConfigRuleFacts,
     calls: Vec<ConfigRuleCall>,
     changes: Vec<ConfigRuleChange>,
+    reload: Option<ReloadCallback<'a>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,6 +26,7 @@ pub enum ConfigRuleCallKind {
     Field,
     Line,
     Label,
+    Override,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,6 +37,7 @@ pub struct ConfigRuleCall {
     pub index: i32,
     pub reason: &'static str,
     pub label: &'static str,
+    pub checked: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,23 +56,68 @@ pub(super) fn toggle_print_fff_options(
     config: &mut DynamicPrintConfig,
     facts: &ConfigRuleFacts,
 ) -> ConfigRuleOutcome {
-    let mut toggle = Toggle {
-        config,
-        facts,
-        calls: Vec::new(),
-        changes: Vec::new(),
+    let mut state = super::ValueChangeState::default();
+    toggle_print_fff_options_with_reload(config, facts, &mut |config, facts| {
+        let _ = super::update_print_fff_config(
+            config,
+            super::RuleRun {
+                facts,
+                state: &mut state,
+                answers: &[],
+                checkboxes: &[],
+            },
+        );
+    })
+}
+
+pub(crate) fn toggle_print_fff_options_with_reload(
+    config: &mut DynamicPrintConfig,
+    facts: &ConfigRuleFacts,
+    reload: &mut dyn FnMut(&mut DynamicPrintConfig, &ConfigRuleFacts),
+) -> ConfigRuleOutcome {
+    let initial = config.clone();
+    let (calls, mut changes) = {
+        let mut toggle = Toggle {
+            config,
+            facts,
+            calls: Vec::new(),
+            changes: Vec::new(),
+            reload: Some(reload),
+        };
+        extrusion::run(&mut toggle);
+        infill::run(&mut toggle);
+        speeds::run(&mut toggle);
+        skirt_brim::run(&mut toggle);
+        support::run(&mut toggle);
+        tower::run(&mut toggle);
+        finishing::run(&mut toggle);
+        (toggle.calls, toggle.changes)
     };
-    extrusion::run(&mut toggle);
-    infill::run(&mut toggle);
-    speeds::run(&mut toggle);
-    skirt_brim::run(&mut toggle);
-    support::run(&mut toggle);
-    tower::run(&mut toggle);
-    finishing::run(&mut toggle);
-    ConfigRuleOutcome {
-        calls: toggle.calls,
-        changes: toggle.changes,
+    let _ = &mut changes;
+    let mut touched: Vec<&'static str> = changes.iter().map(|change| change.key).collect();
+    // The reload callback may have changed other options; report the whole final diff.
+    for def in crate::option_definitions() {
+        let key = def.key;
+        if initial.token(key) != config.token(key) && !touched.contains(&key) {
+            touched.push(key);
+        }
     }
+    changes = touched
+        .into_iter()
+        .filter_map(|key| {
+            if initial.token(key) != config.token(key)
+                && let Some(value) = config.token(key)
+            {
+                Some(ConfigRuleChange {
+                    key,
+                    value: value.to_owned(),
+                })
+            } else {
+                None
+            }
+        })
+        .collect();
+    ConfigRuleOutcome { calls, changes }
 }
 
 impl Toggle<'_> {
@@ -85,6 +135,7 @@ impl Toggle<'_> {
             index,
             reason,
             label: "",
+            checked: false,
         });
     }
 
@@ -102,6 +153,7 @@ impl Toggle<'_> {
             index,
             reason,
             label: "",
+            checked: false,
         });
     }
 
@@ -113,6 +165,7 @@ impl Toggle<'_> {
             index,
             reason: "",
             label,
+            checked: false,
         });
     }
 
@@ -173,6 +226,9 @@ impl Toggle<'_> {
         self.config
             .set_deserialize_strict(key, token)
             .expect("rule normalizes a registered option");
+        if let Some(reload) = self.reload.as_deref_mut() {
+            reload(&mut *self.config, self.facts);
+        }
     }
 
     pub(super) fn is_belt_printer(&self) -> bool {

@@ -5,7 +5,7 @@ use crate::config_rules::{ConfigRuleChange, ConfigRuleFacts};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::ConfigValue;
 use crate::{DynamicPrintConfig, OptionDefinition, option_definition};
 
-use super::ValueChangeOutcome;
+use super::{ValueChangeOutcome, ValueChangeState};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DialogAnswer {
@@ -68,6 +68,8 @@ pub(super) struct DialogSpec {
     pub yes_label: Option<&'static str>,
     pub no_label: Option<&'static str>,
     pub dsa: bool,
+    /// Original `is_msg_dlg_already_exist` is set while `apply` runs (blocks the load_config update).
+    pub apply_guard: bool,
 }
 
 pub(super) struct DialogResponse {
@@ -78,6 +80,7 @@ pub(super) struct DialogResponse {
 pub(super) struct Session<'a> {
     pub config: &'a mut DynamicPrintConfig,
     pub facts: &'a ConfigRuleFacts,
+    pub state: &'a mut ValueChangeState,
     initial: DynamicPrintConfig,
     answers: &'a [DialogAnswer],
     checkboxes: &'a [bool],
@@ -88,12 +91,14 @@ pub(super) struct Session<'a> {
     final_tokens: BTreeMap<&'static str, String>,
     pub app_config_writes: Vec<AppConfigWrite>,
     pub result: super::ValueChangeResult,
+    pub dialog_guard: bool,
 }
 
 impl<'a> Session<'a> {
     pub fn new(
         config: &'a mut DynamicPrintConfig,
         facts: &'a ConfigRuleFacts,
+        state: &'a mut ValueChangeState,
         answers: &'a [DialogAnswer],
         checkboxes: &'a [bool],
     ) -> Self {
@@ -101,6 +106,7 @@ impl<'a> Session<'a> {
         Self {
             config,
             facts,
+            state,
             initial,
             answers,
             checkboxes,
@@ -111,6 +117,7 @@ impl<'a> Session<'a> {
             final_tokens: BTreeMap::new(),
             app_config_writes: Vec::new(),
             result: super::ValueChangeResult::None,
+            dialog_guard: false,
         }
     }
 
@@ -185,6 +192,9 @@ impl<'a> Session<'a> {
                 message.record_change(key, token);
             }
         }
+        if !changed.is_empty() && !self.dialog_guard {
+            crate::config_rules::value_change::update::run(self);
+        }
         changed
     }
 
@@ -232,7 +242,10 @@ impl<'a> Session<'a> {
             changes: Vec::new(),
             choices,
         });
+        let previous_guard = self.dialog_guard;
+        self.dialog_guard = spec.apply_guard;
         self.apply_pairs(pairs);
+        self.dialog_guard = previous_guard;
         DialogResponse {
             answer: effective,
             checkbox,
@@ -316,6 +329,9 @@ impl PairFactory {
     }
     pub fn enum_token(key: &'static str, token: &'static str) -> Pair {
         (key, token.to_owned(), ConfigValue::Enum(token.to_owned()))
+    }
+    pub fn string(key: &'static str, token: &str) -> Pair {
+        (key, token.to_owned(), ConfigValue::Text(token.to_owned()))
     }
 }
 

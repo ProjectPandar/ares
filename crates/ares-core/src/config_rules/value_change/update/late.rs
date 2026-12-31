@@ -12,6 +12,7 @@ fn ok_dialog(session: &mut Session<'_>, text: impl Into<String>, pairs: Vec<Pair
             yes_label: None,
             no_label: None,
             dsa: false,
+            apply_guard: true,
         },
         vec![(DialogAnswer::Ok, pairs)],
         Some(DialogAnswer::Ok),
@@ -75,7 +76,8 @@ pub(super) fn run(session: &mut Session<'_>, is_global: bool, layer_height: f64)
                 vec![
                     (DialogAnswer::Yes, yes_pairs),
                     (DialogAnswer::No, no_pairs.clone()),
-                    (DialogAnswer::Ok, no_pairs),
+                    (DialogAnswer::Ok, no_pairs.clone()),
+                    (DialogAnswer::Cancel, no_pairs),
                 ],
                 None,
             )
@@ -95,6 +97,7 @@ pub(super) fn run(session: &mut Session<'_>, is_global: bool, layer_height: f64)
                 yes_label: None,
                 no_label: None,
                 dsa: false,
+                apply_guard: false,
             },
             effects,
             forced,
@@ -111,8 +114,15 @@ pub(super) fn run(session: &mut Session<'_>, is_global: bool, layer_height: f64)
         )]);
     }
 
-    if is_global && session.boolean("enable_support") && !session.boolean("detect_overhang_wall") {
-        session.apply_pairs(vec![PairFactory::bool("detect_overhang_wall", true)]);
+    if is_global && session.boolean("enable_support") {
+        if !session.state.support_material_overhangs_queried {
+            session.state.support_material_overhangs_queried = true;
+            if !session.boolean("detect_overhang_wall") {
+                session.apply_pairs(vec![PairFactory::bool("detect_overhang_wall", true)]);
+            }
+        }
+    } else {
+        session.state.support_material_overhangs_queried = false;
     }
 
     if session.boolean("enable_support") {
@@ -158,7 +168,9 @@ pub(super) fn run(session: &mut Session<'_>, is_global: bool, layer_height: f64)
         reset_invalid_filament(session, key, true);
     }
 
-    if session.boolean("enable_mixed_color_sublayer")
+    let sublayer_on = session.boolean("enable_mixed_color_sublayer");
+    if sublayer_on
+        && !session.state.mixed_sublayer_warned
         && !session.facts.no_warn_mixed_sublayer_variable_layer
         && session.facts.has_variable_layer
     {
@@ -171,6 +183,7 @@ pub(super) fn run(session: &mut Session<'_>, is_global: bool, layer_height: f64)
                 yes_label: None,
                 no_label: None,
                 dsa: true,
+                apply_guard: true,
             },
             vec![(DialogAnswer::Ok, Vec::new())],
             None,
@@ -181,6 +194,10 @@ pub(super) fn run(session: &mut Session<'_>, is_global: bool, layer_height: f64)
                 value: "1".to_owned(),
             });
         }
+        session.state.mixed_sublayer_warned = true;
+    }
+    if !sublayer_on {
+        session.state.mixed_sublayer_warned = false;
     }
 
     if !session.enum_is("seam_slope_type", "none")
@@ -221,6 +238,7 @@ pub(super) fn run(session: &mut Session<'_>, is_global: bool, layer_height: f64)
                 yes_label: None,
                 no_label: None,
                 dsa: false,
+                apply_guard: true,
             },
             vec![
                 (
@@ -233,6 +251,10 @@ pub(super) fn run(session: &mut Session<'_>, is_global: bool, layer_height: f64)
                 ),
                 (
                     DialogAnswer::Ok,
+                    vec![PairFactory::enum_token("fuzzy_skin_mode", "displacement")],
+                ),
+                (
+                    DialogAnswer::Cancel,
                     vec![PairFactory::enum_token("fuzzy_skin_mode", "displacement")],
                 ),
             ],
