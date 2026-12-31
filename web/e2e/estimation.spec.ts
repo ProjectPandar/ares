@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { chooseProjectDrop } from "./projectDrop";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { presetSelectProbe } from "./presetSelectOracle";
@@ -210,7 +211,7 @@ test("legend estimation footer matches GCodeViewer::render_legend over Native st
     expect(stats.stealth_time, `${name} stealth_time`).toBe(0);
     await page.getByRole("link", { name: "Prepare", exact: true }).click();
     await page.getByTestId("import-input").setInputFiles(fixture);
-    if (index > 0) await page.getByRole("button", { name: "Open as project", exact: true }).click();
+    if (index > 0) await chooseProjectDrop(page, "Open as project");
     await expect(page.getByTestId("status")).toHaveText("Ready to slice");
     await page.getByRole("button", { name: "Slice plate", exact: true }).click();
     await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });

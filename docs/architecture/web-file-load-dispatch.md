@@ -45,3 +45,24 @@ Source: `Plater::load_files` (`Plater.cpp:18815-18975`), `Plater::add_file`
   Archive menu action (ZIP drops/imports still resolve through the existing
   OpenSCAD extractor); SVG emboss, G-code drops, GLB/GLTF/FBX, and the recent
   model list (`recent_models`).
+
+## Slice B corrections (2.5.5 `Plater.cpp:18875-19160, 9806-10150`)
+
+- Cancel in `ProjectDropDialog` returns only that file: `open_3mf_file`'s result is
+  ignored, so `[p.3mf, a.stl]` with Cancel still adds `a.stl`; `[p.3mf, a.stl, b.stl]`
+  loads both STL files in one `load_files(..., false)` call (no multi-file question),
+  and the remaining 3MF files of a multiple-3MF batch stay one by one (`one_by_one`).
+- Per file the questions are zero-volume, unit, multi-part. The
+  `An object with multiple parts was detected` question comes after all files were read
+  and only when more than one object came out; closing it adds the objects separately
+  with the Auto-Drop box as it stands (only Yes merges).
+- A file that cannot be read reports its error and the rest of the batch still loads.
+- STEP files in a batch ask their own awaited `StepMeshDialog` when enabled; Cancel
+  leaves only that file out. The same lists work on an empty page.
+- Snapshot names use only supported endings in input order; dropped files are then
+  sorted by plain bytes (`B.stl` before `a.stl`). Only `add_file`/`add_model` of
+  non-3MF files give an unnamed project the first file's stem; drops and geometry-only
+  imports leave it unnamed/Untitled.
+- The zero-volume notice is caption `The volume of the object is zero` and text
+  `Objects with zero volume removed`. The load questions live in
+  `state/modelFileQuestions.ts` and are shared with `modelImport.ts`.

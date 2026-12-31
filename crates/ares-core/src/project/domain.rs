@@ -250,6 +250,17 @@ impl Project {
         self.settings = settings;
         self.apply_legacy_bbl_wrapping_disable();
     }
+    /// Replaces the composed settings after a preset or draft change, keeping the live model,
+    /// plates and per-plate documents.
+    pub(crate) fn replace_composed_settings(
+        &mut self,
+        raw: super::raw_settings::ProjectSettingsRaw,
+        settings: ProjectSettings,
+    ) {
+        self.documents.project_settings_raw = raw;
+        self.settings = settings;
+        self.apply_legacy_bbl_wrapping_disable();
+    }
 
     pub fn settings(&self) -> &ProjectSettings {
         &self.settings

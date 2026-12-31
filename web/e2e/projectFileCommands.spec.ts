@@ -188,20 +188,20 @@ test("an imported STL is changed, Save asks for the name and New Project asks", 
   await ready(page);
   await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}tests/parity/cube10.stl`);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-  await expect(page.locator(".titlebar-title")).toHaveText("*cube10.stl - Ares");
+  await expect(page.locator(".titlebar-title")).toHaveText("*cube10 - Ares");
   const save = await menuItem(page);
   await expect(save).not.toHaveAttribute("aria-disabled", "true");
   await save.click();
   const dialog = page.getByRole("dialog", { name: "Save file as" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.locator(".titlebar-title")).toHaveText("*cube10.stl - Ares");
+  await expect(page.locator(".titlebar-title")).toHaveText("*cube10 - Ares");
   await page.getByRole("button", { name: "File", exact: true }).click();
   await saveItem(page, "New Project").click();
   const question = page.getByRole("alertdialog", { name: "Ares - Save" });
   await expect(question).toBeVisible();
   await question.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.locator(".titlebar-title")).toHaveText("*cube10.stl - Ares");
+  await expect(page.locator(".titlebar-title")).toHaveText("*cube10 - Ares");
   await (await menuItem(page)).click();
   await dialog.getByRole("textbox", { name: "Project name" }).fill("Imported Cube");
   const [download] = await Promise.all([
