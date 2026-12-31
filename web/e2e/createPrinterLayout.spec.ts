@@ -1,8 +1,9 @@
+import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { openProject, openWizard, fillFirstPage } from "./createPrinterPage";
 
-const dir = "target/web-e2e/create-printer";
+const dir = fileURLToPath(new URL("../../target/web-e2e/create-printer/", import.meta.url));
 
 async function shot(page: import("@playwright/test").Page, name: string) {
   const dialog = page.getByTestId("create-printer-dialog");
