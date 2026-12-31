@@ -108,6 +108,77 @@ async function countColor(page: Page, target: number[], tolerance = 12) {
     );
 }
 
+async function orangePlacement(page: Page) {
+  await settled(page);
+  const container = viewport(page);
+  const camera = JSON.parse((await container.getAttribute("data-camera"))!) as {
+    position: number[];
+    target: number[];
+    viewUp: number[];
+    zoom: number;
+  };
+  const shape = JSON.parse((await container.getAttribute("data-bed"))!) as { polygon: [number, number][] };
+  const box = (await container.locator("canvas").boundingBox())!;
+  const sub = (a: number[], b: number[]) => a.map((v, i) => v - b[i]);
+  const dot = (a: number[], b: number[]) => a.reduce((s, v, i) => s + v * b[i], 0);
+  const cross = (a: number[], b: number[]) => [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+  const norm = (a: number[]) => {
+    const n = Math.hypot(...a);
+    return a.map((v) => v / n);
+  };
+  const forward = norm(sub(camera.target, camera.position));
+  const up = norm(camera.viewUp);
+  const right = norm(cross(forward, up));
+  const tan = Math.tan((35 * Math.PI) / 360);
+  const projectPoint = ([x, y, z]: number[]) => {
+    const d = sub([x, y, z], camera.position);
+    const depth = dot(d, forward);
+    const ndcX = (dot(d, right) / (depth * tan * (box.width / box.height))) * camera.zoom;
+    const ndcY = (dot(d, up) / (depth * tan)) * camera.zoom;
+    return [((ndcX + 1) / 2) * box.width, ((1 - ndcY) / 2) * box.height];
+  };
+  const points = shape.polygon.map(([x, y]) => projectPoint([x, y, 0]));
+  return container.locator("canvas").evaluate(
+    (canvas: HTMLCanvasElement, [corners, width]) => {
+      const scale = canvas.width / width;
+      const xs = corners.map(([x]) => x);
+      const ys = corners.map(([, y]) => y);
+      const left = Math.min(...xs);
+      const bedRight = Math.max(...xs);
+      const top = Math.min(...ys);
+      const bottom = Math.max(...ys);
+      const context = document.createElement("canvas").getContext("2d")!;
+      context.canvas.width = canvas.width;
+      context.canvas.height = canvas.height;
+      context.drawImage(canvas, 0, 0);
+      const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let outsideRight = 0;
+      let onBed = 0;
+      for (let y = 0; y < canvas.height; y++) {
+        const cssY = y / scale;
+        for (let x = 0; x < canvas.width; x++) {
+          const index = (y * canvas.width + x) * 4;
+          if (
+            Math.abs(data[index] - 242) > 8 ||
+            Math.abs(data[index + 1] - 117) > 8 ||
+            Math.abs(data[index + 2] - 78) > 8
+          )
+            continue;
+          const cssX = x / scale;
+          if (cssX > bedRight + 1 && cssY >= top - 1 && cssY <= bottom + 1) outsideRight += 1;
+          if (cssX >= left && cssX <= bedRight && cssY >= top && cssY <= bottom) onBed += 1;
+        }
+      }
+      return { outsideRight, onBed };
+    },
+    [points, box.width] as [number[][], number],
+  );
+}
+
 async function countIn(page: Page, color: number[], tolerance: number, x0: number, x1: number) {
   await settled(page);
   return viewport(page)
@@ -167,12 +238,16 @@ test("plate name draws the orange Untitled label and a plate picture has no bed"
   );
   await viewTop(page);
   expect(await countIn(page, [242, 117, 78], 6, 0, 0.5)).toBeGreaterThan(100);
-  expect(await countIn(page, [242, 117, 78], 6, 0.5, 1)).toBeGreaterThan(10);
+  const lightNumber = await orangePlacement(page);
+  expect(lightNumber.outsideRight).toBeGreaterThan(10);
+  expect(lightNumber.onBed).toBe(0);
   expect(await countIn(page, [0, 0, 0], 5, 0, 0.5)).toBe(0);
   await page.getByRole("button", { name: "Dark theme", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await viewTop(page);
-  expect(await countIn(page, [242, 117, 78], 6, 0.5, 1)).toBeGreaterThan(10);
+  const darkNumber = await orangePlacement(page);
+  expect(darkNumber.outsideRight).toBeGreaterThan(10);
+  expect(darkNumber.onBed).toBe(0);
   await page.screenshot({ path: `${artifacts}plate-number-dark.png` });
   await page.getByRole("button", { name: "Light theme", exact: true }).click();
   await page.screenshot({ path: `${artifacts}plate-name.png` });
