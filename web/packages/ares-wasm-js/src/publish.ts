@@ -11,3 +11,9 @@ export interface PublishKeyLists {
   /** `print_options_with_variant`: process keys the dialog splits per extruder. */
   print_options_with_variant: string[];
 }
+
+/** The Publish dialog's gradient preview (`PublishSettingsDialog.cpp:630-641`). */
+export interface GradientPreview {
+  anchors: [number, number][];
+  samples: number[];
+}

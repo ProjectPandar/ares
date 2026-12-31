@@ -21,6 +21,7 @@ import init, {
   placementScene,
   printConfigDef,
   processExtruderSwitch,
+  mixedGradientPreview,
   publishKeyLists,
   readModelFile,
   readModelFileGeometry,
@@ -110,6 +111,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     }
     case "publishKeyLists":
       return [JSON.parse(publishKeyLists()), []];
+    case "mixedGradientPreview":
+      return [JSON.parse(mixedGradientPreview(request.range, request.curve)), []];
     case "settingsSearch":
       return [JSON.parse(searchSettings(request.catalogJson, request.query, request.mode, request.optionKind)), []];
     case "optionScopes":

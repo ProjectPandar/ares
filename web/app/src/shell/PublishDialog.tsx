@@ -25,7 +25,7 @@ const sectionTitle = (section: Outer) =>
   section === "printer" ? "Printer" : section === "filament" ? "Filament" : "Process";
 
 export function PublishDialogBody({ data }: { data: PublishDialogData }) {
-  const { model, keys, values, settingIds } = data;
+  const { model, keys, values, settingIds, gradientPreviews } = data;
   const defs = useApp((state) => state.configDefs);
   const dialog = useRef<HTMLDialogElement>(null);
   const [outer, setOuter] = useState<Outer>("printer");
@@ -34,6 +34,7 @@ export function PublishDialogBody({ data }: { data: PublishDialogData }) {
   const [pseudo, setPseudo] = useState<Pseudo>(null);
   const [menu, setMenu] = useState(false);
   const [warning, setWarning] = useState<MixedDependencyIssue[] | null>(null);
+  const suppressEscape = useRef(false);
   const [initial] = useState(() => applyPublishSelection(model, keys, values, useApp.getState().publishedPending));
   const [checked, setChecked] = useState<Set<string>>(initial.checked);
   const [materials, setMaterials] = useState<Record<number, MaterialState>>(initial.materials);
@@ -267,7 +268,26 @@ export function PublishDialogBody({ data }: { data: PublishDialogData }) {
       aria-label="Publish 3MF..."
       onCancel={(event) => {
         event.preventDefault();
-        closePublishDialog();
+        if (suppressEscape.current) {
+          suppressEscape.current = false;
+        } else if (warning) {
+          suppressEscape.current = true;
+          setWarning(null);
+        } else {
+          closePublishDialog();
+        }
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        if (warning) {
+          event.preventDefault();
+          event.stopPropagation();
+          suppressEscape.current = true;
+          setWarning(null);
+        } else if (suppressEscape.current) {
+          event.preventDefault();
+          suppressEscape.current = false;
+        }
       }}
     >
       <PublishDialogToolbar
@@ -301,6 +321,7 @@ export function PublishDialogBody({ data }: { data: PublishDialogData }) {
         groups={groups}
         material={activeMaterial}
         values={values}
+        gradientPreviews={gradientPreviews}
         info={info}
         rowChecked={rowChecked}
         onToggleRow={toggleRow}

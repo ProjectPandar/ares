@@ -5,3 +5,10 @@ use wasm_bindgen::prelude::*;
 pub fn publish_key_lists() -> String {
     serde_json::to_string(&ares_core::publish_key_lists()).expect("publish key lists serialize")
 }
+
+/// The Publish dialog's gradient curve preview (`PublishSettingsDialog.cpp:630-641`): anchors and 257 samples.
+#[wasm_bindgen(js_name = mixedGradientPreview)]
+pub fn mixed_gradient_preview(range: &str, curve: &str) -> String {
+    serde_json::to_string(&ares_core::mixed_gradient_preview(range, curve))
+        .expect("mixed gradient preview serialize")
+}

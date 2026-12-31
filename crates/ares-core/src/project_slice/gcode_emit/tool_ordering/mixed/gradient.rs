@@ -3,10 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use super::LayerTools;
-use crate::options::mixed_gradient::parse_curve;
-
-mod curve;
-use curve::Curve;
+use crate::options::mixed_gradient::{Curve, parse_curve, parse_range};
 
 pub(super) struct Gradient {
     start: f64,
@@ -26,19 +23,6 @@ struct ObjectGradientRuns {
 
 pub(super) fn parse_start(range: &str) -> f64 {
     parse_range(range)[0]
-}
-
-fn parse_range(range: &str) -> [f64; 2] {
-    range
-        .split_once(',')
-        .and_then(|(start, end)| {
-            Some([
-                start.trim().parse::<f32>().ok()?,
-                end.trim().parse::<f32>().ok()?,
-            ])
-        })
-        .filter(|range| range.iter().all(|&value| value > 0.0 && value < 1.0))
-        .map_or([0.1, 0.9], |range| range.map(f64::from))
 }
 
 impl Gradient {

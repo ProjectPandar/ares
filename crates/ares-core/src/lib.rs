@@ -72,6 +72,7 @@ pub use gcode_thumbnails::{
 pub use generation::{GenerationMetadata, ORCA_SLICER_COMPATIBILITY_VERSION};
 pub use model::{Model, Point3, Triangle, ZBounds};
 pub use options::bed_exclusion;
+pub use options::mixed_gradient::{GradientPreview, mixed_gradient_preview};
 pub use options::object_table::categories::{
     SimpleSettingData, all_visible_options, object_category_settings, object_table_key,
     part_category_settings, part_table_key, visible_options,

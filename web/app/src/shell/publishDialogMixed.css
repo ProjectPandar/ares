@@ -1,4 +1,27 @@
+.publish-dialog {
+  --publish-preview-bg: #ffffff;
+  --publish-preview-track: #eeeeee;
+  --publish-preview-grid: #cecece;
+  --publish-preview-grid-strong: #acacac;
+  --publish-preview-dim: #6b6b6b;
+  --publish-preview-ink: #262e30;
+  --publish-warning-bg: #ffffff;
+  --publish-warning-text: #262e30;
+}
+
+:root[data-theme="dark"] .publish-dialog {
+  --publish-preview-bg: #2d2d31;
+  --publish-preview-track: #4c4c55;
+  --publish-preview-grid: #54545b;
+  --publish-preview-grid-strong: #65656a;
+  --publish-preview-dim: #818183;
+  --publish-preview-ink: #efeff0;
+  --publish-warning-bg: #2d2d31;
+  --publish-warning-text: #efeff0;
+}
+
 .publish-mixed-ratio {
+  width: 240px;
   padding: 10px 10px 0;
   align-self: flex-start;
 }
@@ -19,7 +42,7 @@
 .publish-mixed-ends {
   display: flex;
   justify-content: space-between;
-  color: #6b6b6b;
+  color: var(--publish-preview-dim);
   font-size: 12px;
   padding-top: 2px;
 }
@@ -47,10 +70,37 @@
 }
 .publish-mixed-tri-label {
   position: absolute;
-  color: #6b6b6b;
+  color: var(--publish-preview-dim);
   font-size: 12px;
   white-space: nowrap;
 }
+.publish-preview-bg {
+  fill: var(--publish-preview-bg);
+}
+
+.publish-preview-track {
+  fill: var(--publish-preview-track);
+}
+
+.publish-preview-grid {
+  stroke: var(--publish-preview-grid);
+  fill: none;
+}
+
+.publish-preview-grid-strong {
+  stroke: var(--publish-preview-grid-strong);
+}
+
+.publish-preview-ink {
+  stroke: var(--publish-preview-ink);
+  fill: none;
+}
+
+.publish-preview-anchors {
+  stroke: var(--publish-preview-dim);
+  fill: var(--publish-preview-bg);
+}
+
 .publish-mixed-gradient {
   margin: 10px 10px 0;
   align-self: flex-start;
@@ -70,8 +120,8 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  color: #262e30;
-  background: #ffffff;
+  color: var(--publish-warning-text);
+  background: var(--publish-warning-bg);
 }
 .publish-warning-issues {
   display: flex;
@@ -98,7 +148,7 @@
 }
 .publish-warning-hint {
   font-size: 12px;
-  color: #4a4a4a;
+  color: var(--publish-preview-dim);
 }
 .publish-warning-actions {
   display: flex;

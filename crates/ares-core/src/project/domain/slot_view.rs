@@ -94,6 +94,18 @@ impl Project {
             .documents
             .project_settings_raw
             .get("filament_mixed_gradient");
+        let gradient_ranges = self
+            .documents
+            .project_settings_raw
+            .get("filament_mixed_gradient_range");
+        let gradient_curves = self
+            .documents
+            .project_settings_raw
+            .get("filament_mixed_gradient_curve");
+        let gradient_per_parts = self
+            .documents
+            .project_settings_raw
+            .get("filament_mixed_gradient_per_part");
         settings
             .filament
             .gcode
@@ -117,6 +129,17 @@ impl Project {
                     gradient,
                     is_mixed,
                     mixed_gradient: is_mixed && flag(gradients),
+                    mixed_gradient_range: gradient_ranges
+                        .filter(|_| is_mixed)
+                        .and_then(|values| values.element(index))
+                        .and_then(RawConfigValue::token)
+                        .unwrap_or_default(),
+                    mixed_gradient_curve: gradient_curves
+                        .filter(|_| is_mixed)
+                        .and_then(|values| values.element(index))
+                        .and_then(RawConfigValue::token)
+                        .unwrap_or_default(),
+                    mixed_gradient_per_part: is_mixed && flag(gradient_per_parts),
                     components: components
                         .filter(|_| is_mixed)
                         .and_then(|values| values.element(index))

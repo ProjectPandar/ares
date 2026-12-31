@@ -37,6 +37,7 @@ export type WorkerRequest =
   | { id: number; kind: "init"; wasmUrl: string; jsRunnerUrl?: string }
   | { id: number; kind: "printConfigDef" }
   | { id: number; kind: "publishKeyLists" }
+  | { id: number; kind: "mixedGradientPreview"; range: string; curve: string }
   | {
       id: number;
       kind: "settingsSearch";

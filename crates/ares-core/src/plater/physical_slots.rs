@@ -80,6 +80,12 @@ pub struct FilamentSlot {
     pub is_mixed: bool,
     /// A mixed slot's `filament_mixed_gradient`.
     pub mixed_gradient: bool,
+    /// A mixed slot's `filament_mixed_gradient_range`.
+    pub mixed_gradient_range: String,
+    /// A mixed slot's `filament_mixed_gradient_curve`.
+    pub mixed_gradient_curve: String,
+    /// A mixed slot's `filament_mixed_gradient_per_part`.
+    pub mixed_gradient_per_part: bool,
     pub components: Vec<i32>,
     /// A mixed slot's component percentages as its row shows them.
     pub percentages: Vec<i32>,

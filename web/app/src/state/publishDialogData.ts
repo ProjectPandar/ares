@@ -1,4 +1,4 @@
-import type { OptionMap, PublishKeyLists } from "@ares-slicer/wasm";
+import type { GradientPreview, OptionMap, PublishKeyLists } from "@ares-slicer/wasm";
 import { publishPageModel, type PublishExtruder, type PublishPageModel } from "../sidebar/publishModel";
 import { filamentNames } from "../sidebar/options";
 import { tabValues } from "./typedSettings";
@@ -6,12 +6,14 @@ import { presetCatalog } from "./presetCatalog";
 import { presetValues } from "./presetSlice";
 import { slicer } from "./slicer";
 import { useApp } from "./store";
+import { applySlotViews } from "./publishDialogValues";
 
 export interface PublishDialogData {
   model: PublishPageModel;
   keys: PublishKeyLists;
   values: OptionMap;
   settingIds: string[];
+  gradientPreviews: Record<number, GradientPreview>;
 }
 
 function extruders(): PublishExtruder[] {
@@ -67,28 +69,12 @@ export async function loadPublishDialogData(): Promise<PublishDialogData | null>
     ),
   );
   const slotViews = scene.filamentSlots?.slots ?? [];
-  if (slotViews.length > 0) {
-    values = {
-      ...values,
-      filament_is_mixed: slotViews.map((slot) => (slot.isMixed ? "1" : "0")),
-      filament_colour: slotViews.map((slot) => slot.colour),
-      filament_settings_id: slotViews.map((slot) => slot.preset),
-      filament_mixed_gradient: slotViews.map((slot) => (slot.mixedGradient ? "1" : "0")),
-      filament_mixed_components: slotViews.map((slot) => slot.components.join(",")),
-      filament_mixed_sublayer_ratios: slotViews.map((slot) =>
-        slot.percentages.map((percent) => (percent / 100).toFixed(4)).join(","),
-      ),
-    };
-  }
-  const projectFilament = { ...scene.settings?.project, ...scene.settings?.filament };
-  for (const key of [
-    "filament_mixed_gradient",
-    "filament_mixed_gradient_range",
-    "filament_mixed_gradient_curve",
-    "filament_mixed_gradient_per_part",
-  ])
-    if (projectFilament[key] !== undefined) values[key] = projectFilament[key];
+  values = applySlotViews(values, slotViews);
   values = { ...values, ...overrides, ...processDraft };
+  const gradientPreviews: Record<number, GradientPreview> = {};
+  for (const [slot, view] of slotViews.entries())
+    if (view.isMixed && view.mixedGradient)
+      gradientPreviews[slot] = await slicer.mixedGradientPreview(view.mixedGradientRange, view.mixedGradientCurve);
   const dirtyKeys = [
     ...Object.keys(overrides),
     ...Object.keys(processDraft),
@@ -108,7 +94,7 @@ export async function loadPublishDialogData(): Promise<PublishDialogData | null>
     printerExtruders: extruderList,
     processExtruders: extruderList,
   });
-  return { model, keys, values, settingIds };
+  return { model, keys, values, settingIds, gradientPreviews };
 }
 
 export { mixedComponents, normalizeFilamentType, rawSlot, slotColour } from "./publishDialogValues";
