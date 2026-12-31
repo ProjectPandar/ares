@@ -1,7 +1,7 @@
 import type { CutConnector, CutConnectorShape, CutConnectorStyle, CutConnectorType } from "@ares-slicer/wasm";
 import { useEffect, useRef } from "react";
 import { NumberField } from "./NumberField";
-import { type ConnectorSettings, useCutPlane } from "../state/cutPlane";
+import { DEFAULT_CONNECTOR_SETTINGS, type ConnectorSettings, useCutPlane } from "../state/cutPlane";
 
 const TYPES: { value: CutConnectorType; label: string }[] = [
   { value: "plug", label: "Plug" },
@@ -34,17 +34,39 @@ function fromConnector(connector: CutConnector): ConnectorSettings {
   };
 }
 
-function applySettings(connector: CutConnector, settings: ConnectorSettings): CutConnector {
+function applySettings(connector: CutConnector, patch: Partial<ConnectorSettings>): CutConnector {
+  const next = { ...connector, attributes: { ...connector.attributes } };
+  if (patch.size !== undefined) next.radius = patch.size / 2;
+  if (patch.sizeTolerance !== undefined) next.radiusTolerance = patch.sizeTolerance / 2;
+  if (patch.depth !== undefined) next.height = patch.depth;
+  if (patch.depthTolerance !== undefined) next.heightTolerance = patch.depthTolerance;
+  if (patch.angle !== undefined) next.zAngle = (patch.angle * Math.PI) / 180;
+  if (patch.space !== undefined) next.spaceProportion = patch.space;
+  if (patch.bulge !== undefined) next.bulgeProportion = patch.bulge;
+  if (patch.type !== undefined) next.attributes.type = patch.type;
+  if (patch.style !== undefined) next.attributes.style = patch.style;
+  if (patch.shape !== undefined) next.attributes.shape = patch.shape;
+  return next;
+}
+
+function selectedSettings(connectors: CutConnector[], selected: boolean[]): ConnectorSettings {
+  const values = connectors.filter((_, index) => selected[index]).map(fromConnector);
+  if (values.length === 0) return {};
+  const same = <K extends keyof ConnectorSettings>(key: K): ConnectorSettings[K] => {
+    const first = values[0][key];
+    return values.every((value) => value[key] === first) ? first : undefined;
+  };
   return {
-    ...connector,
-    radius: settings.size / 2,
-    height: settings.depth,
-    radiusTolerance: settings.sizeTolerance / 2,
-    heightTolerance: settings.depthTolerance,
-    zAngle: (settings.angle * Math.PI) / 180,
-    attributes: { type: settings.type, style: settings.style, shape: settings.shape },
-    spaceProportion: settings.space,
-    bulgeProportion: settings.bulge,
+    type: same("type"),
+    style: same("style"),
+    shape: same("shape"),
+    size: same("size"),
+    depth: same("depth"),
+    depthTolerance: same("depthTolerance"),
+    sizeTolerance: same("sizeTolerance"),
+    angle: same("angle"),
+    space: same("space"),
+    bulge: same("bulge"),
   };
 }
 
@@ -59,7 +81,7 @@ function SliderField({
   onEditEnd,
 }: {
   label: string;
-  value: number;
+  value: number | undefined;
   min: number;
   max: number;
   step: number;
@@ -74,8 +96,8 @@ function SliderField({
       min={min}
       max={max}
       step={step}
-      value={Number.isFinite(value) ? value : min}
-      disabled={disabled}
+      value={value !== undefined && Number.isFinite(value) ? value : min}
+      disabled={disabled || value === undefined}
       onChange={(event) => onChange(Number(event.target.value))}
       onPointerUp={onEditEnd}
       onPointerCancel={onEditEnd}
@@ -101,19 +123,17 @@ export function ConnectorPanel() {
   const setError = useCutPlane(({ setError: action }) => action);
   const rotating = useRef(false);
 
-  const firstSelected = connectors.find((_, index) => selected[index]);
   useEffect(() => {
-    if (firstSelected) setSettings(fromConnector(firstSelected));
-  }, [firstSelected, setSettings]);
+    if (selected.some(Boolean)) setSettings(selectedSettings(connectors, selected));
+  }, [connectors, selected, setSettings]);
 
   if (!plane) return null;
   const size = [0, 1, 2].map((axis) => plane.boundsMax[axis] - plane.boundsMin[axis]);
   const meanSize = (size[0] + size[1] + size[2]) / 9;
   const toleranceMax = 0.5 * meanSize;
   const apply = (patch: Partial<ConnectorSettings>, snapshot?: string) => {
-    const next = { ...settings, ...patch };
-    setSettings(next);
-    void updateSelected((connector) => applySettings(connector, next), snapshot);
+    setSettings({ ...settings, ...patch });
+    void updateSelected((connector) => applySettings(connector, patch), snapshot);
   };
   const applyRotation = (angle: number) => {
     const snapshot = rotating.current ? undefined : "Edited: Rotation";
@@ -174,10 +194,11 @@ export function ConnectorPanel() {
         <select
           aria-label="Style"
           className="option-field"
-          value={settings.style}
+          value={settings.style ?? ""}
           disabled={settings.type !== "plug"}
           onChange={(event) => apply({ style: event.target.value as CutConnectorStyle })}
         >
+          <option value="" disabled hidden />
           {STYLES.map(({ value, label }) => (
             <option key={value} value={value}>
               {label}
@@ -190,10 +211,11 @@ export function ConnectorPanel() {
         <select
           aria-label="Shape"
           className="option-field"
-          value={settings.shape}
+          value={settings.shape ?? ""}
           disabled={settings.type === "snap"}
           onChange={(event) => apply({ shape: event.target.value as CutConnectorShape })}
         >
+          <option value="" disabled hidden />
           {SHAPES.map(({ value, label }) => (
             <option key={value} value={value}>
               {label}
@@ -204,23 +226,23 @@ export function ConnectorPanel() {
       <div className="cut-section-title">Depth</div>
       <NumberField
         label="Depth"
-        value={settings.depth}
-        min={settings.type === "snap" ? settings.size : 1}
+        value={settings.depth ?? Number.NaN}
+        min={settings.type === "snap" ? (settings.size ?? meanSize) : 1}
         max={meanSize}
         step={0.05}
         onChange={(depth) => apply({ depth })}
       />
       <SliderField
         label="Depth"
-        value={settings.depth}
-        min={settings.type === "snap" ? settings.size : 1}
+        value={settings.depth ?? Number.NaN}
+        min={settings.type === "snap" ? (settings.size ?? meanSize) : 1}
         max={meanSize}
         step={0.05}
         onChange={(depth) => apply({ depth })}
       />
       <NumberField
         label="Depth tolerance"
-        value={settings.depthTolerance}
+        value={settings.depthTolerance ?? Number.NaN}
         min={0}
         max={toleranceMax}
         step={0.05}
@@ -228,7 +250,7 @@ export function ConnectorPanel() {
       />
       <SliderField
         label="Depth tolerance"
-        value={settings.depthTolerance}
+        value={settings.depthTolerance ?? Number.NaN}
         min={0}
         max={toleranceMax}
         step={0.05}
@@ -237,7 +259,7 @@ export function ConnectorPanel() {
       <div className="cut-section-title">Size</div>
       <NumberField
         label="Size"
-        value={settings.size}
+        value={settings.size ?? Number.NaN}
         min={1}
         max={meanSize}
         step={0.05}
@@ -245,7 +267,7 @@ export function ConnectorPanel() {
       />
       <SliderField
         label="Size"
-        value={settings.size}
+        value={settings.size ?? Number.NaN}
         min={1}
         max={meanSize}
         step={0.05}
@@ -253,7 +275,7 @@ export function ConnectorPanel() {
       />
       <NumberField
         label="Size tolerance"
-        value={settings.sizeTolerance}
+        value={settings.sizeTolerance ?? Number.NaN}
         min={0}
         max={toleranceMax}
         step={0.05}
@@ -261,7 +283,7 @@ export function ConnectorPanel() {
       />
       <SliderField
         label="Size tolerance"
-        value={settings.sizeTolerance}
+        value={settings.sizeTolerance ?? Number.NaN}
         min={0}
         max={toleranceMax}
         step={0.05}
@@ -269,7 +291,7 @@ export function ConnectorPanel() {
       />
       <NumberField
         label="Rotation"
-        value={settings.angle}
+        value={settings.angle ?? Number.NaN}
         min={0}
         max={180}
         step={0.05}
@@ -289,7 +311,7 @@ export function ConnectorPanel() {
       </button>
       <SliderField
         label="Rotation"
-        value={settings.angle}
+        value={settings.angle ?? Number.NaN}
         min={0}
         max={180}
         step={1}
@@ -303,9 +325,9 @@ export function ConnectorPanel() {
         <>
           <NumberField
             label="Bulge"
-            value={settings.bulge * 100}
+            value={settings.bulge !== undefined ? settings.bulge * 100 : Number.NaN}
             min={5}
-            max={100 * settings.space}
+            max={100 * (settings.space ?? DEFAULT_CONNECTOR_SETTINGS.space ?? 0.3)}
             step={0.05}
             onChange={(value) => apply({ bulge: value / 100 })}
           />
@@ -319,7 +341,7 @@ export function ConnectorPanel() {
           </button>
           <NumberField
             label="Space"
-            value={settings.space * 100}
+            value={settings.space !== undefined ? settings.space * 100 : Number.NaN}
             min={10}
             max={50}
             step={0.05}

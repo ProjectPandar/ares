@@ -81,6 +81,14 @@ test("Cut connector panel adds, edits, multi-selects, validates and cuts", async
   connectors = await connectorProbe(page);
   expect(connectors[0].selected).toBe(false);
   expect(connectors[1].selected).toBe(true);
+  await panel.getByLabel("Depth", { exact: true }).fill("3");
+  await panel.getByLabel("Size", { exact: true }).fill("2.5");
+  await expect
+    .poll(async () => (await connectorProbe(page)).map((item) => [item.radius, item.height]))
+    .toEqual([
+      [2, 1],
+      [1.25, 3],
+    ]);
   const first = at(connectors[0].screen as [number, number]);
   const second = at(connectors[1].screen as [number, number]);
   await page.mouse.click(...first);
@@ -89,6 +97,14 @@ test("Cut connector panel adds, edits, multi-selects, validates and cuts", async
   await page.mouse.click(...second);
   await page.keyboard.up("Shift");
   await expect.poll(async () => (await connectorProbe(page)).map((item) => item.selected)).toEqual([true, true]);
+  await expect(panel.getByLabel("Depth", { exact: true })).toHaveValue("");
+  await panel.getByLabel("Depth", { exact: true }).fill("2");
+  await expect
+    .poll(async () => (await connectorProbe(page)).map((item) => [item.radius, item.height]))
+    .toEqual([
+      [2, 2],
+      [1.25, 2],
+    ]);
   await panel.getByLabel("Shape", { exact: true }).selectOption("square");
   await expect.poll(async () => (await connectorProbe(page)).map((item) => item.shape)).toEqual(["square", "square"]);
 

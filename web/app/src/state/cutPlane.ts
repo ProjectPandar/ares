@@ -23,16 +23,16 @@ const same = (a: readonly number[], b: readonly number[]) =>
   a.length === b.length && a.every((value, index) => value === b[index]);
 
 export interface ConnectorSettings {
-  type: CutConnectorType;
-  style: CutConnectorStyle;
-  shape: CutConnectorShape;
-  size: number;
-  depth: number;
-  depthTolerance: number;
-  sizeTolerance: number;
-  angle: number;
-  space: number;
-  bulge: number;
+  type?: CutConnectorType;
+  style?: CutConnectorStyle;
+  shape?: CutConnectorShape;
+  size?: number;
+  depth?: number;
+  depthTolerance?: number;
+  sizeTolerance?: number;
+  angle?: number;
+  space?: number;
+  bulge?: number;
 }
 
 export const DEFAULT_CONNECTOR_SETTINGS: ConnectorSettings = {
@@ -49,17 +49,18 @@ export const DEFAULT_CONNECTOR_SETTINGS: ConnectorSettings = {
 };
 
 export function connectorTemplate(settings: ConnectorSettings): CutConnector {
+  const value = <K extends keyof ConnectorSettings>(key: K) => settings[key] ?? DEFAULT_CONNECTOR_SETTINGS[key]!;
   return {
     position: [0, 0, 0],
     rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1],
-    radius: settings.size / 2,
-    height: settings.depth,
-    radiusTolerance: settings.sizeTolerance / 2,
-    heightTolerance: settings.depthTolerance,
-    zAngle: (settings.angle * Math.PI) / 180,
-    attributes: { type: settings.type, style: settings.style, shape: settings.shape },
-    spaceProportion: settings.space,
-    bulgeProportion: settings.bulge,
+    radius: value("size") / 2,
+    height: value("depth"),
+    radiusTolerance: value("sizeTolerance") / 2,
+    heightTolerance: value("depthTolerance"),
+    zAngle: (value("angle") * Math.PI) / 180,
+    attributes: { type: value("type"), style: value("style"), shape: value("shape") },
+    spaceProportion: value("space"),
+    bulgeProportion: value("bulge"),
   };
 }
 
