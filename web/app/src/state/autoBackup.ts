@@ -26,17 +26,11 @@ function storedPreference(): { enabled: boolean; interval: number } {
   }
 }
 
-function newOwner(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-}
-
 /** This page load's backup owner id (new every load; never sessionStorage). */
-export const backupOwner = newOwner();
+export const backupOwner = crypto.randomUUID();
 
 function holdLock() {
-  if (typeof navigator === "undefined" || !("locks" in navigator)) return;
-  void navigator.locks.request(`ares-backup/${backupOwner}`, () => new Promise<void>(() => {})).catch(() => undefined);
+  void navigator.locks.request(`ares-backup/${backupOwner}`, () => new Promise<void>(() => {}));
 }
 
 let started = false;
