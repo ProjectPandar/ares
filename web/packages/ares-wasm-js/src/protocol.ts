@@ -19,6 +19,7 @@ import type { PaintPress } from "./platerPaint.js";
 import type { ConfigRuleWorkerRequest } from "./configRuleProtocol.js";
 import type { MeasureWorkerRequest } from "./measureProtocol.js";
 import type { PlaterFixModelRequest } from "./fixModelProtocol.js";
+import type { PlaterMeshBooleanRequest } from "./meshBooleanProtocol.js";
 import type { PlaterApplySimplifiedMeshRequest } from "./simplifyProtocol.js";
 import type { WorkerRequestHead } from "./protocolCatalog.js";
 
@@ -154,6 +155,7 @@ export type WorkerRequest =
       globalOverrides?: Record<string, string | string[]>;
     }
   | PlaterFixModelRequest
+  | PlaterMeshBooleanRequest
   | {
       id: number;
       kind: "platerLayerHeightProfile";

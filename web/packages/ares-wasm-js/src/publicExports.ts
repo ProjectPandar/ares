@@ -56,6 +56,12 @@ export type {
   ObjectInfoSelection,
   PlaterFixModelEdit,
 } from "./fixModelProtocol.js";
+export type {
+  MeshBooleanOperation,
+  MeshBooleanOutcome,
+  MeshBooleanResult,
+  PlaterMeshBooleanEdit,
+} from "./meshBooleanProtocol.js";
 
 /** A centered Dovetail groove. Dimensions and clearances are in millimetres. */
 export type CutGroove = {

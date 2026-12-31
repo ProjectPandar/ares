@@ -37,6 +37,7 @@ import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
 import { handlePlaterEdit, handlePlaterMisc, sessionFor } from "./platerEdit.js";
 import { handlePlaterFixModel } from "./platerFixModel.js";
+import { handlePlaterMeshBoolean } from "./platerMeshBoolean.js";
 import { handleBrimEars } from "./workerBrimEars.js";
 import { handleCenterOfMass } from "./workerCenterOfMass.js";
 import { handleModelFile, handleNamedModelFile } from "./modelFileWorker.js";
@@ -341,6 +342,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return handlePlaterSimplify(request, session(request.sessionId));
     case "platerFixModel":
       return [handlePlaterFixModel(request, session(request.sessionId)), []];
+    case "platerMeshBoolean":
+      return [handlePlaterMeshBoolean(request, session(request.sessionId)), []];
     case "platerObjectInfo":
       return [JSON.parse(session(request.sessionId).selectionInfo(JSON.stringify(request.selection))), []];
     case "platerAddModelFile":
