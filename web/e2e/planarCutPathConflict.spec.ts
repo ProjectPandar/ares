@@ -17,9 +17,9 @@ type Case = "both" | "separated";
 type Conflict = {
   objectNames: [string, string];
   bottomZMm: number;
-  layer: number;
-  objectIds: [number | null, number | null];
-  instanceIds: [number | null, number | null];
+  layer?: number;
+  objectIds?: [number | null, number | null];
+  instanceIds?: [number | null, number | null];
 };
 type Receipt = {
   sourcePin: string;
@@ -156,8 +156,8 @@ test("reports the conflicting objects in order and their bottom Z on a completed
     receipt.pathConflict!,
   );
   expect(slice.pathConflict!.layer, "viewer layer index at bottom Z").toBeGreaterThanOrEqual(0);
-  expect(slice.pathConflict!.objectIds.every((id) => id !== null)).toBe(true);
-  expect(slice.pathConflict!.instanceIds.every((id) => id !== null)).toBe(true);
+  expect(slice.pathConflict!.objectIds!.every((id) => id !== null)).toBe(true);
+  expect(slice.pathConflict!.instanceIds!.every((id) => id !== null)).toBe(true);
 });
 
 test("shows the path conflict without blocking a G-code download", async ({ page }, info) => {

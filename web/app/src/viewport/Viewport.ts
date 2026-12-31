@@ -175,6 +175,7 @@ export class Viewport {
     key.position.set(-0.6, -1, 1.4);
     const fill = new THREE.DirectionalLight(0xffffff, 0.5);
     fill.position.set(1, 0.8, 0.6);
+    this.#bedScene = new BedScene(this.#plateMaterials, this.#bedShape);
     this.#scene.add(
       hemisphere,
       key,

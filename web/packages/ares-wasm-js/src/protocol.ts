@@ -55,6 +55,22 @@ export type WorkerRequest =
   | { id: number; kind: "parsePresetImport"; inputs: Uint8Array[]; names: string[] }
   | {
       id: number;
+      kind: "catalogBedAssets";
+      catalogId: number;
+      name: string;
+      edits: string;
+      bedType: string;
+    }
+  | { id: number; kind: "catalogPresetExportChoices"; catalogId: number }
+  | {
+      id: number;
+      kind: "catalogExportPresetBundle";
+      catalogId: number;
+      request: { kind: string; selected: string[]; localTime: string };
+      bedFiles: { name: string; bytes: Uint8Array }[];
+    }
+  | {
+      id: number;
       kind: "platerSectionCaps";
       sessionId: number;
       normal: [number, number, number];

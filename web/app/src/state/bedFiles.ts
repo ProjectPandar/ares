@@ -85,7 +85,8 @@ export async function storeImportedBedFiles(parsed: ParsedPresetBundle): Promise
       const binary = atob(asset.bytes);
       const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
       const name = asset.name.split("/").pop() || "bed";
-      const value = await saveBedFile(new File([bytes], name));
+      const { value, bytes: stored } = await bedFileData(new File([bytes], name));
+      await putBedFile(value, stored);
       const original = profile?.[asset.option];
       if (typeof original === "string" && original && original !== value) {
         await putBedFile(original, bytes);
