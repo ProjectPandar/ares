@@ -35,36 +35,30 @@
 .canvas-toolbar .canvas-toolbar-button {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   padding: 0;
-  border-radius: 50%;
-}
-
-.canvas-toolbar-menu {
-  position: relative;
-  display: flex;
-}
-.canvas-toolbar .view-menu {
-  position: absolute;
-  z-index: 12;
-  top: auto;
-  right: auto;
-  left: 0;
-  bottom: 0;
-  height: auto;
-  transform: none;
-  width: max-content;
-  max-width: min(320px, calc(100vw - 24px));
-  max-height: calc(100vh - 24px);
-  overflow: auto;
-}
-.canvas-toolbar .canvas-toolbar-button {
-  border: 0;
-  background: transparent;
-  padding: 0;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 .canvas-toolbar .canvas-toolbar-button .orca-icon {
   width: 36px;
   height: 36px;
+}
+.canvas-toolbar-button .orca-icon-hover {
+  display: none !important;
+}
+.canvas-toolbar-button:hover .orca-icon-hover {
+  display: block !important;
+}
+.canvas-toolbar-button:hover .orca-icon:not(.orca-icon-hover) {
+  display: none !important;
+}
+@media (pointer: coarse) {
+  .canvas-toolbar .canvas-toolbar-button,
+  .canvas-toolbar .canvas-toolbar-button .orca-icon {
+    width: 44px;
+    height: 44px;
+  }
 }

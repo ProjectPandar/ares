@@ -150,7 +150,7 @@ export function CanvasToolbar({
           title="Fit camera to scene or selected object."
           onClick={() => viewport?.zoomFit()}
         >
-          <OrcaIcon name="canvas_zoom" themePair />
+          <OrcaIcon name="canvas_zoom" themePair hoverPair />
         </button>
       )}
       <div className="canvas-toolbar-menu">
@@ -183,7 +183,7 @@ export function CanvasToolbar({
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen(!menuOpen)}
         >
-          <OrcaIcon name="canvas_menu" themePair />
+          <OrcaIcon name="canvas_menu" themePair hoverPair />
         </button>
       </div>
       <button
@@ -205,7 +205,7 @@ export function CanvasToolbar({
           }
         }}
       >
-        <OrcaIcon name={ratio !== 0 ? "canvas_section_active" : "canvas_section"} themePair />
+        <OrcaIcon name={ratio !== 0 ? "canvas_section_active" : "canvas_section"} themePair hoverPair />
       </button>
     </div>
   );
