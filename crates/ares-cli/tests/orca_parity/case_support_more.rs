@@ -9,6 +9,8 @@ mod arachne_ioi_proximity;
 mod arachne_outline_collinear_cleanup;
 #[path = "arrange_hull_empty_routes.rs"]
 mod arrange_hull_empty_routes;
+#[path = "by_object_nozzle_grouping.rs"]
+mod by_object_nozzle_grouping;
 #[path = "cyclic_toolchange_ordering.rs"]
 mod cyclic_toolchange_ordering;
 #[path = "empty_int_vector_operands.rs"]
