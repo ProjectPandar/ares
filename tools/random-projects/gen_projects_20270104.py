@@ -9,7 +9,8 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 SEED = 20270104
-REPO = Path("/tmp/w43-795")
+_guess = Path(__file__).resolve().parents[2]
+REPO = Path(os.environ.get("ARES_REPO", _guess if (_guess / "crates").exists() else "/tmp/w43-795"))
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent
 COUNT = int(sys.argv[2]) if len(sys.argv) > 2 else 40
 DEFS = REPO / "crates/ares-core/src/options/registry/definitions"
