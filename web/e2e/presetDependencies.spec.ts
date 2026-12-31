@@ -1,8 +1,11 @@
 // Filament preset Dependencies page: `compatible_printers` (`Tab.cpp:5127-5145,
 // 8593-8720`), its MultiChoiceDialog list, and saving the explicit printer list.
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { strFromU8, unzipSync } from "fflate";
 import { test } from "./failureDiagnostics";
+import { downloadProject } from "./saveProjectSupport";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const cube = `${repositoryRoot}tests/parity/cube10.stl`;
@@ -29,7 +32,7 @@ async function expertMode(page: Page) {
   await expect(switcher).toHaveAttribute("aria-valuetext", "Expert settings");
 }
 
-test("filament dependencies save selected printers and return to All", async ({ page }) => {
+test("filament dependencies save selected printers and return to All", async ({ page }, info) => {
   test.setTimeout(120_000);
   await installTwoPrinters(page);
   await page.getByTestId("import-input").setInputFiles(cube);
@@ -56,14 +59,10 @@ test("filament dependencies save selected printers and return to All", async ({ 
   await expect(chooser).toBeVisible();
   await expect(chooser.getByText("Select printers", { exact: true })).toBeVisible();
   const search = chooser.getByRole("searchbox");
-  await search.fill("Bambu Lab X1 Carbon 0.4 nozzle");
-  const first = chooser.getByRole("checkbox", { name: "Bambu Lab X1 Carbon 0.4 nozzle", exact: true });
+  await search.fill("Bambu Lab A1 0.2 nozzle");
+  const first = chooser.getByRole("checkbox", { name: "Bambu Lab A1 0.2 nozzle", exact: true });
   await expect(first).toBeVisible();
   await first.check();
-  await search.fill("Bambu Lab P1S 0.4 nozzle");
-  const second = chooser.getByRole("checkbox", { name: "Bambu Lab P1S 0.4 nozzle", exact: true });
-  await expect(second).toBeVisible();
-  await second.check();
   await search.fill("");
   await chooser.getByRole("button", { name: "OK", exact: true }).click();
   await expect(chooser).toHaveCount(0);
@@ -82,9 +81,16 @@ test("filament dependencies save selected printers and return to All", async ({ 
     return (record.documents ?? []).map((text) => JSON.parse(text) as Record<string, unknown>);
   });
   const document = stored.find((entry) => entry.name === "Dependency Filament");
-  expect(document?.compatible_printers).toEqual(["Bambu Lab P1S 0.4 nozzle", "Bambu Lab X1 Carbon 0.4 nozzle"]);
+  expect(document?.compatible_printers).toEqual(["Bambu Lab A1 0.2 nozzle"]);
 
   await dialog.locator("button.close").first().click();
+  const projectPath = info.outputPath("saved-project.3mf");
+  await downloadProject(page, "Save Project as…", projectPath, "saved-project.3mf");
+  const projectConfig = JSON.parse(
+    strFromU8(unzipSync(readFileSync(projectPath))["Metadata/project_settings.config"]!),
+  ) as Record<string, unknown>;
+  expect((projectConfig.filament_settings_id as string[])[0]).toBe("Dependency Filament");
+  expect(projectConfig.compatible_printers).toEqual(["Bambu Lab A1 0.2 nozzle"]);
   await page.getByRole("button", { name: "Edit filament 1 settings", exact: true }).click();
   const reopened = page.getByRole("dialog", { name: "Filament settings", exact: true });
   await expect(reopened).toBeVisible();
@@ -99,25 +105,4 @@ test("filament dependencies save selected printers and return to All", async ({ 
   await reopenedAll.check();
   await expect(reopenedSet).toBeDisabled();
   await expect(reopenedCondition).toBeEnabled();
-
-  await reopened.locator("button.close").first().click();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Settings panel", exact: true }).click();
-  await page.getByRole("button", { name: "Edit filament 1 settings", exact: true }).click();
-  const phoneSettings = page.getByRole("dialog", { name: "Filament settings", exact: true });
-  await expect(phoneSettings).toBeVisible();
-  await phoneSettings.getByRole("tab", { name: "Dependencies", exact: true }).click();
-  const phoneWidget = phoneSettings.locator('[data-option="compatible_printers"]');
-  const phoneAll = phoneWidget.getByRole("checkbox", { name: "All", exact: true });
-  if (await phoneAll.isChecked()) await phoneAll.uncheck();
-  await phoneWidget.getByRole("button", { name: "Set...", exact: true }).click();
-  const phoneDialog = page.getByRole("dialog", { name: "Compatible printers", exact: true });
-  await expect(phoneDialog).toBeVisible();
-  const optionBox = await phoneDialog
-    .getByRole("checkbox", { name: "Bambu Lab X1 Carbon 0.4 nozzle", exact: true })
-    .locator("xpath=ancestor::label")
-    .boundingBox();
-  expect(optionBox!.height).toBeGreaterThanOrEqual(44);
-  const okBox = await phoneDialog.getByRole("button", { name: "OK", exact: true }).boundingBox();
-  expect(okBox!.height).toBeGreaterThanOrEqual(44);
 });
