@@ -75,24 +75,21 @@ impl PlaterSession {
                 warning: MESH_BOOLEAN_WARNING,
             });
         };
-        let mut new_id = begin.volume_id;
         let tool_deletion = if begin.delete_tool {
-            let outcome = self.delete_volume(request.object, begin.tool_index)?;
-            if outcome == DeleteVolumeOutcome::Deleted {
-                let object = &self.project.objects()[request.object];
-                let index = if object.volumes().len() == 1 {
-                    0
-                } else if begin.tool_index < begin.volume_index {
-                    begin.volume_index - 1
-                } else {
-                    begin.volume_index
-                };
-                new_id = object.volumes()[index].id();
-            }
-            Some(outcome)
+            Some(self.delete_volume(request.object, begin.tool_index)?)
         } else {
             None
         };
+        let mut new_id = begin.volume_id;
+        if tool_deletion == Some(DeleteVolumeOutcome::Deleted) {
+            let object = &self.project.objects()[request.object];
+            let index = volume_index_after_deletion(
+                object.volumes().len(),
+                begin.tool_index,
+                begin.volume_index,
+            );
+            new_id = object.volumes()[index].id();
+        }
         let new_volume =
             self.project
                 .finish_mesh_boolean(request.object, new_id, begin.was_sinking);
@@ -110,5 +107,15 @@ impl PlaterSession {
             new_volume_id,
             tool_deletion,
         })
+    }
+}
+
+fn volume_index_after_deletion(len: usize, tool: usize, source: usize) -> usize {
+    if len == 1 {
+        0
+    } else if tool < source {
+        source - 1
+    } else {
+        source
     }
 }
