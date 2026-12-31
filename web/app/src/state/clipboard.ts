@@ -284,8 +284,8 @@ export function deleteSelection(route?: "canvas" | "list") {
     const { plater, scene, filamentSelection } = state;
     if (!plater) return;
     const targets = filamentSelection;
-    const listPartRows = route === "list" || (route === undefined && getSelectionOrigin() === "list");
-    if (listPartRows) {
+    const onlyParts = targets.every((target) => target.volume !== undefined);
+    if (onlyParts && (route ?? getSelectionOrigin()) === "list") {
       const objectId = targets[0]?.object;
       const object = scene.objects.findIndex(({ id }) => id === objectId);
       const volumeIds = [
@@ -297,7 +297,7 @@ export function deleteSelection(route?: "canvas" | "list") {
           }),
         ),
       ];
-      if (object >= 0 && volumeIds.length > 0 && targets.every((target) => target.volume !== undefined))
+      if (object >= 0 && volumeIds.length > 0)
         await runDelete(() => plater.deleteVolumeRows(object, volumeIds), object, "Delete selected", objectId);
       return;
     }
