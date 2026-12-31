@@ -6,7 +6,7 @@
 import { notifications } from "../notifications/center";
 import { documentArguments } from "./presetSlice";
 import { backupPoint, isProjectChangedForBackup, isProjectUpToDateForBackup, markBackupSaved } from "./projectDirty";
-import { setBackupFailureHandler, storeBackup } from "./backupStore";
+import { clearBackup, setBackupFailureHandler, storeBackup } from "./backupStore";
 import { useApp } from "./store";
 
 const DEFAULT_INTERVAL = 10;
@@ -141,6 +141,12 @@ async function tick() {
     lastTick = Date.now();
     scheduleAt(lastTick + interval);
   }
+}
+
+/** A saved project has no backup; the next one writes every member again. */
+export async function dropBackup() {
+  await clearBackup(backupOwner);
+  await useApp.getState().plater?.forgetBackup();
 }
 
 /** Starts the timer for this page (part 5 preferences start it in the app). */

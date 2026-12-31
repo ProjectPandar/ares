@@ -6,8 +6,7 @@ import { presetSliceBlocker } from "./presets";
 import { stlSessionOpened } from "./stlSession";
 import { captureExportPlatePictures } from "../viewport/plateCapture";
 import { markProjectSaved } from "./projectDirty";
-import { backupOwner } from "./autoBackup";
-import { clearBackup } from "./backupStore";
+import { dropBackup } from "./autoBackup";
 import { addRecentProject, recentError } from "./recentFiles";
 import { useApp } from "./store";
 
@@ -72,7 +71,7 @@ async function saveProjectNamed(name?: string) {
     download(project.bytes, `${stem}.3mf`, "model/3mf");
     useApp.setState({ projectFile: stem, ...(name !== undefined ? { projectName: stem } : {}) });
     markProjectSaved();
-    await clearBackup(backupOwner);
+    await dropBackup();
     void addRecentProject(`${stem}.3mf`, project.bytes).catch(recentError);
     return true;
   } catch (error) {
