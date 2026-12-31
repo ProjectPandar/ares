@@ -24,19 +24,6 @@ pub struct ProjectPresetWarning {
 }
 
 impl PresetCatalogHandle {
-    /// `PresetBundle::validate_presets` over an archive's raw project settings
-    /// and this installed catalog, without loading the project or changing a
-    /// selection. `None` when the archive has no config or is published.
-    pub fn project_preset_warning(
-        &self,
-        input: &[u8],
-    ) -> Result<Option<ProjectPresetWarning>, SliceError> {
-        let Some(settings) = crate::project::preset_warning_settings(input)? else {
-            return Ok(None);
-        };
-        validate_project_presets(&settings, self)
-    }
-
     fn trusted_preset(&self, kind: ProfileKind, name: &str) -> bool {
         self.catalog().trusted_preset(kind, name)
     }
@@ -65,7 +52,7 @@ pub(crate) fn validate_project_presets(
 ) -> Result<Option<ProjectPresetWarning>, SliceError> {
     let filament_count = settings
         .get("filament_diameter")
-        .map_or(0, RawConfigValue::len);
+        .map_or(1, RawConfigValue::len);
     let columns = filament_count + 2;
     let inherits = resized(strings(settings, "inherits_group"), columns);
     let different = resized(strings(settings, "different_settings_to_system"), columns);
@@ -80,7 +67,7 @@ pub(crate) fn validate_project_presets(
         catalog,
         ProfileKind::Machine,
         &printer_name,
-        inherits.get(filament_count + 1).map_or("", String::as_str),
+        &inherits[filament_count + 1],
     ) {
         customized.insert(printer_name);
     }
@@ -88,12 +75,7 @@ pub(crate) fn validate_project_presets(
         if name.is_empty() {
             continue;
         }
-        if !validate_preset(
-            catalog,
-            ProfileKind::Filament,
-            name,
-            inherits.get(index + 1).map_or("", String::as_str),
-        ) {
+        if !validate_preset(catalog, ProfileKind::Filament, name, &inherits[index + 1]) {
             customized.insert(name.clone());
         }
     }

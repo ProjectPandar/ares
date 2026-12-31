@@ -94,15 +94,6 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     // A pending filament pick commits before the load reads the selection, as its event ends before this one.
     await filamentPicksCommitted();
     if (!isCurrent()) return;
-    if (/\.3mf$/i.test(file.name) && strategy === OPEN_AS_PROJECT && !currentPreferences().noWarnWhenModifiedGcodes) {
-      const warning = await slicer.projectPresetWarning(bytes, await presetCatalog());
-      if (!isCurrent()) return;
-      if (warning) {
-        const dontShow = await askProjectPresetWarning(warning);
-        if (!isCurrent()) return;
-        if (dontShow) setPreference({ noWarnWhenModifiedGcodes: true });
-      }
-    }
     const imported = /\.3mf$/i.test(file.name) ? await importThreeMf(bytes, file.name, strategy) : null;
     const plater = imported?.session ?? null;
     pending = plater;
@@ -110,6 +101,16 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       void plater?.free();
       pending = null;
       return;
+    }
+    const warning = imported?.info.preset_warning;
+    if (warning && !currentPreferences().noWarnWhenModifiedGcodes) {
+      const dontShow = await askProjectPresetWarning(warning);
+      if (!isCurrent()) {
+        void plater?.free();
+        pending = null;
+        return;
+      }
+      if (dontShow) setPreference({ noWarnWhenModifiedGcodes: true });
     }
     if (plater) await installVendors(plater);
     const scene = plater ? await plater.scene() : await slicer.loadScene(bytes, file.name);
