@@ -110,3 +110,32 @@ test("compare tree hides advanced vector rows in Simple and shows them in Advanc
   await expect(inner).toHaveCount(1);
   await expect(inner).toContainText("300");
 });
+
+test("machine Simple shows hidden retraction, wipe and thumbnails rows but not Z-hop type", async ({ page }) => {
+  await setup(page);
+  await page.getByTestId("sidebar").getByRole("button", { name: "Compare presets", exact: true }).click();
+  const box = page.getByRole("dialog", { name: "Compare presets", exact: true });
+  await box.getByRole("button", { name: "Right printer preset", exact: true }).click();
+  await box
+    .getByRole("listbox", { name: "Right printer preset", exact: true })
+    .getByRole("option", { name: "Creality Ender-3 0.4 nozzle", exact: true })
+    .click();
+  await expect(box).toHaveAttribute("aria-busy", "false");
+  const shown = [
+    "retraction_length",
+    "retraction_speed",
+    "deretraction_speed",
+    "retraction_minimum_travel",
+    "wipe_distance",
+    "retract_before_wipe",
+    "z_hop",
+    "retract_lift_below",
+    "retract_length_toolchange",
+    "machine_max_speed_x",
+    "thumbnails",
+    "use_3mf",
+  ];
+  for (const key of shown) await expect(box.locator(`[data-option^="${key}"]`)).not.toHaveCount(0);
+  await expect(box.locator('[data-option^="retraction_length#"]')).toHaveCount(2);
+  await expect(box.locator('[data-option^="z_hop_types"]')).toHaveCount(0);
+});
