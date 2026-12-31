@@ -56,7 +56,7 @@ pub(super) const MIDDLE_OPTION_DEFINITIONS: &[OptionDefinition] = &[
     definition!("handle_hotend_as_extruder", Bool, "false"; false, false, "0"),
     definition!("has_filament_switcher", Bool, "false"; true, false, "0"),
     definition!("has_scarf_joint_seam", Bool, "false"; true, false, "0"),
-    definition!("head_wrap_detect_zone", Points, "0x0"; true, false, ""),
+    definition!("head_wrap_detect_zone", Points, ""; true, false, ""),
     definition!("high_current_on_filament_swap", Bool, "false"; true, false, "0"),
     definition!("high_precision_gcode", Bool, "false"; true, false, "0"),
     definition!("hole_to_polyhole", Bool, "false"; true, false, "0"),

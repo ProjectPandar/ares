@@ -51,6 +51,13 @@ export function parseDefinitions(upstream) {
 
     function newDef(key, type, nullable) {
         if (!CO_TO_KIND[type]) throw new Error(`unmapped ConfigOptionType ${type} for ${key}`);
+        if (defs.has(key)) {
+            const existing = defs.get(key);
+            existing.type = CO_TO_KIND[type];
+            existing._typeCo = type;
+            if (nullable) existing.nullable = true;
+            return existing;
+        }
         const rec = {
             key,
             type: CO_TO_KIND[type],
@@ -294,6 +301,10 @@ export function parseDefinitions(upstream) {
     processBlock(fnBody(src, 'init_fff_params'));
     for (const rec of defs.values()) {
         if (rec.printer_technology === 'unknown') rec.printer_technology = 'fff';
+    }
+    processBlock(fnBody(src, 'init_sla_params'));
+    for (const rec of defs.values()) {
+        if (rec.printer_technology === 'unknown') rec.printer_technology = 'sla';
     }
 
     // Key groups.
