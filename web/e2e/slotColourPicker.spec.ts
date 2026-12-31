@@ -187,15 +187,19 @@ test("a colour edit remembers only its own slot's colour keys", async ({ page })
   await expect(picker).toHaveCount(0);
   await expect(page.getByTestId("filament-swatch-2")).toHaveCSS("background-color", "rgb(0, 193, 174)");
 
-  const remembered = await page.evaluate(
-    (name) => JSON.parse(localStorage.getItem("ares.config")!).printers[name] as Record<string, unknown>,
-    printer,
-  );
-  expect(remembered).toMatchObject({
-    filamentColours: ["#CF3020", "#00C1AE"],
-    filamentMultiColours: ["", "#00C1AE"],
-    filamentColourTypes: ["0", "1"],
-  });
+  // The swatch shows the session's slot; the selection takes it over and stores it after the worker's answer.
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (name) => JSON.parse(localStorage.getItem("ares.config")!).printers[name] as Record<string, unknown>,
+        printer,
+      ),
+    )
+    .toMatchObject({
+      filamentColours: ["#CF3020", "#00C1AE"],
+      filamentMultiColours: ["", "#00C1AE"],
+      filamentColourTypes: ["0", "1"],
+    });
 });
 
 test("a colour picked for a single filament slices like OrcaSlicer opening that colour", async ({ page }, info) => {

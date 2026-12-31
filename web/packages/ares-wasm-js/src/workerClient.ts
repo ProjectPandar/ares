@@ -198,6 +198,7 @@ export function presetRequest<
     | "platerSaveProjectWithProfiles"
     | "platerBackupWithProfiles"
     | "platerExportGeneric3mfWithProfiles"
+    | "platerExportSlicedWithProfiles"
     | "platerSliceWithProfiles",
 >(
   kind: Kind,

@@ -2,7 +2,7 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "no
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
-import { chooseProjectDrop } from "./projectDrop";
+import { chooseProjectDrop, discardProject } from "./projectDrop";
 import { test } from "./failureDiagnostics";
 import { normalize } from "./orcaGcode";
 import { aboutX, aboutZ, guiExport, matrix, oracleRun, orcaPlate, probedTowers } from "./platerOracle";
@@ -23,7 +23,10 @@ async function setField(page: Page, group: string, axis: "X" | "Y" | "Z", value:
 
 async function importCube(page: Page, project: string, replacing = false) {
   await page.getByTestId("import-input").setInputFiles(project);
-  if (replacing) await chooseProjectDrop(page, "Open as project");
+  if (replacing) {
+    await chooseProjectDrop(page, "Open as project");
+    await discardProject(page);
+  }
   await expect(page.getByRole("contentinfo")).toContainText(basename(project), { timeout: 60_000 });
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await page.getByTestId("object-list").getByRole("treeitem").nth(1).click();

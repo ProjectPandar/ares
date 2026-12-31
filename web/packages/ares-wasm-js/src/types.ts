@@ -1,3 +1,4 @@
+import type { FilamentSlotState } from "./amsSync.js";
 import type { FilamentSlots } from "./filamentSlots.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 
@@ -390,13 +391,11 @@ export interface FlushingVolumes {
   }[];
   /** `is_flush_config_modified` (WipeTowerDialog.cpp:239-271), the button's warning. */
   modified: boolean;
-  /** The stored flush keys, which `export_selections` writes (PresetBundle.cpp:4279-4292). */
-  stored: {
-    flush_volumes_matrix: number[];
-    flush_volumes_vector: number[];
-    flush_multiplier: number[];
-  };
+  /** The slots `export_selections` stores for the printer (PresetBundle.cpp:4485-4560). */
+  stored: FilamentSlotState;
 }
+
+export type FlushData = Pick<FilamentSlotState, "flush_volumes_matrix" | "flush_volumes_vector" | "flush_multiplier">;
 
 /** How the dialog's data is composed: as `saveProject` with `overrides`, or as `saveProjectWithProfiles`. */
 export type FlushingVolumesRoute<Catalog = number> =

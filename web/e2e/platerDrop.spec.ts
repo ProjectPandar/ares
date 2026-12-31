@@ -1,7 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { build, preview, type PreviewServer } from "vite";
 import { normalize, probeGcode } from "./orcaGcode";
 import { test } from "./failureDiagnostics";
@@ -46,10 +47,18 @@ const call = <T>(page: Page, method: string, ...args: unknown[]) =>
     args,
   ] as const) as Promise<T>;
 
-async function load(page: Page) {
-  return call<PublicScene>(page, "load", [...readFileSync(fixture)], "drop-lifted.3mf").then(() =>
-    call<PublicScene>(page, "scene"),
-  );
+/**
+ * Opens a project whose Auto-Drop objects float. Opening grounds such an object with one model part
+ * (ModelObject::ensure_on_bed, Model.cpp:1909-1934), so Auto Drop is set afterwards, which moves nothing
+ * (Selection::set_auto_drop, Selection.cpp:662-683).
+ */
+async function loadFloating(page: Page, project: string, objects: number[]) {
+  const entries = unzipSync(readFileSync(project));
+  for (const name of ["3D/3dmodel.model", "Metadata/model_settings.config"]) {
+    entries[name] = strToU8(strFromU8(entries[name]).replaceAll('auto_drop="1"', 'auto_drop="0"'));
+  }
+  await call(page, "load", [...zipSync(entries)], basename(project));
+  await call(page, "setAutoDrop", objects, true);
 }
 
 async function expectLane(page: Page, info: TestInfo, lane: Lane) {
@@ -57,7 +66,8 @@ async function expectLane(page: Page, info: TestInfo, lane: Lane) {
   test.skip(probe === null, `The ${lane} drop probe was not provisioned`);
   const { receipt, gcode } = runDropProbe(probe!, lane, fixture, info);
 
-  const before = await load(page);
+  await loadFloating(page, fixture, [0]);
+  const before = await call<PublicScene>(page, "scene");
   // The lifted object has an empty first layer and cannot be sliced.
   await expect(call(page, "slice", 1)).rejects.toThrow(/empty first layer/);
   await call(page, "dropObjects", [[0, 0]]);
@@ -80,7 +90,7 @@ async function expectMultiLane(page: Page, info: TestInfo, lane: Lane) {
   const probe = dropProbeForLane(lane);
   test.skip(probe === null, `The ${lane} drop probe was not provisioned`);
   const { receipt, gcode } = runDropProbe(probe!, lane, twoFixture, info, "drop-multi");
-  await call(page, "load", [...readFileSync(twoFixture)], "drop-two-auto.3mf");
+  await loadFloating(page, twoFixture, [0, 1]);
   await call(page, "dropObjects", [
     [0, 0],
     [1, 0],
@@ -109,7 +119,7 @@ async function expectOneLane(page: Page, info: TestInfo, lane: Lane) {
   const probe = dropProbeForLane(lane);
   test.skip(probe === null, `The ${lane} drop probe was not provisioned`);
   const { receipt, gcode } = runDropProbe(probe!, lane, twoFixture, info, "drop-one");
-  await call(page, "load", [...readFileSync(twoFixture)], "drop-two-auto.3mf");
+  await loadFloating(page, twoFixture, [0, 1]);
   await call(page, "dropObjects", [[0, 0]]);
   const after = await call<PublicScene>(page, "scene");
   expectDropScene(after, receipt);
@@ -122,7 +132,7 @@ async function expectPartLane(page: Page, info: TestInfo, lane: Lane) {
   const probe = dropProbeForLane(lane);
   test.skip(probe === null, `The ${lane} drop probe was not provisioned`);
   const { receipt, gcode } = runDropProbe(probe!, lane, partsInstancesFixture, info, "drop-part");
-  await call(page, "load", [...readFileSync(partsInstancesFixture)], "drop-parts-instances.3mf");
+  await loadFloating(page, partsInstancesFixture, [0]);
   await call(page, "dropParts", [[0, 0, 1]]);
   const after = await call<PublicScene>(page, "scene");
   expectDropScene(after, receipt);

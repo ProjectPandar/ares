@@ -5,6 +5,9 @@ use crate::project::export::{ProjectExportMode, ProjectExtras, write_plater_proj
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 use crate::{ConfigOverrides, Placement, ProfileRequest, ProfileSliceRequest, SliceError};
 
+/// The plates of a sliced-file export: 1-based id, stored slice and G-code.
+type SlicedPlates<'a> = Vec<(u32, &'a crate::WindowSliceSnapshot, Vec<u8>)>;
+
 impl PlaterSession {
     /// Saves the edited model and its project presets without slicing any plate.
     pub fn save_project(&self, overrides: &ConfigOverrides) -> Result<Vec<u8>, SliceError> {
@@ -121,9 +124,31 @@ impl PlaterSession {
         plates: Vec<(u32, Vec<u8>)>,
         pictures: Option<&PlatePictures>,
     ) -> Result<Vec<u8>, SliceError> {
-        let mut gcodes: Vec<(u32, Vec<u8>)> = plates;
+        let plates = self.sliced_plates(plates)?;
+        self.with_session_project(overrides, |project| {
+            self.write_sliced(project, plates, pictures)
+        })
+    }
+
+    /// Window sliced-file export composed with the selected presets and rendered pictures.
+    pub fn export_gcode_3mf_with_profiles_and_pictures<'a>(
+        &self,
+        request: impl ProfileRequest<'a>,
+        plates: Vec<(u32, Vec<u8>)>,
+        pictures: Option<&PlatePictures>,
+    ) -> Result<Vec<u8>, SliceError> {
+        let plates = self.sliced_plates(plates)?;
+        self.with_profile_project(request, |project| {
+            self.write_sliced(project, plates, pictures)
+        })
+    }
+
+    fn sliced_plates(
+        &self,
+        mut gcodes: Vec<(u32, Vec<u8>)>,
+    ) -> Result<SlicedPlates<'_>, SliceError> {
         gcodes.sort_by_key(|(id, _)| *id);
-        let mut selected: Vec<(u32, &crate::WindowSliceSnapshot, Vec<u8>)> = Vec::new();
+        let mut selected = SlicedPlates::new();
         for (id, gcode) in gcodes {
             if selected.iter().any(|(seen, _, _)| *seen == id) {
                 continue;
@@ -137,17 +162,18 @@ impl PlaterSession {
                 "sliced export requires a ready sliced plate".into(),
             ));
         }
-        self.with_session_project(overrides, |project| {
-            let raw =
-                self.window_project_settings(project.documents().project_settings_raw.clone())?;
-            let settings = crate::project::export::write_secure_project_settings(&raw)?;
-            crate::project::export::export_window_sliced_3mf(
-                self.project(),
-                settings,
-                selected,
-                pictures,
-            )
-        })
+        Ok(selected)
+    }
+
+    fn write_sliced(
+        &self,
+        project: &Project,
+        plates: SlicedPlates<'_>,
+        pictures: Option<&PlatePictures>,
+    ) -> Result<Vec<u8>, SliceError> {
+        let raw = self.window_project_settings(project.documents().project_settings_raw.clone())?;
+        let settings = crate::project::export::write_secure_project_settings(&raw)?;
+        crate::project::export::export_window_sliced_3mf(self.project(), settings, plates, pictures)
     }
 
     pub(super) fn window_project_settings(

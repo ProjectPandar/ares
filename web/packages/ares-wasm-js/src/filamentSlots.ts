@@ -45,4 +45,9 @@ export type FilamentSlotEdit =
   /** The Flushing volumes dialog's OK: a p x p matrix over the physical slots and a multiplier per nozzle. */
   | { kind: "flush"; matrices: number[][]; multipliers: number[] }
   /** `auto_calc_flushing_volumes` after a preset change: the slot's transitions, or every slot's without one. */
-  | { kind: "recalculate"; slot?: number };
+  | { kind: "recalculate"; slot?: number }
+  /** The caller's selection took over `FlushingVolumes.stored`, so it holds the edits made so far. */
+  | { kind: "taken_over" }
+  /** Other presets replace the opened project's own, whose slot edits wait until `return_to_project`. */
+  | { kind: "leave_project" }
+  | { kind: "return_to_project" };

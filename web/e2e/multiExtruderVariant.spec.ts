@@ -130,7 +130,7 @@ test("U1 machine variants and plate type reach the selected preset slice", async
   ]) {
     await choosePrinterOption(variant, `${value} mm`);
     if (value === "0.8") {
-      const discard = page.getByRole("dialog", { name: "Discard unsaved process changes?", exact: true });
+      const discard = page.getByRole("dialog", { name: "Transfer or discard changes", exact: true });
       await expect(discard).toBeVisible();
       await discard.getByRole("button", { name: "Cancel", exact: true }).click();
       await expect(discard).toHaveCount(0);

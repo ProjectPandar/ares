@@ -199,7 +199,7 @@ pub use profiles::{
     CurrentPrinter, FilamentSlotState, FilteredPresets, GuiModelFileRequest,
     GuiProfileSliceRequest, GuideFilament, GuideModel, InstalledPrinters, LoadSettingsFile,
     LoadSettingsRequest, LoadSettingsSliceRequest, MergedProfile, MergedProfileMetadata,
-    MissingParent, ParsedPresetBundle, PresetCatalogHandle, PresetDocumentError,
+    MissingParent, MixedSlots, ParsedPresetBundle, PresetCatalogHandle, PresetDocumentError,
     PresetImportResult, PresetInheritanceSource, PresetValues, PrinterModelInfo, ProfileFragment,
     ProfileGroupMetadata, ProfileKind, ProfileRequest, ProfileSelection, ProfileSettings,
     ProfileSliceRequest, SanitizedPresetDocument, SelectablePrinter, SourceIdentity,

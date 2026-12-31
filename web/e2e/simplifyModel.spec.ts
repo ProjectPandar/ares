@@ -199,6 +199,18 @@ test("a generated 1M+ triangle mesh shows the suggestion, opens Simplify, and th
 }, info) => {
   test.setTimeout(600_000);
   page.setDefaultTimeout(60_000);
+  // The result never reaches the page, so the run lasts until Cancel however slow the click below is.
+  await page.addInitScript(() => {
+    const onmessage = Object.getOwnPropertyDescriptor(Worker.prototype, "onmessage")!;
+    Object.defineProperty(Worker.prototype, "onmessage", {
+      ...onmessage,
+      set(this: Worker, handler: (event: MessageEvent) => void) {
+        onmessage.set!.call(this, (event: MessageEvent) => {
+          if ((event.data as { kind?: string }).kind !== "done") handler(event);
+        });
+      },
+    });
+  });
   const work = fresh("notice");
   const huge = `${work}huge.3mf`;
   execFileSync(process.env.ARES_PYTHON_BIN ?? "python3", ["-I", generator, "708", fixture, huge]);

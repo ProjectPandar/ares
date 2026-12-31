@@ -1,14 +1,15 @@
 /**
  * The Flushing volumes dialog's data and OK (WipeTowerDialog.cpp). See docs/architecture/web-flushing-volumes-dialog.md.
  */
-import type { FilamentSlotState, FlushingVolumes, FlushingVolumesRoute, PresetCatalog } from "@ares-slicer/wasm";
+import type { FilamentSlotEdit, FlushingVolumes, FlushingVolumesRoute, PresetCatalog } from "@ares-slicer/wasm";
 import { extruderOverrides } from "./extruders";
 import { editFilamentSlots } from "./filamentAssignment";
-import { applyLayout } from "./plates";
+import { queueFilamentEdit } from "./filamentQueue";
 import { presetCatalog } from "./presetCatalog";
-import { projectFilamentState, saveSelection } from "./presetPersistence";
+import { saveProjectSlots, saveSelection } from "./presetPersistence";
 import { overrideTokens, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
+import { sessionConfigApplied } from "./sessionConfig";
 import { type AppState, type PresetSelection, useApp } from "./store";
 
 /** What the dialog's data depends on. */
@@ -42,33 +43,49 @@ export async function loadFlushingVolumes(
   return plater.flushingVolumes(route);
 }
 
-/** The project the last slot edit stored for its selection, which later edits build on. */
-let remembered: { selection: PresetSelection; project: Partial<FilamentSlotState> } | undefined;
+/**
+ * Edits the open session's slots, which the selection then takes over (docs/architecture/web-selected-filament-slots.md).
+ */
+export function commitSlotEdit(edit: FilamentSlotEdit) {
+  return queueFilamentEdit(async () => {
+    await sessionConfigApplied();
+    await editFilamentSlots(edit);
+    await takeOverSlots();
+  });
+}
 
 /**
- * `export_selections` after a slot edit (PresetBundle.cpp:4264-4292): the session's colour keys and the composed flush
- * keys, verbatim, over the selection's palette. The colour keys are stored at once over what the last edit stored;
- * the flush keys follow when the composition returns, unless another slot edit came first.
+ * Upstream edits one list of filament presets and one project config in place, and `export_selections` stores them
+ * for the printer (PresetBundle.cpp:4465-4560). So the selection takes over the session's edited slots. Without a
+ * selection the opened project's own presets keep the edits in the session; they are stored for its printer.
  */
-export async function rememberSlotEdit() {
-  const { presetSelection: selection, scene } = useApp.getState();
-  const slots = scene?.filamentSlots;
-  if (!selection || !scene || !slots?.edited) return;
-  const base = remembered?.selection === selection ? remembered.project : selection.filamentProject;
-  const project = { ...(base ?? projectFilamentState(scene.settings)), ...slots.palette };
-  const edit = { selection, project };
-  remembered = edit;
-  saveSelection(selection, project);
+export async function takeOverSlots() {
+  const { plater, presetSelection: selection, scene } = useApp.getState();
   const data = await loadFlushingVolumes();
-  if (!data || remembered !== edit || useApp.getState().presetSelection !== selection) return;
-  remembered = { selection, project: { ...project, ...data.stored } };
-  saveSelection(selection, remembered.project);
+  const current = useApp.getState();
+  if (!plater || !data || current.plater !== plater) return;
+  // A change of other fields (the plate type, the extruder settings) landed meanwhile.
+  if (current.presetSelection !== selection) return takeOverSlots();
+  if (!selection) {
+    if (scene?.settings) saveProjectSlots(scene.settings, data.stored);
+    return;
+  }
+  const { filaments, ...filamentProject } = data.stored;
+  const taken = {
+    ...selection,
+    filaments,
+    filamentProject,
+    filamentMap: selection.filamentMap && filamentProject.filament_map.map(String),
+  };
+  // In one turn, so that no request holds the edits both in its selection and in the session.
+  void plater.editFilamentSlots({ kind: "taken_over" });
+  useApp.setState({ presetSelection: taken });
+  saveSelection(taken);
 }
 
 /** `open_flushing_dialog` after OK (WipeTowerDialog.cpp:273-290): stores each nozzle's matrix and multiplier. */
 export async function storeFlushingVolumes(matrices: number[][], multipliers: number[]) {
-  await editFilamentSlots({ kind: "flush", matrices, multipliers });
-  await rememberSlotEdit();
+  await commitSlotEdit({ kind: "flush", matrices, multipliers });
 }
 
 /**
@@ -82,23 +99,10 @@ export function extruderLabels(modelId: string | undefined): [string, string] {
 }
 
 /**
- * The project the selection's next preset change starts from: what the last slot edit stored for it while a session
- * reopened for each selection (an STL or STEP) drops its edits, as upstream keeps project_config.
- */
-export function selectionProject(selection: PresetSelection) {
-  const { filamentProject } = selection;
-  const reopens = useApp.getState().scene?.format !== "3mf";
-  return filamentProject && reopens && remembered?.selection === selection
-    ? { ...filamentProject, ...remembered.project }
-    : filamentProject;
-}
-
-/**
  * `auto_calc_flushing_volumes` with auto_calculate_flush = all (Plater.cpp:6988-7026): the 1-based `slot`'s
  * transitions after a filament preset change (13136-13137), else every slot's after a printer change (13035-13036).
  * It runs on the preset bundle's project config, which update_compatible has filled, whether or not a model is
- * loaded. A 3MF session, which outlives the change, records the recalculation after its own slot edits, which it
- * overwrites as on the one project config upstream keeps. export_selections then stores the result (7020).
+ * loaded. export_selections then stores the result (7020).
  */
 export async function recalculateFlushingVolumes(slot?: number, stillSelected = () => true) {
   const selection = useApp.getState().presetSelection;
@@ -108,7 +112,6 @@ export async function recalculateFlushingVolumes(slot?: number, stillSelected = 
   const recalculated = { ...selection, filamentProject: project };
   useApp.setState({ presetSelection: recalculated });
   saveSelection(recalculated);
-  await recordRecalculation(slot);
 }
 
 /** The `selection`'s flush data with the 1-based `slot`'s transitions recalculated, else every slot's. */
@@ -128,21 +131,4 @@ export async function recalculatedProject(selection: PresetSelection, slot?: num
     slot,
   );
   return { ...project, ...stored };
-}
-
-/**
- * Records the recalculation in a held 3MF session. A filament pick starts it in the same turn as its commit, so the
- * worker applies it before any reload the commit starts.
- */
-export async function recordRecalculation(slot?: number) {
-  const { plater, currentPlate, scene } = useApp.getState();
-  if (!plater || scene?.format !== "3mf") return;
-  const layout = await plater.editFilamentSlots({ kind: "recalculate", slot });
-  if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
-}
-
-/** Opens the flushing volumes dialog from the zero-flush notice's link. */
-export async function openFlushingVolumesDialog(): Promise<void> {
-  const data = await loadFlushingVolumes();
-  if (data) useApp.setState({ flushingVolumesDialog: data });
 }

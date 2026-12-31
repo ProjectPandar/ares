@@ -22,7 +22,7 @@ import {
   sessionRestored,
   updateCompatible,
 } from "./presets";
-import { saveProjectSelection } from "./presetPersistence";
+import { saveProjectSelection, withoutProject } from "./presetPersistence";
 import { overrideTokens, presetEdits, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
@@ -128,7 +128,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       presetSelection: projectPresets
         ? null
         : selection && replacesProject && !geometry
-          ? { ...selection, filamentProject: undefined }
+          ? withoutProject(selection)
           : selection,
       ...(projectPresets
         ? { compatible: null, printerPanel: null, processDraft: {}, printerDraft: {}, filamentDrafts: {} }
@@ -219,9 +219,7 @@ export async function newProject() {
   await filamentPicksCommitted();
   const { plater, presetSelection: selection } = useApp.getState();
   useApp.setState({
-    ...(selection
-      ? { presetSelection: { ...selection, filamentProject: undefined } }
-      : { compatible: null, printerPanel: null }),
+    ...(selection ? { presetSelection: withoutProject(selection) } : { compatible: null, printerPanel: null }),
     file: null,
     scene: null,
     sessionSettings: null,
@@ -316,6 +314,7 @@ async function slicePlates(indices: number[]) {
   });
   const opened = stlSessionOpened();
   await opened;
+  await filamentPicksCommitted();
   const { file, scene, overrides, processDraft, presetSelection, plater } = useApp.getState();
   if (!file || !scene || (presetSelection && presetSliceBlocker(presetSelection, scene))) {
     useApp.setState({ slice: { status: "idle" } });
