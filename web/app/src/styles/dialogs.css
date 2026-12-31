@@ -342,6 +342,7 @@
   .popup {
     & .button.close,
     & .check {
+      min-width: 44px;
       min-height: 44px;
     }
     & .button.close {

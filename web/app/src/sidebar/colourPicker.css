@@ -65,3 +65,23 @@
   border-radius: 4px;
   border: 1px solid var(--border-strong);
 }
+
+/* Touch screens (touch.css): 44px targets, 16px text so iOS Safari does not zoom into a focused field. */
+@media (pointer: coarse) {
+  .colour-mode {
+    min-height: 44px;
+  }
+  .colour-range input,
+  .colour-hex input,
+  .colour-number input {
+    height: 44px;
+  }
+  .colour-hex input,
+  .colour-number input {
+    font-size: 16px;
+  }
+  .colour-stop {
+    width: 44px;
+    height: 44px;
+  }
+}

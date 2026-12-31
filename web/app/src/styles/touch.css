@@ -68,6 +68,7 @@
   }
   .process-tab,
   .process > .link-button,
+  .process-edited .link-button,
   .side-section-extra .link-button {
     min-width: 44px;
     min-height: 44px;
