@@ -2,6 +2,7 @@ import { lazy, type ReactNode, Suspense } from "react";
 import type { ColorRange, ExtrusionRole, MoveType, Toolpaths } from "@ares-slicer/wasm";
 import { EXTRUSION_ROLES, MOVE_TYPES } from "@ares-slicer/wasm";
 import { useApp, type PreviewView } from "../state/store";
+import { toggleGcodeWindow } from "../state/previewActions";
 import { css, RangeRows, VIEW_TYPE_ITEMS, VIEW_TYPE_TITLES } from "./LegendRange";
 import { CustomGCodeRows } from "./LegendCustomGCode";
 import { EstimationBrief, EstimationRows } from "./LegendEstimation";
@@ -77,6 +78,8 @@ export function Legend({
   view,
   onChange,
   summary,
+  folded,
+  onFold,
 }: {
   options: number[];
   toolpaths: Toolpaths;
@@ -86,8 +89,11 @@ export function Legend({
   onChange: (patch: Partial<PreviewView>) => void;
   /** The G-code section of the slicing result, beside the estimation. */
   summary: ReactNode;
+  folded: boolean;
+  onFold: (folded: boolean) => void;
 }) {
   const useInches = useApp((state) => state.useInches);
+  const gcodeWindow = useApp((state) => state.gcodeWindow);
   const { optionTypes, moveTypeCounts, roleColors, optionColors, viewTypes, extrusionRoles, extrusionRoleTimes } =
     toolpaths;
   const stats = toolpaths.filamentLegend.stats;
@@ -136,14 +142,48 @@ export function Legend({
   return (
     <>
       <div className="legend" data-testid="legend">
-        <label className="legend-scheme">
+        <div className="legend-scheme">
+          <button
+            type="button"
+            className="slice-result-collapse"
+            aria-expanded={!folded}
+            aria-label={folded ? "Expand slicing result" : "Collapse slicing result"}
+            title={folded ? "Expand" : "Collapse"}
+            onClick={() => onFold(!folded)}
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3.5 10l4.5-4.5 4.5 4.5" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="slice-result-gcode-toggle"
+            aria-label={gcodeWindow ? "Hide G-code window" : "Show G-code window"}
+            title={gcodeWindow ? "Hide G-code window" : "Show G-code window"}
+            onClick={toggleGcodeWindow}
+          >
+            G
+          </button>
           <span>Color Scheme</span>
           <select
             className="legend-view"
             data-testid="view-type"
             aria-label="View type"
             value={view.viewType}
-            onChange={(event) => onChange({ viewType: event.target.value })}
+            onChange={(event) => {
+              onFold(false);
+              onChange({ viewType: event.target.value });
+            }}
           >
             {VIEW_TYPE_ITEMS.filter(({ view: type }) => viewTypes.includes(type)).map(({ view: type, label }) => (
               <option key={type} value={type}>
@@ -151,7 +191,7 @@ export function Legend({
               </option>
             ))}
           </select>
-        </label>
+        </div>
         {view.viewType === "ColorPrint" ? (
           <Suspense fallback={<p role="status">Loading filament legend…</p>}>
             <FilamentRows legend={toolpaths.filamentLegend} estimation={toolpaths.estimation} useInches={useInches} />

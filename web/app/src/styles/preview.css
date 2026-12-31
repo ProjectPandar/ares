@@ -133,17 +133,17 @@
 .slice-result-brief {
   display: none;
 }
-/* Collapsed: the colour scheme and the totals only. */
-.slice-result:has(.slice-result-collapse[aria-expanded="false"])
-  :is(.legend > :not(.legend-scheme), .slice-result-stats, .preview-note) {
-  display: none;
+.slice-result-gcode-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
 }
-.slice-result:has(.slice-result-collapse[aria-expanded="false"]) .slice-result-brief {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 14px;
-  margin: 0;
-  padding: 0 10px 8px;
+/* Folded: the legend scheme row (fold, G-code window, view combo) only; no totals line. */
+.slice-result:has(.slice-result-collapse[aria-expanded="false"])
+  :is(.legend > :not(.legend-scheme), .slice-result-stats, .preview-note, .legend-filament-grouping) {
+  display: none;
 }
 .slice-result-brief div {
   display: flex;

@@ -105,8 +105,7 @@ export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene |
   const moves = live?.view ?? null;
   // GCodeViewer::render: the window frames the current vertex's line (`GCodeViewer.cpp:1601`).
   const currentLine = toolpaths && moves ? toolpaths.ids[2 * moves.range[2]] : 0;
-  // Tablets and phones start with the slicing result collapsed, keeping the 3D view clear.
-  const [expanded, setExpanded] = useState(() => !window.matchMedia("(max-width: 1024px)").matches);
+  const [folded, setFolded] = useState(false);
   const summary = slice.status === "done" && (
     <section>
       <h3>G-code</h3>
@@ -143,27 +142,6 @@ export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene |
           <section className="slice-result" aria-label="Slicing Result" tabIndex={0} data-testid="slice-summary">
             <header className="slice-result-header">
               <span>Slicing Result</span>
-              <button
-                className="slice-result-collapse"
-                aria-expanded={expanded}
-                aria-label={expanded ? "Collapse slicing result" : "Expand slicing result"}
-                title={expanded ? "Collapse" : "Expand"}
-                onClick={() => setExpanded(!expanded)}
-              >
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M3.5 10l4.5-4.5 4.5 4.5" />
-                </svg>
-              </button>
             </header>
             {toolpaths ? (
               <Suspense>
@@ -174,6 +152,8 @@ export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene |
                   view={view}
                   onChange={setPreview}
                   summary={summary}
+                  folded={folded}
+                  onFold={setFolded}
                 />
               </Suspense>
             ) : slice.status === "done" ? (
