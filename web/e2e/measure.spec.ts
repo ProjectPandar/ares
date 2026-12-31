@@ -277,9 +277,10 @@ test("Measure resets on undo, position move and list delete; measures selected v
   await importAppFixture(page, "measure-scale.3mf", new Uint8Array(fixture()));
   await poll(async () => (await uiProbe(page)).objects.length).toBe(2);
   await expect(objects(page)).toHaveCount(2);
-  await objects(page).nth(0).click();
+  await selectBoth(page);
   await fitObjects(page);
   await view(page, "Bottom");
+  await objects(page).nth(0).click();
   await openMeasure(page);
   await clickWorld(page, CIRCLE_POINT);
   await poll(() => selection(page, 0).textContent()).toBe("Circle (Diameter: 10.000 mm)");
