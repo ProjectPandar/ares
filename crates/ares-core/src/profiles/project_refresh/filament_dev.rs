@@ -122,7 +122,10 @@ pub(crate) fn set_filament_dev_options<'a>(
         }
         result.insert((*key).to_owned(), RawConfigValue::List(values));
         if configs.len() > 1 {
-            counts.push(entry);
+            let total: usize = result.get(key).map_or(0, |value| value.len());
+            if total > configs.len() {
+                counts.push(entry);
+            }
         }
     }
     if counts.is_empty() {
