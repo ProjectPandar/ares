@@ -993,6 +993,10 @@ export class Viewport {
       this.render();
       return;
     }
+    if (this.#assembleView) {
+      this.zoomTo("objects");
+      return;
+    }
     this.zoomTo("bed");
   }
 
