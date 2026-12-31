@@ -29,6 +29,7 @@ CUTS = [
     ("src/slic3r/Utils/CalibUtils.cpp", r"^std::vector<double> generate_max_speed_parameter_value\("),
     ("src/slic3r/GUI/Plater.cpp", r"^void adjust_settings_for_flowrate_calib\("),
     ("src/slic3r/GUI/Plater.cpp", r"^void Plater::calib_flowrate\("),
+    ("src/slic3r/GUI/Plater.cpp", r"^void Plater::calib_retraction\("),
 ]
 
 

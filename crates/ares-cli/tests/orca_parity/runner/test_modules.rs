@@ -61,6 +61,9 @@ mod calibration_pa_runners;
 #[cfg(test)]
 #[path = "calibration_pressure_advance.rs"]
 mod calibration_pressure_advance;
+#[cfg(test)]
+#[path = "calibration_retraction.rs"]
+mod calibration_retraction;
 
 #[path = "calibration_temperature.rs"]
 mod calibration_temperature;

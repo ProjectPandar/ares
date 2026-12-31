@@ -327,6 +327,7 @@ public:
     void _calib_pa_pattern_gen_gcode();
     void _calib_pa_select_added_objects();
     void calib_flowrate(bool is_linear, int pass, InfillPattern pattern = ipArchimedeanChords);
+    void calib_retraction(const Calib_Params &params);
     void cut_horizontal(size_t obj_idx, size_t instance_idx, double z,
                         ModelObjectCutAttributes attributes);
     void apply_cut_object_to_model(size_t obj_idx, const ModelObjectPtrs &new_objects);
@@ -734,7 +735,8 @@ int main(int argc, char **argv) {
             mode != "belt_standard" && mode != "belt_overhang" && mode != "pa_prepare" &&
             mode != "pa_line_prepare" && mode != "pa_pattern_prepare" &&
             mode != "pa_pattern_reslice" && mode != "pa_pattern_object_edit" &&
-            mode != "pa_pattern_plate" && mode != "flow_rate" && mode != "pa_tower")
+            mode != "pa_pattern_plate" && mode != "flow_rate" &&
+            mode != "retraction_prepare" && mode != "pa_tower")
             throw std::runtime_error("unsupported calibration mode: " + mode);
         set_resources_dir(argv[5]);
         set_data_dir(argv[6]);
@@ -746,7 +748,7 @@ int main(int argc, char **argv) {
             mode == "pa_prepare" || mode == "pa_line_prepare" ||
             mode == "pa_pattern_prepare" || mode == "pa_pattern_reslice" ||
             mode == "pa_pattern_object_edit" || mode == "pa_pattern_plate" ||
-            mode == "flow_rate") {
+            mode == "flow_rate" || mode == "retraction_prepare") {
             const boost::filesystem::path profiles =
                 boost::filesystem::path(argv[5]) / "profiles";
             const boost::filesystem::path data_dir(argv[6]);
@@ -861,6 +863,12 @@ int main(int argc, char **argv) {
                 if (mode == "pa_pattern_prepare" || mode == "pa_pattern_reslice" ||
                     mode == "pa_pattern_object_edit" || mode == "pa_pattern_plate")
                     plater._calib_pa_pattern_gen_gcode();
+            } else if (mode == "retraction_prepare") {
+                params.mode = CalibMode::Calib_Retraction_tower;
+                params.start = start;
+                params.end = end;
+                params.step = argc >= 10 ? std::stod(argv[9]) : 0.1;
+                plater.calib_retraction(params);
             } else {
                 const bool resize =
                     mode != "temp_prepare" || argc < 10 || std::stoi(argv[9]) != 0;
