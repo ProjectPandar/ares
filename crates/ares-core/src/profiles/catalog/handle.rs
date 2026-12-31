@@ -32,6 +32,54 @@ impl PresetCatalogHandle {
             .collect()
     }
 
+    /// Dependency dialog choices (`Tab.cpp:8663-8682`): every non-default selectable
+    /// preset of `kind` in collection order. For printers, only presets whose
+    /// `printer_technology` matches the active printer's technology are kept.
+    pub fn dependency_choices(
+        &self,
+        kind: ProfileKind,
+        active_printer: Option<&str>,
+    ) -> Result<Vec<String>, SliceError> {
+        let catalog = self.catalog();
+        let technology = if kind == ProfileKind::Machine {
+            let technology = match active_printer {
+                None | Some("") => "FFF".to_owned(),
+                Some(name) => {
+                    let position = catalog
+                        .selectable_position(ProfileKind::Machine, name)
+                        .filter(|position| catalog.missing_parent(*position).is_none())
+                        .ok_or_else(|| invalid(format!("printer preset '{name}' was not found")))?;
+                    catalog
+                        .resolved_values(position, &["printer_technology"])?
+                        .get("printer_technology")
+                        .and_then(|value| value.token())
+                        .unwrap_or_else(|| "FFF".to_owned())
+                }
+            };
+            Some(technology)
+        } else {
+            None
+        };
+        let mut choices = Vec::new();
+        for position in catalog.selectable_positions(kind) {
+            if catalog.missing_parent(position).is_some() || catalog.is_default(position) {
+                continue;
+            }
+            if let Some(technology) = technology.as_deref() {
+                let values = catalog.resolved_values(position, &["printer_technology"])?;
+                let candidate = values
+                    .get("printer_technology")
+                    .and_then(|value| value.token())
+                    .unwrap_or_else(|| "FFF".to_owned());
+                if candidate != technology {
+                    continue;
+                }
+            }
+            choices.push(catalog.document(position).name.clone());
+        }
+        Ok(choices)
+    }
+
     pub fn name_taken(&self, kind: ProfileKind, name: &str) -> bool {
         self.catalog().name_taken(kind, name)
     }

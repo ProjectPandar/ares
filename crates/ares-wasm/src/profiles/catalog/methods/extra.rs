@@ -82,6 +82,25 @@ impl PresetCatalog {
         Ok(deleted)
     }
 
+    pub fn dependency_choices_json(
+        &self,
+        kind: &str,
+        active_printer: Option<&str>,
+    ) -> Result<String, String> {
+        let kind = match kind {
+            "machine" | "printer" => ares_core::ProfileKind::Machine,
+            "process" => ares_core::ProfileKind::Process,
+            "filament" => ares_core::ProfileKind::Filament,
+            _ => return Err("unsupported preset kind".to_owned()),
+        };
+        let choices = self
+            .handle
+            .dependency_choices(kind, active_printer)
+            .map_err(|error| error.to_string())?;
+        serde_json::to_string(&choices)
+            .map_err(|error| format!("dependency choices cannot serialize: {error}"))
+    }
+
     pub fn filter_compatible_json(
         &self,
         printer: &str,
