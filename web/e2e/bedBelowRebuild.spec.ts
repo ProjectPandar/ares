@@ -20,7 +20,6 @@ test("rebuilding the bed from below keeps the plate surface hidden", async ({ pa
   await fitPlate(page);
   await setView(page, "Bottom");
   const at = await project(page, [155, 105, 0]);
-  await fitPlate(page);
   const [px, py] = await project(page, [155, 105, 0]);
   const before = await pixel(page, [px, py]);
   const toolbar = page.getByRole("toolbar", { name: "Canvas toolbar" });
@@ -30,5 +29,5 @@ test("rebuilding the bed from below keeps the plate surface hidden", async ({ pa
   await expect(menu.getByRole("menuitemcheckbox", { name: "Axes" })).toHaveAttribute("aria-checked", "false");
   await poll(async () => viewport(page).getAttribute("data-drawing")).toBe(null);
   const after = await pixel(page, [px, py]);
-  expect(after, `before ${before} at ${at} point ${px},${py}`).toBe(before);
+  expect(after, `before ${before} after ${after} at ${at} point ${px},${py}`).toBe(before);
 });
