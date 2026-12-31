@@ -390,7 +390,14 @@ test("an opened project's printer comes back with its filaments, bed and slice a
   await expect(printer).toHaveText("Bambu Lab H2D 0.4 nozzle", { timeout: 60_000 });
   await expect.poll(() => bedPolygon(page)).toEqual(bed);
   await expect(filaments).toHaveCount(2);
-  expect(await slice("again.gcode")).toBe(opened);
+  // Every other printer recalculates the flushing volumes (Plater.cpp:13035-13036) and gives the tower the default
+  // place of the new bed (PartPlate.cpp:6372-6440).
+  const kept = (gcode: string) =>
+    gcode
+      .split("\n")
+      .filter((line) => !/^; (flush_volumes_matrix|wipe_tower_[xy]) = /.test(line))
+      .join("\n");
+  expect(kept(await slice("again.gcode"))).toBe(kept(opened));
 });
 
 test("an STL session draws the bed of the selected printer", async ({ page }) => {
