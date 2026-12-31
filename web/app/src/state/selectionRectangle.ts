@@ -192,23 +192,6 @@ function addHit(
   Object.assign(state, updateType(selected, records, scene, state.mode));
 }
 
-function removeHit(
-  hit: RectangleHit,
-  selected: Set<string>,
-  state: { mode: SelectionMode; type: SelectionType },
-  records: Map<string, VolumeRecord>,
-  scene: Scene,
-) {
-  if (state.mode === "volume") selected.delete(keyOf(hit.objectId, hit.volumeId, hit.instance));
-  else {
-    for (const key of [...selected]) {
-      const record = records.get(key)!;
-      if (record.objectId === hit.objectId && record.instance === hit.instance) selected.delete(key);
-    }
-  }
-  Object.assign(state, updateType(selected, records, scene, state.mode));
-}
-
 function canonicalTargets(selected: Set<string>, records: Map<string, VolumeRecord>, scene: Scene) {
   const targets: FilamentSelection[] = [];
   for (const [objectIndex, object] of scene.objects.entries()) {
@@ -260,14 +243,11 @@ function targetCovering(targets: readonly FilamentSelection[], hit: RectangleHit
 }
 
 /** `GLCanvas3D::_update_selection_from_hover` (`GLCanvas3D.cpp:12870-12960`), Select state. */
-export function selectByRectangle(
-  hits: readonly RectangleHit[],
-  options: { volumeMode: boolean; ctrl: boolean; deselect?: boolean },
-) {
+export function selectByRectangle(hits: readonly RectangleHit[], options: { volumeMode: boolean; ctrl: boolean }) {
   const { scene, filamentSelection } = useApp.getState();
   if (!scene) return;
   if (hits.length === 0) {
-    if (!options.ctrl && !options.deselect) deselectAll();
+    if (!options.ctrl) deselectAll();
     return;
   }
   const records = sceneVolumes(scene);
@@ -275,30 +255,23 @@ export function selectByRectangle(
   const initial = updateType(selected, records, scene, currentSelectionMode());
   const state = { mode: initial.mode, type: initial.type };
   const modifiersOnly = hits.every(({ isModifier }) => isModifier);
-  if (options.deselect) {
-    const containsAny = hits.some((hit) => selected.has(keyOf(hit.objectId, hit.volumeId, hit.instance)));
-    if (!containsAny) return;
-    takeSnapshot("Unselect by rectangle");
-    for (const hit of hits) removeHit(hit, selected, state, records, scene);
-  } else {
-    const containsAll = hits.every((hit) => selected.has(keyOf(hit.objectId, hit.volumeId, hit.instance)));
-    if (containsAll) return;
-    takeSnapshot("Select by rectangle");
-    if (!options.ctrl) {
-      selected.clear();
-      state.type = "Empty";
-    }
-    const volumeSelectionMode: SelectionMode = options.volumeMode ? "volume" : "instance";
-    for (const hit of hits) {
-      if (modifiersOnly) {
-        const key = keyOf(hit.objectId, hit.volumeId, hit.instance);
-        if (selected.has(key)) continue;
-        state.mode = "volume";
-        selected.add(key);
-        Object.assign(state, updateType(selected, records, scene, state.mode));
-      } else {
-        addHit(hit, selected, state, records, scene, volumeSelectionMode);
-      }
+  const containsAll = hits.every((hit) => selected.has(keyOf(hit.objectId, hit.volumeId, hit.instance)));
+  if (containsAll) return;
+  takeSnapshot("Select by rectangle");
+  if (!options.ctrl) {
+    selected.clear();
+    state.type = "Empty";
+  }
+  const volumeSelectionMode: SelectionMode = options.volumeMode ? "volume" : "instance";
+  for (const hit of hits) {
+    if (modifiersOnly) {
+      const key = keyOf(hit.objectId, hit.volumeId, hit.instance);
+      if (selected.has(key)) continue;
+      state.mode = "volume";
+      selected.add(key);
+      Object.assign(state, updateType(selected, records, scene, state.mode));
+    } else {
+      addHit(hit, selected, state, records, scene, volumeSelectionMode);
     }
   }
   const targets = canonicalTargets(selected, records, scene);

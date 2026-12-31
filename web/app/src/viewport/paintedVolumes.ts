@@ -99,6 +99,7 @@ export class PaintedVolumes {
     if (facets) {
       const geometry = facets.positions.length ? new THREE.BufferGeometry() : undefined;
       geometry?.setAttribute("position", new THREE.BufferAttribute(facets.positions, 3));
+      geometry?.computeVertexNormals();
       let start = 0;
       facets.counts.forEach((count, state) => {
         if (count) geometry?.addGroup(start * 3, count * 3, state);

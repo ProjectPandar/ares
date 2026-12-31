@@ -31,14 +31,6 @@ pub(crate) fn is_all_objects_are_short(
     heights.into_iter().all(|height| (height as f64) < limit)
 }
 
-/// `ConfigOptionFloatOrPercent::get_abs_value(ratio_over)`.
-fn get_abs_value(value: FloatOrPercent, ratio_over: f64) -> f64 {
-    match value {
-        FloatOrPercent::Float(value) => value,
-        FloatOrPercent::Percent(percent) => ratio_over * percent.0 / 100.,
-    }
-}
-
 /// `Print::skirt_flow`: the first-layer line width, else the first object's `line_width`, on the
 /// nozzle of the first object's support filament; `width()` and `spacing()`.
 fn skirt_flow(
@@ -83,10 +75,9 @@ pub(crate) fn object_skirt_offset(
         .0
         .iter()
         .map(|h| h.0)) as f32;
-    let line_width = get_abs_value(
-        print.initial_layer_line_width,
-        f64::from(max_nozzle_diameter),
-    ) as f32;
+    let line_width = print
+        .initial_layer_line_width
+        .absolute_value(f64::from(max_nozzle_diameter)) as f32;
     let (width, spacing) = skirt_flow(settings, first, nozzles)?;
     let object_skirt_width = width + (print.skirt_loops.0 - 1) as f32 * spacing;
     let skirt_distance = print.skirt_distance.0;

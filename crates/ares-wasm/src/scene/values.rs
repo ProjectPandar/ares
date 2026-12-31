@@ -25,6 +25,47 @@ pub(super) struct SceneMetadata<'a> {
     pub(super) plate_rule_values: BTreeMap<String, String>,
     #[serde(rename = "hasAssembleView")]
     pub(super) has_assemble_view: bool,
+    #[serde(rename = "printVolume")]
+    pub(super) print_volume: ScenePrintVolume,
+    #[serde(rename = "supportNormalZ")]
+    pub(super) support_normal_z: f64,
+}
+
+#[derive(Serialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ScenePrintVolume {
+    #[serde(rename = "type")]
+    pub(crate) kind: u8,
+    pub(crate) xy_data: [f64; 4],
+    pub(crate) z_data: [f64; 2],
+}
+
+impl ScenePrintVolume {
+    pub(crate) fn from_shading(shading: &ares_core::PrintVolumeShading) -> Self {
+        let (kind, xy_data, z_data) = match shading.bed {
+            ares_core::PrintVolumeBed::Rectangle { min, max } => {
+                (0, [min[0], min[1], max[0], max[1]], [0.0, shading.max_z])
+            }
+            ares_core::PrintVolumeBed::Circle { center, radius } => (
+                1,
+                [center[0], center[1], radius, 0.0],
+                [
+                    0.0,
+                    if shading.max_z == f64::MAX {
+                        f64::MAX
+                    } else {
+                        shading.max_z + 1e-4
+                    },
+                ],
+            ),
+            ares_core::PrintVolumeBed::Other => (2, [0.0; 4], [0.0; 2]),
+        };
+        Self {
+            kind,
+            xy_data,
+            z_data,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -81,6 +122,8 @@ pub(super) struct SceneVolume<'a> {
     pub(super) is_svg: Option<bool>,
     #[serde(flatten)]
     pub(super) health: SceneHealth,
+    #[serde(rename = "partlyInside")]
+    pub(super) partly_inside: bool,
 }
 
 #[derive(Serialize)]
@@ -97,6 +140,8 @@ pub(crate) struct SceneInstance {
     pub(super) assemble_offset: [f64; 3],
     #[serde(rename = "assembleInitialized")]
     pub(super) assemble_initialized: bool,
+    #[serde(rename = "partlyInside", skip_serializing_if = "Vec::is_empty")]
+    pub(crate) partly_inside: Vec<bool>,
 }
 
 #[derive(Serialize)]

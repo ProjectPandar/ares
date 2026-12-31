@@ -27,6 +27,8 @@ mod input;
 pub(crate) mod measure;
 pub(super) use input::SessionInput;
 
+mod section_cut;
+
 pub struct PlaterSession {
     input: SessionInput,
     import_info: Option<crate::ThreeMfImportInfo>,
@@ -77,6 +79,8 @@ pub struct PlaterSession {
     pub(super) spiral_vase_notices: Vec<super::SpiralVaseNotice>,
     /// Prime-tower relocation notices waiting for the next layout snapshot.
     pub(super) tower_move_notices: Vec<TowerMoveNotice>,
+    section_cuts: BTreeMap<(usize, usize, usize), section_cut::SectionVolumeCache>,
+    section_boxes: BTreeMap<(usize, usize), section_cut::SectionLocalBox>,
     /// Components computed by the split-to-objects prompt query, reused by the
     /// split that follows when the source object is unchanged.
     pub(super) split_preview: Option<SplitPreview>,
@@ -287,6 +291,8 @@ impl PlaterSession {
             global_process_overrides: crate::ConfigOverrides::default(),
             spiral_vase_notices: Vec::new(),
             tower_move_notices: Vec::new(),
+            section_cuts: BTreeMap::new(),
+            section_boxes: BTreeMap::new(),
             split_preview: None,
             brim_ears: None,
             brim_ears_prefs: crate::brim_ears::BrimEarsPrefs::default(),
@@ -299,6 +305,11 @@ impl PlaterSession {
 
     pub fn project(&self) -> &Project {
         &self.project
+    }
+
+    /// `GLVolumeCollection::get_selection_support_normal_z` (`3DScene.cpp:1161-1205`).
+    pub fn selection_support_normal_z(&self) -> f64 {
+        super::selection_support_normal_z(self.project.settings())
     }
 
     /// `Plater::priv::load_files` (`Plater.cpp:9462-9481`): the loaded project config's
