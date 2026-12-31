@@ -42,6 +42,8 @@ export interface UnsavedDialogRequest {
   sections: UnsavedSection[];
   actions: PresetUnsavedAction[];
   remember?: boolean;
+  /** Constructor 2 (preset switch): button tooltips and the wiki link are shown. */
+  dependentPresets?: boolean;
   onSave?: (
     selected: Record<string, string[]>,
     names: Record<string, string>,

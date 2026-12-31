@@ -22,6 +22,10 @@ interface RowNode {
   label: string;
   oldText: string;
   newText: string;
+  oldDisplay: string;
+  newDisplay: string;
+  oldColor: string | null;
+  newColor: string | null;
   clipped: boolean;
 }
 interface GroupNode {
@@ -43,7 +47,23 @@ interface TypeNode {
   pages: PageNode[];
 }
 
-const clipsValue = (text: string) => text.includes("\n") || text.length > 60;
+const VALUE_CLIP_WIDTH = 140;
+let measureContext: CanvasRenderingContext2D | null | undefined;
+const textWidth = (text: string) => {
+  if (typeof document === "undefined") return text.length * 7;
+  measureContext ??= document.createElement("canvas").getContext("2d");
+  if (!measureContext) return text.length * 7;
+  measureContext.font = '13px Inter, "Segoe UI", system-ui, sans-serif';
+  return measureContext.measureText(text).width;
+};
+const clipsValue = (text: string) => text.includes("\n") || textWidth(text) > VALUE_CLIP_WIDTH;
+const shortValue = (text: string) => {
+  if (!text || text.startsWith("#") || (!text.includes("\n") && text.length < 30)) return text;
+  let max = 30;
+  const newline = text.indexOf("\n");
+  if (newline >= 0 && newline < max) max = newline;
+  return `${text.slice(0, max)}...`;
+};
 const tooltipText = (text: string) =>
   text.length <= 500 ? text : `${text.slice(0, 500)}...\n\nClick the compare button to see the full value.`;
 
@@ -58,6 +78,14 @@ function sectionTree(
     const placement = presetRowPlacement(section.kind, row.key, defs.get(base), row, bbl, multipleExtruders);
     const oldText = presetValueText(row.key, row.old, defs);
     const newText = presetValueText(row.key, row.new, defs);
+    const oldColor = oldText.startsWith("#") ? oldText : null;
+    const newColor = newText.startsWith("#") ? newText : null;
+    let oldDisplay = oldText;
+    let newDisplay = newText;
+    if (oldColor) oldDisplay = "";
+    else if (newColor) oldDisplay = "Undefined";
+    if (newColor) newDisplay = "";
+    else if (oldColor) newDisplay = "Undefined";
     return {
       placement,
       node: {
@@ -67,6 +95,10 @@ function sectionTree(
         label: placement.label,
         oldText,
         newText,
+        oldDisplay,
+        newDisplay,
+        oldColor,
+        newColor,
         clipped: clipsValue(oldText) || clipsValue(newText),
       },
     };
@@ -141,6 +173,26 @@ function SelectBox({
   );
 }
 
+function compareLines(text: string): string[] {
+  const normalized = text.includes("\n") ? text : text.replaceAll(" ", "\n");
+  return normalized.split("\n").filter((line) => line.length > 0);
+}
+
+function CompareText({ text, other }: { text: string; other: string }) {
+  const lines = compareLines(text);
+  const otherLines = new Set(compareLines(other));
+  return (
+    <pre className="unsaved-compare-text">
+      {lines.map((line, index) => (
+        <span key={`${index}:${line}`}>
+          {otherLines.has(line) ? line : <strong className="unsaved-compare-modified">{line}</strong>}
+          {index + 1 < lines.length ? "\n" : ""}
+        </span>
+      ))}
+    </pre>
+  );
+}
+
 function CompareDialog({
   compare,
   onClose,
@@ -166,13 +218,13 @@ function CompareDialog({
       <DialogHeader id="unsaved-compare-title" title={compare.label} close={() => dialog.current?.close()} />
       <div className="dialog-body">
         <h3>Old Value</h3>
-        <pre>{compare.oldText}</pre>
+        <CompareText text={compare.oldText} other={compare.newText} />
         <h3>New Value</h3>
-        <pre>{compare.newText}</pre>
+        <CompareText text={compare.newText} other={compare.oldText} />
       </div>
       <footer className="dialog-footer">
-        <button type="button" className="button" onClick={() => dialog.current?.close()}>
-          Close
+        <button type="button" className="button primary" onClick={() => dialog.current?.close()}>
+          OK
         </button>
       </footer>
     </dialog>
@@ -307,7 +359,7 @@ function UnsavedChangesDialogBody({
   const first = req.sections[0];
   const sourceName = first?.source ?? "";
   const targetName = first?.destination || "the new profile";
-  const dependent = req.sections.length > 0;
+  const dependent = req.dependentPresets ?? false;
   const transferTip = dependent
     ? `All "New Value" settings modified in\n"${sourceName}"\nwill be transferred to\n"${targetName}".`
     : undefined;
@@ -408,58 +460,89 @@ function UnsavedChangesDialogBody({
                               {group.label}
                             </th>
                           </tr>,
-                          ...group.rows.map((row) => (
-                            <tr key={row.id} className="unsaved-row" data-option={row.key}>
-                              <td className="unsaved-option-cell">
-                                {row.key !== "extruders_count" && (
-                                  <SelectBox
-                                    label={row.label}
-                                    checked={selected[section.id]?.has(row.key) ?? false}
-                                    indeterminate={false}
-                                    onChange={(checked) => toggleRows(section.id, [row.key], checked)}
-                                  />
-                                )}
-                                <span>{row.label}</span>
-                                {row.clipped && (
-                                  <button
-                                    type="button"
-                                    className="button unsaved-compare"
-                                    title="Compare the full values"
-                                    aria-label="Compare the full values"
-                                    onClick={() =>
-                                      setCompare({ label: row.label, oldText: row.oldText, newText: row.newText })
-                                    }
-                                  >
-                                    Compare the full values
-                                  </button>
-                                )}
-                              </td>
-                              <td
-                                className="unsaved-value"
-                                style={{
-                                  maxWidth: 220,
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                  whiteSpace: "nowrap",
+                          ...group.rows.map((row) => {
+                            const checked = selected[section.id]?.has(row.key) ?? false;
+                            const openCompare = () =>
+                              setCompare({ label: row.label, oldText: row.oldText, newText: row.newText });
+                            return (
+                              <tr
+                                key={row.id}
+                                className={`unsaved-row${checked ? "" : " unticked"}`}
+                                data-option={row.key}
+                                onContextMenu={(event) => {
+                                  if (!row.clipped) return;
+                                  event.preventDefault();
+                                  openCompare();
                                 }}
-                                title={row.clipped ? tooltipText(row.oldText) : undefined}
-                              >
-                                {row.oldText}
-                              </td>
-                              <td
-                                className="unsaved-value"
-                                style={{
-                                  maxWidth: 220,
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                  whiteSpace: "nowrap",
+                                onDoubleClick={() => {
+                                  if (row.clipped) openCompare();
                                 }}
-                                title={row.clipped ? tooltipText(row.newText) : undefined}
                               >
-                                {row.newText}
-                              </td>
-                            </tr>
-                          )),
+                                <td className="unsaved-option-cell">
+                                  {row.key !== "extruders_count" && (
+                                    <SelectBox
+                                      label={row.label}
+                                      checked={checked}
+                                      indeterminate={false}
+                                      onChange={(value) => toggleRows(section.id, [row.key], value)}
+                                    />
+                                  )}
+                                  <span>{row.label}</span>
+                                  {row.clipped && (
+                                    <button
+                                      type="button"
+                                      className="button unsaved-compare"
+                                      title="Compare the full values"
+                                      aria-label="Compare the full values"
+                                      onClick={openCompare}
+                                    >
+                                      Compare the full values
+                                    </button>
+                                  )}
+                                </td>
+                                <td
+                                  className="unsaved-value unsaved-old"
+                                  style={{
+                                    maxWidth: 220,
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                  title={row.clipped ? tooltipText(row.oldText) : undefined}
+                                >
+                                  {row.oldColor ? (
+                                    <span
+                                      className="unsaved-swatch"
+                                      style={{ backgroundColor: row.oldColor }}
+                                      title={row.oldColor}
+                                    />
+                                  ) : (
+                                    shortValue(row.oldDisplay)
+                                  )}
+                                </td>
+                                <td
+                                  className="unsaved-value unsaved-new"
+                                  style={{
+                                    maxWidth: 220,
+                                    overflow: "hidden",
+                                    textOverflow: "ellipsis",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                  title={row.clipped ? tooltipText(row.newText) : undefined}
+                                >
+                                  {row.newColor ? (
+                                    <span
+                                      className="unsaved-swatch"
+                                      style={{ backgroundColor: row.newColor }}
+                                      title={row.newColor}
+                                    />
+                                  ) : (
+                                    shortValue(row.newDisplay)
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          }),
                         ];
                       }),
                     ];
@@ -471,6 +554,17 @@ function UnsavedChangesDialogBody({
           {error && <p role="alert">{error}</p>}
         </div>
         <footer className="dialog-footer">
+          {dependent && (
+            <a
+              className="button unsaved-wiki"
+              href="https://www.orcaslicer.com/wiki/transfer_discard_changes"
+              target="_blank"
+              rel="noreferrer"
+              title={"Wiki Guide\nhttps://www.orcaslicer.com/wiki/transfer_discard_changes"}
+            >
+              Wiki Guide
+            </a>
+          )}
           {req.remember && (
             <label className="option-check-target">
               <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />

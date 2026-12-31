@@ -78,6 +78,7 @@ async function askPresetLeave(
     header,
     sections: [section],
     actions: section.transferable ? ["transfer", "discard", "save"] : ["discard", "save"],
+    dependentPresets: true,
     onSave: async (selectedMap, names, options) => {
       const selected = selectedMap[section.id] ?? [];
       const saved = await catalog.presetSavedConfig(kind, source, section.edits, selected);

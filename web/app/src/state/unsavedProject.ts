@@ -115,7 +115,7 @@ export async function confirmPresetChanges(
   const prompt = await catalog.projectPresetPrompt(leave, projectSaved);
   if (!prompt) return true;
   const result = await askUnsavedPresetDialog({
-    title: prompt.title,
+    title: `${prompt.title}: unsaved changes`,
     header: prompt.header,
     sections,
     actions: prompt.actions,

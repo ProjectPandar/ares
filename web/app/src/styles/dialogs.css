@@ -381,3 +381,31 @@
     flex: 1;
   }
 }
+
+.dialog.unsaved-changes {
+  & .unsaved-value.unsaved-new {
+    color: var(--modified);
+  }
+  & .unsaved-row.unticked .unsaved-option-cell,
+  & .unsaved-row.unticked .unsaved-value {
+    color: #808080;
+  }
+  & .unsaved-swatch {
+    display: inline-block;
+    width: 48px;
+    height: 14px;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    vertical-align: middle;
+  }
+  & .unsaved-wiki {
+    margin-right: auto;
+  }
+}
+
+.dialog.unsaved-compare-dialog {
+  & .unsaved-compare-modified {
+    color: var(--modified);
+    font-weight: 700;
+  }
+}

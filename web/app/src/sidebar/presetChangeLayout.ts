@@ -110,4 +110,4 @@ export const PRESET_TYPE_TITLE: Record<PresetKind, string> = {
   machine: "Printer settings",
 };
 
-export const PRESET_TYPE_ORDER: PresetKind[] = ["process", "filament", "machine"];
+export const PRESET_TYPE_ORDER: PresetKind[] = ["machine", "filament", "process"];
