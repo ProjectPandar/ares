@@ -5,7 +5,7 @@
 use std::io::Read;
 use std::process::Command;
 
-use ares_core::plater::{SvgSource, TextVolumeSettings};
+use ares_core::plater::{SvgSource, SvgVolumeUpdate, TextVolumeSettings};
 use ares_core::{ConfigOverrides, PlaterSession, ProjectVolumeType, Transform3d};
 use zip::ZipArchive;
 
@@ -41,6 +41,35 @@ fn settings(text: &str) -> TextVolumeSettings {
 
 fn on_top_of_prism() -> Transform3d {
     Transform3d::parse_3mf("1 0 0 0 1 0 0 0 1 0 0 6").unwrap()
+}
+
+fn volume_z(session: &PlaterSession, object: usize, volume: usize) -> f64 {
+    session.project().objects()[object].volumes()[volume]
+        .transform()
+        .translation()[2]
+}
+
+fn instance_z(session: &PlaterSession, object: usize) -> f64 {
+    session.project().objects()[object].instances()[0]
+        .transform()
+        .translation()[2]
+}
+
+fn object_min_z(session: &PlaterSession, object: usize) -> f64 {
+    let item = &session.project().objects()[object];
+    let instance = item.instances()[0].transform();
+    item.volumes()
+        .iter()
+        .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
+        .flat_map(|volume| {
+            let matrix = instance.then(volume.transform());
+            volume
+                .mesh()
+                .vertices()
+                .iter()
+                .map(move |point| matrix.transform_point(*point).z)
+        })
+        .fold(f64::INFINITY, f64::min)
 }
 
 fn assert_distance(value: Option<f32>, expected: f32) {
@@ -260,4 +289,97 @@ fn svg_from_surface_saves_reopens_and_slices_like_native() {
         -0.5,
     );
     assert_oracle_like_native("svg-from-surface-session", &reloaded, saved, 1);
+}
+
+#[test]
+fn from_surface_moves_by_the_previous_value() {
+    let mut session = session();
+    let mut text = settings("Hi");
+    text.depth = 2.0;
+    let text_volume = session
+        .add_text_volume(
+            0,
+            ProjectVolumeType::ModelPart,
+            &text,
+            Some(on_top_of_prism()),
+        )
+        .unwrap();
+    let start = volume_z(&session, 0, text_volume);
+    session
+        .set_text_volume_from_surface(0, text_volume, Some(4.0), None)
+        .unwrap();
+    assert!((volume_z(&session, 0, text_volume) - start - 4.0).abs() < 1e-4);
+    session
+        .set_text_volume_from_surface(0, text_volume, Some(3.0), Some(4.0))
+        .unwrap();
+    assert!((volume_z(&session, 0, text_volume) - start - 3.0).abs() < 1e-4);
+    session
+        .set_text_volume_from_surface(0, text_volume, None, Some(3.0))
+        .unwrap();
+    assert!((volume_z(&session, 0, text_volume) - start).abs() < 1e-4);
+
+    let svg_volume = session
+        .add_svg_volume(
+            0,
+            ProjectVolumeType::ModelPart,
+            SvgSource::new(SVG.as_bytes(), "square.svg"),
+            Some(on_top_of_prism()),
+        )
+        .unwrap();
+    session
+        .update_svg_volume(
+            0,
+            svg_volume,
+            &SvgVolumeUpdate {
+                depth: 2.0,
+                width: None,
+                height: None,
+            },
+        )
+        .unwrap();
+    let start = volume_z(&session, 0, svg_volume);
+    session
+        .set_svg_volume_from_surface(0, svg_volume, Some(4.0), None)
+        .unwrap();
+    assert!((volume_z(&session, 0, svg_volume) - start - 4.0).abs() < 1e-4);
+    session
+        .set_svg_volume_from_surface(0, svg_volume, Some(3.0), Some(4.0))
+        .unwrap();
+    assert!((volume_z(&session, 0, svg_volume) - start - 3.0).abs() < 1e-4);
+    session
+        .set_svg_volume_from_surface(0, svg_volume, None, Some(3.0))
+        .unwrap();
+    assert!((volume_z(&session, 0, svg_volume) - start).abs() < 1e-4);
+}
+
+#[test]
+fn from_surface_lowest_text_move_drops_the_object_by_its_rule() {
+    let mut session = session();
+    let mut text = settings("Hi");
+    text.depth = 2.0;
+    let below = Transform3d::parse_3mf("1 0 0 0 1 0 0 0 1 0 0 -6").unwrap();
+    let volume = session
+        .add_text_volume(0, ProjectVolumeType::ModelPart, &text, Some(below))
+        .unwrap();
+    let start_volume = volume_z(&session, 0, volume);
+    let start_instance = instance_z(&session, 0);
+    let start_min = object_min_z(&session, 0);
+    assert!(
+        start_min.abs() < 1e-4,
+        "object starts on the bed at {start_min}"
+    );
+    session
+        .set_text_volume_from_surface(0, volume, Some(4.0), None)
+        .unwrap();
+    assert!((volume_z(&session, 0, volume) - start_volume - 4.0).abs() < 1e-4);
+    let dropped = instance_z(&session, 0);
+    assert!(
+        dropped < start_instance - 1e-4,
+        "the object was not dropped: instance {start_instance} -> {dropped}"
+    );
+    assert!(
+        object_min_z(&session, 0).abs() < 1e-4,
+        "object min z {} is not on the bed",
+        object_min_z(&session, 0)
+    );
 }
