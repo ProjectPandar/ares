@@ -41,8 +41,8 @@ mod catalog_vendor_error_order;
 mod center_of_mass;
 #[path = "compatible_print.rs"]
 mod compatible_print;
-#[path = "cubicon_empty_filament_colour_loads_empty_vector.rs"]
-mod cubicon_empty_filament_colour_loads_empty_vector;
+#[path = "cubicon_empty_filament_colour.rs"]
+mod cubicon_empty_filament_colour;
 #[path = "custom_gcode_extruder_refusal.rs"]
 mod custom_gcode_extruder_refusal;
 #[path = "cut_then_slice.rs"]
@@ -92,6 +92,8 @@ mod multi_plate_instances_keep_global_coordinates;
 mod multipart_stl_import;
 #[path = "nonfinite_latch_is_per_emission.rs"]
 mod nonfinite_latch_is_per_emission;
+#[path = "opened_damaged_filament_index.rs"]
+mod opened_damaged_filament_index;
 #[path = "opened_project_presets.rs"]
 mod opened_project_presets;
 #[path = "parallel_slicing.rs"]

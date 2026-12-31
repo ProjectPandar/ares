@@ -2,13 +2,7 @@
 //! official repeats differ, while the seeded reference fixes the stream. Both
 //! fixtures must match the seeded oracle byte for byte.
 
-use crate::{
-    golden,
-    runner::{
-        OrcaRunner, native_api_cli::NativeCase, native_stream_case, official_reference_enabled,
-        seeded_reference_enabled,
-    },
-};
+use crate::runner::{native_stream_case, seeded_reference_enabled};
 
 const CASES: [(&str, &[u8], &str); 2] = [
     (

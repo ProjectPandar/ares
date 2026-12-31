@@ -106,6 +106,10 @@ name = "object_table"
 path = "tests/object_table.rs"
 
 [[test]]
+name = "vendor_bundle_from_marker"
+path = "tests/vendor_bundle_from_marker.rs"
+
+[[test]]
 name = "hidden_gcode_flavors"
 path = "tests/hidden_gcode_flavors.rs"
 

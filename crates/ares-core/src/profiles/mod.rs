@@ -56,7 +56,9 @@ pub use project_selection::{
     remembered_preset_action, remove_special_key, save_needs_name_dialog, unsaved_header,
     update_custom_filaments,
 };
-pub(crate) use project_selection::{FullFffGroups, project_embedded_presets};
+pub(crate) use project_selection::{
+    FullFffGroups, number_filament_columns, project_embedded_presets,
+};
 
 mod filament_slots;
 pub use filament_slots::{FilamentSlotState, MixedSlots};
