@@ -274,3 +274,6 @@ mod live_validation;
 mod placement_validation;
 #[path = "zip_archive_reader.rs"]
 mod zip_archive_reader;
+
+#[path = "opened_library_exclusions.rs"]
+mod opened_library_exclusions;
