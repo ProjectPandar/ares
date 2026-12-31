@@ -127,6 +127,7 @@ export const BOX_MAX: Vec3 = [145, 115, 10];
 export const EYE = {
   top: [0, -1e-4, 1] as Vec3,
   bottom: [0, -1e-4, -1] as Vec3,
+  plate: [0, -Math.SQRT1_2, Math.SQRT1_2] as Vec3,
 };
 export let currentView: keyof typeof EYE = "top";
 
@@ -195,9 +196,16 @@ export async function shiftClickWorld(page: Page, point: Vec3) {
   await page.keyboard.up("Shift");
 }
 
-export async function view(page: Page, name: "Top" | "Bottom") {
-  await page.keyboard.press(name === "Top" ? "ControlOrMeta+1" : "ControlOrMeta+2");
-  currentView = name === "Top" ? "top" : "bottom";
+const VIEWS = {
+  Top: ["ControlOrMeta+1", "top"],
+  Bottom: ["ControlOrMeta+2", "bottom"],
+  "Current plate": ["ControlOrMeta+7", "plate"],
+} as const;
+
+export async function view(page: Page, name: keyof typeof VIEWS) {
+  const [keys, eye] = VIEWS[name];
+  await page.keyboard.press(keys);
+  currentView = eye;
   await settled(page);
 }
 
@@ -214,9 +222,8 @@ export async function selectBoth(page: Page) {
     .click({ modifiers: ["Control"] });
 }
 
-export async function fitObjects(page: Page) {
-  currentView = "top";
-  await view(page, "Top");
+export async function fitObjects(page: Page, name: "Top" | "Current plate" = "Top") {
+  await view(page, name);
   await shownTab(page).getByTestId("view-toolbar").getByRole("button", { name: "Fit to objects" }).click();
   await settled(page);
 }
@@ -235,5 +242,6 @@ export const D_BOTTOM: Vec3 = [112, 110, 0];
 export const D_CHORD: Vec3 = [110.3, 110, 0];
 export const CUBE_TOP: Vec3 = [140, 110, 10];
 export const CUBE_BOTTOM_EDGE: Vec3 = [140, 114.7, 0];
+export const CUBE_SIDE_EDGE: Vec3 = [135.1, 110, 10];
 export const CUBE_A: Vec3 = [135.3, 105.3, 10];
 export const CUBE_B: Vec3 = [135.3, 114.7, 10];
