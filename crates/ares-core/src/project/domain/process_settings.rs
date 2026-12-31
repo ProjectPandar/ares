@@ -5,18 +5,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use super::super::layer_config_ranges::LayerConfigRange;
 use super::{Project, ProjectVolume};
 use crate::SliceError;
 use crate::options::{collect_config_entries_tolerant, part_accepts};
 use crate::profiles::is_print_option;
 
-/// One object/part/layer-range target of Copy/Paste Process Settings.
+/// One object/part target of Copy/Paste Process Settings.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ProcessSettingsTarget {
     Object { object: usize },
     Volume { object: usize, volume: usize },
-    Layer { object: usize, range: (f64, f64) },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,7 +22,6 @@ pub enum ProcessSettingsTarget {
 pub enum ProcessSettingsKind {
     Object,
     Volume,
-    Layer,
 }
 
 impl ProcessSettingsTarget {
@@ -32,15 +29,12 @@ impl ProcessSettingsTarget {
         match self {
             Self::Object { .. } => ProcessSettingsKind::Object,
             Self::Volume { .. } => ProcessSettingsKind::Volume,
-            Self::Layer { .. } => ProcessSettingsKind::Layer,
         }
     }
 
     fn object(self) -> usize {
         match self {
-            Self::Object { object } | Self::Volume { object, .. } | Self::Layer { object, .. } => {
-                object
-            }
+            Self::Object { object } | Self::Volume { object, .. } => object,
         }
     }
 }
@@ -63,33 +57,34 @@ impl ProjectVolume {
         Ok(options)
     }
 
-    pub(crate) fn clear_config_tokens(&mut self) {
+    pub(crate) fn clear_config_tokens(&mut self) -> Result<(), SliceError> {
         let keys: Vec<String> = self
-            .all_config_tokens()
-            .unwrap_or_default()
+            .all_config_tokens()?
             .into_keys()
             .filter(|key| key != "extruder")
             .collect();
         for key in keys {
-            let _ = self.set_option(&key, None);
+            self.set_option(&key, None)?;
         }
+        Ok(())
     }
 }
 
 fn apply_tokens(
-    target: &mut impl FnMut(&str, &str),
+    target: &mut impl FnMut(&str, &str) -> Result<(), SliceError>,
     source: &BTreeMap<String, String>,
     keys: &[String],
     part_only: bool,
-) {
+) -> Result<(), SliceError> {
     for key in keys {
         if part_only && !part_accepts(key) {
             continue;
         }
         if let Some(value) = source.get(key) {
-            target(key, value);
+            target(key, value)?;
         }
     }
+    Ok(())
 }
 
 impl Project {
@@ -122,16 +117,21 @@ fn target_global_keys(
     (global_keys, equals)
 }
 
-fn paste_object(project: &mut Project, object: usize, clipboard: &BTreeMap<String, String>) {
+fn paste_object(
+    project: &mut Project,
+    object: usize,
+    clipboard: &BTreeMap<String, String>,
+) -> Result<(), SliceError> {
     let keys: Vec<String> = project.object_settings_tokens(object).into_keys().collect();
     for key in keys {
-        let _ = project.objects[object].set_option(&key, None);
+        project.objects[object].set_option(&key, None)?;
     }
     for (key, value) in clipboard {
         if key != "extruder" {
-            let _ = project.objects[object].set_option(key, Some(value));
+            project.objects[object].set_option(key, Some(value))?;
         }
     }
+    Ok(())
 }
 
 struct PasteContext<'a> {
@@ -186,60 +186,19 @@ fn paste_volume(
     let keys = context.clipboard_keys(first);
     let global_keys = context.global_keys().to_vec();
     let target = &mut project.objects[object].volumes[volume];
-    target.clear_config_tokens();
+    target.clear_config_tokens()?;
     apply_tokens(
-        &mut |key, value| {
-            let _ = target.set_option(key, Some(value));
-        },
+        &mut |key, value| target.set_option(key, Some(value)),
         context.global,
         &global_keys,
         false,
-    );
+    )?;
     apply_tokens(
-        &mut |key, value| {
-            let _ = target.set_option(key, Some(value));
-        },
+        &mut |key, value| target.set_option(key, Some(value)),
         context.clipboard,
         &keys,
         true,
-    );
-    Ok(())
-}
-
-fn paste_layer(
-    project: &mut Project,
-    object: usize,
-    range: (f64, f64),
-    context: &mut PasteContext<'_>,
-) -> Result<(), SliceError> {
-    let Some(index) = project.objects[object]
-        .layer_config_ranges
-        .iter()
-        .position(|item| item.min_z() == range.0 && item.max_z() == range.1)
-    else {
-        return Err(SliceError::InvalidInput("no height range".into()));
-    };
-    let first = context.ensure_global_keys(project, object);
-    let keys = context.clipboard_keys(first);
-    let global_keys = context.global_keys().to_vec();
-    let target: &mut LayerConfigRange = &mut project.objects[object].layer_config_ranges[index];
-    target.clear_all_options();
-    apply_tokens(
-        &mut |key, value| {
-            let _ = target.set_option(key, value);
-        },
-        context.global,
-        &global_keys,
-        false,
-    );
-    apply_tokens(
-        &mut |key, value| {
-            let _ = target.set_option(key, value);
-        },
-        context.clipboard,
-        &keys,
-        true,
-    );
+    )?;
     Ok(())
 }
 
@@ -271,21 +230,6 @@ impl Project {
                 merged.extend(self.objects[object].volumes[volume].all_config_tokens()?);
                 merged
             }
-            ProcessSettingsTarget::Layer { object, range } => {
-                let Some(object_item) = self.objects.get(object) else {
-                    return Err(SliceError::InvalidInput(format!("no object {object}")));
-                };
-                let Some(range_item) = object_item
-                    .layer_config_ranges
-                    .iter()
-                    .find(|item| item.min_z() == range.0 && item.max_z() == range.1)
-                else {
-                    return Err(SliceError::InvalidInput("no height range".into()));
-                };
-                let mut merged = self.object_settings_tokens(object);
-                merged.extend(range_item.option_tokens()?);
-                merged
-            }
         };
         options.remove("extruder");
         Ok((kind, options))
@@ -313,13 +257,10 @@ impl Project {
             }
             match target {
                 ProcessSettingsTarget::Object { object } => {
-                    paste_object(self, object, context.clipboard);
+                    paste_object(self, object, context.clipboard)?;
                 }
                 ProcessSettingsTarget::Volume { object, volume } => {
                     paste_volume(self, object, volume, &mut context)?;
-                }
-                ProcessSettingsTarget::Layer { object, range } => {
-                    paste_layer(self, object, range, &mut context)?;
                 }
             }
         }

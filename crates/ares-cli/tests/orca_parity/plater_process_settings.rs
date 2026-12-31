@@ -134,7 +134,7 @@ fn copy_paste_process_settings_part_filters_object_keys_and_keeps_extruder() {
 }
 
 #[test]
-fn copy_paste_process_settings_type_gate_and_layer_range() {
+fn copy_paste_process_settings_type_gate() {
     let mut session = load(PARTS);
     let index = 0usize;
     let volume = session.project().objects()[0]
@@ -158,36 +158,6 @@ fn copy_paste_process_settings_type_gate_and_layer_range() {
             .volume_options(index, volume)
             .contains_key("wall_loops")
     );
-
-    let mut session = PlaterSession::load(
-        std::fs::read(repo_root().join("tests/parity/object-layer-ranges/profile-region-only.3mf"))
-            .unwrap(),
-    )
-    .unwrap();
-    let index = 0usize;
-    let ranges = session.project().objects()[index].layer_config_ranges();
-    assert!(!ranges.is_empty());
-    let range = (ranges[0].min_z(), ranges[0].max_z());
-    session
-        .set_layer_range_option(index, range, "wall_loops", Some("3"))
-        .unwrap();
-    let layer_target = ProcessSettingsTarget::Layer {
-        object: index,
-        range,
-    };
-    let clipboard = session.copy_process_settings(layer_target).unwrap();
-    session
-        .set_layer_range_option(index, range, "wall_loops", Some("5"))
-        .unwrap();
-    assert!(paste(&mut session, &[layer_target], &clipboard));
-    let tokens = session.project().objects()[index]
-        .layer_config_ranges()
-        .iter()
-        .find(|item| item.min_z() == range.0 && item.max_z() == range.1)
-        .unwrap()
-        .option_tokens()
-        .unwrap();
-    assert_eq!(tokens.get("wall_loops").map(String::as_str), Some("3"));
 }
 
 #[test]

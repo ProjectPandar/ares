@@ -153,10 +153,4 @@ impl LayerConfigRange {
     }
 }
 
-impl LayerConfigRange {
-    pub(crate) fn clear_all_options(&mut self) {
-        self.layer_height = None;
-        self.region_overrides = Default::default();
-        self.other_options.clear();
-    }
-}
+impl LayerConfigRange {}
