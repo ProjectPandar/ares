@@ -233,7 +233,12 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
     case "updateTextVolume":
       return session.updateTextVolume(edit.object, edit.volume, JSON.stringify(edit.settings));
     case "setTextVolumeFromSurface":
-      return session.setTextVolumeFromSurface(edit.object, edit.volume, edit.distance ?? undefined);
+      return session.setTextVolumeFromSurface(
+        edit.object,
+        edit.volume,
+        edit.distance ?? undefined,
+        edit.previous ?? undefined,
+      );
     case "setTextVolumeType":
       return session.setTextVolumeType(edit.object, edit.volume, edit.volumeType);
     case "closeTextVolume":
@@ -255,7 +260,12 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
     case "mirrorSvgVolume":
       return session.mirrorSvgVolume(edit.object, edit.volume, edit.axis);
     case "setSvgVolumeFromSurface":
-      return session.setSvgVolumeFromSurface(edit.object, edit.volume, edit.distance ?? undefined);
+      return session.setSvgVolumeFromSurface(
+        edit.object,
+        edit.volume,
+        edit.distance ?? undefined,
+        edit.previous ?? undefined,
+      );
     case "setSvgVolumeType":
       return session.setSvgVolumeType(edit.object, edit.volume, edit.volumeType);
   }

@@ -37,6 +37,7 @@ impl PlaterSession {
         object: usize,
         volume: usize,
         distance: Option<f32>,
+        previous: Option<f32>,
     ) -> Result<(), SliceError> {
         let target = self
             .project
@@ -62,13 +63,10 @@ impl PlaterSession {
             self.update_text_volume(object, volume, &settings)?;
             return Ok(());
         }
-        let current = emboss_surface::distance_to_surface(&self.project, object, volume);
-        let delta = f64::from(distance.unwrap_or(0.0)) - f64::from(current.unwrap_or(0.0));
+        let delta = f64::from(distance.unwrap_or(0.0)) - f64::from(previous.unwrap_or(0.0));
         emboss_surface::move_local_z(&mut self.project, object, volume, delta);
-        let id = self.project.objects()[object].id();
-        if !self.split_objects.contains(&id) {
-            self.split_objects.push(id);
-        }
+        self.finish_parts_edit(object);
+        self.drop_after_alignment();
         Ok(())
     }
 }

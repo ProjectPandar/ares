@@ -347,11 +347,12 @@ export function useEmbossEditor(onClose: () => void) {
   const setFromSurface = async (value: number | null) => {
     const base = settingsRef.current;
     if (!plater || !targetRef.current || !base) return;
+    const previous = base.fromSurface ?? null;
     const next = { ...base, fromSurface: value };
     appliedRef.current = JSON.stringify(next);
     putSettings(next);
     try {
-      await setEmbossFromSurface(targetRef.current, value);
+      await setEmbossFromSurface(targetRef.current, value, previous);
       setError(null);
     } catch (failure) {
       appliedRef.current = JSON.stringify(base);

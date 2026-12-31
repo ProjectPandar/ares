@@ -84,7 +84,7 @@ export type PlaterEdit =
       transform?: string;
     }
   | { op: "updateTextVolume"; object: number; volume: number; settings: TextVolumeSettings }
-  | { op: "setTextVolumeFromSurface"; object: number; volume: number; distance: number | null }
+  | { op: "setTextVolumeFromSurface"; object: number; volume: number; distance: number | null; previous: number | null }
   | { op: "setTextVolumeType"; object: number; volume: number; volumeType: TextVolumeType }
   | { op: "closeTextVolume"; object: number; volume: number; text: string }
   | { op: "addSvgObject"; data: Uint8Array; path: string; bed?: readonly [number, number] }
@@ -102,5 +102,5 @@ export type PlaterEdit =
   | { op: "forgetSvgPath"; object: number; volume: number }
   | { op: "bakeSvgVolume"; object: number; volume: number }
   | { op: "mirrorSvgVolume"; object: number; volume: number; axis: SvgMirrorAxis }
-  | { op: "setSvgVolumeFromSurface"; object: number; volume: number; distance: number | null }
+  | { op: "setSvgVolumeFromSurface"; object: number; volume: number; distance: number | null; previous: number | null }
   | { op: "setSvgVolumeType"; object: number; volume: number; volumeType: SvgVolumeType };

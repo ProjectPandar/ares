@@ -116,9 +116,10 @@ impl PlaterSession {
         object: usize,
         volume: usize,
         distance: Option<f32>,
+        previous: Option<f32>,
     ) -> Result<(), JsValue> {
         self.session
-            .set_svg_volume_from_surface(object, volume, distance)
+            .set_svg_volume_from_surface(object, volume, distance, previous)
             .map_err(js_error)
     }
 

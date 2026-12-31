@@ -205,12 +205,12 @@ export async function updateEmbossVolume(target: EmbossTarget, settings: TextVol
 }
 
 /** `GLGizmoEmboss.cpp:3024-3068`: snapshot "Text move"; flat moves the volume, per-glyph re-projects. */
-export async function setEmbossFromSurface(target: EmbossTarget, distance: number | null) {
+export async function setEmbossFromSurface(target: EmbossTarget, distance: number | null, previous: number | null) {
   const { plater } = useApp.getState();
   if (!plater) return false;
   takeSnapshot("Text move");
   try {
-    const layout = await plater.setTextVolumeFromSurface(target.object, target.volume, distance);
+    const layout = await plater.setTextVolumeFromSurface(target.object, target.volume, distance, previous);
     if (!(await refresh(plater, layout))) {
       await discardSnapshot();
       return false;

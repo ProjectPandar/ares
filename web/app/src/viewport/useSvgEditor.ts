@@ -296,7 +296,7 @@ export function useSvgEditor(onClose: () => void) {
     putSettings({ ...base, fromSurface: value });
     try {
       await flush();
-      await setSvgFromSurface(targetRef.current, value);
+      await setSvgFromSurface(targetRef.current, value, base.fromSurface ?? null);
       setError(null);
     } catch (failure) {
       putSettings(base);
