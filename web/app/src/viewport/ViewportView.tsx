@@ -140,7 +140,7 @@ export function ViewportView({
                   chooseFilamentTarget({ object: hit.object, volume: hit.volume }, "select");
                 }
               })
-              .catch(() => undefined);
+              .catch(showToolError);
             return;
           }
           if (!measureOpen.current) selectObject(hit?.object ?? null);
@@ -160,7 +160,7 @@ export function ViewportView({
               chooseFilamentTarget({ object: hit.object, volume: hit.volume }, "select");
               void openGizmoRef.current("svg");
             })
-            .catch(() => undefined);
+            .catch(showToolError);
         };
         // GLCanvas3D.cpp:5532-5539: the plate click selects the plate and deselects objects.
         instance.onPickPlate = (plate) => {

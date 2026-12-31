@@ -22,6 +22,7 @@ import {
 } from "../state/embossFonts";
 import { setEmbossController } from "../state/embossController";
 import { useApp } from "../state/store";
+import { showToolError } from "../state/toolError";
 import { OPERATIONS, findInitialTarget, messageOf, type Operation } from "./embossEditorHelpers";
 import { useEmbossSceneReload, type SceneReloadResult } from "./useEmbossSceneReload";
 
@@ -207,7 +208,13 @@ export function useEmbossEditor(onClose: () => void) {
       volumeId: active.volumeId,
       objectId: active.objectId,
       getSettings: () => settingsRef.current,
-      flush: () => flushRef.current(),
+      flush: async () => {
+        try {
+          await flushRef.current();
+        } catch (failure) {
+          showToolError(failure);
+        }
+      },
       pick: async (hit) => {
         const state = useApp.getState();
         const current = settingsRef.current;

@@ -11,6 +11,7 @@ import {
 import { resolveEmbossTarget } from "../state/embossText";
 import { setSvgController } from "../state/svgController";
 import { useApp } from "../state/store";
+import { showToolError } from "../state/toolError";
 import { OPERATIONS, findInitialTarget, messageOf, type Operation } from "./embossEditorHelpers";
 import { useSvgFileActions } from "./useSvgFileActions";
 import { useEmbossSceneReload, type SceneReloadResult } from "./useEmbossSceneReload";
@@ -211,7 +212,13 @@ export function useSvgEditor(onClose: () => void) {
     setSvgController({
       volumeId: active.volumeId,
       objectId: active.objectId,
-      flush: () => flushRef.current(),
+      flush: async () => {
+        try {
+          await flushRef.current();
+        } catch (failure) {
+          showToolError(failure);
+        }
+      },
       pick: async (hit) => {
         const state = useApp.getState();
         if (!state.plater || !targetRef.current) return "close";
