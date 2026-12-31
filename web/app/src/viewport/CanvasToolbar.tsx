@@ -168,9 +168,9 @@ export function CanvasToolbar({
         <button
           type="button"
           className="button canvas-toolbar-button"
-          aria-label="Zoom to plate"
+          aria-label="Fit camera to scene or selected object."
           title="Fit camera to scene or selected object."
-          onClick={() => viewport?.zoomTo("plate")}
+          onClick={() => viewport?.zoomFit()}
         >
           <OrcaIcon name="canvas_zoom" themePair />
         </button>
