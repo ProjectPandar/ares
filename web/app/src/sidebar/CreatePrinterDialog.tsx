@@ -10,7 +10,8 @@ import type {
 import { DialogHeader } from "../shell/DialogHeader";
 import { commitCreatedPresets } from "../state/presetBatch";
 import { presetCatalog } from "../state/presetCatalog";
-import { selectCreatedPrinter, selectPrinter, updateCompatible } from "../state/presets";
+import { exportedProject, projectFilamentState } from "../state/presetPersistence";
+import { selectCreatedPrinter, selectPrinter } from "../state/presets";
 import { useApp } from "../state/store";
 import { localTimestamp } from "./createFilamentFlow";
 import { QuestionBox } from "./createFilamentPrompts";
@@ -282,21 +283,17 @@ export function CreatePrinterDialog({
           true,
         );
         const current = useApp.getState().presetSelection;
+        const scene = useApp.getState().scene;
+        const project = current?.filamentProject ?? projectFilamentState(scene?.settings ?? null);
         const stored = current
           ? {
               process: current.process,
               filaments: current.filaments,
               bedType: current.bedType,
-              filamentColours: current.filamentProject?.filament_colour,
-              filamentMultiColours: current.filamentProject?.filament_multi_colour,
-              filamentColourTypes: current.filamentProject?.filament_colour_type,
-              flushVolumesMatrix: current.filamentProject?.flush_volumes_matrix,
-              flushVolumesVector: current.filamentProject?.flush_volumes_vector,
-              flushMultiplier: current.filamentProject?.flush_multiplier,
+              ...exportedProject(project),
             }
           : undefined;
         await selectCreatedPrinter(printerName, stored);
-        await updateCompatible();
         setPage("success");
         break;
       }

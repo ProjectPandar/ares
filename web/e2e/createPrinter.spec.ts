@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
+import { addButton, fresh, mixedDialog, panel, project, openProject as openMixedProject } from "./mixedFilamentProject";
 
 const fixture = `${fileURLToPath(new URL("../../", import.meta.url))}tests/parity/cube10.stl`;
 const status = (page: Page) => page.getByTestId("status");
@@ -270,4 +271,35 @@ test("Create Printer accepts own vendor/model/nozzle and refuses blocked charact
   await download.saveAs(path);
   const gcode = readFileSync(path, "utf8");
   expect(gcode).toContain(`; printer_settings_id = ${printerName}\n`);
+});
+
+test("creating a printer keeps a mixed filament slot", async ({ page }) => {
+  test.setTimeout(300_000);
+  const work = fresh(fileURLToPath(new URL("../../target/web-e2e/create-printer-c0/", import.meta.url)), "c0");
+  const input = project(`${work}mixed.3mf`, () => {});
+  await openMixedProject(page, input);
+  await addButton(page).click();
+  await mixedDialog(page, "Add Mixed Filament").getByRole("button", { name: "OK", exact: true }).click();
+  await expect(panel(page)).toContainText("1 50% + 2 50%");
+  const dialog = await openWizard(page, "Create Printer");
+  await dialog.getByLabel("Printer Vendor", { exact: true }).selectOption("Bambulab");
+  await dialog.getByLabel("Printer Model", { exact: true }).selectOption("Bambu Lab A1");
+  await dialog.getByLabel("Nozzle Diameter", { exact: true }).selectOption("0.6");
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  const vendor = dialog.getByLabel("Printer Preset Vendor");
+  await expect(vendor.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
+  await vendor.selectOption({ index: 1 });
+  const model = dialog.getByLabel("Printer Preset Model", { exact: true });
+  await expect(model.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
+  await model.selectOption({ index: 1 });
+  await dialog.getByText("Create Based on Current Printer", { exact: true }).click();
+  const filament = dialog.getByRole("group", { name: "Filament Preset Template" }).getByRole("checkbox").first();
+  await expect(filament).toBeVisible({ timeout: 30_000 });
+  await filament.check();
+  await dialog.getByRole("group", { name: "Process Preset Template" }).getByRole("checkbox").first().check();
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  const success = page.getByRole("dialog", { name: "Printer Created Successfully" });
+  await expect(success).toBeVisible({ timeout: 60_000 });
+  await success.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(panel(page)).toContainText("1 50% + 2 50%");
 });
