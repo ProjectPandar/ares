@@ -1,6 +1,7 @@
 import type { InstanceKey } from "@ares-slicer/wasm";
 import type { FilamentSelection } from "./filamentAssignment";
 import { applyLayout } from "./plates";
+import { selectedVolumeTriples } from "./selection";
 import { useApp, type AppState } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
@@ -55,9 +56,8 @@ export const canCloneObjects = (state: AppState = useApp.getState()) =>
 export const canDeleteSelection = (state: AppState = useApp.getState()) =>
   state.plater !== null &&
   state.slice.status !== "slicing" &&
-  state.filamentSelection.length > 0 &&
-  state.filamentSelection.every((target) => target.volume === undefined) &&
-  selectedInstanceKeys(state).length > 0;
+  state.scene !== null &&
+  selectedVolumeTriples(state.scene, state.filamentSelection).length > 0;
 
 function selectObjects(ids: readonly number[]) {
   useApp.setState({
@@ -181,18 +181,18 @@ export function cloneObjects(selection?: readonly InstanceKey[], count = 1, arra
   });
 }
 
-/** The Edit menu's "Delete Selected" and ObjectList's Delete/Backspace: the selected instances. */
+/** The Edit menu's "Delete Selected", ObjectMenu Delete and Delete key: expanded part triples. */
 export function deleteSelection() {
   return serialize(async () => {
     const state = useApp.getState();
-    if (!canDeleteSelection(state)) return;
-    const { plater, currentPlate } = state;
+    if (!canDeleteSelection(state) || !state.scene) return;
+    const { plater, currentPlate, scene } = state;
     if (!plater) return;
-    const selection = selectedInstanceKeys(state);
+    const selection = selectedVolumeTriples(scene, state.filamentSelection);
     if (selection.length === 0) return;
-    takeSnapshot("Delete selected");
+    takeSnapshot("Delete Selected Objects");
     try {
-      const layout = await plater.deleteSelection(selection);
+      const { layout } = await plater.deleteSelection(selection);
       if (useApp.getState().plater !== plater) return;
       useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] });
       applyLayout(layout, currentPlate);

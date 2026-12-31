@@ -6,7 +6,8 @@ use super::PlaterSession;
 use crate::{ProjectVolumeType, SliceError};
 
 /// `ObjectList::del_subobject_from_object` refusal values (`GUI_ObjectList.cpp:3056-3067`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum DeleteVolumeOutcome {
     Deleted,
     LastSolidPart,
