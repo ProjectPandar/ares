@@ -185,6 +185,8 @@ mod preset_delete_replacement;
 #[path = "preset_editor_corrections.rs"]
 mod preset_editor_corrections;
 
+#[path = "preset_compare.rs"]
+mod preset_compare;
 #[path = "preset_edits.rs"]
 mod preset_edits;
 #[path = "preset_source_admission.rs"]
