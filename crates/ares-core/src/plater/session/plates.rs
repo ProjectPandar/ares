@@ -178,10 +178,14 @@ impl PlaterSession {
         self.project.remap_plate_custom_gcodes(&old_to_new);
         let mut positions = self.tower_positions();
         for values in [&mut positions.0, &mut positions.1] {
-            if old_index < values.len() && new_index < values.len() {
-                let moved = values.remove(old_index);
-                values.insert(new_index, moved);
+            if values.is_empty() {
+                continue;
             }
+            // `ConfigOptionVector::resize(plate_count)` fills a short list with its first
+            // value and truncates a long one (`PartPlate.cpp:7186-7188`).
+            values.resize(len, values[0]);
+            let moved = values.remove(old_index);
+            values.insert(new_index, moved);
         }
         self.wipe_tower = Some(positions);
         let mut slices = BTreeMap::new();

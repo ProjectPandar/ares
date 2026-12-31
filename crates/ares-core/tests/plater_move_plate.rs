@@ -1,7 +1,10 @@
 //! "Move plate to the front" (`PartPlateList::move_plate_to_index`, `PartPlate.cpp:7153-7216`;
 //! `Plater::select_plate_by_hover_id` action 7, `Plater.cpp:23608-23620`).
 
+use std::io::{Cursor, Read, Write};
+
 use ares_core::{PlateSequences, PlateSpiralModeChoice, PlaterSession};
+use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 const TWO_PLATES: &[u8] =
     include_bytes!("../../../tests/parity/custom-gcode-overview/two-plates.3mf");
@@ -87,4 +90,67 @@ fn moving_a_plate_to_the_front_moves_its_objects_settings_and_gcodes_and_undo_re
     assert_eq!(session.current_plate(), 0);
     assert_eq!(translation(&session, 0, 0), first_position);
     assert_eq!(translation(&session, 1, 0), second_position);
+}
+
+fn three_plates(wipe_x: &[f64], wipe_y: &[f64]) -> Vec<u8> {
+    let mut source = ZipArchive::new(Cursor::new(TWO_PLATES)).unwrap();
+    let mut output = ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..source.len() {
+        let mut member = source.by_index(index).unwrap();
+        let name = member.name().to_owned();
+        let mut text = String::new();
+        match name.as_str() {
+            "Metadata/project_settings.config" => {
+                member.read_to_string(&mut text).unwrap();
+                let mut config: serde_json::Value = serde_json::from_str(&text).unwrap();
+                let wire = |values: &[f64]| -> Vec<String> {
+                    values.iter().map(|value| value.to_string()).collect()
+                };
+                config["wipe_tower_x"] = serde_json::json!(wire(wipe_x));
+                config["wipe_tower_y"] = serde_json::json!(wire(wipe_y));
+                text = config.to_string();
+            }
+            "Metadata/model_settings.config" => {
+                member.read_to_string(&mut text).unwrap();
+                text = text.replace(
+                    "</config>",
+                    "<plate><metadata key=\"plater_id\" value=\"3\"/><metadata key=\"plater_name\" value=\"\"/><metadata key=\"locked\" value=\"false\"/></plate></config>",
+                );
+            }
+            _ => {
+                output.raw_copy_file(member).unwrap();
+                continue;
+            }
+        }
+        output
+            .start_file(name, SimpleFileOptions::default())
+            .unwrap();
+        output.write_all(text.as_bytes()).unwrap();
+    }
+    output.finish().unwrap().into_inner()
+}
+
+#[test]
+fn moving_a_plate_fills_short_tower_positions_from_the_first_value() {
+    let mut session = PlaterSession::load(three_plates(&[10.0, 20.0], &[30.0, 40.0])).unwrap();
+    assert_eq!(session.plates().len(), 3);
+    assert_eq!(
+        session.tower_positions(),
+        (vec![10.0, 20.0], vec![30.0, 40.0])
+    );
+    assert!(session.move_plate_to_index(2, 0).unwrap());
+    assert_eq!(
+        session.tower_positions(),
+        (vec![10.0, 10.0, 20.0], vec![30.0, 30.0, 40.0])
+    );
+}
+
+#[test]
+fn moving_a_plate_keeps_empty_tower_positions_empty() {
+    let mut session = PlaterSession::load(three_plates(&[10.0], &[30.0])).unwrap();
+    assert!(session.delete_plate(0));
+    assert_eq!(session.plates().len(), 2);
+    assert_eq!(session.tower_positions(), (vec![], vec![]));
+    assert!(session.move_plate_to_index(1, 0).unwrap());
+    assert_eq!(session.tower_positions(), (vec![], vec![]));
 }
