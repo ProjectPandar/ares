@@ -40,10 +40,12 @@ pub(crate) fn project_for_3mf_export_with_plate(
             None,
             LoadedPresetNames {
                 machine: None,
+                machine_file_present: false,
                 printer_model: String::new(),
                 machine_different: None,
                 machine_listed: None,
                 process: None,
+                process_file_present: false,
                 process_different: None,
                 process_listed: None,
                 embedded: Some(match &embedded_raw {

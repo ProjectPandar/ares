@@ -13,13 +13,21 @@ struct ModelPartInstance {
 }
 
 impl Project {
+    fn bound_stl_filament_count(mut self, loaded: usize) -> Self {
+        if self.cli_filament_count.is_none() {
+            self.bind_cli_filament_count(loaded);
+        }
+        self
+    }
+
     pub(crate) fn with_stl_profiles(
         &self,
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
+        let loaded = profile.settings.project.preset.filament_settings_id.0.len();
         let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides)?;
-        let mut project = self.copy_stl_model();
+        let mut project = self.copy_stl_model().bound_stl_filament_count(loaded);
         project.settings = settings;
         project.documents.project_settings_raw = raw;
         if project.has_plate_records {
@@ -44,10 +52,11 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
+        let loaded = profile.settings.project.preset.filament_settings_id.0.len();
         let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides)?;
         let imported = crate::ImportedStl::read(input, filename).map_err(SliceError::model_read)?;
         Ok((
-            Self::from_imported_stl(imported, settings, raw),
+            Self::from_imported_stl(imported, settings, raw).bound_stl_filament_count(loaded),
             preparation,
         ))
     }
@@ -57,9 +66,11 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
+        let loaded = profile.settings.project.preset.filament_settings_id.0.len();
         let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides)?;
         Ok((
-            Self::from_imported_stl(imported.clone(), settings, raw),
+            Self::from_imported_stl(imported.clone(), settings, raw)
+                .bound_stl_filament_count(loaded),
             preparation,
         ))
     }
@@ -96,6 +107,7 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &crate::ConfigOverrides,
     ) -> Result<(Self, crate::options::flush_matrix::PreparationContext), SliceError> {
+        let loaded = profile.settings.project.preset.filament_settings_id.0.len();
         let (settings, raw, preparation) = super::stl_settings::compose(profile, overrides)?;
         Ok((
             Self::from_model_part(
@@ -108,7 +120,8 @@ impl Project {
                 },
                 settings,
                 raw,
-            ),
+            )
+            .bound_stl_filament_count(loaded),
             preparation,
         ))
     }

@@ -2,7 +2,7 @@
 
 use super::super::super::MotionOptions;
 use super::super::super::helpers::{absolute, acceleration};
-use crate::options::{GCodeOptions, ProjectSettings};
+use crate::options::{GCodeOptions, ProjectSettings, vector_at::fop_at};
 use crate::project::effective_config::types::ResolvedProjectObject;
 
 pub(in crate::project_slice::gcode_emit::motion::options::build) fn apply(
@@ -99,28 +99,34 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn apply(
         |value| value.inner_wall_acceleration.get_at(nozzle_index),
     );
     options.bridge_acceleration = absolute(
-        object_config
-            .map_or(&full.process.object.bridge_acceleration, |value| {
+        fop_at(
+            object_config.map_or(&full.process.object.bridge_acceleration, |value| {
                 &value.bridge_acceleration
-            })
-            .get_at(nozzle_index),
+            }),
+            nozzle_index,
+            "bridge_acceleration",
+        ),
         outer_wall_acceleration,
     );
     options.sparse_infill_acceleration = absolute(
-        object_config
-            .map_or(&full.process.object.sparse_infill_acceleration, |value| {
+        fop_at(
+            object_config.map_or(&full.process.object.sparse_infill_acceleration, |value| {
                 &value.sparse_infill_acceleration
-            })
-            .get_at(nozzle_index),
+            }),
+            nozzle_index,
+            "sparse_infill_acceleration",
+        ),
         default_acceleration,
     );
     options.internal_solid_infill_acceleration = absolute(
-        object_config
-            .map_or(
+        fop_at(
+            object_config.map_or(
                 &full.process.object.internal_solid_infill_acceleration,
                 |value| &value.internal_solid_infill_acceleration,
-            )
-            .get_at(nozzle_index),
+            ),
+            nozzle_index,
+            "internal_solid_infill_acceleration",
+        ),
         default_acceleration,
     );
     options.top_surface_acceleration = acceleration(
@@ -132,7 +138,11 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn apply(
         |value| value.top_surface_acceleration.get_at(nozzle_index),
     );
     options.initial_layer_travel_acceleration = absolute(
-        gcode.initial_layer_travel_acceleration.get_at(nozzle_index),
+        fop_at(
+            &gcode.initial_layer_travel_acceleration,
+            nozzle_index,
+            "initial_layer_travel_acceleration",
+        ),
         travel_acceleration,
     );
     options.travel_acceleration = travel_acceleration;
@@ -161,7 +171,11 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn apply(
         |value| value.initial_layer_jerk.get_at(nozzle_index),
     );
     options.initial_layer_travel_jerk = absolute(
-        gcode.initial_layer_travel_jerk.get_at(nozzle_index),
+        fop_at(
+            &gcode.initial_layer_travel_jerk,
+            nozzle_index,
+            "initial_layer_travel_jerk",
+        ),
         travel_jerk,
     );
     options.travel_jerk = travel_jerk;

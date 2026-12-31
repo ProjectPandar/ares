@@ -18,6 +18,8 @@ mod argv_case_support;
 mod cli_no_input_option_value;
 #[path = "load_settings_cli/direct_stl_compatibility.rs"]
 mod direct_stl_compatibility;
+#[path = "load_settings_cli/empty_cli_vector_lists.rs"]
+mod empty_cli_vector_lists;
 #[path = "load_settings_cli/empty_variant_filament_defaults.rs"]
 mod empty_variant_filament_defaults;
 #[path = "load_settings_cli/export_settings_stdout_routes.rs"]
