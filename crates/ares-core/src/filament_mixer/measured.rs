@@ -99,12 +99,11 @@ pub(super) fn lookup_measured_blend_color(colours: &[&str], ratios: &[i32]) -> O
         }
         let new_sum: i32 = ratios.iter().sum();
         if new_sum != 100 {
-            let mut max_index = 0;
-            for index in 1..ratios.len() {
-                if ratios[index] > ratios[max_index] {
-                    max_index = index;
-                }
-            }
+            let max_value = ratios.iter().copied().max().unwrap_or(0);
+            let max_index = ratios
+                .iter()
+                .position(|ratio| *ratio == max_value)
+                .unwrap_or(0);
             ratios[max_index] += 100 - new_sum;
         }
     }
