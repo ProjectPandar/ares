@@ -49,17 +49,14 @@ export async function commitCreatedPresets(
   }
   const kinds = [...new Set(prepared.map((item) => item.kind))];
   const previous = new Map(kinds.map((kind) => [kind, loadSavedPresets(kind)]));
+  const oldDocuments = new Map<string, string>();
   const next = new Map<string, string[]>();
   for (const kind of kinds) {
     const docs = [...(previous.get(kind) ?? [])];
     for (const item of prepared.filter((entry) => entry.kind === kind)) {
-      const kept = docs.filter((text) => {
-        try {
-          return (JSON.parse(text) as { name?: unknown }).name !== item.name;
-        } catch {
-          return true;
-        }
-      });
+      const old = docs.find((text) => (JSON.parse(text) as { name?: unknown }).name === item.name);
+      if (old !== undefined) oldDocuments.set(`${item.kind}\0${item.name}`, old);
+      const kept = docs.filter((text) => (JSON.parse(text) as { name?: unknown }).name !== item.name);
       docs.splice(0, docs.length, ...kept, item.text);
     }
     next.set(kind, docs);
@@ -71,10 +68,13 @@ export async function commitCreatedPresets(
     throw error;
   }
   const added: Prepared[] = [];
+  const replaced: Prepared[] = [];
   try {
     for (const item of prepared) {
-      if (item.replace) await catalog.replaceImport(item.input, `${item.kind}.json`);
-      else {
+      if (item.replace) {
+        await catalog.replaceImport(item.input, `${item.kind}.json`);
+        replaced.push(item);
+      } else {
         await catalog.addImport(item.input, `${item.kind}.json`);
         added.push(item);
       }
@@ -83,6 +83,12 @@ export async function commitCreatedPresets(
   } catch (error) {
     for (const item of added)
       await catalog.deletePreset(item.kind as import("@ares-slicer/wasm").PresetKind, item.name);
+    for (const item of replaced) {
+      const old = oldDocuments.get(`${item.kind}\0${item.name}`);
+      if (old !== undefined) {
+        await catalog.replaceImport(new TextEncoder().encode(old), `${item.kind}.json`);
+      }
+    }
     for (const [kind, docs] of previous) savePresetDocuments(kind, docs);
     throw error;
   }
