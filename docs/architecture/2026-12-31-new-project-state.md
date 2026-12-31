@@ -46,3 +46,20 @@ Evidence:
 | Plate names | Cleared: `CustomPlate` becomes `plater_name ""` after New Project + cube + save | Dropped: the old `scene`/plater is cleared; the next loaded model brings its own plate names | `actions.ts:218-221` |
 
 No code is changed in this slice.
+
+## Slice 3, after TODO 754
+
+A project that was opened and never got an own choice (`presetSelection` null, "from project" mode) goes through
+`PresetBundle::reset_project_embedded_presets` (`OrcaSlicer/src/libslic3r/PresetBundle.cpp:1473-1535`,
+`PresetCollection::reset_project_embedded_presets` in `Preset.cpp:2453-2484`). The embedded presets are erased from
+the printer, filament and print collections; then:
+
+- If the selected printer was project-embedded, it falls back to its `inherits` parent when that is non-empty,
+  otherwise to the first visible printer; `update_compatible(PresetSelectCompatibleType::Never)` runs next.
+- If only a filament or print was project-embedded, `update_compatible(PresetSelectCompatibleType::Never)` runs
+  after the erasure.
+- Each filament slot whose preset was project-embedded takes the current printer's
+  `default_filament_profile[0]` when that preset exists and is visible, otherwise the first visible filament.
+
+The real-window reference `~/ares-evidence/coord/nvt-window/w36-787-edited-after.3mf` (the edited project opened,
+New Project, cube, saved) becomes the test of slice 3. No code is changed for it now; W1 is replacing this mode.
