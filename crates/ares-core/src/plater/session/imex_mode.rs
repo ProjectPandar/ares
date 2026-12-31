@@ -6,15 +6,46 @@ use std::collections::BTreeMap;
 
 use super::PlaterSession;
 use crate::SliceError;
+use crate::arrangement::imex::BoundingBoxf;
+use crate::arrangement::imex_zones::ImexZoneLayout;
 use crate::arrangement::imex_zones::{
     IMEX_PRIMARY_MODE, find_active_tools, imex_mode_kind, imex_primary_tool_for_mode,
     parse_imex_head_filament_map,
 };
+use crate::options::ImexVizTheme;
 use crate::options::PrinterGCodeSourceOptions;
 use crate::options::effective_physical_extruder_map;
 use crate::project::Project;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{ConfigOverrides, ProfileRequest};
+
+/// One plate's visual zone rectangles (`PartPlate::calc_imex_zones`, `PartPlate.cpp:672-740`), in
+/// bed/world millimetres. Empty when the plate has no parallel zone layout.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PlateImexZones {
+    pub copy: Vec<BoundingBoxf>,
+    pub mirror: Vec<BoundingBoxf>,
+    pub collision: Vec<BoundingBoxf>,
+    pub margin: Vec<BoundingBoxf>,
+}
+
+impl PlateImexZones {
+    fn from_layout(layout: Option<&ImexZoneLayout>) -> Self {
+        let Some(layout) = layout else {
+            return Self::default();
+        };
+        let xy = |b: &crate::arrangement::imex_zones::BoundingBoxf3| BoundingBoxf {
+            min: [b.min[0], b.min[1]],
+            max: [b.max[0], b.max[1]],
+        };
+        Self {
+            copy: layout.copy_zones.clone(),
+            mirror: layout.mirror_zones.clone(),
+            collision: layout.collision_zones.iter().map(xy).collect(),
+            margin: layout.margin_bands.clone(),
+        }
+    }
+}
 
 /// One plate's IDEX/IQEX state, read from the edited printer and process presets.
 #[derive(Clone, Debug, PartialEq)]
@@ -25,6 +56,8 @@ pub struct PlateImexState {
     pub conflict: bool,
     /// `PartPlate::get_imex_head_filament_map` (`PartPlate.cpp:509-516`): head -> 1-based filament slot.
     pub head_filament_map: BTreeMap<i32, i32>,
+    /// The visual zone rectangles of `compute_imex_zone_layout` for this plate.
+    pub zones: PlateImexZones,
 }
 
 /// `Plater::select_plate_by_hover_id`'s IMEX query: `is_imex`, the ordered choices and every
@@ -35,6 +68,8 @@ pub struct PlateImexModes {
     pub choices: Vec<String>,
     /// `effective_physical_extruder_map` results: physical head -> its 1-based filament slots.
     pub head_filaments: BTreeMap<i32, Vec<i32>>,
+    /// Printer preset's `imex_viz_theme` (`PartPlate::render_imex_zones`).
+    pub viz_theme: ImexVizTheme,
     pub plates: Vec<PlateImexState>,
 }
 
@@ -171,6 +206,8 @@ impl PlaterSession {
         // (`PartPlate.cpp:489-499`) invalidates zones but not that cache, so the filament
         // roster is the plate's contents, not what the zones would exclude.
         let zones = vec![Default::default(); self.plates.plates.len()];
+        let shape = crate::project::plate_bounds::shape(project.settings());
+        let layouts = self.plates.imex_zones_with_shape(project, &config, shape);
         let mixed = project
             .documents()
             .project_settings_raw
@@ -201,12 +238,14 @@ impl PlaterSession {
                 kind,
                 conflict,
                 head_filament_map,
+                zones: PlateImexZones::from_layout(layouts.get(index)),
             });
         }
         Ok(PlateImexModes {
             is_imex: printer.is_imex.0,
             choices: imex_mode_choices_for(printer),
             head_filaments: head_filaments_for(project),
+            viz_theme: project.settings().printer.remaining.imex_viz_theme,
             plates,
         })
     }

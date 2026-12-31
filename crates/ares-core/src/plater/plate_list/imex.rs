@@ -14,11 +14,20 @@ impl PlateList {
     /// and the plate shape where the plate sits (`get_extents(m_shape)`).
     pub(in crate::plater) fn imex_zones(
         &self,
-        _project: &Project,
+        project: &Project,
         config: &DynamicPrintConfig,
     ) -> Vec<ImexZoneLayout> {
+        self.imex_zones_with_shape(project, config, self.shape)
+    }
+
+    pub(in crate::plater) fn imex_zones_with_shape(
+        &self,
+        _project: &Project,
+        config: &DynamicPrintConfig,
+        shape: ([f64; 2], [f64; 2]),
+    ) -> Vec<ImexZoneLayout> {
         let process_mode = config.option("imex_parallel_mode");
-        let (min, max) = self.shape;
+        let (min, max) = shape;
         self.plates
             .iter()
             .map(|plate| {

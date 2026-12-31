@@ -149,14 +149,14 @@ pub use plater::{
     ObjectTableSideOption, ObjectTableSidePanel, ObjectTableSnapshot, ObjectTableSort,
     ObjectTableSortColumn, ObjectTableValue, PASTE_MULTI_CELL_WARNING, PASTE_SAME_COLUMN_WARNING,
     PaintBrushPress, PaintSample, PaintStep, PaintTool, PaintedFacets, PartType, PlacementNotices,
-    PlateFilamentGrouping, PlateGrouping, PlateImexModes, PlateImexState, PlateSequences,
-    PlateSpiralMode, PlateSpiralModeChoice, PlateValidationOutcome, PlaterEdits, PlaterPlate,
-    PlaterSession, PlaterSlice, PlaterSnapshot, PlaterValidation, PositionEdit, PreparedGeometry,
-    PrimitiveShape, PrimitiveSizeField, ProcessExtruderSwitch, PurgeModePrinter, PurgeModeState,
-    ScaleEdit, SceneRuleFacts, SlotPalette, SpiralVaseNotice, StlFile, StlImportOptions,
-    closest_facet, create_primitive_mesh, lay_on_face_planes, lay_on_face_rotation,
-    recalculate_flushing_volumes, slice_plater_plate, slice_plater_with_profiles,
-    validate_plater_plate, validate_plater_with_profiles,
+    PlateFilamentGrouping, PlateGrouping, PlateImexModes, PlateImexState, PlateImexZones,
+    PlateSequences, PlateSpiralMode, PlateSpiralModeChoice, PlateValidationOutcome, PlaterEdits,
+    PlaterPlate, PlaterSession, PlaterSlice, PlaterSnapshot, PlaterValidation, PositionEdit,
+    PreparedGeometry, PrimitiveShape, PrimitiveSizeField, ProcessExtruderSwitch, PurgeModePrinter,
+    PurgeModeState, ScaleEdit, SceneRuleFacts, SlotPalette, SpiralVaseNotice, StlFile,
+    StlImportOptions, closest_facet, create_primitive_mesh, lay_on_face_planes,
+    lay_on_face_rotation, recalculate_flushing_volumes, slice_plater_plate,
+    slice_plater_with_profiles, validate_plater_plate, validate_plater_with_profiles,
 };
 pub use print::validate::{validate_print, validate_project_plate, validate_stl};
 pub use print::warnings::{

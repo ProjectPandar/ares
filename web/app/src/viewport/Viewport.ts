@@ -548,6 +548,16 @@ export class Viewport {
     this.#bedView = undefined;
     this.container.dataset.plates = JSON.stringify({ origins, current });
     this.container.dataset.bed = JSON.stringify(shape);
+    this.container.dataset.imexTheme = options.imex?.theme ?? "";
+    this.#bed.updateMatrixWorld(true);
+    const zones: { plate: number; kind: string; min: [number, number]; max: [number, number] }[] = [];
+    this.#bed.traverse((object) => {
+      const tag = object.userData.imexZone as { plate: number; kind: string } | undefined;
+      if (!tag) return;
+      const box = new THREE.Box3().setFromObject(object);
+      zones.push({ ...tag, min: [box.min.x, box.min.y], max: [box.max.x, box.max.y] });
+    });
+    this.container.dataset.imexZones = JSON.stringify(zones);
     this.#toolpaths.place(this.#origin);
     this.render();
   }

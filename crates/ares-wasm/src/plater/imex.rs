@@ -5,6 +5,30 @@ use wasm_bindgen::prelude::*;
 use super::{PlaterSession, PresetCatalog, ProfileSliceOptions, js_error};
 
 #[derive(Serialize)]
+struct ImexRectView {
+    min: [f64; 2],
+    max: [f64; 2],
+}
+
+#[derive(Serialize)]
+struct ImexZonesView {
+    copy: Vec<ImexRectView>,
+    mirror: Vec<ImexRectView>,
+    collision: Vec<ImexRectView>,
+    margin: Vec<ImexRectView>,
+}
+
+fn rect_views(rects: &[ares_core::arrangement::imex::BoundingBoxf]) -> Vec<ImexRectView> {
+    rects
+        .iter()
+        .map(|rect| ImexRectView {
+            min: rect.min,
+            max: rect.max,
+        })
+        .collect()
+}
+
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ImexPlateView {
     stored: String,
@@ -12,6 +36,7 @@ struct ImexPlateView {
     kind: &'static str,
     conflict: bool,
     head_filament_map: std::collections::BTreeMap<i32, i32>,
+    zones: ImexZonesView,
 }
 
 #[derive(Serialize)]
@@ -20,6 +45,7 @@ struct ImexModesView {
     is_imex: bool,
     choices: Vec<String>,
     head_filaments: std::collections::BTreeMap<i32, Vec<i32>>,
+    viz_theme: ares_core::ImexVizTheme,
     plates: Vec<ImexPlateView>,
 }
 
@@ -28,6 +54,7 @@ fn view(modes: PlateImexModes) -> String {
         is_imex: modes.is_imex,
         choices: modes.choices,
         head_filaments: modes.head_filaments,
+        viz_theme: modes.viz_theme,
         plates: modes
             .plates
             .into_iter()
@@ -37,6 +64,12 @@ fn view(modes: PlateImexModes) -> String {
                 kind: plate.kind,
                 conflict: plate.conflict,
                 head_filament_map: plate.head_filament_map,
+                zones: ImexZonesView {
+                    copy: rect_views(&plate.zones.copy),
+                    mirror: rect_views(&plate.zones.mirror),
+                    collision: rect_views(&plate.zones.collision),
+                    margin: rect_views(&plate.zones.margin),
+                },
             })
             .collect(),
     };

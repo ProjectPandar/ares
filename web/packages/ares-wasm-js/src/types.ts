@@ -293,6 +293,22 @@ export type LayerHeightProfileSettings =
 export type PlateTicksSettings = LayerHeightProfileSettings;
 
 /** One plate's IDEX/IQEX state from the edited printer/process presets. */
+export type ImexVizTheme = "standard" | "deuteranopia" | "tritanopia" | "high_contrast";
+
+/** One IMEX zone rectangle in bed/world millimetres (`PartPlate::calc_imex_zones`). */
+export interface ImexRect {
+  min: [number, number];
+  max: [number, number];
+}
+
+/** One plate's visual IMEX zone rectangles (`PartPlate.cpp:672-740`). */
+export interface PlateImexZones {
+  copy: ImexRect[];
+  mirror: ImexRect[];
+  collision: ImexRect[];
+  margin: ImexRect[];
+}
+
 export interface PlateImexState {
   stored: string;
   effective: string;
@@ -300,6 +316,8 @@ export interface PlateImexState {
   conflict: boolean;
   /** Head (0-based) -> 1-based filament slot (`PartPlate::get_imex_head_filament_map`). */
   headFilamentMap: Record<string, number>;
+  /** Zone rectangles in world millimetres, from `compute_imex_zone_layout`. */
+  zones: PlateImexZones;
 }
 
 /** `Plater::select_plate_by_hover_id`'s IMEX query answer. */
@@ -308,6 +326,8 @@ export interface PlateImexModes {
   choices: string[];
   /** Physical head (0-based) -> its 1-based routed filament slots (`effective_physical_extruder_map`). */
   headFilaments: Record<string, number[]>;
+  /** Printer preset's `imex_viz_theme`. */
+  vizTheme: ImexVizTheme;
   plates: PlateImexState[];
 }
 

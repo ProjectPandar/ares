@@ -19,7 +19,7 @@ mod object_info;
 pub use fix_model::{FixModelFailure, FixModelReport};
 pub use object_info::{ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection};
 mod imex_mode;
-pub use imex_mode::{PlateImexModes, PlateImexState};
+pub use imex_mode::{PlateImexModes, PlateImexState, PlateImexZones};
 mod import;
 pub(super) mod menu_commands;
 mod plates;
