@@ -48,7 +48,7 @@ function instanceAxes(models: THREE.Group, key: SelectionKey): [THREE.Vector3, T
   return axes as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
 }
 
-function orientedBox(
+export function orientedBox(
   models: THREE.Group,
   keys: readonly SelectionKey[],
   coordinates: CoordinateType,

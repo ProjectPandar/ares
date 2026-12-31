@@ -260,6 +260,7 @@ export function attachInstanceDrag(
     const handlers = edit();
     drag = null;
     delete canvas.dataset.dragMatrix;
+    delete canvas.dataset.dragMatrices;
     controls.enabled = true;
     if (cancel || !current.started || !handlers) {
       restoreDrag(current);
@@ -350,6 +351,19 @@ function previewSelection(drag: Drag, canvas: HTMLCanvasElement, scene: DragScen
       : undefined;
   const previewed = selection.preview.preview(kind, delta, rotation, objectTranslation);
   canvas.dataset.dragMatrix = JSON.stringify(selection.preview.matrix().toArray());
+  canvas.dataset.dragMatrices = JSON.stringify(
+    selection.data.allGroups
+      .filter((group) =>
+        selection.data.keys.some(([object, , instance]) => {
+          const ref = group.userData.ref as { object: number; instance: number } | undefined;
+          return ref?.object === object && ref.instance === instance;
+        }),
+      )
+      .map((group) => {
+        group.updateWorldMatrix(true, false);
+        return group.matrix.toArray();
+      }),
+  );
   scene.previewed(previewed);
 }
 

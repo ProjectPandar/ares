@@ -19,7 +19,7 @@ import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
-import { SelectionBox } from "./selectionBox";
+import { SelectionBox, orientedBox } from "./selectionBox";
 import { currentSelectionMode } from "../state/selectionMode";
 import { selectionTransform } from "../state/selectionTransform";
 import { attachInstanceDrag, instanceDragHit, type DragPreview, type EditHandlers } from "./instanceDrag";
@@ -117,7 +117,7 @@ export class Viewport {
   #selectionTransform: SelectionTransformState | null = null;
   #selectionGeometry: SelectionGeometry | null = null;
   #selectionGeometryRequest = 0;
-  #selectionPreviewOffset = new THREE.Vector3();
+  #selectionDragging = false;
   readonly #layerHeight = new LayerHeightMaterial();
   readonly #layerRangeHints: LayerRangeHints;
   readonly #flatten: FlattenPlanes;
@@ -347,7 +347,7 @@ export class Viewport {
         previewed: (preview: DragPreview) => this.#dragPreviewed(preview),
         ended: (committed) => {
           this.#sinkingContours.end(committed);
-          this.#selectionPreviewOffset.set(0, 0, 0);
+          this.#selectionDragging = false;
           this.#placeGizmo();
           this.onCenterOfMassDrag?.({ kind: "end", committed });
         },
@@ -390,24 +390,7 @@ export class Viewport {
   }
   #dragPreviewed(preview: DragPreview) {
     this.#sinkingContours.preview(preview.target, preview.delta);
-    if (this.#selectionTransform) {
-      const e = preview.delta.elements;
-      const translationOnly =
-        e[0] === 1 &&
-        e[1] === 0 &&
-        e[2] === 0 &&
-        e[4] === 0 &&
-        e[5] === 1 &&
-        e[6] === 0 &&
-        e[8] === 0 &&
-        e[9] === 0 &&
-        e[10] === 1;
-      this.#selectionPreviewOffset.set(
-        translationOnly ? e[12] : 0,
-        translationOnly ? e[13] : 0,
-        translationOnly ? e[14] : 0,
-      );
-    }
+    this.#selectionDragging = true;
     this.#placeGizmo();
     this.onCenterOfMassDrag?.({
       kind: "preview",
@@ -663,16 +646,27 @@ export class Viewport {
     const visible = this.#edit && this.#models.visible;
     if (this.#selectionTransform) {
       const base = visible ? this.#selectionGeometry : null;
-      const geometry = base
-        ? {
+      let geometry = base;
+      if (base && this.#selectionDragging) {
+        const preview = orientedBox(this.#models, this.#selectionTransform.keys, this.#selection.coordinates);
+        if (preview) {
+          const axes = [0, 1, 2].map(
+            (column) =>
+              new THREE.Vector3().setFromMatrixColumn(preview.matrix, column).toArray() as [number, number, number],
+          ) as [[number, number, number], [number, number, number], [number, number, number]];
+          const center = new THREE.Vector3().setFromMatrixPosition(preview.matrix);
+          geometry = {
             ...base,
-            center: [
-              base.center[0] + this.#selectionPreviewOffset.x,
-              base.center[1] + this.#selectionPreviewOffset.y,
-              base.center[2] + this.#selectionPreviewOffset.z,
-            ] as [number, number, number],
-          }
-        : null;
+            center: [center.x, center.y, center.z],
+            size: [
+              preview.box.max.x - preview.box.min.x,
+              preview.box.max.y - preview.box.min.y,
+              preview.box.max.z - preview.box.min.z,
+            ],
+            axes,
+          };
+        }
+      }
       if (geometry) this.#gizmos.placeSelection(geometry, this.#scaleAxisEnabled());
       else this.#gizmos.place(null);
       this.render();

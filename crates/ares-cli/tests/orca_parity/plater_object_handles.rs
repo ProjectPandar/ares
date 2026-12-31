@@ -253,7 +253,7 @@ fn expect<T, E>(result: Result<T, E>) -> T {
 }
 
 #[test]
-fn selection_geometry_object_axes_follow_the_first_copy_and_list_each_move_axes() {
+fn plater_object_handles_selection_geometry_object_axes_follow_first_copy() {
     use ares_core::plater::SelectionKey;
     let c = FRAC_1_SQRT_2;
     let mut session = load(SIBLINGS);
@@ -276,18 +276,14 @@ fn selection_geometry_object_axes_follow_the_first_copy_and_list_each_move_axes(
         },
     ];
     let axes = [[c, c, 0.0], [-c, c, 0.0], [0.0, 0.0, 1.0]];
-    let a = [90.0, 110.0];
-    let b = [130.0, 120.0];
-    let transform =
-        |x: f64, y: f64, tx: f64, ty: f64| [c * x - c * y + tx, c * x + c * y + ty, 0.0];
     let mut min = [f64::MAX; 3];
     let mut max = [f64::MIN; 3];
-    for (tx, ty) in [a, b] {
-        for x in [-5.0, 5.0] {
-            for y in [-5.0, 5.0] {
-                for z in [-5.0, 5.0] {
-                    let world = transform(x, y, tx, ty);
-                    let world = [world[0], world[1], z + 5.0];
+    for x in [-5.0, 5.0] {
+        for y in [-5.0, 5.0] {
+            for z in [-5.0, 5.0] {
+                let world_a = [c * x - c * y + 90.0, c * x + c * y + 110.0, z + 5.0];
+                let world_b = [x + 130.0, y + 120.0, z + 5.0];
+                for world in [world_a, world_b] {
                     for (axis, direction) in axes.iter().enumerate() {
                         let value = direction[0] * world[0]
                             + direction[1] * world[1]
@@ -305,7 +301,8 @@ fn selection_geometry_object_axes_follow_the_first_copy_and_list_each_move_axes(
     });
     let size = std::array::from_fn::<f64, 3, _>(|axis| max[axis] - min[axis]);
     let identity_axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-    let assert_geometry = |geometry: &ares_core::plater::SelectionGeometry, reversed: bool| {
+    let assert_geometry = |geometry: &ares_core::plater::SelectionGeometry,
+                           expected_move_axes: [[[f64; 3]; 3]; 2]| {
         for axis in 0..3 {
             assert!((geometry.center[axis] - center[axis]).abs() < 1e-9);
             assert!((geometry.size[axis] - size[axis]).abs() < 1e-9);
@@ -314,25 +311,26 @@ fn selection_geometry_object_axes_follow_the_first_copy_and_list_each_move_axes(
             }
         }
         assert_eq!(geometry.move_axes.len(), 2);
-        for direction in 0..3 {
-            for row in 0..3 {
-                assert!(
-                    (geometry.move_axes[0][direction][row] - axes[direction][row]).abs() < 1e-9
-                );
-                let identity = if direction == row { 1.0 } else { 0.0 };
-                assert!((geometry.move_axes[1][direction][row] - identity).abs() < 1e-9);
+        for (copy, expected) in geometry.move_axes.iter().zip(&expected_move_axes) {
+            for direction in 0..3 {
+                for row in 0..3 {
+                    assert!((copy[direction][row] - expected[direction][row]).abs() < 1e-9);
+                }
             }
         }
     };
-    let reversed = session
-        .selection_geometry(&keys, CoordinateType::Object)
-        .unwrap();
-    assert_geometry(&reversed, false);
-    let forward = session
-        .selection_geometry(&[keys[1], keys[0]], CoordinateType::Object)
-        .unwrap();
-    assert_geometry(&forward, true);
-    // Mirroring copy B in X leaves its move axes rotation-only.
+    // keys = [B, A]; move axes follow the requested key order, the box uses the first (lowest)
+    // selected volume's instance axes (copy A, Rz45).
+    for (requested, expected_move_axes) in [
+        (&keys, [identity_axes, axes]),
+        (&[keys[1], keys[0]], [axes, identity_axes]),
+    ] {
+        let geometry = session
+            .selection_geometry(requested, CoordinateType::Object)
+            .unwrap();
+        assert_geometry(&geometry, expected_move_axes);
+    }
+    // Mirroring copy B in X leaves its move axes rotation-only; B is requested first.
     session.mirror(0, 1, 0).unwrap();
     let mirrored = session
         .selection_geometry(&keys, CoordinateType::Object)
@@ -341,7 +339,7 @@ fn selection_geometry_object_axes_follow_the_first_copy_and_list_each_move_axes(
     for direction in 0..3 {
         for row in 0..3 {
             let expected = if direction == row { 1.0 } else { 0.0 };
-            assert!((mirrored.move_axes[1][direction][row] - expected).abs() < 1e-9);
+            assert!((mirrored.move_axes[0][direction][row] - expected).abs() < 1e-9);
         }
     }
 }
