@@ -69,7 +69,12 @@ async fn both_slice_entries_use_the_complete_original_model_and_apply_edits_once
     )
     .await
     .unwrap();
-    assert_eq!(plain.gcode, profiled.gcode);
+    // `--load-settings` leaves the AMS counts empty, the window has its sidebar's two empty tables (Plater.cpp:1526-1539).
+    let profiled = String::from_utf8(profiled.gcode).unwrap().replace(
+        "; extruder_ams_count = \n",
+        "; extruder_ams_count = 1#0|4#0;1#0|4#0\n",
+    );
+    assert_eq!(String::from_utf8(plain.gcode.clone()).unwrap(), profiled);
     assert!(plain.gcode.windows(3).any(|w| w == b"G1 "));
     assert_eq!(
         session.project().objects()[0]

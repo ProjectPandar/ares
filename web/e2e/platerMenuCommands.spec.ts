@@ -6,8 +6,7 @@ import { expect, type Page } from "@playwright/test";
 import { saveProject, sliceAndExport } from "./colourPaintingProject";
 import { test } from "./failureDiagnostics";
 import { normalize } from "./orcaGcode";
-import { orcaPlate } from "./platerOracle";
-import { withoutCliGroups } from "./platerExport";
+import { orcaSavedPlate } from "./platerOracle";
 import { shownTab } from "./shownTab";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -32,9 +31,6 @@ async function editMenu(page: Page, name: string) {
   await expect(menu).toBeVisible();
   return menu.getByRole("menuitem", { name, exact: true });
 }
-
-/** The project configuration of a save, as JSON text. */
-const savedConfig = (path: string) => strFromU8(unzipSync(readFileSync(path))["Metadata/project_settings.config"]);
 
 test("Select All, Select All Plates and Deselect All follow the Edit menu, plate menu and keys", async ({ page }) => {
   test.setTimeout(180_000);
@@ -126,15 +122,11 @@ test("Duplicate Current Plate copies the plate, shifts it and saves a matching p
   const gcodePath = `${artifacts}browser.gcode`;
   await sliceAndExport(page, gcodePath);
   const browser = normalize(readFileSync(gcodePath, "utf8"), "Ares").replaceAll(`(${basename(saved)})`, "");
-  const legs = { official: orcaPlate(saved, 3, "official"), seeded: orcaPlate(saved, 3, "seeded") };
+  const legs = { official: orcaSavedPlate(saved, 3, "official"), seeded: orcaSavedPlate(saved, 3, "seeded") };
   const results = Object.fromEntries(
     Object.entries(legs).map(([leg, native]) => [
       leg,
-      native === null
-        ? "skipped"
-        : withoutCliGroups(native, { full_fff_config: savedConfig(saved) }) === browser
-          ? "PASS"
-          : "FAIL",
+      native === null ? "skipped" : native === browser ? "PASS" : "FAIL",
     ]),
   );
   writeFileSync(

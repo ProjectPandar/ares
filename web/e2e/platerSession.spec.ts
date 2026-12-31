@@ -3,9 +3,10 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { build, preview } from "vite";
 import { test } from "./failureDiagnostics";
-import { normalize } from "./orcaGcode";
+import { normalize, WINDOW_AMS_COUNTS } from "./orcaGcode";
 import { prismProject } from "./prismProject";
 import { aboutZ, guiExport, matrix, oracleRun, orcaPlate, type OraclePlate } from "./platerOracle";
+import { setConfigLine } from "./selectedPresetLines";
 
 const web = fileURLToPath(new URL("../", import.meta.url));
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -33,6 +34,14 @@ const call = <T>(page: Page, method: string, ...args: unknown[]) =>
 /** Plates with `-0` origin coordinates (row 0 of `compute_origin`'s `-row * stride`) as `0`. */
 const platesOf = ({ plates: list }: Layout) =>
   list.map(({ origin, ...plate }) => ({ ...plate, origin: origin.map((value) => value + 0) }));
+
+/** `orcaPlate` of the first plate with the empty AMS tables the window holds for a project without counts. */
+function windowPlate(project: string, leg: "official" | "seeded") {
+  const lines = orcaPlate(project, 1, leg)?.split("\n");
+  if (!lines) return null;
+  setConfigLine(lines, "extruder_ams_count", WINDOW_AMS_COUNTS);
+  return lines.join("\n");
+}
 
 function expectMatrix(actual: readonly number[], expected: readonly number[]) {
   expect(actual.length).toBe(16);
@@ -129,7 +138,7 @@ test("a plater session moves, rotates and replans plates, and slices the edited 
     ];
     const project = `${artifacts}oracle.3mf`;
     writeFileSync(project, guiExport(FIXTURE, plates, layout.wipeTower));
-    const legs = { official: orcaPlate(project, 1, "official"), seeded: orcaPlate(project, 1, "seeded") };
+    const legs = { official: windowPlate(project, "official"), seeded: windowPlate(project, "seeded") };
     writeFileSync(
       `${artifacts}result.json`,
       `${JSON.stringify(
