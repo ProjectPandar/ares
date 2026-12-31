@@ -241,6 +241,8 @@ mod template_errors_surface_upstream_format;
 mod three_mf_import;
 #[path = "vendor_nameless_include.rs"]
 mod vendor_nameless_include;
+#[path = "vendor_variant_chain.rs"]
+mod vendor_variant_chain;
 #[path = "version_identity.rs"]
 mod version_identity;
 
