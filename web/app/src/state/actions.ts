@@ -194,10 +194,8 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     if (!isCurrent()) return;
     await loadArrangeSettings(plater);
     if (!isCurrent()) return;
-    {
-      const { selectPlate } = await import("./plates");
-      await selectPlate(0);
-    }
+    const { selectPlate } = await import("./plates");
+    await selectPlate(0);
     if (!isCurrent()) return;
     // A model file keeps the selection, and its filament count can add slots.
     if (projectPresets) {
