@@ -53,12 +53,12 @@ pub use project_selection::{
 pub(crate) use project_selection::{FullFffGroups, project_embedded_presets};
 
 mod filament_slots;
-pub use filament_slots::FilamentSlotState;
+pub use filament_slots::{FilamentSlotState, MixedSlots};
 mod fragment;
 mod inheritance;
 
 /// `Plater.cpp:1526-1535`, `PresetBundle.cpp:6145`: the window's sidebar keeps two empty AMS tables.
-fn window_ams_counts() -> [String; 2] {
+pub(crate) fn window_ams_counts() -> [String; 2] {
     ["1#0|4#0".to_owned(), "1#0|4#0".to_owned()]
 }
 

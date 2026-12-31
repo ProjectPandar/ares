@@ -12,6 +12,7 @@ import { beginSessionImport, openStepImport } from "./importSession";
 import { answerTooLarge, askFileDecisions, askMultiFileQuestion } from "./modelFileQuestions";
 import { isStepFile, modelFileStem, unnamedProject } from "./modelFiles";
 import { importStepFile, savedStepImportOptions } from "./stepImport";
+import { seedNozzleCount } from "./nozzleCount";
 import { applyRefreshed } from "./platerOps";
 import { presetCatalog } from "./presetCatalog";
 import { filamentPicksCommitted, installVendors, sessionRestored } from "./presets";
@@ -234,6 +235,7 @@ export async function addGeometryBatch(
         openingStlSession: false,
       });
       stateSet = true;
+      await seedNozzleCount();
       plater = opened;
       previous = new Set();
       currentPlate = 0;

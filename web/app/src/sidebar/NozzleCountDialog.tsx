@@ -11,14 +11,20 @@ import { useApp } from "../state/store";
 export function NozzleCountDialog({ opened, onClose }: { opened: CountDialog; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [state, setState] = useState(opened);
+  // A choice starts from the one before it, and Confirm from the last one.
+  const chosen = useRef(Promise.resolve(opened));
   useEffect(() => dialog.current!.showModal(), []);
-  const choose = async (volumeType: CountDialog["volumeType"], count: number) => {
-    const plater = useApp.getState().plater;
-    if (plater) setState(await plater.chooseNozzleCount(state, volumeType, count));
+  const choose = (volumeType: CountDialog["volumeType"], count: number) => {
+    const { plater } = useApp.getState();
+    if (!plater) return;
+    chosen.current = chosen.current.then((before) => plater.chooseNozzleCount(before, volumeType, count));
+    void chosen.current.then(setState);
   };
-  const confirm = () => {
+  const confirm = async () => {
+    const counts = await chosen.current;
+    if (counts.error !== null) return;
     dialog.current!.close();
-    void setNozzleCounts(state);
+    await setNozzleCounts(counts);
   };
   const choices = Array.from({ length: state.max + 1 }, (_, count) => count);
   return (
@@ -33,7 +39,7 @@ export function NozzleCountDialog({ opened, onClose }: { opened: CountDialog; on
               className="option-select"
               aria-label={volumeType}
               value={count}
-              onChange={(event) => void choose(volumeType, Number(event.target.value))}
+              onChange={(event) => choose(volumeType, Number(event.target.value))}
             >
               {choices.map((choice) => (
                 <option key={choice} value={choice}>
@@ -50,7 +56,7 @@ export function NozzleCountDialog({ opened, onClose }: { opened: CountDialog; on
         )}
       </div>
       <footer className="dialog-footer">
-        <button className="button primary" disabled={state.error !== null} onClick={confirm}>
+        <button className="button primary" disabled={state.error !== null} onClick={() => void confirm()}>
           Confirm
         </button>
       </footer>

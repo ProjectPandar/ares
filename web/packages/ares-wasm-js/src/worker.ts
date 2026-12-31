@@ -497,6 +497,17 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       const plates = ids.map((id, index) => [id, request.gcodes?.[index] ?? new Uint8Array()]);
       return bytesResult(session(request.sessionId).exportSlicedFile(request.overrides, plates, meta, pixels));
     }
+    case "platerExportSlicedWithProfiles": {
+      const { plateIds, gcodes, pictures } = request;
+      return bytesResult(
+        session(request.sessionId).exportSlicedFileWithProfiles(
+          catalogHandleFor(request.catalog, catalogs),
+          JSON.stringify([request.selection, request.options]),
+          plateIds.map((id, index) => [id, gcodes[index]]),
+          picturePayload(pictures),
+        ),
+      );
+    }
     case "platerExportStl":
       return exportStlResult(session(request.sessionId), request.targetsJson, request.selectionJson, request.multiStls);
     case "platerExportDrc":

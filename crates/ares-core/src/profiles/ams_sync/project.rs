@@ -1,6 +1,6 @@
 use crate::{
     AmsSyncMode, AmsSyncProject, AmsSyncState, ConfigOverrides, FilamentSlotState, HubAmsDevice,
-    PresetCatalogHandle, ProfileKind, Project, SliceError,
+    MixedSlots, PresetCatalogHandle, ProfileKind, Project, SliceError,
     options::flush_matrix::PreparationContext,
     profiles::project_refresh::{filament, preset},
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
@@ -115,11 +115,7 @@ impl HubAmsSync<'_> {
 }
 
 fn capture(project: &Project, raw: &ProjectSettingsRaw) -> AmsSyncState {
-    let settings = project.settings();
-    let print = &settings.project.print;
-    let gcode = &settings.project.gcode;
-    let preset = &settings.project.preset;
-    let object = &settings.process.object;
+    let object = &project.settings().process.object;
     let strings = |key| raw.contains_key(key).then(|| preset::strings(raw, key));
     let flags = |key| {
         strings(key).map(|values| {
@@ -131,36 +127,8 @@ fn capture(project: &Project, raw: &ProjectSettingsRaw) -> AmsSyncState {
     };
     AmsSyncState {
         slots: FilamentSlotState {
-            filaments: preset.filament_settings_id.0.clone(),
-            filament_colour: settings.filament.gcode.filament_colour.0.clone(),
-            filament_multi_colour: preset.filament_multi_colour.0.clone(),
-            filament_colour_type: preset.filament_colour_type.0.clone(),
-            filament_map: gcode.filament_map.0.iter().map(|value| value.0).collect(),
-            filament_nozzle_map: gcode
-                .filament_nozzle_map
-                .0
-                .iter()
-                .map(|value| value.0)
-                .collect(),
-            filament_volume_map: gcode
-                .filament_volume_map
-                .0
-                .iter()
-                .map(|value| value.0)
-                .collect(),
-            flush_multiplier: print
-                .flush_multiplier
-                .0
-                .iter()
-                .map(|value| value.0)
-                .collect(),
-            flush_volumes_vector: print
-                .flush_volumes_vector
-                .0
-                .iter()
-                .map(|value| value.0)
-                .collect(),
-            flush_volumes_matrix: print.flush_volumes_matrix.0.clone(),
+            mixed: MixedSlots::default(),
+            ..project.stored_slots()
         },
         support_filament: object.support_filament.0,
         support_interface_filament: object.support_interface_filament.0,

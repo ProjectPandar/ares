@@ -1,4 +1,5 @@
 import type { Scene, WindowStlTarget } from "@ares-slicer/wasm";
+import { filamentPicksCommitted } from "./filamentQueue";
 import { download, gcodeFileName } from "./gcodeExport";
 import { currentPreferences } from "./preferenceActions";
 import { presetCatalog } from "./presetCatalog";
@@ -118,16 +119,18 @@ export async function exportGeneric3mf() {
   await opening;
   const state = useApp.getState();
   if (!selectedFile || state.file !== selectedFile || !state.plater || !state.scene?.objects.length) return;
-  const { file, scene, overrides, processDraft, plater, presetSelection } = state;
+  const { file, plater } = state;
   useApp.setState({ exportNotices: [] });
   try {
     const pictures = await captureExportPlatePictures("generic");
+    await filamentPicksCommitted();
+    const { scene, overrides, processDraft, presetSelection } = useApp.getState();
     let bytes: Uint8Array<ArrayBuffer>;
-    if (scene!.format === "3mf" && file!.kind === "single") {
-      bytes = await plater.exportGeneric3mf(await overrideTokens(overrides), pictures);
-    } else if (presetSelection) {
+    if (presetSelection) {
       const { profiles, request } = await profileSliceRequest(scene!, presetSelection, processDraft);
       bytes = await plater.exportGeneric3mfWithProfiles(await presetCatalog(), profiles, request, pictures);
+    } else if (scene!.format === "3mf" && file!.kind === "single") {
+      bytes = await plater.exportGeneric3mf(await overrideTokens(overrides), pictures);
     } else {
       const tokens = await overrideTokens(overrides);
       bytes =
@@ -207,7 +210,14 @@ export async function exportSlicedFile(all: boolean) {
   useApp.setState({ exportNotices: [] });
   try {
     const pictures = await captureExportPlatePictures("sliced");
-    const bytes = await plater.exportSlicedFile(plateIds, gcodes, await overrideTokens(state.overrides), pictures);
+    let bytes: Uint8Array<ArrayBuffer>;
+    if (state.presetSelection) {
+      const { profiles, request } = await profileSliceRequest(scene, state.presetSelection, state.processDraft);
+      const plates = { ids: plateIds, gcodes };
+      bytes = await plater.exportSlicedFileWithProfiles(await presetCatalog(), profiles, request, plates, pictures);
+    } else {
+      bytes = await plater.exportSlicedFile(plateIds, gcodes, await overrideTokens(state.overrides), pictures);
+    }
     if (useApp.getState().file !== selectedFile || useApp.getState().plater !== plater) return;
     const name = all
       ? `${stem(selectedFile.name)}.gcode.3mf`

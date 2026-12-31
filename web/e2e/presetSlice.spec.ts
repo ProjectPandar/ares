@@ -7,6 +7,7 @@ import { browserGcodeForHeadlessComparison } from "./browserHeadlessGcode";
 import { test } from "./failureDiagnostics";
 import { nativeEnv, oraclePath, runParityNextest } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
+import { discardProject } from "./projectDrop";
 import { withDifferences, withoutCliGroups, withPlaterProjectOptions, withPlaterTower } from "./platerExport";
 import { lhModels, nativeSelection, presetSelectProbe } from "./presetSelectOracle";
 import {
@@ -123,11 +124,11 @@ test("a 3MF plate with and without a sidebar edit and a centered STL sliced with
     withDifferences(session),
   );
   mkdirSync(`${centerWork}selected-system-reference`);
-  // With no project open the plater's project config holds the selected printer's bed type (load_selections,
-  // PresetBundle.cpp:4046-4055) and the default flush_volumes_vector (PrintConfig.cpp:8275) cut to a load/unload
-  // pair per filament (update_multi_material_filament_presets, PresetBundle.cpp:8623-8635), and the printer load
-  // seeds extruder_nozzle_stats (Tab.cpp:6512-6520); the CLI takes these project options from the command line,
-  // which records no preset column for them (OrcaSlicer.cpp:4168-4220).
+  // New Project keeps the plater's project config: the selected printer's bed type (load_selections,
+  // PresetBundle.cpp:4046-4055) and extruder_nozzle_stats (Tab.cpp:6512-6520); the CLI takes these project options
+  // from the command line, which records no preset column for them (OrcaSlicer.cpp:4168-4220). Ares starts the new
+  // project with a fresh window's flush data, one load/unload pair per filament (PresetBundle.cpp:8968-8979);
+  // upstream keeps the opened project's (docs/architecture/web-selected-filament-slots.md, Deferred).
   const plater = JSON.parse(session.full_fff_config) as { curr_bed_type: string; extruder_nozzle_stats: string[] };
   const stlProject = [
     "--curr-bed-type",
@@ -297,6 +298,14 @@ test("a 3MF plate with and without a sidebar edit and a centered STL sliced with
   await page.getByRole("link", { name: "Prepare" }).click();
   // Opening a bare STL retains the Process draft. Slice the STL with the unedited preset.
   await page.getByRole("button", { name: "Reset all", exact: true }).click();
+  // cube10.stl is added to the open project; New Project empties the plate and keeps the selected presets.
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "File", exact: true })
+    .getByRole("menuitem", { name: "New Project", exact: true })
+    .click();
+  await discardProject(page);
+  await expect(page.getByTestId("status")).toHaveText("Import a 3MF project or STL model to begin");
   await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}tests/parity/cube10.stl`);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
   // The sidebar always has the first filament combo (Plater.cpp:2188-2191); without project filaments it

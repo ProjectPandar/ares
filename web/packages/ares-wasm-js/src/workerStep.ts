@@ -46,7 +46,7 @@ export async function handleStepRequest(
     }
     case "loadScene": {
       if (!isStepInput(request.input) && !isStepFilename(request.filename)) {
-        return sceneResult(loadScene(request.input, request.filename ?? "model"));
+        return sceneResult(loadScene(request.input, request.filename));
       }
       const geometry = await readStepGeometry(stepLoader, request.input);
       return sceneResult(

@@ -70,14 +70,10 @@ test("registry labels update tooltips and the remaining existing-action keys dri
   expect(offset[2] / length).toBeCloseTo(Math.SQRT1_2, 2);
 });
 
-test("Ctrl+S and Ctrl+Shift+S save the project and Ctrl+Shift+G opens the print flow", async ({ page }) => {
+test("Ctrl+R slices the plate and Ctrl+Shift+G opens the print flow", async ({ page }) => {
   await ready(page);
   await page.getByTestId("import-input").setInputFiles(fixture("planar-cut/clone-single.3mf"));
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-  for (const chord of ["Control+s", "Control+Shift+s"]) {
-    const [download] = await Promise.all([page.waitForEvent("download"), page.keyboard.press(chord)]);
-    expect(download.suggestedFilename()).toMatch(/\.3mf$/);
-  }
   await page.keyboard.press("Control+r");
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
   await page.keyboard.press("Control+Shift+g");

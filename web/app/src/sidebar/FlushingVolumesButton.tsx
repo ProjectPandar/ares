@@ -11,9 +11,10 @@ const FlushingVolumesDialog = lazy(() =>
 /**
  * The filament title's "Flushing volumes" button (Plater.cpp:3330-3343), which opens the dialog
  * (open_flushing_dialog, WipeTowerDialog.cpp:273-290). It has set_flushing_volume_warning's border while the stored
- * flush data differs from the defaults (is_flush_config_modified, Plater.cpp:6702-6709).
+ * flush data differs from the defaults (is_flush_config_modified, Plater.cpp:6702-6709). A press during a slot edit
+ * opens the dialog once the edit has committed.
  */
-export function FlushingVolumesButton({ disabled }: { disabled: boolean }) {
+export function FlushingVolumesButton({ disabled, editing }: { disabled: boolean; editing: boolean }) {
   const plater = useApp((state) => state.plater);
   const slots = useApp((state) => state.scene?.filamentSlots);
   const selection = useApp((state) => state.presetSelection);
@@ -41,7 +42,7 @@ export function FlushingVolumesButton({ disabled }: { disabled: boolean }) {
   // opens on the data loaded for the current inputs, once a reload in flight lands, and the dialog keeps that data.
   const inputs = [plater, slots, selection, overrides, draft];
   const upToDate = loaded?.inputs.every((value, index) => value === inputs[index]);
-  if (pressed && upToDate) {
+  if (pressed && upToDate && !editing) {
     setPressed(false);
     setShown(data);
   }

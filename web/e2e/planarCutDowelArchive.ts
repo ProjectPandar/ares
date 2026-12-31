@@ -5,9 +5,10 @@ import { fileURLToPath } from "node:url";
 import type { CutDowel } from "@ares-slicer/wasm";
 import { expect, type Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
-import { normalize } from "./orcaGcode";
+import { normalize, WINDOW_AMS_COUNTS } from "./orcaGcode";
 import { columnMajor, meshSha1, type PublicScene } from "./planarCutOracle";
 import type { runCut } from "./cutProbe";
+import { setConfigLine } from "./selectedPresetLines";
 
 export const lanes = ["official", "seeded"] as const;
 type Lane = (typeof lanes)[number];
@@ -152,10 +153,18 @@ export function nativeReadback(project: string, lane: Lane, work: string) {
   return join(work, "reopened.3mf");
 }
 
+/**
+ * The Native CLI slice of one member of `project` as the plater slices it after opening the file: the plater drops a
+ * one-part object by `-min_z` (Plater.cpp:10015, ModelObject::ensure_on_bed, Model.cpp:1909-1934), here the last digit
+ * of the float heights, which the CLI does with --ensure-on-bed (OrcaSlicer.cpp:6332-6338), and it keeps empty AMS
+ * tables where the CLI puts in one AMS per nozzle (OrcaSlicer.cpp:7001-7026).
+ */
 export function nativeMember(project: string, lane: Lane, work: string, skip: string[]) {
   // OrcaSlicer.cpp:6582–6618: use loaded identify IDs to mark the two other instances nonprintable.
-  runNative(project, lane, work, ["--skip-objects", skip.join(","), "--slice", "1"]);
-  const gcode = normalize(readFileSync(join(work, "plate_1.gcode"), "utf8"), "OrcaSlicer");
+  runNative(project, lane, work, ["--ensure-on-bed", "--skip-objects", skip.join(","), "--slice", "1"]);
+  const lines = normalize(readFileSync(join(work, "plate_1.gcode"), "utf8"), "OrcaSlicer").split("\n");
+  setConfigLine(lines, "extruder_ams_count", WINDOW_AMS_COUNTS);
+  const gcode = lines.join("\n");
   expect(gcode).toContain(";TYPE:Outer wall");
   return gcode;
 }

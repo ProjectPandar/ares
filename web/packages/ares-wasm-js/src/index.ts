@@ -89,8 +89,11 @@ export class AresSlicer extends ConfigMethods {
     });
   }
 
-  /** Loads a 3MF project or STL model into plater scene data. */
-  loadScene(input: Uint8Array, filename = "model"): Promise<Scene> {
+  /**
+   * Loads a 3MF project or a model file into plater scene data. The suffix of `filename` selects the format as
+   * OrcaSlicer opens files; without a name the bytes tell 3MF, STEP and STL apart.
+   */
+  loadScene(input: Uint8Array, filename?: string): Promise<Scene> {
     return this.#client.call({ kind: "loadScene", input: input.slice(), filename });
   }
 
