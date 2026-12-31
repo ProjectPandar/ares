@@ -1,6 +1,5 @@
 import type { PaintTool } from "../state/colorPainting";
 import type { FuzzyTool } from "../state/fuzzyPainting";
-import type { SeamTool } from "../state/seamPainting";
 import type { SupportTool } from "../state/supportPainting";
 
 export type PaintShortcut = readonly [key: string, meaning: string];
@@ -29,9 +28,7 @@ export function supportShortcuts(tool: SupportTool): readonly PaintShortcut[] {
   return [enforceSupport, blockSupport, erase, brushSize];
 }
 
-export function seamShortcuts(_tool: SeamTool): readonly PaintShortcut[] {
-  return [enforceSeam, blockSeam, erase, brushSize];
-}
+export const seamShortcuts: readonly PaintShortcut[] = [enforceSeam, blockSeam, erase, brushSize];
 
 export function fuzzyShortcuts(tool: FuzzyTool): readonly PaintShortcut[] {
   if (tool === "fill") return [addFuzzy, removeFuzzy, fillAngle];
