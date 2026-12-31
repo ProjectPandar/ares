@@ -1,5 +1,5 @@
 import type { ConfigOptionDef, ConfigOptionMode, PresetCompare, PresetKind } from "@ares-slicer/wasm";
-import { PRINTER_VARIANT_KEYS, PROCESS_VARIANT_KEYS } from "./compareVariants";
+import { PRINTER_PAGES } from "./presetLayout";
 import { presetRowPlacement } from "./presetChangeLayout";
 import { presetValueText } from "./presetValueText";
 
@@ -22,18 +22,52 @@ export interface CompareGroup {
 }
 
 const RANK: Record<ConfigOptionMode, number> = { simple: 0, advanced: 1, expert: 2, develop: 3 };
-/** `SettingsIndex::append_options` / `get_option` (`SettingsIndex.cpp:70-114,204-226`). */
+const VECTOR_TYPES = new Set<ConfigOptionDef["type"]>([
+  "ints",
+  "ints_nullable",
+  "bools",
+  "bools_nullable",
+  "floats",
+  "floats_nullable",
+  "strings",
+  "percents",
+  "percents_nullable",
+  "floats_or_percents",
+  "points",
+  "enums",
+  "enums_nullable",
+]);
+
+function lastVisiblePrinterKey(defs: ReadonlyMap<string, ConfigOptionDef>, mode: "simple" | "advanced" | "expert") {
+  let last = "";
+  for (const page of PRINTER_PAGES) {
+    for (const group of page.groups) {
+      for (const row of group.rows) {
+        const keys =
+          row.kind === "option" ? [row.key] : row.kind === "line" ? row.options.map((option) => option.key) : [];
+        for (const key of keys) {
+          const def = defs.get(key);
+          if (def && RANK[def.mode] <= RANK[mode] && key > last) last = key;
+        }
+      }
+    }
+  }
+  return last;
+}
+
+/** `UnsavedChangesDialog::update_tree` (`:2488-2505`) and `SettingsIndex::get_option` (`:212-234`). */
 function shownInMode(
   kind: PresetKind,
   key: string,
   def: ConfigOptionDef | undefined,
   mode: "simple" | "advanced" | "expert",
+  lastPrinter: string,
 ): boolean {
   if (!def) return true;
   if (RANK[def.mode] <= RANK[mode]) return true;
   if (kind === "filament") return true;
-  const variant = kind === "process" ? PROCESS_VARIANT_KEYS : PRINTER_VARIANT_KEYS;
-  return !variant.has(key);
+  if (kind === "process") return !VECTOR_TYPES.has(def.type);
+  return key <= lastPrinter;
 }
 
 export interface ComparePage {
@@ -109,10 +143,11 @@ export function comparePages(
 ): ComparePage[] {
   if (!result || result.rows.length === 0) return [];
   const pages: ComparePage[] = [];
+  const lastPrinter = lastVisiblePrinterKey(defs, mode);
   for (const row of result.rows) {
     const base = row.key.split("#")[0];
     const def = defs.get(base);
-    if (!shownInMode(kind, base, def, mode)) continue;
+    if (!shownInMode(kind, base, def, mode, lastPrinter)) continue;
     const placement = presetRowPlacement(kind, row.key, def, row);
     const pageTitle = placement.page;
     const groupTitle = placement.group;
