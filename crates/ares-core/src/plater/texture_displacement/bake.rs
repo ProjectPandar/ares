@@ -6,8 +6,7 @@ use crate::texture_displacement::{
     BuildTextureDisplacementRequest, TextureBakeStats, TextureColorRequest,
     TextureDisplacementFacetsData, TextureDisplacementLayer, TextureDisplacementOptions,
     Transform3d, build_texture_displacement, height_texture_has_color, make_palette,
-    make_palette_quantizer, texture_color_palette, texture_displacement_bake_frame,
-    texture_displacement_volume_to_world,
+    make_palette_quantizer, texture_color_palette, texture_displacement_volume_to_world,
 };
 use crate::{Point3d, ProjectMesh, SliceError};
 use std::cell::Cell;
@@ -204,11 +203,6 @@ impl PlaterSession {
                 clear_lscm(&mut part_layers);
             }
             let transform = self.texture_volume_to_world(object, part)?;
-            let frame = if all_parts.len() < 2 {
-                Transform3d::IDENTITY
-            } else {
-                texture_displacement_bake_frame(&transform, Some(anchor))
-            };
             let drop = bottoms
                 .iter()
                 .find(|&&(id, _)| id == part)
@@ -246,7 +240,6 @@ impl PlaterSession {
                 stats: Some(&mut stats),
                 progress: Some(&mut callback),
             };
-            let _ = frame;
             let result = build_texture_displacement(&mut request);
             if step_cancel.get() {
                 canceled = true;
