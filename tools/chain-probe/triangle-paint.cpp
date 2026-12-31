@@ -9,6 +9,7 @@
 #include "libslic3r/Model.hpp"
 #include "libslic3r/TriangleMesh.hpp"
 #include "libslic3r/Geometry.hpp"
+#include "libslic3r/AABBTreeIndirect.hpp"
 #include <nlohmann/json.hpp>
 #include <cmath>
 #include <iostream>
@@ -136,6 +137,13 @@ int main() {
                                 TriangleSelector::SinglePointCursor::cursor_factory(hit, camera_mesh, radius, type, trafo, clipping);
                             selector.select_patch(facet, std::move(cursor), state, trafo_no_translate, true, highlight, up);
                         }
+                    } else if (tool == "heightRange") {
+                        const float height = action.at("height").get<float>();
+                        const Vec3d hit_world = trafo * hit.cast<double>();
+                        const float z_world = static_cast<float>(hit_world.z());
+                        std::unique_ptr<TriangleSelector::Cursor> cursor =
+                            TriangleSelector::SinglePointCursor::cursor_factory(z_world, camera_mesh, height, trafo, clipping);
+                        selector.select_patch(facet, std::move(cursor), state, trafo_no_translate, true, highlight, up);
                     } else if (tool == "gapFill") {
                         GUI::TriangleSelectorPatch::gap_area = action.at("gap_area").get<float>();
                         selector.m_triangle_patches.clear();
@@ -146,13 +154,37 @@ int main() {
                         selector.seed_fill_select_triangles(hit, facet, trafo_no_translate, clipping, angle, highlight, up, true);
                         selector.seed_fill_apply_on_triangles(state);
                         selector.seed_fill_unselect_all_triangles();
+                    } else if (tool == "triangle") {
+                        selector.bucket_fill_select_triangles(hit, facet, clipping, -1.f, false, true);
+                        selector.seed_fill_apply_on_triangles(state);
+                        selector.seed_fill_unselect_all_triangles();
+                    } else if (tool == "fill") {
+                        const float angle = action.at("smart_fill_angle").get<float>();
+                        selector.bucket_fill_select_triangles(hit, facet, clipping, angle, true, true);
+                        selector.seed_fill_apply_on_triangles(state);
+                        selector.seed_fill_unselect_all_triangles();
                     } else {
                         throw std::runtime_error("unknown tool: " + tool);
                     }
                 }
                 states.push_back(paint_strings(selector, mesh, triangle_count));
             }
-            std::cout << Json{{"states", states}}.dump() << std::endl;
+            Json response{{"states", states}};
+            if (request.contains("closest")) {
+                Json closest_result = Json::array();
+                const auto tree = AABBTreeIndirect::build_aabb_tree_over_indexed_triangle_set(its.vertices, its.indices);
+                for (const auto &query : request.at("closest")) {
+                    const Vec3f query_f = vec3(query);
+                    const Vec3d query_d = query_f.cast<double>();
+                    size_t facet_idx = 0;
+                    Vec3d closest_point = Vec3d::Zero();
+                    AABBTreeIndirect::squared_distance_to_indexed_triangle_set(
+                        its.vertices, its.indices, tree, query_d, facet_idx, closest_point);
+                    closest_result.push_back(int(facet_idx));
+                }
+                response["closest"] = closest_result;
+            }
+            std::cout << response.dump() << std::endl;
         } catch (const std::exception &error) {
             std::cout << Json{{"error", error.what()}}.dump() << std::endl;
         }

@@ -23,6 +23,7 @@ import type { AllPlatesInput } from "./toolpaths.js";
 import type { ConfigRuleWorkerRequest } from "./configRuleProtocol.js";
 
 import type { MeasureWorkerRequest } from "./measureProtocol.js";
+import type { PlaterFixModelRequest } from "./fixModelProtocol.js";
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
 export type { PlaterAlignEdit } from "./alignProtocol.js";
@@ -286,6 +287,7 @@ export type WorkerRequest =
       edit: PlaterEdit;
       globalOverrides?: Record<string, string | string[]>;
     }
+  | PlaterFixModelRequest
   | {
       id: number;
       kind: "platerLayerHeightProfile";

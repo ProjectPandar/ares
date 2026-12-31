@@ -31,7 +31,7 @@ export type PlaterEdit =
   | { op: "setFilamentCell"; target: FilamentTarget; slot: number; count: number }
   | { op: "remapFilaments"; object: number; targets: readonly number[] }
   | { op: "beginPaintTool"; object: number; channel: PaintChannel }
-  | { op: "releasePaint"; object: number; volume: number; channel: PaintChannel }
+  | { op: "releasePaint"; object: number; channel: PaintChannel }
   | { op: "closePaintTool"; object: number; channel: PaintChannel }
   | { op: "gapFill"; object: number; channel: PaintChannel; gapArea: number }
   | { op: "erasePaint"; object: number; channel: PaintChannel }
@@ -49,8 +49,8 @@ export type PlaterEdit =
   | { op: "selectPlate"; index: number }
   | { op: "increaseInstances" | "decreaseInstances"; object: number; num: number }
   | { op: "deleteObject"; object: number }
-  | { op: "splitToObjects"; object: number; keepZ: boolean }
-  | { op: "splitToParts"; object: number; volume: number }
+  | { op: "splitToObjects"; object: number; keepZ: boolean; keepPainting?: boolean }
+  | { op: "splitToParts"; object: number; volume: number; keepPainting?: boolean }
   | PrimitiveEdit
   | { op: "centerObject"; object: number }
   | { op: "centerObjects"; objects: readonly number[] }

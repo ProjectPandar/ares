@@ -3,10 +3,9 @@
 
 use super::PlaterSession;
 use crate::{PaintChannel, SliceError, project::facets_annotation::FacetSelector};
-use std::collections::BTreeMap;
+mod brush;
 
-/// `m_smart_fill_angle` (`GLGizmoPainterBase.hpp:299`) with edge detection on (`GLGizmoMmuSegmentation.hpp:126`).
-const SMART_FILL_ANGLE: f32 = 30.;
+use std::collections::BTreeMap;
 
 /// The painting tools a press runs (`GLGizmoMmuSegmentation.cpp:582-622`, `GLGizmoFdmSupports.cpp:287-306`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,6 +20,8 @@ pub enum PaintTool {
     Sphere,
     /// `ToolType::SMART_FILL`: state-independent angle-connected faces.
     SmartFill,
+    /// Height Range cursor: all facets intersecting the world-Z slab.
+    HeightRange,
 }
 
 /// One brush press from the viewport (`GLGizmoPainterBase::gizmo_event`).
@@ -34,6 +35,7 @@ pub struct PaintBrushPress {
     pub tool: PaintTool,
     pub radius: f32,
     pub smart_fill_angle: f32,
+    pub height: f32,
     pub overhang_threshold_deg: Option<f32>,
     pub up_direction: Option<[f32; 3]>,
     pub state: u8,
@@ -68,14 +70,18 @@ pub struct PaintStep {
 /// (`GLGizmoPainterBase::m_triangle_selectors` kept while the tool is open).
 pub(super) struct LiveSelector {
     pub(super) selector: FacetSelector,
-    timestamp: u64,
-    triangles: usize,
+    pub(super) timestamp: u64,
+    pub(super) triangles: usize,
 }
 
 /// Live selectors per `(object id, volume id, channel)`, kept while the painting tool is open.
 pub(super) type PaintSelectors = BTreeMap<(u32, u32, PaintChannel), LiveSelector>;
 
-fn facets_from_selector(selector: &FacetSelector, max_state: u8, timestamp: u64) -> PaintedFacets {
+pub(super) fn facets_from_selector(
+    selector: &FacetSelector,
+    max_state: u8,
+    timestamp: u64,
+) -> PaintedFacets {
     let (counts, positions) = selector.painted_facets(max_state);
     PaintedFacets {
         timestamp,
@@ -85,7 +91,7 @@ fn facets_from_selector(selector: &FacetSelector, max_state: u8, timestamp: u64)
 }
 
 impl PlaterSession {
-    fn paint_part_info(
+    pub(super) fn paint_part_info(
         &self,
         (object, volume): (u32, u32),
         channel: PaintChannel,
@@ -106,7 +112,7 @@ impl PlaterSession {
         Ok((part.paint_timestamp(channel), part.mesh().triangles().len()))
     }
 
-    fn ensure_live_selector(
+    pub(super) fn ensure_live_selector(
         &mut self,
         (object, volume): (u32, u32),
         channel: PaintChannel,
@@ -131,7 +137,7 @@ impl PlaterSession {
         Ok(timestamp)
     }
 
-    fn live_facets(
+    pub(super) fn live_facets(
         &self,
         (object, volume): (u32, u32),
         channel: PaintChannel,
@@ -204,13 +210,26 @@ impl PlaterSession {
         (triangle, hit): (usize, [f32; 3]),
         (tool, state): (PaintTool, u8),
     ) -> Result<PaintedFacets, SliceError> {
+        let fill = (tool == PaintTool::Fill).then_some(brush::SMART_FILL_ANGLE);
+        self.paint_facets_angle(target, channel, (triangle, hit), (tool, state, fill))
+    }
+
+    /// A Triangle/Fill press with the Fill tool's seed angle (None = pointer triangle, -1 = no edge
+    /// detection, Some(degrees) = bucket fill angle).
+    pub fn paint_facets_angle(
+        &mut self,
+        target: (u32, u32),
+        channel: PaintChannel,
+        (triangle, hit): (usize, [f32; 3]),
+        (tool, state, fill): (PaintTool, u8, Option<f32>),
+    ) -> Result<PaintedFacets, SliceError> {
         if state > channel.max_state() {
             return Err(SliceError::InvalidInput(
                 "Paint state is out of range".into(),
             ));
         }
         let timestamp = self.ensure_live_selector(target, channel)?;
-        let fill = (tool == PaintTool::Fill).then_some(SMART_FILL_ANGLE);
+        let fill = (tool == PaintTool::Fill).then(|| fill.unwrap_or(brush::SMART_FILL_ANGLE));
         let key = (target.0, target.1, channel);
         let selector = &mut self.paint_selectors.get_mut(&key).unwrap().selector;
         self.project.paint_facets_selector(
@@ -231,124 +250,6 @@ impl PlaterSession {
             .retain(|&(id, _, key_channel), _| id != object || key_channel != channel);
         self.project
             .erase_paint(object, channel, &mut self.paint_edits);
-    }
-
-    /// A Circle/Sphere/SmartFill press on model part `volume` of `object` in the active `instance`.
-    pub fn paint_brush_facets(
-        &mut self,
-        target: (u32, u32),
-        channel: PaintChannel,
-        press: PaintBrushPress,
-    ) -> Result<PaintedFacets, SliceError> {
-        if press.state > channel.max_state() {
-            return Err(SliceError::InvalidInput(
-                "Paint state is out of range".into(),
-            ));
-        }
-        if press.radius <= 0.0 {
-            return Err(SliceError::InvalidInput(
-                "Brush radius must be positive".into(),
-            ));
-        }
-        let timestamp = self.ensure_live_selector(target, channel)?;
-        let key = (target.0, target.1, channel);
-        let selector = &mut self.paint_selectors.get_mut(&key).unwrap().selector;
-        self.project.paint_brush_selector(target, press, selector)?;
-        Ok(facets_from_selector(
-            selector,
-            channel.max_state(),
-            timestamp,
-        ))
-    }
-
-    /// A drag step projected from sampled ray hits (`GLGizmoPainterBase::get_projected_mouse_positions`): groups
-    /// and simplifies the hits in the core, then paints one capsule per neighbouring pair (or one press for a
-    /// single hit). Paints only the live selectors and returns the last touched part's leaves.
-    pub fn paint_brush_stroke(
-        &mut self,
-        (object, instance): (u32, usize),
-        channel: PaintChannel,
-        base: PaintBrushPress,
-        samples: &[PaintSample],
-    ) -> Result<PaintStep, SliceError> {
-        if samples.is_empty() {
-            return Err(SliceError::InvalidInput(
-                "Paint stroke has no samples".into(),
-            ));
-        }
-        if base.state > channel.max_state() {
-            return Err(SliceError::InvalidInput(
-                "Paint state is out of range".into(),
-            ));
-        }
-        if base.radius <= 0.0 {
-            return Err(SliceError::InvalidInput(
-                "Brush radius must be positive".into(),
-            ));
-        }
-        if !matches!(
-            base.tool,
-            PaintTool::Circle | PaintTool::Sphere | PaintTool::SmartFill
-        ) {
-            let sample = samples[0];
-            let facets = self.paint_facets(
-                (object, sample.volume),
-                channel,
-                (sample.triangle, sample.hit),
-                (base.tool, base.state),
-            )?;
-            return Ok(PaintStep {
-                volume: sample.volume,
-                facets,
-            });
-        }
-        let first = samples[0];
-        if base.tool == PaintTool::SmartFill || samples.len() == 1 {
-            let press = PaintBrushPress {
-                triangle: first.triangle,
-                hit: first.hit,
-                previous: None,
-                ..base
-            };
-            let facets = self.paint_brush_facets((object, first.volume), channel, press)?;
-            return Ok(PaintStep {
-                volume: first.volume,
-                facets,
-            });
-        }
-        let segments = super::paint_stroke::project_samples(
-            &self.project,
-            object,
-            instance,
-            samples,
-            base.radius,
-        )?;
-        let mut last = None;
-        for segment in segments {
-            let press = PaintBrushPress {
-                instance,
-                triangle: segment.triangle,
-                hit: segment.hit,
-                previous: segment.previous,
-                ..base
-            };
-            let timestamp = self.ensure_live_selector((object, segment.volume), channel)?;
-            let key = (object, segment.volume, channel);
-            let selector = &mut self.paint_selectors.get_mut(&key).unwrap().selector;
-            self.project
-                .paint_brush_selector((object, segment.volume), press, selector)?;
-            last = Some((segment.volume, timestamp));
-        }
-        let (volume, timestamp) =
-            last.ok_or_else(|| SliceError::InvalidInput("Paint stroke has no segments".into()))?;
-        let live = self
-            .paint_selectors
-            .get(&(object, volume, channel))
-            .expect("live selector inserted");
-        Ok(PaintStep {
-            volume,
-            facets: facets_from_selector(&live.selector, channel.max_state(), timestamp),
-        })
     }
 
     /// Gap Fill Apply (`GLGizmoPainterBase.cpp:408-417`): groups every model part's leaves into patches and
@@ -396,35 +297,6 @@ impl PlaterSession {
             result?;
         }
         Ok(())
-    }
-
-    /// Stroke end (`GLGizmoPainterBase::update_model_object`): serialises the live selector on
-    /// `(object, volume, channel)` into the part's annotation and records a changed painting; the selector stays
-    /// alive while the tool remains open. No selector loaded means no-op.
-    pub fn release_paint(
-        &mut self,
-        object: u32,
-        volume: u32,
-        channel: PaintChannel,
-    ) -> Result<(), SliceError> {
-        let key = (object, volume, channel);
-        let Some(live) = self.paint_selectors.remove(&key) else {
-            return Ok(());
-        };
-        let mut live = live;
-        let result = self.project.commit_paint_selector(
-            (object, volume),
-            channel,
-            &live.selector,
-            &mut self.paint_edits,
-        );
-        if result.is_ok() {
-            let (timestamp, triangles) = self.paint_part_info((object, volume), channel)?;
-            live.timestamp = timestamp;
-            live.triangles = triangles;
-            self.paint_selectors.insert(key, live);
-        }
-        result
     }
 
     /// Drops the live selectors of object `object` on `channel` when its painting tool closes

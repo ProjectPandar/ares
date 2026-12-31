@@ -9,16 +9,18 @@ pub(super) struct Mesh {
     pub(super) triangles: Vec<[u32; 3]>,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Tool {
     Circle,
     Sphere,
     SmartFill,
+    Fill,
+    HeightRange,
     GapFill,
     EraseAll,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub(super) struct Action {
     pub(super) tool: Tool,
     pub(super) triangle: usize,
@@ -27,6 +29,7 @@ pub(super) struct Action {
     pub(super) camera_mesh: [f32; 3],
     pub(super) radius: f32,
     pub(super) smart_fill_angle: f32,
+    pub(super) height: f32,
     pub(super) highlight: f32,
     pub(super) gap_area: f32,
     pub(super) state: u8,
@@ -140,13 +143,33 @@ pub(super) fn slope_mesh(cos: f32, sin: f32) -> Mesh {
     }
 }
 
-pub(super) fn meshes() -> [Mesh; 5] {
+pub(super) fn two_shells_mesh() -> Mesh {
+    let mut left = box_mesh(2.0, 1.5, 3.0, false);
+    let mut right = box_mesh(2.0, 1.0, 1.5, false);
+    for vertex in &mut left.vertices {
+        vertex[0] -= 4.0;
+    }
+    for vertex in &mut right.vertices {
+        vertex[0] += 4.0;
+    }
+    left.vertices.extend(right.vertices);
+    left.triangles.extend(
+        right
+            .triangles
+            .iter()
+            .map(|&[a, b, c]| [a + 8, b + 8, c + 8]),
+    );
+    left
+}
+
+pub(super) fn meshes() -> [Mesh; 6] {
     [
         box_mesh(5.0, 5.0, 5.0, false),
         sphere_mesh(6.0, 12, 8),
         box_mesh(10.0, 10.0, 0.25, false),
         box_mesh(5.0, 5.0, 5.0, true),
         box_mesh(4.0, 4.0, 4.0, false),
+        two_shells_mesh(),
     ]
 }
 

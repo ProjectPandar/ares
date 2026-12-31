@@ -50,6 +50,8 @@ export interface StoredConfig {
   mode: ViewMode;
   /** `show_gcode_window` (AppConfig.cpp:301-302). */
   gcodeWindow: boolean;
+  /** `keep_painting` ("Keep painted feature after mesh change", Preferences.cpp:2376-2377); missing is off. */
+  keepPainting: boolean;
   /** Section `vendors` (`AppConfig::VendorMap`): the setup wizard's installed printer models and nozzles. */
   installedPrinters: InstalledPrinters;
   /** Section `presets`: the selected printer, if a preset printer is selected. */
@@ -83,6 +85,7 @@ const DEFAULTS: StoredConfig = {
   // OrcaSlicer starts in simple mode (GUI_App::get_saved_mode).
   mode: "simple",
   gcodeWindow: true,
+  keepPainting: false,
   installedPrinters: {},
   printer: null,
   printers: {},
@@ -146,6 +149,7 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
     (value.theme === "dark" || value.theme === "light") &&
     (value.mode === "simple" || value.mode === "advanced" || value.mode === "expert") &&
     typeof value.gcodeWindow === "boolean" &&
+    typeof value.keepPainting === "boolean" &&
     isRecord(value.installedPrinters) &&
     Object.values(value.installedPrinters).every(
       (models) => isRecord(models) && Object.values(models).every(isStrings),
@@ -185,6 +189,7 @@ function loadConfig(): StoredConfig | null {
       // The manual Pandar print host of earlier builds is dropped: the Cloud sign-in replaces it.
       delete config.printHost;
       config.installedPrinters ??= {};
+      config.keepPainting ??= false;
       if (version === VERSION && isStoredConfig(config)) return config as unknown as StoredConfig;
     } catch {
       // Not JSON: dropped below.
@@ -200,6 +205,11 @@ const loaded = loadConfig();
 export const storedConfigExists = loaded !== null;
 
 export const storedConfig: StoredConfig = loaded ?? DEFAULTS;
+
+/** The one read of the `keep_painting` preference (`AppConfig::get_bool`; missing is off). */
+export function keepPaintingAfterMeshChange(): boolean {
+  return storedConfig.keepPainting;
+}
 
 export function saveConfig(patch: Partial<StoredConfig>) {
   localStorage.setItem(CONFIG_KEY, JSON.stringify({ version: VERSION, ...storedConfig, ...patch }));

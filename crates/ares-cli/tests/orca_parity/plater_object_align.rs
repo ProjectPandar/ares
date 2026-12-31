@@ -323,7 +323,7 @@ fn plater_object_align_web_bindings_match_core() {
     let mut core = PlaterSession::load(parts.clone()).unwrap();
     let mut wasm = WasmSession::from_bytes(parts, "parts.3mf".to_owned()).unwrap();
     core.split_to_parts(0, 0).unwrap();
-    expect(wasm.split_to_parts(0, 0));
+    expect(wasm.split_to_parts(0, 0, None));
     core.rotate_instance(0, 0, [0.0, 0.0, FRAC_PI_6]).unwrap();
     expect(wasm.rotate(0, 0, vec![0.0, 0.0, FRAC_PI_6]));
     core.align_parts(

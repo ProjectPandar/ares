@@ -37,6 +37,7 @@ pub use purge_mode::printer_purge_mode;
 mod error;
 pub(crate) use error::js_error;
 mod fill_bed;
+mod fix_model;
 mod save;
 mod settings;
 pub(super) use settings::SettingsJson;

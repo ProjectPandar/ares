@@ -55,7 +55,7 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
     case "beginPaintTool":
       return session.beginPaintTool(edit.object, edit.channel);
     case "releasePaint":
-      return session.releasePaint(edit.object, edit.volume, edit.channel);
+      return session.releasePaint(edit.object, edit.channel);
     case "closePaintTool":
       return session.closePaintTool(edit.object, edit.channel);
     case "gapFill":
@@ -93,9 +93,9 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
     case "deleteObject":
       return session.deleteObject(edit.object);
     case "splitToObjects":
-      return session.splitToObjects(edit.object, edit.keepZ);
+      return session.splitToObjects(edit.object, edit.keepZ, edit.keepPainting ?? false);
     case "splitToParts":
-      return session.splitToParts(edit.object, edit.volume);
+      return session.splitToParts(edit.object, edit.volume, edit.keepPainting ?? false);
     case "addPrimitive":
       return session.addPrimitive(edit.shape, JSON.stringify(edit.size), edit.selectionActive);
     case "checkPrimitiveSize":

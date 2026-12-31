@@ -15,6 +15,7 @@ import { applySelectionMaterials, buildInstances, type ModelMaterials, updateIns
 import { useSupportBrush } from "../state/supportPainting";
 import { useSeamBrush } from "../state/seamPainting";
 import { useFuzzyBrush } from "../state/fuzzyPainting";
+import { useColorBrush } from "../state/colorPainting";
 import { PaintOverlay } from "./paintOverlay";
 import { ViewportMeasure } from "./viewportMeasure";
 import { PaintedVolumes } from "./paintedVolumes";
@@ -140,7 +141,13 @@ export class Viewport {
         ? this.#selection.group()
         : undefined;
     this.painted.attach(canvas, this.#camera, painting, signal, (event, start) => {
-      if (this.painted.active === "support") {
+      if (this.painted.active === "color") {
+        const brush = useColorBrush.getState();
+        if (brush.tool === "circle" || brush.tool === "sphere" || brush.tool === "triangle") {
+          if (brush.verticalOnly) return { x: start.x, y: event.clientY };
+          if (brush.horizontalOnly) return { x: event.clientX, y: start.y };
+        }
+      } else if (this.painted.active === "support") {
         const brush = useSupportBrush.getState();
         if (brush.verticalOnly) return { x: start.x, y: event.clientY };
         if (brush.horizontalOnly) return { x: event.clientX, y: start.y };
@@ -155,7 +162,21 @@ export class Viewport {
       (event) => {
         if (!event.ctrlKey || !painting()) return;
         const step = event.deltaY < 0 ? 1 : -1;
-        if (this.painted.active === "support") {
+        if (this.painted.active === "color") {
+          const brush = useColorBrush.getState();
+          if (brush.tool === "circle" || brush.tool === "sphere") {
+            event.preventDefault();
+            const radius = Math.min(8, Math.max(0.1, brush.radius + step * 0.2));
+            useColorBrush.setState({ radius: Math.round(radius * 100) / 100 });
+          } else if (brush.tool === "fill" && brush.edgeDetection) {
+            event.preventDefault();
+            useColorBrush.setState({ smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)) });
+          } else if (brush.tool === "heightRange") {
+            event.preventDefault();
+            const height = Math.min(8, Math.max(0.1, brush.height + step * 0.2));
+            useColorBrush.setState({ height: Math.round(height * 100) / 100 });
+          }
+        } else if (this.painted.active === "support") {
           const brush = useSupportBrush.getState();
           if (brush.tool === "circle" || brush.tool === "sphere") {
             event.preventDefault();
@@ -433,8 +454,13 @@ export class Viewport {
   }
 
   /** The painting gizmo's brush cursor at a world point. */
-  setPaintCursor(shape: "circle" | "sphere" | null, point: [number, number, number] | null, radius: number) {
-    this.#paintOverlay.setCursor(shape, point, radius);
+  setPaintCursor(
+    shape: "circle" | "sphere" | null,
+    point: [number, number, number] | null,
+    radius: number,
+    color?: string,
+  ) {
+    this.#paintOverlay.setCursor(shape, point, radius, color);
     this.render();
   }
 

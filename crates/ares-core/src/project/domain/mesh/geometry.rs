@@ -18,6 +18,7 @@ pub(in crate::project::domain) struct MeshGeometry {
     /// drops it; `scale` changes the vertices but keeps it, so a sharer without an own hull
     /// keeps the pre-conversion hull state until its own conversion visit.
     convex_hull: OnceLock<Option<ConvexHull3d>>,
+    open_edges: OnceLock<usize>,
     pre_center_hull: Option<PreCenterHull>,
     raw_vertices: Option<Arc<[[f32; 3]]>>,
 }
@@ -60,6 +61,7 @@ impl MeshGeometry {
             face_properties,
             repair_statistics,
             convex_hull: OnceLock::new(),
+            open_edges: OnceLock::new(),
             pre_center_hull: None,
             raw_vertices: None,
         }
@@ -78,8 +80,10 @@ impl MeshGeometry {
             vertices,
             triangles,
             face_properties,
-            repair_statistics: self.repair_statistics.clone(),
+            // `TriangleMesh(std::move(result))` (MeshRepair.cpp:1218) has fresh stats.
+            repair_statistics: MeshStatistics::default(),
             convex_hull: OnceLock::new(),
+            open_edges: OnceLock::new(),
             pre_center_hull: None,
             raw_vertices: self.raw_vertices.clone(),
         }
@@ -131,6 +135,12 @@ impl MeshGeometry {
 
     pub(super) fn repair_statistics(&self) -> &MeshStatistics {
         &self.repair_statistics
+    }
+
+    pub(super) fn open_edges(&self) -> usize {
+        *self
+            .open_edges
+            .get_or_init(|| super::super::print_info::open_edges(&self.triangles))
     }
 
     /// `TriangleMesh::convex_hull_3d` of the float hull input; none for a flat or non-finite mesh.

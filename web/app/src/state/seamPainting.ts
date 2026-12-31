@@ -28,7 +28,7 @@ export async function paintSeamPress({
   button,
   camera,
   samples,
-}: PaintPressTarget): Promise<PaintStepResult | undefined> {
+}: PaintPressTarget): Promise<PaintStepResult[] | undefined> {
   const { plater } = useApp.getState();
   if (!plater) return undefined;
   const brush = useSeamBrush.getState();
