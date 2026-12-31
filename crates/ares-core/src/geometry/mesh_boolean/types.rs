@@ -15,8 +15,8 @@ pub(crate) enum BooleanStackOp {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct BooleanPart {
-    pub mesh: crate::IndexedTriangleSet,
+pub(crate) struct BooleanPart<'a> {
+    pub mesh: &'a crate::IndexedTriangleSet,
     pub transform: crate::Transform3d,
     pub op: BooleanOp,
     pub stack: BooleanStackOp,

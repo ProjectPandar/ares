@@ -7,6 +7,15 @@ use crate::SliceError;
 use crate::geometry::mesh_boolean::{BooleanOp, boolean_pair};
 use crate::plater::SINKING_Z_THRESHOLD;
 
+/// The source replacement of one boolean, before the list deletes the tool.
+pub(crate) struct MeshBooleanBegin {
+    pub(crate) volume_id: u32,
+    pub(crate) volume_index: usize,
+    pub(crate) tool_index: usize,
+    pub(crate) was_sinking: bool,
+    pub(crate) delete_tool: bool,
+}
+
 impl Project {
     /// Runs one boolean on `(object, source, tool)`. Returns `None` when the
     /// result is empty or the engine refuses, leaving the model untouched.
@@ -15,7 +24,7 @@ impl Project {
         (object, source, tool): (usize, usize, usize),
         operation: BooleanOp,
         (delete_input, keep_painting): (bool, bool),
-    ) -> Result<Option<usize>, SliceError> {
+    ) -> Result<Option<MeshBooleanBegin>, SliceError> {
         let item = &self.objects[object];
         let source_mesh = object_mesh(&item.volumes[source]);
         let tool_mesh = object_mesh(&item.volumes[tool]);
@@ -75,27 +84,36 @@ impl Project {
         let last = item.volumes.len() - 1;
         item.volumes.swap(source, last);
         self.delete_volume(object, last)?;
-        let mut new_index = source;
-        let delete_tool = operation == BooleanOp::Union || delete_input;
-        if delete_tool {
-            self.delete_volume(object, tool)?;
-            if tool < source {
-                new_index -= 1;
-            }
-        }
-        let new_id = self.objects[object].volumes[new_index].id();
+        let volume_id = self.objects[object].volumes[source].id();
+        Ok(Some(MeshBooleanBegin {
+            volume_id,
+            volume_index: source,
+            tool_index: tool,
+            was_sinking,
+            delete_tool: operation == BooleanOp::Union || delete_input,
+        }))
+    }
+
+    /// Sorts the parts, applies the bed rule and syncs the imported copies after
+    /// the list deleted (or refused to delete) the tool.
+    pub(crate) fn finish_mesh_boolean(
+        &mut self,
+        object: usize,
+        new_volume_id: u32,
+        was_sinking: bool,
+    ) -> usize {
         let item = &mut self.objects[object];
         item.volumes.sort_by_key(volume_sort_key);
         let new_index = item
             .volumes
             .iter()
-            .position(|volume| volume.id() == new_id)
+            .position(|volume| volume.id() == new_volume_id)
             .expect("the new volume stays in the object");
         if !was_sinking || super::model_file::object_min_z(item) >= SINKING_Z_THRESHOLD {
             item.ensure_on_bed();
         }
         item.import_instances = item.instances.clone();
-        Ok(Some(new_index))
+        new_index
     }
 }
 

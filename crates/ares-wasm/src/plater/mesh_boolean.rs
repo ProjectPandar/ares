@@ -51,10 +51,12 @@ impl PlaterSession {
             MeshBooleanOutcome::Applied {
                 new_volume,
                 new_volume_id,
+                tool_deletion,
             } => serde_json::json!({
                 "status": "applied",
                 "newVolume": new_volume,
                 "newVolumeId": new_volume_id,
+                "toolDeletion": tool_deletion,
             }),
             MeshBooleanOutcome::Failed { warning } => serde_json::json!({
                 "status": "failed",

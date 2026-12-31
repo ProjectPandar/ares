@@ -1,3 +1,4 @@
+import type { DeleteVolumeRefusal } from "./clipboardProtocol.js";
 import type { PlaterLayout } from "./types.js";
 
 export type MeshBooleanOperation = "union" | "difference" | "intersection";
@@ -12,9 +13,18 @@ export interface PlaterMeshBooleanEdit {
   keepPainting: boolean;
 }
 
-/** The boolean answer: the new part, or the warning when nothing changed. */
+/** The tool deletion outcome carried by an applied boolean (`delete_volume`). */
+export type MeshBooleanToolDeletion = "deleted" | DeleteVolumeRefusal;
+
+/** The boolean answer: the new part (and tool deletion), or the warning when nothing changed. */
 export type MeshBooleanOutcome =
-  { status: "applied"; newVolume: number; newVolumeId: number } | { status: "failed"; warning: string };
+  | {
+      status: "applied";
+      newVolume: number;
+      newVolumeId: number;
+      toolDeletion: MeshBooleanToolDeletion | null;
+    }
+  | { status: "failed"; warning: string };
 
 export interface MeshBooleanResult {
   outcome: MeshBooleanOutcome;

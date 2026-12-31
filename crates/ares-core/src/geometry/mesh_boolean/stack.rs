@@ -5,7 +5,9 @@ use super::types::{BooleanError, BooleanOp, BooleanPart, BooleanStackOp};
 
 type Frame = (Option<Manifold>, BooleanOp);
 
-pub(super) fn evaluate(parts: &[BooleanPart]) -> Result<crate::IndexedTriangleSet, BooleanError> {
+pub(super) fn evaluate(
+    parts: &[BooleanPart<'_>],
+) -> Result<crate::IndexedTriangleSet, BooleanError> {
     if parts.is_empty() {
         return Err(BooleanError::Empty);
     }
@@ -14,7 +16,7 @@ pub(super) fn evaluate(parts: &[BooleanPart]) -> Result<crate::IndexedTriangleSe
         let mesh = if part.mesh.indices.is_empty() {
             None
         } else {
-            Some(convert::to_manifold(&part.mesh, part.transform)?)
+            Some(convert::to_manifold(part.mesh, part.transform)?)
         };
         if part.stack == BooleanStackOp::Push {
             stack.push((None, part.op));
@@ -98,7 +100,11 @@ mod tests {
         sum / 6.0
     }
 
-    fn part(mesh: IndexedTriangleSet, op: BooleanOp, stack: BooleanStackOp) -> BooleanPart {
+    fn part<'a>(
+        mesh: &'a IndexedTriangleSet,
+        op: BooleanOp,
+        stack: BooleanStackOp,
+    ) -> BooleanPart<'a> {
         BooleanPart {
             mesh,
             transform: Transform3d::IDENTITY,
@@ -109,17 +115,11 @@ mod tests {
 
     #[test]
     fn negative_part_first_is_not_added() {
+        let a = cuboid([0.0; 3], [10.0; 3]);
+        let b = cuboid([5.0; 3], [15.0; 3]);
         let parts = [
-            part(
-                cuboid([0.0; 3], [10.0; 3]),
-                BooleanOp::Difference,
-                BooleanStackOp::Continue,
-            ),
-            part(
-                cuboid([5.0; 3], [15.0; 3]),
-                BooleanOp::Union,
-                BooleanStackOp::Continue,
-            ),
+            part(&a, BooleanOp::Difference, BooleanStackOp::Continue),
+            part(&b, BooleanOp::Union, BooleanStackOp::Continue),
         ];
         let result = evaluate(&parts).unwrap();
         assert!((volume(&result) - 1000.0).abs() < 1e-4);
@@ -127,17 +127,11 @@ mod tests {
 
     #[test]
     fn difference_push_group_first_yields_nothing() {
+        let a = cuboid([0.0; 3], [10.0; 3]);
+        let b = cuboid([5.0; 3], [15.0; 3]);
         let parts = [
-            part(
-                cuboid([0.0; 3], [10.0; 3]),
-                BooleanOp::Difference,
-                BooleanStackOp::Push,
-            ),
-            part(
-                cuboid([5.0; 3], [15.0; 3]),
-                BooleanOp::Union,
-                BooleanStackOp::Pop,
-            ),
+            part(&a, BooleanOp::Difference, BooleanStackOp::Push),
+            part(&b, BooleanOp::Union, BooleanStackOp::Pop),
         ];
         let result = evaluate(&parts).unwrap();
         assert!(result.indices.is_empty());

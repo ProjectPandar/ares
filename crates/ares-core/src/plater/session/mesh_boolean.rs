@@ -2,8 +2,8 @@
 //! `GLGizmoMeshBoolean.cpp:470-536`).
 
 use super::super::PlaterSession;
-use crate::SliceError;
 use crate::geometry::mesh_boolean::BooleanOp;
+use crate::{DeleteVolumeOutcome, SliceError};
 
 /// The original warning shown when a boolean result is empty or the engine fails.
 pub const MESH_BOOLEAN_WARNING: &str = "Unable to perform boolean operation on selected parts";
@@ -30,6 +30,7 @@ pub enum MeshBooleanOutcome {
     Applied {
         new_volume: usize,
         new_volume_id: u32,
+        tool_deletion: Option<DeleteVolumeOutcome>,
     },
     Failed {
         warning: &'static str,
@@ -44,11 +45,6 @@ impl PlaterSession {
         let object = self.project.objects().get(request.object).ok_or_else(|| {
             SliceError::InvalidInput(format!("there is no object {}", request.object))
         })?;
-        if object.instances().len() != 1 {
-            return Err(SliceError::InvalidInput(
-                "mesh boolean needs one object with one instance".to_owned(),
-            ));
-        }
         if object.volumes().len() < 2 {
             return Err(SliceError::InvalidInput(
                 "mesh boolean needs at least two parts".to_owned(),
@@ -69,7 +65,7 @@ impl PlaterSession {
             MeshBooleanOperation::Difference => BooleanOp::Difference,
             MeshBooleanOperation::Intersection => BooleanOp::Intersection,
         };
-        let Some(new_volume) = self.project.mesh_boolean(
+        let Some(begin) = self.project.mesh_boolean(
             (request.object, request.source, request.tool),
             operation,
             (request.delete_input, request.keep_painting),
@@ -79,6 +75,27 @@ impl PlaterSession {
                 warning: MESH_BOOLEAN_WARNING,
             });
         };
+        let mut new_id = begin.volume_id;
+        let tool_deletion = if begin.delete_tool {
+            let outcome = self.delete_volume(request.object, begin.tool_index)?;
+            if outcome == DeleteVolumeOutcome::Deleted {
+                let object = &self.project.objects()[request.object];
+                let index = if object.volumes().len() == 1 {
+                    0
+                } else if begin.tool_index < begin.volume_index {
+                    begin.volume_index - 1
+                } else {
+                    begin.volume_index
+                };
+                new_id = object.volumes()[index].id();
+            }
+            Some(outcome)
+        } else {
+            None
+        };
+        let new_volume =
+            self.project
+                .finish_mesh_boolean(request.object, new_id, begin.was_sinking);
         let object_id = self.project.objects()[request.object].id();
         let new_volume_id = self.project.objects()[request.object].volumes()[new_volume].id();
         self.paint_edits.retain(|(id, _, _), _| *id != object_id);
@@ -91,6 +108,7 @@ impl PlaterSession {
         Ok(MeshBooleanOutcome::Applied {
             new_volume,
             new_volume_id,
+            tool_deletion,
         })
     }
 }
