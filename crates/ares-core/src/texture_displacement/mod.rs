@@ -28,7 +28,7 @@ pub use sampling::{
     project_cylindrical, project_planar, project_spherical, project_uv_projective,
     sample_layer_color, sample_layer_height, triplanar_weights,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 pub use types::{
     BuildTextureDisplacementRequest, TextureBakeStats, TextureColorRequest,
     TextureDisplacementFacetsData, TextureDisplacementOptions,
@@ -78,8 +78,8 @@ impl TextureAdjustments {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-#[serde(into = "[f32; 4]")]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(into = "[f32; 4]", from = "[f32; 4]")]
 pub struct TextureIsland {
     pub offset: [f32; 2],
     pub rotation_deg: f32,
@@ -97,6 +97,16 @@ impl From<TextureIsland> for [f32; 4] {
     }
 }
 
+impl From<[f32; 4]> for TextureIsland {
+    fn from([x, y, rotation_deg, scale]: [f32; 4]) -> Self {
+        Self {
+            offset: [x, y],
+            rotation_deg,
+            scale,
+        }
+    }
+}
+
 impl Default for TextureIsland {
     fn default() -> Self {
         Self {
@@ -107,7 +117,8 @@ impl Default for TextureIsland {
     }
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct TextureDisplacementLayer {
     #[serde(serialize_with = "serialize::slot")]
     pub slot: i32,
@@ -127,9 +138,15 @@ pub struct TextureDisplacementLayer {
     pub edge_smoothing_amount: f32,
     pub auto_connect_islands: bool,
     pub tile_enabled: bool,
-    #[serde(serialize_with = "serialize::tile_method")]
+    #[serde(
+        serialize_with = "serialize::tile_method",
+        deserialize_with = "serialize::deserialize_tile_method"
+    )]
     pub tile_method: TextureTileMethod,
-    #[serde(serialize_with = "serialize::projection_method")]
+    #[serde(
+        serialize_with = "serialize::projection_method",
+        deserialize_with = "serialize::deserialize_projection_method"
+    )]
     pub projection_method: TextureProjectionMethod,
     pub view_project_right: [f32; 3],
     pub view_project_up: [f32; 3],
@@ -137,17 +154,29 @@ pub struct TextureDisplacementLayer {
     pub view_project_matrix: [f32; 12],
     #[serde(skip)]
     pub preview_adjust: TextureAdjustments,
-    #[serde(serialize_with = "serialize::blend_mode")]
+    #[serde(
+        serialize_with = "serialize::blend_mode",
+        deserialize_with = "serialize::deserialize_blend_mode"
+    )]
     pub blend_mode: TextureBlendMode,
     pub color_enabled: bool,
     pub lscm_seam_angle_deg: f32,
     pub island_padding_mm: f32,
-    #[serde(serialize_with = "serialize::seam_edges")]
+    #[serde(
+        serialize_with = "serialize::seam_edges",
+        deserialize_with = "serialize::deserialize_seam_edges"
+    )]
     pub lscm_seam_edges: Vec<(i32, i32)>,
-    #[serde(serialize_with = "serialize::islands")]
+    #[serde(
+        serialize_with = "serialize::islands",
+        deserialize_with = "serialize::deserialize_islands"
+    )]
     pub islands: Vec<TextureIsland>,
     pub island_groups: Vec<i32>,
-    #[serde(serialize_with = "serialize::uv_overrides")]
+    #[serde(
+        serialize_with = "serialize::uv_overrides",
+        deserialize_with = "serialize::deserialize_uv_overrides"
+    )]
     pub lscm_uv_overrides: Vec<(i32, [f32; 2])>,
 }
 

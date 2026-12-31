@@ -56,6 +56,22 @@ impl ProjectVolume {
         self.paint_timestamp(PaintChannel::Color)
     }
 
+    /// Texture-displacement paint timestamp of `slot` 0..7 (0 when none).
+    pub fn texture_displacement_timestamp(&self, slot: usize) -> u64 {
+        self.mesh
+            .texture_displacement_facets
+            .get(slot)
+            .map_or(0, |annotation| annotation.timestamp())
+    }
+
+    /// Whether this model part has texture-displacement paint on `slot` 0..7.
+    pub fn is_texture_displacement_painted(&self, slot: usize) -> bool {
+        self.mesh
+            .texture_displacement_facets
+            .get(slot)
+            .is_some_and(|annotation| !annotation.mapping.is_empty())
+    }
+
     /// `FacetsAnnotation::get_triangle_as_string` (`Model.cpp:4138-4161`) for every mesh triangle, empty when none.
     pub fn painted_triangle_strings(&self, channel: PaintChannel) -> Vec<String> {
         let annotation = self.mesh.paint_annotation(channel);

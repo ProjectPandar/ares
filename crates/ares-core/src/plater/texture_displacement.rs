@@ -119,6 +119,11 @@ impl PlaterSession {
         self.project.erase_whole_model_texture(object, slot)
     }
 
+    pub fn close_texture_paint(&mut self, object: u32, slot: u8) {
+        self.texture_paint_selectors
+            .retain(|&(id, _, selector_slot), _| id != object || selector_slot != slot);
+    }
+
     pub fn texture_layers_and_options(
         &self,
         object: u32,
