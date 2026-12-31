@@ -25,7 +25,9 @@ test("list rows delete parts in row order, undo restores them, and the last soli
   await page.keyboard.press("Delete");
   await expect(second).toHaveCount(0);
   await expect(third).toHaveCount(0);
-  await expect(tree.getByRole("treeitem").filter({ hasText: "cube10.stl" }).last()).toBeVisible();
+  const parentRow = tree.getByRole("treeitem").filter({ hasText: "cube10.stl" }).first();
+  await expect(parentRow).toBeVisible();
+  await expect(parentRow).toHaveAttribute("aria-selected", "true");
 
   await page.keyboard.press("ControlOrMeta+z");
   await expect(second).toBeVisible();

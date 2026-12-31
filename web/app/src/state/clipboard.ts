@@ -235,6 +235,7 @@ async function runDelete(
   request: () => Promise<{ layout: PlaterLayout; refusals: DeleteVolumeRefusal[] }>,
   object: number,
   name: string,
+  selectedAfter?: number,
 ) {
   const state = useApp.getState();
   const { plater, currentPlate } = state;
@@ -244,7 +245,13 @@ async function runDelete(
     const { layout, refusals } = await request();
     const refreshed = await plater.scene();
     if (useApp.getState().plater !== plater) return;
-    useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] });
+    const parent =
+      selectedAfter !== undefined && refreshed.objects.some(({ id }) => id === selectedAfter) ? selectedAfter : null;
+    useApp.setState({
+      selectedObject: parent,
+      selectedInstance: null,
+      filamentSelection: parent === null ? [] : [{ object: parent }],
+    });
     applyLayout(layout, currentPlate, refreshed.objects, refreshed);
     if (refusals.length > 0) await showRefusals(refusals, object);
   } catch (error) {
@@ -274,8 +281,8 @@ export function deleteSelection(route?: "canvas" | "list") {
           }),
         ),
       ];
-      if (object >= 0 && volumeIds.length > 0)
-        await runDelete(() => plater.deleteVolumeRows(object, volumeIds), object, "Delete selected");
+      if (object >= 0 && volumeIds.length > 0 && targets.every((target) => target.volume !== undefined))
+        await runDelete(() => plater.deleteVolumeRows(object, volumeIds), object, "Delete selected", objectId);
       return;
     }
     const selection = selectedVolumeTriples(scene, filamentSelection);
