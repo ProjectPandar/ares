@@ -363,3 +363,58 @@ test("a printer chosen while a filament pick recalculates applies after the pick
   expect(x1c.flushVolumesMatrix[1], "slot 2 recalculated before the printer changed").not.toBe(333);
   expect([x1c.flushVolumesMatrix[2], x1c.flushVolumesMatrix[6]], "the other slots keep the edit").toEqual([333, 333]);
 });
+
+test("a colour change uses an edited printer nozzle volume", async ({ page }) => {
+  test.setTimeout(180_000);
+  await rememberPrinter(page);
+  await importCube(page);
+  await choosePrinter(page);
+  const baseline = await (async () => {
+    const dialog = await openDialog(page);
+    const values = await recalculated(dialog, 3);
+    return values;
+  })();
+  await page.keyboard.press("Control+f");
+  const search = page.getByTestId("settings-search-dialog");
+  await expect(search).toBeVisible();
+  await page.getByTestId("settings-search-input").fill("Nozzle volume");
+  await page.locator('[data-testid="settings-search-result"][data-key="nozzle_volume"]').first().click();
+  await expect(search).toHaveCount(0);
+  const printer = page.getByRole("dialog", { name: "Printer settings" });
+  await expect(printer).toBeVisible();
+  const volume = printer.getByRole("textbox", { name: "nozzle_volume", exact: true });
+  await volume.fill("200");
+  await volume.blur();
+  await expect(volume).toHaveValue("200");
+  await printer.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(printer).toHaveCount(0);
+  for (const [slot, hex] of [
+    [1, "00C1AE"],
+    [2, "123456"],
+    [3, "654321"],
+  ] as const) {
+    await page.getByTestId(`filament-swatch-${slot}`).click();
+    const picker = page.getByRole("dialog", { name: "Color Picker", exact: true });
+    await expect(picker).toBeVisible();
+    const field = picker.getByRole("textbox", { name: "Hex color", exact: true });
+    await field.fill(hex);
+    await field.press("Enter");
+    await picker.getByRole("button", { name: "OK", exact: true }).click();
+    await expect(picker).toHaveCount(0);
+  }
+  let dialog = await openDialog(page);
+  const shown = await cells(dialog, 3);
+  const fresh = await recalculated(dialog, 3);
+  expect(fresh).not.toEqual(baseline);
+  expect(shown).toEqual(fresh);
+  const combo = page.getByRole("button", { name: "Filament 2 preset", exact: true });
+  await combo.click();
+  const other = page.getByRole("option").filter({ hasNotText: PLA }).filter({ hasText: "@BBL X1C" }).first();
+  const name = (await other.getAttribute("title"))!;
+  await other.click();
+  await expect(combo).toHaveAttribute("title", name, { timeout: 60_000 });
+  dialog = await openDialog(page);
+  const picked = await cells(dialog, 3);
+  const pickedFresh = await recalculated(dialog, 3);
+  for (const key of ["1-2", "2-1", "2-3", "3-2"]) expect(picked[key], key).toBe(pickedFresh[key]);
+});

@@ -115,18 +115,15 @@ export async function recalculateFlushingVolumes(slots?: number[], stillSelected
   saveSelection(recalculated);
 }
 
-/** The draft edits of the selected presets at the time an option recalculation starts. */
-export type OptionDrafts = Pick<AppState, "filamentDrafts" | "printerDraft" | "processDraft">;
-
 /** The `selection`'s flush data with the 1-based `slots`' transitions recalculated, else every slot's. */
-export async function recalculatedProject(selection: PresetSelection, slots?: number[], drafts?: OptionDrafts) {
+export async function recalculatedProject(selection: PresetSelection, slots?: number[]) {
   const project = selection.filamentProject;
   if (!project) return undefined;
-  const edits = drafts ? await presetEdits(drafts.filamentDrafts, drafts.printerDraft, selection.printer) : [];
+  const { filamentDrafts, printerDraft } = useApp.getState();
+  const edits = await presetEdits(filamentDrafts, printerDraft, selection.printer);
   const overrides = await overrideTokens({
     ...(selection.bedType === undefined ? {} : { curr_bed_type: selection.bedType }),
     ...project,
-    ...(drafts ? drafts.processDraft : {}),
     ...extruderOverrides(selection, selection.filaments.length),
   });
   const stored = await (
@@ -149,15 +146,15 @@ export async function recalculateAfterOptionEdit() {
     const state = useApp.getState();
     const selection = state.presetSelection;
     if (!selection) return;
-    const drafts: OptionDrafts = state;
-    const project = await recalculatedProject(selection, undefined, drafts);
+    const filamentDrafts = state.filamentDrafts;
+    const printerDraft = state.printerDraft;
+    const project = await recalculatedProject(selection);
     const current = useApp.getState();
     if (
       !project ||
       current.presetSelection !== selection ||
-      current.filamentDrafts !== drafts.filamentDrafts ||
-      current.printerDraft !== drafts.printerDraft ||
-      current.processDraft !== drafts.processDraft
+      current.filamentDrafts !== filamentDrafts ||
+      current.printerDraft !== printerDraft
     )
       return;
     const recalculated = { ...selection, filamentProject: project };
