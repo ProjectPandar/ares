@@ -104,6 +104,47 @@
 .layer-slider-hover-line.right {
   left: calc(50% + 14px);
 }
+/* draw_ticks's hover box: the two 52x16 px regions across the groove (IMSlider.cpp:759-775). */
+.layer-slider-tick-hover {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 16px;
+  transform: translateY(50%);
+  pointer-events: none;
+}
+.layer-slider-tick-hover .left,
+.layer-slider-tick-hover .right {
+  position: absolute;
+  top: 0;
+  width: 24px;
+  height: 100%;
+  background: rgb(219, 253, 231);
+}
+:root[data-theme="dark"] .layer-slider-tick-hover .left,
+:root[data-theme="dark"] .layer-slider-tick-hover .right {
+  background: rgb(65, 65, 71);
+}
+.layer-slider-tick-hover .left {
+  left: calc(50% - 26px);
+}
+.layer-slider-tick-hover .right {
+  left: calc(50% + 2px);
+}
+.layer-slider-tooltip {
+  position: fixed;
+  z-index: 40;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: pre-line;
+  pointer-events: none;
+}
 /* Custom G-code / Jump to layer modal windows. */
 .layer-tick-dialog textarea,
 .layer-tick-dialog input {

@@ -228,10 +228,21 @@ test("a painted facets error is shown in the notice", async ({ page }) => {
 
 test("a support painted facets error is shown in the notice", async ({ page }) => {
   test.setTimeout(120_000);
-  await installWorkerFailures(page, [
-    { kind: "platerPaintedFacets", channel: "support", error: "support facets failed" },
-  ]);
+  await installWorkerFailures(page);
   await openPainted(page);
+  await selectPaintedObject(page);
+  await paintButton(page, "Support Painting").click();
+  await expect(paintPanel(page, "Support Painting")).toBeVisible();
+  await expect
+    .poll(async () => JSON.parse((await viewport(page).getAttribute("data-gizmo")) ?? "{}").mode)
+    .toBe("supportPainting");
+  const { corners } = JSON.parse((await viewport(page).getAttribute("data-gizmo"))!) as {
+    corners: [number, number][];
+  };
+  const point = [0, 1].map((axis) => (corners[7][axis] + corners[4][axis] + corners[5][axis]) / 3) as [number, number];
+  await failNext(page, { kind: "platerPaintedFacets", channel: "support", error: "support facets failed" });
+  const canvas = (await viewport(page).locator("canvas").boundingBox())!;
+  await page.mouse.click(canvas.x + point[0], canvas.y + point[1]);
   await expect(notice(page)).toContainText("support facets failed");
 });
 
