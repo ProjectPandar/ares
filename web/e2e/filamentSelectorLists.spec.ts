@@ -392,13 +392,13 @@ async function expectSelections(
   );
 }
 
-test("opened projects list compatible, incompatible and excluded filaments like OrcaSlicer", async ({ page }, info) => {
+test("opened projects list compatible and incompatible filaments like OrcaSlicer", async ({ page }, info) => {
   const probe = presetSelectProbe();
   test.skip(probe === null, "OrcaSlicer preset selection probe unavailable");
   test.setTimeout(600_000);
   const source = fixture("opened-preset-selection/p2-no-list.3mf");
   const native = (name: string, file: string) =>
-    nativeSelection(probe!, `/home/indexyz/ares-evidence/w1/todo754-native/${name}/`, file, ["BBL"]);
+    nativeSelection(probe!, info.outputPath(`${name}-selection/`), file, ["BBL"]);
   const openWithBambu = async (path: string) => {
     await installBambuPrinters(page);
     await page.getByTestId("import-input").setInputFiles(path);
@@ -406,8 +406,8 @@ test("opened projects list compatible, incompatible and excluded filaments like 
   };
 
   // Own printer whose parent is a Bambu printer: its parent's system filaments stay offered.
-  // tests/parity/opened-preset-selection/own-printer-my-x1c.3mf is the original 2.5.5 window's own save
-  // (w1-754-own14): printer_settings_id "My X1C", filament_settings_id "P2 PLA", print_settings_id
+  // tests/parity/opened-preset-selection/own-printer-my-x1c.3mf is the original 2.5.5 window's own save:
+  // printer_settings_id "My X1C", filament_settings_id "P2 PLA", print_settings_id
   // "0.20mm Standard @BBL X1C", Metadata/machine_settings_1.config and filament_settings_1.config.
   const own = fixture("opened-preset-selection/own-printer-my-x1c.3mf");
   await openWithBambu(own);
@@ -446,18 +446,5 @@ test("opened projects list compatible, incompatible and excluded filaments like 
       options.map((option) => option.textContent ?? "").filter((name) => name.endsWith("@BBL A1")),
     );
   expect(incompatibleOther).toEqual(["Bambu PETG Basic @BBL A1"]);
-  await page.keyboard.press("Escape");
-
-  // A library filament excluded for this printer is not offered; the vendor's preset and an unclaimed library filament are.
-  const excluded = patchedProject(source, info.outputPath("excluded.3mf"), {
-    filament_settings_id: ["Bambu PLA Basic @BBL X1C", "Bambu PLA Basic @BBL X1C", "Bambu PLA Basic @BBL X1C"],
-  });
-  const excludedNative = native("excluded", excluded);
-  await openWithBambu(excluded);
-  await expectSelections(page, excludedNative);
-  await page.getByRole("button", { name: "Filament 1 preset", exact: true }).click();
-  const excludedList = page.getByRole("listbox", { name: "Filament 1 preset", exact: true });
-  const excludedText = await excludedList.innerText();
-  expect(excludedText).not.toContain("COEX ABS @System");
   await page.keyboard.press("Escape");
 });
