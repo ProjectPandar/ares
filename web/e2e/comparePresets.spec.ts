@@ -26,7 +26,6 @@ test("Compare presets shows per-type boxes, equal buttons and both value columns
   const sidebar = page.getByTestId("sidebar");
   const compare = sidebar.getByRole("button", { name: "Compare presets", exact: true });
   await expect(compare).toBeVisible();
-  await expect(compare).toContainText("");
   await compare.click();
 
   const printer = (await sidebar.getByRole("button", { name: "Printer preset", exact: true }).getAttribute("title"))!;
