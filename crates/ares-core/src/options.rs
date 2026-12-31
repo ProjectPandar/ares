@@ -38,6 +38,7 @@ mod part_cooling_fan;
 option_modules!(layer_change_retraction, pub(crate) legacy, parameter_size);
 mod object_fields;
 mod object_options;
+pub mod object_table;
 pub(crate) mod option_group;
 pub(crate) mod overrides;
 pub(crate) mod parsing;

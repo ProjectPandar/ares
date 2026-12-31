@@ -1,0 +1,117 @@
+.object-table-dialog {
+  max-width: 96vw;
+  max-height: 92vh;
+  resize: both;
+  overflow: hidden;
+}
+
+.object-table-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.object-table-layout {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  gap: 8px;
+}
+
+.object-table-grid {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  outline: none;
+  border: 1px solid var(--border);
+}
+
+.object-table {
+  border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
+  font-size: 12px;
+}
+
+.object-table th,
+.object-table td {
+  border: 1px solid var(--border);
+  padding: 2px 4px;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.object-table th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  z-index: 1;
+}
+
+.object-table td.selected {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.object-table td.object-table-icon {
+  width: 24px;
+  text-align: center;
+}
+
+.object-table-sort {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.object-table-input,
+.object-table .option-select {
+  min-width: 68px;
+  max-width: 160px;
+}
+
+.object-table-part td:first-child {
+  padding-left: 16px;
+}
+
+.object-table-readonly {
+  display: inline-block;
+  min-width: 20px;
+}
+
+.object-table-side {
+  width: 340px;
+  min-width: 260px;
+  overflow: auto;
+  border-left: 1px solid var(--border);
+  padding-left: 6px;
+}
+
+.object-table-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--warning);
+  border-radius: 4px;
+  margin-bottom: 6px;
+}
+
+@media (max-width: 600px) {
+  .object-table-layout {
+    flex-direction: column;
+  }
+
+  .object-table-side {
+    width: auto;
+    max-height: 40%;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+    padding-left: 0;
+    padding-top: 6px;
+  }
+}

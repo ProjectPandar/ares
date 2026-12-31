@@ -78,3 +78,7 @@ path = "tests/settings_search.rs"
 [[test]]
 name = "model_settings_pages"
 path = "tests/model_settings_pages.rs"
+
+[[test]]
+name = "object_table"
+path = "tests/object_table.rs"

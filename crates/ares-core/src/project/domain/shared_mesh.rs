@@ -152,3 +152,86 @@ fn pre_center_hull_failed(volume: &ProjectVolume) -> bool {
         .collect();
     crate::geometry::convex_hull_3d(&pre_center).is_none()
 }
+
+/// `ModelVolume::scale_geometry_after_creation` (`Model.cpp:3130-3138`) and the
+/// shared mesh scale (`Plater` model file unit answer and CLI `--convert-unit`):
+/// snapshot the shared hull BEFORE scaling the shared geometry, give every sharer
+/// its own hull, scale shared stats/vertices once, then scale only the visited
+/// volume's own hull, offset and source flags.
+pub(crate) fn scale_shared_volume(
+    objects: &mut [ProjectObject],
+    object_index: usize,
+    volume_index: usize,
+    factor: f32,
+) {
+    let identity = objects[object_index].volumes[volume_index]
+        .mesh()
+        .geometry_identity();
+    let locations: Vec<(usize, usize)> = objects
+        .iter()
+        .enumerate()
+        .flat_map(|(object_index, object)| {
+            object
+                .volumes()
+                .iter()
+                .enumerate()
+                .filter_map(move |(volume_index, volume)| {
+                    (volume.mesh().geometry_identity() == identity)
+                        .then_some((object_index, volume_index))
+                })
+        })
+        .collect();
+    if locations.iter().any(|&(object_index, volume_index)| {
+        !objects[object_index].volumes[volume_index]
+            .mesh
+            .has_own_hull()
+    }) && let Some(hull) = {
+        let (object_index, volume_index) = locations[0];
+        objects[object_index].volumes[volume_index]
+            .mesh()
+            .shared_hull_snapshot()
+    } {
+        for &(object_index, volume_index) in &locations {
+            let mesh = &mut objects[object_index].volumes[volume_index].mesh;
+            if !mesh.has_own_hull() {
+                mesh.set_own_hull(Arc::clone(&hull));
+            }
+        }
+    }
+    for &(object_index, volume_index) in &locations {
+        objects[object_index].volumes[volume_index]
+            .mesh
+            .scale_stats_volume(factor);
+    }
+    let (first_object, first_volume) = locations[0];
+    Arc::make_mut(&mut objects[first_object].volumes[first_volume].mesh.geometry).scale(factor);
+    let replacement = objects[first_object].volumes[first_volume]
+        .mesh
+        .geometry
+        .clone();
+    for &(object_index, volume_index) in &locations {
+        let volume = &mut objects[object_index].volumes[volume_index];
+        volume.mesh.geometry = replacement.clone();
+        volume.mesh_preparation.set_geometry(replacement.clone());
+    }
+    let volume = &mut objects[object_index].volumes[volume_index];
+    volume.mesh.scale_own_hull(factor);
+    let matrix = volume.transform.to_column_major();
+    let offset = Point3d::new(matrix[12], matrix[13], matrix[14]);
+    let scale = f64::from(factor);
+    volume.transform = volume
+        .transform
+        .without_translation()
+        .pretranslated(Point3d::new(
+            offset.x * scale,
+            offset.y * scale,
+            offset.z * scale,
+        ));
+    match factor {
+        1000.0 => volume.source_provenance.converted_from_meters = true,
+        25.4 => volume.source_provenance.converted_from_inches = true,
+        _ => {}
+    }
+    volume.mesh_preparation.component = volume.transform;
+    volume.mesh_preparation.init_shift = Point3d::new(0.0, 0.0, 0.0);
+}
