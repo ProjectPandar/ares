@@ -177,3 +177,35 @@ test("the Preferences row switches the warning back on", async ({ page }) => {
   await dialog.getByRole("button", { name: "OK", exact: true }).click();
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
 });
+
+test("a 3MF with truncated model XML reports the same load error with the warning preference off and on", async ({
+  page,
+}, info) => {
+  const truncated = info.outputPath("truncated.3mf");
+  const rootRelationships = `<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+ <Relationship Target="/3D/root.model" Id="r1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>
+</Relationships>`;
+  writeFileSync(
+    truncated,
+    zipSync({
+      "_rels/.rels": strToU8(rootRelationships),
+      "3D/root.model": strToU8("<model><broken"),
+      "Metadata/project_settings.config": strToU8(JSON.stringify({ printer_settings_id: "Missing Printer" })),
+    }),
+  );
+  const loadError = async (noWarnWhenModifiedGcodes: boolean) => {
+    await page.goto("/");
+    await page.evaluate(({ record }) => localStorage.setItem("ares.config", JSON.stringify(record)), {
+      record: { ...x1cConfig, preferences: { noWarnWhenModifiedGcodes } },
+    });
+    await page.reload();
+    await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+    await page.getByTestId("project-input").setInputFiles(truncated);
+    await expect(page.getByTestId("status")).toContainText("Import failed:", { timeout: 60_000 });
+    return page.getByTestId("status").textContent();
+  };
+  const on = await loadError(true);
+  const off = await loadError(false);
+  expect(off, "warning preference off must not change the import error").toBe(on);
+});
