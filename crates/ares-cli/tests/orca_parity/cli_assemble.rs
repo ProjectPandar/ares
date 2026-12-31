@@ -7,6 +7,8 @@ mod cli_several_actions;
 mod amf_export;
 #[path = "cli_assemble/amf_info.rs"]
 mod amf_info;
+#[path = "cli_assemble/archive_details.rs"]
+mod archive_details;
 #[path = "cli_assemble/assemble_arrange_plate.rs"]
 mod assemble_arrange_plate;
 #[path = "cli_assemble/assemble_drc_export.rs"]
@@ -51,6 +53,10 @@ mod list_object_params;
 mod list_overflow;
 #[path = "cli_assemble/list_plate_params.rs"]
 mod list_plate_params;
+#[path = "cli_assemble/locked_plates.rs"]
+mod locked_plates;
+#[path = "cli_assemble/locked_plates_part_c.rs"]
+mod locked_plates_part_c;
 #[path = "cli_assemble/mesh_stat_export.rs"]
 mod mesh_stat_export;
 #[path = "cli_assemble/mixed_info.rs"]
@@ -295,7 +301,6 @@ fn cli_assemble_arranges_two_stl_parts_as_one_object() {
         "G-code differs at {root:?}"
     );
 }
-
 #[test]
 fn cli_assemble_keeps_component_transforms_not_build_transforms() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
@@ -318,7 +323,6 @@ fn cli_assemble_keeps_component_transforms_not_build_transforms() {
     success(ares(&root, "ares.gcode", &args), &root);
     compare_geometry(&root, (1, "ares.gcode"));
 }
-
 #[test]
 fn cli_assemble_list_groups_and_translates_independently_on_each_plate() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
@@ -359,7 +363,6 @@ fn cli_assemble_list_groups_and_translates_independently_on_each_plate() {
         compare_geometry(&root, (plate, output));
     }
 }
-
 #[test]
 fn cli_assemble_rejects_native_invalid_requests() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {

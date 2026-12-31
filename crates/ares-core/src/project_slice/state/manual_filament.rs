@@ -381,6 +381,8 @@ fn mark_heads(
     const EPS: f64 = 1e-4;
     for (head, limit) in limits.iter().enumerate() {
         let Some(limit) = limit else { continue };
+        // `BuildVolume.cpp:171-172,503-511`: the extruder bbox ignores the
+        // lower Z bound; only X/Y and the upper height limit constrain it.
         let inside = min[0] >= limit.min[0] - EPS
             && max[0] <= limit.max[0] + EPS
             && min[1] >= limit.min[1] - EPS

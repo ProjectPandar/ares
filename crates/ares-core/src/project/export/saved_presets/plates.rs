@@ -1,5 +1,7 @@
 use super::super::{SavedPlate, package::plate_record};
-use crate::project::{compute_colum_count, plate_bounds, plate_origin_at};
+use crate::project::{
+    compute_colum_count, instance_convex_hull_bbox, plate_bounds, plate_origin_at,
+};
 
 /// The plate's own filament maps as stored (bbs_3mf.cpp:8512-8534): emitted only
 /// when the matching plate metadata keys are present.
@@ -87,7 +89,7 @@ pub(in crate::project::export) fn assign_geometric(
     let height = settings.printer.remaining.printable_height.0 as i32;
     for (index, object) in project.objects().iter().enumerate() {
         for instance in object.instances() {
-            let bbox = instance_bbox(object, instance);
+            let bbox = instance_convex_hull_bbox(object, instance);
             let target = (0..plates.len()).find(|&plate_index| {
                 let (x, y) = plate_origin_at(plate_index, cols, size);
                 let volume = plate_bounds::build_volume(shape, [x, y], height);
@@ -104,53 +106,4 @@ pub(in crate::project::export) fn assign_geometric(
             }
         }
     }
-}
-
-fn merge_point(bounds: &mut plate_bounds::BoundingBox, point: [f64; 3]) {
-    for (axis, value) in point.into_iter().enumerate() {
-        bounds.0[axis] = bounds.0[axis].min(value);
-        bounds.1[axis] = bounds.1[axis].max(value);
-    }
-}
-
-/// The instance's model-space box over its model-part volumes' convex
-/// hulls (`ModelObject::instance_convex_hull_bounding_box`,
-/// `Model.cpp:1803-1813`). Volumes whose 3D convex hull failed have an
-/// empty hull and leave the box unchanged.
-fn instance_bbox(
-    object: &crate::ProjectObject,
-    instance: &crate::ProjectInstance,
-) -> plate_bounds::BoundingBox {
-    let instance = instance.transform();
-    // `ModelObject::instance_convex_hull_bounding_box` (`Model.cpp:1803-1813`)
-    // starts from the default zero box (`BoundingBox.hpp:24`): an object with
-    // no model-part convex hulls keeps that zero box independent of the instance.
-    let mut bounds: plate_bounds::BoundingBox = ([0.0; 3], [0.0; 3]);
-    let mut any = false;
-    for volume in object
-        .volumes()
-        .iter()
-        .filter(|volume| volume.volume_type() == crate::ProjectVolumeType::ModelPart)
-    {
-        let Some(hull) = volume.mesh().convex_hull_3d() else {
-            continue;
-        };
-        for vertex in &hull.vertices {
-            let point = instance.transform_point(volume.transform().transform_point(
-                crate::project::Point3d::new(
-                    f64::from(vertex[0]),
-                    f64::from(vertex[1]),
-                    f64::from(vertex[2]),
-                ),
-            ));
-            let point = [point.x, point.y, point.z];
-            if any {
-                merge_point(&mut bounds, point);
-            } else {
-                bounds = (point, point);
-                any = true;
-            }
-        }
-    }
-    bounds
 }
