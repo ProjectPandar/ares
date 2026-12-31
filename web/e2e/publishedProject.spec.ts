@@ -5,12 +5,16 @@ import { expect, type Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { chooseProjectDrop, discardProject, projectDropDialog } from "./projectDrop";
+import { heldReplies, holdReplies, installReplyHold, releaseReplies } from "./replyHold";
 import { installPrinters } from "./saveProjectSupport";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/published-project/", import.meta.url));
 const BASE = `${repositoryRoot}tests/parity/published-load/published-cube.3mf`;
 const ORDINARY = `${repositoryRoot}tests/parity/orca_cli_ender3.3mf`;
+const P2_NO_LIST = `${repositoryRoot}tests/parity/opened-preset-selection/p2-no-list.3mf`;
+const OTHER_GEOMETRY = `${repositoryRoot}tests/parity/three-mf-geometry-import/other-absent.3mf`;
+const CUBE_STL = `${repositoryRoot}tests/parity/cube10.stl`;
 const PROCESS = "0.20mm Standard @Creality Ender3 0.2";
 const FILAMENT = "Generic PLA @Creality";
 
@@ -333,4 +337,54 @@ test("a published project keeps the external presets of an opened ordinary proje
   const gcode = await sliceAndExport(page, `${artifacts}external-receiver.gcode`);
   expect(configValue(gcode, "layer_height")).toBe("0.16");
   expect(configValue(gcode, "wall_loops")).toBe("5");
+});
+
+test("a geometry-only import leaves the opened ordinary project's preset lists unchanged", async ({ page }) => {
+  await installPrinters(page, "Creality Ender-3");
+  await page.getByTestId("import-input").setInputFiles(ORDINARY);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(OTHER_GEOMETRY);
+  await expect(projectDropDialog(page)).toBeVisible();
+  await chooseProjectDrop(page, "Import geometry only");
+  await expect(page.getByTestId("object-count")).toHaveText("2", { timeout: 60_000 });
+  await combo(page, "Printer preset").click();
+  const list = page.getByRole("listbox", { name: "Printer preset", exact: true });
+  await expect(
+    list.getByRole("option", { name: `Creality Ender-3 0.4 nozzle(${basename(ORDINARY)})`, exact: true }),
+  ).toHaveCount(0);
+});
+
+test("a superseded published import leaves none of its presets in the lists", async ({ page }) => {
+  await page.addInitScript(installReplyHold, "parsePresetBundle");
+  await installPrinters(page, "Creality Ender-3");
+  const fixture = publishedFixture(
+    "stale-published.3mf",
+    "layer_height = 0.16\nwall_loops = 4\n",
+    ["layer_height", "wall_loops"],
+    [petgEntry()],
+  );
+  await holdReplies(page);
+  await page.getByTestId("import-input").setInputFiles(fixture);
+  await expect.poll(() => heldReplies(page), { timeout: 60_000 }).toBeGreaterThan(0);
+  await page.getByTestId("import-input").setInputFiles(CUBE_STL);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await releaseReplies(page);
+  await page.waitForTimeout(500);
+  await combo(page, "Filament 1 preset").click();
+  const list = page.getByRole("listbox", { name: "Filament 1 preset", exact: true });
+  await expect(list.getByRole("group", { name: "Project presets", exact: true })).toHaveCount(0);
+  await expect(list.getByRole("option", { name: "Generic PETG", exact: true })).toHaveCount(0);
+});
+
+test("an ordinary project with a system filament and its own offers both in slots 1 and 2", async ({ page }) => {
+  await installPrinters(page, "Bambu Lab X1 Carbon");
+  await page.getByTestId("import-input").setInputFiles(P2_NO_LIST);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  for (const name of ["Filament 1 preset", "Filament 2 preset"]) {
+    await combo(page, name).click();
+    const list = page.getByRole("listbox", { name, exact: true });
+    await expect(list.getByRole("option", { name: "P2 PLA", exact: true })).toBeVisible();
+    await expect(list.getByRole("option", { name: "Bambu PLA Basic @BBL X1C", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
 });
