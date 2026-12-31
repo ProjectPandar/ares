@@ -35,6 +35,30 @@ pub(crate) struct Relationship {
 }
 
 impl Relationships {
+    /// bbs_3mf.cpp:5160-5165,1967-1970: root cover thumbnails fill absent
+    /// `Thumbnail_*` model metadata items.
+    pub(crate) fn fill_cover_metadata(
+        &self,
+        items: &mut std::collections::BTreeMap<String, String>,
+    ) {
+        for (name, kind) in [
+            ("Thumbnail_Small", "cover-thumbnail-small"),
+            ("Thumbnail_Middle", "cover-thumbnail-middle"),
+        ] {
+            if let Some(cover) = self.relationships.iter().rfind(|relationship| {
+                relationship
+                    .relationship_type
+                    .starts_with("http://schemas.bambulab.com/")
+                    && relationship.relationship_type.ends_with(kind)
+            }) && !cover.target.is_empty()
+            {
+                items
+                    .entry(name.to_owned())
+                    .or_insert_with(|| cover.target.clone());
+            }
+        }
+    }
+
     pub(crate) fn resolve_required(
         &self,
         owner: &PackagePath,

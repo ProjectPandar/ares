@@ -23,6 +23,17 @@ pub(crate) struct Mesh {
     pub(crate) settings_parse_error: Option<String>,
 }
 
+fn update_bounds(min: &mut [f32; 3], max: &mut [f32; 3], point: [f32; 3]) {
+    for axis in 0..3 {
+        if point[axis] < min[axis] {
+            min[axis] = point[axis];
+        }
+        if point[axis] > max[axis] {
+            max[axis] = point[axis];
+        }
+    }
+}
+
 impl Mesh {
     pub(crate) fn imported(
         name: String,
@@ -33,12 +44,10 @@ impl Mesh {
         let (Some(&first), false) = (vertices.first(), faces.is_empty()) else {
             return Err(invalid("empty STL export mesh"));
         };
-        let (min, max) = vertices.iter().fold((first, first), |(min, max), p| {
-            (
-                std::array::from_fn(|i| min[i].min(p[i])),
-                std::array::from_fn(|i| max[i].max(p[i])),
-            )
-        });
+        let (mut min, mut max) = (first, first);
+        for point in &vertices[1..] {
+            update_bounds(&mut min, &mut max, *point);
+        }
         // ModelVolume::center_geometry_after_creation; then ModelObject::ensure_on_bed
         // (standalone import, before explicit repair). Its bounds are in double precision.
         let center = std::array::from_fn(|i| 0.5 * (f64::from(min[i]) + f64::from(max[i])));
@@ -47,7 +56,12 @@ impl Mesh {
                 *point = std::array::from_fn(|i| point[i] + -(center[i] as f32));
             }
         }
-        let min_z = vertices.iter().map(|p| p[2]).fold(f32::INFINITY, f32::min);
+        let mut min_z = vertices[0][2];
+        for point in &vertices[1..] {
+            if point[2] < min_z {
+                min_z = point[2];
+            }
+        }
         offset[2] += -(f64::from(min_z) + (center[2] + offset[2]));
         Ok(Self {
             name,

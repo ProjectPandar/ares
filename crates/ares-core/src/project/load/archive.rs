@@ -95,7 +95,7 @@ fn read_archive(
     // runs `PrusaFileParser`.
     let detector = request.is_some()
         && archive
-            .locate(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels"))
+            .locate_relationship(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels"))
             .is_none();
     let identity = ArchiveIdentity::from_metadata(&graph.root().document.metadata, detector);
     let slice_plates = if strategy.contains(LoadStrategy::LOAD_CONFIG)
@@ -268,10 +268,7 @@ fn read_archive(
         bbl_family_3mf,
         cli_bbl_3mf: bbl_family_3mf,
         preset_file_version: None,
-        model_metadata: match info.effective_strategy {
-            ThreeMfImportDecision::Project => graph.model_info(&relationships),
-            ThreeMfImportDecision::Geometry => Default::default(),
-        },
+        model_metadata: graph.model_info(&relationships),
         preset_selection: None,
         // Plater.cpp:9451-9622: a geometry load composes the current preset selection
         // through Composition::Gui, so its groups keep full_fff_config semantics.
