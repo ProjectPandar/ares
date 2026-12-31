@@ -355,3 +355,41 @@ reports a failure). This divergence is limited to exactly this containment
 case; every other case follows the original result. The public-API test
 `containment_uses_the_exact_solid` in
 `crates/ares-core/tests/mesh_boolean.rs` asserts these three volumes.
+
+### Engine limit: an open input mesh (2026-12-31)
+
+An open mesh is not an approved behavior divergence. The original 2.5.5
+gizmo accepts a mesh with a missing face and computes a wrong solid (union
+`1666.667`, difference `666.667` instead of an error), while the Ares engine
+reads it as `NotClosed` and the slice 2 action changes nothing, adds no undo
+step, and answers with `Unable to perform boolean operation on selected
+parts` (`MeshBooleanOutcome::Failed`). The user has not decided whether to
+follow the original result here; COORD raises it with the user. This is
+recorded as a limit of the `manifold-rust` engine, not as a user-approved
+divergence.
+
+### Open case: a mirrored source or tool part (user decides)
+
+The real 2.5.5 window with two crossing boxes (base `[110,130] x [110,130] x
+[0,10]`, overlay `[125,135] x [115,125] x [0,6]`), overlay part mirrored
+along X (saved component transform determinant `-1`), gives wrong solids:
+
+- **Union:** the result is inside out: Prepare reports `-299.995 mm^3`,
+  `4.99991 x 10 x 6 mm`, 24 triangles, and the saved new part's signed mesh
+  volume is `-299.9947356 mm^3` (the outside `5 x 10 x 6` fragment, not the
+  `4300 mm^3` union). The Prepare view shows a tiny hollow/ghost box. The
+  slicer still slices it to a solid `5 x 10 x 6` box.
+- **Difference (Delete input on):** the result is a normal positive solid but
+  only the overlap fragment: Prepare `300.005 mm^3`, saved signed mesh volume
+  `+300.0052644 mm^3`, `5 x 10 x 6 mm` (not the `3700 mm^3` difference). It
+  slices to that solid tiny box.
+
+Evidence: the mirror screenshots (`union-prepare.png`, `union-preview.png`,
+`difference-prepare.png`, `difference-preview.png`) and saved projects
+(`mirrored.3mf`, `union-mirrored.3mf`, `difference-mirrored.3mf`,
+`measurements.txt`) from the real 2.5.5 window. This is an open behavior question, not an approved
+divergence: the user decides whether to follow the original's broken
+mirrored result or keep the Ares winding correction, which currently returns
+the exact `4300/3700/300` solids. Both parts mirrored and a mirrored instance
+(with unmirrored parts) are tested through the public API; the instance case
+gives the identical result in object coordinates.
