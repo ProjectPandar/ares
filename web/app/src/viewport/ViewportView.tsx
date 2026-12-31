@@ -238,7 +238,8 @@ export function ViewportView({
             if (!object) return;
             const volume = object.volumes.find(({ id }) => id === target.volume);
             const part = (assembleSelectionMode === "part") !== event.altKey;
-            const nextTarget = part && volume ? { object: object.id, volume: volume.id } : { object: object.id };
+            const nextTarget =
+              part && volume ? { object: object.id, volume: volume.id, instance: 0 } : { object: object.id };
             const current = useApp.getState().filamentSelection;
             const key = (item: (typeof current)[number]) => `${item.object}:${item.volume ?? "*"}`;
             if (event.ctrlKey) {
