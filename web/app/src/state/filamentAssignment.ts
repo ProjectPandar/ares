@@ -103,42 +103,12 @@ export function sameTarget(a: FilamentSelection, b: FilamentSelection) {
   return a.object === b.object && a.volume === b.volume && a.instance === b.instance;
 }
 
-export function chooseFilamentTarget(
-  target: FilamentSelection,
-  mode: "select" | "toggle" | "context",
-  origin: SelectionOrigin = "canvas",
-) {
+export function setTargets(targets: readonly FilamentSelection[], origin: SelectionOrigin) {
   setSelectionOrigin(origin);
-  const previous = useApp.getState().filamentSelection;
-  const index = previous.findIndex((item) => sameTarget(item, target));
-  if (mode === "context" && index !== -1) return;
-  if (mode === "toggle" && target.volume !== undefined) {
-    const previousParts = previous.filter((item) => item.volume !== undefined);
-    if (
-      previousParts.length > 0 &&
-      previousParts.every((item) => item.object === previousParts[0].object) &&
-      previousParts[0].object !== target.object
-    ) {
-      const active = previousParts.at(-1);
-      setSelectionMode("volume");
-      useApp.setState({
-        filamentSelection: previousParts,
-        selectedObject: active?.object ?? null,
-        selectedInstance: active?.instance ?? null,
-        objectInfoLoad: null,
-        layerRangeSelection: null,
-        layerRangeHint: null,
-        optionJump: null,
-      });
-      return;
-    }
-  }
-  const targets =
-    mode === "toggle" ? (index === -1 ? [...previous, target] : previous.filter((_, i) => i !== index)) : [target];
   const active = targets.at(-1);
   setSelectionMode(active?.volume !== undefined ? "volume" : "instance");
   useApp.setState({
-    filamentSelection: targets,
+    filamentSelection: [...targets],
     selectedObject: active?.object ?? null,
     selectedInstance: active?.instance ?? null,
     objectInfoLoad: null,
@@ -146,6 +116,19 @@ export function chooseFilamentTarget(
     layerRangeHint: null,
     optionJump: null,
   });
+}
+
+export function chooseFilamentTarget(
+  target: FilamentSelection,
+  mode: "select" | "toggle" | "context",
+  origin: SelectionOrigin = "canvas",
+) {
+  const previous = useApp.getState().filamentSelection;
+  const index = previous.findIndex((item) => sameTarget(item, target));
+  if (mode === "context" && index !== -1) return;
+  const targets =
+    mode === "toggle" ? (index === -1 ? [...previous, target] : previous.filter((_, i) => i !== index)) : [target];
+  setTargets(targets, origin);
 }
 
 export async function assignFilament(

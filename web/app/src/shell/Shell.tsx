@@ -247,7 +247,7 @@ export function Shell() {
         onClose={() => useApp.setState({ partMessage: null })}
       />
       <MessageDialog
-        label="OrcaSlicer - Info"
+        label="Ares - Info"
         message={listSelectionConflict}
         onClose={() => useApp.setState({ listSelectionConflict: null })}
       />

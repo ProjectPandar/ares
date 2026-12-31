@@ -1,7 +1,6 @@
 import type { SceneObject, VolumeType } from "@ares-slicer/wasm";
 import { useState } from "react";
-import { selectLayerRange, selectLayerRangeRoot } from "../state/layerRanges";
-import { cmdDown } from "../shell/keys";
+import { selectLayerRangeRoot } from "../state/layerRanges";
 import { CubeSmallIcon, OrcaIcon } from "../shell/icons";
 import { CopiesDialog } from "./CopiesDialog";
 import { ObjectMenu } from "./ObjectMenu";
@@ -11,6 +10,7 @@ import { FilamentCell } from "./FilamentCell";
 import { objectInstanceKeys } from "../state/clipboard";
 import { requestZoomToSelection } from "../viewport/zoomSelection";
 import { useApp } from "../state/store";
+import { rowKey } from "../state/listSelection";
 
 /** MenuFactory::get_volume_bitmaps, indexed by ModelVolumeType. */
 const VOLUME_ICON: Record<VolumeType, string> = {
@@ -55,10 +55,9 @@ export function ObjectNode({
         role="treeitem"
         aria-selected={objectSelected}
         data-object-id={object.id}
-        data-list-row={`object:${object.id}`}
+        data-list-row={rowKey({ kind: "object", object: object.id })}
         aria-expanded={hasChildren ? open : undefined}
         className={`object-row${nested ? " object-nested" : ""}${objectSelected ? " selected" : ""}${printable ? "" : " unprintable"}`}
-        onClick={(event) => chooseFilamentTarget({ object: object.id }, cmdDown(event) ? "toggle" : "select", "list")}
         onDoubleClick={(event) => {
           if (event.target instanceof Element && event.target.closest(".filament-cell")) return;
           requestZoomToSelection();
@@ -112,7 +111,7 @@ export function ObjectNode({
           <div
             key={volume.id}
             role="treeitem"
-            data-list-row={`part:${object.id}:${volume.id}`}
+            data-list-row={rowKey({ kind: "part", object: object.id, volume: volume.id })}
             aria-selected={selectedRow({ volume: volume.id })}
             className={`object-row object-part${selectedRow({ volume: volume.id }) ? " selected" : ""}`}
             title={
@@ -122,13 +121,6 @@ export function ObjectNode({
               if (event.target instanceof Element && event.target.closest(".filament-cell")) return;
               requestZoomToSelection();
             }}
-            onClick={(event) =>
-              chooseFilamentTarget(
-                { object: object.id, volume: volume.id },
-                cmdDown(event) ? "toggle" : "select",
-                "list",
-              )
-            }
             onContextMenu={(event) => {
               event.preventDefault();
               chooseFilamentTarget({ object: object.id, volume: volume.id }, "context", "list");
@@ -175,13 +167,9 @@ export function ObjectNode({
               role="treeitem"
               aria-selected={selectedRange}
               data-testid="layer-range-row"
-              data-list-row={`layer:${object.id}:${range.minZ}:${range.maxZ}`}
+              data-list-row={rowKey({ kind: "layer", object: object.id, min: range.minZ, max: range.maxZ })}
               data-range={`${range.minZ}:${range.maxZ}`}
               className={`object-row object-part object-layer-range${selectedRange ? " selected" : ""}`}
-              onClick={(event) => {
-                event.stopPropagation();
-                selectLayerRange(object.id, range.minZ, range.maxZ);
-              }}
             >
               <span className="object-name">{`Range ${range.minZ.toFixed(2)}-${range.maxZ.toFixed(2)} (mm)`}</span>
             </div>
@@ -197,12 +185,9 @@ export function ObjectNode({
           <div
             key={instance}
             role="treeitem"
-            data-list-row={`instance:${object.id}:${instance}`}
+            data-list-row={rowKey({ kind: "instance", object: object.id, instance })}
             aria-selected={selectedRow({ instance })}
             className={`object-row object-part${selectedRow({ instance }) ? " selected" : ""}`}
-            onClick={(event) =>
-              chooseFilamentTarget({ object: object.id, instance }, cmdDown(event) ? "toggle" : "select", "list")
-            }
             onDoubleClick={() => requestZoomToSelection()}
             onContextMenu={(event) => {
               event.preventDefault();
