@@ -63,6 +63,10 @@ pub struct PlaterEdits {
     pub(crate) brim_points: BTreeMap<u32, Vec<crate::brim_ears::BrimPoint>>,
     /// The object tab's config edits by model id; `None` erases the key.
     pub(crate) object_config: BTreeMap<u32, BTreeMap<String, Option<String>>>,
+    /// The part tab's config edits by `(object id, volume id)`; `None` erases the key.
+    pub(crate) volume_config: BTreeMap<(u32, u32), BTreeMap<String, Option<String>>>,
+    /// Height ranges by model id, including an empty list after deleting them all.
+    pub(crate) layer_config_ranges: BTreeMap<u32, Vec<crate::LayerConfigRange>>,
     pub(crate) filament: super::FilamentEdits,
     /// The painting of each model part a Color Painting remap changed, by object and part id.
     pub(crate) paint: super::PaintEdits,
@@ -92,6 +96,8 @@ impl PlaterEdits {
         layer_height_profiles: BTreeMap::new(),
         brim_points: BTreeMap::new(),
         object_config: BTreeMap::new(),
+        volume_config: BTreeMap::new(),
+        layer_config_ranges: BTreeMap::new(),
         filament: std::collections::BTreeMap::new(),
         paint: std::collections::BTreeMap::new(),
         slot_changes: Vec::new(),

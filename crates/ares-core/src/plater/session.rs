@@ -79,6 +79,8 @@ pub struct PlaterSession {
     pub(crate) brim_ears: Option<crate::brim_ears::BrimEarsEdit>,
     pub(crate) brim_ears_prefs: crate::brim_ears::BrimEarsPrefs,
     pub(super) measure: measure::MeasureState,
+    /// `ObjectList::m_clipboard` range cache (GUI_ObjectList.cpp:1340-1396).
+    pub(super) layer_range_clipboard: Vec<crate::LayerConfigRange>,
 }
 
 /// One plate of the session: its grid origin and instances.
@@ -267,6 +269,7 @@ impl PlaterSession {
             brim_ears: None,
             brim_ears_prefs: crate::brim_ears::BrimEarsPrefs::default(),
             measure: measure::MeasureState::default(),
+            layer_range_clipboard: Vec::new(),
         }
     }
 

@@ -46,6 +46,24 @@ macro_rules! declare_region_option_overrides {
         }
 
         impl RegionOptionOverrides {
+            pub(crate) fn accepts_key(key: &str) -> bool {
+                matches!(key, $($key)|*)
+                    || matches!(
+                        key,
+                        "top_surface_fill_order"
+                            | "bottom_surface_fill_order"
+                            | "center_of_surface_pattern"
+                            | "separated_infills"
+                            | "adaptive_infill_mode"
+                            | "adaptive_infill_interior_density"
+                            | "adaptive_infill_gradient"
+                            | "filament_ironing_flow"
+                            | "filament_ironing_spacing"
+                            | "filament_ironing_inset"
+                            | "filament_ironing_speed"
+                    )
+            }
+
             pub(crate) fn deserialize_known_field(
                 &mut self,
                 key: &str,

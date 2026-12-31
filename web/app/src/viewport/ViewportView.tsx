@@ -84,8 +84,17 @@ export function ViewportView({
   const selectedInstance = useApp((state) => state.selectedInstance);
   const coordinates = useApp((state) => state.coordinates);
   const layerHeightOverlay = useApp((state) => state.layerHeightOverlay);
+  const layerRangeHint = useApp((state) => state.layerRangeHint);
+  const gizmoReset = useApp((state) => state.gizmoReset);
   const currentPlate = useApp((state) => state.currentPlate);
   const plater = useApp((state) => state.plater);
+  // Selecting a range row or focusing Min/Max calls GLCanvas3D::handle_layers_data_focus_event,
+  // which resets all gizmo states (GLCanvas3D.cpp:6250-6256).
+  const [seenGizmoReset, setSeenGizmoReset] = useState(gizmoReset);
+  if (seenGizmoReset !== gizmoReset) {
+    setSeenGizmoReset(gizmoReset);
+    setGizmo(null);
+  }
   // GLCanvas3D::deselect_all closes the open gizmo (GLCanvas3D.cpp:3063-3071), and so does switching
   // to Preview (gizmos.reset_all_states, Plater.cpp:12789-12793).
   if (gizmo && ((selected === null && gizmo !== "measure") || !shown)) setGizmo(null);
@@ -325,6 +334,10 @@ export function ViewportView({
     [viewport, selected, selectedInstance, coordinates, layerHeightOverlay, editable, shown],
   );
   // The Preview canvas (not editable) compiles the toolpath programs on mount, before a result arrives.
+  useEffect(() => {
+    if (!viewport) return;
+    viewport.setLayerRangeHint(layerRangeHint, layerRangeHint?.object ?? null, selectedInstance);
+  }, [viewport, layerRangeHint, selectedInstance]);
   useEffect(() => {
     if (viewport && !editable) viewport.compileToolpathPrograms();
   }, [viewport, editable]);

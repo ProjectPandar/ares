@@ -126,6 +126,8 @@ export interface SceneVolume {
   splittable: boolean;
   /** The painting's timestamp per channel: 0 unpainted as loaded, and a new value each time that channel changes. */
   paintTimestamps: PaintTimestamps;
+  /** The part tab's keys the volume holds, Orca-serialized (`ModelVolume::config`). */
+  options?: Record<string, string>;
   /** `ModelVolume::is_precise_seam` subtype wire name. */
   preciseSeam?: string;
   isText?: boolean;
@@ -154,11 +156,19 @@ export interface SceneInstance {
   matrix: Matrix4;
 }
 
+export interface LayerConfigRange {
+  minZ: number;
+  maxZ: number;
+  options: Record<string, string>;
+}
+
 export interface SceneObject {
   filament: number | null;
   enableSupport?: boolean | null;
   /** The object tab's keys the object holds, Orca-serialized (`ModelObject::config`). */
   options?: Record<string, string>;
+  /** `ModelObject::layer_config_ranges`, in model order. */
+  layerConfigRanges?: LayerConfigRange[];
   id: number;
   name: string;
   volumes: SceneVolume[];
@@ -198,15 +208,17 @@ export interface PlaterLayout {
   /** Prime-tower relocation notices (`GLCanvas3D.cpp:3647-3661`), taken once per move. */
   wipeTowerNotices?: WipeTowerNotice[];
   filamentSettings?: OptionMap;
+  /** The current plate's `plate_keys` values as config tokens (`Tab.cpp:148, 3853-3856`). */
+  plateRuleValues?: Record<string, string>;
   /**
    * Per scene object in model order, by `SceneObject.id`. An arrange sorts the model's objects
    * (`PartPlateList::rebuild_plates_after_arrangement`), so this order can differ from the scene's.
    */
   objects: (Pick<
     SceneObject,
-    "id" | "filament" | "instances" | "enableSupport" | "usedFilaments" | "painted" | "options"
+    "id" | "filament" | "instances" | "enableSupport" | "usedFilaments" | "painted" | "options" | "layerConfigRanges"
   > & {
-    volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament" | "paintTimestamps">[];
+    volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament" | "paintTimestamps" | "options">[];
   })[];
   plates: ScenePlate[];
   /** `[wipe_tower_x, wipe_tower_y]` of the project config: the prime tower position per plate. */
@@ -304,6 +316,13 @@ export interface ArrangeSettingsModel {
 /** OrcaSlicer option values keyed by config key, as serialized by ares-core. */
 export type OptionMap = Record<string, unknown>;
 
+/** Object tab, part tab and height range tab key scopes (`TabPrintModel::has_key`). */
+export interface OptionScopes {
+  object: string[];
+  part: string[];
+  heightRange: string[];
+}
+
 export interface ProjectSettings {
   printer: OptionMap;
   process: OptionMap;
@@ -317,6 +336,8 @@ export interface Scene {
   plates: ScenePlate[];
   /** A plater session's tower positions (`PlaterLayout.wipeTower`) once an edit returned them. */
   wipeTower?: [number[], number[]];
+  /** The current plate's `plate_keys` values as config tokens (`Tab.cpp:148, 3853-3856`). */
+  plateRuleValues?: Record<string, string>;
   settings: ProjectSettings | null;
   /** Embedded 3MF settings replaced during load, omitted when none were replaced. */
   substitutedSettings?: string[];

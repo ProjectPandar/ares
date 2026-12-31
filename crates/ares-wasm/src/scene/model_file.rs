@@ -11,7 +11,7 @@ use crate::SceneData;
 pub fn scene_from_bytes_named(filename: &str, input: &[u8]) -> Result<SceneData, SliceError> {
     let lower = filename.to_ascii_lowercase();
     if lower.ends_with(".3mf") {
-        return ares_core::load_project(input).map(|project| project_scene(&project));
+        return ares_core::load_project(input).and_then(|project| project_scene(&project));
     }
     if lower.ends_with(".step") || lower.ends_with(".stp") {
         return ares_core::load_step_project(
@@ -19,7 +19,7 @@ pub fn scene_from_bytes_named(filename: &str, input: &[u8]) -> Result<SceneData,
             leaf_name(filename),
             ares_core::CadImportOptions::default(),
         )
-        .map(|project| cad_scene(&project, "step"));
+        .and_then(|project| cad_scene(&project, "step"));
     }
     if let Some(format) = ModelFileFormat::from_filename(filename) {
         if format == ModelFileFormat::Stl {
@@ -30,22 +30,24 @@ pub fn scene_from_bytes_named(filename: &str, input: &[u8]) -> Result<SceneData,
         let info = loaded.info().clone();
         let project =
             finish_model_file(loaded, ModelFileDecisions::default(), 0.0, [100.0, 100.0])?;
-        return Ok(pack_project_scene(
+        return pack_project_scene(
             &project,
             format.word(),
             Vec::new(),
             None,
             Some(info),
-        ));
+            std::collections::BTreeMap::new(),
+        );
     }
     let loaded = read_model_file(filename, input)?;
     let info = loaded.info().clone();
     let project = finish_model_file(loaded, ModelFileDecisions::default(), 0.0, [100.0, 100.0])?;
-    Ok(pack_project_scene(
+    pack_project_scene(
         &project,
         info.format.word(),
         Vec::new(),
         None,
         Some(info),
-    ))
+        std::collections::BTreeMap::new(),
+    )
 }

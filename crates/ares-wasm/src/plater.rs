@@ -24,6 +24,7 @@ mod export;
 mod extruder_switch;
 mod import;
 mod layer_height;
+pub(crate) mod layer_ranges;
 mod layout;
 mod measure;
 mod menu_commands;
@@ -51,6 +52,7 @@ mod split;
 mod step;
 mod stl_files;
 mod transform;
+mod volume_config;
 pub use import::{import_three_mf, import_three_mf_with_catalog};
 
 pub use model_files::{
@@ -107,15 +109,18 @@ impl PlaterSession {
     }
 
     /// The `loadScene` scene of the edited project, with the session's plates and origins.
-    pub fn scene(&self) -> SceneData {
+    pub fn scene(&self) -> Result<SceneData, JsValue> {
         let format = ares_core::ModelFileFormat::from_filename(&self.filename)
             .map_or("3mf", |format| format.word());
+        let plate_rule_values = self.session.plate_rule_values().map_err(js_error)?;
         scene::project_scene_with_plates(
             self.session.project(),
             self.plates(),
             Some(self.session.filament_slots()),
             format,
+            plate_rule_values,
         )
+        .map_err(js_error)
     }
 
     /// The installed system vendors (`PresetBundle::vendors`) the arrange job's vendor test reads.

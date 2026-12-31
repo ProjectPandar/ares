@@ -14,6 +14,7 @@ import { ObjectMenuStlExport } from "./ObjectMenuStlExport";
 import { setAutoDrop, setPrintable, toggleAutoDrop, togglePrintable } from "../state/printable";
 import { useApp } from "../state/store";
 import { sameTarget } from "../state/filamentAssignment";
+import { ObjectMenuHeightRange } from "./ObjectMenuHeightRange";
 import { partsSelection } from "../state/partsSelection";
 import { invalidateCut } from "../state/menuCommands";
 import { FilamentAssignment } from "./FilamentAssignment";
@@ -295,6 +296,7 @@ export function ObjectMenu({
           </button>
           {/* MenuFactory::append_menu_item_drop (GUI_Factories.cpp:2478-2496). */}
           <DropItem disabled={dropDisabled} onDrop={drop.onDropSelection} />
+          <ObjectMenuHeightRange objectId={objectId} disabled={slicing || object < 0} onClose={onClose} />
           {/* MenuFactory::append_menu_item_scale_selection_to_fit_print_volume (GUI_Factories.cpp:1189-1193, :1732). */}
           <button
             type="button"

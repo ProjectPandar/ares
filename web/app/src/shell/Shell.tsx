@@ -27,6 +27,7 @@ import { SliceConflictNotice } from "./SliceConflictNotice";
 import { ExportNotice } from "./ExportNotice";
 import { SliceCheckNotice } from "./SliceCheckNotice";
 import { SpiralVaseDialog } from "./SpiralVaseDialog";
+import { MixedSublayerDialog } from "./MixedSublayerDialog";
 import { SliceWarnings } from "./SliceWarnings";
 import { StatusBar } from "./StatusBar";
 import { SplitAutoDropDialog } from "./SplitAutoDropDialog";
@@ -217,6 +218,7 @@ export function Shell() {
       <EngineCrashDialog />
       <DiscardProcessDialog />
       <SpiralVaseDialog />
+      <MixedSublayerDialog />
       <SplitAutoDropDialog />
       <SplitMessageDialog />
       <PrimitiveSizeDialog />

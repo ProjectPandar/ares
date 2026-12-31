@@ -11,6 +11,7 @@ import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
 import { attachInstanceDrag, instanceDragHit, type EditHandlers } from "./instanceDrag";
 import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTexture";
+import { LayerRangeHints, type LayerRangeHint } from "./layerRangeHints";
 import { applySelectionMaterials, buildInstances, type ModelMaterials, updateInstances } from "./models";
 import { useSupportBrush } from "../state/supportPainting";
 import { useSeamBrush } from "../state/seamPainting";
@@ -63,6 +64,7 @@ export class Viewport {
   #size: [number, number] = [0, 0];
   readonly #selection = new SelectionState(this.#models);
   readonly #layerHeight = new LayerHeightMaterial();
+  readonly #layerRangeHints: LayerRangeHints;
   readonly #flatten: FlattenPlanes;
   readonly #paintOverlay: PaintOverlay;
   onPick?: (objectId: number | null) => void;
@@ -112,6 +114,7 @@ export class Viewport {
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
     this.#flatten = new FlattenPlanes(this.#scene, this.#camera, () => this.render());
     this.brimEars = new BrimEarsTool(this.#camera, this.#scene, this.#models, container, () => this.render());
+    this.#layerRangeHints = new LayerRangeHints(this.#scene);
     this.#resize = new ResizeObserver(() => this.#fitCanvas());
     this.#resize.observe(container);
     this.#measure = new ViewportMeasure(this.#renderer, this.#camera, this.#models, this.#scene, container, () =>
@@ -304,6 +307,12 @@ export class Viewport {
   ) {
     this.#flatten.set(planes, instanceMatrix, pick);
   }
+
+  setLayerRangeHint(hint: LayerRangeHint | null, objectId: number | null, instance: number | null) {
+    this.#layerRangeHints.setFromModels(hint, this.#models.children, objectId, instance);
+    this.render();
+  }
+
   setEditHandlers(edit: EditHandlers | undefined, mode: GizmoMode | null) {
     this.#edit = edit;
     this.#gizmos.mode = mode;
@@ -461,6 +470,7 @@ export class Viewport {
   }
   #draw() {
     this.#dirty = false;
+    this.#layerRangeHints.updateCamera(this.#camera);
     this.#renderer.render(this.#scene, this.#camera);
     delete this.container.dataset.drawing;
     const turn = this.#cameraTurn();
@@ -497,6 +507,7 @@ export class Viewport {
     disposeGeometries(this.#bed);
     this.#flatten.dispose();
     this.brimEars.dispose();
+    this.#layerRangeHints.dispose();
     this.#gizmos.dispose();
     this.#paintOverlay.dispose();
     this.#layerHeight.dispose();

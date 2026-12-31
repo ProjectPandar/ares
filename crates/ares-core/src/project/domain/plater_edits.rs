@@ -132,10 +132,34 @@ impl Project {
             if let Some(points) = edits.brim_points.get(&object.id()) {
                 object.set_brim_points(points.clone());
             }
+            if let Some(ranges) = edits.layer_config_ranges.get(&object.id()) {
+                object.set_layer_config_ranges(ranges.clone());
+            }
             for (key, value) in edits.object_config.get(&object.id()).into_iter().flatten() {
                 object
                     .set_option(key, value.as_deref())
                     .expect("the object tab validated the edit");
+            }
+        }
+        for ((object_id, volume_id), changes) in &edits.volume_config {
+            let Some(object) = self
+                .objects
+                .iter_mut()
+                .find(|object| object.id() == *object_id)
+            else {
+                continue;
+            };
+            let Some(volume) = object
+                .volumes
+                .iter_mut()
+                .find(|volume| volume.id() == *volume_id)
+            else {
+                continue;
+            };
+            for (key, value) in changes {
+                volume
+                    .set_option(key, value.as_deref())
+                    .expect("the part tab validated the edit");
             }
         }
         for &change in &edits.slot_remaps {

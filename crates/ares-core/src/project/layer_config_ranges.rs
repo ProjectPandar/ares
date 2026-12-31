@@ -14,6 +14,8 @@ use super::{
     property_tree::{Document, Node, parse},
 };
 
+pub mod edit;
+
 const LAYER_CONFIG_RANGES_PATH: &str = "Metadata/layer_config_ranges.xml";
 const INVALID_PREFIX: &str = "invalid project layer configuration ranges XML: ";
 

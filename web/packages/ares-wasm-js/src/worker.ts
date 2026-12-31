@@ -13,7 +13,9 @@ import init, {
   filamentTypeDisplay,
   guideModels,
   loadScene,
+  optionScopes,
   orcaSlicerVersion,
+  parseLayerRangeBound,
   parsePresetBundle,
   placementScene,
   printConfigDef,
@@ -35,6 +37,7 @@ import { freeSnapshots, handlePlaterEdit, handlePlaterMisc, sessionFor } from ".
 import { handlePlaterFixModel } from "./platerFixModel.js";
 import { handleBrimEars } from "./workerBrimEars.js";
 import { handleModelFile } from "./modelFileWorker.js";
+import { handleLayerRangePlan } from "./layerRangesWorker.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
@@ -90,6 +93,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     }
     case "settingsSearch":
       return [JSON.parse(searchSettings(request.catalogJson, request.query, request.mode, request.optionKind)), []];
+    case "optionScopes":
+      return [JSON.parse(optionScopes()), []];
     case "resolveDefaultBedType":
       return [resolveDefaultBedType(request.hint, request.modelId), []];
     case "filamentTypeDisplay":
@@ -98,6 +103,10 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [orcaSlicerVersion(), []];
     case "allPlatesStats":
       return [JSON.parse(allPlatesStats(JSON.stringify(request.plates))), []];
+    case "parseLayerRangeBound":
+      return [parseLayerRangeBound(request.text), []];
+    case "platerLayerRangePlan":
+      return [handleLayerRangePlan(request, sessions), []];
     case "cadTriangleCount":
       return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
     case "loadScene":
@@ -487,7 +496,6 @@ async function processMessage(request: WorkerRequest): Promise<void> {
   }
   postResponse(self, request.id, response, transfer);
 }
-
 self.onmessage = ({ data: request }: MessageEvent<WorkerRequest>) => {
   // After a trap the earlier promise never settles; answer the new request directly.
   messageQueue = crash === undefined ? messageQueue.then(() => processMessage(request)) : processMessage(request);

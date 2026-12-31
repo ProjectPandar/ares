@@ -39,6 +39,8 @@ mod fix_model;
 mod fix_model_info;
 #[path = "fix_model_meshes.rs"]
 mod fix_model_meshes;
+#[path = "layer_ranges.rs"]
+mod layer_ranges;
 #[path = "other_layers_print_sequence.rs"]
 mod other_layers_print_sequence;
 #[path = "outer_brim_width_quantization.rs"]
@@ -95,3 +97,9 @@ mod cli_open_causes;
 mod cli_slicing_error_warnings;
 #[path = "timelapse_picker_hole_edge.rs"]
 mod timelapse_picker_hole_edge;
+
+#[path = "layer_ranges_slice.rs"]
+mod layer_ranges_slice;
+
+#[path = "layer_ranges_keys.rs"]
+mod layer_ranges_keys;

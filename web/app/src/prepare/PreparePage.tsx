@@ -1,7 +1,7 @@
 import type { Scene } from "@ares-slicer/wasm";
 import { useEffect } from "react";
 import { cmdDown, isShortcut } from "../shell/keys";
-import { copyObjects, cutObjects, pasteClipboard } from "../state/clipboard";
+import { copySelection, cutSelection, pasteSelection } from "../state/clipboardActions";
 import { deleteAllObjects } from "../state/plates";
 import { selectAllPlates, selectCurrentPlateAll } from "../state/selection";
 import { useApp } from "../state/store";
@@ -30,7 +30,7 @@ export function PreparePage({ shown, placed }: { shown: boolean; placed: Scene |
         const text = window.getSelection();
         if ((key === "c" || key === "x") && text && !text.isCollapsed) return;
         event.preventDefault();
-        void (key === "c" ? copyObjects() : key === "x" ? cutObjects() : pasteClipboard());
+        void (key === "v" ? pasteSelection() : key === "c" ? copySelection() : cutSelection());
         return;
       }
       if (key === "a") {
