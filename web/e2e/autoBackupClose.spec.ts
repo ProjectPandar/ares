@@ -50,3 +50,63 @@ test("(n) opening a damaged file keeps the old project and its backup", async ({
   await expect(page.getByTestId("object-list").getByRole("treeitem")).toHaveCount(4);
   expect(await stored(page)).toEqual([1, 2]);
 });
+
+async function nextPage(page: import("@playwright/test").Page) {
+  const next = await page.context().newPage();
+  await next.goto("/");
+  await next.locator(".engine-dot.ready").waitFor({ timeout: 60_000 });
+  return next;
+}
+
+test("(o) leaving after the browser's question deletes the backup at the next start", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openBackedUp(page);
+  await page.clock.resume();
+  page.on("dialog", (dialog) => void dialog.accept());
+  const closed = page.waitForEvent("close");
+  await page.close({ runBeforeUnload: true });
+  await closed;
+  const next = await nextPage(page);
+  await expect.poll(() => stored(next), { timeout: 30_000 }).toEqual([0, 0]);
+  expect(await next.evaluate(() => JSON.parse(localStorage.getItem("ares.backupClosed") ?? "[]"))).toEqual([]);
+  await next.close();
+});
+
+test("(p) a tab closed without the question keeps its backup", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openBackedUp(page);
+  await page.clock.resume();
+  await page.close();
+  const next = await nextPage(page);
+  await expect.poll(() => stored(next), { timeout: 30_000 }).toEqual([1, 2]);
+  expect(await next.evaluate(() => localStorage.getItem("ares.backupClosed"))).toBeNull();
+  await next.close();
+});
+
+test("(q) a clean project closed without the question deletes its backup", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openBackedUp(page);
+  await page.clock.resume();
+  await page
+    .getByTestId("viewport")
+    .first()
+    .click({ position: { x: 10, y: 10 } });
+  while ((await page.locator(".titlebar-title").textContent())?.includes("*")) await page.keyboard.press("Control+z");
+  await page.close();
+  const next = await nextPage(page);
+  await expect.poll(() => stored(next), { timeout: 30_000 }).toEqual([0, 0]);
+  await next.close();
+});
+
+test("(r) leaving after Stay and another input keeps the backup", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openBackedUp(page);
+  await page.clock.resume();
+  page.on("dialog", (dialog) => void dialog.dismiss());
+  const closed = page.waitForEvent("close");
+  await page.close({ runBeforeUnload: true });
+  await closed;
+  const next = await nextPage(page);
+  await expect.poll(() => stored(next), { timeout: 30_000 }).toEqual([1, 2]);
+  await next.close();
+});
