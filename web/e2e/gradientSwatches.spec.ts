@@ -10,11 +10,12 @@ import { installPrinters } from "./saveProjectSupport";
 const SOURCE = fileURLToPath(new URL("../../tests/parity/mixed-filament-runtime/alternating.3mf", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/gradient-swatches/", import.meta.url));
 
-function fixture(name: string, gradient: boolean) {
+function fixture(name: string, gradient: boolean, range = "") {
   const entries = unzipSync(readFileSync(SOURCE));
   const member = "Metadata/project_settings.config";
   const config = JSON.parse(strFromU8(entries[member]!)) as Record<string, unknown>;
   config.filament_mixed_gradient = ["0", "0", gradient ? "1" : "0"];
+  config.filament_mixed_gradient_range = ["", "", range];
   entries[member] = strToU8(JSON.stringify(config));
   const path = `${artifacts}${name}`;
   writeFileSync(path, zipSync(entries));
@@ -52,5 +53,15 @@ test("the mixed slot row turns into a vertical fade when gradient is switched on
   const after = await rowStyle(page);
   expect(after.backgroundImage).toMatch(/^linear-gradient\(to top, rgb\(/);
   expect(after.backgroundImage).not.toBe(before.backgroundImage);
+  const components = page.getByRole("region", { name: "Mixed Filament" }).locator(".mixed-filament-components");
+  await expect(components).toHaveText("1 → 2");
+  await expect(components).not.toContainText("%");
+  await expect(components).toHaveAttribute("title", "1 (50%) → 2 (50%)");
   await page.getByTestId("sidebar").screenshot({ path: `${artifacts}mixed-gradient-on.png` });
+
+  await open(page, fixture("mixed-gradient-reversed.3mf", true, "0.2,0.8"));
+  const reversed = page.getByRole("region", { name: "Mixed Filament" }).locator(".mixed-filament-components");
+  await expect(reversed).toHaveText("2 → 1");
+  await expect(reversed).not.toContainText("%");
+  await expect(reversed).toHaveAttribute("title", "2 (50%) → 1 (50%)");
 });

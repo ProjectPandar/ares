@@ -71,3 +71,74 @@ fn three_components_and_non_gradient_slots_have_no_ramp() {
     assert!(mixed_gradient_ramp(true, &[1, 2, 3], &colours, "", "").is_empty());
     assert!(mixed_gradient_ramp(false, &[1, 2], &colours, "", "").is_empty());
 }
+
+/// The 20 pixel rows of the 2.5.5 Mixed Filament row swatch for `alternating.3mf` with
+/// `filament_mixed_gradient` on, top to bottom. Row `i` sits at `1 - (i + 0.5) / 20` of the height.
+const WINDOW_SWATCH_ROWS: [&str; 20] = [
+    "#D78641", "#CE8B3D", "#C59139", "#BC9636", "#B39C33", "#AAA12F", "#A1A72C", "#97AD29",
+    "#8EB226", "#84B823", "#7BBE20", "#71C41E", "#67CA1B", "#5DD018", "#53D615", "#49DC13",
+    "#3FE210", "#34E80D", "#2AEE0A", "#1FF408",
+];
+
+fn rgb(hex: &str) -> [u8; 3] {
+    std::array::from_fn(|channel| {
+        u8::from_str_radix(&hex[1 + channel * 2..3 + channel * 2], 16).unwrap()
+    })
+}
+
+#[test]
+fn sixty_four_bands_match_the_2_5_5_window_swatch_at_the_same_height() {
+    let ramp = mixed_gradient_ramp(true, &[1, 2], &colours("#F2754E", "#00FF00"), "", "");
+    assert_eq!(ramp.len(), 64);
+    for (row, expected) in WINDOW_SWATCH_ROWS.into_iter().enumerate() {
+        let position = 1.0 - (row as f64 + 0.5) / 20.0;
+        let index = ((position * ramp.len() as f64) as usize).min(ramp.len() - 1);
+        let actual = rgb(&ramp[index]);
+        let expected = rgb(expected);
+        for channel in 0..3 {
+            let difference = actual[channel].abs_diff(expected[channel]);
+            assert!(
+                difference <= 3,
+                "row {row} band {index} ({actual:?} vs {expected:?}): channel {channel} differs by {difference}"
+            );
+        }
+    }
+}
+
+fn session_filament_slots(range: &str) -> ares_core::FilamentSlots {
+    use serde_json::json;
+    use std::io::{Cursor, Read, Write};
+
+    let source = include_bytes!("../../../tests/parity/mixed-filament-runtime/alternating.3mf");
+    let mut archive = zip::ZipArchive::new(Cursor::new(source)).unwrap();
+    let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).unwrap();
+        if entry.name() == "Metadata/project_settings.config" {
+            let mut text = String::new();
+            entry.read_to_string(&mut text).unwrap();
+            let mut config: serde_json::Value = serde_json::from_str(&text).unwrap();
+            config["filament_mixed_gradient"] = json!(["0", "0", "1"]);
+            config["filament_mixed_gradient_range"] = json!(["", "", range]);
+            writer
+                .start_file(entry.name(), zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer
+                .write_all(serde_json::to_string(&config).unwrap().as_bytes())
+                .unwrap();
+        } else {
+            writer.raw_copy_file(entry).unwrap();
+        }
+    }
+    let bytes = writer.finish().unwrap().into_inner();
+    ares_core::PlaterSession::load(bytes)
+        .unwrap()
+        .filament_slots()
+}
+
+#[test]
+fn mixed_gradient_slot_view_orders_components_by_range_direction() {
+    assert!(!session_filament_slots("").slots[2].mixed_gradient_reversed);
+    assert!(!session_filament_slots("0.8,0.2").slots[2].mixed_gradient_reversed);
+    assert!(session_filament_slots("0.2,0.8").slots[2].mixed_gradient_reversed);
+}
