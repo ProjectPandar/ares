@@ -78,7 +78,11 @@ impl Towers<'_> {
 
 /// `WipeTower::move_box_inside_polygon` for one polygon: the shift that brings `(min, max)` at
 /// least `offset` inside `bed`.
-fn move_box_inside_polygon((min, max): (Point, Point), bed: &Polygon, offset: i64) -> [f32; 2] {
+pub(super) fn move_box_inside_polygon(
+    (min, max): (Point, Point),
+    bed: &Polygon,
+    offset: i64,
+) -> [f32; 2] {
     let points = bed.points();
     if points.is_empty() {
         return [0.0, 0.0];

@@ -1,7 +1,7 @@
 //! What `GLVolumeCollection::load_wipe_tower_preview` (`3DScene.cpp:988-1053`) draws on a plate.
 
 use super::PlaterSession;
-use super::arrange_job::brim_slab;
+use super::arrange_job::{brim_slab, shell_box};
 use super::slice_tower_fit::tower_config;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::get_at;
@@ -19,6 +19,8 @@ pub struct PrimeTowerPreview {
     pub filaments: Vec<i32>,
     /// Outline of the 0.2 mm brim slab in tower coordinates, mm.
     pub brim: Option<Vec<[f64; 2]>>,
+    /// Minimum and maximum of body and brim in tower coordinates, before the rotation.
+    pub bounds: [[f64; 2]; 2],
 }
 
 fn tower_inputs(
@@ -111,15 +113,16 @@ impl PlaterSession {
                 (width, depth, height),
                 footprint.brim_width as f32,
                 is_bbl,
-            )
-            .map(brim_points);
+            );
+            let (min, max) = shell_box([width, depth], brim.as_ref());
             out.push(PrimeTowerPreview {
                 plate,
                 position: pos,
                 rotation: config.option("wipe_tower_rotation_angle").float(),
                 size: [f64::from(width), f64::from(depth), f64::from(height)],
                 filaments,
-                brim,
+                brim: brim.map(brim_points),
+                bounds: [min.map(f64::from), max.map(f64::from)],
             });
         }
         Ok(out)

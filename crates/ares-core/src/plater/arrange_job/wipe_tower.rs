@@ -20,8 +20,8 @@ use crate::project_slice::gcode_emit::wipe_tower_estimate::config::{DynamicPrint
 
 mod compacted;
 mod shown;
-pub(in crate::plater) use shown::brim_slab;
 use shown::{ShownTower, preview_box};
+pub(in crate::plater) use shown::{brim_slab, shell_box};
 
 /// `EPSILON` (`libslic3r.h`).
 const EPSILON: f64 = 1e-4;

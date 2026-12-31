@@ -76,14 +76,23 @@ pub(super) fn preview_box(
         return None;
     }
     let height = if height == 0.0 { 0.1 } else { height };
-    let (mut min, mut max, mut top) = ([0.0_f32; 2], [width, depth], height);
-    if let Some(slab) = brim_slab(config, (width, depth, height), brim, is_bbl) {
-        for point in slab.points() {
-            let (x, y) = (point.x() as f32 * 1e-6_f32, point.y() as f32 * 1e-6_f32);
-            min = [min[0].min(x), min[1].min(y)];
-            max = [max[0].max(x), max[1].max(y)];
-        }
-        top = top.max(0.2);
-    }
+    let slab = brim_slab(config, (width, depth, height), brim, is_bbl);
+    let (min, max) = shell_box([width, depth], slab.as_ref());
+    let top = if slab.is_some() {
+        height.max(0.2)
+    } else {
+        height
+    };
     Some((min, max, top))
+}
+
+/// The box of the tower's body and its brim slab, in tower coordinates.
+pub(in crate::plater) fn shell_box(size: [f32; 2], slab: Option<&Polygon>) -> ([f32; 2], [f32; 2]) {
+    let (mut min, mut max) = ([0.0_f32; 2], size);
+    for point in slab.into_iter().flat_map(Polygon::points) {
+        let (x, y) = (point.x() as f32 * 1e-6_f32, point.y() as f32 * 1e-6_f32);
+        min = [min[0].min(x), min[1].min(y)];
+        max = [max[0].max(x), max[1].max(y)];
+    }
+    (min, max)
 }

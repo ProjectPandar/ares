@@ -22,8 +22,8 @@ pub(super) mod prepare;
 mod wipe_tower;
 
 pub(super) use prepare::plate_sequence;
-pub(in crate::plater) use wipe_tower::brim_slab;
 pub(super) use wipe_tower::{TowerPositions, check_positions_for_new_plate, set_at};
+pub(in crate::plater) use wipe_tower::{brim_slab, shell_box};
 
 pub(crate) use polygon::{convex_hull_2d, instance_hull_frame};
 
