@@ -202,6 +202,14 @@ test("syncs a signed-in Hub printer's loaded AMS trays like OrcaSlicer", async (
   await sync.click();
   await expect(card.getByRole("status")).toHaveText(`${native.filaments.length} filaments synced.`);
   expect(detailStatuses).toEqual([200]);
+  // The app passes auto_calculate_flush = all (default): the changed colours recalculate the
+  // synced matrix instead of keeping the resized vector fill.
+  const syncedMatrix = await page.evaluate(
+    (name) => JSON.parse(localStorage.getItem("ares.config")!).printers[name].flushVolumesMatrix,
+    p1s.printer,
+  );
+  expect(syncedMatrix).toHaveLength(4);
+  expect(syncedMatrix).not.toEqual([0, 280, 280, 0]);
   await page.getByRole("link", { name: "Prepare" }).click();
   await expect(slots).toHaveText(native.filaments);
   for (const [index, hex] of native.filament_colour.entries()) {
