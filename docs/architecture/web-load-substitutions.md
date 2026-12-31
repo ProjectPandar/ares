@@ -17,4 +17,4 @@ The file overload of `show_substitutions_info` (`src/slic3r/GUI/GUI.cpp:412–42
 
 ## Browser acceptance
 
-Use a substitutable enum token (for example `support_ironing_pattern = "cross-zag"`) because rejected JSON arrays follow Native's sorted-key cutoff and do not record a substitution. A project with that token and a valid authored `wall_loops = 7` opens with `7` retained, the substituted key reported, and no invalid-values warning; the alert is dismissible and does not carry over to a clean project. The public `loadScene` regression verifies the scene substitution field.
+Import a project with a mixed-type `upward_compatible_machine` array and a valid authored `wall_loops = 7` protected by the saved process's dirty settings ([reset policy](ard-project-settings-malformed-reset.md)). The project opens, its settings panel still shows `7`, and the load alert names `upward_compatible_machine`. A counterpart with only the bad option replaced by its default opens with the same authored value and no alert. The warning is dismissible and does not carry over to a clean project. The public `loadScene` regression verifies the scene substitution field.
