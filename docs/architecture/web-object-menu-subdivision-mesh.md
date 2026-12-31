@@ -19,7 +19,7 @@ excluded: it is smoothed like any object and its `cut_information.xml` / `is_cut
   `TriangleMeshDeal::smooth_triangle_mesh`; fixtures cube, icosahedron sphere, open icosahedron and two
   tetrahedra sharing an edge (non-manifold edge). The original aborts on some more arbitrary non-manifold
   fans; Ares treats invalid/topology-overrun input as the intended `ok = false` error instead of
-  reproducing the C++ heap corruption.
+  reproducing the C++ heap corruption. An unused vertex is copied unchanged (the original leaves it NaN).
 - `PlaterSession::smooth_mesh(object, volume, keep_painting)` (`plater/smooth_mesh.rs`) ports
   `ObjectList::smooth_mesh`: whole object (every volume) or one part; per-volume save/restore painting;
   `replace_mesh` + `ensure_on_bed`; clears pending paint edits, marks the object for slicing; returns the

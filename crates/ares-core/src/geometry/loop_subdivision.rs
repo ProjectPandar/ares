@@ -107,12 +107,6 @@ fn sorted_adjacency_list(
     faces: &[[i32; 3]],
     vertex_count: usize,
 ) -> Result<Vec<Vec<i32>>, SliceError> {
-    let max_vertex = faces.iter().flatten().copied().max().unwrap_or(-1);
-    if max_vertex < 0 || max_vertex as usize + 1 != vertex_count {
-        return Err(SliceError::InvalidInput(
-            "subdivision mesh has unreferenced or missing vertices".into(),
-        ));
-    }
     let mut adjacency = vec![Vec::<i32>::new(); vertex_count];
     for face in faces {
         for corner in 0..3 {
@@ -283,9 +277,7 @@ pub fn smooth_triangle_mesh(mesh: &IndexedTriangleSet) -> Result<IndexedTriangle
     let three_eighths = (3.0f64 / 8.0) as f32;
     for (vertex, ring) in adjacency.iter().enumerate() {
         if ring.is_empty() {
-            return Err(SliceError::InvalidInput(
-                "subdivision mesh has an unused vertex".into(),
-            ));
+            continue;
         }
         if on_boundary[vertex] == 1 {
             triplets.push((vertex, ring[0] as usize, eighth));
@@ -346,6 +338,11 @@ pub fn smooth_triangle_mesh(mesh: &IndexedTriangleSet) -> Result<IndexedTriangle
         *column = merged;
     }
     let mut vertices = vec![[0.0f32; 3]; new_count];
+    for (vertex, ring) in adjacency.iter().enumerate() {
+        if ring.is_empty() {
+            vertices[vertex] = mesh.vertices[vertex];
+        }
+    }
     for (column, entries) in columns.iter().enumerate() {
         let source = mesh.vertices[column];
         for &(row, value) in entries {
