@@ -56,6 +56,24 @@ export interface Toolpaths {
   estimatedTime: number;
   /** Packed in the worker once `AresSlicer.prepareViewerTextures` has run. */
   textures?: ToolpathTextures;
+  /** Center-of-mass sums of the plate, object instances, bodies and supports, one record per mass. */
+  centerOfMass: CenterOfMass;
+}
+
+/** The plate, object instances, bodies and supports' center-of-mass records. */
+export interface CenterOfMass {
+  /** Number of mass records. */
+  count: number;
+  /** `[kind (0 plate, 1 object, 2 support, 3 body), assembly, instance, layer count]` per record. */
+  headers: Uint32Array<ArrayBuffer>;
+  /** Record box min/max xyz followed by belt-box min/max xyz, stride 12. */
+  boxes: Float64Array<ArrayBuffer>;
+  /** Record box defined, belt-box defined, stride 2. */
+  boxFlags: Uint8Array<ArrayBuffer>;
+  /** Per layer `[mass, volume, moment xyz, second xyz, cross xyz]`, stride 11, cumulative in layer order. */
+  sums: Float64Array<ArrayBuffer>;
+  /** Record names: object names for objects, empty for plate, bodies and supports. */
+  names: string[];
 }
 
 /** Options for `AresSlicer.prepareViewerTextures`. */

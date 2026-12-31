@@ -18,7 +18,7 @@ impl SliceOutput {
         viewer.load(data);
         let filament_legend = filament_legend(&viewer, result);
         let estimation = crate::estimation::Estimation::from(&output);
-        let mut vertices = VertexBuffers::from_viewer(viewer, spiral_vase_mode);
+        let mut vertices = VertexBuffers::from_viewer(viewer, spiral_vase_mode, result);
         vertices.move_type_counts = move_type_counts;
         vertices.filament_legend = filament_legend;
         let warnings = crate::warnings::json(&output.warnings, &output.validation_warnings);

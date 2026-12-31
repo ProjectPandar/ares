@@ -442,6 +442,17 @@ export type WorkerRequest =
       options: string;
     }
   | { id: number; kind: "platerScene"; sessionId: number }
+  | { id: number; kind: "platerCenterOfMass"; sessionId: number; densities: number[] }
+  | {
+      id: number;
+      kind: "platerCenterOfMassTransform";
+      sessionId: number;
+      markerId: number;
+      object: number;
+      instance: number;
+      delta: number[];
+    }
+  | { id: number; kind: "platerCenterOfMassFree"; sessionId: number; markerId: number }
   | { id: number; kind: "platerPrimitiveSizeFields"; sessionId: number; shape: PrimitiveShape }
   | SetPartTypeRequest
   | ModelFileRequest
