@@ -48,7 +48,7 @@ run(
     "--profile",
     "wasm-release",
     "--features",
-    "wasm-threads",
+    process.env.ARES_WASM_FEATURES ?? "wasm-threads",
     "-Zbuild-std=std,panic_abort",
   ],
   wasmEnv,

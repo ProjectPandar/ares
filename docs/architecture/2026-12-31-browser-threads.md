@@ -86,3 +86,99 @@ command run, or an upstream documentation page / source line. No estimates.
 
 - Engine file size: threaded wasm 27,236,732 bytes (A 25,964,640); it is
   1,022,332 bytes above the 25 MiB Pages limit (26,214,400).
+
+## Prototype 2b: complete table, profile, experiment
+
+### Optimizer step
+
+`build-wasm.mjs` runs `cargo build -p ares-wasm --target wasm32-unknown-unknown
+--profile wasm-release`, then `wasm-bindgen --target web
+--omit-default-module-path`; there is **no wasm-opt or other optimizer step**
+after wasm-bindgen. `wasm-release` inherits release (`opt-level = 3`,
+`lto = "thin"`, `strip = "symbols"`) with `codegen-units = 1`. The threaded
+build uses the same compiler, profile and wasm-bindgen arguments.
+
+### Counted table
+
+Fresh page per run, CPUs 24-27 (E: 24-31), 3 alternating counted runs per
+cell; a run counted only when `who-cpu.sh` before and after showed no foreign
+thread above 10%. Load average is the range over the counted runs. `start` is
+the median (range) of engine init + `initThreadPool` in ms on the fresh page;
+memory is the WebAssembly memory high-water (median). Engine files: A
+25,964,640 bytes (below the 25 MiB Pages limit); threaded B/C/D/E 27,236,732
+bytes (same file, different pool size at runtime; above the limit by 1,022,332
+bytes until TODO 741).
+All B/C/D/E G-code SHA-256 equals A (yes in every row).
+
+| project | engine | slice median ms | start ms | memory MB | SHA = A | thrown away | load |
+|---|---|---:|---:|---:|---|---:|---:|
+| benchy | A | 12888.0 | 224 (198-233) | 193.6 | yes | 0 | 138-141 |
+| benchy | B (1) | 12000.1 | 222 (205-271) | 195.9 | yes | 1 | 139-151 |
+| benchy | C (2) | 8542.7 | 254 (219-275) | 193.9 | yes | 1 | 142-152 |
+| benchy | D (4) | 7707.9 | 247 (246-318) | 203.6 | yes | 1 | 139-154 |
+| benchy | E (8) | 9201.5 | 273 (254-281) | 212.3 | yes | 0 | 140-149 |
+| bunny | A | 31708.0 | 223 (216-249) | 675.7 | yes | 3 | 154-166 |
+| bunny | B (1) | 29720.0 | 280 (227-300) | 677.8 | yes | 1 | 158-167 |
+| bunny | C (2) | 19174.4 | 276 (264-364) | 680.1 | yes | 0 | 152-161 |
+| bunny | D (4) | 16744.4 | 281 (265-297) | 686.5 | yes | 0 | 148-167 |
+| tree | A | 20840.6 | 197 (171-213) | 265.7 | yes | 0 | 161-188 |
+| tree | B (1) | 27355.3 | 312 (284-326) | 271.3 | yes | 2 | 191-197 |
+| tree | C (2) | 17144.1 | 281 (208-307) | 274.7 | yes | 0 | 166-206 |
+| tree | D (4) | 14180.9 | 377 (248-405) | 281.0 | yes | 0 | 162-202 |
+| tree | E (8) | 14314.8 | 310 (274-403) | 294.8 | yes | 0 | 162-202 |
+| normal | A | 14260.1 | 221 (217-240) | 218.2 | yes | 0 | 132-190 |
+| normal | B (1) | 16169.3 | 243 (223-327) | 220.5 | yes | 1 | 108-192 |
+| normal | C (2) | 10613.9 | 247 (223-271) | 226.6 | yes | 0 | 125-185 |
+| normal | D (4) | 9810.1 | 308 (269-333) | 233.6 | yes | 1 | 96-138 |
+
+### CPU profile of D (benchy) and experiment
+
+Condition: D benchy with the unstripped profiling build (`engineT-prof`,
+`-C strip=none`), CPUs 24-27, clean `who-cpu` before/after, load average
+70.4/72.9 (before/after), profiled slice 9388 ms (sampling adds overhead; the
+stripped table run is 7708 ms). All 5 V8 profiles were collected: main
+renderer and 4 pool workers. Shares are of all samples (sum of per-thread
+sample wall time, 47.14 s); "active" excludes waiting samples (48.48% of all).
+
+| share | of all samples | of active samples |
+|---|---:|---:|
+| pool waiting (workers `Condvar::wait` 40.6% + main `LockLatch::wait_and_reset` 10.9%) | 51.52% | - |
+| allocator (std wasm spin lock + dlmalloc; lock inlined into alloc/dealloc/realloc) | 4.59% | 9.47% |
+| inline G-code stage 2/3 (`pipeline`, `cooling`, `fan_mover`, `processor`) | 0.68% | 1.40% |
+| all `gcode_emit` including serial stage 1 | 2.14% | 4.41% |
+| main serial work that is serial natively too (main active minus inline stage 2/3 minus main allocator: project load/XML 2.87%, quickhull 0.58%, mesh slicer 0.27%, G-code stage 1 0.71%, other 3.08%) | 7.51% | 15.49% |
+| worker active work (all workers non-waiting; includes 3.66% allocator) | 39.37% | 81.22% |
+| main active work | 9.11% | 18.79% |
+
+Largest allowed experiment share is the allocator (4.59% of all, 9.47% of
+active) versus inline pipeline stage 2/3 (0.68% of all). Experiment:
+`orx-parallel-wasm-allocator 0.2.1` (`WasmParallelAllocator<64>`, Talc sharded
+heaps with a `#[thread_local]` shard id) declared as `#[global_allocator]` in
+`ares-wasm` under the prototype feature `wasm-allocator`. Before/after,
+D benchy, 3 counted alternating runs, clean `who-cpu`, load 60.5-68.4 (BASE)
+and 60.9-67.7 (ALLOC):
+
+| engine | slice median ms (runs) | wasm memory MB | SHA = A | thrown away | load |
+|---|---:|---:|---|---:|---:|
+| BASE (std allocator) | 7107.3 (7794.5 / 6708.9 / 7107.3) | 201.0 | yes | 1 | 60.5-68.4 |
+| ALLOC (orx 64 shards) | 7131.3 (7018.8 / 7879.7 / 7131.3) | 272.2 | yes | 2 | 60.9-67.7 |
+
+The thread-aware allocator is within noise on time (+0.3%) and raises wasm
+memory high-water by 35% (retained shard heaps); G-code stays identical. The
+base std allocator remains the prototype choice.
+
+### Native command line upper limit (4 threads, CPUs 24-27)
+
+`ares-bvh-778 --no-check --slice 0`, `RAYON_NUM_THREADS=4`, 3 counted runs
+each, clean `who-cpu`, load 47-75; thrown away 0/0/1/0 for
+benchy/bunny/tree/normal:
+
+| project | native wall median s | native CPU median s | native RSS MB | browser D median s | D / native |
+|---|---:|---:|---:|---:|---:|
+| benchy | 5.36 | 9.85 | 203 | 7.71 | 1.44 |
+| bunny | 9.31 | 25.47 | 362 | 16.74 | 1.80 |
+| tree | 5.63 | 12.36 | 224 | 14.18 | 2.52 |
+| normal | 5.35 | 8.51 | 232 | 9.81 | 1.83 |
+
+Loads differ between the browser table (96-206) and the native run (47-75),
+so this line is the order of magnitude, not a same-load ratio.

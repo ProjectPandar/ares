@@ -60,6 +60,11 @@ use wasm_bindgen::prelude::*;
 #[cfg(feature = "wasm-threads")]
 pub use wasm_bindgen_rayon::init_thread_pool;
 
+#[cfg(all(target_arch = "wasm32", feature = "wasm-allocator"))]
+#[global_allocator]
+static GLOBAL_ALLOCATOR: orx_parallel_wasm_allocator::WasmParallelAllocator<64> =
+    orx_parallel_wasm_allocator::WasmParallelAllocator::<64>::new();
+
 pub use model_file::{
     GeometryFileBatch, ModelFileBatch, ModelFileHandle, PreparedGeometry,
     read_model_file_geometry_wasm, read_model_file_wasm, read_step_geometry_wasm,
