@@ -7,14 +7,15 @@ use crate::{OrcaRunner, golden, runner::native_api_cli::NativeCase};
 use serde_json::{Map, Value};
 use std::{fs, io::Read};
 
-/// The groups the plater composes from its presets and stores only when some entry is
-/// non-empty (`PresetBundle.cpp:5776-5838`), while the Native CLI prints them for a config
-/// without them (`OrcaSlicer.cpp:3202-3205`), as web/e2e/platerExport.ts `withoutCliGroups`.
-const GROUPS: [&str; 4] = [
+/// The lists the plater composes from its presets and stores only when some entry is
+/// non-empty (`PresetBundle.cpp:6126-6144`), while the Native CLI creates them for a config
+/// without them (`OrcaSlicer.cpp:3240-3241, 3405`), as web/e2e/platerExport.ts `withoutCliGroups`.
+const GROUPS: [&str; 5] = [
     "compatible_machine_expression_group",
     "compatible_process_expression_group",
     "inherits_group",
     "different_settings_to_system",
+    "print_compatible_printers",
 ];
 
 pub(super) fn project_config(project: &[u8]) -> Map<String, Value> {

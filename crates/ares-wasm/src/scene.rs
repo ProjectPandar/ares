@@ -51,8 +51,13 @@ impl SceneData {
 }
 
 #[wasm_bindgen(js_name = loadScene)]
-pub fn load_scene(input: Vec<u8>, filename: String) -> Result<SceneData, JsValue> {
-    scene_from_bytes_named(&filename, &input).map_err(|error| JsValue::from_str(&error.to_string()))
+pub fn load_scene(input: Vec<u8>, filename: Option<String>) -> Result<SceneData, JsValue> {
+    filename
+        .map_or_else(
+            || scene_from_bytes(&input),
+            |filename| scene_from_bytes_named(&filename, &input),
+        )
+        .map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
 pub fn scene_from_bytes(input: &[u8]) -> Result<SceneData, SliceError> {
