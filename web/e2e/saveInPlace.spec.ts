@@ -17,7 +17,7 @@ async function start(page: Page, save: string | null = "saved.3mf") {
     const entry = async (path: string) =>
       (await navigator.storage.getDirectory()).getFileHandle(path, { create: true });
     Object.assign(window, { suggested });
-    window.showOpenFilePicker = async () => [await file("opened.3mf")];
+    window.showOpenFilePicker = async () => [await entry("opened.3mf")];
     window.showSaveFilePicker = async (options) => {
       suggested.push(options?.suggestedName);
       if (name === null) throw new DOMException("The user aborted a request.", "AbortError");
