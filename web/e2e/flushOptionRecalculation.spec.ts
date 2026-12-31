@@ -2,12 +2,13 @@ import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 
-// Tab::on_value_change (Tab.cpp:2546-2571): long_retractions_when_cut and
-// filament_long_retractions_when_cut recalculate every slot's flushing volumes when
-// auto_calculate_flush == "all", for switching on and off, after the warning dialog. A field
-// revert runs the same handler with the restored value. The recalculation writes the project's
-// flush_volumes_matrix; it is not part of the preset, so undoing the preset edit does not bring
-// a hand edit back.
+// Tab::on_value_change (Tab.cpp:2546-2557): long_retractions_when_cut recalculates every slot's
+// flushing volumes when auto_calculate_flush == "all", for switching on and off, after the warning
+// dialog. A field revert runs the same handler with the restored value. The recalculation writes
+// the project's flush_volumes_matrix; it is not part of the preset, so undoing the preset edit
+// does not bring a hand edit back. The Setting Overrides row filament_long_retractions_when_cut
+// has the field id filament_long_retractions_when_cut#0, so the exact match in the original never
+// runs: no warning and no recalculation.
 
 const fixture = (path: string) => fileURLToPath(new URL(`../../tests/parity/${path}`, import.meta.url));
 const PRINTER = "Bambu Lab X1 Carbon 0.4 nozzle";
@@ -174,7 +175,7 @@ test("printer long retractions recalculate every slot when toggled and reverted"
   expect(await cells(dialog, 3)).toEqual(off);
 });
 
-test("filament long retractions recalculate every slot on, off and revert", async ({ page }) => {
+test("filament long retractions do not warn or recalculate", async ({ page }) => {
   test.setTimeout(180_000);
   await rememberPrinter(page);
   await importCube(page);
@@ -185,58 +186,46 @@ test("filament long retractions recalculate every slot on, off and revert", asyn
     [3, 1],
   ];
   await editMatrix(page, edited);
+  let dialog = await openDialog(page);
+  const before = await cells(dialog, 3);
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
 
   const openFilament = () => openSetting(page, "filament_long_retractions_when_cut", "Filament settings");
-  const close = async (dialog: Locator) => {
-    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  const close = async (target: Locator) => {
+    await target.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(target).toHaveCount(0);
+  };
+  const option = (target: Locator) =>
+    target.getByRole("checkbox", { name: "filament_long_retractions_when_cut", exact: true });
+  const unchanged = async () => {
+    dialog = await openDialog(page);
+    expect(await cells(dialog, 3)).toEqual(before);
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(dialog).toHaveCount(0);
   };
-  const answer = async (target: Page) => {
-    const warning = target.getByTestId("config-rules-dialog");
-    await expect(warning).toBeVisible();
-    await warning.getByRole("button", { name: "OK", exact: true }).click();
-    await expect(warning).toHaveCount(0);
-  };
 
-  // Off: PLA Basic has filament_long_retractions_when_cut = 1, so turning it off changes the
-  // auto volumes (get_min_flush_volumes, Plater.cpp:1301-1318) and overwrites the hand edit.
   let filament = await openFilament();
-  const option = filament.getByRole("checkbox", { name: "filament_long_retractions_when_cut", exact: true });
-  await expect(option).toBeChecked();
-  await option.click();
-  await expect(option).not.toBeChecked();
+  await expect(option(filament)).toBeChecked();
+  await option(filament).click();
+  await expect(option(filament)).not.toBeChecked();
+  await expect(page.getByTestId("config-rules-dialog")).toHaveCount(0);
   await close(filament);
-  let dialog = await waitForRecalculation(page);
-  const off = await cells(dialog, 3);
-  expect(off).toEqual(await recalculated(dialog, 3));
+  await unchanged();
 
-  // On: the warning is answered first, then every slot is recalculated with the option on.
-  await editMatrix(page, edited);
   filament = await openFilament();
-  await filament.getByRole("checkbox", { name: "filament_long_retractions_when_cut", exact: true }).click();
-  await answer(page);
-  await expect(
-    filament.getByRole("checkbox", { name: "filament_long_retractions_when_cut", exact: true }),
-  ).toBeChecked();
+  await option(filament).click();
+  await expect(option(filament)).toBeChecked();
+  await expect(page.getByTestId("config-rules-dialog")).toHaveCount(0);
   await close(filament);
-  dialog = await waitForRecalculation(page);
-  const on = await cells(dialog, 3);
-  expect(on).toEqual(await recalculated(dialog, 3));
-  expect(on).not.toEqual(off);
+  await unchanged();
 
-  // Revert of the edit restores the saved value and recalculates every slot again.
-  await editMatrix(page, edited);
   filament = await openFilament();
-  await filament.getByRole("checkbox", { name: "filament_long_retractions_when_cut", exact: true }).click();
-  await expect(
-    filament.getByRole("checkbox", { name: "filament_long_retractions_when_cut", exact: true }),
-  ).not.toBeChecked();
+  await option(filament).click();
+  await expect(option(filament)).not.toBeChecked();
   await filament.getByRole("button", { name: "Revert filament_long_retractions_when_cut", exact: true }).click();
-  await answer(page);
-  await expect(
-    filament.getByRole("checkbox", { name: "filament_long_retractions_when_cut", exact: true }),
-  ).toBeChecked();
+  await expect(option(filament)).toBeChecked();
+  await expect(page.getByTestId("config-rules-dialog")).toHaveCount(0);
   await close(filament);
-  dialog = await waitForRecalculation(page);
-  expect(await cells(dialog, 3)).toEqual(on);
+  await unchanged();
 });

@@ -29,10 +29,8 @@ export function setOverride(key: string, value: OptionValue | undefined, origina
 }
 
 export function resetOverrides() {
-  const { presetSelection, printerDraft, filamentDrafts } = useApp.getState();
-  const had =
-    Boolean(printerDraft.long_retractions_when_cut) ||
-    Object.values(filamentDrafts).some((draft) => Boolean(draft.filament_long_retractions_when_cut));
+  const { presetSelection, printerDraft } = useApp.getState();
+  const had = Boolean(printerDraft.long_retractions_when_cut);
   useApp.setState(({ slice, overrides }) => ({
     ...(presetSelection?.process
       ? { processDraft: {} }
