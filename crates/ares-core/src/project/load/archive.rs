@@ -234,8 +234,8 @@ fn read_archive(
         && !is_published_3mf_metadata(&graph.root().document.metadata)
         && !raw.is_empty()
     {
-        let catalog = crate::profiles::PresetCatalogHandle::from_json(request.catalog_json)?;
-        crate::profiles::validate_project_presets(&raw, &catalog)?
+        let loaded = crate::profiles::loaded_catalog(request.catalog_json)?;
+        crate::profiles::validate_project_presets(&raw, &loaded.catalog)?
     } else {
         None
     };
