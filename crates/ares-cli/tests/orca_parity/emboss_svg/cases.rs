@@ -25,6 +25,7 @@ pub(super) const SVG_FIXTURES: &[&str] = &[
     "open_fill.svg",
     "thin_stroke.svg",
     "stroke_joins.svg",
+    "attributes_limit.svg",
 ];
 
 fn canonical_loop(points: &[[i64; 2]]) -> Vec<[i64; 2]> {

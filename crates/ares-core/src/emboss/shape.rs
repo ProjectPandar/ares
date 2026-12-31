@@ -8,7 +8,7 @@ use super::{
 use crate::geometry::{ExPolygon, JoinType, Point, Polygon, offset_expolygons, union_ex};
 use ttf_parser::Face;
 
-const SHAPE_SCALE: f64 = 0.001;
+pub(super) const SHAPE_SCALE: f64 = 0.001;
 const ASCENT_CENTER: f64 = 1.0 / 3.0;
 
 #[derive(Clone, Debug, PartialEq)]

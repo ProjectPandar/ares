@@ -1,15 +1,15 @@
 //! Text volume settings and mesh/JSON helper types for `plater::emboss_text`.
 
 use crate::emboss::{
-    EmbossFont, EmbossMesh, EmbossTextShape, HorizontalAlign as EmbossHorizontalAlign,
-    TextMeshOptions, TextShapeOptions, VerticalAlign as EmbossVerticalAlign, shape_to_mesh,
-    text_shape,
+    EmbossFont, EmbossMesh, EmbossTextShape, HorizontalAlign as EmbossHorizontalAlign, SurfacePart,
+    TextMeshOptions, TextShapeOptions, VerticalAlign as EmbossVerticalAlign, per_glyph_mesh,
+    shape_to_mesh, text_shape,
 };
 use crate::project::{
     EmbossShape, EmbossStyle, EmbossStyleType, FontProp, HorizontalAlign, ProjectMesh,
     ProjectVolumeType, TextConfiguration, VerticalAlign,
 };
-use crate::{Point3d, SliceError};
+use crate::{Point3d, SliceError, Transform3d};
 
 /// Text configuration, style fields and depth to create or edit a text volume.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -17,6 +17,8 @@ pub struct TextVolumeSettings {
     pub text: String,
     pub style: EmbossStyle,
     pub depth: f64,
+    #[serde(rename = "fromSurface", default)]
+    pub from_surface: Option<f32>,
 }
 
 impl TextVolumeSettings {
@@ -25,6 +27,7 @@ impl TextVolumeSettings {
             text: text.into(),
             style,
             depth,
+            from_surface: None,
         }
     }
 
@@ -42,6 +45,7 @@ impl TextVolumeSettings {
                 },
             },
             depth: 1.0,
+            from_surface: None,
         }
     }
 }
@@ -71,6 +75,8 @@ pub(super) fn mesh_from_text(
     font: &mut EmbossFont,
     settings: &TextVolumeSettings,
     volume_type: ProjectVolumeType,
+    parts: &[SurfacePart],
+    text_transform: Option<Transform3d>,
 ) -> Result<TextMesh, SliceError> {
     let prop = &settings.style.prop;
     if !settings.depth.is_finite() || settings.depth <= 0.0 {
@@ -81,11 +87,6 @@ pub(super) fn mesh_from_text(
     if !prop.size_in_mm.is_finite() || prop.size_in_mm <= 0.0 {
         return Err(SliceError::InvalidInput(
             "text height must be positive".into(),
-        ));
-    }
-    if prop.per_glyph {
-        return Err(SliceError::InvalidInput(
-            "Per-glyph projection is not available yet; emboss the whole text instead.".into(),
         ));
     }
     let horizontal = match prop.align.0 {
@@ -112,10 +113,22 @@ pub(super) fn mesh_from_text(
         shape: shape_options,
         depth: settings.depth,
         is_outside: volume_type == ProjectVolumeType::ModelPart,
-        from_surface: None,
+        from_surface: settings.from_surface,
     };
     let shape = text_shape(&settings.text, font, &options.shape).map_err(emboss_error)?;
-    let mesh = shape_to_mesh(&shape, &options).map_err(emboss_error)?;
+    let mesh = if prop.per_glyph && !parts.is_empty() {
+        let transform = text_transform.ok_or_else(|| {
+            SliceError::InvalidInput("per-glyph projection needs a volume transform".into())
+        })?;
+        let mut projected = per_glyph_mesh(&settings.text, font, &options, parts, transform)
+            .map_err(emboss_error)?;
+        if projected.vertices.is_empty() {
+            projected = shape_to_mesh(&shape, &options).map_err(emboss_error)?;
+        }
+        projected
+    } else {
+        shape_to_mesh(&shape, &options).map_err(emboss_error)?
+    };
     if mesh.vertices.is_empty() || mesh.indices.is_empty() {
         return Err(SliceError::InvalidInput(
             "the text shape is empty; change text or font".into(),

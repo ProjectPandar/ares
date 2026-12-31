@@ -120,6 +120,8 @@ export class Viewport {
   onPlateIcon?: (plate: number, action: PlateIconAction) => void;
   /** A right click without a drag where instances can be edited. */
   onContextPick?: (target: { object: number; volume: number } | null, at: [number, number]) => void;
+  /** A double click without a drag on an object volume (`GLCanvas3D.cpp:5622-5655`). */
+  onDoublePick?: (target: { object: number; volume: number } | null) => void;
   /** Where one instance can be edited. */
   #edit?: EditHandlers;
   readonly #gizmos: Gizmos;
@@ -368,6 +370,7 @@ export class Viewport {
         },
         onContextPick: (target, at) => this.#edit && this.onContextPick?.(target, at),
         visible: (point) => this.section.visible(point),
+        onDoublePick: (target) => this.#edit && this.onDoublePick?.(target),
         layerEditing: () => this.#layerEditing,
       },
       signal,

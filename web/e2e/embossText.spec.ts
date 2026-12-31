@@ -12,6 +12,7 @@ const CUT_OBJECT = fileURLToPath(new URL("../../tests/parity/export-stl-saved-pr
 const ORCA = process.env.ORCA_SLICER_DIR ?? fileURLToPath(new URL("../../OrcaSlicer/", import.meta.url));
 const USER_FONT = `${ORCA.replace(/\/?$/, "/")}resources/fonts/Sarabun-Medium.ttf`;
 const FONT = "HarmonyOS_Sans_SC_Regular.ttf";
+const NO_BOLD_FONT = fileURLToPath(new URL("../../tests/parity/emboss/texgyreheros-regular.otf", import.meta.url));
 
 const gizmoButton = (page: Page) =>
   page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Emboss", exact: true });
@@ -483,7 +484,30 @@ test("emboss saves metadata without font bytes, undoes text edits and slices lik
   await expect
     .poll(async () => withVolume(await uiProbe(page), "Ab")?.volumes[0]?.digest)
     .toBe(height6.volumes[0]?.digest);
+  await expect(dialog.getByLabel("Depth", { exact: true })).toHaveValue("1");
   await page.keyboard.press("Control+y");
+  await expect
+    .poll(async () => withVolume(await uiProbe(page), "Ab")?.volumes[0]?.digest)
+    .toBe(edited.volumes[0]?.digest);
+  await expect(dialog.getByLabel("Depth", { exact: true })).toHaveValue("2");
+  await page.keyboard.press("Control+z");
+  await expect
+    .poll(async () => withVolume(await uiProbe(page), "Ab")?.volumes[0]?.digest)
+    .toBe(height6.volumes[0]?.digest);
+  await expect(dialog.getByLabel("Depth", { exact: true })).toHaveValue("1");
+  await commitNumber(dialog.getByLabel("Height", { exact: true }), "7");
+  await expect
+    .poll(async () => withVolume(await uiProbe(page), "Ab")?.volumes[0]?.digest)
+    .not.toBe(height6.volumes[0]?.digest);
+  const undone = `${work}undone-depth.3mf`;
+  await saveProject(page, undone);
+  expect(config(undone)).toContain('line_height="7"');
+  expect(config(undone)).toContain('depth="1"');
+  await commitNumber(dialog.getByLabel("Height", { exact: true }), "6");
+  await expect
+    .poll(async () => withVolume(await uiProbe(page), "Ab")?.volumes[0]?.digest)
+    .toBe(height6.volumes[0]?.digest);
+  await commitNumber(dialog.getByLabel("Depth", { exact: true }), "2");
   await expect
     .poll(async () => withVolume(await uiProbe(page), "Ab")?.volumes[0]?.digest)
     .toBe(edited.volumes[0]?.digest);
@@ -499,4 +523,250 @@ test("emboss saves metadata without font bytes, undoes text edits and slices lik
   const capture = `${work}browser.gcode`;
   await sliceAndExport(page, capture);
   expectNativeSlice(capture, saved);
+});
+
+test("emboss per glyph and from surface fields save, reopen and slice like OrcaSlicer", async ({ page }) => {
+  test.setTimeout(900_000);
+  const work = fresh("emboss-surface", "text");
+  await openPrism(page);
+  await objectRow(page, "cube10.stl").click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Object menu" });
+  await menu.getByRole("menuitem", { name: "Add Part", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Text", exact: true }).click();
+  const dialog = panel(page);
+  await expect(dialog).toBeVisible();
+  const perGlyph = dialog.getByLabel("Per glyph", { exact: true });
+  const fromSurface = dialog.getByLabel("From surface", { exact: true });
+  await expect(perGlyph).toBeVisible();
+  await expect(perGlyph).toBeEnabled();
+  await expect(perGlyph).not.toBeChecked();
+  await expect(fromSurface).toBeVisible();
+  await expect(fromSurface).toBeEnabled();
+  const before = withVolume(await uiProbe(page), "Embossed text")!.volumes.find(
+    ({ name }) => name === "Embossed text",
+  )!;
+  await commitNumber(fromSurface, "-0.5");
+  await expect(fromSurface).toHaveValue("-0.5");
+  await expect
+    .poll(async () => {
+      const volume = withVolume(await uiProbe(page), "Embossed text")?.volumes.find(
+        ({ name }) => name === "Embossed text",
+      );
+      return volume?.matrix[14];
+    })
+    .not.toBe(before.matrix[14]);
+  const flatDigest = withVolume(await uiProbe(page), "Embossed text")?.volumes.find(
+    ({ name }) => name === "Embossed text",
+  )?.digest;
+  await perGlyph.check();
+  await expect(perGlyph).toBeChecked();
+  await expect
+    .poll(async () => {
+      const volume = withVolume(await uiProbe(page), "Embossed text")?.volumes.find(
+        ({ name }) => name === "Embossed text",
+      );
+      return volume?.digest;
+    })
+    .not.toBe(flatDigest);
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  const saved = `${work}saved.3mf`;
+  await saveProject(page, saved);
+  expect(config(saved)).toContain('per_glyph="1"');
+  await openApp(page);
+  await importProject(page, "saved.3mf", new Uint8Array(readFileSync(saved)));
+  const toggle = objectList(page).getByRole("button", { name: "Toggle parts" }).first();
+  if ((await objectList(page).locator(".object-row.object-part").count()) === 0) await toggle.click();
+  await partRow(page, "Embossed text").click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "Object menu" })
+    .getByRole("menuitem", { name: "Edit text", exact: true })
+    .click();
+  await expect(panel(page).getByLabel("Per glyph", { exact: true })).toBeChecked();
+  const capture = `${work}browser.gcode`;
+  await sliceAndExport(page, capture);
+  expectNativeSlice(capture, saved);
+});
+
+test("emboss undo removing the text volume closes the window without an error", async ({ page }) => {
+  test.setTimeout(600_000);
+  await openPrism(page);
+  await objectRow(page, "cube10.stl").click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Object menu" });
+  await menu.getByRole("menuitem", { name: "Add Part", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Text", exact: true }).click();
+  await expect(panel(page)).toBeVisible();
+  await expect.poll(async () => (await uiProbe(page)).objects[0].volumes.length).toBe(2);
+  await panel(page).getByRole("heading", { name: "Emboss", exact: true }).click();
+  await page.keyboard.press("Control+z");
+  await expect(panel(page)).toHaveCount(0);
+  expect((await uiProbe(page)).objects[0].volumes).toHaveLength(1);
+  await expect(page.getByTestId("tool-error-notice")).toHaveCount(0);
+});
+
+test("emboss edits follow the volume ids after undo and redo shift the part indices", async ({ page }) => {
+  test.setTimeout(600_000);
+  await openPrism(page);
+  await objectRow(page, "cube10.stl").click({ button: "right" });
+  let menu = page.getByRole("menu", { name: "Object menu" });
+  await menu.getByRole("menuitem", { name: "Add Negative Part", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Text", exact: true }).click();
+  let dialog = panel(page);
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Text", { exact: true }).fill("Cut");
+  await expect.poll(async () => withVolume(await uiProbe(page), "Cut") !== undefined).toBe(true);
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await objectRow(page, "cube10.stl").click({ button: "right" });
+  menu = page.getByRole("menu", { name: "Object menu" });
+  await menu.getByRole("menuitem", { name: "Add Part", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Text", exact: true }).click();
+  dialog = panel(page);
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Text", { exact: true }).fill("Alpha");
+  await expect.poll(async () => withVolume(await uiProbe(page), "Alpha") !== undefined).toBe(true);
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const toggle = objectList(page).getByRole("button", { name: "Toggle parts" }).first();
+  if ((await objectList(page).locator(".object-row.object-part").count()) === 0) await toggle.click();
+  const cutDigest = (await uiProbe(page)).objects[0].volumes.find(({ name }) => name === "Cut")!.digest;
+  const alphaDigest = (await uiProbe(page)).objects[0].volumes.find(({ name }) => name === "Alpha")!.digest;
+  const deleteCut = async () => {
+    await partRow(page, "Cut").click({ button: "right" });
+    await page
+      .getByRole("menu", { name: "Object menu" })
+      .getByRole("menuitem", { name: "Edit text", exact: true })
+      .click();
+    const cutPanel = panel(page);
+    await expect(cutPanel).toBeVisible();
+    await cutPanel.getByLabel("Text", { exact: true }).fill("");
+    await clickEmptyBed(page);
+    await expect(cutPanel).toHaveCount(0);
+    await expect.poll(async () => withVolume(await uiProbe(page), "Cut") === undefined).toBe(true);
+  };
+  await deleteCut();
+
+  await partRow(page, "Alpha").click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "Object menu" })
+    .getByRole("menuitem", { name: "Edit text", exact: true })
+    .click();
+  dialog = panel(page);
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("heading", { name: "Emboss", exact: true }).click();
+  await page.keyboard.press("Control+z");
+  await expect.poll(async () => withVolume(await uiProbe(page), "Cut") !== undefined).toBe(true);
+  await partRow(page, "Alpha").click();
+  await expect(dialog.getByLabel("Text", { exact: true })).toHaveValue("Alpha");
+  await commitNumber(dialog.getByLabel("Height", { exact: true }), "6");
+  await expect
+    .poll(async () => (await uiProbe(page)).objects[0].volumes.find(({ name }) => name === "Alpha")?.digest)
+    .not.toBe(alphaDigest);
+  expect((await uiProbe(page)).objects[0].volumes.find(({ name }) => name === "Cut")?.digest).toBe(cutDigest);
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await deleteCut();
+  await partRow(page, "Alpha").click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "Object menu" })
+    .getByRole("menuitem", { name: "Edit text", exact: true })
+    .click();
+  dialog = panel(page);
+  await expect(dialog).toBeVisible();
+  const editedDigest = (await uiProbe(page)).objects[0].volumes.find(({ name }) => name === "Alpha")!.digest;
+  await dialog.getByRole("heading", { name: "Emboss", exact: true }).click();
+  await page.keyboard.press("Control+z");
+  await expect.poll(async () => withVolume(await uiProbe(page), "Cut") !== undefined).toBe(true);
+  await page.keyboard.press("Control+y");
+  await expect.poll(async () => withVolume(await uiProbe(page), "Cut") === undefined).toBe(true);
+  await partRow(page, "Alpha").click();
+  await expect(dialog.getByLabel("Text", { exact: true })).toHaveValue("Alpha");
+  await commitNumber(dialog.getByLabel("Height", { exact: true }), "7");
+  await expect
+    .poll(async () => (await uiProbe(page)).objects[0].volumes.find(({ name }) => name === "Alpha")?.digest)
+    .not.toBe(editedDigest);
+  expect((await uiProbe(page)).objects[0].volumes.some(({ name }) => name === "Cut")).toBe(false);
+});
+
+test("emboss double click opens a text and leaves an open Cut tool alone", async ({ page }) => {
+  test.setTimeout(600_000);
+  await openPrism(page);
+  await page.keyboard.press("Escape");
+  await clickEmptyBed(page, "right");
+  await page.getByRole("menu", { name: "Default menu" }).getByRole("menuitem", { name: "Text", exact: true }).click();
+  const dialog = panel(page);
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Text", { exact: true }).fill("H");
+  await commitNumber(dialog.getByLabel("Height", { exact: true }), "20");
+  await expect.poll(async () => withVolume(await uiProbe(page), "H") !== undefined).toBe(true);
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  const box = await page.locator('[data-testid="viewport"]:visible').boundingBox();
+  if (!box) throw new Error("no viewport");
+  const center = [box.x + box.width * 0.488, box.y + box.height * 0.4955] as const;
+  await page.mouse.click(center[0], center[1]);
+  await page.mouse.dblclick(center[0], center[1]);
+  await expect(panel(page)).toBeVisible();
+  await expect(panel(page).getByLabel("Text", { exact: true })).toHaveValue("H");
+  await panel(page).getByRole("button", { name: "Done", exact: true }).click();
+  await expect(panel(page)).toHaveCount(0);
+
+  await objectRow(page, "cube10.stl").click();
+  await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Cut", exact: true }).click();
+  const cut = page.locator(".cut-panel");
+  await expect(cut).toBeVisible();
+  await page.mouse.dblclick(center[0], center[1]);
+  await expect(cut).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
+});
+
+test("emboss bold and italic show the finished state without a bold face", async ({ page }) => {
+  test.setTimeout(600_000);
+  await openPrism(page);
+  const dialog = await createTextObject(page);
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: "texgyreheros-regular.otf",
+    mimeType: "font/otf",
+    buffer: readFileSync(NO_BOLD_FONT),
+  });
+  await expect(dialog.getByLabel("Font", { exact: true })).toHaveValue("texgyreheros-regular.otf");
+  const bold = dialog.getByRole("button", { name: "Bold", exact: true });
+  const italic = dialog.getByRole("button", { name: "Italic", exact: true });
+  await expect(bold).toHaveAttribute("title", "Set bold");
+  await bold.click();
+  await expect(bold).toHaveAttribute("title", "Unset bold");
+  await expect(bold).toHaveAttribute("aria-pressed", "true");
+  await bold.click();
+  await expect(bold).toHaveAttribute("title", "Set bold");
+  await expect(bold).toHaveAttribute("aria-pressed", "false");
+  await expect(italic).toHaveAttribute("title", "Set italic");
+  await italic.click();
+  await expect(italic).toHaveAttribute("title", "Unset italic");
+  await expect(italic).toHaveAttribute("aria-pressed", "true");
+  await italic.click();
+  await expect(italic).toHaveAttribute("title", "Set italic");
+  await expect(italic).toHaveAttribute("aria-pressed", "false");
+});
+
+test("emboss text creation reports a font download failure", async ({ page }) => {
+  test.setTimeout(600_000);
+  await openPrism(page);
+  await page.route("**/fonts/HarmonyOS_Sans_SC_Regular.ttf", (route) => route.abort());
+  await gizmoButton(page).click();
+  const notice = page.getByTestId("tool-error-notice");
+  await expect(notice).toContainText('Font "HarmonyOS_Sans_SC_Regular.ttf" could not be downloaded.');
+  await expect(panel(page)).toHaveCount(0);
+  await expect
+    .poll(async () => (await uiProbe(page)).objects.some(({ volumes }) => volumes.some(({ isText }) => isText)))
+    .toBe(false);
+  await notice.getByRole("button", { name: "Close" }).click();
+  await objectRow(page, "cube10.stl").click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Object menu" });
+  await menu.getByRole("menuitem", { name: "Add Part", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Text", exact: true }).click();
+  await expect(notice).toContainText('Font "HarmonyOS_Sans_SC_Regular.ttf" could not be downloaded.');
+  await expect(panel(page)).toHaveCount(0);
 });

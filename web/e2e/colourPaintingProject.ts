@@ -81,6 +81,16 @@ export async function sliceAndExport(page: Page, path: string) {
 }
 
 /** Every `<triangle>` element of the project's object models, in model-file order. */
+/** The painted timestamps per object volume: a value that changes whenever that paint channel changes. */
+export async function paintStamps(page: Page) {
+  return (await shownTab(page).locator(".viewport").getAttribute("data-paint")) ?? "[]";
+}
+
+/** Waits for the next paint edit or undo/redo to change the scene's paint timestamps. */
+export async function expectPaintChanged(page: Page, before: string) {
+  await expect.poll(() => paintStamps(page), { timeout: 30_000 }).not.toBe(before);
+}
+
 export function triangles(project: string) {
   const entries = unzipSync(readFileSync(project));
   return Object.keys(entries)
