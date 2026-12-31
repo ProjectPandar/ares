@@ -11,6 +11,7 @@ import {
 } from "../state/unsavedChanges";
 import { useApp } from "../state/store";
 import { DialogHeader } from "./DialogHeader";
+import { OrcaIcon } from "./icons";
 import { PresetSaveNamesDialog, type SaveNameOptions } from "./PresetSaveNamesDialog";
 import { SaveFilamentDialog } from "../sidebar/SaveFilamentDialog";
 import { SaveProcessDialog } from "../sidebar/SaveProcessDialog";
@@ -48,14 +49,9 @@ interface TypeNode {
 }
 
 const VALUE_CLIP_WIDTH = 140;
-let measureContext: CanvasRenderingContext2D | null | undefined;
-const textWidth = (text: string) => {
-  if (typeof document === "undefined") return text.length * 7;
-  measureContext ??= document.createElement("canvas").getContext("2d");
-  if (!measureContext) return text.length * 7;
-  measureContext.font = '13px Inter, "Segoe UI", system-ui, sans-serif';
-  return measureContext.measureText(text).width;
-};
+const measureContext = document.createElement("canvas").getContext("2d")!;
+measureContext.font = '13px Inter, "Segoe UI", system-ui, sans-serif';
+const textWidth = (text: string) => measureContext.measureText(text).width;
 const clipsValue = (text: string) => text.includes("\n") || textWidth(text) > VALUE_CLIP_WIDTH;
 const shortValue = (text: string) => {
   if (!text || text.startsWith("#") || (!text.includes("\n") && text.length < 30)) return text;
@@ -173,24 +169,41 @@ function SelectBox({
   );
 }
 
-function compareLines(text: string): string[] {
+function compareTokens(text: string): string[] {
   const normalized = text.includes("\n") ? text : text.replaceAll(" ", "\n");
-  return normalized.split("\n").filter((line) => line.length > 0);
+  return normalized.split("\n").filter((token) => token.length > 0);
+}
+
+function compareRanges(text: string, other: string) {
+  const mine = new Set(compareTokens(text));
+  const theirs = new Set(compareTokens(other));
+  const ranges: { start: number; end: number }[] = [];
+  for (const token of [...mine].filter((entry) => !theirs.has(entry)).sort()) {
+    const start = text.indexOf(token);
+    if (start < 0) continue;
+    const end = start + token.length;
+    const last = ranges[ranges.length - 1];
+    if (last && start <= last.end) last.end = Math.max(last.end, end);
+    else ranges.push({ start, end });
+  }
+  return ranges;
 }
 
 function CompareText({ text, other }: { text: string; other: string }) {
-  const lines = compareLines(text);
-  const otherLines = new Set(compareLines(other));
-  return (
-    <pre className="unsaved-compare-text">
-      {lines.map((line, index) => (
-        <span key={`${index}:${line}`}>
-          {otherLines.has(line) ? line : <strong className="unsaved-compare-modified">{line}</strong>}
-          {index + 1 < lines.length ? "\n" : ""}
-        </span>
-      ))}
-    </pre>
-  );
+  const ranges = compareRanges(text, other);
+  const parts: React.ReactNode[] = [];
+  let cursor = 0;
+  for (const range of ranges) {
+    if (range.start > cursor) parts.push(text.slice(cursor, range.start));
+    parts.push(
+      <strong key={`${range.start}:${range.end}`} className="unsaved-compare-modified">
+        {text.slice(range.start, range.end)}
+      </strong>,
+    );
+    cursor = range.end;
+  }
+  if (cursor < text.length) parts.push(text.slice(cursor));
+  return <pre className="unsaved-compare-text">{parts}</pre>;
 }
 
 function CompareDialog({
@@ -216,11 +229,15 @@ function CompareDialog({
       }}
     >
       <DialogHeader id="unsaved-compare-title" title={compare.label} close={() => dialog.current?.close()} />
-      <div className="dialog-body">
-        <h3>Old Value</h3>
-        <CompareText text={compare.oldText} other={compare.newText} />
-        <h3>New Value</h3>
-        <CompareText text={compare.newText} other={compare.oldText} />
+      <div className="dialog-body unsaved-compare-columns">
+        <div className="unsaved-compare-column">
+          <h3>Old Value</h3>
+          <CompareText text={compare.oldText} other={compare.newText} />
+        </div>
+        <div className="unsaved-compare-column">
+          <h3>New Value</h3>
+          <CompareText text={compare.newText} other={compare.oldText} />
+        </div>
       </div>
       <footer className="dialog-footer">
         <button type="button" className="button primary" onClick={() => dialog.current?.close()}>
@@ -502,12 +519,6 @@ function UnsavedChangesDialogBody({
                                 </td>
                                 <td
                                   className="unsaved-value unsaved-old"
-                                  style={{
-                                    maxWidth: 220,
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
-                                    whiteSpace: "nowrap",
-                                  }}
                                   title={row.clipped ? tooltipText(row.oldText) : undefined}
                                 >
                                   {row.oldColor ? (
@@ -522,12 +533,6 @@ function UnsavedChangesDialogBody({
                                 </td>
                                 <td
                                   className="unsaved-value unsaved-new"
-                                  style={{
-                                    maxWidth: 220,
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
-                                    whiteSpace: "nowrap",
-                                  }}
                                   title={row.clipped ? tooltipText(row.newText) : undefined}
                                 >
                                   {row.newColor ? (
@@ -560,9 +565,10 @@ function UnsavedChangesDialogBody({
               href="https://www.orcaslicer.com/wiki/transfer_discard_changes"
               target="_blank"
               rel="noreferrer"
+              aria-label="Wiki Guide"
               title={"Wiki Guide\nhttps://www.orcaslicer.com/wiki/transfer_discard_changes"}
             >
-              Wiki Guide
+              <OrcaIcon name="toolbar_wiki" size={14} />
             </a>
           )}
           {req.remember && (

@@ -95,10 +95,7 @@ export async function askUnsavedPresetDialog(request: UnsavedDialogRequest): Pro
   }
   const catalog = await presetCatalog();
   if (request.remember) {
-    const remembered =
-      rememberedPresetValue() === 3
-        ? "save"
-        : await catalog.rememberedPresetAction(rememberedPresetValue(), request.actions);
+    const remembered = await catalog.rememberedPresetAction(rememberedPresetValue(), request.actions);
     if (remembered === "save" && request.onSave) {
       const selected = allSelected(request.sections);
       const names = Object.fromEntries(request.sections.map((section) => [section.id, section.source]));

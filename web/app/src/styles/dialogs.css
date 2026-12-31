@@ -383,6 +383,12 @@
 }
 
 .dialog.unsaved-changes {
+  & .unsaved-value {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   & .unsaved-value.unsaved-new {
     color: var(--modified);
   }
@@ -399,11 +405,42 @@
     vertical-align: middle;
   }
   & .unsaved-wiki {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent-fill);
+    color: var(--accent-text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 2px;
     margin-right: auto;
+  }
+  & .unsaved-wiki:hover {
+    background: var(--accent-fill-hover);
   }
 }
 
 .dialog.unsaved-compare-dialog {
+  --width: 860px;
+  & .unsaved-compare-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
+    gap: 12px;
+  }
+  & .unsaved-compare-column h3 {
+    margin: 0 0 6px;
+    font-weight: 700;
+  }
+  & .unsaved-compare-text {
+    margin: 0;
+    min-height: 200px;
+    max-height: 400px;
+    overflow: auto;
+    white-space: pre-wrap;
+  }
   & .unsaved-compare-modified {
     color: var(--modified);
     font-weight: 700;
