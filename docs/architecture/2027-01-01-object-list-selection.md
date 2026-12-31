@@ -30,4 +30,35 @@ The original is a GtkTreeView with multiple selection:
 - **E Ctrl+A in the list** (`select_item_all_children`): nothing or an object selected -> all objects; a part / instance / range selected -> all of its kind in the same object.
 
 Corrections to the table above: case 1 shift object1 -> object4 yields objects only, no window; case 2 same object yields the parts of the range, two objects yields the first object's parts with Shift + window or the clicked part refused with Ctrl + window; case 3 part then object keeps the part alone with NO window, object then part is refused with a window; case 4 object then its own part is refused with a window, Shift from object to its own part keeps the object + window.
-Shift from the plate 1 object A to the object on plate 2: the original's repair takes all children of the plate row and unselects all objects on that plate; this is NOT copied in Ares: an Ares range passes over plate rows and selects the objects of both plates. (Real-window proof was not yet captured on this branch.)
+Shift from the plate 1 object A to the object on plate 2: the original's repair takes all children of the plate row and unselects all objects on that plate; this is NOT copied in Ares: an Ares range passes over plate rows and selects the objects of both plates.
+
+### Clicks in the real 2.5.5 window (Linux build)
+
+Plate 1: objects A, B (parts B1, B2), C. Plate 2: object D. One plain click, then one click with a key.
+
+| Clicks | Selected afterwards | "Selection conflicts" window |
+|---|---|---|
+| A, Shift+C | A, B, C (not the parts between them) | no |
+| A, Ctrl+C | A, C | no |
+| B1, Shift+B2 | B1, B2 | no |
+| B1, Shift+C | B1, B2 | no |
+| B, Shift+B2 | B | yes, "If the first selected item is an object, the second should also be an object." |
+| B, Ctrl+B1 | B | no |
+| A, Ctrl+B1 | A | no |
+| B1, Ctrl+A | nothing | no |
+| A, Shift+D | A, B, C and the row "Plate 2", not D | no |
+
+The Linux build does not know which row was clicked when Ctrl adds a second one: wxGTK sends the
+selection event without an item as soon as more than one row is selected (`GUI_ObjectList.cpp:263-300`),
+so `check_last_selection` returns early (`:5562`) and `fix_multiselection_conflicts` looks for the
+parts below the wrong parent (`:5640`). That is why Ctrl never shows the window there, and why
+"B1, Ctrl+A" ends with an empty selection. The Windows build passes the clicked row. Ares follows the
+rules C and D with the clicked row known: "A, Ctrl+B1" and "B, Ctrl+B1" are refused with the window,
+"B1, Ctrl+A" keeps B1.
+
+The last line comes from the plate row inside the range: the repair unselects all children of a
+selected plate row, also the clicked object. Ares does not copy this: a range passes over plate rows
+and selects the objects of both plates.
+
+Window screenshots: `1-shift-A-C.png` through `8-ctrl-B-B1.png` (the conflict window with its one "OK"
+button is `7-shift-B-B2.png`).
