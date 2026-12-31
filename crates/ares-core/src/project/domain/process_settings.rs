@@ -32,6 +32,14 @@ impl ProcessSettingsTarget {
             Self::Layer { .. } => ProcessSettingsKind::Layer,
         }
     }
+
+    fn object(self) -> usize {
+        match self {
+            Self::Object { object } | Self::Volume { object, .. } | Self::Layer { object, .. } => {
+                object
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -119,37 +127,56 @@ fn paste_object(project: &mut Project, object: usize, clipboard: &BTreeMap<Strin
     }
 }
 
+struct PasteContext<'a> {
+    clipboard: &'a BTreeMap<String, String>,
+    global: &'a BTreeMap<String, String>,
+    global_keys: Option<Vec<String>>,
+}
+
+impl PasteContext<'_> {
+    fn ensure_global_keys(&mut self, project: &Project, object: usize) {
+        if self.global_keys.is_none() {
+            let target_object = project.object_settings_tokens(object);
+            self.global_keys = Some(target_global_keys(
+                &target_object,
+                self.global,
+                self.clipboard,
+            ));
+        }
+    }
+
+    fn global_keys(&self) -> &[String] {
+        self.global_keys.as_deref().unwrap_or(&[])
+    }
+}
+
 fn paste_volume(
     project: &mut Project,
     object: usize,
     volume: usize,
-    clipboard: &BTreeMap<String, String>,
-    global: &BTreeMap<String, String>,
-    global_keys: &mut Option<Vec<String>>,
+    context: &mut PasteContext<'_>,
 ) -> Result<(), SliceError> {
     if volume >= project.objects[object].volumes.len() {
         return Err(SliceError::InvalidInput("no model volume".into()));
     }
-    if global_keys.is_none() {
-        let target_object = project.object_settings_tokens(object);
-        *global_keys = Some(target_global_keys(&target_object, global, clipboard));
-    }
-    let keys: Vec<String> = clipboard.keys().cloned().collect();
+    context.ensure_global_keys(project, object);
+    let keys: Vec<String> = context.clipboard.keys().cloned().collect();
+    let global_keys = context.global_keys().to_vec();
     let target = &mut project.objects[object].volumes[volume];
     target.clear_config_tokens();
     apply_tokens(
         &mut |key, value| {
             let _ = target.set_option(key, Some(value));
         },
-        global,
-        global_keys.as_deref().unwrap_or(&[]),
+        context.global,
+        &global_keys,
         false,
     );
     apply_tokens(
         &mut |key, value| {
             let _ = target.set_option(key, Some(value));
         },
-        clipboard,
+        context.clipboard,
         &keys,
         true,
     );
@@ -160,9 +187,7 @@ fn paste_layer(
     project: &mut Project,
     object: usize,
     range: (f64, f64),
-    clipboard: &BTreeMap<String, String>,
-    global: &BTreeMap<String, String>,
-    global_keys: &mut Option<Vec<String>>,
+    context: &mut PasteContext<'_>,
 ) -> Result<(), SliceError> {
     let Some(index) = project.objects[object]
         .layer_config_ranges
@@ -171,26 +196,24 @@ fn paste_layer(
     else {
         return Err(SliceError::InvalidInput("no height range".into()));
     };
-    if global_keys.is_none() {
-        let target_object = project.object_settings_tokens(object);
-        *global_keys = Some(target_global_keys(&target_object, global, clipboard));
-    }
-    let keys: Vec<String> = clipboard.keys().cloned().collect();
+    context.ensure_global_keys(project, object);
+    let keys: Vec<String> = context.clipboard.keys().cloned().collect();
+    let global_keys = context.global_keys().to_vec();
     let target: &mut LayerConfigRange = &mut project.objects[object].layer_config_ranges[index];
     target.clear_all_options();
     apply_tokens(
         &mut |key, value| {
             let _ = target.set_option(key, value);
         },
-        global,
-        global_keys.as_deref().unwrap_or(&[]),
+        context.global,
+        &global_keys,
         false,
     );
     apply_tokens(
         &mut |key, value| {
             let _ = target.set_option(key, value);
         },
-        clipboard,
+        context.clipboard,
         &keys,
         true,
     );
@@ -254,40 +277,25 @@ impl Project {
             return Ok(false);
         }
         let global = global_tokens(self)?;
-        let mut global_keys = None;
+        let mut context = PasteContext {
+            clipboard: &clipboard.options,
+            global: &global,
+            global_keys: None,
+        };
         for &target in targets {
+            let object = target.object();
+            if object >= self.objects.len() {
+                return Err(SliceError::InvalidInput(format!("no object {object}")));
+            }
             match target {
                 ProcessSettingsTarget::Object { object } => {
-                    if object >= self.objects.len() {
-                        return Err(SliceError::InvalidInput(format!("no object {object}")));
-                    }
-                    paste_object(self, object, &clipboard.options);
+                    paste_object(self, object, context.clipboard);
                 }
                 ProcessSettingsTarget::Volume { object, volume } => {
-                    if object >= self.objects.len() {
-                        return Err(SliceError::InvalidInput(format!("no object {object}")));
-                    }
-                    paste_volume(
-                        self,
-                        object,
-                        volume,
-                        &clipboard.options,
-                        &global,
-                        &mut global_keys,
-                    )?;
+                    paste_volume(self, object, volume, &mut context)?;
                 }
                 ProcessSettingsTarget::Layer { object, range } => {
-                    if object >= self.objects.len() {
-                        return Err(SliceError::InvalidInput(format!("no object {object}")));
-                    }
-                    paste_layer(
-                        self,
-                        object,
-                        range,
-                        &clipboard.options,
-                        &global,
-                        &mut global_keys,
-                    )?;
+                    paste_layer(self, object, range, &mut context)?;
                 }
             }
         }

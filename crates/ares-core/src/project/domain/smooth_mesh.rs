@@ -5,6 +5,12 @@ use super::painting::restore_painting;
 use super::{Point3d, Project, ProjectMesh};
 use crate::{IndexedTriangleSet, SliceError};
 
+fn record_smooth_notice(notice: &mut Option<String>, name: &str) {
+    if notice.is_none() {
+        *notice = Some(crate::plater::smooth_mesh_error_notice(name));
+    }
+}
+
 impl Project {
     /// Subdivides every volume or the selected `volume` id of the object with scene id `object`.
     /// Returns the first error-notice text when a volume cannot be subdivided.
@@ -44,9 +50,7 @@ impl Project {
             let smoothed = match crate::smooth_triangle_mesh(&input) {
                 Ok(mesh) => mesh,
                 Err(_) => {
-                    notice.get_or_insert_with(|| {
-                        crate::plater::smooth_mesh_error_notice(&target.name)
-                    });
+                    record_smooth_notice(&mut notice, &target.name);
                     continue;
                 }
             };

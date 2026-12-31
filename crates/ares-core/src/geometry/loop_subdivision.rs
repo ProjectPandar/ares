@@ -174,11 +174,22 @@ fn sorted_adjacency_list(
     Ok(adjacency)
 }
 
+fn assign_neighbor_edge(
+    edge_ids: &mut [[i32; 3]],
+    neighbor: usize,
+    other_corner: i32,
+    counter: i32,
+) {
+    if other_corner >= 0 {
+        edge_ids[neighbor][other_corner as usize] = counter;
+    }
+}
+
 fn fill_boundary_ring(
     ring: &[[i32; 2]],
     links: &[[i32; 2]],
     mut cursor: usize,
-    adjacency: &mut Vec<i32>,
+    adjacency: &mut [i32],
 ) -> usize {
     for slot in 0..ring.len() {
         if slot < adjacency.len() {
@@ -196,7 +207,7 @@ fn fill_closed_ring(
     ring: &[[i32; 2]],
     links: &[[i32; 2]],
     mut cursor: usize,
-    adjacency: &mut Vec<i32>,
+    adjacency: &mut [i32],
 ) -> Result<usize, SliceError> {
     for slot in 0..ring.len() {
         if slot < adjacency.len() {
@@ -255,9 +266,7 @@ pub fn smooth_triangle_mesh(mesh: &IndexedTriangleSet) -> Result<IndexedTriangle
             if neighbor != -1 {
                 doubles[face_index][corner] = 1;
                 let other_corner = neighbor_corners[face_index][corner];
-                if other_corner >= 0 {
-                    edge_ids[neighbor as usize][other_corner as usize] = counter;
-                }
+                assign_neighbor_edge(&mut edge_ids, neighbor as usize, other_corner, counter);
             } else {
                 on_boundary[faces[face_index][corner] as usize] = 1;
                 on_boundary[faces[face_index][(corner + 1) % 3] as usize] = 1;
