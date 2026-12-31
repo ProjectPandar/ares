@@ -48,6 +48,7 @@ pub(super) struct MoveRecorder<'a> {
     masses: Vec<crate::gcode_processor::ObjectMass>,
     filament_densities: &'a [crate::OrcaFloat],
     total_travel_distance: f32,
+    total_travel_moves: usize,
     moves: crate::gcode_processor::ChunkedMoves,
     custom_gcode_per_print_z: Vec<CustomGCodeItem>,
     last_default_color: usize,
@@ -180,6 +181,7 @@ impl<'a> MoveRecorder<'a> {
                 let delta_xyz =
                     (delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2]).sqrt() as f32;
                 self.total_travel_distance += delta_xyz;
+                self.total_travel_moves += 1;
             }
             return rewritten;
         }
@@ -200,6 +202,7 @@ impl<'a> MoveRecorder<'a> {
         } else {
             if move_type == EMoveType::Travel {
                 self.total_travel_distance += delta_xyz;
+                self.total_travel_moves += 1;
             }
             None
         };
@@ -285,6 +288,10 @@ impl<'a> MoveRecorder<'a> {
 
     pub(super) fn move_count(&self) -> usize {
         self.moves.len()
+    }
+
+    pub(super) fn travel_moves(&self) -> usize {
+        self.total_travel_moves
     }
 
     pub(super) fn moves(&self) -> &crate::gcode_processor::ChunkedMoves {

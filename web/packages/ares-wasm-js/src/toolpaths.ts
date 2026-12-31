@@ -105,40 +105,65 @@ export interface Estimation {
   prepareTime: number;
 }
 
+export interface RoleUsage {
+  /** libvgcode `GCodeExtrusionRole` id. */
+  roleId: number;
+  meters: number;
+  grams: number;
+}
+
+/** Core totals and per-move-type stats (`GCodeViewer.cpp:1713-1731,4612-4617,4724-4752,5086-5106`). */
+export interface LegendStats {
+  roleUsages: RoleUsage[];
+  moveTypeTimes: number[];
+  moveTypeDistances: number[];
+  totalTravelDistance: number;
+  totalTravelMoves: number;
+  totalFilamentChanges: number;
+  totalExtruderChanges: number;
+  totalFilamentLoadTime: number;
+  totalFilamentUnloadTime: number;
+  totalToolChangeTime: number;
+  totalSeamGapDistance: number;
+  totalSeamScarfDistance: number;
+}
+
 export interface FilamentLegend {
-  colorPrint: {
-    visible: boolean;
-    extruders: {
-      extruderId: number;
-      segments: {
-        colorId: number;
-        layerId: number;
-        times: [number, number];
-        color: Rgb;
-      }[];
-      ranges: { color: Rgb; z: [number, number] }[];
-    }[];
-    partialUsage:
-      | {
-          status: "available";
-          rows: {
-            kind: "Print" | "ColorChange" | "Pause";
-            /** One-based CustomGCode::Item extruder id. */
-            extruderId: number;
-            color1: Rgb;
-            color2: Rgb;
-            duration: number;
-            remaining: number;
-            volume: number | null;
-          }[];
-        }
-      | { status: "unavailable"; missingIndex: number };
-  };
   columns: ("Model" | "Support" | "Flushed" | "Tower" | "Total")[];
   rows: { extruderId: number; color: Rgb; volumes: number[] }[];
   /** GCodeProcessorResult metadata, indexed by extruder id; volumes are mm³. */
   filamentDiameters: number[];
   filamentDensities: number[];
+  /** Adjusted filament colours, indexed by extruder id. */
+  filamentColors: Rgb[];
+  /** Dense per-extruder mm³ buckets from GCodeProcessorResult::print_statistics. */
+  modelVolumes: number[];
+  supportVolumes: number[];
+  flushedVolumes: number[];
+  towerVolumes: number[];
+  stats: LegendStats;
+}
+
+/** Per-plate input of the all-plates statistics (`GCodeViewer.cpp:3452-3760`). */
+export interface AllPlatesInput {
+  modelVolumes: number[];
+  supportVolumes: number[];
+  flushedVolumes: number[];
+  towerVolumes: number[];
+  diameters: number[];
+  densities: number[];
+  colors: Rgb[];
+  extruders: number[];
+  time: number;
+  cost: number;
+}
+
+/** Ready-to-display Statistics of All Plates table from the engine. */
+export interface AllPlatesStats {
+  columns: string[];
+  rows: { extruderId: number; color: Rgb; cells: string[] }[];
+  totalTime: string;
+  totalCost: string;
 }
 
 /**

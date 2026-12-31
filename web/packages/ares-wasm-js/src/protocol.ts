@@ -17,6 +17,7 @@ import type { PlaterProjectOptionRequest } from "./purgeMode.js";
 import type { BrimEarsWorkerRequest } from "./brimEarsProtocol.js";
 import type { PlaterEdit } from "./protocolEdits.js";
 import type { PaintPress } from "./platerPaint.js";
+import type { AllPlatesInput } from "./toolpaths.js";
 
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
@@ -29,6 +30,7 @@ export type WorkerRequest =
   | { id: number; kind: "printConfigDef" }
   | { id: number; kind: "resolveDefaultBedType"; hint: string; modelId: string }
   | { id: number; kind: "orcaSlicerVersion" }
+  | { id: number; kind: "allPlatesStats"; plates: AllPlatesInput[] }
   | { id: number; kind: "cadTriangleCount"; input: Uint8Array; linearDeflection?: number; angleDeflection?: number }
   | { id: number; kind: "loadScene"; input: Uint8Array; filename?: string }
   | { id: number; kind: "modelFileRead"; handleId: number; input: Uint8Array; filename: string }

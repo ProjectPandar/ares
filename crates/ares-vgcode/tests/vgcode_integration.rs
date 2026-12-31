@@ -1,9 +1,6 @@
 #[path = "color_print.rs"]
 mod color_print;
 #[cfg(feature = "ares-core-convert")]
-#[path = "color_print_legend.rs"]
-mod color_print_legend;
-#[cfg(feature = "ares-core-convert")]
 #[path = "convert.rs"]
 mod convert;
 #[cfg(feature = "ares-core-convert")]

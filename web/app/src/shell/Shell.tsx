@@ -60,6 +60,10 @@ export function Shell() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
+  // Plater::select_view_3D("3D") resets the plate toolbar selection (`Plater.cpp:12729`).
+  useEffect(() => {
+    if (!preview && useApp.getState().allPlatesStats) useApp.setState({ allPlatesStats: false });
+  }, [preview]);
   // GUI_App::request_user_logout drops the Device tab (MainFrame::show_device(false)): leave it first.
   useEffect(() => {
     if (!signedIn && pathname === "/devices") void router.navigate({ to: "/prepare" });

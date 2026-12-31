@@ -183,7 +183,15 @@ pub(super) fn finish_to_sink<'a>(
 ) -> Result<crate::StreamedGCode, SliceError> {
     let settings = &traversal.resolved.views.full;
     let load_time = settings.printer.gcode.machine_load_filament_time.0;
-    let post_process = (true, load_time, tower_statistics);
+    let post_process = (
+        true,
+        load_time,
+        tower_statistics,
+        (
+            state.total_seam_gap_distance,
+            state.total_seam_scarf_distance,
+        ),
+    );
     let diagnostics = context
         .gcode_diagnostic
         .map(|report| hybrid::ExportDiagnostics {

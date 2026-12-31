@@ -160,11 +160,8 @@ fn texture_colors_rgba_applies_dim_previous_layers_lit_layers_and_kept_vertex() 
 #[cfg(feature = "ares-core-convert")]
 #[test]
 fn legend_palette_lookups_fall_back_to_dummy_color_on_out_of_range_extruders() {
-    use ares_core::gcode_processor::{
-        CustomGCodeItem, CustomGCodeTime, CustomGCodeType, GCodeProcessorResult,
-        PrintEstimatedStatistics,
-    };
-    use ares_vgcode::{color_print_legend, filament_legend};
+    use ares_core::gcode_processor::{GCodeProcessorResult, PrintEstimatedStatistics};
+    use ares_vgcode::filament_legend;
 
     let mut viewer = ViewerImpl::default();
     viewer.load(GCodeInputData {
@@ -173,51 +170,13 @@ fn legend_palette_lookups_fall_back_to_dummy_color_on_out_of_range_extruders() {
         color_print_colors: vec![[200, 100, 50, 255]],
         spiral_vase_mode: false,
     });
-
-    // Color change targeting extruder 0 (invalid 1-based) and extruder 5 (beyond tool_colors).
     let result = GCodeProcessorResult {
-        custom_gcode_per_print_z: vec![
-            CustomGCodeItem {
-                print_z: 0.2,
-                kind: CustomGCodeType::ColorChange,
-                raw_kind: CustomGCodeType::ColorChange.number(),
-                extruder: 0,
-                color: "#112233".into(),
-                extra: String::new(),
-            },
-            CustomGCodeItem {
-                print_z: 0.2,
-                kind: CustomGCodeType::ColorChange,
-                raw_kind: CustomGCodeType::ColorChange.number(),
-                extruder: 5,
-                color: "#445566".into(),
-                extra: String::new(),
-            },
-        ],
-        custom_gcode_times: vec![
-            CustomGCodeTime {
-                kind: CustomGCodeType::ColorChange,
-                duration: 1.0,
-                remaining: 5.0,
-            },
-            CustomGCodeTime {
-                kind: CustomGCodeType::ColorChange,
-                duration: 2.0,
-                remaining: 3.0,
-            },
-        ],
         print_statistics: PrintEstimatedStatistics {
-            volumes_per_color_change: vec![10.0, 20.0],
             model_volumes_per_extruder: vec![30.0],
             ..Default::default()
         },
         ..Default::default()
     };
-
-    let cp = color_print_legend(&viewer, &result);
-    let rows = cp.partial_usage.expect("partial_usage should succeed");
-    assert_eq!(rows[0].color1, DUMMY_COLOR);
-    assert_eq!(rows[2].color1, DUMMY_COLOR);
 
     // Shrinking tool_colors before colors() re-pads it must not panic in filament_legend.
     viewer.set_tool_colors(Vec::new());
