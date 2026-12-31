@@ -24,13 +24,9 @@ pub(super) fn recalculate_after_sync(
         let support_changed = presets
             .is_support(before.slots.filaments.get(index).map_or("", String::as_str))
             != presets.is_support(after.slots.filaments.get(index).map_or("", String::as_str));
-        let recalculated = if index >= old_physical {
-            true
-        } else if colour_changed && preference != AutoCalculateFlush::Disabled {
-            true
-        } else {
-            support_changed && preference == AutoCalculateFlush::All
-        };
+        let recalculated = index >= old_physical
+            || (colour_changed && preference != AutoCalculateFlush::Disabled)
+            || (support_changed && preference == AutoCalculateFlush::All);
         if recalculated {
             slots.push(index);
         }
