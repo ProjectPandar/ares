@@ -117,6 +117,8 @@ pub(super) async fn run(
     let log_slicedata = validation_warnings.slicedata_fallback();
     let gcode = crate::diagnostics::GcodeRecorder::new(args.outputdir.clone());
     let log_gcode = gcode.callback();
+    let saved_diagnostics = std::cell::RefCell::new(Vec::new());
+    let log_saved = |event| saved_diagnostics.borrow_mut().push(event);
     let ordered_transforms = args.saved_transform.ordered().to_vec();
     let context = crate::custom_gcodes::load_direct_stl(
         context::base(args).with_cli_saved_transforms(&ordered_transforms),
@@ -126,6 +128,7 @@ pub(super) async fn run(
     .with_validation_warning(&mut log_validation_warning)
     .with_cli_slicedata_fallback(&log_slicedata)
     .with_gcode_diagnostic(&log_gcode)
+    .with_saved_project_diagnostic(&log_saved)
     .with_cli_path_conflict_check();
     let mut completed = Vec::new();
     let output_name = std::cell::RefCell::new(None);
@@ -357,7 +360,7 @@ pub(super) async fn run(
                 ),
                 (models, request, system_catalog.as_ref(), selection, context),
                 limit,
-                &mut completed,
+                (&mut completed, &saved_diagnostics),
             );
             gcode.flush(&mut args.diagnostics);
             validation_warnings.flush(&mut args.diagnostics);
@@ -374,7 +377,7 @@ pub(super) async fn run(
             (&mut args.diagnostics, no_check, strict_mode),
             plate,
             (args.export_statistics, timer),
-            &mut completed,
+            (&mut completed, &saved_diagnostics),
         )?;
     }
     plates::export_slicedata(args, &output, &completed)?;
