@@ -23,6 +23,14 @@ Remember checkbox on a preset-switch dialog.*
 `toolbar_wiki` icon with no text, the table keeps the original text, and there is no extra
 Cancel button.*
 
+![Original 2.5.5 first window (left) and Ares light first window (right)](2026-12-31-unsaved-window-light.png)
+
+![Original 2.5.5 first window (left) and Ares dark first window (right)](2026-12-31-unsaved-window-dark.png)
+
+*First-window list layout: full-width fixed Settings / Old Value / New Value columns (50/25/25 %),
+left-aligned rows indented by type, page, group and option, a fixed 240 px scrolling list,
+and a 22 x 22 non-shrinking wiki button in both themes.*
+
 ![Compare presets dialog, OrcaSlicer 2.5.5](2026-12-31-unsaved-and-compare-windows-compare.png)
 
 *Compare presets on an X1C project: the two preset boxes per type, the equal buttons,
