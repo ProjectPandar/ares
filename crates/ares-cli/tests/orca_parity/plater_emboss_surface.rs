@@ -46,13 +46,13 @@ fn on_top_of_prism() -> Transform3d {
 fn volume_z(session: &PlaterSession, object: usize, volume: usize) -> f64 {
     session.project().objects()[object].volumes()[volume]
         .transform()
-        .translation()[2]
+        .to_column_major()[14]
 }
 
 fn instance_z(session: &PlaterSession, object: usize) -> f64 {
     session.project().objects()[object].instances()[0]
         .transform()
-        .translation()[2]
+        .to_column_major()[14]
 }
 
 fn object_min_z(session: &PlaterSession, object: usize) -> f64 {
