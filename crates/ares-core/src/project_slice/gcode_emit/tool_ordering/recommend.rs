@@ -250,17 +250,30 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     Ok((ordering, scoped_orderings, needs_sequential_listing))
 }
 
+type BestGrouping = (
+    super::layered_group::LayeredNozzleGroupResult,
+    Vec<Vec<usize>>,
+);
+
+fn maps_from_settings(settings: &crate::ProjectSettings, total: usize) -> Vec<usize> {
+    (0..total)
+        .map(|id| {
+            settings
+                .project
+                .gcode
+                .filament_map
+                .0
+                .get(id)
+                .map_or(0, |value| value.0.saturating_sub(1) as usize)
+        })
+        .collect()
+}
+
 fn best_grouping(
     horizontal: &mut PreparedPostHorizontalShellPropagation,
     context: &group_pass::Context<'_>,
     layers: &[LayerTools],
-) -> Result<
-    Option<(
-        super::layered_group::LayeredNozzleGroupResult,
-        Vec<Vec<usize>>,
-    )>,
-    SliceError,
-> {
+) -> Result<Option<BestGrouping>, SliceError> {
     let saved_resolved = horizontal.predecessor.resolved.clone();
     let saved_block = horizontal.predecessor.config_block.clone();
     {
@@ -301,17 +314,7 @@ fn best_grouping(
                         .map(|value| value.0.saturating_sub(1) as usize)
                         .collect::<Vec<_>>()
                 } else {
-                    (0..total)
-                        .map(|id| {
-                            settings
-                                .project
-                                .gcode
-                                .filament_map
-                                .0
-                                .get(id)
-                                .map_or(0, |value| value.0.saturating_sub(1) as usize)
-                        })
-                        .collect::<Vec<_>>()
+                    maps_from_settings(settings, total)
                 };
                 let sequences = reorder::sequences_for_maps(layers, traversal, false, Some(&maps))?;
                 group.map(|group| (group, sequences))

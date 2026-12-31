@@ -183,7 +183,17 @@ pub(super) fn build_processor_config<'a>(
     Ok((limits, config))
 }
 
-pub(super) fn finish_to_sink<'a>(
+type FinishIo<'a, 'b, 'c> = (
+    (
+        bool,
+        (f64, f64),
+        crate::gcode_processor::FilamentChangeStatsSet,
+    ),
+    &'a mut crate::SlicerContext<'b>,
+    &'a mut dyn crate::GCodeSink,
+);
+
+pub(super) fn finish_to_sink<'a, 'b, 'c>(
     output: Vec<u8>,
     state: &motion::EmitState,
     traversal: &'a PreparedPostClassicTraversal,
@@ -193,15 +203,7 @@ pub(super) fn finish_to_sink<'a>(
         Option<processor::PrecomputedPass1<'a>>,
         &hybrid::HybridLookups,
     ),
-    ((record_moves, tower_statistics, filament_change_stats), context, sink): (
-        (
-            bool,
-            (f64, f64),
-            crate::gcode_processor::FilamentChangeStatsSet,
-        ),
-        &mut crate::SlicerContext<'_>,
-        &mut dyn crate::GCodeSink,
-    ),
+    ((record_moves, tower_statistics, filament_change_stats), context, sink): FinishIo<'b, 'c, '_>,
 ) -> Result<crate::StreamedGCode, SliceError> {
     let settings = &traversal.resolved.views.full;
     let load_time = settings.printer.gcode.machine_load_filament_time.0;
