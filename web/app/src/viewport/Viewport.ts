@@ -50,7 +50,7 @@ export class Viewport {
   readonly #resize: ResizeObserver;
   readonly #models = new THREE.Group();
   readonly #wireframe = new THREE.Group();
-  readonly #primeTowers = new THREE.Group();
+  readonly #primeTowers = new PrimeTowers();
   readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
   #bed = new THREE.Group();
   readonly #toolpaths: ViewportToolpaths;
@@ -757,28 +757,8 @@ export class Viewport {
     this.#layerEditing = enabled;
   }
 
-  /** `GLVolumeCollection::load_wipe_tower_preview` (3DScene.cpp:988-1053): prepare tower boxes. */
-  setPrimeTowers(
-    towers: { position: [number, number]; rotation: number; size: [number, number, number]; filaments: number[] }[],
-  ) {
-    for (const child of [...this.#primeTowers.children]) {
-      this.#primeTowers.remove(child);
-      if (child instanceof THREE.Mesh) {
-        child.geometry.dispose();
-        (child.material as THREE.Material).dispose();
-      }
-    }
-    for (const tower of towers) {
-      const [width, depth, height] = tower.size;
-      const material = this.#modelMaterials.get("ModelPart", false, tower.filaments[0] ?? 1).clone();
-      material.opacity = 0.66;
-      material.transparent = true;
-      material.depthWrite = false;
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, depth, height), material);
-      mesh.position.set(tower.position[0] + width / 2, tower.position[1] + depth / 2, height / 2);
-      mesh.rotation.z = (tower.rotation * Math.PI) / 180;
-      this.#primeTowers.add(mesh);
-    }
+  setPrimeTowers(towers: import("@ares-slicer/wasm").PrimeTowerPreview[]) {
+    this.#primeTowers.set(towers, (filament) => this.#modelMaterials.get("ModelPart", false, filament));
     this.render();
   }
 
