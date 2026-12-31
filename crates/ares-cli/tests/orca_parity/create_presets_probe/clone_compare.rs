@@ -19,6 +19,25 @@ fn canonical(v: &Value) -> String {
     }
 }
 
+fn differing_keys(
+    a: &serde_json::Map<String, Value>,
+    e: &serde_json::Map<String, Value>,
+) -> Vec<String> {
+    let keys: std::collections::BTreeSet<_> = a.keys().chain(e.keys()).cloned().collect();
+    keys.into_iter()
+        .filter(|k| a.get(k) != e.get(k))
+        .map(|k| {
+            let av = serde_json::to_string(a.get(&k).unwrap()).unwrap();
+            let ev = serde_json::to_string(e.get(&k).unwrap()).unwrap();
+            format!(
+                "{k}: ares={} probe={}",
+                &av[..av.len().min(80)],
+                &ev[..ev.len().min(80)]
+            )
+        })
+        .collect()
+}
+
 #[test]
 fn clone_documents_match_upstream() {
     let Some(bin) = super::probe_bin() else {
@@ -73,19 +92,7 @@ fn clone_documents_match_upstream() {
         if canonical(actual_doc) != canonical(expected_doc) {
             let a = actual_doc.as_object().unwrap();
             let e = expected_doc.as_object().unwrap();
-            let keys: std::collections::BTreeSet<_> = a.keys().chain(e.keys()).cloned().collect();
-            let mut bad = Vec::new();
-            for k in keys {
-                if a.get(&k) != e.get(&k) {
-                    let av = serde_json::to_string(a.get(&k).unwrap()).unwrap();
-                    let ev = serde_json::to_string(e.get(&k).unwrap()).unwrap();
-                    bad.push(format!(
-                        "{k}: ares={} probe={}",
-                        &av[..av.len().min(80)],
-                        &ev[..ev.len().min(80)]
-                    ));
-                }
-            }
+            let bad = differing_keys(a, e);
             diffs.push(format!(
                 "{name} | {} keys differ: {}",
                 bad.len(),

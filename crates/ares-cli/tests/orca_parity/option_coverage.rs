@@ -369,7 +369,6 @@ mod clearance;
 mod filament_flow_coverage;
 #[derive(Clone, Debug)]
 pub(in crate::option_coverage) struct OptionCase {
-    pub(in crate::option_coverage) label: String,
     pub(in crate::option_coverage) value: Option<Value>,
 }
 

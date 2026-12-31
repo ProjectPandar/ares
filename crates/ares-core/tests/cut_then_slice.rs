@@ -26,6 +26,12 @@ async fn slice_layers(session: &PlaterSession) -> Result<(String, String), Strin
     Ok((line("total layer number"), line("max_z_height")))
 }
 
+fn cut_keep(session: &mut PlaterSession, keep: Option<[bool; 2]>) {
+    if let Some(keep) = keep {
+        session.cut((0, 0), 5.0, keep, false).unwrap();
+    }
+}
+
 #[tokio::test]
 async fn cut_then_slice_keeps_the_original_heights() {
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/parity/planar-cut");
@@ -45,9 +51,7 @@ async fn cut_then_slice_keeps_the_original_heights() {
             ),
         ] {
             let mut session = PlaterSession::load(bytes.clone()).unwrap();
-            if let Some(keep) = keep {
-                session.cut((0, 0), 5.0, keep, false).unwrap();
-            }
+            cut_keep(&mut session, keep);
             let actual = slice_layers(&session).await.unwrap();
             assert_eq!(
                 actual,

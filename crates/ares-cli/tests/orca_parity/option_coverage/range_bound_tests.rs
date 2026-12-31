@@ -15,7 +15,7 @@ fn percent_probes_use_upstream_six_significant_digit_serialization() {
         (5.0, "5%"),
     ] {
         for kind in ["coPercent", "coPercents"] {
-            let probe = numeric_case("probe", value, &entry, kind);
+            let probe = numeric_case(value, &entry, kind);
             assert_eq!(probe.value, Some(serde_json::json!(expected)), "{kind}");
         }
     }

@@ -47,10 +47,7 @@ fn plan_validates_and_trims_only_ascii() {
     assert!(!filament_alias_exists(&catalog(), "Missing").unwrap());
     assert!(filament_alias_exists(&catalog(), "Bambu Support For PA/PET").unwrap());
     assert!(!filament_alias_exists(&catalog(), "PET").unwrap());
-    assert_eq!(
-        filament_vendors_sorted().iter().any(|v| v == "Polymaker"),
-        true
-    );
+    assert!(filament_vendors_sorted().iter().any(|v| v == "Polymaker"));
 }
 #[test]
 fn id_searches_all_vendor_table_catalog_bytes_and_closure() {
