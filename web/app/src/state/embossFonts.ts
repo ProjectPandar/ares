@@ -94,7 +94,7 @@ async function dbAll(): Promise<Map<string, StoredFont>> {
   });
 }
 
-export async function storeUserFont(path: string, bytes: Uint8Array, metadata: TextFontMetadata): Promise<void> {
+async function storeUserFont(path: string, bytes: Uint8Array, metadata: TextFontMetadata): Promise<void> {
   let db: IDBDatabase;
   try {
     db = await openDb();
@@ -316,18 +316,6 @@ export function defaultProp(metadata: TextFontMetadata) {
   };
 }
 
-export async function fontMetadataFor(
-  plater: PlaterSession,
-  path: string,
-  collection: number,
-): Promise<TextFontMetadata | null> {
-  try {
-    return await plater.textFontMetadata(path, collection);
-  } catch {
-    return null;
-  }
-}
-
 export async function missingGlyphs(
   plater: PlaterSession,
   path: string,
@@ -340,14 +328,6 @@ export async function missingGlyphs(
   } catch {
     return "";
   }
-}
-
-export function metadataBold(metadata: TextFontMetadata | null) {
-  return metadata ? metadata.bold : false;
-}
-
-export function metadataItalic(metadata: TextFontMetadata | null) {
-  return metadata ? metadata.italic : false;
 }
 
 export { applyMetadata };
