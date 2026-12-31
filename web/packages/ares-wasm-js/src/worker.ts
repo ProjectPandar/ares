@@ -460,12 +460,15 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "decodeConfigValues":
     case "encodeConfigValues":
       return handleConfigValues(request);
+    case "canExportToolpaths":
     case "viewRange":
     case "viewColors":
     case "prepareViewerTextures":
     case "movesSlider":
     case "movesHigher":
       return handleViewer(request);
+    case "exportToolpathsObj":
+      return handleViewer(request, (chunk) => self.postMessage({ id: request.id, chunk }, [chunk.buffer]));
     default:
       return [undefined, []];
   }

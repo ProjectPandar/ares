@@ -11,6 +11,7 @@ export type RequestBody = AllWorkerRequest extends infer R ? (R extends unknown 
 
 export type WorkerResponse =
   | { id: number; status: SlicingStatus }
+  | { id: number; chunk: Uint8Array<ArrayBuffer> }
   | { id: number; ok: true; value: unknown }
   | { id: number; ok: false; error: string; failure?: SliceFailure }
   // The module trapped: every open and later request fails with this text.

@@ -414,3 +414,9 @@ export function emptyGCodeCheckResult(): GCodeCheckResult {
     filamentPrintableConflict: [],
   };
 }
+
+/** `AresSlicer.exportToolpathsObj` result: streamed ZIP names and compressed byte size; empty when nothing is visible. */
+export interface ToolpathsObjFile {
+  names: readonly string[];
+  size: number;
+}

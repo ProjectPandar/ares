@@ -1,9 +1,9 @@
 import { download } from "./actions";
+import { projectStem } from "./fileNames";
 import { presetCatalog } from "./presetCatalog";
 import { overrideTokens, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { presetSliceBlocker } from "./presets";
-import { modelFileStem } from "./modelFiles";
 import { stlSessionOpened } from "./stlSession";
 import { captureExportPlatePictures } from "../viewport/plateCapture";
 import { useApp } from "./store";
@@ -66,8 +66,7 @@ export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; 
           );
   }
   if (!stillOpen()) return undefined;
-  const stem = modelFileStem(file!.name).replace(/[/\\\0]/g, "_");
-  return { bytes, stem: stem || "Untitled" };
+  return { bytes, stem: projectStem(file!.name, "Untitled") };
 }
 
 /** Browser equivalent of Plater::save_project: both menu commands download the current scene. */
