@@ -272,7 +272,7 @@ impl PlaterSession {
             edited: self.slot_changes.iter().any(|edit| {
                 !matches!(
                     edit,
-                    super::SlotEdit::Recalculate(_) | super::SlotEdit::NozzleFlush(_)
+                    super::SlotEdit::Recalculate(_) | super::SlotEdit::NozzleFlush { .. }
                 )
             }),
             slots,

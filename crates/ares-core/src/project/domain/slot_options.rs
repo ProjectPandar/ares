@@ -37,7 +37,10 @@ impl Project {
                 SlotEdit::Mixed(edit) => self.apply_mixed_edit(*edit)?,
                 SlotEdit::Flush(edit) => self.apply_flush_edit(edit)?,
                 SlotEdit::Recalculate(slot) => self.recalculate_flush(*slot),
-                SlotEdit::NozzleFlush(matrix) => self.apply_flush_matrix(matrix.clone())?,
+                SlotEdit::NozzleFlush {
+                    matrix,
+                    volume_types,
+                } => self.apply_flush_matrix(matrix.clone(), volume_types.clone())?,
             }
         }
         Ok(())
