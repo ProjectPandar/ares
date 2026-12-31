@@ -148,6 +148,30 @@
     flex-direction: column-reverse;
     align-items: flex-start;
   }
+  .dialog,
+  .popup,
+  .cut-panel,
+  .layer-height-popup {
+    &
+      :is(
+        button,
+        select,
+        textarea,
+        a[href],
+        [role="tab"],
+        input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"])
+      ) {
+      min-height: 44px;
+    }
+    & button {
+      min-width: 44px;
+    }
+  }
+  .sidebar button,
+  .sidebar a[href] {
+    min-width: 44px;
+    min-height: 44px;
+  }
   .view-cube-actions {
     flex-direction: row;
     margin-bottom: 0;
@@ -158,42 +182,5 @@
 @media (pointer: coarse) and (max-width: 640px) and (max-height: 740px) {
   .slice-result:has(.slice-result-collapse[aria-expanded="false"]) > :not(.slice-result-header) {
     display: none;
-  }
-}
-
-/* Preferences tabs (PreferencesDialog) reach 44 px on touch screens. */
-@media (pointer: coarse) {
-  .dialog .preferences-tab {
-    min-height: 44px;
-  }
-}
-
-/* About licence link: a full touch row. */
-@media (pointer: coarse) {
-  .dialog[aria-labelledby="about-title"] a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-  }
-}
-
-/* Object/Part Settings: 44 px table targets on touch screens. */
-@media (pointer: coarse) {
-  .object-table-dialog .object-table-sort,
-  .object-table-dialog button,
-  .object-table-dialog input,
-  .object-table-dialog select {
-    min-height: 44px;
-  }
-  .object-table-dialog button,
-  .object-table-dialog input[type="checkbox"],
-  .object-table-dialog select {
-    min-width: 44px;
-  }
-  .object-table-dialog input[type="checkbox"] {
-    min-height: 44px;
-  }
-  .object-table-dialog td.object-table-icon {
-    min-width: 44px;
   }
 }
