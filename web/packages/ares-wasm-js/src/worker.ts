@@ -394,11 +394,16 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return handleBrimEars(request, sessions);
     case "platerUsesPlateName":
       return [session(request.sessionId).usesPlateName(), []];
+    case "platerCopyProcessSettings":
+      return [
+        JSON.parse(session(request.sessionId).copyProcessSettings(request.object, request.volume ?? undefined)),
+        [],
+      ];
     case "platerPasteProcessSettings": {
       const plater = session(request.sessionId);
       const changed = plater.pasteProcessSettings(
-        request.object,
-        request.volume ?? undefined,
+        JSON.stringify(request.targets),
+        JSON.stringify(request.clipboard),
         catalogHandleFor(request.catalog, catalogs),
         request.selection,
         request.options,
@@ -587,8 +592,6 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return [JSON.parse(session(request.sessionId).plateFilamentGrouping(request.index)), []];
     case "platerShowsFlushOptions":
       return [session(request.sessionId).showsFlushOptions(request.object), []];
-    case "platerCanPasteProcessSettings":
-      return [session(request.sessionId).canPasteProcessSettings(request.object, request.volume ?? undefined), []];
     case "platerWouldSplitLeaveFloatingParts":
       return [session(request.sessionId).wouldSplitLeaveFloatingParts(request.object), []];
     case "platerCanDropObjects":

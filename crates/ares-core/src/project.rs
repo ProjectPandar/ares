@@ -68,7 +68,7 @@ pub(crate) use archive::{ArchiveLimits, PackagePath, ProjectArchive};
 pub(crate) use domain::mixed_filament::{
     check_mixed_load, check_mixed_load_raw, embedded_mixed_metadata, inherits_group_warning,
 };
-pub(crate) use domain::process_settings::ProcessSettingsClipboard;
+pub use domain::process_settings::ProcessSettingsClipboard;
 pub use domain::process_settings::ProcessSettingsTarget;
 pub(crate) use domain::stl_units::PlainInstance;
 pub use domain::{

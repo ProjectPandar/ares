@@ -25,6 +25,7 @@ import type { ConfigRuleWorkerRequest } from "./configRuleProtocol.js";
 import type { LayerRangeWorkerRequest } from "./layerRangesProtocol.js";
 import type { MeasureWorkerRequest } from "./measureProtocol.js";
 import type { PlaterFixModelRequest } from "./fixModelProtocol.js";
+import type { ProcessSettingsClipboard } from "./types.js";
 import type { PlaterApplySimplifiedMeshRequest } from "./simplifyProtocol.js";
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
@@ -544,10 +545,17 @@ export type WorkerRequest =
     }
   | {
       id: number;
-      kind: "platerPasteProcessSettings";
+      kind: "platerCopyProcessSettings";
       sessionId: number;
       object: number;
       volume: number | null;
+    }
+  | {
+      id: number;
+      kind: "platerPasteProcessSettings";
+      sessionId: number;
+      targets: readonly (readonly [number, number | null])[];
+      clipboard: ProcessSettingsClipboard;
       catalog: string | number;
       selection: string;
       options: string;
@@ -704,13 +712,6 @@ export type WorkerRequest =
       kind: "platerShowsFlushOptions";
       sessionId: number;
       object: number;
-    }
-  | {
-      id: number;
-      kind: "platerCanPasteProcessSettings";
-      sessionId: number;
-      object: number;
-      volume?: number | null;
     }
   | {
       id: number;

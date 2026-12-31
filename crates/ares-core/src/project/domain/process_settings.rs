@@ -3,6 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde::{Deserialize, Serialize};
+
 use super::super::layer_config_ranges::LayerConfigRange;
 use super::{Project, ProjectVolume};
 use crate::SliceError;
@@ -17,8 +19,9 @@ pub enum ProcessSettingsTarget {
     Layer { object: usize, range: (f64, f64) },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ProcessSettingsKind {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProcessSettingsKind {
     Object,
     Volume,
     Layer,
@@ -42,8 +45,8 @@ impl ProcessSettingsTarget {
     }
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct ProcessSettingsClipboard {
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ProcessSettingsClipboard {
     pub(crate) kind: ProcessSettingsKind,
     pub(crate) options: BTreeMap<String, String>,
 }

@@ -86,8 +86,6 @@ pub struct PlaterSession {
     pub(super) measure: measure::MeasureState,
     /// `ObjectList::m_clipboard` range cache (GUI_ObjectList.cpp:1340-1396).
     pub(super) layer_range_clipboard: Vec<crate::LayerConfigRange>,
-    /// Application process-settings clipboard (`ObjectList::m_clipboard`).
-    pub(super) process_settings_clipboard: Option<crate::project::ProcessSettingsClipboard>,
     /// Auxiliary archive files carried from the opened project.
     pub(super) auxiliary: Vec<(String, Vec<u8>)>,
     pub(super) center_of_mass: crate::project_slice::center_of_mass::CenterOfMassCache,
@@ -293,7 +291,6 @@ impl PlaterSession {
             brim_ears_prefs: crate::brim_ears::BrimEarsPrefs::default(),
             measure: measure::MeasureState::default(),
             layer_range_clipboard: Vec::new(),
-            process_settings_clipboard: None,
             auxiliary: Vec::new(),
             center_of_mass: crate::project_slice::center_of_mass::CenterOfMassCache::new(),
         }

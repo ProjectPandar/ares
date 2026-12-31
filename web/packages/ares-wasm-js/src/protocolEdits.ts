@@ -27,7 +27,6 @@ export type PlaterEdit =
   | MeasureEdit
   | { op: "setFilament"; targets: readonly FilamentTarget[]; slot: number; count: number }
   | { op: "setObjectSupport"; object: number; enabled: boolean | undefined }
-  | { op: "copyProcessSettings"; object: number; volume?: number | null }
   | { op: "setObjectOption"; object: number; key: string; value: string | undefined }
   | { op: "resetObjectOptions"; object: number }
   | { op: "setVolumeOption"; object: number; volume: number; key: string; value: string | undefined }

@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { copyProcessSettings, pasteProcessSettings } from "../state/processSettings";
 import { useApp } from "../state/store";
 
@@ -21,16 +20,10 @@ export function ObjectMenuProcessSettings({
     volume === undefined || object < 0
       ? undefined
       : scene?.objects[object].volumes.findIndex(({ id }) => id === volume);
-  const [canPaste, setCanPaste] = useState(false);
-  useEffect(() => {
-    if (!plater || object < 0) return;
-    let stale = false;
-    void plater.canPasteProcessSettings(object, volumeIndex ?? null).then((value) => !stale && setCanPaste(value));
-    return () => {
-      stale = true;
-    };
-  }, [plater, object, volumeIndex]);
-  if (object < 0 || (volume !== undefined && (volumeIndex === undefined || volumeIndex < 0))) return null;
+  const clipboard = useApp((state) => state.processSettingsClipboard);
+  if (!plater || object < 0 || (volume !== undefined && (volumeIndex === undefined || volumeIndex < 0))) return null;
+  const targets = [{ object, volume: volumeIndex }];
+  const canPaste = clipboard !== null && clipboard.kind === (volumeIndex === undefined ? "object" : "volume");
   return (
     <>
       <button
@@ -40,7 +33,7 @@ export function ObjectMenuProcessSettings({
         disabled={disabled}
         onClick={() => {
           onClose();
-          void copyProcessSettings(object, volumeIndex);
+          void copyProcessSettings(targets);
         }}
       >
         Copy Process Settings
@@ -52,7 +45,7 @@ export function ObjectMenuProcessSettings({
         disabled={disabled || !canPaste}
         onClick={() => {
           onClose();
-          void pasteProcessSettings(object, volumeIndex);
+          void pasteProcessSettings(targets);
         }}
       >
         Paste Process Settings
