@@ -341,7 +341,8 @@
   .dialog,
   .popup {
     & .button.close,
-    & .check {
+    & .check,
+    & .catalog-actions .button {
       min-width: 44px;
       min-height: 44px;
     }
