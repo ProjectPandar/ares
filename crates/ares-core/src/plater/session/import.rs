@@ -1,6 +1,5 @@
 //! Plater holds the `Model::read_from_archive` result rather than reopening a project.
 
-use super::unique_instance_labels;
 use super::{Model, PlaterSession, SessionInput};
 use crate::{ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, project_slice::bed_center};
 
@@ -14,7 +13,7 @@ impl PlaterSession {
         if imported.info.effective_strategy != ThreeMfImportDecision::Project {
             return Self::from_import(imported);
         }
-        unique_instance_labels(&mut imported.model);
+        imported.model.make_instance_labels_unique();
         imported.model.ensure_window_on_bed(true);
         imported.model.initialize_import_plate();
         // Slice the original config with the actual request overrides and plater edits.
@@ -41,7 +40,7 @@ impl PlaterSession {
     }
 
     pub fn from_import(mut imported: ThreeMfImport) -> Result<Self, crate::SliceError> {
-        unique_instance_labels(&mut imported.model);
+        imported.model.make_instance_labels_unique();
         if imported.info.effective_strategy == ThreeMfImportDecision::Geometry {
             // Plater.cpp:9998–9999, 10011–10015: ground and center single-file
             // geometry on the current bed after the config-load decision.

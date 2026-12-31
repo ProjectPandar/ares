@@ -19,8 +19,6 @@ mod object_info;
 pub use fix_model::{FixModelFailure, FixModelReport};
 pub use object_info::{ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection};
 mod import;
-mod labels;
-pub(in crate::plater) use labels::unique_instance_labels;
 pub(super) mod menu_commands;
 mod plates;
 mod transform;
@@ -191,7 +189,7 @@ impl PlaterSession {
                 project.ensure_window_on_bed(false);
             }
         }
-        unique_instance_labels(&mut project);
+        project.make_instance_labels_unique();
         let mut session = Self::with_project(input, project).with_auxiliary(auxiliary);
         session.reload_wipe_tower_positions()?;
         Ok(session)

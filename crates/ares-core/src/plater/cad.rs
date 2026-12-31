@@ -13,11 +13,9 @@ impl PlaterSession {
                     _ => Vec::new(),
                 };
                 let mut project = crate::load_project(&input)?;
-                super::session::unique_instance_labels(&mut project);
+                project.make_instance_labels_unique();
                 project.ensure_window_on_bed(true);
-                let original = Box::new(project.copy_for_slice());
-                Ok(Self::from_source(SessionInput::Model(original), project)
-                    .with_auxiliary(auxiliary))
+                Ok(Self::with_project(input, project).with_auxiliary(auxiliary))
             }
         }
     }

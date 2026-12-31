@@ -5,8 +5,8 @@
 use std::io::{Cursor, Read, Write};
 
 use ares_core::{
-    Clipboard, ConfigOverrides, GenerationMetadata, PlaterSession, PlaterSlice, SlicerContext,
-    slice_plater_plate,
+    Clipboard, ConfigOverrides, GenerationMetadata, Placement, PlaterSession, PlaterSlice,
+    ProfileSliceRequest, SlicerContext, slice_plater_plate, slice_plater_with_profiles,
 };
 use zip::write::SimpleFileOptions;
 
@@ -14,6 +14,36 @@ const BRIM_EARS: &[u8] =
     include_bytes!("../../../tests/parity/per-object-skirt-brim-types/brim-ears.3mf");
 const X1C_TWO_SLOTS: &[u8] =
     include_bytes!("../../../tests/parity/type1-compacted-exit/x1c-two-slots.3mf");
+
+fn unzip(archive: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
+    let mut zip = zip::ZipArchive::new(Cursor::new(archive)).unwrap();
+    let mut entries = std::collections::BTreeMap::new();
+    for index in 0..zip.len() {
+        let mut entry = zip.by_index(index).unwrap();
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).unwrap();
+        entries.insert(entry.name().to_owned(), bytes);
+    }
+    entries
+}
+
+fn zip(entries: std::collections::BTreeMap<String, Vec<u8>>) -> Vec<u8> {
+    let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = SimpleFileOptions::default();
+    for (name, bytes) in entries {
+        output.start_file(name, options).unwrap();
+        output.write_all(&bytes).unwrap();
+    }
+    output.finish().unwrap().into_inner()
+}
+
+fn str_from(bytes: &[u8]) -> String {
+    String::from_utf8(bytes.to_vec()).unwrap()
+}
+
+fn json_bytes(text: &str) -> Vec<u8> {
+    text.as_bytes().to_vec()
+}
 
 fn identify_ids(archive: &[u8]) -> Vec<String> {
     let mut zip = zip::ZipArchive::new(Cursor::new(archive)).unwrap();
@@ -53,7 +83,7 @@ fn duplicate_x1c() -> Vec<u8> {
     output.finish().unwrap().into_inner()
 }
 
-fn slice_session(session: &PlaterSession) -> Vec<u8> {
+fn slice_session_with(session: &PlaterSession, overrides: &ConfigOverrides) -> Vec<u8> {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .stack_size(32 * 1024 * 1024)
@@ -65,9 +95,44 @@ fn slice_session(session: &PlaterSession) -> Vec<u8> {
                         session,
                         PlaterSlice {
                             plate: Some(1),
-                            overrides: &ConfigOverrides::default(),
+                            overrides,
                             validate_print: true,
                         },
+                        GenerationMetadata::deterministic(2026, 12, 31, 0, 0, 0),
+                        SlicerContext::new(0),
+                    ))
+                    .unwrap()
+                    .gcode
+            })
+            .unwrap()
+            .join()
+            .unwrap()
+    })
+}
+
+fn slice_session(session: &PlaterSession) -> Vec<u8> {
+    slice_session_with(session, &ConfigOverrides::default())
+}
+
+fn profile_slice(session: &PlaterSession, filename: &str) -> Vec<u8> {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .stack_size(32 * 1024 * 1024)
+            .spawn_scoped(scope, || {
+                tokio::runtime::Builder::new_current_thread()
+                    .build()
+                    .unwrap()
+                    .block_on(slice_plater_with_profiles(
+                        session,
+                        ProfileSliceRequest {
+                            filename,
+                            catalog_json: r#"{"vendors":[],"imports":[]}"#,
+                            selection_json: r#"{"from_project":true}"#,
+                            plate: Some(1),
+                            overrides: &ConfigOverrides::default(),
+                            placement: Placement::None,
+                        },
+                        true,
                         GenerationMetadata::deterministic(2026, 12, 31, 0, 0, 0),
                         SlicerContext::new(0),
                     ))
@@ -97,6 +162,30 @@ fn repeated_saved_labels_are_unique_in_saved_project_and_gcode() {
     assert!(
         String::from_utf8_lossy(&gcode).contains("; start printing object, unique label id: 89")
     );
+    assert_eq!(
+        label_header(&profile_slice(&session, "repeated.3mf")),
+        "88,89"
+    );
+}
+
+#[test]
+fn profile_slice_keeps_project_values_and_unique_labels() {
+    let mut entries = unzip(X1C_TWO_SLOTS);
+    let settings = str_from(&entries["Metadata/project_settings.config"]);
+    let mut config: serde_json::Value = serde_json::from_str(&settings).unwrap();
+    config["wall_loops"] = serde_json::Value::String("3".to_owned());
+    config["different_settings_to_system"] = serde_json::json!(["wall_loops", "", "", ""]);
+    entries.insert(
+        "Metadata/project_settings.config".to_owned(),
+        json_bytes(&config.to_string()),
+    );
+    let session = PlaterSession::load(zip(entries)).unwrap();
+    let raw = slice_session(&session);
+    let profile = profile_slice(&session, "x1c-two-slots.3mf");
+    assert_eq!(label_header(&raw), "69,88");
+    assert_eq!(label_header(&profile), "69,88");
+    assert!(String::from_utf8_lossy(&raw).contains("; wall_loops = 3\n"));
+    assert_eq!(profile, raw);
 }
 
 #[test]

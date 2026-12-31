@@ -46,6 +46,7 @@ pub use mesh::ProjectMesh;
 pub(crate) use shared_mesh::{center_vertices, materialize_meshes};
 mod import_scope;
 mod instance;
+mod instance_labels;
 pub(crate) mod model_file;
 pub(crate) use instance::InstancePvs;
 pub use instance::ProjectInstance;

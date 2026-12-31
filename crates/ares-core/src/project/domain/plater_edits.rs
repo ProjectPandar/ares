@@ -223,6 +223,25 @@ impl Project {
             self.order_objects(order);
         }
         self.replay_printable_auto_drop(edits);
+        for &((object_id, instance_id), label) in &edits.labels {
+            let Some(object) = self
+                .objects
+                .iter_mut()
+                .find(|object| object.id() == object_id)
+            else {
+                continue;
+            };
+            for instance in object
+                .instances
+                .iter_mut()
+                .chain(&mut object.import_instances)
+                .filter(|instance| instance.instance_id() == instance_id)
+            {
+                if instance.identify_id() != label {
+                    instance.set_unique_label(label);
+                }
+            }
+        }
         if let Some((x, y)) = &edits.wipe_tower {
             let floats =
                 |values: &[f64]| OrcaFloats(values.iter().copied().map(OrcaFloat).collect());

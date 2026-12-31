@@ -52,23 +52,37 @@ usable (`web-file-generic-3mf-export.md`; `fileGeneric3mfExport.spec.ts:97`).
 The load path `crates/ares-core/src/project/load/assemble.rs:125-139` stores
 the first plate label as `InstanceLabel::Loaded(identify_id)`; `labeled_id()`
 and `identify_id()` (`project/domain/instance.rs:143-162`) return that value.
-With repeated ids this keeps the collision:
+With repeated ids the command line keeps the collision, matching the official
+command line:
 
-- `ares --slice 1` on the X1C duplicate fixture writes `; model label id: 88,88`
-  and `; start printing object, unique label id: 88` for both objects.
+- the official 2.5.5 command line on the X1C duplicate fixture writes
+  `; model label id: 88,88` and 30 times
+  `; start printing object, unique label id: 88`;
+- `ares --slice 1` on that fixture writes the same `; model label id: 88,88`
+  and the whole G-code matches both lanes
+  (`crates/ares-cli/tests/orca_parity/repeated_instance_labels.rs`);
 - `ares --slice 0 --export-3mf out.3mf` writes `identify_id="88"` twice for
   that fixture and `identify_id="14"` twice for `brim-ears.3mf`.
 
-So the window writes unique runtime labels and saved ids, while Ares writes
-the repeated file number twice in G-code labels and in the saved project.
+The window session gives repeated numbers fresh labels:
+
+- `PlaterSession` calls `Project::make_instance_labels_unique`
+  (`project/domain/instance_labels.rs`) when it takes over the project in
+  `plater/cad.rs::load_detected` and `plater/session/import.rs`; the loader
+  stays unchanged so the command line keeps its loaded labels.
+- The first use of a number stays; a repeated instance gets the next number
+  above every instance number in the project: `brim-ears.3mf` saves 14 and 15,
+  the X1C duplicate saves 88 and 89, and unique `x1c-two-slots.3mf` stays 88
+  and 69. Objects added later (Clone/Add) take a number above these, e.g. 90.
+- A session slice still reads its bytes again (`SessionInput::Bytes`); the
+  session's live instance numbers are carried over by object id and instance
+  id in `PlaterEdits::labels` and applied in `apply_plater_edits`, so raw and
+  profile slices both show the unique labels while project values such as
+  `wall_loops` stay byte-identical.
 
 ## Decision
 
-Keep the release-line rule of keeping a file's numbers when they are unique;
-when a loaded label repeats an earlier instance's label, keep the first
-occurrence and give the repeated instance the fresh label from the source
-constructor allocation already computed for that build instance
-(`ObjectIdCounter::add_instance`, `assemble.rs:108`), with no saved id
-override, and write that fresh label into G-code and the saved `identify_id`.
-For `brim-ears.3mf` the saved ids become 14 and 12; for the X1C duplicate they
-become 88 and 12. Unique file numbers stay unchanged.
+The command line repeats the file's loaded labels (original `use_loaded_id_for_label`
+and `SaveStrategy::UseLoadedId`); the window session keeps the first use and
+allocates a fresh number for each repeated instance, in both G-code and the
+saved project.
