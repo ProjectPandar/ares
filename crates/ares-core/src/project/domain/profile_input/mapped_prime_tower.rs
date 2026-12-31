@@ -25,14 +25,13 @@ pub(crate) fn disable_after_mapping(
         bool,
     ),
 ) -> MappingOutcome {
+    let loaded = load_names.map_or(&settings.project.preset.filament_settings_id.0, |names| {
+        &names.loaded_filament_names
+    });
     let mapping = bbl_family
-        && load_names.is_some_and(|names| {
-            !names.loaded_filament_names.is_empty()
-                && names
-                    .loaded_filament_names
-                    .iter()
-                    .all(|name| name == &names.loaded_filament_names[0])
-        });
+        && loaded
+            .first()
+            .is_some_and(|first| loaded.iter().all(|name| name == first));
     if !mapping {
         return MappingOutcome::default();
     }

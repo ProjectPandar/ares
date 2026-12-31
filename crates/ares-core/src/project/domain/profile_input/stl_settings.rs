@@ -93,21 +93,14 @@ pub(in crate::project::domain) fn compose(
         }
         raw.insert_strings("different_settings_to_system", &columns);
     }
-    let mut inherits: Vec<String> = match raw.get("inherits_group") {
-        Some(RawConfigValue::List(items)) => items
-            .iter()
-            .map(|item| match item {
-                RawConfigValue::Text(text) => text.clone(),
-                other => other.token().unwrap_or_default(),
-            })
-            .collect(),
-        Some(RawConfigValue::Text(text)) => {
-            crate::options::unescape_strings_cstyle(text).unwrap_or_default()
-        }
-        _ => Vec::new(),
-    };
-    inherits.resize(loaded_filament_count + 2, String::new());
-    raw.insert_strings("inherits_group", &inherits);
+    // OrcaSlicer.cpp:3241-3242 sizes the group before the loaded files are applied,
+    // so a group from a file keeps its own length.
+    if !raw.contains_key("inherits_group") {
+        raw.insert_strings(
+            "inherits_group",
+            &vec![String::new(); loaded_filament_count + 2],
+        );
+    }
     let capped = super::cli_machine_limits::apply(&mut raw, profile.load_names, "");
     preparation.sparse_filament_slots = sparse;
     for (key, value) in [
