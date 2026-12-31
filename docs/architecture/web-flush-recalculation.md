@@ -51,9 +51,8 @@ OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) GUI with `auto_ca
 - **Selection state.**
   - The selection route keeps the palette and flush data in `presetSelection.filamentProject`. Every slice, Save
     Project and dialog composition sends it as overrides.
-  - An STL or STEP model reopens its plater session on every selection change (`state/stlSession.ts`), so
-    the session's slot edits end there. The remembered selection keeps the palette.
-  - A 3MF keeps its session across selection changes and replays its slot edits over the new composition.
+  - The selection takes over the session's slot edits (`web-selected-filament-slots.md`), so a preset change starts
+    from the edited palette and flush data.
 - **No preset change touches the matrix.**
   - `updateCompatible` (`state/presets.ts:92`) only resizes it, through `normalizeFilamentSlots`.
   - `rememberedSelection` takes the printer's stored matrix, or keeps the current one.
@@ -76,11 +75,10 @@ OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) GUI with `auto_ca
     `Some(slot)`.
   - It shares `initialize_slot(.., Recoloured)` with the recolour, for every nozzle, and returns the state with the
     new matrix.
-  - It applies directly: there is no session and no undo entry. This is the path with no model loaded, matching
-    upstream's model-independent recalculation, and the path for an STL or STEP model, whose reopened session
-    composes the result.
-- **Core: `FilamentSlotEdit::Recalculate { slot: Option<i32> }` for a session that outlives the selection
-  change (a 3MF).**
+  - It applies directly: there is no session and no undo entry, matching upstream's model-independent
+    recalculation.
+- **Core: `FilamentSlotEdit::Recalculate { slot: Option<i32> }` for a caller that keeps its slot edits in the
+  session.**
   - It is recorded as a slot edit without its own undo snapshot, and replays in order with the other slot edits.
   - A recalculation after a dialog or recolour edit therefore overwrites that edit's cells, as upstream does.
   - A printer change records `Recalculate(None)`, which discards every earlier matrix edit
@@ -96,12 +94,10 @@ OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`) GUI with `auto_ca
   - **Printer change.** `applyPrinterSelection` recalculates every slot after `updateCompatible`, when the new
     printer differs from the previous selection's printer. A first selection with no printer counts as a change,
     because the GUI always has an edited printer. Startup restore (`restoreSession`, `load_selections`) does not
-    recalculate. The selection's `filamentProject` takes the catalog result, and a held 3MF session also records
-    `Recalculate(None)`.
-  - **Filament change.** `selectFilament` recalculates its slot the same way, with `Recalculate(Some(slot + 1))`
-    for a held 3MF session. The pick commits only with its recalculation, as upstream's single event does: see
-    `web-filament-pick-flush-recalculation.md`.
-  - Both then store the result under the printer (`export_selections`, 7020), as `rememberSlotEdit` does.
+    recalculate. The selection's `filamentProject` takes the catalog result.
+  - **Filament change.** `selectFilament` recalculates its slot the same way. The pick commits only with its
+    recalculation, as upstream's single event does: see `web-filament-pick-flush-recalculation.md`.
+  - Both then store the result under the printer (`export_selections`, 7020).
   - **Model load.** Loading a file other than a 3MF with project presets keeps the selection's `filamentProject`:
     `load_files` loads a project config only from a 3MF carrying one (`Plater.cpp:9451, 9622`), and an STL adds
     its model only (`Model::read_from_file`, 9835). Before, the web reset the palette and flush data to the
@@ -131,8 +127,6 @@ not change the slice composition.
 ## Deferred
 
 - The AMS sync recalculation (`Plater.cpp:6445-6462`). The web has no AMS.
-- The colour and palette parts of `update_selections` for a held 3MF session. A printer change keeps the session's
-  colour edits, where upstream loads the new printer's stored palette. This is pre-existing and unchanged here.
 - The dirty mark (`update_project_dirty_from_presets`). The web has no unsaved-project state.
 
 ## Verification
@@ -158,7 +152,7 @@ not change the slice composition.
   - with no model loaded, a printer change stores the recalculated matrix under the printer;
   - after a slot is added, the new cells match upstream's;
   - loading an STL keeps the selected printer's remembered colours and flushing volumes;
-  - loading an STL over a 3MF opened with a longer `flush_volumes_vector` saves one load/unload pair per filament,
+  - an STL in a new project after a 3MF with a longer `flush_volumes_vector` saves one load/unload pair per filament,
     the no-project value.
 - **Native.** The preset-select probe's printer pick also runs the recalculation `on_select_preset` runs
   (`Plater.cpp:13035-13036`): `tools/chain-probe/preset-select-flush.hpp` carries `auto_calc_flushing_volumes`

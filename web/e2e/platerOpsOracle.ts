@@ -22,6 +22,9 @@ export interface ProbeVolume {
   splittable: boolean;
   filament: number | null;
   effectiveFilament: number;
+  preciseSeam: SceneVolume["preciseSeam"] | null;
+  isText: boolean;
+  isSvg: boolean;
   digest: string;
 }
 
@@ -141,6 +144,9 @@ export function probeFromScene(scene: CoreScene): ProbeScene {
         splittable: volume.splittable,
         filament: volume.filament ?? null,
         effectiveFilament: volume.effectiveFilament,
+        preciseSeam: volume.preciseSeam ?? null,
+        isText: volume.isText === true,
+        isSvg: volume.isSvg === true,
         digest: volumeDigest(scene, volume),
       })),
     })),
