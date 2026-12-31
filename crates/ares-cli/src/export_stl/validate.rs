@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use ares_core::{ConfigOverrides, UpwardMachineInput, UpwardMachineSource};
+use ares_core::{CliPresetProject, ConfigOverrides, UpwardMachineInput, UpwardMachineSource};
 
 use crate::preset_sources::PresetReadContext;
 
@@ -258,7 +258,11 @@ pub(super) fn stl_failure(
     )
 }
 
+/// `bbs_3mf.cpp:1537-1551,1944-1947`: the first saved 3MF's application version is checked
+/// while `CliPresetProject::open_3mf` loads it (`profile_project.rs::prefetch_and_check_version`).
+/// Reuse that admitted project instead of reopening and revalidating the root model XML.
 pub(super) fn reject_newer_project(
+    loaded: Option<&CliPresetProject>,
     files: &[(std::sync::Arc<Vec<u8>>, &str)],
     allow_newer_file: bool,
     report: &Path,
@@ -266,9 +270,11 @@ pub(super) fn reject_newer_project(
     let Some((bytes, filename)) = files.first() else {
         return Ok(());
     };
-    if !Path::new(filename)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
+    if allow_newer_file
+        || loaded.is_some()
+        || !Path::new(filename)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("3mf"))
     {
         return Ok(());
     }
