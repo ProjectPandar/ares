@@ -54,12 +54,13 @@ impl Project {
     pub fn initialize_assemble(&mut self) {
         for object in &mut self.objects {
             for (index, instance) in object.instances.iter_mut().enumerate() {
-                if instance.assemble.is_none() {
-                    let transform = instance.transform;
-                    instance.set_assemble((transform, [0.0; 3]));
-                    if let Some(imported) = object.import_instances.get_mut(index) {
-                        imported.set_assemble((transform, [0.0; 3]));
-                    }
+                if instance.assemble.is_some() {
+                    continue;
+                }
+                let transform = instance.transform;
+                instance.set_assemble((transform, [0.0; 3]));
+                if let Some(imported) = object.import_instances.get_mut(index) {
+                    imported.set_assemble((transform, [0.0; 3]));
                 }
             }
         }
