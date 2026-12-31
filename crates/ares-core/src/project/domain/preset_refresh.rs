@@ -17,6 +17,15 @@ impl Project {
         );
     }
 
+    /// `UpdateAMSCount` (`Plater.cpp:1526-1539`): the window slices a project without stored AMS
+    /// counts with the two empty tables of its sidebar.
+    pub(crate) fn prepare_window_ams_counts(&mut self) {
+        let counts = &mut self.settings.project.gcode.extruder_ams_count.0;
+        if counts.iter().all(String::is_empty) {
+            *counts = crate::profiles::window_ams_counts().to_vec();
+        }
+    }
+
     pub fn preset_selection(&self) -> Option<&crate::profiles::PresetSelection> {
         self.documents.preset_selection.as_deref()
     }

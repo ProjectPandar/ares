@@ -1,13 +1,12 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { strFromU8, unzipSync } from "fflate";
 import { expect, type Page } from "@playwright/test";
 import { saveProject, sliceAndExport } from "./colourPaintingProject";
 import { test } from "./failureDiagnostics";
 import { normalize } from "./orcaGcode";
-import { orcaPlate } from "./platerOracle";
-import { withoutCliGroups } from "./platerExport";
+import { orcaSavedPlate } from "./platerOracle";
 import { shownTab } from "./shownTab";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -31,15 +30,6 @@ async function editMenu(page: Page, name: string) {
   const menu = page.getByRole("menu", { name: "Edit", exact: true });
   await expect(menu).toBeVisible();
   return menu.getByRole("menuitem", { name, exact: true });
-}
-
-function prepareSaved(path: string) {
-  const entries = unzipSync(readFileSync(path));
-  const config = JSON.parse(strFromU8(entries["Metadata/project_settings.config"])) as Record<string, unknown>;
-  config.print_compatible_printers = [];
-  entries["Metadata/project_settings.config"] = strToU8(JSON.stringify(config));
-  writeFileSync(path, zipSync(entries));
-  return config;
 }
 
 test("Select All, Select All Plates and Deselect All follow the Edit menu, plate menu and keys", async ({ page }) => {
@@ -126,22 +116,17 @@ test("Duplicate Current Plate copies the plate, shifts it and saves a matching p
   const model = strFromU8(entries["3D/3dmodel.model"]);
   expect(model.match(/<item /g)).toHaveLength(3);
   expect(strFromU8(entries["Metadata/model_settings.config"]).match(/<plate>/g)).toHaveLength(3);
-  const savedConfig = prepareSaved(saved);
   await page.getByTestId("project-input").setInputFiles(saved);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await plateRow(page, 3).click();
   const gcodePath = `${artifacts}browser.gcode`;
   await sliceAndExport(page, gcodePath);
   const browser = normalize(readFileSync(gcodePath, "utf8"), "Ares").replaceAll(`(${basename(saved)})`, "");
-  const legs = { official: orcaPlate(saved, 3, "official"), seeded: orcaPlate(saved, 3, "seeded") };
+  const legs = { official: orcaSavedPlate(saved, 3, "official"), seeded: orcaSavedPlate(saved, 3, "seeded") };
   const results = Object.fromEntries(
     Object.entries(legs).map(([leg, native]) => [
       leg,
-      native === null
-        ? "skipped"
-        : withoutCliGroups(native, { full_fff_config: JSON.stringify(savedConfig) }) === browser
-          ? "PASS"
-          : "FAIL",
+      native === null ? "skipped" : native === browser ? "PASS" : "FAIL",
     ]),
   );
   writeFileSync(

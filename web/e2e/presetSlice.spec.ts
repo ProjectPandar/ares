@@ -125,21 +125,18 @@ test("a 3MF plate with and without a sidebar edit and a centered STL sliced with
   );
   mkdirSync(`${centerWork}selected-system-reference`);
   // New Project keeps the plater's project config: the selected printer's bed type (load_selections,
-  // PresetBundle.cpp:4046-4055), flush_volumes_vector (PrintConfig.cpp:8275, PresetBundle.cpp:8623-8635) and
-  // extruder_nozzle_stats (Tab.cpp:6512-6520); the CLI takes these project options from the command line,
-  // which records no preset column for them (OrcaSlicer.cpp:4168-4220).
-  const plater = JSON.parse(session.full_fff_config) as {
-    curr_bed_type: string;
-    extruder_nozzle_stats: string[];
-    flush_volumes_vector: string[];
-  };
+  // PresetBundle.cpp:4046-4055) and extruder_nozzle_stats (Tab.cpp:6512-6520); the CLI takes these project options
+  // from the command line, which records no preset column for them (OrcaSlicer.cpp:4168-4220). Ares starts the new
+  // project with a fresh window's flush data, one load/unload pair per filament (PresetBundle.cpp:8968-8979);
+  // upstream keeps the opened project's (docs/architecture/web-selected-filament-slots.md, Deferred).
+  const plater = JSON.parse(session.full_fff_config) as { curr_bed_type: string; extruder_nozzle_stats: string[] };
   const stlProject = [
     "--curr-bed-type",
     plater.curr_bed_type,
     "--extruder-nozzle-stats",
     plater.extruder_nozzle_stats.join(";"),
     "--flush-volumes-vector",
-    plater.flush_volumes_vector.join(","),
+    selection.filaments.flatMap(() => ["140", "140"]).join(","),
   ];
   execFileSync(
     launcher,
