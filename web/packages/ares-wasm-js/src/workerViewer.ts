@@ -295,6 +295,7 @@ export function handleViewer(
       const [lower, high] = viewer.setMovesHigher(higher);
       const range = [...viewer.setMovesRange()] as ViewRange;
       viewer.prepareVertexColors(viewType, visibleRoles, visibleOptions);
+      const translucent = viewer.hasTranslucentToolpaths();
       const grayed = viewer.colorsTopLayerOnly();
       if (sentColorsEpoch !== viewerColorEpoch) {
         sentColorsEpoch = viewerColorEpoch;
@@ -315,6 +316,7 @@ export function handleViewer(
         ...(cachedColors === true ? { colorKey } : {}),
         ...(colors ? { colors, colorsProbe: colorsProbe(viewer, colors) } : {}),
         marker: null,
+        translucent,
       };
       const [vertex, windowVertex] = viewer.toolMarker();
       // Runs on every range change, as update_sequential_view_current does, shown or not.

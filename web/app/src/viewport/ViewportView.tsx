@@ -101,6 +101,7 @@ export function ViewportView({
   colors = null,
   enabled = null,
   view,
+  viewType,
   fit = "plate",
   editable = false,
   children,
@@ -115,6 +116,8 @@ export function ViewportView({
   /** Enabled segments and option markers of `toolpaths`; the toolpaths stay hidden until the first. */
   enabled?: MovesView | null;
   view?: ToolpathFilter;
+  /** Preview legend view type (only ColorPrint gives IMEX markers filament colours). */
+  viewType?: string;
   /** Initial framing when the scene loads. */
   fit?: Exclude<ZoomTarget, "bed" | "plates">;
   /** Instances move by drag and the gizmos, with the plater toolbar (Prepare). */
@@ -404,6 +407,10 @@ export function ViewportView({
   useEffect(() => {
     viewport?.setImexGhosts(editable && plateImex?.isImex ? plateImex.plates.map((plate) => plate.ghosts) : null);
   }, [viewport, editable, plateImex]);
+  useEffect(() => {
+    const plan = !editable && plateImex?.isImex ? (plateImex.plates[currentPlate]?.markers ?? null) : null;
+    viewport?.setImexMarkers(plan, viewType ?? "FeatureType", enabled?.translucent === true);
+  }, [viewport, editable, plateImex, currentPlate, viewType, enabled?.translucent]);
   useEffect(() => {
     const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
     const instance = index >= 0 ? scene!.objects[index].instances[0] : undefined;

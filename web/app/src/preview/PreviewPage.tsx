@@ -135,6 +135,7 @@ export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene |
         colors={moves ?? colors}
         enabled={moves}
         view={live?.filter ?? view}
+        viewType={view.viewType}
         fit="objects"
       >
         {(scene?.plates.length ?? 0) > 1 && <PlateStrip />}

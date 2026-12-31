@@ -1,4 +1,4 @@
-import type { CoordinateType, PlatePictures, Scene, Toolpaths } from "@ares-slicer/wasm";
+import type { CoordinateType, PlateImexMarkerPlan, PlatePictures, Scene, Toolpaths } from "@ares-slicer/wasm";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
@@ -779,6 +779,7 @@ export class Viewport {
     this.#loadedScene = scene;
     this.#filamentColours = colours;
     this.#modelMaterials.setFilaments(colours);
+    if (this.#toolpaths.setMarkerColours(colours)) this.render();
     if (scene && scene.positions === this.#positions && updateInstances(this.#models, scene)) {
       this.#measure.applyVisibility();
       this.setSelected(this.#selection.object);
@@ -888,6 +889,11 @@ export class Viewport {
   /** Shows the tool marker at vertex `vertex` of `toolpaths`, or hides it. */
   setToolMarker(toolpaths: Toolpaths, vertex: number | null) {
     this.#toolpaths.setMarker(toolpaths, vertex, this.#origin);
+    this.render();
+  }
+  /** The current plate's IMEX marker plan, Preview view type and translucent-toolpath state. */
+  setImexMarkers(plan: PlateImexMarkerPlan | null, viewType: string, translucent: boolean) {
+    this.#toolpaths.setImexMarkers(plan, viewType, this.#filamentColours, translucent);
     this.render();
   }
   setPreviewView(view: ToolpathFilter) {

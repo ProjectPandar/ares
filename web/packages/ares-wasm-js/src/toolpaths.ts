@@ -338,6 +338,8 @@ export interface MovesView {
   colorsProbe?: string;
   /** The tool marker; `null` while hidden. */
   marker: ToolMarker | null;
+  /** `ViewerImpl::has_translucent_toolpaths` (`ViewerImpl.hpp:81`): markers wait for the translucent pass. */
+  translucent: boolean;
 }
 
 /** One OrcaSlicer option value, including nullable/N/A entries and point lists. */
