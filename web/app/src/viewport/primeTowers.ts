@@ -21,8 +21,14 @@ export class PrimeTowers extends THREE.Group {
       tower.position.set(position[0], position[1], 0);
       tower.rotation.z = THREE.MathUtils.degToRad(rotation);
       const slab = depth / filaments.length;
+      // GLVolumeCollection::render keeps writing depth and culls back faces in its transparent pass (3DScene.cpp:1225-1236).
       const translucent = (filament: number) =>
-        Object.assign(material(filament).clone(), { opacity: 0.66, transparent: true, depthWrite: false });
+        Object.assign(material(filament).clone(), {
+          opacity: 0.66,
+          transparent: true,
+          depthWrite: true,
+          side: THREE.FrontSide,
+        });
       filaments.forEach((filament, index) => {
         const box = new THREE.BoxGeometry(width, slab, height);
         box.translate(width / 2, slab * (index + 0.5), height / 2);
