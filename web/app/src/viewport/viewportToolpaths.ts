@@ -110,9 +110,16 @@ export class ViewportToolpaths {
   }
 
   /** The current plate's IMEX marker plan, Preview view type and translucent-toolpath state. */
-  setImexMarkers(plan: PlateImexMarkerPlan | null, viewType: string, colours: readonly string[], translucent: boolean) {
+  setImexMarkers(
+    plan: PlateImexMarkerPlan | null,
+    viewType: string,
+    colours: readonly string[],
+    translucent: boolean,
+    showBoxes: boolean,
+  ) {
     this.#markers.setPlan(plan);
     this.#markers.setView(viewType, translucent);
+    this.#markers.setShowBoxes(showBoxes);
     this.#markers.setColours(colours);
     this.#markersColours = colours;
     this.#markers.sync(this.#container);

@@ -161,6 +161,7 @@ export function ViewportView({
   const printerPanel = useApp((state) => state.printerPanel);
   const dualBbl = isDual(printerPanel);
   const plateImex = useApp((state) => state.plateImex);
+  const showImexToolheadBoxes = useApp((state) => state.showImexToolheadBoxes);
   usePlateImexModes(editable);
   const { model: bedModel, texture: bedTexture } = useBedAssets();
   // Selecting a range row or focusing Min/Max calls GLCanvas3D::handle_layers_data_focus_event,
@@ -409,8 +410,8 @@ export function ViewportView({
   }, [viewport, editable, plateImex]);
   useEffect(() => {
     const plan = !editable && plateImex?.isImex ? (plateImex.plates[currentPlate]?.markers ?? null) : null;
-    viewport?.setImexMarkers(plan, viewType ?? "FeatureType", enabled?.translucent === true);
-  }, [viewport, editable, plateImex, currentPlate, viewType, enabled?.translucent]);
+    viewport?.setImexMarkers(plan, viewType ?? "FeatureType", enabled?.translucent === true, showImexToolheadBoxes);
+  }, [viewport, editable, plateImex, currentPlate, viewType, enabled?.translucent, showImexToolheadBoxes]);
   useEffect(() => {
     const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
     const instance = index >= 0 ? scene!.objects[index].instances[0] : undefined;

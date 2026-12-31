@@ -891,9 +891,9 @@ export class Viewport {
     this.#toolpaths.setMarker(toolpaths, vertex, this.#origin);
     this.render();
   }
-  /** The current plate's IMEX marker plan, Preview view type and translucent-toolpath state. */
-  setImexMarkers(plan: PlateImexMarkerPlan | null, viewType: string, translucent: boolean) {
-    this.#toolpaths.setImexMarkers(plan, viewType, this.#filamentColours, translucent);
+  /** The current plate's IMEX marker plan, Preview view type, translucent state and box switch. */
+  setImexMarkers(plan: PlateImexMarkerPlan | null, viewType: string, translucent: boolean, showBoxes: boolean) {
+    this.#toolpaths.setImexMarkers(plan, viewType, this.#filamentColours, translucent, showBoxes);
     this.render();
   }
   setPreviewView(view: ToolpathFilter) {

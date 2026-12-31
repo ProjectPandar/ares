@@ -80,6 +80,8 @@ export interface StoredConfig {
   useInches?: boolean;
   /** `show_center_of_mass` (`AppConfig.cpp:427-428`), default false. */
   showCenterOfMass?: boolean;
+  /** `show_imex_toolhead_boxes` (MainFrame.cpp:3502-3523), default true. */
+  show_imex_toolhead_boxes?: boolean;
   /** `primitive_size` per shape: space separated values (`GUI_ObjectList.cpp:2566-2582,2600-2601`). */
   primitiveSize?: Record<string, string>;
   /** `enable_primitive_size_dialog`, seeded true (`AppConfig.cpp:708-710`). */
@@ -108,6 +110,7 @@ const DEFAULTS: StoredConfig = {
   // AppConfig.cpp:456-457.
   preferredFilamentMapMode: "Auto For Flush",
   useInches: false,
+  show_imex_toolhead_boxes: true,
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -190,6 +193,7 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
     (value.stepImport === undefined || isStepImport(value.stepImport)) &&
     (value.useInches === undefined || typeof value.useInches === "boolean") &&
     (value.showCenterOfMass === undefined || typeof value.showCenterOfMass === "boolean") &&
+    (value.show_imex_toolhead_boxes === undefined || typeof value.show_imex_toolhead_boxes === "boolean") &&
     (value.primitiveSize === undefined ||
       (isRecord(value.primitiveSize) &&
         Object.values(value.primitiveSize).every((item) => typeof item === "string"))) &&

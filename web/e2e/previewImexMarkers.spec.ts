@@ -23,6 +23,20 @@ type Marker = {
   mirrorY?: boolean;
   xTerm?: number;
   yTerm?: number;
+  boxOffsetX?: number;
+  boxOffsetY?: number;
+  priBoxOffsetX?: number;
+  priBoxOffsetY?: number;
+  boxWx?: number;
+  boxWy?: number;
+};
+type Box = {
+  role: "primary" | "secondary";
+  head: number;
+  color: string;
+  opacity: number;
+  min: [number, number, number];
+  max: [number, number, number];
 };
 
 async function developerConfig(page: Page) {
@@ -42,6 +56,8 @@ async function developerConfig(page: Page) {
 const viewport = (page: Page) => shownTab(page).getByTestId("viewport").first();
 const markers = async (page: Page): Promise<Marker[]> =>
   JSON.parse((await viewport(page).getAttribute("data-imex-markers")) ?? "[]") as Marker[];
+const boxes = async (page: Page): Promise<Box[]> =>
+  JSON.parse((await viewport(page).getAttribute("data-imex-boxes")) ?? "[]") as Box[];
 async function openProject(page: Page, path: string) {
   await page.goto("/?probes=1");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
@@ -142,4 +158,75 @@ test("translucent toolpaths hide every IMEX marker", async ({ page }) => {
   await page.getByRole("combobox", { name: "View type" }).selectOption("FeatureType");
   await expect(page.locator("[data-testid=moves-slider][aria-busy=true]")).toHaveCount(0);
   await expect.poll(async () => (await markers(page)).length, { timeout: 30_000 }).toBe(2);
+});
+
+test("clearance boxes follow the plan and toggle from the View menu", async ({ page, context }) => {
+  test.setTimeout(300_000);
+  mkdirSync(artifacts, { recursive: true });
+  await developerConfig(page);
+  await openProject(page, COPY);
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  const prepareMenu = page.getByRole("menu", { name: "Menu", exact: true });
+  await expect(prepareMenu.getByRole("menuitem", { name: "View", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await sliceAndPreview(page, COPY);
+  await moveMiddle(page);
+  await expect.poll(async () => (await markers(page)).length, { timeout: 30_000 }).toBe(2);
+  await expect.poll(async () => (await boxes(page)).length, { timeout: 30_000 }).toBe(2);
+  const [primary, secondary] = await markers(page);
+  const [primaryBox, secondaryBox] = await boxes(page);
+  expect(primaryBox.role).toBe("primary");
+  expect(secondaryBox.role).toBe("secondary");
+  const [wx, wy] = [primary.boxWx!, primary.boxWy!];
+  const height = Math.max(wx, wy);
+  const cases = [
+    [primaryBox, primary, primary.priBoxOffsetX!, primary.priBoxOffsetY!],
+    [secondaryBox, secondary, secondary.boxOffsetX!, secondary.boxOffsetY!],
+  ] as const;
+  for (const [box, marker, offsetX, offsetY] of cases) {
+    expect(box.min[0]).toBeCloseTo(marker.position[0] + offsetX, 5);
+    expect(box.min[1]).toBeCloseTo(marker.position[1] + offsetY, 5);
+    expect(box.min[2]).toBeCloseTo(marker.position[2], 5);
+    expect(box.max[0] - box.min[0]).toBeCloseTo(wx, 5);
+    expect(box.max[1] - box.min[1]).toBeCloseTo(wy, 5);
+    expect(box.max[2] - box.min[2]).toBeCloseTo(height, 5);
+    expect(box.color).toBe(marker.color);
+    expect(box.opacity).toBeCloseTo(0.65, 6);
+  }
+
+  const openViewMenu = async () => {
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    const menu = page.getByRole("menu", { name: "Menu", exact: true });
+    await menu.getByRole("menuitem", { name: "View", exact: true }).click();
+    const view = page.getByRole("menu", { name: "View", exact: true });
+    return view.getByRole("menuitemcheckbox", { name: "Show IDEX/IQEX Toolhead Boxes", exact: true });
+  };
+  let row = await openViewMenu();
+  await expect(row).toHaveAttribute("aria-checked", "true");
+  await row.click();
+  await expect.poll(async () => (await boxes(page)).length, { timeout: 30_000 }).toBe(0);
+  await expect.poll(async () => (await markers(page)).length, { timeout: 30_000 }).toBe(2);
+  expect(
+    await page.evaluate(
+      () => (JSON.parse(localStorage.getItem("ares.config")!) as Record<string, unknown>).show_imex_toolhead_boxes,
+    ),
+  ).toBe(false);
+  row = await openViewMenu();
+  await expect(row).toHaveAttribute("aria-checked", "false");
+  await row.click();
+  await expect.poll(async () => (await boxes(page)).length, { timeout: 30_000 }).toBe(2);
+
+  // A zero clearance suppresses every box while the markers stay.
+  const zero = `${artifacts}zero-clearance-copy.3mf`;
+  const entries = unzipSync(readFileSync(COPY));
+  const settings = JSON.parse(strFromU8(entries["Metadata/project_settings.config"])) as Record<string, unknown>;
+  settings.imex_nozzle_clearance_y = "0";
+  entries["Metadata/project_settings.config"] = strToU8(JSON.stringify(settings));
+  writeFileSync(zero, zipSync(entries));
+  const page2 = await context.newPage();
+  await developerConfig(page2);
+  await sliceAndPreview(page2, zero);
+  await moveMiddle(page2);
+  await expect.poll(async () => (await markers(page2)).length, { timeout: 30_000 }).toBe(2);
+  expect(await boxes(page2)).toEqual([]);
 });
