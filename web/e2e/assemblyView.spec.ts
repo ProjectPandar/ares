@@ -80,20 +80,16 @@ test("Assembly View fits the parts with filament colour and Return restores the 
     expect(point.y).toBeGreaterThan(0);
     expect(point.y).toBeLessThan(box.height);
   }
-  const swatch = page.locator(".filament-swatch").first();
-  const colour = await swatch.evaluate((element) => {
-    const channels = getComputedStyle(element).backgroundColor.match(/\d+/g)!;
-    return channels.slice(0, 3).join(",");
-  });
-  for (const point of points) {
+  // #F2754E under the canvas light, as the top face in gouraudShading.spec.ts.
+  const TOP = [199, 96, 64];
+  for (const point of points)
     await expect
-      .poll(async () => {
-        const drawn = (await pixel(page, [point.x, point.y])).split(",").map(Number);
-        const expected = colour.split(",").map(Number);
-        return drawn.every((channel, index) => Math.abs(channel - expected[index]) <= 25);
-      })
-      .toBe(true);
-  }
+      .poll(async () =>
+        (await pixel(page, [point.x, point.y]))
+          .split(",")
+          .map((channel, i) => Math.abs(Number(channel) - TOP[i]!) <= 3),
+      )
+      .toEqual([true, true, true]);
   await page.getByRole("button", { name: "Return", exact: true }).click();
   await expect(host(page)).toHaveAttribute("data-assemble-view", "off");
   await expect
