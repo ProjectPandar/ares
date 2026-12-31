@@ -31,7 +31,7 @@ test("Create Printer refuses invalid input with the core messages", async ({ pag
   test.setTimeout(240_000);
   await openProject(page);
   const dialog = await openWizard(page, "Create Printer");
-  await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
   // CreatePresetsDialog.cpp:3389-3397: vendor and model are required.
   await expect(dialog.getByRole("alert")).toContainText(
     "You have not selected the vendor and model or input the custom vendor and model.",
@@ -39,7 +39,7 @@ test("Create Printer refuses invalid input with the core messages", async ({ pag
   await dialog.getByLabel("Printer Vendor").selectOption("Creality");
   await dialog.getByLabel("Printer Model").selectOption("Creality K1");
   await dialog.getByLabel("Bed Size X").fill("0");
-  await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
   // CreatePresetsDialog.cpp:3323-3327: bed size/origin check.
   await expect(dialog.getByRole("alert")).toContainText("Please check bed printable shape and origin input.");
 });
@@ -55,7 +55,7 @@ test("Create Printer adds filament, process and printer presets that slice with 
   await dialog.getByLabel("Nozzle Diameter").selectOption("0.4");
   if (process.env.ARES_PRINTER_SCREENSHOT_DIR)
     await page.screenshot({ path: `${process.env.ARES_PRINTER_SCREENSHOT_DIR}/page1.png` });
-  await dialog.getByRole("button", { name: "Next", exact: true }).click();
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
   const vendor = dialog.getByLabel("Printer Preset Vendor");
   await expect(vendor.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
   await vendor.selectOption({ index: 1 });
@@ -84,7 +84,7 @@ test("Create Printer adds filament, process and printer presets that slice with 
   await expect(success).toContainText("Please go to printer settings to edit your presets");
   if (process.env.ARES_PRINTER_SCREENSHOT_DIR)
     await page.screenshot({ path: `${process.env.ARES_PRINTER_SCREENSHOT_DIR}/success.png` });
-  await success.getByRole("button", { name: "OK", exact: true }).click();
+  await success.getByRole("button", { name: "Cancel", exact: true }).click();
 
   const printerName = "Anycubic Anycubic Kobra 2 Max 0.4 nozzle";
   const newFilament = `${filamentLabel.split(" @")[0]} @${printerName}`;

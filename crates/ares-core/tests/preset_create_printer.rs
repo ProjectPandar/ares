@@ -121,10 +121,16 @@ fn printer_creation_clones_filament_process_and_printer_with_conflicts() {
         process_sources: vec!["0.20mm Standard @Acme M 0.4 nozzle".into()],
         process_template: true,
         force_rewritten: false,
+        force_filament: false,
+        force_process: false,
         timestamp: "2026_12_30_05_00_00".into(),
     };
     let result = create_printer_presets(&catalog(), &request).unwrap();
-    assert_eq!(result.failures, Vec::<String>::new());
+    assert!(
+        result.filament_failures.is_empty()
+            && result.process_failures.is_empty()
+            && result.printer_failures.is_empty()
+    );
     assert_eq!(
         result
             .presets
@@ -179,11 +185,16 @@ fn printer_creation_clones_filament_process_and_printer_with_conflicts() {
     );
     let failed = create_printer_presets(&existing, &request).unwrap();
     assert!(failed.presets.is_empty());
-    assert_eq!(failed.failures.len(), 3);
+    assert_eq!(failed.filament_failures.len(), 1);
+    assert_eq!(failed.process_failures.len(), 1);
+    assert_eq!(failed.printer_failures.len(), 1);
+    assert!(failed.presets.is_empty());
     let forced = create_printer_presets(
         &existing,
         &CreatePrinterPresetsRequest {
             force_rewritten: true,
+            force_filament: false,
+            force_process: false,
             ..request
         },
     )

@@ -61,10 +61,18 @@ function CompatibleStatus({ compatible, pending }: { compatible: CompatibleState
 
 const openModelsPage = () => useApp.setState({ wizard: "models" });
 
-function CreatingPrinter({ nozzle, onClose }: { nozzle: boolean; onClose: () => void }) {
+function CreatingPrinter({
+  nozzle,
+  onClose,
+  onPrinterSetting,
+}: {
+  nozzle: boolean;
+  onClose: () => void;
+  onPrinterSetting: () => void;
+}) {
   return (
     <Suspense>
-      <CreatePrinterDialog initialNozzle={nozzle} onClose={onClose} />
+      <CreatePrinterDialog initialNozzle={nozzle} onClose={onClose} onPrinterSetting={onPrinterSetting} />
     </Suspense>
   );
 }
@@ -124,7 +132,16 @@ export function PrinterSection({ settings, openTab }: { settings: ProjectSetting
       <CompatibleStatus compatible={compatible} pending={pending} />
       <PlateNozzle settings={settings} />
       <ExtruderGroups />
-      {creating && <CreatingPrinter nozzle={creating === "nozzle"} onClose={() => setCreating(null)} />}
+      {creating && (
+        <CreatingPrinter
+          nozzle={creating === "nozzle"}
+          onClose={() => setCreating(null)}
+          onPrinterSetting={() => {
+            setCreating(null);
+            openTab({ kind: "printer" });
+          }}
+        />
+      )}
     </Section>
   );
 }

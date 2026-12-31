@@ -171,6 +171,8 @@ export interface CreatePrinterPresetsRequest {
   process_sources: string[];
   process_template: boolean;
   force_rewritten: boolean;
+  force_filament?: boolean;
+  force_process?: boolean;
   timestamp: string;
 }
 export interface GeneratedPreset {
@@ -180,7 +182,9 @@ export interface GeneratedPreset {
 }
 export interface ClonePresetsResult {
   presets: GeneratedPreset[];
-  failures: string[];
+  filament_failures: string[];
+  process_failures: string[];
+  printer_failures: string[];
 }
 
 export interface PrinterPage2Model {

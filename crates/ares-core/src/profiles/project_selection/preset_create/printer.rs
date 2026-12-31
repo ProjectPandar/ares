@@ -10,7 +10,7 @@ use super::super::PresetRef;
 use super::super::loaded::loaded_catalog;
 use super::super::preset_editor::invalid;
 use super::super::preset_save::{PresetSaveOptions, preset_save_as_with_options};
-use super::{ClonePresetsResult, GeneratedPreset, filament_create_id};
+use super::{GeneratedPreset, filament_create_id};
 use crate::project::raw_settings::RawConfigValue;
 use crate::{ConfigOverrides, ProfileKind, SliceError};
 
@@ -33,8 +33,10 @@ fn remove_special(value: &str) -> String {
         .chars()
         .filter(|character| !['\n', '\t', '\r', '\x0b', '@', ';'].contains(character))
         .collect::<String>()
-        .trim()
-        .to_owned()
+}
+
+fn ascii_trim(value: &str) -> &str {
+    value.trim_matches(|c: char| c.is_ascii_whitespace())
 }
 
 fn number(value: &str) -> f64 {
@@ -92,23 +94,27 @@ pub fn printer_create_plan(
         )?;
         raw_string(source.0.get("printer_model"))
     } else {
-        let vendor = remove_special(&input.vendor);
-        let model = remove_special(&input.model);
-        if vendor.is_empty() || model.is_empty() {
+        if input.vendor.is_empty() || input.model.is_empty() {
             return Err(invalid(
                 "You have not selected the vendor and model or input the custom vendor and model.",
             ));
         }
+        let vendor = remove_special(ascii_trim(&input.vendor));
+        let model = remove_special(ascii_trim(&input.model));
+        if vendor.is_empty() || model.is_empty() {
+            return Err(invalid(
+                "There may be escape characters in the custom printer vendor or model. Please delete and re-enter.",
+            ));
+        }
+        let vendor = ascii_trim(&vendor);
+        let model = ascii_trim(&model);
+        if vendor.is_empty() || model.is_empty() {
+            return Err(invalid(
+                "All inputs in the custom printer vendor or model are spaces. Please re-enter.",
+            ));
+        }
         format!("{vendor} {model}")
     };
-    let mut nozzle = input.nozzle.trim().trim_end_matches(" mm").to_owned();
-    nozzle = nozzle.replace(',', ".");
-    let diameter = number(&nozzle);
-    if diameter <= 0.0 {
-        return Err(invalid(
-            "The entered nozzle diameter is invalid, please re-enter:\n",
-        ));
-    }
     let mut printable_area = None;
     let mut printable_height = None;
     if !input.create_nozzle {
@@ -129,6 +135,14 @@ pub fn printer_create_plan(
             format!("{}x{}", format_number(x0), format_number(y1)),
         ]);
         printable_height = Some(number(&input.max_height));
+    }
+    let mut nozzle = input.nozzle.trim().trim_end_matches(" mm").to_owned();
+    nozzle = nozzle.replace(',', ".");
+    let diameter = number(&nozzle);
+    if diameter <= 0.0 {
+        return Err(invalid(
+            "The entered nozzle diameter is invalid, please re-enter:\n",
+        ));
     }
     let printer_name = format!("{model_name} {nozzle} nozzle");
     if let Some((system, _, _)) =
@@ -198,8 +212,21 @@ pub struct CreatePrinterPresetsRequest {
     pub filament_sources: Vec<String>,
     pub process_sources: Vec<String>,
     pub process_template: bool,
+    #[serde(default)]
     pub force_rewritten: bool,
+    #[serde(default)]
+    pub force_filament: bool,
+    #[serde(default)]
+    pub force_process: bool,
     pub timestamp: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct CreatePrinterPresetsResult {
+    pub presets: Vec<GeneratedPreset>,
+    pub filament_failures: Vec<String>,
+    pub process_failures: Vec<String>,
+    pub printer_failures: Vec<String>,
 }
 
 fn template_prefix(name: &str) -> String {
@@ -237,10 +264,12 @@ fn save_clone(
 pub fn create_printer_presets(
     catalog_json: &str,
     request: &CreatePrinterPresetsRequest,
-) -> Result<ClonePresetsResult, SliceError> {
+) -> Result<CreatePrinterPresetsResult, SliceError> {
     let loaded = loaded_catalog(catalog_json)?;
     let plan = printer_create_plan(catalog_json, &request.input)?;
-    let mut failures = Vec::new();
+    let mut filament_failures = Vec::new();
+    let mut process_failures = Vec::new();
+    let mut printer_failures = Vec::new();
     let mut filament_targets = Vec::new();
     for source in &request.filament_sources {
         let prefix = template_prefix(source);
@@ -250,7 +279,7 @@ pub fn create_printer_presets(
             .find(&name)
             .is_some()
         {
-            failures.push(name.clone());
+            filament_failures.push(name.clone());
         }
         filament_targets.push((source.clone(), prefix, name));
     }
@@ -263,7 +292,7 @@ pub fn create_printer_presets(
             .find(&name)
             .is_some()
         {
-            failures.push(name.clone());
+            process_failures.push(name.clone());
         }
         process_targets.push((source.clone(), prefix, name));
     }
@@ -272,12 +301,19 @@ pub fn create_printer_presets(
         .find(&plan.printer_name)
         .is_some()
     {
-        failures.push(plan.printer_name.clone());
+        printer_failures.push(plan.printer_name.clone());
     }
-    if !failures.is_empty() && !request.force_rewritten {
-        return Ok(ClonePresetsResult {
+    let force_filament = request.force_filament || request.force_rewritten;
+    let force_process = request.force_process || request.force_rewritten;
+    if (!filament_failures.is_empty() && !force_filament)
+        || (!process_failures.is_empty() && !force_process)
+        || (!printer_failures.is_empty() && !request.force_rewritten)
+    {
+        return Ok(CreatePrinterPresetsResult {
             presets: Vec::new(),
-            failures,
+            filament_failures,
+            process_failures,
+            printer_failures,
         });
     }
     let mut presets = Vec::new();
@@ -289,7 +325,7 @@ pub fn create_printer_presets(
             "filament",
             &source,
             &name,
-            (&overrides, request.force_rewritten),
+            (&overrides, force_filament),
         )?;
         let filament_id =
             filament_create_id(catalog_json, "", &prefix, || request.timestamp.clone())?;
@@ -315,7 +351,7 @@ pub fn create_printer_presets(
             "process",
             &source,
             &name,
-            (&overrides, request.force_rewritten),
+            (&overrides, force_process),
         )?;
         presets.push(GeneratedPreset {
             kind: "process",
@@ -366,5 +402,10 @@ pub fn create_printer_presets(
         name: plan.printer_name.clone(),
         document,
     });
-    Ok(ClonePresetsResult { presets, failures })
+    Ok(CreatePrinterPresetsResult {
+        presets,
+        filament_failures: Vec::new(),
+        process_failures: Vec::new(),
+        printer_failures: Vec::new(),
+    })
 }
