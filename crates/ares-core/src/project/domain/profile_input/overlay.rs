@@ -338,6 +338,7 @@ pub(super) fn merged_profile_raw(
         &mut merged,
         filament_raws,
         selected > 0 && selected == embedded_count,
+        profile.full_fff_config.is_some(),
     )?;
     Ok(merged)
 }

@@ -7,9 +7,14 @@ pub(super) fn apply(
     result: &mut ProjectSettingsRaw,
     filaments: &[ProjectSettingsRaw],
     all_loaded: bool,
+    window: bool,
 ) -> Result<(), SliceError> {
     if all_loaded {
         crate::profiles::set_filament_dev_options(result, filaments.iter().map(Some), None)?;
+        if window && filaments.len() > 1 {
+            let configs: Vec<&ProjectSettingsRaw> = filaments.iter().collect();
+            crate::profiles::project_refresh::filament_dev::store_counts(result, &configs)?;
+        }
     }
     Ok(())
 }
