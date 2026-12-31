@@ -167,3 +167,12 @@
     min-height: 44px;
   }
 }
+
+/* About licence link: a full touch row. */
+@media (pointer: coarse) {
+  .dialog[aria-labelledby="about-title"] a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
