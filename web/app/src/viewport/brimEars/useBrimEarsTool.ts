@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useApp } from "../../state/store";
+import { showToolError } from "../../state/toolError";
 import type { Viewport } from "../Viewport";
 import {
   addBrimEar,
@@ -40,30 +41,34 @@ export function useBrimEarsTool(
       return;
     }
     let cancelled = false;
+    const run = (work: Promise<unknown>) => void work.catch(showToolError);
     viewport.brimEars.setHandlers({
-      add: (position) => void addBrimEar(position),
-      select: (ear, modifier) => void selectBrimEar(ear, modifier),
-      selectRange: (ears, deselect) => void selectBrimEarRange(ears, deselect),
-      clearSelection: () => void clearBrimEarSelection(),
-      deleteAt: (ear) => void deleteBrimEarAt(ear),
-      dragStart: (ear) => void beginBrimEarDrag(ear),
-      dragTo: (position) => void dragBrimEarTo(position),
-      dragEnd: () => void endBrimEarDrag(),
-      wheelRadius: (up) => void wheelBrimEarRadius(up),
+      add: (position) => run(addBrimEar(position)),
+      select: (ear, modifier) => run(selectBrimEar(ear, modifier)),
+      selectRange: (ears, deselect) => run(selectBrimEarRange(ears, deselect)),
+      clearSelection: () => run(clearBrimEarSelection()),
+      deleteAt: (ear) => run(deleteBrimEarAt(ear)),
+      dragStart: (ear) => run(beginBrimEarDrag(ear)),
+      dragTo: (position) => run(dragBrimEarTo(position)),
+      dragEnd: () => run(endBrimEarDrag()),
+      wheelRadius: (up) => run(wheelBrimEarRadius(up)),
       finishRadius: finishBrimEarRadiusStep,
     });
     void openBrimEars(index, instance)
       .then((opened) => {
         if (!cancelled && useApp.getState().plater === plater) viewport.brimEars.setView(opened);
       })
-      .catch(() => {
-        if (!cancelled) onReset();
+      .catch((error) => {
+        if (cancelled) return;
+        viewport.brimEars.setView(null);
+        onReset();
+        showToolError(error);
       });
     return () => {
       cancelled = true;
       viewport.brimEars.setHandlers(null);
       viewport.brimEars.setView(null);
-      void closeBrimEars().catch((error) => console.error("closing Brim Ears failed", error));
+      void closeBrimEars().catch(showToolError);
     };
   }, [viewport, active, plater, index, instance, onReset]);
 
@@ -79,7 +84,13 @@ export function useBrimEarsTool(
   // Undo/redo and other plater edits restore the session cache; the opened view mirrors it.
   useEffect(() => {
     if (!active || !viewport || !scene || !useBrimEars.getState().view) return;
-    void refreshBrimEars().catch(() => undefined);
+    let cancelled = false;
+    void refreshBrimEars().catch((error) => {
+      if (!cancelled) showToolError(error);
+    });
     viewport.brimEars.refresh();
+    return () => {
+      cancelled = true;
+    };
   }, [viewport, active, scene]);
 }

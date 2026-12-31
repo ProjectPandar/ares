@@ -97,6 +97,17 @@ export function LayerSlider({
     return () => element.removeEventListener("wheel", onWheel);
   }, []);
 
+  // Native dialogs return focus to the previously focused element, which the closing menu already removed.
+  useEffect(() => {
+    if (!dialog) return;
+    const element = root.current;
+    return () => {
+      if (!element?.isConnected) return;
+      const label = selected === 1 ? "Top layer" : "Bottom layer";
+      element.querySelector<HTMLElement>(`[role="slider"][aria-label="${label}"]`)?.focus();
+    };
+  }, [dialog, selected]);
+
   // GLCanvas3D Shift+G opens Jump to layer (Shortcuts.cpp:124,207, GLCanvas3D.cpp:4291-4296).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -294,6 +305,7 @@ export function LayerSlider({
       )}
       {dialog && (
         <LayerTickDialogs
+          key={dialog.kind}
           zs={zs}
           dialog={dialog}
           onCustom={(text) => void addCustomGcode(zs, dialogLayer, text)}

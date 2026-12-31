@@ -3,7 +3,8 @@ import { useEffect, useId } from "react";
 import { applyGapFill, useGapFill } from "../state/gapFill";
 import { eraseAllSupport, type SupportTool, useSupportBrush } from "../state/supportPainting";
 import { useApp } from "../state/store";
-import { leaveGizmo } from "../state/undoRedo";
+import { showToolError } from "../state/toolError";
+import { usePaintTool } from "./usePaintTool";
 import { tabValues } from "../state/typedSettings";
 import "./supportPainting.css";
 
@@ -27,19 +28,8 @@ export function SupportPaintingPanel({ object, onClose }: { object: SceneObject;
   const supportType = String(option("support_type") ?? "");
   const autoSupport = supportEnabled && (supportType.endsWith("(auto)") || supportType === "auto");
   const threshold = autoSupport ? Number(option("support_threshold_angle") ?? 0) : 0;
-  useEffect(() => {
-    void useApp
-      .getState()
-      .plater?.beginPaintTool(object.id, "support")
-      .catch(() => undefined);
-    return () => {
-      void leaveGizmo("Paint-on supports editing");
-      void useApp
-        .getState()
-        .plater?.closePaintTool(object.id, "support")
-        .catch(() => undefined);
-    };
-  }, [object.id]);
+  usePaintTool(object.id, "support", onClose);
+  const run = (work: Promise<unknown>) => void work.catch(showToolError);
   const titleId = useId();
   const brush = useSupportBrush();
   const gapArea = useGapFill((state) => state.gapArea);
@@ -182,7 +172,7 @@ export function SupportPaintingPanel({ object, onClose }: { object: SceneObject;
               type="button"
               className="button"
               disabled={slicing}
-              onClick={() => void applyGapFill(object.id, "support")}
+              onClick={() => run(applyGapFill(object.id, "support"))}
             >
               Apply
             </button>
@@ -191,7 +181,7 @@ export function SupportPaintingPanel({ object, onClose }: { object: SceneObject;
             type="button"
             className="button"
             disabled={!object.painted.support || slicing}
-            onClick={() => void eraseAllSupport(object.id)}
+            onClick={() => run(eraseAllSupport(object.id))}
           >
             Erase all
           </button>

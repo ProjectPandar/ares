@@ -10,6 +10,7 @@ import {
   setBrimEarsBrimTypePainted,
   useBrimEars,
 } from "./state";
+import { showToolError } from "../../state/toolError";
 import "./brimEars.css";
 
 /**
@@ -24,6 +25,7 @@ export function BrimEarsPanel({ onDone }: { onDone: () => void }) {
   const warning = `${invalid} invalid brim ear${invalid === 1 ? "" : "s"}`;
   const detectionMax = Math.max(0, view.detectionRadiusMax);
   const detectionSliderMax = Math.trunc(detectionMax);
+  const run = (work: Promise<unknown>) => void work.catch(showToolError);
   return (
     <section className="popup brim-ears-panel" aria-label="Brim Ears">
       <header className="dialog-header">
@@ -41,7 +43,7 @@ export function BrimEarsPanel({ onDone }: { onDone: () => void }) {
             max={100}
             step={0.1}
             value={radius}
-            onInput={(event) => void editBrimEarSelectedRadius(Number(event.currentTarget.value))}
+            onInput={(event) => run(editBrimEarSelectedRadius(Number(event.currentTarget.value)))}
             onPointerUp={finishBrimEarRadiusStep}
             onKeyUp={finishBrimEarRadiusStep}
           />
@@ -55,7 +57,7 @@ export function BrimEarsPanel({ onDone }: { onDone: () => void }) {
             value={Number(radius.toFixed(2))}
             onChange={(event) => {
               const value = Number(event.target.value);
-              if (Number.isFinite(value) && value >= 0.1 && value <= 100) void setBrimEarNewRadius(value);
+              if (Number.isFinite(value) && value >= 0.1 && value <= 100) run(setBrimEarNewRadius(value));
             }}
           />
         </div>
@@ -68,7 +70,7 @@ export function BrimEarsPanel({ onDone }: { onDone: () => void }) {
             max={180}
             step={0.1}
             value={view.maxAngle}
-            onInput={(event) => void setBrimEarMaxAngle(Number(event.currentTarget.value))}
+            onInput={(event) => run(setBrimEarMaxAngle(Number(event.currentTarget.value)))}
           />
           <input
             aria-label="Max angle value"
@@ -80,7 +82,7 @@ export function BrimEarsPanel({ onDone }: { onDone: () => void }) {
             value={Number(view.maxAngle.toFixed(2))}
             onChange={(event) => {
               const value = Number(event.target.value);
-              if (Number.isFinite(value) && value >= 0 && value <= 180) void setBrimEarMaxAngle(value);
+              if (Number.isFinite(value) && value >= 0 && value <= 180) run(setBrimEarMaxAngle(value));
             }}
           />
         </div>
@@ -93,7 +95,7 @@ export function BrimEarsPanel({ onDone }: { onDone: () => void }) {
             max={detectionSliderMax}
             step={0.1}
             value={Math.min(view.detectionRadius, detectionSliderMax)}
-            onInput={(event) => void setBrimEarDetectionRadius(Number(event.currentTarget.value))}
+            onInput={(event) => run(setBrimEarDetectionRadius(Number(event.currentTarget.value)))}
           />
           <input
             aria-label="Detection radius value"
@@ -106,7 +108,7 @@ export function BrimEarsPanel({ onDone }: { onDone: () => void }) {
             onChange={(event) => {
               const value = Number(event.target.value);
               if (Number.isFinite(value) && value >= 0 && value <= detectionMax) {
-                void setBrimEarDetectionRadius(value);
+                run(setBrimEarDetectionRadius(value));
               }
             }}
           />
@@ -117,7 +119,7 @@ export function BrimEarsPanel({ onDone }: { onDone: () => void }) {
             type="button"
             className="button"
             title="Generate brim ears using Max angle and Detection radius"
-            onClick={() => void autoGenerateBrimEars()}
+            onClick={() => run(autoGenerateBrimEars())}
           >
             Auto-generate
           </button>
@@ -128,7 +130,7 @@ export function BrimEarsPanel({ onDone }: { onDone: () => void }) {
             type="button"
             className="button"
             disabled={view.selectionEmpty}
-            onClick={() => void deleteSelectedBrimEars()}
+            onClick={() => run(deleteSelectedBrimEars())}
           >
             Selected
           </button>
@@ -136,7 +138,7 @@ export function BrimEarsPanel({ onDone }: { onDone: () => void }) {
             type="button"
             className="button"
             disabled={view.entries.length === 0}
-            onClick={() => void deleteAllBrimEars()}
+            onClick={() => run(deleteAllBrimEars())}
           >
             All
           </button>
@@ -156,7 +158,7 @@ export function BrimEarsPanel({ onDone }: { onDone: () => void }) {
             {view.brimNotPainted && (
               <>
                 <p>Warning: The brim type is not set to "painted", the brim ears will not take effect!</p>
-                <button type="button" className="brim-ears-link" onClick={() => void setBrimEarsBrimTypePainted()}>
+                <button type="button" className="brim-ears-link" onClick={() => run(setBrimEarsBrimTypePainted())}>
                   Set the brim type of this object to "painted"
                 </button>
               </>

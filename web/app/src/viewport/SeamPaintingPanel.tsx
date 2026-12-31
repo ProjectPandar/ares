@@ -1,8 +1,9 @@
 import type { SceneObject } from "@ares-slicer/wasm";
-import { useEffect, useId } from "react";
+import { useId } from "react";
 import { eraseAllSeam, useSeamBrush } from "../state/seamPainting";
 import { useApp } from "../state/store";
-import { leaveGizmo } from "../state/undoRedo";
+import { showToolError } from "../state/toolError";
+import { usePaintTool } from "./usePaintTool";
 import "./colorPainting.css";
 
 const TOOLS: [name: string, tool: "circle" | "sphere"][] = [
@@ -15,19 +16,8 @@ export function SeamPaintingPanel({ object, onClose }: { object: SceneObject; on
   const slicing = useApp((state) => state.slice.status === "slicing");
   const titleId = useId();
   const brush = useSeamBrush();
-  useEffect(() => {
-    void useApp
-      .getState()
-      .plater?.beginPaintTool(object.id, "seam")
-      .catch(() => undefined);
-    return () => {
-      void leaveGizmo("Paint-on seam editing");
-      void useApp
-        .getState()
-        .plater?.closePaintTool(object.id, "seam")
-        .catch(() => undefined);
-    };
-  }, [object.id]);
+  usePaintTool(object.id, "seam", onClose);
+  const run = (work: Promise<unknown>) => void work.catch(showToolError);
   return (
     <section className="popup color-painting support-painting" aria-labelledby={titleId}>
       <header className="dialog-header">
@@ -90,7 +80,7 @@ export function SeamPaintingPanel({ object, onClose }: { object: SceneObject; on
             type="button"
             className="button"
             disabled={!object.painted.seam || slicing}
-            onClick={() => void eraseAllSeam(object.id)}
+            onClick={() => run(eraseAllSeam(object.id))}
           >
             Erase all
           </button>
