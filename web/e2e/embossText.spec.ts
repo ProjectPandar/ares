@@ -615,6 +615,7 @@ test("emboss edits follow the volume ids after undo and redo shift the part indi
   await dialog.getByLabel("Text", { exact: true }).fill("Cut");
   await expect.poll(async () => withVolume(await uiProbe(page), "Cut") !== undefined).toBe(true);
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
 
   await objectRow(page, "cube10.stl").click({ button: "right" });
   menu = page.getByRole("menu", { name: "Object menu" });
@@ -625,6 +626,7 @@ test("emboss edits follow the volume ids after undo and redo shift the part indi
   await dialog.getByLabel("Text", { exact: true }).fill("Alpha");
   await expect.poll(async () => withVolume(await uiProbe(page), "Alpha") !== undefined).toBe(true);
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
 
   const toggle = objectList(page).getByRole("button", { name: "Toggle parts" }).first();
   if ((await objectList(page).locator(".object-row.object-part").count()) === 0) await toggle.click();
@@ -651,6 +653,7 @@ test("emboss edits follow the volume ids after undo and redo shift the part indi
     .not.toBe(alphaDigest);
   expect((await uiProbe(page)).objects[0].volumes.find(({ name }) => name === "Cut")?.digest).toBe(cutDigest);
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
 
   await partRow(page, "Cut").click();
   await page.keyboard.press("Delete");
@@ -678,7 +681,8 @@ test("emboss edits follow the volume ids after undo and redo shift the part indi
 
 test("emboss double click opens a text and leaves an open Cut tool alone", async ({ page }) => {
   test.setTimeout(600_000);
-  await openApp(page);
+  await openPrism(page);
+  await page.keyboard.press("Escape");
   await clickEmptyBed(page, "right");
   await page.getByRole("menu", { name: "Default menu" }).getByRole("menuitem", { name: "Text", exact: true }).click();
   const dialog = panel(page);
@@ -694,6 +698,7 @@ test("emboss double click opens a text and leaves an open Cut tool alone", async
   await page.keyboard.press("Escape");
   await expect(panel(page)).toHaveCount(0);
 
+  await objectRow(page, "cube10.stl").click();
   await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Cut", exact: true }).click();
   const cut = page.locator(".cut-panel");
   await expect(cut).toBeVisible();
