@@ -225,6 +225,13 @@ export function ViewportView({
   useEffect(() => {
     if (!shown) return;
     return registerGizmoRestorer((next) => {
+      if (next === "meshBoolean") {
+        if (gizmoRef.current !== null) {
+          gizmoRef.current = null;
+          setGizmo(null);
+        }
+        return false;
+      }
       const target = next as GizmoMode | null;
       if (target === gizmoRef.current) return false;
       gizmoRef.current = target;

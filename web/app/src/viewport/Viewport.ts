@@ -56,7 +56,6 @@ export class Viewport {
   readonly #wireframe = new THREE.Group();
   readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
   readonly #meshBooleanFrames = new THREE.Group();
-  readonly #meshBooleanFrameMaterials: LineMaterial[] = [];
   #bed = new THREE.Group();
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
@@ -664,7 +663,6 @@ export class Viewport {
       }
     }
     this.#meshBooleanFrames.clear();
-    this.#meshBooleanFrameMaterials.length = 0;
   }
 
   /** The Mesh Boolean gizmo's part frames: white source and #009688 tool corner brackets. */
@@ -672,7 +670,6 @@ export class Viewport {
     frames: readonly { min: [number, number, number]; max: [number, number, number]; color: number }[] | null,
   ) {
     this.#clearMeshBooleanFrames();
-    const resolution = this.#renderer.getDrawingBufferSize(new THREE.Vector2());
     for (const { min, max, color } of frames ?? []) {
       const positions = boxPositions(
         {
@@ -693,13 +690,11 @@ export class Viewport {
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
         transparent: true,
-        resolution: resolution.clone(),
       });
       const line = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), material);
       line.frustumCulled = false;
       line.renderOrder = 2;
       this.#meshBooleanFrames.add(line);
-      this.#meshBooleanFrameMaterials.push(material);
     }
     this.render();
   }
@@ -814,10 +809,6 @@ export class Viewport {
 
   #draw() {
     this.#dirty = false;
-    if (this.#meshBooleanFrameMaterials.length > 0) {
-      const resolution = this.#renderer.getDrawingBufferSize(new THREE.Vector2());
-      for (const material of this.#meshBooleanFrameMaterials) material.resolution.copy(resolution);
-    }
     this.#layerRangeHints.updateCamera(this.#camera);
     this.#camera.updateMatrixWorld();
     this.#centerOfMass.update(this.#camera);
