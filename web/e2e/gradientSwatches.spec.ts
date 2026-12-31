@@ -53,6 +53,7 @@ test("the mixed slot row turns into a vertical fade when gradient is switched on
   const after = await rowStyle(page);
   expect(after.backgroundImage).toMatch(/^linear-gradient\(to top, rgb\(/);
   expect(after.backgroundImage).not.toBe(before.backgroundImage);
+  expect(after.color).toBe("rgb(50, 58, 61)");
   const components = page.getByRole("region", { name: "Mixed Filament" }).locator(".mixed-filament-components");
   await expect(components).toHaveText("1 → 2");
   await expect(components).not.toContainText("%");
