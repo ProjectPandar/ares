@@ -1,13 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
-import { browserGcodeForHeadlessComparison } from "./browserHeadlessGcode";
 import { test } from "./failureDiagnostics";
 import { layerTicksProject, SOURCE } from "./layerTicksProject";
-import { oraclePath, runParityNextest } from "./oracleEnv";
-import { normalize } from "./orcaGcode";
+import { expectLayerTicksOracle } from "./layerTicksOracle";
 
 // Filament change ticks on the Preview's layer slider (IMSlider.cpp:1494-1634, Plater.cpp:8195-8215), saved as
 // bbs_3mf.cpp:9079-9132 writes Metadata/custom_gcode_per_layer.xml.
@@ -177,48 +174,6 @@ function filament2From(lines: string[], z: number) {
   return { layer, change: lines.findIndex((line, index) => index > layer && /^T1\b/.test(line)) };
 }
 
-/**
- * Plate 1's browser G-code against Native OrcaSlicer on the bytes the browser saved, and Native's
- * re-save. The runner slices the saved project and compares its re-saved ticks, and leaves its
- * G-code in `reference`: the bytes are compared here, where the capture's thumbnail blocks are
- * validated and taken out first (ARD-0113, browserHeadlessGcode.ts), as the headless reference
- * carries no images.
- */
-async function expectNative(page: Page, capture: string, saved: string) {
-  const source = "the parity oracle environment (web-native-250.env)";
-  if (!oraclePath("ARES_ORCA_NATIVE_BIN", "the Native OrcaSlicer binary", source)) return;
-  const nativeRoot = mkdtempSync(`${tmpdir()}/ares-web-ticks-`);
-  const reference = `${nativeRoot}/native.plater.gcode`;
-  try {
-    runParityNextest(
-      repositoryRoot,
-      "test(runner::web_layer_ticks::browser_layer_ticks_match_native_on_the_saved_project)",
-      {
-        ...process.env,
-        ARES_BROWSER_GCODE: capture,
-        ARES_BROWSER_PROJECT: saved,
-        ARES_NATIVE_GCODE_OUT: reference,
-        ARES_REQUIRE_ORCA: "1",
-        ARES_PARITY_ARTIFACT_ROOT: nativeRoot,
-      },
-    );
-  } catch (error) {
-    const { stdout, stderr } = error as { stdout: string; stderr: string };
-    throw new Error(
-      `Native on ${saved} differs from ${capture} (Native artifacts ${nativeRoot})\n${stdout}\n${stderr}`,
-      { cause: error },
-    );
-  }
-  const native = normalize(readFileSync(reference, "utf8"), "OrcaSlicer");
-  const browser = await browserGcodeForHeadlessComparison(
-    page,
-    normalize(readFileSync(capture, "utf8"), "Ares"),
-    native,
-  );
-  writeFileSync(`${nativeRoot}/browser.comparable.gcode`, browser);
-  expect(browser === native, `browser G-code equals Native on ${saved} (Native artifacts ${nativeRoot})`).toBe(true);
-}
-
 /** Opens the two-plate J1 project, slices both plates, and adds Filament 2 on plate 1's picked layer. */
 async function withFilamentChange(page: Page, work: string) {
   await openProject(page, layerTicksProject(`${work}ticks.3mf`));
@@ -251,7 +206,7 @@ test("Change Filament adds a filament change at the selected layer of the curren
   expect(xml).toBe(
     ticksFile([`<layer top_z="${topZ}" type="2" extruder="2" color="${BLUE}" extra="" gcode="tool_change"/>`]),
   );
-  await expectNative(page, capture, saved);
+  await expectLayerTicksOracle(page, capture, saved);
 });
 
 test("a saved filament change shows again, and Delete Filament Change removes it", async ({ page }) => {
@@ -270,7 +225,7 @@ test("a saved filament change shows again, and Delete Filament Change removes it
   await topThumb(page).press("PageDown");
   await expect(topThumb(page)).toHaveAttribute("aria-valuenow", String(layer));
   await topThumb(page).click({ button: "right" });
-  await expect(menuItem(page, "Change Filament")).toHaveCount(0);
+  await expect(menuItem(page, "Change Filament")).toHaveCount(1);
   await menuItem(page, "Delete Filament Change").click();
   expect(await unsliced(page)).toEqual([1, 2]);
 
@@ -281,7 +236,7 @@ test("a saved filament change shows again, and Delete Filament Change removes it
   // The plate keeps its entry with no tick (GetTicksValues, IMSlider.cpp:255-270).
   const saved = await saveProject(page, `${work}saved.3mf`);
   expect(savedTicks(saved)).toBe(ticksFile([]));
-  await expectNative(page, capture, saved);
+  await expectLayerTicksOracle(page, capture, saved);
 });
 
 test("the delete icon removes the tick at the selected thumb", async ({ page }) => {
@@ -318,6 +273,44 @@ test("Change Filament is disabled while the plate prints with both filaments", a
   await expect(markers(page)).toHaveCount(0);
 });
 
+test("the add menu has Pause, Custom G-code and Jump to layer", async ({ page }) => {
+  test.setTimeout(600_000);
+  await openProject(page, SOURCE);
+  await action(page, "Slice plate").click();
+  await expect(status(page)).toContainText("Slice complete", { timeout: 300_000 });
+  await page.getByRole("link", { name: "Preview", exact: true }).click();
+  await expect(page.getByTestId("toolpaths-pending")).toHaveCount(0);
+  await topThumb(page).focus();
+  await topThumb(page).click({ button: "right" });
+  for (const name of ["Add Pause", "Add Custom G-code", "Jump to layer"]) {
+    await expect(menuItem(page, name)).toBeVisible();
+  }
+  await menuItem(page, "Jump to layer").click();
+  const jump = page.getByRole("dialog", { name: "Jump to layer", exact: true });
+  await expect(jump).toBeVisible();
+  await expect(jump).toContainText("Please enter the layer number. (1 -");
+  await jump.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(jump).toHaveCount(0);
+  await topThumb(page).click({ button: "right" });
+  await menuItem(page, "Add Custom G-code").click();
+  const custom = page.getByRole("dialog", { name: "Custom G-code", exact: true });
+  await expect(custom).toContainText("Enter Custom G-code used on current layer:");
+  await expect(custom.getByRole("button", { name: "OK", exact: true })).toBeDisabled();
+  await custom.getByRole("textbox").fill("M400");
+  await custom.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(custom).toHaveCount(0);
+  await expect(page.getByRole("img", { name: /^Custom at layer \d+$/ })).toBeVisible();
+  await page.keyboard.press("Shift+G");
+  await expect(page.getByRole("dialog", { name: "Jump to layer", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Jump to layer", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Shift+G");
+  const reopen = page.getByRole("dialog", { name: "Jump to layer", exact: true });
+  await reopen.getByRole("textbox").fill("1");
+  await page.keyboard.press("Enter");
+  await expect(reopen).toHaveCount(0);
+});
+
 test("ticks loaded from a project show at their layers with their labels", async ({ page }) => {
   test.setTimeout(600_000);
   // Ender-3, one filament, cube10 in layers of 0.2 mm; plate 1 holds one tick of each type, in no order.
@@ -345,4 +338,25 @@ test("ticks loaded from a project show at their layers with their labels", async
     "Pause at layer 8",
     "Custom at layer 50",
   ]);
+  const track = slider(page).locator(".layer-slider-track");
+  const box = (await track.boundingBox())!;
+  const last = Number(await topThumb(page).getAttribute("aria-valuemax")) - 1;
+  const yFor = (layer: number) => box.y + box.height - (box.height * layer) / last;
+  const hover = slider(page).locator(".layer-slider-hover-tick");
+  await page.mouse.move(box.x + box.width / 2, yFor(0));
+  await expect(hover).toBeVisible();
+  expect(await hover.getAttribute("title")).toMatch(/^\d+[dhms]/);
+  const template = slider(page).getByRole("img", { name: "Template at layer 1", exact: true });
+  expect(await template.getAttribute("title")).toMatch(/^Custom Template: "/);
+  await page.mouse.move(box.x + box.width / 2, yFor(4));
+  await expect(hover).toBeVisible();
+  const pausePrefix = await hover.getAttribute("title");
+  expect(pausePrefix).toMatch(/^\d+[dhms]/);
+  const pause = slider(page).getByRole("img", { name: "Pause at layer 6", exact: true });
+  const pauseTitle = (await pause.getAttribute("title"))!;
+  expect(pauseTitle).toMatch(/^[^\n]+\nPause: "/);
+  expect(pauseTitle.split("\n")[0]).toBe(pausePrefix);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(hover).toBeVisible();
+  expect(await hover.getAttribute("title")).toMatch(/^\d+[dhms]/);
 });

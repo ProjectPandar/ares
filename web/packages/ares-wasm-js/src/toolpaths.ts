@@ -32,6 +32,8 @@ export interface Toolpaths {
   optionColors: Uint8Array<ArrayBuffer>;
   /** libvgcode `Layers::get_zs`: z of each layer. */
   layerZs: Float32Array<ArrayBuffer>;
+  /** libvgcode `ViewerImpl::get_layers_estimated_times`: estimated seconds of each layer in the current time mode. */
+  layerTimes: Float32Array<ArrayBuffer>;
   spiralVaseMode: boolean;
   /** Engine-selected ColorPrint legend columns and used filament volumes. */
   filamentLegend: FilamentLegend;
