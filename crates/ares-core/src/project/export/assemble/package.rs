@@ -262,6 +262,31 @@ pub(super) fn collect_plate_records(project: &Project) -> Vec<SavedPlate> {
     records
 }
 
+pub(super) fn saved_plates_for_unsliced(
+    project: &Project,
+    plate_records: Vec<SavedPlate>,
+    overrides: &crate::ConfigOverrides,
+) -> Vec<SavedPlate> {
+    let effective = super::super::EffectivePlate::for_project(project, overrides);
+    plate_records
+        .into_iter()
+        .enumerate()
+        .map(|(index, mut plate)| {
+            if let Some(effective) = effective.get(index) {
+                plate.bed_type.clone_from(&effective.bed_type);
+                if plate.name.is_empty() {
+                    plate.name.clone_from(&effective.name);
+                }
+                plate.locked = effective.locked;
+                plate.maps.clone_from(&effective.maps);
+                plate.options.clone_from(&effective.options);
+                plate.map_mode = effective.map_mode;
+            }
+            plate
+        })
+        .collect()
+}
+
 pub(super) fn arrange_project(
     project: Project,
     req: &super::CliAssembleExportRequest<'_>,

@@ -5,58 +5,24 @@ use std::{collections::BTreeMap, path::Path};
 
 mod package;
 use package::{
-    arrange_project, build_objects, collect_plate_records, load_cli_models, target_plates,
-    unsliced_settings,
+    arrange_project, build_objects, collect_plate_records, load_cli_models,
+    saved_plates_for_unsliced, target_plates, unsliced_settings,
 };
 
 use crate::{
-    CliArrangeMode, CliSavedProjectTransform, ConfigOverrides, GenerationMetadata,
-    LoadSettingsFile, LoadedPresetSources, PresetCatalogHandle, Project, SliceError, SliceOptions,
-    SlicedPlate, SlicerContext,
+    CliArrangeMode, GenerationMetadata, Project, SliceError, SliceOptions, SlicedPlate,
+    SlicerContext,
     project_slice::{ArchiveSource, ProjectInput, ProjectSource, SavedArchiveConfig},
 };
 
 use super::{
-    EffectivePlate, MeshResources, Sliced, invalid, project_settings, sliced, write_package,
-    write_project_settings_raw,
+    EffectivePlate, MeshResources, Sliced, invalid, project_settings,
+    saved_assets::{ImageChanges, PlateImages},
+    sliced, write_package, write_project_settings_raw,
 };
 
-/// Options for packaging an already-prepared assembled or list `Project` to 3MF.
-pub struct AssembleExportRequest<'a> {
-    pub selection: Option<i32>,
-    pub single_3mf_input: bool,
-    pub arranged: bool,
-    pub is_list: bool,
-    pub saved_project: bool,
-    pub mixed_saved_project: bool,
-    pub min_save: bool,
-    pub uptodate: bool,
-    pub catalog: Option<&'a PresetCatalogHandle>,
-    pub model_metadata: &'a [(String, String)],
-    pub overrides: &'a ConfigOverrides,
-}
-
-/// Inputs for CLI `--assemble --export-3mf` (`OrcaSlicer.cpp:4911-4936,7340-7405`).
-pub struct CliAssembleExportRequest<'a> {
-    pub inputs: &'a [(&'a [u8], &'a str)],
-    pub loaded_sources: Option<&'a LoadedPresetSources>,
-    pub preset_settings: &'a [LoadSettingsFile<'a>],
-    pub preset_filaments: &'a [LoadSettingsFile<'a>],
-    pub catalog: Option<&'a PresetCatalogHandle>,
-    pub refresh: Option<&'a crate::NativeRefreshPresets>,
-    pub overrides: &'a ConfigOverrides,
-    pub transforms: &'a [CliSavedProjectTransform],
-    pub arrange: CliArrangeMode,
-    pub allow_rotations: bool,
-    pub align_to_y_axis: Option<bool>,
-    pub orient: bool,
-    pub ensure_on_bed: bool,
-    pub selection: Option<i32>,
-    pub min_save: bool,
-    pub uptodate: bool,
-    pub model_metadata: &'a [(String, String)],
-    pub load_filament_ids: &'a [i32],
-}
+mod request;
+pub use request::{AssembleArchiveAssets, AssembleExportRequest, CliAssembleExportRequest};
 
 /// Loads, validates (refusing UB3), assembles, arranges, optionally slices, and
 /// packages a CLI `--assemble --export-3mf` run into 3MF bytes.
@@ -86,16 +52,10 @@ pub fn export_cli_assemble_3mf(
     // object without shrinking `partplate_list`; exporting without arrange on a
     // multi-object or multi-plate saved BBL 3MF dereferences `objects_data.end()`
     // and writes garbage `object_id="32767"`. Refuse cleanly instead of porting UB.
-    let saved_has_assemble = merged
-        .objects()
-        .iter()
-        .flat_map(|object| object.instances())
-        .any(|instance| instance.assemble().is_some());
-    if saved_first
-        && !will_arrange
-        && !saved_has_assemble
-        && (merged.objects().len() > 1 || merged.plates().len() > 1)
-    {
+    if saved_first && !will_arrange && (merged.objects().len() > 1 || merged.plates().len() > 1) {
+        merged
+            .settings()
+            .validate_loaded_config(&merged.documents().project_settings_raw, true)?;
         return Err(SliceError::InvalidInput(
             "cannot export assembled multi-object or multi-plate saved 3MF without --arrange 1"
                 .to_owned(),
@@ -106,8 +66,8 @@ pub fn export_cli_assemble_3mf(
         .then(|| merged.capture_cli_refresh_bed(&merged.documents().project_settings_raw))
         .flatten();
     let has_presets = !req.preset_settings.is_empty() || !req.preset_filaments.is_empty();
-    let single_saved_bbl = saved_first && single_input;
-    let mixed_saved_bbl = saved_first && !single_input;
+    let single_saved_bbl = saved_first && single_input && !has_presets;
+    let mixed_saved_bbl = saved_first && !single_input && !has_presets;
     let (mut project, preparation) = if saved_first && !has_presets {
         let mut project = merged;
         let preparation = crate::options::flush_matrix::PreparationContext::capture(
@@ -192,6 +152,27 @@ pub fn export_cli_assemble_3mf(
     if req.ensure_on_bed {
         project.ensure_import_objects_on_bed();
     }
+    let archive_assets =
+        if single_input && single_3mf_input && saved_first && !will_arrange && !has_presets {
+            let extras = super::geometry::saved_extras_from_input(req.inputs[0].0, &project)?;
+            let previews = PlateImages::keep(
+                extras.previews,
+                project.plates().len(),
+                ImageChanges {
+                    selected: None,
+                    oriented: req.orient,
+                    arranged: false,
+                    recoloured: false,
+                    regenerate_thumbnails: false,
+                },
+            );
+            Some(AssembleArchiveAssets {
+                previews: Some(previews),
+                auxiliary: extras.auxiliary,
+            })
+        } else {
+            None
+        };
     export_assembled_project_3mf(
         &project,
         AssembleExportRequest {
@@ -206,6 +187,7 @@ pub fn export_cli_assemble_3mf(
             catalog: req.catalog,
             model_metadata: req.model_metadata,
             overrides: req.overrides,
+            archive_assets,
         },
         context,
         completed,
@@ -216,7 +198,7 @@ pub fn export_cli_assemble_3mf(
 /// Packages an assembled or assemble-list `Project` into an unsliced or sliced 3MF.
 pub fn export_assembled_project_3mf(
     project: &Project,
-    request: AssembleExportRequest<'_>,
+    mut request: AssembleExportRequest<'_>,
     context: SlicerContext<'_>,
     completed: &mut Vec<(u32, SlicedPlate)>,
     mut on_plate: impl FnMut(u32, &[u8], &SlicedPlate) -> Result<(), SliceError>,
@@ -231,8 +213,12 @@ pub fn export_assembled_project_3mf(
     };
     let stored_members = crate::project::layer_height_profiles::stored_members(project.objects())?;
     let Some(selection) = request.selection else {
-        let saved_plates = plate_records;
+        project
+            .settings()
+            .validate_loaded_config(&project.documents().project_settings_raw, true)?;
+        let saved_plates = saved_plates_for_unsliced(project, plate_records, request.overrides);
         let settings = unsliced_settings(project, &request)?;
+        let assets = request.archive_assets.take().unwrap_or_default();
         return write_package(
             &objects,
             (settings, &[]),
@@ -240,8 +226,8 @@ pub fn export_assembled_project_3mf(
             (
                 loaded_metadata,
                 saved_plates,
-                None,
-                &[],
+                assets.previews,
+                &assets.auxiliary,
                 stored_members,
                 MeshResources::for_project(project, true),
                 None,
@@ -283,7 +269,7 @@ pub fn export_assembled_project_3mf(
         let source = ProjectSource {
             filename: "",
             loaded: None,
-            input: ProjectInput::Model(project),
+            input: ProjectInput::Model(project, 1),
             plate: Some(plate_id),
             profile: None,
             refresh: None,

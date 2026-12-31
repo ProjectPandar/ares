@@ -39,26 +39,7 @@ impl ModelGraph {
             .filter(|item| !item.name.is_empty())
             .map(|item| (item.name.clone(), xml_unescape(&item.value)))
             .collect();
-        for (name, kind) in [
-            ("Thumbnail_Small", "cover-thumbnail-small"),
-            ("Thumbnail_Middle", "cover-thumbnail-middle"),
-        ] {
-            if let Some(cover) = root_relationships
-                .relationships
-                .iter()
-                .rfind(|relationship| {
-                    relationship
-                        .relationship_type
-                        .starts_with("http://schemas.bambulab.com/")
-                        && relationship.relationship_type.ends_with(kind)
-                })
-                && !cover.target.is_empty()
-            {
-                items
-                    .entry(name.to_owned())
-                    .or_insert_with(|| cover.target.clone());
-            }
-        }
+        root_relationships.fill_cover_metadata(&mut items);
         items
     }
 
@@ -141,7 +122,9 @@ pub(super) fn load(
     let mut import_paths = BTreeMap::from([(String::new(), root.clone())]);
     let mut queue = VecDeque::from([root.clone()]);
     let root_relationship_part = relationship_part(&root);
-    let has_root_relationships = archive.locate(&root_relationship_part).is_some();
+    let has_root_relationships = archive
+        .locate_relationship(&root_relationship_part)
+        .is_some();
     for relationship in package_relationships
         .relationships
         .iter()
@@ -240,7 +223,7 @@ fn load_relationships(
     archive: &mut ProjectArchive<'_>,
     relationship_part: &PackagePath,
 ) -> Relationships {
-    let Ok(bytes) = archive.read(relationship_part) else {
+    let Ok(bytes) = archive.read_relationship(relationship_part) else {
         return Relationships {
             relationships: Vec::new(),
         };
