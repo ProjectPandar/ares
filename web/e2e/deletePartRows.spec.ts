@@ -49,3 +49,43 @@ test("the last solid part of a part+modifier object is refused with the original
   await page.getByRole("button", { name: "OK" }).click();
   await expect(solid).toBeVisible();
 });
+
+test("two refused part rows show two dialogs one after the other", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(`${root}tests/parity/split-painting/meta-part-parts-native.3mf`);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const tree = page.getByTestId("object-list");
+  await tree.getByRole("button", { name: "Toggle parts" }).first().click();
+  const parts = tree.getByRole("treeitem").filter({ hasText: /^cube10\.stl_[12]/ });
+  await parts.nth(0).click();
+  await page.keyboard.down("Control");
+  await parts.nth(1).click();
+  await page.keyboard.up("Control");
+  await page.keyboard.press("Delete");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("Ctrl+clicking a part of another object keeps only the first object's parts", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page
+    .getByTestId("import-input")
+    .setInputFiles(`${root}tests/parity/by-object-first-layer-order/three-object-pool.3mf`);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const tree = page.getByTestId("object-list");
+  for (const expander of await tree.getByRole("button", { name: "Toggle parts" }).all()) await expander.click();
+  const firstParts = tree.getByRole("treeitem").filter({ hasText: "Part 1" });
+  await firstParts.nth(0).click();
+  await page.keyboard.down("Control");
+  await firstParts.nth(1).click();
+  await page.keyboard.up("Control");
+  await expect(firstParts.nth(0)).toHaveAttribute("aria-selected", "true");
+  await expect(firstParts.nth(1)).toHaveAttribute("aria-selected", "false");
+});
